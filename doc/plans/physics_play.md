@@ -220,7 +220,8 @@ Each is checked by the step that depends on it, before that step's code.
   build, when `Operation_stack::get_undo_block_reason()` names a reason (an
   open live edit, a Timeline drag among them), when work is in flight for
   the scene (queued operations, async operations, `Scene_commit_queue`
-  commits, asset loads: the test a save start makes), and when the scene
+  commits, asset loads, a held row or slider: the test a save start makes; a
+  PVS or lightmap bake), and when the scene
   holds an exclusivity conflict (E6). On success it ends the Transform tool's
   gesture, applies the pending node poses, takes the record, wakes every
   dynamic body (a created, loaded or kept body is asleep), sets the state,
@@ -319,7 +320,8 @@ Each is checked by the step that depends on it, before that step's code.
     not held: an edit made during a play must not land after the play's end.
   - `queue_from_thread()`: held until no scene plays. P6 starts a play with
     no work in flight and G3 starts none, so the hold is the rule for work of
-    another origin, stated once here.
+    another origin, stated once here. A held operation is no work in flight:
+    a second scene's play (P5) does not wait for it.
   - `begin_live_edit()`, undo, redo and the start of a save or status job:
     each asks `get_play_refusal(action)` beside `get_undo_block_reason()`. The
     latter never names a play: `get_play_refusal()` and `get_stop_refusal()`
@@ -327,8 +329,9 @@ Each is checked by the step that depends on it, before that step's code.
     own keep and every second scene's play (P5).
   - The play's own entry (V3) is recorded by `stop_scene()` after the state
     is `stopped`, and is admitted while another scene still plays. The node
-    writes of a revert and what their messages make a subscriber do are in the
-    same position.
+    writes of a revert are in the same position; the messages it sends for them
+    (`node_touched`, the committed transform announcement) make no subscriber
+    queue an operation.
 - G3 MCP: the dispatcher runs only the tools of a table
   `Mcp_server::get_play_tools()` while a scene plays, checked against the
   dispatch table at startup as `get_live_edit_tools()` is. A tool is in the
@@ -378,7 +381,8 @@ Each is checked by the step that depends on it, before that step's code.
 - G8 Reaching the user: a disabled control carries the refusal as its
   tooltip; a refusal that follows an action (a key command, a drop, a
   viewport drag) is logged as today and shown in the status bar until the
-  next action. An MCP caller gets an error reply with the same text: "<action>
+  next press of any device or the end of the last play. An MCP caller gets an
+  error reply with the same text: "<action>
   of '<scene>' refused: the scene is playing; stop or revert the play first".
 
 ### Animation and physics exclusivity

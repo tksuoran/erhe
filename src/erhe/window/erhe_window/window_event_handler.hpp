@@ -375,6 +375,8 @@ public:
         bool                    dummy;
     } u;
 
+    // A key, mouse button, controller button or XR boolean action going down.
+    [[nodiscard]] auto is_press() const -> bool;
     [[nodiscard]] auto describe() const -> std::string;
 };
 

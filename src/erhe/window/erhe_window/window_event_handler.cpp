@@ -200,6 +200,17 @@ auto Input_event_handler::dispatch_input_event(erhe::window::Input_event& input_
     return input_event.handled;
 } 
 
+auto Input_event::is_press() const -> bool
+{
+    switch (type) {
+        case Input_event_type::key_event              : return u.key_event.pressed;
+        case Input_event_type::mouse_button_event     : return u.mouse_button_event.pressed;
+        case Input_event_type::controller_button_event: return u.controller_button_event.value;
+        case Input_event_type::xr_boolean_event       : return u.xr_boolean_event.value;
+        default:                                        return false;
+    }
+}
+
 [[nodiscard]] auto Input_event::describe() const -> std::string
 {
     switch (type) {

@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::imgui`: `Imgui_renderer::is_value_edit_open()`: whether a held or focused widget of any host has changed its value (`doc/erhe/imgui.md`).
+- `erhe::window`: `Input_event::is_press()`: a key, mouse button, controller button or XR boolean action going down.
 - `erhe::gltf`: animation channels on any property with a keyframe form are written to and read from `ERHE_animation`; `Gltf_data::unresolved_animation_channels` with `Unresolved_animation_channel` and `append_property_channel()` (`gltf_animation.hpp`) are the channels the caller gives their target; a parsed animation holds only the channels that load, and a prim without a transform is written with its uid (`doc/gltf_extensions/ERHE_animation.md`).
 - `erhe::scene`: `Curve::closed_property`, and `Scene_host::get_curve_write_refusal()`, a virtual that is empty by default: why a property write may not change a curve's path (`doc/editor/curves.md` "Properties").
 - `erhe::property`: `Property_ui::commit` (`Commit::every_step` by default, `Commit::on_release`): when an edit of the property's row writes the value (`doc/editor/properties_window.md` "Where rows come from").

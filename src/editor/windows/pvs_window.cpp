@@ -72,7 +72,6 @@ void Pvs_window::imgui()
         return;
     }
     ImGui::Text("Scene: %s", scene_root->get_name().c_str());
-    const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "PVS", Play_gate_extent::group};
     if (ImGui::CollapsingHeader("Region", ImGuiTreeNodeFlags_DefaultOpen)) {
         region_imgui(*scene_root);
     }
@@ -97,6 +96,7 @@ void Pvs_window::region_imgui(Scene_root& scene_root)
         return;
     }
     Scene_export_settings& settings = optional_settings.value();
+    const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "PVS region edit", Play_gate_extent::group};
     m_scene_settings_edit.begin(scene_root);
     m_scene_settings_edit.item(scene_root, ImGui::DragFloat3("Region min", glm::value_ptr(settings.pvs_region_min), 0.1f));
     m_scene_settings_edit.item(scene_root, ImGui::DragFloat3("Region max", glm::value_ptr(settings.pvs_region_max), 0.1f));
@@ -178,8 +178,9 @@ void Pvs_window::bake_imgui(const std::shared_ptr<Scene_root>& scene_root)
     // Scalars only, per frame (no container copied).
     const Pvs_bake_summary status = baker->get_summary();
     const bool running = (status.state == Pvs_bake_state::running);
+    const Play_hold play_hold = m_context.operation_stack->get_play_hold(); // asked once per frame
     ImGui::BeginDisabled(running);
-    if (ImGui::Button("Bake")) {
+    if (gated_button("Bake", *m_context.operation_stack, play_hold, "Bake PVS")) {
         // Started at the next prepare phase (Pvs_baker::start_bake() runs
         // in M2, outside the ImGui iteration).
         const std::weak_ptr<Scene_root> weak_scene_root = scene_root;
@@ -209,7 +210,7 @@ void Pvs_window::bake_imgui(const std::shared_ptr<Scene_root>& scene_root)
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(running || !scene_root->get_pvs_database());
-    if (ImGui::Button("Clear")) {
+    if (gated_button("Clear", *m_context.operation_stack, play_hold, "Clear PVS")) {
         const std::weak_ptr<Scene_root> weak_scene_root = scene_root;
         m_context.imgui_windows->queue(
             [this, weak_scene_root]() {

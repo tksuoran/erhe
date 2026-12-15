@@ -141,6 +141,7 @@ private:
     void ensure_visibility_size ();
     void prune_stale_selection  ();
     void compute_frame_all_view (float canvas_height_px);
+    void begin_drag_movement    (); // the pointer left the press: moves the keys or the handle, or ends the drag during a play
     void apply_key_drag         (float time_delta, float value_delta);
     void finish_key_drag        (bool moved);
     // Interpolation mode of the channel's sampler, as one undo entry; a

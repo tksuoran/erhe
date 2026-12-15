@@ -261,7 +261,6 @@ void Lod_window::imgui()
         m_edit_entries.clear();
     }
 
-    const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "LOD edit", Play_gate_extent::group};
     if (ImGui::CollapsingHeader("Generation", ImGuiTreeNodeFlags_DefaultOpen)) {
         settings_imgui();
         generate_imgui(scene_root);
@@ -319,17 +318,19 @@ void Lod_window::settings_imgui()
 
 void Lod_window::generate_imgui(const std::shared_ptr<Scene_root>& scene_root)
 {
-    const bool has_meshes = !m_meshes.empty();
+    const bool             has_meshes      = !m_meshes.empty();
+    const Operation_stack& operation_stack = *m_context.operation_stack;
+    const Play_hold        play_hold       = operation_stack.get_play_hold(); // asked once per frame
     ImGui::BeginDisabled(!has_meshes || (m_context.imgui_windows == nullptr));
-    const bool generate = ImGui::Button("Generate for selection");
+    const bool generate = gated_button("Generate for selection", operation_stack, play_hold, "Generate LODs");
     ImGui::SameLine();
-    const bool clear    = ImGui::Button("Clear for selection");
+    const bool clear    = gated_button("Clear for selection", operation_stack, play_hold, "Clear LODs");
     ImGui::EndDisabled();
     // The explicit scene-wide request: every content mesh of the active scene.
     ImGui::BeginDisabled(!scene_root || (m_context.imgui_windows == nullptr));
-    const bool generate_scene = ImGui::Button("Generate for scene");
+    const bool generate_scene = gated_button("Generate for scene", operation_stack, play_hold, "Generate LODs");
     ImGui::SameLine();
-    const bool clear_scene    = ImGui::Button("Clear for scene");
+    const bool clear_scene    = gated_button("Clear for scene", operation_stack, play_hold, "Clear LODs");
     ImGui::EndDisabled();
     if ((generate_scene || clear_scene) && scene_root && (m_context.imgui_windows != nullptr)) {
         const std::optional<erhe::primitive::Lod_settings> settings = generate_scene
@@ -417,6 +418,7 @@ void Lod_window::level_imgui()
     if (!m_level_editing) {
         m_level = static_cast<int>(erhe::scene::get_forced_lod_level(record));
     }
+    const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "LOD edit", Play_gate_extent::group};
     const bool changed = ImGui::SliderInt("Level", &m_level, 0, std::max(max_level, 1));
     if (ImGui::IsItemActivated()) {
         begin_level_edit();

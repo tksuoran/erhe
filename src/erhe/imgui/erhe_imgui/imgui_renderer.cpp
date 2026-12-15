@@ -612,6 +612,17 @@ auto Imgui_renderer::get_imgui_hosts() const -> const std::vector<Imgui_host*>&
     return m_imgui_hosts;
 }
 
+auto Imgui_renderer::is_value_edit_open() const -> bool
+{
+    for (const Imgui_host* const imgui_host : m_imgui_hosts) {
+        const ImGuiContext* const context = imgui_host->imgui_context();
+        if ((context != nullptr) && (context->ActiveId != 0) && context->ActiveIdHasBeenEditedBefore) {
+            return true;
+        }
+    }
+    return false;
+}
+
 auto Imgui_renderer::get_imgui_settings() const -> const Imgui_settings&
 {
     return m_imgui_settings;

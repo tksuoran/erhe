@@ -9,6 +9,7 @@
 #include "operations/physics_play_operation.hpp"
 #include "physics/physics_tool.hpp"
 #include "renderers/indirect_diffuse.hpp"
+#include "renderers/lightmap_baker.hpp"
 #include "renderers/pvs_baker.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
@@ -220,7 +221,7 @@ void Scene_play::record_character(erhe::scene::Node& node)
     m_character_starts.push_back(make_start(node));
 }
 
-auto get_play_refusal(App_context& context, const Scene_root& scene_root) -> const char*
+auto get_play_refusal(App_context& context, const Scene_root& scene_root, const Play_refusal_use use) -> const char*
 {
     if (!scene_root.has_physics_world()) {
         return "the scene has no physics world";
@@ -236,12 +237,17 @@ auto get_play_refusal(App_context& context, const Scene_root& scene_root) -> con
     if ((context.pvs_baker != nullptr) && context.pvs_baker->is_running()) {
         return "a PVS bake is running";
     }
+    // A bake gathers light against the scene's meshes and transforms and writes its tiles to files.
+    if ((context.lightmap_baker != nullptr) && (context.lightmap_baker->is_baking_enabled() || context.lightmap_baker->is_offline_bake_active())) {
+        return "a lightmap bake is running";
+    }
     // A playing scene simulates whatever the simulation setting (App_scenes::is_simulating()); static physics it needs.
     if (!scene_root.get_scene_settings().physics.static_enable) {
         return "static physics is off (Physics settings, needs an editor restart)";
     }
     // The record is taken from a scene no work in flight still changes: what the start of a save waits for.
-    return (context.scene_save_service != nullptr) ? context.scene_save_service->get_busy_reason() : nullptr;
+    const Open_value_edit open_value_edit = (use == Play_refusal_use::control) ? Open_value_edit::ignored : Open_value_edit::busy;
+    return (context.scene_save_service != nullptr) ? context.scene_save_service->get_busy_reason(open_value_edit) : nullptr;
 }
 
 auto get_stop_refusal(App_context& context, const Scene_root& scene_root, const Play_end end) -> const char*
@@ -263,7 +269,7 @@ auto get_stop_refusal(App_context& context, const Scene_root& scene_root, const 
 auto play_scene(App_context& context, Scene_root& scene_root, const Play_options& options) -> Scene_play_result
 {
     Scene_play_result result{};
-    const char* const refusal = get_play_refusal(context, scene_root);
+    const char* const refusal = get_play_refusal(context, scene_root, Play_refusal_use::start);
     if (refusal != nullptr) {
         result.refusal = refusal;
         return result;

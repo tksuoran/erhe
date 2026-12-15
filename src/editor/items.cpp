@@ -101,7 +101,7 @@ void purge_completed_tasks()
         }
     }
     // After the tasks: a task queues its operation before it is done.
-    return (context.operation_stack != nullptr) && (context.operation_stack->get_queued_count() > 0);
+    return (context.operation_stack != nullptr) && ((context.operation_stack->get_queued_count() + context.operation_stack->get_held_count()) > 0);
 }
 
 void start_item_task(

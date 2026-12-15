@@ -17,19 +17,22 @@ their floats.
 - controls: the viewport toolbar's Play, Stop and Revert clicked through imgui_click, Ctrl+F6 and Ctrl+Shift+F6 pressed
   over the viewport (Ctrl+F6 starts no game play), the state read through get_physics_play_state and the undo stack, the
   Physics window's controls, the status bar's text of a playing and a stopped scene, and the disabled Play of a scene
-  without a physics world with its refusal as the tooltip. --screenshot-dir adds screenshots for a person to look at.
+  without a physics world with its refusal as the tooltip. A play and a save wait for a Properties row or a scene
+  setting that is held, and a lightmap bake refuses a play. --screenshot-dir adds screenshots for a person to look at.
 
 - gate: while a scene plays every edit is refused (doc/editor/operations.md "While a scene plays"). Edits that reach the
   undo stack past the MCP table leave the scene as it was: a drag of a plain node, a live drag of a Properties row, the
   Delete key, a menu command. A drag of a jointed body pulls it and records nothing. A save of another scene and a status
   job, a geometry graph that a simulated node drives (evaluated once at the stop), a background terrain solve that ends
-  during the play (applied after it), and two scenes that play and stop on their own.
+  during the play (held, applied after it; a second scene plays meanwhile), and two scenes that play and stop on their own.
 
 - affordances: while a scene plays the gestures and controls that would edit it are refused where the user meets them
   (doc/editor/operations.md "While a scene plays"). A gizmo drag, a Properties row, a Hierarchy drag, the Hierarchy's
   context menu entries, the Undo key, the Operations window's Delete, the Create window's buttons and the Animation window's
   keying buttons each leave the scene as it was and give the refusal as a tooltip or in the status bar until the next
-  press. A gizmo pull of a jointed body works. The same controls work after the stop.
+  press of any device or the end of the last play. A gizmo pull of a jointed body works. A key of the Animation window is
+  selected by a click, its drag is refused. Controls that edit no scene stay enabled, and an empty block takes no space.
+  The same controls work after the stop.
 
 Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-ends] [--only-controls]
        [--only-gate] [--only-affordances] [--screenshot-dir <directory>]
@@ -310,6 +313,101 @@ def play_state(scene):
     return scene.call("get_physics_play_state")["state"]
 
 
+def hold_drag(editor, window, label):
+    """Presses the row's widget and drags it 30 pixels without a release; returns the pointer, or None without the row."""
+    rows = [item for item in window_items(editor, window) if item.get("label", "").lstrip("* ") == label]
+    if not rows:
+        return None
+    editor.call("imgui_scroll_to_item", {"window": window, "id": rows[0]["id"], "align": "center"})
+    editor.wait_frames(3)
+    row = [item for item in window_items(editor, window) if item["id"] == rows[0]["id"]][0]
+    x, y = row["center_x"], row["center_y"]
+    editor.call("mouse_drag", {"from": [x, y], "to": [x + 30.0, y], "frames": 6, "hold": True})
+    editor.wait_frames(2)
+    return x + 30.0, y
+
+
+def check_held_edits(editor, work):
+    """A play and a save wait for the end of an edit that writes its value live."""
+    cause = "a value is being edited"
+    scene = Scene(editor)
+    scene.call("create_light", name="Lamp", type="point", position=[0.0, 5.0, 0.0])
+    editor.wait_idle()
+    scene.call("select_items", paths=["Lamp"])
+    window = show_viewport(editor, scene.name)
+    editor.call("set_window_visibility", {"title": "Properties", "visible": True, "focus": True})
+    editor.wait_frames(8)
+    values  = lambda: item_values(scene, "Lamp", ("range",))
+    before  = values()
+    entries = undo_entries(editor)
+    pointer = hold_drag(editor, "Properties", "Range")
+    held    = values()
+    refusal = scene.refusal("physics_play")
+    path    = os.path.join(work, "held.glb")
+    job     = scene.call("save_scene", path=path)["job_id"]
+    editor.call("inject_input_events", {"events": [{"type": "mouse_move", "frame": 0, "x": pointer[0] + 30.0, "y": pointer[1], "dx": 30.0, "dy": 0.0}]})
+    editor.wait_frames(6)
+    dragged = values()
+    waiting = editor.job(job)["state"]
+    check("controls: a play is refused and a save waits while a Properties row is held, and the row keeps its edit",
+          (held != before) and (dragged != held) and (cause in str(refusal)) and (play_state(scene) == "stopped") and (waiting == "pending") and not os.path.exists(path), f"{before} {held} {dragged}, {refusal}, save {waiting}")
+    editor.call("mouse_release", {})
+    ended = editor.finish_export(job)
+    editor.wait_idle()
+    check("controls: the release records the edit and the save runs", (values() == dragged) and (len(undo_entries(editor)) == len(entries) + 1) and (ended["state"] == "done"), f"{ended}")
+
+    # A scene setting, which its window writes in place.
+    editor.call("set_window_visibility", {"title": "Physics", "visible": True, "focus": True})
+    editor.wait_frames(8)
+    editor.call("imgui_scroll_to_item", {"window": "Physics", "label": "Wind"})
+    editor.call("imgui_click", {"window": "Physics", "label": "Wind"})
+    editor.wait_frames(4)
+    settings = [editor.scene_settings(name) for name in editor.scene_names()]  # the window picks its scene
+    pointer  = hold_drag(editor, "Physics", "Gust Wavelength")
+    changed  = [editor.scene_settings(name) for name in editor.scene_names()] != settings
+    refusal  = scene.refusal("physics_play")
+    editor.call("mouse_release", {})
+    editor.wait_idle()
+    check("controls: a play is refused while a scene setting is held", (pointer is not None) and changed and (cause in str(refusal)), f"{pointer} {changed} {refusal}")
+
+    # A focused text field: the press on Play ends its edit, so Play is drawn enabled.
+    editor.call("set_window_visibility", {"title": "Operations", "visible": True, "focus": True})
+    editor.wait_frames(8)
+    editor.call("imgui_click", {"window": "Operations", "label": "Filter"})
+    editor.call("type_text", {"text": "x"})
+    editor.wait_frames(3)
+    refusal = scene.refusal("physics_play")
+    show_viewport(editor, scene.name)
+    click_toolbar(editor, window, "##physics_play")
+    check("controls: a click on Play ends the edit of a focused text field and plays", (cause in str(refusal)) and (play_state(scene) == "playing"), f"{refusal}, {play_state(scene)}")
+    set_operations_filter(editor, "")
+    if play_state(scene) == "playing":
+        scene.stop("revert")
+
+    # A lightmap bake reads the scene.
+    editor.call("lightmap_set_baking", {"enabled": True})
+    refusal = scene.refusal("physics_play")
+    editor.call("lightmap_set_baking", {"enabled": False})
+    check("controls: a play is refused while a lightmap bake runs", "a lightmap bake is running" in str(refusal), f"{refusal}")
+    check("controls: after the bake the scene plays", scene.refusal("physics_play") is None)
+    scene.stop("revert")
+    editor.close(scene.name)
+
+
+def set_operations_filter(editor, text):
+    """Replaces the text of the Operations window's filter and ends its edit."""
+    editor.call("set_window_visibility", {"title": "Operations", "visible": True, "focus": True})
+    editor.wait_frames(6)
+    editor.call("imgui_scroll_to_item", {"window": "Operations", "label": "Filter"})
+    editor.call("imgui_click", {"window": "Operations", "label": "Filter"})
+    editor.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    editor.call("key_press", {"key": "delete"})
+    if text:
+        editor.call("type_text", {"text": text})
+    editor.call("key_press", {"key": "enter"})
+    editor.wait_frames(6)
+
+
 def run_controls(editor, work, screenshot_dir):
     log_start = len(editor.read_log())
     scene = Scene(editor)
@@ -378,6 +476,7 @@ def run_controls(editor, work, screenshot_dir):
     check("controls: the Physics window's Revert ends the play", (play_state(scene) == "stopped") and (scene.transforms() == start))
 
     check_disabled_play(editor, work)
+    check_held_edits(editor, work)
 
     log = editor.read_log()[log_start:]
     lines = [line for line in log.splitlines() if (("] [W] [" in line) or ("] [E] [" in line)) and ("Used fallback smooth normal" not in line) and ("no bearer token" not in line)]
@@ -394,7 +493,10 @@ def drag_property_row(editor, label):
     rows = [item for item in items if item.get("label", "").lstrip("* ") == label]
     if not rows:
         return False
-    x, y = rows[0]["x"] + (0.5 * rows[0]["width"]), rows[0]["y"] + (0.5 * rows[0]["height"])
+    editor.call("imgui_scroll_to_item", {"window": "Properties", "id": rows[0]["id"], "align": "center"})
+    editor.wait_frames(3)
+    row  = [item for item in window_items(editor, "Properties") if item["id"] == rows[0]["id"]][0]
+    x, y = row["center_x"], row["center_y"]
     editor.call("mouse_drag", {"from": [x, y], "to": [x + 60.0, y], "frames": 10})
     editor.wait_frames(4)
     return True
@@ -419,11 +521,9 @@ def check_gate_edits(editor):
 
     for name, drag in (("Shelf", {"translation": [0.5, 0.0, 0.5]}), ("Floor", {"rotation_axis": [0.0, 1.0, 0.0], "rotation_angle_deg": 20.0}), ("Lamp", {"translation": [1.0, 0.0, 0.0]})):
         scene.call("select_items", paths=[name])
-        held = editor.call("drag_selection", {**drag, "frames": 4, "release": False})
-        moved = scene.transforms((name,))[name] != start[name]
-        refusal = editor.refusal("drag_selection", {"action": "release"})
-        check(f"gate: the release of a drag of {name} during a play is refused and puts the node back",
-              (held["released"] is False) and moved and (PROVOKED in str(refusal)) and (scene.transforms((name,))[name] == start[name]), f"moved {moved}, {refusal}")
+        refusal = editor.refusal("drag_selection", {**drag, "frames": 4, "release": False})
+        held    = editor.refusal("drag_selection", {"action": "release"}) is None
+        check(f"gate: a drag of {name} does not start during a play", (PROVOKED in str(refusal)) and not held and (scene.transforms((name,))[name] == start[name]), f"{refusal}")
 
     editor.call("set_window_visibility", {"title": "Properties", "visible": True, "focus": True})
     editor.wait_frames(8)
@@ -453,10 +553,15 @@ def check_gate_edits(editor):
     # The same edits run in the stopped scene.
     scene.call("select_items", paths=["Lamp"])
     editor.wait_frames(8)
-    drag_property_row(editor, "Range")
-    editor.wait_idle()
-    check("gate: the same row drag is recorded once no scene plays",
-          (item_values(scene, "Lamp", ("range",)) != {"range": lamp["range"]}) and (len(undo_entries(editor)) == len(undo_before) + 1), f"{undo_entries(editor)[len(undo_before):]}")
+    for label, name in (("Range", "range"), ("Flux (lm)", "intensity")):
+        depth = len(undo_entries(editor))
+        drag_property_row(editor, label)
+        editor.wait_idle()
+        check(f"gate: the same drag of {label} is recorded once no scene plays",
+              (item_values(scene, "Lamp", (name,)) != {name: lamp[name]}) and (len(undo_entries(editor)) == depth + 1), f"{undo_entries(editor)[len(undo_before):]}")
+    depth = len(undo_entries(editor))
+    editor.call("drag_selection", {"translation": [1.0, 0.0, 0.0], "frames": 4})
+    check("gate: the same drag of Lamp moves it once no scene plays", (scene.transforms(("Lamp",))["Lamp"] != start["Lamp"]) and (len(undo_entries(editor)) == depth + 1))
     editor.close(scene.name)
 
 
@@ -516,14 +621,18 @@ def check_gate_held_work(editor, work):
     scene.play(12)
     scene.call("terrain_release_texture_coordinates_hold", terrain_name="Ground")
     deadline = time.monotonic() + 120.0
-    while (editor.call("get_async_status")["queued_operations"] == 0) and (time.monotonic() < deadline):
+    while (editor.call("get_async_status")["held_operations"] == 0) and (time.monotonic() < deadline):
         pass
     held = graph_products()
     status = editor.call("get_async_status")
     check("gate: the geometry graph of a simulated node is not evaluated during the play",
           (before[0] is False) and (held[0] is True) and (held[1:] == before[1:]) and (before[1] is not None), f"{before} -> {held}")
-    check("gate: a terrain solve that ends during the play waits in the undo stack's queue",
-          (status["queued_operations"] == 1) and (undo_entries(editor) == entries), f"queued {status['queued_operations']}")
+    check("gate: a terrain solve that ends during the play is held, and nothing else keeps the editor from idle",
+          (status["held_operations"] == 1) and (status["queued_operations"] == 0) and status["idle"] and (undo_entries(editor) == entries), f"{status}")
+    refusal = editor.refusal("physics_play", {"scene_name": other})
+    check("gate: another scene plays beside the held operation", refusal is None, f"{refusal}")
+    editor.call("physics_stop", {"scene_name": other, "result": "revert"})
+    check("gate: the end of that play leaves the operation held while the first one goes on", editor.call("get_async_status")["held_operations"] == 1)
     refusal = editor.refusal("save_scene", {"scene_name": other, "path": path})
     check("gate: a save of another scene is refused during the play and writes no file", (PROVOKED in str(refusal)) and not os.path.exists(path), f"{refusal}")
     scene.stop("revert")
@@ -654,6 +763,12 @@ def check_affordances_gizmo(editor, scene, viewport, stopped_check):
     editor.call("mouse_click", {"x": viewport["x"] + 10.0, "y": viewport["y"] + 10.0})
     editor.wait_frames(4)
     check("affordances: the next press clears the status bar's refusal", notice_texts(editor) == [], f"{notice_texts(editor)}")
+    # A controller button, the press of a session without mouse and keyboard: it lets the next refusal log again.
+    ltv.gizmo_drag(editor, viewport, ltv.TRANSLATE_X, [1.0, 0.0, 0.0])
+    noticed = notice_texts(editor)
+    editor.call("inject_input_events", {"events": [{"type": "controller_button", "controller": 0, "button": 0, "value": True, "frame": 0}]})
+    editor.wait_frames(4)
+    check("affordances: a controller button press clears the status bar's refusal", (len(noticed) == 1) and (notice_texts(editor) == []), f"{noticed} {notice_texts(editor)}")
 
 
 def check_affordances_properties(editor, scene, stopped_check):
@@ -663,13 +778,14 @@ def check_affordances_properties(editor, scene, stopped_check):
     before = item_values(scene, "Lamp", ("range", "intensity"))
     entries = undo_entries(editor)
     if stopped_check:
+        rows = [item for item in window_items(editor, "Properties") if item.get("label", "").lstrip("* ") == "Range"]
+        check("affordances: the Properties row is drawn enabled once no scene plays", bool(rows) and not any(row["status"]["disabled"] for row in rows))
         drag_property_row(editor, "Range")
         editor.wait_idle()
         check("affordances: the Properties row edits once no scene plays", (item_values(scene, "Lamp", ("range",)) != {"range": before["range"]}) and (len(undo_entries(editor)) == len(entries) + 1))
         return
     rows = [item for item in window_items(editor, "Properties") if item.get("label", "").lstrip("* ") == "Range"]
-    widgets = [item for item in window_items(editor, "Properties") if item["status"]["disabled"] and (item["status"].get("inputable") or item["status"].get("active") is not None)]
-    check("affordances: the Properties rows are drawn disabled during a play", bool(rows) and bool(widgets), f"{len(rows)} rows, {len(widgets)} disabled items")
+    check("affordances: the Properties rows are drawn disabled during a play", bool(rows) and all(row["status"]["disabled"] for row in rows), f"{[row['status'] for row in rows]}")
     texts = wait_tooltip(editor, "Properties", rows[0]["id"], "the scene is playing")
     check("affordances: a Properties row's tooltip is the refusal", bool(texts), f"{texts}")
     drag_property_row(editor, "Range")
@@ -686,7 +802,7 @@ def check_affordances_hierarchy(editor, scene, stopped_check):
     entries_in_menu = {name: popup_items(editor, name) for name in ("Delete", "Cut", "Duplicate", "Paste")}
     disabled = {name: bool(found) and found[0]["status"]["disabled"] for name, found in entries_in_menu.items()}
     if stopped_check:
-        check("affordances: the Hierarchy's Delete, Cut and Duplicate are enabled once no scene plays", not (disabled["Delete"] or disabled["Cut"] or disabled["Duplicate"]) and bool(entries_in_menu["Delete"]), f"{disabled}")
+        check("affordances: the Hierarchy's Delete, Cut and Duplicate are enabled once no scene plays", all(entries_in_menu[name] and not disabled[name] for name in ("Delete", "Cut", "Duplicate")), f"{disabled}")
         editor.call("key_press", {"key": "escape"})
         editor.wait_frames(3)
         return
@@ -715,19 +831,117 @@ def check_affordances_undo_key(editor, window):
           (undo_entries(editor) == entries) and (len(notice_texts(editor)) == 1) and ("Undo" in notice_texts(editor)[0]), f"{notice_texts(editor)}")
 
 
-def check_affordances_windows(editor):
-    """The disabled buttons of the windows whose action does not go through the undo stack."""
-    for title, labels in (("Operations", ("Delete", "Undo", "Redo", "Platonic Solids")), ("Create", ("Xform",))):
+# Per window: controls that edit a scene, and controls of the window's own state that stay enabled.
+WINDOW_CONTROLS = (
+    ("Operations", ("Delete", "Undo", "Redo", "Platonic Solids"), ("Fetch Bistro Scene",)),
+    ("Create",     ("Xform",),                                    ("Preview Shape", "Preview Ideal Shape", "Box")),
+    ("Lightmap",   ("Cell size (m)", "Start"),                    ("Show tile bounds", "Chart gutter (texels)")),
+    ("PVS",        ("Bake",),                                     ("Debug overlay", "Face resolution")),
+    ("LOD",        ("Generate for scene",),                       ("Levels", "Ratio")),
+    ("Level Kit",  ("Module", "Group Selected"),                  ("Snap To Module", "Support Report")),
+)
+
+
+def named_item(items, label):
+    found = ([item for item in items if item.get("label", "") == label] or
+             [item for item in items if item.get("label", "").split("##")[0] == label])
+    return found[0] if found else None
+
+
+def check_affordances_windows(editor, stopped_check):
+    """The windows' controls that edit are disabled during a play, the others are not."""
+    for title, edits, others in WINDOW_CONTROLS:
         editor.call("set_window_visibility", {"title": title, "visible": True, "focus": True})
         editor.wait_frames(8)
-        names = [w["name"] for w in editor.call("get_imgui_windows")["windows"] if (w.get("display_name") == title) or w["name"].startswith(f"{title}###")]
-        items = window_items(editor, names[0]) if names else []
-        for label in labels:
-            found = [item for item in items if item.get("label", "") == label]
-            check(f"affordances: {title} window's {label} is drawn disabled during a play", bool(found) and found[0]["status"]["disabled"], f"{names} {len(items)} {[i.get('label') for i in items][:12]}")
-        found = [item for item in items if item.get("label", "") == labels[-1]]
-        texts = wait_tooltip(editor, names[0], found[0]["id"], "the scene is playing") if found else []
-        check(f"affordances: {title} window's {labels[-1]} carries the refusal as its tooltip", bool(texts), f"{texts}")
+        items    = window_items(editor, title)
+        if (title == "PVS") and not items:
+            print("affordances: no PVS window, which needs developer mode (editor_settings.json developer.enable in --cwd)", flush=True)
+            continue
+        statuses = {label: (named_item(items, label) or {}).get("status", {}).get("disabled") for label in edits + others}
+        if stopped_check:
+            # Delete, Undo and Redo follow the selection and the history.
+            enabled = [label for label in (edits[-1],) + others]
+            check(f"affordances: {title} window's {', '.join(enabled)} are enabled once no scene plays", all(statuses[label] is False for label in enabled), f"{statuses}")
+            continue
+        check(f"affordances: {title} window's {', '.join(edits)} are drawn disabled during a play", all(statuses[label] is True for label in edits), f"{statuses}")
+        check(f"affordances: {title} window's {', '.join(others)} stay enabled during a play", all(statuses[label] is False for label in others), f"{statuses}")
+        item = named_item(items, edits[-1])
+        if item is not None:
+            editor.call("imgui_scroll_to_item", {"window": title, "id": item["id"], "align": "center"})
+        texts = wait_tooltip(editor, title, item["id"], "the scene is playing") if item else []
+        check(f"affordances: {title} window's {edits[-1]} carries the refusal as its tooltip", bool(texts), f"{texts}")
+
+
+def filtered_operation_height(editor):
+    """Where the Operations window draws the only operation its filter leaves, below its empty sections."""
+    item = named_item(window_items(editor, "Operations"), "Make Raytrace")
+    top  = named_item(window_items(editor, "Operations"), "Filter")
+    return (item["y"] - top["y"]) if item and top else None
+
+
+def animation_keys(scene):
+    """Per channel of the scene's animation: its key count and the time range."""
+    animation = scene.call("get_scene_animations")["animations"][0]
+    return [channel["keyframes"] for channel in animation["channels"]], animation["start_time"], animation["end_time"]
+
+
+def make_animation(editor, scene):
+    """A translation clip of Shelf with keys at 0 s and 1 s, shown in the Animation window."""
+    scene.call("animation_create_key", nodes=["Shelf"], paths=["translation"], time=0.0)
+    editor.wait_idle()
+    scene.call("set_node_transform", node_name="Shelf", translation=[5.0, 1.0, -3.0])
+    editor.wait_idle()
+    scene.call("animation_create_key", nodes=["Shelf"], paths=["translation"], time=1.0)
+    editor.wait_idle()
+
+
+def last_key_point(editor, scene):
+    """The window point of the X key at 1 s; the window frames all of the translation channel's curves."""
+    animation = scene.call("get_scene_animations")["animations"][0]
+    channel   = [c["index"] for c in animation["channels"] if c["path"] == "Translation"][0]
+    scene.call("set_animation_target", animation=animation["name"], visible_channels=[channel])
+    editor.call("set_window_visibility", {"title": "Animation", "visible": True, "focus": True})
+    editor.wait_frames(8)
+    items  = editor.call("get_imgui_items", {"limit": 5000, "visible_only": False})["items"]
+    canvas = max((item for item in items if "curve_pane" in item.get("window", "")), key=lambda item: item["width"] * item["height"])
+    # Times 0 - 1 with a margin of 5 %, values -3 - 5 with one of 10 %, under a ruler of 22 pixels.
+    return (canvas["x"] + (canvas["width"] * (1.05 / 1.1)), canvas["y"] + canvas["height"] - ((canvas["height"] - 22.0) * (8.8 / 9.6)))
+
+
+def check_affordances_animation_press(editor, scene):
+    """During the play: a click selects the key, a drag of it is refused and keeps the selection."""
+    keys   = animation_keys(scene)
+    entries = undo_entries(editor)
+    x, y   = last_key_point(editor, scene)
+    editor.call("mouse_click", {"x": x, "y": y})
+    editor.wait_frames(4)
+    check("affordances: a click on a key of the Animation window during a play is no refused edit", notice_texts(editor) == [], f"{notice_texts(editor)}")
+    log_start = len(editor.read_log())
+    editor.call("mouse_drag", {"from": [x, y], "to": [x - 80.0, y + 30.0], "frames": 10})
+    editor.wait_frames(4)
+    log = editor.read_log()[log_start:]
+    check("affordances: a drag of the key during a play moves nothing and names the refusal once",
+          (animation_keys(scene) == keys) and (undo_entries(editor) == entries) and (len(notice_texts(editor)) == 1) and (log.count(f"Key drag of '{scene.name}' {PROVOKED}") == 1), f"{keys} -> {animation_keys(scene)}, {notice_texts(editor)}")
+
+
+def check_affordances_animation_selection(editor, scene):
+    """After the stop: the key pressed during the play is still the selected one, and its drag moves it."""
+    scene.call("select_items", ids=[])  # the Delete key deletes selected nodes too
+    x, y    = last_key_point(editor, scene)
+    keys    = animation_keys(scene)
+    entries = undo_entries(editor)
+    editor.call("mouse_wheel", {"x": x - 40.0, "y": y + 60.0, "dy": 0.0})  # the pointer over the canvas, no press
+    editor.call("key_press", {"key": "delete"})
+    editor.wait_idle()
+    deleted = animation_keys(scene)
+    check("affordances: the key clicked and dragged during the play is the selected one after it", (sum(deleted[0]) == sum(keys[0]) - 1) and (len(undo_entries(editor)) == len(entries) + 1), f"{keys} -> {deleted}")
+    if undo_entries(editor) != entries:
+        editor.call("undo")
+        editor.wait_idle()
+    x, y = last_key_point(editor, scene)
+    editor.call("mouse_drag", {"from": [x, y], "to": [x - 80.0, y + 30.0], "frames": 10})
+    editor.wait_idle()
+    check("affordances: the same drag moves the key once no scene plays", (animation_keys(scene) != keys) and (len(undo_entries(editor)) == len(entries) + 1), f"{keys} -> {animation_keys(scene)}")
 
 
 def check_affordances_pull(editor):
@@ -766,19 +980,36 @@ def run_affordances(editor, work, screenshot_dir):
     window   = show_viewport(editor, scene.name)
     viewport = cv.viewport_of(editor, scene.name)
     scene.call("select_items", paths=["Shelf"])
+    make_animation(editor, scene)
+    show_viewport(editor, scene.name)
     cv.choose_move_tool(editor, viewport)
+    set_operations_filter(editor, "Make Raytrace")
+    filtered = filtered_operation_height(editor)
+    show_viewport(editor, scene.name)
     start = scene.transforms(NODES + ("Shelf", "Floor", "Lamp"))
     scene.play(4)
     check_affordances_gizmo(editor, scene, viewport, False)
     check_affordances_properties(editor, scene, False)
     check_affordances_hierarchy(editor, scene, False)
     check_affordances_undo_key(editor, window)
-    check_affordances_windows(editor)
+    editor.call("set_window_visibility", {"title": "Operations", "visible": True, "focus": True})
+    editor.wait_frames(8)
+    check("affordances: the blocks whose controls the Operations filter hides take no space during a play",
+          (filtered is not None) and (filtered_operation_height(editor) == filtered), f"{filtered} -> {filtered_operation_height(editor)}")
+    set_operations_filter(editor, "")
+    check_affordances_windows(editor, False)
+    check_affordances_animation_press(editor, scene)
     if screenshot_dir:
         scene.call("select_items", paths=["Lamp"])
         editor.wait_frames(8)
         editor.call("capture_screenshot", {"path": os.path.join(screenshot_dir, "affordances_playing.png")})
+    noticed = notice_texts(editor)
     scene.stop("revert")
+    editor.wait_frames(3)
+    check("affordances: the end of the last play clears the status bar's refusal", (len(noticed) == 1) and (notice_texts(editor) == []), f"{noticed} {notice_texts(editor)}")
+    check_affordances_animation_selection(editor, scene)
+    scene.call("select_items", paths=["Shelf"])  # Group Selected is enabled with a selection
+    check_affordances_windows(editor, True)
     check("affordances: after the revert every node is where it was", scene.transforms(NODES + ("Shelf", "Floor", "Lamp")) == start)
     scene.call("select_items", paths=["Shelf"])
     show_viewport(editor, scene.name)
@@ -790,7 +1021,8 @@ def run_affordances(editor, work, screenshot_dir):
     check_affordances_pull(editor)
     log = editor.read_log()[log_start:]
     lines = [line for line in log.splitlines()
-             if (("] [W] [" in line) or ("] [E] [" in line)) and (PROVOKED not in line) and ("Used fallback smooth normal" not in line)]
+             if (("] [W] [" in line) or ("] [E] [" in line)) and (PROVOKED not in line) and ("Used fallback smooth normal" not in line)
+             and ("Background apply took" not in line)]  # the main-thread time of the Level Kit window's thumbnails depends on the machine's load
     check("affordances: the group logs no warning or error but the refusals", lines == [], "; ".join(lines[:3])[:400])
 
 

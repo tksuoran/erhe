@@ -373,7 +373,7 @@ public:
     // adjust_scale() once per frame, and end_scripted_drag() records the
     // undoable operation and releases the bodies like a gizmo release.
     // Refused while a pointer drag, a scripted drag or a component selection
-    // is active, or when nothing is selected.
+    // is active, when nothing is selected, or by get_drag_play_refusal().
     // A translate drag snaps the transform anchor to the surface with `surface` (D4.6, U51), along surface.direction or, with
     // camera_ray, the last viewport camera's ray through the anchor; a drag of any kind snaps to connectors within
     // connector_snap_distance meters (D3.13, 0 = off), turning by connector_snap_orientation, rotate with surface.orient (U50).
@@ -383,7 +383,7 @@ public:
         Surface_drag_direction     surface_direction_mode,
         float                      connector_snap_distance,
         Connector_snap_orientation connector_snap_orientation
-    ) -> bool;
+    ) -> std::string; // why the drag did not start; empty when it did
     auto end_scripted_drag  () -> std::string; // record_transform_operation()'s refusal
     // Cancels the gizmo drag of nodes (pointer or scripted): the entries, their bodies and the moved layouts'
     // children return to the drag start and nothing is recorded. False when no node drag is active.
@@ -526,6 +526,8 @@ private:
     void on_active_item     (Active_item_changed_message& message);
     void on_animation_update(Animation_update_message& message);
     void on_node_touched    (Node_touched_message& message);
+    // While a scene plays only the pull of jointed bodies starts (it records nothing); empty when the drag may start.
+    [[nodiscard]] auto get_drag_play_refusal(Transform_drag_kind kind) const -> std::string;
     // Whether a paused playback pose may become the authored pose (adopt_playback_pose()).
     [[nodiscard]] auto can_adopt_playback_pose() const -> bool;
     // At an edit's start: adopts the poses that a selection made during a play left as they were.
@@ -535,6 +537,7 @@ private:
         unchanged = 0,
         restored
     };
+    [[nodiscard]] auto is_moved_by_drag(const Transform_entry& entry) const -> bool;
     [[nodiscard]] auto take_back_node_edit(const std::string& refusal) -> Take_back;
     void on_render_scene_view(Render_scene_view_message& message);
     void on_close_scene     (Close_scene_message& message);

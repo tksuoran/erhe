@@ -358,6 +358,9 @@ auto Lightmap_window::reorder_charts_by_bake(const int tile) -> bool
 
 auto Lightmap_window::start_bake_to_disk() -> bool
 {
+    if (m_context.operation_stack->refuse_during_play("Batch Process All Tiles")) { // its files must not hold played poses
+        return false;
+    }
     // Baking reads the base variants (deferred ones get built).
     request_deferred_base_builds_in_all_scenes(m_context);
     if (m_context.lightmap_baker == nullptr) {
@@ -692,11 +695,15 @@ void Lightmap_window::update()
     }
     if (m_save_all_requested) {
         m_save_all_requested = false;
-        static_cast<void>(save_all_tiles());
+        if (!m_context.operation_stack->refuse_during_play("Save All Tiles")) {
+            static_cast<void>(save_all_tiles());
+        }
     }
     if (m_clear_all_requested) {
         m_clear_all_requested = false;
-        static_cast<void>(clear_all_tiles());
+        if (!m_context.operation_stack->refuse_during_play("Clear All Tiles")) {
+            static_cast<void>(clear_all_tiles());
+        }
     }
 
     // Offline bake-to-disk: one tile per frame; each call blocks for that
@@ -800,7 +807,8 @@ void Lightmap_window::update()
 void Lightmap_window::imgui()
 {
     Lightmap_config& config = m_context.editor_settings->lightmap;
-    const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Lightmap", Play_gate_extent::group};
+    const Operation_stack& operation_stack = *m_context.operation_stack;
+    const Play_hold        play_hold       = operation_stack.get_play_hold(); // asked once per frame
 
     // UV unwrap and atlas layout are CPU-only and stay usable; everything
     // that shoots rays (bakes and their tunables) is held when the baker's
@@ -836,6 +844,8 @@ void Lightmap_window::imgui()
     }
 
     {
+        // With a live partition an edit of the grid prepares the tiles again.
+        const Play_gate_scope play_gate{operation_stack, play_hold, "Edit lightmap grid", Play_gate_extent::group};
         // Grid density: cell size (m) x tile texture size = the nominal
         // texel density of every level-0 tile. A live partition was clipped
         // against the old grid, so a committed cell-size edit re-prepares.
@@ -888,6 +898,8 @@ void Lightmap_window::imgui()
                 "partition, changing it re-prepares the world-space tiles."
             );
         }
+    }
+    {
         ImGui::SetNextItemWidth(120.0f);
         if (ImGui::DragInt("Resident tiles", &config.resident_tile_budget, 0.1f, 1, 64)) {
             m_context.app_settings->settings_store().touch();
@@ -1002,7 +1014,7 @@ void Lightmap_window::imgui()
             }
         }
         ImGui::BeginDisabled(async_busy);
-        if (ImGui::Button("Prepare World-Space Tiles")) {
+        if (gated_button("Prepare World-Space Tiles", operation_stack, play_hold, "Prepare World-Space Tiles")) {
             // launch_prepare stores render_with_lightmaps now; the commit's
             // apply_visibility() applies it.
             launch_prepare();
@@ -1018,7 +1030,7 @@ void Lightmap_window::imgui()
         }
         if (partitioner.is_prepared()) {
             ImGui::SameLine();
-            if (ImGui::Button("Revert Tiling")) {
+            if (gated_button("Revert Tiling", operation_stack, play_hold, "Revert Tiling")) {
                 m_revert_tiling_requested = true; // served by update() (M2)
             }
             if (partitioner.is_prepared()) {
@@ -1063,7 +1075,7 @@ void Lightmap_window::imgui()
                 // update() - the atlas readback must not run mid-ImGui.
                 const bool reorder_available = (config.uv_parameterizer == 4) && bake_supported;
                 ImGui::BeginDisabled(!reorder_available);
-                if (ImGui::Button("Reorder Charts By Bake")) {
+                if (gated_button("Reorder Charts By Bake", operation_stack, play_hold, "Reorder charts")) {
                     m_reorder_requested_tile = c_reorder_all_tiles;
                 }
                 ImGui::EndDisabled();
@@ -1078,7 +1090,7 @@ void Lightmap_window::imgui()
                 }
                 ImGui::SameLine();
                 ImGui::BeginDisabled(!reorder_available);
-                if (ImGui::Button("Reorder Active Charts")) {
+                if (gated_button("Reorder Active Charts", operation_stack, play_hold, "Reorder charts")) {
                     m_reorder_requested_tile = c_reorder_active_tiles;
                 }
                 ImGui::EndDisabled();
@@ -1116,14 +1128,14 @@ void Lightmap_window::imgui()
                             layout_tile.has_content ? "" : " (empty)"
                         );
                         ImGui::SameLine();
-                        if (ImGui::SmallButton("Subdivide")) {
+                        if (gated_small_button("Subdivide", operation_stack, play_hold, "Subdivide tile")) {
                             const std::string error = subdivide_tile(layout_tile.key);
                             if (!error.empty() && (m_context.lightmap_report != nullptr)) {
                                 m_context.lightmap_report->add_warning(Lightmap_report::Stage::layout, "subdivide", error);
                             }
                         }
                         ImGui::SameLine();
-                        if (ImGui::SmallButton("Merge")) {
+                        if (gated_small_button("Merge", operation_stack, play_hold, "Merge tiles")) {
                             const std::string error = merge_tile(layout_tile.key);
                             if (!error.empty() && (m_context.lightmap_report != nullptr)) {
                                 m_context.lightmap_report->add_warning(Lightmap_report::Stage::layout, "merge", error);
@@ -1131,7 +1143,7 @@ void Lightmap_window::imgui()
                         }
                         ImGui::SameLine();
                         ImGui::BeginDisabled(!reorder_available);
-                        if (ImGui::SmallButton("Reorder")) {
+                        if (gated_small_button("Reorder", operation_stack, play_hold, "Reorder charts")) {
                             // This tile only; the other tiles re-unwrap in
                             // default order, so their packing (and disk
                             // restore) is unaffected.
@@ -1223,7 +1235,9 @@ void Lightmap_window::imgui()
         // viewport keeps showing the published bake); Start resumes where
         // it paused; Reset is the explicit restart.
         const bool baking = m_context.lightmap_baker->is_baking_enabled();
-        if (ImGui::Button(baking ? "Stop###bake_toggle" : "Start###bake_toggle")) {
+        // A bake reads the scene: none starts during a play, a running one can stop.
+        const Play_hold start_hold = baking ? Play_hold::none : play_hold;
+        if (gated_button(baking ? "Stop###bake_toggle" : "Start###bake_toggle", operation_stack, start_hold, "Lightmap bake")) {
             m_context.lightmap_baker->set_baking_enabled(!baking);
             if (!baking) {
                 // Baking reads the base variants (deferred ones get built).
@@ -1239,7 +1253,7 @@ void Lightmap_window::imgui()
             );
         }
         ImGui::SameLine();
-        if (ImGui::Button("Single Iteration")) {
+        if (gated_button("Single Iteration", operation_stack, play_hold, "Lightmap bake")) {
             m_context.lightmap_baker->request_single_iteration();
         }
         if (ImGui::IsItemHovered()) {
@@ -1358,7 +1372,7 @@ void Lightmap_window::imgui()
             if (ImGui::IsItemHovered()) {
                 ImGui::SetTooltip("Accumulation sweeps gathered per tile before it is written to disk.");
             }
-            if (ImGui::Button("Batch Process All Tiles")) {
+            if (gated_button("Batch Process All Tiles", operation_stack, play_hold, "Batch Process All Tiles")) {
                 m_bake_to_disk_requested = true; // served by update() (M2)
             }
             if (ImGui::IsItemHovered()) {
@@ -1370,7 +1384,7 @@ void Lightmap_window::imgui()
                 );
             }
             ImGui::SameLine();
-            if (ImGui::Button("Save All Tiles")) {
+            if (gated_button("Save All Tiles", operation_stack, play_hold, "Save All Tiles")) {
                 m_save_all_requested = true; // served by update() (M2)
             }
             if (ImGui::IsItemHovered()) {
@@ -1382,7 +1396,7 @@ void Lightmap_window::imgui()
                 );
             }
             ImGui::SameLine();
-            if (ImGui::Button("Clear All Tiles")) {
+            if (gated_button("Clear All Tiles", operation_stack, play_hold, "Clear All Tiles")) {
                 m_clear_all_requested = true; // served by update() (M2)
             }
             if (ImGui::IsItemHovered()) {

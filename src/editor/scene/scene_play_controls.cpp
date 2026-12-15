@@ -232,7 +232,7 @@ void Scene_play_controls::imgui(const std::shared_ptr<Scene_root>& scene_root, c
     if (!scene_root) {
         static_cast<void>(button(play_labels, Control_enable::disabled, Control_accent::none, "no scene"));
     } else if (!scene_root->get_scene_play().is_playing()) {
-        const char* const refusal = get_play_refusal(m_context, *scene_root.get());
+        const char* const refusal = get_play_refusal(m_context, *scene_root.get(), Play_refusal_use::control);
         if (button(play_labels, (refusal != nullptr) ? Control_enable::disabled : Control_enable::enabled, Control_accent::none, refusal)) {
             queue_play(scene_root);
         }

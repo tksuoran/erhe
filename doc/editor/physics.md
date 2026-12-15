@@ -128,7 +128,8 @@ player is `doc/editor/game.md` "Play and stop".
   refusal ends no drag), while a save or Export runs, and
   while the scenes are not quiescent (`Scene_save_service::get_busy_reason()`,
   the test the start of a save makes: queued or running operations, commits
-  and loads, a live edit, a mouse drag).
+  and loads, a live edit, a mouse drag, a held row or slider), and while a PVS
+  or a lightmap bake runs.
 - The record (`Play_node_start`) holds, for every node with a body of
   intended motion mode dynamic and every character node, the node, its
   authored local transform and its xformOp stack.
@@ -186,7 +187,8 @@ touches:
   stopped; Stop (keeps) and Revert when playing without a player; Stop, which
   reverts, when playing with one. A control is disabled with the refusal as
   its tooltip (`get_play_refusal()`, `get_stop_refusal()`, the same
-  functions `play_scene()` and `stop_scene()` start with); without a scene
+  functions `play_scene()` and `stop_scene()` start with; an open value edit
+  does not disable Play, whose press ends it); without a scene
   the tooltip says so. The controls of a playing scene are drawn in the
   accent color of an armed Autokey (`windows/armed_accent.hpp`). A click is queued
   (`Imgui_windows::queue()`) and runs in the prepare phase.

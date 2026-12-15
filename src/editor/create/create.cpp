@@ -139,7 +139,7 @@ void Create::terrain_form_imgui(Scene_root& scene_root)
 {
     ImGui::PushID("terrain");
     terrain_create_settings_imgui(m_terrain_settings);
-    if (ImGui::Button("Create Terrain", get_button_size())) {
+    if (gated_button("Create Terrain", *m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Create Terrain", get_button_size())) {
         // A terrain is made under the scene root, beside MCP terrain_create.
         const std::shared_ptr<erhe::scene::Node> root = scene_root.get_hosted_scene()->get_root_node();
         std::optional<std::string> refusal = terrain_scene_refusal(scene_root);
@@ -187,29 +187,30 @@ void Create::window_imgui()
 
     const glm::mat4 world_from_node = parent->world_from_node();
 
-    const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Create", Play_gate_extent::group};
+    const Operation_stack& operation_stack = *m_context.operation_stack;
+    const Play_hold        play_hold       = operation_stack.get_play_hold(); // asked once per frame
 
     ImGui::Text("Nodes");
     const auto button_size = get_button_size();
-    if (ImGui::Button("Xform", button_size)) {
+    if (gated_button("Xform", operation_stack, play_hold, "Create Xform", button_size)) {
         m_context.scene_commands->create_new_xform(parent.get());
     }
-    if (ImGui::Button("Camera", button_size)) {
+    if (gated_button("Camera", operation_stack, play_hold, "Create Camera", button_size)) {
         m_context.scene_commands->create_new_camera(parent.get());
     }
-    if (ImGui::Button("Light", button_size)) {
+    if (gated_button("Light", operation_stack, play_hold, "Create Light", button_size)) {
         m_context.scene_commands->create_new_light(parent.get());
     }
-    if (ImGui::Button("Curve", button_size)) {
+    if (gated_button("Curve", operation_stack, play_hold, "Create Curve", button_size)) {
         m_context.scene_commands->create_new_curve(parent.get());
     }
-    if (ImGui::Button("Player", button_size)) {
+    if (gated_button("Player", operation_stack, play_hold, "Create Player", button_size)) {
         m_context.scene_commands->create_new_character(parent.get(), Character_kind::player);
     }
-    if (ImGui::Button("Bot", button_size)) {
+    if (gated_button("Bot", operation_stack, play_hold, "Create Bot", button_size)) {
         m_context.scene_commands->create_new_character(parent.get(), Character_kind::bot);
     }
-    if (ImGui::Button("Rendertarget", button_size)) {
+    if (gated_button("Rendertarget", operation_stack, play_hold, "Create Rendertarget", button_size)) {
         // Out of the ImGui iteration: records the texture and mesh uploads
         // and creates a viewport.
         m_context.imgui_windows->queue(
@@ -255,9 +256,9 @@ void Create::window_imgui()
             erhe::primitive::c_normal_style_strings,
             IM_ARRAYSIZE(erhe::primitive::c_normal_style_strings)
         );
-        const bool create_instance = ImGui::Button("Create Instance", button_size);
+        const bool create_instance = gated_button("Create Instance", operation_stack, play_hold, "Create Instance", button_size);
         ImGui::InputText("Brush Name", &m_brush_name);
-        const bool create_brush    = ImGui::Button("Create Brush", button_size);
+        const bool create_brush    = gated_button("Create Brush", operation_stack, play_hold, "Create Brush", button_size);
         if ((create_instance || create_brush) && !m_context.operation_stack->refuse_during_play(create_brush ? "Create Brush" : "Create Instance")) {
             Brush_data brush_create_info{
                 .context      = m_context,
@@ -357,7 +358,7 @@ void Create::window_imgui()
         }
 
         //// ImGui::Text("Selected Primitive: %s", source_geo_mesh->name.c_str());
-        if (ImGui::Button("Selected Mesh to Brush") && !m_context.operation_stack->refuse_during_play("Selected Mesh to Brush")) {
+        if (gated_button("Selected Mesh to Brush", operation_stack, play_hold, "Selected Mesh to Brush") && !m_context.operation_stack->refuse_during_play("Selected Mesh to Brush")) {
             Brush_data brush_create_info{
                 .context      = m_context,
                 .app_settings = *m_context.app_settings,

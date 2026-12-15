@@ -8143,6 +8143,156 @@ TEST_F(Mcp_test, physics_play_of_two_scenes_ends_each_with_keep_and_revert)
     advance_frames(client, 4);
 }
 
+// doc/editor/operations.md "While a scene plays": a drag of a node that is no jointed body does not start, and the
+// release of a pull leaves a locked node where the play has it.
+TEST_F(Mcp_test, physics_play_refuses_a_scripted_drag_and_a_pull_leaves_locked_nodes)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_chain chain{client, env.scene_name()};
+    chain.call("create_node", json{{"name", "play_shelf"}, {"position", {4.0, 1.0, -3.0}}});
+    chain.call("character_create", json{{"name", "play_walker"}, {"position", {8.0, 6.0, 8.0}}});
+    chain.call("create_shape", json{{"shape", "box"}, {"name", "play_bob"}, {"position", {-6.0, 3.0, 0.0}}, {"motion_mode", "dynamic"}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    chain.call("set_item_property", json{{"item_name", "play_walker"}, {"property", "lock_viewport_transform"}, {"value", true}});
+    const json free_axis  = json{{"linear_axes", {true, false, false}}, {"min", -2.0}, {"max", 2.0}};
+    const json fixed_axes = json{{"linear_axes", {false, true, true}},  {"min", 0.0},  {"max", 0.0}};
+    chain.call("create_physics_joint_settings", json{{"name", "play_slider"}, {"limits", json::array({free_axis, fixed_axes})}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    chain.call("create_joint", json{{"node_name", "play_bob"}, {"settings_name", "play_slider"}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+
+    const auto local = [&chain](const char* const name) -> json {
+        return chain.call("get_node_details", json{{"node_name", name}}).at("local_transform");
+    };
+    const json shelf  = local("play_shelf");
+    const json stacks = chain.stacks();
+    // Selected before the play: the drag's entry of the walker holds this pose.
+    ASSERT_EQ(chain.call("select_items", json{{"paths", {"play_bob", "play_walker"}}}).value("selected_count", 0), 2);
+    const json walker_start = local("play_walker");
+    chain.play_for(10);
+    ASSERT_NE(local("play_walker"), walker_start) << "the walker does not fall";
+    const double                  height_before = local("play_walker").at("translation")[1].get<double>();
+    const Mcp_client::Tool_result pull          = client.call_tool("drag_selection", json{{"translation", {1.0, 0.0, 0.0}}, {"frames", 5}});
+    EXPECT_FALSE(pull.is_error) << pull.text;
+    const double height_after = local("play_walker").at("translation")[1].get<double>();
+    EXPECT_LT(height_after, height_before) << "the release of the pull put the walker back to its pose at the selection";
+
+    ASSERT_EQ(chain.call("select_items", json{{"paths", {"play_shelf"}}}).value("selected_count", 0), 1);
+    for (const bool release : {true, false}) {
+        const Mcp_client::Tool_result drag = client.call_tool("drag_selection", json{{"translation", {1.0, 0.0, 0.0}}, {"frames", 2}, {"release", release}});
+        EXPECT_TRUE(drag.is_error);
+        EXPECT_NE(drag.text.find("the scene is playing"), std::string::npos) << drag.text;
+        EXPECT_EQ(local("play_shelf"), shelf);
+    }
+    chain.call("physics_stop", json{{"result", "revert"}});
+    EXPECT_EQ(chain.stacks().dump(), stacks.dump());
+    EXPECT_EQ(local("play_walker"), walker_start);
+    EXPECT_FALSE(client.call_tool("drag_selection", json{{"translation", {1.0, 0.0, 0.0}}, {"frames", 2}}).is_error) << "the same drag once no scene plays";
+    EXPECT_NE(local("play_shelf"), shelf);
+}
+
+// Properties > Generate during a play starts no job: its result would be recorded after the stop.
+TEST_F(Mcp_test, physics_play_refuses_a_terrain_texture_coordinate_job)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_chain chain{client, env.scene_name()};
+    chain.call("terrain_create", json{{"name", "play_ground"}, {"region_size", 64}, {"position", {100.0, 0.0, 100.0}}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_EQ(chain.call("select_items", json{{"paths", {"play_ground"}}}).value("selected_count", 0), 1);
+    ASSERT_FALSE(client.call_tool("set_window_visibility", json{{"title", "Properties"}, {"visible", true}, {"focus", true}}).is_error);
+    advance_frames(client, 8);
+
+    // The hand-written rows sit in closed groups.
+    for (const char* const group : {"Terrain Surface", "Terrain"}) {
+        const json listed = client.call_tool("get_imgui_items", json{{"window", "Properties"}, {"limit", 3000}, {"visible_only", false}, {"label_contains", group}}).payload;
+        json       header;
+        for (const json& item : listed.at("items")) {
+            if ((item.value("display_label", "") == group) && item.at("status").value("openable", false)) {
+                header = item;
+            }
+        }
+        ASSERT_FALSE(header.is_null()) << group;
+        if (!header.at("status").value("opened", false)) {
+            const json selector = json{{"window", "Properties"}, {"id", header.at("id")}};
+            ASSERT_FALSE(client.call_tool("imgui_scroll_to_item", selector).is_error);
+            ASSERT_FALSE(client.call_tool("imgui_click", selector).is_error);
+            advance_frames(client, 4);
+        }
+    }
+
+    const json button = json{{"window", "Properties"}, {"label", "Texture Coordinates.generate"}};
+    const auto click_generate = [&client, &button]() {
+        const Mcp_client::Tool_result scrolled = client.call_tool("imgui_scroll_to_item", button);
+        ASSERT_FALSE(scrolled.is_error) << scrolled.text;
+        const Mcp_client::Tool_result clicked = client.call_tool("imgui_click", button);
+        ASSERT_FALSE(clicked.is_error) << clicked.text;
+        advance_frames(client, 4);
+    };
+    const auto job = [&chain]() -> json {
+        return chain.call("terrain_get", json{{"terrain_name", "play_ground"}}).at("texture_coordinates_job");
+    };
+    const json stacks = chain.stacks();
+    chain.play_for(2);
+    click_generate();
+    EXPECT_TRUE(job().is_null()) << job().dump();
+    chain.call("physics_stop", json{{"result", "revert"}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    EXPECT_EQ(chain.stacks().dump(), stacks.dump());
+    click_generate();
+    EXPECT_FALSE(job().is_null()) << "the same click once no scene plays";
+    static_cast<void>(client.call_tool("terrain_cancel_texture_coordinates", json{{"scene_name", env.scene_name()}, {"terrain_name", "play_ground"}}));
+    for (int i = 0; (i < 600) && (job().at("state") != "finished"); ++i) {
+        advance_frames(client, 10);
+    }
+    EXPECT_EQ(job().at("state"), "finished");
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+}
+
+// doc/plans/physics_play.md P5: an operation one play holds is no work a second play waits for.
+TEST_F(Mcp_test, physics_play_of_a_second_scene_starts_beside_a_held_operation)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    const std::string  second_name = create_new_scene(client);
+    ASSERT_FALSE(second_name.empty());
+    Physics_play_chain first {client, env.scene_name()};
+    Physics_play_chain second{client, second_name};
+    first.call("terrain_create", json{{"name", "held_ground"}, {"region_size", 64}, {"position", {100.0, 0.0, 100.0}}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    first.call("terrain_generate_texture_coordinates", json{{"terrain_name", "held_ground"}, {"method", "area_transport"}, {"hold", true}});
+    const std::size_t depth         = first.stacks().at("undo").size();
+    const json        second_before = second.transforms();
+
+    // The solve ends during the play, so its operation is held.
+    const auto status = [&client]() -> json { return client.call_tool("get_async_status", json::object()).payload; };
+    first.play_for(4);
+    EXPECT_EQ(status().at("held_operations"), 0);
+    first.call("terrain_release_texture_coordinates_hold", json{{"terrain_name", "held_ground"}});
+    for (int i = 0; (i < 600) && (status().at("held_operations") == 0); ++i) {
+        advance_frames(client, 10);
+    }
+    const json held = status();
+    EXPECT_EQ(held.at("held_operations"),   1);
+    EXPECT_EQ(held.at("queued_operations"), 0);
+    EXPECT_EQ(held.at("idle"),              true);
+
+    second.play_for(10);
+    EXPECT_NE(second.transforms().dump(), second_before.dump());
+    first.call("physics_stop", json{{"result", "revert"}});
+    advance_frames(client, 4);
+    EXPECT_EQ(status().at("held_operations"), 1) << "the second scene still plays";
+    EXPECT_EQ(first.stacks().at("undo").size(), depth);
+    second.call("physics_stop", json{{"result", "revert"}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    EXPECT_EQ(status().at("held_operations"), 0);
+    EXPECT_EQ(first.stacks().at("undo").size(), depth + 1);
+    EXPECT_EQ(second.transforms().dump(), second_before.dump());
+    client.call_tool("close_scene", json{{"scene_name", second_name}});
+    advance_frames(client, 4);
+}
+
 // doc/plans/physics_play.md B2: a play and its end leave the playback of a node without a body alone.
 TEST_F(Mcp_test, physics_play_revert_leaves_animation_playback_alone)
 {

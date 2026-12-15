@@ -321,6 +321,11 @@ auto Terrain_texture_map_jobs::start(
     if (find_terrain_system(*terrain) == nullptr) {
         return fmt::format("terrain '{}' is not in a scene", terrain->get_name());
     }
+    // Its result would be recorded after the play's end.
+    constexpr std::string_view action{"Generate texture coordinates"};
+    if (m_context.operation_stack->refuse_during_play(action)) {
+        return m_context.operation_stack->get_play_refusal(action);
+    }
     const std::optional<std::string> refusal = terrain_texture_coordinates_generate_refusal(*terrain, parameters.method);
     if (refusal.has_value()) {
         return refusal;

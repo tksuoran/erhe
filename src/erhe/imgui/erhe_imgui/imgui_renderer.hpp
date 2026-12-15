@@ -287,6 +287,8 @@ public:
     void register_imgui_host  (Imgui_host* viewport);
     void unregister_imgui_host(Imgui_host* viewport);
     [[nodiscard]] auto get_imgui_hosts   () const -> const std::vector<Imgui_host*>&;
+    // True while a widget of any host is held or focused and has changed its value: its release ends the edit.
+    [[nodiscard]] auto is_value_edit_open() const -> bool;
     [[nodiscard]] auto get_imgui_settings() const -> const Imgui_settings&;
 
     void set_ime_data(ImGuiViewport* viewport, ImGuiPlatformImeData* data);

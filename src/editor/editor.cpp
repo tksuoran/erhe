@@ -1757,9 +1757,7 @@ public:
         take_m2_term(m_phase_timing.m2_sim_us);
         // The status bar's refusal belongs to the previous action: a press starts the next one.
         for (const erhe::window::Input_event& input_event : input_events) {
-            const bool key_press    = (input_event.type == erhe::window::Input_event_type::key_event) && input_event.u.key_event.pressed;
-            const bool button_press = (input_event.type == erhe::window::Input_event_type::mouse_button_event) && input_event.u.mouse_button_event.pressed;
-            if (key_press || button_press) {
+            if (input_event.is_press()) {
                 m_operation_stack->clear_refusal_notice();
                 break;
             }
@@ -3752,7 +3750,7 @@ public:
 
             ERHE_INIT_STEP_BEGIN("Some windows")
             {
-                m_operation_stack        = std::make_unique<Operation_stack                 >(*m_commands.get(),       *m_imgui_renderer.get(), *m_imgui_windows.get(), m_app_context);
+                m_operation_stack        = std::make_unique<Operation_stack                 >(*m_commands.get(),       *m_imgui_renderer.get(), *m_imgui_windows.get(), m_app_context, *m_app_message_bus.get());
                 m_scene_save_service     = std::make_unique<Scene_save_service              >(m_app_context);
                 m_editor_asset_registry  = std::make_unique<Editor_asset_registry           >(std::filesystem::path{"cache"} / "editor_assets");
                 m_asset_browser          = std::make_unique<Asset_browser                   >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context, *m_app_message_bus.get(), *m_background_executor.get());

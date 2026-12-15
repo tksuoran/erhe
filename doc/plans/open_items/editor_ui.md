@@ -14,6 +14,9 @@ physics: `doc/editor/physics.md`.
   `doc/plans/animation.md`. Every decision is answered.
   The series closes the defect that a rigid body on an animated node rewrites
   the node's authored transform each physics step.
+- Delete with the pointer over the Animation window deletes the selected key
+  and also the selected nodes (seen 2026-12-15 by reading and in a run of the
+  play gate checks): the window's key has to consume the command.
 - With nothing explicitly active and several scenes open, the hovered
   view's scene becomes the active scene without an
   `Active_scene_changed_message` (`Selection::get_active_scene_root()`,

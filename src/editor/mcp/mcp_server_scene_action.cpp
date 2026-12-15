@@ -2078,8 +2078,9 @@ auto Mcp_server::action_drag_selection(const json& args) -> std::string
         if (!has_center) {
             steps.center = shared.world_from_anchor_initial_state.get_translation();
         }
-        if (!transform_tool->begin_scripted_drag(steps.kind, steps.surface, steps.surface_direction_mode, steps.connector_snap_distance, steps.connector_snap_orientation)) {
-            return make_error_content("Drag refused: a pointer drag is active");
+        const std::string drag_refusal = transform_tool->begin_scripted_drag(steps.kind, steps.surface, steps.surface_direction_mode, steps.connector_snap_distance, steps.connector_snap_orientation);
+        if (!drag_refusal.empty()) {
+            return make_error_content(drag_refusal);
         }
         steps.request = m_current_request;
         m_selection_drag_steps = steps;

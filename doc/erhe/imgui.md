@@ -159,6 +159,8 @@ over it.
   an interaction (the button release, Enter) is therefore still routed by the
   request made while it was in progress, and stays with ImGui; the window gets
   the input from the following frame on.
+- `Imgui_renderer::is_value_edit_open()` is true while a widget of any host is
+  held or focused and has changed its value since it became active.
 - A window with finer-grained needs calls `is_input_owned_elsewhere()` itself
   with the window that holds its interactive area. The editor's
   `Viewport_window` does so for its child window, and lets an ImGui drag and

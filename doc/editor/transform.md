@@ -223,23 +223,26 @@ start (`Rotation_inspector`: the Euler field edits the degrees it shows).
 While any scene plays, the end of a node edit records no operation, keys
 nothing and follows no layout or attachment
 (`record_transform_operation()`, `doc/editor/operations.md` "While a scene
-plays"). `take_back_node_edit()` puts every moved entry back at its authored
-local transform and xform op stack from the start of the edit, places its body
+plays"). `take_back_node_edit()` puts every entry the edit moved back at its
+authored local transform and xform op stack from the start of the edit, places its body
 there at rest and logs the refusal; `drag_selection` replies it as its error.
+An entry with Lock Transform is not moved by a drag, so neither this nor
+`cancel_node_drag()` writes it (`is_moved_by_drag()`): a character beside a
+pulled body keeps the pose its controller gives it.
 
 The node of a dynamic body in a simulating scene is not put back: the
 simulation writes it, so where the drag left it belongs to the play, whose
 revert or kept entry covers it. That keeps the physics-driven drag of a jointed
 body usable during a play.
 
-A gizmo drag starts during a play only as the pull of a jointed body
+A gizmo drag or an MCP `drag_selection` starts during a play
+(`get_drag_play_refusal()`) only as the pull of a jointed body
 (`Physics_driven_drag::is_pull_of_jointed_bodies()`: a translate or rotate drag
 whose every moved node is a jointed dynamic body of a simulating scene); every
 other drag, a component edit among them, is refused at its start with the
 status bar notice, and the numeric fields are drawn disabled and refuse their
 edits (`apply_translation_edit()` and the others). Nothing is moved, so the
-take-back below is the guard of a drag that began in the stopped scene or of a
-scripted one.
+take-back is the guard of a drag that began before the play of another scene.
 
 An edit adopts a paused playback pose as the authored one only while no scene
 plays (`can_adopt_playback_pose()`). An edit that begins after the stop adopts

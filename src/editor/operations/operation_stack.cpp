@@ -1,6 +1,7 @@
 #include "operations/operation_stack.hpp"
 
 #include "app_context.hpp"
+#include "app_message_bus.hpp"
 #include "app_scenes.hpp"
 #include "assets/prepared_keys.hpp"
 #include "editor_log.hpp"
@@ -82,7 +83,8 @@ Operation_stack::Operation_stack(
     erhe::commands::Commands&    commands,
     erhe::imgui::Imgui_renderer& imgui_renderer,
     erhe::imgui::Imgui_windows&  imgui_windows,
-    App_context&                 context
+    App_context&                 context,
+    App_message_bus&             app_message_bus
 )
     : erhe::imgui::Imgui_window{imgui_renderer, imgui_windows, "Operation Stack", "operation_stack", true}
     , m_context     {context}
@@ -101,6 +103,14 @@ Operation_stack::Operation_stack(
 
     m_undo_command.set_host(this);
     m_redo_command.set_host(this);
+
+    m_scene_play_subscription = app_message_bus.scene_play.subscribe(
+        [this](Scene_play_message&) {
+            if (!is_any_scene_playing()) {
+                clear_refusal_notice();
+            }
+        }
+    );
 }
 
 Operation_stack::~Operation_stack() noexcept = default;
@@ -217,11 +227,23 @@ void Operation_stack::queue_from_thread(const std::shared_ptr<Operation>& operat
     m_queued_from_threads.push_back(operation);
 }
 
+auto Operation_stack::get_waiting_count() -> std::size_t
+{
+    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_thread_queue_mutex};
+    return m_queued.size() + m_queued_from_threads.size();
+}
+
 auto Operation_stack::get_queued_count() -> std::size_t
 {
     verify_main_thread();
-    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_thread_queue_mutex};
-    return m_queued.size() + m_queued_from_threads.size() + m_refused_applied.size();
+    // update() undoes the refused ones during a play too.
+    return m_refused_applied.size() + (is_any_scene_playing() ? 0 : get_waiting_count());
+}
+
+auto Operation_stack::get_held_count() -> std::size_t
+{
+    verify_main_thread();
+    return is_any_scene_playing() ? get_waiting_count() : 0;
 }
 
 auto Operation_stack::execute_now(const std::shared_ptr<Operation>& operation) -> Operation_outcome

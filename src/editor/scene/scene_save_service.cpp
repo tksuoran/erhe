@@ -23,6 +23,7 @@
 
 #include "erhe_commands/commands.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_verify/verify.hpp"
@@ -238,7 +239,7 @@ void Scene_save_service::refuse_requests_during_play()
     }
 }
 
-auto Scene_save_service::get_busy_reason() const -> const char*
+auto Scene_save_service::get_busy_reason(const Open_value_edit open_value_edit) const -> const char*
 {
     // The scene must be quiescent: no operation queued or in flight (async
     // workers, scene commits, asset loads), no live edit that writes the
@@ -248,6 +249,10 @@ auto Scene_save_service::get_busy_reason() const -> const char*
     }
     if ((m_context.commands != nullptr) && (m_context.commands->get_active_mouse_command() != nullptr)) {
         return "a mouse drag is in progress";
+    }
+    // A held row or slider writes its scene live and records at its release.
+    if ((open_value_edit == Open_value_edit::busy) && (m_context.imgui_renderer != nullptr) && m_context.imgui_renderer->is_value_edit_open()) {
+        return "a value is being edited in a window (finish or cancel the edit first)";
     }
     if (m_context.operation_stack != nullptr) {
         const char* const block_reason = m_context.operation_stack->get_undo_block_reason();

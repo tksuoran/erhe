@@ -814,6 +814,9 @@ auto Asset_browser::try_import(const std::shared_ptr<Asset_file_geogram>& geogra
         const std::filesystem::path path = *geogram->get_source_path();
         m_context.imgui_windows->queue(
             [this, scene_root, path]() {
+                if (m_context.operation_stack->refuse_during_play("Import geogram")) { // it attaches the mesh without an operation
+                    return;
+                }
                 import_geogram(
                     erhe::primitive::Build_info{
                         .primitive_types = {
@@ -840,6 +843,9 @@ auto Asset_browser::try_instantiate(const std::shared_ptr<Asset_file_gltf>& gltf
     const std::shared_ptr<Scene_root> scene_root = get_target_scene_root();
     std::string instantiate_label = fmt::format("Instantiate as prefab '{}'", erhe::file::to_string(*gltf->get_source_path()));
     if (ImGui::MenuItem(instantiate_label.c_str(), nullptr, false, static_cast<bool>(scene_root))) {
+        if (m_context.operation_stack->refuse_during_play("Instantiate prefab")) { // the load could end after the play
+            return true;
+        }
         // Asynchronous: the menu closes immediately and the instance appears
         // when the template is ready (inline when it is already cached).
         const std::weak_ptr<Scene_root> weak_scene_root = scene_root;

@@ -1157,8 +1157,8 @@ Returns: `{queued, scene_name, prim_path, set_name, variant_name}`.
 A scene's physics play (`doc/editor/physics.md` "Play"). `physics_play
 {scene_name}` starts a play without a player; the scene simulates until it
 stops. It is refused for a scene that is already playing and while
-operations or loads are in flight, so wait for `get_async_status` after an
-edit. `physics_stop {scene_name, result}` takes `result` `keep` (the nodes stay
+operations or loads are in flight, a value is being edited in a window or a
+PVS or lightmap bake runs, so wait for `get_async_status` after an edit. `physics_stop {scene_name, result}` takes `result` `keep` (the nodes stay
 where the simulation put them, as one undo entry "Physics play") or `revert`
 (every node back bit for bit, nothing recorded); a play with a player ends with
 `revert` only. `get_physics_play_state {scene_name}` reads `scene_name`,
@@ -1174,8 +1174,8 @@ them. Every other tool, undo, redo, a save of any scene and an editor command
 called by name is an error reply "<tool> of '<scene>' refused: the scene is
 playing; stop or revert the play first" and changes nothing; stop the play
 before the edit. `batch` is refused when any of its calls is. `drag_selection`
-moves nodes, and its release puts them back and replies the refusal, except for
-a dynamic body, which stays in the play. `get_prepared_status` with `refresh` is
+is refused before it moves a node, except for a drag of jointed dynamic bodies
+alone, which pulls them and records nothing. `get_prepared_status` with `refresh` is
 refused, and an `update` stays pending until the stop. `get_geometry_graph` replies `evaluation_held` true while
 a graph waits for the stop. `frame_scene` is refused when it would create its
 camera (`doc/editor/operations.md` "While a scene plays").
@@ -1524,7 +1524,13 @@ Returns: `{undo: [{description, error?}], redo: [{description, error?}], can_und
 
 Get pending/running async operation counts. The scene is settled only when
 `pending`, `running`, `queued_operations`, `pending_scene_commits` and
-`asset_loads` are all 0. `texture_encodes` counts the texture graphs whose
+`asset_loads` are all 0. `held_operations` counts the results of background work
+that wait for the end of every play (`doc/editor/operations.md` "While a scene
+plays"): they cannot change a scene before that, so they keep neither `idle`
+false nor another scene from playing. `queued_operations` holds the operations
+that run in the next frame, or after a save or a live edit, and not the held
+ones; after the last `physics_stop` the held operations become queued ones, so
+wait for `idle` there. `texture_encodes` counts the texture graphs whose
 compressed bakes are being encoded by background jobs, or wait for them
 (`doc/editor/graph_texture.md` "Encode jobs"); `idle` is false while it is not 0.
 

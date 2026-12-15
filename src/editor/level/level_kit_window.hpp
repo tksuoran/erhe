@@ -9,6 +9,7 @@
 #include "level/kit_shape.hpp"
 #include "level/level_group.hpp"
 #include "level/level_queries.hpp"
+#include "operations/live_edit.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
 #include "erhe_message_bus/message_bus.hpp"
@@ -87,6 +88,7 @@ public:
     void imgui() override;
 
 private:
+    void edit_tooltip(const char* text) const; // of the last button drawn by gated_button()
     void level_settings_imgui   (Scene_root& scene_root);
     void shapes_imgui           (const std::shared_ptr<Scene_root>& scene_root);
     void place_parameters_imgui (const Scene_root& scene_root);
@@ -154,6 +156,8 @@ private:
     float m_module     {1.0f};
     float m_wall_height{3.0f};
     bool  m_lengths_editing{false};
+
+    Play_hold m_play_hold{Play_hold::none}; // set by imgui()
 
     // The selected piece's values as last read from its record.
     Kit_piece_editor m_piece_editor;

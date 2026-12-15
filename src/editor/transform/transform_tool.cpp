@@ -2464,18 +2464,15 @@ auto Transform_tool::on_drag_ready() -> bool
         return false;
     }
 
-    // Only the pull of a jointed body starts during a play: it records nothing (P7).
-    if (m_context.operation_stack->is_any_scene_playing()) {
-        const Transform_drag_kind kind =
-            (m_active_tool == m_scale_subtool)  ? Transform_drag_kind::scale  :
-            (m_active_tool == m_rotate_subtool) ? Transform_drag_kind::rotate :
-                                                  Transform_drag_kind::translate;
-        if (shared.component_mode || !Physics_driven_drag::is_pull_of_jointed_bodies(m_context, shared.entries, kind)) {
-            static_cast<void>(m_context.operation_stack->refuse_gesture_during_play("Transform"));
-            m_active_handle = Handle::e_handle_none;
-            m_active_tool   = nullptr;
-            return false;
-        }
+    const Transform_drag_kind drag_kind =
+        (m_active_tool == m_scale_subtool)  ? Transform_drag_kind::scale  :
+        (m_active_tool == m_rotate_subtool) ? Transform_drag_kind::rotate :
+                                              Transform_drag_kind::translate;
+    if (!get_drag_play_refusal(drag_kind).empty()) {
+        static_cast<void>(m_context.operation_stack->refuse_gesture_during_play("Transform"));
+        m_active_handle = Handle::e_handle_none;
+        m_active_tool   = nullptr;
+        return false;
     }
 
     if (!shared.component_mode) {
@@ -2493,15 +2490,11 @@ auto Transform_tool::on_drag_ready() -> bool
         m_drag_scene_view = scene_view;
     }
     if (started && !shared.component_mode) {
-        const Transform_drag_kind kind =
-            (m_active_tool == m_scale_subtool)  ? Transform_drag_kind::scale  :
-            (m_active_tool == m_rotate_subtool) ? Transform_drag_kind::rotate :
-                                                  Transform_drag_kind::translate;
-        m_physics_drag.begin(m_context, shared.entries, kind);
+        m_physics_drag.begin(m_context, shared.entries, drag_kind);
         m_drag_surface = Surface_options{};
         m_drag_surface_direction = Surface_drag_direction::explicit_vector;
         m_drag_orient_half_turn.reset();
-        if ((kind == Transform_drag_kind::translate) && (m_context.level_kits != nullptr)) {
+        if ((drag_kind == Transform_drag_kind::translate) && (m_context.level_kits != nullptr)) {
             m_drag_surface           = m_context.level_kits->get_surface_settings();
             m_drag_surface.direction = glm::normalize(m_context.level_kits->get_surface_drag_direction()); // the setting is finite and not zero
             m_drag_surface.rest      = m_context.level_kits->get_surface_rest();
@@ -3867,6 +3860,14 @@ void Transform_tool::finish_drag_step()
     update_transforms();
 }
 
+auto Transform_tool::get_drag_play_refusal(const Transform_drag_kind kind) const -> std::string
+{
+    if (!shared.component_mode && Physics_driven_drag::is_pull_of_jointed_bodies(m_context, shared.entries, kind)) {
+        return {};
+    }
+    return m_context.operation_stack->get_play_refusal("Transform");
+}
+
 auto Transform_tool::can_adopt_playback_pose() const -> bool
 {
     const Animation_player* const player = m_context.animation_player;
@@ -3888,6 +3889,13 @@ void Transform_tool::adopt_target_poses()
     }
 }
 
+auto Transform_tool::is_moved_by_drag(const Transform_entry& entry) const -> bool
+{
+    // A locked entry keeps its pose from the selection, which a play's character controller may have left since.
+    return entry.node &&
+        (m_ik_entries_appended || !erhe::utility::test_bit_set(entry.node->get_flag_bits(), editor::Editor_item_flags::lock_viewport_transform));
+}
+
 auto Transform_tool::take_back_node_edit(const std::string& refusal) -> Take_back
 {
     const auto is_moved = [](const Transform_entry& entry) -> bool {
@@ -3905,7 +3913,7 @@ auto Transform_tool::take_back_node_edit(const std::string& refusal) -> Take_bac
     };
     std::vector<std::shared_ptr<erhe::scene::Node>> restored;
     for (const Transform_entry& entry : shared.entries) {
-        if (!entry.node || is_simulated(*entry.node) || !is_moved(entry)) {
+        if (!is_moved_by_drag(entry) || is_simulated(*entry.node) || !is_moved(entry)) {
             continue;
         }
         entry.node->restore_local_transform(entry.authored_from_node_before, entry.xform_op_stack_before);
@@ -4054,13 +4062,16 @@ auto Transform_tool::begin_scripted_drag(
     const Surface_drag_direction     surface_direction_mode,
     const float                      connector_snap_distance,
     const Connector_snap_orientation connector_snap_orientation
-) -> bool
+) -> std::string
 {
     if ((m_active_handle != Handle::e_handle_none) || m_scripted_drag_active) {
-        return false;
+        return "Drag refused: a pointer drag is active";
     }
     if (shared.component_mode || shared.entries.empty()) {
-        return false;
+        return "Drag refused: no node is selected";
+    }
+    if (std::string refusal = get_drag_play_refusal(kind); !refusal.empty()) {
+        return refusal;
     }
     adopt_target_poses();
     m_scripted_drag_active = true;
@@ -4079,7 +4090,7 @@ auto Transform_tool::begin_scripted_drag(
     m_drag_orient_half_turn.reset();
     m_connector_snap_axis_mode = Connector_snap_axis_mode::full_offset; // no handle: the full offset
     begin_connector_snap(connector_snap_distance, get_effective_orientation(connector_snap_orientation, surface.orient));
-    return true;
+    return {};
 }
 
 auto Transform_tool::end_scripted_drag() -> std::string
@@ -4124,13 +4135,13 @@ auto Transform_tool::cancel_node_drag() -> bool
     m_physics_drag.end();
     m_connector_snap.end();
     for (const Transform_entry& entry : shared.entries) {
-        if (entry.node) {
+        if (is_moved_by_drag(entry)) {
             entry.node->restore_local_transform(entry.parent_from_node_before, entry.xform_op_stack_before);
         }
     }
     // After every entry is restored (an IK drag's entries are a joint chain): bodies at rest at the start pose, as an undo leaves them.
     for (const Transform_entry& entry : shared.entries) {
-        if (!entry.node) {
+        if (!is_moved_by_drag(entry)) {
             continue;
         }
         Node_physics_system* const system = find_node_physics_system(*entry.node.get());

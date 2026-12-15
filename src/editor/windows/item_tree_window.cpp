@@ -867,7 +867,7 @@ void instantiate_gltf_prefab(
         return;
     }
     const std::filesystem::path* source_path = gltf.get_source_path();
-    if ((source_path == nullptr) || (context.prefab_library == nullptr)) {
+    if ((source_path == nullptr) || (context.prefab_library == nullptr) || context.operation_stack->refuse_during_play("Instantiate prefab")) {
         return;
     }
     // Asynchronous prefab load (doc/editor/async_asset_loading_design.md step 7): the

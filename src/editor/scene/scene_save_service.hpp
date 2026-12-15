@@ -129,6 +129,13 @@ void request_prepared_status(
 // computed again (Prepared_keys). Main thread.
 void on_prefab_instances_reloaded(App_context& context, const std::shared_ptr<Scene_root>& scene_root);
 
+// Whether a widget that is being edited counts as work in flight. A press on another control ends the edit, so a control
+// does not draw itself disabled for it.
+enum class Open_value_edit : unsigned int {
+    busy = 0,
+    ignored
+};
+
 // Runs scene saves one at a time with the editor UI live
 // (doc/editor/scene_serialization.md "Saving in the background").
 class Scene_save_service
@@ -164,7 +171,7 @@ public:
     // get_busy_reason() names nothing and no scene plays.
     [[nodiscard]] auto is_scene_quiescent() const -> bool;
     // What keeps the scenes from being quiescent; nullptr when nothing does.
-    [[nodiscard]] auto get_busy_reason   () const -> const char*;
+    [[nodiscard]] auto get_busy_reason   (Open_value_edit open_value_edit = Open_value_edit::busy) const -> const char*;
 
     // Status line: a running save's scene, stage and progress; false when idle.
     [[nodiscard]] auto imgui_status() const -> bool;

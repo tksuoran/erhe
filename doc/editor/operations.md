@@ -374,7 +374,19 @@ before a save or a live edit:
 - Work that ran when the play started holds its result: a texture file load and
   a terrain texture coordinate solve hand theirs to `queue_from_thread()`. All
   other work in flight refuses the start of a play
-  (`Scene_save_service::get_busy_reason()`).
+  (`Scene_save_service::get_busy_reason()`), a widget that is held or focused
+  and has changed its value (`Imgui_renderer::is_value_edit_open()`) among it:
+  a row or a slider writes its scene live and records at its release. A text
+  field that keeps the focus after typing counts until it loses it. The
+  toolbar's Play does not draw itself disabled for such an edit, since the press
+  on it ends the edit (`Play_refusal_use::control`).
+- A held operation runs when the last play ends, so it is no work a second
+  scene's play waits for: `get_queued_count()`, and with it
+  `App_context::is_idle()`, leaves it out and `get_held_count()` counts it.
+- No job whose result would land after the stop starts during a play: a terrain
+  texture coordinate solve (`Terrain_texture_map_jobs::start()`), a mesh
+  operation, a prefab instance or an import from the Asset browser, a drop of
+  one on a viewport or the Hierarchy, a lightmap or PVS bake, LOD generation.
 - `record_play()` records the "Physics play" entry of a kept play past the
   gate, because another scene may still play.
 - `Scene_save_service` starts nothing while a scene plays. A requested save,
@@ -395,14 +407,17 @@ before a save or a live edit:
 
 - Gestures do not start. `refuse_gesture_during_play(action)` is for a gesture
   asked every frame: it logs and notes the refusal once, until the next press.
-  The Transform tool's gizmo drag, numeric fields and `create_node_from_anchor()`,
+  The Transform tool's gizmo drag and MCP `drag_selection`
+  (`Transform_tool::get_drag_play_refusal()`), numeric fields and `create_node_from_anchor()`,
   the mesh component tools' slide, loop cut, knife, inset and bevel, the paint,
   weight paint and material paint tools, the curve tool's edits, the brush tool's
   insert (its preview node is not made) and the Hierarchy's drag and drop ask it;
   the terrain, foliage and navigation paint strokes ask it in `begin()`, so their
   refusal is the gate's own text. The exceptions stay open: the Transform tool's
   pull of a jointed body (`Physics_driven_drag::is_pull_of_jointed_bodies()`),
-  selection, the Physics tool, cameras and the animation transport.
+  selection, the Physics tool, cameras and the animation transport. A press on a
+  key or a tangent handle of the Animation window selects; the first move of the
+  drag is what is refused.
 - Controls are drawn disabled with the refusal as their tooltip. A window asks
   `Operation_stack::get_play_hold()` once per frame and passes it to
   `Play_gate_scope` (`operations/play_gate_scope.hpp`), an RAII scope around one
@@ -411,9 +426,12 @@ before a save or a live edit:
   Properties rows are disabled by the one row path
   (`Dependency_property_rows::row()`), the Hierarchy's context menu callbacks by
   `Item_tree::Context_menu_effect::edits`, the Commands menu's Edit, Create,
-  Geometry, Mesh and File entries by their path, and the Operations, Create,
-  Lightmap, PVS, LOD and Level Kit windows and the Animation window's keying
-  buttons by a scope.
+  Geometry, Mesh and File entries by their path, and the controls that edit in
+  the Operations, Create, Lightmap, PVS, LOD and Level Kit windows and the
+  Animation window's keying buttons by a scope. What edits no scene stays
+  enabled: the cancel of a bake, a fetch or a prepare, previews, overlays, tool
+  values and the settings of the next bake or generation. A group in which
+  nothing was drawn takes no space.
 - Code that changes a scene or an asset without the stack refuses in the code
   that performs the action, so a greyed control is not the only guard: Create
   Brush, `Operations::create_brush()`, Prepare World-Space Tiles and Revert
@@ -422,12 +440,16 @@ before a save or a live edit:
   `make_material_external()` and `make_material_internal()`, the texture graph's
   New Material.
 - A refusal that follows an action stays in `Operation_stack::get_refusal_notice()`,
-  which `Status_line` draws, until the next key or mouse press
-  (`Editor` clears it when the input events hold a press, before the commands
-  run). `refuse_during_play()`, a refused `queue()` and `execute_now()`, and a
+  which `Status_line` draws, until the next press of a key, a mouse button, a
+  controller button or an XR boolean action (`Input_event::is_press()`; `Editor`
+  clears it when the input events hold a press, before the commands run) or the
+  end of the last play (`Scene_play_message`). `refuse_during_play()`, a refused `queue()` and `execute_now()`, and a
   declined undo or redo set it; a disabled control sets none, it has its tooltip.
-- `get_play_refusal(context, scene_root)` (`scene/scene_play.hpp`) also names a
-  running PVS bake, which reads the scene's meshes.
+- `get_play_refusal(context, scene_root, use)` (`scene/scene_play.hpp`) also
+  names a running PVS bake and a running lightmap bake, the interactive one and
+  Batch Process All Tiles: both read the scene's meshes and transforms, and the
+  lightmap bake writes its tiles to files. Neither starts during a play, nor do
+  Save All Tiles and Clear All Tiles.
 
 ## Public API / Integration Points
 

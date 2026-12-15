@@ -14,6 +14,7 @@
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
 #include "game/game_play.hpp"
+#include "operations/operation_stack.hpp"
 #include "prefabs/prefab_library.hpp"
 #include "scene/scene_root.hpp"
 #include "time.hpp"
@@ -409,7 +410,7 @@ void Viewport_window::gltf_drag_preview_and_drop(Asset_file_gltf& gltf, const bo
 
     if (delivery) {
         const std::shared_ptr<Scene_root> scene_root = viewport_scene_view->get_scene_root();
-        if (!scene_root) {
+        if (!scene_root || m_app_context.operation_stack->refuse_during_play("Instantiate prefab")) { // the load could end after the play
             return;
         }
         // Asynchronous prefab load (doc/editor/async_asset_loading_design.md step 7):

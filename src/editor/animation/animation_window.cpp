@@ -1324,6 +1324,18 @@ void Animation_window::finish_handle_drag(const bool moved)
     m_edit_before.clear();
 }
 
+void Animation_window::begin_drag_movement()
+{
+    // The press selected a key (session state); the first move is the edit.
+    if (m_context.operation_stack->refuse_gesture_during_play("Key drag")) {
+        m_drag_mode = Drag_mode::none;
+        m_drag_initial.clear();
+        m_edit_before.clear();
+        return;
+    }
+    m_drag_moved = true;
+}
+
 void Animation_window::finish_key_drag(const bool moved)
 {
     if (moved && m_animation && !m_edit_before.empty() && (m_context.operation_stack != nullptr)) {
@@ -1699,7 +1711,7 @@ void Animation_window::curve_canvas()
             if (m_context.animation_player != nullptr) {
                 m_context.animation_player->seek(x_to_time(io.MousePos.x));
             }
-        } else if ((m_hovered_handle >= 0) && !m_context.operation_stack->refuse_gesture_during_play("Key drag")) {
+        } else if (m_hovered_handle >= 0) {
             m_dragged_handle = m_tangent_handles[static_cast<std::size_t>(m_hovered_handle)];
             m_edit_before.clear();
             if (m_animation) {
@@ -1709,7 +1721,7 @@ void Animation_window::curve_canvas()
             m_drag_mode     = Drag_mode::move_handle;
             m_drag_start_px = io.MousePos;
             m_drag_moved    = false;
-        } else if ((m_hovered_point >= 0) && !m_context.operation_stack->refuse_gesture_during_play("Key drag")) {
+        } else if (m_hovered_point >= 0) {
             const Curve_point pressed = m_visible_points[static_cast<std::size_t>(m_hovered_point)];
             m_pressed_point              = pressed;
             m_pressed_point_was_selected = is_point_selected(pressed);
@@ -1769,7 +1781,7 @@ void Animation_window::curve_canvas()
         if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             const ImVec2 delta_px{io.MousePos.x - m_drag_start_px.x, io.MousePos.y - m_drag_start_px.y};
             if (!m_drag_moved && ((std::abs(delta_px.x) > c_drag_threshold_px) || (std::abs(delta_px.y) > c_drag_threshold_px))) {
-                m_drag_moved = true;
+                begin_drag_movement();
             }
             if (m_drag_moved) {
                 const float time_per_px  = (m_view_time_max - m_view_time_min) / std::max(canvas_size.x, 1.0f);
@@ -1808,7 +1820,7 @@ void Animation_window::curve_canvas()
         if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             const ImVec2 delta_px{io.MousePos.x - m_drag_start_px.x, io.MousePos.y - m_drag_start_px.y};
             if (!m_drag_moved && ((std::abs(delta_px.x) > c_drag_threshold_px) || (std::abs(delta_px.y) > c_drag_threshold_px))) {
-                m_drag_moved = true;
+                begin_drag_movement();
             }
             if (m_drag_moved) {
                 apply_handle_drag(io.MousePos);

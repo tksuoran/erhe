@@ -7,6 +7,7 @@
 
 #include "erhe_commands/command.hpp"
 #include "erhe_imgui/imgui_window.hpp"
+#include "erhe_message_bus/message_bus.hpp"
 #include "erhe_profile/profile.hpp"
 
 #include <functional>
@@ -30,6 +31,7 @@ class Operation;
 class Mcp_server;
 class Operation_stack;
 class Physics_play_operation;
+class Scene_play_message;
 class Selection_tool;
 
 class Undo_command : public erhe::commands::Command
@@ -85,7 +87,8 @@ public:
         erhe::commands::Commands&    commands,
         erhe::imgui::Imgui_renderer& imgui_renderer,
         erhe::imgui::Imgui_windows&  imgui_windows,
-        App_context&                 context
+        App_context&                 context,
+        App_message_bus&             app_message_bus
     );
     ~Operation_stack() noexcept override;
 
@@ -104,7 +107,7 @@ public:
     // refuse_during_play() for a gesture asked every frame: logs and notes once, until the next press clears the notice.
     [[nodiscard]] auto refuse_gesture_during_play(std::string_view action) -> bool;
     [[nodiscard]] auto get_play_hold() const -> Play_hold;
-    // The last refusal that followed an action, for the status bar; the next key or mouse press clears it.
+    // The last refusal that followed an action, for the status bar; the next press of any device and the end of the last play clear it.
     [[nodiscard]] auto get_refusal_notice() const -> const std::string&;
     void               clear_refusal_notice();
     // True while a scene save runs: queued operations, undo and redo wait.
@@ -174,14 +177,17 @@ public:
     // Cancels an open edit on the stack's own account (a scene close, the shutdown), then calls the owner's on_abandoned.
     void abandon_live_edit();
 
-    // Not-yet-executed operations: the main-thread queue plus the cross-
-    // thread inbox. Stale-data guards use this alongside the async-op
+    // Not-yet-executed operations that run at the next update(): the main-
+    // thread queue plus the cross-thread inbox, without the held ones below. Stale-data guards use this alongside the async-op
     // counters (App_context::pending/running_async_ops): an async worker
     // decrements those the moment it has QUEUED its operation here, but the
     // scene only changes when update() executes it on the main thread -
     // acting on the scene in that window consumes stale data (e.g. packing
     // the lightmap atlas from the old channel-2 UVs). Main thread only.
     [[nodiscard]] auto get_queued_count() -> std::size_t;
+
+    // Operations a play holds: none of them runs, and so changes a scene, before every play has ended. Main thread only.
+    [[nodiscard]] auto get_held_count() -> std::size_t;
 
     // Drops the undo and redo histories (queued operations are kept). Used
     // when a scene is closed: recorded operations hold shared_ptrs to scene
@@ -237,6 +243,7 @@ private:
     void imgui(const char* stack_label, const std::vector<std::shared_ptr<Operation>>& operations);
 
     void verify_main_thread() const;
+    [[nodiscard]] auto get_waiting_count() -> std::size_t; // the queue and the cross-thread inbox
     [[nodiscard]] auto get_admission(Operation_request request) const -> Operation_admission;
     [[nodiscard]] auto get_refusal_reason() const -> std::string;
     auto execute_and_record(const std::shared_ptr<Operation>& operation) -> Operation_outcome;
@@ -259,6 +266,7 @@ private:
     std::vector<std::shared_ptr<Operation>> m_undone;
     std::vector<std::shared_ptr<Operation>> m_queued;
     std::string                             m_refusal_notice;
+    erhe::message_bus::Subscription<Scene_play_message> m_scene_play_subscription; // the end of the last play clears the notice
     std::vector<std::shared_ptr<Operation>> m_refused_applied; // refused by queue_applied(), undone by update()
     bool                                    m_undo_requested{false};
     bool                                    m_redo_requested{false};

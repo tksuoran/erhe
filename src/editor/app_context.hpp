@@ -251,7 +251,8 @@ public:
 
     // Async work that has not yet landed in a scene: worker tasks pending
     // or running, operations queued for the main thread, scene commits
-    // waiting for the next flush and asset loads in flight. Stale-data guards
+    // waiting for the next flush and asset loads in flight. An operation a
+    // play holds is not in it (Operation_stack::get_held_count()). Stale-data guards
     // (lightmap prepare, MCP get_async_status) must treat any of these as
     // "scene still changing".
     [[nodiscard]] auto get_async_in_flight_count() const -> std::size_t;

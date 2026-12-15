@@ -170,17 +170,22 @@ void Level_kit_window::imgui()
     ImGui::Text("Scene: %s", scene_root->get_name().c_str());
     tooltip("The scene of the last hovered viewport; the shape defaults follow its module and wall height.");
 
-    {
-        const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Level kit edit", Play_gate_extent::group};
-        level_settings_imgui(*scene_root);
-        shapes_imgui(scene_root);
-        place_parameters_imgui(*scene_root);
-        placement_settings_imgui();
-        selection_imgui(scene_root);
-        layout_imgui(scene_root);
-        group_imgui(scene_root);
-    }
+    m_play_hold = m_context.operation_stack->get_play_hold(); // asked once per frame
+    level_settings_imgui(*scene_root);
+    shapes_imgui(scene_root);
+    place_parameters_imgui(*scene_root);
+    placement_settings_imgui();
+    selection_imgui(scene_root);
+    layout_imgui(scene_root);
+    group_imgui(scene_root);
     spatial_queries_imgui(scene_root);
+}
+
+void Level_kit_window::edit_tooltip(const char* const text) const
+{
+    if (m_play_hold != Play_hold::playing) {
+        tooltip(text); // during a play the button shows the refusal
+    }
 }
 
 void Level_kit_window::level_settings_imgui(Scene_root& scene_root)
@@ -193,6 +198,7 @@ void Level_kit_window::level_settings_imgui(Scene_root& scene_root)
         m_module      = lengths.module;
         m_wall_height = lengths.wall_height;
     }
+    const Play_gate_scope play_gate{*m_context.operation_stack, m_play_hold, "Edit level lengths", Play_gate_extent::group};
     bool commit = false;
     ImGui::DragFloat("Module", &m_module, 0.01f, 0.05f, 64.0f, "%.3f m", ImGuiSliderFlags_AlwaysClamp);
     tooltip("The level's unit of length: snap positions and modular default sizes follow it.");
@@ -339,6 +345,13 @@ auto Level_kit_window::make_kit_item(const Kit_shape_definition& shape, const Sc
 
 void Level_kit_window::kit_item_drag_source(const Kit_shape_definition& shape, const Scene_root& scene_root, const float thumbnail_size)
 {
+    // The drop places a piece: no drag starts while a scene plays.
+    if (m_play_hold == Play_hold::playing) {
+        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+            static_cast<void>(m_context.operation_stack->refuse_gesture_during_play("Place piece"));
+        }
+        return;
+    }
     if (!ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
         return;
     }
@@ -479,6 +492,7 @@ void Level_kit_window::selection_imgui(const std::shared_ptr<Scene_root>& scene_
         if (!m_piece_editor.get_problem().empty()) {
             kit_message_line(m_piece_editor.get_problem());
         } else {
+            const Play_gate_scope play_gate{*m_context.operation_stack, m_play_hold, "Edit piece", Play_gate_extent::group};
             ImGui::PushID("piece");
             m_piece_editor.on_edit(kit_parameter_rows(m_piece_editor.get_values(), m_piece_editor.get_lengths()));
             const Kit_shape_definition* const shape = m_piece_editor.get_shape();
@@ -508,14 +522,14 @@ void Level_kit_window::selection_imgui(const std::shared_ptr<Scene_root>& scene_
 
     const std::size_t mesh_count = count_selected_meshes(*scene_root);
     ImGui::BeginDisabled(mesh_count == 0);
-    if (ImGui::Button("Snap Selected To Surface")) {
+    if (gated_button("Snap Selected To Surface", *m_context.operation_stack, m_play_hold, "Snap Selected To Surface")) {
         queue_snap_selected(scene_root, Surface_orient::off);
     }
-    tooltip("Moves the selected meshes of this scene down onto the surface under them, one undo step.");
-    if (ImGui::Button("Orient Selected To Surface")) {
+    edit_tooltip("Moves the selected meshes of this scene down onto the surface under them, one undo step.");
+    if (gated_button("Orient Selected To Surface", *m_context.operation_stack, m_play_hold, "Orient Selected To Surface")) {
         queue_snap_selected(scene_root, Surface_orient::on);
     }
-    tooltip("Snaps the selected meshes of this scene to the surface under them with their up axis on its normal, one undo step.");
+    edit_tooltip("Snaps the selected meshes of this scene to the surface under them with their up axis on its normal, one undo step.");
     ImGui::EndDisabled();
     replace_imgui(scene_root);
     connect_imgui(scene_root);
@@ -543,11 +557,11 @@ void Level_kit_window::detach_imgui(const std::shared_ptr<Scene_root>& scene_roo
 {
     // C9.2: the connections of every selected kit piece and floor layout of the scene (counted in update_connect_pieces()).
     ImGui::BeginDisabled(m_detach_node_count == 0);
-    if (ImGui::Button("Detach Selected")) {
+    if (gated_button("Detach Selected", *m_context.operation_stack, m_play_hold, "Detach Selected")) {
         queue_detach(scene_root);
     }
     ImGui::EndDisabled();
-    tooltip("Removes every connection of the selected kit pieces and floor layouts, one undo step; they stay where they are and drag alone.");
+    edit_tooltip("Removes every connection of the selected kit pieces and floor layouts, one undo step; they stay where they are and drag alone.");
     if (!m_detach_message.empty()) {
         ImGui::TextWrapped("%s", m_detach_message.c_str());
     }
@@ -715,11 +729,11 @@ void Level_kit_window::connect_imgui(const std::shared_ptr<Scene_root>& scene_ro
     }
     const bool can_move = !m_connect_moved.expired() && !m_connect_moved_connector.empty() && !m_connect_target_connector.empty();
     ImGui::BeginDisabled(!can_move);
-    if (ImGui::Button("Connect Selected") && can_move) {
+    if (gated_button("Connect Selected", *m_context.operation_stack, m_play_hold, "Connect Selected") && can_move) {
         queue_connect(scene_root, Connect_action::move_piece);
     }
     ImGui::EndDisabled();
-    tooltip("Moves the other selected piece so its connector meets the target connector, one undo step.");
+    edit_tooltip("Moves the other selected piece so its connector meets the target connector, one undo step.");
 
     if ((m_shape != nullptr) && !m_connect_place_connectors.empty()) {
         connector_combo("New Piece Connector", m_connect_place_connectors, m_connect_place_connector);
@@ -727,11 +741,11 @@ void Level_kit_window::connect_imgui(const std::shared_ptr<Scene_root>& scene_ro
     }
     const bool can_place = (m_shape != nullptr) && m_place_message.empty() && !m_connect_place_connector.empty() && !m_connect_target_connector.empty();
     ImGui::BeginDisabled(!can_place);
-    if (ImGui::Button("Place Connected") && can_place) {
+    if (gated_button("Place Connected", *m_context.operation_stack, m_play_hold, "Place Connected") && can_place) {
         queue_connect(scene_root, Connect_action::place_shape);
     }
     ImGui::EndDisabled();
-    tooltip("Places a piece of the shape to place with its values and slot materials on the target connector, one undo step; the new piece is selected.");
+    edit_tooltip("Places a piece of the shape to place with its values and slot materials on the target connector, one undo step; the new piece is selected.");
     if (m_shape == nullptr) {
         ImGui::TextDisabled("Choose a shape to place a connected piece.");
     } else if (m_connect_place_connectors.empty()) {
@@ -850,11 +864,11 @@ void Level_kit_window::replace_imgui(const std::shared_ptr<Scene_root>& scene_ro
         (m_replace_shape == nullptr) ? "Choose the shape to replace with." :
         nullptr;
     ImGui::BeginDisabled(reason != nullptr);
-    if (ImGui::Button("Replace Selected") && (m_replace_shape != nullptr)) {
+    if (gated_button("Replace Selected", *m_context.operation_stack, m_play_hold, "Replace Selected") && (m_replace_shape != nullptr)) {
         queue_replace(scene_root, *m_replace_shape);
     }
     ImGui::EndDisabled();
-    tooltip(
+    edit_tooltip(
         "Gives the selected kit pieces the shape, one undo step: parameters of the same name kept (clamped to the new range), "
         "materials of same-named slots kept, the rest the shape's defaults; with Snap To Surface on the pieces snap to the "
         "surface again, else they keep their transforms. Groups and kit layout nodes are skipped and listed."
@@ -970,6 +984,7 @@ void Level_kit_window::layout_imgui(const std::shared_ptr<Scene_root>& scene_roo
     if (!ImGui::CollapsingHeader("Layout", ImGuiTreeNodeFlags_DefaultOpen)) {
         return;
     }
+    const Play_gate_scope play_gate{*m_context.operation_stack, m_play_hold, "Edit layout", Play_gate_extent::group};
     m_layout_editor.imgui(scene_root, find_selected_piece(*scene_root));
 }
 
@@ -1011,11 +1026,11 @@ void Level_kit_window::group_imgui(const std::shared_ptr<Scene_root>& scene_root
     tooltip("The name of the next group node Group Selected makes.");
     const std::size_t node_count = count_selected_nodes(*scene_root);
     ImGui::BeginDisabled(node_count == 0);
-    if (ImGui::Button("Group Selected")) {
+    if (gated_button("Group Selected", *m_context.operation_stack, m_play_hold, "Group Selected")) {
         queue_group_action(scene_root, Group_action::group, {});
     }
     ImGui::EndDisabled();
-    tooltip("Puts the selected nodes of this scene under a new group node at the base center of their bounds, world transforms kept, one undo step.");
+    edit_tooltip("Puts the selected nodes of this scene under a new group node at the base center of their bounds, world transforms kept, one undo step.");
 
     const std::shared_ptr<erhe::scene::Node> group = find_selected_group(*scene_root);
     if (!group) {
@@ -1033,25 +1048,25 @@ void Level_kit_window::group_imgui(const std::shared_ptr<Scene_root>& scene_root
             }
         }
         ImGui::Text("Group: %s (%zu children)", group->get_name().c_str(), group->get_child_count());
-        if (ImGui::Button("Ungroup")) {
+        if (gated_button("Ungroup", *m_context.operation_stack, m_play_hold, "Ungroup")) {
             queue_group_action(scene_root, Group_action::ungroup, group);
         }
-        tooltip("Moves the group's children to its parent, world transforms kept, and removes the group node, one undo step.");
+        edit_tooltip("Moves the group's children to its parent, world transforms kept, and removes the group node, one undo step.");
         ImGui::DragFloat3("Duplicate Offset", &m_duplicate_offset.x, 0.01f, -1000.0f, 1000.0f, "%.3f m");
         tooltip("The world offset of the copy; by default the group's width along x.");
-        if (ImGui::Button("Duplicate")) {
+        if (gated_button("Duplicate", *m_context.operation_stack, m_play_hold, "Duplicate group")) {
             queue_group_action(scene_root, Group_action::duplicate, group);
         }
-        tooltip("Copies the group with everything below it, every piece a full kit piece, one undo step; selects the copy.");
-        if (ImGui::Button("Mirror X")) {
+        edit_tooltip("Copies the group with everything below it, every piece a full kit piece, one undo step; selects the copy.");
+        if (gated_button("Mirror X", *m_context.operation_stack, m_play_hold, "Mirror group")) {
             queue_group_action(scene_root, Group_action::mirror_x, group);
         }
-        tooltip("Reflects the group's content across the plane through its origin normal to its x axis, one undo step.");
+        edit_tooltip("Reflects the group's content across the plane through its origin normal to its x axis, one undo step.");
         ImGui::SameLine();
-        if (ImGui::Button("Mirror Z")) {
+        if (gated_button("Mirror Z", *m_context.operation_stack, m_play_hold, "Mirror group")) {
             queue_group_action(scene_root, Group_action::mirror_z, group);
         }
-        tooltip("Reflects the group's content across the plane through its origin normal to its z axis, one undo step.");
+        edit_tooltip("Reflects the group's content across the plane through its origin normal to its z axis, one undo step.");
     }
     ImGui::PopID();
     if (m_group_failed) {

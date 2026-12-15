@@ -112,8 +112,14 @@ public:
     std::string refusal;
 };
 
+// Who asks for the refusal: a start, or a control that draws itself (its press ends an open edit of another widget).
+enum class Play_refusal_use : unsigned int {
+    start = 0,
+    control
+};
+
 // Why play_scene() refuses the scene, or nullptr; no side effects, so a disabled control and the start share it.
-[[nodiscard]] auto get_play_refusal(App_context& context, const Scene_root& scene_root) -> const char*;
+[[nodiscard]] auto get_play_refusal(App_context& context, const Scene_root& scene_root, Play_refusal_use use) -> const char*;
 
 // Starts play in `scene_root`, which then simulates whatever the editor's simulation setting.
 [[nodiscard]] auto play_scene(App_context& context, Scene_root& scene_root, const Play_options& options) -> Scene_play_result;
