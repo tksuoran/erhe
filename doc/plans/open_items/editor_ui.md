@@ -9,9 +9,11 @@ physics: `doc/editor/physics.md`.
 
 ## An agent can close
 
-- A rigid body on an animated node rewrites the node's base transform
-  each physics step, conflicting with the animated layer (seen
-  2026-09-12; not checked since).
+- Physics play and animation, one series of steps in two plans:
+  `doc/plans/physics_play.md` (its "Combined order" is the order of both) and
+  `doc/plans/animation.md`. Steps that wait for a decision are named there.
+  The series closes the defect that a rigid body on an animated node rewrites
+  the node's authored transform each physics step.
 - With nothing explicitly active and several scenes open, the hovered
   view's scene becomes the active scene without an
   `Active_scene_changed_message` (`Selection::get_active_scene_root()`,
@@ -51,6 +53,8 @@ physics: `doc/editor/physics.md`.
 
 ## Needs the user
 
+- The open decisions of `doc/plans/physics_play.md` (Q1 - Q5) and
+  `doc/plans/animation.md` (Q1 - Q6).
 - On Quest, a scene saved with its sky on shows the sky and hides the camera
   passthrough; new scenes start with the sky off
   (`doc/editor/settings_codegen_scene_reference.md` "Scene settings and their
