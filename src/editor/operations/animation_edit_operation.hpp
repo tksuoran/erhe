@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+namespace erhe        { class Item_base; }
 namespace erhe::scene { class Animation; }
 
 namespace editor {
@@ -49,7 +50,7 @@ private:
 // the samplers and channels arrays. Used by keying (autokey / Create Key /
 // Delete Key), which can add channels and touch many samplers in one
 // gesture - shapes the per-sampler snapshots of Animation_edit_operation
-// cannot represent.
+// cannot represent. The edit may also make session_only items authored.
 class Animation_structure_operation : public Operation
 {
 public:
@@ -58,7 +59,8 @@ public:
         std::shared_ptr<erhe::scene::Animation> animation,
         erhe::scene::Animation_state&&                       before,
         erhe::scene::Animation_state&&                       after,
-        Pose_after_edit                         pose = Pose_after_edit::sample
+        Pose_after_edit                         pose = Pose_after_edit::sample,
+        std::vector<std::shared_ptr<erhe::Item_base>>&&      authored_items = {}
     );
 
     // Implements Operation
@@ -72,6 +74,7 @@ private:
     erhe::scene::Animation_state                         m_before;
     erhe::scene::Animation_state                         m_after;
     Pose_after_edit                         m_pose;
+    std::vector<std::shared_ptr<erhe::Item_base>>        m_authored_items; // session_only before the edit, saved after it
     // See Animation_edit_operation::m_usership.
     Asset_reference                         m_usership;
 };

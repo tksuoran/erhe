@@ -17,6 +17,12 @@ physics: `doc/editor/physics.md`.
 - Delete with the pointer over the Animation window deletes the selected key
   and also the selected nodes (reported 2026-12-15 by the coder of the play
   gate fixes; reproduce it first).
+- Separate sets the new mesh's local transform before the mesh has a parent
+  (`operations/separate_operation.cpp`), so a mesh below a moved parent may land
+  in the wrong place. Read, not reproduced.
+- A nested node cut while a paused animation shows its pose, then pasted after
+  the stop, may lose its parent's transform: the stop recomputes the world
+  transform of the node while it has no parent. Read, not reproduced.
 - With nothing explicitly active and several scenes open, the hovered
   view's scene becomes the active scene without an
   `Active_scene_changed_message` (`Selection::get_active_scene_root()`,

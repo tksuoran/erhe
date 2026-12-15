@@ -7833,10 +7833,10 @@ public:
         std::error_code ignored;
         std::filesystem::remove_all(m_directory, ignored);
         std::filesystem::create_directories(m_directory, ignored);
-        const std::string             path  = (m_directory / (std::string{stem} + ".glb")).string();
-        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", path}}, 60000);
+        m_path = (m_directory / (std::string{stem} + ".glb")).string();
+        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", m_path}}, 60000);
         EXPECT_FALSE(saved.is_error) << saved.text;
-        m_name = load_scene_and_wait(client, path.c_str());
+        m_name = load_scene_and_wait(client, m_path.c_str());
     }
     ~Reloaded_play_scene()
     {
@@ -7851,10 +7851,12 @@ public:
     auto operator=(const Reloaded_play_scene&) -> Reloaded_play_scene& = delete;
 
     [[nodiscard]] auto get_name() const -> const std::string& { return m_name; }
+    [[nodiscard]] auto get_path() const -> const std::string& { return m_path; }
 
 private:
     Mcp_client&           m_client;
     std::filesystem::path m_directory;
+    std::string           m_path;
     std::string           m_name;
 };
 
@@ -9141,7 +9143,7 @@ TEST_F(Mcp_test, physics_exclusivity_refuses_the_paste_of_an_animation_of_a_body
     EXPECT_EQ(scene.call("clipboard_copy_nodes", json{{"node_ids", {animation.at("id")}}}).at("copied_count"), 1);
     scene.build("clipboard_paste", json::object());
     EXPECT_EQ(scene.call("get_scene_animations", json::object()).at("animations").size(), 2u) << "a paste that breaks nothing";
-    for (int i = 0; i < 3; ++i) { // the paste, the key, the new animation
+    for (int i = 0; i < 2; ++i) { // the paste, the key with its animation
         ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
         ASSERT_TRUE(wait_until_idle(client, 10000));
     }
@@ -9285,7 +9287,7 @@ TEST_F(Mcp_test, animation_key_of_a_light_and_a_material)
         EXPECT_EQ(scene.channels().at(0).at("keyframes"), 1);
         EXPECT_EQ(scene.property(keyed.item, keyed.property), first);
         scene.step("undo"); // the value
-        scene.step("undo"); // the key at 0 s and its channel
+        scene.step("undo"); // the key at 0 s, its channel and its animation
         EXPECT_TRUE(scene.channels().empty());
         EXPECT_EQ(scene.property(keyed.item, keyed.property), first);
         EXPECT_EQ(scene.source(keyed.item, keyed.property), "local") << "the pose stays on an item without a channel";
@@ -9294,6 +9296,9 @@ TEST_F(Mcp_test, animation_key_of_a_light_and_a_material)
             scene.step("redo");
         }
         EXPECT_EQ(scene.channels().dump(), channels.dump());
+        // The undo of the first key took its animation away, and the edit target with it.
+        const json animation = scene.call("get_scene_animations", json::object()).at("animations").at(0).at("name");
+        scene.call("set_animation_target", json{{"animation", animation}});
         scene.seek(0.5);
         EXPECT_EQ(scene.property(keyed.item, keyed.property), keyed.middle);
 
@@ -9334,6 +9339,196 @@ TEST_F(Mcp_test, animation_key_takes_the_effective_value)
     scene.stop();
     scene.seek(1.0);
     EXPECT_EQ(scene.property("free", "translation"), "2 0 0");
+}
+
+namespace {
+
+// A value an item authors with another one over it as the pose at 0 s, where an animation has its one key.
+class Posed_item
+{
+public:
+    std::string item;
+    std::string property;
+    json        posed;
+    std::string authored;
+    std::string shown;
+};
+
+void pose_items(Property_keying_scene& scene, std::vector<Posed_item>& items)
+{
+    for (Posed_item& posed : items) {
+        posed.authored = scene.property(posed.item.c_str(), posed.property);
+        scene.set(posed.item.c_str(), posed.property.c_str(), posed.posed);
+        posed.shown = scene.property(posed.item.c_str(), posed.property);
+        EXPECT_NE(posed.shown, posed.authored) << posed.item;
+        scene.key_property(posed.item, posed.property.c_str(), 0.0);
+        scene.stop();
+        scene.set(posed.item.c_str(), posed.property.c_str(), posed.authored);
+    }
+    scene.seek(0.0);
+    for (const Posed_item& posed : items) {
+        EXPECT_EQ(scene.property(posed.item.c_str(), posed.property), posed.shown) << posed.item;
+    }
+}
+
+// The copy holds the authored value as its own, and the source still shows the pose.
+void expect_authored_copy(Property_keying_scene& scene, const Posed_item& posed, const std::string& copy)
+{
+    EXPECT_EQ(scene.property(copy.c_str(), posed.property), posed.authored) << copy;
+    EXPECT_EQ(scene.source(copy.c_str(), posed.property), "local") << copy;
+    EXPECT_EQ(scene.property(posed.item.c_str(), posed.property), posed.shown) << posed.item;
+    EXPECT_EQ(scene.source(posed.item.c_str(), posed.property), "animated") << posed.item;
+}
+
+} // anonymous namespace
+
+// doc/erhe/property_system.md D10: a copy takes the authored state, whatever pose its source shows.
+TEST_F(Mcp_test, animation_copies_take_the_authored_state)
+{
+    Mcp_client&           client = Mcp_env::get().client();
+    Property_keying_scene scene{client};
+    scene.build("create_node", json{{"name", "holder"}, {"position", {1.0, 0.0, 0.0}}});
+    scene.build("create_node", json{{"name", "held"}, {"parent_node_name", "holder"}, {"position", {1.0, 2.0, 0.0}}});
+    const std::string camera = scene.call("get_scene_cameras", json::object()).at("cameras").at(0).at("name").get<std::string>();
+    std::vector<Posed_item> items{
+        {"lamp",   "intensity",   10.0,            {}, {}},
+        {camera,   "fov_y",       1.5,             {}, {}},
+        {"paint",  "metallic",    0.75,            {}, {}},
+        {"holder", "translation", {4.0, 0.0, 0.0}, {}, {}},
+        {"held",   "translation", {0.0, 5.0, 0.0}, {}, {}}
+    };
+    pose_items(scene, items);
+    const Posed_item& holder = items.at(3);
+    const Posed_item& held   = items.at(4);
+
+    // Copy and paste; a node goes below the parent it came from.
+    for (const Posed_item& posed : items) {
+        const json id = scene.call("get_item_properties", json{{"item_name", posed.item}}).at("item").at("id");
+        EXPECT_EQ(scene.call("clipboard_copy_nodes", json{{"node_ids", {id}}}).at("copied_count"), 1);
+        scene.build("clipboard_paste", (posed.item == "held") ? json{{"parent_name", "holder"}} : json::object());
+        expect_authored_copy(scene, posed, posed.item + " Copy");
+    }
+    EXPECT_EQ(scene.property("holder Copy/held", "translation"), held.authored) << "a child of the copied node";
+    scene.stop();
+    for (const Posed_item& posed : items) {
+        EXPECT_EQ(scene.property((posed.item + " Copy").c_str(), posed.property), posed.authored) << posed.item;
+    }
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        scene.step("undo");
+    }
+
+    // Duplicate; an edit of the copy shows at once while its source shows the pose.
+    scene.seek(0.0);
+    EXPECT_EQ(scene.call("select_items", json{{"paths", {"lamp"}}}).value("selected_count", 0), 1);
+    advance_frames(client, 2);
+    scene.step("Selection.duplicate");
+    expect_authored_copy(scene, items.front(), "lamp Copy");
+    scene.set("lamp Copy", "intensity", 6.0);
+    EXPECT_EQ(scene.property("lamp Copy", "intensity"), "6");
+
+    // Level kit: the offset counts from the authored position.
+    const json group = scene.call("get_item_properties", json{{"item_name", "holder"}}).at("item").at("id");
+    scene.build("level_duplicate_group", json{{"group_id", group}, {"offset", {0.0, 0.0, 4.0}}, {"name", "offset_holder"}});
+    EXPECT_EQ(scene.property("offset_holder", "translation"), "1 0 4");
+    EXPECT_EQ(scene.property("offset_holder/held", "translation"), held.authored);
+    EXPECT_EQ(scene.property("holder", "translation"), holder.shown);
+}
+
+// A prefab made of a scene that shows a pose instantiates the authored values.
+TEST_F(Mcp_test, animation_prefab_made_at_a_pose_holds_the_authored_state)
+{
+    Mcp_client&           client = Mcp_env::get().client();
+    Property_keying_scene scene{client};
+    scene.build("create_node", json{{"name", "posed_node"}, {"position", {1.0, 0.0, 0.0}}});
+    scene.build("set_item_property", json{{"item_name", "lamp"}, {"property", "name"}, {"value", "posed_lamp"}});
+    std::vector<Posed_item> items{
+        {"posed_lamp", "intensity",   10.0,            {}, {}},
+        {"posed_node", "translation", {4.0, 0.0, 0.0}, {}, {}}
+    };
+    pose_items(scene, items);
+
+    const Reloaded_play_scene saved{client, scene.get_name(), "erhe_animation_pose_prefab"};
+    ASSERT_FALSE(saved.get_name().empty());
+    Property_keying_scene other{client};
+    other.build("instantiate_prefab", json{{"path", saved.get_path()}});
+    for (const Posed_item& posed : items) {
+        EXPECT_EQ(other.property(posed.item.c_str(), posed.property), posed.authored) << posed.item;
+        EXPECT_NE(other.source(posed.item.c_str(), posed.property), "animated") << posed.item;
+        EXPECT_EQ(scene.property(posed.item.c_str(), posed.property), posed.shown) << posed.item;
+    }
+    scene.stop();
+    for (const Posed_item& posed : items) {
+        EXPECT_EQ(other.property(posed.item.c_str(), posed.property), posed.authored) << posed.item;
+    }
+}
+
+// doc/editor/editor.md "Keyframing": the first key, the animation it makes and the keyed item's place in the file are one entry.
+TEST_F(Mcp_test, animation_create_key_is_one_undo_entry)
+{
+    Mcp_client& client = Mcp_env::get().client();
+    {
+        Property_keying_scene scene{client};
+        const auto animations = [&scene]() -> json { return scene.call("get_scene_animations", json::object()).at("animations"); };
+        const std::size_t depth = scene.stacks().at("undo").size();
+        const json        reply = scene.build("animation_create_key", json{{"items", {"lamp"}}, {"properties", {"intensity", "range"}}, {"time", 0.25}});
+        EXPECT_EQ(scene.stacks().at("undo").size(), depth + 1);
+        ASSERT_EQ(animations().size(), 1u);
+        EXPECT_EQ(reply.at("animation"), animations().at(0).at("name"));
+        EXPECT_EQ(reply.at("time"), 0.25);
+        EXPECT_EQ(reply.at("channels_created"), 2);
+        EXPECT_EQ(reply.at("channels"), 2);
+        EXPECT_EQ(reply.at("items").at(0).at("properties").dump(), json({"intensity", "range"}).dump());
+        const json keyed = animations();
+
+        scene.step("undo");
+        EXPECT_TRUE(animations().empty());
+        EXPECT_EQ(scene.stacks().at("undo").size(), depth);
+        EXPECT_EQ(scene.source("lamp", "intensity"), "local");
+        EXPECT_TRUE(editor_references(client)["animation_player"].is_null());
+        scene.step("redo");
+        EXPECT_EQ(animations().dump(), keyed.dump());
+
+        // A refusal with no animation to key into makes none.
+        scene.step("undo");
+        scene.expect_refusal("animation_create_key", json{{"items", {"lamp", "box"}}, {"time", 0.0}}, "'box' has a rigid body");
+        EXPECT_TRUE(editor_references(client)["animation_player"].is_null());
+    }
+
+    // The camera the editor adds to a file without one is saved once it is keyed, and no more when the key is undone.
+    client.call_tool("open_scene", json{{"path", c_undo_ref_gltf}});
+    ASSERT_TRUE(wait_until_idle(client, 60000));
+    std::string opened;
+    for (const std::string& name : scene_names(client)) {
+        if (name.find("RiggedFigure") != std::string::npos) {
+            opened = name;
+        }
+    }
+    ASSERT_FALSE(opened.empty());
+    Physics_play_scene    scene{client, opened};
+    const json            cameras = scene.call("get_scene_cameras", json::object()).at("cameras");
+    ASSERT_EQ(cameras.size(), 1u);
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "erhe_animation_key_camera.glb";
+    const auto saves_the_camera = [&client, &opened, &path]() -> bool {
+        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", opened}, {"path", path.string()}}, 60000);
+        EXPECT_FALSE(saved.is_error) << saved.text;
+        std::ifstream     file{path, std::ios::binary};
+        const std::string bytes{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+        EXPECT_FALSE(bytes.empty());
+        return bytes.find("\"cameras\"") != std::string::npos;
+    };
+    EXPECT_FALSE(saves_the_camera());
+    scene.build("animation_create_key", json{{"items", {cameras.at(0).at("name")}}, {"properties", {"fov_y"}}, {"time", 0.0}});
+    EXPECT_TRUE(saves_the_camera());
+    ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    EXPECT_FALSE(saves_the_camera()) << "the undo left the camera authored";
+    ASSERT_FALSE(client.call_tool("redo", json::object()).is_error);
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    EXPECT_TRUE(saves_the_camera());
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    client.call_tool("close_scene", json{{"scene_name", opened}});
+    advance_frames(client, 4);
 }
 
 // doc/editor/operations.md "Animation or expression": whichever comes second is refused, with nothing left behind.

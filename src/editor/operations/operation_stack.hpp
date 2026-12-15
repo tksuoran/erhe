@@ -136,6 +136,8 @@ public:
     // operation waits in the queue (deferred); while a live edit is open or a
     // scene plays it is refused with the reason (is_refused() reads true).
     auto execute_now(const std::shared_ptr<Operation>& operation) -> Operation_outcome;
+    // Why execute_now() refuses every operation now, for a caller that would change something before it has one; else empty.
+    [[nodiscard]] auto get_execute_now_refusal() const -> std::string;
 
     // The kept result of a play that has ended (stop_scene()): recorded while another scene still plays.
     void record_play(const std::shared_ptr<Operation>& operation);

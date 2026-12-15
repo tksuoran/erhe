@@ -13521,7 +13521,7 @@
     "name": "animation_playback"
   },
   {
-    "description": "Create keys (LightWave 'Create Key') on the targeted animation at a time: writes each item's effective value of each property (the pose while one is shown, else the authored value), creating missing channels on demand, and an animation when none is targeted. Undoable. Refused whole, with nothing changed, when a property takes no key (not animatable, computed), has an expression, the item or the animation is locked, an item is not in the animation's scene, or a node carries a rigid body, a character or a pickup or is keyed in its transform above a node that does (doc/editor/editor.md \"Keyframing\").",
+    "description": "Create keys (LightWave 'Create Key') on the targeted animation at a time: writes each item's effective value of each property (the pose while one is shown, else the authored value), creating missing channels on demand, and an animation when none is targeted. One undo entry, the new animation included. Refused whole, with nothing changed, when a property takes no key (not animatable, computed), has an expression, the item or the animation is locked, an item is not in the animation's scene, or a node carries a rigid body, a character or a pickup or is keyed in its transform above a node that does (doc/editor/editor.md \"Keyframing\").",
     "inputSchema": {
       "properties": {
         "items": {

@@ -149,7 +149,14 @@ private:
     void end_held_edit(const erhe::property::Dependency_property& property); // Property_ui::Commit::on_release
     // The edit's operations as one entry, with the autokey of the items whose property they write; a refused one is taken back.
     void queue_edit (const erhe::property::Dependency_property& recorded, std::vector<std::shared_ptr<Operation>>&& operations);
-    void queue_set  (const erhe::property::Dependency_property& property, const std::optional<erhe::property::Local_state>& after);
+    void queue_set  (const erhe::property::Dependency_property& property, const std::optional<erhe::property::Local_state>& after); // the same for every item
+    class Item_write
+    {
+    public:
+        std::size_t                                index; // in m_items
+        std::optional<erhe::property::Local_state> after;
+    };
+    void queue_writes(const erhe::property::Dependency_property& property, const std::vector<Item_write>& writes);
     // D3.9: a Kit_layout write of item i its node cannot take is taken back here and not queued; true when refused.
     [[nodiscard]] auto refuse_kit_write(std::size_t i, const erhe::property::Dependency_property& property, const std::optional<erhe::property::Local_state>& after) -> bool;
     // Item i's shown pose value becomes its authored value before the session's write, when the pose may be adopted (K4).
@@ -158,7 +165,7 @@ private:
     // The value an edit of item i starts from: the authored one under a pose the edit may not adopt, else the shown one.
     [[nodiscard]] auto get_edited_value(std::size_t i, const erhe::property::Dependency_property& property) const -> erhe::property::Property_value;
     // Whether a one-click commit is written before it is queued: it adopts a pose, or autokey reads the edited value.
-    [[nodiscard]] auto is_written_before_queue(const erhe::property::Dependency_property& property, const std::optional<erhe::property::Local_state>& after) const -> bool;
+    [[nodiscard]] auto is_written_before_queue(const erhe::property::Dependency_property& property, const std::vector<Item_write>& writes) const -> bool;
     [[nodiscard]] auto is_autokeyed(const erhe::Item_base& item, const erhe::property::Dependency_property& property) const -> bool;
     // The property an edit of `property` records: `property` itself, or
     // for a writable computed property (D26) the stored property its

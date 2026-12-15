@@ -11,10 +11,8 @@
 #include "animation/animation_window.hpp"
 #include "app_context.hpp"
 #include "app_scenes.hpp"
-#include "assets/asset_manager.hpp"
 #include "content_library/content_library.hpp"
 #include "operations/animation_edit_operation.hpp"
-#include "operations/library_attach_operation.hpp"
 #include "operations/operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/item_lookup.hpp"
@@ -429,51 +427,16 @@ auto Mcp_server::action_animation_create_key(const json& args) -> std::string
         return make_error_content("animation_create_key: " + error);
     }
 
-    // No animation targeted: create one in the keyed scene's content library
-    // and target it -- the same Unity-record-button behavior as the Animation
-    // window's "+ Key" button (Animation_window::create_key_for_selection).
-    std::shared_ptr<erhe::scene::Animation> animation = window->get_animation();
-    std::string refusal = get_keying_refusal(m_context, animation.get(), requests);
-    if (!refusal.empty()) {
-        return make_error_content("animation_create_key: " + refusal + "; nothing was changed");
+    const Insert_keys_result result = insert_keys(m_context, requests, Insert_keys_parameters{.entry = Key_entry::immediate, .time = time});
+    if (!result.refusal.empty()) {
+        return make_error_content("animation_create_key: " + result.refusal + "; nothing was changed");
     }
-
-    if (!animation) {
-        Scene_root* const                      scene_root = find_scene_root_for_item(m_context, *requests.front().item);
-        const std::shared_ptr<Content_library> library    = scene_root->get_content_library();
-        if (!library || (m_context.asset_manager == nullptr)) {
-            return make_error_content("No animation targeted and the keyed scene cannot host a new one");
-        }
-        animation = m_context.asset_manager->create<erhe::scene::Animation>(*scene_root, "Animation");
-        animation->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
-        m_context.operation_stack->execute_now(
-            make_library_attach_operation(
-                m_context,
-                library,
-                animation,
-                Gltf_source_reference{
-                    .item_name = animation->get_name(),
-                    .item_type = "animation"
-                }
-            )
-        );
-        window->set_animation(animation);
-    }
-
-    const std::size_t channels_before = animation->channels.size();
-    std::shared_ptr<Operation> operation = key_items(m_context, animation, requests, time.value(), refusal);
-    if (!operation) {
-        return make_error_content("animation_create_key: " + refusal + "; nothing was changed");
-    }
-    m_context.operation_stack->execute_now(std::move(operation));
-    player->on_animation_edited(animation);
-
     return make_json_content({
-        {"animation",        animation->get_name()},
+        {"animation",        result.animation->get_name()},
         {"items",            keying_requests_json(requests)},
         {"time",             time.value()},
-        {"channels_created", animation->channels.size() - channels_before},
-        {"channels",         animation->channels.size()}
+        {"channels_created", result.channels_created},
+        {"channels",         result.animation->channels.size()}
     }).dump();
 }
 

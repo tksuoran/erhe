@@ -269,6 +269,11 @@ auto Operation_stack::execute_now(const std::shared_ptr<Operation>& operation) -
     return execute_and_record(operation);
 }
 
+auto Operation_stack::get_execute_now_refusal() const -> std::string
+{
+    return (get_admission(Operation_request::execute_now) == Operation_admission::refuse) ? get_refusal_reason() : std::string{};
+}
+
 void Operation_stack::record_play(const std::shared_ptr<Operation>& operation)
 {
     verify_main_thread();

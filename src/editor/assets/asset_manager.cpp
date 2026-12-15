@@ -1,5 +1,6 @@
 #include "assets/asset_manager.hpp"
 
+#include "animation/animation_player.hpp"
 #include "app_context.hpp"
 #include "assets/load_memory_budget.hpp"
 #include "app_message_bus.hpp"
@@ -1742,19 +1743,23 @@ void Asset_manager::on_close_scene(Scene_root* scene_root)
     for (const auto& [container_id, record] : m_containers) {
         visit_record_assets(
             *record,
-            [closing_host, &dropped_target_count](const Asset_type_info& info, const std::shared_ptr<erhe::Item_base>& item) {
+            [this, closing_host, &dropped_target_count](const Asset_type_info& info, const std::shared_ptr<erhe::Item_base>& item) {
                 if (info.type != Asset_type::animation) {
                     return;
                 }
-                erhe::scene::Animation* const animation = dynamic_cast<erhe::scene::Animation*>(item.get());
-                if (animation == nullptr) {
+                const std::shared_ptr<erhe::scene::Animation> animation = std::dynamic_pointer_cast<erhe::scene::Animation>(item);
+                if (!animation) {
                     return;
                 }
+                const std::size_t dropped_before = dropped_target_count;
                 for (erhe::scene::Animation_channel& channel : animation->channels) {
                     if (channel.target && (channel.target->get_item_host() == closing_host)) {
                         channel.target.reset();
                         ++dropped_target_count;
                     }
+                }
+                if ((dropped_target_count != dropped_before) && (m_context.animation_player != nullptr)) {
+                    m_context.animation_player->on_animation_edited(animation, Pose_after_edit::as_shown);
                 }
             }
         );

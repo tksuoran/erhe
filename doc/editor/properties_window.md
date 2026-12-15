@@ -216,7 +216,9 @@ take no key.
   takes no channel at all, a name for example, makes no key and no notice.
 - Reset to default, a checkbox and a combo commit at once and follow the same
   rules. Paste Properties, Add Property and the expression entries write the
-  authored state and adopt and key nothing.
+  authored state and adopt and key nothing: Add Property, Edit as expression
+  and Remove expression start from the value each selected item has without a
+  pose, its own or an inherited one.
 
 ## 6. Row ids
 

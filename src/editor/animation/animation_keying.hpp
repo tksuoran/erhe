@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -81,9 +83,31 @@ public:
 [[nodiscard]] auto get_insert_key_offer (App_context& context, const std::vector<Keying_request>& requests) -> Insert_key_offer;
 [[nodiscard]] auto get_remove_body_label(std::size_t body_count) -> std::string;
 
-// Keys the requests at the playhead as one undo entry, with the removal of the bodies and the new animation it takes.
-// Asks get_insert_key_offer() itself; a refusal is the status bar's notice, is returned, and leaves nothing behind.
-auto insert_keys(App_context& context, const std::vector<Keying_request>& requests, Keying_bodies bodies) -> std::string;
+// How insert_keys() hands its entry to the undo stack.
+enum class Key_entry : unsigned int {
+    queued = 0, // runs in the next update of the stack, for a caller inside the ImGui iteration
+    immediate   // has run when insert_keys() returns
+};
+
+class Insert_keys_parameters
+{
+public:
+    Keying_bodies        bodies{Keying_bodies::refuse};
+    Key_entry            entry {Key_entry::queued};
+    std::optional<float> time  {}; // the playhead when empty
+};
+
+class Insert_keys_result
+{
+public:
+    std::string                             refusal         {}; // empty: every request is keyed
+    std::shared_ptr<erhe::scene::Animation> animation       {}; // what was keyed, null after a refusal
+    std::size_t                             channels_created{0};
+};
+
+// Keys the requests as one undo entry, with the removal of the bodies and the new animation it takes. Asks
+// get_insert_key_offer() itself; a refusal is the status bar's notice, is returned, and leaves nothing behind.
+auto insert_keys(App_context& context, const std::vector<Keying_request>& requests, const Insert_keys_parameters& parameters) -> Insert_keys_result;
 
 // Takes the channels of the requested properties out of the animation when the operation executes; null when there is
 // none, and with the reason in `out_refusal` when the animation or an item cannot be edited.

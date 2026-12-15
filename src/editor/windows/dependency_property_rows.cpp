@@ -689,7 +689,7 @@ void Dependency_property_rows::draw_add_property_popup()
     }
 }
 
-// The add (R4): the item's current effective value becomes its local
+// The add (R4): the value the item has under any pose becomes its local
 // value, so nothing changes but the layer and the row appears; undo
 // clears it again. Items already holding a local value are skipped.
 void Dependency_property_rows::queue_add(const Dependency_property& property)
@@ -704,7 +704,7 @@ void Dependency_property_rows::queue_add(const Dependency_property& property)
         }
         parameters.operations.push_back(
             std::make_shared<Property_set_operation>(
-                (*m_items)[i], m_sub_object, property, std::nullopt, erhe::property::Local_state{target(i)->get_value(property)}
+                (*m_items)[i], m_sub_object, property, std::nullopt, erhe::property::Local_state{target(i)->get_animation_base_value(property)}
             )
         );
     }
@@ -1639,17 +1639,17 @@ auto Dependency_property_rows::is_autokeyed(const erhe::Item_base& item, const D
         !m_sub_object.has_value() && erhe::scene::is_animatable(item, property);
 }
 
-auto Dependency_property_rows::is_written_before_queue(const Dependency_property& property, const std::optional<erhe::property::Local_state>& after) const -> bool
+auto Dependency_property_rows::is_written_before_queue(const Dependency_property& property, const std::vector<Item_write>& writes) const -> bool
 {
     const auto is_expression = [](const std::optional<erhe::property::Local_state>& state) -> bool {
         return state.has_value() && std::holds_alternative<erhe::property::Expression_text>(state.value());
     };
-    if (m_sub_object.has_value() || is_expression(after)) {
+    if (m_sub_object.has_value()) {
         return false;
     }
-    for (std::size_t i = 0; i < m_items->size(); ++i) {
-        const erhe::Item_base& item = *(*m_items)[i];
-        if (!is_expression(m_edit_before[i]) && (item.has_animated_value(property) || is_autokeyed(item, property))) {
+    for (const Item_write& write : writes) {
+        const erhe::Item_base& item = *(*m_items)[write.index];
+        if (!is_expression(write.after) && !is_expression(m_edit_before[write.index]) && (item.has_animated_value(property) || is_autokeyed(item, property))) {
             return true;
         }
     }
@@ -1806,29 +1806,39 @@ void Dependency_property_rows::queue_edit(const Dependency_property& recorded, s
     }
 }
 
-// Queues after = `after` for every item, with the before values captured by
+void Dependency_property_rows::queue_set(const Dependency_property& property, const std::optional<erhe::property::Local_state>& after)
+{
+    std::vector<Item_write> writes;
+    for (std::size_t i = 0; i < m_items->size(); ++i) {
+        writes.push_back(Item_write{.index = i, .after = after});
+    }
+    queue_writes(property, writes);
+}
+
+// Queues the writes as one entry, with the before values captured by
 // begin_edit(). For a writable computed property (D26) `after` is a value
 // of that property: it goes through the setter now, and the operation
 // records the stored property the setter wrote.
-void Dependency_property_rows::queue_set(const Dependency_property& property, const std::optional<erhe::property::Local_state>& after)
+void Dependency_property_rows::queue_writes(const Dependency_property& property, const std::vector<Item_write>& writes)
 {
     if ((m_context.operation_stack == nullptr) || (m_edit_before.size() != m_items->size())) {
         return;
     }
     const Dependency_property& recorded = recorded_property(property);
     const bool computed = (&recorded != &property);
-    if (computed || is_written_before_queue(property, after)) {
-        const erhe::property::Property_value* value = after.has_value() ? std::get_if<erhe::property::Property_value>(&after.value()) : nullptr;
-        if (computed && (value == nullptr)) {
-            return; // no local layer to clear, no expression can drive it
-        }
+    if (computed || is_written_before_queue(property, writes)) {
         std::vector<std::shared_ptr<Operation>> operations;
-        for (std::size_t i = 0; i < m_items->size(); ++i) {
-            if (!computed && refuse_kit_write(i, property, after)) {
+        for (const Item_write& write : writes) {
+            const std::size_t i = write.index;
+            const erhe::property::Property_value* value = write.after.has_value() ? std::get_if<erhe::property::Property_value>(&write.after.value()) : nullptr;
+            if (computed && (value == nullptr)) {
+                continue; // no local layer to clear, no expression can drive it
+            }
+            if (!computed && refuse_kit_write(i, property, write.after)) {
                 continue;
             }
             adopt_shown_value(i);
-            if (computed ? target(i)->set_value(property, *value) : target(i)->apply_local_state(property, after)) {
+            if (computed ? target(i)->set_value(property, *value) : target(i)->apply_local_state(property, write.after)) {
                 operations.push_back(std::make_shared<Property_set_operation>((*m_items)[i], m_sub_object, recorded, m_edit_before[i], target(i)->read_local_state(recorded)));
             } else {
                 restore_edit_value(i);
@@ -1837,22 +1847,22 @@ void Dependency_property_rows::queue_set(const Dependency_property& property, co
         queue_edit(recorded, std::move(operations));
         return;
     }
-    if (m_items->size() == 1) {
-        if (!refuse_kit_write(0, property, after)) {
-            m_context.operation_stack->queue(std::make_shared<Property_set_operation>(m_items->front(), m_sub_object, property, m_edit_before.front(), after));
+    Compound_operation::Parameters parameters;
+    for (const Item_write& write : writes) {
+        if (!refuse_kit_write(write.index, property, write.after)) {
+            parameters.operations.push_back(
+                std::make_shared<Property_set_operation>((*m_items)[write.index], m_sub_object, property, m_edit_before[write.index], write.after)
+            );
         }
+    }
+    if (parameters.operations.empty()) {
         return;
     }
-    Compound_operation::Parameters parameters;
-    for (std::size_t i = 0; i < m_items->size(); ++i) {
-        if (refuse_kit_write(i, property, after)) {
-            continue;
-        }
-        parameters.operations.push_back(std::make_shared<Property_set_operation>((*m_items)[i], m_sub_object, property, m_edit_before[i], after));
+    if (m_items->size() == 1) {
+        m_context.operation_stack->queue(parameters.operations.front());
+        return;
     }
-    if (!parameters.operations.empty()) {
-        m_context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(parameters)));
-    }
+    m_context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(parameters)));
 }
 
 auto Dependency_property_rows::refuse_kit_write(
@@ -1999,7 +2009,7 @@ void Dependency_property_rows::key_menu(const Dependency_property& property)
         open_key_menu(property);
     }
     if (ImGui::MenuItem("Insert Key", nullptr, false, m_key_refusal.empty())) {
-        static_cast<void>(insert_keys(m_context, make_keying_requests(property), Keying_bodies::refuse));
+        static_cast<void>(insert_keys(m_context, make_keying_requests(property), Insert_keys_parameters{}));
     }
     if (!m_key_refusal.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::BeginTooltip();
@@ -2007,7 +2017,7 @@ void Dependency_property_rows::key_menu(const Dependency_property& property)
         ImGui::EndTooltip();
     }
     if ((m_key_removable_body_count > 0) && ImGui::MenuItem(get_remove_body_label(m_key_removable_body_count).c_str())) {
-        static_cast<void>(insert_keys(m_context, make_keying_requests(property), Keying_bodies::removed_by_entry));
+        static_cast<void>(insert_keys(m_context, make_keying_requests(property), Insert_keys_parameters{.bodies = Keying_bodies::removed_by_entry}));
     }
     if (ImGui::MenuItem("Remove Key", nullptr, false, m_key_removable)) {
         remove_key(property);
@@ -2056,15 +2066,15 @@ void Dependency_property_rows::reset_to_default(const Dependency_property& prope
     clear_edit_session();
 }
 
-// Starts a formula from the current value in formula form (components
-// separated by commas, bool as 1 / 0, an enumeration as its integer), so the
-// row turns into an editable expression that evaluates to the same value.
-void Dependency_property_rows::edit_as_expression(const Dependency_property& property)
+namespace {
+
+// A value in formula form: components separated by commas, bool as 1 / 0, an
+// enumeration as its integer. Empty for a type no expression drives.
+[[nodiscard]] auto to_formula(const Property_value& value) -> std::string
 {
-    const Property_value value = target(0)->get_value(property);
     std::string text;
     const auto number = [](const float f) { return erhe::property::to_string(Property_value{f}); };
-    switch (property.get_type()) {
+    switch (erhe::property::type_of(value)) {
         case Property_type::boolean:     text = std::get<bool>(value) ? "1" : "0"; break;
         case Property_type::integer:     text = std::to_string(std::get<int>(value)); break;
         case Property_type::floating:    text = number(std::get<float>(value)); break;
@@ -2077,25 +2087,47 @@ void Dependency_property_rows::edit_as_expression(const Dependency_property& pro
         case Property_type::ivec3:       { const glm::ivec3 v = std::get<glm::ivec3>(value); text = std::to_string(v.x) + ", " + std::to_string(v.y) + ", " + std::to_string(v.z); break; }
         case Property_type::ivec4:       { const glm::ivec4 v = std::get<glm::ivec4>(value); text = std::to_string(v.x) + ", " + std::to_string(v.y) + ", " + std::to_string(v.z) + ", " + std::to_string(v.w); break; }
         case Property_type::double_floating: text = erhe::property::to_string(Property_value{std::get<double>(value)}); break;
-        case Property_type::string:      return;
-        case Property_type::object:      return;
-        case Property_type::weak_object: return;
-        case Property_type::mat4:        return; // 16 components: not an expression target
-        case Property_type::asset_path:  return;
-        case Property_type::float_array: return; // any component count: not an expression target
-        case Property_type::int_array:   return;
-        case Property_type::string_array: return;
+        case Property_type::string:      break;
+        case Property_type::object:      break;
+        case Property_type::weak_object: break;
+        case Property_type::mat4:        break; // 16 components: not an expression target
+        case Property_type::asset_path:  break;
+        case Property_type::float_array: break; // any component count: not an expression target
+        case Property_type::int_array:   break;
+        case Property_type::string_array: break;
     }
+    return text;
+}
+
+} // anonymous namespace
+
+// Starts a formula from the authored value of each item that has none, so the
+// row turns into an editable expression that evaluates to the same value.
+void Dependency_property_rows::edit_as_expression(const Dependency_property& property)
+{
     begin_edit(property);
-    queue_set(property, erhe::property::Local_state{erhe::property::Expression_text{std::move(text)}});
+    std::vector<Item_write> writes;
+    for (std::size_t i = 0; i < m_items->size(); ++i) {
+        std::string text = target(i)->get_expression(property).has_value() ? std::string{} : to_formula(target(i)->get_animation_base_value(property));
+        if (!text.empty()) {
+            writes.push_back(Item_write{.index = i, .after = erhe::property::Local_state{erhe::property::Expression_text{std::move(text)}}});
+        }
+    }
+    queue_writes(property, writes);
     clear_edit_session();
 }
 
-// Bakes the current result as the local value.
+// Bakes the result of each item's expression as its local value.
 void Dependency_property_rows::remove_expression(const Dependency_property& property)
 {
     begin_edit(property);
-    queue_set(property, erhe::property::Local_state{target(0)->get_value(property)});
+    std::vector<Item_write> writes;
+    for (std::size_t i = 0; i < m_items->size(); ++i) {
+        if (target(i)->get_expression(property).has_value()) {
+            writes.push_back(Item_write{.index = i, .after = erhe::property::Local_state{target(i)->get_animation_base_value(property)}});
+        }
+    }
+    queue_writes(property, writes);
     clear_edit_session();
 }
 

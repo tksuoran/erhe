@@ -928,7 +928,7 @@ void Animation_window::create_key_for_selection(const Keying_bodies bodies)
     }
 
     const std::size_t body_count = get_insert_key_offer(m_context, requests).removable_body_count;
-    m_key_refusal = insert_keys(m_context, requests, bodies);
+    m_key_refusal = insert_keys(m_context, requests, Insert_keys_parameters{.bodies = bodies}).refusal;
     if (!m_key_refusal.empty()) {
         m_remove_body_label = (body_count > 0) ? get_remove_body_label(body_count) : std::string{};
         ImGui::OpenPopup("key_refused");

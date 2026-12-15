@@ -1215,7 +1215,8 @@ light, a camera, a material, the scene by its name) and defaults to the
 selection; `properties` lists names as `get_item_properties` gives them and
 defaults to `translation`, `rotation` and `scale`, which only nodes have. `time`
 defaults to the playhead. `animation_create_key` makes and targets an animation
-when none is targeted. `animation_delete_key` without `properties` takes the
+when none is targeted; that and the keys are one undo entry, and after its undo
+no animation is targeted. `animation_delete_key` without `properties` takes the
 keys of every channel of the items; the last key of a channel stays.
 
 ```bash

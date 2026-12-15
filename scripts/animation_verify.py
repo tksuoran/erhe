@@ -31,7 +31,9 @@ with ERHE_animation channels, one animation per animated property.
   the key mark, which follows the playhead, undo and redo. A slider drag, a checkbox on two items and Reset to default
   at a paused pose adopt the pose, and their undo gives back the unset value; with autokey on the key is in the edit's
   one undo entry; a drag that ends where it began leaves the pose. While the animation plays an edit writes the value
-  under the pose. MCP set_item_property adopts nothing. --shots <directory> keeps the screenshot of the three marks.
+  under the pose. MCP set_item_property adopts nothing. Add Property under an inherited pose adds the authored value,
+  and Remove expression and Edit as expression give each item of a selection its own value. After the scene of the
+  animation's targets is closed no new item shows a key mark. --shots <directory> keeps the screenshot of the three marks.
 
 Usage: python3 scripts/animation_verify.py [--editor <binary>] [--cwd <working directory>]
                                            [--only-light-camera] [--only-material] [--only-scene]
@@ -775,6 +777,8 @@ def run_rows(editor, shots):
     step("undo")
     check("rows: its undo takes the key back", ("Crate", "translation") not in key_counts(), str(key_counts()))
 
+    check_rows_authored_values(editor, scene, rows, value, set_value, playback, depth, step)
+
     # A transform row: the adoption of one component leaves the rest of the pose, and a drag back to its start leaves all of it.
     # The window is pinned to the node, since the Transform tool adopts the whole pose of a selected node by itself.
     set_value("First", "translation", "4 0 0")
@@ -809,6 +813,98 @@ def run_rows(editor, shots):
     playback(action="stop")
     check("rows: the stop leaves the authored transform", [v[0] for v in transform()] == [v[2] for v in posed], str(transform()))
     editor.close(scene)
+    check_marks_after_scene_close(editor)
+
+
+def check_rows_authored_values(editor, scene, rows, value, set_value, playback, depth, step):
+    """The entries that write what an item authors: Add Property under a pose, and the expression entries on a selection."""
+    # Holder holds the intensity for the lights below it: 4, with a pose of 10 over it; Inner inherits both.
+    editor.call("create_node", {"scene_name": scene, "name": "Holder", "position": [0.0, 0.0, 0.0]})
+    editor.wait_idle()
+    editor.call("create_node", {"scene_name": scene, "name": "Inner", "parent_node_name": "Holder", "position": [0.0, 0.0, 0.0]})
+    set_value("Holder", "Light.intensity", 10.0)
+    editor.call("animation_create_key", {"scene_name": scene, "items": ["Holder"], "properties": ["Light.intensity"], "time": 0.0})
+    playback(action="stop")
+    set_value("Holder", "Light.intensity", 4.0)
+    playback(time=0.0)
+    check("rows: the holder shows the pose over its authored value", value("Holder", "Light.intensity") == ("10", "animated", "4"), str(value("Holder", "Light.intensity")))
+    rows.select("Inner")
+    start = depth()
+    editor.call("imgui_click", {"window": "Properties", "id": rows.row("Add Property")["id"]})
+    editor.wait_frames(3)
+    editor.call("type_text", {"text": "light.intensity"})
+    editor.wait_frames(3)
+    entry = rows.entry("Light.intensity  (Intensity)")
+    editor.call("imgui_click", {"window": entry["window"], "id": entry["id"]})
+    rows.settle()
+    check("rows: Add Property under an inherited pose adds the authored value", (value("Inner", "Light.intensity") == ("4", "local", "4")) and (depth() == start + 1), str(value("Inner", "Light.intensity")))
+    playback(action="stop")
+
+    for name, text in (("Quarter", "0.25"), ("Most", "0.75")):
+        editor.call("create_material", {"scene_name": scene, "name": name})
+        editor.wait_idle()
+        editor.call("set_item_property", {"scene_name": scene, "item_name": name, "property": "metallic", "expression": text})
+        editor.wait_idle()
+    metallic = lambda: [value(name, "metallic") for name in ("Quarter", "Most")]
+    driven   = metallic()
+    rows.select("Quarter", "Most")
+    start = depth()
+    rows.choose("= Metallic", "Remove expression")
+    check("rows: Remove expression leaves each selected item its own result",
+          (metallic() == [("0.25", "local", "0.25"), ("0.75", "local", "0.75")]) and (depth() == start + 1), f"{metallic()} {depth() - start}")
+    rows.choose("Metallic", "Edit as expression")
+    check("rows: Edit as expression starts each selected item from its own value",
+          (metallic() == [("0.25", "expression", "0.25"), ("0.75", "expression", "0.75")]) and (depth() == start + 2), f"{metallic()} {depth() - start}")
+    step("undo")
+    step("undo")
+    check("rows: their undo gives each item its expression back", metallic() == driven, str(metallic()))
+
+
+def check_marks_after_scene_close(editor):
+    """An animation outlives the scene of its targets: no light made after the close is taken for the one that died."""
+    def create_scene():
+        before = set(editor.scene_names())
+        editor.call("create_scene")
+        editor.wait_idle()
+        return next(name for name in editor.scene_names() if name not in before)
+
+    def create_light(scene, name):
+        editor.call("create_light", {"scene_name": scene, "name": name, "type": "point", "position": [0.0, 1.0, 0.0], "color": [1.0, 1.0, 1.0], "intensity": 4.0, "range": 9.0, "cast_shadow": False})
+        editor.wait_idle()
+
+    closing = create_scene()
+    staying = create_scene()
+    create_light(closing, "Lamp")
+    editor.call("animation_create_key", {"scene_name": closing, "items": ["Lamp"], "properties": ["intensity"], "time": 0.0})
+    editor.wait_idle()
+    # A pasted animation keeps its targets, so the copy is an animation of one scene on an item of the other.
+    animation = editor.call("get_scene_animations", {"scene_name": closing})["animations"][0]
+    editor.call("clipboard_copy_nodes", {"scene_name": closing, "node_ids": [animation["id"]]})
+    editor.call("clipboard_paste", {"scene_name": staying})
+    editor.wait_idle()
+    copy = editor.call("get_scene_animations", {"scene_name": staying})["animations"][0]["name"]
+    editor.call("set_animation_target", {"animation": copy, "scene_name": staying})
+    editor.wait_frames(2)
+    rows = Rows(editor, closing)
+    rows.select("Lamp")
+    check("rows: the pasted animation marks the item it names", rows.mark("Intensity") == "key")
+    # Nothing else keeps the light alive past the close: the clipboard and the undo stack let go of it.
+    editor.call("create_node", {"scene_name": staying, "name": "Other", "position": [0.0, 0.0, 0.0]})
+    editor.wait_idle()
+    other = editor.call("get_node_details", {"scene_name": staying, "node_name": "Other"})["id"]
+    editor.call("clipboard_copy_nodes", {"scene_name": staying, "node_ids": [other]})
+    rows.select()
+    editor.call("clear_undo_history")
+    editor.close(closing)
+    editor.wait_frames(4)
+    rows  = Rows(editor, staying)
+    marks = []
+    for index in range(12): # one of them gets the memory of the light that died
+        create_light(staying, f"New {index}")
+        rows.select(f"New {index}")
+        marks.append(rows.mark("Intensity"))
+    check("rows: no light made after the close of the targets' scene has a mark", marks == ["none"] * len(marks), str(marks))
+    editor.close(staying)
 
 
 def run_window(editor, shots):

@@ -227,7 +227,8 @@ auto key_items(
         return {};
     }
 
-    erhe::scene::Animation_state before = capture_animation_state(*animation.get());
+    erhe::scene::Animation_state                  before = capture_animation_state(*animation.get());
+    std::vector<std::shared_ptr<erhe::Item_base>> authored_items;
 
     for (const Keying_request& request : requests) {
         if (!keys_anything(request)) {
@@ -238,6 +239,7 @@ auto key_items(
         // it gets a key, so the camera and its animation reach the file.
         if ((request.item->get_flag_bits() & erhe::Item_flags::session_only) != 0) {
             request.item->disable_flag_bits(erhe::Item_flags::session_only);
+            authored_items.push_back(request.item);
         }
         for (const erhe::property::Dependency_property* const property : request.properties) {
             const std::size_t channel_index = erhe::scene::ensure_channel(*animation.get(), request.item, *property, time);
@@ -250,7 +252,9 @@ auto key_items(
         "Key items",
         animation,
         std::move(before),
-        std::move(after)
+        std::move(after),
+        Pose_after_edit::sample,
+        std::move(authored_items)
     );
 }
 
@@ -275,22 +279,28 @@ auto get_remove_body_label(const std::size_t body_count) -> std::string
     return (body_count == 1) ? std::string{"Remove Body and Insert Key"} : fmt::format("Remove {} Bodies and Insert Key", body_count);
 }
 
-auto insert_keys(App_context& context, const std::vector<Keying_request>& requests, const Keying_bodies bodies) -> std::string
+auto insert_keys(App_context& context, const std::vector<Keying_request>& requests, const Insert_keys_parameters& parameters) -> Insert_keys_result
 {
     const std::vector<Keying_request>::const_iterator first = std::find_if(requests.begin(), requests.end(), keys_anything);
     if (first == requests.end()) {
         return {};
     }
     if ((context.operation_stack != nullptr) && context.operation_stack->refuse_during_play("Insert Key")) {
-        return context.operation_stack->get_refusal_notice();
+        return Insert_keys_result{.refusal = context.operation_stack->get_refusal_notice()};
     }
     Insert_key_offer offer = get_insert_key_offer(context, requests);
-    const bool remove_bodies = (bodies == Keying_bodies::removed_by_entry) && (offer.removable_body_count > 0);
-    if (!offer.refusal.empty() && !remove_bodies) {
+    const bool remove_bodies = (parameters.bodies == Keying_bodies::removed_by_entry) && (offer.removable_body_count > 0);
+    if (remove_bodies) {
+        offer.refusal.clear();
+    }
+    if (offer.refusal.empty() && (parameters.entry == Key_entry::immediate)) {
+        offer.refusal = context.operation_stack->get_execute_now_refusal();
+    }
+    if (!offer.refusal.empty()) {
         if (context.operation_stack != nullptr) {
             context.operation_stack->note_refusal(offer.refusal);
         }
-        return std::move(offer.refusal);
+        return Insert_keys_result{.refusal = std::move(offer.refusal)};
     }
 
     Compound_operation::Parameters compound_parameters;
@@ -308,7 +318,7 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
         if (!library || (context.asset_manager == nullptr)) {
             std::string refusal = fmt::format("the scene of '{}' cannot hold an animation", first->item->get_name());
             context.operation_stack->note_refusal(refusal);
-            return refusal;
+            return Insert_keys_result{.refusal = std::move(refusal)};
         }
         animation = context.asset_manager->create<erhe::scene::Animation>(*scene_root, "Animation");
         animation->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
@@ -325,19 +335,25 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
         );
     }
 
+    const std::size_t                channels_before = animation->channels.size();
     std::string                      refusal;
-    const std::shared_ptr<Operation> keying_operation = key_items(context, animation, requests, player.get_time(), refusal, bodies);
+    const std::shared_ptr<Operation> keying_operation = key_items(
+        context, animation, requests, parameters.time.value_or(player.get_time()), refusal, remove_bodies ? Keying_bodies::removed_by_entry : Keying_bodies::refuse
+    );
     if (!keying_operation) {
-        return refusal;
+        return Insert_keys_result{.refusal = std::move(refusal)};
     }
     compound_parameters.operations.push_back(keying_operation);
 
-    const Operation_outcome outcome = (compound_parameters.operations.size() == 1)
-        ? context.operation_stack->queue(keying_operation)
-        : context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(compound_parameters)));
+    const std::shared_ptr<Operation> entry = (compound_parameters.operations.size() == 1)
+        ? keying_operation
+        : std::static_pointer_cast<Operation>(std::make_shared<Compound_operation>(std::move(compound_parameters)));
+    const Operation_outcome outcome = (parameters.entry == Key_entry::immediate)
+        ? context.operation_stack->execute_now(entry)
+        : context.operation_stack->queue(entry);
     if (outcome == Operation_outcome::refused) {
         keying_operation->undo(context);
-        return context.operation_stack->get_refusal_notice();
+        return Insert_keys_result{.refusal = entry->get_error()};
     }
 
     if (is_new) {
@@ -348,7 +364,7 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
         }
     }
     player.on_animation_edited(animation);
-    return {};
+    return Insert_keys_result{.animation = animation, .channels_created = animation->channels.size() - channels_before};
 }
 
 auto make_autokey_operation(App_context& context, std::vector<Keying_request> edits) -> std::shared_ptr<Operation>

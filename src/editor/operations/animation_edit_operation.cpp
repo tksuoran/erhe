@@ -7,6 +7,7 @@
 #include "scene/scene_exclusivity.hpp"
 #include "scene/scene_root.hpp"
 
+#include "erhe_item/item.hpp"
 #include "erhe_scene/animation.hpp"
 
 #include <fmt/format.h>
@@ -72,12 +73,14 @@ Animation_structure_operation::Animation_structure_operation(
     std::shared_ptr<erhe::scene::Animation> animation,
     erhe::scene::Animation_state&&                       before,
     erhe::scene::Animation_state&&                       after,
-    const Pose_after_edit                   pose
+    const Pose_after_edit                   pose,
+    std::vector<std::shared_ptr<erhe::Item_base>>&&      authored_items
 )
-    : m_animation{std::move(animation)}
-    , m_before   {std::move(before)}
-    , m_after    {std::move(after)}
-    , m_pose     {pose}
+    : m_animation     {std::move(animation)}
+    , m_before        {std::move(before)}
+    , m_after         {std::move(after)}
+    , m_pose          {pose}
+    , m_authored_items{std::move(authored_items)}
 {
     set_description(
         fmt::format(
@@ -98,6 +101,9 @@ void Animation_structure_operation::execute(App_context& context)
     if ((m_usership.get_state() == Asset_resolve_state::unresolved) && (context.asset_manager != nullptr)) {
         m_usership.adopt(*context.asset_manager, m_animation);
     }
+    for (const std::shared_ptr<erhe::Item_base>& item : m_authored_items) {
+        item->disable_flag_bits(erhe::Item_flags::session_only);
+    }
     apply(context, m_after);
 }
 
@@ -105,6 +111,9 @@ void Animation_structure_operation::undo(App_context& context)
 {
     log_operations->trace("Op Undo {}", describe());
     apply(context, m_before);
+    for (const std::shared_ptr<erhe::Item_base>& item : m_authored_items) {
+        item->enable_flag_bits(erhe::Item_flags::session_only);
+    }
 }
 
 void Animation_structure_operation::apply(App_context& context, const erhe::scene::Animation_state& state)
