@@ -145,7 +145,7 @@ const Property<glm::vec3> Node_physics::initial_linear_velocity_property = Prope
         .ui               = Property_ui{
             .step         = 0.01f,
             .group        = c_group,
-            .tooltip      = "World space; applied when the rigid body is (re)created",
+            .tooltip      = "World space; given to a dynamic body at each play's start",
             .label        = "Initial Linear Velocity",
             .visible_when = erhe::property::attached_group_visible_when(Node_physics::motion_mode_property.get(), is_movable)
         }
@@ -160,7 +160,7 @@ const Property<glm::vec3> Node_physics::initial_angular_velocity_property = Prop
         .ui               = Property_ui{
             .step         = 0.01f,
             .group        = c_group,
-            .tooltip      = "World space; applied when the rigid body is (re)created",
+            .tooltip      = "World space; given to a dynamic body at each play's start",
             .label        = "Initial Angular Velocity",
             .visible_when = erhe::property::attached_group_visible_when(Node_physics::motion_mode_property.get(), is_movable)
         }

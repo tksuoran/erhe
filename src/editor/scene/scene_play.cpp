@@ -11,10 +11,12 @@
 #include "renderers/indirect_diffuse.hpp"
 #include "renderers/lightmap_baker.hpp"
 #include "renderers/pvs_baker.hpp"
+#include "scene/joint_system.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
 #include "scene/scene_settings_defaults.hpp"
+#include "terrain/terrain_system.hpp"
 #include "transform/transform_tool.hpp"
 
 #include "erhe_physics/irigid_body.hpp"
@@ -102,7 +104,12 @@ void Scene_play::play(const Play_options& options)
         record_bodies();
         body_count = m_body_starts.size();
     }
-    m_scene_root.get_node_physics_system().wake_dynamic_bodies();
+    // After the record, so a revert gives back every node these move (doc/editor/physics.md "What a play starts from").
+    Node_physics_system& node_physics_system = m_scene_root.get_node_physics_system();
+    m_scene_root.get_joint_system().rebuild_all();
+    static_cast<void>(m_scene_root.get_terrain_system().lift_sunken_bodies());
+    node_physics_system.give_initial_velocities();
+    node_physics_system.wake_dynamic_bodies();
     m_scene_root.set_physics_simulation_running(true);
     Scene_characters& characters = m_scene_root.get_scene_characters();
     characters.begin_play(options);

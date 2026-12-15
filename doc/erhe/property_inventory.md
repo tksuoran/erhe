@@ -169,7 +169,7 @@ Attached properties of `erhe::scene::Node`, UI group `Rigid Body`, keyed on
 | motion_mode | entry | KEY property; enumeration, default `e_none` (no body); does not inherit |
 | is_trigger | entry | inherits (D30); a sensor body, recreates the body |
 | gravity_factor | entry | inherits; pushed to the live body; visible while the mode is movable |
-| initial_linear_velocity, initial_angular_velocity | entry | inherits; world space, applied at (re)creation; visible while the mode is movable |
+| initial_linear_velocity, initial_angular_velocity | entry | inherits; world space, given at each play's start, and at (re)creation in a scene that simulates; visible while the mode is movable |
 | mass | entry | inherits; source default = shape mass scaled by the material density, else scales the body's inertia; visible while the mode is movable |
 | center_of_mass_offset | entry | inherits; realized as the collision shape wrapper, recreates the body |
 | physics_material, collision_filter | entry | inherits; object references, a holder assigns them to every body below |

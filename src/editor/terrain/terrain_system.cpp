@@ -8,6 +8,7 @@
 #include "config/generated/scene_export_settings.hpp"
 #include "editor_log.hpp"
 #include "operations/mesh_primitive_swap.hpp"
+#include "scene/joint_system.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
@@ -43,6 +44,7 @@
 #include <cstring>
 #include <mutex>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 namespace editor {
@@ -729,7 +731,8 @@ auto Terrain_system::build_collision(App_context& context, Terrain& terrain, con
         chunk.body_surface = chunk.surface;
     }
     m_collision_builds.clear();
-    const std::size_t lifted_count = lift_buried_bodies(terrain, previous_height);
+    // A stopped scene's bodies stand at their nodes: the next play's start lifts them (lift_sunken_bodies()).
+    const std::size_t lifted_count = m_scene_root.is_physics_simulation_running() ? lift_buried_bodies(terrain, previous_height) : 0;
     const std::size_t built_count  = m_collision_built.size();
     m_collision_built.clear(); // releases the previous surfaces
     if (built_count > 0) {
@@ -812,6 +815,174 @@ auto Terrain_system::lift_buried_bodies(const Terrain& terrain, const Previous_h
         body->set_angular_velocity(glm::vec3{0.0f});
         world.activate_bodies_in_box(body->get_world_bounds());
         ++lifted_count;
+    }
+    return lifted_count;
+}
+
+auto Terrain_system::get_collision_surface_height(const Terrain& terrain, const glm::vec3& position) const -> std::optional<float>
+{
+    const float      chunk_size = static_cast<float>(erhe::terrain::chunk_quad_count) * terrain.get_data().get_sample_spacing();
+    const glm::vec3  local      = terrain.transform_point_from_world_to_local(position);
+    const glm::ivec2 coordinate{static_cast<int>(std::floor(local.x / chunk_size)), static_cast<int>(std::floor(local.z / chunk_size))};
+    const Terrain_chunk_map::const_iterator chunk = terrain.m_chunks.find(coordinate);
+    if ((chunk == terrain.m_chunks.end()) || chunk->second.body_surface.is_empty() || (get_node_rigid_body(*chunk->second.mesh) == nullptr)) {
+        return {};
+    }
+    const std::optional<float> height = chunk->second.body_surface.get_height(glm::vec2{local.x, local.z} - (glm::vec2{coordinate} * chunk_size));
+    // The terrain keeps world axes and unit scale.
+    return height.has_value() ? std::optional<float>{height.value() + (position.y - local.y)} : std::optional<float>{};
+}
+
+namespace {
+
+// A dynamic body at a play's start; the bodies it rests on or is jointed to are its group, which rises as one.
+class Sunken_body_candidate
+{
+public:
+    Node_physics_entry* entry  {nullptr};
+    erhe::math::Aabb    bounds {};
+    const Terrain*      terrain{nullptr}; // the one whose surface is next above the bounds' centre
+    float               rise   {0.0f};    // puts the bounds' underside on that surface
+    std::size_t         group  {0};       // the index of another member, its own at the group's root
+    bool                is_held{false};   // by something that does not rise
+};
+
+[[nodiscard]] auto find_group_root(const std::vector<Sunken_body_candidate>& candidates, std::size_t index) -> std::size_t
+{
+    while (candidates[index].group != index) {
+        index = candidates[index].group;
+    }
+    return index;
+}
+
+// The body `candidate` rests on, or nullptr.
+[[nodiscard]] auto find_support(erhe::physics::IWorld& world, const Sunken_body_candidate& candidate) -> erhe::physics::IRigid_body*
+{
+    constexpr float support_reach  = 0.05f;
+    constexpr float min_support_up = 0.5f; // a touching neighbour's side is no support
+    const erhe::physics::IRigid_body& body = *candidate.entry->rigid_body;
+    const erhe::physics::Scene_query_filter filter{
+        .ignored_body     = &body,
+        .collision_filter = body.get_collision_filter(),
+        .characters       = erhe::physics::Query_characters::ignore
+    };
+    erhe::physics::Scene_query_hit hit{};
+    const glm::vec3 centre = candidate.bounds.center();
+    const glm::vec3 down{0.0f, -(centre.y - candidate.bounds.min.y) - support_reach, 0.0f};
+    if (world.cast_ray(centre, down, filter, hit)) {
+        return hit.rigid_body;
+    }
+    // A body over a gap rests on what its ends touch.
+    const std::shared_ptr<erhe::physics::ICollision_shape> shape = body.get_collision_shape();
+    if (
+        shape &&
+        world.cast_shape(*shape, erhe::physics::Transform{body.get_world_transform()}, glm::vec3{0.0f, -support_reach, 0.0f}, filter, hit) &&
+        (hit.normal.y >= min_support_up)
+    ) {
+        return hit.rigid_body;
+    }
+    return nullptr;
+}
+
+// The terrain a body is a chunk of, or nullptr.
+[[nodiscard]] auto get_body_terrain(const erhe::physics::IRigid_body& body) -> const Terrain*
+{
+    const erhe::scene::Mesh* const mesh = dynamic_cast<const erhe::scene::Mesh*>(Node_physics_system::get_rigid_body_node(body));
+    return (mesh != nullptr) ? find_chunk_terrain(*mesh) : nullptr;
+}
+
+} // anonymous namespace
+
+auto Terrain_system::lift_sunken_bodies() -> std::size_t
+{
+    if (m_terrains.empty() || !m_scene_root.has_physics_world()) {
+        return 0;
+    }
+    erhe::physics::IWorld& world = m_scene_root.get_physics_world();
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> physics_step_lock{m_scene_root.get_physics_step_mutex()};
+
+    std::vector<Sunken_body_candidate> candidates;
+    bool                               any_sunken = false;
+    for (Node_physics_entry* const entry : m_scene_root.get_node_physics_system().get_bodies()) {
+        if (!entry->rigid_body || (entry->rigid_body->get_motion_mode() != erhe::physics::Motion_mode::e_dynamic)) {
+            continue;
+        }
+        Sunken_body_candidate candidate{.entry = entry, .bounds = entry->rigid_body->get_world_bounds(), .group = candidates.size()};
+        if (!candidate.bounds.is_valid_3d()) {
+            continue;
+        }
+        const glm::vec3 centre = candidate.bounds.center();
+        for (const Terrain* const terrain : m_terrains) {
+            const std::optional<float> height = get_collision_surface_height(*terrain, centre);
+            if (!height.has_value() || (height.value() <= centre.y)) {
+                continue; // a body sunk by less than half its height is the solver's to push out
+            }
+            const float rise = height.value() - candidate.bounds.min.y;
+            if ((candidate.terrain == nullptr) || (rise < candidate.rise)) {
+                candidate.terrain = terrain;
+                candidate.rise    = rise;
+                any_sunken        = true;
+            }
+        }
+        candidates.push_back(candidate);
+    }
+    if (!any_sunken) {
+        return 0;
+    }
+
+    std::unordered_map<const erhe::physics::IRigid_body*, std::size_t> index_of_body;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        index_of_body.emplace(candidates[i].entry->rigid_body.get(), i);
+    }
+    const auto join = [&candidates](const std::size_t lhs, const std::size_t rhs) -> void {
+        candidates[find_group_root(candidates, lhs)].group = find_group_root(candidates, rhs);
+    };
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const erhe::physics::IRigid_body* const support = find_support(world, candidates[i]);
+        if (support == nullptr) {
+            continue;
+        }
+        const auto supporting = index_of_body.find(support);
+        if (supporting != index_of_body.end()) {
+            join(i, supporting->second);
+        } else if ((candidates[i].terrain != nullptr) && (get_body_terrain(*support) != candidates[i].terrain)) {
+            candidates[i].is_held = true; // content below the terrain, on a floor of its own
+        }
+    }
+    for (const std::unique_ptr<Joint_entry>& joint : m_scene_root.get_joint_system().get_entries()) {
+        if (!joint->constraint) {
+            continue;
+        }
+        const auto a = index_of_body.find(joint->rigid_body_a);
+        const auto b = index_of_body.find(joint->rigid_body_b);
+        if ((a != index_of_body.end()) && (b != index_of_body.end())) {
+            join(a->second, b->second);
+        } else if (a != index_of_body.end()) {
+            candidates[a->second].is_held = true;
+        } else if (b != index_of_body.end()) {
+            candidates[b->second].is_held = true;
+        }
+    }
+    // The root carries its group's highest rise and whether a member is held.
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        Sunken_body_candidate& root = candidates[find_group_root(candidates, i)];
+        root.rise    = std::max(root.rise, candidates[i].rise);
+        root.is_held = root.is_held || candidates[i].is_held;
+    }
+    std::size_t lifted_count = 0;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const Sunken_body_candidate& root = candidates[find_group_root(candidates, i)];
+        if (root.is_held || (root.rise <= 0.0f)) {
+            continue;
+        }
+        erhe::physics::IRigid_body& body      = *candidates[i].entry->rigid_body;
+        glm::mat4                   transform = body.get_world_transform();
+        transform[3].y += root.rise;
+        body.teleport(erhe::physics::Transform{transform});
+        ++lifted_count;
+    }
+    if (lifted_count > 0) {
+        log_terrain->info("Scene '{}': {} bodies below a terrain's surface lifted onto it", m_scene_root.get_name(), lifted_count);
     }
     return lifted_count;
 }

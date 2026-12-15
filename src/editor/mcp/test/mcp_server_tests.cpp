@@ -7761,13 +7761,100 @@ TEST_F(Mcp_test, world_space_draws_follow_the_identity_path)
 
 namespace {
 
+// The MCP calls of one scene.
+class Physics_play_scene
+{
+public:
+    Physics_play_scene(Mcp_client& client, const std::string& scene)
+        : m_client{client}
+        , m_scene {scene}
+    {
+    }
+
+    auto call(const char* const tool, json arguments) -> json
+    {
+        arguments["scene_name"] = m_scene;
+        Mcp_client::Tool_result result = m_client.call_tool(tool, arguments);
+        EXPECT_FALSE(result.is_error) << tool << ": " << result.text;
+        return result.payload;
+    }
+
+    // A call whose operation runs before the next one.
+    auto build(const char* const tool, json arguments) -> json
+    {
+        const json reply = call(tool, std::move(arguments));
+        EXPECT_TRUE(wait_until_idle(m_client, 10000)) << tool;
+        return reply;
+    }
+
+    auto stacks() -> json
+    {
+        return m_client.call_tool("get_undo_redo_stack", json::object()).payload;
+    }
+
+    void play_for(const int frames)
+    {
+        EXPECT_EQ(call("physics_play", json::object()).at("state"), "playing");
+        advance_frames(m_client, frames);
+    }
+
+    auto body(const char* const name) -> json
+    {
+        return call("get_physics_state", json{{"node_name", name}});
+    }
+
+    auto local_transform(const char* const name) -> json
+    {
+        return call("get_node_details", json{{"node_name", name}}).at("local_transform");
+    }
+
+protected:
+    Mcp_client& m_client;
+    std::string m_scene;
+};
+
+// `scene` saved into a directory of its own and opened from there, until the destructor closes it and removes the files.
+class Reloaded_play_scene
+{
+public:
+    Reloaded_play_scene(Mcp_client& client, const std::string& scene, const char* const stem)
+        : m_client   {client}
+        , m_directory{std::filesystem::temp_directory_path() / stem}
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all(m_directory, ignored);
+        std::filesystem::create_directories(m_directory, ignored);
+        const std::string             path  = (m_directory / (std::string{stem} + ".glb")).string();
+        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", path}}, 60000);
+        EXPECT_FALSE(saved.is_error) << saved.text;
+        m_name = load_scene_and_wait(client, path.c_str());
+    }
+    ~Reloaded_play_scene()
+    {
+        if (!m_name.empty()) {
+            m_client.call_tool("close_scene", json{{"scene_name", m_name}});
+            advance_frames(m_client, 4);
+        }
+        std::error_code ignored;
+        std::filesystem::remove_all(m_directory, ignored);
+    }
+    Reloaded_play_scene(const Reloaded_play_scene&) = delete;
+    auto operator=(const Reloaded_play_scene&) -> Reloaded_play_scene& = delete;
+
+    [[nodiscard]] auto get_name() const -> const std::string& { return m_name; }
+
+private:
+    Mcp_client&           m_client;
+    std::filesystem::path m_directory;
+    std::string           m_name;
+};
+
 // A dynamic box in the air, a turned plain node under it and a dynamic box under that, the simulation setting off.
-class Physics_play_chain
+class Physics_play_chain : public Physics_play_scene
 {
 public:
     Physics_play_chain(Mcp_client& client, const std::string& scene)
-        : m_client{client}
-        , m_scene {scene}
+        : Physics_play_scene{client, scene}
     {
         call("toggle_physics", json{{"enabled", false}});
         call("create_shape", json{{"shape", "box"}, {"name", "play_top"}, {"position", {0.3, 5.0, -2.0}}, {"rotation_xyzw", {0.258819, 0.0, 0.0, 0.9659258}}, {"motion_mode", "dynamic"}});
@@ -7781,14 +7868,6 @@ public:
         for (const char* const name : {"play_top", "play_bottom"}) {
             EXPECT_EQ(call("get_physics_state", json{{"node_name", name}}).at("is_active"), false) << name;
         }
-    }
-
-    auto call(const char* const tool, json arguments) -> json
-    {
-        arguments["scene_name"] = m_scene;
-        Mcp_client::Tool_result result = m_client.call_tool(tool, arguments);
-        EXPECT_FALSE(result.is_error) << tool << ": " << result.text;
-        return result.payload;
     }
 
     // The local and world transforms as the exact values of their floats.
@@ -7815,22 +7894,8 @@ public:
         }
     }
 
-    auto stacks() -> json
-    {
-        return m_client.call_tool("get_undo_redo_stack", json::object()).payload;
-    }
-
-    void play_for(const int frames)
-    {
-        EXPECT_EQ(call("physics_play", json::object()).at("state"), "playing");
-        advance_frames(m_client, frames);
-    }
-
 private:
     static constexpr std::array<const char*, 3> c_names{"play_top", "play_link", "play_bottom"};
-
-    Mcp_client& m_client;
-    std::string m_scene;
 };
 
 } // namespace
@@ -7910,7 +7975,7 @@ TEST_F(Mcp_test, physics_play_keep_records_one_entry)
 namespace {
 
 // The body of `name`, read in the request after the edit: at its node and without velocity.
-void expect_body_at(Physics_play_chain& chain, const char* const name, const std::array<double, 3>& position, const std::string& when)
+void expect_body_at(Physics_play_scene& chain, const char* const name, const std::array<double, 3>& position, const std::string& when)
 {
     const json body = chain.call("get_physics_state", json{{"node_name", name}});
     const json node = chain.call("get_node_details", json{{"node_name", name}}).at("world_transform").at("translation");
@@ -8072,6 +8137,235 @@ TEST_F(Mcp_test, physics_stopped_joint_bodies_moved_apart_play_without_a_kick)
     EXPECT_LT(max_speed, 6.0);
     chain.call("physics_stop", json{{"result", "revert"}});
     expect_body_at(chain, "apart_bob", {35.0, 8.0, 0.0}, "after the revert");
+}
+
+// A joint side without a body is anchored where its node stands at the play's start (doc/editor/physics.md "What a play starts from").
+TEST_F(Mcp_test, physics_stopped_world_anchored_joint_moves_its_anchor_at_the_play)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_scene scene{client, env.scene_name()};
+    scene.call ("toggle_physics", json{{"enabled", false}});
+    scene.build("create_physics_joint_settings", json{{"name", "anchor_ball"}, {"limits", json::array({json{{"linear_axes", {true, true, true}}, {"min", 0.0}, {"max", 0.0}}})}});
+    // One joint to the world itself, one to a plain node.
+    scene.build("create_shape", json{{"shape", "box"}, {"name", "anchor_bob"},  {"position", {30.0, 8.0, 0.0}}, {"motion_mode", "dynamic"}});
+    scene.build("create_shape", json{{"shape", "box"}, {"name", "anchor_bell"}, {"position", {40.0, 8.0, 0.0}}, {"motion_mode", "dynamic"}});
+    scene.build("create_node",  json{{"name", "anchor_peg"}, {"position", {40.0, 8.0, 0.0}}});
+    scene.build("create_joint", json{{"node_name", "anchor_bob"},  {"settings_name", "anchor_ball"}});
+    scene.build("create_joint", json{{"node_name", "anchor_bell"}, {"connected_node_name", "anchor_peg"}, {"settings_name", "anchor_ball"}});
+    scene.build("set_node_transform", json{{"node_name", "anchor_bob"},  {"translation", {33.0, 9.0, 1.0}}});
+    scene.build("set_node_transform", json{{"node_name", "anchor_peg"},  {"translation", {43.5, 8.0, 0.0}}});
+    scene.build("set_node_transform", json{{"node_name", "anchor_bell"}, {"translation", {43.0, 8.0, 0.0}}});
+
+    const json bob_start  = scene.local_transform("anchor_bob");
+    const json bell_start = scene.local_transform("anchor_bell");
+    const auto expect_offset_below = [](Physics_play_scene& played, const char* const name, const std::array<double, 3>& place, const double limit, const std::string& when) {
+        const json p = played.body(name).at("position");
+        EXPECT_LT(std::hypot(p[0].get<double>() - place[0], p[1].get<double>() - place[1], p[2].get<double>() - place[2]), limit) << name << ", " << when;
+    };
+    for (const char* const when : {"first play", "second play"}) {
+        scene.call("physics_play", json::object());
+        for (int i = 0; i < 12; ++i) {
+            advance_frames(client, 5);
+            expect_offset_below(scene, "anchor_bob", {33.0, 9.0, 1.0}, 0.01, when);
+        }
+        expect_offset_below(scene, "anchor_bell", {43.5, 8.0, 0.0}, 0.01, when);
+        scene.call("physics_stop", json{{"result", "revert"}});
+        EXPECT_EQ(scene.local_transform("anchor_bob") .dump(), bob_start .dump()) << when;
+        EXPECT_EQ(scene.local_transform("anchor_bell").dump(), bell_start.dump()) << when;
+    }
+    const Reloaded_play_scene file{client, env.scene_name(), "erhe_mcp_play_anchor"};
+    ASSERT_FALSE(file.get_name().empty());
+    Physics_play_scene reloaded{client, file.get_name()};
+    // A glTF file holds no joint to the world itself (physics_export.cpp), only the one to the plain node.
+    reloaded.play_for(60);
+    expect_offset_below(reloaded, "anchor_bell", {43.5, 8.0, 0.0}, 0.01, "after a save and reload");
+    reloaded.call("physics_stop", json{{"result", "revert"}});
+}
+
+// A joint between two bodies takes both its frames from their nodes at the play's start (doc/editor/physics.md "What a play starts from").
+TEST_F(Mcp_test, physics_stopped_joint_frame_moved_under_its_body_holds_at_the_play)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_scene scene{client, env.scene_name()};
+    scene.call ("toggle_physics", json{{"enabled", false}});
+    const json fixed = json::array({
+        json{{"linear_axes",  {true, true, true}}, {"min", 0.0}, {"max", 0.0}},
+        json{{"angular_axes", {true, true, true}}, {"min", 0.0}, {"max", 0.0}}
+    });
+    scene.build("create_physics_joint_settings", json{{"name", "frame_weld"}, {"limits", fixed}});
+    scene.build("create_shape", json{{"shape", "box"}, {"name", "frame_post"}, {"position", {50.0, 8.0, 0.0}}, {"motion_mode", "static"}});
+    scene.build("create_shape", json{{"shape", "box"}, {"name", "frame_bob"},  {"position", {52.0, 8.0, 0.0}}, {"motion_mode", "dynamic"}});
+    scene.build("create_node",  json{{"name", "frame_of_post"}, {"parent_node_name", "frame_post"}, {"position", {51.0, 8.0, 0.0}}});
+    scene.build("create_node",  json{{"name", "frame_of_bob"},  {"parent_node_name", "frame_bob"},  {"position", {51.0, 8.0, 0.0}}});
+    scene.build("create_joint", json{{"node_name", "frame_of_bob"}, {"connected_node_name", "frame_of_post"}, {"settings_name", "frame_weld"}});
+    // 0.5 m nearer to the bob, whose place at the weld is then 0.5 m nearer to the post.
+    scene.build("set_node_transform", json{{"node_name", "frame_of_bob"}, {"translation", {51.5, 8.0, 0.0}}});
+    const json frame_place = scene.call("get_node_details", json{{"node_name", "frame_of_bob"}}).at("world_transform").at("translation");
+    ASSERT_NEAR(frame_place[0].get<double>(), 51.5, 1.0e-4);
+
+    const json start = scene.local_transform("frame_bob");
+    const auto expect_welded = [](Physics_play_scene& played, const std::string& when) {
+        expect_body_at(played, "frame_bob", {52.0, 8.0, 0.0}, "stopped, " + when);
+        played.play_for(60);
+        const json p = played.body("frame_bob").at("position");
+        EXPECT_LT(std::hypot(p[0].get<double>() - 51.5, p[1].get<double>() - 8.0, p[2].get<double>()), 0.01) << p.dump() << ", " << when;
+        played.call("physics_stop", json{{"result", "revert"}});
+    };
+    for (const char* const when : {"first play", "second play"}) {
+        expect_welded(scene, when);
+        EXPECT_EQ(scene.local_transform("frame_bob").dump(), start.dump()) << when;
+    }
+    const Reloaded_play_scene file{client, env.scene_name(), "erhe_mcp_play_frame"};
+    ASSERT_FALSE(file.get_name().empty());
+    Physics_play_scene reloaded{client, file.get_name()};
+    expect_welded(reloaded, "after a save and reload");
+}
+
+// Every play's start gives the initial velocities, in world space; a stopped scene's body has none.
+TEST_F(Mcp_test, physics_stopped_body_gets_its_initial_velocity_at_each_play)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_scene scene{client, env.scene_name()};
+    scene.call ("toggle_physics", json{{"enabled", false}});
+    scene.build("create_shape", json{{"shape", "box"}, {"name", "thrown"}, {"position", {0.0, 50.0, 0.0}}, {"rotation_xyzw", {0.0, 0.0, 0.7071068, 0.7071068}}, {"motion_mode", "dynamic"}});
+    scene.build("edit_physics_body", json{{"node_name", "thrown"}, {"linear_velocity", {3.0, 0.0, -1.0}}, {"angular_velocity", {0.0, 2.0, 0.0}}, {"gravity_factor", 0.0}});
+    // Given as a body is made again, which a change of the trigger flag does.
+    scene.build("edit_physics_body", json{{"node_name", "thrown"}, {"is_trigger", true}});
+    scene.build("edit_physics_body", json{{"node_name", "thrown"}, {"is_trigger", false}});
+
+    EXPECT_EQ(scene.body("thrown").at("is_active"), false);
+
+    const json start = scene.local_transform("thrown");
+    const auto expect_thrown = [&client](Physics_play_scene& played, const std::string& when) {
+        expect_body_at(played, "thrown", {0.0, 50.0, 0.0}, "stopped, " + when);
+        advance_frames(client, 10);
+        expect_body_at(played, "thrown", {0.0, 50.0, 0.0}, "stopped for 10 frames, " + when);
+        played.play_for(10);
+        const json body = played.body("thrown");
+        for (std::size_t i = 0; i < 3; ++i) {
+            EXPECT_NEAR(body.at("linear_velocity") [i].get<double>(), (std::array<double, 3>{3.0, 0.0, -1.0})[i], 0.1) << "axis " << i << ", " << when;
+            EXPECT_NEAR(body.at("angular_velocity")[i].get<double>(), (std::array<double, 3>{0.0, 2.0, 0.0}) [i], 0.1) << "axis " << i << ", " << when;
+        }
+        EXPECT_GT(body.at("position")[0].get<double>(), 0.2) << when;
+        played.call("physics_stop", json{{"result", "revert"}});
+        expect_body_at(played, "thrown", {0.0, 50.0, 0.0}, "reverted, " + when);
+    };
+    for (const char* const when : {"first play", "second play"}) {
+        expect_thrown(scene, when);
+        EXPECT_EQ(scene.local_transform("thrown").dump(), start.dump()) << when;
+    }
+    const Reloaded_play_scene file{client, env.scene_name(), "erhe_mcp_play_velocity"};
+    ASSERT_FALSE(file.get_name().empty());
+    Physics_play_scene reloaded{client, file.get_name()};
+    expect_thrown(reloaded, "after a save and reload");
+}
+
+// A stroke of a stopped scene leaves the bodies at their nodes; the play lifts those below the surface (doc/editor/terrain.md "Collision").
+TEST_F(Mcp_test, physics_stopped_terrain_stroke_lifts_bodies_at_the_play)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_scene scene{client, env.scene_name()};
+    scene.call ("toggle_physics", json{{"enabled", false}});
+    // The surface at y 3, then 6 under the stroke.
+    scene.build("terrain_create", json{
+        {"name", "lift_ground"}, {"region_size", 64}, {"sample_spacing", 1.0}, {"position", {100.0, 1.0, 100.0}}, {"fill", {{"kind", "flat"}, {"height", 2.0}}}
+    });
+    class Box
+    {
+    public:
+        const char*           name;
+        std::array<double, 3> start;
+        double                played_y;
+    };
+    const std::array<Box, 8> boxes{{
+        {"lift_single", {128.0,  3.5, 128.0},  6.5},
+        {"lift_bottom", {131.0,  3.5, 128.0},  6.5}, // a stack of two
+        {"lift_top",    {131.0,  4.5, 128.0},  7.5},
+        {"lift_low",    {128.0,  3.5, 131.0},  6.5}, // a jointed pair, side by side
+        {"lift_high",   {129.5,  4.5, 131.0},  7.5},
+        {"lift_away",   {110.0,  3.5, 110.0},  3.5}, // outside the stroke
+        {"lift_cellar", {128.0, -8.5, 124.0}, -8.5}, // on a floor below the terrain
+        {"lift_shelf",  {128.0, -7.5, 124.0}, -7.5}  // on lift_cellar
+    }};
+    scene.build("create_shape", json{{"shape", "box"}, {"size", {4.0, 1.0, 4.0}}, {"name", "lift_floor"}, {"position", {128.0, -9.5, 124.0}}, {"motion_mode", "static"}});
+    for (const Box& box : boxes) {
+        scene.build("create_shape", json{{"shape", "box"}, {"size", {1.0, 1.0, 1.0}}, {"name", box.name}, {"position", box.start}, {"motion_mode", "dynamic"}});
+    }
+    const json fixed = json::array({
+        json{{"linear_axes",  {true, true, true}}, {"min", 0.0}, {"max", 0.0}},
+        json{{"angular_axes", {true, true, true}}, {"min", 0.0}, {"max", 0.0}}
+    });
+    scene.build("create_physics_joint_settings", json{{"name", "lift_weld"}, {"limits", fixed}});
+    scene.build("create_node",  json{{"name", "lift_low_frame"},  {"parent_node_name", "lift_low"},  {"position", {128.75, 4.0, 131.0}}});
+    scene.build("create_node",  json{{"name", "lift_high_frame"}, {"parent_node_name", "lift_high"}, {"position", {128.75, 4.0, 131.0}}});
+    scene.build("create_joint", json{{"node_name", "lift_low_frame"}, {"connected_node_name", "lift_high_frame"}, {"settings_name", "lift_weld"}});
+
+    const auto transforms = [&scene, &boxes]() -> std::string {
+        json result = json::object();
+        for (const Box& box : boxes) {
+            result[box.name] = scene.local_transform(box.name);
+        }
+        return result.dump();
+    };
+    const std::string before = transforms();
+    scene.build("terrain_stroke", json{
+        {"terrain_name", "lift_ground"}, {"operation", "raise"}, {"points", json::array({json::array({128.0, 128.0})})},
+        {"radius", 16.0}, {"strength", 3.0}, {"falloff", 0.25}, {"time_step", 1.0}, {"shape", "circle"}
+    });
+    EXPECT_EQ(transforms(), before) << "the stroke moved a dynamic node";
+
+    // The pair tips on its one foot, so it is read in the frame of the start; the others once they have settled.
+    const auto expect_lifted = [&client, &boxes](Physics_play_scene& played, const std::string& when) {
+        for (const Box& box : boxes) {
+            expect_body_at(played, box.name, box.start, "stopped, " + when);
+        }
+        played.play_for(1);
+        for (const Box& box : boxes) {
+            EXPECT_NEAR(played.body(box.name).at("position")[1].get<double>(), box.played_y, 0.05) << box.name << " at the start, " << when;
+        }
+        advance_frames(client, 60);
+        for (const Box& box : boxes) {
+            const double y = played.body(box.name).at("position")[1].get<double>();
+            if ((std::string_view{box.name} == "lift_low") || (std::string_view{box.name} == "lift_high")) {
+                EXPECT_GT(y, 6.4) << box.name << ", " << when;
+            } else {
+                EXPECT_NEAR(y, box.played_y, 0.03) << box.name << ", " << when;
+            }
+        }
+    };
+    const std::size_t depth = scene.stacks().at("undo").size();
+    for (const char* const when : {"first play", "second play"}) {
+        expect_lifted(scene, when);
+        scene.call("physics_stop", json{{"result", "revert"}});
+        EXPECT_EQ(transforms(), before) << when;
+        EXPECT_EQ(scene.stacks().at("undo").size(), depth) << when;
+    }
+    // A keep records the lift with the rest of the play, and what rests on the surface is not lifted again.
+    expect_lifted(scene, "kept play");
+    scene.call("physics_stop", json{{"result", "keep"}});
+    const std::string kept = transforms();
+    EXPECT_NE(kept, before);
+    const double kept_y = scene.local_transform("lift_single").at("translation")[1].get<double>();
+    EXPECT_NEAR(kept_y, 6.5, 0.03);
+    ASSERT_EQ(scene.stacks().at("undo").size(), depth + 1);
+    scene.play_for(1);
+    EXPECT_NEAR(scene.body("lift_single").at("position")[1].get<double>(), kept_y, 0.005);
+    scene.call("physics_stop", json{{"result", "revert"}});
+    ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+    EXPECT_EQ(transforms(), before) << "after the undo of the keep";
+    ASSERT_FALSE(client.call_tool("redo", json::object()).is_error);
+    EXPECT_EQ(transforms(), kept) << "after the redo of the keep";
+    ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+
+    const Reloaded_play_scene file{client, env.scene_name(), "erhe_mcp_play_lift"};
+    ASSERT_FALSE(file.get_name().empty());
+    Physics_play_scene reloaded{client, file.get_name()};
+    expect_lifted(reloaded, "after a save and reload");
+    reloaded.call("physics_stop", json{{"result", "revert"}});
 }
 
 TEST_F(Mcp_test, physics_play_refusals_name_their_cause)

@@ -156,6 +156,9 @@ public:
     // reaction.
     void teleport_to_node(const erhe::scene::Node& node);
 
+    // Gives every dynamic body its node's initial velocities, in world space (a play's start).
+    void give_initial_velocities();
+
     // Wakes every dynamic body (a play's start): bodies enter the world asleep, and an asleep one would hang in the air.
     void wake_dynamic_bodies();
 

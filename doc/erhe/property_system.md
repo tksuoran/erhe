@@ -2575,8 +2575,9 @@ The rest of the group inherits (D30), so a node above or a style holds it for
 every body below: `is_trigger` (a sensor body; recreates the body),
 `mass` (validated positive; with no value anywhere the body's mass is its shape
 mass scaled by the material density, section 4.12), `gravity_factor` (0..2),
-`initial_linear_velocity` and `initial_angular_velocity` (world space, applied
-at (re)creation), `center_of_mass_offset` (realized as the
+`initial_linear_velocity` and `initial_angular_velocity` (world space, given to
+a dynamic body at each play's start, `doc/editor/physics.md` "What a play starts
+from", and at (re)creation in a scene that simulates), `center_of_mass_offset` (realized as the
 offset-center-of-mass wrapper around the collision shape),
 `physics_material` and `collision_filter` (object references, D28,
 `reference_item_types` the physics material and collision filter type bits).

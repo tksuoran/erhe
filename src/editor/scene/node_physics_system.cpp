@@ -4,6 +4,7 @@
 #include "scene/collision_shape_from_mesh.hpp"
 #include "scene/joint_system.hpp"
 #include "scene/node_physics.hpp"
+#include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_math/math_util.hpp"
@@ -203,6 +204,12 @@ void Node_physics_system::create_body(erhe::scene::Node& node, Node_physics_entr
     entry.create_info.orientation = world_from_node.get_rotation();
     if (entry.create_info.debug_label.empty()) {
         entry.create_info.debug_label = node.get_name();
+    }
+    // A stopped scene's bodies have no velocity: a play's start gives the initial ones (give_initial_velocities()).
+    const bool is_simulating = m_scene_root.get_scene_play().is_playing() || m_scene_root.get_scene_settings().physics.dynamic_enable;
+    if (!is_simulating) {
+        entry.create_info.linear_velocity  = glm::vec3{0.0f};
+        entry.create_info.angular_velocity = glm::vec3{0.0f};
     }
 
     erhe::physics::IWorld& physics_world = m_scene_root.get_physics_world();
@@ -422,10 +429,6 @@ void Node_physics_system::on_values_changed(erhe::scene::Node& node, const erhe:
         if (entry->rigid_body && (entry->rigid_body->get_motion_mode() != Motion_mode::e_static)) {
             entry->rigid_body->set_gravity_factor(entry->create_info.gravity_factor);
         }
-    } else if (changed == Node_physics::initial_linear_velocity_property.get_ptr()) {
-        entry->create_info.linear_velocity = node.get_value(Node_physics::initial_linear_velocity_property);
-    } else if (changed == Node_physics::initial_angular_velocity_property.get_ptr()) {
-        entry->create_info.angular_velocity = node.get_value(Node_physics::initial_angular_velocity_property);
     } else if (changed == Node_physics::center_of_mass_offset_property.get_ptr()) {
         const glm::vec3 offset = node.get_value(Node_physics::center_of_mass_offset_property);
         if (!entry->source_shape || !entry->collision_shape) {
@@ -564,6 +567,24 @@ void Node_physics_system::teleport_to_node(const erhe::scene::Node& node)
         // effect from the placed pose instead of the body floating asleep.
         entry->rigid_body->begin_move();
         entry->rigid_body->end_move();
+    }
+}
+
+void Node_physics_system::give_initial_velocities()
+{
+    for (Node_physics_entry* const entry : get_bodies()) {
+        if (!entry->rigid_body || (entry->node == nullptr) || (entry->rigid_body->get_motion_mode() != Motion_mode::e_dynamic)) {
+            continue;
+        }
+        const glm::vec3 linear_velocity  = entry->node->get_value(Node_physics::initial_linear_velocity_property);
+        const glm::vec3 angular_velocity = entry->node->get_value(Node_physics::initial_angular_velocity_property);
+        // A body without them keeps its motion in a scene that already simulated through dynamic_enable.
+        if (linear_velocity != glm::vec3{0.0f}) {
+            entry->rigid_body->set_linear_velocity(linear_velocity);
+        }
+        if (angular_velocity != glm::vec3{0.0f}) {
+            entry->rigid_body->set_angular_velocity(angular_velocity);
+        }
     }
 }
 

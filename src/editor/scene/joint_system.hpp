@@ -90,6 +90,9 @@ public:
     // frames from the current node transforms.
     void rebuild(Joint& joint);
 
+    // rebuild() of every live constraint (a play's start), as a load builds them.
+    void rebuild_all();
+
     [[nodiscard]] auto find                (const Joint& joint) const -> const Joint_entry*;
     [[nodiscard]] auto get_constraint      (const Joint& joint) const -> erhe::physics::IConstraint*;
     [[nodiscard]] auto get_constraint_state(const Joint& joint) const -> const Joint_constraint_state*;

@@ -319,8 +319,8 @@ opening the file loads them ("Storage").
   surface indices) beside the current one (`surface`); they share their
   data while the chunk is clean, so the cost is the previous soup (about
   215 KB) and index list (up to 98 KB) of each chunk rebuilt since its last
-  collision build, held until that build. After the shapes are built, a
-  dynamic body whose bounds' centre lies over a rebuilt chunk, above the
+  collision build, held until that build. In a scene that simulates, after
+  the shapes are built, a dynamic body whose bounds' centre lies over a rebuilt chunk, above the
   chunk's previous collision surface at its (x, z), and whose bounds'
   underside is more than the resting contact depth (0.02 m, Jolt's
   penetration slop; Box3D's linear slop is 0.005 m) below the new surface
@@ -348,6 +348,22 @@ opening the file loads them ("Storage").
   spacing (`update_swapped_collision()`): an upsample keeps the surface and
   lifts nothing, a downsample lifts what its surface buried as a stroke
   would; the bodies the removed chunks held up wake as the chunks leave.
+- In a stopped scene a collision build lifts nothing: a dynamic body stays at
+  its node. Each play's start lifts what stands below a surface
+  (`lift_sunken_bodies()`, `doc/editor/physics.md` "What a play starts from"),
+  by the current surfaces alone, since an opened scene has no previous ones. A
+  dynamic body is sunken when its bounds' centre is below the collision
+  surface at its (x, z), the next one above it with several terrains: one sunk
+  by less is pushed out by the solver. Its rise puts its bounds' underside on
+  the surface there. Bodies that rest on each other or are jointed are a group
+  and rise as one, by the highest rise of a member, so a stack stays a stack
+  and a jointed body keeps its form. A group stays where it is when a sunken
+  member rests on a static or kinematic body or on another terrain (a box on
+  the floor of a cellar below the terrain), or when a member is jointed to the
+  world or to a body that is not dynamic. Support is a ray from the bounds'
+  centre down to 0.05 m below the underside, else the body's shape swept
+  0.05 m down. A hollow body standing over a peak higher than its bounds'
+  centre counts as sunken. The count is logged when a body is lifted.
 - A terrain item carries no rigid body: `physics_body_refusal()`
   (`prefabs/instance_structure.hpp`, `read_only_part_refusal()` plus the
   terrain rule) refuses MCP `create_physics_body`, `edit_physics_body` and
@@ -357,7 +373,7 @@ opening the file loads them ("Storage").
 - Threads: the build runs on the main thread at those change sites. It
   takes the scene's item host mutex and then the physics step mutex (the
   order of `Scene_root::apply_pending_shape_scales()`) around the body
-  change, and the physics step mutex around the lift.
+  change, and the physics step mutex around either lift.
 - A scene without a physics world builds nothing and drops the dirty
   marks: no body, no error. With the null backend the shapes and bodies
   are the null backend's.

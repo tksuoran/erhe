@@ -141,8 +141,14 @@ scene shows.
 - A joint's constraint holds one frame in the space of each of its bodies, so
   it follows them: a drag moves the node, the joint does not pull, and the two
   anchors stand apart until a play, whose solver brings them together. A side
-  without a body is anchored in the world where the constraint was built and
-  stays there when the jointed body is moved.
+  without a body is anchored in the world where the constraint was built, and
+  a frame node moved under its body leaves the frame as it was, until a play's
+  start builds the constraint again ("What a play starts from").
+- A body has no velocity. One made while the scene does not simulate leaves out
+  its node's `Node_physics.initial_linear_velocity` and
+  `initial_angular_velocity` and enters the world asleep.
+- A terrain stroke moves no dynamic body; one it buries stands below the
+  surface, at its node, until a play's start lifts it.
 
 ## Play
 
@@ -163,13 +169,14 @@ player is `doc/editor/game.md` "Play and stop".
   intended motion mode dynamic and every character node, the node, its
   authored local transform and its xformOp stack.
 - The start applies the edits of the frame to the bodies
-  (`Scene_root::update_stopped_bodies()`) before it takes the record. The
+  (`Scene_root::update_stopped_bodies()`) before it takes the record, and
+  prepares the bodies after it ("What a play starts from"). The
   start and both ends call `Scene_root::set_physics_simulation_running()`,
   which decides whether an awake dynamic body owns its node's world transform
   (`Item_flags::no_transform_update`).
 - A selected dynamic body stays dynamic and falls like any other.
 - A play, with a player or without one, wakes every dynamic body once, after
-  the record is taken (`Node_physics_system::wake_dynamic_bodies()`). Bodies
+  they are prepared (`Node_physics_system::wake_dynamic_bodies()`). Bodies
   enter the world asleep (`doc/erhe/physics.md`) and an end of a play keeps
   their activation; no authored value marks a body to start asleep.
 - The start and the end of a play release the Physics tool's drag of the
@@ -212,6 +219,33 @@ bodies get the upper body's fresh pose before the lower body's local transform
 is computed (`Node_physics_system::after_physics_simulation()`), so the local
 transforms a keep records compose to the world poses the play showed.
 
+### What a play starts from
+
+A play starts from the nodes and their values alone, so it runs the same for a
+scene just edited, for a play after a revert, and for the same scene saved and
+opened again. `Scene_play::play()` runs these in order, after the refusals:
+
+1. The pending node poses and shape scales reach the bodies.
+2. The record is taken and the state set, under one lock. What follows moves
+   bodies only: a lifted body's node is written by the body -> node writeback,
+   so a keep records the lift in the "Physics play" entry and a revert gives
+   the node back bit for bit.
+3. `Joint_system::rebuild_all()` builds every live constraint again from its
+   nodes, as a load does: each frame is where its frame node stands on its
+   body, and a side without a body is anchored in the world at its frame node,
+   or at the first one for a joint without a second node. It comes before the
+   velocities, since a new constraint puts its bodies at rest.
+4. `Terrain_system::lift_sunken_bodies()` lifts the bodies below a terrain's
+   surface onto it (`doc/editor/terrain.md` "Collision").
+5. `Node_physics_system::give_initial_velocities()` gives each dynamic body its
+   node's initial velocities. They are in world space; glTF and USD files hold
+   them in node space, and the import and export convert. A kinematic body
+   follows its node and takes none.
+6. The dynamic bodies wake, and awake bodies own their nodes' transforms.
+
+A glTF file holds no joint without a second node, so such a joint is not there
+after a save and reload; one with a plain second node is.
+
 ### Controls
 
 `Scene_play_controls` (`scene/scene_play_controls.hpp`) holds everything a user
@@ -244,7 +278,8 @@ touches:
 
 `scripts/physics_play_verify.py --only-affordances` drives the gestures and controls that a play
 refuses (doc/editor/operations.md "Where the user meets the refusal"). `scripts/physics_play_verify.py --only-ends` and the `Mcp_test.physics_play_*`
-cases check both ends. `scripts/physics_play_verify.py --only-controls` drives the
+cases check both ends; the `Mcp_test.physics_stopped_*` cases check what a play
+starts from in a first play, after a revert and after a save and reload. `scripts/physics_play_verify.py --only-controls` drives the
 controls and `--only-gate` the refused edits, the held work and two scenes that
 play at once. `doc/plans/physics_play.md` holds what is not built yet.
 

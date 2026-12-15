@@ -170,6 +170,17 @@ void Joint_system::rebuild(Joint& joint)
     static_cast<void>(try_create_constraint(*entry));
 }
 
+void Joint_system::rebuild_all()
+{
+    for (const std::unique_ptr<Joint_entry>& entry : m_entries) {
+        if (!entry->constraint) {
+            continue;
+        }
+        destroy_constraint(*entry.get());
+        static_cast<void>(try_create_constraint(*entry.get()));
+    }
+}
+
 auto Joint_system::is_jointed_rigid_body(const erhe::physics::IRigid_body* const rigid_body) const -> bool
 {
     if (rigid_body == nullptr) {

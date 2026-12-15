@@ -8782,7 +8782,7 @@
     "inputSchema": {
       "properties": {
         "angular_velocity": {
-          "description": "Initial angular velocity [x, y, z] (world space, applied at body creation)",
+          "description": "Initial angular velocity [x, y, z] (world space, given at each play's start, and at body creation in a scene that simulates)",
           "items": {
             "type": "number"
           },
@@ -8838,7 +8838,7 @@
           "type": "number"
         },
         "linear_velocity": {
-          "description": "Initial linear velocity [x, y, z] (world space, applied at body creation)",
+          "description": "Initial linear velocity [x, y, z] (world space, given at each play's start, and at body creation in a scene that simulates)",
           "items": {
             "type": "number"
           },
@@ -8916,7 +8916,7 @@
     "inputSchema": {
       "properties": {
         "angular_velocity": {
-          "description": "Initial angular velocity [x, y, z] (world space, applied at body creation)",
+          "description": "Initial angular velocity [x, y, z] (world space, given at each play's start, and at body creation in a scene that simulates)",
           "items": {
             "type": "number"
           },
@@ -8972,7 +8972,7 @@
           "type": "number"
         },
         "linear_velocity": {
-          "description": "Initial linear velocity [x, y, z] (world space, applied at body creation)",
+          "description": "Initial linear velocity [x, y, z] (world space, given at each play's start, and at body creation in a scene that simulates)",
           "items": {
             "type": "number"
           },

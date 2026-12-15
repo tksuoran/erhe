@@ -1715,7 +1715,7 @@ Parameters (all optional except `scene_name` + node reference):
 - `motion_mode` - `static`, `kinematic`, `kinematic_non_physical`, `dynamic` (default)
 - `mass`, `friction`, `restitution`, `linear_damping`, `angular_damping`, `gravity_factor`
 - `is_trigger` - create as sensor/trigger volume
-- `linear_velocity`, `angular_velocity` - initial velocities `[x, y, z]` (applied at body creation)
+- `linear_velocity`, `angular_velocity` - initial velocities `[x, y, z]` in world space (given at each play's start, and at body creation in a scene that simulates)
 - `center_of_mass` - `[x, y, z]` offset
 - `material_name`, `filter_name` - shared item names from the content library (empty string clears in edit)
 

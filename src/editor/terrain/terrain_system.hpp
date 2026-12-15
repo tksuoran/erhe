@@ -79,6 +79,8 @@ public:
     void set_collision_indices(Terrain& terrain);
     // The collision build of Terrain::update_collision(); main thread. Returns the number of bodies built.
     auto update_collision(App_context& context, Terrain& terrain) -> std::size_t;
+    // A play's start: lifts the dynamic bodies below a surface onto it (doc/editor/terrain.md "Collision"); returns their count.
+    auto lift_sunken_bodies() -> std::size_t;
     // A change site of the terrain's heights, walkability layer or regions (a stroke's end, undo, redo, a region
     // operation, a resample): the scene's navigation input changed; main thread, never per dab.
     void on_navigation_content_changed(const Terrain& terrain);
@@ -119,8 +121,10 @@ private:
     [[nodiscard]] auto make_collision_surface(const Terrain& terrain, std::shared_ptr<erhe::primitive::Triangle_soup> soup) const -> Terrain_collision_surface;
     // The world box over changed chunk samples, at every height.
     [[nodiscard]] auto get_changed_bounds(const Terrain& terrain, const erhe::terrain::Sample_rectangle& changed) const -> erhe::math::Aabb;
-    // Builds the dirty chunks' bodies, then lifts the dynamic bodies the new surface rose under by its rise over
-    // previous_height(local x, z), empty where no previous surface is. Returns the number of bodies built.
+    // World height of the collision surface at the position's (x, z); empty where no chunk body is.
+    [[nodiscard]] auto get_collision_surface_height(const Terrain& terrain, const glm::vec3& position) const -> std::optional<float>;
+    // Builds the dirty chunks' bodies and, while the scene simulates, lifts what they buried; returns the bodies built.
+    // previous_height(local x, z) is the surface before, empty where none was.
     template <typename Previous_height>
     auto build_collision(App_context& context, Terrain& terrain, const Previous_height& previous_height) -> std::size_t;
     template <typename Previous_height>

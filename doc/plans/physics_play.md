@@ -625,26 +625,11 @@ MCP replies) with one group per step that names it.
   edge in `Scene_play` (P6) and no hold of a selected body (P7), described in
   `doc/editor/physics.md` "Bodies of a stopped scene" and "Play". Checks that
   stay: `Mcp_test.physics_stopped_*` and `physics_play_drops_a_selected_body`.
-- S6b What a play starts from, three gaps S6 found; a play's start has the
-  same result for a scene just edited and for the same scene saved and
-  reloaded.
-  - A joint side without a body is anchored in the world where its constraint
-    was built, so a jointed body moved while stopped is pulled back by the
-    play. The constraints with such a side are rebuilt from their nodes at the
-    play's start, as a load builds them; confirm first that a reload does
-    anchor at the new place.
-  - `Node_physics.initial_linear_velocity` and `initial_angular_velocity` are
-    given to the body at every play's start, after the record, and never to a
-    body of a stopped scene (P3).
-  - `Terrain_system::lift_buried_bodies()` raises a body and leaves its node.
-    In a stopped scene a terrain stroke lifts nothing; a play's start lifts
-    the buried dynamic bodies after the record, so a revert gives the nodes
-    back.
-  Files: `scene/scene_play.cpp`, `scene/joint_system.*`,
-  `scene/node_physics_system.*`, `terrain/terrain_system.*`. Checks: MCP
-  cases - each gap in a first play, a second play after a revert, and after a
-  save and reload; the terrain script's groups of the lift. Coder: `opus`.
-  Depends on S6.
+- S6b Done: what a play starts from - every joint constraint built again from
+  its nodes, the initial velocities, the lift of the bodies below a terrain's
+  surface - described in `doc/editor/physics.md` "What a play starts from" and
+  `doc/editor/terrain.md` "Collision". Checks that stay:
+  `Mcp_test.physics_stopped_*`. Not run: a USD save and reload.
 - S7 The default (R1, P2, P4, M1, M2): `dynamic_enable` removed,
   `is_simulating()` is the play state, `has_physics_world()` replaces the
   `static_enable` reads, `toggle_physics` becomes the alias, the settings
@@ -664,11 +649,20 @@ MCP replies) with one group per step that names it.
   which the pose pass replaces (those of `Joint_system` stay); the kinematic
   hold of `Physics_driven_drag::begin()` / `release()` with
   `Node_physics_system::begin_interaction()` / `end_interaction()`.
+  What S6b left for such a scene: `Node_physics_system::create_body()` reads
+  `dynamic_enable` to decide on the velocities at creation, and
+  `give_initial_velocities()` skips a zero velocity.
 - S8 Scripts and tests (M3 - M5): convert every use to `physics_play` /
   `physics_stop` by M4, in three commits - `terrain_verify.py`;
   `level_tools_verify.py` and `character_verify.py`; the rest with the
   creations and the skill reference. Checks: each script's groups that the
-  commit touched (`--only-<group>`). Then the pass of O4. Depends on S7.
+  commit touched (`--only-<group>`). The `terrain_verify.py` commit also
+  removes the lift of a stroke in a simulating scene, which nothing reaches
+  once a playing scene refuses strokes: `Terrain_system::lift_buried_bodies()`,
+  the `previous_height` callbacks and the previous chunks of
+  `update_swapped_collision()`; the script's lift checks then play the scene
+  after the stroke (`lift_sunken_bodies()`). That commit's coder: `opus`.
+  Then the pass of O4. Depends on S7.
 - S9 `toggle_physics` and `simulation_setting` removed (M2);
   `doc/agents/mcp_server_usage.md`. Checks: a grep finds no caller;
   `test_editor_mcp.py`'s tool list case. Depends on S8.
