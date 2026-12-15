@@ -1740,7 +1740,7 @@ void Operations::imgui()
         }
         if (visible("Add Joint")) {
             if (operation_button("Add Joint", &m_add_joint_command, align_mode, button_size)) {
-                add_joint();
+                run_operation(&m_add_joint_command, current_params()); // out of the ImGui iteration: places the stopped bodies
             }
             // Controls what the Add Joint initial-orientation search avoids intersecting.
             const char* const avoidance_items[] = { "Avoid joint pair", "Avoid whole world" };
@@ -1754,7 +1754,7 @@ void Operations::imgui()
             }
         }
         if (visible("Flip Joint") && operation_button("Flip Joint", &m_flip_joint_command, flip_joint_mode, button_size)) {
-            flip_joint();
+            run_operation(&m_flip_joint_command, current_params()); // out of the ImGui iteration, as Add Joint
         }
         if (visible("Bake Transform") && operation_button("Bake Transform", &m_bake_transform_command, has_selection_mode, button_size)) {
             bake_transform();

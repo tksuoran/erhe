@@ -8258,6 +8258,47 @@ TEST_F(Mcp_test, physics_stopped_joint_frame_moved_under_its_body_holds_at_the_p
     expect_welded(reloaded, "after a save and reload");
 }
 
+// The Operations window's buttons run the two operations of a stopped scene outside the ImGui phase.
+TEST_F(Mcp_test, operations_buttons_add_and_flip_a_joint)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_scene scene{client, env.scene_name()};
+    scene.build("create_shape", json{{"shape", "box"}, {"name", "button_a"}, {"position", {60.0, 8.0, 0.0}}, {"motion_mode", "dynamic"}});
+    scene.build("create_shape", json{{"shape", "box"}, {"name", "button_b"}, {"position", {63.0, 8.0, 0.0}}, {"motion_mode", "dynamic"}});
+    const auto joint_count = [&scene]() -> std::size_t { return scene.call("get_joint_constraint_state", json::object()).at("physics_joints").size(); };
+    const auto undo_depth  = [&scene]() -> std::size_t { return scene.stacks().at("undo").size(); };
+    const auto press = [&client](const char* const label) {
+        const json target{{"window", "Operations"}, {"label", label}};
+        ASSERT_FALSE(client.call_tool("imgui_scroll_to_item", target).is_error) << label;
+        const Mcp_client::Tool_result click = client.call_tool("imgui_click", target);
+        ASSERT_FALSE(click.is_error) << click.text;
+        ASSERT_TRUE(wait_until_idle(client, 10000)) << "no reply after the press of " << label;
+    };
+    ASSERT_FALSE(client.call_tool("set_window_visibility", json{{"title", "Operations"}, {"visible", true}, {"focus", true}}).is_error);
+    advance_frames(client, 4);
+
+    const std::size_t joints = joint_count();
+    const std::size_t depth  = undo_depth();
+    // A hinge on an edge: a flip about a face would turn one box into the other.
+    scene.call("select_mesh_components", json{{"node_name", "button_a"}, {"mode", "face"}, {"facets", {0}}});
+    const json edge = client.call_tool("get_mesh_component_selection", json::object()).payload.at("entries").at(0).at("edges").at(0);
+    scene.call("select_mesh_components", json{{"node_name", "button_a"}, {"mode", "edge"}, {"edges", json::array({edge})}});
+    scene.call("select_mesh_components", json{{"node_name", "button_b"}, {"extend", true}, {"edges", json::array({edge})}});
+    press("Add Joint");
+    EXPECT_EQ(joint_count(), joints + 1);
+    EXPECT_EQ(undo_depth(),  depth + 1);
+
+    client.call_tool("clear_mesh_component_selection", json::object());
+    ASSERT_FALSE(client.call_tool("set_mesh_component_mode", json{{"mode", "object"}}).is_error);
+    ASSERT_EQ(scene.call("select_items", json{{"paths", {"button_b"}}}).value("selected_count", 0), 1);
+    const json before = scene.local_transform("button_b");
+    press("Flip Joint");
+    EXPECT_EQ(joint_count(), joints + 1);
+    EXPECT_EQ(undo_depth(),  depth + 2);
+    EXPECT_NE(scene.local_transform("button_b").dump(), before.dump());
+}
+
 // A scene simulates exactly while it plays: a new and a loaded one stand still, whatever tool touched their bodies (doc/editor/physics.md "Bodies of a stopped scene").
 TEST_F(Mcp_test, physics_stopped_scenes_stand_still)
 {
