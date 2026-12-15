@@ -6,6 +6,7 @@
 #include "editor_log.hpp"
 #include "game/game_play.hpp"
 #include "game/scene_characters.hpp"
+#include "scene/scene_exclusivity.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
@@ -87,6 +88,14 @@ Scene_play_controls::Scene_play_controls(erhe::commands::Commands& commands, App
     m_scene_play_subscription = app_message_bus.scene_play.subscribe(
         [this](Scene_play_message&) {
             rebuild_status_text();
+        }
+    );
+    m_scene_exclusivity_subscription = app_message_bus.scene_exclusivity.subscribe(
+        [this](Scene_exclusivity_message& message) {
+            const std::shared_ptr<Scene_root> scene_root = message.scene_root.lock();
+            if (scene_root) {
+                scene_root->get_scene_exclusivity().on_update_requested(m_context);
+            }
         }
     );
 }

@@ -4,6 +4,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace erhe {
     class Hierarchy;
@@ -31,6 +32,9 @@ enum class Physics_binding : unsigned int {
 };
 
 [[nodiscard]] auto get_physics_binding(const erhe::scene::Node& node) -> Physics_binding;
+// A node may carry several.
+[[nodiscard]] auto carries_binding(const erhe::scene::Node& node, Physics_binding binding) -> bool;
+inline constexpr Physics_binding c_physics_bindings[] = {Physics_binding::rigid_body, Physics_binding::character, Physics_binding::pickup};
 
 // What a value of the property binds: the key properties of the three value groups; none for every other property.
 [[nodiscard]] auto get_binding_of_property(const erhe::property::Dependency_property& property) -> Physics_binding;
@@ -58,6 +62,28 @@ public:
 
 // The rule itself: what `node` meets when it carries `binding`, which it may be about to get.
 [[nodiscard]] auto find_exclusivity_conflict(Animation_span animations, const erhe::scene::Node& node, Physics_binding binding) -> std::optional<Exclusivity_conflict>;
+
+// A node whose channels break the rule for a physics-bound node, with the animations that hold them.
+class Conflict_source
+{
+public:
+    std::weak_ptr<const erhe::scene::Node>             node;
+    std::vector<std::weak_ptr<erhe::scene::Animation>> animations;
+};
+
+// A physics-bound node of a scene with every animated node it meets; weak, since the scene keeps the list.
+class Node_conflict
+{
+public:
+    std::weak_ptr<erhe::scene::Node> bound_node;
+    std::vector<Conflict_source>     sources; // the node itself first, then upwards
+};
+
+// Every conflict at and below `root`, in tree order (doc/editor/physics.md "Conflicts in loaded data" has the cost).
+void collect_exclusivity_conflicts(Animation_span animations, erhe::Hierarchy& root, std::vector<Node_conflict>& out_conflicts);
+
+// "'Box' has a rigid body and is animated by 'Clip'": the present names, into a string whose capacity is kept.
+void describe_conflict(const Node_conflict& conflict, std::string& out_text);
 
 enum class Exclusivity_change : unsigned int {
     add_channel = 0,       // a channel of a property that does not move the node

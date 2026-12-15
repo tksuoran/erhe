@@ -53,6 +53,8 @@ void Typed::handle_parent_update(Hierarchy* const old_parent, Hierarchy* const n
     Item_host* const new_item_host = (new_parent != nullptr) ? new_parent->get_item_host() : nullptr;
     if (old_item_host != new_item_host) {
         handle_item_host_update(old_item_host, new_item_host);
+    } else if (new_item_host != nullptr) {
+        new_item_host->on_prim_moved(*this);
     }
 }
 

@@ -112,7 +112,8 @@ public:
     std::string refusal;
 };
 
-// Who asks for the refusal: a start, or a control that draws itself (its press ends an open edit of another widget).
+// Who asks for the refusal: a start, which scans for conflicts after it, or a control that draws itself each frame: it reads
+// the last scan's list, and its press ends an open edit of another widget.
 enum class Play_refusal_use : unsigned int {
     start = 0,
     control

@@ -15,6 +15,7 @@
 #include "operations/library_attach_operation.hpp"
 #include "operations/operation.hpp"
 #include "scene/item_lookup.hpp"
+#include "scene/scene_exclusivity.hpp"
 #include "scene/scene_root.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
@@ -1174,6 +1175,7 @@ public:
         for (const std::string& warning : lost.get_warnings()) {
             log_parsers->warn("{}", warning);
         }
+        m_scene_root->get_scene_exclusivity().mark_stale();
     }
 
     void undo(App_context&) override
@@ -1184,6 +1186,7 @@ public:
                 m_entries[i - 1].animation->notify_keyframes_changed();
             }
         }
+        m_scene_root->get_scene_exclusivity().mark_stale();
     }
 
     void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override

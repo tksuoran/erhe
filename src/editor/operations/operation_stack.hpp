@@ -108,6 +108,8 @@ public:
     [[nodiscard]] auto get_play_hold() const -> Play_hold;
     // A refusal of an action that made no operation: logged, and shown as the notice.
     void               note_refusal(const std::string& refusal);
+    // Shown as the notice, without a log line: what a load found (Scene_exclusivity).
+    void               set_notice(std::string notice);
     // The last refusal that followed an action, for the status bar; the next press of any device and the end of the last play clear it.
     [[nodiscard]] auto get_refusal_notice() const -> const std::string&;
     void               clear_refusal_notice();

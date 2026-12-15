@@ -4,8 +4,7 @@
 #include "game/character_properties.hpp"
 #include "game/pickup_properties.hpp"
 #include "operations/animation_edit_operation.hpp"
-#include "operations/property_set_operation.hpp"
-#include "prefabs/instance_structure.hpp"
+#include "operations/exclusivity_resolution.hpp"
 #include "scene/animation_physics_exclusivity.hpp"
 #include "scene/node_physics.hpp"
 
@@ -38,7 +37,7 @@ auto collect_bodies(const std::shared_ptr<erhe::Hierarchy>& item, std::vector<st
             return Body_removal::blocked;
         }
         if (carries_node_physics(*node)) {
-            if (node->is_sealed() || read_only_part_refusal(*node).has_value()) {
+            if (!get_binding_edit_refusal(*node).empty()) {
                 return Body_removal::blocked;
             }
             if (std::find(out_nodes.begin(), out_nodes.end(), node) == out_nodes.end()) {
@@ -79,13 +78,8 @@ auto make_remove_body_operations(const std::vector<Keying_request>& requests) ->
         }
     }
     std::vector<std::shared_ptr<Operation>> operations;
-    const erhe::property::Dependency_property& motion_mode = Node_physics::motion_mode_property.get();
     for (const std::shared_ptr<erhe::scene::Node>& node : nodes) {
-        // In a reference instance a cleared value would uncover the template's.
-        const std::optional<erhe::property::Local_state> after = node->get_reference()
-            ? std::optional<erhe::property::Local_state>{erhe::property::make_value(erhe::physics::Motion_mode::e_none)}
-            : std::optional<erhe::property::Local_state>{};
-        operations.push_back(std::make_shared<Property_set_operation>(node, motion_mode, node->read_local_state(motion_mode), after));
+        operations.push_back(make_unbinding_operation(node, Physics_binding::rigid_body));
     }
     return operations;
 }

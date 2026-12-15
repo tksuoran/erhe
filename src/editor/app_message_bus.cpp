@@ -32,6 +32,7 @@ void App_message_bus::update()
     graph_mesh_sdf_function.update();
     texture_group_file_chosen.update();
     material_maker_import.update();
+    scene_exclusivity.update(); // after the loads and edits above, so that their changes are in this scan
 }
 
 void App_message_bus::discard_messages()
@@ -58,6 +59,7 @@ void App_message_bus::discard_messages()
     graph_mesh_sdf_function.discard_messages();
     texture_group_file_chosen.discard_messages();
     material_maker_import.discard_messages();
+    scene_exclusivity.discard_messages();
 }
 
 }

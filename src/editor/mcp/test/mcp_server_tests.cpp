@@ -9194,3 +9194,385 @@ TEST_F(Mcp_test, physics_exclusivity_refuses_a_player_play_behind_an_animated_ca
     scene.play_for(4);
     scene.call("physics_stop", json{{"result", "revert"}});
 }
+
+namespace {
+
+// A foreign glTF of plain nodes, written by the test: "hit" has a dynamic body and translation channels, "carrier" has
+// translation and scale channels above "load", a static body, and "free" has a rotation channel and no body.
+class Conflict_file
+{
+public:
+    Conflict_file()
+        : m_directory{std::filesystem::temp_directory_path() / "erhe_physics_conflict"}
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all(m_directory, ignored);
+        std::filesystem::create_directories(m_directory, ignored);
+        const std::array<float, 16> values{
+            0.0f, 1.0f,                         // key times
+            1.0f, 2.0f, 3.0f, 4.0f, 6.0f, 3.5f, // two translations or scales
+            0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.6f, 0.0f, 0.8f // two rotations
+        };
+        std::ofstream binary{m_directory / "conflict.bin", std::ios::binary};
+        binary.write(reinterpret_cast<const char*>(values.data()), sizeof(values));
+        const json body = json{{"collider", {{"geometry", {{"shape", 0}}}}}};
+        json dynamic = body;
+        dynamic["motion"] = json{{"mass", 2.5}};
+        const auto channel = [](const int sampler, const int node, const char* const path) {
+            return json{{"sampler", sampler}, {"target", {{"node", node}, {"path", path}}}};
+        };
+        const json document{
+            {"asset",          {{"version", "2.0"}}},
+            {"extensionsUsed", {"KHR_implicit_shapes", "KHR_physics_rigid_bodies"}},
+            {"extensions",     {{"KHR_implicit_shapes", {{"shapes", json::array({json{{"type", "box"}, {"box", {{"size", {1.0, 1.0, 1.0}}}}}})}}}}},
+            {"scene",          0},
+            {"scenes",         json::array({json{{"nodes", {0, 1, 3}}}})},
+            {"nodes", {
+                json{{"name", "hit"},     {"translation", {0.1, 2.3, -0.7}}, {"extensions", {{"KHR_physics_rigid_bodies", dynamic}}}},
+                json{{"name", "carrier"}, {"translation", {5.0, 1.0, 0.3}},  {"children", json::array({2})}},
+                json{{"name", "load"},    {"translation", {0.0, 1.1, 0.0}},  {"extensions", {{"KHR_physics_rigid_bodies", body}}}},
+                json{{"name", "free"},    {"translation", {-4.0, 1.0, 0.0}}}
+            }},
+            {"buffers",     json::array({json{{"uri", "conflict.bin"}, {"byteLength", sizeof(values)}}})},
+            {"bufferViews", json::array({json{{"buffer", 0}, {"byteLength", sizeof(values)}}})},
+            {"accessors", {
+                json{{"bufferView", 0}, {"byteOffset", 0},  {"componentType", 5126}, {"count", 2}, {"type", "SCALAR"}, {"min", json::array({0.0})}, {"max", json::array({1.0})}},
+                json{{"bufferView", 0}, {"byteOffset", 8},  {"componentType", 5126}, {"count", 2}, {"type", "VEC3"}},
+                json{{"bufferView", 0}, {"byteOffset", 32}, {"componentType", 5126}, {"count", 2}, {"type", "VEC4"}}
+            }},
+            {"animations", {
+                json{
+                    {"name", "Clip"},
+                    {"samplers", {json{{"input", 0}, {"output", 1}}, json{{"input", 0}, {"output", 2}}, json{{"input", 0}, {"output", 1}}}},
+                    {"channels", {channel(0, 0, "translation"), channel(1, 3, "rotation"), channel(2, 1, "translation")}}
+                },
+                json{
+                    {"name", "Second"},
+                    {"samplers", json::array({json{{"input", 0}, {"output", 1}}})},
+                    {"channels", json::array({channel(0, 1, "scale")})}
+                }
+            }}
+        };
+        std::ofstream{m_directory / "conflict.gltf"} << document.dump(1);
+    }
+    ~Conflict_file()
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all(m_directory, ignored);
+    }
+    Conflict_file(const Conflict_file&) = delete;
+    auto operator=(const Conflict_file&) -> Conflict_file& = delete;
+
+    [[nodiscard]] auto get_path() const -> std::string { return (m_directory / "conflict.gltf").string(); }
+
+private:
+    std::filesystem::path m_directory;
+};
+
+// The file imported into a new scene.
+class Conflict_scene : public Exclusivity_scene
+{
+public:
+    explicit Conflict_scene(Mcp_client& client)
+        : Exclusivity_scene{client}
+    {
+        build("delete_nodes", json{{"names", json::array({"free"})}});
+        EXPECT_FALSE(m_client.call_tool("import_gltf", json{{"scene_name", m_scene}, {"path", m_file.get_path()}}).is_error);
+        EXPECT_TRUE(wait_until_idle(m_client, 60000));
+        advance_frames(m_client, 4);
+    }
+
+    auto conflicts() -> json { return call("get_physics_play_state", json::object()).at("conflicts"); }
+
+    // The names of the nodes in conflict, in the list's order.
+    auto conflict_names() -> std::vector<std::string>
+    {
+        std::vector<std::string> names;
+        for (const json& conflict : conflicts()) {
+            names.push_back(conflict.at("node_name").get<std::string>());
+        }
+        return names;
+    }
+
+    // Both sides of the conflicts, as the exact values of their floats.
+    auto sides() -> json
+    {
+        advance_frames(m_client, 2);
+        json result{{"animations", call("get_scene_animations", json::object())}};
+        for (const char* const name : {"hit", "carrier", "load", "free"}) {
+            result[name] = json{{"properties", call("get_item_properties", json{{"item_name", name}})}, {"details", call("get_node_details", json{{"node_name", name}})}};
+        }
+        for (const char* const name : {"hit", "load"}) {
+            const Mcp_client::Tool_result state = m_client.call_tool("get_physics_state", json{{"scene_name", m_scene}, {"node_name", name}});
+            result[std::string{"body "} + name] = state.is_error ? json(state.text) : state.payload;
+        }
+        return result;
+    }
+
+    auto resolve(const char* const node, const char* const remove) -> json
+    {
+        return build("resolve_physics_conflict", json{{"node_name", node}, {"remove", remove}});
+    }
+
+    void step(const char* const tool)
+    {
+        EXPECT_FALSE(m_client.call_tool(tool, json::object()).is_error) << tool;
+        EXPECT_TRUE(wait_until_idle(m_client, 10000));
+    }
+
+    void expect_play_refused(const std::string& text)
+    {
+        expect_refusal("physics_play", json::object(), text);
+        expect_refusal("game_play",    json::object(), text);
+    }
+
+private:
+    Conflict_file m_file; // a redo of the import reads it again
+};
+
+} // namespace
+
+// doc/editor/physics.md "Conflicts in loaded data": an import takes both sides, lists each node, and the scene does not play.
+TEST_F(Mcp_test, physics_conflict_of_a_file_is_listed_and_keeps_the_scene_from_playing)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Conflict_scene scene{client};
+    const json     conflicts = scene.conflicts();
+    ASSERT_EQ(conflicts.size(), 2u) << conflicts.dump();
+    const json& hit  = conflicts.at(0);
+    const json& load = conflicts.at(1);
+    EXPECT_EQ(hit.at("node_name"),  "hit");
+    EXPECT_EQ(hit.at("bindings"),   json::array({"rigid_body"}));
+    EXPECT_EQ(hit.at("text"),       "'hit' has a rigid body and is animated by 'Clip'");
+    EXPECT_EQ(load.at("node_name"), "load");
+    EXPECT_EQ(load.at("text"),      "'load' has a rigid body and is below 'carrier', which is moved by 'Clip', 'Second'");
+    ASSERT_EQ(load.at("animated_nodes").size(), 1u);
+    EXPECT_EQ(load.at("animated_nodes").at(0).at("node_name"), "carrier");
+    EXPECT_EQ(load.at("animated_nodes").at(0).at("animations").size(), 2u);
+    for (const json& conflict : conflicts) {
+        EXPECT_EQ(conflict.at("remove_physics_refusal"),  nullptr);
+        EXPECT_EQ(conflict.at("remove_channels_refusal"), nullptr);
+    }
+    scene.expect_play_refused("2 nodes are both animated and physics-bound; resolve them under Conflicts in the Physics window (get_physics_play_state lists them");
+
+    // A play with a player meets the same refusal.
+    const int player = scene.build("character_create", json{{"name", "hero"}, {"position", {0.0, 0.0, 5.0}}}).at("node_id").get<int>();
+    scene.expect_refusal("game_play", json{{"player_node_id", player}, {"round", false}}, "2 nodes are both animated");
+    EXPECT_FALSE(scene.call("get_game_state", json::object()).at("input_focus").get<bool>());
+
+    // The animation plays over the conflicts: the bodies follow the pose, the authored values stay.
+    const json start = scene.sides();
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"scene_name", scene.get_name()}, {"animation", "Clip"}, {"action", "pause"}, {"time", 0.5}}).is_error);
+    advance_frames(client, 3);
+    for (const char* const name : {"hit", "load"}) {
+        const json shown    = scene.call("get_node_details", json{{"node_name", name}}).at("world_transform").at("translation");
+        const json position = scene.body(name).at("position");
+        EXPECT_NE(shown.dump(), start.at(name).at("details").at("world_transform").at("translation").dump()) << name;
+        for (std::size_t i = 0; i < 3; ++i) {
+            EXPECT_NEAR(position[i].get<double>(), shown[i].get<double>(), 1.0e-5) << name << " axis " << i;
+        }
+    }
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"action", "stop"}}).is_error);
+    EXPECT_EQ(scene.sides().dump(), start.dump()) << "the playback left something on the nodes or the bodies";
+}
+
+// Each resolution is one undo entry, exact both ways; the scene plays when none is left.
+TEST_F(Mcp_test, physics_conflict_resolutions_undo_and_redo_exactly)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Conflict_scene scene{client};
+    const json     start = scene.sides();
+    const json     list  = scene.conflicts();
+
+    for (const char* const remove : {"physics", "channels"}) {
+        for (const char* const node : {"hit", "load"}) {
+            const std::string label = std::string{node} + ", " + remove;
+            const std::size_t depth = scene.stacks().at("undo").size();
+            const json        reply = scene.resolve(node, remove);
+            ASSERT_EQ(reply.at("conflicts").size(), 1u) << label;
+            EXPECT_NE(reply.at("conflicts").at(0).at("node_name"), node) << label;
+            EXPECT_EQ(scene.stacks().at("undo").size(), depth + 1) << label;
+            const json resolved = scene.sides();
+            scene.expect_play_refused("1 node is both animated and physics-bound; resolve it");
+
+            scene.step("undo");
+            EXPECT_EQ(scene.sides().dump(), start.dump()) << "undo of " << label;
+            EXPECT_EQ(scene.conflicts().dump(), list.dump()) << "undo of " << label;
+            scene.step("redo");
+            EXPECT_EQ(scene.sides().dump(), resolved.dump()) << "redo of " << label;
+            EXPECT_EQ(scene.conflicts().size(), 1u) << "redo of " << label;
+            scene.step("undo");
+        }
+    }
+
+    // The channels of the other nodes stay, with their own keys.
+    const auto channels = [&scene]() {
+        std::string result;
+        const json  reply = scene.call("get_scene_animations", json::object());
+        for (const json& animation : reply.at("animations")) {
+            for (const json& channel : animation.at("channels")) {
+                result += channel.at("target").get<std::string>() + " " + channel.at("path").get<std::string>() + " " + std::to_string(channel.at("sampler_index").get<int>()) + ";";
+            }
+        }
+        return result;
+    };
+    EXPECT_EQ(channels(), "hit Translation 0;free Rotation 1;carrier Translation 2;carrier Scale 0;");
+    scene.resolve("hit", "channels");
+    EXPECT_EQ(channels(), "free Rotation 0;carrier Translation 1;carrier Scale 0;");
+    scene.resolve("load", "physics");
+    EXPECT_TRUE(scene.conflicts().empty());
+    scene.expect_refusal("resolve_physics_conflict", json{{"node_name", "load"}, {"remove", "physics"}}, "'load' is in no conflict");
+    scene.expect_refusal("resolve_physics_conflict", json{{"node_name", "load"}, {"remove", "both"}},    "'remove' must be 'physics' or 'channels'");
+
+    const json before = scene.local_transform("hit");
+    scene.play_for(20);
+    EXPECT_NE(scene.local_transform("hit").dump(), before.dump()) << "the body does not fall";
+    scene.call("physics_stop", json{{"result", "revert"}});
+    EXPECT_EQ(scene.local_transform("hit").dump(), before.dump());
+}
+
+// An applied pose: the removal of the channels takes it off the node, its undo brings it back, and none after a stop.
+TEST_F(Mcp_test, physics_conflict_resolution_keeps_the_pose_the_playback_shows)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Conflict_scene scene{client};
+    const json     authored = scene.sides();
+    const auto     playback = [&](const json& arguments) {
+        json call = arguments;
+        call["scene_name"] = scene.get_name();
+        call["animation"]  = "Clip";
+        ASSERT_FALSE(client.call_tool("animation_playback", call).is_error);
+        advance_frames(client, 3);
+    };
+
+    playback(json{{"action", "pause"}, {"time", 0.5}});
+    const json posed = scene.sides();
+    EXPECT_NE(posed.dump(), authored.dump());
+    scene.resolve("hit", "channels");
+    EXPECT_EQ(scene.local_transform("hit").dump(), authored.at("hit").at("details").at("local_transform").dump()) << "the pose stays on a node without a channel";
+    EXPECT_EQ(scene.local_transform("free").dump(), posed.at("free").at("details").at("local_transform").dump());
+    scene.step("undo");
+    EXPECT_EQ(scene.sides().dump(), posed.dump());
+
+    playback(json{{"action", "stop"}});
+    scene.resolve("hit", "channels");
+    EXPECT_EQ(scene.local_transform("free").dump(), authored.at("free").at("details").at("local_transform").dump()) << "the edit applies a stopped animation";
+    scene.step("undo");
+    EXPECT_EQ(scene.sides().dump(), authored.dump());
+}
+
+// A side that cannot be edited refuses its resolution and says why; the other one is open.
+TEST_F(Mcp_test, physics_conflict_resolution_refuses_a_locked_side)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Conflict_scene scene{client};
+    scene.call("lock_items", json{{"ids", json::array({scene.call("get_node_details", json{{"node_name", "hit"}}).at("id")})}});
+    advance_frames(client, 2);
+    const std::string node_locked = "'hit' is locked; turn its Edit lock off";
+    EXPECT_EQ(scene.conflicts().at(0).at("remove_physics_refusal"),  node_locked);
+    EXPECT_EQ(scene.conflicts().at(0).at("remove_channels_refusal"), nullptr);
+    scene.expect_refusal("resolve_physics_conflict", json{{"node_name", "hit"}, {"remove", "physics"}}, node_locked);
+
+    const json clip = scene.conflicts().at(0).at("animated_nodes").at(0).at("animations").at(0);
+    scene.build("set_item_property", json{{"item_id", clip.at("id")}, {"property", "lock_edit"}, {"value", true}});
+    const std::string clip_locked = "the animation 'Clip' is locked; turn its Edit lock off";
+    EXPECT_EQ(scene.conflicts().at(0).at("remove_channels_refusal"), clip_locked);
+    scene.expect_refusal("resolve_physics_conflict", json{{"node_name", "hit"}, {"remove", "channels"}}, clip_locked);
+    EXPECT_EQ(scene.conflicts().at(0).at("remove_physics_refusal"), node_locked);
+    EXPECT_EQ(scene.conflicts().at(1).at("remove_physics_refusal"), nullptr);
+}
+
+// The list follows what changes it without a load: the import's own undo and redo, a move in the tree, an expression.
+TEST_F(Mcp_test, physics_conflict_list_follows_every_change)
+{
+    using Names = std::vector<std::string>;
+    Mcp_client&    client = Mcp_env::get().client();
+    Conflict_scene scene{client};
+    EXPECT_EQ(scene.conflict_names(), (Names{"hit", "load"}));
+    scene.step("undo");
+    EXPECT_EQ(scene.conflict_names(), Names{});
+    scene.play_for(2);
+    scene.call("physics_stop", json{{"result", "revert"}});
+    scene.step("redo");
+    EXPECT_EQ(scene.conflict_names(), (Names{"hit", "load"}));
+
+    scene.build("reparent_item", json{{"item_name", "load"}, {"parent_name", "leaf"}});
+    EXPECT_EQ(scene.conflict_names(), Names{"hit"});
+    scene.step("undo");
+    EXPECT_EQ(scene.conflict_names(), (Names{"hit", "load"}));
+
+    // An expression whose input changes later binds a keyed node, which no edit of that node refuses.
+    scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Pickup.enabled"}, {"expression", "1 - {leaf/visible}"}});
+    EXPECT_EQ(scene.conflict_names(), (Names{"hit", "load"}));
+    scene.build("set_item_property", json{{"item_name", "leaf"}, {"property", "visible"}, {"value", false}});
+    EXPECT_EQ(scene.conflict_names(), (Names{"hit", "load", "free"}));
+    EXPECT_EQ(scene.conflicts().at(2).at("bindings"), json::array({"pickup"}));
+    const json bound = scene.sides();
+    scene.resolve("free", "physics");
+    EXPECT_EQ(scene.conflict_names(), (Names{"hit", "load"}));
+    scene.step("undo");
+    EXPECT_EQ(scene.sides().dump(), bound.dump()) << "the undo brings the expression back";
+}
+
+// A save of an unresolved scene writes both sides as they were read.
+TEST_F(Mcp_test, physics_conflict_is_saved_as_it_was_read)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Conflict_scene scene{client};
+    const json     start = scene.call("get_scene_animations", json::object()).at("animations");
+    const json     list  = scene.conflicts();
+    Reloaded_play_scene file{client, scene.get_name(), "erhe_physics_conflict_save"};
+    Physics_play_scene  reloaded{client, file.get_name()};
+    const json          conflicts = reloaded.call("get_physics_play_state", json::object()).at("conflicts");
+    ASSERT_EQ(conflicts.size(), list.size());
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        EXPECT_EQ(conflicts.at(i).at("text"), list.at(i).at("text"));
+    }
+    const json animations = reloaded.call("get_scene_animations", json::object()).at("animations");
+    ASSERT_EQ(animations.size(), start.size());
+    for (std::size_t i = 0; i < start.size(); ++i) {
+        EXPECT_EQ(animations.at(i).at("channels").dump(), start.at(i).at("channels").dump());
+    }
+    for (const char* const name : {"hit", "load"}) {
+        EXPECT_EQ(reloaded.local_transform(name).dump(), scene.local_transform(name).dump()) << name;
+        EXPECT_EQ(reloaded.body(name).at("motion_mode"), scene.body(name).at("motion_mode")) << name;
+    }
+}
+
+// create_physics_body is one undo entry, exact both ways, so key - undo - body - redo meets no conflict.
+TEST_F(Mcp_test, physics_exclusivity_create_physics_body_records_one_undo_entry)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    Exclusivity_scene scene{client};
+    const auto        step = [&client](const char* const tool) {
+        ASSERT_FALSE(client.call_tool(tool, json::object()).is_error) << tool;
+        ASSERT_TRUE(wait_until_idle(client, 10000));
+    };
+    const auto        node = [&scene]() {
+        return json{scene.call("get_item_properties", json{{"item_name", "free"}}), scene.call("get_node_details", json{{"node_name", "free"}})}.dump();
+    };
+
+    scene.key("free", json{"translation"});
+    step("undo");
+    const std::string start = node();
+    const std::size_t depth = scene.stacks().at("undo").size();
+    const json        reply = scene.call("create_physics_body", json{
+        {"node_name", "free"}, {"shape", "box"}, {"half_extents", {0.3, 0.4, 0.5}}, {"motion_mode", "dynamic"}, {"mass", 3.25},
+        {"gravity_factor", 0.5}, {"linear_velocity", {0.1, 0.0, 0.0}}, {"center_of_mass", {0.0, 0.1, 0.0}}
+    });
+    EXPECT_TRUE(reply.at("created").get<bool>());
+    EXPECT_FALSE(reply.at("queued").get<bool>());
+    EXPECT_EQ(scene.stacks().at("undo").size(), depth + 1);
+    EXPECT_TRUE(scene.stacks().at("redo").empty()) << "the undone key could come back";
+    const std::string body  = node();
+    const std::string state = scene.body("free").dump();
+    EXPECT_NE(body, start);
+    EXPECT_EQ(scene.property("free", "Node_physics.mass"), "3.25");
+
+    step("undo");
+    EXPECT_EQ(node(), start);
+    step("redo");
+    EXPECT_EQ(node(), body);
+    EXPECT_EQ(scene.body("free").dump(), state);
+    EXPECT_TRUE(scene.call("get_physics_play_state", json::object()).at("conflicts").empty());
+}

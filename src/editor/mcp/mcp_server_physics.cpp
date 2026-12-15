@@ -9,7 +9,9 @@
 #include "app_context.hpp"
 #include "editor_log.hpp"
 #include "content_library/content_library.hpp"
+#include "operations/create_physics_body_operation.hpp"
 #include "operations/exclusivity_refusal.hpp"
+#include "operations/exclusivity_resolution.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/library_attach_operation.hpp"
 #include "operations/operation_stack.hpp"
@@ -259,6 +261,9 @@ auto Mcp_server::action_create_physics_body(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
+    if (node->is_sealed()) {
+        return make_error_content("create_physics_body: " + get_binding_edit_refusal(*node) + "; nothing was changed");
+    }
     if (carries_node_physics(*node.get())) {
         return make_error_content("Node already has a rigid body: " + node->get_name());
     }
@@ -314,12 +319,14 @@ auto Mcp_server::action_create_physics_body(const json& args) -> std::string
     }
     create_info.debug_label = node->get_name();
 
-    Node_physics_system& system = sr->get_node_physics_system();
-    system.set_collision_shape(*node.get(), create_info.collision_shape);
-    write_node_physics_create_info(*node.get(), create_info);
+    const std::shared_ptr<Operation> operation = make_create_physics_body_operation(node, create_info);
+    const Operation_outcome          outcome   = m_context.operation_stack->execute_now(operation);
+    if (outcome == Operation_outcome::refused) {
+        return make_error_content("create_physics_body: " + operation->get_error() + "; nothing was changed");
+    }
     return make_json_content({
-        {"created",     true},
-        {"queued",      false},
+        {"created",     outcome == Operation_outcome::executed},
+        {"queued",      outcome == Operation_outcome::deferred},
         {"node",        node->get_name()},
         {"node_id",     node->get_id()},
         {"shape",       create_info.collision_shape->describe()},

@@ -1,8 +1,12 @@
 #pragma once
 
+#include "operations/exclusivity_resolution.hpp"
+#include "operations/live_edit.hpp"
 #include "operations/scene_settings_edit.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
+
+#include <string>
 
 namespace erhe::imgui { class Imgui_windows; }
 
@@ -33,9 +37,12 @@ public:
 
 private:
     void scene_settings_imgui(Scene_root& scene_root);
+    void conflicts_imgui     (Scene_root& scene_root);
+    void resolution_button   (const Node_conflict& conflict, Conflict_resolution resolution, const char* label, Play_hold play_hold);
 
     App_context&        m_context;
     Scene_settings_edit m_scene_settings_edit;
+    std::string         m_conflict_text; // per row scratch, capacity kept
 };
 
 }

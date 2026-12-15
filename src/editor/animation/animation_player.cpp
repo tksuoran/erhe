@@ -52,6 +52,7 @@ void Animation_player::on_close_scene(erhe::Item_host* const closing_host)
         m_animation.reset();
         m_playing         = false;
         m_apply_requested = false;
+        m_pose_shown      = false;
     }
 }
 
@@ -93,6 +94,7 @@ void Animation_player::update(const float dt_s)
 
     if (m_apply_requested) {
         m_apply_requested = false;
+        m_pose_shown      = true;
         apply();
     }
 }
@@ -108,8 +110,9 @@ void Animation_player::set_animation(const std::shared_ptr<erhe::scene::Animatio
         // sampled pose (D5).
         m_animation->clear_applied();
     }
-    m_animation = animation;
-    m_playing   = false;
+    m_animation  = animation;
+    m_playing    = false;
+    m_pose_shown = false;
     refresh_time_range();
     // Keep the playhead where it is (the timeline range is independent of the
     // animation): Create Key on a fresh animation must not jump time back to
@@ -161,6 +164,7 @@ void Animation_player::stop()
     m_playing         = false;
     m_time            = m_start_time;
     m_apply_requested = false;
+    m_pose_shown      = false;
     if (m_animation) {
         // Stopping rewinds AND drops the animated layer (D5): the targets hold
         // the transform they authored again, which is also what an edit made
@@ -245,14 +249,14 @@ auto Animation_player::get_autokey_mode() const -> Autokey_mode
     return m_autokey_mode;
 }
 
-void Animation_player::on_animation_edited(const std::shared_ptr<erhe::scene::Animation>& animation)
+void Animation_player::on_animation_edited(const std::shared_ptr<erhe::scene::Animation>& animation, const Pose_after_edit pose)
 {
     if (!m_animation || (m_animation != animation)) {
         return;
     }
     refresh_time_range();
     m_time = std::clamp(m_time, m_start_time, m_end_time);
-    m_apply_requested = true;
+    m_apply_requested = m_apply_requested || m_pose_shown || (pose == Pose_after_edit::sample);
 }
 
 void Animation_player::refresh_time_range()

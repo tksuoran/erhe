@@ -31,7 +31,7 @@ Physics-related tools, UI, and collision shape generation for the editor.
 
   Regression check: `scripts/physics_drag_joint_sweep.py` builds the Newton's cradle (creation 21) in a running editor, drags its balls through `drag_selection` and `physics_drag` (slow, fast, out-of-plane, slack and diagonal targets) and fails when a hinge's two anchors separate by more than a threshold (default 1 mm) during a hold or after release. A passing run of its 16 cases with both tools measured at most 0.23 mm (Jolt) / 0.05 mm (Box3D) during a hold and 0.37 / 0.13 mm after release.
 
-- **`Physics_window`** -- ImGui window for the physics settings of the last used viewport's scene (the play controls, debug draw, wind; undoable, `doc/editor/settings_codegen_scene_reference.md` "Scene settings and their defaults") and its trigger events.
+- **`Physics_window`** -- ImGui window for the physics settings of the last used viewport's scene (the play controls, the conflicts of "Conflicts in loaded data", debug draw, wind; undoable, `doc/editor/settings_codegen_scene_reference.md` "Scene settings and their defaults") and its trigger events.
 
 - **`Collision_volume_calculator`** / **`Collision_shape_generator`** -- Function types used by `Brush` to compute collision volumes and create `ICollision_shape` instances from geometry. Defined in `collision_generator.hpp`.
 
@@ -178,8 +178,9 @@ player is `doc/editor/game.md` "Play and stop".
   refusal ends no drag), while a save or Export runs, and
   while the scenes are not quiescent (`Scene_save_service::get_busy_reason()`,
   the test the start of a save makes: queued or running operations, commits
-  and loads, a live edit, a mouse drag, a held row or slider), and while a PVS
-  or a lightmap bake runs.
+  and loads, a live edit, a mouse drag, a held row or slider), while a PVS
+  or a lightmap bake runs, and for a scene with a node that is animated and
+  physics-bound ("Conflicts in loaded data").
 - The record (`Play_node_start`) holds, for every node with a body of
   intended motion mode dynamic and every character node, the node, its
   authored local transform and its xformOp stack.
@@ -339,7 +340,7 @@ that would break the rule is refused and leaves nothing behind:
 | placement (brush, kit, prefab, character, pickup), paste, duplicate, the paste of an animation | `Item_insert_remove_operation`, the insert |
 | a move in the Hierarchy, grouping | `Item_parent_change_operation` |
 | Merge, a mesh operation whose node lost its body meanwhile, Replace of a kit piece | `Merge_operation`, `Mesh_operation`, `Kit_piece_parameters_operation` |
-| MCP `create_physics_body`, which records no operation | the tool |
+| MCP `create_physics_body` | the tool, and the `Property_set_operation` of its entry |
 | a play with a player behind an animated camera | `Game_play::play()` (`doc/editor/game.md` "Follow camera") |
 
 - A move and an insert answer for the nodes above the new place that are not
@@ -361,14 +362,65 @@ that would break the rule is refused and leaves nothing behind:
 - Nothing is asked per frame: the rows and buttons stay enabled, and the
   refusal follows the press in the status bar.
 
-What brings the two together without one of these edits is not refused: a file
-that holds both, a prefab whose source changed, a geometry graph evaluated
-later, an expression whose input changed, an undo or redo beside MCP
-`create_physics_body`, which is not on the undo stack. `doc/plans/physics_play.md`
-holds the report of those and the refusal of their play.
+### Conflicts in loaded data
 
-Checks: `editor_game_tests` `Animation_physics_exclusivity.*` (the rule), the
-`Mcp_test.physics_exclusivity_*` cases and
+Data that brings the two together without one of these edits is taken whole: a
+glTF or USD file that holds both, a prefab whose source changed, a geometry
+graph evaluated later, an expression whose input changed. Nothing is dropped,
+and a save writes both sides as they were read. The scene does not play until
+no conflict is left; its animations play as in any stopped scene, over the
+authored transforms, and the bodies follow the pose shown.
+
+`Scene_exclusivity` (`scene/scene_exclusivity.hpp`, one per `Scene_root`) keeps
+the scene's list: one `Node_conflict` per physics-bound node with every animated
+node it meets and the animations that hold the channels.
+
+- `collect_exclusivity_conflicts()` is the scan, with the walk up the tree that
+  `find_exclusivity_conflict()` uses. It indexes the channel targets once and
+  looks each bound node and its ancestors up, so its cost grows with the number
+  of channels plus nodes plus bound nodes times their depth. A scene without a
+  channel ends before the walk of the nodes.
+- The change sites mark the list stale (`mark_stale()`), and the next message bus
+  update scans once for all of them (`Scene_exclusivity_message`). They are: a
+  bound node that enters or leaves the scene, a change of one of the three key
+  properties, an animation that enters or leaves the scene, an edit of an
+  animation's channels (`Animation_structure_operation`, the channels a load
+  resolves late) and a prim that moves in the tree (`Item_host::on_prim_moved()`).
+  A frame without such a change scans nothing.
+- A play's start scans afresh after the other refusals pass, so a change that
+  marked nothing cannot let a conflict play. The Play control reads the last
+  scan's answer.
+- A scan that finds a node the last one did not have logs one warning for each
+  such node (`editor.physics`) and puts one line with the scene's count in the
+  status bar until the next press. A load, its redo and the undo of a
+  resolution are reported this way.
+- The Physics window lists the conflicts under "Conflicts", and MCP
+  `get_physics_play_state` in `conflicts`.
+
+A conflict has two resolutions (`operations/exclusivity_resolution.hpp`), the
+buttons of its row and MCP `resolve_physics_conflict`, each one undo entry:
+
+- Remove Body ("Remove Physics" for a character or a pickup) takes every binding
+  off the node by its key property. The other values and the collision shape stay,
+  so the undo gives the same body. In a reference instance the value is written as
+  none, since a cleared one would uncover the template's. A body that a geometry
+  graph gives its node comes back, and is reported again, with the graph's next
+  evaluation; turn the body off in the graph.
+- Remove Channels takes out every channel on the node and the transform channels
+  on the nodes above it, in every animation, with the samplers that only they
+  used. An animation left without a channel stays. A pose the playback shows
+  leaves the node with its channels and comes back with the undo; a stopped
+  animation is not applied (`Pose_after_edit::as_shown`).
+
+A side that cannot be edited has its button disabled with the reason as the
+tooltip: a locked node, a part of a prefab instance (its file holds the body), of
+a terrain or of a locked kit layout; for the channels, a locked animation. When
+neither side can be edited both reasons say what to unlock or which file to edit,
+and the scene stays stopped until then.
+
+Checks: `editor_game_tests` `Animation_physics_exclusivity.*` (the rule) and
+`Exclusivity_scan.*` (the scan), the `Mcp_test.physics_exclusivity_*` and
+`Mcp_test.physics_conflict_*` cases and
 `scripts/physics_play_verify.py --only-exclusivity`.
 
 ## Public API / Integration Points

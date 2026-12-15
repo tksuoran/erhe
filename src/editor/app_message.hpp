@@ -281,6 +281,14 @@ public:
     std::shared_ptr<Scene_root> scene_root{};
 };
 
+// The scene's animated and physics-bound nodes may have changed (Scene_exclusivity): queued once until it is delivered,
+// so every change of a frame costs one scan.
+class Scene_exclusivity_message
+{
+public:
+    std::weak_ptr<Scene_root> scene_root{};
+};
+
 // Homes the global tools (Hud, Hotbar, OpenXR Headset_view) in scene_root:
 // the headset then shows that scene (MCP set_headset_scene, the headset's
 // scene combo). Handled by Editor::home_tools(). Queue-only because the move

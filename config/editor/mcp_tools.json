@@ -861,7 +861,7 @@
     "name": "get_character_state"
   },
   {
-    "description": "Start play in a scene (doc/editor/character_controller.md \"Play\", doc/editor/game.md): each character node's and each dynamic body's node transform is recorded, and each character gets a controller at its node's position and yaw with the scripted driver - the player_node_id character with the player's driver instead, whose keys and mouse look (Game.* commands) then take the input exclusively while the follow camera drives a viewport camera of the scene. The scene simulates while it plays; every other scene stands still unless it plays too. With a player and round true (the default) a round of the collection game runs (doc/editor/game.md \"Rules\"): each active Pickup node of the scene gets a sensor, the player collects a pickup by walking through it, every bot chases the player and a bot's touch sends the player back to its start; collecting every pickup wins the round. Refused for a scene without a physics world, one that is already playing, while a save or Export runs, while operations, loads or a live edit are in flight (wait for get_async_status), and with a player while a player plays in any scene, for a node that is not a character of the scene, for an inactive player and while an animation drives the transform of the viewport camera the follow camera would take. While a scene plays every tool that edits is refused, undo, redo and saves of any scene among them (doc/editor/operations.md \"While a scene plays\"). Returns the get_game_state fields.",
+    "description": "Start play in a scene (doc/editor/character_controller.md \"Play\", doc/editor/game.md): each character node's and each dynamic body's node transform is recorded, and each character gets a controller at its node's position and yaw with the scripted driver - the player_node_id character with the player's driver instead, whose keys and mouse look (Game.* commands) then take the input exclusively while the follow camera drives a viewport camera of the scene. The scene simulates while it plays; every other scene stands still unless it plays too. With a player and round true (the default) a round of the collection game runs (doc/editor/game.md \"Rules\"): each active Pickup node of the scene gets a sensor, the player collects a pickup by walking through it, every bot chases the player and a bot's touch sends the player back to its start; collecting every pickup wins the round. Refused for a scene without a physics world, one that is already playing, while a save or Export runs, while operations, loads or a live edit are in flight (wait for get_async_status), while a node is both animated and physics-bound (get_physics_play_state conflicts), and with a player while a player plays in any scene, for a node that is not a character of the scene, for an inactive player and while an animation drives the transform of the viewport camera the follow camera would take. While a scene plays every tool that edits is refused, undo, redo and saves of any scene among them (doc/editor/operations.md \"While a scene plays\"). Returns the get_game_state fields.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -921,7 +921,7 @@
     "name": "get_game_state"
   },
   {
-    "description": "Start a play without a player in a scene (doc/editor/physics.md \"Play\"): the authored transform of each dynamic body's and each character's node is recorded, every dynamic body wakes, and the scene simulates until physics_stop. Refused for a scene without a physics world, one that is already playing, while a save or Export runs, and while operations, loads or a live edit are in flight (wait for get_async_status). While a scene plays every tool that edits is refused, undo, redo, saves of any scene and editor commands called by name among them (doc/editor/operations.md \"While a scene plays\"). Returns the get_physics_play_state fields.",
+    "description": "Start a play without a player in a scene (doc/editor/physics.md \"Play\"): the authored transform of each dynamic body's and each character's node is recorded, every dynamic body wakes, and the scene simulates until physics_stop. Refused for a scene without a physics world, one that is already playing, while a save or Export runs, while operations, loads or a live edit are in flight (wait for get_async_status), and while a node is both animated and physics-bound (get_physics_play_state conflicts). While a scene plays every tool that edits is refused, undo, redo, saves of any scene and editor commands called by name among them (doc/editor/operations.md \"While a scene plays\"). Returns the get_physics_play_state fields.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -962,7 +962,7 @@
     "name": "physics_stop"
   },
   {
-    "description": "Read a scene's play state: {scene_name, state (stopped or playing), step_count (fixed steps since the last play began), player_node_id (null without a player)}.",
+    "description": "Read a scene's play state: {scene_name, state (stopped or playing), step_count (fixed steps since the last play began), player_node_id (null without a player), conflicts (the nodes that are both animated and physics-bound, which keep the scene from playing: {node_id, node_name, bindings (rigid_body, character, pickup), animated_nodes ({node_id, node_name, animations ({id, name})}: the node itself and the nodes above it whose channels move it), text, remove_physics_refusal, remove_channels_refusal (why resolve_physics_conflict cannot remove that side, null when it can)})}.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -976,6 +976,39 @@
       "type": "object"
     },
     "name": "get_physics_play_state"
+  },
+  {
+    "description": "Resolve one conflict of get_physics_play_state (doc/editor/physics.md \"Conflicts in loaded data\") as one undo entry. remove physics takes the node's rigid body, character kind and pickup off; remove channels takes every animation channel of the node and the transform channels of the nodes above it out of their animations. Refused for a node in no conflict and, with the reason, when the side is locked or a part of a prefab instance, a terrain or a locked kit layout. Returns {scene_name, node_id, removed, queued, conflicts (those left)}.",
+    "inputSchema": {
+      "properties": {
+        "node_id": {
+          "description": "Id of the conflict's node (its node_id; preferred over node_name)",
+          "type": "integer"
+        },
+        "node_name": {
+          "description": "Name of the conflict's node (used when node_id is absent)",
+          "type": "string"
+        },
+        "remove": {
+          "description": "The side to remove",
+          "enum": [
+            "physics",
+            "channels"
+          ],
+          "type": "string"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name",
+        "remove"
+      ],
+      "type": "object"
+    },
+    "name": "resolve_physics_conflict"
   },
   {
     "description": "Mark or unmark a node as a navigation seed (doc/editor/navigation.md \"Seeds\"): the node's origin, in the scene root's space, is a place the viewer can stand, and the navigation mesh's reachable area is flooded from the seeds. Sets or clears the persistent navigation_seed flag with one undoable operation (none when the node already has the requested state). A scene or node name that matches more than one open scene or prim is an error. Returns {scene_name, node, id, uid, point, seed, changed}.",

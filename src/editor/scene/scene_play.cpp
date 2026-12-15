@@ -13,6 +13,7 @@
 #include "renderers/pvs_baker.hpp"
 #include "scene/joint_system.hpp"
 #include "scene/node_physics_system.hpp"
+#include "scene/scene_exclusivity.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
 #include "terrain/terrain_system.hpp"
@@ -257,7 +258,11 @@ auto get_play_refusal(App_context& context, const Scene_root& scene_root, const 
     }
     // The record is taken from a scene no work in flight still changes: what the start of a save waits for.
     const Open_value_edit open_value_edit = (use == Play_refusal_use::control) ? Open_value_edit::ignored : Open_value_edit::busy;
-    return (context.scene_save_service != nullptr) ? context.scene_save_service->get_busy_reason(open_value_edit) : nullptr;
+    const char* const busy_reason = (context.scene_save_service != nullptr) ? context.scene_save_service->get_busy_reason(open_value_edit) : nullptr;
+    if ((busy_reason != nullptr) || (use == Play_refusal_use::start)) {
+        return busy_reason; // play_scene() scans for conflicts itself
+    }
+    return scene_root.get_scene_exclusivity().get_play_refusal();
 }
 
 auto get_stop_refusal(App_context& context, const Scene_root& scene_root, const Play_end end) -> const char*
@@ -279,7 +284,12 @@ auto get_stop_refusal(App_context& context, const Scene_root& scene_root, const 
 auto play_scene(App_context& context, Scene_root& scene_root, const Play_options& options) -> Scene_play_result
 {
     Scene_play_result result{};
-    const char* const refusal = get_play_refusal(context, scene_root, Play_refusal_use::start);
+    const char* refusal = get_play_refusal(context, scene_root, Play_refusal_use::start);
+    if (refusal == nullptr) {
+        // Afresh, so no change the list missed lets a conflict play.
+        scene_root.get_scene_exclusivity().refresh(context);
+        refusal = scene_root.get_scene_exclusivity().get_play_refusal();
+    }
     if (refusal != nullptr) {
         result.refusal = refusal;
         return result;

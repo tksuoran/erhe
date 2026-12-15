@@ -8,12 +8,15 @@
 #include "game/character_properties.hpp"
 #include "game/game_play.hpp"
 #include "game/scene_characters.hpp"
+#include "operations/exclusivity_resolution.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "scene/scene_exclusivity.hpp"
 #include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_physics/icharacter.hpp"
+#include "erhe_scene/animation.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene/trs_transform.hpp"
@@ -239,8 +242,78 @@ namespace {
     };
 }
 
+[[nodiscard]] auto binding_name(const Physics_binding binding) -> const char*
+{
+    switch (binding) {
+        case Physics_binding::rigid_body: return "rigid_body";
+        case Physics_binding::character:  return "character";
+        case Physics_binding::pickup:     return "pickup";
+        default:                          return "none";
+    }
+}
+
+[[nodiscard]] auto make_refusal_json(const std::string& refusal) -> json
+{
+    return refusal.empty() ? json(nullptr) : json(refusal);
+}
+
+// doc/editor/physics.md "Conflicts in loaded data".
+[[nodiscard]] auto make_conflicts_json(App_context& context, Scene_root& scene_root) -> json
+{
+    Scene_exclusivity& exclusivity = scene_root.get_scene_exclusivity();
+    exclusivity.update(context); // an edit of this frame may have marked the list
+    json        result = json::array();
+    std::string text;
+    for (const Node_conflict& conflict : exclusivity.get_conflicts()) {
+        const std::shared_ptr<erhe::scene::Node> node = conflict.bound_node.lock();
+        if (!node) {
+            continue;
+        }
+        json bindings = json::array();
+        for (const Physics_binding binding : c_physics_bindings) {
+            if (carries_binding(*node, binding)) {
+                bindings.push_back(binding_name(binding));
+            }
+        }
+        json animated_nodes = json::array();
+        for (const Conflict_source& source : conflict.sources) {
+            const std::shared_ptr<const erhe::scene::Node> animated_node = source.node.lock();
+            if (!animated_node) {
+                continue;
+            }
+            json animations = json::array();
+            for (const std::weak_ptr<erhe::scene::Animation>& weak_animation : source.animations) {
+                const std::shared_ptr<erhe::scene::Animation> animation = weak_animation.lock();
+                if (animation) {
+                    animations.push_back(json{{"id", animation->get_id()}, {"name", animation->get_name()}});
+                }
+            }
+            animated_nodes.push_back(json{{"node_id", animated_node->get_id()}, {"node_name", animated_node->get_name()}, {"animations", animations}});
+        }
+        describe_conflict(conflict, text);
+        result.push_back(json{
+            {"node_id",                 node->get_id()},
+            {"node_name",               node->get_name()},
+            {"bindings",                bindings},
+            {"animated_nodes",          animated_nodes},
+            {"text",                    text},
+            {"remove_physics_refusal",  make_refusal_json(get_resolution_refusal(conflict, Conflict_resolution::remove_physics))},
+            {"remove_channels_refusal", make_refusal_json(get_resolution_refusal(conflict, Conflict_resolution::remove_channels))}
+        });
+    }
+    return result;
+}
+
+// The refusal of a play; one by conflicts also names the tools that list and resolve them.
+[[nodiscard]] auto describe_play_refusal(const char* const tool, const Scene_root& scene_root, const std::string& refusal) -> std::string
+{
+    const char* const conflict_refusal = scene_root.get_scene_exclusivity().get_play_refusal();
+    const bool        is_conflict      = (conflict_refusal != nullptr) && (refusal == conflict_refusal);
+    return fmt::format("{}: {}{}", tool, refusal, is_conflict ? " (get_physics_play_state lists them, resolve_physics_conflict resolves one)" : "");
+}
+
 // doc/editor/physics.md "Play".
-[[nodiscard]] auto make_physics_play_state_json(const Scene_root& scene_root) -> json
+[[nodiscard]] auto make_physics_play_state_json(App_context& context, Scene_root& scene_root) -> json
 {
     const Scene_play&                scene_play     = scene_root.get_scene_play();
     const std::optional<std::size_t> player_node_id = scene_root.get_scene_characters().get_player_node_id();
@@ -248,7 +321,8 @@ namespace {
         {"scene_name",     scene_root.get_name()},
         {"state",          scene_play.is_playing() ? "playing" : "stopped"},
         {"step_count",     scene_play.get_step_count()},
-        {"player_node_id", player_node_id.has_value() ? json(player_node_id.value()) : json(nullptr)}
+        {"player_node_id", player_node_id.has_value() ? json(player_node_id.value()) : json(nullptr)},
+        {"conflicts",      make_conflicts_json(context, scene_root)}
     };
 }
 
@@ -569,7 +643,7 @@ auto Mcp_server::action_game_play(const json& args) -> std::string
     }
     const Scene_play_result result = m_context.game_play->play(*scene_root, options);
     if (!result.started) {
-        return make_error_content("game_play: " + result.refusal);
+        return make_error_content(describe_play_refusal("game_play", *scene_root, result.refusal));
     }
     return make_json_content(make_game_state_json(m_context, *scene_root)).dump();
 }
@@ -609,9 +683,9 @@ auto Mcp_server::action_physics_play(const json& args) -> std::string
     }
     const Scene_play_result result = play_scene(m_context, *scene_root, Play_options{});
     if (!result.started) {
-        return make_error_content("physics_play: " + result.refusal);
+        return make_error_content(describe_play_refusal("physics_play", *scene_root, result.refusal));
     }
-    return make_json_content(make_physics_play_state_json(*scene_root)).dump();
+    return make_json_content(make_physics_play_state_json(m_context, *scene_root)).dump();
 }
 
 auto Mcp_server::action_physics_stop(const json& args) -> std::string
@@ -635,10 +709,58 @@ auto Mcp_server::action_physics_stop(const json& args) -> std::string
     if (!result.refusal.empty()) {
         return make_error_content("physics_stop: " + result.refusal);
     }
-    json reply = make_physics_play_state_json(*scene_root);
+    json reply = make_physics_play_state_json(m_context, *scene_root);
     reply["result"]             = c_str(end);
     reply["changed_node_count"] = result.changed_node_count;
     return make_json_content(reply).dump();
+}
+
+auto Mcp_server::action_resolve_physics_conflict(const json& args) -> std::string
+{
+    std::string error;
+    const std::shared_ptr<Scene_root> scene_root = find_game_scene(m_context, args, error);
+    if (!scene_root) {
+        return make_error_content(error);
+    }
+    const json    remove_arg = args.value("remove", json{});
+    const bool    channels   = (remove_arg == "channels");
+    if (!channels && (remove_arg != "physics")) {
+        return make_error_content("resolve_physics_conflict: 'remove' must be 'physics' or 'channels'; got " + remove_arg.dump());
+    }
+    const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*scene_root, args, "node_id", "node_name");
+    if (!node) {
+        return make_error_content("resolve_physics_conflict: Node not found (give node_id or node_name)");
+    }
+    Scene_exclusivity& exclusivity = scene_root->get_scene_exclusivity();
+    exclusivity.update(m_context);
+    const std::vector<Node_conflict>&          conflicts = exclusivity.get_conflicts();
+    const std::vector<Node_conflict>::const_iterator i = std::find_if(
+        conflicts.begin(), conflicts.end(),
+        [&node](const Node_conflict& conflict) { return conflict.bound_node.lock() == node; }
+    );
+    if (i == conflicts.end()) {
+        return make_error_content(fmt::format("resolve_physics_conflict: '{}' is in no conflict", node->get_name()));
+    }
+    const Conflict_resolution resolution = channels ? Conflict_resolution::remove_channels : Conflict_resolution::remove_physics;
+    const std::string         refusal    = get_resolution_refusal(*i, resolution);
+    if (!refusal.empty()) {
+        return make_error_content("resolve_physics_conflict: " + refusal);
+    }
+    const std::shared_ptr<Operation> operation = make_resolution_operation(*i, resolution);
+    if (!operation) {
+        return make_error_content("resolve_physics_conflict: nothing to remove");
+    }
+    const Operation_outcome outcome = m_context.operation_stack->execute_now(operation);
+    if (outcome == Operation_outcome::refused) {
+        return make_error_content("resolve_physics_conflict: " + operation->get_error());
+    }
+    return make_json_content(json{
+        {"scene_name", scene_root->get_name()},
+        {"node_id",    node->get_id()},
+        {"removed",    remove_arg},
+        {"queued",     outcome == Operation_outcome::deferred},
+        {"conflicts",  make_conflicts_json(m_context, *scene_root)}
+    }).dump();
 }
 
 auto Mcp_server::query_physics_play_state(const json& args) -> std::string
@@ -648,7 +770,7 @@ auto Mcp_server::query_physics_play_state(const json& args) -> std::string
     if (!scene_root) {
         return make_error_content(error);
     }
-    return make_json_content(make_physics_play_state_json(*scene_root)).dump();
+    return make_json_content(make_physics_play_state_json(m_context, *scene_root)).dump();
 }
 
 } // namespace editor

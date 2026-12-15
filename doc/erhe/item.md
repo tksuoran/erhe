@@ -212,6 +212,10 @@ nothing, so a host takes only the prims it cares about; the editor's
 to date. `erhe::scene::Xformable` does not reach them - its own override
 registers a transformable prim with the scene instead.
 
+A prim that gets another parent in the same host registers nothing:
+`Typed::handle_parent_update()` calls `Item_host::on_prim_moved()` with the moved
+prim alone, a transformable prim included.
+
 The levels that need a transform or a scene - `Imageable`, `Xformable`
 (spelled `Node` through most of erhe), `Xform`, `Boundable` and `Gprim` - live
 in `erhe::scene`, see `doc/erhe/scene.md` "Prim levels".

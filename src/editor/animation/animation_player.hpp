@@ -16,6 +16,12 @@ namespace editor {
 class App_context;
 class App_message_bus;
 
+// What an edit of the active animation does to its targets.
+enum class Pose_after_edit : unsigned int {
+    sample = 0, // they show the pose, also after a stop: a key edit
+    as_shown    // they show it only when they did before the edit
+};
+
 // Owns animation playback state for the editor: the active animation, the
 // play position and the transport state (playing / looping / speed).
 //
@@ -78,7 +84,7 @@ public:
     // Called after keyframe data of the given animation has been modified
     // (edit / undo / redo): refreshes the cached time range, keeps the play
     // position in range and re-applies the current pose.
-    void on_animation_edited(const std::shared_ptr<erhe::scene::Animation>& animation);
+    void on_animation_edited(const std::shared_ptr<erhe::scene::Animation>& animation, Pose_after_edit pose = Pose_after_edit::sample);
 
     // Autokey (LightWave-style): when not off, finished transform edits key
     // the edited nodes into the active animation at the current time (see
@@ -113,6 +119,7 @@ private:
     float m_start_time     {0.0f};
     float m_end_time       {10.0f};
     bool  m_apply_requested{false};
+    bool  m_pose_shown     {false}; // the targets show the pose at m_time, until stop()
 };
 
 }

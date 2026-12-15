@@ -47,6 +47,9 @@ their floats.
   with the text in its popup and the status bar, and "Remove Body and Insert Key" as one undo entry. The Hierarchy's
   drag of a body under a keyed node, the binding of a geometry graph with a body to one, Merge onto a keyed mesh,
   Replace of a keyed kit piece without a body: each leaves the scene as it was and names the refusal. A file with both on one node loads whole.
+  Conflicts (doc/editor/physics.md "Conflicts in loaded data") of a glTF written here, of its save and of a prefab's reload: one
+  warning per node, one status bar line, Play disabled, the Physics window's list with its two buttons, playback over the
+  conflict, the save of both sides, and a body inside a prefab instance.
 
 Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-default] [--only-ends] [--only-bodies]
        [--only-controls] [--only-gate] [--only-affordances] [--only-exclusivity] [--screenshot-dir <directory>]
@@ -56,6 +59,7 @@ import argparse
 import json
 import os
 import shutil
+import struct
 import sys
 import tempfile
 import time
@@ -662,6 +666,7 @@ def run_controls(editor, work, screenshot_dir):
 
     check_disabled_play(editor, work)
     check_held_edits(editor, work)
+    editor.close(scene.name)  # a later group looks its rows up by name in any hierarchy
 
     log = editor.read_log()[log_start:]
     lines = [line for line in log.splitlines() if (("] [W] [" in line) or ("] [E] [" in line)) and ("Used fallback smooth normal" not in line) and ("no bearer token" not in line)]
@@ -908,12 +913,17 @@ def window_items(editor, window, **filters):
 def hierarchy_row(editor, name):
     """The Hierarchy row that names the item."""
     def names():
-        return [w["name"] for w in editor.call("get_imgui_windows")["windows"] if w["name"].startswith("Scene Hierarchy")]
+        # A closed scene's window stays listed, inactive.
+        windows = [w for w in editor.call("get_imgui_windows")["windows"] if w["name"].startswith("Scene Hierarchy") and w["active"]]
+        return [w["name"] for w in sorted(windows, key=lambda w: w["hidden"])]
 
     def find(window):
         rows = [item for item in window_items(editor, window, label_contains=name) if (item.get("label") == name) and item["status"]["visible"]]
         return (window, rows[0]) if rows else (None, None)
     for window in names():
+        found = find(window)
+        if found[0] is not None:
+            return found
         # A group that ran before may have left another hierarchy in front.
         editor.call("set_window_visibility", {"title": window, "visible": True, "focus": True})
         editor.wait_frames(6)
@@ -1372,11 +1382,250 @@ def check_exclusivity_file(editor, work):
     editor.close(scene.name)
 
 
+def write_conflict_file(directory):
+    """A foreign glTF, written here: "Hit" has a dynamic body and a translation channel, "Carrier" a translation channel above the static body of
+    "Load"; "Clip" holds both."""
+    values = [0.0, 1.0] + [1.0, 2.0, 3.0] + [4.0, 6.0, 3.5]
+    with open(os.path.join(directory, "both.bin"), "wb") as file:
+        file.write(struct.pack(f"<{len(values)}f", *values))
+    body = {"collider": {"geometry": {"shape": 0}}}
+    document = {
+        "asset": {"version": "2.0"},
+        "extensionsUsed": ["KHR_implicit_shapes", "KHR_physics_rigid_bodies"],
+        "extensions": {"KHR_implicit_shapes": {"shapes": [{"type": "box", "box": {"size": [1.0, 1.0, 1.0]}}]}},
+        "scene": 0,
+        "scenes": [{"nodes": [0, 1]}],
+        "nodes": [
+            {"name": "Hit", "translation": [0.1, 2.3, -0.7], "extensions": {"KHR_physics_rigid_bodies": {**body, "motion": {"mass": 2.5}}}},
+            {"name": "Carrier", "translation": [5.0, 1.0, 0.3], "children": [2]},
+            {"name": "Load", "translation": [0.0, 1.1, 0.0], "extensions": {"KHR_physics_rigid_bodies": body}},
+        ],
+        "buffers": [{"uri": "both.bin", "byteLength": 4 * len(values)}],
+        "bufferViews": [{"buffer": 0, "byteLength": 4 * len(values)}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 2, "type": "SCALAR", "min": [0.0], "max": [1.0]},
+                      {"bufferView": 0, "byteOffset": 8, "componentType": 5126, "count": 2, "type": "VEC3"}],
+        "animations": [{"name": "Clip", "samplers": [{"input": 0, "output": 1}] * 2,
+                        "channels": [{"sampler": index, "target": {"node": index, "path": "translation"}} for index in (0, 1)]}],
+    }
+    path = os.path.join(directory, "both.gltf")
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(document, file)
+    return path
+
+
+def conflict_warnings(editor, log_start):
+    """The log's lines that report a conflict, without their prefix."""
+    return [line[line.index("'"):] for line in editor.read_log()[log_start:].splitlines()
+            if ("] [W] [" in line) and ("animated by" in line or "moved by" in line)]
+
+
+def conflict_texts(scene):
+    return [conflict["text"] for conflict in scene.call("get_physics_play_state")["conflicts"]]
+
+
+class Loaded_scene(Scene):
+    """A scene that a file brought."""
+
+    def __init__(self, editor, name):
+        self.editor = editor
+        self.name = name
+
+
+HIT_TEXT  = "'Hit' has a rigid body and is animated by 'Clip'"
+LOAD_TEXT = "'Load' has a rigid body and is below 'Carrier', which is moved by 'Clip'"
+REFUSED_2 = "2 nodes are both animated and physics-bound; resolve them under Conflicts in the Physics window"
+REFUSED_1 = "1 node is both animated and physics-bound; resolve it under Conflicts in the Physics window"
+
+
+def hover_viewport(editor, window):
+    center = [item for item in window_items(editor, window) if item.get("height", 0) > 500]
+    editor.call("imgui_hover", {"window": window, "id": center[0]["id"]})
+    editor.wait_frames(4)
+
+
+def show_physics_window(editor, window):
+    """The Physics window, showing the scene of the viewport the pointer was in last, tall enough for every row of the list."""
+    hover_viewport(editor, window)
+    editor.call("set_window_visibility", {"title": "Physics", "visible": True, "focus": True})
+    editor.wait_frames(6)
+
+    def rectangle():
+        found = [w for w in editor.call("get_imgui_windows")["windows"] if w["name"].startswith("Physics") and ("/" not in w["name"])][0]
+        return found["x"], found["y"], found["width"], found["height"]
+    x, y, width, height = rectangle()
+    if height < 300:
+        editor.call("mouse_drag", {"from": [x + (0.5 * width), y - 2], "to": [x + (0.5 * width), y - 402], "frames": 10})
+        editor.wait_frames(6)
+    if rectangle()[3] < 300:
+        raise RuntimeError(f"the Physics window did not grow: {rectangle()}")
+
+
+def check_conflicts_window(editor, work, screenshot_dir):
+    """A foreign file opened as a scene: the report, the Play control and the Physics window's list with its two buttons."""
+    log_start = len(editor.read_log())
+    scene = Loaded_scene(editor, editor.open_foreign(write_conflict_file(work)))
+    editor.wait_frames(4)
+    name  = scene.name
+    check("conflicts: the open logs one warning per node", conflict_warnings(editor, log_start) == [f"'{name}': {HIT_TEXT}", f"'{name}': {LOAD_TEXT}"],
+          f"{conflict_warnings(editor, log_start)}")
+    check("conflicts: the status bar has one line with the count", notice_texts(editor, "does not play") == [f"'{name}' does not play: {REFUSED_2}"],
+          f"{notice_texts(editor, 'play')}")
+    check("conflicts: the play state lists both", conflict_texts(scene) == [HIT_TEXT, LOAD_TEXT], f"{conflict_texts(scene)}")
+
+    window = show_viewport(editor, name)
+    play   = toolbar_item(editor, window, "##physics_play")
+    check("conflicts: Play is disabled with the refusal as its tooltip", play["status"]["disabled"] and (wait_tooltip(editor, window, play["id"], REFUSED_2) == [REFUSED_2]), f"{play}")
+
+    show_physics_window(editor, window)
+    names = ("Hit", "Carrier", "Load")
+    start = exclusivity_state(scene, names)
+
+    def buttons(label):
+        return [item for item in window_items(editor, "Physics") if item.get("label") == label]
+
+    def rows():
+        return [item["label"] for item in window_items(editor, "Physics") if "has a rigid body" in item.get("label", "")]
+
+    def press(label, row):
+        editor.call("imgui_click", {"window": "Physics", "id": buttons(label)[row]["id"]})
+        editor.wait_idle()
+        editor.wait_frames(3)
+
+    check("conflicts: the Physics window lists both with the two buttons each", (rows() == [HIT_TEXT, LOAD_TEXT]) and (len(buttons("Remove Body")) == 2) and (len(buttons("Remove Channels")) == 2),
+          f"{rows()}")
+    if screenshot_dir:
+        editor.call("capture_screenshot", {"path": os.path.join(screenshot_dir, "conflicts.png")})
+
+    log_start = len(editor.read_log())
+    press("Remove Channels", 0)
+    removed = exclusivity_state(scene, names)
+    targets = [channel["target"] for channel in removed[2]["animations"][0]["channels"]]
+    check("conflicts: Remove Channels takes the node's channel in one entry and its row out of the list",
+          (targets == ["Carrier"]) and (removed[:2] == start[:2]) and (len(removed[3]) == len(start[3]) + 1) and (rows() == [LOAD_TEXT]), f"{targets} {rows()}")
+    press("Remove Body", 0)
+    check("conflicts: Remove Body takes the other body, and the list is gone", (motion_mode(scene, "Load") in (None, "None")) and (rows() == []) and (conflict_texts(scene) == []), f"{rows()}")
+    check("conflicts: a resolution reports nothing", conflict_warnings(editor, log_start) == [])
+    check("conflicts: Play is enabled again", not toolbar_item(editor, window, "##physics_play")["status"]["disabled"])
+    for _ in range(2):
+        editor.call("undo")
+        editor.wait_idle()
+    editor.wait_frames(3)
+    check("conflicts: two undos bring both back as they were", (exclusivity_state(scene, names) == start) and (rows() == [HIT_TEXT, LOAD_TEXT]), f"{rows()}")
+    check("conflicts: Play is disabled again", toolbar_item(editor, window, "##physics_play")["status"]["disabled"])
+
+    # Renamed, the row follows.
+    scene.call("set_item_property", item_name="Carrier", property="name", value="Crane")
+    editor.wait_idle()
+    editor.wait_frames(3)
+    check("conflicts: the rows show the present names", rows() == [HIT_TEXT, LOAD_TEXT.replace("Carrier", "Crane")], f"{rows()}")
+    editor.call("undo")
+    editor.wait_idle()
+
+    # Another scene's play: the buttons edit, so they are disabled like every edit.
+    other = Scene(editor)
+    other.play(2)
+    show_physics_window(editor, show_viewport(editor, name))
+    disabled = buttons("Remove Body") + buttons("Remove Channels")
+    check("conflicts: while another scene plays the buttons are disabled", (len(disabled) == 4) and all(item["status"]["disabled"] for item in disabled), f"{[item['status'] for item in disabled]}")
+    other.stop("revert")
+    editor.close(other.name)
+    return scene
+
+
+def check_conflicts_playback_and_ends(editor, work, scene):
+    """The stopped scene's animation plays over the conflicts; a save writes both sides; a close has nothing to wait for."""
+    names = ("Hit", "Carrier", "Load")
+    start = scene.transforms(names)
+    scene.call("animation_playback", animation="Clip", action="play")
+    editor.wait_frames(20)
+    shown = scene.transforms(names)
+    check("conflicts: the animation plays and the bodies follow", (shown["Hit"] != start["Hit"]) and (shown["Load"][2] != start["Load"][2]), "")
+    editor.call("animation_playback", {"action": "stop"})
+    editor.wait_frames(3)
+    check("conflicts: its stop leaves the authored transforms and the bodies at their nodes",
+          (scene.transforms(names) == start) and (scene.bodies_rest_at_nodes(("Hit", "Load")) == []), f"{scene.bodies_rest_at_nodes(('Hit', 'Load'))}")
+    refusal = scene.refusal("physics_stop", result="revert")
+    check("conflicts: physics_stop finds no play", "is not playing" in str(refusal), f"{refusal}")
+
+    path = os.path.join(work, "both_saved.gltf")
+    editor.save(scene.name, path)
+    editor.close(scene.name)
+    with open(path, "r", encoding="utf-8") as file:
+        document = json.load(file)
+    nodes    = {node.get("name"): node for node in document["nodes"]}
+    channels = [(document["nodes"][channel["target"]["node"]]["name"], channel["target"]["path"]) for channel in document["animations"][0]["channels"]]
+    check("conflicts: the save writes both sides", channels == [("Hit", "translation"), ("Carrier", "translation")]
+          and all("KHR_physics_rigid_bodies" in nodes[name].get("extensions", {}) for name in ("Hit", "Load"))
+          and all(abs(a - b) < 1e-6 for a, b in zip(nodes["Hit"]["translation"], [0.1, 2.3, -0.7])), f"{channels}")
+    log_start = len(editor.read_log())
+    loaded = Loaded_scene(editor, editor.load(path))
+    editor.wait_frames(3)
+    check("conflicts: the saved scene opens with the same report", (conflict_texts(loaded) == [HIT_TEXT, LOAD_TEXT]) and (len(conflict_warnings(editor, log_start)) == 2)
+          and (len(notice_texts(editor, "does not play")) == 1), f"{conflict_texts(loaded)} {conflict_warnings(editor, log_start)}")
+    editor.close(loaded.name)
+
+
+def check_conflicts_prefab(editor, work):
+    """A body inside a prefab instance: reported when the prefab's reload brings it, removed only through the animation's side."""
+    path   = os.path.join(work, "part.gltf")
+    prefab = Scene(editor)
+    prefab.call("delete_nodes", names=["Floor", "Chain Top", "Shelf"])
+    editor.wait_idle()
+    prefab.call("create_shape", shape="box", size=[0.5, 0.5, 0.5], position=[2.0, 3.0, 0.0], motion_mode="none", name="Plain")
+    editor.wait_idle()
+    prefab.call("delete_nodes", names=["Box"])
+    editor.wait_idle()
+    editor.save(prefab.name, path)
+    prefab.call("create_physics_body", node_name="Plain", motion_mode="static", shape="box")
+    editor.wait_idle()
+    with_body = os.path.join(work, "part_with_body.gltf")
+    editor.save(prefab.name, with_body)
+    editor.close(prefab.name)
+
+    scene = Scene(editor)
+    scene.call("instantiate_prefab", path=path, position=[0.0, 2.0, 5.0])
+    editor.wait_idle()
+    part     = [node for node in scene.call("get_scene_nodes")["nodes"] if node["name"] == "Plain"][0]
+    carrier  = scene.call("get_node_details", node_id=part["id"])["parent"]
+    while "part" not in carrier.lower():
+        carrier = scene.details(carrier)["parent"]
+    scene.call("animation_create_key", nodes=[carrier], paths=["translation"], time=0.0)
+    editor.wait_idle()
+    check("conflicts: an instance without a body is in none", conflict_texts(scene) == [], f"{conflict_texts(scene)}")
+
+    for source in (with_body, os.path.splitext(with_body)[0] + ".bin"):
+        if os.path.exists(source):
+            shutil.copyfile(source, source.replace("part_with_body", "part"))
+    with open(path, "r", encoding="utf-8") as file:
+        text = file.read()
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text.replace("part_with_body", "part"))
+    log_start = len(editor.read_log())
+    editor.call("reload_prefab", {"path": path})
+    editor.wait_idle()
+    editor.wait_frames(3)
+    conflicts = scene.call("get_physics_play_state")["conflicts"]
+    expected  = f"'Plain' has a rigid body and is below '{carrier}', which is moved by 'Animation'"
+    check("conflicts: the reload of the prefab reports the body it brought", ([conflict["text"] for conflict in conflicts] == [expected])
+          and (conflict_warnings(editor, log_start) == [f"'{scene.name}': {expected}"]) and (len(notice_texts(editor, REFUSED_1)) == 1), f"{conflicts}")
+    refusal = scene.refusal("resolve_physics_conflict", node_id=conflicts[0]["node_id"], remove="physics")
+    check("conflicts: a body of a prefab instance is removed in its file", ("'Plain' is a part of the prefab instance" in str(refusal)) and ("part.gltf" in str(refusal))
+          and (str(conflicts[0]["remove_physics_refusal"]) in str(refusal)), f"{refusal}")
+    scene.call("resolve_physics_conflict", node_id=conflicts[0]["node_id"], remove="channels")
+    editor.wait_idle()
+    check("conflicts: the instance's channels can be removed, and the scene plays", (conflict_texts(scene) == []) and (scene.play(2)["state"] == "playing"), f"{conflict_texts(scene)}")
+    scene.stop("revert")
+    editor.close(scene.name)
+
+
 def run_exclusivity(editor, work, screenshot_dir):
     log_start = len(editor.read_log())
     check_exclusivity_insert_key(editor, screenshot_dir)
     check_exclusivity_edits(editor)
     check_exclusivity_file(editor, work)
+    scene = check_conflicts_window(editor, work, screenshot_dir)
+    check_conflicts_playback_and_ends(editor, work, scene)
+    check_conflicts_prefab(editor, work)
     log = editor.read_log()[log_start:]
     expected = ("rigid body", "is a character", "Used fallback smooth normal", "Background apply took")
     lines = [line for line in log.splitlines() if (("] [W] [" in line) or ("] [E] [" in line)) and not any(text in line for text in expected)]

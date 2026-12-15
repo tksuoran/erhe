@@ -60,6 +60,7 @@
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
 #include "game/scene_characters.hpp"
+#include "scene/scene_exclusivity.hpp"
 #include "scene/scene_play.hpp"
 #include "level/foliage_system.hpp"
 #include "scene/scene_commands.hpp"
@@ -84,6 +85,7 @@
 #include "erhe_primitive/primitive.hpp"
 #include "erhe_raytrace/iscene.hpp"
 #include "erhe_scene/camera.hpp"
+#include "erhe_scene/animation.hpp"
 #include "erhe_scene/curve.hpp"
 #include "erhe_scene/light.hpp"
 #include "erhe_scene/mesh.hpp"
@@ -300,6 +302,8 @@ Scene_root::Scene_root(
     m_scene->add_node_system(*m_scene_characters.get());
     m_rig_system = std::make_unique<Rig_system>(m_app_message_bus);
     m_scene->add_node_system(*m_rig_system.get());
+    m_scene_exclusivity = std::make_unique<Scene_exclusivity>(*this, m_app_message_bus);
+    m_scene->add_node_system(*m_scene_exclusivity.get());
     m_foliage_system = std::make_unique<Foliage_system>();
     m_scene->add_node_system(*m_foliage_system.get());
     // Not a node system: a joint prim is no node, so it is reported through
@@ -440,6 +444,9 @@ Scene_root::~Scene_root() noexcept
         }
         if (m_rig_system) {
             m_scene->remove_node_system(*m_rig_system.get());
+        }
+        if (m_scene_exclusivity) {
+            m_scene->remove_node_system(*m_scene_exclusivity.get());
         }
         if (m_node_physics_system) {
             m_scene->remove_node_system(*m_node_physics_system.get());
@@ -1598,6 +1605,7 @@ void Scene_root::register_to_editor_scenes(App_scenes& app_scenes)
     m_payload_release = app_scenes.get_scene_payload_release();
     app_scenes.register_scene_root(shared_from_this());
     m_is_registered = true;
+    m_scene_exclusivity->request_update();
 }
 
 Scene_task_lock::Scene_task_lock(Scene_root& scene_root)
@@ -2632,6 +2640,16 @@ auto Scene_root::get_scene_play() -> Scene_play&
 auto Scene_root::get_scene_play() const -> const Scene_play&
 {
     return *m_scene_play.get();
+}
+
+auto Scene_root::get_scene_exclusivity() -> Scene_exclusivity&
+{
+    return *m_scene_exclusivity.get();
+}
+
+auto Scene_root::get_scene_exclusivity() const -> const Scene_exclusivity&
+{
+    return *m_scene_exclusivity.get();
 }
 
 auto Scene_root::get_scene_characters() -> Scene_characters&
@@ -3796,6 +3814,9 @@ void Scene_root::register_prim(const std::shared_ptr<erhe::Typed>& prim)
     if (joint && m_joint_system) {
         m_joint_system->register_joint(joint);
     }
+    if (m_scene_exclusivity && erhe::is<erhe::scene::Animation>(prim.get())) {
+        m_scene_exclusivity->mark_stale();
+    }
 }
 
 void Scene_root::unregister_prim(const std::shared_ptr<erhe::Typed>& prim)
@@ -3806,6 +3827,16 @@ void Scene_root::unregister_prim(const std::shared_ptr<erhe::Typed>& prim)
     const std::shared_ptr<Joint> joint = std::dynamic_pointer_cast<Joint>(prim);
     if (joint && m_joint_system) {
         m_joint_system->unregister_joint(joint);
+    }
+    if (m_scene_exclusivity && erhe::is<erhe::scene::Animation>(prim.get())) {
+        m_scene_exclusivity->mark_stale();
+    }
+}
+
+void Scene_root::on_prim_moved(erhe::Typed&)
+{
+    if (m_scene_exclusivity) {
+        m_scene_exclusivity->mark_stale();
     }
 }
 

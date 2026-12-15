@@ -1151,7 +1151,7 @@ py -3 scripts/mcp_call.py select_variant b64:<base64 of {"scene_name":"variants"
 
 Returns: `{queued, scene_name, prim_path, set_name, variant_name}`.
 
-### physics_play, physics_stop, get_physics_play_state
+### physics_play, physics_stop, get_physics_play_state, resolve_physics_conflict
 
 A scene's physics play (`doc/editor/physics.md` "Play"). `physics_play
 {scene_name}` starts a play without a player; the scene simulates until it
@@ -1161,8 +1161,8 @@ PVS or lightmap bake runs, so wait for `get_async_status` after an edit. `physic
 where the simulation put them, as one undo entry "Physics play") or `revert`
 (every node back bit for bit, nothing recorded); a play with a player ends with
 `revert` only. `get_physics_play_state {scene_name}` reads `scene_name`,
-`state` (`stopped` or `playing`), `step_count` and `player_node_id`; the other
-two return the same fields, `physics_stop` also `result` and
+`state` (`stopped` or `playing`), `step_count`, `player_node_id` and `conflicts`; the
+play and the stop return the same fields, `physics_stop` also `result` and
 `changed_node_count`. A refusal is an error reply naming its cause. A play
 wakes the scene's dynamic bodies, so it needs no `wake_physics_bodies`.
 
@@ -1184,6 +1184,22 @@ python3 scripts/mcp_call.py physics_play '{"scene_name":"Default Scene"}'
 # -> {"scene_name": "Default Scene", "state": "playing", "step_count": 0, "player_node_id": null}
 python3 scripts/mcp_call.py physics_stop '{"scene_name":"Default Scene","result":"keep"}'
 # -> {..., "state": "stopped", "result": "keep", "changed_node_count": 3}
+```
+
+A scene with a node that is both animated and physics-bound does not play
+(`doc/editor/physics.md` "Conflicts in loaded data"). `conflicts` lists each such node:
+`node_id`, `node_name`, `bindings` (`rigid_body`, `character`, `pickup`),
+`animated_nodes` (the node itself and the nodes above it whose channels move it,
+each with its `animations`), `text`, and `remove_physics_refusal` and
+`remove_channels_refusal`, null when that side can be removed.
+`resolve_physics_conflict {scene_name, node_id | node_name, remove}` removes one
+side as one undo entry: `remove` `physics` takes the node's body, character kind and
+pickup off, `channels` the node's channels and the transform channels of the nodes
+above it. It returns `scene_name`, `node_id`, `removed`, `queued` and the
+`conflicts` that are left.
+
+```bash
+python3 scripts/mcp_call.py resolve_physics_conflict '{"scene_name":"robot.glb","node_name":"Arm","remove":"channels"}'
 ```
 
 ### set_graphics_preset
@@ -1689,7 +1705,7 @@ Returns: `{physics_materials: [...], collision_filters: [...], physics_joint_set
 
 ### create_physics_body / edit_physics_body
 
-Give a node a rigid body / edit it, by writing the node's `Node_physics.*` values (doc/erhe/property_system.md section 4.26). One rigid body per node. `get_node_details` reports the body under `physics` (`motion_mode`, `collision_shape`, `mass`, `is_trigger`, `physics_material`, `collision_filter`, ...).
+Give a node a rigid body / edit it, by writing the node's `Node_physics.*` values (doc/erhe/property_system.md section 4.26). One rigid body per node. `create_physics_body` is one undo entry, the collision shape included, and returns once the body exists (`queued` true, `created` false while a save holds the undo stack). `get_node_details` reports the body under `physics` (`motion_mode`, `collision_shape`, `mass`, `is_trigger`, `physics_material`, `collision_filter`, ...).
 
 ```bash
 curl -X POST http://127.0.0.1:3743/mcp \

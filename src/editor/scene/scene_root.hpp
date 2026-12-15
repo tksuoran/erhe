@@ -99,6 +99,7 @@ class Rig_system;
 class Geometry_graph_mesh_system;
 class Node_physics_system;
 class Scene_characters;
+class Scene_exclusivity;
 class Scene_play;
 class Foliage_system;
 class Joint_system;
@@ -316,6 +317,7 @@ public:
     // the scene's resource index (doc/erhe/usd_compatibility_design.md U4).
     void register_prim    (const std::shared_ptr<erhe::Typed>&         prim)   override;
     void unregister_prim  (const std::shared_ptr<erhe::Typed>&         prim)   override;
+    void on_prim_moved    (erhe::Typed& prim) override;
 
     void register_node    (const std::shared_ptr<erhe::scene::Node>&   node)   override;
     void unregister_node  (const std::shared_ptr<erhe::scene::Node>&   node)   override;
@@ -456,6 +458,10 @@ public:
     // The scene's play state and the record a stop restores (doc/editor/game.md "Play and stop").
     [[nodiscard]] auto get_scene_play() -> Scene_play&;
     [[nodiscard]] auto get_scene_play() const -> const Scene_play&;
+
+    // The nodes that are animated and physics-bound (doc/editor/physics.md "Conflicts in loaded data").
+    [[nodiscard]] auto get_scene_exclusivity() -> Scene_exclusivity&;
+    [[nodiscard]] auto get_scene_exclusivity() const -> const Scene_exclusivity&;
 
     // The scene's game characters (doc/editor/character_controller.md "Scene"),
     // driven from the node-system change sites and stepped in the physics fixed step.
@@ -864,6 +870,7 @@ private:
     std::unique_ptr<Node_physics_system>            m_node_physics_system;
     std::unique_ptr<Scene_play>                     m_scene_play; // outlives m_scene_characters, which records into it
     std::unique_ptr<Scene_characters>               m_scene_characters;
+    std::unique_ptr<Scene_exclusivity>              m_scene_exclusivity;
     std::unique_ptr<Foliage_system>                 m_foliage_system;
     std::unique_ptr<Joint_system>                   m_joint_system;
     std::unique_ptr<Terrain_system>                 m_terrain_system;

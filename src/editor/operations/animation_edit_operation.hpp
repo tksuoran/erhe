@@ -4,6 +4,7 @@
 #include "operations/operation.hpp"
 
 #include "animation/animation_edit.hpp"
+#include "animation/animation_player.hpp"
 
 #include <memory>
 #include <string>
@@ -56,7 +57,8 @@ public:
         std::string&&                           label,
         std::shared_ptr<erhe::scene::Animation> animation,
         Animation_state&&                       before,
-        Animation_state&&                       after
+        Animation_state&&                       after,
+        Pose_after_edit                         pose = Pose_after_edit::sample
     );
 
     // Implements Operation
@@ -69,6 +71,7 @@ private:
     std::shared_ptr<erhe::scene::Animation> m_animation;
     Animation_state                         m_before;
     Animation_state                         m_after;
+    Pose_after_edit                         m_pose;
     // See Animation_edit_operation::m_usership.
     Asset_reference                         m_usership;
 };

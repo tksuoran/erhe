@@ -303,6 +303,7 @@ private:
     auto action_physics_play                  (const nlohmann::json& args) -> std::string;
     auto action_physics_stop                  (const nlohmann::json& args) -> std::string;
     auto query_physics_play_state             (const nlohmann::json& args) -> std::string;
+    auto action_resolve_physics_conflict      (const nlohmann::json& args) -> std::string;
     auto action_navigation_set_seed           (const nlohmann::json& args) -> std::string;
     auto query_navigation_status              (const nlohmann::json& args) -> std::string;
 #if defined(ERHE_USE_RECAST)

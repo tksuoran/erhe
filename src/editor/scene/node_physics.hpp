@@ -125,6 +125,16 @@ enum class Motion_state : int {
 // values. The shape, the label and the pose are the system's to fill.
 [[nodiscard]] auto make_node_physics_create_info(const erhe::scene::Node& node) -> erhe::physics::IRigid_body_create_info;
 
+class Node_physics_value
+{
+public:
+    const erhe::property::Dependency_property* property{nullptr};
+    erhe::property::Property_value             value;
+};
+
+// The create info's fields as values of the group, each where it differs from the property default, the key property last.
+[[nodiscard]] auto get_node_physics_values(const erhe::physics::IRigid_body_create_info& create_info) -> std::vector<Node_physics_value>;
+
 // Writes the create info's fields as values of the node, each where it differs
 // from the property default, and makes the node carry the group. The collision
 // shape is not a value: hand it to the node's Node_physics_system

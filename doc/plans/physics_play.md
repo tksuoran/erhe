@@ -657,19 +657,12 @@ MCP replies) with one group per step that names it.
   --only-exclusivity`. Known: autokey and "+ Key" can key a node of another
   scene than the animation's, which no scan of one scene sees (A-S11 makes
   playback per scene).
-- S11 Conflicts in loaded data (E6): the scan at load finish, the report,
-  the list in the Physics window and `get_physics_play_state`, the two
-  resolve operations, the play refusal of P6. Checks: a glTF with
-  `KHR_physics_rigid_bodies` and a transform channel on one node loads,
-  reports one conflict, refuses the play, plays the animation while stopped
-  with the authored transform unchanged after its stop, saves back both, and
-  plays physics after each resolution (each undone and redone). Depends on
-  S2 and S10.
-  The scan and the play refusal cover what S10 does not refuse: a file, a
-  prefab reload, a terrain's chunks under a keyed scene root, a geometry graph
-  evaluated later, an expression whose input changed. Also in the step: MCP
-  `create_physics_body` records an undo entry, as its description says; until
-  then key, undo, `create_physics_body`, redo reaches a conflict.
+- S11 Done: the conflicts of loaded data (E6, Q3), described in
+  `doc/editor/physics.md` "Conflicts in loaded data", with the MCP tool
+  `resolve_physics_conflict`; MCP `create_physics_body` records an undo entry.
+  Checks that stay: `Animation_physics_exclusivity.*`,
+  `Mcp_test.physics_exclusivity_*`, `physics_play_verify.py
+  --only-exclusivity`. Not run: a USD import (no USD tree).
 - S12 Documents: `doc/editor/physics.md` (play, gate, exclusivity, a "Future
   work" link to this plan and to `doc/plans/physics.md`),
   `doc/editor/game.md`, `doc/editor/character_controller.md`,

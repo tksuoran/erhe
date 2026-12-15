@@ -41,6 +41,8 @@ public:
     // content-library index up to date (doc/editor/content_library.md).
     virtual void register_prim  (const std::shared_ptr<Typed>& prim) { static_cast<void>(prim); }
     virtual void unregister_prim(const std::shared_ptr<Typed>& prim) { static_cast<void>(prim); }
+    // A prim and what is below it got another parent in the same host, which registers nothing.
+    virtual void on_prim_moved  (Typed& prim) { static_cast<void>(prim); }
 
     ERHE_PROFILE_MUTEX(std::mutex, item_host_mutex);
     static ERHE_PROFILE_MUTEX_DECLARATION(std::mutex, orphan_item_host_mutex);

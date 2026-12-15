@@ -11,22 +11,105 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <iterator>
+#include <unordered_map>
 #include <vector>
 
 namespace editor {
 
 namespace {
 
+[[nodiscard]] auto get_binding_phrase(const Physics_binding binding) -> const char*
+{
+    switch (binding) {
+        case Physics_binding::rigid_body: return "has a rigid body";
+        case Physics_binding::character:  return "is a character";
+        case Physics_binding::pickup:     return "is a pickup";
+        default:                          return "is not physics-bound";
+    }
+}
+
 // "'Box' has a rigid body"
 [[nodiscard]] auto describe_binding(const erhe::scene::Node& node, const Physics_binding binding) -> std::string
 {
-    switch (binding) {
-        case Physics_binding::rigid_body: return fmt::format("'{}' has a rigid body", node.get_name());
-        case Physics_binding::character:  return fmt::format("'{}' is a character", node.get_name());
-        case Physics_binding::pickup:     return fmt::format("'{}' is a pickup", node.get_name());
-        default:                          return fmt::format("'{}' is not physics-bound", node.get_name());
+    return fmt::format("'{}' {}", node.get_name(), get_binding_phrase(binding));
+}
+
+// The nodes whose channels a physics-bound node meets, nearest first, each with the channels that count there; the
+// visitor returns false to end.
+template <typename Visitor>
+void visit_exclusive_nodes(const erhe::scene::Node& bound_node, const Visitor& visitor)
+{
+    Channel_scope                      scope   = Channel_scope::any_property;
+    const erhe::scene::Node*           current = &bound_node;
+    std::shared_ptr<erhe::scene::Node> parent;
+    while (current != nullptr) {
+        if (!visitor(*current, scope)) {
+            return;
+        }
+        scope   = Channel_scope::transform;
+        parent  = current->get_parent_node();
+        current = parent.get();
     }
 }
+
+[[nodiscard]] auto is_in_scope(const erhe::scene::Animation_channel& channel, const Channel_scope scope) -> bool
+{
+    return (scope == Channel_scope::any_property) || (erhe::scene::get_animation_path(channel) != erhe::scene::Animation_path::INVALID);
+}
+
+// The animations of each channel target, each once per scope.
+class Animated_targets
+{
+public:
+    explicit Animated_targets(const Animation_span animations)
+    {
+        for (const std::shared_ptr<erhe::scene::Animation>& animation : animations) {
+            for (const erhe::scene::Animation_channel& channel : animation->channels) {
+                if (!channel.target) {
+                    continue;
+                }
+                Target& target = m_targets[channel.target.get()];
+                add(target.any_property, animation);
+                if (is_in_scope(channel, Channel_scope::transform)) {
+                    add(target.transform, animation);
+                }
+            }
+        }
+    }
+
+    using Animations = std::vector<std::weak_ptr<erhe::scene::Animation>>;
+
+    [[nodiscard]] auto is_empty() const -> bool { return m_targets.empty(); }
+
+    [[nodiscard]] auto find(const erhe::scene::Node& node, const Channel_scope scope) const -> const Animations*
+    {
+        const std::unordered_map<const erhe::Item_base*, Target>::const_iterator i = m_targets.find(&node);
+        if (i == m_targets.end()) {
+            return nullptr;
+        }
+        const Animations& animations = (scope == Channel_scope::transform) ? i->second.transform : i->second.any_property;
+        return animations.empty() ? nullptr : &animations;
+    }
+
+private:
+    class Target
+    {
+    public:
+        Animations any_property;
+        Animations transform;
+    };
+
+    static void add(Animations& animations, const std::shared_ptr<erhe::scene::Animation>& animation)
+    {
+        // The channels of one animation come together, so the last entry tells.
+        if (animations.empty() || (animations.back().lock() != animation)) {
+            animations.push_back(animation);
+        }
+    }
+
+    std::unordered_map<const erhe::Item_base*, Target> m_targets;
+};
 
 [[nodiscard]] auto describe_unbinding(const Physics_binding binding) -> const char*
 {
@@ -123,13 +206,22 @@ void collect_chain(const erhe::Hierarchy* const first, std::vector<const erhe::H
 
 auto get_physics_binding(const erhe::scene::Node& node) -> Physics_binding
 {
-    if (carries_node_physics(node)) {
-        return Physics_binding::rigid_body;
+    for (const Physics_binding binding : c_physics_bindings) {
+        if (carries_binding(node, binding)) {
+            return binding;
+        }
     }
-    if (carries_character(node)) {
-        return Physics_binding::character;
+    return Physics_binding::none;
+}
+
+auto carries_binding(const erhe::scene::Node& node, const Physics_binding binding) -> bool
+{
+    switch (binding) {
+        case Physics_binding::rigid_body: return carries_node_physics(node);
+        case Physics_binding::character:  return carries_character(node);
+        case Physics_binding::pickup:     return carries_pickup(node);
+        default:                          return false;
     }
-    return carries_pickup(node) ? Physics_binding::pickup : Physics_binding::none;
 }
 
 auto get_binding_of_property(const erhe::property::Dependency_property& property) -> Physics_binding
@@ -150,7 +242,7 @@ auto find_animation_of_node(const Animation_span animations, const erhe::scene::
         for (const erhe::scene::Animation_channel& channel : animation->channels) {
             if (
                 (channel.target.get() == target) &&
-                ((scope == Channel_scope::any_property) || (erhe::scene::get_animation_path(channel) != erhe::scene::Animation_path::INVALID))
+                is_in_scope(channel, scope)
             ) {
                 return animation.get();
             }
@@ -164,19 +256,92 @@ auto find_exclusivity_conflict(const Animation_span animations, const erhe::scen
     if (animations.empty() || (binding == Physics_binding::none)) {
         return {};
     }
-    Channel_scope                      scope   = Channel_scope::any_property;
-    const erhe::scene::Node*           current = &node;
-    std::shared_ptr<erhe::scene::Node> parent;
-    while (current != nullptr) {
-        const erhe::scene::Animation* const animation = find_animation_of_node(animations, *current, scope);
-        if (animation != nullptr) {
-            return Exclusivity_conflict{.bound_node = &node, .binding = binding, .animated_node = current, .animation = animation};
+    std::optional<Exclusivity_conflict> conflict;
+    visit_exclusive_nodes(
+        node,
+        [&](const erhe::scene::Node& animated_node, const Channel_scope scope) -> bool {
+            const erhe::scene::Animation* const animation = find_animation_of_node(animations, animated_node, scope);
+            if (animation != nullptr) {
+                conflict = Exclusivity_conflict{.bound_node = &node, .binding = binding, .animated_node = &animated_node, .animation = animation};
+            }
+            return animation == nullptr;
         }
-        scope   = Channel_scope::transform;
-        parent  = current->get_parent_node();
-        current = parent.get();
+    );
+    return conflict;
+}
+
+void collect_exclusivity_conflicts(const Animation_span animations, erhe::Hierarchy& root, std::vector<Node_conflict>& out_conflicts)
+{
+    out_conflicts.clear();
+    const Animated_targets targets{animations};
+    if (targets.is_empty()) {
+        return;
     }
-    return {};
+    root.for_each<erhe::scene::Node>(
+        [&](erhe::scene::Node& node) -> bool {
+            if (get_physics_binding(node) == Physics_binding::none) {
+                return true;
+            }
+            Node_conflict conflict;
+            visit_exclusive_nodes(
+                node,
+                [&](const erhe::scene::Node& animated_node, const Channel_scope scope) -> bool {
+                    const Animated_targets::Animations* const found = targets.find(animated_node, scope);
+                    if (found != nullptr) {
+                        conflict.sources.push_back(
+                            Conflict_source{
+                                .node       = std::static_pointer_cast<const erhe::scene::Node>(animated_node.shared_from_this()),
+                                .animations = *found
+                            }
+                        );
+                    }
+                    return true;
+                }
+            );
+            if (!conflict.sources.empty()) {
+                conflict.bound_node = std::static_pointer_cast<erhe::scene::Node>(node.shared_from_this());
+                out_conflicts.push_back(std::move(conflict));
+            }
+            return true;
+        }
+    );
+}
+
+void describe_conflict(const Node_conflict& conflict, std::string& out_text)
+{
+    out_text.clear();
+    const std::shared_ptr<erhe::scene::Node> bound_node = conflict.bound_node.lock();
+    if (!bound_node) {
+        return;
+    }
+    const std::back_insert_iterator<std::string> out{out_text};
+    fmt::format_to(out, "'{}'", bound_node->get_name());
+    const char* separator = " ";
+    for (const Physics_binding binding : c_physics_bindings) {
+        if (carries_binding(*bound_node, binding)) {
+            fmt::format_to(out, "{}{}", separator, get_binding_phrase(binding));
+            separator = " and ";
+        }
+    }
+    for (const Conflict_source& source : conflict.sources) {
+        const std::shared_ptr<const erhe::scene::Node> node = source.node.lock();
+        if (!node) {
+            continue;
+        }
+        if (node == bound_node) {
+            out_text += " and is animated by";
+        } else {
+            fmt::format_to(out, " and is below '{}', which is moved by", node->get_name());
+        }
+        separator = " ";
+        for (const std::weak_ptr<erhe::scene::Animation>& weak_animation : source.animations) {
+            const std::shared_ptr<erhe::scene::Animation> animation = weak_animation.lock();
+            if (animation) {
+                fmt::format_to(out, "{}'{}'", separator, animation->get_name());
+                separator = ", ";
+            }
+        }
+    }
 }
 
 auto find_physics_bound_node(const erhe::Hierarchy& item) -> const erhe::scene::Node*

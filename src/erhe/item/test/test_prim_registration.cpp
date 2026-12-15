@@ -38,6 +38,8 @@ public:
         }
     }
 
+    void on_prim_moved(erhe::Typed& prim) override { moved.push_back(&prim); }
+
     [[nodiscard]] auto holds(const std::shared_ptr<erhe::Typed>& prim) const -> bool
     {
         return std::find(prims.begin(), prims.end(), prim) != prims.end();
@@ -46,6 +48,7 @@ public:
     std::vector<std::shared_ptr<erhe::Typed>> prims;
     std::vector<std::shared_ptr<erhe::Typed>> registered;
     std::vector<std::shared_ptr<erhe::Typed>> unregistered;
+    std::vector<erhe::Typed*>                 moved;
 };
 
 // A typed prim of no particular class, as a content-library resource is.
@@ -103,6 +106,29 @@ TEST(PrimRegistration, PrimUnderScopeUnderRootRegistersOnce)
     EXPECT_EQ(std::count(host.registered.begin(), host.registered.end(), std::static_pointer_cast<erhe::Typed>(resource)), 1);
     EXPECT_EQ(resource->get_item_host(), &host);
     EXPECT_EQ(scope->get_item_host(), &host);
+}
+
+// Catches: a move reported for an attach or a detach, or for each prim below the moved one.
+TEST(PrimRegistration, PrimMovedInItsHostReportsTheMoveOnce)
+{
+    Recording_host host;
+    const std::shared_ptr<Hosted_root>   root     = make_hosted_root(host);
+    const std::shared_ptr<erhe::Scope>   first    = std::make_shared<erhe::Scope>("First");
+    const std::shared_ptr<erhe::Scope>   second   = std::make_shared<erhe::Scope>("Second");
+    const std::shared_ptr<Resource_prim> resource = std::make_shared<Resource_prim>("Copper");
+    first->set_parent(root);
+    second->set_parent(root);
+    resource->set_parent(first);
+    EXPECT_TRUE(host.moved.empty());
+
+    host.registered.clear();
+    first->set_parent(second);
+    EXPECT_EQ(host.moved, std::vector<erhe::Typed*>{first.get()});
+    EXPECT_TRUE(host.registered.empty());
+    EXPECT_TRUE(host.unregistered.empty());
+
+    first->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    EXPECT_EQ(host.moved.size(), 1u);
 }
 
 TEST(PrimRegistration, PrimAddedToHostedScopeRegisters)

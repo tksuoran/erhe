@@ -756,6 +756,11 @@ void Operation_stack::note_refusal(const std::string& refusal)
     m_refusal_notice = refusal;
 }
 
+void Operation_stack::set_notice(std::string notice)
+{
+    m_refusal_notice = std::move(notice);
+}
+
 auto Operation_stack::refuse_gesture_during_play(const std::string_view action) -> bool
 {
     if (!is_any_scene_playing()) {

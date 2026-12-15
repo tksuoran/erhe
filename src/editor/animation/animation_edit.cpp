@@ -426,6 +426,34 @@ void restore_animation_state(erhe::scene::Animation& animation, const Animation_
     reset_channel_seek_state(animation);
 }
 
+void remove_channels(Animation_state& state, const std::function<bool(const erhe::scene::Animation_channel&)>& is_removed)
+{
+    std::vector<bool> used_by_removed(state.samplers.size(), false);
+    std::vector<bool> used_by_kept   (state.samplers.size(), false);
+    std::vector<erhe::scene::Animation_channel> kept;
+    for (const erhe::scene::Animation_channel& channel : state.channels) {
+        if (is_removed(channel)) {
+            used_by_removed.at(channel.sampler_index) = true;
+        } else {
+            used_by_kept.at(channel.sampler_index) = true;
+            kept.push_back(channel);
+        }
+    }
+    std::vector<erhe::scene::Animation_sampler> samplers;
+    std::vector<std::size_t>                    new_index(state.samplers.size(), 0);
+    for (std::size_t i = 0, end = state.samplers.size(); i < end; ++i) {
+        new_index[i] = samplers.size();
+        if (used_by_kept[i] || !used_by_removed[i]) {
+            samplers.push_back(state.samplers[i]);
+        }
+    }
+    for (erhe::scene::Animation_channel& channel : kept) {
+        channel.sampler_index = new_index[channel.sampler_index];
+    }
+    state.samplers = std::move(samplers);
+    state.channels = std::move(kept);
+}
+
 void clear_animated_values_of_dropped_channels(erhe::scene::Animation& animation, const Animation_state& state)
 {
     for (const erhe::scene::Animation_channel& channel : animation.channels) {

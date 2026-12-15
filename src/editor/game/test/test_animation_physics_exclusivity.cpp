@@ -1,3 +1,4 @@
+#include "animation/animation_edit.hpp"
 #include "game/character_navigation_defaults.hpp"
 #include "game/character_properties.hpp"
 #include "game/pickup_properties.hpp"
@@ -237,6 +238,146 @@ TEST_F(Animation_physics_exclusivity, a_conflict_names_the_nearest_animated_node
     EXPECT_EQ(farther->animated_node, above.get());
     EXPECT_EQ(farther->animation, animations.back().get());
     EXPECT_FALSE(editor::find_exclusivity_conflict(animations, *below, Physics_binding::none).has_value());
+}
+
+// Above, Other and what is below them, in the tree a scene walk sees.
+class Exclusivity_scan : public Animation_physics_exclusivity
+{
+public:
+    Exclusivity_scan()
+    {
+        above->set_parent(root);
+        other->set_parent(root);
+    }
+
+    // "Bound: Animated Clip Clip2, Animated2 Clip" for each conflict, in the list's order.
+    [[nodiscard]] auto scan() const -> std::vector<std::string>
+    {
+        std::vector<editor::Node_conflict> conflicts;
+        editor::collect_exclusivity_conflicts(animations, *root, conflicts);
+        std::vector<std::string> result;
+        for (const editor::Node_conflict& conflict : conflicts) {
+            std::string text      = conflict.bound_node.lock()->get_name();
+            const char* separator = ": ";
+            for (const editor::Conflict_source& source : conflict.sources) {
+                text += separator + source.node.lock()->get_name();
+                separator = ", ";
+                for (const std::weak_ptr<Animation>& animation : source.animations) {
+                    text += " " + animation.lock()->get_name();
+                }
+            }
+            result.push_back(text);
+        }
+        return result;
+    }
+
+    std::shared_ptr<Node> root{make_node("Root")};
+};
+
+// Catches: a missed binding kind, a conflict without a channel, an animation listed once per channel.
+TEST_F(Exclusivity_scan, lists_each_bound_node_once_with_every_animation_that_meets_it)
+{
+    middle->set_value(Node_physics::motion_mode_property, Motion_mode::e_static);
+    below ->set_value(Character::kind_property, Character_kind::bot);
+    other ->set_value(Pickup::enabled_property, true);
+    EXPECT_TRUE(scan().empty()) << "no channel, no conflict";
+
+    animations.push_back(std::make_shared<Animation>("Second"));
+    add_channel(middle, Animation_path::TRANSLATION);
+    add_channel(middle, Animation_path::ROTATION);
+    add_channel(above, Animation_path::SCALE);
+    animations.back()->channels.push_back(erhe::scene::make_transform_channel(middle, Animation_path::SCALE, 0));
+    EXPECT_EQ(scan(), (std::vector<std::string>{"Middle: Middle Clip Second, Above Clip", "Below: Middle Clip Second, Above Clip"}));
+
+    add_channel(other, Animation_path::TRANSLATION);
+    EXPECT_EQ(scan().size(), 3u);
+    EXPECT_EQ(scan().back(), "Other: Other Clip");
+    middle->clear_value(Node_physics::motion_mode_property);
+    EXPECT_EQ(scan().front(), "Below: Middle Clip Second, Above Clip");
+}
+
+// Catches: the scan and the rule the edits ask apart from each other: a value channel above a body, a material's channel,
+// a channel below a body, a node outside the tree.
+TEST_F(Exclusivity_scan, agrees_with_the_rule_of_the_edits)
+{
+    const std::shared_ptr<erhe::scene::Light> light = std::make_shared<erhe::scene::Light>("Lamp");
+    light->set_parent(root);
+    other->set_parent(light);
+    const std::shared_ptr<erhe::primitive::Material> material = std::make_shared<erhe::primitive::Material>();
+    add_channel(light, erhe::scene::Light::intensity_property.get());
+    add_channel(material, erhe::primitive::Material::roughness_property.get());
+    add_channel(below, Animation_path::TRANSLATION);
+    const std::shared_ptr<Node> outside = make_node("Outside");
+    add_channel(outside, Animation_path::TRANSLATION);
+    outside->set_value(Node_physics::motion_mode_property, Motion_mode::e_dynamic);
+
+    const std::vector<std::shared_ptr<Node>> nodes{root, above, middle, below, light, other};
+    for (const std::shared_ptr<Node>& bound_node : nodes) {
+        bound_node->set_value(Node_physics::motion_mode_property, Motion_mode::e_dynamic);
+        const std::optional<Exclusivity_conflict> conflict = editor::find_exclusivity_conflict(animations, *bound_node, Physics_binding::rigid_body);
+        const std::vector<std::string>            found    = scan();
+        EXPECT_EQ(found.size(), conflict.has_value() ? 1u : 0u) << bound_node->get_name();
+        EXPECT_EQ(conflict.has_value(), (bound_node == below) || (bound_node == light)) << bound_node->get_name();
+        bound_node->clear_value(Node_physics::motion_mode_property);
+    }
+}
+
+// Catches: a list that keeps the last scan's entries, or a removed animation alive.
+TEST_F(Exclusivity_scan, starts_afresh_and_holds_nothing_alive)
+{
+    middle->set_value(Node_physics::motion_mode_property, Motion_mode::e_dynamic);
+    add_channel(middle, Animation_path::TRANSLATION);
+    std::vector<editor::Node_conflict> conflicts;
+    editor::collect_exclusivity_conflicts(animations, *root, conflicts);
+    ASSERT_EQ(conflicts.size(), 1u);
+    std::string text;
+    editor::describe_conflict(conflicts.front(), text);
+    EXPECT_EQ(text, "'Middle' has a rigid body and is animated by 'Clip'");
+    animations.clear();
+    EXPECT_TRUE(conflicts.front().sources.front().animations.front().expired());
+    editor::collect_exclusivity_conflicts(animations, *root, conflicts);
+    EXPECT_TRUE(conflicts.empty());
+}
+
+// Catches: a text that names one of several bindings or animated nodes.
+TEST_F(Exclusivity_scan, the_text_names_every_side)
+{
+    middle->set_value(Node_physics::motion_mode_property, Motion_mode::e_dynamic);
+    middle->set_value(Pickup::enabled_property, true);
+    animations.push_back(std::make_shared<Animation>("Second"));
+    add_channel(above, Animation_path::TRANSLATION);
+    animations.back()->channels.push_back(erhe::scene::make_transform_channel(above, Animation_path::SCALE, 0));
+    add_channel(middle, Animation_path::ROTATION);
+    std::vector<editor::Node_conflict> conflicts;
+    editor::collect_exclusivity_conflicts(animations, *root, conflicts);
+    ASSERT_EQ(conflicts.size(), 1u);
+    std::string text{"left over"};
+    editor::describe_conflict(conflicts.front(), text);
+    EXPECT_EQ(text, "'Middle' has a rigid body and is a pickup and is animated by 'Clip' and is below 'Above', which is moved by 'Clip', 'Second'");
+}
+
+// Catches: a kept channel that reads another channel's keys, a shared sampler that goes, an unused one that goes.
+TEST_F(Animation_physics_exclusivity, removed_channels_take_the_samplers_only_they_used)
+{
+    editor::Animation_state state;
+    for (int i = 0; i < 4; ++i) {
+        erhe::scene::Animation_sampler sampler;
+        sampler.timestamps = {static_cast<float>(i)};
+        state.samplers.push_back(std::move(sampler));
+    }
+    const auto channel = [&state](const std::shared_ptr<Node>& node, const Animation_path path, const std::size_t sampler_index) {
+        state.channels.push_back(erhe::scene::make_transform_channel(node, path, sampler_index));
+    };
+    channel(middle, Animation_path::TRANSLATION, 0); // alone on 0
+    channel(middle, Animation_path::SCALE,       1); // shares 1
+    channel(other,  Animation_path::SCALE,       1);
+    channel(other,  Animation_path::TRANSLATION, 3); // nothing uses 2
+    editor::remove_channels(state, [&](const Animation_channel& entry) { return entry.target == middle; });
+    ASSERT_EQ(state.channels.size(), 2u);
+    ASSERT_EQ(state.samplers.size(), 3u);
+    EXPECT_EQ(state.samplers[state.channels[0].sampler_index].timestamps.front(), 1.0f);
+    EXPECT_EQ(state.samplers[state.channels[1].sampler_index].timestamps.front(), 3.0f);
+    EXPECT_EQ(state.samplers[1].timestamps.front(), 2.0f);
 }
 
 } // anonymous namespace

@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -163,6 +164,9 @@ public:
 
 [[nodiscard]] auto capture_animation_state(const erhe::scene::Animation& animation) -> Animation_state;
 void restore_animation_state(erhe::scene::Animation& animation, const Animation_state& state);
+
+// Takes the matching channels out of the state, with the samplers that only they used.
+void remove_channels(Animation_state& state, const std::function<bool(const erhe::scene::Animation_channel&)>& is_removed);
 
 // Before `state` is restored over an applied animation: no later apply or clear reaches the channels it drops.
 void clear_animated_values_of_dropped_channels(erhe::scene::Animation& animation, const Animation_state& state);

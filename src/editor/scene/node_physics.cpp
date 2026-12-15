@@ -309,23 +309,35 @@ auto make_node_physics_create_info(const erhe::scene::Node& node) -> erhe::physi
     return create_info;
 }
 
-void write_node_physics_create_info(erhe::scene::Node& node, const erhe::physics::IRigid_body_create_info& create_info)
+auto get_node_physics_values(const erhe::physics::IRigid_body_create_info& create_info) -> std::vector<Node_physics_value>
 {
+    std::vector<Node_physics_value> values;
+    const auto add = [&values](const Dependency_property& property, erhe::property::Property_value&& value) {
+        values.push_back(Node_physics_value{.property = &property, .value = std::move(value)});
+    };
     // A field at its default stays unset, so a node above or a style can hold
     // it; the key property is always written, because the create info says the
     // node is to carry a body.
-    if (create_info.is_sensor)                           { node.set_value(Node_physics::is_trigger_property, true); }
-    if (create_info.mass.has_value())                    { node.set_value(Node_physics::mass_property, create_info.mass.value()); }
-    if (create_info.gravity_factor != 1.0f)              { node.set_value(Node_physics::gravity_factor_property, create_info.gravity_factor); }
-    if (create_info.linear_velocity != glm::vec3{0.0f})  { node.set_value(Node_physics::initial_linear_velocity_property, create_info.linear_velocity); }
-    if (create_info.angular_velocity != glm::vec3{0.0f}) { node.set_value(Node_physics::initial_angular_velocity_property, create_info.angular_velocity); }
+    if (create_info.is_sensor)                           { add(Node_physics::is_trigger_property.get(),               erhe::property::make_value(true)); }
+    if (create_info.mass.has_value())                    { add(Node_physics::mass_property.get(),                     erhe::property::make_value(create_info.mass.value())); }
+    if (create_info.gravity_factor != 1.0f)              { add(Node_physics::gravity_factor_property.get(),           erhe::property::make_value(create_info.gravity_factor)); }
+    if (create_info.linear_velocity != glm::vec3{0.0f})  { add(Node_physics::initial_linear_velocity_property.get(),  erhe::property::make_value(create_info.linear_velocity)); }
+    if (create_info.angular_velocity != glm::vec3{0.0f}) { add(Node_physics::initial_angular_velocity_property.get(), erhe::property::make_value(create_info.angular_velocity)); }
     if (create_info.collision_shape) {
         const glm::vec3 offset = create_info.collision_shape->get_offset().value_or(glm::vec3{0.0f});
-        if (offset != glm::vec3{0.0f})                   { node.set_value(Node_physics::center_of_mass_offset_property, offset); }
+        if (offset != glm::vec3{0.0f})                   { add(Node_physics::center_of_mass_offset_property.get(),    erhe::property::make_value(offset)); }
     }
-    if (create_info.physics_material)                    { node.set_value(Node_physics::physics_material_property, Material_traits::to_value(create_info.physics_material)); }
-    if (create_info.collision_filter)                    { node.set_value(Node_physics::collision_filter_property, Filter_traits::to_value(create_info.collision_filter)); }
-    node.set_value(Node_physics::motion_mode_property, create_info.motion_mode);
+    if (create_info.physics_material)                    { add(Node_physics::physics_material_property.get(),         Material_traits::to_value(create_info.physics_material)); }
+    if (create_info.collision_filter)                    { add(Node_physics::collision_filter_property.get(),         Filter_traits::to_value(create_info.collision_filter)); }
+    add(Node_physics::motion_mode_property.get(), erhe::property::make_value(create_info.motion_mode));
+    return values;
+}
+
+void write_node_physics_create_info(erhe::scene::Node& node, const erhe::physics::IRigid_body_create_info& create_info)
+{
+    for (const Node_physics_value& entry : get_node_physics_values(create_info)) {
+        node.set_value(*entry.property, entry.value);
+    }
 }
 
 void clear_node_physics(erhe::scene::Node& node)

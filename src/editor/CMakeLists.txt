@@ -612,6 +612,8 @@ erhe_target_sources_grouped(
     operations/material_change_operation.cpp
     operations/property_set_operation.cpp
     operations/property_set_operation.hpp
+    operations/create_physics_body_operation.cpp
+    operations/create_physics_body_operation.hpp
     operations/curve_set_operation.cpp
     operations/curve_set_operation.hpp
     operations/style_set_operation.cpp
@@ -645,6 +647,8 @@ erhe_target_sources_grouped(
     operations/flip_joint_operation.hpp
     operations/exclusivity_refusal.cpp
     operations/exclusivity_refusal.hpp
+    operations/exclusivity_resolution.cpp
+    operations/exclusivity_resolution.hpp
     operations/fork_geometry_operation.cpp
     operations/fork_geometry_operation.hpp
     operations/item_set_flag_bits_operation.cpp
@@ -891,6 +895,8 @@ erhe_target_sources_grouped(
     scene/scene_id_capture.hpp
     scene/scene_image_capture.cpp
     scene/scene_image_capture.hpp
+    scene/scene_exclusivity.cpp
+    scene/scene_exclusivity.hpp
     scene/scene_play.cpp
     scene/scene_play_controls.cpp
     scene/scene_play_controls.hpp

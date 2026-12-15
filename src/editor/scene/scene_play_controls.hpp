@@ -71,6 +71,7 @@ private:
     Physics_toggle_play_command                           m_toggle_play_command;
     Physics_revert_command                                m_revert_command;
     erhe::message_bus::Subscription<Scene_play_message>   m_scene_play_subscription;
+    erhe::message_bus::Subscription<Scene_exclusivity_message> m_scene_exclusivity_subscription;
     std::string                                           m_status_text;
 };
 

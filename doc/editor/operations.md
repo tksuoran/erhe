@@ -468,7 +468,10 @@ earlier children back and nothing is recorded:
   a file's open executes, or in a tool's preview.
 - A refusal that follows an action, this one and every other operation's that
   refuses itself, is the status bar's notice (`get_refusal_notice()`).
-  `note_refusal()` sets it for an action that made no operation.
+  `note_refusal()` sets it for an action that made no operation, and
+  `set_notice()` for the conflicts a load brought.
+- `make_resolution_operation()` (`operations/exclusivity_resolution.hpp`) builds
+  the entry that resolves a conflict of loaded data.
 
 ## Public API / Integration Points
 

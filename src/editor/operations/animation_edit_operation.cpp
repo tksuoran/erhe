@@ -4,6 +4,8 @@
 #include "app_context.hpp"
 #include "assets/asset_manager.hpp"
 #include "editor_log.hpp"
+#include "scene/scene_exclusivity.hpp"
+#include "scene/scene_root.hpp"
 
 #include "erhe_scene/animation.hpp"
 
@@ -69,11 +71,13 @@ Animation_structure_operation::Animation_structure_operation(
     std::string&&                           label,
     std::shared_ptr<erhe::scene::Animation> animation,
     Animation_state&&                       before,
-    Animation_state&&                       after
+    Animation_state&&                       after,
+    const Pose_after_edit                   pose
 )
     : m_animation{std::move(animation)}
     , m_before   {std::move(before)}
     , m_after    {std::move(after)}
+    , m_pose     {pose}
 {
     set_description(
         fmt::format(
@@ -109,8 +113,11 @@ void Animation_structure_operation::apply(App_context& context, const Animation_
         clear_animated_values_of_dropped_channels(*m_animation.get(), state);
     }
     restore_animation_state(*m_animation.get(), state);
+    if (Scene_root* const scene_root = dynamic_cast<Scene_root*>(m_animation->get_item_host()); scene_root != nullptr) {
+        scene_root->get_scene_exclusivity().mark_stale();
+    }
     if (context.animation_player != nullptr) {
-        context.animation_player->on_animation_edited(m_animation);
+        context.animation_player->on_animation_edited(m_animation, m_pose);
     }
     // See Animation_edit_operation::apply.
     if (context.asset_manager != nullptr) {

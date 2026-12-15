@@ -42,6 +42,7 @@ public:
     erhe::message_bus::Message_bus<Create_scene_message,           queue> create_scene;
     erhe::message_bus::Message_bus<Close_scene_message,            queue> close_scene;
     erhe::message_bus::Message_bus<Scene_play_message,             sync>  scene_play;
+    erhe::message_bus::Message_bus<Scene_exclusivity_message,      queue> scene_exclusivity;
     erhe::message_bus::Message_bus<Home_tools_message,             queue> home_tools;
     erhe::message_bus::Message_bus<Release_tools_message,          queue> release_tools;
     erhe::message_bus::Message_bus<Tool_select_message,           sync>  tool_select;
