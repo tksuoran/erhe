@@ -67,4 +67,6 @@ configurations. `sdf_function_verify.py` as a whole needs a cold start and
 passed all but that check. The evening's commits after
 that run change code (automated test mode, `create_joint`, drag and drop
 sources) and most script launchers, and ran only their own checks: run the
-whole set again before the push.
+whole set again before the push. So did the commits of 2026-12-15 (the undo of
+scene-saved state, the terrain, curve and scene settings properties, the scene's
+own settings); a USD build has not run the scene settings' save and load.

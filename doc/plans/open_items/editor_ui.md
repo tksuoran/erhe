@@ -51,6 +51,10 @@ physics: `doc/editor/physics.md`.
 
 ## Needs the user
 
+- On Quest, a scene saved with its sky on shows the sky and hides the camera
+  passthrough; new scenes start with the sky off
+  (`doc/editor/settings_codegen_scene_reference.md` "Scene settings and their
+  defaults"): a ruling whether the headset should override the scene.
 - Property system: the windowed checks of the 2026-09 property work
   (`doc/plans/property_system.md` "Interactive checks not yet made").
 - Input Bindings window in the windowed build: the feel of the capture
