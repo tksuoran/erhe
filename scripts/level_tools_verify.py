@@ -7175,6 +7175,17 @@ def check_layouts(editor, directory):
         check(f"{tool} refuses {label} of a locked layout's child, naming the layout node",
               (error is not None) and ("line layout" in error) and ("locked kit layout" in error), str(error))
     editor.wait_idle()
+    # The physics tools refuse a stopped scene first, so a force and a drag are tried while the scene plays.
+    editor.call("physics_play", {"scene_name": scene})
+    for tool, label, arguments in [
+        ("apply_physics_force", "a force", {"node_id": child["id"], "force": [0.0, 10.0, 0.0]}),
+        ("physics_drag", "a physics drag", {"node_id": child["id"], "translation": [0.0, 1.0, 0.0]}),
+    ]:
+        error = call_error(editor, tool, dict({"scene_name": scene}, **arguments))
+        check(f"{tool} refuses {label} of a locked layout's child while the scene plays, naming the layout node",
+              (error is not None) and ("line layout" in error) and ("locked kit layout" in error), str(error))
+    editor.call("physics_stop", {"scene_name": scene, "result": "revert"})
+    editor.wait_idle()
     check("the refused edits changed nothing and recorded no undo entry",
           (child_snapshot(layout_of(line["id"])) == snapshot) and (undo_depth(editor) == depth) and (scene_tree(editor, scene)[other["id"]]["parent_id"] != line["id"]),
           f"depth {undo_depth(editor)} vs {depth}")
@@ -7189,8 +7200,6 @@ def check_layouts(editor, directory):
         ("remove_tags", "a tag removal", {"ids": [child["id"]], "tags": ["layout test"]}, "line layout"),
         ("lock_items", "lock_edit", {"ids": [child["id"]]}, "line layout"),
         ("unlock_items", "unlock", {"ids": [child["id"]]}, "line layout"),
-        ("apply_physics_force", "a force", {"node_id": child["id"], "force": [0.0, 10.0, 0.0]}, "line layout"),
-        ("physics_drag", "a physics drag", {"node_id": child["id"], "translation": [0.0, 1.0, 0.0]}, "line layout"),
         ("navigation_set_seed", "a navigation seed", {"node_id": child["id"], "seed": True}, "line layout"),
         ("catmull_clark", "a geometry operation", {"node_id": child["id"]}, "line layout"),
         ("csg", "consuming it as a CSG tool", {"operation": "union", "node_id": other["id"], "tool_node_id": child["id"]}, "line layout"),
@@ -12392,8 +12401,7 @@ def check_transform_drag_cancel(editor):
           ok and all(m != b for m, b in zip(mid, before)) and (after == before) and (released == before) and (undo == 0),
           f"moved {[m != b for m, b in zip(mid, before)]}, cancel {after == before}, release {released == before}, undo {undo}")
 
-    # A dynamic body (gravity off, so it stays where it is placed) held kinematic by the drag: the cancel puts it back at rest at the start pose.
-    physics_reply = editor.call("toggle_physics", {"enabled": True})
+    # A dynamic body in the stopped scene (gravity off): the cancel puts it back at rest at the start pose.
     editor.call("edit_physics_body", {"scene_name": scene, "node_id": body["id"], "motion_mode": "dynamic", "gravity_factor": 0.0})
     editor.wait_idle()
 
@@ -12419,9 +12427,7 @@ def check_transform_drag_cancel(editor):
           "body is at rest where it started, no undo entry",
           ok and (mid[0] != before[0]) and (after == before) and (drift < 1.0e-3) and (speed(settled) < 1.0e-3) and (undo == 0),
           f"moved {mid[0] != before[0]}, cancel {after == before}, drift {drift:.6f} m, speed {speed(settled):.6f}, motion {settled.get('motion_mode')}, "
-          f"undo {undo}, physics {json.dumps(physics_reply)}")
-    editor.call("toggle_physics", {"enabled": False})
-    editor.wait_idle()
+          f"undo {undo}")
 
     # A locked surface-snapped layout dragged toward the hill: the preview re-rests its children; the cancel gives back the pre-drag children.
     gizmo_set("translate")
@@ -19096,8 +19102,7 @@ def check_collision_scale(editor, directory):
     U54: the box bodies (level_get_pieces physics.box) of the box shapes and of the kinds chosen per values, scaled and reloaded."""
     import curve_verify as cv  # noqa: E402 - frames the camera from the viewport's real size
     editor.call("set_surface_snap_settings", {"snap": False, "orient": False})
-    # With the simulation off, as in level editing: the shapes follow without it.
-    editor.call("toggle_physics", {"enabled": False})
+    # The scene is stopped, as in level editing: the shapes follow without a play.
     scene = create_scene(editor)
     editor.call("set_active_scene", {"scene_name": scene})
     block = {"width": 0.5, "depth": 0.5, "height": 0.5}
@@ -19403,7 +19408,7 @@ def check_collision_scale(editor, directory):
         editor.call("edit_physics_body", {"scene_name": scene, "node_id": faller["id"], "motion_mode": "dynamic", "wake": True})
         editor.wait_idle()
         editor.call("advance_time", {"mode": "manual"})
-        editor.call("toggle_physics", {"enabled": True})
+        editor.call("physics_play", {"scene_name": scene})
         lowest = None
         for _ in range(60):
             editor.call("advance_time", {"seconds": 0.05})
@@ -19412,7 +19417,7 @@ def check_collision_scale(editor, directory):
                 pass
             position = editor.call("get_physics_state", {"scene_name": scene, "node_id": faller["id"]}).get("position", [0.0, 0.0, 0.0])
             lowest = position[1] if (lowest is None) else min(lowest, position[1])
-        editor.call("toggle_physics", {"enabled": False})
+        editor.call("physics_stop", {"scene_name": scene, "result": "revert"})
         editor.call("advance_time", {"mode": "wall_clock"})
         editor.wait_idle()
         editor.call("delete_nodes", {"scene_name": scene, "ids": [faller["id"]]})

@@ -641,10 +641,7 @@ MCP replies) with one group per step that names it.
     (`doc/editor/terrain.md` "Collision"). Accepted there: a Collision Level
     driven by an expression on a simulated node builds bodies during the play,
     and what its surface buries falls until the next play's start.
-  - `level_tools_verify.py` and `character_verify.py`. Found by S7:
-    `character_verify.py --only-play` wakes the bodies of a stopped scene,
-    expects `simulation_setting` to stay off in a play and checks a box that
-    falls through the setting alone.
+  - Done: `level_tools_verify.py` and `character_verify.py`.
   - The rest with the creations and the skill reference. Found by S7:
     `physics_node_pose_gate.py` wakes and edits while simulating.
 - S9 `toggle_physics` and `simulation_setting` removed (M2);

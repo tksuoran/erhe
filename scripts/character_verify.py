@@ -34,12 +34,12 @@ fixed step count or state; nothing sleeps.
   and the round is won, the bots' goals follow the player once per arrival radius, the stop gives back the pickups,
   the round state and every node bit-exactly; a second round starts clean, the bots chase the standing player, and a
   touch sends it back to its start.
-- play: doc/editor/game.md "Verification" - with the simulation setting off and a second scene open, plays the test
+- play: doc/editor/game.md "Verification" - with a second scene open, plays the test
   level with a player character (game_play player_node_id) driven by real input events (key_press, mouse_drag,
   inject_input_events over the viewport, through erhe::commands to Player_driver) and a scripted pusher; checks the
   input focus (clicks, Delete, undo and redo do not act), the follow camera and its boom, camera-relative walking,
   jumps (held, repeated), a refused delete of a body, the stop's exact restore of bodies, characters and camera,
-  and the setting left as it was; it ends with request_exit while a player plays (exit code
+  and a falling box of a stopped scene that stands still until a play; it ends with request_exit while a player plays (exit code
   0, no error logged), so it runs last.
 
 Usage: python3 scripts/character_verify.py [--editor <binary>] [--only-basic] [--only-stations] [--only-bots] [--only-game] [--only-play]
@@ -1590,9 +1590,8 @@ def run_play(editor, level_path, work):
     import creation_27_character_test_level as asset
     from mcp_viewport_isolation import isolate_viewport
 
-    # Every scene's simulation setting off: the playing scene steps anyway, another open scene does not (ruling G7).
+    # Another open scene does not simulate while this one plays (ruling G7).
     other_scene = create_scene(editor)
-    editor.call("toggle_physics", {"enabled": False})
     other = editor.call("create_shape", {"scene_name": other_scene, "shape": "box", "size": [0.5, 0.5, 0.5], "position": [0.0, 5.0, 0.0],
                                          "motion_mode": "dynamic", "name": "Idle Box"})
     editor.wait_idle()
@@ -1601,8 +1600,6 @@ def run_play(editor, level_path, work):
         other_id = node_id_by_name(editor, other_scene, "Idle Box")
 
     scene = editor.load(level_path)
-    setting_before = editor.call("get_game_state", {"scene_name": scene})["simulation_setting"]
-    editor.call("toggle_physics", {"scene_name": scene, "enabled": False})
     navigation = editor.scene_settings(scene)["export_settings"]["navigation"]
     level = asset.make_level(navigation)
     wall_face_x = level.slide_wall_x + (0.5 * asset.WALL_THICKNESS)
@@ -1654,7 +1651,6 @@ def run_play(editor, level_path, work):
                                  "name": "Chain Bottom", "parent_node_id": chain_link_id})
     editor.wait_idle()
     chain_bottom_id = node_id_by_name(editor, scene, "Chain Bottom")
-    editor.call("wake_physics_bodies", {"scene_name": scene, "node_ids": [chain_top_id, chain_bottom_id]})
     chain_ids = [chain_top_id, chain_link_id, chain_bottom_id]
     # What the Delete key would remove: an editor tool's key, refused during play.
     editor.call("select_items", {"scene_name": scene, "ids": [marker_id]})
@@ -1687,17 +1683,16 @@ def run_play(editor, level_path, work):
     nodes_before, bodies_before = read_poses()
     other_before = other_box()
     idle = game_state()
-    check("play: before play the setting is off and the level does not simulate",
-          (not idle["simulation_setting"]) and (not idle["simulation_running"]), f"{idle['simulation_setting']}, {idle['simulation_running']}")
+    check("play: before play the level does not play or simulate",
+          (not idle["playing"]) and (not idle["simulation_running"]), f"{idle['playing']}, {idle['simulation_running']}")
     physics_library = bodies_before[box_ids[0]].get("physics_library", "jolt")
 
     # Without the round's rules: the level's bots would chase the player (the game group runs the round).
     started = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id, "round": False})
     camera = started.get("camera")
-    check("play: game_play with a player starts play, takes the input and simulates the scene with the setting off",
-          started["playing"] and (started["player_node_id"] == player_id) and started["input_focus"] and started["simulation_running"]
-          and (not started["simulation_setting"]),
-          f"{ {k: started[k] for k in ('playing', 'player_node_id', 'input_focus', 'simulation_running', 'simulation_setting')} }")
+    check("play: game_play with a player starts play, takes the input and simulates the scene",
+          started["playing"] and (started["player_node_id"] == player_id) and started["input_focus"] and started["simulation_running"],
+          f"{ {k: started[k] for k in ('playing', 'player_node_id', 'input_focus', 'simulation_running')} }")
     check("play: the follow camera drives the camera of the scene's viewport",
           (camera is not None) and (camera["node_id"] in camera_ids), f"camera {camera}")
     if camera is None:
@@ -1852,9 +1847,9 @@ def run_play(editor, level_path, work):
     stopped = results[0]["result"]
     nodes_after  = {node_id: results[1 + i]["result"]["world_transform"] for i, node_id in enumerate(tracked_ids)}
     bodies_after = {node_id: results[1 + len(tracked_ids) + i]["result"] for i, node_id in enumerate(box_ids)}
-    check("play: game_stop ends play and gives the input back; the simulation setting stays off",
+    check("play: game_stop ends play and gives the input back and the simulation stops",
           stopped["stopped"] and (not stopped["playing"]) and (not stopped["input_focus"]) and (stopped["camera"] is None)
-          and (stopped["player_node_id"] is None) and (not stopped["simulation_running"]) and (not stopped["simulation_setting"]), f"{stopped}")
+          and (stopped["player_node_id"] is None) and (not stopped["simulation_running"]), f"{stopped}")
     check("play: the other scene's body has not moved", other_box() == other_before, "")
     for node_id, label in ((box_ids[0], "the pushed light box"), (box_ids[1], "the heavy box")):
         check(f"play: the stop restores {label}'s node pose exactly", nodes_after[node_id] == nodes_before[node_id],
@@ -1890,29 +1885,28 @@ def run_play(editor, level_path, work):
     selection = [item["id"] for item in editor.call("get_selection").get("items", [])]
     check("play: after the stop a click in the viewport reaches the selection tool again", selection != [marker_id], f"selection {selection}")
 
-    # With the setting on, a box that falls at play is back at its pose at play, without the velocity it had then.
-    editor.call("toggle_physics", {"enabled": True})
+    # A box that falls during a play is back at its pose before the play, without the velocity it had; before the play the stopped scene holds it.
     editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [0.5, 0.5, 0.5], "position": [-45.0, 25.0, -10.0],
                                  "motion_mode": "dynamic", "name": "Falling Box"})
     editor.wait_idle()
     falling_id = node_id_by_name(editor, scene, "Falling Box")
-    editor.call("wake_physics_bodies", {"scene_name": scene, "node_ids": [falling_id]})
-    editor.wait_frames(15)
     falling_calls = [{"tool": "get_node_details", "arguments": {"scene_name": scene, "node_id": falling_id}},
                      {"tool": "get_physics_state", "arguments": {"scene_name": scene, "node_id": falling_id}}]
-    before = editor.call("batch", {"calls": falling_calls + [{"tool": "game_play", "arguments": {"scene_name": scene}}]})["results"]
-    editor.wait_frames(10)
+    before = editor.call("batch", {"calls": falling_calls})["results"]
+    editor.wait_frames(15)
+    still = editor.call("batch", {"calls": falling_calls})["results"]
+    check("play: a dynamic box in the air of a stopped scene stays where it is",
+          (still[0]["result"]["world_transform"] == before[0]["result"]["world_transform"])
+          and (body_motion(still[1]["result"]) == body_motion(before[1]["result"])), f"{body_motion(before[1]['result'])} -> {body_motion(still[1]['result'])}")
+    editor.call("game_play", {"scene_name": scene})
+    editor.wait_frames(15)
+    falling_before = body_motion(editor.call("get_physics_state", {"scene_name": scene, "node_id": falling_id}))
     after = editor.call("batch", {"calls": [{"tool": "game_stop", "arguments": {"scene_name": scene}}] + falling_calls})["results"]
-    falling_before = body_motion(before[1]["result"])
-    falling_after  = body_motion(after[2]["result"])
+    falling_after = body_motion(after[2]["result"])
     check("play: the stop restores a falling body's node pose and body pose exactly and leaves it no velocity",
           (before[0]["result"]["world_transform"] == after[1]["result"]["world_transform"])
           and (falling_after == at_rest(before[1]["result"])) and (falling_before["linear_velocity"][1] < -1.0),
           f"{falling_before} -> {falling_after}")
-    check("play: the simulation setting reads as the script set it, before and after play",
-          before[2]["result"]["simulation_setting"] and after[0]["result"]["simulation_setting"], "")
-
-    editor.call("toggle_physics", {"scene_name": scene, "enabled": setting_before})
 
     # Exit while a player plays, through the window close path: the editor ends the player's play in its teardown.
     replay = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id})
