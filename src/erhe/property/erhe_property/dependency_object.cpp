@@ -909,7 +909,9 @@ auto Dependency_object::set_animated_value(const Dependency_property& property, 
         log->error("property '{}' is computed: an animation cannot drive it", property.get_name());
         return false;
     }
-    if (!property.validate(value)) {
+    // D7: a sample past the range the coerce callback holds is an overshoot, not a bad value.
+    const bool coerce_first = metadata.coerce && !metadata.bridge.is_bound() && (type_of(value) == property.get_type());
+    if (!property.validate(coerce_first ? metadata.coerce(*this, value) : value)) {
         return false; // Dependency_property::validate logs the reason itself
     }
     // The seal (D24) guards the authored state; an animated value is not

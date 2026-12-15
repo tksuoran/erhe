@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,17 @@ const Property<float> an_positive = Property<float>::register_property(
     "an_positive", type_c(),
     Property_metadata{.default_value = 1.0f},
     [](const Property_value& value) -> bool { return std::get<float>(value) > 0.0f; }
+);
+
+const Property<float> an_unit = Property<float>::register_property(
+    "an_unit", type_c(),
+    Property_metadata{
+        .default_value = 0.5f,
+        .coerce        = [](const Dependency_object&, const Property_value& value) -> Property_value {
+            return std::clamp(std::get<float>(value), 0.0f, 1.0f);
+        }
+    },
+    [](const Property_value& value) -> bool { return (std::get<float>(value) >= 0.0f) && (std::get<float>(value) <= 1.0f); }
 );
 
 const Property<float> an_computed = Property<float>::register_computed(
@@ -178,6 +190,25 @@ TEST(Animated_layer, validate_rejects_a_bad_animated_value)
     EXPECT_FALSE(object.set_animated_value(an_positive, -1.0f));
     EXPECT_FALSE(object.has_animated_value(an_positive.get()));
     EXPECT_EQ(object.get_value(an_positive), 2.0f);
+}
+
+// Catches: an overshooting sample refused by validate where the property also coerces (D7).
+TEST(Animated_layer, an_animated_value_is_validated_after_it_is_coerced)
+{
+    Test_object object{type_c()};
+    EXPECT_FALSE(object.set_value(an_unit.get(), Property_value{1.5f})); // an authored value is validated as written
+    EXPECT_FALSE(object.has_local_value(an_unit.get()));
+
+    EXPECT_TRUE(object.set_animated_value(an_unit, 1.5f));
+    EXPECT_EQ(object.get_value(an_unit), 1.0f);
+    EXPECT_TRUE(object.set_animated_value(an_unit, -0.5f));
+    EXPECT_EQ(object.get_value(an_unit), 0.0f);
+    EXPECT_FALSE(object.set_animated_value(an_unit, std::numeric_limits<float>::quiet_NaN())); // no range holds it
+    EXPECT_FALSE(object.set_animated_value(an_unit.get(), Property_value{true}));              // another type
+    EXPECT_EQ(object.get_value(an_unit), 0.0f);
+
+    object.clear_animated_value(an_unit.get());
+    EXPECT_EQ(object.get_value(an_unit), 0.5f);
 }
 
 TEST(Animated_layer, descendants_inherit_the_animated_value)

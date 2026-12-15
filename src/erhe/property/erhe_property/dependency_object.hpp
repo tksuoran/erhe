@@ -268,9 +268,9 @@ public:
     [[nodiscard]] auto read_local_value(const Dependency_property& property) const -> std::optional<Property_value>;
     [[nodiscard]] auto has_local_value (const Dependency_property& property) const -> bool;
 
-    // Animated layer (D5), untyped form. set_animated_value validates and
-    // coerces the value the way a local write does and notifies and
-    // propagates the same way, but it writes no authored state: the base -
+    // Animated layer (D5), untyped form. set_animated_value coerces the value
+    // and then validates it (D7), and notifies and propagates the way a
+    // local write does, but it writes no authored state: the base -
     // the entry's local value, or the value behind the bridge of a bridged
     // property, kept in the entry while the animation runs - is what
     // set_value writes, what has_own_value, read_local_value,

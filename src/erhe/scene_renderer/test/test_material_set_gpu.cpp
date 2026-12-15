@@ -31,6 +31,7 @@
 #include "erhe_graphics/texture.hpp"
 
 #include "erhe_primitive/material.hpp"
+#include "erhe_scene/animation.hpp"
 
 #include <gtest/gtest.h>
 
@@ -248,6 +249,74 @@ protected:
     std::shared_ptr<erhe::graphics::Texture>           m_fallback_texture;
     std::unique_ptr<erhe::graphics::Sampler>           m_fallback_sampler;
 };
+
+// Catches: an animatable material value the record does not carry (doc/erhe/property_inventory.md).
+TEST_F(Material_set_gpu_test, the_record_inputs_read_the_animated_values_and_then_the_authored_ones)
+{
+    const std::shared_ptr<Material> material = make_material("Material", glm::vec3{1.0f, 0.0f, 0.0f});
+    erhe::scene::Animation animation{"a"};
+    float value = 0.0f;
+    for (const erhe::property::Dependency_property* property : {
+        Material::base_color_property.get_ptr(), Material::opacity_property.get_ptr(), Material::roughness_property.get_ptr(), Material::metallic_property.get_ptr(),
+        Material::emissive_property.get_ptr(), Material::reflectance_property.get_ptr(), Material::ior_property.get_ptr(), Material::transmission_property.get_ptr(),
+        Material::thickness_property.get_ptr(), Material::diffuse_transmission_property.get_ptr(), Material::diffuse_transmission_color_property.get_ptr(),
+        Material::back_base_color_property.get_ptr(), Material::back_roughness_property.get_ptr(), Material::back_reflectance_property.get_ptr(),
+        Material::normal_texture_scale_property.get_ptr(), Material::occlusion_texture_strength_property.get_ptr(),
+        Material::occlusion_direct_strength_property.get_ptr(), Material::alpha_cutoff_property.get_ptr()
+    }) {
+        value += 0.03125f; // exact, and another value per property
+        erhe::scene::Animation_sampler sampler{erhe::scene::Animation_interpolation_mode::STEP};
+        sampler.set(std::vector<float>{0.0f}, std::vector<float>(erhe::scene::get_component_count(*property), value));
+        animation.samplers.push_back(std::move(sampler));
+        erhe::scene::Animation_channel channel{};
+        channel.property      = property;
+        channel.sampler_index = animation.samplers.size() - 1;
+        channel.target        = material;
+        animation.channels.push_back(channel);
+    }
+
+    Material_sampler_cache       sampler_cache{device()};
+    const Material_record_inputs authored = gather_material_record_inputs(*material, sampler_cache);
+    animation.apply(0.0f);
+    const Material_record_inputs animated = gather_material_record_inputs(*material, sampler_cache);
+    animation.clear_applied();
+    const Material_record_inputs restored = gather_material_record_inputs(*material, sampler_cache);
+
+    const auto step = [](const int index) -> float { return 0.03125f * static_cast<float>(index); };
+    EXPECT_EQ(animated.base_color,                 glm::vec3{step(1)});
+    EXPECT_EQ(animated.opacity,                    step(2));
+    EXPECT_EQ(animated.roughness,                  glm::vec2{step(3)});
+    EXPECT_EQ(animated.metallic,                   step(4));
+    EXPECT_EQ(animated.emissive,                   glm::vec3{step(5)});
+    EXPECT_EQ(animated.reflectance,                step(6));
+    EXPECT_EQ(animated.ior,                        step(7));
+    EXPECT_EQ(animated.transmission,               step(8));
+    EXPECT_EQ(animated.thickness,                  step(9));
+    EXPECT_EQ(animated.diffuse_transmission,       (glm::vec4{glm::vec3{step(11)}, step(10)}));
+    EXPECT_EQ(animated.back_base_color_roughness,  (glm::vec4{glm::vec3{step(12)}, step(13)}));
+    EXPECT_EQ(animated.back_reflectance,           step(14));
+    EXPECT_EQ(animated.normal_texture_scale,       step(15));
+    EXPECT_EQ(animated.occlusion_texture_strength, step(16));
+    EXPECT_EQ(animated.occlusion_direct_strength,  step(17));
+    EXPECT_EQ(animated.alpha_cutoff,               step(18));
+
+    EXPECT_EQ(restored.base_color,                 authored.base_color);
+    EXPECT_EQ(restored.opacity,                    authored.opacity);
+    EXPECT_EQ(restored.roughness,                  authored.roughness);
+    EXPECT_EQ(restored.metallic,                   authored.metallic);
+    EXPECT_EQ(restored.emissive,                   authored.emissive);
+    EXPECT_EQ(restored.reflectance,                authored.reflectance);
+    EXPECT_EQ(restored.ior,                        authored.ior);
+    EXPECT_EQ(restored.transmission,               authored.transmission);
+    EXPECT_EQ(restored.thickness,                  authored.thickness);
+    EXPECT_EQ(restored.diffuse_transmission,       authored.diffuse_transmission);
+    EXPECT_EQ(restored.back_base_color_roughness,  authored.back_base_color_roughness);
+    EXPECT_EQ(restored.back_reflectance,           authored.back_reflectance);
+    EXPECT_EQ(restored.normal_texture_scale,       authored.normal_texture_scale);
+    EXPECT_EQ(restored.occlusion_texture_strength, authored.occlusion_texture_strength);
+    EXPECT_EQ(restored.occlusion_direct_strength,  authored.occlusion_direct_strength);
+    EXPECT_EQ(restored.alpha_cutoff,               authored.alpha_cutoff);
+}
 
 // V2.1. The unit-level statement of the reported bug, at the GPU: the same
 // Material in two sets resolves through each set's OWN slot, and each set's

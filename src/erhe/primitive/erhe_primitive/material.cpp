@@ -5,7 +5,9 @@
 #include "erhe_primitive/primitive_log.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <glm/gtc/constants.hpp>
 
 namespace erhe::primitive {
@@ -26,6 +28,23 @@ auto unit_range(const Property_value& v) -> bool
     const float f = std::get<float>(v);
     return (f >= 0.0f) && (f <= 1.0f);
 }
+
+// Coercions: a curve that overshoots is clamped silently, the validate callbacks refuse an authored write.
+auto clamp_float(const float min_value, const float max_value) -> erhe::property::Coerce_callback
+{
+    return [min_value, max_value](const erhe::property::Dependency_object&, const Property_value& value) -> Property_value {
+        return std::clamp(std::get<float>(value), min_value, max_value);
+    };
+}
+
+template <typename T>
+auto clamp_components_to_zero(const erhe::property::Dependency_object&, const Property_value& value) -> Property_value
+{
+    return glm::max(std::get<T>(value), T{0.0f});
+}
+
+constexpr float c_float_max       = std::numeric_limits<float>::max();
+constexpr float c_max_reflectance = 2.5f; // F0 = 0.16 * reflectance^2 reaches 1 here
 
 auto slider(
     const float                     min,
@@ -54,6 +73,7 @@ constexpr uint32_t c_variant   = Property_flags::serialize | Property_flags::aff
 // and circular_brushed_metal_texgen_mode (only with the brushed metal block
 // on) - are deliberately NOT flagged.
 constexpr uint32_t c_native                  = Property_flags::serialize | Property_flags::native_gltf;
+constexpr uint32_t c_animatable              = Property_flags::serialize | Property_flags::animatable;
 constexpr uint32_t c_animatable_native       = c_native | Property_flags::animatable;
 constexpr uint32_t c_partition_native        = c_partition | Property_flags::native_gltf;
 constexpr uint32_t c_variant_native          = c_variant   | Property_flags::native_gltf;
@@ -120,31 +140,31 @@ auto is_positive(const Property_value& v) -> bool
 } // anonymous namespace
 
 const Property<glm::vec3> Material::base_color_property = Property<glm::vec3>::register_property(
-    "base_color", c_owner, Property_metadata{.default_value = glm::vec3{1.0f, 1.0f, 1.0f}, .inherits = true, .flags = c_animatable_native, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .label = "Base Color"}}
+    "base_color", c_owner, Property_metadata{.default_value = glm::vec3{1.0f, 1.0f, 1.0f}, .coerce = clamp_components_to_zero<glm::vec3>, .inherits = true, .flags = c_animatable_native, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .label = "Base Color"}}
 );
 const Property<float> Material::opacity_property = Property<float>::register_property(
-    "opacity", c_owner, Property_metadata{.default_value = 1.0f, .inherits = true, .flags = c_animatable_native, .ui = slider(0.0f, 1.0f, "Opacity")}, unit_range
+    "opacity", c_owner, Property_metadata{.default_value = 1.0f, .coerce = clamp_float(0.0f, 1.0f), .inherits = true, .flags = c_animatable_native, .ui = slider(0.0f, 1.0f, "Opacity")}, unit_range
 );
 const Property<glm::vec2> Material::roughness_property = Property<glm::vec2>::register_property(
-    "roughness", c_owner, Property_metadata{.default_value = glm::vec2{0.5f, 0.5f}, .inherits = true, .flags = c_animatable_native, .ui = Property_ui{.min = 0.001f, .max = 1.0f, .step = 0.005f, .tooltip = "X and Y roughness; Y is used by anisotropic BxDF models", .label = "Roughness", .visible_when = is_lit}}
+    "roughness", c_owner, Property_metadata{.default_value = glm::vec2{0.5f, 0.5f}, .coerce = clamp_components_to_zero<glm::vec2>, .inherits = true, .flags = c_animatable_native, .ui = Property_ui{.min = 0.001f, .max = 1.0f, .step = 0.005f, .tooltip = "X and Y roughness; Y is used by anisotropic BxDF models", .label = "Roughness", .visible_when = is_lit}}
 );
 const Property<float> Material::metallic_property = Property<float>::register_property(
-    "metallic", c_owner, Property_metadata{.default_value = 0.0f, .inherits = true, .flags = c_animatable_native, .ui = slider(0.0f, 1.0f, "Metallic", {}, is_lit)}, unit_range
+    "metallic", c_owner, Property_metadata{.default_value = 0.0f, .coerce = clamp_float(0.0f, 1.0f), .inherits = true, .flags = c_animatable_native, .ui = slider(0.0f, 1.0f, "Metallic", {}, is_lit)}, unit_range
 );
 const Property<float> Material::reflectance_property = Property<float>::register_property(
-    "reflectance", c_owner, Property_metadata{.default_value = 0.5f, .inherits = true, .flags = c_native, .ui = slider(0.35f, 1.0f, "Reflectance", {}, is_lit)}
+    "reflectance", c_owner, Property_metadata{.default_value = 0.5f, .coerce = clamp_float(0.0f, c_max_reflectance), .inherits = true, .flags = c_animatable_native, .ui = slider(0.35f, 1.0f, "Reflectance", {}, is_lit)}
 );
 const Property<glm::vec3> Material::emissive_property = Property<glm::vec3>::register_property(
-    "emissive", c_owner, Property_metadata{.default_value = glm::vec3{0.0f, 0.0f, 0.0f}, .inherits = true, .flags = c_native, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .label = "Emissive"}}
+    "emissive", c_owner, Property_metadata{.default_value = glm::vec3{0.0f, 0.0f, 0.0f}, .coerce = clamp_components_to_zero<glm::vec3>, .inherits = true, .flags = c_animatable_native, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .label = "Emissive"}}
 );
 const Property<float> Material::ior_property = Property<float>::register_property(
-    "ior", c_owner, Property_metadata{.default_value = 1.5f, .inherits = true, .flags = c_native, .ui = slider(1.0f, 3.0f, "IOR", "Index of refraction", is_lit)}
+    "ior", c_owner, Property_metadata{.default_value = 1.5f, .inherits = true, .flags = c_animatable_native, .ui = slider(1.0f, 3.0f, "IOR", "Index of refraction", is_lit)}
 );
 const Property<float> Material::transmission_property = Property<float>::register_property(
-    "transmission", c_owner, Property_metadata{.default_value = 0.0f, .inherits = true, .flags = c_native, .ui = slider(0.0f, 1.0f, "Transmission", {}, is_lit)}, unit_range
+    "transmission", c_owner, Property_metadata{.default_value = 0.0f, .coerce = clamp_float(0.0f, 1.0f), .inherits = true, .flags = c_animatable_native, .ui = slider(0.0f, 1.0f, "Transmission", {}, is_lit)}, unit_range
 );
 const Property<float> Material::normal_texture_scale_property = Property<float>::register_property(
-    "normal_texture_scale", c_owner, Property_metadata{.default_value = 1.0f, .inherits = true, .ui = slider(0.0f, 1.0f, "Normal Map Scale", "Strength of the bound normal texture")}
+    "normal_texture_scale", c_owner, Property_metadata{.default_value = 1.0f, .inherits = true, .flags = c_animatable, .ui = slider(0.0f, 1.0f, "Normal Map Scale", "Strength of the bound normal texture")}
 );
 // The decode of a bound normal texture: `texel * scale + bias`. The
 // defaults are the UsdPreviewSurface ones and glTF's fixed mapping, so a
@@ -177,10 +197,10 @@ const Property<Normalmap_encoding> Material::normalmap_encoding_property = Prope
     }
 );
 const Property<float> Material::occlusion_texture_strength_property = Property<float>::register_property(
-    "occlusion_texture_strength", c_owner, Property_metadata{.default_value = 1.0f, .inherits = true, .ui = slider(0.0f, 1.0f, "Occlusion Strength")}, unit_range
+    "occlusion_texture_strength", c_owner, Property_metadata{.default_value = 1.0f, .coerce = clamp_float(0.0f, 1.0f), .inherits = true, .flags = c_animatable, .ui = slider(0.0f, 1.0f, "Occlusion Strength")}, unit_range
 );
 const Property<float> Material::occlusion_direct_strength_property = Property<float>::register_property(
-    "occlusion_direct_strength", c_owner, Property_metadata{.default_value = 0.0f, .inherits = true, .ui = slider(0.0f, 1.0f, "Occlusion On Direct Light", "How much the occlusion texture also darkens direct light; 0 occludes ambient light only", is_lit)}, unit_range
+    "occlusion_direct_strength", c_owner, Property_metadata{.default_value = 0.0f, .coerce = clamp_float(0.0f, 1.0f), .inherits = true, .flags = c_animatable, .ui = slider(0.0f, 1.0f, "Occlusion On Direct Light", "How much the occlusion texture also darkens direct light; 0 occludes ambient light only", is_lit)}, unit_range
 );
 // Which channel of the slot's texture each scalar input reads. The visible
 // rows follow the slot that supplies the channel, so a material with no
@@ -223,26 +243,26 @@ const Property<bool> Material::double_sided_property = Property<bool>::register_
 // The leaf model's rows (doc/plans/leaf_material.md): the back face and the
 // diffuse transmission; base color, roughness and reflectance are the front's.
 const Property<glm::vec3> Material::back_base_color_property = Property<glm::vec3>::register_property(
-    "back_base_color", c_owner, Property_metadata{.default_value = glm::vec3{1.0f, 1.0f, 1.0f}, .inherits = true, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .label = "Back Base Color", .visible_when = is_leaf}}
+    "back_base_color", c_owner, Property_metadata{.default_value = glm::vec3{1.0f, 1.0f, 1.0f}, .coerce = clamp_components_to_zero<glm::vec3>, .inherits = true, .flags = c_animatable, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .label = "Back Base Color", .visible_when = is_leaf}}
 );
 const Property<float> Material::back_roughness_property = Property<float>::register_property(
-    "back_roughness", c_owner, Property_metadata{.default_value = 0.5f, .inherits = true, .ui = Property_ui{.min = 0.001f, .max = 1.0f, .presentation = Property_ui::Presentation::slider, .label = "Back Roughness", .visible_when = is_leaf}}
+    "back_roughness", c_owner, Property_metadata{.default_value = 0.5f, .coerce = clamp_float(0.0f, c_float_max), .inherits = true, .flags = c_animatable, .ui = Property_ui{.min = 0.001f, .max = 1.0f, .presentation = Property_ui::Presentation::slider, .label = "Back Roughness", .visible_when = is_leaf}}
 );
 const Property<float> Material::back_reflectance_property = Property<float>::register_property(
-    "back_reflectance", c_owner, Property_metadata{.default_value = 0.5f, .inherits = true, .ui = slider(0.0f, 1.0f, "Back Reflectance", {}, is_leaf)}, unit_range
+    "back_reflectance", c_owner, Property_metadata{.default_value = 0.5f, .coerce = clamp_float(0.0f, 1.0f), .inherits = true, .flags = c_animatable, .ui = slider(0.0f, 1.0f, "Back Reflectance", {}, is_leaf)}, unit_range
 );
 const Property<float> Material::diffuse_transmission_property = Property<float>::register_property(
-    "diffuse_transmission", c_owner, Property_metadata{.default_value = 0.0f, .inherits = true, .ui = slider(0.0f, 1.0f, "Diffuse Transmission", "Fraction of the diffuse lobe that passes through to the other face", is_leaf)}, unit_range
+    "diffuse_transmission", c_owner, Property_metadata{.default_value = 0.0f, .coerce = clamp_float(0.0f, 1.0f), .inherits = true, .flags = c_animatable, .ui = slider(0.0f, 1.0f, "Diffuse Transmission", "Fraction of the diffuse lobe that passes through to the other face", is_leaf)}, unit_range
 );
 const Property<glm::vec3> Material::diffuse_transmission_color_property = Property<glm::vec3>::register_property(
-    "diffuse_transmission_color", c_owner, Property_metadata{.default_value = glm::vec3{1.0f, 1.0f, 1.0f}, .inherits = true, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .label = "Transmission Color", .visible_when = is_leaf}}
+    "diffuse_transmission_color", c_owner, Property_metadata{.default_value = glm::vec3{1.0f, 1.0f, 1.0f}, .coerce = clamp_components_to_zero<glm::vec3>, .inherits = true, .flags = c_animatable, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .label = "Transmission Color", .visible_when = is_leaf}}
 );
 const Property<float> Material::thickness_property = Property<float>::register_property(
-    "thickness", c_owner, Property_metadata{.default_value = 0.0f, .inherits = true, .ui = Property_ui{.min = 0.0f, .max = 0.2f, .step = 0.001f, .tooltip = "Distance from the visible face to the far face, in meters; 0 for a single-layer surface", .label = "Thickness", .visible_when = is_leaf}},
+    "thickness", c_owner, Property_metadata{.default_value = 0.0f, .coerce = clamp_float(0.0f, c_float_max), .inherits = true, .flags = c_animatable, .ui = Property_ui{.min = 0.0f, .max = 0.2f, .step = 0.001f, .tooltip = "Distance from the visible face to the far face, in meters; 0 for a single-layer surface", .label = "Thickness", .visible_when = is_leaf}},
     [](const Property_value& v) -> bool { return std::get<float>(v) >= 0.0f; }
 );
 const Property<float> Material::alpha_cutoff_property = Property<float>::register_property(
-    "alpha_cutoff", c_owner, Property_metadata{.default_value = 0.5f, .inherits = true, .ui = slider(0.0f, 1.0f, "Alpha Cutoff", "Used by the Alpha Test blending mode", is_alpha_test)}, unit_range
+    "alpha_cutoff", c_owner, Property_metadata{.default_value = 0.5f, .coerce = clamp_float(0.0f, 1.0f), .inherits = true, .flags = c_animatable, .ui = slider(0.0f, 1.0f, "Alpha Cutoff", "Used by the Alpha Test blending mode", is_alpha_test)}, unit_range
 );
 const Property<bool> Material::use_circular_brushed_metal_property = Property<bool>::register_property(
     "use_circular_brushed_metal", c_owner, Property_metadata{.default_value = false, .inherits = true, .flags = c_variant_native, .ui = Property_ui{.tooltip = "Anisotropic BxDF models only", .label = "Circular Brushed Metal", .visible_when = is_anisotropic}}

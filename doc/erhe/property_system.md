@@ -274,7 +274,7 @@ table, see D2a), and references to other objects (D28).
   - `set_value(property, value)` (local layer; validate, then coerce, then
     store, then notify), `clear_value(property)` (drops the local layer).
   - `set_animated_value(property, value)` / `clear_animated_value(property)`
-    (the animated layer of R3; WPF `SetAnimatedValue`): validate, coerce,
+    (the animated layer of R3; WPF `SetAnimatedValue`): coerce, validate (D7),
     store, notify and propagate the way a local write does, writing no
     authored state. Clearing a property that is not animated is a no-op.
     The write is accepted on a sealed object (D24) - playback of a sealed
@@ -305,7 +305,12 @@ table, see D2a), and references to other objects (D28).
   MCP or a script never reaches the store and never aborts the editor.
   Coerce runs on the local value at write time and its result is stored as
   the coerced value; a coerce that returns its input stores none. A property
-  without a local value is coerced on every read.
+  without a local value is coerced on every read. An animated value is
+  validated after it is coerced: a curve may overshoot a range between two
+  valid keys on every frame, so a property with both callbacks clamps the sample
+  silently and still refuses the same number as an authored value. A bridged
+  property's animated value is validated as it is, since the bridge storage
+  receives it uncoerced.
 - D8 Inheritance mechanics. `Dependency_object` has
   `virtual auto get_inheritance_parent() const -> const Dependency_object*`
   returning `nullptr` and `virtual void for_each_inheritance_child(const
@@ -1376,7 +1381,8 @@ as defaults: `base_color` (vec3), `opacity`, `roughness` (vec2), `metallic`,
 `c_str` implementations in `primitive.cpp`. Validate callbacks reject
 values outside [0, 1] for `opacity`, `metallic`, `transmission`,
 `alpha_cutoff` and `occlusion_texture_strength`; `ior` has no validate so a
-file value outside the UI slider range still loads.
+file value outside the UI slider range still loads. The same range as a coerce
+callback clamps an animated value (D7, `doc/erhe/property_inventory.md`).
 
 `double_sided`, `blending_mode` and `bxdf_model` register with
 `affects_draw_list_partition`, `normalmap_encoding` and `bxdf_model` with

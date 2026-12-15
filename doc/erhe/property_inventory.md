@@ -82,7 +82,11 @@ may drive. These are the registrations that have it:
 - `Camera`: exposure, shadow_range, the fov_*, ortho_*, frustum_* and
   clip plane properties (every projection property but `projection_type` and
   `infinite_z_far`).
-- `Material`: base_color, opacity, roughness, metallic.
+- `Material`: base_color, opacity, roughness, metallic, emissive, reflectance,
+  ior, transmission, thickness, diffuse_transmission,
+  diffuse_transmission_color, back_base_color, back_roughness,
+  back_reflectance, normal_texture_scale, occlusion_texture_strength,
+  occlusion_direct_strength, alpha_cutoff.
 
 The Properties window tints a row's label by its value source (D12):
 member and bridge rows are blue, entry rows green / gray / cyan / orange /
@@ -137,6 +141,12 @@ purple by layer, computed rows dim gray. Untinted rows are hand-written.
 | Property | Storage | Notes |
 |---|---|---|
 | base_color, opacity, roughness, metallic, reflectance, emissive, ior, transmission, normal_texture_scale, occlusion_texture_strength, alpha_cutoff | entry | scalars and colors; inherits (D30, from a content-library folder) |
+| thickness, diffuse_transmission, diffuse_transmission_color, back_base_color, back_roughness, back_reflectance, occlusion_direct_strength | entry | scalars and colors; inherits |
+| opacity, metallic, transmission, diffuse_transmission, back_reflectance, occlusion_texture_strength, occlusion_direct_strength, alpha_cutoff | entry | validated and coerced to 0 - 1: an authored value outside is refused, a curve that overshoots is clamped silently (`doc/erhe/property_system.md` D7) |
+| thickness | entry | validated and coerced to 0 and up |
+| base_color, emissive, diffuse_transmission_color, back_base_color, roughness, back_roughness | entry | coerced per component to 0 and up: a negative color is negative light. No upper end: a file may hold a brighter color or a roughness above 1 |
+| reflectance | entry | coerced to 0 - 2.5, where the normal incidence reflectance `0.16 * reflectance^2` is 0 - 1 |
+| ior, normal_texture_scale | entry | not coerced: no shader reads the ior, a negative normal scale mirrors the normal |
 | normal_texture_decode_scale, normal_texture_decode_bias | entry | vec4; the normal texture's texel decode (`texel * scale + bias`); inherits |
 | normalmap_encoding, bxdf_model, blending_mode, circular_brushed_metal_texgen_mode | entry | enumerations; inherits |
 | double_sided, use_circular_brushed_metal, use_aniso_control | entry | booleans; inherits |

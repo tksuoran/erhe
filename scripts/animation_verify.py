@@ -11,8 +11,14 @@ with ERHE_animation channels, one animation per animated property.
   it byte for byte (decoded pixels). The scene has no temporal effect, no indirect diffuse and no animation of the
   scene's lighting but the one played; two renders before any play must be equal, which proves it. A curve that
   overshoots the field of view is clamped at the property and the group logs no warning or error.
+- material: materials, the same three images per property: base_color and emissive of an opaque cube, alpha_cutoff of a
+  masked cube whose vertex alpha runs from 0 to 1, diffuse_transmission of a leaf panel that shades the floor through
+  the tint maps. With the shadow map cache on, the clip of the opaque material redraws no shadow pass of the light and
+  the clip of the leaf does. A curve that overshoots opacity is clamped at the property, and the group logs no warning
+  or error.
 
-Usage: python3 scripts/animation_verify.py [--editor <binary>] [--cwd <working directory>] [--only-light-camera]
+Usage: python3 scripts/animation_verify.py [--editor <binary>] [--cwd <working directory>]
+                                           [--only-light-camera] [--only-material]
 """
 
 import argparse
@@ -27,7 +33,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
-from prepared_asset_verify import RESULTS, Editor, check, decode_png  # noqa: E402
+from prepared_asset_verify import RESULTS, Editor, Gltf_builder, check, decode_png  # noqa: E402
 
 CAMERA  = "Cam"
 WIDTH   = 320
@@ -132,6 +138,90 @@ def write_scene(path):
     return [(name, prop) for name, _, prop, _, _ in channels]
 
 
+def write_material_scene(path):
+    """The scene: a floor, an opaque, a masked and a half transparent cube, a leaf panel between a spot light and the
+    floor, and the camera. Returns (animation name, target material, property)."""
+    builder = Gltf_builder()
+    cube_positions, cube_normals, cube_indices = cube_vertices()
+
+    def cube(scale, material, colors=None):
+        positions = [[c * s for c, s in zip(p, scale)] for p in cube_positions]
+        bounds    = {"min": [min(p[i] for p in positions) for i in range(3)], "max": [max(p[i] for p in positions) for i in range(3)]}
+        attributes = {
+            "POSITION": builder.accessor(struct.pack(f"<{3 * len(positions)}f", *[c for p in positions for c in p]), 5126, len(positions), "VEC3", bounds),
+            "NORMAL":   builder.accessor(struct.pack(f"<{3 * len(positions)}f", *[c for n in cube_normals for c in n]), 5126, len(positions), "VEC3")
+        }
+        if colors is not None:
+            attributes["COLOR_0"] = builder.accessor(struct.pack(f"<{4 * len(colors)}f", *[c for color in colors for c in color]), 5126, len(colors), "VEC4")
+        indices = builder.accessor(struct.pack(f"<{len(cube_indices)}H", *cube_indices), 5123, len(cube_indices), "SCALAR")
+        return {"primitives": [{"attributes": attributes, "indices": indices, "material": material}]}
+
+    def scalars(values, kind="SCALAR", extra=None):
+        return builder.accessor(struct.pack(f"<{len(values)}f", *values), 5126, len(values) // {"SCALAR": 1, "VEC3": 3}[kind], kind, extra)
+
+    white_to_clear = [[1.0, 1.0, 1.0, p[0] + 0.5] for p in cube_positions]
+    meshes = [cube([20.0, 0.1, 20.0], 0), cube([1.0, 1.0, 1.0], 1), cube([1.0, 1.0, 1.0], 2, white_to_clear), cube([2.0, 0.02, 2.0], 3), cube([1.0, 1.0, 1.0], 4)]
+    channels = [
+        ("Base Color",   "opaque", "base_color",           [0.6, 0.6, 0.6], [0.1, 0.8, 0.1]),
+        ("Emissive",     "opaque", "emissive",             [0.0, 0.0, 0.0], [0.5, 0.2, 0.0]),
+        ("Cutoff",       "masked", "alpha_cutoff",         [0.5],           [0.9]),
+        ("Transmission", "leaf",   "diffuse_transmission", [0.1],           [0.9]),
+        ("Overshoot",    "pane",   "opacity",              [0.5],           [3.0]),
+    ]
+    times, hold = scalars([0.0, 1.0], extra={"min": [0.0], "max": [1.0]}), scalars([0.0], extra={"min": [0.0], "max": [0.0]})
+    placeholder = scalars([0.0, 0.0, 0.0], "VEC3")
+    animations, entries = [], []
+    for index, (name, uid, prop, first, last) in enumerate(channels):
+        output = scalars(first + last, "VEC3" if len(first) == 3 else "SCALAR")
+        animations.append({
+            "name": name,
+            "samplers": [{"input": times, "output": output, "interpolation": "LINEAR"}, {"input": hold, "output": placeholder, "interpolation": "STEP"}],
+            "channels": [{"sampler": 1, "target": {"path": "translation"}}],
+        })
+        entries.append({"animation": index, "placeholder_sampler": 1, "channels": [{"sampler": 0, "target": {"uid": uid}, "property": prop}]})
+
+    def material(name, color, **fields):
+        return {"name": name, "pbrMetallicRoughness": {"baseColorFactor": color, "metallicFactor": 0.0, "roughnessFactor": 0.8}, **fields}
+
+    half = 0.5 * math.atan2(3.0, 6.0)
+    binary = builder.padded_binary()
+    document = {
+        "asset": {"version": "2.1"},
+        "extensionsUsed": ["KHR_lights_punctual", "KHR_materials_diffuse_transmission", "KHR_materials_volume", "ERHE_animation"],
+        "extensions": {
+            "KHR_lights_punctual": {"lights": [{"type": "spot", "color": [1.0, 1.0, 1.0], "intensity": 2000.0, "range": 40.0,
+                                                "spot": {"innerConeAngle": 0.0, "outerConeAngle": 1.0}}]},
+            "ERHE_animation": {"version": 1, "animations": entries},
+        },
+        "buffers": [{"byteLength": len(binary), "uri": "data:application/octet-stream;base64," + base64.b64encode(bytes(binary)).decode("ascii")}],
+        "bufferViews": builder.views, "accessors": builder.accessors, "animations": animations, "meshes": meshes,
+        "materials": [
+            material("Floor", [0.6, 0.6, 0.6, 1.0]),
+            material("Opaque", [0.6, 0.6, 0.6, 1.0], uid="opaque"),
+            material("Masked", [0.6, 0.6, 0.6, 1.0], uid="masked", alphaMode="MASK", alphaCutoff=0.5),
+            material("Leaf", [0.2, 0.6, 0.2, 1.0], uid="leaf", extensions={
+                "KHR_materials_diffuse_transmission": {"diffuseTransmissionFactor": 0.1, "diffuseTransmissionColorFactor": [0.3, 1.0, 0.3]},
+                "KHR_materials_volume": {"thicknessFactor": 0.025}}),
+            material("Pane", [0.6, 0.2, 0.2, 0.5], uid="pane", alphaMode="BLEND"),
+        ],
+        "cameras": [{"type": "perspective", "perspective": {"yfov": 0.8, "znear": 0.1, "zfar": 100.0}}],
+        "nodes": [
+            {"name": "Floor", "mesh": 0, "translation": [0.0, -0.05, 0.0]},
+            {"name": "Opaque Cube", "mesh": 1, "translation": [-1.7, 0.5, 0.0]},
+            {"name": "Masked Cube", "mesh": 2, "translation": [0.0, 0.5, 1.2]},
+            {"name": "Leaf Panel", "mesh": 3, "translation": [0.0, 1.8, -0.6]},
+            {"name": "Pane Cube", "mesh": 4, "translation": [1.7, 0.5, 0.0]},
+            {"name": "Lamp", "translation": [0.0, 4.0, 0.0], "rotation": [-math.sqrt(0.5), 0.0, 0.0, math.sqrt(0.5)],
+             "extensions": {"KHR_lights_punctual": {"light": 0}}},
+            {"name": CAMERA, "camera": 0, "translation": [0.0, 3.0, 6.0], "rotation": [-math.sin(half), 0.0, 0.0, math.cos(half)]},
+        ],
+        "scene": 0, "scenes": [{"nodes": [0, 1, 2, 3, 4, 5, 6]}],
+    }
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(document, file, indent=1)
+    return [(name, uid.capitalize(), prop) for name, uid, prop, _, _ in channels]
+
+
 def render(editor, scene, path):
     editor.call("render_scene_image", {"scene": scene, "camera_node": CAMERA, "width": WIDTH, "height": HEIGHT, "output": "png", "path": path})
     return decode_png(path)
@@ -189,20 +279,94 @@ def run_light_camera(editor, work):
     editor.close(scene)
 
 
+def run_material(editor, work):
+    log_start = len(editor.read_log())
+    path = os.path.join(work, "material.gltf")
+    channels = write_material_scene(path)
+    shadow_tint = editor.call("set_graphics_preset", {})["shadow_tint"]
+    check("material: the preset draws the tint maps", editor.call("set_graphics_preset", {"shadow_tint": True})["shadow_tint"] is True)
+    scene = editor.open_foreign(path)
+    editor.wait_idle()
+    editor.call("select_items", {"scene_name": scene, "ids": []})
+
+    def image(tag):
+        return render(editor, scene, os.path.join(work, f"{tag}.png"))
+
+    def opacity():
+        return editor.call("get_material_details", {"scene_name": scene, "material_name": "Pane"})["opacity"]
+
+    def pose(name, time):
+        editor.call("animation_playback", {"scene_name": scene, "animation": name, "time": time})
+
+    def pass_draw_counts():
+        """The cumulative draws of the light's shadow pass, once frames passed that drew none."""
+        def read():
+            editor.wait_frames(8)
+            lights = editor.call("get_scene_lights", {"scene_name": scene})["lights"]
+            return next(light for light in lights if light["name"] == "Lamp").get("shadow_draw_count")
+        counts = read()
+        for _ in range(20):
+            again = read()
+            if again == counts:
+                break
+            counts = again
+        return counts
+
+    animations = {animation["name"]: animation for animation in editor.call("get_scene_animations", {"scene_name": scene})["animations"]}
+    check("material: every channel was made and none is refused",
+          sorted(animations) == sorted(name for name, _, _ in channels) and all(len(a["channels"]) == 1 and not a["channels"][0]["refusal"] for a in animations.values()),
+          json.dumps({name: [(c["property"], c["refusal"]) for c in a["channels"]] for name, a in animations.items()}))
+
+    base = image("material_base")
+    check("material: two renders before any play are equal", image("material_base_again") == base)
+    for name, material, prop in channels:
+        if name == "Overshoot":
+            continue
+        playing = []
+        for time in TIMES:
+            pose(name, time)
+            playing.append(image(f"material_{prop}_{time}"))
+        editor.call("animation_playback", {"action": "stop"})
+        after = image(f"material_{prop}_stop")
+        check(f"material: {prop} of {material}: the two playhead times differ from each other and from the image before the play",
+              (playing[0] != playing[1]) and (playing[0] != base) and (playing[1] != base))
+        check(f"material: {prop} of {material}: the image after the stop equals the image before the play byte for byte", after == base)
+
+    for name, redraws in (("Emissive", False), ("Transmission", True)):
+        pose(name, TIMES[0])
+        before = pass_draw_counts()
+        pose(name, TIMES[1])
+        after = pass_draw_counts()
+        check(f"material: the clip '{name}' {'redraws' if redraws else 'keeps'} the light's shadow pass", bool(before) and ((after != before) == redraws), f"{before} / {after}")
+        editor.call("animation_playback", {"action": "stop"})
+
+    pose("Overshoot", 1.0)
+    posed = opacity()
+    editor.call("animation_playback", {"action": "stop"})
+    restored = opacity()
+    check("material: opacity: a curve to 3 reads 1 while it plays and the authored value after the stop", (posed == 1.0) and (restored == 0.5), f"{posed} / {restored}")
+    check("material: the group logs no warning or error", logged_problems(editor, log_start) == [], "; ".join(logged_problems(editor, log_start)[:3])[:400])
+    editor.close(scene)
+    editor.call("set_graphics_preset", {"shadow_tint": shadow_tint})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
     parser.add_argument("--cwd", default=None, help="the editor's working directory (config/, res/, logs/); the repository root by default")
     parser.add_argument("--only-light-camera", action="store_true", help="run only the light-camera group")
+    parser.add_argument("--only-material", action="store_true", help="run only the material group")
     args = parser.parse_args()
 
     work = os.path.realpath(tempfile.mkdtemp(prefix="animation_verify_"))
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not args.only_light_camera
+        run_all = not (args.only_light_camera or args.only_material)
         if run_all or args.only_light_camera:
             run_light_camera(editor, work)
+        if run_all or args.only_material:
+            run_material(editor, work)
     finally:
         if editor is not None:
             editor.stop()

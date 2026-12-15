@@ -590,12 +590,11 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   (`doc/erhe/property_inventory.md`). Checks that stay:
   `animation_light_camera.*` in `erhe_scene_tests`, `animation_verify.py
   --only-light-camera`.
-- S4 Materials (N3 tier 1, A1, A2). Checks: the unit case per property on
-  the material's uniform data; `--only-material` as S3's group.
-  Also in the step, in a commit of its own: any material write makes the shadow
-  cache forget every pass, since `shadow_render_node.cpp` puts the draw list
-  set's write count in the cache configuration (`tint_material_serial`); the
-  key becomes the materials of the tint casters.
+- S4 Done: the material values of the first tier (N3, N5), and the shadow
+  cache keyed on the tint casters' materials (`doc/erhe/shadows.md` "Transparent
+  shadows"). Checks that stay: `test_material_animation.cpp`,
+  `animation_verify.py --only-material`, `shadow_map_cache_check.py
+  --only-tint`.
 - S5 Scene and the rest of tier 1 (A3, A9): `Scene.ambient_light`. Checks: as S3.
   `scene_roundtrip_verify.py --only-animation` expects the channel on
   `ambient_light` to be refused: the step gives that check another undeclared

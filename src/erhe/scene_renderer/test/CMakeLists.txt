@@ -18,6 +18,7 @@ add_executable(${_target}
     scene_renderer_test_logging.hpp
     test_cull_lanes.cpp
     test_light_cluster.cpp
+    test_material_animation.cpp
     test_material_set.cpp
     test_pvs_disocclusion.cpp
     test_pvs_disocclusion_cases.cpp

@@ -216,7 +216,7 @@ the value before the batch and after it.
 
 `set_animated_value(property, value)` / `clear_animated_value(property)`
 (`doc/erhe/property_system.md` D5) hold a playback pose above the local layer
-(`Value_source::animated`). They validate, coerce, notify and propagate to
+(`Value_source::animated`). They coerce, then validate (D7), notify and propagate to
 descendants, style users and reference users the way a local write does,
 but they write no authored state: an entry carrying only an animated value
 reports no local value, is not serialized and is not listed by
