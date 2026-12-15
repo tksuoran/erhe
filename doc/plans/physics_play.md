@@ -316,9 +316,14 @@ Each is checked by the step that depends on it, before that step's code.
     no work in flight and G3 starts none, so the hold is the rule for work of
     another origin, stated once here.
   - `begin_live_edit()`, undo, redo and the start of a save or status job:
-    `get_undo_block_reason()` names the play.
+    each asks `get_play_refusal(action)` beside `get_undo_block_reason()`. The
+    latter never names a play: `get_play_refusal()` and `get_stop_refusal()`
+    (`scene/scene_play.hpp`) read it, so a play named there would refuse its
+    own keep and every second scene's play (P5).
   - The play's own entry (V3) is recorded by `stop_scene()` after the state
-    is `stopped`.
+    is `stopped`, and is admitted while another scene still plays. The node
+    writes of a revert and what their messages make a subscriber do are in the
+    same position.
 - G3 MCP: the dispatcher runs only the tools of a table
   `Mcp_server::get_play_tools()` while a scene plays, checked against the
   dispatch table at startup as `get_live_edit_tools()` is. A tool is in the
@@ -588,7 +593,7 @@ MCP replies) with one group per step that names it.
   `Scene_play::restore_nodes()`.
 - S3 The gate at its two funnels (G1 - G3, G7): the restore passes for a
   reparented node go (V2), `Play_hold` in
-  `get_operation_admission()`, `get_undo_block_reason()`, `get_play_tools()`
+  `get_operation_admission()`, `get_play_refusal()`, `get_play_tools()`
   with its startup check; reads A5, A6, A7 first. Keyed on `Scene_play`, so
   a scene simulating through `dynamic_enable` alone is not gated yet. Files:
   `operations/live_edit.*`, `operations/operation_stack.*`,
@@ -596,8 +601,8 @@ MCP replies) with one group per step that names it.
   kinds; MCP cases for one tool of each row of G6 refused with the text and
   the scene unchanged, and `animation_playback` admitted with
   `animation_create_key` refused (B3); `--only-gate`. Depends on S2.
-  `stop_scene(keep)` records its entry while another scene may still play:
-  the gate admits that one entry, else its `ERHE_VERIFY` fires.
+  Checks also: with two scenes playing, each stops with keep and with revert,
+  and the kept entry is on the stack.
 - S4 Affordances (G4, G5, G8): gesture-start refusals, disabled rows and
   entries with tooltips, the status bar line. Files: `transform/
   transform_tool.cpp`, `windows/dependency_property_rows.cpp`,
