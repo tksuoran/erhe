@@ -223,7 +223,7 @@ def check_ik_drags(client, scene):
 
 def check_stress(client, scene, impulse, angular_tolerance, linear_tolerance):
     client.call("advance_time", {"mode": "manual"})
-    client.call("toggle_physics", {"enabled": True})
+    client.call("physics_play", {"scene_name": scene})
     names = [(name, station, lower) for name, station, lower in expected_joints() if station["stress"]]
     for name, station, lower in names:
         bob = asset.bob_name(station, lower)
@@ -247,7 +247,7 @@ def check_stress(client, scene, impulse, angular_tolerance, linear_tolerance):
             (worst_angular <= angular_tolerance) and (worst_linear <= linear_tolerance),
             f"worst excess {math.degrees(worst_angular):.2f} deg, {worst_linear * 1000.0:.1f} mm"
         )
-    client.call("toggle_physics", {"enabled": False})
+    client.call("physics_stop", {"scene_name": scene, "result": "revert"})
     client.call("advance_time", {"mode": "wall_clock"})
 
 
@@ -268,7 +268,6 @@ def main():
 
 
 def run(client, args):
-    client.call("toggle_physics", {"enabled": False})
     scene = load_asset(client)
     print(f"loaded {ASSET_PATH} as '{scene}'")
 

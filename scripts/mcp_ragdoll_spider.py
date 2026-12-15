@@ -18,8 +18,8 @@ by the full clearance along the bone while the constraint pivot stays at the
 anatomical point. After building, an analytic capsule-capsule check verifies
 that no two parts intersect.
 
-Dynamic physics is toggled off while building so parts stay posed; pass
---simulate to enable it at the end and watch the spider collapse.
+The scene is built stopped, so parts stay posed; pass --simulate to play it
+at the end (the spider collapses) and keep the collapsed pose.
 
 Usage:
   py -3 scripts/mcp_ragdoll_spider.py [--editor <path> | --port N] [--scene NAME]
@@ -269,16 +269,6 @@ class Spider_builder:
         return worst_gap, worst_pair
 
 
-def set_dynamic_physics(client, enabled):
-    """toggle_physics is toggle-only; flip until the reported state matches.
-    Returns the state before the first toggle."""
-    state = client.call("toggle_physics")["dynamic_physics_enabled"]
-    original = not state
-    if state != enabled:
-        client.call("toggle_physics")
-    return original
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_editor_arguments(parser)
@@ -289,8 +279,8 @@ def main() -> int:
     parser.add_argument("--scale",     type=float, default=1.0,   help="Uniform size multiplier")
     parser.add_argument("--clearance", type=float, default=0.025, help="Surface gap between connected parts at each joint")
     parser.add_argument("--material",  type=str,   default="",    help="Material name (default: the scene's Default material)")
-    parser.add_argument("--simulate",  action="store_true",       help="Enable dynamic physics when done (ragdoll drop)")
-    parser.add_argument("--settle",    type=float, default=3.0,   help="Seconds to wait after enabling physics before sampling")
+    parser.add_argument("--simulate",  action="store_true",       help="Play the scene when done (ragdoll drop)")
+    parser.add_argument("--settle",    type=float, default=3.0,   help="Seconds to wait after the play starts before sampling")
     args = parser.parse_args()
 
     with editor_client(args) as client:
@@ -315,9 +305,6 @@ def run(client, args) -> int:
         prefix = f"{args.name}{suffix}"
         suffix += 1
     print(f"Node prefix: {prefix}")
-
-    original_physics = set_dynamic_physics(client, False)
-    print(f"Dynamic physics disabled for construction (was {'on' if original_physics else 'off'})")
 
     builder = Spider_builder(client, scene_name, prefix, args.material, args.position, args.height, args.scale, args.clearance)
     builder.create_joint_settings()
@@ -352,15 +339,14 @@ def run(client, args) -> int:
     if args.simulate:
         foot = client.call("get_node_details", {"scene_name": scene_name, "node_name": f"{prefix}_leg_r1_seg6"})
         before = foot["world_transform"]["translation"]
-        set_dynamic_physics(client, True)
-        print(f"Dynamic physics enabled; settling {args.settle} s ...")
+        client.call("physics_play", {"scene_name": scene_name})
+        print(f"Physics playing; settling {args.settle} s ...")
         client.call("wait_frames", {"frames": round(args.settle * 60.0)})
         after = client.call("get_node_details", {"scene_name": scene_name, "node_name": f"{prefix}_leg_r1_seg6"})["world_transform"]["translation"]
         moved = v_distance(before, after)
         print(f"  foot {prefix}_leg_r1_seg6 moved {moved:.3f} m (ragdoll active)")
+        client.call("physics_stop", {"scene_name": scene_name, "result": "keep"})
         check_true("ragdoll moved under physics", moved > 0.01, f"moved={moved:.4f}")
-    elif original_physics:
-        set_dynamic_physics(client, True)  # restore the state we found
 
     return report()
 

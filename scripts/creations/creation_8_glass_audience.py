@@ -126,7 +126,6 @@ def main():
     scene = c.new_scene()
     print(f"scene: {scene}")
 
-    c.set_physics(False)
     c.ambience(ambient=[0.035, 0.035, 0.05],
                clear_color=[0.01, 0.01, 0.018, 1.0], grid=False, sky=False)
 
@@ -268,13 +267,13 @@ def main():
 
     # Let the lamp swing and keep it swinging.
     print("Releasing the lamp...")
-    c.set_physics(True)
-    c.wake_physics()
+    c.play_physics()
     c.wait_seconds(1.2)
     c.screenshot("logs/creations/glass_audience_swing.png")
+    c.stop_physics()
     if not args.no_save:
         c.save("res/editor/scenes/creations/glass_audience.glb")
-    print("The Glass Audience complete (lamp left swinging, physics ON).")
+    print("The Glass Audience complete (lamp saved where the swing left it, scene stopped).")
 
 
 if __name__ == "__main__":

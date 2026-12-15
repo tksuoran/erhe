@@ -343,9 +343,8 @@ def main():
 
     guard = contextlib.nullcontext() if scene_only else fail_soft(c, BASE)
     with guard:
-        # Built with the simulation paused, so every body is saved at its
+        # Built in the stopped scene, so every body is saved at its
         # authored rest pose.
-        c.set_physics(False)
         c.light("directional", "Key", [4.0, 6.0, 6.0], [1.0, 0.98, 0.94], 3.0)
         # Aim the key down onto the rows: pitch 55 degrees below the
         # horizon, then a slight yaw so the posts cast readable shadows.

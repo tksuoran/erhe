@@ -104,14 +104,14 @@ per node.
 | `create_collision_filter` (self-denylist groups) | Jolt collision layers/filters - e.g. sibling sway spines that must not collide with each other |
 | Scene wind (`common.wind`, `wind_*` settings) | Per-step force `receptivity * (wind_velocity - body_velocity)` on every receptive body, with gusts, turbulence and a wavelength phase field |
 | `advance_time` (manual simulation clock: queue exact simulated seconds, `wall_clock`/`paused`/`manual` modes) | The editor's simulation time source - deterministic settles regardless of frame rate, window visibility or wall clock; ~10 simulated seconds settle in under a second |
-| `toggle_physics {enabled}`, `wake_physics_bodies` (scoped: `node_ids` or a `node_name`/`node_id` subtree) | Start and stop of the scene's physics play, and Jolt body activation while it plays; scoping keeps `--only` re-settles from waking (and toppling) already-settled structures elsewhere |
+| `physics_play`, `physics_stop {result: keep|revert}`, `wake_physics_bodies` (scoped: `node_ids` or a `node_name`/`node_id` subtree) | Start and stop of the scene's physics play (a play wakes every dynamic body; a scene is edited and saved stopped), and Jolt body activation while it plays |
 | `apply_physics_force` (force/torque/impulse at a point) | Direct Jolt body pokes - shove tests for balance rigs |
 
 The combination enables **staged construction**: with the sim frozen
-between explicit ticks, a script can place a body, tick 1.2 s, read the
-landed pose (`get_node_details`), and place the next course on the
-measured top - creation 17's cairn is stacked stone by stone this way,
-with per-course verification and retry.
+between explicit ticks, a script can stop the play, place a body, play and
+tick 1.2 s, read the landed pose (`get_node_details`), and place the next
+course on the measured top - creation 17's cairn is stacked stone by stone
+this way, with per-course verification and retry.
 
 ### Queries, verification, iteration
 
@@ -151,7 +151,7 @@ re-derive" rule). Highlights:
   margin)` AABB-fitted framing (a fitted eye cannot land inside the
   object), `screenshot_views()` multi-angle capture.
 - **Physics helpers**: `body()`, `joint()`, `joint_settings()`,
-  `anchor()`, `wind()`, `set_physics()`, scoped `wake_physics()`,
+  `anchor()`, `wind()`, `play_physics()`, `stop_physics()`, `wake_physics()` (play only),
   `advance_time()` / `run_simulation()` / `sim()` for the manual clock.
 - **Fail-soft finalize**: `with common.fail_soft(c, base_path,
   failed_glb=None):` around the build - a crash still screenshots the

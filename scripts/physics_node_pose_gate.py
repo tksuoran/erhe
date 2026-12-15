@@ -7,7 +7,8 @@ Runs one headless editor on the default scene with the manual simulation clock
 (deterministic) and records where a dropped ball and its box end up after each
 node -> body path: a static box carried by its parent node's edit (propagation,
 no teleport of the child), a selected ball left on the box for a second and then
-dragged off it, and an edit made while the simulation is paused. Run
+moved off it, and an edit made in the stopped scene; each edit is made stopped and
+each observation in a play. Run
 it on two builds and compare the two files: the positions must be identical.
 The run directories go under logs/physics_gate.
 """
@@ -56,7 +57,12 @@ try:
         print(label, json.dumps(rec), flush=True)
         return rec
 
-    mcp("toggle_physics", {"enabled": True})
+    def play():
+        mcp("physics_play", {"scene_name": scene})
+
+    def stop():
+        mcp("physics_stop", {"scene_name": scene, "result": "keep"})
+
     mcp("advance_time", {"mode": "manual"})
     mcp("create_node", {"scene_name": scene, "name": "phys_parent", "position": [0, 0, 20]})
     parent = node_id("phys_parent")
@@ -64,44 +70,45 @@ try:
     box = node_id("phys_box")
     mcp("create_shape", {"scene_name": scene, "shape": "uv_sphere", "name": "phys_ball", "radius": 0.5, "motion_mode": "dynamic", "mass": 1.0, "position": [0, 4, 20]})
     ball = node_id("phys_ball")
-    mcp("wake_physics_bodies", {"scene_name": scene, "node_ids": [ball]})
+    play()
     advance(2.0)
     state(ball, "1 ball on box (expect y~1.5 x~0)")
     state(box, "1 box")
 
-    # 2. carry: the parent's edit moves the box node through propagation; the box
+    # 2. carry: the parent's edit (stopped scene) moves the box node through propagation; the box
     # body must follow (no teleport on the child), so the ball loses its support.
+    stop()
     mcp("set_node_transform", {"scene_name": scene, "node_id": parent, "translation": [3, 0, 20]})
-    mcp("wake_physics_bodies", {"scene_name": scene, "node_ids": [ball]})
+    play()
     advance(2.0)
     state(ball, "2a ball after box carried away (expect fallen: y << 1)")
     state(box, "2a box (node x 3)")
+    stop()
     mcp("set_node_transform", {"scene_name": scene, "node_id": ball, "translation": [3, 4, 20]})
-    mcp("wake_physics_bodies", {"scene_name": scene, "node_ids": [ball]})
+    play()
     advance(2.0)
     state(ball, "2b ball dropped on carried box (expect x~3 y~1.5)")
 
-    # 3. selected = still simulated: rests on the box; only the drag holds it, so it falls from its release on.
+    # 3. selected = still simulated: rests on the box. A drag of a selected body is an edit, refused in a play.
     mcp("select_items", {"scene_name": scene, "ids": [ball]})
     advance(1.0)
     state(ball, "3a selected ball on the box (expect unchanged x~3 y~1.5, dynamic)")
-    mcp("drag_selection", {"translation": [2, 0, 0], "frames": 10, "release": True})
-    advance(0.5)
-    state(ball, "3b selected ball dragged off the box (expect x~5, falling)")
     mcp("select_items", {"scene_name": scene, "ids": []})
-    mcp("wake_physics_bodies", {"scene_name": scene, "node_ids": [ball]})
+    stop()
+    mcp("set_node_transform", {"scene_name": scene, "node_id": ball, "translation": [5, 4, 20]})
+    play()
     advance(2.0)
     state(ball, "3c ball off the box (expect fallen: y << 1)")
 
-    # 4. edit while paused, applied on resume.
-    mcp("toggle_physics", {"enabled": False})
+    # 4. edit while stopped, applied by the next play.
+    stop()
     mcp("set_node_transform", {"scene_name": scene, "node_id": parent, "translation": [8, 0, 20]})
     mcp("set_node_transform", {"scene_name": scene, "node_id": ball, "translation": [8, 4, 20]})
-    mcp("toggle_physics", {"enabled": True})
-    mcp("wake_physics_bodies", {"scene_name": scene, "node_ids": [ball]})
+    play()
     advance(2.0)
-    state(ball, "4 ball on box moved while paused (expect x~8 y~1.5)")
+    state(ball, "4 ball on box moved while stopped (expect x~8 y~1.5)")
     state(box, "4 box (node x 8)")
+    stop()
     out_path.write_text(json.dumps(result, indent=1, sort_keys=True))
     print("wrote", out_path)
 finally:

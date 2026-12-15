@@ -687,7 +687,6 @@ def main():
     try:
         c = Creation(TITLE, port=port, pause_s=0.0, reuse=True, keep_scenes=True, manage_windows=False)
         print(f"scene: {new_scene(c)}")
-        c.set_physics(False)
         c.mutate("set_scene_settings", {"scene_name": c.scene, "merge": True, "settings": {"_version": 3, "export_settings": {}}})
         navigation = c.call("get_scene_settings", {"scene_name": c.scene})["settings"]["export_settings"]["navigation"]
         level = make_level(navigation)

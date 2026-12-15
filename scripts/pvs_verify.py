@@ -822,11 +822,7 @@ def run_heavy(args, failures):
         wait_async_idle(port, "heavy", 300.0)
         # The bench instances carry dynamic bodies (not in the static set,
         # doc/plans/pvs.md D3): make every body static so the bake has the
-        # ~1500 instances as columns, and turn physics off.
-        try:
-            call(port, "toggle_physics", {"enabled": False})
-        except RuntimeError as error:
-            print(f"[heavy] toggle_physics: {error}")
+        # ~1500 instances as columns.
         nodes = call(port, "get_scene_nodes", {"scene_name": scene})
         node_list = nodes.get("nodes", []) if isinstance(nodes, dict) else []
         made_static = 0

@@ -128,7 +128,7 @@ class UnitTestRunner:
             self.test_select_items,
             self.test_select_items_clear,
             self.test_place_brush,
-            self.test_toggle_physics,
+            self.test_physics_play,
             self.test_invalid_scene,
             self.test_invalid_method,
             self.test_undo_redo,
@@ -356,12 +356,12 @@ class UnitTestRunner:
         nodes_after = self.client.call_ok("get_scene_nodes", {"scene_name": self.scene_name})["nodes"]
         assert len(nodes_after) == count_before + 1, f"Expected {count_before+1} nodes, got {len(nodes_after)}"
 
-    def test_toggle_physics(self):
-        r1 = self.client.call_ok("toggle_physics")
-        state1 = r1["dynamic_physics_enabled"]
-        r2 = self.client.call_ok("toggle_physics")
-        state2 = r2["dynamic_physics_enabled"]
-        assert state1 != state2, f"Toggle didn't change state: {state1} -> {state2}"
+    def test_physics_play(self):
+        arguments = {"scene_name": self.scene_name}
+        assert self.client.call_ok("get_physics_play_state", arguments)["state"] == "stopped", "A scene starts stopped"
+        assert self.client.call_ok("physics_play", arguments)["state"] == "playing", "physics_play did not start a play"
+        stopped = self.client.call_ok("physics_stop", {**arguments, "result": "revert"})
+        assert stopped["state"] == "stopped", f"physics_stop did not end the play: {stopped}"
 
     def test_invalid_scene(self):
         _, is_error = self.client.call("get_scene_nodes", {"scene_name": "nonexistent_scene_xyz"})
@@ -1035,15 +1035,6 @@ class SmokeTestRunner:
         print(f"SMOKE TEST  seed={self.seed}  duration={'infinite' if self.duration == 0 else f'{self.duration}s'}{physics_str}  max-faces={self.max_brush_faces}  max-verts={self.max_brush_vertices}")
         print("=" * 60)
 
-        # Disable physics if requested
-        if self.no_physics:
-            try:
-                status = self.client.call_ok("toggle_physics")
-                if status["dynamic_physics_enabled"]:
-                    self.client.call_ok("toggle_physics")  # was off, toggled on, toggle back off
-            except Exception:
-                pass
-
         # Discover scene
         try:
             scenes = self.client.call_ok("list_scenes")["scenes"]
@@ -1208,8 +1199,8 @@ class SmokeTestRunner:
 
     def _do_toggle(self):
         def action():
-            self.client.call_ok("toggle_physics")
-            self.client.call_ok("toggle_physics")
+            self.client.call_ok("physics_play", {"scene_name": self.scene_name})
+            self.client.call_ok("physics_stop", {"scene_name": self.scene_name, "result": "revert"})
         self._try("toggle", action)
 
     def _do_delete(self):
@@ -1344,7 +1335,7 @@ def main():
     parser.add_argument("--smoke-time", type=float, default=10.0, help="Smoke test duration (0=infinite)")
     parser.add_argument("--unit-only", action="store_true", help="Run only unit tests")
     parser.add_argument("--smoke-only", action="store_true", help="Run only smoke tests")
-    parser.add_argument("--no-physics", action="store_true", help="Disable physics during smoke test")
+    parser.add_argument("--no-physics", action="store_true", help="Leave out the play and stop actions of the smoke test")
     parser.add_argument("--max-brush-faces", type=int, default=20, help="Max brush face count for smoke test (default: 20)")
     parser.add_argument("--max-brush-vertices", type=int, default=20, help="Max brush vertex count for smoke test (default: 20)")
     args = parser.parse_args()

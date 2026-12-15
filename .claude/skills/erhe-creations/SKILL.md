@@ -398,14 +398,14 @@ file is read before any creation work:
   motor rigs, sibling-spine collision filters, scene wind + tuning
   tables. Creations 9-10, 13, 15.
 - `references/physics_rigs.md` - joint plumbing (anchors, limits,
-  drives), toggle/wake semantics, ragdolls, load-bearing motor rigs
+  drives), play/stop semantics, ragdolls, load-bearing motor rigs
   (the standing spider), pose probes and collision chains (Newton's
   cradle ball gap per backend). Creations 7-8, 14, 21.
 - `references/csg_hulls.md` - CSG carving (batched tools), authored
   convex-hull silhouettes, lattice/FFD deformation, bent-strip trim,
   probed hull-hugging bands, ship-scale composition. Creation 16.
 - `references/settling_rock_piles.md` - the manual simulation clock
-  (advance_time), deterministic settles, SCOPED wakes, staged
+  (advance_time), deterministic settles, whole-scene plays, staged
   construction (the cairn), rock piles, chamfer batches, dunes and
   cacti. Creation 17.
 - `references/blades_sweep.md` - the sweep shape for blades / leaves

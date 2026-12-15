@@ -285,10 +285,10 @@ def ball_offsets(c, ball_names):
 
 def capture_far_ball_peak(c, ball_names):
     """Step the manual clock until the far ball's outward swing stops
-    growing; the scene is left frozen there for the action screenshot."""
+    growing; the play ends there (keep), so the scene stands at the peak for
+    the action screenshot."""
     c.advance_time(mode="manual", max_step_ms=5.0)
-    c.set_physics(True)
-    c.wake_physics(node_name="Cradle Balls")
+    c.play_physics()
     best = 0.0
     t = 0.0
     step = 0.02
@@ -303,6 +303,7 @@ def capture_far_ball_peak(c, ball_names):
             best = far
         elif best > 0.05 and far < best - 1e-3:
             break
+    c.stop_physics()
     return best
 
 
@@ -311,7 +312,7 @@ def add_script_arguments(parser):
                         help="build the scene only: no screenshots, swing "
                              "probe, window changes or recording pause; the "
                              "scene camera is placed once to face the cradle "
-                             "and physics is left on")
+                             "and the scene is left playing")
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--jolt", dest="backend", action="store_const",
                          const="jolt", help=f"ball gap for the Jolt backend "
@@ -346,7 +347,6 @@ def main():
     # fail_soft captures a failure screenshot; --scene-only takes none.
     guard = contextlib.nullcontext() if scene_only else fail_soft(c, BASE)
     with guard:
-        c.set_physics(False)
         m = {
             "chrome": c.ensure_material("chrome", base_color=[0.96, 0.96, 0.97],
                                         roughness=0.30, metallic=1.0),
@@ -419,8 +419,8 @@ def main():
                 c.place_camera(*SHOTS[1][1:])
                 if not args.no_save:
                     c.save(SAVE_PATH)
-            c.set_physics(True)
-            print("Newton's Cradle scene built (physics ON).")
+            c.play_physics()
+            print("Newton's Cradle scene built (playing).")
             return
 
         if only:
@@ -434,13 +434,12 @@ def main():
         c.screenshot_views(BASE + "_swing", SHOTS)
         c.advance_time(mode="wall_clock")
         if not args.no_save:
-            # Save the frozen-at-peak state paused, so the file reloads
-            # mid-swing; the live editor keeps clicking afterwards.
-            c.set_physics(False)
+            # The stopped scene at the peak is saved, so the file reloads
+            # mid-swing; the live editor plays on afterwards.
             c.save(SAVE_PATH)
-            c.set_physics(True)
         c.place_camera(*SHOTS[1][1:])
-        print("Newton's Cradle complete (physics ON, cradle swinging).")
+        c.play_physics()
+        print("Newton's Cradle complete (playing, cradle swinging).")
 
 
 if __name__ == "__main__":

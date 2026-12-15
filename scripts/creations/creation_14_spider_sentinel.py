@@ -294,9 +294,7 @@ def main():
     scene = c.new_scene()
     print(f"scene: {scene}")
 
-    # Rig with the simulation frozen so the motors capture the standing pose.
-    c.set_physics(False)
-
+    # Rigged stopped so the motors capture the standing pose.
     c.ambience(ambient=[0.10, 0.10, 0.13],
                clear_color=[0.30, 0.34, 0.45, 1.0], grid=False,
                sky={"_version": 3, "enabled": True, "mode": 1})
@@ -362,17 +360,16 @@ def main():
 
     # ------------------------------------------------- stand, shove, recover
     rest_elev = body_axis_elevation(rest_rotation(c, "Spider Body Front"))
-    c.set_physics(True)
-    c.wake_physics()
-    print("Physics enabled - the motors hold the stance...")
+    # Front three-quarter view: the spider faces -Z (eyes + fangs).
+    c.place_camera([2.9, 1.5, -3.3], [0.0, 0.5, 0.3])
+    c.play_physics()
+    print("Physics playing - the motors hold the stance...")
     heights, drifts, _ = probe_pose(c, "Spider Body Front", rest_elev, "stand", seconds=6.0)
     stand_ok = min(heights) > 0.7 * center[1] and drifts[-1] < 10.0
     print(f"{'PASS' if stand_ok else 'FAIL'}: standing "
           f"(min height {min(heights):.3f} vs rest {center[1]:.3f}, "
           f"final lean {drifts[-1]:.1f} deg)")
 
-    # Front three-quarter view: the spider faces -Z (eyes + fangs).
-    c.place_camera([2.9, 1.5, -3.3], [0.0, 0.5, 0.3])
     c.screenshot("logs/creations/spider_sentinel_standing.png")
 
     print("Shoving the spider...")
@@ -387,8 +384,9 @@ def main():
     print(f"{'PASS' if recover_ok else 'FAIL'}: recovered "
           f"(final height {heights[-1]:.3f} vs rest {center[1]:.3f}, "
           f"final lean {drifts[-1]:.1f} deg)")
-    # The stagger slides the spider a meter or two; re-frame on where it
-    # actually ended up.
+    # The stagger slides the spider a meter or two; stop (the camera is an edit),
+    # then re-frame on where it actually ended up.
+    c.stop_physics()
     c.place_camera([position[0] + 2.9, 1.5, position[2] - 3.3],
                    [position[0], 0.5, position[2] + 0.3])
     c.screenshot("logs/creations/spider_sentinel_recovered.png")

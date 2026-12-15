@@ -36,9 +36,7 @@ def main():
     scene = c.new_scene()
     print(f"scene: {scene}")
 
-    # Rig with the simulation frozen; enable it only for the finale.
-    c.set_physics(False)
-
+    # The scene is rigged stopped; it plays only for the finale.
     c.ambience(ambient=[0.05, 0.05, 0.07],
                clear_color=[0.015, 0.015, 0.025, 1.0], grid=False, sky=False)
 
@@ -210,14 +208,13 @@ def main():
 
     # --------------------------------------------------------- the finale
     print("Releasing the wrecking ball...")
-    c.set_physics(True)
-    c.wake_physics()
+    c.play_physics()
     c.wait_seconds(8.0)
-    c.set_physics(False)  # freeze the aftermath pose
+    c.stop_physics()  # keep the aftermath pose
     c.screenshot("logs/creations/ragdoll_rumble_aftermath.png")
     if not args.no_save:
         c.save("res/editor/scenes/creations/ragdoll_rumble.glb")
-    print("Ragdoll Rumble complete (physics left disabled).")
+    print("Ragdoll Rumble complete (scene saved stopped).")
 
 
 if __name__ == "__main__":

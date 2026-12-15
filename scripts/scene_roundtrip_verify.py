@@ -816,14 +816,8 @@ def section_build_scene():
     print(f"  (scene: {scene})")
     node_ids = {}
 
-    # The fixture's dynamic bodies have no ground under them: with the
-    # simulation running they fall from the moment they exist, and the live
-    # snapshot, the saved file and the reloaded scene would each catch them
-    # at a different point of that fall. Nothing in the glTF leg checks a
-    # simulation step, so physics stays off until section_prefab_scene has
-    # taken its last snapshot (the USD physics leg pauses and resumes on its
-    # own for the same reason).
-    mutate("toggle_physics", {"enabled": False})
+    # The fixture's dynamic bodies have no ground under them; the scene stays
+    # stopped, so they stand where the file puts them in every snapshot.
 
     def block_shapes():
         # Shapes (geometry-normative meshes). "P6 Brush" doubles as the brush
@@ -1708,8 +1702,6 @@ def section_prefab_scene():
         for mismatch in mismatches[:10]:
             print(f"       {mismatch}")
 
-    # The last glTF-leg snapshot is taken; section_build_scene paused physics.
-    mutate("toggle_physics", {"enabled": True})
 
 
 # --------------------------------------------------------------------------
@@ -2349,10 +2341,8 @@ def usd_physics_leg(S):
     scene_name = "physics"
     if not usd_open_scene(S, USD_DATA_DIR / "physics.usda", scene_name):
         return
-    # The leg verifies what a file carries, and a simulation step moves what
-    # it is about to compare: every body of the fixture but the ground is
-    # dynamic or kinematic.
-    mutate("toggle_physics", {"enabled": False})
+    # The leg verifies what a file carries; the opened scene is stopped, so no
+    # simulation step moves what it compares.
 
     # A resource is a prim, so its name is a USD identifier: a name a save can
     # write as it stands is what a reload gives the item back
@@ -2398,7 +2388,6 @@ def usd_physics_leg(S):
     for mismatch in mismatches[:10]:
         print(f"       {mismatch}")
     usd_close_scene(S, reloaded_name)
-    mutate("toggle_physics", {"enabled": True})
 
 
 def usd_references_leg(S):

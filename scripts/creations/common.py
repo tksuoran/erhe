@@ -938,13 +938,17 @@ class Creation:
 
     # -------------------------------------------------------------- physics
 
-    def set_physics(self, enabled):
-        """Set the dynamic physics simulation on/off (toggle_physics takes
-        an explicit 'enabled' since 2026-08-08)."""
-        self.mutate("toggle_physics", {"scene_name": self.scene, "enabled": bool(enabled)})
+    def play_physics(self):
+        """Start the scene's physics play (it wakes every dynamic body). A playing scene refuses edits."""
+        self.mutate("physics_play", {"scene_name": self.scene})
+
+    def stop_physics(self, result="keep"):
+        """End the play: keep leaves the nodes where it put them, revert puts them back. A scene is saved stopped."""
+        self.mutate("physics_stop", {"scene_name": self.scene, "result": result})
 
     def wake_physics(self, node_name=None, node_ids=None):
-        """Wake dynamic bodies (they enter the world deactivated). Scoped
+        """Wake dynamic bodies during a play (refused in a stopped scene; a
+        play's start wakes every body). Scoped
         since 2026-08-09: node_name wakes the SUBTREE under that node,
         node_ids exactly those nodes (union when combined); no filter wakes
         the whole scene. Scope iterative re-settles (--only) so settled
@@ -976,8 +980,8 @@ class Creation:
 
     def run_simulation(self, seconds, max_step_ms=None, deadline_s=600.0):
         """Advance the simulation by exactly `seconds` under manual time and
-        block until the queue drains (physics settling: enable + wake first,
-        freeze with set_physics(False) after). Restores wall_clock mode."""
+        block until the queue drains (physics settling: inside a play,
+        freeze with stop_physics() after). Restores wall_clock mode."""
         self.advance_time(seconds=seconds, max_step_ms=max_step_ms, mode="manual")
         deadline = time.time() + deadline_s
         while time.time() < deadline:

@@ -143,7 +143,6 @@ def main():
 
     guard = contextlib.nullcontext() if scene_only else fail_soft(c, BASE)
     with guard:
-        c.set_physics(False)
         material = c.ensure_material("skin test", base_color=[0.62, 0.64, 0.68],
                                      roughness=0.35, metallic=0.9)
         c.light("directional", "Key", [4.0, 6.0, 4.0], [1.0, 0.98, 0.94], 3.0)

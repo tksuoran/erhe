@@ -634,16 +634,15 @@ MCP replies) with one group per step that names it.
   `Mcp_test.physics_stopped_scenes_stand_still` and
   `physics_play_by_toggle_physics_keeps_and_refuses`. Not run: a USD-enabled
   tree (`parsers/usd.cpp` lost one initializer).
-- S8 Scripts and tests (M3 - M5): convert every use to `physics_play` /
-  `physics_stop` by M4, in three commits. Checks: each script's groups that the
-  commit touched (`--only-<group>`). Then the pass of O4. Depends on S7.
-  - Done: `terrain_verify.py`, with the lift of a stroke removed
-    (`doc/editor/terrain.md` "Collision"). Accepted there: a Collision Level
-    driven by an expression on a simulated node builds bodies during the play,
-    and what its surface buries falls until the next play's start.
-  - Done: `level_tools_verify.py` and `character_verify.py`.
-  - The rest with the creations and the skill reference. Found by S7:
-    `physics_node_pose_gate.py` wakes and edits while simulating.
+- S8 Done: the scripts and the creations play and stop (M3 - M5), with the
+  lift of a terrain stroke removed (`doc/editor/terrain.md` "Collision"). The
+  pass of O4 follows. Accepted: a Collision Level driven by an expression on a
+  simulated node builds bodies during the play, and what its surface buries
+  falls until the next play's start. Open: the cairn of
+  `creations/creation_17_rock_piles.py` slumps from its fifth course on. Not
+  known: whether it stood before this series, since the script's node lookup
+  by name failed then. Not its cause: the fallen stones (deleted by id) and
+  the scope of the wake (the cairn was always woken whole).
 - S9 `toggle_physics` and `simulation_setting` removed (M2);
   `doc/agents/mcp_server_usage.md`. Checks: a grep finds no caller;
   `test_editor_mcp.py`'s tool list case. Depends on S8.

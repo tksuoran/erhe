@@ -130,7 +130,6 @@ def run(client):
     client.call("create_joint", {"scene_name": SCENE, "node_name": "Hinge Pivot", "settings_name": "Hinge Limits"})
     client.call("import_gltf", {"scene_name": SCENE, "path": GLTF_PATH})
     advance(client, 30)
-    client.call("toggle_physics", {"enabled": False})
     advance(client)
 
     # --- 1. the joint ---------------------------------------------------

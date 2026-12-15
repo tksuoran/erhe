@@ -15,7 +15,7 @@ with a sphere-drop packing (largest first, every rock rested on the
 heap below it), then the simulation runs DETERMINISTICALLY through the
 advance_time MCP tool (manual simulation clock, 2026-08-09) - exactly
 N simulated seconds regardless of wall clock, window visibility or
-frame rate - and the aftermath is frozen with toggle_physics.
+frame rate - and the aftermath is kept with physics_stop.
 """
 
 import math
@@ -207,7 +207,10 @@ def stack_cairn(c, yard, rng):
     on its MEASURED pose (the stack is followed as it drifts). Dropping a
     whole pre-stacked tower at once collapsed twice - iteration 1's tall
     slabs scattered, iteration 2's near-resting stack still slumped to two
-    courses. Runs inside settle_rocks' manual-time window, physics ON."""
+    courses. Runs inside settle_rocks' manual-time play; each stone is laid in the
+    stopped scene, and every play wakes the whole scene."""
+    c.stop_physics()  # settle_rocks calls this inside its play
+    playing = False
     center = [6.5, 0.0, -3.4]
     root = c.group("Cairn", center)
     flat = rock_points(rng, 15, (1.0, 0.30, 0.86), 0.09)
@@ -223,25 +226,32 @@ def stack_cairn(c, yard, rng):
         for attempt in range(3):
             pos = [top_x + rng.uniform(-0.03, 0.03), top_y + half + 0.01,
                    top_z + rng.uniform(-0.03, 0.03)]
+            if playing:
+                c.stop_physics()  # a playing scene refuses the new stone
+                playing = False
             node_id = yard.rock(f"Cairn c{i}", pos, s, root,
                                 archetype="cairn_flat",
                                 rotation=tilt_yaw_quat(rng, 2.0), friction=1.5)
             yard.apply_rock_friction()
-            name = f"Cairn c{i} rock {yard.counter}"
-            # Wake the whole cairn stack, not just the laid stone: the
-            # courses below must stay cooperative (compact under the new
-            # load) or stones slide off - a per-stone wake slumped the
-            # tower. The rest of the scene stays settled.
-            c.wake_physics(node_name="Cairn")
+            # The play wakes the whole scene, the cairn stack with it: the
+            # courses below must stay cooperative (compact under the new load).
+            c.play_physics()
+            playing = True
             sim(c, 1.2)
-            position, _rotation = c.node_world_pose(name)
+            details = c.call("get_node_details", {"scene_name": c.scene, "node_id": node_id})
+            position = details["world_transform"]["translation"]
+            print(f"cairn course {i} attempt {attempt}: y {position[1]:.3f}, top {top_y:.3f}")
             if position[1] > top_y - half:
                 break
             # The discarded stone's id must leave the chamfer list too or
             # the post-settle chamfer batch fails on a missing node.
-            c.delete_nodes(names=[name])
+            c.stop_physics()
+            playing = False
+            c.delete_nodes(ids=[node_id])
             yard.chamfer_ids = [i_ for i_ in yard.chamfer_ids if i_ != node_id]
         top_x, top_y, top_z = position[0], position[1] + half, position[2]
+    if not playing:
+        c.play_physics()  # settle_rocks ends the play
 
 
 def build_outcrop(c, yard, rng):
@@ -517,24 +527,18 @@ def build_pebbles(c, yard, rng):
 
 # ------------------------------------------------------------------ settling
 
-def settle_rocks(c, cairn_stage=None, pre_s=7.0, post_s=3.0, wake_scope=True):
+def settle_rocks(c, cairn_stage=None, pre_s=7.0, post_s=3.0):
     """Deterministic physics settle under the MANUAL simulation clock
     (advance_time MCP tool): simulation time is frozen except explicit
     ticks, so mid-settle construction (the staged cairn) places bodies
     into a world that is standing still - regardless of wall clock,
-    frame rate or window visibility. Freezes the aftermath.
+    frame rate or window visibility. Keeps the aftermath (physics_stop).
 
-    wake_scope: True wakes the whole scene (full build); a node name wakes
-    only that subtree (--only re-settles must not topple the piles that are
-    already built); None skips the wake (staged construction wakes each
-    body as it is laid)."""
+    The play wakes every dynamic body, so an --only re-settle wakes the
+    piles already built too (they were settled and sleep again)."""
     c.settle()
     c.advance_time(mode="manual", max_step_ms=500.0)
-    c.set_physics(True)
-    if wake_scope is True:
-        c.wake_physics()
-    elif wake_scope:
-        c.wake_physics(node_name=wake_scope)
+    c.play_physics()
     sim(c, pre_s)
     if cairn_stage is not None:
         cairn_stage()
@@ -542,7 +546,7 @@ def settle_rocks(c, cairn_stage=None, pre_s=7.0, post_s=3.0, wake_scope=True):
     status = c.advance_time()
     print(f"settled: simulation_time_s={status.get('simulation_time_s', 0):.2f} "
           f"frame={status.get('frame_number')}")
-    c.set_physics(False)
+    c.stop_physics()
     c.advance_time(mode="wall_clock")
 
 
@@ -653,10 +657,9 @@ def build(c, args, only):
             "scene_name": c.scene, "material_name": "dry earth"})
         print(f"dry earth material: {details}")
 
-    # Physics stays DISABLED through the whole build (skill rule: joints /
-    # drops capture fallen poses otherwise); settle_rocks() flips it on for
-    # exactly the simulated settle window and freezes the aftermath.
-    c.set_physics(False)
+    # The scene stays stopped through the whole build (skill rule: joints /
+    # drops capture fallen poses otherwise); settle_rocks() plays it for
+    # exactly the simulated settle window and keeps the aftermath.
 
     rng = random.Random(1717)
     yard = RockYard(c, rng, rock_materials)
@@ -678,15 +681,13 @@ def build(c, args, only):
             raise SystemExit(f"--only '{only}' unknown; objects: {list(piles)}")
         c.delete_nodes(names=[only])
         if only == "Cairn":
-            # wake_scope None: the staged cairn wakes each stone as it is
-            # laid; nothing else may wake or the settled piles could topple.
             settle_rocks(c, cairn_stage=lambda: stack_cairn(c, yard, rng),
-                         pre_s=0.5, post_s=2.0, wake_scope=None)
+                         pre_s=0.5, post_s=2.0)
         else:
             piles[only]()
             yard.apply_rock_friction()
             if only not in ("Pebbles", "Dunes", "Cacti", "Agaves"):
-                settle_rocks(c, pre_s=7.0, post_s=1.0, wake_scope=only)
+                settle_rocks(c, pre_s=7.0, post_s=1.0)
         yard.apply_chamfer()
         eye, target = c.shot_relative(only, [5.0, 2.6, 5.5], [0.0, 0.8, 0.0])
         c.screenshot_views("logs/creations/rockfall", [("only", eye, target)])

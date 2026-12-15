@@ -3,7 +3,7 @@
 
 usage: shadow_fit_ab.py <editor binary> <output jsonl> [scene commands file] [scene name]
 Compare two builds of the fit with cmp on the two output files; the build directory for run
-directories is logs. Everything is deterministic (physics off, scripted camera / light / mesh moves), so two builds of the
+directories is logs. Everything is deterministic (a stopped scene, scripted camera / light / mesh moves), so two builds of the
 fit must produce byte-identical output files.
 """
 import argparse
@@ -85,7 +85,6 @@ try:
             })
         handle.write(json.dumps(rec, sort_keys=True) + "\n")
 
-    mcp("toggle_physics", {"enabled": False})
     rot0 = [-0.215206116437912, 0.0, 0.0, 0.9765686392784119]
     with out_path.open("w") as handle:
         cams = mcp("get_scene_cameras", {"scene_name": SCENE})

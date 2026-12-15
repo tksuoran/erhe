@@ -3,8 +3,8 @@
 
 Launches a headless editor, or drives the one on --port. For every case it rebuilds the Newton's cradle of
 scripts/creations/creation_21_newtons_cradle.py (--reuse --scene-only
---no-save, which CLOSES the editor's open scenes first) so each drag starts
-from a cradle at rest: an undamped cradle keeps the energy of every earlier
+--no-save, which CLOSES the editor's open scenes first, and leaves the cradle
+playing, as the drags need) so each drag starts from a cradle at rest: an undamped cradle keeps the energy of every earlier
 release, and a leftover swing lets balls collide in ways that belong to an
 earlier case, not to that case's drag.
 

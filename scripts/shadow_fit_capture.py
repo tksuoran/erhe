@@ -185,7 +185,6 @@ def scenario_dragmid(handle):
 
 SCENARIOS = {"dragmid": scenario_dragmid, "static": scenario_static, "orbit": scenario_orbit, "pan": scenario_pan, "drag": scenario_drag, "sun": scenario_sun}
 
-mcp("toggle_physics", {"enabled": False})
 for name in sys.argv[2:]:
     last_corners = None
     with (OUT / f"heavy_{name}.txt").open("w") as handle:

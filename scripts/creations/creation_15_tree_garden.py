@@ -145,10 +145,8 @@ def main():
     scene = c.new_scene()
     print(f"scene: {scene}")
 
-    # Build with the simulation OFF: the sway joints must capture the
-    # authored pose as the rest pose (glade bendy-plant recipe).
-    c.set_physics(False)
-
+    # Built stopped: the sway joints capture the authored pose as the rest pose
+    # (glade bendy-plant recipe).
     c.ambience(ambient=[0.18, 0.22, 0.20],
                clear_color=[0.55, 0.70, 0.88, 1.0], grid=False,
                sky={"_version": 3, "enabled": True, "mode": 1})
@@ -285,12 +283,12 @@ def main():
     c.wind(enabled=True, direction=[1.0, 0.0, 0.35], speed=3.0,
            gust_amplitude=2.2, gust_frequency=0.4, turbulence=0.45,
            wavelength=14.0)
-    c.set_physics(True)
-    c.wake_physics()
+    c.play_physics()
     probe_tilt(c, ["Metsäkuusi Trunk", "Rauduskoivu Trunk", "Metsätammi Trunk",
                    "Kotikataja Trunk", "Euroopanmarjakuusi Trunk",
                    "Jokipaju Stem 0", "Orapaatsama Stem 0",
                    "Suippuorapihlaja Stem 0"])
+    c.stop_physics()  # the camera edits below need a stopped scene
 
     # shadow_range(160) above also raised the camera far plane to 160 m
     # (the projection default is 64 m - the first framing of this garden

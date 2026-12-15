@@ -16,23 +16,21 @@ advances). Wrappers: `c.advance_time(...)`, `c.run_simulation(seconds)`
 (queue + poll + restore wall_clock), `common.sim(c, seconds)` (mid-settle
 tick, no mode switch).
 
-- **Settle recipe**: build everything with physics DISABLED, then
-  `advance_time mode=manual` -> `set_physics(True)` -> `wake_physics()`
-  -> advance N seconds -> `set_physics(False)` -> `mode=wall_clock`.
+- **Settle recipe**: build everything in the stopped scene, then
+  `advance_time mode=manual` -> `play_physics()` (wakes every body)
+  -> advance N seconds -> `stop_physics()` -> `mode=wall_clock`.
   Identical result windowed or headless, any frame rate; ~10 simulated
   seconds settle in under a second of wall time.
-- **Scope the wake on iterative re-settles** (2026-08-09):
-  `c.wake_physics(node_name=<subtree>)` / `(node_ids=[...])` wakes only
-  that scope - an unscoped wake during an `--only <pile>` re-settle
-  wakes EVERY dynamic body and can topple already-built structures
-  (the cairn). Staged construction wakes each body as it is laid
-  (`node_ids=[stone]`); contact wakes whatever it lands on.
+- **Every play wakes the whole scene**: an `--only <pile>` re-settle
+  wakes the piles already built too (settled bodies sleep again; a
+  tall structure can still topple, so verify it afterwards). A scoped
+  wake (`c.wake_physics(node_name=...)`) is possible only inside a play.
 - **Staged construction**: with the sim frozen between explicit ticks,
-  you can PLACE BODIES MID-SETTLE: creation 17's cairn lays one flat
-  slab per course, ticks 1.2 s, reads the stone's landed pose
-  (node_world_pose) and lays the next course on the MEASURED top,
-  following the stack as it drifts. Wake each stone after placement
-  (bodies spawn asleep). Dropping a whole pre-stacked tower at once
+  you can PLACE BODIES MID-SETTLE: creation 17's cairn stops the play,
+  lays one flat slab per course, plays again for 1.2 s, reads the
+  stone's landed pose (node_world_pose) and lays the next course on the
+  MEASURED top, following the stack as it drifts (a play wakes every
+  body, so no wake call). Dropping a whole pre-stacked tower at once
   collapses - twice confirmed.
 - The sim is deterministic in TIME but not bit-identical across runs
   (Jolt threading): a staged course can still slide off on an unlucky

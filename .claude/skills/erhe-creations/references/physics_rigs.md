@@ -14,13 +14,13 @@ references/settling_rock_piles.md.
   settings_name=<library settings>`. Limits: lock linear = all axes
   0..0; hinge = lock 2 angular + range on one; ball = range on all 3;
   weld = everything locked; pendulum-to-world = no connected node.
-- `toggle_physics` takes an explicit `enabled` bool since 2026-08-08
-  (omit = old toggle behavior) - no toggle-and-verify dance. Bodies
-  still spawn DEACTIVATED unless created with `wake: true` on
-  `create_physics_body`; `wake_physics()` remains for waking a whole
-  scene after enabling (scoped variants: see the settle recipe in
-  references/settling_rock_piles.md). Freeze an aftermath pose by
-  `toggle_physics enabled=false` before save.
+- A scene simulates only while it plays: `c.play_physics()`
+  (`physics_play`) starts a play and wakes every dynamic body;
+  `c.stop_physics()` (`physics_stop` keep) ends it with the nodes where
+  the simulation put them, `c.stop_physics("revert")` puts them back.
+  A playing scene refuses edits (a camera move, a new node) and a stopped
+  scene refuses `wake_physics()` and `apply_physics_force`: stop, edit,
+  play again. Save only a stopped scene (the aftermath pose is kept).
 - Pure-visual child parts: `strip_physics(node_id)`.
 - `apply_physics_force` pokes a dynamic body (force / torque / impulse +
   optional world `point`). Impulses act immediately; forces last one

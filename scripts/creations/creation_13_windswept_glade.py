@@ -625,10 +625,8 @@ def main():
     scene = c.new_scene()
     print(f"scene: {scene}")
 
-    # Build with the simulation OFF: the sway joints must capture the
-    # authored pose as the rest pose (see the skill's bendy-plant recipe).
-    c.set_physics(False)
-
+    # Built stopped: the sway joints capture the authored pose as the rest pose
+    # (see the skill's bendy-plant recipe).
     c.ambience(ambient=[0.16, 0.20, 0.16],
                clear_color=[0.45, 0.62, 0.85, 1.0], grid=False,
                sky={"_version": 3, "enabled": True, "mode": 1})
@@ -788,16 +786,16 @@ def main():
     c.wind(enabled=True, direction=[1.0, 0.0, 0.35], speed=3.0,
            gust_amplitude=2.2, gust_frequency=0.4, turbulence=0.45,
            wavelength=9.0)
-    c.set_physics(True)
-    c.wake_physics()
+    c.place_camera([6.8, 3.2, 7.6], [0.0, 1.3, -0.8])
+    c.play_physics()
 
     probe_tilt(c, ["Oak A Trunk", "Fern 0 Rachis 0.0", "Flower 0 Stem 0",
                    "Grass 0 Spine", "Willow A Curtain 0"])
 
-    c.place_camera([6.8, 3.2, 7.6], [0.0, 1.3, -0.8])
     c.screenshot("logs/creations/windswept_glade.png")
     c.wait_seconds(3.0)
     c.screenshot("logs/creations/windswept_glade_gust.png")
+    c.stop_physics()
     if not args.no_save:
         c.save("res/editor/scenes/creations/windswept_glade.glb")
     print("Windswept Glade complete.")

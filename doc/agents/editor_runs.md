@@ -221,7 +221,7 @@ fall into:
 - **Actions**: `create_shape`, `create_node`, `place_brush`,
   `request_brush_geometry`, `select_items`, `transform_selection`,
   `reparent_item`, `create_scope`, `edit_material`,
-  `lock_items`/`unlock_items`, `add_tags`/`remove_tags`, `toggle_physics` +
+  `lock_items`/`unlock_items`, `add_tags`/`remove_tags`, `physics_play` / `physics_stop` +
   the `*_physics_*` family, mesh-component editing
   (`set_mesh_component_mode`, `select_mesh_components`,
   `remesh`/`decimate`/`smooth`, ...), `save_scene`,
