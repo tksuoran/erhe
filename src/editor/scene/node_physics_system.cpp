@@ -41,6 +41,13 @@ constexpr float c_min_scale = 1.0e-6f;
         (difference.z <= (c_scale_tolerance * magnitude.z));
 }
 
+// Only these bodies carry or produce kinetic energy that the simulation reacts to.
+[[nodiscard]] auto can_carry_velocity(const IRigid_body& rigid_body) -> bool
+{
+    const Motion_mode mode = rigid_body.get_motion_mode();
+    return (mode == Motion_mode::e_dynamic) || (mode == Motion_mode::e_kinematic_physical);
+}
+
 } // anonymous namespace
 
 Node_physics_system::Node_physics_system(Scene_root& scene_root)
@@ -530,20 +537,29 @@ void Node_physics_system::place_body_at_rest(Node_physics_entry& entry)
     entry.rigid_body->set_angular_velocity(glm::vec3{0.0f});
 }
 
+void Node_physics_system::place_body(Node_physics_entry& entry)
+{
+    if (!entry.rigid_body || (entry.node == nullptr)) {
+        return;
+    }
+    if (can_carry_velocity(*entry.rigid_body)) {
+        place_body_at_rest(entry);
+    } else {
+        write_body_from_node(entry);
+    }
+}
+
 void Node_physics_system::teleport_to_node(const erhe::scene::Node& node)
 {
     Node_physics_entry* const entry = find(node);
     if ((entry == nullptr) || !entry->rigid_body) {
         return;
     }
-    const Motion_mode mode = entry->rigid_body->get_motion_mode();
-    // Only dynamic and kinematic-physical bodies can carry or produce kinetic
-    // energy that the simulation reacts to.
-    if ((mode != Motion_mode::e_dynamic) && (mode != Motion_mode::e_kinematic_physical)) {
+    if (!can_carry_velocity(*entry->rigid_body)) {
         return;
     }
     place_body_at_rest(*entry);
-    if (mode == Motion_mode::e_dynamic) {
+    if (entry->rigid_body->get_motion_mode() == Motion_mode::e_dynamic) {
         // Wake the body so gravity and the (possibly new) constraint take
         // effect from the placed pose instead of the body floating asleep.
         entry->rigid_body->begin_move();
@@ -567,11 +583,8 @@ void Node_physics_system::place_bodies_at_rest()
         if (!entry->rigid_body || (entry->node == nullptr)) {
             continue;
         }
-        const Motion_mode mode = entry->rigid_body->get_motion_mode();
-        if ((mode == Motion_mode::e_dynamic) || (mode == Motion_mode::e_kinematic_physical)) {
-            place_body_at_rest(*entry);
-        } else if (is_node_pose_pending(*entry)) {
-            write_body_from_node(*entry);
+        if (can_carry_velocity(*entry->rigid_body) || is_node_pose_pending(*entry)) {
+            place_body(*entry);
         }
     }
 }
@@ -734,12 +747,8 @@ void Node_physics_system::wake_around_static_body(const erhe::math::Aabb& bounds
     m_scene_root.get_physics_world().activate_bodies_in_box(erhe::math::Aabb{.min = bounds.min - margin, .max = bounds.max + margin});
 }
 
-void Node_physics_system::apply_pending_node_poses()
+void Node_physics_system::take_pending_node_poses()
 {
-    ERHE_PROFILE_FUNCTION();
-
-    ++m_node_pose_pass;
-
     // Take the queue and clear the flags under the lock, so a write that
     // lands while the copy is worked on queues the entry again for the next
     // pass instead of being lost.
@@ -764,6 +773,26 @@ void Node_physics_system::apply_pending_node_poses()
             return lhs->node->get_depth() < rhs->node->get_depth();
         }
     );
+}
+
+void Node_physics_system::place_pending_bodies()
+{
+    ERHE_PROFILE_FUNCTION();
+
+    take_pending_node_poses();
+    for (Node_physics_entry* const entry : m_pending_processing) {
+        place_body(*entry);
+    }
+    m_pending_processing.clear();
+}
+
+void Node_physics_system::apply_pending_node_poses()
+{
+    ERHE_PROFILE_FUNCTION();
+
+    ++m_node_pose_pass;
+
+    take_pending_node_poses();
     for (Node_physics_entry* const entry : m_pending_processing) {
         entry->node_pose_applied_pass = m_node_pose_pass;
         write_body_from_node(*entry);

@@ -462,8 +462,8 @@ stroke, region operations, a resample and a moved terrain move no content.
   and the moves are one undo entry: undo puts the poses back, then the
   heights with their bodies; redo writes the heights and their bodies, then
   the poses. A refused compound (a refused follow-up) moves nothing and the
-  stroke is recorded alone. A static or kinematic body is teleported with
-  its node by the transform operation; the foliage index follows through
+  stroke is recorded alone. A static or kinematic body follows its
+  node (`doc/editor/physics.md` "Bodies of a stopped scene"); the foliage index follows through
   its transform observers.
 - Each walk logs at info `Terrain stroke content follow on '<terrain>'`
   with the nodes walked, the candidates (content meshes over the record),

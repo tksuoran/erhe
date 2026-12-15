@@ -161,7 +161,11 @@ Each is checked by the step that depends on it, before that step's code.
 - A2 The writeback and the fixed steps mark no scene dirty and record
   nothing, so a reverted play leaves the save state as it was. S2.
 - A3 `apply_pending_node_poses()` can place bodies without giving them a
-  velocity when the scene is stopped (a teleport form of the write). S6.
+  velocity when the scene is stopped (a teleport form of the write). Read in
+  S6: false for the pass as it was, whose `set_world_transform()` gives a
+  kinematic physical body a velocity and does not move it before a step; a
+  stopped scene has a pass of its own, `place_pending_bodies()`, which
+  teleports (`IRigid_body::teleport()`) and re-targets nothing.
 - A4 Ctrl+F6 and Ctrl+Shift+F6 have no default binding, and a binding with a
   modifier does not also run the command bound to the bare key (F6,
   `Game.toggle_play`). S5.
@@ -617,15 +621,30 @@ MCP replies) with one group per step that names it.
 - S5 Done: `Scene_play_controls` (`scene/scene_play_controls.*`, T1 - T3,
   T5 without the conflict list of S11). Checks that stay:
   `physics_play_verify.py --only-controls`.
-- S6 Stopped scenes follow edits (P3, P6's edge call, P7): the pose pass for
-  stopped scenes (A3), the simulation-running edge moved into
-  `play_scene()` / `stop_scene()`, the selection hold removed. Files:
-  `app_scenes.cpp`, `scene/node_physics_system.*`, `scene/scene_root.*`.
-  Checks: MCP cases - a body moved while stopped is found at its new place
-  by a query with no play in between; a selected dynamic body falls in a
-  play; `physics_node_pose_gate.py`. Depends on S3.
-  `Transform_tool::take_back_node_edit()` and `Scene_play::stop()` teleport
-  bodies themselves: the step decides which of them the pose pass replaces.
+- S6 Done: the pose pass of stopped scenes (P3, A3), the simulation-running
+  edge in `Scene_play` (P6) and no hold of a selected body (P7), described in
+  `doc/editor/physics.md` "Bodies of a stopped scene" and "Play". Checks that
+  stay: `Mcp_test.physics_stopped_*` and `physics_play_drops_a_selected_body`.
+- S6b What a play starts from, three gaps S6 found; a play's start has the
+  same result for a scene just edited and for the same scene saved and
+  reloaded.
+  - A joint side without a body is anchored in the world where its constraint
+    was built, so a jointed body moved while stopped is pulled back by the
+    play. The constraints with such a side are rebuilt from their nodes at the
+    play's start, as a load builds them; confirm first that a reload does
+    anchor at the new place.
+  - `Node_physics.initial_linear_velocity` and `initial_angular_velocity` are
+    given to the body at every play's start, after the record, and never to a
+    body of a stopped scene (P3).
+  - `Terrain_system::lift_buried_bodies()` raises a body and leaves its node.
+    In a stopped scene a terrain stroke lifts nothing; a play's start lifts
+    the buried dynamic bodies after the record, so a revert gives the nodes
+    back.
+  Files: `scene/scene_play.cpp`, `scene/joint_system.*`,
+  `scene/node_physics_system.*`, `terrain/terrain_system.*`. Checks: MCP
+  cases - each gap in a first play, a second play after a revert, and after a
+  save and reload; the terrain script's groups of the lift. Coder: `opus`.
+  Depends on S6.
 - S7 The default (R1, P2, P4, M1, M2): `dynamic_enable` removed,
   `is_simulating()` is the play state, `has_physics_world()` replaces the
   `static_enable` reads, `toggle_physics` becomes the alias, the settings
@@ -638,6 +657,13 @@ MCP replies) with one group per step that names it.
   a scene that does not play (P3); `Physics_driven_drag::
   is_pull_of_jointed_bodies()` and `take_back_node_edit()` ask the play state
   in place of `App_scenes::is_simulating()`.
+  What S6 left for a scene that simulates through `dynamic_enable` alone, and
+  S7 removes: the `set_physics_simulation_running()` call in
+  `App_scenes::after_physics_simulation_steps()`; the `teleport_to_node()`
+  calls of `Node_transform_operation` and `Transform_tool::cancel_node_drag()`,
+  which the pose pass replaces (those of `Joint_system` stay); the kinematic
+  hold of `Physics_driven_drag::begin()` / `release()` with
+  `Node_physics_system::begin_interaction()` / `end_interaction()`.
 - S8 Scripts and tests (M3 - M5): convert every use to `physics_play` /
   `physics_stop` by M4, in three commits - `terrain_verify.py`;
   `level_tools_verify.py` and `character_verify.py`; the rest with the
@@ -687,7 +713,7 @@ refers here. "P-S3" is S3 of this plan, "A-S9" is S9 of
      loss that exists today (the animation plan's F11) and comes before any
      step that lets the user key a property.
   2. P-S1, P-S2, P-S5: the play state, its two ends, the controls.
-  3. P-S3, P-S4, P-S6, P-S7, P-S8, P-S9: the gate, the default, the scripts.
+  3. P-S3, P-S4, P-S6, P-S6b, P-S7, P-S8, P-S9: the gate, the default, the scripts.
      These finish R1 - R3.
   4. P-S10, P-S11: exclusivity (R4).
   5. A-S1 - A-S8, A-S10: animatable properties, keying, the rows, the USD

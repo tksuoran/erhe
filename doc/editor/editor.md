@@ -219,7 +219,8 @@ In order:
    a failed wait sleeps 250 ms.
 4. `App_scenes::before_physics_simulation_steps` (the node -> body writes
    the transform observers queued since the previous frame, plus the
-   kinematic physical re-targets; `Node_physics_system::apply_pending_node_poses`),
+   kinematic physical re-targets; `Node_physics_system::apply_pending_node_poses`,
+   or `place_pending_bodies` for a scene that does not simulate),
    then one `update_physics_simulation_fixed_step` per fixed step of
    `Time::for_each_fixed_step`. Both hold
    `Scene_root::get_physics_step_mutex()`; R code that reads body state (the

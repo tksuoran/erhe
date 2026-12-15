@@ -399,8 +399,8 @@ void Scene::update_subtree_transforms(erhe::Hierarchy& prim, const bool carry_bo
     // with its edited ancestor; the recompute reaches each carried node's
     // transform observers, through which the editor's physics system queues
     // the body for the node -> body write before the next simulation steps
-    // (Node_physics_system::apply_pending_node_poses; queued while paused,
-    // applied on resume).
+    // (Node_physics_system::apply_pending_node_poses, or
+    // place_pending_bodies in a scene that does not simulate).
     for (const auto& child : prim.get_children()) {
         // Type-bit test + static_cast: this loop visits every node under a
         // moving subtree each frame, so avoid dynamic_pointer_cast's RTTI

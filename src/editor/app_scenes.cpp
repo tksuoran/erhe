@@ -39,8 +39,6 @@
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_verify/verify.hpp"
 
-#include <imgui/imgui.h>
-
 #include <algorithm>
 #include <utility>
 
@@ -165,13 +163,6 @@ void App_scenes::notify_scene_source_path_changed(Scene_root& scene_root)
     }
 }
 
-void App_scenes::imgui()
-{
-    for (const auto& scene_root : m_scene_roots) {
-        scene_root->imgui();
-    }
-}
-
 auto App_scenes::is_saving(const Scene_root& scene_root) const -> bool
 {
     // A scene save reads the scene on a worker: its simulation pauses.
@@ -202,20 +193,20 @@ void App_scenes::before_physics_simulation_steps()
 {
     ERHE_PROFILE_FUNCTION();
 
-    // Overlap phase (M1): reads node transforms into the bodies. The
-    // pause / resume edge and the node flag edits are M2
-    // (after_physics_simulation_steps()).
+    // Overlap phase (M1): reads node transforms into the bodies. The node
+    // flag edits are M2 (after_physics_simulation_steps()).
     for (const auto& scene_root : m_scene_roots) {
         const Physics_config& physics = scene_root->get_scene_settings().physics;
         if (!physics.static_enable || is_saving(*scene_root)) {
             continue;
         }
-        // Shapes follow node scale even while the simulation is off (doc/editor/physics.md).
+        // Shapes and bodies follow their nodes in a stopped scene too (doc/editor/physics.md).
         scene_root->apply_pending_shape_scales();
-        if (!is_simulating(*scene_root, physics)) {
-            continue;
+        if (is_simulating(*scene_root, physics)) {
+            scene_root->before_physics_simulation_steps();
+        } else {
+            scene_root->place_pending_bodies();
         }
-        scene_root->before_physics_simulation_steps();
     }
 }
 
@@ -872,13 +863,10 @@ void App_scenes::after_physics_simulation_steps()
         }
         const Physics_config& physics = scene_root->get_scene_settings().physics;
         const bool running = is_simulating(*scene_root, physics);
-        // Edge-triggered: clears no_transform_update from body-driven nodes
-        // on pause and restores it on resume, so paused bodies follow
-        // hierarchy edits again (the flag otherwise sticks - no deactivation
-        // events fire while the simulation is not stepping). M1 gates its
-        // steps on the same settings, which M2 alone edits, so the edge
-        // lands on the frame whose M1 first skipped (or resumed) stepping.
-        scene_root->set_physics_simulation_running(running);
+        // S7 of doc/plans/physics_play.md removes this: a scene that simulates through dynamic_enable alone has no play to make its edges.
+        if (!scene_root->get_scene_play().is_playing()) {
+            scene_root->set_physics_simulation_running(running);
+        }
         // The node flag edits of the activation changes the steps reported.
         scene_root->apply_queued_body_activations();
         if (!running) {

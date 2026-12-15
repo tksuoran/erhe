@@ -8,7 +8,6 @@
 #include "level/level_kits.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation.hpp"
-#include "operations/physics_play_operation.hpp"
 #include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
@@ -269,7 +268,7 @@ auto Operation_stack::execute_now(const std::shared_ptr<Operation>& operation) -
     return execute_and_record(operation);
 }
 
-void Operation_stack::record_play(const std::shared_ptr<Physics_play_operation>& operation)
+void Operation_stack::record_play(const std::shared_ptr<Operation>& operation)
 {
     verify_main_thread();
     ERHE_VERIFY(!m_executing);

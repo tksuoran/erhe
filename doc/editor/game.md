@@ -19,8 +19,9 @@ A scene plays with a player or without one, and one player plays at a time.
 - A playing scene's physics steps while it plays, whatever the scene's
   simulation setting (`Physics_config::dynamic_enable`, ruling G7 of
   `doc/plans/simple_game.md`); every other open scene steps as its own
-  setting says. `App_scenes::is_simulating()` is the one rule the steps, the node
-  -> body pass, the writeback edges, the Physics tool's and the Transform
+  setting says. `App_scenes::is_simulating()` is the one rule the steps, the form of
+  the node -> body pass (`doc/editor/physics.md` "Bodies of a stopped scene"),
+  the writeback, the Physics tool's and the Transform
   tool's physics drags and MCP `physics_drag` read. Play and stop do not write
   the setting; the Physics window shows a playing scene that simulates with
   the setting off next to its checkbox. The setting itself is read only where

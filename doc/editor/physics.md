@@ -51,7 +51,7 @@ a `scale` property write, an ancestor's scale, a reparent, a paste or
 duplicate, a mirror and a load. All of these reach the node's transform
 observer, which queues the body for the shape pass
 (`Node_physics_system::apply_pending_shape_scales()`, each frame before the
-simulation steps, also while the simulation is off); the pass compares the
+simulation steps, also in a stopped scene); the pass compares the
 node's world scale against the scale the body's shape was built for and, when
 it differs, builds the shape from the source again and swaps it into the live
 body
@@ -115,6 +115,35 @@ static body overlaps its bounds. Activation events of the wake reach the
 system as the backend dispatches them (Jolt: at the next step or body
 removal), so the node flags follow on the frame's usual path.
 
+## Bodies of a stopped scene
+
+A scene that does not simulate keeps its bodies, shapes and joints, and they
+follow every edit, so a collision query made while editing reads the poses the
+scene shows.
+
+- Every write of a node's transform, its own or one an ancestor's edit
+  propagates to it, queues the node's body (the transform observer). A frame
+  without an edit has an empty queue and does nothing.
+- The pose pass of a stopped scene (`Node_physics_system::place_pending_bodies()`,
+  in the overlap phase after the shape pass, where a simulating scene runs
+  `apply_pending_node_poses()`) places each queued body at its node, parents
+  first. A dynamic or kinematic physical body is teleported and its
+  velocity set to zero; the write that gives a kinematic physical body a
+  velocity towards its node (`IRigid_body::set_world_transform()`), and its
+  repeat in every pass, belong to the simulating pass alone.
+- An edit made in the prepare phase reaches the bodies in the overlap phase of
+  the next frame. What reads body poses earlier in the frame of the edit calls
+  `Scene_root::update_stopped_bodies()` first, which propagates the
+  transforms and runs both passes at once: the start of a play, MCP
+  `get_physics_state`, and the orientation search of Add Joint and Flip Joint.
+  So a later call of one MCP `batch` reads the body at its new place.
+- Selecting a node leaves its body as it is.
+- A joint's constraint holds one frame in the space of each of its bodies, so
+  it follows them: a drag moves the node, the joint does not pull, and the two
+  anchors stand apart until a play, whose solver brings them together. A side
+  without a body is anchored in the world where the constraint was built and
+  stays there when the jointed body is moved.
+
 ## Play
 
 `Scene_play` (`scene/scene_play.hpp`, one per `Scene_root`) owns a scene's
@@ -133,6 +162,12 @@ player is `doc/editor/game.md` "Play and stop".
 - The record (`Play_node_start`) holds, for every node with a body of
   intended motion mode dynamic and every character node, the node, its
   authored local transform and its xformOp stack.
+- The start applies the edits of the frame to the bodies
+  (`Scene_root::update_stopped_bodies()`) before it takes the record. The
+  start and both ends call `Scene_root::set_physics_simulation_running()`,
+  which decides whether an awake dynamic body owns its node's world transform
+  (`Item_flags::no_transform_update`).
+- A selected dynamic body stays dynamic and falls like any other.
 - A play, with a player or without one, wakes every dynamic body once, after
   the record is taken (`Node_physics_system::wake_dynamic_bodies()`). Bodies
   enter the world asleep (`doc/erhe/physics.md`) and an end of a play keeps
@@ -145,15 +180,16 @@ player is `doc/editor/game.md` "Play and stop".
   node is bit for bit the one at play; nothing is recorded.
 - `Play_end::keep` writes no node. The nodes whose authored transform or
   xformOp stack differs from the record, bit for bit, become one undo entry,
-  "Physics play" (`Physics_play_operation`, a compound of
+  "Physics play" (a `Compound_operation` of
   `Node_transform_operation`s); its first execute changes nothing, and no
   difference records nothing. It is refused for a play with a player and
   while the undo stack cannot take an entry.
-- Both ends, and the undo and redo of the entry, finish with
-  `Node_physics_system::place_bodies_at_rest()`: every body stands at its
-  node's world pose without velocity, whether or not the scene simulates.
-  It runs after the transform propagation, since a body under another body's
-  node is placed right only once every node above it is written.
+- Both ends finish with `Node_physics_system::place_bodies_at_rest()`: every
+  body stands at its node's world pose without velocity, the bodies whose
+  nodes no edit queued included. It runs after the transform propagation,
+  since a body under another body's node is placed right only once every node
+  above it is written. After the undo and redo of the entry the pose pass
+  places the bodies, as after any edit.
 - The fixed steps and the body -> node writeback record no operation and mark
   no asset and no prepared status changed, so a reverted play leaves the scene
   saved or unsaved as it was.

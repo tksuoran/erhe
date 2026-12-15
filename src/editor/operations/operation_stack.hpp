@@ -30,7 +30,6 @@ class App_message_bus;
 class Operation;
 class Mcp_server;
 class Operation_stack;
-class Physics_play_operation;
 class Scene_play_message;
 class Selection_tool;
 
@@ -135,7 +134,7 @@ public:
     auto execute_now(const std::shared_ptr<Operation>& operation) -> Operation_outcome;
 
     // The kept result of a play that has ended (stop_scene()): recorded while another scene still plays.
-    void record_play(const std::shared_ptr<Physics_play_operation>& operation);
+    void record_play(const std::shared_ptr<Operation>& operation);
 
     // True during the first execute of a new entry (not undo, redo or an operation a tool runs outside the stack).
     [[nodiscard]] auto is_recording() const -> bool;

@@ -3923,14 +3923,6 @@ auto Transform_tool::take_back_node_edit(const std::string& refusal) -> Take_bac
         return Take_back::unchanged;
     }
     log_trs_tool->warn("{}", refusal);
-    // After every node is restored, as cancel_node_drag().
-    for (const std::shared_ptr<erhe::scene::Node>& node : restored) {
-        Node_physics_system* const system = find_node_physics_system(*node.get());
-        if (system != nullptr) {
-            refresh_world_from_root(node.get());
-            system->teleport_to_node(*node.get());
-        }
-    }
     for (const std::shared_ptr<erhe::scene::Node>& node : restored) {
         m_context.app_message_bus->node_touched.send_message(
             Node_touched_message{.source = Node_touch_source::operation_stack, .node = node.get()}

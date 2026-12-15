@@ -500,9 +500,8 @@ public:
     [[nodiscard]] auto get_terrain_system() -> Terrain_system&;
     [[nodiscard]] auto get_terrain_system() const -> const Terrain_system&;
     // True when a live joint constraint of this scene references rigid_body.
-    // Asked at events (selection, drag start), never per frame: a selected
-    // jointed dynamic body stays dynamic, and a Transform tool drag pulls it
-    // through physics instead of writing its node transform.
+    // Asked at events (drag start), never per frame: a Transform tool drag
+    // pulls such a body through physics instead of writing its node transform.
     [[nodiscard]] auto is_jointed_rigid_body(const erhe::physics::IRigid_body* rigid_body) const -> bool;
     // Attached interactive physics drags: update_physics_simulation_fixed_step()
     // calls Physics_drag_constraint::on_fixed_step() on each before stepping
@@ -513,6 +512,10 @@ public:
     void before_physics_simulation_steps     ();
     // Each frame with static physics, before the steps and whether or not they run (Node_physics_system).
     void apply_pending_shape_scales          ();
+    // Each frame in place of before_physics_simulation_steps() while the scene does not simulate.
+    void place_pending_bodies                ();
+    // M2, for a play's start and a query of body poses: the bodies of a stopped scene follow this frame's edits now.
+    void update_stopped_bodies               ();
     void update_physics_simulation_fixed_step(double dt, const Physics_config& physics);
     void after_physics_simulation_steps      ();
 
@@ -521,9 +524,9 @@ public:
     // scene's simulation is stepping: pausing the simulation leaves awake
     // bodies active forever (no deactivation events fire), which used to
     // strand the flag on their nodes so hierarchy edits no longer propagated
-    // to them. App_scenes calls this every frame with the scene's resolved
-    // physics gate; edges clear the flag from every body-driven node (pause)
-    // or restore it on awake dynamic bodies (resume).
+    // to them. Scene_play calls this where a play starts and ends; an end
+    // clears the flag from every body-driven node, a start sets it on those of
+    // awake dynamic bodies.
     void set_physics_simulation_running(bool running);
     [[nodiscard]] auto is_physics_simulation_running() const -> bool;
 
@@ -751,7 +754,6 @@ public:
     // scene root keeps its database.
     void detach_pvs_consumer();
 
-    void imgui();
 
     auto camera_combo(const char* label, erhe::scene::Camera*& camera, bool nullptr_option = false) const -> bool;
     auto camera_combo(const char* label, std::shared_ptr<erhe::scene::Camera>& selected_camera, bool nullptr_option = false) const -> bool;
@@ -809,7 +811,6 @@ private:
     // mesh refresh of every raytrace commit of a load.
     std::vector<const erhe::primitive::Primitive*> m_index_scratch;
 
-    erhe::message_bus::Subscription<Selection_message>     m_selection_subscription;
     erhe::message_bus::Subscription<Items_removed_message> m_items_removed_subscription;
     void on_items_removed(const Removed_items& removed);
 
@@ -855,7 +856,7 @@ private:
     void apply_wind_forces(float dt, const Physics_config& physics);
 
     // Must live longer than m_scene for example
-    bool                                            m_physics_simulation_running{true};
+    bool                                            m_physics_simulation_running{false};
     double                                          m_wind_time{0.0};
     std::unique_ptr<Draw_mode_system>               m_draw_mode_system;
     std::unique_ptr<Rig_system>                     m_rig_system;
@@ -878,8 +879,6 @@ private:
     std::unordered_map<std::string, std::weak_ptr<erhe::graphics::Texture>> m_card_textures;
     std::vector<Physics_drag_constraint*>           m_physics_drags;
     std::vector<std::shared_ptr<Rendertarget_mesh>> m_rendertarget_meshes;
-
-    std::vector<std::shared_ptr<erhe::Item_base>>   m_physics_disabled_nodes;
 
     std::unique_ptr<erhe::physics::IWorld>          m_physics_world;
     std::unique_ptr<erhe::raytrace::IScene>         m_raytrace_scene;

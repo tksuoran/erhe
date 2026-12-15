@@ -348,8 +348,8 @@ auto Joint_system::try_create_constraint(Joint_entry& entry) -> bool
     // constraint starts from coincident frames with zero relative velocity -
     // no corrective impulse. teleport_to_node() also wakes dynamic bodies (so
     // the constraint takes effect immediately) and zeroes the kinematic
-    // MoveKinematic delta so a selected (kinematic-physical) body injects no
-    // velocity on the next frame.
+    // MoveKinematic delta so a kinematic-physical body injects no velocity on
+    // the next frame.
     Node_physics_system& node_physics_system = m_scene_root.get_node_physics_system();
     if (node_physics_a->node != nullptr) {
         node_physics_system.teleport_to_node(*node_physics_a->node);

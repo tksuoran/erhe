@@ -2272,6 +2272,7 @@ auto Operations::add_joint(const Add_joint_avoidance avoidance) -> bool
         characteristic_size = 1.0f;
     }
     const float penetration_tolerance = 0.01f * characteristic_size;
+    scene_root->update_stopped_bodies(); // the search reads the poses of the bodies around the pair
     const std::optional<glm::mat4> non_intersecting_delta = find_non_intersecting_delta(
         scene_root->get_physics_world(),
         *moved_body,
@@ -2478,6 +2479,7 @@ auto Operations::flip_joint(const Add_joint_avoidance avoidance) -> bool
     }
     const float penetration_tolerance = 0.01f * characteristic_size;
 
+    scene_root->update_stopped_bodies(); // the search reads the poses of the bodies around the pair
     const std::optional<glm::mat4> non_intersecting_delta = find_non_intersecting_delta(
         scene_root->get_physics_world(),
         *moved_body,

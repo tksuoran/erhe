@@ -359,63 +359,6 @@ Scene_root::Scene_root(
     // be used during construction.
 
     if (app_message_bus != nullptr) {
-        m_selection_subscription = app_message_bus->selection.subscribe(
-            [this](Selection_message& message) {
-                Selection_change& selection_change = message.selection_change;
-                for (const auto& item : selection_change.no_longer_selected) {
-                    // Erased also for a node that has left the scene (a delete), or its return would find it listed.
-                    const bool acquired = std::erase(m_physics_disabled_nodes, item) > 0;
-                    if (!acquired || (item->get_item_host() != this)) {
-                        continue;
-                    }
-                    const auto& node = std::dynamic_pointer_cast<erhe::scene::Node>(item);
-                    if (!node) {
-                        continue;
-                    }
-                    erhe::physics::IRigid_body* rigid_body = m_node_physics_system->get_rigid_body(*node.get());
-                    if (rigid_body == nullptr) {
-                        continue;
-                    }
-                    // Only a body the selection made kinematic is handed back
-                    // (a jointed dynamic body was left dynamic on select).
-                    log_physics->trace("release physics: {}", node->describe());
-                    m_node_physics_system->end_interaction(*node.get());
-                }
-
-                for (const auto& item : selection_change.newly_selected) {
-                    if (item->get_item_host() != this) {
-                        continue;
-                    }
-                    const auto node = std::dynamic_pointer_cast<erhe::scene::Node>(item);
-                    if (!node) {
-                        continue;
-                    }
-                    erhe::physics::IRigid_body* rigid_body = m_node_physics_system->get_rigid_body(*node.get());
-                    if (rigid_body == nullptr) {
-                        continue;
-                    }
-                    // A dynamic body held by a live joint stays dynamic while
-                    // selected: making it kinematic would take it out of its
-                    // joint. A Transform tool drag pulls it through physics.
-                    if (
-                        (rigid_body->get_motion_mode() == erhe::physics::Motion_mode::e_dynamic) &&
-                        is_jointed_rigid_body(rigid_body)
-                    ) {
-                        log_physics->trace("selected jointed dynamic body stays dynamic: {}", node->describe());
-                        continue;
-                    }
-                    log_physics->trace("acquire physics: {}", node->describe());
-                    m_node_physics_system->begin_interaction(*node.get());
-
-                    const auto i = std::find(m_physics_disabled_nodes.begin(), m_physics_disabled_nodes.end(), item);
-                    if (i != m_physics_disabled_nodes.end()) {
-                        log_physics->warn("node {} already in physics disabled nodes", item->get_name());
-                    } else {
-                        m_physics_disabled_nodes.push_back(item);
-                    }
-                }
-            }
-        );
         // Content taken out of the editor without a scene closing - an undo of
         // the import that brought a variant set in - takes the set out of the
         // table, so a dead set is never offered (doc/editor/coding_rules.md "Scene-hosted
@@ -2825,6 +2768,23 @@ void Scene_root::before_physics_simulation_steps()
     m_scene_characters->apply_pending_teleports();
 }
 
+void Scene_root::place_pending_bodies()
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> physics_step_lock{m_physics_step_mutex};
+    m_node_physics_system->place_pending_bodies();
+}
+
+void Scene_root::update_stopped_bodies()
+{
+    erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
+    if (!m_physics_world || m_physics_simulation_running) {
+        return;
+    }
+    m_scene->update_node_transforms();
+    apply_pending_shape_scales();
+    place_pending_bodies();
+}
+
 void Scene_root::update_physics_simulation_fixed_step(const double dt, const Physics_config& physics)
 {
     if (!m_physics_world) {
@@ -3843,14 +3803,6 @@ void Scene_root::unregister_prim(const std::shared_ptr<erhe::Typed>& prim)
 void Scene_root::sanity_check()
 {
     m_scene->sanity_check();
-}
-
-void Scene_root::imgui()
-{
-    ImGui::Text("Scene_root %s disabled items:", get_name().c_str());
-    for (const auto& item : m_physics_disabled_nodes) {
-        ImGui::BulletText("%s", item->describe().c_str());
-    }
 }
 
 }

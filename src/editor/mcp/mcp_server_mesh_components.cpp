@@ -1340,6 +1340,7 @@ auto Mcp_server::query_get_physics_state(const json& args) -> std::string
     if (rigid_body == nullptr) {
         return make_error_content("Node has no live rigid body: " + node->get_name());
     }
+    sr->update_stopped_bodies(); // an earlier call of the same frame may have moved the node
     const glm::vec3 lin = rigid_body->get_linear_velocity();
     const glm::vec3 ang = rigid_body->get_angular_velocity();
     const glm::vec3 pos = glm::vec3{rigid_body->get_world_transform()[3]};

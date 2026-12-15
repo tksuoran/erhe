@@ -7907,6 +7907,173 @@ TEST_F(Mcp_test, physics_play_keep_records_one_entry)
     }
 }
 
+namespace {
+
+// The body of `name`, read in the request after the edit: at its node and without velocity.
+void expect_body_at(Physics_play_chain& chain, const char* const name, const std::array<double, 3>& position, const std::string& when)
+{
+    const json body = chain.call("get_physics_state", json{{"node_name", name}});
+    const json node = chain.call("get_node_details", json{{"node_name", name}}).at("world_transform").at("translation");
+    EXPECT_EQ(body.at("linear_speed"),  0.0) << name << ", " << when;
+    EXPECT_EQ(body.at("angular_speed"), 0.0) << name << ", " << when;
+    for (std::size_t i = 0; i < 3; ++i) {
+        EXPECT_NEAR(body.at("position")[i].get<double>(), position[i],            1.0e-4) << name << " axis " << i << ", " << when;
+        EXPECT_NEAR(node[i].get<double>(),                position[i],            1.0e-4) << name << " node axis " << i << ", " << when;
+    }
+}
+
+} // namespace
+
+TEST_F(Mcp_test, physics_stopped_bodies_follow_node_edits)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_chain chain{client, env.scene_name()};
+    class Body
+    {
+    public:
+        const char*           name;
+        const char*           motion_mode;
+        std::array<double, 3> start;
+        std::array<double, 3> moved;
+    };
+    const std::array<Body, 4> bodies{{
+        {"follow_dynamic",       "dynamic",                  {-20.0, 4.0, 0.0}, {-21.0, 5.0, 2.0}},
+        {"follow_static",        "static",                   {-24.0, 4.0, 0.0}, {-25.0, 5.0, 2.0}},
+        {"follow_kinematic",     "kinematic_physical",          {-28.0, 4.0, 0.0}, {-29.0, 5.0, 2.0}},
+        {"follow_non_physical",  "kinematic_non_physical",   {-32.0, 4.0, 0.0}, {-33.0, 5.0, 2.0}}
+    }};
+    chain.call("create_node", json{{"name", "follow_root"},   {"position", {-20.0, 4.0, 10.0}}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    chain.call("create_node", json{{"name", "follow_middle"}, {"position", {-20.0, 4.0, 10.0}}, {"parent_node_name", "follow_root"}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    for (const Body& body : bodies) {
+        chain.call("create_shape", json{{"shape", "box"}, {"name", body.name}, {"position", body.start}, {"motion_mode", "static"}});
+        ASSERT_TRUE(wait_until_idle(client, 10000));
+        chain.call("edit_physics_body", json{{"node_name", body.name}, {"motion_mode", body.motion_mode}});
+        const std::string child = std::string{body.name} + "_child";
+        chain.call("create_shape", json{
+            {"shape", "box"}, {"name", child}, {"position", {body.start[0], 4.0, 10.0}}, {"motion_mode", "static"}, {"parent_node_name", "follow_middle"}
+        });
+        ASSERT_TRUE(wait_until_idle(client, 10000));
+        chain.call("edit_physics_body", json{{"node_name", child}, {"motion_mode", body.motion_mode}});
+        EXPECT_EQ(chain.call("get_physics_state", json{{"node_name", child}}).at("motion_mode"), body.motion_mode);
+    }
+
+    for (const Body& body : bodies) {
+        chain.call("set_node_transform", json{{"node_name", body.name}, {"translation", body.moved}});
+        expect_body_at(chain, body.name, body.moved, "after the move");
+        ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+        expect_body_at(chain, body.name, body.start, "after the undo");
+        ASSERT_FALSE(client.call_tool("redo", json::object()).is_error);
+        expect_body_at(chain, body.name, body.moved, "after the redo");
+        // A query in the frame of the edit.
+        const Mcp_client::Tool_result batch = client.call_tool("batch", json{{"calls", json::array({
+            json{{"tool", "set_node_transform"}, {"arguments", {{"scene_name", env.scene_name()}, {"node_name", body.name}, {"translation", body.start}}}},
+            json{{"tool", "get_physics_state"},  {"arguments", {{"scene_name", env.scene_name()}, {"node_name", body.name}}}}
+        })}});
+        ASSERT_FALSE(batch.is_error) << batch.text;
+        const json state = batch.payload.at("results").at(1).at("result");
+        EXPECT_NEAR(state.at("position")[0].get<double>(), body.start[0], 1.0e-4) << body.name << ", in the batch";
+        EXPECT_EQ(state.at("linear_speed"), 0.0) << body.name << ", in the batch";
+    }
+
+    // Bodies two levels under an edited plain node, and the undo of that edit.
+    chain.call("set_node_transform", json{{"node_name", "follow_root"}, {"translation", {-20.0, 7.0, 13.0}}});
+    for (const Body& body : bodies) {
+        expect_body_at(chain, (std::string{body.name} + "_child").c_str(), {body.start[0], 7.0, 13.0}, "after the parent's move");
+    }
+    ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+    for (const Body& body : bodies) {
+        expect_body_at(chain, (std::string{body.name} + "_child").c_str(), {body.start[0], 4.0, 10.0}, "after the undo of the parent's move");
+    }
+
+    // A moved floor holds the body moved above it, in a play that starts in the frame of the last edit.
+    chain.call("set_node_transform", json{{"node_name", "follow_static"}, {"translation", {-40.0, 1.0, -9.0}}});
+    const Mcp_client::Tool_result start = client.call_tool("batch", json{{"calls", json::array({
+        json{{"tool", "set_node_transform"}, {"arguments", {{"scene_name", env.scene_name()}, {"node_name", "follow_dynamic"}, {"translation", {-40.0, 2.5, -9.0}}}}},
+        json{{"tool", "physics_play"},       {"arguments", {{"scene_name", env.scene_name()}}}}
+    })}});
+    ASSERT_FALSE(start.is_error) << start.text;
+    advance_frames(client, 60);
+    const json rested = chain.call("get_physics_state", json{{"node_name", "follow_dynamic"}}).at("position");
+    EXPECT_NEAR(rested[0].get<double>(), -40.0, 0.05);
+    EXPECT_NEAR(rested[1].get<double>(),   2.0, 0.05) << "the body does not rest on the floor's new place";
+    chain.call("physics_stop", json{{"result", "revert"}});
+    expect_body_at(chain, "follow_dynamic", {-40.0, 2.5, -9.0}, "after the revert");
+}
+
+TEST_F(Mcp_test, physics_play_drops_a_selected_body)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_chain chain{client, env.scene_name()};
+
+    ASSERT_EQ(chain.call("select_items", json{{"paths", {"play_top"}}}).value("selected_count", 0), 1);
+    const json start = chain.call("get_physics_state", json{{"node_name", "play_top"}});
+    EXPECT_EQ(start.at("motion_mode"), "dynamic") << "the selection holds the body";
+    chain.play_for(20);
+    EXPECT_LT(chain.call("get_physics_state", json{{"node_name", "play_top"}}).at("position")[1].get<double>(), start.at("position")[1].get<double>() - 0.1);
+    // Selecting another body during the play leaves that one falling as well.
+    ASSERT_EQ(chain.call("select_items", json{{"paths", {"play_bottom"}}}).value("selected_count", 0), 1);
+    const json selected = chain.call("get_physics_state", json{{"node_name", "play_bottom"}});
+    EXPECT_EQ(selected.at("motion_mode"), "dynamic");
+    chain.call("physics_stop", json{{"result", "revert"}});
+    chain.expect_bodies_at_rest_at_their_nodes("after the revert");
+}
+
+// The joint does not pull while stopped; the play's solver brings the anchors together without a kick.
+TEST_F(Mcp_test, physics_stopped_joint_bodies_moved_apart_play_without_a_kick)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_chain chain{client, env.scene_name()};
+    chain.call("create_physics_joint_settings", json{{"name", "apart_ball"}, {"limits", json::array({json{{"linear_axes", {true, true, true}}, {"min", 0.0}, {"max", 0.0}}})}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    chain.call("create_shape", json{{"shape", "box"}, {"name", "apart_post"}, {"position", {30.0, 8.0, 0.0}}, {"motion_mode", "static"}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    chain.call("create_shape", json{{"shape", "box"}, {"name", "apart_bob"}, {"position", {32.0, 8.0, 0.0}}, {"motion_mode", "dynamic"}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    chain.call("create_node", json{{"name", "apart_post_frame"}, {"parent_node_name", "apart_post"}, {"position", {31.0, 8.0, 0.0}}});
+    chain.call("create_node", json{{"name", "apart_bob_frame"},  {"parent_node_name", "apart_bob"},  {"position", {31.0, 8.0, 0.0}}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    chain.call("create_joint", json{{"node_name", "apart_bob_frame"}, {"connected_node_name", "apart_post_frame"}, {"settings_name", "apart_ball"}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+
+    const auto anchor_gap = [&chain]() -> double {
+        const json state = chain.call("get_joint_constraint_state", json::object());
+        for (const json& joint : state.at("physics_joints")) {
+            const json& a = joint.at("frame_a_origin");
+            const json& b = joint.at("frame_b_origin");
+            if (joint.at("name").get<std::string>().find("apart_bob_frame") != std::string::npos) {
+                EXPECT_EQ(joint.at("live"), true);
+                return std::hypot(a[0].get<double>() - b[0].get<double>(), a[1].get<double>() - b[1].get<double>(), a[2].get<double>() - b[2].get<double>());
+            }
+        }
+        ADD_FAILURE() << "no constraint";
+        return -1.0;
+    };
+    ASSERT_NEAR(anchor_gap(), 0.0, 1.0e-4);
+    ASSERT_EQ(chain.call("select_items", json{{"paths", {"apart_bob"}}}).value("selected_count", 0), 1);
+    const Mcp_client::Tool_result drag = client.call_tool("drag_selection", json{{"translation", {3.0, 0.0, 0.0}}, {"frames", 5}});
+    ASSERT_FALSE(drag.is_error) << drag.text;
+    expect_body_at(chain, "apart_bob",  {35.0, 8.0, 0.0}, "after the drag");
+    expect_body_at(chain, "apart_post", {30.0, 8.0, 0.0}, "after the drag");
+    EXPECT_NEAR(anchor_gap(), 3.0, 1.0e-3);
+
+    chain.call("physics_play", json::object());
+    double max_speed = 0.0;
+    for (int i = 0; i < 60; ++i) {
+        advance_frames(client, 1);
+        max_speed = std::max(max_speed, chain.call("get_physics_state", json{{"node_name", "apart_bob"}}).at("linear_speed").get<double>());
+    }
+    EXPECT_LT(anchor_gap(), 0.01);
+    // A swing of 1 m from the height of its pivot reaches 4.5 m/s.
+    EXPECT_LT(max_speed, 6.0);
+    chain.call("physics_stop", json{{"result", "revert"}});
+    expect_body_at(chain, "apart_bob", {35.0, 8.0, 0.0}, "after the revert");
+}
+
 TEST_F(Mcp_test, physics_play_refusals_name_their_cause)
 {
     Mcp_env&           env    = Mcp_env::get();

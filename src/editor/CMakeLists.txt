@@ -653,8 +653,6 @@ erhe_target_sources_grouped(
     operations/scene_settings_operation.hpp
     operations/node_transform_operation.cpp
     operations/node_transform_operation.hpp
-    operations/physics_play_operation.cpp
-    operations/physics_play_operation.hpp
     operations/play_gate_scope.cpp
     operations/play_gate_scope.hpp
     operations/operations_window.cpp

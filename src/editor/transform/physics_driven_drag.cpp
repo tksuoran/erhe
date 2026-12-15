@@ -48,7 +48,7 @@ void Physics_driven_drag::begin(App_context& context, std::vector<Transform_entr
         }
         erhe::physics::IRigid_body* const rigid_body = get_node_rigid_body(*node.get());
         if ((rigid_body == nullptr) || (rigid_body->get_motion_mode() != erhe::physics::Motion_mode::e_dynamic)) {
-            continue; // kinematic (a selected unjointed body), static: the node write moves it
+            continue; // kinematic, static: the node write moves it
         }
         Scene_root* const scene_root = dynamic_cast<Scene_root*>(node->get_item_host());
         if ((scene_root == nullptr) || !scene_root->has_physics_world()) {
@@ -56,11 +56,11 @@ void Physics_driven_drag::begin(App_context& context, std::vector<Transform_entr
         }
         const Physics_config& physics = scene_root->get_scene_settings().physics;
         if ((context.app_scenes == nullptr) || !context.app_scenes->is_simulating(*scene_root, physics)) {
-            continue; // the simulation is not stepping: the node write carries the body on resume
+            continue; // a stopped scene: its body follows the node write
         }
 
-        // The body may have moved since the entries were captured (it stays
-        // dynamic while selected); the drag starts from where it is now.
+        // The body may have moved since the entries were captured; the drag
+        // starts from where it is now.
         entry.parent_from_node_before   = node->parent_from_node_transform();
         entry.authored_from_node_before = node->authored_parent_from_node_transform();
         entry.xform_op_stack_before     = node->copy_xform_op_stack();
@@ -89,6 +89,7 @@ void Physics_driven_drag::begin(App_context& context, std::vector<Transform_entr
             );
             log_physics->trace("Transform drag pulls jointed body through physics: {}", node->describe());
         } else {
+            // Reached only in a scene that simulates without a play; goes with it (S7 of doc/plans/physics_play.md).
             scene_root->get_node_physics_system().begin_interaction(*node.get());
             log_physics->trace("Transform drag holds dynamic body kinematic: {}", node->describe());
         }

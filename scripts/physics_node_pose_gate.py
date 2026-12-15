@@ -6,8 +6,8 @@ usage: physics_node_pose_gate.py <editor binary> <out.json>
 Runs one headless editor on the default scene with the manual simulation clock
 (deterministic) and records where a dropped ball and its box end up after each
 node -> body path: a static box carried by its parent node's edit (propagation,
-no teleport of the child), a selected ball (kinematic physical) held still for a
-second and then dragged, and an edit made while the simulation is paused. Run
+no teleport of the child), a selected ball left on the box for a second and then
+dragged off it, and an edit made while the simulation is paused. Run
 it on two builds and compare the two files: the positions must be identical.
 The run directories go under logs/physics_gate.
 """
@@ -81,17 +81,17 @@ try:
     advance(2.0)
     state(ball, "2b ball dropped on carried box (expect x~3 y~1.5)")
 
-    # 3. selected = kinematic physical: held still, then dragged, then released.
+    # 3. selected = still simulated: rests on the box; only the drag holds it, so it falls from its release on.
     mcp("select_items", {"scene_name": scene, "ids": [ball]})
     advance(1.0)
-    state(ball, "3a selected ball held (expect unchanged x~3 y~1.5, kinematic)")
+    state(ball, "3a selected ball on the box (expect unchanged x~3 y~1.5, dynamic)")
     mcp("drag_selection", {"translation": [2, 0, 0], "frames": 10, "release": True})
     advance(0.5)
-    state(ball, "3b selected ball dragged (expect x~5)")
+    state(ball, "3b selected ball dragged off the box (expect x~5, falling)")
     mcp("select_items", {"scene_name": scene, "ids": []})
     mcp("wake_physics_bodies", {"scene_name": scene, "node_ids": [ball]})
     advance(2.0)
-    state(ball, "3c released ball off the box (expect fallen: y << 1)")
+    state(ball, "3c ball off the box (expect fallen: y << 1)")
 
     # 4. edit while paused, applied on resume.
     mcp("toggle_physics", {"enabled": False})

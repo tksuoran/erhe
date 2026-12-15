@@ -4,9 +4,9 @@
 #include "app_message_bus.hpp"
 #include "editor_log.hpp"
 #include "game/scene_characters.hpp"
+#include "operations/compound_operation.hpp"
 #include "operations/node_transform_operation.hpp"
 #include "operations/operation_stack.hpp"
-#include "operations/physics_play_operation.hpp"
 #include "physics/physics_tool.hpp"
 #include "renderers/indirect_diffuse.hpp"
 #include "renderers/lightmap_baker.hpp"
@@ -22,6 +22,8 @@
 #include "erhe_scene/scene.hpp"
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_verify/verify.hpp"
+
+#include <fmt/format.h>
 
 #include <algorithm>
 #include <cstring>
@@ -89,6 +91,8 @@ void Scene_play::play(const Play_options& options)
 {
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
     ERHE_VERIFY(m_scene_root.has_physics_world());
+    // Edits of this frame reach the bodies before the record is taken.
+    m_scene_root.update_stopped_bodies();
     std::size_t body_count{0};
     {
         const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
@@ -99,6 +103,7 @@ void Scene_play::play(const Play_options& options)
         body_count = m_body_starts.size();
     }
     m_scene_root.get_node_physics_system().wake_dynamic_bodies();
+    m_scene_root.set_physics_simulation_running(true);
     Scene_characters& characters = m_scene_root.get_scene_characters();
     characters.begin_play(options);
     log_game->info("play '{}': {} characters, {} dynamic bodies", m_scene_root.get_name(), characters.get_character_count(), body_count);
@@ -162,6 +167,8 @@ auto Scene_play::stop(const Play_end end) -> std::vector<Play_node_start>
     }
     std::erase_if(starts, [](const Play_node_start& start) { return !is_changed(start); });
 
+    // The nodes are the edits' again, before they are written.
+    m_scene_root.set_physics_simulation_running(false);
     // Outside both mutexes: the transform propagation takes the scene's item host mutex, which the change sites hold
     // when they take Scene_characters' and this one.
     if (end == Play_end::revert) {
@@ -192,6 +199,7 @@ void Scene_play::abandon()
         step_count = m_step_count;
     }
     m_scene_root.get_scene_characters().abandon_play();
+    m_scene_root.set_physics_simulation_running(false);
     log_game->info("play of '{}' abandoned after {} fixed steps", m_scene_root.get_name(), step_count);
 }
 
@@ -327,7 +335,9 @@ auto stop_scene(App_context& context, Scene_root& scene_root, const Play_end end
             )
         );
     }
-    context.operation_stack->record_play(std::make_shared<Physics_play_operation>(scene_root.shared_from_this(), std::move(parameters)));
+    const std::shared_ptr<Compound_operation> operation = std::make_shared<Compound_operation>(std::move(parameters));
+    operation->set_description(fmt::format("[{}] Physics play {}", operation->get_serial(), scene_root.get_name()));
+    context.operation_stack->record_play(operation);
     return result;
 }
 

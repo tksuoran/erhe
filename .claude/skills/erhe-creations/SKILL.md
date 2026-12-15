@@ -289,8 +289,8 @@ following its construction logic:
   undoable, rigid body teleported to the pose. It retries client-side
   ('Node not found') while a same-frame insert is pending - rotating a
   just-created light by name needs no settle() anymore. Prefer it over
-  select_items + transform_selection everywhere (selection has side
-  effects: gizmo rebind, selected dynamic bodies go kinematic).
+  select_items + transform_selection everywhere (selection has a side
+  effect: gizmo rebind).
 - `transform_selection` (when you do use it) applies **ONE component
   per call** (translation OR rotation OR scale); combined calls
   silently drop components.

@@ -81,7 +81,7 @@ public:
     // Node -> body: the node's transform observer, alive with the body. Every
     // transform write that is not the system's own body -> node writeback
     // queues the entry (node_pose_pending, Node_physics_system::
-    // m_pending_node_poses) for the next apply_pending_node_poses().
+    // m_pending_node_poses) for the next pose pass.
     erhe::scene::Transform_observer_token            transform_observer{};
     bool                                             node_pose_pending{false};
     // Queued for apply_pending_shape_scales(), which runs whether or not the simulation does.
@@ -159,8 +159,7 @@ public:
     // Wakes every dynamic body (a play's start): bodies enter the world asleep, and an asleep one would hang in the air.
     void wake_dynamic_bodies();
 
-    // Every body at its node's world pose without velocity (a play's end, and the undo and redo of a kept one);
-    // the bodies keep their activation.
+    // Every body at its node's world pose without velocity (a play's end); the bodies keep their activation.
     void place_bodies_at_rest();
 
     // The entries with a live body, parents before children, so a body-driven
@@ -173,11 +172,12 @@ public:
     // MCP, undo, animation or the propagation of an ancestor's edit; the
     // transform observer of each body's node queues them, so the pass costs
     // the changes, not the scene - parents before children, then re-targets
-    // every kinematic physical body (a selected or dragged body, or one
-    // authored so): Jolt keeps the velocity of the last MoveKinematic, so a
-    // body whose node stopped moving must be told to stay. Dirt queued while
-    // the simulation is paused is applied by the first pass after resume.
+    // every kinematic physical body (a dragged body, or one authored so):
+    // Jolt keeps the velocity of the last MoveKinematic, so a body whose node
+    // stopped moving must be told to stay.
     void apply_pending_node_poses();
+    // The same pass for a scene that does not simulate: each queued body stands at its node without velocity.
+    void place_pending_bodies();
     // The bodies whose node transform was written since the previous call get their shape rebuilt where the node's
     // world scale changed. Called by Scene_root each frame (overlap phase, M1) also while the simulation is off, so a
     // body's shape never waits for the simulation to resume.
@@ -256,6 +256,10 @@ private:
     void unqueue_node_pose(Node_physics_entry& entry);
     // Teleports the body to the node's world pose and takes its velocity.
     static void place_body_at_rest(Node_physics_entry& entry);
+    // At the node's world pose, without velocity whatever the motion mode.
+    void place_body(Node_physics_entry& entry);
+    // Moves the queue to m_pending_processing, parents before children.
+    void take_pending_node_poses();
     // Writes the node's world pose into the body.
     void write_body_from_node(Node_physics_entry& entry);
     // Every body motion mode change goes through here, so the kinematic
@@ -279,8 +283,8 @@ private:
 
     // The node -> body queue. The observers fill it from whichever thread
     // writes a node transform or runs the propagation pass;
-    // apply_pending_node_poses() swaps it out under the mutex and works on
-    // the copy.
+    // take_pending_node_poses() swaps it out under the mutex and the pass
+    // works on the copy.
     ERHE_PROFILE_MUTEX(std::mutex, m_pending_mutex);
     std::vector<Node_physics_entry*>                                  m_pending_node_poses;
     std::vector<Node_physics_entry*>                                  m_pending_processing;
