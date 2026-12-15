@@ -506,6 +506,9 @@ void Node_physics_system::set_wake_on_attach(erhe::scene::Node& node, const Wake
 
 void Node_physics_system::place_body_at_rest(Node_physics_entry& entry)
 {
+    if (!entry.rigid_body || (entry.node == nullptr) || !can_carry_velocity(*entry.rigid_body)) {
+        return;
+    }
     const erhe::scene::Trs_transform& world_from_node = entry.node->world_from_node_transform();
     entry.rigid_body->teleport(
         erhe::physics::Transform{
@@ -515,6 +518,7 @@ void Node_physics_system::place_body_at_rest(Node_physics_entry& entry)
     );
     entry.rigid_body->set_linear_velocity (glm::vec3{0.0f});
     entry.rigid_body->set_angular_velocity(glm::vec3{0.0f});
+    entry.rigid_body->clear_forces();
 }
 
 void Node_physics_system::place_body(Node_physics_entry& entry)
@@ -526,24 +530,6 @@ void Node_physics_system::place_body(Node_physics_entry& entry)
         place_body_at_rest(entry);
     } else {
         write_body_from_node(entry);
-    }
-}
-
-void Node_physics_system::teleport_to_node(const erhe::scene::Node& node)
-{
-    Node_physics_entry* const entry = find(node);
-    if ((entry == nullptr) || !entry->rigid_body) {
-        return;
-    }
-    if (!can_carry_velocity(*entry->rigid_body)) {
-        return;
-    }
-    place_body_at_rest(*entry);
-    if (entry->rigid_body->get_motion_mode() == Motion_mode::e_dynamic) {
-        // Wake the body so gravity and the (possibly new) constraint take
-        // effect from the placed pose instead of the body floating asleep.
-        entry->rigid_body->begin_move();
-        entry->rigid_body->end_move();
     }
 }
 

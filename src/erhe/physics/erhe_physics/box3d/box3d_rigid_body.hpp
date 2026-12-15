@@ -5,6 +5,7 @@
 
 #include <box3d/box3d.h>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -49,6 +50,7 @@ public:
     void apply_force         (const glm::vec3& force)                              override;
     void apply_force_at      (const glm::vec3& force, const glm::vec3& point)      override;
     void apply_torque        (const glm::vec3& torque)                             override;
+    void clear_forces        ()                                                    override;
     void apply_impulse       (const glm::vec3& impulse)                            override;
     void apply_impulse_at    (const glm::vec3& impulse, const glm::vec3& point)    override;
     void set_angular_velocity(const glm::vec3& velocity)                           override;
@@ -99,6 +101,8 @@ private:
     // Box3D damps every awake body; only a dynamic body gets the damping, as in Jolt.
     void apply_damping  ();
     [[nodiscard]] auto is_moving() const -> bool;
+    // Adds to the sums clear_forces() takes back, in the arithmetic of b3Body_ApplyForce().
+    void add_applied(b3Vec3 force, b3Vec3 torque);
 
     Box3d_world&                      m_world;
     b3BodyId                          m_body            {};
@@ -132,6 +136,11 @@ private:
     bool                              m_enabled_in_world        {false};
     glm::vec3                         m_pending_linear_velocity {0.0f};
     glm::vec3                         m_pending_angular_velocity{0.0f};
+
+    // What was applied since the step m_applied_step: Box3D has no call that clears a body's force and torque.
+    b3Vec3                            m_applied_force   {};
+    b3Vec3                            m_applied_torque  {};
+    uint64_t                          m_applied_step    {0};
 
     // Box3D resources owned by this body.
     std::vector<b3ShapeId>            m_shape_ids       {};

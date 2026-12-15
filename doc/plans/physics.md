@@ -54,6 +54,17 @@ MCP cannot drive them.
 - The Box3D Physics tool rigid path asks for frequency 0, which is a 0 Hz joint
   and therefore does nothing.
 
+## Backend differences
+
+- `Box3d_rigid_body::get_center_of_mass()` returns the center in the body's
+  space, the Jolt one in world space, so under Box3D the wind's gusts do not
+  travel through the scene (`Scene_root::apply_wind_forces()` takes their phase
+  from it). Read in the code; give the function one meaning in
+  `irigid_body.hpp` and a unit test for both backends.
+- `would_bodies_intersect()` with two coincident boxes: Flip Joint on a hinge
+  in the middle of a face, which turns one box into the other, is accepted
+  under Jolt and refused under Box3D. Not investigated.
+
 ## Editing gaps
 
 - Cone creation tool parity with the other shape creation tools.

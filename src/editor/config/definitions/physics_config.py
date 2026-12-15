@@ -7,10 +7,7 @@ struct("Physics_config",
     long_desc="",
     developer=False,
     fields=[
-        # static_enable and dynamic_enable (v1) left in v2: whether new scenes get a physics
-        # world is Scene_config.enable_physics, and a scene simulates while it plays
-        # (doc/editor/physics.md "Play"). An older file's keys are ignored on load. (Deleted
-        # rather than marked removed_in, as in load_config.py.)
+        # A version 1 file also holds static_enable and dynamic_enable: keys without a field are ignored on load.
         field(
             "debug_draw",
             Bool,

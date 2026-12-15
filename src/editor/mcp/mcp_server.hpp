@@ -566,6 +566,7 @@ private:
     auto query_nsight_status              (const nlohmann::json& args) -> std::string;
     auto action_reset_composition_pass_stats(const nlohmann::json& args) -> std::string;
     auto query_get_physics_state(const nlohmann::json& args) -> std::string;
+    auto query_physics_raycast  (const nlohmann::json& args) -> std::string;
     auto action_create_physics_body(const nlohmann::json& args) -> std::string;
     auto action_edit_physics_body  (const nlohmann::json& args) -> std::string;
     auto action_create_joint(const nlohmann::json& args) -> std::string;

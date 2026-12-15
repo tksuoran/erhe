@@ -144,6 +144,10 @@ a specific engine.
   new mass properties, a dynamic body is woken; Box3D: the shapes are destroyed and attached
   again, an inertia override is dropped). The editor swaps a node's scaled shape this way when
   the node's world scale changes (`doc/editor/physics.md`)
+- `IRigid_body::clear_forces()` drops the forces and torques applied since the last step (Jolt:
+  `MotionProperties::ResetForce()` and `ResetTorque()`; Box3D has no such call, so the body sums
+  what was applied since the last step and applies the opposite). The editor calls it where it
+  puts a body at rest
 - `IRigid_body::get_world_bounds()`: the world space bounds of the body's shape at its current
   transform as an `erhe::math::Aabb` (Jolt: `Body::GetWorldSpaceBounds()`; Box3D: the union of
   its shapes' bounds at the body transform; null and a body without a shape: an invalid box)

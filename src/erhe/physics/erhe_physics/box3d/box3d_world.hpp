@@ -102,6 +102,7 @@ public:
     // Box3D specific
     [[nodiscard]] auto get_box3d_world  () const -> b3WorldId                    { return m_world; }
     [[nodiscard]] auto get_filter_table ()       -> Box3d_collision_filter_table& { return m_filter_table; }
+    [[nodiscard]] auto get_step_count   () const -> uint64_t                     { return m_step_count; }
 
     // The erhe body of a shape a scene query or a character may hit (doc/erhe/physics.md "Scene queries"):
     // null for a sensor, ignored_body, a body the filter does not collide with, a character's body the query ignores,
@@ -205,6 +206,7 @@ private:
     };
 
     b3WorldId                    m_world      {};
+    uint64_t                     m_step_count {0};
     b3BodyId                     m_world_anchor_body{};
     bool                         m_has_world_anchor_body{false};
     std::vector<IRigid_body*>    m_rigid_bodies;

@@ -496,8 +496,9 @@ plan's playback state is its P1 - P4.
 
 ## Migration
 
-- M1 `Physics_config` version 2 removes `dynamic_enable` (`removed_in=2`). An
-  existing scene file opens stopped, with every body at its authored pose
+- M1 `Physics_config` version 2 has no `static_enable` and `dynamic_enable`:
+  the fields are deleted, and the reader ignores their keys in an older file.
+  An existing scene file opens stopped, with every body at its authored pose
   (A1). Files hold no other play state.
 - M2 `toggle_physics` stays for the length of S7 - S9 as a call of
   `play_scene()` (`enabled: true`) and `stop_scene(Play_end::keep)`
@@ -636,7 +637,8 @@ MCP replies) with one group per step that names it.
   tree (`parsers/usd.cpp` lost one initializer).
 - S8 Done: the scripts and the creations play and stop (M3 - M5), with the
   lift of a terrain stroke removed (`doc/editor/terrain.md` "Collision"). The
-  pass of O4 follows. Accepted: a Collision Level driven by an expression on a
+  pass of O4 is clean in the Vulkan Debug tree and, for the game tests, the
+  play script and the terrain collision group, in the Box3D tree. Accepted: a Collision Level driven by an expression on a
   simulated node builds bodies during the play, and what its surface buries
   falls until the next play's start. Open: the cairn of
   `creations/creation_17_rock_piles.py` slumps from its fifth course on. Not
@@ -648,8 +650,11 @@ MCP replies) with one group per step that names it.
   `test_editor_mcp.py`'s tool list case. Depends on S8.
   Also in the step: `Wake_on_attach` and the MCP `wake` argument of
   `create_physics_body` go, since a play refuses that tool and its start wakes
-  every body. The wakes around a changed static body stay: a static body
-  below a simulated or character node moves in a play.
+  every body. The terrain chunk's rectangle of changed samples
+  (`collision_changed`, `get_changed_bounds()`) goes: a collision build wakes
+  over the chunk's bounds. The wakes around a changed static body stay: a
+  static body below a simulated or character node moves in a play
+  (`physics_play_verify.py --only-bodies`).
 - S10 Exclusivity predicate and authoring (E1 - E5, E7; A8 first): the
   header, the refusals in the keying funnel, the body, character and pickup
   operations, reparent and paste, the follow camera's refusal. Files: new

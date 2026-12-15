@@ -124,6 +124,7 @@ void Box3d_world::update_fixed_step(const double dt)
     }
 
     b3World_Step(m_world, static_cast<float>(dt), world_sub_step_count);
+    ++m_step_count;
 
     // Box3D buffers its events in the world until the next step, so they are
     // read back here, on the stepping thread, right after the step.

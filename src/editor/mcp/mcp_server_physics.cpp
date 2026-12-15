@@ -32,6 +32,7 @@
 #include "erhe_physics/collision_filter.hpp"
 #include "erhe_physics/icollision_shape.hpp"
 #include "erhe_physics/irigid_body.hpp"
+#include "erhe_physics/iworld.hpp"
 #include "erhe_physics/physics_joint_settings.hpp"
 #include "erhe_physics/physics_material.hpp"
 #include "erhe_scene/node.hpp"
@@ -989,6 +990,41 @@ auto Mcp_server::action_set_joint_constraint_visualization(const json& args) -> 
         );
     }
     return make_json_content({{"viewports", viewports}}).dump();
+}
+
+auto Mcp_server::query_physics_raycast(const json& args) -> std::string
+{
+    const std::string scene_name = args.value("scene_name", "");
+    Scene_root* const sr = find_scene(scene_name);
+    if (sr == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    if (!sr->has_physics_world()) {
+        return make_error_content("physics_raycast: the scene has no physics world");
+    }
+    if (!args.contains("origin") || !args.contains("direction")) {
+        return make_error_content("physics_raycast needs origin [x, y, z] and direction [x, y, z]");
+    }
+    const glm::vec3 origin       = get_vec3(args, "origin",    glm::vec3{0.0f});
+    const glm::vec3 direction    = get_vec3(args, "direction", glm::vec3{0.0f});
+    const float     max_distance = args.value("max_distance", 9999.0f);
+    if ((glm::length(direction) == 0.0f) || !(max_distance > 0.0f)) {
+        return make_error_content("physics_raycast needs a non-zero direction and a positive max_distance");
+    }
+    const erhe::physics::Scene_query_filter filter{};
+    erhe::physics::Scene_query_hit          hit{};
+    if (!sr->get_physics_world().cast_ray(origin, glm::normalize(direction) * max_distance, filter, hit)) {
+        return make_json_content({{"hit", false}}).dump();
+    }
+    const erhe::scene::Node* const node = (hit.rigid_body != nullptr) ? Node_physics_system::get_rigid_body_node(*hit.rigid_body) : nullptr;
+    return make_json_content({
+        {"hit",       true},
+        {"node_name", (node != nullptr) ? json(node->get_name()) : json(nullptr)},
+        {"node_id",   (node != nullptr) ? json(node->get_id())   : json(nullptr)},
+        {"position",  vec3_to_json(hit.position)},
+        {"normal",    vec3_to_json(hit.normal)},
+        {"distance",  hit.distance}
+    }).dump();
 }
 
 auto Mcp_server::query_joint_constraint_state(const json& args) -> std::string

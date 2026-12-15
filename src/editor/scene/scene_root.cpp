@@ -2712,6 +2712,9 @@ void Scene_root::set_physics_simulation_running(const bool running)
         return;
     }
     m_physics_simulation_running = running;
+    if (running) {
+        m_wind_time = 0.0; // every play meets the same gusts
+    }
     if (!m_physics_world) {
         return;
     }

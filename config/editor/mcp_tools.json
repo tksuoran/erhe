@@ -10574,6 +10574,46 @@
     "name": "get_physics_state"
   },
   {
+    "description": "Cast a ray at the rigid bodies of a scene's physics world and report the closest hit: hit, and with one node_name, node_id, position and normal (world space) and distance (meters). Triggers are never hit. In a stopped scene the bodies follow node edits once per frame and this query does not bring them forward (get_physics_state does), so an edit shows from the next frame on. For the drawn meshes use raycast.",
+    "inputSchema": {
+      "properties": {
+        "direction": {
+          "description": "Ray direction in world space [x, y, z], non-zero (normalized internally)",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "max_distance": {
+          "description": "Length of the ray in meters, positive (default 9999)",
+          "type": "number"
+        },
+        "origin": {
+          "description": "Ray origin in world space [x, y, z]",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name",
+        "origin",
+        "direction"
+      ],
+      "type": "object"
+    },
+    "name": "physics_raycast"
+  },
+  {
     "description": "Geogram isotropic / anisotropic remesh of the selected mesh node(s) to a target vertex count (queued, runs over subsequent frames - poll get_async_status). anisotropy=0 (default) is isotropic; anisotropy>0 (e.g. 0.04) is anisotropic. Acts on the current object selection, or on explicit node targets (node_ids / node_id / node_name + scene_name; the previous selection is restored).",
     "inputSchema": {
       "properties": {

@@ -141,7 +141,10 @@ nodes none.
   `Scene_root::update_stopped_bodies()` first, which propagates the
   transforms and runs both passes at once: the start of a play, MCP
   `get_physics_state`, and the orientation search of Add Joint and Flip Joint.
-  So a later call of one MCP `batch` reads the body at its new place.
+  So a later call of one MCP `batch` reads the body at its new place. It runs in
+  the prepare phase only, so the Operations window's buttons queue those two
+  (`Operations::run_operation()`). MCP `physics_raycast` runs no pass: it meets
+  the bodies where the frame's own pass left them.
 - Selecting a node leaves its body as it is.
 - A joint's constraint holds one frame in the space of each of its bodies, so
   it follows them: a drag moves the node, the joint does not pull, and the two
@@ -153,7 +156,11 @@ nodes none.
   Physics tool does not start, and MCP `wake_physics_bodies`,
   `apply_physics_force` and `physics_drag` are refused. A body made in it leaves out
   its node's `Node_physics.initial_linear_velocity` and
-  `initial_angular_velocity` and enters the world asleep.
+  `initial_angular_velocity` and enters the world asleep. A motion mode set on
+  an existing node and a new shape can leave the body awake; nothing steps it,
+  and a play's start wakes every dynamic body. A constraint built in it puts its
+  two bodies at rest at their nodes and wakes neither
+  (`Node_physics_system::place_body_at_rest()`).
 - A terrain stroke moves no dynamic body; one it buries stands below the
   surface, at its node, until a play's start lifts it.
 
@@ -202,7 +209,9 @@ player is `doc/editor/game.md` "Play and stop".
   while the undo stack cannot take an entry.
 - Both ends finish with `Node_physics_system::place_bodies_at_rest()`: every
   body stands at its node's world pose without velocity, the bodies whose
-  nodes no edit queued included. It runs after the transform propagation,
+  nodes no edit queued included, and a force or torque applied since the last
+  step is dropped (`IRigid_body::clear_forces()`), or it would act in the first
+  step of the next play. It runs after the transform propagation,
   since a body under another body's node is placed right only once every node
   above it is written. After the undo and redo of the entry the pose pass
   places the bodies, as after any edit.
@@ -250,7 +259,8 @@ opened again. `Scene_play::play()` runs these in order, after the refusals:
    node's initial velocities. They are in world space; glTF and USD files hold
    them in node space, and the import and export convert. A kinematic body
    follows its node and takes none.
-6. The dynamic bodies wake, and awake bodies own their nodes' transforms.
+6. The dynamic bodies wake, awake bodies own their nodes' transforms, and the
+   time of the wind's gusts starts at zero.
 
 A glTF file holds no joint without a second node, so such a joint is not there
 after a save and reload; one with a plain second node is.
@@ -288,7 +298,9 @@ touches:
 `scripts/physics_play_verify.py --only-affordances` drives the gestures and controls that a play
 refuses (doc/editor/operations.md "Where the user meets the refusal"). `scripts/physics_play_verify.py --only-default` checks that new and loaded scenes
 stand still, a file that states the former simulation setting among them. `scripts/physics_play_verify.py --only-ends` and the `Mcp_test.physics_play_*`
-cases check both ends; the `Mcp_test.physics_stopped_*` cases check what a play
+cases check both ends; `--only-bodies` checks the pose pass of a stopped scene,
+that plays under wind and after a late force start alike, and the wake around a
+static body that a simulated node carries away; the `Mcp_test.physics_stopped_*` cases check what a play
 starts from in a first play, after a revert and after a save and reload. `scripts/physics_play_verify.py --only-controls` drives the
 controls and `--only-gate` the refused edits, the held work and two scenes that
 play at once. `doc/plans/physics_play.md` holds what is not built yet.

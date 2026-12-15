@@ -46,6 +46,7 @@ public:
     void apply_force                 (const glm::vec3&)                   override {}
     void apply_force_at              (const glm::vec3&, const glm::vec3&) override {}
     void apply_torque                (const glm::vec3&)                   override {}
+    void clear_forces                ()                                   override {}
     void apply_impulse               (const glm::vec3&)                   override {}
     void apply_impulse_at            (const glm::vec3&, const glm::vec3&) override {}
     void set_angular_velocity        (const glm::vec3& velocity)                    override;

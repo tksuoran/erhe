@@ -144,11 +144,9 @@ public:
 
     void set_wake_on_attach(erhe::scene::Node& node, Wake_on_attach wake_on_attach);
 
-    // Snaps the body instantly to the node's current world pose with zero
-    // velocities (and wakes it if dynamic), so the simulation does not react
-    // with a corrective impulse. A no-op for a body that cannot produce such a
-    // reaction.
-    void teleport_to_node(const erhe::scene::Node& node);
+    // The body at its node's world pose without velocity or applied force, its activation kept; a no-op for a body that
+    // carries no velocity.
+    static void place_body_at_rest(Node_physics_entry& entry);
 
     // Gives every dynamic body its node's initial velocities, in world space (a play's start).
     void give_initial_velocities();
@@ -251,8 +249,6 @@ private:
     [[nodiscard]] auto is_node_pose_pending(const Node_physics_entry& entry) -> bool;
     // Takes the entry out of the queue (a body about to go).
     void unqueue_node_pose(Node_physics_entry& entry);
-    // Teleports the body to the node's world pose and takes its velocity.
-    static void place_body_at_rest(Node_physics_entry& entry);
     // At the node's world pose, without velocity whatever the motion mode.
     void place_body(Node_physics_entry& entry);
     // Moves the queue to m_pending_processing, parents before children.

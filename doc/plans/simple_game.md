@@ -312,12 +312,9 @@ windowed test.
   controllers in "Later".
 - G6 The character's look. Recommended: a capsule mesh with a facing mark
   now; an animated rigged character in "Later".
-- G7 Play and the simulation setting. Orchestrator's ruling, 2026-11-30,
-  replacing the earlier one: play does not change the editor-wide setting
-  (`Physics_config::dynamic_enable`); a playing scene's physics steps while
-  it plays whatever that setting, and every other open scene steps as the
-  setting says. Built (`App_scenes::is_simulating()`, `doc/editor/game.md`
-  "Play and stop").
+- G7 Play and the simulation. A scene simulates exactly while it plays, with
+  a player or without one; there is no simulation setting. Built
+  (`doc/editor/physics.md` "Play", `doc/editor/game.md` "Play and stop").
 - G8 Staying on the ground. Orchestrator's ruling, 2026-11-30, awaiting the
   user's review: a grounded character that does not jump stays on the ground
   over crests at walk speed. Built: the controller asks for a velocity along

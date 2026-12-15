@@ -1,6 +1,7 @@
 set(_target "erhe_physics_tests")
 add_executable(${_target}
     main.cpp
+    test_applied_forces.cpp
     test_body_activation.cpp
     test_character.cpp
     test_collision_filter_properties.cpp

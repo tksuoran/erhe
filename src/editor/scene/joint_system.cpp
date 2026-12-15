@@ -355,18 +355,10 @@ auto Joint_system::try_create_constraint(Joint_entry& entry) -> bool
         .limits         = constraint_settings.limits
     };
 
-    // Settle both bodies to their joint pose at rest so the freshly added
-    // constraint starts from coincident frames with zero relative velocity -
-    // no corrective impulse. teleport_to_node() also wakes dynamic bodies (so
-    // the constraint takes effect immediately) and zeroes the kinematic
-    // MoveKinematic delta so a kinematic-physical body injects no velocity on
-    // the next frame.
-    Node_physics_system& node_physics_system = m_scene_root.get_node_physics_system();
-    if (node_physics_a->node != nullptr) {
-        node_physics_system.teleport_to_node(*node_physics_a->node);
-    }
-    if ((node_physics_b != nullptr) && (node_physics_b->node != nullptr)) {
-        node_physics_system.teleport_to_node(*node_physics_b->node);
+    // A constraint starts from bodies at rest at their nodes, so it gives no corrective impulse.
+    Node_physics_system::place_body_at_rest(*node_physics_a);
+    if (node_physics_b != nullptr) {
+        Node_physics_system::place_body_at_rest(*node_physics_b);
     }
 
     log_physics->trace("Joint '{}': constraint created", joint.get_name());

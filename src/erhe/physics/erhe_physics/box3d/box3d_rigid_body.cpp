@@ -476,6 +476,7 @@ void Box3d_rigid_body::apply_force(const glm::vec3& force)
         return;
     }
     b3Body_ApplyForceToCenter(m_body, to_box3d(force), true);
+    add_applied(to_box3d(force), b3Vec3_zero);
 }
 
 void Box3d_rigid_body::apply_force_at(const glm::vec3& force, const glm::vec3& point)
@@ -484,6 +485,7 @@ void Box3d_rigid_body::apply_force_at(const glm::vec3& force, const glm::vec3& p
         return;
     }
     b3Body_ApplyForce(m_body, to_box3d(force), to_box3d(point), true);
+    add_applied(to_box3d(force), b3Cross(b3SubPos(to_box3d(point), b3Body_GetWorldCenter(m_body)), to_box3d(force)));
 }
 
 void Box3d_rigid_body::apply_torque(const glm::vec3& torque)
@@ -492,6 +494,32 @@ void Box3d_rigid_body::apply_torque(const glm::vec3& torque)
         return;
     }
     b3Body_ApplyTorque(m_body, to_box3d(torque), true);
+    add_applied(b3Vec3_zero, to_box3d(torque));
+}
+
+void Box3d_rigid_body::add_applied(const b3Vec3 force, const b3Vec3 torque)
+{
+    if (!m_enabled_in_world) {
+        return; // Box3D ignores a force on a disabled body
+    }
+    if (m_applied_step != m_world.get_step_count()) {
+        m_applied_step   = m_world.get_step_count();
+        m_applied_force  = b3Vec3_zero;
+        m_applied_torque = b3Vec3_zero;
+    }
+    m_applied_force  = b3Add(m_applied_force,  force);
+    m_applied_torque = b3Add(m_applied_torque, torque);
+}
+
+void Box3d_rigid_body::clear_forces()
+{
+    if (!m_is_valid || (m_applied_step != m_world.get_step_count())) {
+        return; // the step cleared them
+    }
+    b3Body_ApplyForceToCenter(m_body, b3Neg(m_applied_force),  false);
+    b3Body_ApplyTorque       (m_body, b3Neg(m_applied_torque), false);
+    m_applied_force  = b3Vec3_zero;
+    m_applied_torque = b3Vec3_zero;
 }
 
 void Box3d_rigid_body::apply_impulse(const glm::vec3& impulse)

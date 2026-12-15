@@ -17,6 +17,11 @@ their floats.
   play and stays held when a second start is refused; a scene closed while it plays, with a player and without one, ends
   its play in the close and leaves nothing behind.
 
+- bodies: what reaches the bodies of a scene. In a stopped scene a physics ray meets a body where the frame's pose
+  pass put it after a node edit. Two plays and one after a save and reload, under wind with gusts, move a body alike. A force
+  and a torque applied in the frame of a stop do not act in the next play. A static body carried away by a simulated
+  node during a play wakes the body that slept on it.
+
 - controls: the viewport toolbar's Play, Stop and Revert clicked through imgui_click, Ctrl+F6 and Ctrl+Shift+F6 pressed
   over the viewport (Ctrl+F6 starts no game play), the state read through get_physics_play_state and the undo stack, the
   Physics window's controls, the status bar's text of a playing and a stopped scene, and the disabled Play of a scene
@@ -37,8 +42,8 @@ their floats.
   selected by a click, its drag is refused. Controls that edit no scene stay enabled, and an empty block takes no space.
   The same controls work after the stop.
 
-Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-default] [--only-ends] [--only-controls]
-       [--only-gate] [--only-affordances] [--screenshot-dir <directory>]
+Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-default] [--only-ends] [--only-bodies]
+       [--only-controls] [--only-gate] [--only-affordances] [--screenshot-dir <directory>]
 """
 
 import argparse
@@ -308,6 +313,116 @@ def run_ends(editor, work):
     lines = [line for line in log[log_start:].splitlines()
              if (("] [W] [" in line) or ("] [E] [" in line)) and (PROVOKED not in line) and ("Used fallback smooth normal" not in line)]
     check("ends: the group logs no warning or error", lines == [], "; ".join(lines[:3])[:400])
+
+
+def advance(editor, seconds):
+    """Runs exactly this much simulation; the clock is in manual mode."""
+    editor.call("advance_time", {"seconds": seconds})
+    while editor.call("advance_time")["pending_seconds"] > 0.0:
+        pass
+
+
+def check_bodies_pose_pass(editor):
+    """physics_raycast reads the bodies as they stand (get_physics_state and a play's start place them first): the frame's pose pass has to."""
+    scene = Scene(editor)
+
+    def hit_below(place):
+        """What a ray down onto the middle of a box at this place meets."""
+        return scene.call("physics_raycast", origin=[place[0], place[1] + 1.0, place[2]], direction=[0.0, -1.0, 0.0])
+
+    def stands_at(hit, place):
+        return (hit.get("node_name") == "Box") and (abs(hit["position"][1] - (place[1] + 0.25)) < 1e-3)
+
+    start, moved = [2.0, 1.1, 0.4], [3.0, 10.0, 0.75]
+    check("bodies: a ray meets the body of a stopped scene at its node", stands_at(hit_below(start), start), f"{hit_below(start)}")
+    scene.call("set_node_transform", node_name="Box", translation=moved)
+    editor.wait_frames(2)
+    hits = (hit_below(start), hit_below(moved))
+    check("bodies: the pose pass of a stopped scene places the body of an edited node", (hits[0].get("node_name") == "Floor") and stands_at(hits[1], moved), f"{hits}")
+    editor.call("undo")
+    editor.wait_frames(2)
+    hits = (hit_below(start), hit_below(moved))
+    check("bodies: and again after the undo of the edit", stands_at(hits[0], start) and (hits[1].get("node_name") == "Floor"), f"{hits}")
+    editor.close(scene.name)
+
+
+def check_bodies_wind(editor, work):
+    scene = Scene(editor)
+    scene.call("set_scene_settings", merge=True, settings={"_version": 11, "physics": {
+        "_version": 2,
+        "wind_enable": True, "wind_speed": 3.0, "wind_gust_amplitude": 2.5, "wind_gust_frequency": 0.37, "wind_turbulence": 0.5}})
+    scene.call("create_physics_material", name="Sail", wind_receptivity=3.0)
+    editor.wait_idle()
+    scene.shape("Kite", [0.5, 0.5, 0.5], [0.0, 30.0, 0.0], "dynamic")
+    scene.call("edit_physics_body", node_name="Kite", material_name="Sail", gravity_factor=0.0)
+    editor.wait_idle()
+    editor.call("advance_time", {"mode": "manual"})
+
+    def play_once():
+        scene.play()
+        advance(editor, 1.3)
+        pose = scene.details("Kite")["world_transform"]
+        scene.stop("revert")
+        return pose
+
+    start  = scene.details("Kite")["world_transform"]
+    first  = play_once()
+    second = play_once()
+    check("bodies: the wind moves a body with receptivity", abs(first["translation"][0] - start["translation"][0]) > 0.1, f"{first['translation']}")
+    check("bodies: a second play under gusts moves the body as the first", second == first, f"{first['translation']} {second['translation']}")
+    path = os.path.join(work, "wind.glb")
+    editor.save(scene.name, path)
+    editor.close(scene.name)
+    scene.name = editor.load(path)
+    reloaded = play_once()
+    check("bodies: a play of the saved and reloaded scene meets the same gusts",
+          max(abs(a - b) for a, b in zip(reloaded["translation"], first["translation"])) < 1e-4, f"{first['translation']} {reloaded['translation']}")
+    editor.call("advance_time", {"mode": "wall_clock"})
+    editor.close(scene.name)
+
+
+def check_bodies_late_force(editor):
+    scene = Scene(editor)
+    scene.call("edit_physics_body", node_name="Box", gravity_factor=0.0)
+    editor.wait_idle()
+    scene.play(4)
+    pushes = ({"force": [5000.0, 0.0, 0.0]}, {"force": [0.0, 0.0, 3000.0], "point": [2.2, 1.3, 0.4]}, {"torque": [0.0, 900.0, 0.0]})
+    reply = editor.call("batch", {"calls": [{"tool": "apply_physics_force", "arguments": {"scene_name": scene.name, "node_name": "Box", **push}} for push in pushes]
+                                           + [{"tool": "physics_stop", "arguments": {"scene_name": scene.name, "result": "revert"}}]})
+    scene.play(4)
+    body = scene.call("get_physics_state", node_name="Box")
+    check("bodies: a force and a torque applied in the frame of a stop do not act in the next play",
+          (reply["error_count"] == 0) and (body["linear_speed"] < 1e-3) and (body["angular_speed"] < 1e-3), f"{body['linear_velocity']} {body['angular_velocity']}")
+    scene.stop("revert")
+    editor.close(scene.name)
+
+
+def check_bodies_static_leaves(editor):
+    """Cart (dynamic, no gravity) carries Shelf Board (static) away from under Sleeper."""
+    scene = Scene(editor)
+    scene.shape("Cart", [0.5, 0.5, 0.5], [8.0, 3.0, 4.0], "dynamic")
+    scene.call("edit_physics_body", node_name="Cart", gravity_factor=0.0)
+    editor.wait_idle()
+    scene.shape("Shelf Board", [1.0, 0.2, 1.0], [5.0, 3.0, 4.0], "static", parent_node_name="Cart")
+    scene.shape("Sleeper", [0.4, 0.4, 0.4], [5.0, 3.3, 4.0], "dynamic")
+    scene.play()
+    scene.wait_asleep("Sleeper")
+    rested = scene.call("get_physics_state", node_name="Sleeper")["position"]
+    scene.call("apply_physics_force", node_name="Cart", impulse=[0.0, 0.0, 4.0 * scene.details("Cart")["physics"]["mass"]])
+    editor.wait_frames(45)
+    board = scene.details("Shelf Board")["world_transform"]["translation"]
+    body  = scene.call("get_physics_state", node_name="Sleeper")
+    check("bodies: the board a simulated node carries leaves from under the sleeping body", (abs(rested[1] - 3.3) < 0.05) and (board[2] > 5.5), f"{rested} {board}")
+    check("bodies: the body wakes and falls", body["position"][1] < rested[1] - 0.5, f"{rested} -> {body['position']}, active {body['is_active']}")
+    scene.stop("revert")
+    editor.close(scene.name)
+
+
+def run_bodies(editor, work):
+    check_bodies_pose_pass(editor)
+    check_bodies_wind(editor, work)
+    check_bodies_late_force(editor)
+    check_bodies_static_leaves(editor)
 
 
 def toolbar_item(editor, window, suffix):
@@ -629,16 +744,20 @@ def check_gate_edits(editor):
     editor.close(scene.name)
 
 
-def check_gate_jointed_drag(editor):
-    scene = Scene(editor)
-    scene.shape("Bob", [0.4, 0.4, 0.4], [6.0, 3.0, 0.0], "dynamic")
-    # A slider along X, held by the world.
+def join_slider(editor, scene):
+    """Bob on a slider along X, held by the world; turning is locked, which Box3D represents as Jolt does."""
     scene.call("create_physics_joint_settings", name="Slider", limits=[
-        {"linear_axes": [True, False, False], "min": -2.0, "max": 2.0}, {"linear_axes": [False, True, False], "min": 0.0, "max": 0.0},
-        {"linear_axes": [False, False, True], "min": 0.0, "max": 0.0}])
+        {"linear_axes": [True, False, False], "min": -2.0, "max": 2.0}, {"linear_axes": [False, True, True], "min": 0.0, "max": 0.0},
+        {"angular_axes": [True, True, True], "min": 0.0, "max": 0.0}])
     editor.wait_idle()
     scene.call("create_joint", node_name="Bob", settings_name="Slider")
     editor.wait_idle()
+
+
+def check_gate_jointed_drag(editor):
+    scene = Scene(editor)
+    scene.shape("Bob", [0.4, 0.4, 0.4], [6.0, 3.0, 0.0], "dynamic")
+    join_slider(editor, scene)
     start   = scene.transforms(("Bob",))
     entries = undo_entries(editor)
     scene.play(4)
@@ -1014,12 +1133,7 @@ def check_affordances_pull(editor):
     import level_tools_verify as ltv  # noqa: E402
     scene = Scene(editor)
     scene.shape("Bob", [0.4, 0.4, 0.4], [6.0, 3.0, 0.0], "dynamic")
-    scene.call("create_physics_joint_settings", name="Slider", limits=[
-        {"linear_axes": [True, False, False], "min": -2.0, "max": 2.0}, {"linear_axes": [False, True, False], "min": 0.0, "max": 0.0},
-        {"linear_axes": [False, False, True], "min": 0.0, "max": 0.0}])
-    editor.wait_idle()
-    scene.call("create_joint", node_name="Bob", settings_name="Slider")
-    editor.wait_idle()
+    join_slider(editor, scene)
     viewport = cv.frame_camera(editor, scene.name, [8.0, 5.0, 8.0], [6.0, 3.0, 0.0], [[4.5, 3.0, 0.0], [7.5, 3.0, 0.0], [6.0, 4.5, 0.0]])
     scene.call("select_items", paths=["Bob"])
     cv.choose_move_tool(editor, viewport)
@@ -1096,6 +1210,7 @@ def main():
     parser.add_argument("--cwd", default=None, help="the editor's working directory (config/, res/, logs/); the repository root by default")
     parser.add_argument("--only-default", action="store_true", help="run only the default group")
     parser.add_argument("--only-ends", action="store_true", help="run only the ends group")
+    parser.add_argument("--only-bodies", action="store_true", help="run only the bodies group")
     parser.add_argument("--only-controls", action="store_true", help="run only the controls group")
     parser.add_argument("--only-gate", action="store_true", help="run only the gate group")
     parser.add_argument("--only-affordances", action="store_true", help="run only the affordances group")
@@ -1106,11 +1221,13 @@ def main():
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_default or args.only_ends or args.only_controls or args.only_gate or args.only_affordances)
+        run_all = not (args.only_default or args.only_ends or args.only_bodies or args.only_controls or args.only_gate or args.only_affordances)
         if run_all or args.only_default:
             run_default(editor, work)
         if run_all or args.only_ends:
             run_ends(editor, work)
+        if run_all or args.only_bodies:
+            run_bodies(editor, work)
         if run_all or args.only_controls:
             run_controls(editor, work, args.screenshot_dir)
         if run_all or args.only_gate:

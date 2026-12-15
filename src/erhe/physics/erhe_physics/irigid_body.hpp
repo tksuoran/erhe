@@ -121,6 +121,8 @@ public:
     virtual void apply_force         (const glm::vec3& force)                            = 0;
     virtual void apply_force_at      (const glm::vec3& force, const glm::vec3& point)    = 0;
     virtual void apply_torque        (const glm::vec3& torque)                           = 0;
+    // Drops the forces and torques applied since the last step; impulses have already changed the velocity.
+    virtual void clear_forces        ()                                                  = 0;
     virtual void apply_impulse       (const glm::vec3& impulse)                          = 0;
     virtual void apply_impulse_at    (const glm::vec3& impulse, const glm::vec3& point)  = 0;
     // Velocity assignment, world space. A body that holds a non-zero velocity

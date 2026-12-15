@@ -305,6 +305,16 @@ void Jolt_rigid_body::apply_torque(const glm::vec3& torque)
     get_body_interface().AddTorque(m_body->GetID(), to_jolt(torque));
 }
 
+void Jolt_rigid_body::clear_forces()
+{
+    JPH::MotionProperties* const motion_properties = (m_body != nullptr) ? m_body->GetMotionPropertiesUnchecked() : nullptr;
+    if (motion_properties == nullptr) {
+        return;
+    }
+    motion_properties->ResetForce();
+    motion_properties->ResetTorque();
+}
+
 void Jolt_rigid_body::apply_impulse(const glm::vec3& impulse)
 {
     if ((m_body == nullptr) || (m_motion_mode != Motion_mode::e_dynamic)) {

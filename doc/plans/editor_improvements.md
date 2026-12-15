@@ -57,22 +57,14 @@ heights) that must stay index-synchronized. Replace them with one vector of a
   order. Process them in priority order, so two tools that both register
   update commands have a defined precedence.
 
-## 7. Extract `Physics_selection_freezer` from `Scene_root` (small effort, low impact)
-
-Move `m_selection_subscription`, `m_physics_disabled_nodes`, the constructor
-closure that disables physics on selected nodes, and the body of
-`Scene_root::imgui()` into `src/editor/scene/physics_selection_freezer.{hpp,cpp}`.
-The closure scopes itself to one scene root through
-`item->get_item_host() != this`, so the helper takes a `Scene_host*` filter.
-
-## 8. Extract `Rendertarget_mesh_registry` from `Scene_root` (small effort, low impact)
+## 7. Extract `Rendertarget_mesh_registry` from `Scene_root` (small effort, low impact)
 
 Move `m_rendertarget_meshes`, `m_rendertarget_meshes_mutex`, the
 `is<Rendertarget_mesh>` branches of `register_mesh` / `unregister_mesh` and
 `update_pointer_for_rendertarget_meshes` into a helper class. It removes one of
 `Scene_root`'s two mutexes.
 
-## 9. Type-checked `Item_host` downcasts (small effort, low impact)
+## 8. Type-checked `Item_host` downcasts (small effort, low impact)
 
 `erhe::Item_host*` is `static_cast` to `Scene_root*` at many call sites
 (`items.cpp`, `create.cpp`, `geometry_graph_mesh.cpp`, `animation_window.cpp`,
@@ -80,14 +72,14 @@ Move `m_rendertarget_meshes`, `m_rendertarget_meshes_mutex`, the
 `dynamic_cast` or a checked accessor can use, so a host that is not a
 `Scene_root` is caught instead of reinterpreted.
 
-## 10. Validate the physics owner pointer (small effort, low impact)
+## 9. Validate the physics owner pointer (small effort, low impact)
 
 The Jolt body activation / deactivation callbacks in `scene_root.cpp`
 `reinterpret_cast<Node_physics*>(owner)` with no validation. Carry a tagged
 handle, or validate the pointer against the scene's registered prims,
 so a stale or foreign owner is rejected rather than dereferenced.
 
-## 11. Initialize the first-frame time baseline (small effort, low impact)
+## 10. Initialize the first-frame time baseline (small effort, low impact)
 
 `Time::prepare_update()` computes the host frame duration against
 `m_host_system_last_frame_start_time`, which is zero on the first frame, so
@@ -96,7 +88,7 @@ The simulation duration is capped at 25 ms, so the simulation is unaffected;
 initialize the baseline to the current time anyway, so the reported host frame
 duration is meaningful from the first frame.
 
-## 12. Undo coverage for every document-edit MCP tool (medium effort, medium impact)
+## 11. Undo coverage for every document-edit MCP tool (medium effort, medium impact)
 
 `Mcp_test.document_edits_record_one_undo_entry_each`
 (`src/editor/mcp/test/mcp_server_tests.cpp`) asserts one undo entry, undo and
