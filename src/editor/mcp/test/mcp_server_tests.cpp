@@ -7756,3 +7756,222 @@ TEST_F(Mcp_test, world_space_draws_follow_the_identity_path)
 
     client.call_tool("select_items", json{{"scene_name", scene}, {"paths", json::array()}});
 }
+
+// ---- Physics play (doc/editor/physics.md "Play") -----------------------------
+
+namespace {
+
+// A dynamic box in the air, a turned plain node under it and a dynamic box under that, the simulation setting off.
+class Physics_play_chain
+{
+public:
+    Physics_play_chain(Mcp_client& client, const std::string& scene)
+        : m_client{client}
+        , m_scene {scene}
+    {
+        call("toggle_physics", json{{"enabled", false}});
+        call("create_shape", json{{"shape", "box"}, {"name", "play_top"}, {"position", {0.3, 5.0, -2.0}}, {"rotation_xyzw", {0.258819, 0.0, 0.0, 0.9659258}}, {"motion_mode", "dynamic"}});
+        EXPECT_TRUE(wait_until_idle(m_client, 10000));
+        call("create_node", json{{"name", "play_link"}, {"parent_node_name", "play_top"}, {"position", {1.7, 5.5, -2.0}}});
+        EXPECT_TRUE(wait_until_idle(m_client, 10000));
+        call("set_node_transform", json{{"node_name", "play_link"}, {"rotation_xyzw", {0.0, 0.3826834, 0.0, 0.9238795}}});
+        call("create_shape", json{{"shape", "box"}, {"name", "play_bottom"}, {"parent_node_name", "play_link"}, {"position", {3.1, 6.0, -2.0}}, {"motion_mode", "dynamic"}});
+        EXPECT_TRUE(wait_until_idle(m_client, 10000));
+        // Nothing wakes the bodies but the play.
+        for (const char* const name : {"play_top", "play_bottom"}) {
+            EXPECT_EQ(call("get_physics_state", json{{"node_name", name}}).at("is_active"), false) << name;
+        }
+    }
+
+    auto call(const char* const tool, json arguments) -> json
+    {
+        arguments["scene_name"] = m_scene;
+        Mcp_client::Tool_result result = m_client.call_tool(tool, arguments);
+        EXPECT_FALSE(result.is_error) << tool << ": " << result.text;
+        return result.payload;
+    }
+
+    // The local and world transforms as the exact values of their floats.
+    auto transforms() -> json
+    {
+        json result = json::object();
+        for (const char* const name : c_names) {
+            const json details = call("get_node_details", json{{"node_name", name}});
+            result[name] = json{{"local", details.at("local_transform")}, {"world", details.at("world_transform")}};
+        }
+        return result;
+    }
+
+    void expect_bodies_at_rest_at_their_nodes(const char* const when)
+    {
+        for (const char* const name : {"play_top", "play_bottom"}) {
+            const json body = call("get_physics_state", json{{"node_name", name}});
+            const json node = call("get_node_details", json{{"node_name", name}}).at("world_transform").at("translation");
+            EXPECT_EQ(body.at("linear_speed"),  0.0) << name << ", " << when;
+            EXPECT_EQ(body.at("angular_speed"), 0.0) << name << ", " << when;
+            for (std::size_t i = 0; i < 3; ++i) {
+                EXPECT_NEAR(body.at("position")[i].get<double>(), node[i].get<double>(), 1.0e-5) << name << " axis " << i << ", " << when;
+            }
+        }
+    }
+
+    auto stacks() -> json
+    {
+        return m_client.call_tool("get_undo_redo_stack", json::object()).payload;
+    }
+
+    void play_for(const int frames)
+    {
+        EXPECT_EQ(call("physics_play", json::object()).at("state"), "playing");
+        advance_frames(m_client, frames);
+    }
+
+private:
+    static constexpr std::array<const char*, 3> c_names{"play_top", "play_link", "play_bottom"};
+
+    Mcp_client& m_client;
+    std::string m_scene;
+};
+
+} // namespace
+
+TEST_F(Mcp_test, physics_play_revert_restores_exact_transforms_and_records_nothing)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_chain chain{client, env.scene_name()};
+
+    // A redo entry that a recorded operation would drop.
+    chain.call("create_node", json{{"name", "play_redo"}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+
+    const json before = chain.transforms();
+    const json stacks = chain.stacks();
+    ASSERT_FALSE(stacks.at("redo").empty());
+    for (int cycle = 0; cycle < 2; ++cycle) {
+        chain.play_for(20);
+        const json moved = chain.transforms();
+        EXPECT_NE(moved.at("play_top"),    before.at("play_top"))    << "cycle " << cycle;
+        EXPECT_NE(moved.at("play_bottom"), before.at("play_bottom")) << "cycle " << cycle;
+        EXPECT_TRUE(client.call_tool("undo", json::object()).is_error) << "undo ran while the scene plays";
+        const json stopped = chain.call("physics_stop", json{{"result", "revert"}});
+        EXPECT_EQ(stopped.at("state"), "stopped");
+        EXPECT_GT(stopped.at("step_count").get<int>(), 0);
+        EXPECT_EQ(stopped.at("changed_node_count"), 2) << "the link's own transform does not change";
+        EXPECT_EQ(chain.transforms().dump(), before.dump()) << "cycle " << cycle;
+        EXPECT_EQ(chain.stacks().dump(), stacks.dump()) << "cycle " << cycle;
+        chain.expect_bodies_at_rest_at_their_nodes("after the revert");
+        advance_frames(client, 10);
+        EXPECT_EQ(chain.transforms().dump(), before.dump()) << "a stopped scene moved, cycle " << cycle;
+    }
+}
+
+TEST_F(Mcp_test, physics_play_keep_records_one_entry)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_chain chain{client, env.scene_name()};
+
+    const json        before = chain.transforms();
+    const std::size_t depth  = chain.stacks().at("undo").size();
+
+    // Stopped in the frame it starts in: nothing moved, nothing is recorded.
+    Mcp_client::Tool_result idle = client.call_tool("batch", json{{"calls", json::array({
+        json{{"tool", "physics_play"}, {"arguments", {{"scene_name", env.scene_name()}}}},
+        json{{"tool", "physics_stop"}, {"arguments", {{"scene_name", env.scene_name()}, {"result", "keep"}}}}
+    })}});
+    ASSERT_FALSE(idle.is_error) << idle.text;
+    EXPECT_EQ(idle.payload.at("results").at(1).at("result").at("changed_node_count"), 0);
+    EXPECT_EQ(chain.stacks().at("undo").size(), depth);
+
+    chain.play_for(20);
+    const json stopped = chain.call("physics_stop", json{{"result", "keep"}});
+    EXPECT_EQ(stopped.at("changed_node_count"), 2);
+    const json kept = chain.transforms();
+    EXPECT_NE(kept.at("play_top"),    before.at("play_top"));
+    EXPECT_NE(kept.at("play_bottom"), before.at("play_bottom"));
+    chain.expect_bodies_at_rest_at_their_nodes("after the keep");
+    const json undo_stack = chain.stacks().at("undo");
+    ASSERT_EQ(undo_stack.size(), depth + 1);
+    EXPECT_NE(undo_stack.dump().find("Physics play"), std::string::npos) << undo_stack.dump();
+
+    for (int cycle = 0; cycle < 2; ++cycle) {
+        ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+        EXPECT_EQ(chain.transforms().dump(), before.dump()) << "undo, cycle " << cycle;
+        chain.expect_bodies_at_rest_at_their_nodes("after the undo");
+        ASSERT_FALSE(client.call_tool("redo", json::object()).is_error);
+        EXPECT_EQ(chain.transforms().dump(), kept.dump()) << "redo, cycle " << cycle;
+        chain.expect_bodies_at_rest_at_their_nodes("after the redo");
+    }
+}
+
+TEST_F(Mcp_test, physics_play_refusals_name_their_cause)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    const std::string  scene  = env.scene_name();
+    Physics_play_chain chain{client, scene};
+
+    const auto expect_refusal = [&client, &scene](const char* const tool, json arguments, const std::string& cause) {
+        arguments["scene_name"] = scene;
+        const Mcp_client::Tool_result result = client.call_tool(tool, arguments);
+        EXPECT_TRUE(result.is_error) << tool;
+        EXPECT_NE(result.text.find(cause), std::string::npos) << tool << ": " << result.text;
+    };
+    expect_refusal("physics_stop", json{{"result", "revert"}}, "not playing");
+    chain.play_for(2);
+    expect_refusal("physics_play", json::object(),             "already playing");
+    expect_refusal("physics_stop", json{{"result", "maybe"}},  "'result' must be");
+    expect_refusal("physics_stop", json::object(),             "'result' must be");
+    EXPECT_EQ(chain.call("get_physics_play_state", json::object()).at("state"), "playing");
+    chain.call("physics_stop", json{{"result", "revert"}});
+
+    // A play with a player ends with a revert only.
+    const json player = chain.call("character_create", json{{"position", {8.0, 1.0, 8.0}}}).at("node_id");
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    chain.call("game_play", json{{"player_node_id", player}});
+    EXPECT_EQ(chain.call("get_physics_play_state", json::object()).at("player_node_id"), player);
+    expect_refusal("physics_stop", json{{"result", "keep"}}, "a play with a player");
+    EXPECT_EQ(chain.call("physics_stop", json{{"result", "revert"}}).at("state"), "stopped");
+    EXPECT_EQ(chain.call("get_game_state", json::object()).at("input_focus"), false);
+
+    // Work in flight: the import still loads in the next call.
+    ASSERT_FALSE(client.call_tool("import_gltf", json{{"scene_name", scene}, {"path", c_textured_gltf}}).is_error);
+    expect_refusal("physics_play", json::object(), "have not finished");
+    ASSERT_TRUE(wait_until_idle(client, 60000));
+}
+
+// doc/plans/physics_play.md B2: a play and its end leave the playback of a node without a body alone.
+TEST_F(Mcp_test, physics_play_revert_leaves_animation_playback_alone)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    const std::string scene  = import_into_new_scene(client);
+    ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
+    ASSERT_TRUE(wait_until_idle(client, 60000));
+    const std::string animation = first_animation_name(client, scene);
+    ASSERT_FALSE(animation.empty()) << "test glTF carries no animation";
+    Physics_play_chain chain{client, scene};
+
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"animation", animation}, {"scene_name", scene}, {"action", "play"}, {"looping", true}}).is_error);
+    const json start  = client.call_tool("animation_playback", json::object()).payload;
+    const json before = chain.transforms();
+    chain.play_for(20);
+
+    const json playback = json{{"tool", "animation_playback"}, {"arguments", json::object()}};
+    const json joint    = json{{"tool", "get_node_details"}, {"arguments", {{"scene_name", scene}, {"node_name", "arm_joint_L_1"}}}};
+    const json stop     = json{{"tool", "physics_stop"}, {"arguments", {{"scene_name", scene}, {"result", "revert"}}}};
+    Mcp_client::Tool_result batch = client.call_tool("batch", json{{"calls", json::array({playback, joint, stop, playback, joint})}});
+    ASSERT_FALSE(batch.is_error) << batch.text;
+    const json& results = batch.payload.at("results");
+    EXPECT_TRUE(results.at(0).at("result").value("playing", false));
+    EXPECT_NE(results.at(0).at("result").at("time"), start.at("time")) << "the playhead stood still during the play";
+    EXPECT_EQ(results.at(3).at("result").dump(), results.at(0).at("result").dump());
+    EXPECT_EQ(results.at(4).at("result").dump(), results.at(1).at("result").dump());
+    EXPECT_EQ(chain.transforms().dump(), before.dump());
+
+    client.call_tool("animation_playback", json{{"action", "stop"}});
+    client.call_tool("close_scene", json{{"scene_name", scene}});
+    advance_frames(client, 4);
+}

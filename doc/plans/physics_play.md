@@ -217,7 +217,8 @@ Each is checked by the step that depends on it, before that step's code.
   the scene (queued operations, async operations, `Scene_commit_queue`
   commits, asset loads: the test a save start makes), and when the scene
   holds an exclusivity conflict (E6). On success it ends the Transform tool's
-  gesture, applies the pending node poses, takes the record, sets the state,
+  gesture, applies the pending node poses, takes the record, wakes every
+  dynamic body (a created, loaded or kept body is asleep), sets the state,
   calls `Scene_root::set_physics_simulation_running(true)` and sends
   `Scene_play_message` on `App_message_bus`. `stop_scene()` calls it with
   false; the per-frame call of F2 is removed.
@@ -578,18 +579,13 @@ MCP replies) with one group per step that names it.
 
 - S1 Done: `Scene_play` (`scene/scene_play.*`) owns the play state, the
   records and the entry points (P1).
-- S2 The record and the two ends (V1 - V6): xformOp stack in the record,
-  `restore_local_transform()`, `Play_end`, the "Physics play" entry, zero
-  velocity at stop; MCP `physics_play`, `physics_stop`,
-  `get_physics_play_state` (T4). `dynamic_enable` still exists and still
-  simulates. Checks: MCP cases - revert leaves transforms bit-exact and the
-  undo stack unchanged; keep records one entry whose undo gives the pre-play
-  transforms and whose redo gives the kept ones; a body under a body; no
-  entry when nothing moved; an animation playing on a node without a body
-  keeps its playhead and pose across a revert (B2); A2.
-  `physics_play_verify.py --only-ends`. Depends on S1. Edits during a play are
-  still possible until S3, so the restore of a node that was reparented or
-  deleted during the play stays until S3 removes it.
+- S2 Done: the record, `Play_end::keep` and `revert`, the "Physics play"
+  entry and the three MCP tools (V1 - V6, T4 without `conflicts`), described
+  in `doc/editor/physics.md` "Play"; A2 holds. Not run: the xformOp stack
+  case, which needs a USD-enabled tree (H5). Edits during a play are still
+  possible until S3, which removes what serves them: the `parent` and
+  `world_from_node` of `Play_node_start` and the reparented pass of
+  `Scene_play::restore_nodes()`.
 - S3 The gate at its two funnels (G1 - G3, G7): the restore passes for a
   reparented node go (V2), `Play_hold` in
   `get_operation_admission()`, `get_undo_block_reason()`, `get_play_tools()`
@@ -600,6 +596,8 @@ MCP replies) with one group per step that names it.
   kinds; MCP cases for one tool of each row of G6 refused with the text and
   the scene unchanged, and `animation_playback` admitted with
   `animation_create_key` refused (B3); `--only-gate`. Depends on S2.
+  `stop_scene(keep)` records its entry while another scene may still play:
+  the gate admits that one entry, else its `ERHE_VERIFY` fires.
 - S4 Affordances (G4, G5, G8): gesture-start refusals, disabled rows and
   entries with tooltips, the status bar line. Files: `transform/
   transform_tool.cpp`, `windows/dependency_property_rows.cpp`,

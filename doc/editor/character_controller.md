@@ -140,14 +140,14 @@ holds it.
   recording another start pose.
 - `play_scene()` is the entry point of `Game_play::play()` (MCP
   `game_play`, `doc/editor/game.md`): it
-  refuses a scene without a physics world, with static physics off, and a
-  scene a save, Export or navigation build is reading
-  (`Scene_save_service::is_read_only()`). A playing scene simulates whatever
+  refuses a scene without a physics world, with static physics off, and
+  while a save, Export or navigation build runs or work is in flight
+  (`doc/editor/physics.md` "Play"). A playing scene simulates whatever
   the scene's simulation setting (`doc/editor/game.md` "Play and stop").
-- `stop()` destroys the controllers and drivers, restores the dynamic bodies
-  (`doc/editor/game.md` "Play and stop") and writes each recorded
-  start pose back as the node's world transform, through whatever parent
-  the node has at the stop, whether or not the character has a controller.
+- `stop()` destroys the controllers and drivers and, for a revert, writes
+  each recorded start back: the node's local transform, or its world pose
+  when its parent changed during the play, whether or not the character has a
+  controller (`doc/editor/physics.md` "Play").
   `stop_scene()` (`Game_play::stop()`, MCP
   `game_stop`) refuses while a save, Export or navigation build reads the
   scene, since the stop writes the character nodes.

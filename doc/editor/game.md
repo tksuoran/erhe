@@ -41,38 +41,22 @@ A scene plays with a player or without one, and one player plays at a time.
   The player is remembered by node id for the play: a player character
   deactivated and reactivated, or deleted and restored by an undo, gets a
   `Player_driver` again.
-- `Scene_play::play()` records, besides the characters' start poses,
-  every node with a dynamic rigid body (`Node_physics_system::get_bodies()`,
-  intended motion mode dynamic): its parent, its local and world transforms
-  and the body's linear and angular velocity. A body created or made dynamic
-  during play is not recorded and stays as play left it.
-- `Game_play::stop(scene)` stops through `stop_scene()`. The stop
+- `Scene_play::play()` records the authored transform of every node with a
+  dynamic rigid body and of every character node (`doc/editor/physics.md`
+  "Play"). A body created or made dynamic during play is not recorded.
+- `Game_play::stop(scene, Play_end)` stops through `stop_scene()`; a play
+  with a player ends with `Play_end::revert` only, the game's own stops
+  (`Game.toggle_play`, MCP `game_stop`) always revert. The stop
   (`Scene_play::stop()`) destroys the controllers under the mutex of
-  `Scene_characters` and takes the recorded poses out under its own; the
-  writes run with both released, since the scene's transform propagation
-  takes the item host mutex, which the change sites hold when they take
-  these two. The recorded bodies are restored in three
-  passes, so no restore moves another restored node and none reads a stale
-  world transform:
-  1. Each node under its recorded parent, or with no parent (taken out by a
-     delete, which an undo puts back under the recorded parent), gets its
-     recorded local transform; then `Scene::update_node_transforms()`
-     propagates them (a plain node between two bodies included).
-  2. Each node under another parent gets its recorded world transform,
-     parents before children, each followed by the propagation.
-  3. Each body still in the scene takes its node's pose: a dynamic body at
-     once through `Node_physics_system::apply_node_pose()` (its activation
-     kept) with the recorded velocities; a body a selection holds kinematic
-     through `teleport_to_node()`, without velocity. A node an undo holds out
-     of the scene gets a body from its pose when it returns.
-
-  Then the characters' start poses are written through their current
-  parents, and each pickup the round collected gets back its visibility from
-  before the collect ("Pickups"). A body asleep at play and
-  woken during it is restored awake with its recorded velocities, and the
-  simulation puts it back to sleep. With a player the stop gives the input
-  back and the camera node its local transform from play (its world
-  transform when its parent changed). A refused stop changes nothing.
+  `Scene_characters` and takes the record out under its own; the writes run
+  with both released, since the scene's transform propagation takes the item
+  host mutex, which the change sites hold when they take these two. Every
+  changed node goes back to its recorded local transform (to its world pose
+  at play when an edit reparented it), every body then stands at its node
+  without velocity, and each pickup the round collected gets back its
+  visibility from before the collect ("Pickups"). With a player the stop
+  gives the input back and the camera node its local transform from play (its
+  world transform when its parent changed). A refused stop changes nothing.
 - The player's side ends in `Game_play::end_player_play()`, the one place
   that gives the input focus back and clears the scene's `Play_observer`: at
   the stop, at the scene's close (`Close_scene_message`, camera not
@@ -102,14 +86,14 @@ While any scene plays:
 - With a player, keys, mouse and controller input reach only the game's
   commands ("Player input").
 - The ImGui windows and menus keep their input: Hierarchy and Properties
-  edits, menu commands and deletes run. A deleted body node is restored by
-  the stop as pass 1 states.
+  edits, menu commands and deletes run. A revert gives a deleted body node
+  its local transform at play, which an undo of the delete brings back.
 
 Operations executed during play (a delete, a property edit, an MCP
 `set_node_transform`) stay on the undo stack. Undoing one after the stop puts
 back the state it recorded during play: a delete's undo inserts the node with
-the transform the stop gave it (a recorded body or character is back at its
-pose at play), and a transform edit's undo writes the pose the node had in
+the transform the stop gave it (after a revert, a recorded body or character
+is back at its pose at play), and a transform edit's undo writes the pose the node had in
 play when the edit was made.
 
 ## Player input
@@ -403,12 +387,12 @@ ImGui and `erhe::commands` to the game's commands, `Game_play` and the
   the jump height (within 3 cm), a held Space jumps once and repeated
   presses of a held Space jump once; that a save is refused; and that
   `game_stop`, read in the same frame, gives back the pushed and the
-  untouched box's node transform and body position and velocities, the
+  untouched box's node transform and body position, without velocity, the
   camera node's transform and both characters' start poses bit-exactly with
   the setting still off; after which the Delete key and a click reach the
   selection tool again, and an undo brings the box deleted during play back
   at its pose at play. With the setting on, a falling box's node and body
-  pose and its non-zero velocity at play come back bit-exactly. A body -
+  pose at play come back bit-exactly, without its velocity. A body -
   plain node - body chain that play moves is at its world poses at play on
   the stop frame. The group ends with `request_exit` while a player plays:
   the editor exits with code 0 and logs no error. It plays without the round

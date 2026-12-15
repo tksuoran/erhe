@@ -964,7 +964,7 @@ kind, settings}` inserts a character node (undoable, executed at once) with
 follow camera drives a viewport camera; the playing scene simulates whatever
 the editor's simulation setting, which play leaves as it is - and `game_stop`
 removes them and restores the character nodes' start poses, the dynamic
-bodies' poses and velocities and the camera (refused while a save, Export or
+bodies' nodes and the camera, leaving every body without velocity (refused while a save, Export or
 navigation build reads the scene), and
 `get_game_state` reads `playing`, the counts, `step_count`,
 `simulation_running`, `simulation_setting`, `player_node_id`, `input_focus`,
@@ -1151,6 +1151,28 @@ py -3 scripts/mcp_call.py select_variant b64:<base64 of {"scene_name":"variants"
 ```
 
 Returns: `{queued, scene_name, prim_path, set_name, variant_name}`.
+
+### physics_play, physics_stop, get_physics_play_state
+
+A scene's physics play (`doc/editor/physics.md` "Play"). `physics_play
+{scene_name}` starts a play without a player; the scene simulates until it
+stops. It is refused for a scene that is already playing and while
+operations or loads are in flight, so wait for `get_async_status` after an
+edit. `physics_stop {scene_name, result}` takes `result` `keep` (the nodes stay
+where the simulation put them, as one undo entry "Physics play") or `revert`
+(every node back bit for bit, nothing recorded); a play with a player ends with
+`revert` only. `get_physics_play_state {scene_name}` reads `scene_name`,
+`state` (`stopped` or `playing`), `step_count` and `player_node_id`; the other
+two return the same fields, `physics_stop` also `result` and
+`changed_node_count`. A refusal is an error reply naming its cause. A play
+wakes the scene's dynamic bodies, so it needs no `wake_physics_bodies`.
+
+```bash
+python3 scripts/mcp_call.py physics_play '{"scene_name":"Default Scene"}'
+# -> {"scene_name": "Default Scene", "state": "playing", "step_count": 0, "player_node_id": null}
+python3 scripts/mcp_call.py physics_stop '{"scene_name":"Default Scene","result":"keep"}'
+# -> {..., "state": "stopped", "result": "keep", "changed_node_count": 3}
+```
 
 ### toggle_physics
 

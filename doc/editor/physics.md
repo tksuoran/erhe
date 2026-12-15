@@ -115,6 +115,61 @@ static body overlaps its bounds. Activation events of the wake reach the
 system as the backend dispatches them (Jolt: at the next step or body
 removal), so the node flags follow on the frame's usual path.
 
+## Play
+
+`Scene_play` (`scene/scene_play.hpp`, one per `Scene_root`) owns a scene's
+play state. `play_scene()` starts a play and `stop_scene(context, scene_root,
+Play_end)` ends it; the MCP tools `physics_play`, `physics_stop` and
+`get_physics_play_state` are `doc/agents/mcp_server_usage.md`, a play with a
+player is `doc/editor/game.md` "Play and stop".
+
+- A play is refused, with a text naming the cause, for a scene without a
+  physics world or with static physics off, while a save or Export runs, and
+  while the scenes are not quiescent (`Scene_save_service::get_busy_reason()`,
+  the test the start of a save makes: queued or running operations, commits
+  and loads, a live edit, a mouse drag).
+- The record (`Play_node_start`) holds, for every node with a body of
+  intended motion mode dynamic and every character node, the node, its
+  authored local transform and its xformOp stack.
+- A play, with a player or without one, wakes every dynamic body once, after
+  the record is taken (`Node_physics_system::wake_dynamic_bodies()`). Bodies
+  enter the world asleep (`doc/erhe/physics.md`) and an end of a play keeps
+  their activation; no authored value marks a body to start asleep.
+- The start and the end of a play release the Physics tool's drag of the
+  scene and cancel the Transform tool's drag of its nodes
+  (`Transform_tool::cancel_node_drag_in()`).
+- `Play_end::revert` writes each changed node back with
+  `restore_local_transform()`, the call an undo of a transform uses, so the
+  node is bit for bit the one at play; nothing is recorded.
+- `Play_end::keep` writes no node. The nodes whose authored transform or
+  xformOp stack differs from the record, bit for bit, become one undo entry,
+  "Physics play" (`Physics_play_operation`, a compound of
+  `Node_transform_operation`s); its first execute changes nothing, and no
+  difference records nothing. It is refused for a play with a player and
+  while the undo stack cannot take an entry.
+- Both ends, and the undo and redo of the entry, finish with
+  `Node_physics_system::place_bodies_at_rest()`: every body stands at its
+  node's world pose without velocity, whether or not the scene simulates.
+  It runs after the transform propagation, since a body under another body's
+  node is placed right only once every node above it is written.
+- The fixed steps and the body -> node writeback record no operation and mark
+  no asset and no prepared status changed, so a reverted play leaves the scene
+  saved or unsaved as it was.
+- An edit can still reparent or delete a recorded node during a play. A revert
+  puts a reparented node at its world pose at play and gives a deleted one its
+  recorded local transform, which an undo of the delete brings back. A keep
+  leaves both out of the "Physics play" entry: the edit's own entry holds
+  them, and its undo gives the transform the node had when it was edited.
+- A scene that closes while it plays ends the play without writing a node.
+
+The writeback takes parents before children, and the plain nodes between two
+bodies get the upper body's fresh pose before the lower body's local transform
+is computed (`Node_physics_system::after_physics_simulation()`), so the local
+transforms a keep records compose to the world poses the play showed.
+
+`scripts/physics_play_verify.py --only-ends` and the `Mcp_test.physics_play_*`
+cases check both ends. `doc/plans/physics_play.md` holds what is not built yet.
+
 ## Public API / Integration Points
 
 - `Physics_tool::acquire_target()` / `release_target()` -- begin/end physics interaction

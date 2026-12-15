@@ -203,26 +203,34 @@ auto Scene_save_service::can_start() const -> bool
 
 auto Scene_save_service::is_scene_quiescent() const -> bool
 {
+    return get_busy_reason() == nullptr;
+}
+
+auto Scene_save_service::get_busy_reason() const -> const char*
+{
     // The scene must be quiescent: no operation queued or in flight (async
     // workers, scene commits, asset loads), no live edit that writes the
     // scene before it records its operation.
     if (m_context.is_scene_load_in_flight()) {
-        return false;
+        return "queued or running operations have not finished";
     }
     if ((m_context.commands != nullptr) && (m_context.commands->get_active_mouse_command() != nullptr)) {
-        return false;
+        return "a mouse drag is in progress";
     }
-    if ((m_context.operation_stack != nullptr) && (m_context.operation_stack->get_undo_block_reason() != nullptr)) {
-        return false;
+    if (m_context.operation_stack != nullptr) {
+        const char* const block_reason = m_context.operation_stack->get_undo_block_reason();
+        if (block_reason != nullptr) {
+            return block_reason;
+        }
     }
     if ((m_context.time != nullptr) && m_context.time->has_transform_animations()) {
-        return false;
+        return "a node transform animation is in progress";
     }
     // An Export reads the graph bakes back (doc/editor/prepared_assets.md "Graph textures").
     if ((m_context.texture_graph_baker != nullptr) && m_context.texture_graph_baker->has_pending_bakes()) {
-        return false;
+        return "texture graph bakes are pending";
     }
-    return true;
+    return nullptr;
 }
 
 void Scene_save_service::update()

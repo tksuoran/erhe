@@ -72,7 +72,7 @@ def group_warnings(log_start, scene, provoked):
     """The warning and error lines since log_start, less the box generator's own normal fallback (the floor) and the
     play refusals the group provokes itself, each of which must appear exactly once."""
     lines = pav.read_log()[log_start:].splitlines()
-    expected = [f"{action} of '{scene}' refused: the scene is playing; stop play first, which puts back what play moved"
+    expected = [f"{action} of '{scene}' refused: the scene is playing; stop or revert the play first"
                 for action in provoked]
     warnings = []
     for line in lines:
@@ -1785,6 +1785,10 @@ def run_play(editor, level_path, work):
     def body_motion(body):
         return {key: body[key] for key in ("position", "linear_velocity", "angular_velocity", "motion_mode")}
 
+    def at_rest(body):
+        """The body's pose at play without a velocity: what a stop leaves."""
+        return {**body_motion(body), "linear_velocity": [0.0, 0.0, 0.0], "angular_velocity": [0.0, 0.0, 0.0]}
+
     def other_box():
         return editor.call("get_node_details", {"scene_name": other_scene, "node_id": other_id})["world_transform"]
 
@@ -1971,8 +1975,8 @@ def run_play(editor, level_path, work):
     for node_id, label in ((box_ids[0], "the pushed light box"), (box_ids[1], "the heavy box")):
         check(f"play: the stop restores {label}'s node pose exactly", nodes_after[node_id] == nodes_before[node_id],
               f"{nodes_before[node_id]['translation']} -> {nodes_after[node_id]['translation']}")
-        check(f"play: the stop restores {label}'s body pose and velocities exactly",
-              body_motion(bodies_after[node_id]) == body_motion(bodies_before[node_id]),
+        check(f"play: the stop restores {label}'s body pose exactly and leaves it no velocity",
+              body_motion(bodies_after[node_id]) == at_rest(bodies_before[node_id]),
               f"{body_motion(bodies_before[node_id])} -> {body_motion(bodies_after[node_id])}")
     check("play: the stop gives the camera node its transform from before play exactly", nodes_after[camera_id] == nodes_before[camera_id],
           f"{nodes_before[camera_id]['translation']} -> {nodes_after[camera_id]['translation']}")
@@ -1986,7 +1990,7 @@ def run_play(editor, level_path, work):
     editor.wait_frames(30)
     later = editor.call("batch", {"calls": [{"tool": "get_physics_state", "arguments": {"scene_name": scene, "node_id": node_id}} for node_id in box_ids]})["results"]
     check("play: the restored bodies stay where the stop put them",
-          all(body_motion(later[i]["result"]) == body_motion(bodies_before[node_id]) for i, node_id in enumerate(box_ids)), "")
+          all(body_motion(later[i]["result"]) == at_rest(bodies_before[node_id]) for i, node_id in enumerate(box_ids)), "")
 
     # The tools have the input again: the Delete key removes the selected marker, an undo brings it back.
     editor.call("key_press", {"key": "delete"})
@@ -2007,7 +2011,7 @@ def run_play(editor, level_path, work):
     selection = [item["id"] for item in editor.call("get_selection").get("items", [])]
     check("play: after the stop a click in the viewport reaches the selection tool again", selection != [marker_id], f"selection {selection}")
 
-    # Velocities at play that are not zero: with the setting on, a falling box's pose and velocities at play are back.
+    # With the setting on, a box that falls at play is back at its pose at play, without the velocity it had then.
     editor.call("toggle_physics", {"enabled": True})
     editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [0.5, 0.5, 0.5], "position": [-45.0, 25.0, -10.0],
                                  "motion_mode": "dynamic", "name": "Falling Box"})
@@ -2022,9 +2026,9 @@ def run_play(editor, level_path, work):
     after = editor.call("batch", {"calls": [{"tool": "game_stop", "arguments": {"scene_name": scene}}] + falling_calls})["results"]
     falling_before = body_motion(before[1]["result"])
     falling_after  = body_motion(after[2]["result"])
-    check("play: the stop restores a falling body's node pose, body pose and non-zero velocity exactly",
-          (before[0]["result"]["world_transform"] == after[1]["result"]["world_transform"]) and (falling_after == falling_before)
-          and (falling_before["linear_velocity"][1] < -1.0),
+    check("play: the stop restores a falling body's node pose and body pose exactly and leaves it no velocity",
+          (before[0]["result"]["world_transform"] == after[1]["result"]["world_transform"])
+          and (falling_after == at_rest(before[1]["result"])) and (falling_before["linear_velocity"][1] < -1.0),
           f"{falling_before} -> {falling_after}")
     check("play: the simulation setting reads as the script set it, before and after play",
           before[2]["result"]["simulation_setting"] and after[0]["result"]["simulation_setting"], "")

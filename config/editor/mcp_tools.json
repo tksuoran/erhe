@@ -861,7 +861,7 @@
     "name": "get_character_state"
   },
   {
-    "description": "Start play in a scene (doc/editor/character_controller.md \"Play\", doc/editor/game.md): each character node's transform and each dynamic body's node pose and velocities are recorded, and each character gets a controller at its node's position and yaw with the scripted driver - the player_node_id character with the player's driver instead, whose keys and mouse look (Game.* commands) then take the input exclusively while the follow camera drives a viewport camera of the scene. The playing scene simulates whatever the editor's simulation setting, which play does not change; other scenes simulate as the setting says. With a player and round true (the default) a round of the collection game runs (doc/editor/game.md \"Rules\"): each active Pickup node of the scene gets a sensor, the player collects a pickup by walking through it, every bot chases the player and a bot's touch sends the player back to its start; collecting every pickup wins the round. Refused for a scene without a physics world or with static physics off, while a save or Export of the scene runs, and with a player while a player plays, while the scene plays without one, for a node that is not a character of the scene and for an inactive player. A save, Export, undo or redo while a scene plays is refused. Returns the get_game_state fields.",
+    "description": "Start play in a scene (doc/editor/character_controller.md \"Play\", doc/editor/game.md): each character node's and each dynamic body's node transform is recorded, and each character gets a controller at its node's position and yaw with the scripted driver - the player_node_id character with the player's driver instead, whose keys and mouse look (Game.* commands) then take the input exclusively while the follow camera drives a viewport camera of the scene. The playing scene simulates whatever the editor's simulation setting, which play does not change; other scenes simulate as the setting says. With a player and round true (the default) a round of the collection game runs (doc/editor/game.md \"Rules\"): each active Pickup node of the scene gets a sensor, the player collects a pickup by walking through it, every bot chases the player and a bot's touch sends the player back to its start; collecting every pickup wins the round. Refused for a scene without a physics world or with static physics off, while a save or Export runs, while operations, loads or a live edit are in flight (wait for get_async_status), and with a player while a player plays, while the scene plays without one, for a node that is not a character of the scene and for an inactive player. A save, Export, undo or redo while a scene plays is refused. Returns the get_game_state fields.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -889,7 +889,7 @@
     "name": "game_play"
   },
   {
-    "description": "Stop play in a scene: destroys the controllers, writes each dynamic body's node pose and velocities and each character node's start world pose recorded at game_play back, and with a player gives the input back to the tools and the camera node its transform from before play. Refused while a save, Export or navigation build reads the scene. Returns the get_game_state fields plus stopped.",
+    "description": "Stop play in a scene: destroys the controllers, writes the node transforms recorded at game_play back (physics_stop with result revert), leaves every body without velocity, and with a player gives the input back to the tools and the camera node its transform from before play. Refused while a save, Export or navigation build reads the scene. Returns the get_game_state fields plus stopped.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -919,6 +919,63 @@
       "type": "object"
     },
     "name": "get_game_state"
+  },
+  {
+    "description": "Start a play without a player in a scene (doc/editor/physics.md \"Play\"): the authored transform of each dynamic body's and each character's node is recorded, every dynamic body wakes, and the scene simulates until physics_stop. Refused for a scene without a physics world or with static physics off, one that is already playing, while a save or Export runs, and while operations, loads or a live edit are in flight (wait for get_async_status). Undo, redo, save and Export are refused while a scene plays. Returns the get_physics_play_state fields.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "physics_play"
+  },
+  {
+    "description": "End a scene's play. Result keep leaves the nodes where the simulation put them and records one undo entry, \"Physics play\", when a node changed; result revert writes every recorded node transform back bit for bit and records nothing. Every body then stands at its node without velocity. Refused for a scene that is not playing, for keep when the play has a player or the undo stack cannot take an entry, and while a save, Export or navigation build reads the scene. Returns the get_physics_play_state fields, result and changed_node_count (the nodes kept in the entry, or written back).",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "result": {
+          "description": "keep: the simulated result stays, as one undo entry; revert: the scene is as at the play's start",
+          "enum": [
+            "keep",
+            "revert"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name",
+        "result"
+      ],
+      "type": "object"
+    },
+    "name": "physics_stop"
+  },
+  {
+    "description": "Read a scene's play state: {scene_name, state (stopped or playing), step_count (fixed steps since the last play began), player_node_id (null without a player)}.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "get_physics_play_state"
   },
   {
     "description": "Mark or unmark a node as a navigation seed (doc/editor/navigation.md \"Seeds\"): the node's origin, in the scene root's space, is a place the viewer can stand, and the navigation mesh's reachable area is flooded from the seeds. Sets or clears the persistent navigation_seed flag with one undoable operation (none when the node already has the requested state). A scene or node name that matches more than one open scene or prim is an error. Returns {scene_name, node, id, uid, point, seed, changed}.",

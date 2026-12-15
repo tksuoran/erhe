@@ -2,13 +2,13 @@
 
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene/trs_transform.hpp"
-
-#include <glm/glm.hpp>
+#include "erhe_scene/xform_op.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,12 +41,32 @@ enum class Player_driver_kind : unsigned int {
 
 [[nodiscard]] auto c_str(Player_driver_kind kind) -> const char*;
 
+// How a play ends: what it moved stays, as one undo entry, or every node it moved goes back.
+enum class Play_end : unsigned int {
+    keep = 0,
+    revert
+};
+
+[[nodiscard]] auto c_str(Play_end end) -> const char*;
+
 class Play_options
 {
 public:
     const erhe::scene::Node* player       {nullptr}; // a character node of the scene, or none; read at the start only
     Round_rules              round        {Round_rules::on};
     Player_driver_kind       player_driver{Player_driver_kind::input};
+};
+
+// The authored local transform of a node the simulation can write, as it was at play.
+class Play_node_start
+{
+public:
+    std::shared_ptr<erhe::scene::Node>         node{};
+    erhe::scene::Trs_transform                 parent_from_node{};
+    std::optional<erhe::scene::Xform_op_stack> xform_op_stack{};
+    // Serve only a node an edit reparented during the play (Scene_play::restore_node()).
+    const erhe::scene::Node*                   parent{nullptr};
+    erhe::scene::Trs_transform                 world_from_node{};
 };
 
 // A scene's play state and the record its stop restores (doc/editor/game.md "Play and stop").
@@ -57,7 +77,8 @@ public:
 
     // Main thread, prepare phase; play_scene() and stop_scene() check the refusals. False without a physics world.
     [[nodiscard]] auto play(const Play_options& options) -> bool;
-    void stop();
+    // Returns the record of each node whose authored transform the play changed: kept, or written back by a revert.
+    [[nodiscard]] auto stop(Play_end end) -> std::vector<Play_node_start>;
     // Ends play without writing any node: the scene is being destroyed.
     void abandon();
 
@@ -74,36 +95,21 @@ public:
     void restore_character(erhe::scene::Node& node);
 
 private:
-    // A dynamic body's node and motion at play.
-    class Body_start
-    {
-    public:
-        std::weak_ptr<erhe::scene::Node> node;
-        const erhe::scene::Node*         parent{nullptr}; // compared only: the local pose is restored under the same parent
-        erhe::scene::Trs_transform       parent_from_node{};
-        erhe::scene::Trs_transform       world_from_node{};
-        glm::vec3                        linear_velocity {0.0f};
-        glm::vec3                        angular_velocity{0.0f};
-    };
+    [[nodiscard]] static auto make_start (erhe::scene::Node& node) -> Play_node_start;
+    [[nodiscard]] static auto is_changed (const Play_node_start& start) -> bool;
+    [[nodiscard]] static auto has_parent_changed(const Play_node_start& start) -> bool;
+    static void restore_node(const Play_node_start& start);
 
-    // A character node's world pose at play; the record goes when the node leaves the scene.
-    class Character_start
-    {
-    public:
-        erhe::scene::Node*         node{nullptr};
-        erhe::scene::Trs_transform world_from_node{};
-    };
-
-    void record_bodies ();
-    void restore_bodies(const std::vector<Body_start>& body_starts);
+    void record_bodies();
+    void restore_nodes(const std::vector<Play_node_start>& starts);
 
     Scene_root&                            m_scene_root;
     // Taken inside Scene_characters' mutex, so no call into Scene_characters holds it.
     mutable ERHE_PROFILE_MUTEX(std::mutex, m_mutex);
     Scene_play_state                       m_state     {Scene_play_state::stopped};
     uint64_t                               m_step_count{0};
-    std::vector<Body_start>                m_body_starts;
-    std::vector<Character_start>           m_character_starts; // in the characters' registration order
+    std::vector<Play_node_start>           m_body_starts;      // the dynamic bodies' nodes, parents first
+    std::vector<Play_node_start>           m_character_starts; // in the characters' registration order
 };
 
 // The result of play_scene().
@@ -121,10 +127,11 @@ class Scene_stop_result
 {
 public:
     bool        stopped{false}; // the scene was playing
+    std::size_t changed_node_count{0}; // the nodes the "Physics play" entry holds (keep), or that went back (revert)
     std::string refusal;
 };
 
-// Stops play in `scene_root`; refused while a save, Export or navigation build reads the scene.
-[[nodiscard]] auto stop_scene(App_context& context, Scene_root& scene_root) -> Scene_stop_result;
+// Ends the play of `scene_root` (doc/editor/game.md "Play and stop"); a play with a player ends with a revert only.
+[[nodiscard]] auto stop_scene(App_context& context, Scene_root& scene_root, Play_end end) -> Scene_stop_result;
 
 } // namespace editor

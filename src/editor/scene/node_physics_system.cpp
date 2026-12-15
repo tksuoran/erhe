@@ -517,6 +517,19 @@ void Node_physics_system::end_interaction(const erhe::scene::Node& node)
     entry->rigid_body->end_move();
 }
 
+void Node_physics_system::place_body_at_rest(Node_physics_entry& entry)
+{
+    const erhe::scene::Trs_transform& world_from_node = entry.node->world_from_node_transform();
+    entry.rigid_body->teleport(
+        erhe::physics::Transform{
+            glm::mat3_cast(world_from_node.get_rotation()),
+            world_from_node.get_translation()
+        }
+    );
+    entry.rigid_body->set_linear_velocity (glm::vec3{0.0f});
+    entry.rigid_body->set_angular_velocity(glm::vec3{0.0f});
+}
+
 void Node_physics_system::teleport_to_node(const erhe::scene::Node& node)
 {
     Node_physics_entry* const entry = find(node);
@@ -529,15 +542,7 @@ void Node_physics_system::teleport_to_node(const erhe::scene::Node& node)
     if ((mode != Motion_mode::e_dynamic) && (mode != Motion_mode::e_kinematic_physical)) {
         return;
     }
-    const erhe::scene::Trs_transform& world_from_node = node.world_from_node_transform();
-    entry->rigid_body->teleport(
-        erhe::physics::Transform{
-            glm::mat3_cast(world_from_node.get_rotation()),
-            world_from_node.get_translation()
-        }
-    );
-    entry->rigid_body->set_linear_velocity (glm::vec3{0.0f});
-    entry->rigid_body->set_angular_velocity(glm::vec3{0.0f});
+    place_body_at_rest(*entry);
     if (mode == Motion_mode::e_dynamic) {
         // Wake the body so gravity and the (possibly new) constraint take
         // effect from the placed pose instead of the body floating asleep.
@@ -546,13 +551,29 @@ void Node_physics_system::teleport_to_node(const erhe::scene::Node& node)
     }
 }
 
-void Node_physics_system::apply_node_pose(const erhe::scene::Node& node)
+void Node_physics_system::wake_dynamic_bodies()
 {
-    Node_physics_entry* const entry = find(node);
-    if (entry == nullptr) {
-        return;
+    for (Node_physics_entry* const entry : get_bodies()) {
+        if (entry->rigid_body && (entry->rigid_body->get_motion_mode() == Motion_mode::e_dynamic)) {
+            entry->rigid_body->begin_move();
+            entry->rigid_body->end_move();
+        }
     }
-    write_body_from_node(*entry);
+}
+
+void Node_physics_system::place_bodies_at_rest()
+{
+    for (Node_physics_entry* const entry : get_bodies()) {
+        if (!entry->rigid_body || (entry->node == nullptr)) {
+            continue;
+        }
+        const Motion_mode mode = entry->rigid_body->get_motion_mode();
+        if ((mode == Motion_mode::e_dynamic) || (mode == Motion_mode::e_kinematic_physical)) {
+            place_body_at_rest(*entry);
+        } else if (is_node_pose_pending(*entry)) {
+            write_body_from_node(*entry);
+        }
+    }
 }
 
 auto Node_physics_system::get_bodies() -> const std::vector<Node_physics_entry*>&
@@ -607,6 +628,12 @@ void Node_physics_system::queue_node_pose(Node_physics_entry& entry)
     }
     entry.node_pose_pending = true;
     m_pending_node_poses.push_back(&entry);
+}
+
+auto Node_physics_system::is_node_pose_pending(const Node_physics_entry& entry) -> bool
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_pending_mutex};
+    return entry.node_pose_pending;
 }
 
 void Node_physics_system::unqueue_node_pose(Node_physics_entry& entry)
@@ -773,6 +800,28 @@ void Node_physics_system::apply_pending_shape_scales()
     m_pending_shape_processing.clear();
 }
 
+namespace {
+
+// True when a body drives a node above `node`: the plain nodes between them then take its fresh pose, which the
+// propagation brings only after the writeback, so the lower body's local transform is not taken against an old parent.
+auto refresh_nodes_below_driven_ancestor(const erhe::scene::Node& node) -> bool
+{
+    const std::shared_ptr<erhe::scene::Node> parent = node.get_parent_node();
+    if (!parent) {
+        return false;
+    }
+    if (parent->is_no_transform_update()) {
+        return true;
+    }
+    if (!refresh_nodes_below_driven_ancestor(*parent)) {
+        return false;
+    }
+    parent->update_world_from_node();
+    return true;
+}
+
+} // anonymous namespace
+
 void Node_physics_system::after_physics_simulation(Node_physics_entry& entry)
 {
     ERHE_PROFILE_FUNCTION();
@@ -792,6 +841,7 @@ void Node_physics_system::after_physics_simulation(Node_physics_entry& entry)
     // The body carries no scale: the node keeps its world scale, which the body's shape already has.
     const glm::vec3 world_scale = entry.node->world_from_node_transform().get_scale();
     const bool      is_scaled   = (world_scale != glm::vec3{1.0f});
+    static_cast<void>(refresh_nodes_below_driven_ancestor(*entry.node));
     ERHE_VERIFY(!m_writing_nodes_from_bodies);
     m_writing_nodes_from_bodies = true;
     if (world_position.y < -100.0f) {

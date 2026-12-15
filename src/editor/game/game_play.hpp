@@ -118,7 +118,7 @@ public:
 
     // Main thread, prepare phase. `options.player` is a character node of the scene, or nullptr for play without a player.
     [[nodiscard]] auto play(Scene_root& scene_root, const Play_options& options) -> Scene_play_result;
-    [[nodiscard]] auto stop(Scene_root& scene_root) -> Scene_stop_result;
+    [[nodiscard]] auto stop(Scene_root& scene_root, Play_end end) -> Scene_stop_result;
     // Stops the player's play, or plays the hovered (else the last hovered) viewport's scene with its first player.
     void toggle_play();
 

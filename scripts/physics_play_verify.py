@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Verify the physics play of a scene (doc/editor/physics.md "Play").
+
+Launches a headless editor through prepared_asset_verify.Editor (deterministic clock, default layout, stopped by its
+own pid) and checks over MCP. Every wait reads a reply; nothing sleeps. Transforms are compared as the exact values of
+their floats.
+
+- ends: a scene with a static floor, a dynamic box over it and a body - plain node - body chain, its simulation setting
+  off. A revert gives every node back bit for bit and leaves the undo stack, the prepared status and the assets' dirty
+  flags as they were; a body asleep before a play falls in it, in the
+  first play and in the next one after a revert; a keep records one
+  "Physics play" entry whose undo and redo give both states exactly with the bodies at rest at their nodes; a save is
+  refused during a play; a node reparented or deleted during a play, for both ends; a held physics_drag ends with the
+  play; a scene closed while playing leaves nothing behind.
+
+Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-ends]
+"""
+
+import argparse
+import os
+import shutil
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
+from prepared_asset_verify import RESULTS, Editor, check  # noqa: E402
+
+NODES  = ("Box", "Chain Top", "Chain Link", "Chain Bottom")
+BODIES = ("Box", "Chain Top", "Chain Bottom")
+
+
+class Scene:
+    """One open scene of the group, addressed by its name."""
+
+    def __init__(self, editor):
+        self.editor = editor
+        before = set(editor.scene_names())
+        editor.call("create_scene")
+        deadline = time.monotonic() + 60.0
+        while not (set(editor.scene_names()) - before):
+            if time.monotonic() > deadline:
+                raise RuntimeError("create_scene made no scene")
+        self.name = sorted(set(editor.scene_names()) - before)[0]
+        editor.wait_idle()
+        self.call("toggle_physics", enabled=False)
+        self.shape("Floor", [20.0, 1.0, 20.0], [0.0, -0.5, 0.0], "static")
+        self.shape("Box", [0.5, 0.5, 0.5], [2.0, 1.1, 0.4], "dynamic")
+        self.shape("Chain Top", [0.5, 0.5, 0.5], [-2.0, 2.0, 0.0], "dynamic")
+        self.call("create_node", name="Chain Link", parent_node_name="Chain Top", position=[-0.5, 2.0, 0.0])
+        editor.wait_idle()
+        self.call("set_node_transform", node_name="Chain Link", rotation_xyzw=[0.0, 0.3826834, 0.0, 0.9238795])
+        self.shape("Chain Bottom", [0.5, 0.5, 0.5], [0.5, 2.3, 0.0], "dynamic", parent_node_name="Chain Link")
+        # A holder elsewhere, for the edits during a play.
+        self.call("create_node", name="Shelf", position=[4.0, 1.0, -3.0])
+        editor.wait_idle()
+
+    def call(self, tool, **arguments):
+        return self.editor.call(tool, {"scene_name": self.name, **arguments})
+
+    def refusal(self, tool, **arguments):
+        return self.editor.refusal(tool, {"scene_name": self.name, **arguments})
+
+    def shape(self, name, size, position, motion_mode, **arguments):
+        self.call("create_shape", shape="box", size=size, position=position, motion_mode=motion_mode, name=name, **arguments)
+        self.editor.wait_idle()
+
+    def asleep(self, name):
+        return not self.call("get_physics_state", node_name=name)["is_active"]
+
+    def details(self, name):
+        return self.call("get_node_details", node_name=name)
+
+    def transforms(self, names=NODES):
+        result = {}
+        for name in names:
+            details = self.details(name)
+            result[name] = (details["parent"], details["local_transform"], details["world_transform"])
+        return result
+
+    def bodies_rest_at_nodes(self, names=BODIES):
+        """The bodies that move or stand away from their nodes."""
+        failed = []
+        for name in names:
+            body = self.call("get_physics_state", node_name=name)
+            node = self.details(name)["world_transform"]["translation"]
+            distance = max(abs(a - b) for a, b in zip(body["position"], node))
+            if (body["linear_speed"] != 0.0) or (body["angular_speed"] != 0.0) or (distance > 1e-5):
+                failed.append((name, body["linear_speed"], body["angular_speed"], distance))
+        return failed
+
+    def play(self, frames=0):
+        state = self.call("physics_play")
+        if frames > 0:
+            self.editor.wait_frames(frames)
+        return state
+
+    def stop(self, result):
+        return self.call("physics_stop", result=result)
+
+    def wait_asleep(self, name):
+        deadline = time.monotonic() + 120.0
+        while not self.asleep(name):
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"{name} does not fall asleep")
+
+    def saved_state(self):
+        """What tells an edited scene from an unedited one: the undo stacks, the assets' dirty flags, the prepared status."""
+        containers = self.editor.call("query_asset_manager")["containers"]
+        return (self.editor.call("get_undo_redo_stack"), [(c["id"], c["dirty"]) for c in containers],
+                self.call("get_prepared_status")["stale"])
+
+
+def run_ends(editor, work):
+    scene = Scene(editor)
+    # The prepared status needs export settings, a source file and an Export.
+    editor.set_export_settings(scene.name, {})
+    editor.wait_idle()
+    job = editor.client.save("save_scene", {"scene_name": scene.name, "path": os.path.join(work, "scene.glb"), "set_as_source": True})
+    check("ends: the scene saves before the play", job.get("state") == "done", f"{job.get('error')}")
+    exported = editor.export(scene.name)
+    check("ends: the scene exports before the play", exported.get("state") == "done", f"{exported.get('error')}")
+    log_start = len(editor.read_log())  # the Export warns about the boxes it makes no LOD chain for
+    start = scene.transforms()
+    editor.status(scene.name)
+    state = scene.saved_state()
+    check("ends: the prepared status is current before the play", state[2] is False, f"stale {state[2]}")
+
+    # Revert.
+    asleep = [name for name in BODIES if scene.asleep(name)]
+    scene.play(12)
+    moved = scene.transforms()
+    check("ends: the three bodies are asleep before the first play and fall in it",
+          (asleep == list(BODIES)) and all(moved[name][2]["translation"][1] < start[name][2]["translation"][1] for name in BODIES), f"asleep {asleep}")
+    playing = scene.saved_state()
+    check("ends: the fixed steps and the writeback record nothing and mark nothing changed", (playing[0]["undo"], playing[1:]) == (state[0]["undo"], state[1:]),
+          f"dirty {playing[1]}, stale {playing[2]}")
+    path = os.path.join(work, "playing.glb")
+    job = editor.client.save("save_scene", {"scene_name": scene.name, "path": path})
+    check("ends: a save during the play is refused and writes no file",
+          (job.get("state") == "failed") and ("the scene is playing" in job.get("error", "")) and not os.path.exists(path), f"{job.get('error')}")
+    scene.wait_asleep("Box")
+    landed = scene.details("Box")["world_transform"]["translation"][1]
+    stopped = scene.stop("revert")
+    check("ends: a revert gives back every node bit for bit", scene.transforms() == start, f"{stopped}")
+    check("ends: a revert leaves the undo stack, the assets and the prepared status as before the play", scene.saved_state() == state)
+    check("ends: after a revert every body rests at its node", scene.bodies_rest_at_nodes() == [], f"{scene.bodies_rest_at_nodes()}")
+    editor.wait_frames(10)
+    check("ends: the reverted scene stands still", scene.transforms() == start)
+
+    # The box slept on the floor when it was put back.
+    asleep = scene.asleep("Box")
+    scene.play(12)
+    height = scene.details("Box")["world_transform"]["translation"][1]
+    check("ends: a body asleep after the revert falls again in the next play", asleep and (height < start["Box"][2]["translation"][1]),
+          f"asleep {asleep}, height {height}, landed at {landed}")
+
+    # Keep.
+    scene.wait_asleep("Box")
+    stopped = scene.stop("keep")
+    kept = scene.transforms()
+    stack = editor.call("get_undo_redo_stack")
+    check("ends: a keep records one 'Physics play' entry",
+          (len(stack["undo"]) == len(state[0]["undo"]) + 1) and ("Physics play" in str(stack["undo"])) and (stopped["changed_node_count"] == 3), f"{stopped}")
+    check("ends: a keep leaves the bodies at rest at the nodes it keeps", (kept["Box"] != start["Box"]) and (scene.bodies_rest_at_nodes() == []),
+          f"{scene.bodies_rest_at_nodes()}")
+    for cycle in (1, 2):
+        editor.call("undo")
+        check(f"ends: undo {cycle} of the keep gives the nodes before the play bit for bit, the bodies with them",
+              (scene.transforms() == start) and (scene.bodies_rest_at_nodes() == []), f"{scene.bodies_rest_at_nodes()}")
+        editor.call("redo")
+        check(f"ends: redo {cycle} gives the kept nodes bit for bit, the bodies with them",
+              (scene.transforms() == kept) and (scene.bodies_rest_at_nodes() == []), f"{scene.bodies_rest_at_nodes()}")
+    editor.save(scene.name, os.path.join(work, "kept.glb"))
+    check("ends: the kept scene saves", os.path.exists(os.path.join(work, "kept.glb")))
+    editor.call("undo")
+
+    # Edits during a play (until the gate refuses them).
+    scene.play(12)
+    scene.call("reparent_item", item_name="Box", parent_name="Shelf")
+    scene.call("delete_nodes", names=["Chain Bottom"])
+    editor.wait_idle()
+    scene.stop("revert")
+    box_now = scene.details("Box")["world_transform"]["translation"]
+    check("ends: a revert puts a node reparented during the play at its place before it",
+          max(abs(a - b) for a, b in zip(box_now, start["Box"][2]["translation"])) < 1e-4, f"{box_now}")
+    editor.call("undo")
+    editor.wait_idle()
+    check("ends: a revert and an undo give a node deleted during the play back bit for bit", scene.transforms(("Chain Bottom",))["Chain Bottom"] == start["Chain Bottom"])
+    editor.call("undo")
+    editor.wait_idle()
+
+    depth = len(editor.call("get_undo_redo_stack")["undo"])
+    scene.play(12)
+    scene.call("reparent_item", item_name="Box", parent_name="Shelf")
+    editor.wait_idle()
+    stopped = scene.stop("keep")
+    entries = [str(entry) for entry in editor.call("get_undo_redo_stack")["undo"][depth:]]
+    check("ends: a keep leaves a node reparented during the play to the entry of its reparent",
+          (len(entries) == 2) and (stopped["changed_node_count"] == 2) and ("Physics play" in entries[1]), f"{stopped} {entries}")
+    editor.call("undo", {"count": 2})
+    editor.wait_idle()
+
+    # A held drag.
+    scene.play(4)
+    held = scene.call("physics_drag", node_name="Box", translation=[0.0, 1.0, 0.0], frames=4, release=False)
+    scene.stop("revert")
+    check("ends: a held physics_drag ends with the play",
+          (held["released"] is False) and (editor.refusal("physics_drag", {"action": "release"}) is not None), f"{held['state']['attached']}")
+
+    # A close while playing.
+    scene.play(4)
+    close_start = len(editor.read_log())
+    editor.close(scene.name)
+    editor.wait_frames(64)  # the scene-close watchdog reports 60 idle frames after the close
+    log = editor.read_log()
+    check("ends: a scene closed while it plays is released", "scene-close leak" not in log[close_start:])
+    provoked = "refused: the scene is playing; stop or revert the play first"
+    lines = [line for line in log[log_start:].splitlines()
+             if (("] [W] [" in line) or ("] [E] [" in line)) and (provoked not in line) and ("Used fallback smooth normal" not in line)]
+    check("ends: the group logs no warning or error", lines == [], "; ".join(lines[:3])[:400])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--editor", default=None)
+    parser.add_argument("--cwd", default=None, help="the editor's working directory (config/, res/, logs/); the repository root by default")
+    parser.add_argument("--only-ends", action="store_true", help="run only the ends group")
+    args = parser.parse_args()
+
+    work = os.path.realpath(tempfile.mkdtemp(prefix="physics_play_verify_"))
+    editor = None
+    try:
+        editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
+        run_ends(editor, work)
+    finally:
+        if editor is not None:
+            editor.stop()
+        shutil.rmtree(work, ignore_errors=True)
+
+    failed = [label for label, ok in RESULTS if not ok]
+    print(f"{len(RESULTS) - len(failed)} / {len(RESULTS)} checks passed", flush=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -239,6 +239,19 @@ namespace {
     };
 }
 
+// doc/editor/physics.md "Play".
+[[nodiscard]] auto make_physics_play_state_json(const Scene_root& scene_root) -> json
+{
+    const Scene_play&                scene_play     = scene_root.get_scene_play();
+    const std::optional<std::size_t> player_node_id = scene_root.get_scene_characters().get_player_node_id();
+    return json{
+        {"scene_name",     scene_root.get_name()},
+        {"state",          scene_play.is_playing() ? "playing" : "stopped"},
+        {"step_count",     scene_play.get_step_count()},
+        {"player_node_id", player_node_id.has_value() ? json(player_node_id.value()) : json(nullptr)}
+    };
+}
+
 [[nodiscard]] auto make_game_state_json(App_context& context, Scene_root& scene_root) -> json
 {
     const Scene_characters&                characters     = scene_root.get_scene_characters();
@@ -569,7 +582,7 @@ auto Mcp_server::action_game_stop(const json& args) -> std::string
     if (!scene_root) {
         return make_error_content(error);
     }
-    const Scene_stop_result result = m_context.game_play->stop(*scene_root);
+    const Scene_stop_result result = m_context.game_play->stop(*scene_root, Play_end::revert);
     if (!result.refusal.empty()) {
         return make_error_content("game_stop: " + result.refusal);
     }
@@ -586,6 +599,60 @@ auto Mcp_server::query_game_state(const json& args) -> std::string
         return make_error_content(error);
     }
     return make_json_content(make_game_state_json(m_context, *scene_root)).dump();
+}
+
+auto Mcp_server::action_physics_play(const json& args) -> std::string
+{
+    std::string error;
+    const std::shared_ptr<Scene_root> scene_root = find_game_scene(m_context, args, error);
+    if (!scene_root) {
+        return make_error_content(error);
+    }
+    if (scene_root->get_scene_play().is_playing()) {
+        return make_error_content(fmt::format("physics_play: '{}' is already playing", scene_root->get_name()));
+    }
+    const Scene_play_result result = play_scene(m_context, *scene_root, Play_options{});
+    if (!result.started) {
+        return make_error_content("physics_play: " + result.refusal);
+    }
+    return make_json_content(make_physics_play_state_json(*scene_root)).dump();
+}
+
+auto Mcp_server::action_physics_stop(const json& args) -> std::string
+{
+    std::string error;
+    const std::shared_ptr<Scene_root> scene_root = find_game_scene(m_context, args, error);
+    if (!scene_root) {
+        return make_error_content(error);
+    }
+    const json result_arg = args.value("result", json{});
+    Play_end end{Play_end::revert};
+    if (result_arg == "keep") {
+        end = Play_end::keep;
+    } else if (result_arg != "revert") {
+        return make_error_content("physics_stop: 'result' must be 'keep' or 'revert'; got " + result_arg.dump());
+    }
+    if (!scene_root->get_scene_play().is_playing()) {
+        return make_error_content(fmt::format("physics_stop: '{}' is not playing", scene_root->get_name()));
+    }
+    const Scene_stop_result result = m_context.game_play->stop(*scene_root, end);
+    if (!result.refusal.empty()) {
+        return make_error_content("physics_stop: " + result.refusal);
+    }
+    json reply = make_physics_play_state_json(*scene_root);
+    reply["result"]             = c_str(end);
+    reply["changed_node_count"] = result.changed_node_count;
+    return make_json_content(reply).dump();
+}
+
+auto Mcp_server::query_physics_play_state(const json& args) -> std::string
+{
+    std::string error;
+    const std::shared_ptr<Scene_root> scene_root = find_game_scene(m_context, args, error);
+    if (!scene_root) {
+        return make_error_content(error);
+    }
+    return make_json_content(make_physics_play_state_json(*scene_root)).dump();
 }
 
 } // namespace editor

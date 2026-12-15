@@ -4050,6 +4050,15 @@ auto Transform_tool::cancel_node_drag() -> bool
     return true;
 }
 
+auto Transform_tool::cancel_node_drag_in(const erhe::Item_host* const item_host) -> bool
+{
+    const bool holds_node = std::any_of(
+        shared.entries.begin(), shared.entries.end(),
+        [item_host](const Transform_entry& entry) -> bool { return entry.node && (entry.node->get_item_host() == item_host); }
+    );
+    return holds_node && cancel_node_drag();
+}
+
 auto Transform_tool::is_node_pulled_through_physics(const erhe::scene::Node* const node) const -> bool
 {
     return m_physics_drag.is_spring_driven(node);

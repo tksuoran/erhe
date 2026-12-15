@@ -163,6 +163,8 @@ public:
     [[nodiscard]] auto is_automatic_status_job_active() const -> bool;
     // No operation queued or in flight, no scene load, no live edit, no transform animation.
     [[nodiscard]] auto is_scene_quiescent() const -> bool;
+    // What keeps the scenes from being quiescent; nullptr when nothing does.
+    [[nodiscard]] auto get_busy_reason   () const -> const char*;
 
     // Status line: a running save's scene, stage and progress; false when idle.
     [[nodiscard]] auto imgui_status() const -> bool;

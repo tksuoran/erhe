@@ -2082,6 +2082,10 @@ auto Mcp_server::action_drag_selection(const json& args) -> std::string
         m_selection_drag_steps = steps;
     }
 
+    if (!transform_tool->is_scripted_drag_active()) {
+        m_selection_drag_steps.reset();
+        return make_error_content("The drag was cancelled before its last step");
+    }
     Selection_drag_steps& steps = m_selection_drag_steps.value();
     ++steps.frame;
     apply_step(steps, static_cast<float>(steps.frame) / static_cast<float>(steps.frame_count));

@@ -385,6 +385,8 @@ public:
     // Cancels the gizmo drag of nodes (pointer or scripted): the entries, their bodies and the moved layouts'
     // children return to the drag start and nothing is recorded. False when no node drag is active.
     auto cancel_node_drag   () -> bool;
+    // The same for a drag that holds a node of `item_host`; false, and nothing is cancelled, for any other.
+    auto cancel_node_drag_in(const erhe::Item_host* item_host) -> bool;
     [[nodiscard]] auto is_node_pointer_drag_active() const -> bool;
     [[nodiscard]] auto is_scripted_drag_active() const -> bool;
     // True while the current drag pulls the node's jointed dynamic body

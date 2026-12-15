@@ -281,10 +281,10 @@ auto Game_play::play(Scene_root& scene_root, const Play_options& options) -> Sce
     return result;
 }
 
-auto Game_play::stop(Scene_root& scene_root) -> Scene_stop_result
+auto Game_play::stop(Scene_root& scene_root, const Play_end end) -> Scene_stop_result
 {
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
-    const Scene_stop_result result = stop_scene(m_context, scene_root);
+    const Scene_stop_result result = stop_scene(m_context, scene_root, end);
     if (result.refusal.empty() && is_player_scene(scene_root)) {
         end_player_play(Camera_return::restore);
     }
@@ -295,7 +295,7 @@ void Game_play::toggle_play()
 {
     const std::shared_ptr<Scene_root> player_scene = m_scene.lock();
     if (player_scene) {
-        const Scene_stop_result stopped = stop(*player_scene.get());
+        const Scene_stop_result stopped = stop(*player_scene.get(), Play_end::revert);
         if (!stopped.refusal.empty()) {
             log_game->warn("Stop of '{}' refused: {}", player_scene->get_name(), stopped.refusal);
         }

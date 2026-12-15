@@ -156,9 +156,12 @@ public:
     // reaction.
     void teleport_to_node(const erhe::scene::Node& node);
 
-    // Writes the node's world pose into its body now, as the next apply_pending_node_poses() would: the body keeps its
-    // velocities and its activation. A no-op without a body.
-    void apply_node_pose(const erhe::scene::Node& node);
+    // Wakes every dynamic body (a play's start): bodies enter the world asleep, and an asleep one would hang in the air.
+    void wake_dynamic_bodies();
+
+    // Every body at its node's world pose without velocity (a play's end, and the undo and redo of a kept one);
+    // the bodies keep their activation.
+    void place_bodies_at_rest();
 
     // The entries with a live body, parents before children, so a body-driven
     // node's transform is written after its ancestor's.
@@ -248,8 +251,11 @@ private:
     void observe_node_transform(Node_physics_entry& entry);
     // The transform observer's work: queues the entry once.
     void queue_node_pose(Node_physics_entry& entry);
+    [[nodiscard]] auto is_node_pose_pending(const Node_physics_entry& entry) -> bool;
     // Takes the entry out of the queue (a body about to go).
     void unqueue_node_pose(Node_physics_entry& entry);
+    // Teleports the body to the node's world pose and takes its velocity.
+    static void place_body_at_rest(Node_physics_entry& entry);
     // Writes the node's world pose into the body.
     void write_body_from_node(Node_physics_entry& entry);
     // Every body motion mode change goes through here, so the kinematic

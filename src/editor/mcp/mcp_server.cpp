@@ -845,6 +845,9 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "game_play",                      &Mcp_server::action_game_play                     },
         { "game_stop",                      &Mcp_server::action_game_stop                     },
         { "get_game_state",                 &Mcp_server::query_game_state                     },
+        { "physics_play",                   &Mcp_server::action_physics_play                  },
+        { "physics_stop",                   &Mcp_server::action_physics_stop                  },
+        { "get_physics_play_state",         &Mcp_server::query_physics_play_state             },
         { "navigation_set_seed",            &Mcp_server::action_navigation_set_seed           },
         { "get_navigation_status",          &Mcp_server::query_navigation_status              },
 #if defined(ERHE_USE_RECAST)

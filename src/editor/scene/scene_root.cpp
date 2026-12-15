@@ -3193,7 +3193,7 @@ auto get_scene_play_refusal(const Scene_root& scene_root, const std::string_view
         return {};
     }
     return fmt::format(
-        "{} of '{}' refused: the scene is playing; stop play first, which puts back what play moved",
+        "{} of '{}' refused: the scene is playing; stop or revert the play first",
         action,
         scene_root.get_name()
     );
