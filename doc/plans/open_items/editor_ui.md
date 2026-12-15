@@ -21,6 +21,11 @@ physics: `doc/editor/physics.md`.
   `Active_scene_changed_message` (`Selection::get_active_scene_root()`,
   `doc/editor/selection.md` "The active scene"); no defect is known from
   it.
+- Closing a scene the level kit checks used logs `scene-close leak` for its
+  styles 'Brushed metal' (12 holders) and 'Leaf' (4), on Jolt and Box3D
+  alike (seen 2026-12-15: `level_tools_verify.py --groups "collision scale"`
+  and the groups after it); find the holders
+  (`doc/editor/coding_rules.md`, the watchdog).
 - `erhe::raytrace` hit filters (`doc/erhe/raytrace.md` "Hit filters"): the
   tinybvh and embree paths are verified only by `erhe_raytrace_tests` in
   macOS arm64 Debug scratch builds (tinybvh 55/55, embree 36/36 without the
