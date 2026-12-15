@@ -314,8 +314,9 @@ bakes: `automatic` (the default), `bc` or `astc_4x4`. `resolve_block_family()`
 | `bc` | BC | BC | ASTC 4x4 | none |
 | `astc_4x4` | ASTC 4x4 | BC | ASTC 4x4 | none |
 
-- On a device with one family the row is disabled and shows that family; its
-  tooltip names the stored choice, which a save keeps.
+- The row edits the stored choice on every device. On a device that samples one
+  family or none, the read-only row "Device Bake Family" below names what is
+  used; "Device Bake Encoder" does so on a backend without a GPU encoder.
 - A change (`Texture_graph_baker::on_bake_family_changed()`) requests a format
   update of each graph: one compressed in another family binds its
   uncompressed bakes again, then takes the stored blocks of the new family or

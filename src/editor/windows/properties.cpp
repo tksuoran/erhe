@@ -54,9 +54,6 @@
 #include "level/level_kits.hpp"
 #include "windows/config_ui.hpp"
 #include "config/generated/lod_config_serialization.hpp"
-#include "scene/generated/graph_bake_block_family.hpp"
-#include "scene/generated/graph_bake_encoder.hpp"
-#include "scene/generated/graph_bake_format.hpp"
 #include "config/generated/navigation_settings_serialization.hpp"
 #include "windows/item_reference.hpp"
 
@@ -228,6 +225,15 @@ Properties::Properties(
     const auto single = [](const std::vector<std::shared_ptr<erhe::Item_base>>& items) -> erhe::Item_base* {
         return (items.size() == 1) ? items.front().get() : nullptr;
     };
+    m_dependency_rows.add_group_rows(
+        Property_group_rows{
+            .group    = "Scene Settings",
+            .applies  = {},
+            .add_rows = [this](Property_editor&, const std::vector<std::shared_ptr<erhe::Item_base>>&) {
+                scene_bake_device_properties();
+            }
+        }
+    );
     m_dependency_rows.add_group_rows(
         Property_group_rows{
             .group    = "Scene Overrides",
@@ -565,6 +571,25 @@ void Properties::animation_properties(const std::shared_ptr<erhe::scene::Animati
 }
 
 // The rows of the "Scene Overrides" group (a shared property group hook).
+// What the device makes of the scene's bake choices, where it leaves none.
+void Properties::scene_bake_device_properties()
+{
+    if (m_context.texture_graph_baker == nullptr) {
+        return;
+    }
+    const Sampled_block_families& sampled = m_context.texture_graph_baker->get_sampled_block_families();
+    if (!sampled.bc || !sampled.astc_4x4) {
+        add_entry(Property_row_id::properties_graph_bake_device_family, "Device Bake Family", [sampled]() {
+            ImGui::TextUnformatted(sampled.bc ? "BC" : (sampled.astc_4x4 ? "ASTC 4x4" : "none"));
+        }, "The one block family this device samples: compressed bakes use it here whatever Compressed Bake Family says.");
+    }
+    if (!m_context.texture_graph_baker->has_gpu_block_encoder()) {
+        add_entry(Property_row_id::properties_graph_bake_device_encoder, "Device Bake Encoder", []() {
+            ImGui::TextUnformatted("CPU");
+        }, "This graphics backend has no GPU block encoder: the CPU encodes here whatever Compressed Bake Encoder says.");
+    }
+}
+
 void Properties::scene_override_properties(erhe::scene::Scene& scene)
 {
     ERHE_PROFILE_FUNCTION();
@@ -622,62 +647,6 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
     override_struct(scene_settings.physics,            settings.physics,            "Physics");
     override_struct(scene_settings.shadow_frustum_fit, settings.shadow_frustum_fit, "Shadow Frustum Fit");
     override_struct(scene_settings.camera_controls,    settings.camera_controls,    "Camera Controls");
-
-    add_entry(Property_row_id::properties_graph_bake_format, "Texture Graph Bakes", [&scene_settings, settings_item]() { settings_item(imgui_enum_combo("##", scene_settings.graph_bake_format)); }, "The version of the texture graph bakes the editor keeps on the GPU. A graph shown in a Texture Graph window is uncompressed. A prepared run is always compressed.");
-    if (m_context.texture_graph_baker != nullptr) {
-        add_entry(Property_row_id::properties_graph_bake_block_family, "Compressed Bake Family", [this, &scene_settings, settings_item]() {
-            const Sampled_block_families& sampled = m_context.texture_graph_baker->get_sampled_block_families();
-            if (sampled.bc && sampled.astc_4x4) {
-                settings_item(imgui_enum_combo("##", scene_settings.graph_bake_block_family));
-                return;
-            }
-            // The device leaves no choice: the row shows what it uses, and the stored choice stays.
-            ImGui::BeginDisabled();
-            if (sampled.bc || sampled.astc_4x4) {
-                Graph_bake_block_family used = sampled.bc ? Graph_bake_block_family::bc : Graph_bake_block_family::astc_4x4;
-                static_cast<void>(imgui_enum_combo("##", used));
-            } else {
-                ImGui::TextUnformatted("none");
-            }
-            ImGui::EndDisabled();
-        }, "The block family of the compressed texture graph bakes. Automatic is BC where the device samples it, else ASTC 4x4. An Export takes the family of its target.");
-        set_entry_tooltip_extra([this, &scene_settings]() -> std::string {
-            const Sampled_block_families& sampled = m_context.texture_graph_baker->get_sampled_block_families();
-            if (sampled.bc && sampled.astc_4x4) {
-                return {};
-            }
-            return fmt::format(
-                "\n\nThis device samples {}. The scene's choice, which a save keeps, is {}.",
-                sampled.bc ? "BC alone" : (sampled.astc_4x4 ? "ASTC 4x4 alone" : "neither family"),
-                to_string(scene_settings.graph_bake_block_family)
-            );
-        });
-        add_entry(Property_row_id::properties_graph_bake_encoder, "Compressed Bake Encoder", [this, &scene_settings, settings_item]() {
-            if (m_context.texture_graph_baker->has_gpu_block_encoder()) {
-                settings_item(imgui_enum_combo("##", scene_settings.graph_bake_encoder));
-                return;
-            }
-            // The backend leaves no choice: the row shows what it uses, and the stored choice stays.
-            Graph_bake_encoder used = Graph_bake_encoder::cpu;
-            ImGui::BeginDisabled();
-            static_cast<void>(imgui_enum_combo("##", used));
-            ImGui::EndDisabled();
-        }, "The encoder of the compressed texture graph bakes, also of those an Export writes. GPU falls back to the CPU encoder for a format the GPU encoder does not write, for ASTC 4x4 with alpha and after a failed GPU encode. Each choice has its own stored bakes.");
-        set_entry_tooltip_extra([this, &scene_settings]() -> std::string {
-            if (m_context.texture_graph_baker->has_gpu_block_encoder()) {
-                return {};
-            }
-            return fmt::format("\n\nThis graphics backend has no GPU block encoder, so the CPU encodes. The scene's choice, which a save keeps, is {}.", to_string(scene_settings.graph_bake_encoder));
-        });
-    }
-    add_entry(Property_row_id::properties_graph_evaluation, "Graph Evaluation", [&scene_settings, settings_item]() { settings_item(imgui_enum_combo("##", scene_settings.graph_evaluation)); }, "How texture graph nodes that read an input many times per texel evaluate it (Multi Warp). Faster renders the input to a texture once, which changes detail finer than its texels. Exact computes the input at every read, as Material Maker does. A node's own Evaluation overrides this.");
-    const auto cache_limit = [settings_item](int& limit_mib) -> void {
-        settings_item(ImGui::DragInt("##", &limit_mib, 8.0f, 0, 1024 * 1024, "%d MiB", ImGuiSliderFlags_AlwaysClamp));
-    };
-    add_entry(Property_row_id::properties_cache_limit_pc,    "Cache Limit (PC)",    [cache_limit, &scene_settings]() { cache_limit(scene_settings.cache_limit_pc_mib); },
-        "The size the cache database of computed data may reach when this scene runs from a prepared asset on a PC. 0 keeps only what the open scenes use.");
-    add_entry(Property_row_id::properties_cache_limit_quest, "Cache Limit (Quest)", [cache_limit, &scene_settings]() { cache_limit(scene_settings.cache_limit_quest_mib); },
-        "The size the cache database of computed data may reach when this scene runs from a prepared asset on a Quest. 0 keeps only what the open scenes use.");
 
     // The scene's export settings, present or absent (doc/editor/prepared_assets.md "Export settings").
     std::optional<Scene_export_settings>& optional_export_settings = scene_settings.export_settings;

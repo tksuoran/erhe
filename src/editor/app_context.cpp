@@ -14,6 +14,7 @@
 #include "texture_graph/texture_graph_baker.hpp"
 #include "scene/scene_commit_queue.hpp"
 #include "scene/scene_root.hpp"
+#include "scene/scene_setting_properties.hpp"
 
 #include "erhe_graphics/device.hpp"
 #include "erhe_item/item.hpp"
@@ -21,6 +22,7 @@
 #include "erhe_primitive/material.hpp"
 #include "erhe_scene/light.hpp"
 #include "erhe_scene/node.hpp"
+#include "erhe_scene/scene.hpp"
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_property/property_metadata.hpp"
 #include "erhe_scene_renderer/draw_list_scene.hpp"
@@ -128,6 +130,13 @@ void App_context::on_item_property_changed(erhe::Item_base& item, const erhe::pr
     }
     if ((app_message_bus != nullptr) && (connector_switch || renamed_piece || surface_attachment || (&property == &Kit_piece::attachment_property.get()))) {
         app_message_bus->kit_piece_connectors_changed.queue_message(Kit_piece_connectors_changed_message{});
+    }
+
+    if (erhe::is<erhe::scene::Scene>(&item)) {
+        Scene_root* const scene_root = dynamic_cast<Scene_root*>(item.get_item_host());
+        if (scene_root != nullptr) {
+            on_scene_setting_changed(*this, *scene_root, property);
+        }
     }
 
     // A kit layout node that becomes locked (a lock, the undo of an unlock) takes over its selected children.

@@ -10,9 +10,8 @@
 #include "scene/generated/lightmap_tile_override_serialization.hpp"
 #include "scene/generated/scene_settings_serialization.hpp"
 #include "scene/scene_root.hpp"
+#include "scene/scene_setting_properties.hpp"
 #include "terrain/terrain_system.hpp"
-#include "texture_graph/graph_bake_store.hpp"
-#include "texture_graph/texture_graph_baker.hpp"
 #include "tools/fly_camera_tool.hpp"
 #include "windows/lightmap_window.hpp"
 
@@ -95,23 +94,23 @@ void Scene_settings_operation::apply(App_context& context, const Scene_settings&
     settings          = to;
     settings.scene_id = std::move(scene_id);
 
-    if (context.texture_graph_baker != nullptr) {
-        Texture_graph_baker& baker = *context.texture_graph_baker;
-        if (from.graph_bake_format != to.graph_bake_format) {
-            baker.on_bake_format_changed(scene_root);
-        }
-        if (from.graph_bake_block_family != to.graph_bake_block_family) {
-            baker.on_bake_family_changed(scene_root);
-        }
-        if (from.graph_bake_encoder != to.graph_bake_encoder) {
-            baker.on_bake_encoder_changed(scene_root);
-        }
-        if (from.graph_evaluation != to.graph_evaluation) {
-            baker.on_graph_evaluation_changed(scene_root);
-        }
-        if ((from.cache_limit_pc_mib != to.cache_limit_pc_mib) || (from.cache_limit_quest_mib != to.cache_limit_quest_mib)) {
-            baker.get_bake_store().on_cache_limit_changed();
-        }
+    if (from.graph_bake_format != to.graph_bake_format) {
+        on_scene_setting_changed(context, scene_root, Scene_setting_properties::graph_bake_format_property.get());
+    }
+    if (from.graph_bake_block_family != to.graph_bake_block_family) {
+        on_scene_setting_changed(context, scene_root, Scene_setting_properties::graph_bake_block_family_property.get());
+    }
+    if (from.graph_bake_encoder != to.graph_bake_encoder) {
+        on_scene_setting_changed(context, scene_root, Scene_setting_properties::graph_bake_encoder_property.get());
+    }
+    if (from.graph_evaluation != to.graph_evaluation) {
+        on_scene_setting_changed(context, scene_root, Scene_setting_properties::graph_evaluation_property.get());
+    }
+    if (from.cache_limit_pc_mib != to.cache_limit_pc_mib) {
+        on_scene_setting_changed(context, scene_root, Scene_setting_properties::cache_limit_pc_property.get());
+    }
+    if (from.cache_limit_quest_mib != to.cache_limit_quest_mib) {
+        on_scene_setting_changed(context, scene_root, Scene_setting_properties::cache_limit_quest_property.get());
     }
     if (!is_same(from.wind, to.wind) && (context.editor_settings != nullptr)) {
         scene_root.update_wind(*context.editor_settings);

@@ -42,6 +42,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -7400,7 +7401,25 @@ TEST_F(Mcp_test, scene_settings_edits_are_undoable)
     step("undo");
     EXPECT_EQ(settings(), original);
 
-    // A drag writes the settings in every step and is one entry.
+    // A single value is a property of the scene item.
+    ASSERT_FALSE(client.call_tool("set_item_property", json{{"item_id", scene_item_id}, {"property", "graph_evaluation"}, {"value", "Exact"}}).is_error);
+    advance_frames(client, 3);
+    EXPECT_EQ(settings().value("graph_evaluation", ""), "exact");
+    EXPECT_EQ(undo_depth(), ui_depth + 1);
+    step("undo");
+    EXPECT_EQ(settings(), original);
+    EXPECT_TRUE(client.call_tool("set_item_property", json{{"item_id", scene_item_id}, {"property", "cache_limit_pc_mib"}, {"value", -1}}).is_error);
+
+    // A drag of a property row writes the setting in every step and is one entry.
+    for (const char* const label : {"Scene Settings", "Cache Limit (PC)"}) {
+        Mcp_client::Tool_result scrolled = client.call_tool("imgui_scroll_to_item", json{{"window", "Properties"}, {"label", label}});
+        ASSERT_FALSE(scrolled.is_error) << scrolled.text;
+        advance_frames(client, 3);
+        if (std::string_view{label} == "Scene Settings") {
+            ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", "Properties"}, {"label", label}}).is_error);
+            advance_frames(client, 3);
+        }
+    }
     Mcp_client::Tool_result rows = client.call_tool("get_imgui_items", json{{"window", "Properties"}, {"label_contains", "Cache Limit (PC)"}, {"visible_only", true}});
     ASSERT_FALSE(rows.is_error) << rows.text;
     ASSERT_FALSE(rows.payload.at("items").empty()) << "the Cache Limit (PC) row is not on screen";

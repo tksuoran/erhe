@@ -222,6 +222,5 @@ its caller (`Properties::buffer_mesh_properties`, `add_config_section`).
 
 ## Future work
 
-- The hand-written rows of authored item state become registered properties;
-  the rows of editor-global settings and tools are deferred
-  (`doc/plans/open_items/editor_ui.md`).
+- The rows of editor-global settings and tools become registered properties;
+  deferred (`doc/plans/open_items/editor_ui.md`).

@@ -887,6 +887,8 @@ erhe_target_sources_grouped(
     scene/scene_root.hpp
     scene/scene_save_service.cpp
     scene/scene_save_service.hpp
+    scene/scene_setting_properties.cpp
+    scene/scene_setting_properties.hpp
     scene/scene_settings_resolve.cpp
     scene/static_mesh_set.cpp
     scene/static_mesh_set.hpp

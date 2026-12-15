@@ -136,6 +136,7 @@ private:
     // "Scene Overrides", "Variants", "Skin", "Primitives", "Mesh Raytrace",
     // "Texture" and "Polygons"; each draws the rows of its group only.
     void scene_override_properties    (erhe::scene::Scene& scene);
+    void scene_bake_device_properties ();
     void variant_properties           (Scene_root& scene_root);
     void skin_properties              (erhe::scene::Skin& skin);
     void mesh_primitive_properties    (erhe::scene::Mesh& mesh);

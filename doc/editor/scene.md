@@ -110,6 +110,15 @@ edit when that widget is released, and `end()` after all of them ends one that
 has no active widget left. A gesture is one undo entry, and what follows from
 the change runs at its end; a gesture that ends where it began records nothing.
 
+The single values of the settings (the texture graph bake format, block family
+and encoder, the graph evaluation, the two cache limits) are registered
+properties of the `Scene` item, bridged over `Scene_settings`
+(`src/editor/scene/scene_setting_properties.cpp`, group "Scene Settings"): a
+row or `set_item_property` records a `Property_set_operation`, and
+`on_scene_setting_changed()` runs what follows from either operation. The
+overrides of editor settings and the export settings, each a block that is
+present or absent as a whole, stay hand-written rows.
+
 The per-feature lists are `Lightmap_tile_overrides_operation` and
 `Variant_select_operation`.
 

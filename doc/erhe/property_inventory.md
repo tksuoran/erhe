@@ -146,6 +146,8 @@ purple by layer, computed rows dim gray. Untinted rows are hand-written.
 | Property | Storage | Notes |
 |---|---|---|
 | ambient_light | entry | does not inherit (a scene has no holder above it); mirrored into `m_ambient_light` by `on_property_changed`; color row |
+| graph_bake_format, graph_bake_block_family, graph_bake_encoder, graph_evaluation | bridge | registered by the editor (`src/editor/scene/scene_setting_properties.cpp`) over `Scene_settings`, group "Scene Settings"; enumerations |
+| cache_limit_pc_mib, cache_limit_quest_mib | bridge | as above; validated to 0 - 1048576 MiB |
 
 ### Camera (`src/erhe/scene/erhe_scene/camera.cpp`, section 4.4)
 
