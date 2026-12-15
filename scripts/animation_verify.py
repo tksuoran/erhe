@@ -21,6 +21,11 @@ with ERHE_animation channels, one animation per animated property.
 - expression: "Edit as expression" of a row in the Properties window, on a material value an animation has a channel on:
   refused when the write runs, with the reason in the status bar, no undo entry and the value as it was. The same entry
   goes in once the key is undone.
+- window: the Animation window's channel list of one animation with a color (Light.color), a scalar (Light.intensity),
+  a bool (Item_base.visible), a transform (translation) and a material color channel, read through
+  get_scene_animations: the label names the target and the owner-qualified property, the components are r g b a for
+  a color and x y z for a vector and none for a scalar, and the bool channel's menu offers STEP alone. A screenshot of
+  the window is taken (--shots keeps it).
 - rows: keys from the rows of the Properties window, driven through the input tools. The row's context menu inserts and
   removes a key and a channel, refuses a property that takes none, and offers the removal of a body; the tooltip names
   the key mark, which follows the playhead, undo and redo. A slider drag, a checkbox on two items and Reset to default
@@ -30,7 +35,7 @@ with ERHE_animation channels, one animation per animated property.
 
 Usage: python3 scripts/animation_verify.py [--editor <binary>] [--cwd <working directory>]
                                            [--only-light-camera] [--only-material] [--only-scene]
-                                           [--only-expression] [--only-rows] [--shots <directory>]
+                                           [--only-expression] [--only-window] [--only-rows] [--shots <directory>]
 """
 
 import argparse
@@ -806,6 +811,43 @@ def run_rows(editor, shots):
     editor.close(scene)
 
 
+def run_window(editor, shots):
+    before = set(editor.scene_names())
+    editor.call("create_scene")
+    editor.wait_idle()
+    scene = next(name for name in editor.scene_names() if name not in before)
+    editor.call("create_material", {"scene_name": scene, "name": "Paint"})
+    editor.call("create_light", {"scene_name": scene, "name": "Lamp", "type": "spot"})
+    editor.call("create_node", {"scene_name": scene, "name": "Mover", "position": [0.0, 0.0, 0.0]})
+    editor.wait_idle()
+    for item, properties in (("Lamp", ["color", "intensity"]), ("Mover", ["visible", "translation"]), ("Paint", ["base_color"])):
+        editor.call("animation_create_key", {"scene_name": scene, "items": [item], "properties": properties, "time": 0.0})
+    editor.wait_idle()
+    animation = editor.call("get_scene_animations", {"scene_name": scene})["animations"][0]
+    editor.call("set_animation_target", {"animation": animation["name"], "scene_name": scene})
+    editor.wait_frames(3)
+    animation = editor.call("get_scene_animations", {"scene_name": scene})["animations"][0]
+    channels = {(c["target"], c["property"].split(".")[-1]): c for c in animation["channels"]}
+    summary = json.dumps({" ".join(key): (c["label"], c["component_names"], c["interpolation_modes"]) for key, c in channels.items()})
+    check("window: the five channels exist", len(channels) == 5, summary)
+    color, intensity = channels.get(("Lamp", "color")), channels.get(("Lamp", "intensity"))
+    visible, material = channels.get(("Mover", "visible")), channels.get(("Paint", "base_color"))
+    translation = next((c for key, c in channels.items() if key[0] == "Mover" and key[1] != "visible"), None)
+    check("window: a light color is labelled by its owner and named r g b", (color is not None) and (color["label"] == "Lamp Light.color") and (color["component_names"] == ["r", "g", "b"]), summary)
+    check("window: a material color is labelled by its owner and named r g b",
+          (material is not None) and (material["label"] == "Paint Material.base_color") and (material["component_names"] == ["r", "g", "b"]), summary)
+    check("window: a scalar has no component name, and its menu offers the three modes",
+          (intensity is not None) and (intensity["label"] == "Lamp Light.intensity") and (intensity["component_names"] == []) and (intensity["interpolation_modes"] == ["Step", "Linear", "Cubic Spline"]), summary)
+    check("window: a bool channel is labelled by its owner and its menu offers STEP alone",
+          (visible is not None) and visible["label"] == "Mover Item_base.visible" and (visible["component_names"] == []) and (visible["interpolation_modes"] == ["Step"]) and (visible["interpolation"] == "Step"), summary)
+    check("window: a transform channel stays readable and is named x y z",
+          (translation is not None) and (translation["label"] == "Mover Translation") and (translation["component_names"] == ["x", "y", "z"]), summary)
+    if shots:
+        os.makedirs(shots, exist_ok=True)
+        editor.call("capture_screenshot", {"path": os.path.abspath(os.path.join(shots, "window_channels.png"))})
+    editor.close(scene)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
@@ -814,6 +856,7 @@ def main():
     parser.add_argument("--only-material", action="store_true", help="run only the material group")
     parser.add_argument("--only-scene", action="store_true", help="run only the scene group")
     parser.add_argument("--only-expression", action="store_true", help="run only the expression group")
+    parser.add_argument("--only-window", action="store_true", help="run only the window group")
     parser.add_argument("--only-rows", action="store_true", help="run only the rows group")
     parser.add_argument("--shots", default=None, help="directory the rows group writes its screenshots to")
     args = parser.parse_args()
@@ -822,7 +865,7 @@ def main():
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression or args.only_rows)
+        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression or args.only_window or args.only_rows)
         if run_all or args.only_light_camera:
             run_light_camera(editor, work)
         if run_all or args.only_material:
@@ -831,6 +874,8 @@ def main():
             run_scene(editor, work)
         if run_all or args.only_expression:
             run_expression(editor)
+        if run_all or args.only_window:
+            run_window(editor, args.shots)
         if run_all or args.only_rows:
             run_rows(editor, args.shots)
     finally:

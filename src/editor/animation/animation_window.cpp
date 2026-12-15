@@ -56,7 +56,21 @@ constexpr float c_curve_hit_radius_px = 8.0f;
 constexpr float c_drag_threshold_px   = 3.0f;
 constexpr int   c_cubic_segment_steps = 16;
 
-const char* const c_component_names[4] = { "X", "Y", "Z", "W" };
+const char* const c_vector_component_names[4] = { "x", "y", "z", "w" };
+const char* const c_color_component_names [4] = { "r", "g", "b", "a" };
+
+const erhe::scene::Animation_interpolation_mode c_step_only[1] = { erhe::scene::Animation_interpolation_mode::STEP };
+const erhe::scene::Animation_interpolation_mode c_all_modes[3] = {
+    erhe::scene::Animation_interpolation_mode::STEP,
+    erhe::scene::Animation_interpolation_mode::LINEAR,
+    erhe::scene::Animation_interpolation_mode::CUBICSPLINE
+};
+
+// A step-valued channel holds the previous key whatever its sampler says (Animation_sampler::apply).
+[[nodiscard]] auto is_held_channel(const erhe::scene::Animation_channel& channel) -> bool
+{
+    return (channel.property != nullptr) && erhe::scene::is_step_valued(*channel.property);
+}
 
 // What a channel drives: the transform component for a TRS channel, and the
 // driven property's qualified name for any other channel.
@@ -69,8 +83,41 @@ const char* const c_component_names[4] = { "X", "Y", "Z", "W" };
     if (channel.property == nullptr) {
         return std::string{"(no property)"};
     }
-    return erhe::property::Property_registry::get().qualified_name(*channel.property);
+    // Qualified by the registering owner whether or not the property is attached: a color is Light.color or Material.base_color.
+    return fmt::format("{}.{}", erhe::property::get_owner_type_name(channel.property->get_owner_type()), channel.property->get_name());
 }
+
+}
+
+auto make_channel_label(const erhe::scene::Animation_channel& channel) -> std::string
+{
+    return fmt::format(
+        "{} {}",
+        channel.target ? channel.target->get_name() : "(no target)",
+        get_channel_path_label(channel)
+    );
+}
+
+auto get_channel_component_names(const erhe::scene::Animation_channel& channel) -> std::span<const char* const>
+{
+    const std::size_t component_count = erhe::scene::get_component_count(channel);
+    if (component_count <= 1) {
+        return {};
+    }
+    const erhe::property::Owner_type owner_type = channel.target ? channel.target->get_property_owner_type() : erhe::property::root_owner_type;
+    const bool is_color = channel.property->get_metadata(owner_type).ui.presentation == erhe::property::Property_ui::Presentation::color;
+    const char* const* names = is_color ? c_color_component_names : c_vector_component_names;
+    return std::span<const char* const>{names, std::min<std::size_t>(component_count, 4)};
+}
+
+auto get_channel_interpolation_modes(const erhe::scene::Animation_channel& channel) -> std::span<const erhe::scene::Animation_interpolation_mode>
+{
+    return is_held_channel(channel)
+        ? std::span<const erhe::scene::Animation_interpolation_mode>{c_step_only}
+        : std::span<const erhe::scene::Animation_interpolation_mode>{c_all_modes};
+}
+
+namespace {
 
 // Rounds a raw step to a "nice" 1-2-5 progression value.
 [[nodiscard]] auto nice_step(const float raw_step) -> float
@@ -152,6 +199,7 @@ void Animation_window::set_animation(const std::shared_ptr<erhe::scene::Animatio
         }
     }
     m_frame_all_queued = true;
+    on_channels_changed();
     if (m_context.animation_player != nullptr) {
         m_context.animation_player->set_animation(animation);
     }
@@ -918,14 +966,15 @@ void Animation_window::delete_key_for_selection()
     player->on_animation_edited(m_animation);
 }
 
-auto Animation_window::channel_label(const std::size_t channel_index) const -> std::string
+void Animation_window::on_channels_changed()
 {
-    const erhe::scene::Animation_channel& channel = m_animation->channels.at(channel_index);
-    return fmt::format(
-        "{} {}",
-        channel.target ? channel.target->get_name() : "(no target)",
-        get_channel_path_label(channel)
-    );
+    m_channel_labels.clear();
+    if (m_animation) {
+        for (const erhe::scene::Animation_channel& channel : m_animation->channels) {
+            m_channel_labels.push_back(make_channel_label(channel));
+        }
+    }
+    m_labels_item_serial = erhe::get_item_mutation_serial();
 }
 
 void Animation_window::channel_row(const std::size_t channel_index)
@@ -957,8 +1006,13 @@ void Animation_window::channel_row(const std::size_t channel_index)
     }
     ImGui::SameLine();
 
-    const std::string label = channel_label(channel_index);
-    const bool open    = ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
+    const std::string& label = m_channel_labels.at(channel_index);
+    // A scalar has no components to list: its row is a leaf.
+    const bool is_scalar = get_channel_component_names(channel).empty();
+    const bool open    = ImGui::TreeNodeEx(
+        label.c_str(),
+        is_scalar ? (ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen) : ImGuiTreeNodeFlags_SpanAvailWidth
+    );
     const bool hovered = ImGui::IsItemHovered();
     if (ImGui::BeginPopupContextItem("channel_context")) {
         const bool can_select = channel.target && (m_context.selection != nullptr);
@@ -982,12 +1036,7 @@ void Animation_window::channel_row(const std::size_t channel_index)
             const erhe::scene::Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
             const erhe::scene::Animation_interpolation_mode current = sampler.interpolation_mode;
             if (ImGui::BeginMenu("Interpolation", m_play_hold == Play_hold::none)) {
-                const erhe::scene::Animation_interpolation_mode modes[3] = {
-                    erhe::scene::Animation_interpolation_mode::STEP,
-                    erhe::scene::Animation_interpolation_mode::LINEAR,
-                    erhe::scene::Animation_interpolation_mode::CUBICSPLINE
-                };
-                for (const erhe::scene::Animation_interpolation_mode mode : modes) {
+                for (const erhe::scene::Animation_interpolation_mode mode : get_channel_interpolation_modes(channel)) {
                     if (ImGui::MenuItem(erhe::scene::c_str(mode), nullptr, mode == current)) {
                         set_channel_interpolation(channel_index, mode);
                     }
@@ -1011,7 +1060,8 @@ void Animation_window::channel_row(const std::size_t channel_index)
             static_cast<int>(sampler.timestamps.size())
         );
     }
-    if (open) {
+    if (open && !is_scalar) {
+        const std::span<const char* const> component_names = get_channel_component_names(channel);
         for (std::size_t component = 0; component < component_count; ++component) {
             ImGui::PushID(static_cast<int>(component));
             bool visible = is_component_visible(channel_index, component);
@@ -1025,7 +1075,7 @@ void Animation_window::channel_row(const std::size_t channel_index)
             ImGui::SameLine();
             const ImU32  color = get_component_color(component);
             const ImVec4 color_v = ImGui::ColorConvertU32ToFloat4(color);
-            ImGui::TextColored(color_v, "%s", c_component_names[component]);
+            ImGui::TextColored(color_v, "%s", component_names[component]);
             ImGui::PopID();
         }
         ImGui::TreePop();
@@ -1038,7 +1088,7 @@ auto Animation_window::channel_passes_filter(const std::size_t channel_index) co
     if (!m_channel_filter.IsActive()) {
         return true;
     }
-    return m_channel_filter.PassFilter(channel_label(channel_index).c_str());
+    return m_channel_filter.PassFilter(m_channel_labels.at(channel_index).c_str());
 }
 
 void Animation_window::channel_list_pane()
@@ -1957,7 +2007,9 @@ void Animation_window::curve_canvas()
                 }
 
                 draw_list->PathClear();
-                switch (sampler.interpolation_mode) {
+                const erhe::scene::Animation_interpolation_mode drawn_mode =
+                    is_held_channel(animation.channels[channel_index]) ? erhe::scene::Animation_interpolation_mode::STEP : sampler.interpolation_mode;
+                switch (drawn_mode) {
                     case erhe::scene::Animation_interpolation_mode::STEP: {
                         for (std::size_t key = 0; key < key_count; ++key) {
                             const float x = time_to_x(sampler.timestamps[key]);
@@ -2088,11 +2140,13 @@ void Animation_window::curve_canvas()
         const Curve_point& point = m_visible_points[static_cast<std::size_t>(m_hovered_point)];
         const erhe::scene::Animation_channel& channel = m_animation->channels.at(point.channel_index);
         const erhe::scene::Animation_sampler& sampler = m_animation->samplers.at(channel.sampler_index);
+        const std::span<const char* const> component_names = get_channel_component_names(channel);
         ImGui::SetTooltip(
-            "%s %s.%s\nkey %d  t = %.4f  v = %.4f",
+            "%s %s%s%s\nkey %d  t = %.4f  v = %.4f",
             channel.target ? channel.target->get_name().c_str() : "(no target)",
             get_channel_path_label(channel).c_str(),
-            c_component_names[point.component],
+            (point.component < component_names.size()) ? "." : "",
+            (point.component < component_names.size()) ? component_names[point.component] : "",
             static_cast<int>(point.key_index),
             static_cast<double>(sampler.timestamps.at(point.key_index)),
             static_cast<double>(get_keyframe_value(*m_animation.get(), point.channel_index, point.key_index, point.component))
@@ -2117,6 +2171,10 @@ void Animation_window::imgui()
 {
     m_play_hold = m_context.operation_stack->get_play_hold(); // asked once per frame
     ensure_visibility_size();
+    // No rename notification reaches this window; the item mutation serial is the change signal (as in Item_tree_window).
+    if (m_labels_item_serial != erhe::get_item_mutation_serial()) {
+        on_channels_changed();
+    }
     prune_stale_selection();
 
     animation_combo();

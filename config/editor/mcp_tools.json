@@ -13444,7 +13444,7 @@
     "name": "open_properties_window"
   },
   {
-    "description": "List animations in scene content libraries (glTF imports land there): per animation the time range and every channel (target node, path, interpolation, keyframe count, sampler index).",
+    "description": "List animations in scene content libraries (glTF imports land there): per animation the time range and every channel (the Animation window's label, component names by presentation, the interpolation modes its menu offers, target node, path, interpolation, keyframe count, sampler index).",
     "inputSchema": {
       "properties": {
         "scene_name": {

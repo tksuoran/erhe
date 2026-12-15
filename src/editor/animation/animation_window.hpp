@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,14 @@ namespace erhe::scene {
 }
 
 namespace editor {
+
+// What the channel list shows of a channel (doc/editor/editor.md "Animation window and playback").
+// The label is the target's name and the driven property qualified by its owner (a transform channel: the path).
+[[nodiscard]] auto make_channel_label(const erhe::scene::Animation_channel& channel) -> std::string;
+// Component names by the property's presentation: r g b a for a color, x y z w otherwise, none for a scalar.
+[[nodiscard]] auto get_channel_component_names(const erhe::scene::Animation_channel& channel) -> std::span<const char* const>;
+// The modes the interpolation menu offers: STEP alone for a step-valued property.
+[[nodiscard]] auto get_channel_interpolation_modes(const erhe::scene::Animation_channel& channel) -> std::span<const erhe::scene::Animation_interpolation_mode>;
 
 class App_context;
 class App_message_bus;
@@ -57,6 +66,9 @@ public:
     // animation combo, the Properties window and the MCP animation tools.
     void set_animation(const std::shared_ptr<erhe::scene::Animation>& animation);
     [[nodiscard]] auto get_animation() const -> const std::shared_ptr<erhe::scene::Animation>&;
+
+    // The animation's channels changed: rebuilds the cached labels.
+    void on_channels_changed();
 
     // Frames all visible curves in the view on the next draw.
     void frame_all();
@@ -142,7 +154,6 @@ private:
     void seek_to_adjacent_key(Key_step step);
     void collect_selected_nodes  (std::vector<std::shared_ptr<erhe::scene::Node>>& out_nodes) const;
 
-    [[nodiscard]] auto channel_label        (std::size_t channel_index) const -> std::string;
     [[nodiscard]] auto channel_passes_filter(std::size_t channel_index) const -> bool;
 
     void ensure_visibility_size ();
@@ -189,6 +200,10 @@ private:
     erhe::message_bus::Subscription<Items_removed_message> m_items_removed_subscription;
 
     std::shared_ptr<erhe::scene::Animation> m_animation;
+
+    // One label per channel, rebuilt by on_channels_changed() and when an item name changes.
+    std::vector<std::string> m_channel_labels;
+    uint64_t                 m_labels_item_serial{0};
 
     // Per-channel component visibility bitmask (bit i == component i).
     std::vector<uint32_t> m_channel_visibility;

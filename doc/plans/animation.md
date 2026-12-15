@@ -611,11 +611,9 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   the whole pose of a selected node at the selection and at every seek, with
   no undo entry, so selecting a keyed node and scrubbing overwrites its
   authored transform. K4 wants the adoption at the edit's start.
-- S8 Animation window for property channels: owner-qualified channel labels,
-  component names by presentation (r g b a for a color), held display and
-  STEP-only menu for the types of N5. Files: `animation/
-  animation_window.cpp`. Checks: `--only-window` reads the channel list
-  through the window's MCP state and a screenshot. Depends on S2.
+- S8 Done: owner-qualified channel labels, component names by presentation and
+  STEP alone for held values, described in `doc/editor/editor.md` "Animation
+  window and playback". Check that stays: `animation_verify.py --only-window`.
 - S9 Done: `ERHE_animation` (Z1, F11). Checks that stay: `Gltf_animation.*`
   in `erhe_gltf_tests`, `scene_roundtrip_verify.py --only-animation`.
 - S10 USD table (Z4). Files: `erhe_usd/usd_import.cpp`, `usd_export.cpp`,

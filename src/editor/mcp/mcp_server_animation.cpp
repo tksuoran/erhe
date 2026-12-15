@@ -260,7 +260,18 @@ auto Mcp_server::query_scene_animations(const json& args) -> std::string
             for (std::size_t channel_index = 0; channel_index < animation->channels.size(); ++channel_index) {
                 const erhe::scene::Animation_channel& channel = animation->channels[channel_index];
                 const erhe::scene::Animation_sampler& sampler = animation->samplers.at(channel.sampler_index);
+                json component_names = json::array();
+                for (const char* const component_name : get_channel_component_names(channel)) {
+                    component_names.push_back(component_name);
+                }
+                json interpolation_modes = json::array();
+                for (const erhe::scene::Animation_interpolation_mode mode : get_channel_interpolation_modes(channel)) {
+                    interpolation_modes.push_back(erhe::scene::c_str(mode));
+                }
                 channels.push_back({
+                    {"label",         make_channel_label(channel)},
+                    {"component_names",     component_names},
+                    {"interpolation_modes", interpolation_modes},
                     {"index",         channel_index},
                     {"target",        channel.target ? channel.target->get_name() : ""},
                     {"path",          erhe::scene::c_str(erhe::scene::get_animation_path(channel))},

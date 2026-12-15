@@ -1,5 +1,6 @@
 #include "animation/animation_player.hpp"
 
+#include "animation/animation_window.hpp"
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "assets/asset_manager.hpp"
@@ -276,6 +277,9 @@ void Animation_player::on_animation_edited(const std::shared_ptr<erhe::scene::An
         return;
     }
     m_key_marks.on_channels_changed();
+    if ((m_context.animation_window != nullptr) && (m_context.animation_window->get_animation() == animation)) {
+        m_context.animation_window->on_channels_changed();
+    }
     refresh_time_range();
     set_time(std::clamp(m_time, m_start_time, m_end_time));
     m_apply_requested = m_apply_requested || m_pose_shown || (pose == Pose_after_edit::sample);

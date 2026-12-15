@@ -1202,6 +1202,10 @@ above it. It returns `scene_name`, `node_id`, `removed`, `queued` and the
 python3 scripts/mcp_call.py resolve_physics_conflict '{"scene_name":"robot.glb","node_name":"Arm","remove":"channels"}'
 ```
 
+### get_scene_animations
+
+Each channel entry carries `label` (the text of the Animation window's channel list: the target's name and the property qualified by its owner, as `Lamp Light.color`), `component_names` (`r g b a` for a color, `x y z w` otherwise, empty for a scalar) and `interpolation_modes` (the modes the channel's menu offers: `Step` alone for a bool, int, enumeration or integer vector).
+
 ### animation_create_key, animation_delete_key
 
 Key any animatable property of any item of a scene into the targeted animation
