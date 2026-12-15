@@ -1212,20 +1212,47 @@ Play, pause, stop or seek the animation of one scene; every scene plays its own
 (`doc/editor/editor.md` "Scene playback"). `scene_name` names the scene, the
 default is the scene of the Animation window's target (`set_animation_target`).
 `animation` names an animation to play and makes it the window's target, the
-one of `scene_name` when several scenes hold the name. `autokey` is one mode for
+one of `scene_name` when several scenes hold the name. `source` `"sequence"` makes
+the scene play its sequence instead (`get_scene_sequence`), any other `source` is an
+animation's name; a change of the source stops the scene. `edit_clip` is the index
+of the clip whose animation takes the keys while the sequence plays, null for none.
+`looping` is refused then: the loop is the sequence's `loop` property. `autokey` is one mode for
 the whole editor; the other arguments are the scene's. Times are seconds.
 `set_animation_target` without `animation` clears the target and takes the
-animation out of its scene's playback.
+animation out of its scene's preview.
 
 ```bash
 python3 scripts/mcp_call.py animation_playback '{"scene_name": "Default Scene", "action": "play", "looping": true}'
-# -> {"scene": "Default Scene", "state": "playing", "animation": "Walk", "playing": true, "looping": true, "speed": 1.0, "time": 0.0, "start_time": 0.0, "end_time": 10.0, "autokey": "off"}
+# -> {"scene": "Default Scene", "source": "animation", "sequence": null, "edit_clip": null, "edit_time": 0.0, "state": "playing", "animation": "Walk", "playing": true, "looping": true, "speed": 1.0, "time": 0.0, "start_time": 0.0, "end_time": 10.0, "autokey": "off"}
+```
+
+### get_scene_sequence, sequence_edit
+
+`get_scene_sequence` replies the sequences of a scene, the one it names
+(`scene_sequence`) with its tracks and clips, the lanes (per driven property the
+clips that drive it) and the playback; `sequence` reads another one by name or id.
+Every time is also given as a hexadecimal float, `start_hex` beside `start`.
+
+`sequence_edit` is one undo entry per call: `create_sequence`, `add_track`,
+`remove_track`, `place_clip`, `edit_clip`, `remove_clip` and `split_clip`.
+`add_track` and `place_clip` make the sequence when the scene names none.
+`edit_clip` applies all its values together, where `set_item_property` with
+`sub_object` the index of the clip writes one. Put a clip at the `end` of the one
+before it, or overlap clips only on different tracks and when they drive
+different properties: any other overlap is refused, with the two clips named.
+
+```bash
+python3 scripts/mcp_call.py sequence_edit '{"scene_name": "Default Scene", "action": "place_clip", "animation": "Walk", "start": 0.0}'
+python3 scripts/mcp_call.py sequence_edit '{"scene_name": "Default Scene", "action": "place_clip", "animation": "Run", "start": 2.0}'
+python3 scripts/mcp_call.py animation_playback '{"scene_name": "Default Scene", "source": "sequence", "time": 1.5}'
 ```
 
 ### animation_create_key, animation_delete_key
 
-Key any animatable property of any item of a scene into the animation that scene
-plays (`set_animation_target`, `animation_playback` `animation`); the items of one
+Key any animatable property of any item of a scene into the edit target of that
+scene: the animation it plays (`set_animation_target`, `animation_playback`
+`animation`), or that of the edit clip of its sequence (`animation_playback`
+`edit_clip`), in which `key_time` of the reply is the time of the key; the items of one
 call are of one scene. The rules are in
 `doc/editor/editor.md` "Keyframing". `items` lists names, paths or session ids (a
 light, a camera, a material, the scene by its name) and defaults to the
@@ -1238,7 +1265,7 @@ keys of every channel of the items; the last key of a channel stays.
 
 ```bash
 python3 scripts/mcp_call.py animation_create_key '{"scene_name": "Default Scene", "items": ["Key Light"], "properties": ["intensity"], "time": 0.0}'
-# -> {"animation": "Animation", "items": [{"name": "Key Light", "id": 812, "properties": ["intensity"]}], "time": 0.0, "channels_created": 1, "channels": 1}
+# -> {"animation": "Animation", "items": [{"name": "Key Light", "id": 812, "properties": ["intensity"]}], "time": 0.0, "key_time": 0.0, "channels_created": 1, "channels": 1}
 ```
 
 The value is the effective one: the pose while `animation_playback` shows one.

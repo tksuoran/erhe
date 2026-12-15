@@ -847,7 +847,9 @@ void App_scenes::release_scene_animations(const Scene_root& closing_scene)
     for (const std::shared_ptr<Scene_root>& scene_root : m_scene_roots) {
         Scene_animation&                               playback  = scene_root->get_scene_animation();
         const std::shared_ptr<erhe::scene::Animation>& animation = playback.get_animation();
-        if (animation && ((scene_root.get() == &closing_scene) || is_item_of_scene(m_context, *animation, closing_scene))) {
+        if (scene_root.get() == &closing_scene) {
+            playback.release();
+        } else if (animation && is_item_of_scene(m_context, *animation, closing_scene)) {
             playback.set_animation({});
         }
     }

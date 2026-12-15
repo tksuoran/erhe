@@ -6,7 +6,9 @@
 #include "erhe_property/dependency_property.hpp"
 
 #include <cstddef>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -80,15 +82,29 @@ public:
     Clip_hold                after       {Clip_hold::hold};
     bool                     muted       {false};
 
+protected:
+    void on_property_changed(const erhe::property::Property_changed_args& args) override; // tells the sequence
+
 private:
     friend class Animation_sequence;
 
-    const Animation_sequence* m_sequence{nullptr}; // null outside a sequence
-    std::size_t               m_index   {0};
+    Animation_sequence* m_sequence{nullptr}; // null outside a sequence
+    std::size_t         m_index   {0};
 };
 
 // The animation time the clip plays at a sequence time; outside the clip that of its first or last sample.
 [[nodiscard]] auto get_clip_local_time(const Animation_clip& clip, float time) -> float;
+
+// The same for a time from the clip's start to its end, both included; empty for any other time.
+[[nodiscard]] auto find_clip_local_time(const Animation_clip& clip, float time) -> std::optional<float>;
+
+// The source_out with which the clip reaches a time past its end. Only a clip that ends at the last key of its animation,
+// runs forward and plays once is extended so (doc/erhe/scene.md "Animation sequence"); empty for any other.
+[[nodiscard]] auto find_extended_source_out(const Animation_clip& clip, float time) -> std::optional<float>;
+
+// Cuts the clip at a time inside it into two clips that touch and play what it plays. Returns why it cannot be cut there,
+// the outputs then unchanged; empty when it was cut.
+[[nodiscard]] auto split_clip(const Animation_clip& clip, float time, Animation_clip& out_first, Animation_clip& out_second) -> std::string;
 
 class Animation_track
 {
@@ -107,6 +123,14 @@ public:
 
 // Why `placement` may not be clip `clip_index` of the arrangement (the clip count: a new one); empty when it may.
 [[nodiscard]] auto get_placement_refusal(const Animation_arrangement& arrangement, std::size_t clip_index, const Animation_clip& placement) -> std::string;
+
+// Why the animation may not get a channel of the property, since two clips that overlap would both drive it; empty when it may.
+[[nodiscard]] auto get_channel_placement_refusal(
+    const Animation_arrangement&               arrangement,
+    const Animation&                           animation,
+    const erhe::Item_base&                     target,
+    const erhe::property::Dependency_property& property
+) -> std::string;
 
 class Animation_lane_clip
 {
@@ -171,10 +195,18 @@ public:
     // Returns why the arrangement is refused, the sequence then unchanged; empty when it was taken.
     [[nodiscard]] auto set_arrangement(Animation_arrangement arrangement) -> std::string;
 
+    // Runs after every change of the arrangement, a write of a clip property included. The sequence has one, that of its
+    // player; empty: none. A copy of the sequence has none.
+    void set_arrangement_changed_callback(std::function<void()> callback);
+
 private:
+    friend class Animation_clip;
+
     void stamp_clip_owners();
+    void on_arrangement_changed();
 
     Animation_arrangement m_arrangement;
+    std::function<void()> m_arrangement_changed;
 };
 
 } // namespace erhe::scene

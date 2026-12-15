@@ -40,6 +40,7 @@
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_views.hpp"
 
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/scene.hpp"
 #include "texture_graph/texture_graph_window.hpp"
@@ -119,15 +120,21 @@ auto Mcp_server::query_editor_references(const json& args) -> std::string
         ? reference_json(m_context.animation_window->get_animation())
         : json{nullptr};
     json scene_animations = json::array(); // the scenes whose playback holds an animation
+    json scene_sequences  = json::array(); // and a sequence
     if (m_context.app_scenes != nullptr) {
         for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
             const std::shared_ptr<erhe::scene::Animation>& animation = scene_root->get_scene_animation().get_animation();
             if (animation) {
                 scene_animations.push_back({{"scene", scene_root->get_name()}, {"animation", reference_json(animation)}});
             }
+            const std::shared_ptr<erhe::scene::Animation_sequence>& sequence = scene_root->get_scene_animation().get_sequence();
+            if (sequence) {
+                scene_sequences.push_back({{"scene", scene_root->get_name()}, {"sequence", reference_json(sequence)}});
+            }
         }
     }
     result["scene_animations"] = scene_animations;
+    result["scene_sequences"]  = scene_sequences;
 
     json properties = json::array();
     // The primary window is owned by Editor and reached through App_context;

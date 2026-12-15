@@ -578,6 +578,7 @@ erhe_target_sources_grouped(
     mcp/mcp_process_memory.hpp
     mcp/mcp_server_references.cpp
     mcp/mcp_server_rig.cpp
+    mcp/mcp_server_sequence.cpp
     mcp/mcp_server_overdraw.cpp
     mcp/mcp_server_shader_cost.cpp
     mcp/mcp_server_physics.cpp
@@ -647,6 +648,8 @@ erhe_target_sources_grouped(
     operations/paint_weights_operation.hpp
     operations/separate_operation.cpp
     operations/separate_operation.hpp
+    operations/sequence_edit_operation.cpp
+    operations/sequence_edit_operation.hpp
     operations/flip_joint_operation.cpp
     operations/flip_joint_operation.hpp
     operations/exclusivity_refusal.cpp

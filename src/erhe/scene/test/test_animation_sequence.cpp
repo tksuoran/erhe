@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -34,8 +35,12 @@ using erhe::scene::Clip_hold;
 using erhe::scene::Sequence_loop;
 using erhe::scene::Xform;
 using erhe::scene::build_animation_lanes;
+using erhe::scene::find_clip_local_time;
+using erhe::scene::find_extended_source_out;
+using erhe::scene::get_channel_placement_refusal;
 using erhe::scene::get_clip_local_time;
 using erhe::scene::get_placement_refusal;
+using erhe::scene::split_clip;
 
 // Keys at first_time and last_time on one transform component of the node.
 void add_channel(Animation& animation, const std::shared_ptr<Xform>& node, const Animation_path path, const float first_time, const float last_time)
@@ -511,4 +516,134 @@ TEST_F(Sequence_fixture, a_copy_places_the_same_animations_and_is_edited_on_its_
     // A copied clip is in no sequence.
     Animation_clip loose = sequence.get_arrangement().clips[0];
     EXPECT_TRUE(loose.set_value(Animation_clip::start_property.get(), 3.0f));
+}
+
+// Keying in clip-local time (doc/editor/editor.md "Keyframing").
+
+TEST_F(Sequence_fixture, a_time_outside_the_clip_has_no_local_time)
+{
+    Animation_clip clip{walk, 0, 10.0f};
+    clip.source_in = 0.5f;
+    clip.speed     = 2.0f; // 10 s to 10.75 s
+    EXPECT_EQ(find_clip_local_time(clip, 10.0f),  std::optional<float>{0.5f});
+    EXPECT_EQ(find_clip_local_time(clip, 10.5f),  std::optional<float>{1.5f});
+    EXPECT_EQ(find_clip_local_time(clip, 10.75f), std::optional<float>{2.0f}) << "the end is of the clip";
+    EXPECT_FALSE(find_clip_local_time(clip, 9.99f).has_value());
+    EXPECT_FALSE(find_clip_local_time(clip, 10.76f).has_value());
+}
+
+TEST_F(Sequence_fixture, a_clip_that_ends_at_the_last_key_extends_to_a_later_time)
+{
+    Animation_clip clip{walk, 0, 7.3f};
+    clip.speed = 0.7f;
+    for (const float time : {10.4f, 11.1f, 1000.3f}) {
+        const std::optional<float> source_out = find_extended_source_out(clip, time);
+        ASSERT_TRUE(source_out.has_value());
+        Animation_clip extended{clip};
+        extended.source_out = source_out.value();
+        EXPECT_EQ(find_clip_local_time(extended, time), source_out) << "the time it was extended to is inside";
+        EXPECT_FALSE(find_extended_source_out(extended, time).has_value());
+    }
+    EXPECT_FALSE(find_extended_source_out(clip, 8.0f).has_value()) << "inside";
+
+    Animation_clip trimmed{clip};
+    trimmed.source_out = 1.5f;
+    EXPECT_FALSE(find_extended_source_out(trimmed, 20.0f).has_value());
+    Animation_clip reversed{clip};
+    reversed.direction = Clip_direction::reverse;
+    EXPECT_FALSE(find_extended_source_out(reversed, 20.0f).has_value());
+    Animation_clip repeated{clip};
+    repeated.repeat_count = 2.0f;
+    EXPECT_FALSE(find_extended_source_out(repeated, 20.0f).has_value());
+}
+
+TEST_F(Sequence_fixture, a_channel_that_would_make_two_clips_drive_one_property_is_refused)
+{
+    const Animation_arrangement arrangement = with_clips({Animation_clip{walk, 0, 0.0f}, Animation_clip{nod, 1, 1.0f}});
+    EXPECT_TRUE(get_placement_refusal(arrangement, 0, arrangement.clips[0]).empty());
+    const Dependency_property& translation = *erhe::scene::get_transform_property(Animation_path::TRANSLATION);
+    const Dependency_property& scale       = *erhe::scene::get_transform_property(Animation_path::SCALE);
+    const std::string          text        = get_channel_placement_refusal(arrangement, *nod, *hip, translation);
+    EXPECT_EQ(text, "'Nod' and 'Walk' overlap and would both drive 'translation' of 'Hip'");
+    EXPECT_TRUE(get_channel_placement_refusal(arrangement, *nod, *hip, scale).empty());
+    EXPECT_TRUE(get_channel_placement_refusal(arrangement, *walk, *hip, translation).empty()) << "it has the channel";
+    EXPECT_TRUE(get_channel_placement_refusal(arrangement, *run, *hip, translation).empty()) << "it is not placed";
+
+    Animation_arrangement apart = arrangement;
+    apart.clips[1].start = 2.0f;
+    EXPECT_TRUE(get_channel_placement_refusal(apart, *nod, *hip, translation).empty());
+    Animation_arrangement muted = arrangement;
+    muted.tracks[1].muted = true;
+    EXPECT_TRUE(get_channel_placement_refusal(muted, *nod, *hip, translation).empty());
+
+    // One animation twice: any new channel would be driven by both clips.
+    const std::shared_ptr<Animation> empty = std::make_shared<Animation>("Empty");
+    Animation_clip                   long_clip{empty, 0, 0.0f};
+    long_clip.source_out = 2.0f;
+    Animation_clip                   later{long_clip};
+    later.track = 1;
+    later.start = 1.0f;
+    EXPECT_EQ(get_channel_placement_refusal(with_clips({long_clip, later}), *empty, *hip, scale), "'Empty' and 'Empty' overlap and would both drive 'scale' of 'Hip'");
+}
+
+TEST_F(Sequence_fixture, the_parts_of_a_split_clip_touch_and_play_what_it_played)
+{
+    Animation_clip clip{walk, 0, 1000.1f};
+    clip.speed = 0.7f;
+    const float cut = 1001.3f;
+    for (const Clip_direction direction : {Clip_direction::forward, Clip_direction::reverse}) {
+        clip.direction = direction;
+        Animation_clip first;
+        Animation_clip second;
+        ASSERT_EQ(split_clip(clip, cut, first, second), "");
+        EXPECT_EQ(first.start, clip.start);
+        EXPECT_EQ(second.start, cut);
+        EXPECT_LE(first.get_end_time(), cut);
+        EXPECT_LE(second.get_end_time(), clip.get_end_time());
+        EXPECT_NEAR(second.get_end_time(), clip.get_end_time(), 2.0e-4f);
+        EXPECT_NEAR(get_clip_local_time(first,  1000.5f), get_clip_local_time(clip, 1000.5f), 1.0e-5f);
+        EXPECT_NEAR(get_clip_local_time(second, 1002.0f), get_clip_local_time(clip, 1002.0f), 2.0e-4f);
+        Animation_sequence sequence{"s"};
+        EXPECT_EQ(sequence.set_arrangement(with_clips({first, second})), "");
+    }
+    Animation_clip first;
+    Animation_clip second;
+    EXPECT_NE(split_clip(clip, clip.start, first, second), "");
+    EXPECT_NE(split_clip(clip, clip.get_end_time(), first, second), "");
+}
+
+TEST_F(Sequence_fixture, a_repeated_clip_splits_where_a_repeat_ends)
+{
+    Animation_clip clip{walk, 0, 0.0f};
+    clip.repeat_count = 3.5f; // 2 s each
+    Animation_clip first;
+    Animation_clip second;
+    EXPECT_EQ(split_clip(clip, 3.0f, first, second), "the clip repeats; it is split where a repeat ends");
+    ASSERT_EQ(split_clip(clip, 4.0f, first, second), "");
+    EXPECT_EQ(first.repeat_count,  2.0f);
+    EXPECT_EQ(second.repeat_count, 1.5f);
+    ASSERT_EQ(split_clip(clip, 6.0f, first, second), "");
+    EXPECT_EQ(first.repeat_count,  3.0f);
+    EXPECT_EQ(second.repeat_count, 1.0f);
+    EXPECT_EQ(second.source_out,   1.0f) << "half a repeat";
+    EXPECT_EQ(second.get_end_time(), clip.get_end_time());
+}
+
+TEST_F(Sequence_fixture, every_change_of_the_arrangement_runs_the_callback)
+{
+    Animation_sequence sequence{"s"};
+    int                count = 0;
+    sequence.set_arrangement_changed_callback([&count]() { ++count; });
+    ASSERT_EQ(sequence.set_arrangement(with_clips({Animation_clip{walk, 0, 0.0f}, Animation_clip{run, 0, 2.0f}})), "");
+    EXPECT_EQ(count, 1);
+    erhe::property::Dependency_object& clip = *sequence.get_property_sub_object(1);
+    clip.set_value(Animation_clip::start_property, 5.0f);
+    EXPECT_EQ(count, 2);
+    clip.set_value(Animation_clip::start_property, 1.0f); // an overlap
+    EXPECT_NE(sequence.set_arrangement(with_clips({Animation_clip{walk, 0, 0.0f}, Animation_clip{run, 0, 1.0f}})), "");
+    EXPECT_EQ(count, 2);
+
+    Animation_sequence copy{sequence};
+    copy.get_property_sub_object(1)->set_value(Animation_clip::start_property, 9.0f);
+    EXPECT_EQ(count, 2);
 }

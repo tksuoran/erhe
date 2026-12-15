@@ -456,6 +456,35 @@ before a save or a live edit:
   lightmap bake writes its tiles to files. Neither starts during a play, nor do
   Save All Tiles and Clear All Tiles.
 
+## Sequence edits
+
+`Sequence_edit_operation` (`operations/sequence_edit_operation.hpp`) is the undo
+entry of an edit of the tracks and clips of an `Animation_sequence`
+(`doc/editor/editor.md` "Sequences"). It is given a function that changes a copy
+of the arrangement:
+
+- The first execute runs the function on the arrangement the sequence has then,
+  so two edits queued in one frame build on each other, and keeps the
+  arrangements before and after; undo and redo put those back. A function that
+  returns a text, and a result the sequence does not accept, refuse the
+  operation with that text (`set_refused()`), and nothing is changed.
+- A caller inside the ImGui iteration may execute it at once and queue it then,
+  as the keying does when a key extends a clip; an applied edit is not applied
+  again.
+- A function takes a clip out with `Sequence_edit::remove_clip()` and puts new
+  ones last, so the operation knows which indices moved and the edit clip of the
+  playback follows them.
+- A clip property has the ordinary `Property_set_operation` on its sub-object,
+  since the sequence itself reports the write to its player.
+
+The undo stack keeps a removed item alive, so the weak references to it do not
+expire. `Item_insert_remove_operation` therefore lets go of what it takes out:
+before it removes an animation it clears the clips that place it, and before it
+removes the sequence the scene names it clears `Scene.sequence`
+(`append_sequence_release_operations()`); the undo gives both back after the
+item. `get_scene_exclusivity_refusal()` asks `get_sequence_move_refusal()` for an
+item that enters another scene.
+
 ## Animation or physics
 
 A node is animated or physics-bound, not both (`doc/editor/physics.md`

@@ -3,6 +3,7 @@
 #include "app_context.hpp"
 #include "content_library/content_library.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/sequence_edit_operation.hpp"
 #include "scene/item_lookup.hpp"
 #include "scene/scene_root.hpp"
 
@@ -115,7 +116,7 @@ auto get_scene_exclusivity_refusal(const erhe::Hierarchy& item, const Exclusivit
     if (refusal.empty() && (item_host != nullptr) && !animations.empty()) {
         refusal = get_entering_node_refusal(animations, item);
     }
-    return refusal;
+    return refusal.empty() ? get_sequence_move_refusal(item, *scene_root) : refusal;
 }
 
 auto get_parent_change_refusal(const App_context& context, const erhe::Hierarchy& item, const erhe::Hierarchy* const parent) -> std::string

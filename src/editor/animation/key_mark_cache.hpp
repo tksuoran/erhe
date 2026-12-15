@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace erhe {
@@ -32,7 +33,7 @@ public:
 
     [[nodiscard]] auto get(
         const erhe::scene::Animation*              animation,
-        float                                      time,
+        std::optional<float>                       time, // empty: no key is at the playhead
         const erhe::Item_base&                     item,
         const erhe::property::Dependency_property& property
     ) -> Key_mark;

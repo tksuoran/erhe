@@ -66,6 +66,7 @@ public:
     void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
 
 private:
+    void undo_in_scene(App_context& context); // holds the scene's lock
     void on_materials_changed(App_context& context) const;
     // Step 41: the kit piece rows are read again when a node comes into the scene.
     void queue_kit_piece_rows_refresh(App_context& context) const;
@@ -75,6 +76,7 @@ private:
     std::shared_ptr<erhe::Hierarchy>                           m_before_parent{};
     std::shared_ptr<erhe::Hierarchy>                           m_after_parent {};
     std::vector<std::shared_ptr<Item_parent_change_operation>> m_parent_changes;
+    std::vector<std::shared_ptr<Operation>>                    m_sequence_releases; // of a removed animation or sequence
     std::size_t                                                m_index_in_parent{};
     std::size_t                                                m_index_in_parent_insert{};
     bool                                                       m_inserted_once{false};

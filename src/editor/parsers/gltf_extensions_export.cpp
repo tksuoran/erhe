@@ -39,6 +39,7 @@
 #include "erhe_physics/physics_joint_settings.hpp"
 #include "erhe_physics/physics_material.hpp"
 #include "erhe_primitive/material.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
@@ -429,6 +430,11 @@ void add_gltf_editor_state(
 
     const erhe::scene::Scene& scene = scene_root.get_scene();
     const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
+    if (scene_file && content_library) {
+        for (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence : content_library->get_all<erhe::scene::Animation_sequence>()) {
+            log_parsers->warn("save of '{}': the sequence '{}' is not written - no scene file carries one", export_path.string(), sequence->get_name());
+        }
+    }
     const std::shared_ptr<erhe::scene::Node> scene_root_node = scene.get_root_node();
 
     // KHR_materials_variants (doc/erhe/usd_compatibility_design.md X4): the scene's
@@ -622,8 +628,9 @@ void add_gltf_editor_state(
                     kind_scopes.insert(kind_scope.get());
                 }
             }
+            // No file carries a sequence (doc/editor/scene_serialization.md), so no entry names one.
             const auto is_session_only = [](const erhe::Hierarchy& prim) -> bool {
-                return (prim.get_flag_bits() & erhe::Item_flags::session_only) != 0;
+                return ((prim.get_flag_bits() & erhe::Item_flags::session_only) != 0) || erhe::is<erhe::scene::Animation_sequence>(&prim);
             };
             const std::function<void(const erhe::Hierarchy&)> collect_prim =
                 [&](const erhe::Hierarchy& prim) -> void

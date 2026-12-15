@@ -181,8 +181,7 @@ the user drives that check (doc/agents/editor_runs.md "Once the user starts test
 
 ## 5. Keying
 
-A row keys its property into the edit target, the animation of the Animation
-window; which properties take a key, what a key holds and how the marks are
+A row keys its property into the edit target of the item's scene; which properties take a key, what a key holds and how the marks are
 kept are in `doc/editor/editor.md` "Keyframing". The rows of a sub-object
 take no key.
 

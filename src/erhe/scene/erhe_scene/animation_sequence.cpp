@@ -181,6 +181,13 @@ auto Animation_clip::get_end_time() const -> float
     return start + get_length();
 }
 
+void Animation_clip::on_property_changed(const erhe::property::Property_changed_args&)
+{
+    if (m_sequence != nullptr) {
+        m_sequence->on_arrangement_changed();
+    }
+}
+
 auto Animation_clip::get_write_refusal(const Animation_clip& values) const -> std::string
 {
     if (m_sequence == nullptr) {
@@ -285,6 +292,107 @@ auto get_clip_local_time(const Animation_clip& clip, const float time) -> float
     return static_cast<float>((clip.direction == Clip_direction::forward) ? (source_in + repeat_time) : (source_out - repeat_time));
 }
 
+namespace {
+
+// Animation seconds the clip has played at a time, repeats counted on.
+[[nodiscard]] auto get_played_time(const Animation_clip& clip, const float time) -> double
+{
+    return (static_cast<double>(time) - static_cast<double>(clip.start)) * static_cast<double>(clip.speed);
+}
+
+[[nodiscard]] auto get_source_length(const Animation_clip& clip) -> double
+{
+    return static_cast<double>(clip.source_out) - static_cast<double>(clip.source_in);
+}
+
+// Shortens the source range at the end the clip plays last until the rounded end time is not past max_end.
+void fit_end_time(Animation_clip& clip, const float max_end)
+{
+    const bool  is_forward = (clip.direction == Clip_direction::forward);
+    float&      source_end = is_forward ? clip.source_out : clip.source_in;
+    const float origin     = is_forward ? clip.source_in  : clip.source_out;
+    float       step       = std::abs(std::nextafter(source_end, origin) - source_end);
+    while ((clip.get_end_time() > max_end) && (source_end != origin)) {
+        const float moved = is_forward ? (source_end - step) : (source_end + step);
+        source_end = is_forward ? std::max(moved, origin) : std::min(moved, origin);
+        step *= 2.0f;
+    }
+}
+
+} // anonymous namespace
+
+auto find_clip_local_time(const Animation_clip& clip, const float time) -> std::optional<float>
+{
+    if (!(time >= clip.start)) {
+        return {};
+    }
+    // Compared as source times: an extended clip then reaches the time it was extended to, whatever its end time rounds to.
+    const double source_in = static_cast<double>(clip.source_in);
+    const double total     = get_source_length(clip) * static_cast<double>(clip.repeat_count);
+    if (static_cast<float>(source_in + get_played_time(clip, time)) > static_cast<float>(source_in + total)) {
+        return {};
+    }
+    return get_clip_local_time(clip, time);
+}
+
+auto find_extended_source_out(const Animation_clip& clip, const float time) -> std::optional<float>
+{
+    const std::shared_ptr<Animation> animation = clip.animation.lock();
+    if (
+        !animation ||
+        (clip.direction != Clip_direction::forward) ||
+        (clip.repeat_count != 1.0f) ||
+        (clip.source_out != animation->get_last_time())
+    ) {
+        return {};
+    }
+    const float source_out = static_cast<float>(static_cast<double>(clip.source_in) + get_played_time(clip, time));
+    return (source_out > clip.source_out) ? std::optional<float>{source_out} : std::optional<float>{};
+}
+
+auto split_clip(const Animation_clip& clip, const float time, Animation_clip& out_first, Animation_clip& out_second) -> std::string
+{
+    if (!(time > clip.start) || !(time < clip.get_end_time())) {
+        return fmt::format("the clip plays from {:.3f} s to {:.3f} s; it is split between the two", clip.start, clip.get_end_time());
+    }
+    Animation_clip first {clip};
+    Animation_clip second{clip};
+    second.start = time;
+
+    const bool   is_forward    = (clip.direction == Clip_direction::forward);
+    const double source_length = get_source_length(clip);
+    const double repeat_count  = static_cast<double>(clip.repeat_count);
+    if (repeat_count == 1.0) {
+        const float cut = get_clip_local_time(clip, time);
+        (is_forward ? first.source_out : first.source_in)  = cut;
+        (is_forward ? second.source_in : second.source_out) = cut;
+    } else {
+        constexpr double epsilon = 1.0e-4; // of one repeat
+        const double     repeats = get_played_time(clip, time) / source_length;
+        const double     whole   = std::round(repeats);
+        const double     rest    = repeat_count - whole;
+        if ((whole < 1.0) || (std::abs(repeats - whole) > epsilon) || !(rest > 0.0)) {
+            return "the clip repeats; it is split where a repeat ends";
+        }
+        first.repeat_count = static_cast<float>(whole);
+        if (rest >= 1.0) {
+            second.repeat_count = static_cast<float>(rest);
+        } else {
+            second.repeat_count = 1.0f;
+            if (is_forward) {
+                second.source_out = static_cast<float>(static_cast<double>(clip.source_in) + (rest * source_length));
+            } else {
+                second.source_in = static_cast<float>(static_cast<double>(clip.source_out) - (rest * source_length));
+            }
+        }
+    }
+    fit_end_time(first,  time);
+    fit_end_time(second, clip.get_end_time());
+    out_first  = first;
+    out_second = second;
+    return {};
+}
+
 auto get_placement_refusal(const Animation_arrangement& arrangement, const std::size_t clip_index, const Animation_clip& placement) -> std::string
 {
     const std::string_view value_refusal = get_clip_value_refusal(placement);
@@ -319,6 +427,48 @@ auto get_placement_refusal(const Animation_arrangement& arrangement, const std::
                 erhe::property::Property_registry::get().qualified_name(*shared->target, *shared->property),
                 shared->target->get_name()
             );
+        }
+    }
+    return {};
+}
+
+auto get_channel_placement_refusal(
+    const Animation_arrangement& arrangement,
+    const Animation&             animation,
+    const erhe::Item_base&       target,
+    const Dependency_property&   property
+) -> std::string
+{
+    const auto drives = [&target, &property](const Animation& candidate) -> bool {
+        return std::any_of(
+            candidate.channels.begin(), candidate.channels.end(),
+            [&target, &property](const Animation_channel& channel) -> bool {
+                return (channel.target.get() == &target) && (channel.property == &property) && is_playing_channel(channel);
+            }
+        );
+    };
+    if (drives(animation)) {
+        return {}; // has the channel already
+    }
+    for (std::size_t i = 0, end = arrangement.clips.size(); i < end; ++i) {
+        const Animation_clip& clip = arrangement.clips[i];
+        if ((clip.animation.lock().get() != &animation) || is_muted(arrangement, clip)) {
+            continue;
+        }
+        for (std::size_t j = 0; j < end; ++j) {
+            const Animation_clip&            other           = arrangement.clips[j];
+            const std::shared_ptr<Animation> other_animation = other.animation.lock();
+            if (
+                (i != j) && other_animation && !is_muted(arrangement, other) && overlaps_in_time(clip, other) &&
+                ((other_animation.get() == &animation) || drives(*other_animation))
+            ) {
+                return fmt::format(
+                    "'{}' and '{}' overlap and would both drive '{}' of '{}'",
+                    get_clip_label(clip, i), get_clip_label(other, j),
+                    erhe::property::Property_registry::get().qualified_name(target, property),
+                    target.get_name()
+                );
+            }
         }
     }
     return {};
@@ -431,6 +581,7 @@ Animation_sequence& Animation_sequence::operator=(const Animation_sequence& src)
         Item::operator=(src);
         m_arrangement = src.m_arrangement;
         stamp_clip_owners();
+        on_arrangement_changed();
     }
     return *this;
 }
@@ -487,7 +638,20 @@ auto Animation_sequence::set_arrangement(Animation_arrangement arrangement) -> s
     }
     m_arrangement = std::move(arrangement);
     stamp_clip_owners();
+    on_arrangement_changed();
     return {};
+}
+
+void Animation_sequence::set_arrangement_changed_callback(std::function<void()> callback)
+{
+    m_arrangement_changed = std::move(callback);
+}
+
+void Animation_sequence::on_arrangement_changed()
+{
+    if (m_arrangement_changed) {
+        m_arrangement_changed();
+    }
 }
 
 void Animation_sequence::stamp_clip_owners()

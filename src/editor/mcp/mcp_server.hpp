@@ -814,6 +814,8 @@ private:
     auto action_animation_set_tangents        (const nlohmann::json& args) -> std::string;
     auto action_animation_create_key          (const nlohmann::json& args) -> std::string;
     auto action_animation_delete_key          (const nlohmann::json& args) -> std::string;
+    auto query_scene_sequence                 (const nlohmann::json& args) -> std::string;
+    auto action_sequence_edit                 (const nlohmann::json& args) -> std::string;
     auto action_set_ray_trace                 (const nlohmann::json& args) -> std::string;
     // set_ray_trace save_path, once the readback completed: sRGB-encodes the
     // pixels, writes the PNG and completes the reply.

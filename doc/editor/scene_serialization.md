@@ -518,6 +518,10 @@ keep their state on import.
   serialize flag, so a placed-brush node reloads as a plain mesh node
   without the link back to its source brush. The legacy scene.json format
   did not persist them either.
+- **Animation sequences are not persisted**, in a glTF and in a USD file: the
+  save names each one in a warning and writes neither it nor `Scene.sequence`,
+  which is registered without the serialize flag. The animations they place
+  are saved.
 - A static rigid body's mass is not persisted (KHR_physics_rigid_bodies has
   no `motion` object for static bodies); the value is meaningless for
   statics and is shape-derived on reload.

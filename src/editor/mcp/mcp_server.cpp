@@ -842,6 +842,7 @@ auto Mcp_server::get_play_tools() -> std::span<const std::string_view>
         "animation_playback",
         "set_animation_target",
         "get_scene_animations",
+        "get_scene_sequence",
         // Selections, the active scene and the windows' targets.
         "select_items",
         "set_active_item",
@@ -1577,6 +1578,8 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "animation_set_tangents",         &Mcp_server::action_animation_set_tangents        },
         { "animation_create_key",           &Mcp_server::action_animation_create_key          },
         { "animation_delete_key",           &Mcp_server::action_animation_delete_key          },
+        { "get_scene_sequence",             &Mcp_server::query_scene_sequence                 },
+        { "sequence_edit",                  &Mcp_server::action_sequence_edit                 },
         { "get_item_properties",            &Mcp_server::query_item_properties                },
         { "get_addable_item_properties",    &Mcp_server::query_addable_item_properties        },
         { "set_item_property",              &Mcp_server::action_set_item_property             },

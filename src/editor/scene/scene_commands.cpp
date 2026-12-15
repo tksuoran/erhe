@@ -23,6 +23,7 @@
 #include "operations/compound_operation.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/library_attach_operation.hpp"
+#include "operations/sequence_edit_operation.hpp"
 #include "operations/node_transform_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "mesh_rendertarget_view.hpp"
@@ -61,6 +62,7 @@
 #include "erhe_primitive/material.hpp"
 #include "erhe_scene/curve.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/projection.hpp"
@@ -1167,6 +1169,24 @@ auto Scene_commands::create_new_style(erhe::Hierarchy* parent) -> std::shared_pt
     const std::shared_ptr<Style> new_style = std::make_shared<Style>(make_unique_style_name(*library, "New Style"));
     queue_resource_insert(*scene_root, parent, new_style);
     return new_style;
+}
+
+auto Scene_commands::create_new_sequence(erhe::Hierarchy* parent) -> std::shared_ptr<erhe::scene::Animation_sequence>
+{
+    Scene_root* const scene_root = get_resource_scene_root(parent);
+    if (scene_root == nullptr) {
+        return {};
+    }
+    const std::shared_ptr<erhe::scene::Animation_sequence> new_sequence = std::make_shared<erhe::scene::Animation_sequence>("Sequence");
+    static_cast<void>(
+        m_context.operation_stack->queue(
+            make_sequence_insert_operation(
+                m_context, *scene_root, new_sequence,
+                (parent != nullptr) ? std::static_pointer_cast<erhe::Hierarchy>(parent->shared_from_this()) : std::shared_ptr<erhe::Hierarchy>{}
+            )
+        )
+    );
+    return new_sequence;
 }
 
 auto Scene_commands::create_new_graph_texture(erhe::Hierarchy* parent) -> std::shared_ptr<Graph_texture>

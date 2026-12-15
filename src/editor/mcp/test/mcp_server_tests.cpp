@@ -9904,6 +9904,513 @@ TEST_F(Mcp_test, animation_close_of_a_scene_leaves_no_pose_in_another)
 
 namespace {
 
+// A scene with animations to arrange: "Rise" takes the lamp's intensity from 4 to 8 in a second, "Fall" from 10 to 2,
+// "Tint" the metallic of the paint from 0.5 to 1. The authored values are 5 and 0.5. Stopped, with nothing targeted.
+class Sequence_scene : public Property_keying_scene
+{
+public:
+    explicit Sequence_scene(Mcp_client& client)
+        : Property_keying_scene{client}
+    {
+        make_animation("Rise", "lamp",  "intensity", 4.0,  8.0);
+        make_animation("Fall", "lamp",  "intensity", 10.0, 2.0);
+        make_animation("Tint", "paint", "metallic", 0.5,  1.0);
+        set("lamp",  "intensity", 5.0);
+        set("paint", "metallic", 0.5);
+    }
+
+    void make_animation(const char* const name, const char* const item, const char* const property, const double first, const double second)
+    {
+        std::string made;
+        for (const double time : {0.0, 1.0}) {
+            set(item, property, (time == 0.0) ? first : second);
+            made = build("animation_create_key", json{{"items", {item}}, {"properties", {property}}, {"time", time}}).at("animation").get<std::string>();
+            stop();
+        }
+        build("set_item_property", json{{"item_id", animation(made).at("id")}, {"property", "name"}, {"value", name}});
+        EXPECT_FALSE(m_client.call_tool("set_animation_target", json::object()).is_error);
+    }
+    auto animation(const std::string& name) -> json
+    {
+        const json animations = call("get_scene_animations", json::object()).at("animations");
+        for (const json& entry : animations) {
+            if (entry.at("name") == name) {
+                return entry;
+            }
+        }
+        ADD_FAILURE() << "no animation " << name;
+        return json::object();
+    }
+    auto edit(json arguments) -> json
+    {
+        const json reply = build("sequence_edit", std::move(arguments));
+        advance_frames(m_client, 2);
+        return reply;
+    }
+    auto place(const char* const name, const double start, const int track = 0) -> json
+    {
+        while (read().at("sequence").is_null() || (static_cast<int>(sequence().at("tracks").size()) <= track)) {
+            edit(json{{"action", "add_track"}});
+        }
+        return edit(json{{"action", "place_clip"}, {"animation", name}, {"start", start}, {"track", track}});
+    }
+    auto read() -> json     { return call("get_scene_sequence", json::object()); }
+    auto sequence() -> json { return read().at("sequence"); }
+    auto clip(const std::size_t index) -> json { return sequence().at("clips").at(index); }
+    auto transport() -> json { return call("animation_playback", json::object()); }
+    void play_sequence()    { playback(json{{"source", "sequence"}}); }
+    auto intensity() -> double { return std::stod(property("lamp", "intensity")); }
+    auto depth() -> std::size_t { return stacks().at("undo").size(); }
+    void expect_intensity(const double time, const double value)
+    {
+        seek(time);
+        EXPECT_NEAR(intensity(), value, 1.0e-4) << "at " << time;
+    }
+    void expect_authored()
+    {
+        EXPECT_EQ(source("lamp", "intensity"), "local");
+        EXPECT_EQ(property("lamp", "intensity"), "5");
+    }
+    // A refused edit leaves the sequence, the history and the poses.
+    void expect_edit_refusal(json arguments, const std::string& text)
+    {
+        const std::string before = sequence().dump();
+        expect_refusal("sequence_edit", std::move(arguments), text);
+        EXPECT_EQ(sequence().dump(), before);
+    }
+};
+
+} // anonymous namespace
+
+// doc/editor/editor.md "Scene playback": the sequence as source, the gap, the end, and one source at a time.
+TEST_F(Mcp_test, animation_sequence_plays_its_clips_and_gives_way_to_the_preview)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    EXPECT_TRUE(client.call_tool("animation_playback", json{{"scene_name", scene.get_name()}, {"source", "sequence"}}).is_error) << "no sequence";
+    scene.place("Rise", 0.5);
+    scene.place("Fall", 2.5);
+    scene.expect_authored();
+
+    scene.play_sequence();
+    json state = scene.transport();
+    EXPECT_EQ(state.at("source"),   "sequence");
+    EXPECT_EQ(state.at("state"),    "stopped");
+    EXPECT_EQ(state.at("end_time"), 3.5);
+    scene.expect_authored();
+    scene.expect_intensity(0.0, 4.0); // held before
+    scene.expect_intensity(1.0, 6.0);
+    scene.expect_intensity(2.0, 8.0); // the gap
+    scene.expect_intensity(3.0, 6.0);
+    scene.expect_intensity(3.5, 2.0);
+
+    // An edit of the arrangement shows while the scene is paused.
+    scene.edit(json{{"action", "edit_clip"}, {"clip", 0}, {"after", "release"}});
+    scene.edit(json{{"action", "edit_clip"}, {"clip", 1}, {"before", "release"}});
+    scene.seek(2.0);
+    scene.expect_authored();
+    scene.step("undo");
+    EXPECT_NEAR(scene.intensity(), 10.0, 1.0e-4) << "the first pose of the clip after the gap";
+    scene.step("undo");
+    EXPECT_NEAR(scene.intensity(), 8.0, 1.0e-4);
+
+    // A sequence that plays once pauses on its last frame; the loop is its own.
+    EXPECT_TRUE(client.call_tool("animation_playback", json{{"scene_name", scene.get_name()}, {"looping", true}}).is_error);
+    scene.call("animation_playback", json{{"action", "play"}, {"time", 3.4}});
+    for (int i = 0; (i < 200) && (scene.transport().at("state") == "playing"); ++i) {
+        advance_frames(client, 5);
+    }
+    state = scene.transport();
+    EXPECT_EQ(state.at("state"), "paused");
+    EXPECT_EQ(state.at("time"),  3.5);
+    EXPECT_NEAR(scene.intensity(), 2.0, 1.0e-4);
+    scene.build("set_item_property", json{{"item_id", scene.sequence().at("id")}, {"property", "loop"}, {"value", "Repeat"}});
+    EXPECT_EQ(scene.transport().at("looping"), true);
+
+    // The preview and back: each change stops the scene.
+    scene.playback(json{{"source", "Rise"}});
+    state = scene.transport();
+    EXPECT_EQ(state.at("source"),    "animation");
+    EXPECT_EQ(state.at("animation"), "Rise");
+    EXPECT_EQ(state.at("state"),     "stopped");
+    scene.expect_authored();
+    scene.expect_intensity(0.5, 6.0);
+    scene.play_sequence();
+    EXPECT_EQ(scene.transport().at("state"), "stopped");
+    scene.expect_authored();
+    scene.expect_intensity(3.0, 6.0);
+    scene.stop();
+    scene.expect_authored();
+}
+
+// doc/editor/operations.md "Sequence edits": every action is one entry, and its undo and redo are exact.
+TEST_F(Mcp_test, animation_sequence_edits_undo_and_redo)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    const auto check = [&scene](const json& arguments) -> json {
+        SCOPED_TRACE(arguments.dump());
+        const json        before = scene.sequence();
+        const std::size_t depth  = scene.depth();
+        const json        reply  = scene.edit(arguments);
+        const json        after  = scene.sequence();
+        EXPECT_EQ(scene.depth(), depth + 1);
+        EXPECT_NE(after.dump(), before.dump());
+        scene.step("undo");
+        EXPECT_EQ(scene.sequence().dump(), before.dump());
+        scene.step("redo");
+        EXPECT_EQ(scene.sequence().dump(), after.dump());
+        return reply;
+    };
+    EXPECT_EQ(check(json{{"action", "place_clip"}, {"animation", "Rise"}, {"start", 1.0}}).at("created_sequence"), true);
+    EXPECT_EQ(scene.read().at("sequences").size(), 1u);
+    check(json{{"action", "add_track"}, {"name", "Paint"}});
+    EXPECT_EQ(check(json{{"action", "place_clip"}, {"animation", "Tint"}, {"track", 1}, {"start", 1.5}}).at("clip"), 1);
+    EXPECT_EQ(check(json{{"action", "place_clip"}, {"animation", "Fall"}, {"start", 4.0}}).at("clip"), 2);
+    EXPECT_EQ(check(json{{"action", "split_clip"}, {"clip", 0}, {"time", 1.25}}).at("clip"), 3);
+    EXPECT_EQ(scene.clip(0).at("source_out"), 0.25);
+    EXPECT_EQ(scene.clip(3).at("source_in"),  0.25);
+    check(json{{"action", "edit_clip"}, {"clip", 1}, {"start", 0.5}, {"speed", 2.0}, {"direction", "reverse"}, {"repeat_count", 1.5}, {"name", "Paint it"}});
+    check(json{{"action", "remove_clip"}, {"clip", 0}});
+    EXPECT_EQ(scene.clip(0).at("name"), "Paint it") << "the others keep their order";
+    const json lanes = scene.read().at("lanes");
+    ASSERT_EQ(lanes.size(), 2u) << lanes.dump();
+    check(json{{"action", "remove_track"}, {"track", 0}});
+    ASSERT_EQ(scene.sequence().at("clips").size(), 1u);
+    EXPECT_EQ(scene.clip(0).at("track"), 0) << "the tracks below moved up";
+    check(json{{"action", "remove_clip"}, {"clip", 0}});
+
+    // A second sequence leaves the one of the scene.
+    scene.edit(json{{"action", "create_sequence"}, {"name", "Other"}});
+    EXPECT_EQ(scene.read().at("sequences").size(), 2u);
+    EXPECT_EQ(scene.read().at("scene_sequence"), "Sequence");
+    scene.edit(json{{"action", "place_clip"}, {"sequence", "Other"}, {"animation", "Rise"}});
+    EXPECT_TRUE(scene.sequence().at("clips").empty());
+
+    // A copy has clips of its own, and the rename is an entry like any item's.
+    const json other = scene.call("get_scene_sequence", json{{"sequence", "Other"}}).at("sequence");
+    EXPECT_EQ(scene.call("clipboard_copy_nodes", json{{"node_ids", {other.at("id")}}}).at("copied_count"), 1);
+    scene.build("clipboard_paste", json::object());
+    EXPECT_EQ(scene.call("get_scene_sequence", json{{"sequence", "Other Copy"}}).at("sequence").at("clips").size(), 1u);
+    scene.build("set_item_property", json{{"item_id", other.at("id")}, {"property", "name"}, {"value", "Renamed"}});
+    EXPECT_EQ(scene.call("get_scene_sequence", json{{"sequence", "Renamed"}}).at("sequence").at("clips").size(), 1u);
+    scene.step("undo");
+    scene.step("undo");
+    EXPECT_EQ(scene.read().at("sequences").size(), 2u);
+}
+
+// doc/erhe/scene.md "Animation sequence": no two clips write one property at one time.
+TEST_F(Mcp_test, animation_sequence_refused_edits_leave_nothing_behind)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    scene.place("Rise", 0.0);
+    scene.place("Fall", 2.0);
+    scene.place("Tint", 0.0, 1);
+    const std::string on_track = "'Rise' and 'Fall' overlap on track 'Track 1'";
+    scene.expect_edit_refusal(json{{"action", "edit_clip"}, {"clip", 1}, {"start", 0.5}}, on_track);
+    scene.expect_edit_refusal(json{{"action", "edit_clip"}, {"clip", 1}, {"start", 0.5}, {"track", 2}}, "the sequence has no track 2");
+    scene.expect_edit_refusal(json{{"action", "place_clip"}, {"animation", "Fall"}, {"start", 0.5}, {"track", 1}}, "'Rise' and 'Fall' overlap and both drive 'intensity' of 'lamp'");
+    scene.edit(json{{"action", "add_track"}});
+    scene.expect_edit_refusal(json{{"action", "place_clip"}, {"animation", "Fall"}, {"start", 0.5}, {"track", 2}}, "'Rise' and 'Fall' overlap and both drive 'intensity' of 'lamp'");
+    scene.expect_edit_refusal(json{{"action", "edit_clip"}, {"clip", 0}, {"speed", 0.0}}, "the speed of a clip is above zero");
+    scene.expect_edit_refusal(json{{"action", "edit_clip"}, {"clip", 7}}, "the sequence has no clip 7");
+    scene.expect_edit_refusal(json{{"action", "edit_clip"}, {"clip", 0}, {"tempo", 2.0}}, "edit_clip takes no argument 'tempo'");
+    scene.expect_edit_refusal(json{{"action", "edit_clip"}, {"clip", 0}, {"before", "stay"}}, "'before' must be \"hold\" or \"release\"");
+    scene.expect_edit_refusal(json{{"action", "place_clip"}, {"animation", "Nothing"}}, "has no animation \"Nothing\"");
+    scene.expect_edit_refusal(json{{"action", "split_clip"}, {"clip", 0}, {"time", 5.0}}, "it is split between the two");
+    const json id = scene.sequence().at("id");
+    scene.build("lock_items", json{{"ids", {id}}});
+    scene.expect_edit_refusal(json{{"action", "remove_clip"}, {"clip", 0}}, "'Sequence' is locked; turn its Edit lock off");
+    scene.build("unlock_items", json{{"ids", {id}}});
+
+    // A clip property is written by the property tools too, with the same refusal, and the pose follows.
+    scene.play_sequence();
+    scene.seek(0.5);
+    EXPECT_NEAR(scene.intensity(), 6.0, 1.0e-4);
+    const json write = json{{"item_id", id}, {"sub_object", 0}, {"property", "speed"}, {"value", 0.5}};
+    scene.build("set_item_property", write);
+    advance_frames(client, 2);
+    EXPECT_NEAR(scene.intensity(), 5.0, 1.0e-4) << "the paused scene shows the slower clip";
+    EXPECT_EQ(scene.clip(0).at("end"), 2.0);
+    scene.step("undo");
+    EXPECT_NEAR(scene.intensity(), 6.0, 1.0e-4);
+    scene.step("redo");
+    EXPECT_NEAR(scene.intensity(), 5.0, 1.0e-4);
+    const std::string before = scene.sequence().dump();
+    scene.expect_refusal("set_item_property", json{{"item_id", id}, {"sub_object", 0}, {"property", "speed"}, {"value", 0.25}}, "'Rise' and 'Fall' overlap on track 'Track 1'");
+    EXPECT_EQ(scene.sequence().dump(), before);
+}
+
+// doc/editor/editor.md "Keyframing": with the sequence as source the edit clip takes the keys, in its own time.
+TEST_F(Mcp_test, animation_sequence_keys_land_at_the_time_of_the_clip)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    scene.place("Rise", 5.0);
+    scene.edit(json{{"action", "edit_clip"}, {"clip", 0}, {"speed", 2.0}}); // 5 s to 5.5 s
+    scene.place("Tint", 5.0, 1);
+    scene.play_sequence();
+    scene.playback(json{{"edit_clip", 0}});
+    const auto key_times = [&scene](const char* const name) -> json { return scene.animation(name).at("channels").at(0).at("keyframes"); };
+
+    scene.seek(5.25);
+    EXPECT_EQ(scene.transport().at("edit_time"), 0.5);
+    EXPECT_EQ(scene.transport().at("animation"), "Rise");
+    const json key   = json{{"items", {"lamp"}}, {"properties", {"intensity"}}};
+    json       reply = scene.build("animation_create_key", key);
+    EXPECT_EQ(reply.at("animation"), "Rise");
+    EXPECT_EQ(reply.at("time"),      5.25);
+    EXPECT_EQ(reply.at("key_time"),  0.5);
+    EXPECT_EQ(key_times("Rise"), 3);
+    scene.build("animation_delete_key", key);
+    EXPECT_EQ(key_times("Rise"), 2) << "the key was at the local time";
+    scene.step("undo");
+    scene.step("undo");
+    EXPECT_EQ(key_times("Rise"), 2);
+
+    // A key of the placed animation that is edited shows while the sequence is paused.
+    scene.seek(5.5);
+    EXPECT_NEAR(scene.intensity(), 8.0, 1.0e-4);
+    scene.build("animation_edit_keyframe", json{{"animation", "Rise"}, {"edit", "move"}, {"channel_index", 0}, {"key_index", 1}, {"component", 0}, {"value", 20.0}});
+    advance_frames(client, 2);
+    EXPECT_NEAR(scene.intensity(), 20.0, 1.0e-4);
+    scene.step("undo");
+    EXPECT_NEAR(scene.intensity(), 8.0, 1.0e-4);
+
+    // An edit of a node's pose adopts it, and its undo shows the pose at the playhead of the sequence again.
+    scene.playback(json{{"edit_clip", nullptr}});
+    scene.build("animation_create_key", json{{"items", {"free"}}, {"properties", {"translation"}}, {"time", 5.5}});
+    EXPECT_EQ(scene.source("free", "translation"), "animated");
+    scene.build("set_node_transform", json{{"node_name", "free"}, {"translation", {2.0, 3.0, 4.0}}});
+    EXPECT_EQ(scene.source("free", "translation"), "local");
+    scene.step("undo");
+    EXPECT_EQ(scene.source("free", "translation"), "animated");
+    scene.step("undo");
+    EXPECT_EQ(scene.source("free", "translation"), "local");
+    scene.playback(json{{"edit_clip", 0}});
+
+    // Past the end: the clip ends at the last key, so it grows with the key, in the same entry.
+    const std::size_t depth = scene.depth();
+    scene.seek(5.0);
+    scene.expect_refusal("animation_create_key", json{{"items", {"lamp"}}, {"properties", {"intensity"}}, {"time", 4.0}}, "4.000 s is outside the clip 'Rise' (5.000 s to 5.500 s)");
+    reply = scene.build("animation_create_key", json{{"items", {"lamp"}}, {"properties", {"intensity"}}, {"time", 6.0}});
+    EXPECT_EQ(reply.at("key_time"), 2.0);
+    EXPECT_EQ(scene.clip(0).at("source_out"), 2.0);
+    EXPECT_EQ(scene.depth(), depth + 1);
+    scene.step("undo");
+    EXPECT_EQ(scene.clip(0).at("source_out"), 1.0);
+    EXPECT_EQ(key_times("Rise"), 2);
+    scene.step("redo");
+    EXPECT_EQ(scene.clip(0).at("source_out"), 2.0);
+    scene.step("undo");
+
+    // Not into a neighbour, and not when the clip ends before the last key.
+    scene.place("Fall", 5.75);
+    scene.expect_refusal("animation_create_key", json{{"items", {"lamp"}}, {"properties", {"intensity"}}, {"time", 6.0}}, "'Rise' and 'Fall' overlap on track 'Track 1'");
+    EXPECT_EQ(scene.clip(0).at("source_out"), 1.0);
+    scene.step("undo");
+    scene.edit(json{{"action", "edit_clip"}, {"clip", 0}, {"source_out", 0.75}});
+    scene.expect_refusal("animation_create_key", json{{"items", {"lamp"}}, {"properties", {"intensity"}}, {"time", 6.0}}, "6.000 s is outside the clip 'Rise'");
+    scene.expect_refusal("animation_delete_key", json{{"items", {"lamp"}}, {"properties", {"intensity"}}, {"time", 6.0}}, "6.000 s is outside the clip 'Rise'");
+    scene.step("undo");
+
+    // A channel that would make two overlapping clips drive one property is what is refused, with both named.
+    scene.playback(json{{"edit_clip", 1}, {"time", 5.25}});
+    EXPECT_EQ(scene.transport().at("animation"), "Tint");
+    const std::string before = scene.sequence().dump();
+    scene.expect_refusal("animation_create_key", key, "'Tint' and 'Rise' overlap and would both drive 'intensity' of 'lamp' in the sequence 'Sequence'");
+    EXPECT_EQ(scene.sequence().dump(), before);
+    EXPECT_EQ(scene.animation("Tint").at("channels").size(), 1u);
+    EXPECT_TRUE(client.call_tool("animation_playback", json{{"scene_name", scene.get_name()}, {"edit_clip", 9}}).is_error);
+}
+
+// "+ Key" in an empty sequence: a new animation in a clip at the playhead, which later keys extend.
+TEST_F(Mcp_test, animation_sequence_grows_the_clip_the_first_key_made)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    scene.place("Tint", 0.0);
+    scene.play_sequence();
+    const json        before = scene.read();
+    const std::size_t depth  = scene.depth();
+    const json        key    = json{{"items", {"lamp"}}, {"properties", {"intensity"}}};
+    const auto key_at = [&scene, &key](const double time) -> json {
+        json arguments = key;
+        arguments["time"] = time;
+        return scene.build("animation_create_key", arguments);
+    };
+    json reply = key_at(0.75);
+    EXPECT_EQ(reply.at("key_time"), 0.0);
+    EXPECT_EQ(scene.depth(), depth + 1);
+    json sequence = scene.sequence();
+    ASSERT_EQ(sequence.at("clips").size(), 2u);
+    EXPECT_EQ(sequence.at("tracks").size(), 2u);
+    EXPECT_EQ(sequence.at("clips").at(1).at("start"), 0.75);
+    EXPECT_EQ(sequence.at("clips").at(1).at("animation"), reply.at("animation"));
+    EXPECT_EQ(scene.transport().at("source"), "sequence");
+    EXPECT_EQ(scene.transport().at("edit_clip"), 1);
+
+    scene.step("undo");
+    EXPECT_EQ(scene.sequence().dump(), before.at("sequence").dump());
+    EXPECT_EQ(scene.transport().at("edit_clip"), nullptr);
+    EXPECT_EQ(scene.call("get_scene_animations", json::object()).at("animations").size(), 3u);
+    scene.step("redo");
+    EXPECT_EQ(scene.sequence().dump(), sequence.dump());
+    EXPECT_EQ(scene.transport().at("edit_clip"), nullptr) << "a redo sets no edit target";
+    scene.playback(json{{"edit_clip", 1}});
+
+    // Autokey at a playhead past the end: the edit, the key and the longer clip are one entry. The end of the sequence
+    // is authored, so that the playhead gets there.
+    scene.build("set_item_property", json{{"item_id", sequence.at("id")}, {"property", "end_time"}, {"value", 10.0}});
+    key_at(1.5);
+    EXPECT_EQ(scene.clip(1).at("source_out"), 0.75);
+    EXPECT_EQ(key_at(1.5).at("key_time"), 0.75);
+    EXPECT_EQ(scene.clip(1).at("source_out"), 0.75) << "the end is of the clip";
+    scene.set("lamp", "intensity", 9.0);
+    EXPECT_EQ(key_at(3.35).at("channels_created"), 0);
+    scene.expect_intensity(3.35, scene.intensity());
+    EXPECT_EQ(scene.animation(reply.at("animation")).at("channels").at(0).at("keyframes"), 3);
+
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"scene_name", scene.get_name()}, {"autokey", "modified"}}).is_error);
+    scene.stop();
+    scene.playback(json{{"edit_clip", nullptr}, {"time", 4.0}});
+    scene.build("animation_create_key", json{{"items", {"free"}}, {"properties", {"translation"}}});
+    ASSERT_EQ(scene.sequence().at("clips").size(), 3u);
+    scene.seek(5.0);
+    EXPECT_EQ(scene.call("select_items", json{{"paths", {"free"}}}).value("selected_count", 0), 1);
+    advance_frames(client, 2);
+    const std::size_t autokey_depth = scene.depth();
+    scene.build("transform_selection", json{{"translation", {1.0, 0.0, 0.0}}});
+    EXPECT_EQ(scene.depth(), autokey_depth + 1);
+    EXPECT_EQ(scene.clip(2).at("end"), 5.0);
+    scene.step("undo");
+    EXPECT_EQ(scene.clip(2).at("end"), 4.0);
+}
+
+// doc/editor/operations.md "Sequence edits": a removal lets go of what it takes out, and its undo gives it back.
+TEST_F(Mcp_test, animation_sequence_lets_go_of_a_removed_animation_and_sequence)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    scene.place("Rise", 0.0);
+    scene.place("Tint", 0.0, 1);
+    scene.play_sequence();
+    scene.playback(json{{"edit_clip", 1}, {"time", 0.5}});
+    const json placed = scene.sequence();
+    EXPECT_NEAR(scene.intensity(), 6.0, 1.0e-4);
+
+    std::size_t depth = scene.depth();
+    scene.build("delete_nodes", json{{"ids", {scene.animation("Rise").at("id")}}});
+    advance_frames(client, 2);
+    EXPECT_EQ(scene.depth(), depth + 1);
+    EXPECT_EQ(scene.clip(0).at("animation"), nullptr);
+    EXPECT_EQ(scene.clip(0).at("end"), 1.0) << "the clip keeps its place";
+    EXPECT_EQ(scene.read().at("lanes").size(), 1u);
+    scene.expect_authored();
+    EXPECT_EQ(scene.source("paint", "metallic"), "animated");
+    EXPECT_EQ(scene.transport().at("state"), "paused");
+    scene.step("undo");
+    EXPECT_EQ(scene.sequence().dump(), placed.dump());
+    EXPECT_NEAR(scene.intensity(), 6.0, 1.0e-4) << "the paused scene shows it again";
+    scene.step("redo");
+    scene.expect_authored();
+    scene.step("undo");
+
+    // The sequence that plays.
+    const std::size_t references = editor_references(client)["scene_sequences"].size();
+    EXPECT_EQ(references, 1u);
+    scene.build("delete_nodes", json{{"ids", {placed.at("id")}}});
+    advance_frames(client, 2);
+    EXPECT_EQ(scene.depth(), depth + 1);
+    scene.expect_authored();
+    EXPECT_EQ(scene.source("paint", "metallic"), "local");
+    EXPECT_TRUE(scene.read().at("scene_sequence").is_null());
+    EXPECT_TRUE(editor_references(client)["scene_sequences"].empty());
+    EXPECT_EQ(scene.read().at("playback").at("source"), "animation");
+    scene.step("undo");
+    EXPECT_EQ(scene.sequence().dump(), placed.dump());
+    scene.expect_authored();
+    scene.play_sequence();
+    scene.expect_intensity(0.5, 6.0);
+
+    // A clip removed before the edit clip moves its index; the edit clip removed leaves none.
+    scene.playback(json{{"edit_clip", 1}});
+    scene.edit(json{{"action", "remove_clip"}, {"clip", 0}});
+    EXPECT_EQ(scene.transport().at("edit_clip"), 0);
+    EXPECT_EQ(scene.transport().at("animation"), "Tint");
+    scene.step("undo");
+    EXPECT_EQ(scene.transport().at("edit_clip"), 1);
+    scene.edit(json{{"action", "remove_clip"}, {"clip", 1}});
+    EXPECT_EQ(scene.transport().at("edit_clip"), nullptr);
+
+    // Another scene cannot take what this one places, nor place it.
+    EXPECT_EQ(scene.call("clipboard_copy_nodes", json{{"node_ids", {placed.at("id")}}}).at("copied_count"), 1);
+    Sequence_scene other{client};
+    other.expect_refusal("clipboard_paste", json::object(), "the sequence 'Sequence' places 'Rise', which is not in the scene '" + other.get_name() + "'");
+    EXPECT_TRUE(other.read().at("sequences").empty());
+}
+
+// Two scenes, one with a sequence and one with an animation as source, play, stop and close on their own.
+TEST_F(Mcp_test, animation_sequence_and_preview_play_in_two_scenes)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene preview{client};
+    {
+        Sequence_scene scene{client};
+        scene.place("Rise", 0.0);
+        scene.place("Fall", 1.5);
+        scene.build("set_item_property", json{{"item_id", scene.sequence().at("id")}, {"property", "loop"}, {"value", "Repeat"}});
+        scene.call("animation_playback", json{{"source", "sequence"}, {"action", "play"}});
+        preview.call("animation_playback", json{{"source", "Fall"}, {"action", "play"}, {"looping", true}});
+        EXPECT_FALSE(client.call_tool("wait_frames", json{{"frames", 5}}).is_error);
+        for (Sequence_scene* const playing : {&scene, &preview}) {
+            EXPECT_EQ(playing->transport().at("state"), "playing");
+            EXPECT_EQ(playing->source("lamp", "intensity"), "animated");
+        }
+        preview.stop();
+        preview.expect_authored();
+        EXPECT_EQ(scene.transport().at("state"), "playing");
+
+        // The transport and the read run during a physics play, the edit does not.
+        preview.play_for(2);
+        EXPECT_EQ(scene.transport().at("state"), "playing");
+        EXPECT_EQ(scene.read().at("playback").at("state"), "playing");
+        const Mcp_client::Tool_result refused = client.call_tool("sequence_edit", json{{"scene_name", scene.get_name()}, {"action", "add_track"}});
+        EXPECT_TRUE(refused.is_error);
+        EXPECT_NE(refused.text.find("the scene is playing"), std::string::npos) << refused.text;
+        preview.call("physics_stop", json{{"result", "revert"}});
+        preview.playback(json{{"action", "play"}});
+    }
+    EXPECT_EQ(preview.transport().at("state"), "playing") << "the close of the other scene";
+    preview.stop();
+    preview.expect_authored();
+}
+
+// No file carries a sequence yet: the rest of the scene is saved whole.
+TEST_F(Mcp_test, animation_sequence_is_left_out_of_a_save)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    scene.place("Rise", 0.0);
+    scene.play_sequence();
+    scene.seek(0.5);
+    const json before = scene.sequence();
+    Reloaded_play_scene file{client, scene.get_name(), "erhe_animation_sequence_save"};
+    Physics_play_scene  reloaded{client, file.get_name()};
+    EXPECT_TRUE(reloaded.call("get_scene_sequence", json::object()).at("sequences").empty());
+    EXPECT_EQ(reloaded.call("get_scene_animations", json::object()).at("animations").size(), 3u);
+    std::ifstream     stream{file.get_path(), std::ios::binary};
+    const std::string bytes{std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
+    EXPECT_FALSE(bytes.empty());
+    EXPECT_EQ(bytes.find("\"Sequence"), std::string::npos) << "the file names the sequence";
+    EXPECT_EQ(bytes.find("\"sequence"), std::string::npos) << "the file names the sequence";
+    EXPECT_EQ(scene.sequence().dump(), before.dump());
+    EXPECT_NEAR(scene.intensity(), 6.0, 1.0e-4);
+}
+
+namespace {
+
 // A property with the value its key holds; an empty item is the scene, whose name a reload changes.
 class Posed_property
 {

@@ -22,6 +22,7 @@
 #include "erhe_item/item.hpp"
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
 
@@ -76,9 +77,16 @@ namespace {
 
 [[nodiscard]] auto playback_state_json(const std::string& scene_name, const Scene_animation& playback, const Autokey_mode autokey_mode) -> json
 {
-    const std::shared_ptr<erhe::scene::Animation>& animation = playback.get_animation();
+    const std::shared_ptr<erhe::scene::Animation> animation   = playback.get_edit_animation();
+    const bool                                    in_sequence = (playback.get_source() == Playback_source::sequence);
+    const std::optional<std::size_t>              edit_clip   = in_sequence ? playback.get_edit_clip() : std::optional<std::size_t>{};
+    const std::optional<float>                    edit_time   = animation ? playback.get_edit_time(playback.get_time()) : std::optional<float>{};
     return json{
         {"scene",      scene_name},
+        {"source",     in_sequence ? "sequence" : "animation"},
+        {"sequence",   in_sequence ? json(playback.get_sequence()->get_name()) : json(nullptr)},
+        {"edit_clip",  edit_clip.has_value() ? json(edit_clip.value()) : json(nullptr)},
+        {"edit_time",  edit_time.has_value() ? json(edit_time.value()) : json(nullptr)},
         {"state",      c_str(playback.get_state())},
         {"animation",  animation ? animation->get_name() : ""},
         {"playing",    playback.is_playing()},
@@ -357,9 +365,15 @@ auto Mcp_server::action_animation_playback(const json& args) -> std::string
         return make_error_content("Animation window not available");
     }
 
-    const std::string name       = args.value("animation", "");
-    const std::string scene_name = args.value("scene_name", "");
-    Scene_root*       scene_root = nullptr;
+    // 'source' is "sequence" or the name of an animation; 'animation' names one whatever it is called.
+    const std::string source      = args.value("source", "");
+    const bool        to_sequence = (source == "sequence");
+    const std::string name        = args.contains("animation") ? args.value("animation", "") : (to_sequence ? std::string{} : source);
+    const std::string scene_name  = args.value("scene_name", "");
+    if (!source.empty() && args.contains("animation")) {
+        return make_error_content("animation_playback: pass 'source' or 'animation', not both");
+    }
+    Scene_root*       scene_root  = nullptr;
     if (!name.empty()) {
         const std::shared_ptr<erhe::scene::Animation> found = find_animation_in_scenes(m_context.app_scenes, name, scene_name);
         if (!found) {
@@ -375,7 +389,15 @@ auto Mcp_server::action_animation_playback(const json& args) -> std::string
     } else if (window->get_animation()) {
         scene_root = find_scene_root_for_item(m_context, *window->get_animation());
     }
-    if ((scene_root == nullptr) || !scene_root->get_scene_animation().get_animation()) {
+    if (to_sequence) {
+        if (scene_root == nullptr) {
+            return make_error_content("No animation targeted; pass 'scene_name' to play the sequence of a scene");
+        }
+        if (!scene_root->get_scene_animation().set_source(Playback_source::sequence)) {
+            return make_error_content("Scene '" + scene_root->get_name() + "' has no sequence to play; sequence_edit makes one");
+        }
+    }
+    if ((scene_root == nullptr) || !scene_root->get_scene_animation().has_source()) {
         return make_error_content(
             scene_name.empty()
                 ? std::string{"No animation targeted; pass 'animation' or call set_animation_target first"}
@@ -384,6 +406,19 @@ auto Mcp_server::action_animation_playback(const json& args) -> std::string
     }
     Scene_animation& playback = scene_root->get_scene_animation();
 
+    const bool in_sequence = (playback.get_source() == Playback_source::sequence);
+    if (in_sequence && args.contains("looping")) {
+        return make_error_content("animation_playback: a sequence has its own loop; set its 'loop' property with set_item_property");
+    }
+    if (args.contains("edit_clip")) {
+        const json& edit_clip = args["edit_clip"];
+        if (!edit_clip.is_null() && !edit_clip.is_number_unsigned()) {
+            return make_error_content("animation_playback: 'edit_clip' is the index of a clip or null; got " + edit_clip.dump());
+        }
+        if (!playback.set_edit_clip(edit_clip.is_null() ? std::optional<std::size_t>{} : std::optional<std::size_t>{edit_clip.get<std::size_t>()})) {
+            return make_error_content("animation_playback: the sequence of the scene '" + scene_root->get_name() + "' has no clip " + edit_clip.dump());
+        }
+    }
     if (args.contains("autokey") && args["autokey"].is_string()) {
         const std::string autokey = args["autokey"].get<std::string>();
         if (autokey == "off") {
@@ -443,6 +478,7 @@ auto Mcp_server::action_animation_create_key(const json& args) -> std::string
         {"animation",        result.animation->get_name()},
         {"items",            keying_requests_json(requests)},
         {"time",             result.time},
+        {"key_time",         result.key_time},
         {"channels_created", result.channels_created},
         {"channels",         result.animation->channels.size()}
     }).dump();
@@ -461,7 +497,7 @@ auto Mcp_server::action_animation_delete_key(const json& args) -> std::string
         return make_error_content("animation_delete_key: " + error);
     }
     const Scene_animation* const playback = find_scene_animation(m_context, *requests.front().item);
-    if ((playback == nullptr) || !playback->get_animation()) {
+    if ((playback == nullptr) || !playback->get_edit_animation()) {
         return make_error_content("No animation targeted in the scene of '" + requests.front().item->get_name() + "'; call set_animation_target first");
     }
     const float reply_time = time.value_or(playback->get_time());

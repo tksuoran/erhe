@@ -12,6 +12,7 @@
 #include "erhe_item/item.hpp"
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_property/property_string.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 
 #include <fmt/format.h>
 
@@ -55,6 +56,7 @@ auto is_reference_allowed(App_context& context, const erhe::Item_base& target, c
         return true;
     }
     if (
+        !erhe::is<erhe::scene::Animation_sequence>(&target) && // places animations of its own scene only
         (context.asset_manager != nullptr) &&
         is_manager_owned_asset_type(asset_type_from_item(referenced)) &&
         context.asset_manager->is_cross_scene_referenceable(referenced)

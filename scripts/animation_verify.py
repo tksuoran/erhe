@@ -43,10 +43,16 @@ with ERHE_animation channels, one animation per animated property.
   both. An edit that ends at the pose of one of two lights leaves that pose and the other light's edit. While the
   animation plays an edit goes under the pose. The orthographic zoom scales the width that shows when paused and the
   authored one while playing.
+- sequence: the sequence of a scene through the windows (doc/editor/editor.md "Sequences"). The Properties rows of a
+  sequence choose the source and the clip that takes keys; a drag of a clip's Start moves the paused pose while it runs
+  and is one undo entry, and a drag into the neighbour stops at the last legal place. + Key with no clip chosen makes an
+  animation in a clip at the playhead, and the next one past its end extends it; the row's key mark is in the time of
+  the clip. The close of a scene that plays its sequence releases all its items. --shots keeps a screenshot of the rows.
 
 Usage: python3 scripts/animation_verify.py [--editor <binary>] [--cwd <working directory>]
                                            [--only-light-camera] [--only-material] [--only-scene]
                                            [--only-expression] [--only-window] [--only-rows] [--only-adoption]
+                                           [--only-sequence]
                                            [--shots <directory>]
 """
 
@@ -1340,6 +1346,104 @@ def check_adoption_refused_entry(editor):
     editor.close(scene)
 
 
+def run_sequence(editor, shots):
+    log_start = len(editor.read_log())
+    posed     = Posed(editor)
+    scene     = posed.scene
+    for name in ("Mover", "Other"):
+        editor.call("create_node", {"scene_name": scene, "name": name, "position": [0.0, 0.0, 0.0]})
+    editor.wait_idle()
+    posed.key("Mover", "translation", (0.0, "0 0 0"), (1.0, "4 0 0"))
+    animation = editor.call("get_scene_animations", {"scene_name": scene})["animations"][0]["name"]
+    for start in (1.0, 3.0):
+        editor.call("sequence_edit", {"scene_name": scene, "action": "place_clip", "animation": animation, "start": start})
+    editor.wait_idle()
+    read  = lambda: editor.call("get_scene_sequence", {"scene_name": scene})
+    clips = lambda: read()["sequence"]["clips"]
+    x     = lambda item: numbers(posed.value(item, "translation")[0])[0]
+
+    rows = Rows(editor, scene)
+    editor.call("select_items", {"scene_name": scene, "ids": [read()["sequence"]["id"]]})
+    editor.wait_frames(3)
+    rows.click("Play Sequence")
+    check("sequence: the row makes the sequence the source, stopped", (read()["playback"]["source"], read()["playback"]["state"]) == ("sequence", "stopped"), str(read()["playback"]))
+    posed.playback(scene_name=scene, time=1.5)
+    check("sequence: the paused scene shows the clip", abs(x("Mover") - 2.0) < 1e-4, str(x("Mover")))
+    rows.open_group("Clip")
+    if shots:
+        os.makedirs(shots, exist_ok=True)
+        editor.call("capture_screenshot", {"path": os.path.abspath(os.path.join(shots, "sequence_rows.png"))})
+
+    depth = posed.depth()
+    rect  = rows.row("Start")
+    point = lambda pixels: [rect["center_x"] + pixels, rect["center_y"]]
+    editor.call("mouse_drag", {"from": point(0), "to": point(20), "hold": True})
+    editor.wait_frames(2)
+    held, pose = clips()[0]["start"], x("Mover")
+    check("sequence: a drag of Start moves the clip and the paused pose while it runs", (held > 1.0) and (abs(pose - 4.0 * max(0.0, 1.5 - held)) < 1e-3), f"{held} {pose}")
+    editor.call("mouse_drag", {"from": point(20), "to": point(-20), "hold": False})
+    posed.settle()
+    moved = clips()[0]["start"]
+    check("sequence: the finished drag is one undo entry", (moved != 1.0) and (posed.depth() == depth + 1), f"{moved} {posed.depth() - depth}")
+    posed.step("undo")
+    check("sequence: its undo gives the place and the pose back", (clips()[0]["start"] == 1.0) and (abs(x("Mover") - 2.0) < 1e-4), f"{clips()[0]['start']} {x('Mover')}")
+    editor.call("mouse_drag", {"from": point(0), "to": point(400), "steps": 80})
+    posed.settle()
+    end = clips()[0]["end"]
+    check("sequence: a drag into the neighbour stops before it", 2.0 < end <= 3.0, str(end))
+    posed.step("undo")
+
+    # The keys of the windows: queued entries, made inside the ImGui iteration.
+    def press(label):
+        found = next(item for item in editor.call("get_imgui_items", {"window": "Animation", "limit": 5000})["items"] if item.get("label") == label)
+        editor.call("imgui_click", {"window": found["window"], "id": found["id"]})
+        posed.settle()
+
+    editor.call("set_animation_target", {"scene_name": scene})  # shows no animation; the source stays
+    editor.call("set_window_visibility", {"title": "Animation", "visible": True, "focus": True})
+    editor.call("set_item_property", {"scene_name": scene, "item_id": read()["sequence"]["id"], "property": "end_time", "value": 8.0})
+    posed.settle()
+    posed.select("Other")
+    depth = posed.depth()
+    press("+ Key")
+    made = clips()
+    check("sequence: + Key places a new animation in a clip at the playhead, in one entry, and that clip takes the next keys",
+          (len(made) == 3) and (made[2]["start"] == made[2]["end"] == 1.5) and (posed.depth() == depth + 1) and (read()["playback"] == dict(read()["playback"], source="sequence", edit_clip=2)), f"{made[2:]} {read()['playback']}")
+    target = editor.call("get_editor_references")["animation_window"]
+    check("sequence: the window shows the animation it keyed", (target is not None) and (target["uid"] == made[2]["animation_id"]), str(target))
+    posed.playback(scene_name=scene, time=5.5)
+    editor.call("set_node_transform", {"scene_name": scene, "node_name": "Other", "space": "local", "translation": [6.0, 0.0, 0.0]})  # adopts the pose
+    posed.settle()
+    press("+ Key")
+    grown = clips()
+    check("sequence: the next + Key past the end extends the clip in the entry of the key", (grown[2]["end"] == 5.5) and (grown[2]["source_out"] == 4.0) and (posed.depth() == depth + 3), f"{grown[2]} {posed.depth() - depth}")
+    posed.playback(scene_name=scene, time=3.5)
+    check("sequence: the pose between the keys", abs(x("Other") - 3.0) < 1e-3, str(x("Other")))
+    editor.call("set_window_visibility", {"title": "Properties", "visible": True, "focus": True})
+    editor.wait_frames(3)
+    rows.select("Other")
+    rows.open_group("Local Transform")
+    marks = []
+    for time in (3.5, 5.5, 0.5):
+        posed.playback(scene_name=scene, time=time)
+        marks.append(rows.mark("Translation.x"))
+    check("sequence: the key mark follows the time of the clip, and shows no key outside it", marks == ["channel", "key", "channel"], str(marks))
+    posed.step("undo")
+    check("sequence: the undo of the key takes the longer clip back", clips()[2]["end"] == 1.5, str(clips()[2]))
+
+    posed.playback(scene_name=scene, action="play")
+    editor.close(scene)
+    report = []
+    for _ in range(240):
+        if report:
+            break
+        editor.wait_frames(5)
+        report = [line for line in editor.read_log()[log_start:].splitlines() if ("scene-close" in line) and (f"'{scene}'" in line)]
+    check("sequence: the close of the playing scene releases all its items", bool(report) and all("scene-close check: all" in line for line in report), "\n".join(report))
+    errors = [line for line in editor.read_log()[log_start:].splitlines() if "] [E] [" in line]
+    check("sequence: the group logs no error", not errors, "\n".join(errors))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
@@ -1351,14 +1455,15 @@ def main():
     parser.add_argument("--only-window", action="store_true", help="run only the window group")
     parser.add_argument("--only-rows", action="store_true", help="run only the rows group")
     parser.add_argument("--only-adoption", action="store_true", help="run only the adoption group")
-    parser.add_argument("--shots", default=None, help="directory the rows group writes its screenshots to")
+    parser.add_argument("--only-sequence", action="store_true", help="run only the sequence group")
+    parser.add_argument("--shots", default=None, help="directory the rows, window and sequence groups write their screenshots to")
     args = parser.parse_args()
 
     work = os.path.realpath(tempfile.mkdtemp(prefix="animation_verify_"))
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression or args.only_window or args.only_rows or args.only_adoption)
+        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression or args.only_window or args.only_rows or args.only_adoption or args.only_sequence)
         if run_all or args.only_light_camera:
             run_light_camera(editor, work)
         if run_all or args.only_material:
@@ -1373,6 +1478,8 @@ def main():
             run_rows(editor, args.shots)
         if run_all or args.only_adoption:
             run_adoption(editor)
+        if run_all or args.only_sequence:
+            run_sequence(editor, args.shots)
     finally:
         if editor is not None:
             editor.stop()

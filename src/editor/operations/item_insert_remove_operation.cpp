@@ -2,6 +2,7 @@
 #include "editor_item_bits.hpp"
 #include "operations/exclusivity_refusal.hpp"
 #include "operations/item_parent_change_operation.hpp"
+#include "operations/sequence_edit_operation.hpp"
 #include "erhe_item/item_host.hpp"
 
 #include "app_context.hpp"
@@ -195,6 +196,14 @@ void Item_insert_remove_operation::execute(App_context& context)
             set_refused(std::move(refusal));
             return;
         }
+    } else {
+        m_sequence_releases.clear();
+        append_sequence_release_operations(
+            *m_item, (m_children == Item_remove_children::keep) ? Removed_subtree::item_and_children : Removed_subtree::item, m_sequence_releases
+        );
+        for (const std::shared_ptr<Operation>& release : m_sequence_releases) {
+            release->execute(context);
+        }
     }
 
     erhe::Item_host_lock_guard scene_lock{m_item.get()};
@@ -278,7 +287,14 @@ void Item_insert_remove_operation::execute(App_context& context)
 void Item_insert_remove_operation::undo(App_context& context)
 {
     log_operations->trace("Op Undo {}", describe());
+    undo_in_scene(context);
+    for (std::vector<std::shared_ptr<Operation>>::const_reverse_iterator i = m_sequence_releases.rbegin(), end = m_sequence_releases.rend(); i != end; ++i) {
+        (*i)->undo(context);
+    }
+}
 
+void Item_insert_remove_operation::undo_in_scene(App_context& context)
+{
     erhe::Item_host_lock_guard scene_lock{m_item.get()};
 
     if (m_mode == Mode::remove) {

@@ -1639,7 +1639,7 @@ auto Dependency_property_rows::is_autokeyed(const erhe::Item_base& item, const D
         return false;
     }
     const Scene_animation* const playback = find_scene_animation(m_context, item);
-    return (playback != nullptr) && playback->get_animation() && erhe::scene::is_animatable(item, property);
+    return (playback != nullptr) && playback->get_edit_animation() && erhe::scene::is_animatable(item, property);
 }
 
 auto Dependency_property_rows::is_written_before_queue(const Dependency_property& property, const std::vector<Item_write>& writes) const -> bool
@@ -2000,10 +2000,10 @@ void Dependency_property_rows::open_key_menu(const Dependency_property& property
     m_key_removable            = false;
     for (const std::shared_ptr<erhe::Item_base>& item : *m_items) {
         Scene_animation* const playback = find_scene_animation(m_context, *item);
-        if ((playback == nullptr) || !playback->get_animation()) {
+        const std::shared_ptr<erhe::scene::Animation> animation = (playback != nullptr) ? playback->get_edit_animation() : std::shared_ptr<erhe::scene::Animation>{};
+        if (!animation) {
             continue;
         }
-        const std::shared_ptr<erhe::scene::Animation>& animation = playback->get_animation();
         const Key_mark mark = playback->get_key_mark(*item, property);
         m_key_menu_mark = std::max(m_key_menu_mark, mark);
         std::size_t channel_index = 0;
@@ -2056,7 +2056,7 @@ void Dependency_property_rows::show_in_animation_window(const Dependency_propert
     if (i == m_items->end()) {
         return;
     }
-    m_context.animation_window->set_animation(find_scene_animation(m_context, **i)->get_animation());
+    m_context.animation_window->set_animation(find_scene_animation(m_context, **i)->get_edit_animation());
     m_context.animation_window->show_channels(*m_items, property);
 }
 

@@ -98,6 +98,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "erhe_primitive/primitive.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/instance_override.hpp"
 #include "erhe_scene/mesh.hpp"
@@ -3877,7 +3878,7 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
         .path                    = path,
         .root_node               = root_node,
         .excluded_item_flag_bits = Editor_item_flags::rendertarget,
-        .excluded_item_type_bits = Editor_item_types::joint
+        .excluded_item_type_bits = Editor_item_types::joint | erhe::Item_type::animation_sequence
     };
     save_arguments.time_codes_per_second = scene_root.get_usd_time_codes().time_codes_per_second;
 
@@ -3928,6 +3929,9 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
         // the skeleton they drive (doc/erhe/usd_compatibility_design.md K1); every
         // other channel travels as the sampled xformOps of its prim.
         save_arguments.animations = content_library->get_all<erhe::scene::Animation>();
+        for (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence : content_library->get_all<erhe::scene::Animation_sequence>()) {
+            log_parsers->warn("save_scene_usd '{}': the sequence '{}' is not written - no scene file carries one", erhe::file::to_string(path), sequence->get_name());
+        }
         collect_usd_brushes(*content_library.get(), path, save_arguments.brushes);
         collect_usd_node_graphs(
             *content_library.get(),

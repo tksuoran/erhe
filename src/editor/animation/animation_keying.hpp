@@ -73,15 +73,15 @@ enum class Keying_bodies : unsigned int {
     Keying_bodies                                  bodies = Keying_bodies::refuse
 ) -> std::shared_ptr<Operation>;
 
-// The edit target of an item is the animation its own scene plays, and the playhead that scene's (doc/editor/editor.md
-// "Keyframing"). Whether the keys can be inserted into it, or into a new one when there is none.
+// The edit target of an item is that of its own scene, and the playhead that scene's (doc/editor/editor.md "Keyframing").
+// Whether the keys can be inserted into it, or into a new animation when there is none, at `time`; the playhead when empty.
 class Insert_key_offer
 {
 public:
     std::string refusal;                   // empty: insert_keys() keys every request
     std::size_t removable_body_count{0};   // the bodies whose removal is all the keys need
 };
-[[nodiscard]] auto get_insert_key_offer (App_context& context, const std::vector<Keying_request>& requests) -> Insert_key_offer;
+[[nodiscard]] auto get_insert_key_offer (App_context& context, const std::vector<Keying_request>& requests, std::optional<float> time = {}) -> Insert_key_offer;
 [[nodiscard]] auto get_remove_body_label(std::size_t body_count) -> std::string;
 
 // How insert_keys() hands its entry to the undo stack.
@@ -95,7 +95,7 @@ class Insert_keys_parameters
 public:
     Keying_bodies        bodies{Keying_bodies::refuse};
     Key_entry            entry {Key_entry::queued};
-    std::optional<float> time  {}; // the playhead of the items' scene when empty
+    std::optional<float> time  {}; // on the axis of the playhead of the items' scene; the playhead when empty
 };
 
 class Insert_keys_result
@@ -104,10 +104,12 @@ public:
     std::string                             refusal         {}; // empty: every request is keyed
     std::shared_ptr<erhe::scene::Animation> animation       {}; // what was keyed, null after a refusal
     std::size_t                             channels_created{0};
-    float                                   time            {0.0f};
+    float                                   time            {0.0f}; // on the playhead's axis
+    float                                   key_time        {0.0f}; // in the animation
 };
 
-// Keys the requests as one undo entry, with the removal of the bodies and the new animation it takes. Asks
+// Keys the requests as one undo entry, with the removal of the bodies, the new animation and the edit of the sequence it
+// takes. Asks
 // get_insert_key_offer() itself; a refusal is the status bar's notice, is returned, and leaves nothing behind.
 auto insert_keys(App_context& context, const std::vector<Keying_request>& requests, const Insert_keys_parameters& parameters) -> Insert_keys_result;
 

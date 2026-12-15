@@ -37,7 +37,7 @@ Indexes a scene's reusable resources - materials, brushes, styles, textures, phy
 - **Kind scopes** -- `get_scope(kind_type_bit)` answers the `erhe::Scope` a
   resource of that kind is placed under (`Materials`, `Textures`, `Brushes`,
   `Styles`, `Physics Materials`, `Collision Filters`, `Physics Joints`,
-  `Animations`, `Skins`, `Graph Meshes`, `Graph Textures`), creating it on
+  `Animations`, `Sequences`, `Skins`, `Graph Meshes`, `Graph Textures`), creating it on
   the first resource of that kind and keeping it afterwards - a kind no
   resource ever reached adds no prim, and a folder the user made under a
   scope survives emptying it. A kind scope is a child of the prim root,

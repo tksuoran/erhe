@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -147,6 +148,8 @@ private:
     // The scene the window shows and its playback: the target's, else the hovered viewport's, else the active one.
     [[nodiscard]] auto get_shown_scene() const -> Scene_root*;
     [[nodiscard]] auto get_playback   () const -> Scene_animation*;
+    // The time in the target animation at the playhead; empty when the playback keys another one or is outside its clip.
+    [[nodiscard]] auto get_target_time() const -> std::optional<float>;
 
     void animation_combo    ();
     void shown_scene_label  ();

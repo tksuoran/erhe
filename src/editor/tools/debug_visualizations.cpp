@@ -2085,8 +2085,8 @@ void Debug_visualizations::animation_paths_visualization(const Render_context& c
     if (!scene_root) {
         return;
     }
-    const Scene_animation&                         playback  = scene_root->get_scene_animation();
-    const std::shared_ptr<erhe::scene::Animation>& animation = playback.get_animation();
+    const Scene_animation&                        playback  = scene_root->get_scene_animation();
+    const std::shared_ptr<erhe::scene::Animation> animation = playback.get_edit_animation();
     if (!animation || animation->channels.empty()) {
         return;
     }
@@ -2097,7 +2097,7 @@ void Debug_visualizations::animation_paths_visualization(const Render_context& c
         return;
     }
     const float interval = std::max(m_settings.animation_path_interval, 0.001f);
-    const float now      = playback.get_time();
+    const std::optional<float> now = playback.get_edit_time(playback.get_time()); // empty outside the clip that shows the animation
 
     constexpr glm::vec4 cyan   {0.0f, 1.0f, 1.0f, 1.0f};
     constexpr glm::vec4 magenta{1.0f, 0.0f, 1.0f, 1.0f};
@@ -2183,7 +2183,10 @@ void Debug_visualizations::animation_paths_visualization(const Render_context& c
             }
         }
 
-        const glm::mat4 world_from_node_now = world_from_parent * sample(now).get_matrix();
+        if (!now.has_value()) {
+            continue;
+        }
+        const glm::mat4 world_from_node_now = world_from_parent * sample(now.value()).get_matrix();
         line_renderer.set_thickness(m_selection_node_axis_width);
         line_renderer.add_lines(world_from_node_now, red,   {{ O, axis_x }});
         line_renderer.add_lines(world_from_node_now, green, {{ O, axis_y }});

@@ -316,7 +316,14 @@ as it is. `get_clip_local_time(clip, time)` is the one mapping from sequence
 time to animation time. A seam between two repeats plays the first sample of
 the repeat that starts there, the end plays the last sample, and a time outside
 the clip gives the first or the last sample. A clip of one key has no length
-and plays that key.
+and plays that key. `find_clip_local_time()` is the same mapping for an edit at
+a time: it is empty outside the clip, and the end is inside.
+
+`find_extended_source_out()` gives the `source_out` with which a clip reaches a
+later time, for a clip that ends at the last key of its animation, runs forward
+and plays once; a key made there makes that the last key, so the clip can be
+extended again. `split_clip()` cuts a clip into two that touch and play what it
+played; a repeated clip is cut where a repeat ends.
 
 The sequence ends at `get_end_time()`: its `end_time` property, or the end of
 its last clip when that is later.
@@ -336,8 +343,16 @@ of its neighbor is accepted. `set_arrangement()` returns the refusal and
 leaves the sequence unchanged. A write of one clip property asks the same
 function through the property's object-level validation, so a Properties row,
 MCP and an expression are refused with the same text. The check runs at these
-edits: whoever adds a channel to an animation that a clip places checks the
-sequence before adding it.
+edits: whoever adds a channel to an animation that a clip places asks
+`get_channel_placement_refusal()` before adding it.
+
+`set_arrangement_changed_callback()` names the one function that runs after every
+change of the arrangement, a write of a clip property included. The player of
+the sequence sets it, and hands its evaluator the arrangement again.
+
+`Scene.sequence` (`Scene::sequence_property`) is a weak reference to the sequence
+the scene plays, one of its own content library, or none. The editor's
+`Scene_animation` observes it (`doc/editor/editor.md` "Scene playback").
 
 A clip refers to its animation weakly, as the scene's content library owns it.
 A clip whose animation is gone, or that names none, keeps its place and its

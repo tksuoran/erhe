@@ -13460,7 +13460,7 @@
     "name": "get_scene_animations"
   },
   {
-    "description": "Make a named animation the Animation window's (curve editor) target and the one its scene plays, and show the window; the playback of other scenes goes on. Optionally restrict which channels' curves are visible (deterministic view for screenshots). Empty/omitted 'animation' clears the target and takes the animation out of its scene's playback.",
+    "description": "Make a named animation the Animation window's (curve editor) target and the one its scene plays (the animation of the edit clip is shown while the sequence stays the source), and show the window; the playback of other scenes goes on. Optionally restrict which channels' curves are visible (deterministic view for screenshots). Empty/omitted 'animation' clears the target and takes the animation out of its scene's preview.",
     "inputSchema": {
       "properties": {
         "animation": {
@@ -13484,7 +13484,7 @@
     "name": "set_animation_target"
   },
   {
-    "description": "Control the animation playback of one scene: play / pause / stop, seek to a time, set speed and looping; every scene plays its own animation (doc/editor/editor.md \"Scene playback\"). Also sets the editor's autokey mode. Applies the sampled pose to the targets immediately, so a capture_screenshot on the next frame shows it. Optionally retargets the Animation window and the scene to a named animation first. Replies scene, state (stopped, paused, playing), animation, playing, looping, speed, time, start_time, end_time and autokey.",
+    "description": "Control the playback of one scene: choose its source (the sequence of the scene, or one animation alone), play / pause / stop, seek to a time, set speed and looping; every scene plays on its own (doc/editor/editor.md \"Scene playback\"). Changing the source stops the scene first. Also sets the editor's autokey mode. Applies the sampled pose to the targets immediately, so a capture_screenshot on the next frame shows it. Optionally retargets the Animation window and the scene to a named animation first. Replies scene, source, sequence, edit_clip, edit_time (the time in the animation that takes the keys, null outside its clip), state (stopped, paused, playing), animation (the one that takes the keys), playing, looping, speed, time, start_time, end_time and autokey.",
     "inputSchema": {
       "properties": {
         "action": {
@@ -13492,19 +13492,30 @@
           "type": "string"
         },
         "animation": {
-          "description": "Animation name to target first (optional; default: the animation the scene plays)",
+          "description": "Animation name to target first (optional; default: what the scene plays)",
           "type": "string"
         },
         "autokey": {
           "description": "Autokey mode: off, modified (key only edited paths) or all (key T+R+S on any edit). Applies to finished edits of the Transform tool, including transform_selection, and of the Properties rows; a node that takes no key (animation_create_key) stays without one (optional)",
           "type": "string"
         },
+        "edit_clip": {
+          "description": "Index of the clip (get_scene_sequence) whose animation takes the keys while the sequence is the source: animation_create_key, autokey and the key marks then work in its time. null: none, and a key makes a new animation in a clip at the playhead (optional)",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "looping": {
-          "description": "Loop at the end of the range (optional)",
+          "description": "Loop at the end of the range (optional); refused while the sequence is the source, which has a 'loop' property",
           "type": "boolean"
         },
         "scene_name": {
           "description": "Scene whose playback the call drives, and the one to search when 'animation' is given (default: the scene of the Animation window's target; with 'animation', the first scene that holds one of that name)",
+          "type": "string"
+        },
+        "source": {
+          "description": "\"sequence\": the sequence the scene names (its 'sequence' property); else the name of an animation, as 'animation' (optional; default: the source stays)",
           "type": "string"
         },
         "speed": {
@@ -13512,7 +13523,7 @@
           "type": "number"
         },
         "time": {
-          "description": "Seek to this absolute animation time in seconds (optional)",
+          "description": "Seek to this time of the source in seconds (optional)",
           "type": "number"
         }
       },
@@ -13521,7 +13532,7 @@
     "name": "animation_playback"
   },
   {
-    "description": "Create keys (LightWave 'Create Key') on the animation the items' scene plays, at a time: writes each item's effective value of each property (the pose while one is shown, else the authored value), creating missing channels on demand, and an animation when the scene plays none. One undo entry, the new animation included. Refused whole, with nothing changed, when a property takes no key (not animatable, computed), has an expression, the item or the animation is locked, the items are not all in one scene, or a node carries a rigid body, a character or a pickup or is keyed in its transform above a node that does (doc/editor/editor.md \"Keyframing\").",
+    "description": "Create keys (LightWave 'Create Key') on the animation the items' scene plays, at a time: writes each item's effective value of each property (the pose while one is shown, else the authored value), creating missing channels on demand, and an animation when the scene plays none. One undo entry, the new animation included. Refused whole, with nothing changed, when a property takes no key (not animatable, computed), has an expression, the item or the animation is locked, the items are not all in one scene, or a node carries a rigid body, a character or a pickup or is keyed in its transform above a node that does (doc/editor/editor.md \"Keyframing\"). While the scene's sequence is the source the key goes into the animation of the edit clip (animation_playback 'edit_clip') at its time, which the reply gives as key_time: a key past the end of a clip that ends at its last key extends the clip, any other time outside it is refused, and without an edit clip a new animation is placed in a clip at that time. Refused too when a new channel would make two overlapping clips drive one property.",
     "inputSchema": {
       "properties": {
         "items": {
@@ -13546,7 +13557,7 @@
           "type": "string"
         },
         "time": {
-          "description": "Key time in seconds (default: current play position)",
+          "description": "Time in seconds on the axis of the playhead (default: the playhead)",
           "type": "number"
         }
       },
@@ -13580,13 +13591,123 @@
           "type": "string"
         },
         "time": {
-          "description": "Key time in seconds (default: current play position)",
+          "description": "Time in seconds on the axis of the playhead (default: the playhead); refused outside the edit clip while the sequence is the source",
           "type": "number"
         }
       },
       "type": "object"
     },
     "name": "animation_delete_key"
+  },
+  {
+    "description": "The sequence of a scene (doc/editor/editor.md \"Sequences\"): the sequences of its content library, the one the scene names with its tracks and clips, the lanes (per driven property the clips that drive it, by start) and the playback. Times are seconds, each also as a hexadecimal float under '<name>_hex'. 'sequence' is null when the scene names none.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "sequence": {
+          "description": "Name or session id of another sequence of the scene to read (default: the one the scene names)",
+          "type": [
+            "string",
+            "integer"
+          ]
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "get_scene_sequence"
+  },
+  {
+    "description": "Edit the tracks and clips of a sequence; each call is one undo entry (doc/editor/editor.md \"Sequences\"). create_sequence makes an empty one, which a scene without one then names; add_track and place_clip make one too when the scene names none. edit_clip changes the given values together. remove_track takes its clips along. A refused edit - an unknown name, a value out of range, two clips that overlap on a track or while both drive one property - changes nothing and replies the reason. Replies the sequence as get_scene_sequence does, and the index of the new clip of place_clip and split_clip as 'clip'.",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "description": "create_sequence, add_track, remove_track, place_clip, edit_clip, remove_clip or split_clip",
+          "type": "string"
+        },
+        "after": {
+          "description": "hold (the last pose stays in the gap after the clip) or release (the authored value shows)",
+          "type": "string"
+        },
+        "animation": {
+          "description": "place_clip, edit_clip: name or session id of an animation of the scene",
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "before": {
+          "description": "hold (the first pose shows in the gap before the clip) or release",
+          "type": "string"
+        },
+        "clip": {
+          "description": "edit_clip, remove_clip, split_clip: index of the clip (get_scene_sequence)",
+          "type": "integer"
+        },
+        "direction": {
+          "description": "forward or reverse",
+          "type": "string"
+        },
+        "muted": {
+          "description": "A muted clip drives nothing and keeps its place",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Name of the new sequence, track or clip",
+          "type": "string"
+        },
+        "repeat_count": {
+          "description": "How often the source range plays, at least 1",
+          "type": "number"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "sequence": {
+          "description": "Name or session id of a sequence of the scene (default: the one the scene names)",
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "source_in": {
+          "description": "Start of the played range, in seconds of the animation (place_clip default: its first key)",
+          "type": "number"
+        },
+        "source_out": {
+          "description": "End of the played range (place_clip default: its last key)",
+          "type": "number"
+        },
+        "speed": {
+          "description": "Animation seconds per sequence second, above zero",
+          "type": "number"
+        },
+        "start": {
+          "description": "Start of the clip on the sequence in seconds (place_clip default: 0)",
+          "type": "number"
+        },
+        "time": {
+          "description": "split_clip: where to cut, in seconds of the sequence; a repeated clip is cut where a repeat ends",
+          "type": "number"
+        },
+        "track": {
+          "description": "place_clip, edit_clip, remove_track: index of the track (place_clip default: 0)",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scene_name",
+        "action"
+      ],
+      "type": "object"
+    },
+    "name": "sequence_edit"
   },
   {
     "description": "Edit animation keyframes (undoable through the operation stack, same code path as the Animation window). edit=move changes a key's time (clamped between neighbor keys) and/or one component's value; edit=insert adds a key at a time, evaluating the curve so the shape is preserved; edit=delete removes a key (all components). Times/values apply to the channel's sampler, so channels sharing a sampler are affected together.",
@@ -14363,7 +14484,7 @@
     }
   },
   {
-    "description": "Report every cross-frame reference the editor parts cache: the animation window target, the animation each scene's playback holds (scene_animations), each Properties window's target and inspected material, the brush tool's active and drag-and-drop brush, the material paint tool, material preview, BRDF slice, Operations make-mesh material, Create brush, physics tool target mesh, each graph editor window target, each item tree's hovered / popup item and cached row count, each grid's frame node, and the selection. Also reports items_removed_announcement_count, last_announced_uids and selection_change_count. Use to verify that content removed by an undo was actually let go (doc/import-undo-reference-clearing.md).",
+    "description": "Report every cross-frame reference the editor parts cache: the animation window target, the animation and the sequence each scene's playback holds (scene_animations, scene_sequences), each Properties window's target and inspected material, the brush tool's active and drag-and-drop brush, the material paint tool, material preview, BRDF slice, Operations make-mesh material, Create brush, physics tool target mesh, each graph editor window target, each item tree's hovered / popup item and cached row count, each grid's frame node, and the selection. Also reports items_removed_announcement_count, last_announced_uids and selection_change_count. Use to verify that content removed by an undo was actually let go (doc/import-undo-reference-clearing.md).",
     "inputSchema": {
       "properties": {},
       "required": [],

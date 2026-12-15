@@ -16,6 +16,7 @@
 #include "erhe_physics/physics_material.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/skin.hpp"
 
 #include <algorithm>
@@ -38,9 +39,10 @@ public:
     uint64_t         parent_type_bit{0};
 };
 
-constexpr std::array<Kind_row, 11> c_kinds{
+constexpr std::array<Kind_row, 12> c_kinds{
     Kind_row{editor::Editor_item_types::brush,                  "Brushes"          },
     Kind_row{erhe::Item_type::animation,              "Animations"       },
+    Kind_row{erhe::Item_type::animation_sequence,     "Sequences"        },
     Kind_row{erhe::Item_type::skin,                   "Skins"            },
     Kind_row{erhe::Item_type::material,               "Materials"        },
     Kind_row{erhe::Item_type::texture,                "Textures"         },

@@ -16,7 +16,7 @@ namespace editor {
 
 class App_context;
 
-// get_exclusivity_refusal() with the animations of the item's scene, or of the new parent's; a reparent also answers for the channels and nodes that enter that scene.
+// get_exclusivity_refusal() with the animations of the item's scene, or of the new parent's; a reparent also answers for the channels, nodes and sequences that enter that scene.
 [[nodiscard]] auto get_scene_exclusivity_refusal(
     const erhe::Hierarchy&     item,
     Exclusivity_change         change,

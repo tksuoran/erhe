@@ -182,19 +182,20 @@ void Animation_window::on_close_scene(erhe::Item_host* const closing_host)
 
 void Animation_window::set_animation(const std::shared_ptr<erhe::scene::Animation>& animation)
 {
-    if (m_animation == animation) {
-        return;
-    }
     if (animation) {
+        // The animation of the edit clip is shown while the sequence stays the source; any other one becomes the source.
         Scene_animation* const playback = find_scene_animation(m_context, *animation);
-        if (playback != nullptr) {
+        if ((playback != nullptr) && (playback->get_edit_animation() != animation)) {
             playback->set_animation(animation);
         }
-    } else {
-        Scene_animation* const playback = find_playback_of(m_context, *m_animation);
-        if (playback != nullptr) {
+    } else if (m_animation) {
+        Scene_animation* const playback = get_playback();
+        if ((playback != nullptr) && (playback->get_animation() == m_animation)) {
             playback->set_animation({});
         }
+    }
+    if (m_animation == animation) {
+        return;
     }
     m_animation = animation;
     m_selection.clear();
@@ -227,10 +228,21 @@ auto Animation_window::get_shown_scene() const -> Scene_root*
 auto Animation_window::get_playback() const -> Scene_animation*
 {
     if (m_animation) {
-        return find_playback_of(m_context, *m_animation);
+        // An animation whose queued entry has not attached it yet is in no scene, and one a scene plays.
+        Scene_animation* const playback = find_playback_of(m_context, *m_animation);
+        return (playback != nullptr) ? playback : find_scene_animation(m_context, *m_animation);
     }
     Scene_root* const scene_root = get_shown_scene();
     return (scene_root != nullptr) ? &scene_root->get_scene_animation() : nullptr;
+}
+
+auto Animation_window::get_target_time() const -> std::optional<float>
+{
+    const Scene_animation* const playback = get_playback();
+    if ((playback == nullptr) || !m_animation || (playback->get_edit_animation() != m_animation)) {
+        return {};
+    }
+    return playback->get_edit_time(playback->get_time());
 }
 
 void Animation_window::set_autokey_mode(const Autokey_mode mode)
@@ -539,8 +551,10 @@ void Animation_window::transport_toolbar()
         playback->seek(playback->get_end_time());
     }
 
+    const bool is_sequence = (playback->get_source() == Playback_source::sequence);
     ImGui::SameLine();
     {
+        ImGui::BeginDisabled(is_sequence); // the sequence has a loop of its own
         if (playback->get_loop() == Playback_loop::repeat) {
             if (icon_button(ICON_MDI_REPEAT, "Looping - press to play once")) {
                 playback->set_loop(Playback_loop::once);
@@ -550,6 +564,7 @@ void Animation_window::transport_toolbar()
                 playback->set_loop(Playback_loop::repeat);
             }
         }
+        ImGui::EndDisabled();
     }
 
     ImGui::SameLine();
@@ -683,7 +698,9 @@ void Animation_window::keying_toolbar()
 void Animation_window::collect_key_marker_times()
 {
     m_marker_times.clear();
-    if (!m_animation) {
+    const Scene_animation* const playback = get_playback();
+    // The keys are in the time of the animation, which is the time of the strip for the preview alone.
+    if (!m_animation || (playback == nullptr) || (playback->get_source() != Playback_source::animation)) {
         return;
     }
     const erhe::scene::Animation& animation = *m_animation.get();
@@ -778,7 +795,9 @@ void Animation_window::timeline_strip()
     const float height      = ImGui::GetFrameHeight() * 1.4f;
     const float field_width = ImGui::GetFontSize() * 3.5f;
 
-    // Editable timeline range (LightWave-style): start field, strip, end field.
+    // Editable timeline range (LightWave-style): start field, strip, end field. A sequence has its own.
+    const bool is_sequence = (playback->get_source() == Playback_source::sequence);
+    ImGui::BeginDisabled(is_sequence);
     {
         float start_time = playback->get_start_time();
         ImGui::SetNextItemWidth(field_width);
@@ -790,6 +809,7 @@ void Animation_window::timeline_strip()
         }
         ImGui::SameLine();
     }
+    ImGui::EndDisabled();
 
     const ImVec2 pos  = ImGui::GetCursorScreenPos();
     ImVec2       size = ImGui::GetContentRegionAvail();
@@ -902,10 +922,12 @@ void Animation_window::timeline_strip()
     ImGui::SameLine();
     {
         float end_time = playback->get_end_time();
+        ImGui::BeginDisabled(is_sequence);
         ImGui::SetNextItemWidth(field_width);
         if (ImGui::DragFloat("##timeline_end", &end_time, 0.01f, 0.0f, 0.0f, "%.2f", ImGuiSliderFlags_NoRoundToFormat)) {
             playback->set_end_time(end_time);
         }
+        ImGui::EndDisabled();
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Timeline end time");
         }
@@ -985,8 +1007,8 @@ void Animation_window::create_key_for_selection(const Keying_bodies bodies)
 void Animation_window::show_edit_target_of(const erhe::scene::Node& node)
 {
     const Scene_animation* const playback = find_scene_animation(m_context, node);
-    if ((playback != nullptr) && playback->get_animation()) {
-        set_animation(playback->get_animation());
+    if ((playback != nullptr) && playback->get_edit_animation()) {
+        set_animation(playback->get_edit_animation());
     }
 }
 
@@ -1571,8 +1593,13 @@ void Animation_window::insert_keys_at_current_time()
     if (m_context.operation_stack->refuse_during_play("Insert keyframes")) {
         return;
     }
+    const std::optional<float> target_time = get_target_time();
+    if (!target_time.has_value()) {
+        m_context.operation_stack->note_refusal("Insert keyframes: the playhead is at no time of '" + m_animation->get_name() + "'");
+        return;
+    }
     erhe::scene::Animation& animation = *m_animation.get();
-    const float time = playback->get_time();
+    const float time = target_time.value();
 
     // Samplers to key: those of the selected keys' channels, else of the
     // shown channels. A sampler shared by channels is keyed once.
@@ -2158,8 +2185,8 @@ void Animation_window::curve_canvas()
     }
 
     // Playhead
-    if ((playback != nullptr) && m_animation) {
-        const float time = playback->get_time();
+    if (const std::optional<float> target_time = get_target_time(); target_time.has_value()) {
+        const float time = target_time.value();
         if ((time >= m_view_time_min) && (time <= m_view_time_max)) {
             const float x = time_to_x(time);
             const ImU32 playhead_color = IM_COL32(90, 200, 220, 255);

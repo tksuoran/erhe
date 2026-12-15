@@ -34,6 +34,7 @@ namespace erhe::imgui {
 }
 namespace erhe::scene {
     class Animation;
+    class Animation_sequence;
     class Camera;
     class Curve;
     class Light;
@@ -159,6 +160,7 @@ private:
     void terrain_surface_rule_rows    (const std::shared_ptr<Terrain>& terrain);
 
     void animation_properties         (const std::shared_ptr<erhe::scene::Animation>& animation);
+    void sequence_properties          (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence);
     void light_properties             (erhe::scene::Light& light);
     void geometry_properties          (erhe::geometry::Geometry& geometry);
     void buffer_mesh_properties       (Property_row_id group, const char* label, const erhe::primitive::Buffer_mesh* buffer_mesh);

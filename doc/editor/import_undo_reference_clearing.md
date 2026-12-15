@@ -196,8 +196,8 @@ material), `Item_tree` (hovered and popup item plus the cached rows),
 `Editor` (the geometry and texture graph window targets, primaries and
 extras), `Brush_tool`, `Material_paint_tool`, `Material_preview`,
 `Brush_preview`, `Brdf_slice`, `Operations`, `Create`, `Physics_tool`,
-`Thumbnails`, `Scene_root` (a brush's material, and the animation its
-`Scene_animation` plays), `Variant_table`,
+`Thumbnails`, `Scene_root` (a brush's material, the animation its
+`Scene_animation` plays, and the sequence `Scene.sequence` names), `Variant_table`,
 `Transform_tool`, `Physics_driven_drag`, `Lattice_tool` (its bound node,
 lattice node and that node's `Graph_mesh`) and `Selection`.
 

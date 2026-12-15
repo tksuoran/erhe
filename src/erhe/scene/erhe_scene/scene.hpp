@@ -292,6 +292,10 @@ public:
     // a shared lighting preset (D30).
     static const erhe::property::Property<glm::vec3> ambient_light_property;
 
+    // The sequence the scene plays, an Animation_sequence of its own content library or none (doc/erhe/scene.md
+    // "Animation sequence"). Not serialized: no file format carries a sequence.
+    static const erhe::property::Property<erhe::property::Weak_object_reference> sequence_property;
+
     // Overrides Dependency_object: refreshes the m_ambient_light mirror for
     // every source of a change - local, style, expression.
     void on_property_changed(const erhe::property::Property_changed_args& args) override;

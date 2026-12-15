@@ -48,7 +48,7 @@ void Key_mark_cache::rebuild(const erhe::scene::Animation* const animation)
 
 auto Key_mark_cache::get(
     const erhe::scene::Animation* const        animation,
-    const float                                time,
+    const std::optional<float>                 time,
     const erhe::Item_base&                     item,
     const erhe::property::Dependency_property& property
 ) -> Key_mark
@@ -67,7 +67,7 @@ auto Key_mark_cache::get(
     }
     if (i->serial != m_serial) {
         i->serial = m_serial;
-        i->mark   = erhe::scene::find_key_at_time(*animation, i->channel_index, time).has_value() ? Key_mark::key : Key_mark::channel;
+        i->mark   = (time.has_value() && erhe::scene::find_key_at_time(*animation, i->channel_index, time.value()).has_value()) ? Key_mark::key : Key_mark::channel;
     }
     return i->mark;
 }

@@ -2,6 +2,7 @@
 #include "tools/curve_tool.hpp"
 
 #include "animation/animation_window.hpp"
+#include "animation/scene_animation.hpp"
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "assets/asset_manager.hpp"
@@ -88,6 +89,7 @@
 #include "erhe_raytrace/iinstance.hpp"
 #include "erhe_scene/curve.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/layout.hpp"
 #include "erhe_scene/light.hpp"
@@ -561,6 +563,41 @@ void Properties::animation_properties(const std::shared_ptr<erhe::scene::Animati
             m_context.animation_window->show_window();
         }
     });
+}
+
+// The clips as property sub-objects (doc/erhe/property_system.md D29) and, for the sequence its scene names, what plays.
+void Properties::sequence_properties(const std::shared_ptr<erhe::scene::Animation_sequence>& sequence)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    Scene_root* const scene_root = dynamic_cast<Scene_root*>(sequence->get_item_host());
+    if (scene_root == nullptr) {
+        return;
+    }
+    const bool is_scene_sequence = (scene_root->get_scene_animation().get_sequence() == sequence);
+    if (is_scene_sequence) {
+        add_entry(Property_row_id::properties_sequence_playback, "Play Sequence", [scene_root]() {
+            Scene_animation& playback = scene_root->get_scene_animation();
+            bool             plays    = (playback.get_source() == Playback_source::sequence);
+            if (ImGui::Checkbox("##play_sequence", &plays)) {
+                static_cast<void>(playback.set_source(plays ? Playback_source::sequence : Playback_source::animation));
+            }
+        }, "The scene plays this sequence, instead of one animation alone. The transport is that of the Animation window.");
+    }
+    for (std::size_t i = 0, end = sequence->get_property_sub_object_count(); i < end; ++i) {
+        push_group({Property_row_id::properties_sequence_clip, i}, sequence->get_property_sub_object_label(i), ImGuiTreeNodeFlags_DefaultOpen, m_indent);
+        m_dependency_rows.add_sub_object_rows(*this, sequence, i);
+        if (is_scene_sequence) {
+            add_entry({Property_row_id::properties_sequence_edit_clip, i}, "Takes Keys", [scene_root, i]() {
+                Scene_animation& playback = scene_root->get_scene_animation();
+                bool             is_edited = (playback.get_edit_clip() == std::optional<std::size_t>{i});
+                if (ImGui::Checkbox("##edit_clip", &is_edited)) {
+                    static_cast<void>(playback.set_edit_clip(is_edited ? std::optional<std::size_t>{i} : std::optional<std::size_t>{}));
+                }
+            }, "While the sequence plays, new keys go into the animation of this clip.");
+        }
+        pop_group();
+    }
 }
 
 // The rows of the "Scene Overrides" group (a shared property group hook).
@@ -2098,6 +2135,11 @@ void Properties::imgui()
     const auto selected_animation = get<erhe::scene::Animation>(items);
     if (selected_animation) {
         animation_properties(selected_animation);
+    }
+
+    const auto selected_sequence = get<erhe::scene::Animation_sequence>(items);
+    if (selected_sequence) {
+        sequence_properties(selected_sequence);
     }
 
     const auto selected_skin = get<erhe::scene::Skin>(items);

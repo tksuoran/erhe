@@ -1,4 +1,5 @@
 #include "erhe_scene/scene.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/layout.hpp"
 #include "erhe_scene/light.hpp"
@@ -39,6 +40,20 @@ const erhe::property::Property<glm::vec3> Scene::ambient_light_property = erhe::
             .label        = "Ambient Light"
         }
     }
+);
+
+const erhe::property::Property<erhe::property::Weak_object_reference> Scene::sequence_property = erhe::property::Property<erhe::property::Weak_object_reference>::register_property(
+    "sequence", Scene::property_owner_type(),
+    erhe::property::Property_metadata{
+        .inherits = false,
+        .flags    = erhe::property::Property_flags::none,
+        .ui       = erhe::property::Property_ui{
+            .tooltip              = "The sequence the scene plays",
+            .label                = "Sequence",
+            .reference_item_types = erhe::Item_type::animation_sequence
+        }
+    },
+    erhe::property::Member_value_traits<std::weak_ptr<Animation_sequence>>::validate
 );
 
 void Scene::on_property_changed(const erhe::property::Property_changed_args& args)

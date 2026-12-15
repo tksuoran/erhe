@@ -71,8 +71,9 @@ from a document without reading the code behind it. Nothing was built or run.
   `doc/erhe/property.md`). An animated write is validated and coerced, is
   accepted on a sealed object, is refused on a computed or read-only
   property, and is seen by inheritance descendants (D5, D6).
-- F5 (code) Each scene's `Scene_animation` (S11) holds one animation, the
-  playhead in nanoseconds, a user-editable range, speed and loop;
+- F5 (code) Each scene's `Scene_animation` (S11, S14) has two sources, its
+  sequence and one previewed animation, the playhead in nanoseconds, a speed,
+  and for the preview a user-editable range and loop;
   `doc/editor/editor.md` "Scene playback" describes it. The autokey mode is the
   Animation window's. Play, stop and revert of a scene's physics do not reach
   the playback.
@@ -451,7 +452,7 @@ Each is checked by the step that depends on it, before that step's code.
 - T9 Headless equivalents, with explicit scene names
   (`doc/agents/mcp_api_guidelines.md`): `get_scene_sequence` (tracks, clips,
   lanes, playback state; times also as hexfloat strings) and `sequence_edit`
-  with the actions `add_track`, `remove_track`, `place_clip`, `edit_clip`,
+  with the actions `create_sequence`, `add_track`, `remove_track`, `place_clip`, `edit_clip`,
   `remove_clip`, `split_clip` (each one undo entry, a refusal is an error
   reply with the refusal text). The transport is one tool for both sources:
   `animation_playback` takes `scene_name` and `source` (`"sequence"` or an
@@ -635,31 +636,25 @@ Part B, the sequence (S11 - S20).
 - S13 Done: `Animation_evaluator` (C6, C7, P4, P5), described in
   `doc/erhe/scene.md` "Animation evaluator"; the preview plays through it.
   Checks that stay: `test_animation_evaluator.cpp`.
-- S14 The scene plays its sequence (P3, P7, C2's `Scene.sequence`, T7's
-  operation, T9): the two sources, the content library folder, the edit
-  target, `Sequence_edit_operation`, the two MCP tools and
-  the `source` of `animation_playback`; A7 first. Checks:
-  MCP cases - place two clips of two animations in sequence and read poses
-  inside each and in the gap; switch source and back; a refused overlap
-  leaves the sequence unchanged; undo and redo of each edit action; a key
-  made at the playhead lands at the clip-local time. Depends on S11, S13.
-  From S13: `on_animation_edited()` and the target reset of a scene close reach
-  a scene whose sequence places the animation too, and every arrangement edit,
-  a clip's property write included, hands the evaluator the arrangement again.
-  From S12: removing an animation clears the references of its clips in the same
-  entry, since the undo stack keeps it alive; X6's refusal sits at the channel
-  creation; two queued edits of one frame must not start from one snapshot.
-  A key at the playhead past the end of the edit target's clip (P7) extends the
-  clip's `source_out` in the same entry when the clip ended at the animation's
-  last key, runs forward, plays once and the longer clip is accepted by C5; any other key
-  outside the clip is refused. So a sequence of "+ Key" grows the clip the first
-  one made.
+- S14 Done: the scene plays its sequence (P3, P7, `Scene.sequence`, T7's
+  operation, T9, X6), described in `doc/editor/editor.md` "Scene playback" and
+  "Keyframing", and `doc/editor/operations.md` "Sequence edits". Until S17 the
+  clip that takes the keys is chosen by `animation_playback` `edit_clip` or
+  "Takes Keys" in the Properties window. Checks that stay:
+  `Mcp_test.animation_sequence_*`, `animation_verify.py --only-sequence`.
+  Open: a queued removal of a placed animation and a "+ Key" of the same frame
+  may undo in the wrong order, since `key_items()` applies at once and queues its
+  entry; not tested.
 - S15 Sequence serialization (Z3, Z5, Z6, Z7; A6 first). Checks:
   `erhe_gltf_tests` and USD round trips of a sequence with two tracks and a
   trimmed, a retimed and a repeated clip;
   `scene_roundtrip_verify.py` group. Depends on S12.
   A file whose arrangement C5 refuses loads its tracks and every clip in order
   that is accepted, and names each one left out in one warning.
+  From S14: `Scene.sequence` gets its `serialize` flag; the save warnings and the
+  type exclusions in `gltf_extensions_export.cpp` and `usd.cpp` go; a load
+  attaches animations before sequences; `Sequence_edit_operation` marks the
+  scene's asset dirty.
 - S16 `Time_axis` factored out of `Animation_window` (T3); no behavior
   change. Checks: `--only-window`, a screenshot of the curve canvas equal to
   the one before the step.
@@ -673,6 +668,9 @@ Part B, the sequence (S11 - S20).
   duplicate and a split, reads each result and its one undo entry, reads a
   node's pose in the middle of a move, and reads a restored sequence after
   Escape. Depends on S17.
+  From S14: no track mute or rename edit exists; a live drag needs the operation
+  to take its "before" snapshot from the drag, and calls `on_clips_changed()` when
+  it changes the clip count.
 - S19 Frames (C2's `frame_rate`): the frame fields and snap to frame in
   both windows. Checks: `--only-timeline-frames`. Depends on S18.
 - S20 The sequence under the physics gate (E2, E3; the physics plan's B3,
