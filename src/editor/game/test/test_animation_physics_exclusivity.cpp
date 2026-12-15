@@ -385,6 +385,31 @@ TEST_F(Exclusivity_scan, the_text_names_every_side)
     EXPECT_EQ(text, "'Middle' has a rigid body and is a pickup and is animated by 'Clip' and is below 'Above', which is moved by 'Clip', 'Second'");
 }
 
+// Catches: a property named once per channel, one without an expression, and a channel that does not play.
+TEST_F(Animation_physics_exclusivity, the_channels_over_an_expression_are_listed_once_per_property)
+{
+    using erhe::scene::Light;
+    const std::shared_ptr<Light> lamp = std::make_shared<Light>("Lamp");
+    ASSERT_TRUE(lamp->set_expression(Light::intensity_property.get(), "2"));
+    ASSERT_TRUE(lamp->set_expression(Light::cast_shadow_property.get(), "0"));
+    const auto make_clip = [&lamp](const char* const name) {
+        const std::shared_ptr<Animation> clip = std::make_shared<Animation>(name);
+        for (const erhe::property::Dependency_property* const property : {
+            Light::range_property.get_ptr(), Light::intensity_property.get_ptr(), Light::cast_shadow_property.get_ptr()
+        }) {
+            clip->channels.push_back(Animation_channel{.property = property, .sampler_index = 0, .target = lamp, .start_position = 0, .value_offset = 0});
+        }
+        return clip;
+    };
+    const std::vector<std::shared_ptr<Animation>> clips{make_clip("First clip"), make_clip("Second clip")};
+    std::vector<editor::Expression_channel>       found;
+    editor::collect_expression_channels(clips, found);
+    ASSERT_EQ(found.size(), 1u);
+    EXPECT_EQ(found.front().item.lock(), lamp);
+    EXPECT_EQ(found.front().property, Light::intensity_property.get_ptr());
+    EXPECT_EQ(found.front().animation.lock(), clips.front());
+}
+
 // Catches: a kept channel that reads another channel's keys, a shared sampler that goes, an unused one that goes.
 TEST_F(Animation_physics_exclusivity, removed_channels_take_the_samplers_only_they_used)
 {

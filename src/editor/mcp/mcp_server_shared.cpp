@@ -128,6 +128,23 @@ auto make_json_content(const json& data) -> json
     };
 }
 
+auto find_unknown_key(const json& object, std::initializer_list<std::string_view> known) -> std::optional<std::string>
+{
+    for (const auto& [key, value] : object.items()) {
+        bool found = false;
+        for (const std::string_view k : known) {
+            if (key == k) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            return key;
+        }
+    }
+    return std::nullopt;
+}
+
 auto make_error_content(const std::string& message) -> std::string
 {
     json r = make_text_content(message);

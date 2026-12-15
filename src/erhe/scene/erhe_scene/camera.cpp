@@ -198,28 +198,45 @@ void Camera::on_property_changed(const erhe::property::Property_changed_args& ar
     }
 }
 
+namespace {
+
+template <typename Read>
+[[nodiscard]] auto read_projection(const Read& read) -> Projection
+{
+    return Projection{
+        .projection_type     = read(Camera::projection_type_property),
+        .perspective_z_near  = read(Camera::perspective_z_near_property),
+        .perspective_z_far   = read(Camera::perspective_z_far_property),
+        .orthographic_z_near = read(Camera::orthographic_z_near_property),
+        .orthographic_z_far  = read(Camera::orthographic_z_far_property),
+        .infinite_z_far      = read(Camera::infinite_z_far_property),
+        .fov_x               = read(Camera::fov_x_property),
+        .fov_y               = read(Camera::fov_y_property),
+        .fov_left            = read(Camera::fov_left_property),
+        .fov_right           = read(Camera::fov_right_property),
+        .fov_up              = read(Camera::fov_up_property),
+        .fov_down            = read(Camera::fov_down_property),
+        .ortho_left          = read(Camera::ortho_left_property),
+        .ortho_width         = read(Camera::ortho_width_property),
+        .ortho_bottom        = read(Camera::ortho_bottom_property),
+        .ortho_height        = read(Camera::ortho_height_property),
+        .frustum_left        = read(Camera::frustum_left_property),
+        .frustum_right       = read(Camera::frustum_right_property),
+        .frustum_bottom      = read(Camera::frustum_bottom_property),
+        .frustum_top         = read(Camera::frustum_top_property)
+    };
+}
+
+} // anonymous namespace
+
 void Camera::refresh_projection_mirror()
 {
-    m_projection.projection_type     = get_value(projection_type_property);
-    m_projection.perspective_z_near  = get_value(perspective_z_near_property);
-    m_projection.perspective_z_far   = get_value(perspective_z_far_property);
-    m_projection.orthographic_z_near = get_value(orthographic_z_near_property);
-    m_projection.orthographic_z_far  = get_value(orthographic_z_far_property);
-    m_projection.infinite_z_far      = get_value(infinite_z_far_property);
-    m_projection.fov_x               = get_value(fov_x_property);
-    m_projection.fov_y               = get_value(fov_y_property);
-    m_projection.fov_left            = get_value(fov_left_property);
-    m_projection.fov_right           = get_value(fov_right_property);
-    m_projection.fov_up              = get_value(fov_up_property);
-    m_projection.fov_down            = get_value(fov_down_property);
-    m_projection.ortho_left          = get_value(ortho_left_property);
-    m_projection.ortho_width         = get_value(ortho_width_property);
-    m_projection.ortho_bottom        = get_value(ortho_bottom_property);
-    m_projection.ortho_height        = get_value(ortho_height_property);
-    m_projection.frustum_left        = get_value(frustum_left_property);
-    m_projection.frustum_right       = get_value(frustum_right_property);
-    m_projection.frustum_bottom      = get_value(frustum_bottom_property);
-    m_projection.frustum_top        = get_value(frustum_top_property);
+    m_projection = read_projection([this](const auto& property) { return get_value(property); });
+}
+
+auto Camera::get_authored_projection() const -> Projection
+{
+    return read_projection([this](const auto& property) { return get_animation_base_value(property); });
 }
 
 void Camera::set_projection(const Projection& projection)

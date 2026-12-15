@@ -18,9 +18,13 @@ with ERHE_animation channels, one animation per animated property.
   the tint maps. With the shadow map cache on, the clip of the opaque material redraws no shadow pass of the light and
   the clip of the leaf does. A curve that overshoots opacity is clamped at the property, and the group logs no warning
   or error.
+- expression: "Edit as expression" of a row in the Properties window, on a material value an animation has a channel on:
+  refused when the write runs, with the reason in the status bar, no undo entry and the value as it was. The same entry
+  goes in once the key is undone.
 
 Usage: python3 scripts/animation_verify.py [--editor <binary>] [--cwd <working directory>]
                                            [--only-light-camera] [--only-material] [--only-scene]
+                                           [--only-expression]
 """
 
 import argparse
@@ -403,6 +407,56 @@ def run_material(editor, work):
     editor.call("set_graphics_preset", {"shadow_tint": shadow_tint})
 
 
+def run_expression(editor):
+    before = set(editor.scene_names())
+    editor.call("create_scene")
+    editor.wait_idle()
+    scene = next(name for name in editor.scene_names() if name not in before)
+    editor.call("create_material", {"scene_name": scene, "name": "Driven", "metallic": 0.25})
+    editor.call("animation_create_key", {"scene_name": scene, "items": ["Driven"], "properties": ["metallic"], "time": 0.0})
+    editor.wait_idle()
+    animation = editor.call("get_scene_animations", {"scene_name": scene})["animations"][0]["name"]
+
+    def items(**arguments):
+        return editor.call("get_imgui_items", dict({"limit": 5000}, **arguments))["items"]
+
+    def metallic():
+        entries = editor.call("get_item_properties", {"scene_name": scene, "item_name": "Driven"})["properties"]
+        return next((entry["value"], entry["expression"]) for entry in entries if entry["name"] == "metallic")
+
+    def undo_entries():
+        return editor.call("get_undo_redo_stack")["undo"]
+
+    def edit_as_expression():
+        rows = [item for item in items() if item.get("label") in ("Metallic", "* Metallic") and item.get("window", "").startswith("Properties")]
+        if not rows:
+            raise RuntimeError("no Metallic row in a Properties window")
+        editor.call("imgui_scroll_to_item", {"window": rows[0]["window"], "id": rows[0]["id"]})
+        editor.wait_frames(3)
+        editor.call("imgui_click", {"window": rows[0]["window"], "id": rows[0]["id"], "button": "right"})
+        editor.wait_frames(3)
+        entries = [item for item in items(visible_only=True) if item.get("label") == "Edit as expression"]
+        if not entries:
+            raise RuntimeError("no 'Edit as expression' in the row's context menu")
+        editor.call("imgui_click", {"window": entries[0]["window"], "id": entries[0]["id"]})
+        editor.wait_frames(3)
+        editor.wait_idle()
+
+    editor.call("open_properties_window", {"scene_name": scene, "material": "Driven"})
+    editor.wait_frames(5)
+    start   = (metallic(), undo_entries())
+    refusal = f"'metallic' of 'Driven' is animated by '{animation}'; remove its channel to give it an expression"
+    edit_as_expression()
+    notices = [item["label"] for item in items() if ("StatusBar" in item.get("window", "")) and (refusal in item.get("label", ""))]
+    check("expression: the row's entry is refused on a keyed value, with the reason in the status bar", len(notices) == 1, str(notices))
+    check("expression: the refused write left the value and the undo stack alone", (metallic(), undo_entries()) == start, f"{metallic()} {undo_entries()}")
+    editor.call("undo")
+    editor.wait_idle()
+    edit_as_expression()
+    check("expression: the same entry gives the value an expression once the key is undone", metallic()[1] is not None, str(metallic()))
+    editor.close(scene)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
@@ -410,19 +464,22 @@ def main():
     parser.add_argument("--only-light-camera", action="store_true", help="run only the light-camera group")
     parser.add_argument("--only-material", action="store_true", help="run only the material group")
     parser.add_argument("--only-scene", action="store_true", help="run only the scene group")
+    parser.add_argument("--only-expression", action="store_true", help="run only the expression group")
     args = parser.parse_args()
 
     work = os.path.realpath(tempfile.mkdtemp(prefix="animation_verify_"))
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_light_camera or args.only_material or args.only_scene)
+        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression)
         if run_all or args.only_light_camera:
             run_light_camera(editor, work)
         if run_all or args.only_material:
             run_material(editor, work)
         if run_all or args.only_scene:
             run_scene(editor, work)
+        if run_all or args.only_expression:
+            run_expression(editor)
     finally:
         if editor is not None:
             editor.stop()

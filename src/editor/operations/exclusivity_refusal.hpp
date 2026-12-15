@@ -35,6 +35,14 @@ class App_context;
     const erhe::property::Property_value&      value
 ) -> std::string;
 
+// A property is driven by an expression or by the channels of its scene, not by both (doc/editor/operations.md "Animation or expression").
+// Why a channel may not drive the property: it has an expression.
+[[nodiscard]] auto get_channel_expression_refusal(const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> std::string;
+// Why an expression may not: a channel of an animation of the item's scene does. Walks those channels: for an edit, not for a frame.
+[[nodiscard]] auto get_expression_write_refusal(App_context& context, const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> std::string;
+// The same for an operation's execute: empty outside the first execute of a new entry.
+[[nodiscard]] auto get_new_expression_refusal(App_context& context, const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> std::string;
+
 // Made before a property write and asked after it, since the effective value binds (an expression, an uncovered value); the caller takes a refused write back.
 class Physics_binding_write_guard
 {

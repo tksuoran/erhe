@@ -507,6 +507,8 @@ public:
     // values in one change batch and clears the local value of the rest
     // (doc/erhe/property_system.md D32: a local value is an authored value).
     [[nodiscard]] auto get_values() const -> Material_values;
+    // get_values() without the animated layer: what a save writes.
+    [[nodiscard]] auto get_authored_values() const -> Material_values;
     void               set_values(const Material_values& values);
 
     // The Material_values fields as a property bag (D17), e.g. for

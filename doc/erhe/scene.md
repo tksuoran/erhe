@@ -238,12 +238,13 @@ LINEAR, the in-tangent, value, out-tangent triplet for CUBICSPLINE;
 structural edit ends in `reset_channel_seek_state`, which puts every channel
 cursor back at the first key. `find_channel` and `ensure_channel` are keyed on
 (target item, `Dependency_property`): `ensure_channel` creates a sampler
-with one key holding the target's current value of any animatable property (a
+with one key holding the target's effective value of any animatable property (a
 transform component reads the node's local transform) and the channel;
 `set_key_from_target` writes the current value as a key. `Animation_sampler_state`
 snapshots one sampler and `Animation_state` all samplers and channels, for undo;
-`remove_channels` and `clear_animated_values_of_dropped_channels` serve the
-exclusivity resolution. `pack_property_value` is the property-value to sampler
+`remove_channels` serves the exclusivity resolution, and
+`clear_animated_values_of_dropped_channels` the undo of every structural edit:
+it takes the applied value off each property whose channel goes. `pack_property_value` is the property-value to sampler
 packing. Tests: `test_animation_edit.cpp`.
 
 An animation plays through the animated layer of the driven property
@@ -258,7 +259,12 @@ serializer and every transform writer relies on them:
   and it is not written back into the authored xformOp stack. The stack carries
   the base.
 - Every serializer writes the base, whatever the playhead says: the USD and
-  glTF writers read `authored_parent_from_node_transform()`.
+  glTF writers read `authored_parent_from_node_transform()` for a transform and
+  `get_animation_base_value()` for every other property, through
+  `Camera::get_authored_projection()` and `Material::get_authored_values()` where
+  they write a whole set. `get_value()` and the mirrors (`Light::get_intensity()`,
+  `Camera::projection()`, `Material::get_values()`) hold the pose. An override of
+  an instance is told by the authored transforms too.
 - A transform written while the layer is present edits the base - the public
   setters route to the bridged properties, whose write goes below the layer -
   so a keyed edit during playback changes the authored pose and the next

@@ -597,21 +597,12 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   --only-tint`.
 - S5 Done: `Scene.ambient_light`. Check that stays: `animation_verify.py
   --only-scene`.
-- S6 Keying funnel (K1, K2, K5, N6): `Keying_request`, `key_items()`,
-  `adopt_playback_value()`, the expression refusals both ways, MCP
-  `animation_create_key` / `animation_delete_key` with `properties`. Files:
-  `animation/animation_keying.*`, `transform/transform_tool.cpp`,
-  `mcp/mcp_server_animation.cpp`, the expression write funnel. Checks: MCP
-  cases - key a light intensity and a material color, play, read the value
-  at two times, stop, read the authored value; undo and redo of each; both
-  expression refusals with their text; a target of another scene refused; a
-  save made at a paused pose and its reload give the keys and the authored
-  values (A11, Z2). Depends on S1, S2, S9.
-  The funnel asks the physics plan's E3 per property: a transform component
-  with `Exclusivity_change::add_transform_channel`, every other value with
-  `add_channel`, which a body below the node does not refuse.
-  `ensure_channel()` asserts an animatable property, so the funnel asks
-  `get_animation_refusal()` first.
+- S6 Done: the keying funnel (K1, K2, K5, N6), described in
+  `doc/editor/editor.md` "Keyframing" and `doc/editor/operations.md` "Animation
+  or expression". A11 did not hold: saves wrote the pose of every property but
+  the node transforms; they read `get_animation_base_value()` now. Checks that
+  stay: the `Mcp_test` keying cases, `animation_verify.py --only-expression`.
+  Not compiled with USD on: the edit in `parsers/usd.cpp`.
 - S7 Properties rows (K3, K4): the key mark and its cache, the four context
   menu entries, autokey at the end of a row edit, adoption at its start.
   Files: `windows/dependency_property_rows.cpp`, `animation/
@@ -619,6 +610,12 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   context menu and an autokeyed slider drag through the input tools, reads
   the keys through MCP and one undo entry per gesture, and a screenshot of
   the three mark states. Depends on S6.
+  From S6: a row calls `adopt_playback_value()` at the edit's start (it has no
+  caller and no test yet) and adds `make_autokey_operation(context, {{item,
+  {property}}})` to the edit's entry at its end, while the item holds the
+  edited value. The adoption is outside the undo entry: take `before` first
+  where undo has to give back an unset value. Decide whether MCP
+  `set_item_property` adopts too.
 - S8 Animation window for property channels: owner-qualified channel labels,
   component names by presentation (r g b a for a color), held display and
   STEP-only menu for the types of N5. Files: `animation/

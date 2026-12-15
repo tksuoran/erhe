@@ -1018,52 +1018,67 @@ void Material::set_data(const Material_data& new_data)
     apply_slot(m_data.texture_samplers.detail_blend,         new_data.texture_samplers.detail_blend,             detail_blend_texture_property,          detail_blend_texture_texgen_mode_property,          detail_blend_texture_uv_rotation_property,         detail_blend_texture_uv_offset_property,         detail_blend_texture_uv_scale_property);
 }
 
-auto Material::get_values() const -> Material_values
+namespace {
+
+template <typename Read>
+[[nodiscard]] auto read_material_values(const Read& read) -> Material_values
 {
     return Material_values{
-        .base_color                         = get_base_color(),
-        .opacity                            = get_opacity(),
-        .roughness                          = get_roughness(),
-        .metallic                           = get_metallic(),
-        .reflectance                        = get_reflectance(),
-        .emissive                           = get_emissive(),
-        .ior                                = get_ior(),
-        .transmission                       = get_transmission(),
-        .normal_texture_scale               = get_normal_texture_scale(),
-        .normal_texture_decode_scale        = get_normal_texture_decode_scale(),
-        .normal_texture_decode_bias         = get_normal_texture_decode_bias(),
-        .normalmap_encoding                 = get_normalmap_encoding(),
-        .occlusion_texture_strength         = get_occlusion_texture_strength(),
-        .occlusion_direct_strength          = get_occlusion_direct_strength(),
-        .metallic_channel                   = get_metallic_channel(),
-        .roughness_channel                  = get_roughness_channel(),
-        .occlusion_channel                  = get_occlusion_channel(),
-        .opacity_channel                    = get_opacity_channel(),
-        .base_color_source                  = get_base_color_source(),
-        .opacity_source                     = get_opacity_source(),
-        .bxdf_model                         = get_bxdf_model(),
-        .blending_mode                      = get_blending_mode(),
-        .double_sided                       = get_double_sided(),
-        .back_base_color                    = get_back_base_color(),
-        .back_roughness                     = get_back_roughness(),
-        .back_reflectance                   = get_back_reflectance(),
-        .diffuse_transmission               = get_diffuse_transmission(),
-        .diffuse_transmission_color         = get_diffuse_transmission_color(),
-        .thickness                          = get_thickness(),
-        .alpha_cutoff                       = get_alpha_cutoff(),
-        .use_circular_brushed_metal         = get_use_circular_brushed_metal(),
-        .circular_brushed_metal_texgen_mode = get_circular_brushed_metal_texgen_mode(),
-        .use_aniso_control                  = get_use_aniso_control(),
-        .detail_blend                       = get_detail_blend(),
-        .detail_blend_weight_channel        = get_detail_blend_weight_channel(),
-        .detail_blend_height_channel        = get_detail_blend_height_channel(),
-        .detail_blend_height_influence      = get_detail_blend_height_influence(),
-        .detail_blend_transition_width      = get_detail_blend_transition_width(),
-        .detail_blend_noise_amount          = get_detail_blend_noise_amount(),
-        .detail_blend_noise_scale           = get_detail_blend_noise_scale(),
-        .detail_blend_noise_space           = get_detail_blend_noise_space(),
-        .layer_height_blend                 = get_layer_height_blend()
+        .base_color                         = read(Material::base_color_property),
+        .opacity                            = read(Material::opacity_property),
+        .roughness                          = read(Material::roughness_property),
+        .metallic                           = read(Material::metallic_property),
+        .reflectance                        = read(Material::reflectance_property),
+        .emissive                           = read(Material::emissive_property),
+        .ior                                = read(Material::ior_property),
+        .transmission                       = read(Material::transmission_property),
+        .normal_texture_scale               = read(Material::normal_texture_scale_property),
+        .normal_texture_decode_scale        = read(Material::normal_texture_decode_scale_property),
+        .normal_texture_decode_bias         = read(Material::normal_texture_decode_bias_property),
+        .normalmap_encoding                 = read(Material::normalmap_encoding_property),
+        .occlusion_texture_strength         = read(Material::occlusion_texture_strength_property),
+        .occlusion_direct_strength          = read(Material::occlusion_direct_strength_property),
+        .metallic_channel                   = read(Material::metallic_channel_property),
+        .roughness_channel                  = read(Material::roughness_channel_property),
+        .occlusion_channel                  = read(Material::occlusion_channel_property),
+        .opacity_channel                    = read(Material::opacity_channel_property),
+        .base_color_source                  = read(Material::base_color_source_property),
+        .opacity_source                     = read(Material::opacity_source_property),
+        .bxdf_model                         = read(Material::bxdf_model_property),
+        .blending_mode                      = read(Material::blending_mode_property),
+        .double_sided                       = read(Material::double_sided_property),
+        .back_base_color                    = read(Material::back_base_color_property),
+        .back_roughness                     = read(Material::back_roughness_property),
+        .back_reflectance                   = read(Material::back_reflectance_property),
+        .diffuse_transmission               = read(Material::diffuse_transmission_property),
+        .diffuse_transmission_color         = read(Material::diffuse_transmission_color_property),
+        .thickness                          = read(Material::thickness_property),
+        .alpha_cutoff                       = read(Material::alpha_cutoff_property),
+        .use_circular_brushed_metal         = read(Material::use_circular_brushed_metal_property),
+        .circular_brushed_metal_texgen_mode = read(Material::circular_brushed_metal_texgen_mode_property),
+        .use_aniso_control                  = read(Material::use_aniso_control_property),
+        .detail_blend                       = read(Material::detail_blend_property),
+        .detail_blend_weight_channel        = read(Material::detail_blend_weight_channel_property),
+        .detail_blend_height_channel        = read(Material::detail_blend_height_channel_property),
+        .detail_blend_height_influence      = read(Material::detail_blend_height_influence_property),
+        .detail_blend_transition_width      = read(Material::detail_blend_transition_width_property),
+        .detail_blend_noise_amount          = read(Material::detail_blend_noise_amount_property),
+        .detail_blend_noise_scale           = read(Material::detail_blend_noise_scale_property),
+        .detail_blend_noise_space           = read(Material::detail_blend_noise_space_property),
+        .layer_height_blend                 = read(Material::layer_height_blend_property)
     };
+}
+
+} // anonymous namespace
+
+auto Material::get_values() const -> Material_values
+{
+    return read_material_values([this](const auto& property) { return get_value(property); });
+}
+
+auto Material::get_authored_values() const -> Material_values
+{
+    return read_material_values([this](const auto& property) { return get_animation_base_value(property); });
 }
 
 namespace {

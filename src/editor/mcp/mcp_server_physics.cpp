@@ -262,7 +262,7 @@ auto Mcp_server::action_create_physics_body(const json& args) -> std::string
         return make_error_content("Node not found (give node_id or node_name)");
     }
     if (node->is_sealed()) {
-        return make_error_content("create_physics_body: " + get_binding_edit_refusal(*node) + "; nothing was changed");
+        return make_error_content("create_physics_body: " + get_item_edit_refusal(*node) + "; nothing was changed");
     }
     if (carries_node_physics(*node.get())) {
         return make_error_content("Node already has a rigid body: " + node->get_name());

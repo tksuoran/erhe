@@ -8595,7 +8595,7 @@ TEST_F(Mcp_test, physics_play_refuses_edits_of_every_kind)
         {"edit_physics_body",       json{{"node_name", "play_top"}, {"mass", 10.0}}},
         {"set_scene_settings",      json{{"ambient_light", {1.0, 0.0, 0.0}}}},
         {"select_variant",          json{{"prim_path", "/x"}, {"set_name", "x"}, {"variant_name", "x"}}},
-        {"animation_create_key",    json{{"nodes", {"play_link"}}}},
+        {"animation_create_key",    json{{"items", {"play_link"}}}},
         {"undo",                    json::object()},
         {"redo",                    json::object()},
         {"clear_undo_history",      json::object()},
@@ -8673,7 +8673,7 @@ TEST_F(Mcp_test, physics_play_admits_the_transport_and_refuses_a_key)
     EXPECT_EQ(chain.call("select_items", json{{"paths", {"arm_joint_L_1"}}}).value("selected_count", 0), 1);
     advance_frames(client, 2);
     const json posed = chain.call("get_node_details", json{{"node_name", "arm_joint_L_1"}}).at("local_transform");
-    const Mcp_client::Tool_result key = client.call_tool("animation_create_key", json{{"scene_name", scene}, {"nodes", {"arm_joint_L_1"}}, {"time", 0.1}});
+    const Mcp_client::Tool_result key = client.call_tool("animation_create_key", json{{"scene_name", scene}, {"items", {"arm_joint_L_1"}}, {"time", 0.1}});
     EXPECT_TRUE(key.is_error);
     EXPECT_NE(key.text.find("the scene is playing"), std::string::npos) << key.text;
     EXPECT_EQ(chain.call("get_scene_animations", json::object()).dump(), animations.dump());
@@ -8952,7 +8952,7 @@ public:
 
     void key(const char* const node, const json& paths, const double time = 0.0)
     {
-        build("animation_create_key", json{{"nodes", {node}}, {"paths", paths}, {"time", time}});
+        build("animation_create_key", json{{"items", {node}}, {"properties", paths}, {"time", time}});
     }
 
     // Everything a refused edit must leave as it was; the transforms are the exact values of their floats.
@@ -9005,26 +9005,26 @@ TEST_F(Mcp_test, physics_exclusivity_refuses_a_key_on_and_above_a_body)
     Mcp_client&       client = Mcp_env::get().client();
     Exclusivity_scene scene{client};
 
-    scene.expect_refusal("animation_create_key", json{{"nodes", {"box"}}, {"time", 0.5}}, "'box' has a rigid body; remove the body to key it");
+    scene.expect_refusal("animation_create_key", json{{"items", {"box"}}, {"time", 0.5}}, "'box' has a rigid body; remove the body to key it");
     for (const char* const path : {"translation", "rotation", "scale"}) {
         scene.expect_refusal(
-            "animation_create_key", json{{"nodes", {"group"}}, {"paths", {path}}},
+            "animation_create_key", json{{"items", {"group"}}, {"properties", {path}}},
             "'box' has a rigid body and is below 'group'; remove the body to key the transform of 'group'"
         );
     }
     // One refused node refuses the call whole.
-    scene.expect_refusal("animation_create_key", json{{"nodes", {"free", "box"}}}, "'box' has a rigid body");
+    scene.expect_refusal("animation_create_key", json{{"items", {"free", "box"}}}, "'box' has a rigid body");
 
     scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Character.kind"}, {"value", "bot"}});
-    scene.expect_refusal("animation_create_key", json{{"nodes", {"free"}}}, "'free' is a character; set its Character Kind to none to key it");
+    scene.expect_refusal("animation_create_key", json{{"items", {"free"}}}, "'free' is a character; set its Character Kind to none to key it");
     scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Character.kind"}, {"value", "none"}});
     scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Pickup.enabled"}, {"value", true}});
-    scene.expect_refusal("animation_create_key", json{{"nodes", {"free"}}}, "'free' is a pickup; turn its Pickup off to key it");
+    scene.expect_refusal("animation_create_key", json{{"items", {"free"}}}, "'free' is a pickup; turn its Pickup off to key it");
     scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Pickup.enabled"}, {"value", nullptr}});
 
-    // No path names a physics value.
+    // No channel drives a physics value.
     for (const char* const path : {"Node_physics.mass", "Node_physics.motion_mode", "Character.walk_speed", "Pickup.radius"}) {
-        scene.expect_refusal("animation_create_key", json{{"nodes", {"free"}}, {"paths", {path}}}, "Unknown path");
+        scene.expect_refusal("animation_create_key", json{{"items", {"free"}}, {"properties", {path}}}, "takes no key: it is not declared animatable");
     }
 
     scene.key("leaf", json{"translation"});
@@ -9109,10 +9109,10 @@ TEST_F(Mcp_test, physics_exclusivity_follows_undo_and_redo)
     step("undo");
     EXPECT_EQ(scene.local_transform("free").dump(), authored.dump());
     scene.build("set_item_property", body);
-    scene.expect_refusal("animation_create_key", json{{"nodes", {"free"}}}, "'free' has a rigid body");
+    scene.expect_refusal("animation_create_key", json{{"items", {"free"}}}, "'free' has a rigid body");
     step("undo");
     step("redo");
-    scene.expect_refusal("animation_create_key", json{{"nodes", {"free"}}}, "'free' has a rigid body");
+    scene.expect_refusal("animation_create_key", json{{"items", {"free"}}}, "'free' has a rigid body");
     step("undo");
     scene.key("free", json{"translation"});
     scene.build("set_node_transform", json{{"node_name", "free"}, {"translation", {7.0, 1.0, 0.0}}});
@@ -9172,6 +9172,353 @@ TEST_F(Mcp_test, physics_exclusivity_autokey_leaves_a_body_without_a_key)
     advance_frames(client, 2);
     scene.build("transform_selection", json{{"translation", {1.0, 0.0, 0.0}}});
     EXPECT_NE(scene.call("get_scene_animations", json::object()).dump(), animations.dump()) << "autokey keys nothing at all";
+}
+
+namespace {
+
+// A new scene with a light, a material on a box without a body, and a plain node "free".
+class Property_keying_scene : public Exclusivity_scene
+{
+public:
+    explicit Property_keying_scene(Mcp_client& client)
+        : Exclusivity_scene{client}
+    {
+        build("create_light", json{{"name", "lamp"}, {"type", "point"}, {"position", {0.0, 4.0, 0.0}}, {"color", {0.25, 0.5, 1.0}}, {"intensity", 4.0}, {"range", 50.0}, {"cast_shadow", false}});
+        build("create_material", json{{"name", "paint"}, {"base_color", {0.25, 0.5, 0.75}}, {"roughness", 0.5}, {"metallic", 0.0}});
+        build("create_shape", json{{"shape", "box"}, {"name", "painted"}, {"position", {-3.0, 1.0, 0.0}}, {"motion_mode", "none"}});
+        build("assign_mesh_material", json{{"mesh_name", "painted"}, {"material_name", "paint"}});
+    }
+
+    void key_property(const json& item, const char* const property, const double time)
+    {
+        build("animation_create_key", json{{"items", {item}}, {"properties", {property}}, {"time", time}});
+    }
+    void set(const char* const item, const char* const property, const json& value)
+    {
+        build("set_item_property", json{{"item_name", item}, {"property", property}, {"value", value}});
+    }
+    void playback(json arguments)
+    {
+        call("animation_playback", std::move(arguments));
+        advance_frames(m_client, 2);
+    }
+    void seek(const double time) { playback(json{{"action", "pause"}, {"time", time}}); }
+    void stop()                  { playback(json{{"action", "stop"}}); }
+    void step(const char* const tool)
+    {
+        const Mcp_client::Tool_result result = m_client.call_tool(tool, json::object());
+        EXPECT_FALSE(result.is_error) << tool << ": " << result.text;
+        EXPECT_TRUE(wait_until_idle(m_client, 10000));
+        advance_frames(m_client, 2);
+    }
+    auto channels() -> json
+    {
+        const json animations = call("get_scene_animations", json::object()).at("animations");
+        return animations.empty() ? json::array() : animations.at(0).at("channels");
+    }
+    auto source(const char* const item, const std::string& name) -> std::string
+    {
+        const json properties = call("get_item_properties", json{{"item_name", item}}).at("properties");
+        for (const json& entry : properties) {
+            if (entry.value("name", "") == name) {
+                return entry.at("source").get<std::string>();
+            }
+        }
+        return {};
+    }
+};
+
+// One value property of one item: what it authors first, what it holds at the second key, and the middle of the two.
+class Keyed_property
+{
+public:
+    const char* item;
+    const char* property;
+    json        second;
+    const char* middle;
+};
+
+[[nodiscard]] auto get_keyed_properties() -> std::vector<Keyed_property>
+{
+    return {
+        {"lamp",  "intensity",  10.0,               "7"},
+        {"paint", "base_color", {0.75, 0.0, 0.25},  "0.5 0.25 0.5"}
+    };
+}
+
+} // anonymous namespace
+
+// doc/erhe/scene.md "Animation playback": any animatable property of any item of the scene is keyed, plays over the
+// authored value and gives it back.
+TEST_F(Mcp_test, animation_key_of_a_light_and_a_material)
+{
+    Mcp_client& client = Mcp_env::get().client();
+    for (const Keyed_property& keyed : get_keyed_properties()) {
+        SCOPED_TRACE(keyed.item);
+        Property_keying_scene scene{client};
+        const std::string     first = scene.property(keyed.item, keyed.property);
+        scene.key_property(keyed.item, keyed.property, 0.0);
+        EXPECT_EQ(scene.source(keyed.item, keyed.property), "animated");
+        scene.stop();
+        scene.set(keyed.item, keyed.property, keyed.second);
+        const std::string second = scene.property(keyed.item, keyed.property);
+        EXPECT_NE(second, first);
+        const std::size_t depth = scene.stacks().at("undo").size();
+        scene.key_property(keyed.item, keyed.property, 1.0);
+        EXPECT_EQ(scene.stacks().at("undo").size(), depth + 1);
+        const json channels = scene.channels();
+        ASSERT_EQ(channels.size(), 1u);
+        EXPECT_EQ(channels.at(0).at("keyframes"), 2);
+        EXPECT_EQ(channels.at(0).at("target"), keyed.item);
+
+        scene.seek(0.0);
+        EXPECT_EQ(scene.property(keyed.item, keyed.property), first);
+        scene.seek(0.5);
+        EXPECT_EQ(scene.property(keyed.item, keyed.property), keyed.middle);
+        scene.stop();
+        EXPECT_EQ(scene.property(keyed.item, keyed.property), second);
+        EXPECT_EQ(scene.source(keyed.item, keyed.property), "local");
+
+        // Undone with the pose shown: the channel goes with the first key, and its value with it.
+        scene.seek(0.5);
+        scene.step("undo"); // the key at 1 s
+        EXPECT_EQ(scene.channels().at(0).at("keyframes"), 1);
+        EXPECT_EQ(scene.property(keyed.item, keyed.property), first);
+        scene.step("undo"); // the value
+        scene.step("undo"); // the key at 0 s and its channel
+        EXPECT_TRUE(scene.channels().empty());
+        EXPECT_EQ(scene.property(keyed.item, keyed.property), first);
+        EXPECT_EQ(scene.source(keyed.item, keyed.property), "local") << "the pose stays on an item without a channel";
+
+        for (int i = 0; i < 3; ++i) {
+            scene.step("redo");
+        }
+        EXPECT_EQ(scene.channels().dump(), channels.dump());
+        scene.seek(0.5);
+        EXPECT_EQ(scene.property(keyed.item, keyed.property), keyed.middle);
+
+        scene.build("animation_delete_key", json{{"items", {keyed.item}}, {"properties", {keyed.property}}, {"time", 1.0}});
+        EXPECT_EQ(scene.channels().at(0).at("keyframes"), 1);
+        EXPECT_EQ(scene.stacks().at("undo").size(), depth + 2);
+        scene.step("undo");
+        EXPECT_EQ(scene.channels().dump(), channels.dump());
+    }
+}
+
+// The key takes the effective value: the pose while one is shown, an edit under it left out, the authored value after a
+// stop. A transform edit adopts the pose, so its value is the one keyed.
+TEST_F(Mcp_test, animation_key_takes_the_effective_value)
+{
+    Mcp_client&           client = Mcp_env::get().client();
+    Property_keying_scene scene{client};
+    scene.key_property("lamp", "intensity", 0.0); // 4
+    scene.stop();
+    scene.set("lamp", "intensity", 10.0);
+    scene.key_property("lamp", "intensity", 1.0); // 10
+
+    scene.seek(0.5);
+    scene.set("lamp", "intensity", 20.0);
+    EXPECT_EQ(scene.property("lamp", "intensity"), "7") << "the pose covers the edit";
+    scene.key_property("lamp", "intensity", 2.0);
+    scene.seek(2.0);
+    EXPECT_EQ(scene.property("lamp", "intensity"), "7");
+    scene.stop();
+    EXPECT_EQ(scene.property("lamp", "intensity"), "20");
+    scene.key_property("lamp", "intensity", 3.0);
+    scene.seek(3.0);
+    EXPECT_EQ(scene.property("lamp", "intensity"), "20");
+
+    scene.key("free", json{"translation"}, 0.0);
+    scene.build("set_node_transform", json{{"node_name", "free"}, {"translation", {2.0, 0.0, 0.0}}});
+    scene.key("free", json{"translation"}, 1.0);
+    scene.stop();
+    scene.seek(1.0);
+    EXPECT_EQ(scene.property("free", "translation"), "2 0 0");
+}
+
+// doc/editor/operations.md "Animation or expression": whichever comes second is refused, with nothing left behind.
+TEST_F(Mcp_test, animation_key_and_expression_exclude_each_other)
+{
+    Mcp_client&           client = Mcp_env::get().client();
+    Property_keying_scene scene{client};
+    for (const Keyed_property& keyed : {Keyed_property{"lamp", "intensity", {}, ""}, Keyed_property{"paint", "metallic", {}, ""}, Keyed_property{"free", "scale", {}, ""}}) {
+        SCOPED_TRACE(keyed.item);
+        const std::string name       = std::string{"'"} + keyed.property + "' of '" + keyed.item + "' ";
+        const json        expression = json{{"item_name", keyed.item}, {"property", keyed.property}, {"expression", "0.5"}};
+        const json        key        = json{{"items", {keyed.item}}, {"properties", {keyed.property}}, {"time", 0.0}};
+        scene.build("set_item_property", expression);
+        scene.expect_refusal("animation_create_key", key, name + "has an expression; remove the expression to key it");
+        scene.step("undo");
+        scene.build("animation_create_key", key);
+        const std::string animation = scene.call("get_scene_animations", json::object()).at("animations").at(0).at("name").get<std::string>();
+        const std::string refusal   = name + "is animated by '" + animation + "'; remove its channel to give it an expression";
+        scene.expect_refusal("set_item_property", expression, refusal);
+        scene.step("undo");
+        EXPECT_TRUE(scene.channels().empty());
+    }
+
+    // The rule is per property: the other properties of the item are free.
+    scene.key_property("lamp", "intensity", 0.0);
+    scene.build("set_item_property", json{{"item_name", "lamp"}, {"property", "range"}, {"expression", "25"}});
+    EXPECT_EQ(scene.property("lamp", "range"), "25");
+
+    // Autokey leaves the driven property out and keys the others.
+    scene.build("set_item_property", json{{"item_name", "free"}, {"property", "scale"}, {"expression", "1, 1, 1"}});
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"autokey", "all"}}).is_error);
+    EXPECT_EQ(scene.call("select_items", json{{"paths", {"free"}}}).value("selected_count", 0), 1);
+    advance_frames(client, 2);
+    const std::size_t depth = scene.stacks().at("undo").size();
+    scene.build("transform_selection", json{{"translation", {1.0, 0.0, 0.0}}});
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"autokey", "off"}}).is_error);
+    ASSERT_EQ(scene.channels().size(), 3u);
+    EXPECT_EQ(scene.channels().at(1).at("property"), "translation");
+    EXPECT_EQ(scene.channels().at(2).at("property"), "rotation");
+    EXPECT_EQ(scene.stacks().at("undo").size(), depth + 1);
+    scene.step("undo");
+    EXPECT_EQ(scene.channels().size(), 1u);
+    scene.step("undo"); // the expression
+
+    // An animation that is pasted brings its channels.
+    const json animation = scene.call("get_scene_animations", json::object()).at("animations").at(0);
+    EXPECT_EQ(scene.call("clipboard_copy_nodes", json{{"node_ids", {animation.at("id")}}}).at("copied_count"), 1);
+    scene.step("undo");
+    scene.step("undo");
+    scene.build("set_item_property", json{{"item_name", "lamp"}, {"property", "intensity"}, {"expression", "0.5"}});
+    scene.expect_refusal("clipboard_paste", json::object(), "'intensity' of 'lamp' has an expression; remove the expression to key it");
+}
+
+// doc/editor/editor.md "Keyframing": the targets of an animation are items of its scene, and a locked side takes no key.
+TEST_F(Mcp_test, animation_key_refusals_leave_nothing_behind)
+{
+    Mcp_client&           client = Mcp_env::get().client();
+    Property_keying_scene scene{client};
+    scene.expect_refusal("animation_create_key", json{{"items", {"paint"}}}, "'paint' (Material) has no transform; pass 'properties'");
+    scene.expect_refusal("animation_create_key", json{{"items", {"lamp"}}, {"properties", {"shininess"}}}, "'lamp' (Light) has no property \"shininess\"");
+    scene.expect_refusal("animation_create_key", json{{"items", {"lamp"}}, {"properties", {"light_type"}}}, "'light_type' of 'lamp' takes no key: it is not declared animatable");
+    scene.expect_refusal("animation_create_key", json{{"items", {"lamp"}}, {"properties", {"flux"}}}, "'flux' of 'lamp' takes no key: it is computed");
+    scene.expect_refusal("animation_create_key", json{{"nodes", {"lamp"}}}, "unknown argument 'nodes'");
+    scene.expect_refusal("animation_create_key", json{{"items", {"lamp"}}, {"properties", {"intensity"}}, {"time", "soon"}}, "'time' must be a number");
+    // One refused property refuses the call whole.
+    scene.expect_refusal("animation_create_key", json{{"items", {"lamp"}}, {"properties", {"intensity", "cast_shadow"}}}, "'cast_shadow' of 'lamp' takes no key");
+
+    scene.key_property("lamp", "intensity", 0.0);
+    scene.key_property("lamp", "intensity", 1.0);
+    {
+        Exclusivity_scene other{client};
+        other.build("create_material", json{{"name", "varnish"}});
+        const std::string text = "'leaf' is not in scene '" + scene.get_name() + "' of the animation '";
+        other.expect_refusal("animation_create_key", json{{"items", {"leaf"}}, {"properties", {"visible"}}}, text);
+        other.expect_refusal("animation_create_key", json{{"items", {"varnish"}}, {"properties", {"roughness"}}}, "'varnish' is not in scene '" + scene.get_name() + "'");
+
+        // Autokey into the animation of another scene records the edit alone.
+        ASSERT_FALSE(client.call_tool("animation_playback", json{{"autokey", "all"}}).is_error);
+        const json        animations = scene.call("get_scene_animations", json::object());
+        const std::size_t depth      = other.stacks().at("undo").size();
+        EXPECT_EQ(other.call("select_items", json{{"paths", {"free"}}}).value("selected_count", 0), 1);
+        advance_frames(client, 2);
+        other.build("transform_selection", json{{"translation", {1.0, 0.0, 0.0}}});
+        EXPECT_EQ(scene.call("get_scene_animations", json::object()).dump(), animations.dump());
+        EXPECT_EQ(other.stacks().at("undo").size(), depth + 1);
+        ASSERT_FALSE(client.call_tool("animation_playback", json{{"autokey", "off"}}).is_error);
+    }
+
+    const json key       = json{{"items", {"lamp"}}, {"properties", {"intensity"}}, {"time", 1.0}};
+    const json animation = scene.call("get_scene_animations", json::object()).at("animations").at(0);
+    const json lamp      = scene.call("get_item_properties", json{{"item_name", "lamp"}}).at("item");
+    for (const json& locked : {lamp, animation}) {
+        const json        ids  = json{{"ids", {locked.at("id")}}};
+        const std::string text = "'" + locked.at("name").get<std::string>() + "' is locked; turn its Edit lock off";
+        scene.build("lock_items", ids);
+        scene.expect_refusal("animation_create_key", key, text);
+        scene.expect_refusal("animation_delete_key", key, text);
+        scene.build("unlock_items", ids);
+    }
+    scene.build("animation_delete_key", key);
+}
+
+namespace {
+
+// A property with the value its key holds; an empty item is the scene, whose name a reload changes.
+class Posed_property
+{
+public:
+    std::string item;
+    const char* property;
+    json        posed;
+    std::string authored;
+    std::string shown;
+};
+
+} // anonymous namespace
+
+// doc/erhe/scene.md "Animation playback": a save writes the authored values, whatever pose is shown, and the keys.
+TEST_F(Mcp_test, animation_key_and_authored_values_survive_a_save_at_a_paused_pose)
+{
+    Mcp_client&           client = Mcp_env::get().client();
+    Property_keying_scene scene{client};
+    const json            cameras = scene.call("get_scene_cameras", json::object()).at("cameras");
+    ASSERT_FALSE(cameras.empty());
+    const std::string camera = cameras.at(0).at("name").get<std::string>();
+    std::vector<Posed_property> values{
+        {"lamp",   "intensity",     10.0,               {}, {}},
+        {"lamp",   "color",         {0.75, 0.0, 0.5},   {}, {}},
+        {"lamp",   "range",         20.0,               {}, {}},
+        {"lamp",   "visible",       false,              {}, {}},
+        {"paint",  "base_color",    {0.75, 0.0, 0.25},  {}, {}},
+        {"paint",  "roughness",     {0.25, 0.25},       {}, {}},
+        {"paint",  "emissive",      {1.0, 2.0, 3.0},    {}, {}},
+        {"paint",  "reflectance",   0.125,              {}, {}},
+        {camera,   "fov_y",         1.5,                {}, {}},
+        {camera,   "exposure",      3.0,                {}, {}},
+        {"",       "ambient_light", {0.5, 0.25, 0.125}, {}, {}},
+        {"free",   "translation",   {1.0, 2.0, 3.0},    {}, {}}
+    };
+    const auto read = [](Physics_play_scene& in, const Posed_property& value) -> std::string {
+        const std::string item       = value.item.empty() ? in.get_name() : value.item;
+        const json        properties = in.call("get_item_properties", json{{"item_name", item}}).at("properties");
+        for (const json& entry : properties) {
+            if (entry.value("name", "") == value.property) {
+                return entry.at("value").get<std::string>();
+            }
+        }
+        return "no such property";
+    };
+    for (Posed_property& value : values) {
+        const std::string item = value.item.empty() ? scene.get_name() : value.item;
+        value.authored = read(scene, value);
+        scene.set(item.c_str(), value.property, value.posed);
+        value.shown = read(scene, value);
+        EXPECT_NE(value.shown, value.authored) << value.property;
+        scene.key_property(item, value.property, 0.0);
+        scene.stop();
+        if (value.item == "free") {
+            scene.build("set_node_transform", json{{"node_name", "free"}, {"translation", {4.1, 1.3, 0.7}}});
+        } else {
+            scene.build("set_item_property", json{{"item_name", item}, {"property", value.property}, {"value", value.authored}});
+        }
+    }
+    scene.seek(0.0);
+    for (const Posed_property& value : values) {
+        EXPECT_EQ(read(scene, value), value.shown) << value.property;
+    }
+
+    const Reloaded_play_scene reloaded{client, scene.get_name(), "erhe_animation_key_save"};
+    ASSERT_FALSE(reloaded.get_name().empty());
+    for (const Posed_property& value : values) {
+        EXPECT_EQ(read(scene, value), value.shown) << value.property << ": the save moved the pose";
+    }
+    Physics_play_scene loaded{client, reloaded.get_name()};
+    for (const Posed_property& value : values) {
+        EXPECT_EQ(read(loaded, value), value.authored) << value.property << " of '" << value.item << "'";
+    }
+    const json animations = loaded.call("get_scene_animations", json::object()).at("animations");
+    ASSERT_EQ(animations.size(), 1u);
+    EXPECT_EQ(animations.at(0).at("channels").size(), values.size());
+    loaded.call("animation_playback", json{{"animation", animations.at(0).at("name")}, {"action", "pause"}, {"time", 0.0}});
+    advance_frames(client, 2);
+    for (const Posed_property& value : values) {
+        EXPECT_EQ(read(loaded, value), value.shown) << value.property << " of '" << value.item << "'";
+    }
 }
 
 // doc/editor/game.md "Follow camera": the follow camera writes its camera node, so no animation moves it.

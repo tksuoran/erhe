@@ -24,6 +24,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -85,6 +86,9 @@ auto make_jsonrpc_response(const json& id, const json& result) -> std::string;
 auto make_jsonrpc_error(const json& id, int code, const std::string& message) -> std::string;
 auto make_text_content(const std::string& text) -> json;
 auto make_json_content(const json& data) -> json;
+
+// Unknown keys are refused, so a misspelled argument is not silently ignored.
+[[nodiscard]] auto find_unknown_key(const json& object, std::initializer_list<std::string_view> known) -> std::optional<std::string>;
 
 // Error result for tools/call: a text content block with isError set.
 auto make_error_content(const std::string& message) -> std::string;

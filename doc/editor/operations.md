@@ -473,6 +473,34 @@ earlier children back and nothing is recorded:
 - `make_resolution_operation()` (`operations/exclusivity_resolution.hpp`) builds
   the entry that resolves a conflict of loaded data.
 
+## Animation or expression
+
+A property is driven by an expression or by the channels of its scene, not by
+both. Whichever comes second is refused:
+
+- a channel on a property that has an expression:
+  `get_channel_expression_refusal()`, asked by the keying
+  (`doc/editor/editor.md` "Keyframing") and by the insert of an animation that
+  names items of the scene (a paste);
+- an expression on a property that a channel of an animation of the item's
+  scene drives: `get_new_expression_refusal()`, asked by
+  `Property_set_operation` before it writes, so every path that sets an
+  expression goes through it; MCP `set_item_property` asks
+  `get_expression_write_refusal()` first, to reply the text. It walks the
+  channels of the scene's animations once for the write; nothing is asked per
+  frame, and a row that shows an expression field stays enabled.
+
+The rule is per property: a light with an animated intensity takes an
+expression on its range. A style is part of the value the clip plays over and
+is never refused. The operations ask during the first execute of a new undo
+entry alone, as for "Animation or physics": undo, redo and the open of a file
+take what they find. Data that holds both is kept whole, the channel plays over
+the expression and a stop gives the expression's value back
+(`doc/erhe/property_system.md` D5). `Scene_exclusivity` names each such property
+once in a warning (`collect_expression_channels()`), in the scan that a new
+animation and a change of channels ask for (`doc/editor/physics.md` "Conflicts in
+loaded data").
+
 ## Public API / Integration Points
 
 - `Operation_stack::queue()` -- queue an operation for execution

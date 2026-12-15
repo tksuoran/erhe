@@ -123,6 +123,52 @@ TEST(animation_light_camera, the_light_snapshot_reads_the_animated_value_and_the
     }
 }
 
+// Catches: a channel that does not cover the expression of its property, and an expression a stop does not give back.
+TEST(animation_light_camera, a_channel_plays_over_an_expression)
+{
+    auto light = std::make_shared<erhe::scene::Light>("light");
+    ASSERT_TRUE(light->set_expression(erhe::scene::Light::range_property.get(), "20 + 5"));
+    EXPECT_FLOAT_EQ(light->get_range(), 25.0f);
+
+    erhe::scene::Animation animation{"a"};
+    make_channel(animation, light, erhe::scene::Light::range_property.get(), 10.0f, 30.0f);
+    animation.apply(0.25f);
+    EXPECT_FLOAT_EQ(light->get_range(), 15.0f);
+    EXPECT_FLOAT_EQ(light->get_animation_base_value(erhe::scene::Light::range_property), 25.0f);
+    animation.clear_applied();
+    EXPECT_FLOAT_EQ(light->get_range(), 25.0f);
+    EXPECT_TRUE(light->get_expression(erhe::scene::Light::range_property.get()).has_value());
+}
+
+// Catches: a projection member the authored projection reads with the pose, which a save would write.
+TEST(animation_light_camera, the_authored_projection_leaves_the_pose_out)
+{
+    auto camera = std::make_shared<erhe::scene::Camera>("camera");
+    for (const Camera_case& test_case : camera_cases()) {
+        camera->set_value(test_case.property, test_case.authored);
+    }
+    const erhe::scene::Projection authored = *camera->projection();
+    for (const Camera_case& test_case : camera_cases()) {
+        ASSERT_TRUE(camera->set_animated_value(test_case.property, test_case.to + 0.01f));
+    }
+    EXPECT_NE(camera->projection()->fov_y, authored.fov_y);
+    const erhe::scene::Projection read = camera->get_authored_projection();
+    for (const auto member : {
+        &erhe::scene::Projection::perspective_z_near,  &erhe::scene::Projection::perspective_z_far,
+        &erhe::scene::Projection::orthographic_z_near, &erhe::scene::Projection::orthographic_z_far,
+        &erhe::scene::Projection::fov_x,               &erhe::scene::Projection::fov_y,
+        &erhe::scene::Projection::fov_left,            &erhe::scene::Projection::fov_right,
+        &erhe::scene::Projection::fov_up,              &erhe::scene::Projection::fov_down,
+        &erhe::scene::Projection::ortho_left,          &erhe::scene::Projection::ortho_width,
+        &erhe::scene::Projection::ortho_bottom,        &erhe::scene::Projection::ortho_height,
+        &erhe::scene::Projection::frustum_left,        &erhe::scene::Projection::frustum_right,
+        &erhe::scene::Projection::frustum_bottom,      &erhe::scene::Projection::frustum_top
+    }) {
+        EXPECT_EQ(read.*member, authored.*member);
+        EXPECT_NE(camera->projection()->*member, authored.*member);
+    }
+}
+
 // Catches: the temperature channel not reaching the effective color; its registration had no explicit flags.
 TEST(animation_light_camera, an_animated_temperature_reaches_the_effective_color)
 {

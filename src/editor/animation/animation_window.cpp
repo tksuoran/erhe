@@ -853,33 +853,39 @@ void Animation_window::create_key_for_selection(const Keying_bodies bodies)
         return;
     }
 
+    std::vector<const erhe::property::Dependency_property*> properties;
+    if (m_key_translation) { properties.push_back(erhe::scene::Xformable::translation_property.get_ptr()); }
+    if (m_key_rotation)    { properties.push_back(erhe::scene::Xformable::rotation_property.get_ptr()); }
+    if (m_key_scale)       { properties.push_back(erhe::scene::Xformable::scale_property.get_ptr()); }
     std::vector<Keying_request> requests;
     requests.reserve(nodes.size());
     for (const std::shared_ptr<erhe::scene::Node>& node : nodes) {
-        requests.push_back(
-            Keying_request{
-                .node            = node,
-                .key_translation = m_key_translation,
-                .key_rotation    = m_key_rotation,
-                .key_scale       = m_key_scale
-            }
-        );
+        requests.push_back(Keying_request{.item = node, .properties = properties});
     }
 
     // Asked before an animation is made for the keys: a refusal leaves nothing behind.
+    const auto show_refusal = [this](std::string&& refusal, const std::size_t removable_body_count) {
+        m_context.operation_stack->note_refusal(refusal);
+        m_key_refusal = std::move(refusal);
+        m_remove_body_label =
+            (removable_body_count == 0) ? std::string{} :
+            (removable_body_count == 1) ? std::string{"Remove Body and Insert Key"} :
+            fmt::format("Remove {} Bodies and Insert Key", removable_body_count);
+        ImGui::OpenPopup("key_refused");
+    };
+    // What the removal of the bodies does not resolve comes first.
+    std::string refusal = get_keying_refusal(m_context, m_animation.get(), requests, Keying_bodies::removed_by_entry);
+    if (!refusal.empty()) {
+        show_refusal(std::move(refusal), 0);
+        return;
+    }
     Compound_operation::Parameters compound_parameters;
-    std::string refusal = get_keying_refusal(requests);
+    refusal = get_keying_refusal(m_context, m_animation.get(), requests);
     if (!refusal.empty()) {
         compound_parameters.operations = make_remove_body_operations(requests);
         const std::size_t body_count = compound_parameters.operations.size();
         if ((bodies == Keying_bodies::refuse) || (body_count == 0)) {
-            m_context.operation_stack->note_refusal(refusal);
-            m_key_refusal = std::move(refusal);
-            m_remove_body_label =
-                (body_count == 0) ? std::string{} :
-                (body_count == 1) ? std::string{"Remove Body and Insert Key"} :
-                fmt::format("Remove {} Bodies and Insert Key", body_count);
-            ImGui::OpenPopup("key_refused");
+            show_refusal(std::move(refusal), body_count);
             return;
         }
     }
@@ -909,7 +915,7 @@ void Animation_window::create_key_for_selection(const Keying_bodies bodies)
         );
     }
 
-    std::shared_ptr<Operation> keying_operation = key_nodes(animation, requests, player->get_time(), refusal, bodies);
+    std::shared_ptr<Operation> keying_operation = key_items(m_context, animation, requests, player->get_time(), refusal, bodies);
     if (!keying_operation) {
         return;
     }
@@ -941,7 +947,16 @@ void Animation_window::delete_key_for_selection()
     if (nodes.empty()) {
         return;
     }
-    std::shared_ptr<Operation> operation = delete_keys(m_animation, nodes, player->get_time());
+    std::vector<Keying_request> requests;
+    requests.reserve(nodes.size());
+    for (const std::shared_ptr<erhe::scene::Node>& node : nodes) {
+        requests.push_back(Keying_request{.item = node, .properties = {}});
+    }
+    std::string                refusal;
+    std::shared_ptr<Operation> operation = delete_keys(m_animation, requests, player->get_time(), refusal);
+    if (!refusal.empty()) {
+        m_context.operation_stack->note_refusal("Delete Key: " + refusal);
+    }
     if (!operation) {
         return;
     }

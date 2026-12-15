@@ -11731,7 +11731,7 @@ private:
         const std::optional<Gltf_material_override> material_override = m_arguments.material_override
             ? m_arguments.material_override(*material)
             : std::optional<Gltf_material_override>{};
-        erhe::primitive::Material_values data = material->get_values();
+        erhe::primitive::Material_values data = material->get_authored_values();
         if (material_override.has_value()) {
             data.normalmap_encoding = material_override->normalmap_encoding;
             data.metallic_channel   = material_override->metallic_channel;
@@ -12403,8 +12403,7 @@ private:
     [[nodiscard]] auto process_camera(erhe::scene::Camera* erhe_camera) -> std::size_t
     {
         ERHE_VERIFY(erhe_camera != nullptr);
-        const erhe::scene::Projection* erhe_projection = erhe_camera->projection();
-        ERHE_VERIFY(erhe_projection != nullptr);
+        const erhe::scene::Projection erhe_projection = erhe_camera->get_authored_projection();
 
         auto fi = m_erhe_camera_to_gltf_camera_index.find(erhe_camera);
         if (fi != m_erhe_camera_to_gltf_camera_index.end()) {
@@ -12417,8 +12416,8 @@ private:
         // (doc/editor/gltf_scene_roundtrip.md phase 3) carries full fidelity.
         // glTF requires perspective znear > 0.
         fastgltf::Camera gltf_camera{};
-        const float z_near_raw = std::min(erhe_projection->get_z_far(), erhe_projection->get_z_near());
-        const float z_far_raw  = std::max(erhe_projection->get_z_far(), erhe_projection->get_z_near());
+        const float z_near_raw = std::min(erhe_projection.get_z_far(), erhe_projection.get_z_near());
+        const float z_far_raw  = std::max(erhe_projection.get_z_far(), erhe_projection.get_z_near());
         const float z_near     = std::max(z_near_raw, 0.0001f);
         const auto make_perspective = [&](const float yfov, const std::optional<float> aspect_ratio) {
             fastgltf::Camera::Perspective perspective{
@@ -12433,7 +12432,7 @@ private:
             // An absent zfar is glTF's infinite far plane; writing the finite
             // depth hint erhe keeps alongside it would silently turn an
             // infinite camera into a clipped one on the next import.
-            if (!erhe_projection->infinite_z_far && (z_far_raw > z_near)) {
+            if (!erhe_projection.infinite_z_far && (z_far_raw > z_near)) {
                 perspective.zfar = z_far_raw;
             }
             gltf_camera.camera = perspective;
@@ -12451,28 +12450,28 @@ private:
             }
             return std::tan(0.5f * fov_x) / tan_y_half;
         };
-        switch (erhe_projection->projection_type) {
+        switch (erhe_projection.projection_type) {
             case erhe::scene::Projection::Type::perspective_horizontal: {
                 // Core glTF has no xfov; best effort without an aspect ratio.
-                make_perspective(erhe_projection->fov_x, std::nullopt);
+                make_perspective(erhe_projection.fov_x, std::nullopt);
                 break;
             }
             case erhe::scene::Projection::Type::perspective_vertical: {
-                make_perspective(erhe_projection->fov_y, std::nullopt);
+                make_perspective(erhe_projection.fov_y, std::nullopt);
                 break;
             }
             case erhe::scene::Projection::Type::perspective: {
                 make_perspective(
-                    erhe_projection->fov_y,
-                    fov_aspect_ratio(erhe_projection->fov_x, erhe_projection->fov_y)
+                    erhe_projection.fov_y,
+                    fov_aspect_ratio(erhe_projection.fov_x, erhe_projection.fov_y)
                 );
                 break;
             }
             case erhe::scene::Projection::Type::perspective_xr: {
-                const float yfov = erhe_projection->fov_up - erhe_projection->fov_down;
+                const float yfov = erhe_projection.fov_up - erhe_projection.fov_down;
                 make_perspective(
                     yfov,
-                    fov_aspect_ratio(erhe_projection->fov_right - erhe_projection->fov_left, yfov)
+                    fov_aspect_ratio(erhe_projection.fov_right - erhe_projection.fov_left, yfov)
                 );
                 break;
             }
@@ -12489,8 +12488,8 @@ private:
                 const float ortho_z_near = std::max(z_near_raw, 0.0f);
                 const float ortho_z_far  = std::max(z_far_raw, ortho_z_near + 0.0001f);
                 gltf_camera.camera = fastgltf::Camera::Orthographic{
-                    .xmag  = 0.5f * erhe_projection->ortho_width,
-                    .ymag  = 0.5f * erhe_projection->ortho_height,
+                    .xmag  = 0.5f * erhe_projection.ortho_width,
+                    .ymag  = 0.5f * erhe_projection.ortho_height,
                     .zfar  = ortho_z_far,
                     .znear = ortho_z_near
                 };
@@ -12504,9 +12503,9 @@ private:
                 log_gltf->warn(
                     "glTF export: camera '{}' projection type '{}' has no core glTF equivalent - writing a perspective approximation",
                     erhe_camera->get_name(),
-                    erhe::scene::Projection::c_type_strings[static_cast<unsigned int>(erhe_projection->projection_type)]
+                    erhe::scene::Projection::c_type_strings[static_cast<unsigned int>(erhe_projection.projection_type)]
                 );
-                make_perspective((erhe_projection->fov_y > 0.0f) ? erhe_projection->fov_y : (glm::pi<float>() / 4.0f), std::nullopt);
+                make_perspective((erhe_projection.fov_y > 0.0f) ? erhe_projection.fov_y : (glm::pi<float>() / 4.0f), std::nullopt);
                 break;
             }
         }
@@ -12514,7 +12513,7 @@ private:
         std::size_t gltf_camera_index = m_gltf_asset.cameras.size();
         m_gltf_asset.cameras.emplace_back(std::move(gltf_camera));
         m_erhe_camera_to_gltf_camera_index.insert({erhe_camera, gltf_camera_index});
-        record_camera_extensions(*erhe_camera, *erhe_projection, gltf_camera_index);
+        record_camera_extensions(*erhe_camera, erhe_projection, gltf_camera_index);
         return gltf_camera_index;
     }
 
@@ -12546,7 +12545,8 @@ private:
             projection.ortho_left, projection.ortho_width, projection.ortho_bottom, projection.ortho_height,
             projection.frustum_left, projection.frustum_right, projection.frustum_bottom, projection.frustum_top,
             projection.infinite_z_far ? "true" : "false",
-            erhe_camera.get_exposure(), erhe_camera.get_shadow_range(),
+            erhe_camera.get_animation_base_value(erhe::scene::Camera::exposure_property),
+            erhe_camera.get_animation_base_value(erhe::scene::Camera::shadow_range_property),
             persistent_item_flags_to_json(erhe_camera.get_flag_bits()),
             item_local_properties_to_json(erhe_camera)
         );
@@ -13565,7 +13565,7 @@ private:
             trailing += fmt::format(
                 ",\"ERHE_light\":{{\"cast_shadow\":{},\"infinite_range\":{},\"flags\":{},\"properties\":{}}}",
                 erhe_light->get_cast_shadow() ? "true" : "false",
-                (erhe_light->get_range() <= 0.0f) ? "true" : "false",
+                (erhe_light->get_animation_base_value(erhe::scene::Light::range_property) <= 0.0f) ? "true" : "false",
                 persistent_item_flags_to_json(erhe_light->get_flag_bits()),
                 item_local_properties_to_json(*erhe_light)
             );
@@ -13587,23 +13587,30 @@ private:
             return it->second;
         }
 
+        using erhe::scene::Light;
+        const erhe::scene::Light_type light_type = erhe_light->get_light_type();
+        const float                   range      = erhe_light->get_animation_base_value(Light::range_property);
+
         fastgltf::Light gltf_light{};
         // Qualified: Gltf_exporter's from_erhe(Trs_transform) member hides
         // the namespace-scope overload set.
-        gltf_light.type      = erhe::gltf::from_erhe(erhe_light->get_light_type());
+        gltf_light.type      = erhe::gltf::from_erhe(light_type);
         // KHR_lights_punctual has no color temperature, so bake the blackbody
         // contribution into the exported color to preserve appearance.
-        const glm::vec3 effective_color = erhe_light->get_effective_color();
+        const glm::vec3 effective_color = Light::get_effective_color(
+            erhe_light->get_animation_base_value(Light::color_property),
+            erhe_light->get_animation_base_value(Light::temperature_property)
+        );
         gltf_light.color     = fastgltf::math::nvec3{effective_color.x, effective_color.y, effective_color.z};
-        gltf_light.intensity = erhe_light->get_intensity();
+        gltf_light.intensity = erhe_light->get_animation_base_value(Light::intensity_property);
         // KHR_lights_punctual: range is not allowed on directional lights;
         // erhe uses range 0 to mean infinite.
-        if ((erhe_light->get_light_type() != erhe::scene::Light_type::directional) && (erhe_light->get_range() > 0.0f)) {
-            gltf_light.range = erhe_light->get_range();
+        if ((light_type != erhe::scene::Light_type::directional) && (range > 0.0f)) {
+            gltf_light.range = range;
         }
-        if (erhe_light->get_light_type() == erhe::scene::Light_type::spot) {
-            gltf_light.innerConeAngle = erhe_light->get_inner_spot_angle();
-            gltf_light.outerConeAngle = erhe_light->get_outer_spot_angle();
+        if (light_type == erhe::scene::Light_type::spot) {
+            gltf_light.innerConeAngle = erhe_light->get_animation_base_value(Light::inner_spot_angle_property);
+            gltf_light.outerConeAngle = erhe_light->get_animation_base_value(Light::outer_spot_angle_property);
         }
         gltf_light.name = erhe_light->get_name();
 

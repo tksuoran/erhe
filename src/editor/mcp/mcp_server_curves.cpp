@@ -44,24 +44,6 @@ namespace {
     return json::array({v.x, v.y, v.z});
 }
 
-// Unknown keys are refused, so a misspelled argument is not silently ignored.
-[[nodiscard]] auto find_unknown_key(const json& object, std::initializer_list<std::string_view> known) -> std::optional<std::string>
-{
-    for (const auto& [key, value] : object.items()) {
-        bool found = false;
-        for (const std::string_view k : known) {
-            if (key == k) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            return key;
-        }
-    }
-    return std::nullopt;
-}
-
 [[nodiscard]] auto read_vec3(const json& value, const std::string& what, glm::vec3& out_value, std::string& out_error) -> bool
 {
     if (!value.is_array() || (value.size() != 3)) {

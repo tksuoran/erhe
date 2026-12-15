@@ -7207,7 +7207,7 @@ def check_layouts(editor, directory):
         ("generate_lods", "an LOD chain", {"node_id": child["id"]}, "line layout"),
         ("merge_static_subtree", "a merge of the layout", {"node_id": line["id"]}, "line layout"),
         ("attach_selection_to_active", "attaching a piece under the layout", {}, "line layout"),
-        ("animation_create_key", "keying it", {"nodes": [rock_child["name"]]}, "Kit Layout"),
+        ("animation_create_key", "keying it", {"items": [rock_child["name"]]}, "Kit Layout"),
     ]:
         error = call_error(editor, tool, dict({"scene_name": scene}, **arguments))
         check(f"{tool} refuses {label} of a locked layout's child, naming the layout node",

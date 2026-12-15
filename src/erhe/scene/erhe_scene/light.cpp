@@ -249,8 +249,11 @@ void Light::refresh_values()
 
 auto Light::get_effective_color() const -> glm::vec3
 {
-    const float temperature = get_temperature();
-    const glm::vec3 color = get_color();
+    return get_effective_color(get_color(), get_temperature());
+}
+
+auto Light::get_effective_color(const glm::vec3& color, const float temperature) -> glm::vec3
+{
     return (temperature > 0.0f) ? color * blackbody_color(temperature) : color;
 }
 

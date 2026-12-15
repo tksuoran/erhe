@@ -387,6 +387,12 @@ auto Mcp_server::action_set_item_property(const json& args) -> std::string
         if (!erhe::property::validate_expression_text(*property, text, error)) {
             return make_error_content("expression '" + text + "' rejected for property '" + property_name + "': " + error);
         }
+        if (!sub_object.has_value()) {
+            const std::string refusal = get_expression_write_refusal(m_context, *item, *property);
+            if (!refusal.empty()) {
+                return make_error_content("set_item_property: " + refusal + "; nothing was changed");
+            }
+        }
         const std::optional<erhe::property::Local_state> before = target->read_local_state(*property);
         m_context.operation_stack->queue(
             std::make_shared<Property_set_operation>(item, sub_object, *property, before, erhe::property::Local_state{erhe::property::Expression_text{text}})

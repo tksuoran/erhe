@@ -35,6 +35,9 @@ class Scene_root;
 // tool scene item, an unregistered asset).
 [[nodiscard]] auto find_scene_root_for_item(App_context& context, const erhe::Item_base& item) -> Scene_root*;
 
+// Whether the scene is the one the item belongs to, by the rule of find_scene_root_for_item().
+[[nodiscard]] auto is_item_of_scene(const App_context& context, const erhe::Item_base& item, const Scene_root& scene_root) -> bool;
+
 // The item `name_or_path` names for an object reference written on `from`
 // (D28): find_item_in_scene_by_reference in from's scene. This is the editor's name
 // resolution for object values; the library's parse_value context overload

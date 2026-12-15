@@ -281,8 +281,9 @@ table, see D2a), and references to other objects (D28).
     prefab instance runs - and refused on a computed (D26) or read-only
     (R6) property. `has_animated_value(property)` reports the layer, and
     `get_animation_base_value(property)` (WPF `GetAnimationBaseValue`) is
-    the effective value with the layer ignored: what a keyed edit changes
-    and what the object shows once playback stops. On a bridged property
+    the effective value with the layer ignored, on an ancestor and a reference
+    the value comes from as well: what a keyed edit changes, what a save
+    writes and what the object shows once playback stops. On a bridged property
     (D18) the bridge storage carries the animated value, so the owner's own
     engineered representation animates, and the entry keeps the base until
     `clear_animated_value` writes it back through the bridge.

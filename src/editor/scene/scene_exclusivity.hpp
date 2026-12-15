@@ -47,6 +47,7 @@ public:
 private:
     void on_binding_may_have_changed(const erhe::scene::Node& node);
     void report(App_context& context, const std::vector<Node_conflict>& previous) const;
+    void report_expression_channels(Animation_span animations);
 
     Scene_root&                            m_scene_root;
     App_message_bus*                       m_app_message_bus{nullptr};
@@ -55,6 +56,7 @@ private:
     bool                                   m_update_requested{false};
     std::vector<Node_conflict>             m_conflicts;
     std::string                            m_play_refusal;
+    std::vector<Expression_channel>        m_expression_channels; // as of the last scan; each was named in the log
 };
 
 } // namespace editor

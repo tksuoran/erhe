@@ -4014,8 +4014,9 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
     {
         const std::map<const erhe::Item_base*, std::string> planned_paths =
             erhe::usd::plan_usd_prim_paths(save_arguments);
+        const glm::vec3 ambient_light = scene.get_animation_base_value(erhe::scene::Scene::ambient_light_property);
         nlohmann::json scene_json{
-            {"ambient_light",  {scene.get_ambient_light().x, scene.get_ambient_light().y, scene.get_ambient_light().z, 0.0f}},
+            {"ambient_light",  {ambient_light.x, ambient_light.y, ambient_light.z, 0.0f}},
             {"enable_physics", scene_root.has_physics_world()}
         };
         // The scene item's own local values next to the explicit field, and

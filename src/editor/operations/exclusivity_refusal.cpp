@@ -3,12 +3,16 @@
 #include "app_context.hpp"
 #include "content_library/content_library.hpp"
 #include "operations/operation_stack.hpp"
+#include "scene/item_lookup.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_item/hierarchy.hpp"
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_edit.hpp"
 #include "erhe_scene/node.hpp"
+
+#include <fmt/format.h>
 
 #include <mutex>
 
@@ -21,14 +25,32 @@ namespace {
     return (context.operation_stack != nullptr) && context.operation_stack->is_recording();
 }
 
-// The channels an animation brings to nodes that are in the scene already; those of an import name nodes that are not.
+// Copied: the questions read effective values, which may run handlers that take the library's mutex.
+[[nodiscard]] auto get_animations(const Scene_root& scene_root) -> std::vector<std::shared_ptr<erhe::scene::Animation>>
+{
+    const std::shared_ptr<Content_library> library = scene_root.get_content_library();
+    if (!library) {
+        return {};
+    }
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
+    return library->get_all<erhe::scene::Animation>();
+}
+
+// The channels an animation brings to items that are in the scene already; those of an import name items that are not.
 [[nodiscard]] auto get_entering_animation_refusal(const erhe::Hierarchy& item, const erhe::Item_host& scene_host) -> std::string
 {
     const erhe::scene::Animation* const animation = dynamic_cast<const erhe::scene::Animation*>(&item);
     if (animation != nullptr) {
         for (const erhe::scene::Animation_channel& channel : animation->channels) {
+            if (!channel.target || (channel.property == nullptr) || (channel.target->get_item_host() != &scene_host)) {
+                continue;
+            }
+            std::string expression_refusal = get_channel_expression_refusal(*channel.target, *channel.property);
+            if (!expression_refusal.empty()) {
+                return expression_refusal;
+            }
             const std::shared_ptr<erhe::scene::Node> target = erhe::scene::get_target_node(channel);
-            if (!target || (target->get_item_host() != &scene_host)) {
+            if (!target) {
                 continue;
             }
             const bool        is_transform = (erhe::scene::get_animation_path(channel) != erhe::scene::Animation_path::INVALID);
@@ -80,16 +102,7 @@ auto get_scene_exclusivity_refusal(const erhe::Hierarchy& item, const Exclusivit
     if (scene_root == nullptr) {
         return {};
     }
-    const std::shared_ptr<Content_library> library = scene_root->get_content_library();
-    if (!library) {
-        return {};
-    }
-    // Copied: the questions read effective values, which may run handlers that take the library's mutex.
-    std::vector<std::shared_ptr<erhe::scene::Animation>> animations;
-    {
-        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
-        animations = library->get_all<erhe::scene::Animation>();
-    }
+    const std::vector<std::shared_ptr<erhe::scene::Animation>> animations = get_animations(*scene_root);
     std::string refusal = get_exclusivity_refusal(animations, item, change, details);
     if (!refusal.empty() || (change != Exclusivity_change::reparent)) {
         return refusal;
@@ -128,6 +141,43 @@ auto get_value_write_refusal(const erhe::Item_base& item, const erhe::property::
         return {};
     }
     return get_scene_exclusivity_refusal(*node, Exclusivity_change::add_body, Exclusivity_details{.binding = binding});
+}
+
+auto get_channel_expression_refusal(const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> std::string
+{
+    if (!item.get_expression(property).has_value()) {
+        return {};
+    }
+    return fmt::format(
+        "'{}' of '{}' has an expression; remove the expression to key it",
+        erhe::property::Property_registry::get().qualified_name(item, property), item.get_name()
+    );
+}
+
+auto get_expression_write_refusal(App_context& context, const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> std::string
+{
+    if (!erhe::scene::is_animatable(item, property)) {
+        return {}; // a channel a file holds on it does not play
+    }
+    const Scene_root* const scene_root = find_scene_root_for_item(context, item);
+    if (scene_root == nullptr) {
+        return {};
+    }
+    for (const std::shared_ptr<erhe::scene::Animation>& animation : get_animations(*scene_root)) {
+        std::size_t channel_index = 0;
+        if (erhe::scene::find_channel(*animation, &item, &property, channel_index)) {
+            return fmt::format(
+                "'{}' of '{}' is animated by '{}'; remove its channel to give it an expression",
+                erhe::property::Property_registry::get().qualified_name(item, property), item.get_name(), animation->get_name()
+            );
+        }
+    }
+    return {};
+}
+
+auto get_new_expression_refusal(App_context& context, const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> std::string
+{
+    return is_authoring(context) ? get_expression_write_refusal(context, item, property) : std::string{};
 }
 
 Physics_binding_write_guard::Physics_binding_write_guard(const App_context& context)

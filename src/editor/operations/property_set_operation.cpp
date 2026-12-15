@@ -215,6 +215,13 @@ void Property_set_operation::execute(App_context& context)
     if (!m_refusal.empty()) {
         return;
     }
+    if (m_item && !m_sub_object.has_value() && m_after.has_value() && std::holds_alternative<erhe::property::Expression_text>(m_after.value())) {
+        std::string expression_refusal = get_new_expression_refusal(context, *m_item, m_property);
+        if (!expression_refusal.empty()) {
+            set_refused(std::move(expression_refusal));
+            return;
+        }
+    }
     Physics_binding_write_guard guard{context};
     if (m_item && !m_sub_object.has_value()) {
         const erhe::property::Property_value* const value = m_after.has_value() ? std::get_if<erhe::property::Property_value>(&m_after.value()) : nullptr;

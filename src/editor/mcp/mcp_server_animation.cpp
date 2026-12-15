@@ -3,8 +3,6 @@
 // Split out of mcp_server.cpp; shares helpers via mcp_server_shared.hpp.
 
 #include "mcp/mcp_server.hpp"
-#include "prefabs/instance_structure.hpp"
-#include "level/kit_layout.hpp"
 #include "mcp/mcp_server_shared.hpp"
 
 #include "erhe_scene/animation_edit.hpp"
@@ -19,10 +17,12 @@
 #include "operations/library_attach_operation.hpp"
 #include "operations/operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "scene/item_lookup.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
 
 #include "erhe_item/item.hpp"
+#include "erhe_property/dependency_property.hpp"
 #include "erhe_scene/animation.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
@@ -31,6 +31,7 @@
 #include <nlohmann/json.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -90,77 +91,157 @@ namespace {
     };
 }
 
-// Collects the target nodes for the keying tools: named nodes when 'nodes'
-// is given (in 'scene_name' when given; a name found in several scenes is
-// an error), the current selection otherwise.
-[[nodiscard]] auto collect_keying_nodes(
+// The item an entry of the keying tools' 'items' names: a session id, else a name or a path, which is in 'scene_name'
+// when given and in one open scene alone otherwise.
+[[nodiscard]] auto find_keying_item(
     App_context&       context,
-    const json&        args,
+    const json&        element,
+    const std::string& scene_name,
     std::string&       out_error
-) -> std::vector<std::shared_ptr<erhe::scene::Node>>
+) -> std::shared_ptr<erhe::Item_base>
 {
-    std::vector<std::shared_ptr<erhe::scene::Node>> nodes;
-    if (args.contains("nodes") && args["nodes"].is_array()) {
-        const std::string scene_name = args.value("scene_name", "");
-        std::vector<std::shared_ptr<Scene_root>> scene_roots;
-        if (context.app_scenes != nullptr) {
-            for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
-                if (scene_name.empty() || (scene_root->get_name() == scene_name)) {
-                    scene_roots.push_back(scene_root);
-                }
-            }
+    if (!element.is_string() && !element.is_number_unsigned()) {
+        out_error = "'items' entries are item names, paths or ids; got " + element.dump();
+        return {};
+    }
+    std::shared_ptr<erhe::Item_base> found;
+    std::string                      found_in;
+    bool                             any_scene{false};
+    for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
+        if (!scene_name.empty() && (scene_root->get_name() != scene_name)) {
+            continue;
         }
-        if (!scene_name.empty() && scene_roots.empty()) {
-            out_error = "Scene not found: " + scene_name;
+        any_scene = true;
+        std::shared_ptr<erhe::Item_base> in_scene = element.is_string()
+            ? find_item_in_scene_by_reference(*scene_root, element.get<std::string>())
+            : find_item_in_scene_by_id(*scene_root, element.get<std::size_t>());
+        if (!in_scene || (in_scene == found)) {
+            continue;
+        }
+        if (found) {
+            out_error = fmt::format(
+                "Item name {} is in scenes '{}' and '{}'; pass scene_name",
+                element.dump(), found_in, scene_root->get_name()
+            );
             return {};
         }
-        for (const auto& element : args["nodes"]) {
-            if (!element.is_string()) {
-                continue;
-            }
-            const std::string node_name = element.get<std::string>();
-            std::shared_ptr<erhe::scene::Node> found;
-            std::string found_in;
-            for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
-                std::shared_ptr<erhe::scene::Node> in_scene;
-                scene_root->get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) {
-                    if (node && (node->get_name() == node_name)) {
-                        in_scene = node;
-                        return false;
-                    }
-                    return true;
-                });
-                if (!in_scene) {
-                    continue;
-                }
-                if (found) {
-                    out_error = fmt::format(
-                        "Node name '{}' is in scenes '{}' and '{}'; pass scene_name",
-                        node_name, found_in, scene_root->get_name()
-                    );
-                    return {};
-                }
-                found    = in_scene;
-                found_in = scene_root->get_name();
-            }
-            if (!found) {
-                out_error = "Node not found: " + node_name;
+        found    = std::move(in_scene);
+        found_in = scene_root->get_name();
+    }
+    if (!found) {
+        out_error = any_scene ? ("Item not found: " + element.dump()) : ("Scene not found: " + scene_name);
+    }
+    return found;
+}
+
+// What a keying tool without 'properties' means.
+enum class Default_properties : unsigned int {
+    transform = 0, // translation, rotation and scale of each item, which has to be a node
+    every_channel  // no list: the caller takes each channel of the item
+};
+
+// The requests of the keying tools: 'items', else the selection, each with 'properties'. Empty with the error text set
+// when an argument names nothing.
+[[nodiscard]] auto collect_keying_requests(
+    App_context&             context,
+    const json&              args,
+    const Default_properties default_properties,
+    std::string&             out_error
+) -> std::vector<Keying_request>
+{
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "items", "properties", "time"});
+    if (unknown.has_value()) {
+        out_error = fmt::format("unknown argument '{}'", unknown.value());
+        return {};
+    }
+    const bool has_properties = args.contains("properties");
+    const bool takes_nodes    = !has_properties && (default_properties == Default_properties::transform);
+    for (const char* const name : {"items", "properties"}) {
+        if (args.contains(name) && (!args[name].is_array() || args[name].empty())) {
+            out_error = fmt::format("'{}' must be an array with an entry", name);
+            return {};
+        }
+    }
+
+    std::vector<std::shared_ptr<erhe::Item_base>> items;
+    if (args.contains("items")) {
+        const std::string scene_name = args.value("scene_name", "");
+        for (const json& element : args["items"]) {
+            std::shared_ptr<erhe::Item_base> item = find_keying_item(context, element, scene_name, out_error);
+            if (!item) {
                 return {};
             }
-            nodes.push_back(std::move(found));
+            items.push_back(std::move(item));
         }
     } else if (context.selection != nullptr) {
         for (const std::shared_ptr<erhe::Item_base>& item : context.selection->get_selected_items()) {
-            std::shared_ptr<erhe::scene::Node> node = std::dynamic_pointer_cast<erhe::scene::Node>(item);
-            if (node) {
-                nodes.push_back(std::move(node));
+            if (item && (!takes_nodes || erhe::is<erhe::scene::Node>(item))) {
+                items.push_back(item);
             }
         }
     }
-    if (nodes.empty()) {
-        out_error = "No target nodes: pass 'nodes' or select nodes first";
+    if (items.empty()) {
+        out_error = "No target items: pass 'items' or select items first";
+        return {};
     }
-    return nodes;
+
+    std::vector<Keying_request> requests;
+    for (const std::shared_ptr<erhe::Item_base>& item : items) {
+        Keying_request& request = requests.emplace_back();
+        request.item = item;
+        if (takes_nodes) {
+            if (!erhe::is<erhe::scene::Node>(item)) {
+                out_error = fmt::format("'{}' ({}) has no transform; pass 'properties'", item->get_name(), item->get_type_name());
+                return {};
+            }
+            request.properties = {
+                erhe::scene::Xformable::translation_property.get_ptr(),
+                erhe::scene::Xformable::rotation_property.get_ptr(),
+                erhe::scene::Xformable::scale_property.get_ptr()
+            };
+        }
+        if (!has_properties) {
+            continue;
+        }
+        for (const json& element : args["properties"]) {
+            const erhe::property::Dependency_property* const property = element.is_string()
+                ? erhe::property::Property_registry::get().find_for_object(*item, element.get<std::string>())
+                : nullptr;
+            if (property == nullptr) {
+                out_error = fmt::format("'{}' ({}) has no property {}", item->get_name(), item->get_type_name(), element.dump());
+                return {};
+            }
+            request.properties.push_back(property);
+        }
+    }
+    return requests;
+}
+
+// The time argument, else the playhead; empty with the error text set when it is no time.
+[[nodiscard]] auto get_key_time(const json& args, const Animation_player& player, std::string& out_error) -> std::optional<float>
+{
+    if (!args.contains("time")) {
+        return player.get_time();
+    }
+    if (!args["time"].is_number()) {
+        out_error = "'time' must be a number of seconds; got " + args["time"].dump();
+        return {};
+    }
+    return args["time"].get<float>();
+}
+
+// What the keying tools acted on, for the reply.
+[[nodiscard]] auto keying_requests_json(const std::vector<Keying_request>& requests) -> json
+{
+    json result = json::array();
+    for (const Keying_request& request : requests) {
+        json properties = json::array();
+        for (const erhe::property::Dependency_property* const property : request.properties) {
+            properties.push_back(erhe::property::Property_registry::get().qualified_name(*request.item, *property));
+        }
+        result.push_back({{"name", request.item->get_name()}, {"id", request.item->get_id()}, {"properties", properties}});
+    }
+    return result;
 }
 
 } // anonymous namespace
@@ -331,79 +412,24 @@ auto Mcp_server::action_animation_create_key(const json& args) -> std::string
     }
 
     std::string error;
-    const std::vector<std::shared_ptr<erhe::scene::Node>> nodes = collect_keying_nodes(m_context, args, error);
-    if (nodes.empty()) {
-        return make_error_content(error);
-    }
-    if (const std::optional<std::string> refusal = read_only_part_refusal_of_any(std::span<const std::shared_ptr<erhe::scene::Node>>{nodes}); refusal.has_value()) {
-        return make_error_content("animation keying: " + refusal.value() + "; nothing was changed");
+    const std::vector<Keying_request> requests = collect_keying_requests(m_context, args, Default_properties::transform, error);
+    const std::optional<float>        time     = requests.empty() ? std::optional<float>{} : get_key_time(args, *player, error);
+    if (!time.has_value()) {
+        return make_error_content("animation_create_key: " + error);
     }
 
     // No animation targeted: create one in the keyed scene's content library
     // and target it -- the same Unity-record-button behavior as the Animation
     // window's "+ Key" button (Animation_window::create_key_for_selection).
-    erhe::scene::Scene* scene      = nodes.front()->get_scene();
-    Scene_root*         scene_root = (scene != nullptr) ? static_cast<Scene_root*>(scene->get_item_host()) : nullptr;
-    const std::shared_ptr<Content_library> library = (scene_root != nullptr) ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
-    for (const std::shared_ptr<erhe::scene::Node>& node : nodes) {
-        if (node->get_scene() != scene) {
-            return make_error_content("Keyed nodes are in different scenes; key one scene at a time");
-        }
-    }
     std::shared_ptr<erhe::scene::Animation> animation = window->get_animation();
-    // The saved animation is the keyed scene's: a target from another scene would save without these nodes.
-    bool animation_in_scene = true;
-    if (animation && library) {
-        std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
-        animation_in_scene = library->has_item(*animation);
-    }
-    if (!animation_in_scene) {
-        return make_error_content(fmt::format(
-            "The targeted animation '{}' is not in scene '{}'; target one of its animations with set_animation_target first",
-            animation->get_name(), scene_root->get_name()
-        ));
-    }
-
-    bool key_translation = true;
-    bool key_rotation    = true;
-    bool key_scale       = true;
-    if (args.contains("paths") && args["paths"].is_array()) {
-        key_translation = false;
-        key_rotation    = false;
-        key_scale       = false;
-        for (const auto& element : args["paths"]) {
-            if (!element.is_string()) {
-                continue;
-            }
-            const std::string path = element.get<std::string>();
-            if      (path == "translation") key_translation = true;
-            else if (path == "rotation")    key_rotation    = true;
-            else if (path == "scale")       key_scale       = true;
-            else {
-                return make_error_content("Unknown path: " + path + " (use translation, rotation or scale)");
-            }
-        }
-    }
-
-    std::vector<Keying_request> requests;
-    requests.reserve(nodes.size());
-    for (const std::shared_ptr<erhe::scene::Node>& node : nodes) {
-        requests.push_back(
-            Keying_request{
-                .node            = node,
-                .key_translation = key_translation,
-                .key_rotation    = key_rotation,
-                .key_scale       = key_scale
-            }
-        );
-    }
-
-    std::string refusal = get_keying_refusal(requests);
+    std::string refusal = get_keying_refusal(m_context, animation.get(), requests);
     if (!refusal.empty()) {
         return make_error_content("animation_create_key: " + refusal + "; nothing was changed");
     }
 
     if (!animation) {
+        Scene_root* const                      scene_root = find_scene_root_for_item(m_context, *requests.front().item);
+        const std::shared_ptr<Content_library> library    = scene_root->get_content_library();
         if (!library || (m_context.asset_manager == nullptr)) {
             return make_error_content("No animation targeted and the keyed scene cannot host a new one");
         }
@@ -423,21 +449,18 @@ auto Mcp_server::action_animation_create_key(const json& args) -> std::string
         window->set_animation(animation);
     }
 
-    const float time = args.contains("time") && args["time"].is_number()
-        ? args["time"].get<float>()
-        : player->get_time();
-
     const std::size_t channels_before = animation->channels.size();
-    std::shared_ptr<Operation> operation = key_nodes(animation, requests, time, refusal);
+    std::shared_ptr<Operation> operation = key_items(m_context, animation, requests, time.value(), refusal);
     if (!operation) {
-        return make_error_content("Nothing to key");
+        return make_error_content("animation_create_key: " + refusal + "; nothing was changed");
     }
     m_context.operation_stack->execute_now(std::move(operation));
     player->on_animation_edited(animation);
 
     return make_json_content({
-        {"keyed_nodes",      nodes.size()},
-        {"time",             time},
+        {"animation",        animation->get_name()},
+        {"items",            keying_requests_json(requests)},
+        {"time",             time.value()},
         {"channels_created", animation->channels.size() - channels_before},
         {"channels",         animation->channels.size()}
     }).dump();
@@ -456,26 +479,24 @@ auto Mcp_server::action_animation_delete_key(const json& args) -> std::string
     }
 
     std::string error;
-    const std::vector<std::shared_ptr<erhe::scene::Node>> nodes = collect_keying_nodes(m_context, args, error);
-    if (nodes.empty()) {
-        return make_error_content(error);
-    }
-    if (const std::optional<std::string> refusal = read_only_part_refusal_of_any(std::span<const std::shared_ptr<erhe::scene::Node>>{nodes}); refusal.has_value()) {
-        return make_error_content("animation keying: " + refusal.value() + "; nothing was changed");
+    const std::vector<Keying_request> requests = collect_keying_requests(m_context, args, Default_properties::every_channel, error);
+    const std::optional<float>        time     = requests.empty() ? std::optional<float>{} : get_key_time(args, *player, error);
+    if (!time.has_value()) {
+        return make_error_content("animation_delete_key: " + error);
     }
 
-    const float time = args.contains("time") && args["time"].is_number()
-        ? args["time"].get<float>()
-        : player->get_time();
-
-    std::shared_ptr<Operation> operation = delete_keys(animation, nodes, time);
+    std::string                refusal;
+    std::shared_ptr<Operation> operation = delete_keys(animation, requests, time.value(), refusal);
+    if (!refusal.empty()) {
+        return make_error_content("animation_delete_key: " + refusal + "; nothing was changed");
+    }
     if (!operation) {
-        return make_error_content("No keys at the given time for the given nodes");
+        return make_error_content("No keys at the given time for the given items");
     }
     m_context.operation_stack->execute_now(std::move(operation));
     player->on_animation_edited(animation);
 
-    return make_json_content({{"deleted", true}, {"time", time}}).dump();
+    return make_json_content({{"deleted", true}, {"items", keying_requests_json(requests)}, {"time", time.value()}}).dump();
 }
 
 namespace {

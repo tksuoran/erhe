@@ -46,8 +46,8 @@ namespace {
         return false;
     }
     return !is_near(
-        xformable->parent_from_node_transform().get_matrix(),
-        counterpart_xformable->parent_from_node_transform().get_matrix()
+        xformable->authored_parent_from_node_transform().get_matrix(),
+        counterpart_xformable->authored_parent_from_node_transform().get_matrix()
     );
 }
 
@@ -535,7 +535,7 @@ auto collect_instance_overrides(const erhe::Hierarchy& carrier) -> std::vector<I
         override_entry.transform_overridden = entry.transform_overridden;
         const Xformable* xformable = dynamic_cast<const Xformable*>(item);
         if (entry.transform_overridden && (xformable != nullptr)) {
-            override_entry.transform      = xformable->parent_from_node_transform().get_matrix();
+            override_entry.transform      = xformable->authored_parent_from_node_transform().get_matrix();
             override_entry.xform_op_stack = xformable->copy_xform_op_stack();
         }
 

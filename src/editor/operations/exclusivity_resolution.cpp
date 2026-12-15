@@ -82,23 +82,23 @@ public:
 
 } // anonymous namespace
 
-auto get_binding_edit_refusal(const erhe::scene::Node& node) -> std::string
+auto get_item_edit_refusal(const erhe::Item_base& item) -> std::string
 {
-    const std::optional<std::string> read_only = read_only_part_refusal(node);
+    const std::optional<std::string> read_only = read_only_part_refusal(item);
     if (read_only.has_value()) {
         return read_only.value();
     }
-    if (!node.is_sealed()) {
+    if (!item.is_sealed()) {
         return {};
     }
-    const Instance_position position = find_instance_position(node);
+    const Instance_position position = find_instance_position(item);
     if ((position.carrier != nullptr) && is_sealed_prefab_instance(*position.arc)) {
         return fmt::format(
             "'{}' is a part of the prefab instance '{}'; edit its file '{}'",
-            node.get_name(), position.carrier->get_name(), erhe::file::to_string(position.arc->source_path)
+            item.get_name(), position.carrier->get_name(), erhe::file::to_string(position.arc->source_path)
         );
     }
-    return fmt::format("'{}' is locked; turn its Edit lock off", node.get_name());
+    return fmt::format("'{}' is locked; turn its Edit lock off", item.get_name());
 }
 
 auto make_unbinding_operation(const std::shared_ptr<erhe::scene::Node>& node, const Physics_binding binding) -> std::shared_ptr<Operation>
@@ -118,7 +118,7 @@ auto get_resolution_refusal(const Node_conflict& conflict, const Conflict_resolu
         return "the node is gone";
     }
     if (resolution == Conflict_resolution::remove_physics) {
-        return get_binding_edit_refusal(*bound_node);
+        return get_item_edit_refusal(*bound_node);
     }
     for (const Conflict_source& source : conflict.sources) {
         for (const std::weak_ptr<erhe::scene::Animation>& weak_animation : source.animations) {

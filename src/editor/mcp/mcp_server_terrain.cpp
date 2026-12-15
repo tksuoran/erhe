@@ -68,23 +68,6 @@ using namespace mcp_server_detail;
 
 namespace {
 
-[[nodiscard]] auto find_unknown_key(const json& object, std::initializer_list<std::string_view> known) -> std::optional<std::string>
-{
-    for (const auto& [key, value] : object.items()) {
-        bool found = false;
-        for (const std::string_view k : known) {
-            if (key == k) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            return key;
-        }
-    }
-    return std::nullopt;
-}
-
 [[nodiscard]] auto read_string(const json& args, const char* key, const std::string_view fallback, std::string& out_value, std::string& out_error) -> bool
 {
     if (!args.contains(key)) {

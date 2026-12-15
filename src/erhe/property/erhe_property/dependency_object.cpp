@@ -278,7 +278,7 @@ auto Dependency_object::style_chain_reaches(const Dependency_object& object) con
 // override on one of its ancestors must reach its descendants through the
 // ordinary inherited walk. This is also what a USD reference arc composes:
 // the target prim's opinions, not those of its ancestors.
-auto Dependency_object::get_supplied_value(const Dependency_property& property, Value_source& out_source) const -> std::optional<Property_value>
+auto Dependency_object::get_supplied_value(const Dependency_property& property, Value_source& out_source, const Animated_layer layer) const -> std::optional<Property_value>
 {
     const Property_metadata& metadata = get_metadata(property);
     if (metadata.is_computed()) {
@@ -288,7 +288,7 @@ auto Dependency_object::get_supplied_value(const Dependency_property& property, 
     if (const Effective_value_entry* entry = find_entry(property.get_index()); entry != nullptr) {
         // D5: an animated value is supplied the way a local value is, so an
         // object referencing an animated counterpart plays the animation.
-        if (std::optional<Property_value> value = get_entry_value(*entry, metadata, out_source, Animated_layer::applied); value.has_value()) {
+        if (std::optional<Property_value> value = get_entry_value(*entry, metadata, out_source, layer); value.has_value()) {
             return value;
         }
     }
@@ -300,20 +300,20 @@ auto Dependency_object::get_supplied_value(const Dependency_property& property, 
         out_source = Value_source::style;
         return styled;
     }
-    if (std::optional<Property_value> referenced = get_reference_value(property); referenced.has_value()) {
+    if (std::optional<Property_value> referenced = get_reference_value(property, layer); referenced.has_value()) {
         out_source = Value_source::reference;
         return referenced;
     }
     return std::nullopt;
 }
 
-auto Dependency_object::get_reference_value(const Dependency_property& property) const -> std::optional<Property_value>
+auto Dependency_object::get_reference_value(const Dependency_property& property, const Animated_layer layer) const -> std::optional<Property_value>
 {
     if (!m_reference) {
         return std::nullopt;
     }
     Value_source source{};
-    return m_reference->get_supplied_value(property, source);
+    return m_reference->get_supplied_value(property, source, layer);
 }
 
 auto Dependency_object::has_reference_value(const Dependency_property& property) const -> bool
@@ -517,12 +517,13 @@ void Dependency_object::propagate_to_style_users(const Property_changed_args& ar
     }
 }
 
-auto Dependency_object::get_inherited_value(const Dependency_property& property) const -> std::optional<Property_value>
+auto Dependency_object::get_inherited_value(const Dependency_property& property, const Animated_layer layer) const -> std::optional<Property_value>
 {
     for (const Dependency_object* ancestor = get_inheritance_parent(); ancestor != nullptr; ancestor = ancestor->get_inheritance_parent()) {
-        if (ancestor->supplies_value_to_descendants(property)) {
+        const bool supplies = (layer == Animated_layer::applied) ? ancestor->supplies_value_to_descendants(property) : ancestor->has_own_value(property);
+        if (supplies) {
             Value_source source{};
-            return ancestor->get_effective_value(property, source);
+            return ancestor->get_effective_value(property, source, layer);
         }
     }
     return std::nullopt;
@@ -594,12 +595,12 @@ auto Dependency_object::get_base_value(const Dependency_property& property, Valu
         out_source = Value_source::style;
         return std::move(styled.value());
     }
-    if (std::optional<Property_value> referenced = get_reference_value(property); referenced.has_value()) {
+    if (std::optional<Property_value> referenced = get_reference_value(property, layer); referenced.has_value()) {
         out_source = Value_source::reference;
         return std::move(referenced.value());
     }
     if (metadata.inherits) {
-        if (std::optional<Property_value> inherited = get_inherited_value(property); inherited.has_value()) {
+        if (std::optional<Property_value> inherited = get_inherited_value(property, layer); inherited.has_value()) {
             out_source = Value_source::inherited;
             return std::move(inherited.value());
         }

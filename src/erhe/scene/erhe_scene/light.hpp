@@ -275,6 +275,7 @@ public:
     // by the blackbody chromaticity of `temperature` when temperature > 0,
     // plain `color` otherwise.
     [[nodiscard]] auto get_effective_color() const -> glm::vec3;
+    [[nodiscard]] static auto get_effective_color(const glm::vec3& color, float temperature) -> glm::vec3;
 
     // Chromaticity of a blackbody radiator at the given correlated color
     // temperature (Kelvin), as linear sRGB normalized so the brightest channel

@@ -51,6 +51,8 @@ public:
     // (local, style or inherited) kept current by on_property_changed, so
     // the renderers read a plain struct. Writers go through the setters.
     [[nodiscard]] auto projection           () const -> const Projection*;
+    // The projection without the animated layer: what a save writes.
+    [[nodiscard]] auto get_authored_projection() const -> Projection;
     // Sets every projection property as a local value.
     void set_projection(const Projection& projection);
     [[nodiscard]] auto projection_transforms(

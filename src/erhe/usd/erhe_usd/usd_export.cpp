@@ -1296,7 +1296,7 @@ private:
     {
         if (is_local(item, erhe::Item_base::visible_property.get())) {
             typed_prim.visibility.set_value(
-                item.get_value(erhe::Item_base::visible_property)
+                item.get_animation_base_value(erhe::Item_base::visible_property)
                     ? lightusd::Visibility::Inherited
                     : lightusd::Visibility::Invisible
             );
@@ -1478,11 +1478,11 @@ private:
         using erhe::primitive::Material;
         switch (slot) {
             case Usd_material_texture_slot::base_color: {
-                const glm::vec3 base_color = material.get_value(Material::base_color_property);
+                const glm::vec3 base_color = material.get_animation_base_value(Material::base_color_property);
                 return glm::vec4{base_color.x, base_color.y, base_color.z, 1.0f};
             }
             case Usd_material_texture_slot::emissive: {
-                const glm::vec3 emissive = material.get_value(Material::emissive_property);
+                const glm::vec3 emissive = material.get_animation_base_value(Material::emissive_property);
                 return glm::vec4{emissive.x, emissive.y, emissive.z, 1.0f};
             }
             case Usd_material_texture_slot::metallic_roughness: {
@@ -1497,16 +1497,16 @@ private:
                 const erhe::primitive::Texture_channel metallic_channel  = material.get_metallic_channel();
                 if (roughness_channel != erhe::primitive::Texture_channel::none) {
                     scale[static_cast<glm::length_t>(erhe::primitive::to_uint32(roughness_channel))] =
-                        material.get_value(Material::roughness_property).x;
+                        material.get_animation_base_value(Material::roughness_property).x;
                 }
                 if (metallic_channel != erhe::primitive::Texture_channel::none) {
                     scale[static_cast<glm::length_t>(erhe::primitive::to_uint32(metallic_channel))] =
-                        material.get_value(Material::metallic_property);
+                        material.get_animation_base_value(Material::metallic_property);
                 }
                 return scale;
             }
             case Usd_material_texture_slot::normal: {
-                return material.get_value(Material::normal_texture_decode_scale_property);
+                return material.get_animation_base_value(Material::normal_texture_decode_scale_property);
             }
             default: {
                 return glm::vec4{1.0f, 1.0f, 1.0f, 1.0f};
@@ -1577,7 +1577,7 @@ private:
         const glm::vec4 texel_scale = texel_scale_of(material, slot);
         uv_texture.scale.set_value(lightusd::value::float4{texel_scale.x, texel_scale.y, texel_scale.z, texel_scale.w});
         if (slot == Usd_material_texture_slot::normal) {
-            const glm::vec4 decode_bias = material.get_value(erhe::primitive::Material::normal_texture_decode_bias_property);
+            const glm::vec4 decode_bias = material.get_animation_base_value(erhe::primitive::Material::normal_texture_decode_bias_property);
             uv_texture.bias.set_value(lightusd::value::float4{decode_bias.x, decode_bias.y, decode_bias.z, decode_bias.w});
         }
         uv_texture.sourceColorSpace.set_value(
@@ -1729,7 +1729,7 @@ private:
             if (!is_local(material, slot.first->get())) {
                 continue;
             }
-            if (material.get_value(*slot.first).object == nullptr) {
+            if (material.get_animation_base_value(*slot.first).object == nullptr) {
                 continue;
             }
             if (texture_of(material, slot.second) == nullptr) {
@@ -1759,7 +1759,7 @@ private:
         if (!is_local(material, erhe::primitive::Material::roughness_property.get())) {
             return;
         }
-        const glm::vec2 roughness = material.get_value(erhe::primitive::Material::roughness_property);
+        const glm::vec2 roughness = material.get_animation_base_value(erhe::primitive::Material::roughness_property);
         lightusd::Attribute        attribute;
         lightusd::primvar::PrimVar var;
         var.set_value(lightusd::value::float2{roughness.x, roughness.y});
@@ -1780,8 +1780,8 @@ private:
     [[nodiscard]] static auto needs_open_pbr_network(const erhe::primitive::Material& material) -> bool
     {
         using erhe::primitive::Material;
-        const glm::vec2 roughness = material.get_value(Material::roughness_property);
-        return (roughness.x != roughness.y) || (material.get_value(Material::transmission_property) != 0.0f);
+        const glm::vec2 roughness = material.get_animation_base_value(Material::roughness_property);
+        return (roughness.x != roughness.y) || (material.get_animation_base_value(Material::transmission_property) != 0.0f);
     }
 
     [[nodiscard]] static auto make_float_input(const float value) -> lightusd::Attribute
@@ -1852,7 +1852,7 @@ private:
             );
         };
 
-        const glm::vec2          erhe_roughness = material.get_value(Material::roughness_property);
+        const glm::vec2          erhe_roughness = material.get_animation_base_value(Material::roughness_property);
         const Open_pbr_roughness roughness      = from_anisotropic_roughness(erhe_roughness);
         if (erhe_roughness.y > erhe_roughness.x) {
             add_warning(
@@ -1874,7 +1874,7 @@ private:
                 "outputs:rgb", "color3f", base_color_input
             )
         ) {
-            base_color_input = make_color_input(material.get_value(Material::base_color_property));
+            base_color_input = make_color_input(material.get_animation_base_value(Material::base_color_property));
         }
         author("base_color", std::move(base_color_input));
 
@@ -1892,7 +1892,7 @@ private:
             author("specular_roughness_anisotropy", make_float_input(roughness.anisotropy));
         }
 
-        const float         metallic = material.get_value(Material::metallic_property);
+        const float         metallic = material.get_animation_base_value(Material::metallic_property);
         lightusd::Attribute metallic_input;
         if ((material.get_metallic_channel() != erhe::primitive::Texture_channel::none) &&
             connect_open_pbr_texture(
@@ -1907,11 +1907,11 @@ private:
 
         // 1.5 is the fallback of both OpenPBR's `specular_ior` and erhe's own
         // `ior`, so a material at it authors nothing.
-        const float ior = material.get_value(Material::ior_property);
+        const float ior = material.get_animation_base_value(Material::ior_property);
         if (ior != 1.5f) {
             author("specular_ior", make_float_input(ior));
         }
-        const float transmission = material.get_value(Material::transmission_property);
+        const float transmission = material.get_animation_base_value(Material::transmission_property);
         if (transmission != 0.0f) {
             author("transmission_weight", make_float_input(transmission));
         }
@@ -1920,7 +1920,7 @@ private:
         // OpenPBR's emission is a color times a luminance, so the color
         // carries the value and the luminance is one - which is what the
         // importer's `emission_color * emission_luminance` reads back.
-        const glm::vec3     emissive = material.get_value(Material::emissive_property);
+        const glm::vec3     emissive = material.get_animation_base_value(Material::emissive_property);
         lightusd::Attribute emission_input;
         if (connect_open_pbr_texture(
                 material_prim, material_path, material, Usd_material_texture_slot::emissive,
@@ -1934,7 +1934,7 @@ private:
             author("emission_luminance", make_float_input(1.0f));
         }
 
-        const float opacity = material.get_value(Material::opacity_property);
+        const float opacity = material.get_animation_base_value(Material::opacity_property);
         if (opacity != 1.0f) {
             author("geometry_opacity", make_float_input(opacity));
         }
@@ -2034,23 +2034,23 @@ private:
         // local value. Every other input is written only where it is local
         // (D32), the two fallbacks agreeing.
         if (!base_color_from_vertex_color) {
-            const glm::vec3 base_color = material.get_value(Material::base_color_property);
+            const glm::vec3 base_color = material.get_animation_base_value(Material::base_color_property);
             if (base_color != c_usd_diffuse_color_fallback) {
                 surface.diffuseColor.set_value(lightusd::value::color3f{base_color.x, base_color.y, base_color.z});
             }
         }
         if (is_local(material, Material::emissive_property.get())) {
-            const glm::vec3 emissive = material.get_value(Material::emissive_property);
+            const glm::vec3 emissive = material.get_animation_base_value(Material::emissive_property);
             surface.emissiveColor.set_value(lightusd::value::color3f{emissive.x, emissive.y, emissive.z});
         }
         // `metallic`, `roughness` and `opacity` are written below, beside the
         // keys of the clip driving them: a cubic clip writes the attribute as
         // a `Ts` spline carrying its own default.
         if (is_local(material, Material::ior_property.get())) {
-            surface.ior.set_value(material.get_value(Material::ior_property));
+            surface.ior.set_value(material.get_animation_base_value(Material::ior_property));
         }
         if (is_local(material, Material::occlusion_texture_strength_property.get())) {
-            surface.occlusion.set_value(material.get_value(Material::occlusion_texture_strength_property));
+            surface.occlusion.set_value(material.get_animation_base_value(Material::occlusion_texture_strength_property));
         }
         // The keys of a clip driving the material, beside those values
         // (doc/erhe/usd.md, "Time samples"). erhe's roughness is
@@ -2069,7 +2069,7 @@ private:
             );
         }
         const std::optional<float> roughness = is_local(material, Material::roughness_property.get())
-            ? std::optional<float>{material.get_value(Material::roughness_property).x}
+            ? std::optional<float>{material.get_animation_base_value(Material::roughness_property).x}
             : std::optional<float>{};
         if (!write_spline_attribute(surface.props, "inputs:roughness", channels.roughness, 2, roughness)) {
             if (roughness.has_value()) {
@@ -2081,7 +2081,7 @@ private:
             );
         }
         const std::optional<float> metallic = is_local(material, Material::metallic_property.get())
-            ? std::optional<float>{material.get_value(Material::metallic_property)}
+            ? std::optional<float>{material.get_animation_base_value(Material::metallic_property)}
             : std::optional<float>{};
         if (!write_spline_attribute(surface.props, "inputs:metallic", channels.metallic, 1, metallic)) {
             if (metallic.has_value()) {
@@ -2093,7 +2093,7 @@ private:
             );
         }
         const std::optional<float> opacity = (is_local(material, Material::opacity_property.get()) && !opacity_from_vertex_color)
-            ? std::optional<float>{material.get_value(Material::opacity_property)}
+            ? std::optional<float>{material.get_animation_base_value(Material::opacity_property)}
             : std::optional<float>{};
         if (opacity_from_vertex_color) {
             // Nothing of `opacity` is written: the reader below supplies it.
@@ -2109,8 +2109,8 @@ private:
         // UsdPreviewSurface says a positive opacityThreshold is a cutout;
         // that threshold is the only form the erhe blending mode has, so it
         // is written for an alpha-test material and for nothing else.
-        if (material.get_value(Material::blending_mode_property) == erhe::primitive::Material_blending_mode::alpha_test) {
-            surface.opacityThreshold.set_value(material.get_value(Material::alpha_cutoff_property));
+        if (material.get_animation_base_value(Material::blending_mode_property) == erhe::primitive::Material_blending_mode::alpha_test) {
+            surface.opacityThreshold.set_value(material.get_animation_base_value(Material::alpha_cutoff_property));
         }
 
         if (base_color_from_vertex_color) {
@@ -3067,7 +3067,7 @@ private:
                 props,
                 "visibility",
                 lightusd::to_string(
-                    item.get_value(erhe::Item_base::visible_property)
+                    item.get_animation_base_value(erhe::Item_base::visible_property)
                         ? lightusd::Visibility::Inherited
                         : lightusd::Visibility::Invisible
                 )
@@ -4962,7 +4962,7 @@ private:
         const erhe::Item_base& item = *override_root.item;
         if (is_override_available(carrier, item, erhe::Item_base::visible_property.get())) {
             typed_prim.visibility.set_value(
-                item.get_value(erhe::Item_base::visible_property)
+                item.get_animation_base_value(erhe::Item_base::visible_property)
                     ? lightusd::Visibility::Inherited
                     : lightusd::Visibility::Invisible
             );
@@ -5970,15 +5970,15 @@ private:
         // clippingRange is the clip range of the projection the prim is
         // written with: only Type::orthographic is written as a USD
         // orthographic camera, every other type as a perspective one.
-        const erhe::scene::Projection::Type projection_type = camera.get_value(Camera::projection_type_property);
+        const erhe::scene::Projection::Type projection_type = camera.get_animation_base_value(Camera::projection_type_property);
         const bool                          orthographic    = (projection_type == erhe::scene::Projection::Type::orthographic);
         const erhe::property::Property<float>& z_near_property = orthographic ? Camera::orthographic_z_near_property : Camera::perspective_z_near_property;
         const erhe::property::Property<float>& z_far_property  = orthographic ? Camera::orthographic_z_far_property  : Camera::perspective_z_far_property;
         if (is_local(camera, z_near_property.get()) || is_local(camera, z_far_property.get())) {
             geom_camera.clippingRange.set_value(
                 lightusd::value::float2{
-                    camera.get_value(z_near_property),
-                    camera.get_value(z_far_property)
+                    camera.get_animation_base_value(z_near_property),
+                    camera.get_animation_base_value(z_far_property)
                 }
             );
         }
@@ -5986,18 +5986,18 @@ private:
             geom_camera.projection.set_value(lightusd::GeomCamera::Projection::Orthographic);
             // A USD aperture is in tenths of a scene unit.
             if (is_local(camera, Camera::ortho_width_property.get())) {
-                geom_camera.horizontalAperture.set_value(camera.get_value(Camera::ortho_width_property) * 10.0f);
+                geom_camera.horizontalAperture.set_value(camera.get_animation_base_value(Camera::ortho_width_property) * 10.0f);
             }
             if (is_local(camera, Camera::ortho_height_property.get())) {
-                geom_camera.verticalAperture.set_value(camera.get_value(Camera::ortho_height_property) * 10.0f);
+                geom_camera.verticalAperture.set_value(camera.get_animation_base_value(Camera::ortho_height_property) * 10.0f);
             }
         } else if (is_local(camera, Camera::fov_x_property.get()) || is_local(camera, Camera::fov_y_property.get())) {
             geom_camera.focalLength.set_value(c_export_focal_length);
             geom_camera.horizontalAperture.set_value(
-                2.0f * c_export_focal_length * std::tan(0.5f * camera.get_value(Camera::fov_x_property))
+                2.0f * c_export_focal_length * std::tan(0.5f * camera.get_animation_base_value(Camera::fov_x_property))
             );
             geom_camera.verticalAperture.set_value(
-                2.0f * c_export_focal_length * std::tan(0.5f * camera.get_value(Camera::fov_y_property))
+                2.0f * c_export_focal_length * std::tan(0.5f * camera.get_animation_base_value(Camera::fov_y_property))
             );
         }
         // USD states the exposure as a stop and erhe as the linear multiplier
@@ -6005,7 +6005,7 @@ private:
         // positive multiplier is a stop; a zero or negative one is named in a
         // warning and left unwritten, and the file keeps USD's own default.
         if (is_local(camera, Camera::exposure_property.get())) {
-            const float exposure = camera.get_value(Camera::exposure_property);
+            const float exposure = camera.get_animation_base_value(Camera::exposure_property);
             if (exposure > 0.0f) {
                 geom_camera.exposure.set_value(std::log2(exposure));
             } else {
@@ -6018,7 +6018,7 @@ private:
                 );
             }
         }
-        if (is_local(camera, Camera::infinite_z_far_property.get()) && camera.get_value(Camera::infinite_z_far_property)) {
+        if (is_local(camera, Camera::infinite_z_far_property.get()) && camera.get_animation_base_value(Camera::infinite_z_far_property)) {
             add_warning(
                 fmt::format(
                     "camera '{}' has an infinite far plane, which USD cannot express - clippingRange carries the finite range",
@@ -6041,15 +6041,15 @@ private:
         using erhe::scene::Light;
 
         if (is_local(light, Light::color_property.get())) {
-            const glm::vec3 color = light.get_value(Light::color_property);
+            const glm::vec3 color = light.get_animation_base_value(Light::color_property);
             usd_light.color.set_value(lightusd::value::color3f{color.x, color.y, color.z});
         }
         if (is_local(light, Light::temperature_property.get())) {
             usd_light.enableColorTemperature.set_value(true);
-            usd_light.colorTemperature.set_value(light.get_value(Light::temperature_property));
+            usd_light.colorTemperature.set_value(light.get_animation_base_value(Light::temperature_property));
         }
         if (is_local(light, Light::cast_shadow_property.get())) {
-            usd_light.shadowEnable.set_value(light.get_value(Light::cast_shadow_property));
+            usd_light.shadowEnable.set_value(light.get_animation_base_value(Light::cast_shadow_property));
         }
         // The keys of a clip driving the light, beside those values
         // (doc/erhe/usd.md, "Time samples"). erhe has no exposure on a
@@ -6058,7 +6058,7 @@ private:
         // in.
         const Item_attribute_channels channels = get_attribute_channels(light);
         const std::optional<float>    intensity = is_local(light, Light::intensity_property.get())
-            ? std::optional<float>{light.get_value(Light::intensity_property)}
+            ? std::optional<float>{light.get_animation_base_value(Light::intensity_property)}
             : std::optional<float>{};
         // A cubic clip writes the attribute as a spline carrying its own
         // default, so the schema attribute is left to it.
@@ -6090,7 +6090,7 @@ private:
         using erhe::scene::Light;
         using erhe::scene::Light_type;
 
-        const Light_type light_type = light.get_value(Light::light_type_property);
+        const Light_type light_type = light.get_animation_base_value(Light::light_type_property);
         if (light_type == Light_type::directional) {
             lightusd::DistantLight distant_light;
             distant_light.name = prim_name;
@@ -6110,8 +6110,8 @@ private:
         sphere_light.radius.set_value(0.0f);
         write_light_api(light, sphere_light);
         if (light_type == Light_type::spot) {
-            const float outer = light.get_value(Light::outer_spot_angle_property);
-            const float inner = light.get_value(Light::inner_spot_angle_property);
+            const float outer = light.get_animation_base_value(Light::outer_spot_angle_property);
+            const float inner = light.get_animation_base_value(Light::inner_spot_angle_property);
             sphere_light.shapingConeAngle.set_value(glm::degrees(outer));
             sphere_light.shapingConeSoftness.set_value((outer > 0.0f) ? std::max(0.0f, 1.0f - (inner / outer)) : 0.0f);
         }

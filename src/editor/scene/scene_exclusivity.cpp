@@ -14,6 +14,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <unordered_set>
 #include <utility>
 
@@ -117,6 +118,7 @@ void Scene_exclusivity::refresh(App_context& context)
         const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
         animations = library->get_all<erhe::scene::Animation>();
     }
+    report_expression_channels(animations);
     std::vector<Node_conflict> previous;
     std::swap(previous, m_conflicts);
     {
@@ -134,6 +136,30 @@ void Scene_exclusivity::refresh(App_context& context)
         (count == 1) ? "it" : "them"
     );
     report(context, previous);
+}
+
+void Scene_exclusivity::report_expression_channels(const Animation_span animations)
+{
+    std::vector<Expression_channel> previous;
+    std::swap(previous, m_expression_channels);
+    collect_expression_channels(animations, m_expression_channels);
+    for (const Expression_channel& channel : m_expression_channels) {
+        const std::shared_ptr<const erhe::Item_base>        item      = channel.item.lock();
+        const std::shared_ptr<erhe::scene::Animation>       animation = channel.animation.lock();
+        const bool is_reported = std::any_of(
+            previous.begin(), previous.end(),
+            [&channel, &item](const Expression_channel& reported) -> bool {
+                return (reported.property == channel.property) && (reported.item.lock() == item);
+            }
+        );
+        if (is_reported || !item || !animation) {
+            continue;
+        }
+        log_scene->warn(
+            "'{}': '{}' of '{}' has an expression and is animated by '{}'; the animation plays over the expression",
+            m_scene_root.get_name(), erhe::property::Property_registry::get().qualified_name(*item, *channel.property), item->get_name(), animation->get_name()
+        );
+    }
 }
 
 void Scene_exclusivity::report(App_context& context, const std::vector<Node_conflict>& previous) const

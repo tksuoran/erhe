@@ -489,7 +489,7 @@ void add_gltf_editor_state(
     // the file as an erhe-authored scene.
     {
         nlohmann::json scene_json{
-            {"ambient_light",  json_vec4(glm::vec4{scene.get_ambient_light(), 0.0f})},
+            {"ambient_light",  json_vec4(glm::vec4{scene.get_animation_base_value(erhe::scene::Scene::ambient_light_property), 0.0f})},
             {"enable_physics", scene_root.has_physics_world()},
         };
         if (!editor_asset_record.empty()) {

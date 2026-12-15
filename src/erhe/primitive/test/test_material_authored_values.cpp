@@ -64,3 +64,16 @@ TEST(Material_authored_values, the_elision_pass_takes_back_default_valued_locals
     EXPECT_EQ(material.get_value_source(Material::metallic_property.get()),   Value_source::local);
     EXPECT_EQ(material.get_metallic(), 0.25f);
 }
+
+// What a save writes while an animation shows its pose.
+TEST(Material_authored_values, the_authored_values_leave_the_animated_layer_out)
+{
+    Material material{std::string_view{"Posed"}};
+    material.set_metallic(0.25f);
+    const Material_values authored = material.get_values();
+    ASSERT_TRUE(material.set_animated_value(Material::metallic_property, 0.75f));
+    ASSERT_TRUE(material.set_animated_value(Material::emissive_property, glm::vec3{1.0f, 2.0f, 3.0f}));
+
+    EXPECT_EQ(material.get_values().metallic, 0.75f);
+    EXPECT_EQ(material.get_authored_values(), authored);
+}

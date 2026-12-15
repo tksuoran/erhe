@@ -4,6 +4,12 @@
 #include <string>
 #include <vector>
 
+namespace erhe {
+    class Item_base;
+}
+namespace erhe::property {
+    class Dependency_property;
+}
 namespace erhe::scene {
     class Animation;
     class Xformable; using Node = Xformable;
@@ -11,58 +17,72 @@ namespace erhe::scene {
 
 namespace editor {
 
+class App_context;
 class Operation;
 
-// LightWave-style keying entry points shared by autokey
-// (Transform_tool::record_transform_operation), the Animation window's
-// Create Key / Delete Key buttons and the MCP keying tools.
+// The one place that makes and removes keys: "+ Key" and "Delete Key" of the Animation window, autokey and the MCP
+// keying tools (doc/editor/editor.md "Keyframing").
 
 // Autokey modes, after LightWave Layout's Auto Key. "Modified" keys only the
-// paths (translation / rotation / scale) an edit actually changed; note that
-// a glTF channel keys a whole path, so per-axis granularity (LightWave's
-// X/Y/Z/H/P/B channels) does not apply.
+// properties an edit actually changed; note that a glTF channel keys a whole
+// path, so per-axis granularity (LightWave's X/Y/Z/H/P/B channels) does not apply.
 enum class Autokey_mode : int {
     off            = 0,
     modified_paths = 1,
-    all_paths      = 2
+    all_paths      = 2  // a node's translation, rotation and scale as well
 };
 
 [[nodiscard]] auto c_str(Autokey_mode mode) -> const char*;
 
-// One node to key, with the paths to write.
+// One item and the properties to key.
 class Keying_request
 {
 public:
-    std::shared_ptr<erhe::scene::Node> node;
-    bool key_translation{false};
-    bool key_rotation   {false};
-    bool key_scale      {false};
+    std::shared_ptr<erhe::Item_base>                        item;
+    std::vector<const erhe::property::Dependency_property*> properties;
 };
 
-// Why a request cannot be keyed (doc/editor/physics.md "Animation and physics on one node"); empty when every one can.
-[[nodiscard]] auto get_keying_refusal(const std::vector<Keying_request>& requests) -> std::string;
-
-// Whether key_nodes() asks get_keying_refusal(), or the caller's entry removes the bodies before it records the keys.
+// Whether the funnel asks the rule against bodies, or the caller's entry removes the bodies before it records the keys.
 enum class Keying_bodies : unsigned int {
     refuse = 0,
     removed_by_entry
 };
 
+// Why the requests cannot be keyed into `animation`, or into a new one when it is null; empty when every one can (doc/editor/editor.md "Keyframing" lists the questions).
+[[nodiscard]] auto get_keying_refusal(
+    App_context&                       context,
+    const erhe::scene::Animation*      animation,
+    const std::vector<Keying_request>& requests,
+    Keying_bodies                      bodies = Keying_bodies::refuse
+) -> std::string;
+
 // Removes every rigid body in the way; none when a character, a pickup or a node that cannot be edited is in the way too.
 [[nodiscard]] auto make_remove_body_operations(const std::vector<Keying_request>& requests) -> std::vector<std::shared_ptr<Operation>>;
 
-// Keys each requested node's current TRS values at `time` into `animation`,
-// creating missing channels (and their LINEAR samplers) on demand. The edits
-// are applied immediately; the returned operation holds before/after
-// snapshots for undo/redo (execute re-applies the already-current "after"
-// state). Returns nullptr when the requests key nothing, and with nothing
-// changed and the reason in `out_refusal` when they are refused.
-[[nodiscard]] auto key_nodes(
+// Keys the effective value of each requested property at `time`, creating the missing channels. Applied at once; the
+// returned operation holds the snapshots for undo and redo. Null when there is nothing to key, and with nothing
+// changed and the reason in `out_refusal` when get_keying_refusal() has one.
+[[nodiscard]] auto key_items(
+    App_context&                                   context,
     const std::shared_ptr<erhe::scene::Animation>& animation,
     const std::vector<Keying_request>&             requests,
     float                                          time,
     std::string&                                   out_refusal,
     Keying_bodies                                  bodies = Keying_bodies::refuse
+) -> std::shared_ptr<Operation>;
+
+// Autokey of a finished edit: keys the edited properties at the playhead into the player's animation, as the autokey
+// mode says. The items hold the edited values. A property that takes no key is left out with a notice, since the edit
+// stands. Null when autokey is off or nothing is keyed; the caller adds the operation to the edit's own undo entry.
+[[nodiscard]] auto make_autokey_operation(App_context& context, std::vector<Keying_request> edits) -> std::shared_ptr<Operation>;
+
+// Deletes the keys at (approximately) `time` from the channels of the requested properties; a request without
+// properties names every channel of its item. Applies and returns as key_items() does.
+[[nodiscard]] auto delete_keys(
+    const std::shared_ptr<erhe::scene::Animation>& animation,
+    const std::vector<Keying_request>&             requests,
+    float                                          time,
+    std::string&                                   out_refusal
 ) -> std::shared_ptr<Operation>;
 
 // An interactive edit (fly camera, gizmo drag) of a node that holds a paused
@@ -71,14 +91,8 @@ enum class Keying_bodies : unsigned int {
 // edit samples the pose again. Returns false when the node holds no pose.
 auto adopt_playback_pose(erhe::scene::Node& node) -> bool;
 
-// Deletes the keys at (approximately) `time` from every channel of
-// `animation` that targets one of `nodes`. Same immediate-apply +
-// snapshot-operation contract as key_nodes(); returns nullptr when no key
-// was deleted.
-[[nodiscard]] auto delete_keys(
-    const std::shared_ptr<erhe::scene::Animation>&         animation,
-    const std::vector<std::shared_ptr<erhe::scene::Node>>& nodes,
-    float                                                  time
-) -> std::shared_ptr<Operation>;
+// The same for one property of any item; a transform component adopts the whole pose. False, with nothing changed,
+// when the property holds no animated value, the item is sealed, or an expression drives the property under the value.
+auto adopt_playback_value(erhe::Item_base& item, const erhe::property::Dependency_property& property) -> bool;
 
 }

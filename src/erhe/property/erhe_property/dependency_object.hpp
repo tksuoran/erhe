@@ -453,16 +453,16 @@ private:
     // descendant reads through its ancestor walk, and what makes an object
     // independent of the tree in an inheritance snapshot.
     [[nodiscard]] auto supplies_value_to_descendants(const Dependency_property& property) const -> bool;
-    [[nodiscard]] auto get_inherited_value(const Dependency_property& property) const -> std::optional<Property_value>;
+    [[nodiscard]] auto get_inherited_value(const Dependency_property& property, Animated_layer layer = Animated_layer::applied) const -> std::optional<Property_value>;
     [[nodiscard]] auto get_style_value    (const Dependency_property& property) const -> std::optional<Property_value>;
     [[nodiscard]] auto has_style_value    (const Dependency_property& property) const -> bool;
     // D33: the value the reference counterpart supplies for the property,
     // uncoerced (the reading object coerces), or nothing.
-    [[nodiscard]] auto get_reference_value(const Dependency_property& property) const -> std::optional<Property_value>;
+    [[nodiscard]] auto get_reference_value(const Dependency_property& property, Animated_layer layer = Animated_layer::applied) const -> std::optional<Property_value>;
     [[nodiscard]] auto has_reference_value(const Dependency_property& property) const -> bool;
     // The layer walk of get_base_value stopped before the inherited
     // branch: what this object supplies to an object referencing it (D33).
-    [[nodiscard]] auto get_supplied_value (const Dependency_property& property, Value_source& out_source) const -> std::optional<Property_value>;
+    [[nodiscard]] auto get_supplied_value (const Dependency_property& property, Value_source& out_source, Animated_layer layer = Animated_layer::applied) const -> std::optional<Property_value>;
     // Every property this object supplies through its reference chain and
     // the style chain of each object on it.
     void for_each_supplied_property(const std::function<void(const Dependency_property&)>& callback) const;

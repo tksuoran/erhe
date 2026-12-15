@@ -307,6 +307,31 @@ void collect_exclusivity_conflicts(const Animation_span animations, erhe::Hierar
     );
 }
 
+void collect_expression_channels(const Animation_span animations, std::vector<Expression_channel>& out_channels)
+{
+    out_channels.clear();
+    for (const std::shared_ptr<erhe::scene::Animation>& animation : animations) {
+        for (const erhe::scene::Animation_channel& channel : animation->channels) {
+            if (
+                !channel.target || (channel.property == nullptr) ||
+                !channel.target->get_expression(*channel.property).has_value() ||
+                !erhe::scene::is_animatable(*channel.target, *channel.property)
+            ) {
+                continue;
+            }
+            const bool is_listed = std::any_of(
+                out_channels.begin(), out_channels.end(),
+                [&channel](const Expression_channel& listed) -> bool {
+                    return (listed.property == channel.property) && (listed.item.lock() == channel.target);
+                }
+            );
+            if (!is_listed) {
+                out_channels.push_back(Expression_channel{.item = channel.target, .property = channel.property, .animation = animation});
+            }
+        }
+    }
+}
+
 void describe_conflict(const Node_conflict& conflict, std::string& out_text)
 {
     out_text.clear();

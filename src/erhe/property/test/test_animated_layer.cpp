@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -224,10 +225,32 @@ TEST(Animated_layer, descendants_inherit_the_animated_value)
     EXPECT_EQ(child.get_value(an_inh), 6.0f);
     EXPECT_EQ(child.get_value_source(an_inh.get()), Value_source::inherited);
     EXPECT_EQ(child.change_count("an_inh"), std::size_t{1});
+    EXPECT_EQ(child.get_animation_base_value(an_inh), 2.0f);
 
     parent.clear_animated_value(an_inh.get());
     EXPECT_EQ(child.get_value(an_inh), 2.0f);
     EXPECT_EQ(child.change_count("an_inh"), std::size_t{2});
+}
+
+TEST(Animated_layer, the_base_value_leaves_out_the_animation_of_an_ancestor_and_of_a_reference)
+{
+    Test_object root{type_c()};
+    Test_object parent{type_c()};
+    Test_object child{type_c()};
+    parent.set_parent(&root);
+    child.set_parent(&parent);
+    root.set_value(an_inh, 3.0f);
+    parent.set_animated_value(an_inh, 6.0f); // holds no value of its own
+    EXPECT_EQ(child.get_value(an_inh), 6.0f);
+    EXPECT_EQ(child.get_animation_base_value(an_inh), 3.0f);
+
+    const std::shared_ptr<Test_object> counterpart = std::make_shared<Test_object>(type_c());
+    Test_object                        instance{type_c()};
+    counterpart->set_value(an_plain, 4.0f);
+    ASSERT_TRUE(instance.set_reference(counterpart));
+    counterpart->set_animated_value(an_plain, 8.0f);
+    EXPECT_EQ(instance.get_value(an_plain), 8.0f);
+    EXPECT_EQ(instance.get_animation_base_value(an_plain), 4.0f);
 }
 
 TEST(Animated_layer, a_sealed_object_accepts_an_animated_value)

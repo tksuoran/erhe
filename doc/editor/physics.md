@@ -324,8 +324,8 @@ would write one transform.
   or the scene animates no node.
 - The rule: a physics-bound node has no channel, and no node above it has a
   transform channel. A node below a body may be animated.
-- No channel drives a value of the three groups: the keying makes transform
-  channels only.
+- No channel drives a value of the three groups: none of them is declared
+  animatable (`doc/erhe/scene.md` "Animation playback").
 
 `scene/animation_physics_exclusivity.hpp` states the rule over nodes and
 channels (`find_exclusivity_conflict()`, `get_exclusivity_refusal()`), with the
@@ -335,7 +335,7 @@ that would break the rule is refused and leaves nothing behind:
 
 | Edit | Where it is refused |
 |---|---|
-| a key ("+ Key", autokey, MCP `animation_create_key`) | `get_keying_refusal()`, before `key_nodes()` changes the animation |
+| a key ("+ Key", autokey, MCP `animation_create_key`) | `get_keying_refusal()`, before `key_items()` changes the animation |
 | a value, an expression, a cleared or a pasted value that binds the node, a variant's value, the binding of a geometry graph whose bake has a body | `Property_set_operation`, `Property_set_apply_operation`: a plain value before the write; what only the write can tell is taken back |
 | placement (brush, kit, prefab, character, pickup), paste, duplicate, the paste of an animation | `Item_insert_remove_operation`, the insert |
 | a move in the Hierarchy, grouping | `Item_parent_change_operation` |
@@ -358,7 +358,8 @@ that would break the rule is refused and leaves nothing behind:
   refusal and "Remove Body and Insert Key": one undo entry that removes every
   body in the way and records the keys, the new animation among them. It is not
   offered when a character, a pickup or a node that cannot be edited is in the
-  way. Autokey records the transform edit and leaves the node without a key.
+  way, nor when the key is refused for another reason as well (a lock, an
+  expression). Autokey records the transform edit and leaves the node without a key.
 - Nothing is asked per frame: the rows and buttons stay enabled, and the
   refusal follows the press in the status bar.
 

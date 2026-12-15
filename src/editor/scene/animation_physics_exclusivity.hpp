@@ -8,6 +8,7 @@
 
 namespace erhe {
     class Hierarchy;
+    class Item_base;
 }
 namespace erhe::property {
     class Dependency_property;
@@ -81,6 +82,18 @@ public:
 
 // Every conflict at and below `root`, in tree order (doc/editor/physics.md "Conflicts in loaded data" has the cost).
 void collect_exclusivity_conflicts(Animation_span animations, erhe::Hierarchy& root, std::vector<Node_conflict>& out_conflicts);
+
+// A property that has an expression and a channel, which loaded data may bring: the channel plays over the expression.
+class Expression_channel
+{
+public:
+    std::weak_ptr<const erhe::Item_base>       item;
+    const erhe::property::Dependency_property* property{nullptr};
+    std::weak_ptr<erhe::scene::Animation>      animation; // the first one
+};
+
+// Each (item, property) once, with a channel that plays.
+void collect_expression_channels(Animation_span animations, std::vector<Expression_channel>& out_channels);
 
 // "'Box' has a rigid body and is animated by 'Clip'": the present names, into a string whose capacity is kept.
 void describe_conflict(const Node_conflict& conflict, std::string& out_text);

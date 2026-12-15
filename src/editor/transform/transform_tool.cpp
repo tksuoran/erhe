@@ -3969,50 +3969,33 @@ auto Transform_tool::record_transform_operation() -> std::string
         compompound_parameters.operations.push_back(node_operation);
     }
 
-    // Autokey (LightWave-style): when enabled and an animation is targeted,
-    // key the edited nodes at the current play position. The keying operation
-    // joins the same compound, so a single undo reverts both the transform
-    // and the keys it created.
+    // Autokey (LightWave-style): the keying operation joins the same
+    // compound, so a single undo reverts both the transform and the keys.
     Animation_player* player = m_context.animation_player;
-    if ((player != nullptr) && (player->get_autokey_mode() != Autokey_mode::off)) {
-        const std::shared_ptr<erhe::scene::Animation>& animation = player->get_animation();
-        if (animation) {
-            constexpr float epsilon = 1.0e-6f;
-            const bool key_all = player->get_autokey_mode() == Autokey_mode::all_paths;
-            std::vector<Keying_request> requests;
-            requests.reserve(shared.entries.size());
-            for (auto& entry : shared.entries) {
-                const erhe::scene::Trs_transform& before = entry.parent_from_node_before;
-                const erhe::scene::Trs_transform& after  = entry.node->parent_from_node_transform();
-                const bool translation_changed = glm::any(glm::greaterThan(glm::abs(after.get_translation() - before.get_translation()), glm::vec3{epsilon}));
-                const bool scale_changed       = glm::any(glm::greaterThan(glm::abs(after.get_scale()       - before.get_scale()),       glm::vec3{epsilon}));
-                const glm::quat rotation_delta = after.get_rotation() - before.get_rotation();
-                const bool rotation_changed =
-                    (std::abs(rotation_delta.x) > epsilon) ||
-                    (std::abs(rotation_delta.y) > epsilon) ||
-                    (std::abs(rotation_delta.z) > epsilon) ||
-                    (std::abs(rotation_delta.w) > epsilon);
-                requests.push_back(
-                    Keying_request{
-                        .node            = entry.node,
-                        .key_translation = key_all || translation_changed,
-                        .key_rotation    = key_all || rotation_changed,
-                        .key_scale       = key_all || scale_changed
-                    }
-                );
-                // The transform edit stands; a node that takes no channel stays without a key.
-                const std::string node_refusal = get_keying_refusal({requests.back()});
-                if (!node_refusal.empty()) {
-                    m_context.operation_stack->note_refusal("Autokey: " + node_refusal);
-                    requests.pop_back();
-                }
-            }
-            std::string                refusal;
-            std::shared_ptr<Operation> keying_operation = key_nodes(animation, requests, player->get_time(), refusal);
-            if (keying_operation) {
-                compompound_parameters.operations.push_back(std::move(keying_operation));
-                player->on_animation_edited(animation);
-            }
+    if ((player != nullptr) && (player->get_autokey_mode() != Autokey_mode::off) && player->get_animation()) {
+        constexpr float epsilon = 1.0e-6f;
+        std::vector<Keying_request> edits;
+        edits.reserve(shared.entries.size());
+        for (auto& entry : shared.entries) {
+            const erhe::scene::Trs_transform& before = entry.parent_from_node_before;
+            const erhe::scene::Trs_transform& after  = entry.node->parent_from_node_transform();
+            const bool translation_changed = glm::any(glm::greaterThan(glm::abs(after.get_translation() - before.get_translation()), glm::vec3{epsilon}));
+            const bool scale_changed       = glm::any(glm::greaterThan(glm::abs(after.get_scale()       - before.get_scale()),       glm::vec3{epsilon}));
+            const glm::quat rotation_delta = after.get_rotation() - before.get_rotation();
+            const bool rotation_changed =
+                (std::abs(rotation_delta.x) > epsilon) ||
+                (std::abs(rotation_delta.y) > epsilon) ||
+                (std::abs(rotation_delta.z) > epsilon) ||
+                (std::abs(rotation_delta.w) > epsilon);
+            Keying_request& edit = edits.emplace_back();
+            edit.item = entry.node;
+            if (translation_changed) { edit.properties.push_back(erhe::scene::Xformable::translation_property.get_ptr()); }
+            if (rotation_changed)    { edit.properties.push_back(erhe::scene::Xformable::rotation_property.get_ptr()); }
+            if (scale_changed)       { edit.properties.push_back(erhe::scene::Xformable::scale_property.get_ptr()); }
+        }
+        std::shared_ptr<Operation> keying_operation = make_autokey_operation(m_context, std::move(edits));
+        if (keying_operation) {
+            compompound_parameters.operations.push_back(std::move(keying_operation));
         }
     }
 

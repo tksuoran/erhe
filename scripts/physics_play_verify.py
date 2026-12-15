@@ -1086,11 +1086,11 @@ def animation_keys(scene):
 
 def make_animation(editor, scene):
     """A translation clip of Shelf with keys at 0 s and 1 s, shown in the Animation window."""
-    scene.call("animation_create_key", nodes=["Shelf"], paths=["translation"], time=0.0)
+    scene.call("animation_create_key", items=["Shelf"], properties=["translation"], time=0.0)
     editor.wait_idle()
     scene.call("set_node_transform", node_name="Shelf", translation=[5.0, 1.0, -3.0])
     editor.wait_idle()
-    scene.call("animation_create_key", nodes=["Shelf"], paths=["translation"], time=1.0)
+    scene.call("animation_create_key", items=["Shelf"], properties=["translation"], time=1.0)
     editor.wait_idle()
 
 
@@ -1299,7 +1299,7 @@ def check_exclusivity_insert_key(editor, screenshot_dir):
 def check_exclusivity_edits(editor):
     """Edits of the user interface that would bring a body to a keyed node: each drops its operation."""
     scene = Scene(editor)
-    scene.call("animation_create_key", nodes=["Shelf"], paths=["translation"], time=0.0)
+    scene.call("animation_create_key", items=["Shelf"], properties=["translation"], time=0.0)
     editor.wait_idle()
     names = NODES + ("Shelf",)
     start = exclusivity_state(scene, names)
@@ -1315,7 +1315,7 @@ def check_exclusivity_edits(editor):
     scene.call("level_place_pieces", pieces=[{"shape": "nature.grass_tuft", "position": [0.0, 0.0, 8.0], "name": "Tuft"}])
     editor.wait_idle()
     for name in ("Plate", "Tuft"):
-        scene.call("animation_create_key", nodes=[name], paths=["translation"], time=0.0)
+        scene.call("animation_create_key", items=[name], properties=["translation"], time=0.0)
         editor.wait_idle()
     names += ("Plate", "Tuft")
     start = exclusivity_state(scene, names)
@@ -1355,7 +1355,7 @@ def check_exclusivity_edits(editor):
 def check_exclusivity_file(editor, work):
     """A file with a body and a channel on one node, as another program writes it: nothing is dropped."""
     scene = Scene(editor)
-    scene.call("animation_create_key", nodes=["Shelf"], paths=["translation"], time=0.0)
+    scene.call("animation_create_key", items=["Shelf"], properties=["translation"], time=0.0)
     editor.wait_idle()
     path = os.path.join(work, "conflict.gltf")
     editor.save(scene.name, path)
@@ -1377,7 +1377,7 @@ def check_exclusivity_file(editor, work):
     scene.call("reparent_item", item_name="Box", parent_name="Shelf")
     editor.wait_idle()
     check("exclusivity: a move that adds no animated node above the body runs", scene.details("Box")["parent"] == "Shelf")
-    refusal = scene.refusal("animation_create_key", nodes=["Box"])
+    refusal = scene.refusal("animation_create_key", items=["Box"])
     check("exclusivity: a key on it is refused", "'Box' has a rigid body" in str(refusal), f"{refusal}")
     editor.close(scene.name)
 
@@ -1593,7 +1593,7 @@ def check_conflicts_prefab(editor, work):
     carrier  = scene.call("get_node_details", node_id=part["id"])["parent"]
     while "part" not in carrier.lower():
         carrier = scene.details(carrier)["parent"]
-    scene.call("animation_create_key", nodes=[carrier], paths=["translation"], time=0.0)
+    scene.call("animation_create_key", items=[carrier], properties=["translation"], time=0.0)
     editor.wait_idle()
     check("conflicts: an instance without a body is in none", conflict_texts(scene) == [], f"{conflict_texts(scene)}")
 

@@ -206,31 +206,29 @@ auto resolve_reference_by_name(App_context& context, const erhe::Item_base& from
     return find_item_in_scene_by_reference(*scene_root, name_or_path);
 }
 
+auto is_item_of_scene(const App_context& context, const erhe::Item_base& item, const Scene_root& scene_root) -> bool
+{
+    const erhe::Item_host* const host       = item.get_item_host();
+    const erhe::Item_host* const scene_host = &scene_root;
+    if (host != nullptr) {
+        return host == scene_host;
+    }
+    // An unhosted item: the scene whose content library lists it (a resource this scene references but does not
+    // own), else the scene the manager records as defining it.
+    const std::shared_ptr<Content_library> library = scene_root.get_content_library();
+    if (library && library->has_item(item)) {
+        return true;
+    }
+    return (context.asset_manager != nullptr) && context.asset_manager->is_defined_by(item, scene_host);
+}
+
 auto find_scene_root_for_item(App_context& context, const erhe::Item_base& item) -> Scene_root*
 {
     if (context.app_scenes == nullptr) {
         return nullptr;
     }
-    const erhe::Item_host* const host = item.get_item_host();
     for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
-        if (!scene_root) {
-            continue;
-        }
-        const erhe::Item_host* const candidate = scene_root.get();
-        if (host != nullptr) {
-            if (host == candidate) {
-                return scene_root.get();
-            }
-            continue;
-        }
-        // An unhosted item: the scene whose content library lists it (a
-        // resource this scene references but does not own), else the scene
-        // the manager records as defining it.
-        const std::shared_ptr<Content_library>& library = scene_root->get_content_library();
-        if (library && library->has_item(item)) {
-            return scene_root.get();
-        }
-        if ((context.asset_manager != nullptr) && context.asset_manager->is_defined_by(item, candidate)) {
+        if (scene_root && is_item_of_scene(context, item, *scene_root)) {
             return scene_root.get();
         }
     }

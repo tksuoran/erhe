@@ -1202,6 +1202,29 @@ above it. It returns `scene_name`, `node_id`, `removed`, `queued` and the
 python3 scripts/mcp_call.py resolve_physics_conflict '{"scene_name":"robot.glb","node_name":"Arm","remove":"channels"}'
 ```
 
+### animation_create_key, animation_delete_key
+
+Key any animatable property of any item of a scene into the targeted animation
+(`set_animation_target`, `animation_playback` `animation`); the rules are in
+`doc/editor/editor.md` "Keyframing". `items` lists names, paths or session ids (a
+light, a camera, a material, the scene by its name) and defaults to the
+selection; `properties` lists names as `get_item_properties` gives them and
+defaults to `translation`, `rotation` and `scale`, which only nodes have. `time`
+defaults to the playhead. `animation_create_key` makes and targets an animation
+when none is targeted. `animation_delete_key` without `properties` takes the
+keys of every channel of the items; the last key of a channel stays.
+
+```bash
+python3 scripts/mcp_call.py animation_create_key '{"scene_name": "Default Scene", "items": ["Key Light"], "properties": ["intensity"], "time": 0.0}'
+# -> {"animation": "Animation", "items": [{"name": "Key Light", "id": 812, "properties": ["intensity"]}], "time": 0.0, "channels_created": 1, "channels": 1}
+```
+
+The value is the effective one: the pose while `animation_playback` shows one.
+A new key shows its pose, so a scripted sequence stops the playback before it
+sets the next value: `animation_playback {"action": "stop"}`, `set_item_property`,
+`animation_create_key`. A refusal is an error reply naming the item and the
+cause, and nothing changes.
+
 ### set_graphics_preset
 
 Set shadow fields of the graphics preset in effect, and the draw-list gate,
