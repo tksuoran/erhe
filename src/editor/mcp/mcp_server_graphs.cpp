@@ -376,7 +376,8 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
 
     // The evaluation barrier (mutation tools return without waiting): defer
     // until every graph is evaluated; an in-flight run counts as progress.
-    if (window->advance_evaluation() == Evaluation_state::in_flight) {
+    const Evaluation_state evaluation = window->advance_evaluation();
+    if (evaluation == Evaluation_state::in_flight) {
         mark_current_request_progress();
         m_defer_current_request = true;
         return {};
@@ -431,6 +432,7 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
     result["graph_mesh_id"]   = graph_mesh->get_id();
     result["display_node_id"] = graph_mesh->graph().get_display_node_id();
     result["ghost_node_id"]   = graph_mesh->graph().get_ghost_node_id();
+    result["evaluation_held"] = (evaluation == Evaluation_state::held); // a scene plays: the payloads may be older than the graph
     return make_json_content(result).dump();
 }
 

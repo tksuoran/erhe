@@ -190,6 +190,10 @@ void async_for_nodes_with_mesh(
     const bool                                                  op_builds_gpu_meshes
 )
 {
+    // A result computed now would land after the play's end (an op that makes no mesh finalizes derived data).
+    if (op_builds_gpu_meshes && context.operation_stack->refuse_during_play("Mesh operation")) {
+        return;
+    }
     purge_completed_tasks();
 
     // Locate the item host from the first mesh-carrying content node. A

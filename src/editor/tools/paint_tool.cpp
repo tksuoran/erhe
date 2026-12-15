@@ -509,9 +509,9 @@ void Paint_tool::end_stroke()
         return;
     }
     if (operations.size() == 1) {
-        m_context.operation_stack->queue(operations.front());
+        m_context.operation_stack->queue_applied(operations.front());
     } else {
-        m_context.operation_stack->queue(
+        m_context.operation_stack->queue_applied(
             std::make_shared<Compound_operation>(
                 Compound_operation::Parameters{.operations = std::move(operations)}
             )
@@ -1123,15 +1123,18 @@ void Paint_tool::finish_brush_stroke(const Paint_stroke_outcome outcome)
     if (outcome == Paint_stroke_outcome::ended) {
         const std::shared_ptr<Operation> operation = m_channel_stroke.end();
         if (operation) {
-            m_context.operation_stack->queue(operation);
-            last.recorded = true;
+            last.recorded = (m_context.operation_stack->queue_applied(operation) != Operation_outcome::refused);
+            if (!last.recorded) {
+                last.outcome = Paint_stroke_outcome::refused;
+                last.refusal = operation->get_error();
+            }
         }
     } else {
         m_channel_stroke.cancel();
     }
     log_tools->info(
         "Paint brush: stroke {} on '{}' primitive {}: {} vertices{}",
-        c_str(outcome), last.mesh_name, last.primitive_index, last.changed_vertices, last.recorded ? ", one undo entry" : ""
+        c_str(last.outcome), last.mesh_name, last.primitive_index, last.changed_vertices, last.recorded ? ", one undo entry" : ""
     );
     m_last_stroke = std::move(last);
 }

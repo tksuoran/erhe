@@ -123,21 +123,18 @@ plays, the fixed step count and the recorded start poses of the characters
 and the dynamic bodies. It drives `Scene_characters` through `begin_play()`,
 `end_play()` and `abandon_play()`. `play()`, `stop()` and the node writeback
 run on the main thread's prepare phase, which they assert. `Scene_characters`
-calls `record_character()` and `restore_character()` under its mutex, so the
+calls `record_character()` under its mutex, so the
 mutex of `Scene_play` is the inner one and no call into `Scene_characters`
 holds it.
 
-- `play()` records each character node's start pose - its world transform,
-  once per play - and creates a `Character_controller` at the node's world
+- `play()` records each character node's start pose, its authored local
+  transform, and creates a `Character_controller` at the node's world
   position (the feet) and yaw (its -Z axis seen from above) with the
   resolved settings, gives it a `Scripted_driver` (the player's character a
   `Player_driver` unless the play's player driver is `bot`, `doc/editor/game.md`
   "Play and stop"; a bot's first goal replaces it, "Bots") and starts the fixed step count at 0. It records the dynamic bodies for the stop as well
   (`doc/editor/game.md` "Play and stop"). A node outside the active subtree (`Item_base::is_active()`
-  false) gets no controller until it becomes active; a node deactivated
-  during play loses its controller and keeps its start pose, and a
-  reactivated one gets a new controller at its node's pose without
-  recording another start pose.
+  false) gets no controller.
 - `play_scene()` is the entry point of `Game_play::play()` (MCP
   `game_play`, `doc/editor/game.md`): it
   refuses a scene without a physics world, with static physics off or
@@ -145,26 +142,21 @@ holds it.
   (`doc/editor/physics.md` "Play"). A playing scene simulates whatever
   the scene's simulation setting (`doc/editor/game.md` "Play and stop").
 - `stop()` destroys the controllers and drivers and, for a revert, writes
-  each recorded start back: the node's local transform, or its world pose
-  when its parent changed during the play, whether or not the character has a
+  each recorded local transform back, whether or not the character has a
   controller (`doc/editor/physics.md` "Play").
   `stop_scene()` (`Game_play::stop()`, MCP
   `game_stop`) refuses while a save, Export or navigation build reads the
   scene, since the stop writes the character nodes.
-- A character added while playing (a create, an insert, the undo of a
-  delete, a kind set) records its start pose and gets its controller at
-  once. One removed while playing (a delete, its kind set to `none`) loses
-  its controller and its node is written back to its start pose as it
-  leaves, so an undo of the delete brings it back there.
+- The characters of a play are those the scene has when it starts: edits are
+  refused until the stop (`doc/editor/operations.md` "While a scene plays").
 - A scene that closes or is destroyed while playing ends play without
   writing its nodes (`Scene_play::abandon()`); a close is refused while a save
   reads the scene (`Scene_root::request_close()`), and a closed scene is
   never saved again.
-- The settings are read when a controller is made: an override edited
-  while playing applies from the next `play()`.
+- The settings are read when a controller is made, at `play()`.
 - A transform write to a playing character's node by anything other than
-  the writeback (a gizmo drag, MCP `set_node_transform`, an undo, a move of
-  an ancestor) is seen by the node's transform observer, which marks the
+  the writeback (a held gizmo drag of the node or an ancestor, an animated
+  ancestor) is seen by the node's transform observer, which marks the
   entry. The next frame's `before_physics_simulation_steps()` compares the
   node's world pose with the pose the writeback last gave it and teleports
   the controller (`Character_controller::teleport()`) only when they differ
@@ -176,8 +168,8 @@ holds it.
 - Every writer of the scene's node transforms to a file refuses a playing
   scene with `get_scene_play_refusal()` ("<action> of '<scene>' refused:
   the scene is playing; ..."), so a scene file never holds played poses:
-  `Scene_save_service::start()` for Save Scene, Export and Bake World-Space
-  Meshes (a status or navigation job writes no scene file and runs), MCP
+  `Scene_save_service` for Save Scene, Export, Bake World-Space Meshes and
+  Build Navigation Mesh (a status job waits for the stop), MCP
   `export_gltf` and File > Save glTF (standard).
 
 ## Step order
@@ -558,21 +550,18 @@ static box floor, `character_create` makes a player with two overrides whose
 capsule takes the navigation agent defaults, under a "Carrier" node;
 `character_set_input` is refused before play; `game_play` starts one
 controller; the character drops onto the floor and is grounded with the
-floor's node as its ground and an upward normal; walking forward, with the
-carrier's transform written in place every frame, it reaches the walk speed,
+floor's node as its ground and an upward normal; walking forward it reaches the walk speed,
 advances by the walk speed times the time of the steps along its facing
 (within 1 %) and is never teleported, and its node's world transform equals
 the controller's pose (read in one frame with `batch`); without input it
 brakes to rest; a jump leaves the ground, reaches the jump height (within
-3 cm), lands and jumps once; a `set_node_transform` of the character
-teleports it once to the written pose and it falls onto the floor from
-there; a save and an `export_gltf` while playing are refused and write no
-file; `game_stop` restores the node's start pose; a character inactive at
-the stop, one reactivated during play, one reparented during play and one
-deleted during play (then stop and undo) all end at the start pose; a save,
+3 cm), lands and jumps once; a
+move, a deactivation, a kind change, a reparent and a delete of the character
+and a new character while playing are refused and change nothing; a save and
+an `export_gltf` while playing are refused and write no
+file; `game_stop` restores the node's start pose, after a second play too; a save,
 close and open keep the character's kind, overrides and pose; the group logs
-no warning or error but the refusals it provokes. Skipping the teleport's
-pose comparison fails the walk.
+no warning or error.
 
 Group `--only-stations` (`--level <file>`, `--trace <station>`) runs the
 stations of the character test level (`doc/editor/character_test_level.md`):
@@ -607,10 +596,8 @@ Second, the rock bot's input at every step, given to a scripted character
 from the same start in a play of its own, walks the bot's trajectory bit for
 bit. Third, two bots in a play without a player: a goal change at half the
 path plans once, from straight above the bot's position to the new goal; a
-static box placed across the other bot's path and a navigation mesh rebuild,
-made without a step between them, tell both bots to plan again, and the next
-plan goes around the box; both arrive, each with one plan per goal set and
-navigation change, and a bot at speed scale 1 walks at the walk speed. Last,
+new static box and a navigation mesh build are refused and make neither bot
+plan again; both arrive, each with one plan per goal set, and a bot at speed scale 1 walks at the walk speed. Last,
 a play with the level's player and a bot following a goal reports the
 drivers `player` and `bot`, and `character_set_input` is refused for the bot.
 The group logs no warning or error, and `character_set_goal` is refused

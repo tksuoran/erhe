@@ -78,7 +78,7 @@ auto count(const std::vector<std::shared_ptr<erhe::Item_base>>& items) -> std::s
 // that manages its own worker-context scope or does no GPU work (the
 // deferred glTF finalize).
 // An op that builds renderable meshes waits until the operations made earlier for its items
-// have applied (doc/editor/operations.md "Async Execution"). Main thread only.
+// have applied (doc/editor/operations.md "Async Execution") and is refused while a scene plays. Main thread only.
 void async_for_nodes_with_mesh(
     App_context&                                         context,
     const std::vector<std::shared_ptr<erhe::Item_base>>& items,

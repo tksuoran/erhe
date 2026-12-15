@@ -492,7 +492,7 @@ void Lod_window::end_level_edit()
             parameters.operations.push_back(std::make_shared<Property_set_operation>(mesh, mode,         before.mode,         mesh->read_local_state(mode)));
             parameters.operations.push_back(std::make_shared<Property_set_operation>(mesh, forced_level, before.forced_level, mesh->read_local_state(forced_level)));
         }
-        m_context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(parameters)));
+        m_context.operation_stack->queue_applied(std::make_shared<Compound_operation>(std::move(parameters)));
     }
     m_edit_entries.clear();
 }

@@ -61,9 +61,10 @@ void Physics_driven_drag::begin(App_context& context, std::vector<Transform_entr
 
         // The body may have moved since the entries were captured (it stays
         // dynamic while selected); the drag starts from where it is now.
-        entry.parent_from_node_before = node->parent_from_node_transform();
-        entry.xform_op_stack_before   = node->copy_xform_op_stack();
-        entry.world_from_node_before  = node->world_from_node_transform();
+        entry.parent_from_node_before   = node->parent_from_node_transform();
+        entry.authored_from_node_before = node->authored_parent_from_node_transform();
+        entry.xform_op_stack_before     = node->copy_xform_op_stack();
+        entry.world_from_node_before    = node->world_from_node_transform();
 
         Driven_node driven_node{};
         driven_node.node      = node;

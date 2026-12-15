@@ -690,16 +690,19 @@ auto Brush_tool::try_rotate(int direction) -> bool
             .time_duration           = follows ? 0.0f : 0.25f
         }
     );
+    Operation_outcome outcome = Operation_outcome::refused;
     if (follows) {
         Compound_operation::Parameters compound{};
         compound.operations.push_back(node_operation);
         m_context.level_kits->append_attachment_follow_ups(std::span<const std::shared_ptr<erhe::scene::Node>>{&node_shared, 1}, compound.operations);
-        m_context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(compound)));
+        outcome = m_context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(compound)));
     } else {
-        m_context.operation_stack->queue(node_operation);
+        outcome = m_context.operation_stack->queue(node_operation);
     }
 
-    set_brush_placement_corner(*node, new_corner);
+    if (outcome != Operation_outcome::refused) {
+        set_brush_placement_corner(*node, new_corner);
+    }
     return true;
 }
 

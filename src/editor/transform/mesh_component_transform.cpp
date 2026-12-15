@@ -699,6 +699,10 @@ void Mesh_component_transform::commit(App_context& context)
     if (!m_active) {
         return;
     }
+    if (context.operation_stack->refuse_during_play("Mesh component edit")) {
+        cancel(context);
+        return;
+    }
     m_active = false;
     const bool scalar = m_scalar;
     m_scalar = false;

@@ -1839,7 +1839,7 @@ auto Mcp_server::action_transform_selection(const json& args) -> std::string
         // commit_component_edit() to queue its undoable operation. Without this, an MCP
         // component edit would deform the live geometry but never commit (and never finalize
         // extrude normals).
-        transform_tool->record_transform_operation();
+        static_cast<void>(transform_tool->record_transform_operation());
         if (shared.component_mode && transform_tool->is_component_edit_active()) {
             transform_tool->commit_component_edit();
         }
@@ -1961,8 +1961,11 @@ auto Mcp_server::action_drag_selection(const json& args) -> std::string
                 return make_error_content("A drag_selection drag is still stepping; release after it returns");
             }
             json nodes = nodes_json();
-            transform_tool->end_scripted_drag();
+            const std::string refusal = transform_tool->end_scripted_drag();
             m_held_selection_drag.reset();
+            if (!refusal.empty()) {
+                return make_error_content(refusal);
+            }
             return make_json_content({{"released", true}, {"nodes", nodes}, {"connector_snap", connector_snap_json(transform_tool->get_connector_snap())}}).dump();
         }
         if ((action != "drag") && (action != "move")) {
@@ -2100,7 +2103,10 @@ auto Mcp_server::action_drag_selection(const json& args) -> std::string
     m_selection_drag_steps.reset();
     json nodes = nodes_json();
     if (finished.release) {
-        transform_tool->end_scripted_drag();
+        const std::string refusal = transform_tool->end_scripted_drag();
+        if (!refusal.empty()) {
+            return make_error_content(refusal);
+        }
     } else {
         m_held_selection_drag = finished;
     }
@@ -4620,6 +4626,8 @@ auto Mcp_server::action_frame_scene(const json& args) -> std::string
         // look through the file's own camera, untouched
     } else if (own_camera) {
         camera = own_camera;   // keep the camera an earlier call created
+    } else if (const std::string refusal = m_context.operation_stack->get_play_refusal("frame_scene, which needs a new camera,"); !refusal.empty()) {
+        return make_error_content(refusal);
     } else {
         std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{scene_root->item_host_mutex};
         camera = std::make_shared<erhe::scene::Camera>("MCP frame camera");

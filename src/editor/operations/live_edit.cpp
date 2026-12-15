@@ -98,8 +98,11 @@ void Live_edit::collect_item_references(std::unordered_set<const erhe::Item_base
     m_operations.collect_item_references(out_items);
 }
 
-auto get_operation_admission(const Operation_request request, const Save_hold save_hold, const Live_edit& live_edit) -> Operation_admission
+auto get_operation_admission(const Operation_request request, const Save_hold save_hold, const Play_hold play_hold, const Live_edit& live_edit) -> Operation_admission
 {
+    if (play_hold == Play_hold::playing) {
+        return (request == Operation_request::queue_from_thread) ? Operation_admission::hold : Operation_admission::refuse;
+    }
     if (live_edit.is_open()) {
         return (request == Operation_request::execute_now) ? Operation_admission::refuse : Operation_admission::hold;
     }

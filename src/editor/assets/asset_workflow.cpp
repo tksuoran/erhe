@@ -297,6 +297,9 @@ void import_texture_into_scene(
     if (!scene_root || (context.texture_file_loader == nullptr) || (context.operation_stack == nullptr)) {
         return;
     }
+    if (context.operation_stack->refuse_during_play("Import texture")) {
+        return;
+    }
     const std::shared_ptr<Content_library> library = scene_root->get_content_library();
     if (!library) {
         log_asset->warn("import texture: scene '{}' has no texture library", scene_root->get_name());
@@ -332,7 +335,8 @@ void import_texture_into_scene(
                 );
                 target_parent.reset();
             }
-            context_ptr->operation_stack->queue(
+            // A play may have started while the image loaded: the import waits for its end.
+            context_ptr->operation_stack->queue_from_thread(
                 make_library_attach_operation(
                     *context_ptr,
                     target_library,

@@ -174,9 +174,7 @@ private:
     Follow_camera_pose                                          m_pose{};
     bool                                                        m_has_pose{false};
     std::weak_ptr<erhe::scene::Node>                            m_camera_node;
-    const erhe::scene::Node*                                    m_camera_parent{nullptr}; // compared only
     erhe::scene::Trs_transform                                  m_camera_parent_from_node{};
-    erhe::scene::Trs_transform                                  m_camera_world_from_node{};
 };
 
 } // namespace editor

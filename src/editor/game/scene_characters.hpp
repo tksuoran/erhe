@@ -301,7 +301,7 @@ private:
     std::vector<Bot_stop>                         m_bot_stops;      // of the current fixed step
     std::vector<std::weak_ptr<erhe::scene::Node>> m_pickup_hides;   // collected, not hidden yet
     std::vector<std::weak_ptr<erhe::scene::Node>> m_pickup_hides_applied;
-    std::vector<Pickup_restore>                   m_pickup_restores; // collected pickups that left during the round
+    std::vector<Pickup_restore>                   m_pickup_restores; // of an ended round, for apply_pickup_visibility()
     std::vector<Pickup_restore>                   m_pickup_restores_applied;
 };
 

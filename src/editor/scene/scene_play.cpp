@@ -107,9 +107,7 @@ auto Scene_play::make_start(erhe::scene::Node& node) -> Play_node_start
     return Play_node_start{
         .node             = node.shared_node_from_this(),
         .parent_from_node = node.authored_parent_from_node_transform(),
-        .xform_op_stack   = node.copy_xform_op_stack(),
-        .parent           = node.get_parent_node().get(),
-        .world_from_node  = node.world_from_node_transform()
+        .xform_op_stack   = node.copy_xform_op_stack()
     };
 }
 
@@ -124,51 +122,11 @@ void Scene_play::record_bodies()
     }
 }
 
-auto Scene_play::has_parent_changed(const Play_node_start& start) -> bool
-{
-    return start.node->get_parent_node().get() != start.parent;
-}
-
 auto Scene_play::is_changed(const Play_node_start& start) -> bool
 {
     return
-        has_parent_changed(start) ||
         !is_bit_equal(start.node->authored_parent_from_node_transform(), start.parent_from_node) ||
         (start.node->copy_xform_op_stack() != start.xform_op_stack);
-}
-
-void Scene_play::restore_node(const Play_node_start& start)
-{
-    // Without a parent the node is out of the scene (a delete), and an undo puts it back under the recorded parent.
-    const std::shared_ptr<erhe::scene::Node> parent = start.node->get_parent_node();
-    if (!parent || (parent.get() == start.parent)) {
-        start.node->restore_local_transform(start.parent_from_node, start.xform_op_stack);
-    } else {
-        start.node->set_world_from_node(start.world_from_node);
-    }
-}
-
-void Scene_play::restore_nodes(const std::vector<Play_node_start>& starts)
-{
-    std::vector<const Play_node_start*> reparented;
-    for (const Play_node_start& start : starts) {
-        if (start.node->get_parent_node() && has_parent_changed(start)) {
-            reparented.push_back(&start);
-        } else {
-            restore_node(start);
-        }
-    }
-    // An edit during the play can reparent a recorded node: each goes to its world pose through current ancestors.
-    std::sort(
-        reparented.begin(), reparented.end(),
-        [](const Play_node_start* lhs, const Play_node_start* rhs) -> bool {
-            return lhs->node->get_depth() < rhs->node->get_depth();
-        }
-    );
-    for (const Play_node_start* const start : reparented) {
-        m_scene_root.get_scene().update_node_transforms();
-        restore_node(*start);
-    }
 }
 
 auto Scene_play::stop(const Play_end end) -> std::vector<Play_node_start>
@@ -205,10 +163,10 @@ auto Scene_play::stop(const Play_end end) -> std::vector<Play_node_start>
     // Outside both mutexes: the transform propagation takes the scene's item host mutex, which the change sites hold
     // when they take Scene_characters' and this one.
     if (end == Play_end::revert) {
-        restore_nodes(starts);
-    } else {
-        // A node an edit reparented or deleted during the play: the edit's own entry holds it.
-        std::erase_if(starts, [](const Play_node_start& start) { return has_parent_changed(start) || (start.node->get_item_host() == nullptr); });
+        // Local transforms do not depend on each other, and the gate keeps the parents as they were.
+        for (const Play_node_start& start : starts) {
+            start.node->restore_local_transform(start.parent_from_node, start.xform_op_stack);
+        }
     }
     m_scene_root.get_scene().update_node_transforms();
     m_scene_root.get_node_physics_system().place_bodies_at_rest();
@@ -258,31 +216,7 @@ void Scene_play::on_fixed_step()
 void Scene_play::record_character(erhe::scene::Node& node)
 {
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-    const bool recorded = std::any_of(
-        m_character_starts.begin(), m_character_starts.end(),
-        [&node](const Play_node_start& start) { return start.node.get() == &node; }
-    );
-    if (!recorded) {
-        m_character_starts.push_back(make_start(node));
-    }
-}
-
-void Scene_play::restore_character(erhe::scene::Node& node)
-{
-    Play_node_start character_start{};
-    {
-        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-        const std::vector<Play_node_start>::iterator i = std::find_if(
-            m_character_starts.begin(), m_character_starts.end(),
-            [&node](const Play_node_start& start) { return start.node.get() == &node; }
-        );
-        if (i == m_character_starts.end()) {
-            return;
-        }
-        character_start = std::move(*i);
-        m_character_starts.erase(i);
-    }
-    restore_node(character_start);
+    m_character_starts.push_back(make_start(node));
 }
 
 auto get_play_refusal(App_context& context, const Scene_root& scene_root) -> const char*
@@ -359,9 +293,6 @@ auto stop_scene(App_context& context, Scene_root& scene_root, const Play_end end
     if (end == Play_end::revert) {
         // What an undo of the nodes' transforms announces.
         for (const Play_node_start& start : changed) {
-            if (start.node->get_item_host() == nullptr) {
-                continue; // deleted during the play
-            }
             context.app_message_bus->node_touched.send_message(
                 Node_touched_message{.source = Node_touch_source::operation_stack, .node = start.node.get()}
             );
@@ -385,10 +316,7 @@ auto stop_scene(App_context& context, Scene_root& scene_root, const Play_end end
             )
         );
     }
-    const Operation_outcome outcome = context.operation_stack->execute_now(
-        std::make_shared<Physics_play_operation>(scene_root.shared_from_this(), std::move(parameters))
-    );
-    ERHE_VERIFY(outcome == Operation_outcome::executed);
+    context.operation_stack->record_play(std::make_shared<Physics_play_operation>(scene_root.shared_from_this(), std::move(parameters)));
     return result;
 }
 

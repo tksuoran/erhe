@@ -64,9 +64,6 @@ public:
     std::shared_ptr<erhe::scene::Node>         node{};
     erhe::scene::Trs_transform                 parent_from_node{};
     std::optional<erhe::scene::Xform_op_stack> xform_op_stack{};
-    // Serve only a node an edit reparented during the play (Scene_play::restore_node()).
-    const erhe::scene::Node*                   parent{nullptr};
-    erhe::scene::Trs_transform                 world_from_node{};
 };
 
 // A scene's play state and the record its stop restores (doc/editor/game.md "Play and stop").
@@ -89,19 +86,14 @@ public:
     // Each fixed step, before the characters'; counts while the scene plays.
     void on_fixed_step();
 
-    // Scene_characters calls these two under its mutex. A node already recorded keeps its first record.
-    void record_character (erhe::scene::Node& node);
-    // The character leaves the play: its node goes back to its start pose and its record is dropped.
-    void restore_character(erhe::scene::Node& node);
+    // Scene_characters::begin_play() calls this under its mutex, once for each character.
+    void record_character(erhe::scene::Node& node);
 
 private:
     [[nodiscard]] static auto make_start (erhe::scene::Node& node) -> Play_node_start;
     [[nodiscard]] static auto is_changed (const Play_node_start& start) -> bool;
-    [[nodiscard]] static auto has_parent_changed(const Play_node_start& start) -> bool;
-    static void restore_node(const Play_node_start& start);
 
     void record_bodies();
-    void restore_nodes(const std::vector<Play_node_start>& starts);
 
     Scene_root&                            m_scene_root;
     // Taken inside Scene_characters' mutex, so no call into Scene_characters holds it.

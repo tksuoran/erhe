@@ -973,7 +973,7 @@ shortened, yaw, pitch) and the `round` of the collection game (`state` none,
 playing or won, `score`, `pickup_count`, `pickups_left`, `caught_count`,
 `start_position`, each pickup and each bot's goal). With a player,
 `game_play` runs a round unless `round` is false (`doc/editor/game.md`
-"Rules"). `game_play` is refused for a scene that is already playing. Undo and redo are refused while a scene plays. A script drives the
+"Rules"). `game_play` is refused for a scene that is already playing. A script drives the
 player with `key_press` and `mouse_drag` over the scene's viewport, the path
 real input takes, or, with `game_play` `player_driver: "bot"`, with
 `character_set_goal` on the player (`doc/editor/game.md` "MCP").
@@ -987,8 +987,8 @@ on the scene's navigation mesh at the next fixed step and walks it
 state, normal and ground node, `grounded`, its `driver`, a bot's `bot`
 state (`following`, `arrived`, `no_path` with its `failure`, `stuck`, the
 path's corners, `plan_count`) and the fixed `step_count` since
-play, which is what a script waits on. A save or `export_gltf` of a playing
-scene is refused. Yaw is in radians, 0 facing -Z.
+play, which is what a script waits on. Every edit and save is
+refused while a scene plays ("physics_play" below). Yaw is in radians, 0 facing -Z.
 `scripts/character_verify.py` drives all of them.
 
 ```bash
@@ -1166,6 +1166,19 @@ where the simulation put them, as one undo entry "Physics play") or `revert`
 two return the same fields, `physics_stop` also `result` and
 `changed_node_count`. A refusal is an error reply naming its cause. A play
 wakes the scene's dynamic bodies, so it needs no `wake_physics_bodies`.
+
+While any scene plays, only tools that read, drive input, select, look, or
+belong to the play run: `physics_drag`, `drag_selection`, the character tools,
+`animation_playback`, `advance_time`, `close_scene` and `request_exit` among
+them. Every other tool, undo, redo, a save of any scene and an editor command
+called by name is an error reply "<tool> of '<scene>' refused: the scene is
+playing; stop or revert the play first" and changes nothing; stop the play
+before the edit. `batch` is refused when any of its calls is. `drag_selection`
+moves nodes, and its release puts them back and replies the refusal, except for
+a dynamic body, which stays in the play. `get_prepared_status` with `refresh` is
+refused, and an `update` stays pending until the stop. `get_geometry_graph` replies `evaluation_held` true while
+a graph waits for the stop. `frame_scene` is refused when it would create its
+camera (`doc/editor/operations.md` "While a scene plays").
 
 ```bash
 python3 scripts/mcp_call.py physics_play '{"scene_name":"Default Scene"}'

@@ -29,6 +29,7 @@ class App_message_bus;
 class Operation;
 class Mcp_server;
 class Operation_stack;
+class Physics_play_operation;
 class Selection_tool;
 
 class Undo_command : public erhe::commands::Command
@@ -94,18 +95,24 @@ public:
     [[nodiscard]] auto can_undo      () const -> bool;
     [[nodiscard]] auto can_redo      () const -> bool;
     [[nodiscard]] auto get_undo_block_reason() const -> const char*;
-    // Undo and redo refuse while a scene plays (get_scene_play_refusal()); empty when none plays.
+    // The one statement of the play gate (doc/editor/operations.md "While a scene plays"); empty when no scene plays.
     [[nodiscard]] auto get_play_refusal(std::string_view action) const -> std::string;
     [[nodiscard]] auto is_any_scene_playing() const -> bool;
+    // For a caller that would change a scene before it has an operation: logs the refusal and returns true while a scene plays.
+    [[nodiscard]] auto refuse_during_play(std::string_view action) const -> bool;
     // True while a scene save runs: queued operations, undo and redo wait.
     [[nodiscard]] auto is_held() const -> bool;
-    void queue(const std::shared_ptr<Operation>& operation);
+    // Refused, and dropped, while a scene plays.
+    auto queue(const std::shared_ptr<Operation>& operation) -> Operation_outcome;
+    // queue() for an operation whose change the caller has made already: update() undoes a refused one.
+    auto queue_applied(const std::shared_ptr<Operation>& operation) -> Operation_outcome;
 
     // Thread-safe variant of queue() for async worker completions (the
     // async_for_nodes_with_mesh callbacks run on tf::Executor workers):
     // appends to a mutex-protected inbox that update() drains on the main
     // thread before executing. This is the ONLY Operation_stack entry point
-    // legal off the main thread.
+    // legal off the main thread. The main thread uses it for the result of
+    // background work, which waits while a scene plays instead of being dropped.
     void queue_from_thread(const std::shared_ptr<Operation>& operation);
 
     // Executes the operation immediately (caller must be on the main
@@ -113,9 +120,12 @@ public:
     // operation's effects to be observable right away, e.g. the MCP
     // server responding to a tool call, or geometry graph edits whose
     // evaluation runs in the same frame. While a save holds the stack the
-    // operation waits in the queue (deferred); while a live edit is open it
-    // is refused with the live edit's reason (is_refused() reads true).
+    // operation waits in the queue (deferred); while a live edit is open or a
+    // scene plays it is refused with the reason (is_refused() reads true).
     auto execute_now(const std::shared_ptr<Operation>& operation) -> Operation_outcome;
+
+    // The kept result of a play that has ended (stop_scene()): recorded while another scene still plays.
+    void record_play(const std::shared_ptr<Physics_play_operation>& operation);
 
     // True during the first execute of a new entry (not undo, redo or an operation a tool runs outside the stack).
     [[nodiscard]] auto is_recording() const -> bool;
@@ -221,6 +231,9 @@ private:
 
     void verify_main_thread() const;
     [[nodiscard]] auto get_admission(Operation_request request) const -> Operation_admission;
+    [[nodiscard]] auto get_refusal_reason() const -> std::string;
+    auto execute_and_record(const std::shared_ptr<Operation>& operation) -> Operation_outcome;
+    void undo_refused_applied();
     [[nodiscard]] auto is_live_edit_owner(const Live_edit_token& token, const char* call) const -> bool;
     void end_live_previews();
     void begin_recording();
@@ -238,6 +251,7 @@ private:
     std::vector<std::shared_ptr<Operation>> m_executed;
     std::vector<std::shared_ptr<Operation>> m_undone;
     std::vector<std::shared_ptr<Operation>> m_queued;
+    std::vector<std::shared_ptr<Operation>> m_refused_applied; // refused by queue_applied(), undone by update()
     bool                                    m_undo_requested{false};
     bool                                    m_redo_requested{false};
 

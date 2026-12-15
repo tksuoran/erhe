@@ -813,6 +813,9 @@ void Animation_window::create_key_for_selection()
     if ((player == nullptr) || (m_context.operation_stack == nullptr)) {
         return;
     }
+    if (m_context.operation_stack->refuse_during_play("Create Key")) {
+        return;
+    }
     std::vector<std::shared_ptr<erhe::scene::Node>> nodes;
     collect_selected_nodes(nodes);
     if (nodes.empty()) {
@@ -880,6 +883,9 @@ void Animation_window::delete_key_for_selection()
 {
     Animation_player* player = m_context.animation_player;
     if ((player == nullptr) || (m_context.operation_stack == nullptr) || !m_animation) {
+        return;
+    }
+    if (m_context.operation_stack->refuse_during_play("Delete Key")) {
         return;
     }
     std::vector<std::shared_ptr<erhe::scene::Node>> nodes;
@@ -1151,6 +1157,9 @@ void Animation_window::set_channel_interpolation(const std::size_t channel_index
     if (!m_animation || (m_context.operation_stack == nullptr)) {
         return;
     }
+    if (m_context.operation_stack->refuse_during_play("Set interpolation")) {
+        return;
+    }
     erhe::scene::Animation& animation = *m_animation.get();
     const std::size_t sampler_index = animation.channels.at(channel_index).sampler_index;
     std::vector<Animation_sampler_state> before;
@@ -1176,6 +1185,9 @@ void Animation_window::set_channel_interpolation(const std::size_t channel_index
 void Animation_window::smooth_channel_tangents(const std::size_t channel_index)
 {
     if (!m_animation || (m_context.operation_stack == nullptr)) {
+        return;
+    }
+    if (m_context.operation_stack->refuse_during_play("Smooth tangents")) {
         return;
     }
     erhe::scene::Animation& animation = *m_animation.get();
@@ -1290,7 +1302,7 @@ void Animation_window::finish_handle_drag(const bool moved)
         for (const Animation_sampler_state& state : m_edit_before) {
             after.push_back(capture_sampler_state(*m_animation.get(), state.sampler_index));
         }
-        m_context.operation_stack->queue(
+        m_context.operation_stack->queue_applied(
             std::make_shared<Animation_edit_operation>(
                 "Edit tangent",
                 m_animation,
@@ -1310,7 +1322,7 @@ void Animation_window::finish_key_drag(const bool moved)
         for (const Animation_sampler_state& state : m_edit_before) {
             after.push_back(capture_sampler_state(*m_animation.get(), state.sampler_index));
         }
-        m_context.operation_stack->queue(
+        m_context.operation_stack->queue_applied(
             std::make_shared<Animation_edit_operation>(
                 "Move keyframes",
                 m_animation,
@@ -1325,6 +1337,9 @@ void Animation_window::finish_key_drag(const bool moved)
 void Animation_window::delete_selected_keys()
 {
     if (!m_animation || m_selection.empty() || (m_context.operation_stack == nullptr)) {
+        return;
+    }
+    if (m_context.operation_stack->refuse_during_play("Delete keyframes")) {
         return;
     }
     erhe::scene::Animation& animation = *m_animation.get();
@@ -1393,6 +1408,9 @@ void Animation_window::insert_key_at(const float time, const ImVec2 mouse_px)
     if (!m_animation || (m_context.operation_stack == nullptr)) {
         return;
     }
+    if (m_context.operation_stack->refuse_during_play("Insert keyframe")) {
+        return;
+    }
     std::size_t channel_index = 0;
     std::size_t component     = 0;
     if (!find_curve_near(mouse_px, c_curve_hit_radius_px, channel_index, component)) {
@@ -1427,6 +1445,9 @@ void Animation_window::insert_keys_at_current_time()
 {
     Animation_player* player = m_context.animation_player;
     if (!m_animation || (player == nullptr) || (m_context.operation_stack == nullptr)) {
+        return;
+    }
+    if (m_context.operation_stack->refuse_during_play("Insert keyframes")) {
         return;
     }
     erhe::scene::Animation& animation = *m_animation.get();

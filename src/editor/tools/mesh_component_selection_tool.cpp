@@ -1973,7 +1973,7 @@ auto Mesh_component_selection_tool::perform_loop_cut(
 
 void Mesh_component_selection_tool::queue_loop_cut(const Scalar_topology_step& topology)
 {
-    m_context.operation_stack->queue(
+    m_context.operation_stack->queue_applied(
         std::make_shared<Fork_geometry_operation>(
             Fork_geometry_operation::Parameters{
                 .mesh            = topology.mesh,
@@ -2904,7 +2904,7 @@ auto Mesh_component_selection_tool::commit_knife_cut(
     }
     selection.set_after_operation(mesh, target.primitive_index, destination, vertices, std::set<GEO::index_t>{}, edges);
 
-    m_context.operation_stack->queue(
+    m_context.operation_stack->queue_applied(
         std::make_shared<Fork_geometry_operation>(
             Fork_geometry_operation::Parameters{
                 .mesh            = mesh,
@@ -3410,7 +3410,7 @@ auto Mesh_component_selection_tool::inset(
     if (!result.changed) {
         return true;
     }
-    m_context.operation_stack->queue(
+    m_context.operation_stack->queue_applied(
         std::make_shared<Fork_geometry_operation>(
             Fork_geometry_operation::Parameters{
                 .mesh            = step.mesh,
@@ -3947,7 +3947,7 @@ auto Mesh_component_selection_tool::bevel(
     if (!result.changed) {
         return true;
     }
-    m_context.operation_stack->queue(
+    m_context.operation_stack->queue_applied(
         std::make_shared<Fork_geometry_operation>(
             Fork_geometry_operation::Parameters{
                 .mesh            = step.mesh,

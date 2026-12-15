@@ -77,7 +77,7 @@ void Scene_settings_edit::commit(Entry& entry)
     }
     const Scene_settings& after = scene_root->get_scene_settings();
     if (!is_same_scene_settings(entry.before, after)) {
-        m_context.operation_stack->queue(std::make_shared<Scene_settings_operation>(scene_root, entry.before, after, "Edit settings"));
+        m_context.operation_stack->queue_applied(std::make_shared<Scene_settings_operation>(scene_root, entry.before, after, "Edit settings"));
         entry.before = after;
     }
 }

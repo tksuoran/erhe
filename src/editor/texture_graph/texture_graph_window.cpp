@@ -1291,14 +1291,15 @@ void Texture_graph_window::graph_time_imgui()
         m_graph_texture->set_time(time); // live: the graphs reading $time render again
     }
     if (ImGui::IsItemDeactivatedAfterEdit() && m_time_edit_before.has_value()) {
-        m_app_context.operation_stack->execute_now(
-            std::make_shared<Property_set_operation>(
-                m_graph_texture,
-                Graph_texture::time_property.get(),
-                std::optional<erhe::property::Property_value>{m_time_edit_before.value()},
-                std::optional<erhe::property::Property_value>{m_graph_texture->get_time()}
-            )
+        const std::shared_ptr<Operation> operation = std::make_shared<Property_set_operation>(
+            m_graph_texture,
+            Graph_texture::time_property.get(),
+            std::optional<erhe::property::Property_value>{m_time_edit_before.value()},
+            std::optional<erhe::property::Property_value>{m_graph_texture->get_time()}
         );
+        if (m_app_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
+            operation->undo(m_app_context);
+        }
     }
     if (!ImGui::IsItemActive()) {
         m_time_edit_before.reset();

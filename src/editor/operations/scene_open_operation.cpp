@@ -147,6 +147,9 @@ void queue_open_scene_gltf(
     std::shared_ptr<Prepared_open>                          prepared_open
 )
 {
+    if (context.operation_stack->refuse_during_play("Open scene")) {
+        return;
+    }
     // Asynchronous path (doc/editor/async_asset_loading_design.md step 6):
     // the task runs the scan AND the parse on workers and spreads residency
     // over frames, so nothing here reads the file on the main thread. The

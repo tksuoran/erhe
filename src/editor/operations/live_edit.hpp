@@ -81,20 +81,26 @@ enum class Save_hold : unsigned int {
     held
 };
 
+// Whether any scene plays (Operation_stack::is_any_scene_playing()).
+enum class Play_hold : unsigned int {
+    none = 0,
+    playing
+};
+
 // How another party hands the stack an operation.
 enum class Operation_request : unsigned int {
-    execute_now = 0, // the caller reads the outcome
-    queue            // queue(), queue_from_thread(): the caller reads nothing
+    execute_now = 0,
+    queue,            // from the main thread
+    queue_from_thread // work computed earlier, which no caller can take back
 };
 
 enum class Operation_admission : unsigned int {
     execute = 0, // runs now
-    hold,        // waits in the queue until the save or the live edit ends
-    refuse       // refused with the live edit's reason
+    hold,        // waits in the queue until the save, the live edit or the play ends
+    refuse       // refused with the reason of the live edit or the play
 };
 
-// The rule for an operation another party hands the stack (doc/editor/operations.md "Live edits"): during a save it
-// waits; during a live edit execute_now() is refused and a queued one waits.
-[[nodiscard]] auto get_operation_admission(Operation_request request, Save_hold save_hold, const Live_edit& live_edit) -> Operation_admission;
+// The rule for an operation another party hands the stack (doc/editor/operations.md "Live edits", "While a scene plays").
+[[nodiscard]] auto get_operation_admission(Operation_request request, Save_hold save_hold, Play_hold play_hold, const Live_edit& live_edit) -> Operation_admission;
 
 } // namespace editor

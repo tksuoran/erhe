@@ -4079,7 +4079,7 @@ void import_usd(
     const std::filesystem::path&       path
 )
 {
-    if (context.operation_stack == nullptr) {
+    if ((context.operation_stack == nullptr) || context.operation_stack->refuse_during_play("Import USD")) {
         return;
     }
     const Usd_import_result import_result = make_import_usd_operation(context, build_info, scene_root, path);

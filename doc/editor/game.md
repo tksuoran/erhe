@@ -37,12 +37,11 @@ A scene plays with a player or without one, and one player plays at a time.
   instead of the `Scripted_driver`, `Game_play` becomes the scene's
   `Play_observer`, the game's commands take the input ("Player input") and
   the follow camera takes a viewport camera of the scene ("Follow camera").
-  The player is remembered by node id for the play: a player character
-  deactivated and reactivated, or deleted and restored by an undo, gets a
-  `Player_driver` again.
 - `Scene_play::play()` records the authored transform of every node with a
   dynamic rigid body and of every character node (`doc/editor/physics.md`
-  "Play"). A body created or made dynamic during play is not recorded.
+  "Play"). Edits are refused until the stop, so the characters, pickups and
+  bodies of a round are the ones the play started with
+  (`doc/editor/operations.md` "While a scene plays").
 - `Game_play::stop(scene, Play_end)` stops through `stop_scene()`; a play
   with a player ends with `Play_end::revert` only, the game's own stops
   (`Game.toggle_play`, MCP `game_stop`) always revert. The stop
@@ -50,12 +49,10 @@ A scene plays with a player or without one, and one player plays at a time.
   `Scene_characters` and takes the record out under its own; the writes run
   with both released, since the scene's transform propagation takes the item
   host mutex, which the change sites hold when they take these two. Every
-  changed node goes back to its recorded local transform (to its world pose
-  at play when an edit reparented it), every body then stands at its node
+  changed node goes back to its recorded local transform, every body then stands at its node
   without velocity, and each pickup the round collected gets back its
   visibility from before the collect ("Pickups"). With a player the stop
-  gives the input back and the camera node its local transform from play (its
-  world transform when its parent changed). A refused stop changes nothing.
+  gives the input back and the camera node its local transform from play. A refused stop changes nothing.
 - The player's side ends in `Game_play::end_player_play()`, the one place
   that gives the input focus back and clears the scene's `Play_observer`: at
   the stop, at the scene's close (camera not restored; `Close_scene_message`,
@@ -63,9 +60,7 @@ A scene plays with a player or without one, and one player plays at a time.
   `Editor::on_close_scene()`, whichever runs first) and at editor exit, where the teardown
   of `Editor` calls `Game_play::shutdown()` before any part is destroyed (the
   focus change walks every command). The destructor of `Game_play` verifies
-  that nothing is left to release. An undo that removes the camera node
-  drops it (`Items_removed_message`), and the follow camera then drives no
-  node.
+  that nothing is left to release.
 - The UI affordance is `Game.toggle_play`: F6, or Commands > Game > Play or
   Stop. It stops the player's play when one runs; otherwise it plays the
   scene of the hovered viewport (else the last hovered one) with that scene's
@@ -384,12 +379,12 @@ ImGui and `erhe::commands` to the game's commands, `Game_play` and the
   stops moving the player, with `get_input_state`'s `hovered_scene` no longer
   the level; that Space jumps to
   the jump height (within 3 cm), a held Space jumps once and repeated
-  presses of a held Space jump once; that a save is refused; and that
+  presses of a held Space jump once; that a save and the delete of a box are refused; and that
   `game_stop`, read in the same frame, gives back the pushed and the
   untouched box's node transform and body position, without velocity, the
   camera node's transform and both characters' start poses bit-exactly with
   the setting still off; after which the Delete key and a click reach the
-  selection tool again, and an undo brings the box deleted during play back
+  selection tool again, and the box under the turned parent is
   at its pose at play. With the setting on, a falling box's node and body
   pose at play come back bit-exactly, without its velocity. A body -
   plain node - body chain that play moves is at its world poses at play on
@@ -402,8 +397,8 @@ ImGui and `erhe::commands` to the game's commands, `Game_play` and the
   out of any round before play; a play with the level's player
   (`player_driver` `bot`) starts a round of all five from the player's start,
   with every bot's goal at the player and the follow camera's boom at full
-  length through the player's own body. With the bots standing (bot speed
-  scale 0), a bot teleported into a pickup is reported by that pickup's
+  length through the player's own body. In a short play before it, with the bots
+  standing (bot speed scale 0), a bot placed in a pickup is reported by that pickup's
   sensor (`other_enter_count` 1) within the sensor's reach and does not
   collect it. The player walks to each pickup in turn - from the bridge's
   island to the stairs platform past the 50 degree ramp's foot corner - and
@@ -412,18 +407,15 @@ ImGui and `erhe::commands` to the game's commands, `Game_play` and the
   player, a changed goal is the player's position for a shift beyond the
   threshold, and each bot's goal changes lie between the bounds the walk and
   the thresholds give (float rounding: 8 float32 ulps of the coordinates);
-  after the win the bots stand idle and the collected pickups are hidden. A
-  collected pickup deleted then leaves the round with its score kept. The
-  stop, read in the same frame, ends the round; after an undo of the delete
-  brings that pickup back as a Pickup item, every pickup has its visibility
+  after the win the bots stand idle and the collected pickups are hidden. The
+  delete and the deactivation of a pickup, a move of a bot and the delete of
+  the player are refused and leave the round as it was. The
+  stop, read in the same frame, ends the round; every pickup has its visibility
   from before the round, and the player, the bots and the pickup nodes are at
-  their poses at play bit-exactly. A second round starts clean; a pickup
-  deactivated in it leaves it; the player walks 4 m from its start and
+  their poses at play bit-exactly. A second round starts clean; the player walks 4 m from its start and
   stands, the bots (speed back to the default) chase it, and the first touch
   sends it back exactly to its start (one catch, one teleport) while the round
-  goes on, the bots then taking the start as their goal. The player deleted
-  then ends the round and the bots stand. The second stop and the undo of the
-  player's delete restore every node bit-exactly, and the group logs no
+  goes on, the bots then taking the start as their goal. The second stop restores every node bit-exactly, and the group logs no
   warning or error. Both backends pass.
 
 ## Future work

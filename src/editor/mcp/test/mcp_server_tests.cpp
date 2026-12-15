@@ -7948,6 +7948,201 @@ TEST_F(Mcp_test, physics_play_refusals_name_their_cause)
     ASSERT_TRUE(wait_until_idle(client, 60000));
 }
 
+// doc/editor/operations.md "While a scene plays": one tool of each kind of edit is refused and changes nothing.
+TEST_F(Mcp_test, physics_play_refuses_edits_of_every_kind)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    const std::string  scene  = env.scene_name();
+    Physics_play_chain chain{client, scene};
+    chain.call("create_node", json{{"name", "play_shelf"}, {"position", {4.0, 1.0, -3.0}}});
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_FALSE(client.call_tool("undo", json::object()).is_error); // something to redo
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+
+    // Names, ids and parents: the poses move while the scene plays.
+    const auto structure = [&chain]() -> std::string {
+        json result = json::array();
+        for (const json& node : chain.call("get_scene_nodes", json::object()).at("nodes")) {
+            result.push_back(json{node.at("id"), node.at("name"), node.value("parent_id", json{}), node.value("parent", json{})});
+        }
+        return result.dump();
+    };
+    const json        before           = chain.transforms();
+    const json        stacks           = chain.stacks();
+    const std::string structure_before = structure();
+    const std::size_t scene_count      = scene_names(client).size();
+    const json        settings         = chain.call("get_scene_settings", json::object());
+    const json        materials        = chain.call("get_scene_materials", json::object());
+    ASSERT_FALSE(stacks.at("redo").empty());
+    chain.play_for(4);
+
+    const std::string refusal = " of '" + scene + "' refused: the scene is playing; stop or revert the play first";
+    const std::vector<std::pair<const char*, json>> edits{
+        {"set_node_transform",      json{{"node_name", "play_link"}, {"translation", {9.0, 9.0, 9.0}}}},
+        {"transform_selection",     json{{"translation", {1.0, 0.0, 0.0}}}},
+        {"set_item_property",       json{{"item_name", "play_link"}, {"property", "visible"}, {"value", false}}},
+        {"create_node",             json{{"name", "play_refused"}}},
+        {"delete_nodes",            json{{"names", {"play_link"}}}},
+        {"reparent_item",           json{{"item_name", "play_bottom"}, {"parent_name", "play_top"}}},
+        {"delete_selected_scene_items", json::object()},
+        {"level_group_nodes",       json{{"names", {"play_link"}}}},
+        {"clipboard_paste",         json::object()},
+        {"import_gltf",             json{{"path", c_textured_gltf}}},
+        {"create_scene",            json::object()},
+        {"place_brush",             json{{"brush_name", "Cube"}, {"position", {0.0, 0.0, 0.0}}}},
+        {"level_place_pieces",      json{{"pieces", json::array({json{{"shape", "wall"}, {"position", {0.0, 0.0, 0.0}}}})}}},
+        {"catmull_clark",           json{{"node_names", {"play_top"}}}},
+        {"create_curve",            json{{"points", {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}}}}},
+        {"terrain_create",          json{{"region_size", 64}}},
+        {"level_foliage_paint",     json{{"stamps", json::array()}, {"palette", json::array()}}},
+        {"paint_vertex_channel",    json{{"node_name", "play_top"}, {"channel", "r"}, {"centers", {{0.3, 5.0, -2.0}}}, {"radius", 1.0}}},
+        {"create_graph_mesh",       json{{"name", "play_graph_mesh"}}},
+        {"geometry_graph_add_node", json{{"type", "box"}}},
+        {"create_graph_texture",    json{{"name", "play_graph_texture"}}},
+        {"create_material",         json{{"name", "play_material"}}},
+        {"create_physics_material", json{{"name", "play_physics_material"}}},
+        {"edit_physics_body",       json{{"node_name", "play_top"}, {"mass", 10.0}}},
+        {"set_scene_settings",      json{{"ambient_light", {1.0, 0.0, 0.0}}}},
+        {"toggle_physics",          json{{"enabled", true}}},
+        {"select_variant",          json{{"prim_path", "/x"}, {"set_name", "x"}, {"variant_name", "x"}}},
+        {"animation_create_key",    json{{"nodes", {"play_link"}}}},
+        {"undo",                    json::object()},
+        {"redo",                    json::object()},
+        {"clear_undo_history",      json::object()},
+        {"save_scene",              json{{"path", "res/editor/scenes/play_refused.glb"}}},
+        {"scene.create_new_xform",  json::object()} // an editor command
+    };
+    for (const std::pair<const char*, json>& edit : edits) {
+        json arguments = edit.second;
+        arguments["scene_name"] = scene;
+        const Mcp_client::Tool_result result = client.call_tool(edit.first, arguments);
+        EXPECT_TRUE(result.is_error) << edit.first;
+        EXPECT_NE(result.text.find(edit.first + refusal), std::string::npos) << edit.first << ": " << result.text;
+    }
+    advance_frames(client, 4); // what a tool had queued would run now
+    EXPECT_EQ(structure(), structure_before);
+    EXPECT_EQ(scene_names(client).size(), scene_count);
+    EXPECT_EQ(chain.call("get_scene_settings", json::object()).dump(), settings.dump());
+    EXPECT_EQ(chain.call("get_scene_materials", json::object()).dump(), materials.dump());
+    chain.call("physics_stop", json{{"result", "revert"}});
+    EXPECT_EQ(chain.transforms().dump(), before.dump());
+    EXPECT_EQ(chain.stacks().dump(), stacks.dump());
+    ASSERT_FALSE(client.call_tool("redo", json::object()).is_error) << "the history under the play moved";
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+}
+
+TEST_F(Mcp_test, physics_play_refuses_a_batch_with_an_edit)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    const std::string  scene  = env.scene_name();
+    Physics_play_chain chain{client, scene};
+    const json         stacks = chain.stacks();
+
+    const json read = json{{"tool", "get_node_details"}, {"arguments", {{"scene_name", scene}, {"node_name", "play_link"}}}};
+    const json edit = json{{"tool", "create_node"},      {"arguments", {{"scene_name", scene}, {"name", "play_batch"}}}};
+    const json play = json{{"tool", "physics_play"},     {"arguments", {{"scene_name", scene}}}};
+    const json stop = json{{"tool", "physics_stop"},     {"arguments", {{"scene_name", scene}, {"result", "revert"}}}};
+
+    // The play of an earlier call of the batch gates the later ones.
+    const Mcp_client::Tool_result starting = client.call_tool("batch", json{{"calls", json::array({play, edit, read})}});
+    EXPECT_TRUE(starting.is_error);
+    const json& results = starting.payload.at("results");
+    EXPECT_TRUE (results.at(0).at("ok").get<bool>());
+    EXPECT_FALSE(results.at(1).at("ok").get<bool>());
+    EXPECT_TRUE (results.at(2).at("ok").get<bool>());
+
+    // Refused whole: the stop before the edit does not run.
+    const Mcp_client::Tool_result mixed = client.call_tool("batch", json{{"calls", json::array({stop, edit})}});
+    EXPECT_TRUE(mixed.is_error);
+    EXPECT_NE(mixed.text.find("create_node of '"), std::string::npos) << mixed.text;
+    EXPECT_EQ(chain.call("get_physics_play_state", json::object()).at("state"), "playing");
+
+    EXPECT_FALSE(client.call_tool("batch", json{{"calls", json::array({read, stop, read})}}).is_error);
+    EXPECT_EQ(chain.call("get_physics_play_state", json::object()).at("state"), "stopped");
+    EXPECT_EQ(chain.stacks().dump(), stacks.dump());
+}
+
+// doc/plans/physics_play.md B3: the transport runs during a play, an edit of the animation does not.
+TEST_F(Mcp_test, physics_play_admits_the_transport_and_refuses_a_key)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    const std::string scene  = import_into_new_scene(client);
+    ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
+    ASSERT_TRUE(wait_until_idle(client, 60000));
+    const std::string animation = first_animation_name(client, scene);
+    ASSERT_FALSE(animation.empty()) << "test glTF carries no animation";
+    Physics_play_chain chain{client, scene};
+    const json animations = chain.call("get_scene_animations", json::object());
+    const json before     = chain.transforms();
+    chain.play_for(4);
+
+    EXPECT_EQ(chain.call("animation_playback", json{{"animation", animation}, {"action", "play"}, {"looping", true}}).at("playing"), true);
+    EXPECT_NEAR(chain.call("animation_playback", json{{"action", "pause"}, {"time", 0.25}}).at("time").get<double>(), 0.25, 1.0e-6);
+    // Selecting an animated node adopts no paused pose during the play: that writes the authored transform.
+    EXPECT_EQ(chain.call("select_items", json{{"paths", {"arm_joint_L_1"}}}).value("selected_count", 0), 1);
+    advance_frames(client, 2);
+    const json posed = chain.call("get_node_details", json{{"node_name", "arm_joint_L_1"}}).at("local_transform");
+    const Mcp_client::Tool_result key = client.call_tool("animation_create_key", json{{"scene_name", scene}, {"nodes", {"arm_joint_L_1"}}, {"time", 0.1}});
+    EXPECT_TRUE(key.is_error);
+    EXPECT_NE(key.text.find("the scene is playing"), std::string::npos) << key.text;
+    EXPECT_EQ(chain.call("get_scene_animations", json::object()).dump(), animations.dump());
+    chain.call("animation_playback", json{{"action", "stop"}});
+    EXPECT_NE(chain.call("get_node_details", json{{"node_name", "arm_joint_L_1"}}).at("local_transform").dump(), posed.dump()) << "the paused pose became the authored one";
+    chain.call("physics_stop", json{{"result", "revert"}});
+    EXPECT_EQ(chain.transforms().dump(), before.dump());
+    client.call_tool("close_scene", json{{"scene_name", scene}});
+    advance_frames(client, 4);
+}
+
+// doc/plans/physics_play.md P5: each scene's play ends on its own while the other still plays.
+TEST_F(Mcp_test, physics_play_of_two_scenes_ends_each_with_keep_and_revert)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    const std::string  second_name = create_new_scene(client);
+    ASSERT_FALSE(second_name.empty());
+    Physics_play_chain first {client, env.scene_name()};
+    Physics_play_chain second{client, second_name};
+    const json         first_before  = first.transforms();
+    const json         second_before = second.transforms();
+    const std::size_t  depth         = first.stacks().at("undo").size();
+
+    // Each scene once the one that ends first, with each end.
+    for (const bool keep_first : {true, false}) {
+        first .call("physics_play", json::object());
+        second.call("physics_play", json::object());
+        advance_frames(client, 20);
+        Physics_play_chain& ends_first = keep_first ? first : second;
+        Physics_play_chain& ends_last  = keep_first ? second : first;
+        EXPECT_EQ(ends_first.call("physics_stop", json{{"result", "keep"}}).at("changed_node_count"), 2);
+        EXPECT_EQ(first.stacks().at("undo").size(), depth + 1);
+        EXPECT_NE(first.stacks().at("undo").dump().find("Physics play"), std::string::npos);
+        const json kept = ends_first.transforms();
+        EXPECT_EQ(ends_last.call("get_physics_play_state", json::object()).at("state"), "playing");
+        EXPECT_TRUE(client.call_tool("undo", json::object()).is_error) << "undo ran while a scene plays";
+        ends_first.expect_bodies_at_rest_at_their_nodes("kept while the other scene plays");
+        advance_frames(client, 5);
+        EXPECT_EQ(ends_first.transforms().dump(), kept.dump()) << "the stopped scene moved";
+
+        // The scene that stopped plays again beside the other and reverts to what it kept.
+        EXPECT_EQ(ends_first.call("physics_play", json::object()).at("state"), "playing");
+        advance_frames(client, 10);
+        EXPECT_NE(ends_first.transforms().dump(), kept.dump());
+        EXPECT_EQ(ends_first.call("physics_stop", json{{"result", "revert"}}).at("state"), "stopped");
+        EXPECT_EQ(ends_first.transforms().dump(), kept.dump());
+
+        ends_last.call("physics_stop", json{{"result", "revert"}});
+        EXPECT_EQ(first.stacks().at("undo").size(), depth + 1);
+        ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+        EXPECT_EQ(first .transforms().dump(), first_before .dump());
+        EXPECT_EQ(second.transforms().dump(), second_before.dump());
+    }
+    client.call_tool("close_scene", json{{"scene_name", second_name}});
+    advance_frames(client, 4);
+}
+
 // doc/plans/physics_play.md B2: a play and its end leave the playback of a node without a body alone.
 TEST_F(Mcp_test, physics_play_revert_leaves_animation_playback_alone)
 {

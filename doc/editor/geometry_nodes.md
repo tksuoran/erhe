@@ -138,6 +138,12 @@ published output mesh. `Geometry_graph_residency` decides:
 MCP `get_geometry_graph_memory` reports what each graph holds without holding
 it. The gate is `scripts/geometry_nodes_smoke_test.py --only residency`.
 
+**While a scene plays.** No run starts and no finished run is published while
+any scene plays, because a run gives the bound nodes new meshes and bodies.
+A graph that a simulated node drives (`transform_from_node`) stays dirty and
+runs once after the stop. `get_geometry_graph` then replies at once with the
+last evaluated payloads and `evaluation_held` true.
+
 **Grid trees in the previews.** A function tree with an
 `sdf_function_from_grid` leaf carries the grid's NanoVDB words as emitter
 buffer data (`doc/erhe/voxel.md` "Grid function"). Its program declares the

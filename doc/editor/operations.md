@@ -229,7 +229,8 @@ tools and context menus (drawn inside `Editor::frame_prepare_phase()`), command 
 MCP handlers (dispatched by `Mcp_server::process_queued_requests()` once
 per frame), the startup script and message-bus subscription callbacks.
 
-`queue_from_thread()` is the one entry point legal off the main thread, for
+`queue_from_thread()` is the one entry point legal off the main thread (the
+main thread uses it too, for a result that has to wait out a play), for
 the async mesh-operation completions that finish on a `tf::Executor`
 worker: it appends to a mutex-protected inbox that `update()` drains on the
 main thread before it executes anything. Work computed off the main thread
@@ -326,7 +327,7 @@ edit back when its record is refused, with the restore its own cancel uses
 the scene as before the edit. The live edits that record through `queue()`
 (the Transform tool's releases, the Properties rows' edit sessions, the
 paint tools, the Animation window) wait and record after the live edit's
-entry.
+entry; a play refuses them ("While a scene plays").
 
 - `get_undo_block_reason()` names the live edit: `undo()`, `redo()` and the
   Operations window's requests decline with it, and a scene save does not
@@ -344,6 +345,51 @@ entry.
   reason, `batch` too even when it holds only reads, and the scene save
   tools with it. `validate_tool_list_against_dispatch()` verifies at
   startup that every name of the table is a dispatched tool.
+
+## While a scene plays
+
+While any scene plays (`Scene_play`, `doc/editor/physics.md` "Play") the undo
+stack is frozen, so no edit of any scene or shared asset enters it.
+`Operation_stack::get_play_refusal(action)` is the one statement of the gate;
+it is empty when no scene plays, else "<action> of '<scene>' refused: the scene
+is playing; stop or revert the play first", naming the first playing scene.
+`get_undo_block_reason()` does not name a play, since the end of a play reads
+it. `get_operation_admission()` takes the play as `Play_hold` and looks at it
+before a save or a live edit:
+
+| Request | While a scene plays |
+|---|---|
+| `execute_now()`, `queue()` on the main thread | refused, logged and dropped: `Operation_outcome::refused` |
+| `queue_from_thread()` | held until no scene plays |
+| `begin_live_edit()`, `undo()`, `redo()`, `free_undone_loads()` | refused |
+
+- A caller that changed the scene before it hands over the operation uses
+  `queue_applied()`: the next `update()` undoes a refused one, outside the
+  ImGui iteration the caller may be in. A caller with a restore of its own (the
+  Transform tool, a Properties row, the mesh component tools) reads the outcome
+  and restores itself.
+- A caller whose one-shot change has no live state to take back, or that starts
+  a load or a computation ending in an operation, asks
+  `refuse_during_play(action)` first; it logs the refusal.
+- Work that ran when the play started holds its result: a texture file load and
+  a terrain texture coordinate solve hand theirs to `queue_from_thread()`. All
+  other work in flight refuses the start of a play
+  (`Scene_save_service::get_busy_reason()`).
+- `record_play()` records the "Physics play" entry of a kept play past the
+  gate, because another scene may still play.
+- `Scene_save_service` starts nothing while a scene plays. A requested save,
+  Export, bake or navigation build of any scene fails with the refusal; a
+  status job waits for the stop.
+- Geometry graphs are not evaluated (`doc/editor/geometry_nodes.md`).
+- The MCP dispatcher runs only the tools of `Mcp_server::get_play_tools()`:
+  reads, the input drivers, selection, viewport and camera tools, the play and
+  character tools, `physics_drag`, `drag_selection`, the animation transport,
+  `close_scene` and `request_exit`. Every other tool, an editor command called
+  by name among them, is refused with the text, its action being the tool name.
+  `batch` is refused when any of its calls is, and each call is checked again
+  as it runs, so a batch that starts a play edits nothing after it. A new tool
+  of those kinds is added to the table; startup verifies that each name is a
+  dispatched tool.
 
 ## Public API / Integration Points
 

@@ -241,19 +241,51 @@ TEST(live_edit, execute_now_is_refused_and_queued_operations_wait_during_a_live_
 {
     using editor::Operation_admission;
     using editor::Operation_request;
+    using editor::Play_hold;
     using editor::Save_hold;
     editor::Live_edit live_edit;
     // No live edit: a save holds both requests (execute_now() defers into the queue), else both run.
-    EXPECT_EQ(editor::get_operation_admission(Operation_request::execute_now, Save_hold::none, live_edit), Operation_admission::execute);
-    EXPECT_EQ(editor::get_operation_admission(Operation_request::queue,       Save_hold::none, live_edit), Operation_admission::execute);
-    EXPECT_EQ(editor::get_operation_admission(Operation_request::execute_now, Save_hold::held, live_edit), Operation_admission::hold);
-    EXPECT_EQ(editor::get_operation_admission(Operation_request::queue,       Save_hold::held, live_edit), Operation_admission::hold);
+    EXPECT_EQ(editor::get_operation_admission(Operation_request::execute_now, Save_hold::none, Play_hold::none, live_edit), Operation_admission::execute);
+    EXPECT_EQ(editor::get_operation_admission(Operation_request::queue,       Save_hold::none, Play_hold::none, live_edit), Operation_admission::execute);
+    EXPECT_EQ(editor::get_operation_admission(Operation_request::execute_now, Save_hold::held, Play_hold::none, live_edit), Operation_admission::hold);
+    EXPECT_EQ(editor::get_operation_admission(Operation_request::queue,       Save_hold::held, Play_hold::none, live_edit), Operation_admission::hold);
     static_cast<void>(live_edit.begin("a stroke", {}));
     // A live edit: execute_now() of another party is refused, a queued operation (a worker completion too) waits.
-    EXPECT_EQ(editor::get_operation_admission(Operation_request::execute_now, Save_hold::none, live_edit), Operation_admission::refuse);
-    EXPECT_EQ(editor::get_operation_admission(Operation_request::queue,       Save_hold::none, live_edit), Operation_admission::hold);
+    EXPECT_EQ(editor::get_operation_admission(Operation_request::execute_now, Save_hold::none, Play_hold::none, live_edit), Operation_admission::refuse);
+    EXPECT_EQ(editor::get_operation_admission(Operation_request::queue,       Save_hold::none, Play_hold::none, live_edit), Operation_admission::hold);
     static_cast<void>(live_edit.end());
-    EXPECT_EQ(editor::get_operation_admission(Operation_request::execute_now, Save_hold::none, live_edit), Operation_admission::execute);
+    EXPECT_EQ(editor::get_operation_admission(Operation_request::execute_now, Save_hold::none, Play_hold::none, live_edit), Operation_admission::execute);
+}
+
+TEST(live_edit, a_play_refuses_the_main_thread_and_holds_worker_completions)
+{
+    using editor::Operation_admission;
+    using editor::Operation_request;
+    using editor::Play_hold;
+    using editor::Save_hold;
+    class Expected
+    {
+    public:
+        Operation_request   request;
+        Operation_admission free;    // nothing holds the stack
+        Operation_admission saving;
+        Operation_admission playing;
+    };
+    const Expected table[] = {
+        {Operation_request::execute_now,       Operation_admission::execute, Operation_admission::hold, Operation_admission::refuse},
+        {Operation_request::queue,             Operation_admission::execute, Operation_admission::hold, Operation_admission::refuse},
+        {Operation_request::queue_from_thread, Operation_admission::execute, Operation_admission::hold, Operation_admission::hold}
+    };
+    editor::Live_edit live_edit;
+    for (const Expected& expected : table) {
+        const unsigned int request = static_cast<unsigned int>(expected.request);
+        EXPECT_EQ(editor::get_operation_admission(expected.request, Save_hold::none, Play_hold::none,    live_edit), expected.free)    << request;
+        EXPECT_EQ(editor::get_operation_admission(expected.request, Save_hold::held, Play_hold::none,    live_edit), expected.saving)  << request;
+        EXPECT_EQ(editor::get_operation_admission(expected.request, Save_hold::none, Play_hold::playing, live_edit), expected.playing) << request;
+    }
+    static_cast<void>(live_edit.begin("a stroke", {}));
+    EXPECT_EQ(editor::get_operation_admission(Operation_request::queue_from_thread, Save_hold::none, Play_hold::none, live_edit), Operation_admission::hold);
+    static_cast<void>(live_edit.end());
 }
 
 } // anonymous namespace

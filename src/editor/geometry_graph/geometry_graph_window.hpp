@@ -48,7 +48,8 @@ class Sdf_raymarch_renderer;
 enum class Evaluation_state : int
 {
     idle,      // no run in flight and no graph needs evaluation
-    in_flight  // a run is on a worker
+    in_flight, // a run is on a worker
+    held       // a scene plays: no run starts or finishes until none does
 };
 
 // ImGui window hosting the geometry node graph editor.

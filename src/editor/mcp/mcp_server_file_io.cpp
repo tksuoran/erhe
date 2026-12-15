@@ -539,6 +539,10 @@ auto Mcp_server::action_get_prepared_status(const json& args) -> std::string
     }
     Prepared_keys& keys = scene_root->get_prepared_keys();
     keys.set_target(target_name, path);
+    const std::string play_refusal = m_context.operation_stack->get_play_refusal("Status");
+    if (args.value("refresh", false) && !play_refusal.empty()) {
+        return make_error_content(fmt::format("get_prepared_status: {}", play_refusal));
+    }
     if (args.value("refresh", false)) {
         refresh_prepared_status(m_context, *scene_root);
     } else if (args.value("update", false)) {

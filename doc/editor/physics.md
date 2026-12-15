@@ -156,11 +156,13 @@ player is `doc/editor/game.md` "Play and stop".
 - The fixed steps and the body -> node writeback record no operation and mark
   no asset and no prepared status changed, so a reverted play leaves the scene
   saved or unsaved as it was.
-- An edit can still reparent or delete a recorded node during a play. A revert
-  puts a reparented node at its world pose at play and gives a deleted one its
-  recorded local transform, which an undo of the delete brings back. A keep
-  leaves both out of the "Physics play" entry: the edit's own entry holds
-  them, and its undo gives the transform the node had when it was edited.
+- No edit enters a scene while any scene plays, so a recorded node keeps its
+  parent and its place in the scene until the stop: operations, live edits,
+  undo, redo and saves are refused, and work that ends in the background waits
+  (`doc/editor/operations.md` "While a scene plays"). What follows the
+  simulation and is no edit runs: transform propagation, bounds, expressions,
+  layouts, the animated layer. Geometry graphs wait for the stop
+  (`doc/editor/geometry_nodes.md`).
 - A scene that closes while it plays ends the play without writing a node:
   `Editor::on_close_scene()` calls `Scene_play::abandon()` before it takes the
   scene's `item_host_mutex`, so the record, the controllers and the player's
@@ -204,7 +206,8 @@ touches:
 
 `scripts/physics_play_verify.py --only-ends` and the `Mcp_test.physics_play_*`
 cases check both ends. `scripts/physics_play_verify.py --only-controls` drives the
-controls. `doc/plans/physics_play.md` holds what is not built yet.
+controls and `--only-gate` the refused edits, the held work and two scenes that
+play at once. `doc/plans/physics_play.md` holds what is not built yet.
 
 ## Public API / Integration Points
 

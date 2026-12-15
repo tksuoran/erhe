@@ -129,7 +129,9 @@ auto paste_graph_nodes(
             )
         );
     }
-    context.operation_stack->execute_now(std::make_shared<Compound_operation>(std::move(parameters)));
+    if (context.operation_stack->execute_now(std::make_shared<Compound_operation>(std::move(parameters))) == Operation_outcome::refused) {
+        return {}; // logged by the stack
+    }
 
     // Restore link routing mid points (translated with the pasted block,
     // pen-tool tangents preserved; see graph_link_routing.hpp) and per-link

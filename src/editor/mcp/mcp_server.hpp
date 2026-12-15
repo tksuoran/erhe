@@ -201,6 +201,9 @@ private:
     [[nodiscard]] static auto get_dispatch_table() -> std::span<const Tool_dispatch_entry>;
     // The tools that run while a live edit is open; every name is a dispatched tool.
     [[nodiscard]] static auto get_live_edit_tools() -> std::span<const std::string_view>;
+    [[nodiscard]] static auto get_play_tools     () -> std::span<const std::string_view>;
+    // Why the tool does not run while a scene plays; empty when it runs or none plays.
+    [[nodiscard]] auto get_play_tool_refusal(const std::string& tool_name, const nlohmann::json& arguments) const -> std::string;
     [[nodiscard]] static auto is_allowed_during_live_edit(const std::string& tool_name) -> bool;
 
     // Logs any disagreement between the advertised static tool list and the

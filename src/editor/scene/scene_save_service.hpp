@@ -161,7 +161,7 @@ public:
     [[nodiscard]] auto get_running_service_job() const -> std::shared_ptr<const Scene_service_job>;
     // The running job is a status job without a drop that Prepared_keys queued.
     [[nodiscard]] auto is_automatic_status_job_active() const -> bool;
-    // No operation queued or in flight, no scene load, no live edit, no transform animation.
+    // get_busy_reason() names nothing and no scene plays.
     [[nodiscard]] auto is_scene_quiescent() const -> bool;
     // What keeps the scenes from being quiescent; nullptr when nothing does.
     [[nodiscard]] auto get_busy_reason   () const -> const char*;
@@ -183,6 +183,8 @@ private:
 
     [[nodiscard]] auto can_start() const -> bool;
     void update_requests();
+    // Fails every queued request but the status jobs while a scene plays (doc/editor/operations.md "While a scene plays").
+    void refuse_requests_during_play();
     void serve_prepared_keys();
     void start         (Scene_save_request&& request);
     // A store job of a Scene_service_job; false (finished as refused) when it does not start.

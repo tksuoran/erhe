@@ -218,6 +218,25 @@ line or plane projection their updates use, at the press (`Move_tool::begin()`,
 shown rotation exactly when their values equal the ones shown at the edit
 start (`Rotation_inspector`: the Euler field edits the degrees it shows).
 
+## Edits while a scene plays
+
+While any scene plays, the end of a node edit records no operation, keys
+nothing and follows no layout or attachment
+(`record_transform_operation()`, `doc/editor/operations.md` "While a scene
+plays"). `take_back_node_edit()` puts every moved entry back at its authored
+local transform and xform op stack from the start of the edit, places its body
+there at rest and logs the refusal; `drag_selection` replies it as its error.
+
+The node of a dynamic body in a simulating scene is not put back: the
+simulation writes it, so where the drag left it belongs to the play, whose
+revert or kept entry covers it. That keeps the physics-driven drag of a jointed
+body usable during a play.
+
+An edit adopts a paused playback pose as the authored one only while no scene
+plays (`can_adopt_playback_pose()`). An edit that begins after the stop adopts
+it then (`adopt_target_poses()`). A mesh component edit that ends during a play
+is cancelled.
+
 ## Drag cancel
 
 `Transform_tool::cancel_node_drag()` cancels a node drag - a gizmo drag on

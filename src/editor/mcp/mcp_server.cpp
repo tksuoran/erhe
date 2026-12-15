@@ -683,6 +683,13 @@ auto Mcp_server::process_queued_requests() -> int
             continue;
         }
 
+        // While a scene plays, every scene's recorded state is frozen.
+        if (const std::string refusal = get_play_tool_refusal(req->tool_name, req->arguments); !refusal.empty()) {
+            req->result_promise.set_value(make_error_content(refusal));
+            log_mcp->info("MCP server: {}", refusal);
+            continue;
+        }
+
         // Per-request exception boundary. process_queued_requests() runs on the
         // main thread, so a handler that throws would skip the set_value() below,
         // break the waiting HTTP thread's promise (observed as
@@ -784,6 +791,315 @@ auto Mcp_server::is_allowed_during_live_edit(const std::string& tool_name) -> bo
 {
     const std::span<const std::string_view> tools = get_live_edit_tools();
     return std::find(tools.begin(), tools.end(), std::string_view{tool_name}) != tools.end();
+}
+
+// The tools that run while a scene plays (doc/editor/operations.md "While a scene plays"): those that read, drive input or
+// change session state only. `batch` runs when each of its calls does (get_play_tool_refusal()).
+auto Mcp_server::get_play_tools() -> std::span<const std::string_view>
+{
+    static constexpr std::string_view tools[] = {
+        // Plays and the input of a play.
+        "physics_play",
+        "physics_stop",
+        "get_physics_play_state",
+        "game_play",
+        "game_stop",
+        "get_game_state",
+        "get_character_state",
+        "character_set_input",
+        "character_set_goal",
+        "physics_drag",
+        "drag_selection",
+        "cancel_transform_drag",
+        "wake_physics_bodies",
+        "apply_physics_force",
+        "advance_time",
+        "wait_frames",
+        // The input drivers: what their commands do to a scene is refused at the undo stack.
+        "get_input_state",
+        "inject_input_events",
+        "mouse_click",
+        "mouse_drag",
+        "mouse_release",
+        "mouse_wheel",
+        "key_press",
+        "type_text",
+        "imgui_click",
+        "imgui_hover",
+        "imgui_scroll",
+        "imgui_scroll_to_item",
+        "set_automated_test_mode",
+        "list_input_bindings",
+        "set_command_bindings",
+        "reset_command_bindings",
+        "debug_set_item_tree_hover",
+        "debug_set_transform_hover",
+        // Scene close and exit, which end the plays.
+        "close_scene",
+        "request_exit",
+        "reset_editor_state",
+        // The animation transport.
+        "animation_playback",
+        "set_animation_target",
+        "get_scene_animations",
+        // Selections, the active scene and the windows' targets.
+        "select_items",
+        "set_active_item",
+        "set_active_scene",
+        "select_bones",
+        "select_curve_points",
+        "level_select_region_handle",
+        "level_select_segment_handle",
+        "set_mesh_component_mode",
+        "select_mesh_components",
+        "grow_mesh_selection",
+        "shrink_mesh_selection",
+        "select_all_mesh_components",
+        "invert_mesh_selection",
+        "select_linked_mesh_components",
+        "select_mesh_loop",
+        "debug_region_select",
+        "clear_mesh_component_selection",
+        "geometry_graph_select_nodes",
+        "texture_graph_select_nodes",
+        "set_geometry_graph_target",
+        "set_texture_graph_target",
+        "clipboard_copy_nodes",
+        "cancel_component_edit",
+        // Viewports, cameras, rendering, measurement, tool values and windows: no scene state.
+        "capture_screenshot",
+        "render_scene_image",
+        "set_window_visibility",
+        "set_window_layout",
+        "recalibrate_present",
+        "set_frame_pacing_min_vsyncs",
+        "set_frame_activity_override",
+        "set_frame_pacing_workload",
+        "set_frame_pacing_capture",
+        "set_log_levels",
+        "level_set_connector_visualization",
+        "level_set_layout_visualization",
+        "set_surface_snap_settings",
+        "terrain_set_tool_settings",
+        "level_set_foliage_paint_settings",
+        "set_paint_brush_settings",
+        "terrain_cancel_texture_coordinates",
+        "terrain_release_texture_coordinates_hold",
+        "frame_scene",
+        "set_headset_scene",
+        "request_renderdoc_capture",
+        "push_shader_debug",
+        "pop_shader_debug",
+        "set_overdraw_visualization",
+        "set_ray_trace",
+        "set_ddgi",
+        "set_indirect_diffuse",
+        "set_radiance_cascades",
+        "set_joint_constraint_visualization",
+        "set_transform_reference_mode",
+        "set_transform_mode",
+        "set_item_placement_mode",
+        "set_gizmo_visibility",
+        "geometry_graph_set_view",
+        "texture_graph_set_view",
+        "geometry_graph_set_node_previews",
+        "open_geometry_graph_window",
+        "open_texture_graph_window",
+        "open_properties_window",
+        "set_draw_lists_enabled",
+        "set_culling_classification",
+        "set_occlusion_culling",
+        "set_headlamp",
+        "set_pvs_culling",
+        "set_pvs_streaming",
+        "set_content_draws",
+        "set_viewport_style",
+        "set_viewport_mesh_form",
+        "set_light_cluster_binning",
+        "start_nsight_gpu_trace",
+        "start_nsight_graphics_capture",
+        "set_shadow_map_cache_enabled",
+        "set_shadow_fit_cache_enabled",
+        "set_shadow_maps_frozen",
+        "reset_composition_pass_stats",
+        "set_active_tool",
+        "open_four_view",
+        "set_graphics_settings",
+        "set_graphics_preset",
+        "lightmap_frame_selection",
+        "set_tool_asset",
+        "set_inventory_slot",
+        "activate_inventory_slot",
+        "cancel_asset_fetch",
+        "lightmap_prepare_cancel",
+        "pvs_cancel",
+        "request_brush_geometry",
+        "texture_graph_bake_profile",
+        // Reads.
+        "list_scenes",
+        "get_scene_nodes",
+        "get_composition_passes",
+        "get_node_details",
+        "get_scene_cameras",
+        "get_scene_lights",
+        "get_scene_materials",
+        "get_material_details",
+        "get_scene_textures",
+        "get_scene_brushes",
+        "get_brush_geometry_states",
+        "get_scene_node_graphs",
+        "get_viewports",
+        "get_viewport_size",
+        "get_overdraw_stats",
+        "capture_fragment_invocations",
+        "load_shader_analytics",
+        "analyze_shader_programs",
+        "pick_at",
+        "get_server_info",
+        "get_frame_pacing_status",
+        "get_gpu_timers",
+        "get_frame_pacing_frames",
+        "get_frame_ticks",
+        "get_executor_status",
+        "get_selection",
+        "get_undo_redo_stack",
+        "get_async_status",
+        "get_transform_update_stats",
+        "get_world_space_meshes",
+        "get_navigation_status",
+        "get_shadow_fit_debug",
+        "raycast",
+        "geometry_query",
+        "get_active_scene",
+        "get_connector_snap",
+        "terrain_get",
+        "terrain_get_height",
+        "terrain_get_walkability",
+        "terrain_raycast",
+        "terrain_get_tool_settings",
+        "level_get_kits",
+        "level_get_kit_thumbnails",
+        "level_get_layouts",
+        "level_get_pieces",
+        "level_get_foliage",
+        "level_get_foliage_paint_settings",
+        "level_get_foliage_brush",
+        "level_get_connectors",
+        "level_get_connections",
+        "level_get_connected_groups",
+        "level_get_connector_indicators",
+        "level_get_layout_indicators",
+        "level_get_region_handles",
+        "level_get_segment_handles",
+        "level_get_flow_report",
+        "level_get_flow_preview",
+        "level_get_region_contents",
+        "level_get_height_map",
+        "level_get_support_report",
+        "level_get_overlap_report",
+        "level_check",
+        "level_get_placement_preview",
+        "get_surface_snap_settings",
+        "get_scene_settings",
+        "get_scene_variants",
+        "get_save_status",
+        "scan_gltf",
+        "describe_usd_file",
+        "query_asset_manager",
+        "get_asset_fetch_status",
+        "get_inventory_slots",
+        "get_prefabs",
+        "get_indirect_diffuse_stats",
+        "get_radiance_cascades_texels",
+        "sample_indirect_diffuse",
+        "reference_indirect_diffuse",
+        "get_physics_items",
+        "get_joint_constraint_state",
+        "get_mesh_component_selection",
+        "get_id_range_mapping",
+        "get_mesh_geometry_info",
+        "get_mesh_attribute_values",
+        "get_paint_brush_settings",
+        "get_mesh_buffer_info",
+        "get_mesh_buffer_data",
+        "get_physics_state",
+        "lightmap_get_tiles",
+        "get_transform_state",
+        "get_geometry_graph",
+        "get_geometry_graph_memory",
+        "get_geometry_graph_palette",
+        "get_graph_textures",
+        "get_graph_meshes",
+        "get_texture_graph",
+        "texture_graph_list_node_types",
+        "get_texture_graph_memory",
+        "get_draw_lists",
+        "get_cull_classification_check",
+        "get_occlusion_check",
+        "get_pvs_status",
+        "get_pvs_bake_status",
+        "get_pvs_cell",
+        "get_visible_entries",
+        "get_light_cluster_stats",
+        "get_light_cluster_check",
+        "get_nsight_status",
+        "get_editor_references",
+        "get_transform_handles",
+        "get_transform_rotation",
+        "get_geometry_spreadsheet",
+        "get_imgui_hosts",
+        "get_imgui_windows",
+        "get_imgui_items",
+        "get_imgui_item_rect",
+        "get_four_views",
+        "get_memory_usage",
+        "get_lod_info",
+        "get_lod_selection",
+        "get_lod_stats",
+        "get_item_properties",
+        "get_addable_item_properties",
+        "get_curves",
+        "get_curve",
+        "get_curve_point_selection",
+        "evaluate_curve",
+        "copy_pose",
+        "get_prepared_status",
+        "texture_graph_export_png",
+        "texture_graph_export_material",
+#if defined(ERHE_USE_DETOUR)
+        "navigation_set_visualization",
+        "get_navigation_mesh",
+        "get_navigation_summary",
+        "navigation_find_point",
+        "navigation_find_path",
+#endif
+    };
+    return tools;
+}
+
+auto Mcp_server::get_play_tool_refusal(const std::string& tool_name, const json& arguments) const -> std::string
+{
+    if ((m_context.operation_stack == nullptr) || !m_context.operation_stack->is_any_scene_playing()) {
+        return {};
+    }
+    if (tool_name == "batch") {
+        const json::const_iterator calls = arguments.find("calls");
+        if ((calls == arguments.end()) || !calls->is_array()) {
+            return {}; // action_batch() reports the shape
+        }
+        for (const json& entry : *calls) {
+            if (entry.is_object() && entry.contains("tool") && entry["tool"].is_string()) {
+                const std::string refusal = get_play_tool_refusal(entry["tool"].get<std::string>(), json::object());
+                if (!refusal.empty()) {
+                    return refusal;
+                }
+            }
+        }
+        return {};
+    }
+    const std::span<const std::string_view> tools = get_play_tools();
+    const bool allowed = std::find(tools.begin(), tools.end(), std::string_view{tool_name}) != tools.end();
+    return allowed ? std::string{} : m_context.operation_stack->get_play_refusal(tool_name);
 }
 
 auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispatch_entry>
@@ -1357,7 +1673,9 @@ auto Mcp_server::action_batch(const json& args) -> std::string
 
         std::string sub_result;
         try {
-            sub_result = dispatch_tool_call(tool, arguments);
+            // An earlier call of this batch may have started a play.
+            const std::string refusal = get_play_tool_refusal(tool, arguments);
+            sub_result = refusal.empty() ? dispatch_tool_call(tool, arguments) : make_error_content(refusal);
         } catch (const std::exception& e) {
             log_mcp->error("MCP server: batch handler for '{}' threw: {}", tool, e.what());
             sub_result = make_error_content(std::string{"Handler '"} + tool + "' threw an exception: " + e.what());

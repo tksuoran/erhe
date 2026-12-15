@@ -140,6 +140,7 @@ private:
     void step_edit_hooks(const erhe::property::Dependency_property& property); // after a live write
     void end_edit_hooks ();
     void clear_edit_session();
+    void restore_edit_values(); // every item's recorded property back to its value from before the session
     [[nodiscard]] auto is_session_row(const erhe::property::Dependency_property& property) const -> bool;
     void end_edit   (const erhe::property::Dependency_property& property);
     void end_held_edit(const erhe::property::Dependency_property& property); // Property_ui::Commit::on_release

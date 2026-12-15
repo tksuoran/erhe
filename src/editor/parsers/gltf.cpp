@@ -1721,6 +1721,9 @@ void import_gltf(
     const bool                         materials_as_references
 )
 {
+    if (context.operation_stack->refuse_during_play("Import glTF")) {
+        return;
+    }
     // Asynchronous path (doc/editor/async_asset_loading_design.md step 7): the parse,
     // the Buffer_mesh build and texture residency happen off the tick; the
     // undoable operation is then built from the finished parse and stays the

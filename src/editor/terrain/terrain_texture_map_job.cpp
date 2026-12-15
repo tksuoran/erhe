@@ -385,8 +385,8 @@ void Terrain_texture_map_jobs::on_solved(const std::shared_ptr<Texture_map_job>&
         record.anisotropy->flat_max_log, record.anisotropy->flat_rms_log, record.planar->anisotropy.flat_max_log, record.planar->anisotropy.flat_rms_log,
         job->get_solve_seconds()
     );
-    // Queued: it waits behind a live edit or a save hold; its first execute sets the outcome.
-    m_context.operation_stack->queue(std::make_shared<Terrain_texture_coordinates_operation>(terrain, std::move(displacements), job));
+    // It waits behind a live edit, a save hold or a play; its first execute sets the outcome.
+    m_context.operation_stack->queue_from_thread(std::make_shared<Terrain_texture_coordinates_operation>(terrain, std::move(displacements), job));
 }
 
 void Terrain_texture_map_jobs::on_close_scene(const erhe::Item_host* const closing_host)

@@ -7,6 +7,7 @@
 #include "level/level_kits.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation.hpp"
+#include "operations/physics_play_operation.hpp"
 #include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
@@ -109,30 +110,56 @@ auto Operation_stack::is_held() const -> bool
     return (m_context.scene_save_service != nullptr) && m_context.scene_save_service->is_active();
 }
 
-void Operation_stack::queue(const std::shared_ptr<Operation>& operation)
+auto Operation_stack::queue(const std::shared_ptr<Operation>& operation) -> Operation_outcome
 {
     verify_main_thread();
+    const Operation_admission admission = get_admission(Operation_request::queue);
+    if (admission == Operation_admission::refuse) {
+        operation->set_refused(get_refusal_reason());
+        log_operations->warn("Operation {} refused: {}", operation->describe(), operation->get_error());
+        return Operation_outcome::refused;
+    }
 
     // Undo-group scope: execute immediately and collect, so the operation
     // joins the group instead of running after end_group() in update().
     // Not while an operation is executing - re-entrant execution is
     // illegal, so a follow-up queued BY an executing operation keeps the
     // deferred semantics (and lands outside the group).
-    if (m_group.is_open() && !m_executing && (get_admission(Operation_request::queue) == Operation_admission::execute)) {
+    if (m_group.is_open() && !m_executing && (admission == Operation_admission::execute)) {
         begin_recording();
         operation->execute(m_context);
         end_recording(*operation);
         if (operation->is_refused()) {
             log_operations->warn("Operation {} refused, not recorded: {}", operation->describe(), operation->get_error());
-        } else {
-            m_group.add(operation);
+            return Operation_outcome::refused;
         }
-        return;
+        m_group.add(operation);
+        return Operation_outcome::executed;
     }
 
     // Legal also while an operation is executing (m_executing); the queued
     // operation runs later in the same update() pass.
     m_queued.push_back(operation);
+    return Operation_outcome::deferred;
+}
+
+auto Operation_stack::queue_applied(const std::shared_ptr<Operation>& operation) -> Operation_outcome
+{
+    const Operation_outcome outcome = queue(operation);
+    if (outcome == Operation_outcome::refused) {
+        m_refused_applied.push_back(operation); // the caller may be inside the ImGui iteration
+    }
+    return outcome;
+}
+
+void Operation_stack::undo_refused_applied()
+{
+    m_executing = true;
+    for (auto i = m_refused_applied.rbegin(), end = m_refused_applied.rend(); i != end; ++i) {
+        (*i)->undo(m_context);
+    }
+    m_executing = false;
+    m_refused_applied.clear();
 }
 
 void Operation_stack::begin_recording()
@@ -187,7 +214,7 @@ auto Operation_stack::get_queued_count() -> std::size_t
 {
     verify_main_thread();
     std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_thread_queue_mutex};
-    return m_queued.size() + m_queued_from_threads.size();
+    return m_queued.size() + m_queued_from_threads.size() + m_refused_applied.size();
 }
 
 auto Operation_stack::execute_now(const std::shared_ptr<Operation>& operation) -> Operation_outcome
@@ -196,7 +223,7 @@ auto Operation_stack::execute_now(const std::shared_ptr<Operation>& operation) -
     ERHE_VERIFY(!m_executing);
     switch (get_admission(Operation_request::execute_now)) {
         case Operation_admission::refuse: {
-            operation->set_refused(get_undo_block_reason());
+            operation->set_refused(get_refusal_reason());
             log_operations->warn("Operation {} refused: {}", operation->describe(), operation->get_error());
             return Operation_outcome::refused;
         }
@@ -209,7 +236,19 @@ auto Operation_stack::execute_now(const std::shared_ptr<Operation>& operation) -
             break;
         }
     }
+    return execute_and_record(operation);
+}
 
+void Operation_stack::record_play(const std::shared_ptr<Physics_play_operation>& operation)
+{
+    verify_main_thread();
+    ERHE_VERIFY(!m_executing);
+    ERHE_VERIFY(get_undo_block_reason() == nullptr); // get_stop_refusal()
+    static_cast<void>(execute_and_record(operation));
+}
+
+auto Operation_stack::execute_and_record(const std::shared_ptr<Operation>& operation) -> Operation_outcome
+{
     begin_recording();
     operation->execute(m_context);
     end_recording(*operation);
@@ -248,7 +287,23 @@ auto Operation_stack::end_group() -> std::size_t
 
 auto Operation_stack::get_admission(const Operation_request request) const -> Operation_admission
 {
-    return get_operation_admission(request, is_held() ? Save_hold::held : Save_hold::none, m_live_edit);
+    return get_operation_admission(
+        request,
+        is_held()              ? Save_hold::held    : Save_hold::none,
+        is_any_scene_playing() ? Play_hold::playing : Play_hold::none,
+        m_live_edit
+    );
+}
+
+auto Operation_stack::get_refusal_reason() const -> std::string
+{
+    std::string refusal = get_play_refusal("Edit");
+    if (!refusal.empty()) {
+        return refusal;
+    }
+    const char* const reason = get_undo_block_reason();
+    ERHE_VERIFY(reason != nullptr);
+    return reason;
 }
 
 auto Operation_stack::begin_live_edit(std::string reason, std::function<void()> on_abandoned, std::string& out_refusal) -> Live_edit_token
@@ -259,7 +314,10 @@ auto Operation_stack::begin_live_edit(std::string reason, std::function<void()> 
         out_refusal = block;
         return {};
     }
-    out_refusal.clear();
+    out_refusal = get_play_refusal("Edit");
+    if (!out_refusal.empty()) {
+        return {};
+    }
     return m_live_edit.begin(std::move(reason), std::move(on_abandoned));
 }
 
@@ -387,12 +445,19 @@ void Operation_stack::update()
         }
     }
 
-    // A save or a live edit holds the queued operations; undo and redo are declined (get_undo_block_reason()).
-    if (get_admission(Operation_request::queue) == Operation_admission::hold) {
+    if (!m_refused_applied.empty()) {
+        undo_refused_applied();
+    }
+    if (m_queued.empty() && !m_undo_requested && !m_redo_requested) {
+        return;
+    }
+
+    // A save, a live edit or a play holds the queued operations (queue() adds none during a play); undo and redo are declined.
+    if (get_admission(Operation_request::queue_from_thread) == Operation_admission::hold) {
         if (m_undo_requested || m_redo_requested) {
             m_undo_requested = false;
             m_redo_requested = false;
-            log_operations->info("Undo / redo declined: {}", get_undo_block_reason());
+            log_operations->info("Undo / redo declined: {}", get_refusal_reason());
         }
         return;
     }
@@ -520,7 +585,7 @@ auto Operation_stack::free_undone_loads() -> Operation_stack::Free_undone_loads_
     ERHE_VERIFY(!m_executing);
 
     Free_undone_loads_result result;
-    if (m_undone.empty()) {
+    if (m_undone.empty() || refuse_during_play("Free undone loads")) { // the history under a play does not move
         return result;
     }
 
@@ -570,8 +635,9 @@ auto Operation_stack::discard_queued() -> std::size_t
     verify_main_thread();
     ERHE_VERIFY(!m_executing);
     std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_thread_queue_mutex};
-    const std::size_t count = m_queued.size() + m_queued_from_threads.size();
+    const std::size_t count = m_queued.size() + m_queued_from_threads.size() + m_refused_applied.size();
     m_queued.clear();
+    m_refused_applied.clear();
     m_queued_from_threads.clear();
     return count;
 }
@@ -586,6 +652,9 @@ void Operation_stack::collect_item_references(std::unordered_set<const erhe::Ite
         operation->collect_item_references(out_items);
     }
     for (const std::shared_ptr<Operation>& operation : m_queued) {
+        operation->collect_item_references(out_items);
+    }
+    for (const std::shared_ptr<Operation>& operation : m_refused_applied) {
         operation->collect_item_references(out_items);
     }
     m_live_edit.collect_item_references(out_items);
@@ -633,6 +702,16 @@ auto Operation_stack::get_play_refusal(const std::string_view action) const -> s
         }
     }
     return {};
+}
+
+auto Operation_stack::refuse_during_play(const std::string_view action) const -> bool
+{
+    const std::string refusal = get_play_refusal(action);
+    if (refusal.empty()) {
+        return false;
+    }
+    log_operations->warn("{}", refusal);
+    return true;
 }
 
 auto Operation_stack::can_undo() const -> bool

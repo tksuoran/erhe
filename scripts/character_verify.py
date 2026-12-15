@@ -9,15 +9,13 @@ fixed step count or state; nothing sleeps.
 - basic: in a new scene with a static box floor, character_create makes a player character with two
   overrides under a "Carrier" node, the resolved settings take the scene's navigation agent values for the
   capsule; game_play starts play with one controller; the character lands on the floor, grounded with the
-  floor's node as its ground; walking forward, with the carrier's transform written in place every frame, it
+  floor's node as its ground; walking forward it
   reaches the walk speed, advances by the walk speed times the time of the steps along its facing, its node's
   world transform follows the controller (read in the same frame) and it is never teleported; a jump leaves the
-  ground, reaches the jump height and lands; a set_node_transform of the character teleports it once and it
-  falls from there; a save and an export_gltf while playing are refused and write no file; game_stop restores
-  the node's start pose (its node read, after play moved it); a character deactivated during play keeps its
-  start pose for the stop, inactive at the stop or reactivated before it; a character reparented during play
-  stops at its start world pose; a character deleted during play is back at its start pose after the stop and
-  an undo; a save, close and open keep the character item and its overrides.
+  ground, reaches the jump height and lands; a save, an export_gltf and every edit of the character while playing
+  (a move, a deactivation, a reparent, a delete, a second character) are refused and change nothing; game_stop
+  restores the node's start pose (its node read, after play moved it); a save, close and open keep the character
+  item and its overrides.
 - stations: opens the character test level (doc/editor/character_test_level.md), builds its navigation mesh, creates
   one character per station of scripts/creations/creation_27_character_test_level.py at its start and plays them all
   with the clock in manual mode, one fixed step queued per frame, so every step of every character is read; checks
@@ -27,7 +25,8 @@ fixed step count or state; nothing sleeps.
 - bots: doc/editor/character_controller.md "Verification" - on the test level, bots with character_set_goal: one per navigable
   station type arrives within its arrival radius (grounded where the stations group requires it), a goal on another
   island reports no_path and the bot stands, the ledge in the unclimbable band ends stuck within the derived stuck time;
-  then two bots in a player-less play: a goal change and a navigation mesh rebuild mid-path each plan once again; then
+  then two bots in a player-less play: a goal change mid-path plans once again, and an edit and a navigation mesh build
+  are refused and plan nothing; then
   the player and a bot play at once with their two drivers.
 
 - game: doc/editor/game.md "Verification" - a round of the collection game on the test level: the bots stand while
@@ -39,8 +38,8 @@ fixed step count or state; nothing sleeps.
   level with a player character (game_play player_node_id) driven by real input events (key_press, mouse_drag,
   inject_input_events over the viewport, through erhe::commands to Player_driver) and a scripted pusher; checks the
   input focus (clicks, Delete, undo and redo do not act), the follow camera and its boom, camera-relative walking,
-  jumps (held, repeated), the stop's exact restore of bodies, characters and camera, a body deleted during play and
-  brought back by an undo, and the setting left as it was; it ends with request_exit while a player plays (exit code
+  jumps (held, repeated), a refused delete of a body, the stop's exact restore of bodies, characters and camera,
+  and the setting left as it was; it ends with request_exit while a player plays (exit code
   0, no error logged), so it runs last.
 
 Usage: python3 scripts/character_verify.py [--editor <binary>] [--only-basic] [--only-stations] [--only-bots] [--only-game] [--only-play]
@@ -68,22 +67,12 @@ OVERRIDES     = {"walk_speed": WALK_SPEED, "jump_height": JUMP_HEIGHT}
 START         = [1.0, 0.25, 2.0]
 FLOOR_TOP     = 0.0
 
-def group_warnings(log_start, scene, provoked):
-    """The warning and error lines since log_start, less the box generator's own normal fallback (the floor) and the
-    play refusals the group provokes itself, each of which must appear exactly once."""
-    lines = pav.read_log()[log_start:].splitlines()
-    expected = [f"{action} of '{scene}' refused: the scene is playing; stop or revert the play first"
-                for action in provoked]
-    warnings = []
-    for line in lines:
-        if not (("] [W] [" in line) or ("] [E] [" in line)) or ("Used fallback smooth normal" in line):
-            continue
-        matched = next((text for text in expected if line.endswith(text)), None)
-        if matched is not None:
-            expected.remove(matched)
-            continue
-        warnings.append(line)
-    return warnings + [f"missing provoked refusal: {text}" for text in expected]
+
+def group_warnings(log_start):
+    """The warning and error lines since log_start, less the box generator's own normal fallback (the floor). A refusal
+    of an MCP tool while a scene plays is logged as information."""
+    return [line for line in pav.read_log()[log_start:].splitlines()
+            if (("] [W] [" in line) or ("] [E] [" in line)) and ("Used fallback smooth normal" not in line)]
 
 
 def create_scene(editor):
@@ -163,6 +152,16 @@ def yaw_of_rotation(xyzw):
     return math.atan2(-fx, -fz)
 
 
+PLAYING = "refused: the scene is playing; stop or revert the play first"
+
+
+def refused_edits(editor, edits):
+    """The edits (tool, arguments) that are not refused with the play's text."""
+    replies = [(tool, editor.refusal(tool, arguments)) for tool, arguments in edits]
+    editor.wait_frames(3)
+    return [(tool, refusal) for tool, refusal in replies if PLAYING not in str(refusal)]
+
+
 def play(editor, scene):
     return editor.call("game_play", {"scene_name": scene})
 
@@ -231,17 +230,13 @@ def run_basic(editor, work):
           (landed["ground_state"] == "on_ground") and (landed["ground_node_id"] == floor_id) and near(landed["ground_normal"][1], 1.0, 1e-3),
           f"{landed['ground_state']}, ground node {landed['ground_node_id']} (floor {floor_id}), normal {landed['ground_normal']}")
 
-    # The carrier's transform written in place each frame: its propagation reaches the character's node unchanged.
-    def touch_carrier():
-        editor.call("set_node_transform", {"scene_name": scene, "node_id": carrier_id, "translation": [0.0, 0.0, 0.0]})
-
     # Forward is -Z at yaw 0.
     editor.call("character_set_input", {"node_id": node_id, "move": [0.0, -1.0], "facing_yaw": 0.0})
-    moving = wait_state(editor, node_id, "walk speed", lambda s: near(s["horizontal_speed"], WALK_SPEED, 1e-3), int(FIXED_STEP_HZ), touch_carrier)
+    moving = wait_state(editor, node_id, "walk speed", lambda s: near(s["horizontal_speed"], WALK_SPEED, 1e-3), int(FIXED_STEP_HZ))
     check("basic: walking reaches the walk speed", moving is not None, f"{moving['horizontal_speed'] if moving else None}")
     if moving is None:
         return
-    walked = wait_state(editor, node_id, "walk", lambda s: (s["step_count"] - moving["step_count"]) >= 2 * int(FIXED_STEP_HZ), 4 * int(FIXED_STEP_HZ), touch_carrier)
+    walked = wait_state(editor, node_id, "walk", lambda s: (s["step_count"] - moving["step_count"]) >= 2 * int(FIXED_STEP_HZ), 4 * int(FIXED_STEP_HZ))
     check("basic: the walk runs its steps", walked is not None, "")
     if walked is None:
         return
@@ -251,7 +246,7 @@ def run_basic(editor, work):
           near(distance, WALK_SPEED * seconds, 0.01 * WALK_SPEED * seconds) and near(walked["position"][0], START[0], 1e-3)
           and near(walked["position"][1], FLOOR_TOP, 0.02) and near(walked["yaw"], 0.0, 1e-4),
           f"{distance:.4f} m in {seconds:.4f} s, expected {WALK_SPEED * seconds:.4f}; x {walked['position'][0]:.5f}, yaw {walked['yaw']:.5f}")
-    check("basic: a carrier write that leaves the character in place does not teleport it", walked["teleport_count"] == 0,
+    check("basic: the walk does not teleport the character", walked["teleport_count"] == 0,
           f"teleport_count {walked['teleport_count']}")
     in_frame, node_world = state_and_node(editor, scene, node_id)
     check("basic: the node's world transform is the controller's pose (same frame)",
@@ -286,28 +281,29 @@ def run_basic(editor, work):
     after = wait_state(editor, node_id, "no second jump", lambda s: (s["step_count"] - landed_again["step_count"]) >= 60, 120)
     check("basic: one jump request jumps once", (after is not None) and after["grounded"], f"{after['grounded'] if after else None}")
 
-    # A transform write from outside teleports the controller once; it simulates on from there.
-    target = [3.0, 1.0, -2.0]
-    editor.call("set_node_transform", {"scene_name": scene, "node_id": node_id, "translation": target, "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
-    teleported = character_state(editor, node_id)
-    check("basic: set_node_transform during play teleports the character once to the written pose",
-          (teleported["teleport_count"] == 1) and near(teleported["position"][0], target[0], 1e-4) and near(teleported["position"][2], target[2], 1e-4)
-          and near(teleported["position"][1], target[1], 0.05),
-          f"teleport_count {teleported['teleport_count']}, position {teleported['position']}")
-    fell = wait_state(editor, node_id, "fall after teleport", lambda s: s["grounded"], int(FIXED_STEP_HZ))
-    check("basic: after the teleport it keeps simulating and falls onto the floor",
-          (fell is not None) and near(fell["position"][1], FLOOR_TOP, 0.02) and (fell["teleport_count"] == 1),
-          f"{fell['position'] if fell else None}, teleport_count {fell['teleport_count'] if fell else None}")
+    # Edits of the playing character are refused and leave it where its controller has it.
+    before_edits = editor.call("get_undo_redo_stack")["undo"]
+    parent = editor.call("get_node_details", {"scene_name": scene, "node_id": node_id})["parent"]
+    not_refused = refused_edits(editor, [
+        ("set_node_transform", {"scene_name": scene, "node_id": node_id, "translation": [3.0, 1.0, -2.0]}),
+        ("set_item_property", {"item_id": node_id, "property": "active", "value": "false"}),
+        ("set_item_property", {"item_id": node_id, "property": "Character.kind", "value": "none"}),
+        ("reparent_item", {"scene_name": scene, "item_id": node_id, "parent_id": shelf_id}),
+        ("delete_nodes", {"scene_name": scene, "ids": [node_id]}),
+        ("character_create", {"scene_name": scene, "name": "Late", "position": [1.0, 0.0, 1.0]})])
+    edited = character_state(editor, node_id)
+    count = editor.call("get_game_state", {"scene_name": scene})["character_count"]
+    check("basic: a move, a deactivation, a kind change, a reparent and a delete of the playing character and a new character are refused and change nothing",
+          (not_refused == []) and (edited["teleport_count"] == 0) and edited["playing"] and near3(edited["position"], after["position"], 1e-4) and (count == 1)
+          and (editor.call("get_node_details", {"scene_name": scene, "node_id": node_id})["parent"] == parent)
+          and (editor.call("get_undo_redo_stack")["undo"] == before_edits),
+          f"{not_refused}, {after['position']} -> {edited['position']}, {count} characters")
 
     state = editor.call("get_game_state", {"scene_name": scene})
-    check("basic: get_game_state reports play and the step count", state["playing"] and (state["step_count"] >= (fell or after)["step_count"]), f"{state}")
+    check("basic: get_game_state reports play and the step count", state["playing"] and (state["step_count"] >= after["step_count"]), f"{state}")
 
     path = os.path.join(work, "character_basic.glb")
-    try:
-        job = editor.client.save("save_scene", {"scene_name": scene, "path": path})
-        refusal = job.get("error", "") if job.get("state") == "failed" else None
-    except RuntimeError as error:
-        refusal = str(error)
+    refusal = editor.refusal("save_scene", {"scene_name": scene, "path": path})
     check("basic: a save while playing is refused and writes no file",
           (refusal is not None) and ("the scene is playing" in refusal) and not os.path.exists(path), f"{refusal}")
     export_path = os.path.join(work, "character_export.glb")
@@ -323,59 +319,12 @@ def run_basic(editor, work):
           and near3(node_after, START, 1e-5) and near(stopped["yaw"], 0.0, 1e-5),
           f"node {node_after}, yaw {stopped['yaw']}")
 
-    # Deactivated during play and still inactive at the stop.
+    # A second play starts and stops at the same pose.
     play(editor, scene)
-    walk_for(editor, node_id, 120)
-    editor.call("set_item_property", {"item_id": node_id, "property": "active", "value": "false"})
-    editor.wait_idle()
-    inactive = editor.call("get_game_state", {"scene_name": scene})
-    stop(editor, scene)
-    editor.call("set_item_property", {"item_id": node_id, "property": "active", "value": "true"})
-    editor.wait_idle()
-    node_after = node_world_translation(editor, scene, node_id)
-    check("basic: a character inactive at the stop is restored to its start pose",
-          (inactive["playing_count"] == 0) and near3(node_after, START, 1e-5), f"playing_count {inactive['playing_count']}, node {node_after}")
-
-    # Deactivated and reactivated during play: the reactivation does not record a new start pose.
-    play(editor, scene)
-    walk_for(editor, node_id, 120)
-    editor.call("set_item_property", {"item_id": node_id, "property": "active", "value": "false"})
-    editor.wait_idle()
-    editor.call("set_item_property", {"item_id": node_id, "property": "active", "value": "true"})
-    editor.wait_idle()
-    reactivated = editor.call("get_game_state", {"scene_name": scene})
     walk_for(editor, node_id, 120)
     stop(editor, scene)
     node_after = node_world_translation(editor, scene, node_id)
-    check("basic: a character reactivated during play stops at its first start pose",
-          (reactivated["playing_count"] == 1) and near3(node_after, START, 1e-5), f"playing_count {reactivated['playing_count']}, node {node_after}")
-
-    # Reparented during play: the start world pose comes back through the new parent.
-    play(editor, scene)
-    walk_for(editor, node_id, 120)
-    editor.call("reparent_item", {"scene_name": scene, "item_id": node_id, "parent_id": shelf_id})
-    editor.wait_idle()
-    walk_for(editor, node_id, 60)
-    stop(editor, scene)
-    node_after = node_world_translation(editor, scene, node_id)
-    check("basic: a character reparented during play stops at its start world pose", near3(node_after, START, 1e-4), f"node {node_after}")
-    editor.call("reparent_item", {"scene_name": scene, "item_id": node_id, "parent_id": carrier_id})
-    editor.wait_idle()
-
-    # Deleted during play: the node leaves at its start pose, so the undo brings it back there.
-    play(editor, scene)
-    walk_for(editor, node_id, 120)
-    editor.call("delete_nodes", {"scene_name": scene, "ids": [node_id]})
-    editor.wait_idle()
-    deleted = editor.call("get_game_state", {"scene_name": scene})
-    stop(editor, scene)
-    editor.call("undo")
-    editor.wait_idle()
-    restored_id = node_id_by_name(editor, scene, "Runner")
-    node_after = node_world_translation(editor, scene, restored_id) if restored_id is not None else None
-    check("basic: a character deleted during play is back at its start pose after stop and undo",
-          (deleted["character_count"] == 0) and (node_after is not None) and near3(node_after, START, 1e-5),
-          f"character_count {deleted['character_count']}, node {node_after}")
+    check("basic: a second play stops at the same start pose", near3(node_after, START, 1e-5), f"node {node_after}")
 
     editor.save(scene, path)
     editor.close(scene)
@@ -835,8 +784,6 @@ def run_stations(editor, level_path, trace_names=()):
 
 BOT_REST_SPEED  = 1.0e-3   # m/s: at rest
 BOT_HOLD_STEPS  = 300      # steps a stopped bot is watched for
-# A box placed across a bot's route during play, then the navigation mesh rebuilt (x, z center; x, z size).
-REBUILD_BOX     = {"center": [-26.0, -21.0], "size": [1.0, 4.0], "height": 1.0}
 
 
 def horizontal_distance(a, b):
@@ -991,17 +938,6 @@ def step_bots(editor, runs, label, before_step=None, deadline_seconds=1800.0):
             run.observe(result["result"])
             states[run.name] = result["result"]
         extra = before_step(states) if before_step is not None else []
-
-
-def segment_hits_rectangle(a, b, rect_min, rect_max):
-    """Seen from above: does the segment a - b ([x, y, z]) cross the rectangle [x, z] rect_min .. rect_max."""
-    for i in range(65):
-        t = i / 64.0
-        x = a[0] + ((b[0] - a[0]) * t)
-        z = a[2] + ((b[2] - a[2]) * t)
-        if (rect_min[0] <= x <= rect_max[0]) and (rect_min[1] <= z <= rect_max[1]):
-            return True
-    return False
 
 
 def evaluate_bot_run(run, ids, foot_height):
@@ -1225,25 +1161,25 @@ def run_bots(editor, level_path):
     editor.wait_idle()
     replay_as_scripted(editor, scene, rock, rock_station["start"], yaw_of_move(rock_station["move"]))
 
-    # --- replan: two bots and no player; a goal change and a navigation mesh rebuild mid-path ---
+    # --- replan: two bots and no player; a goal change mid-path, then the edits a play refuses ---
     goal_start, goal_a, goal_b = [-6.0, 0.01, -27.0], [-34.0, 0.0, -27.0], [-12.0, 0.0, -29.0]
     rebuild_start, rebuild_goal = [-6.0, 0.01, -21.0], [-34.0, 0.0, -21.0]
     goal_created    = editor.call("character_create", {"scene_name": scene, "name": "Goal Bot", "position": goal_start, "yaw": -0.5 * math.pi, "kind": "bot"})
     rebuild_created = editor.call("character_create", {"scene_name": scene, "name": "Rebuild Bot", "position": rebuild_start, "yaw": -0.5 * math.pi, "kind": "bot"})
     goal_bot, rebuild_bot = goal_created["node_id"], rebuild_created["node_id"]
     editor.wait_idle()
-    # The goal change plans once more, and the rebuild once more for each bot that follows then.
-    goal_run    = Bot_run("goal change", goal_bot, [Bot_leg("to goal A, then B", goal_a, "arrive", plans=3)], goal_start,
+    # The goal change plans once more; the refused navigation build plans nothing.
+    goal_run    = Bot_run("goal change", goal_bot, [Bot_leg("to goal A, then B", goal_a, "arrive", plans=2)], goal_start,
                           goal_created["settings"], goal_created["bot"]["speed_scale"])
-    rebuild_run = Bot_run("navigation rebuild", rebuild_bot, [Bot_leg("across the rebuilt mesh", rebuild_goal, "arrive", plans=2)], rebuild_start,
+    rebuild_run = Bot_run("refused rebuild", rebuild_bot, [Bot_leg("across the unchanged mesh", rebuild_goal, "arrive", plans=1)], rebuild_start,
                           rebuild_created["settings"], rebuild_created["bot"]["speed_scale"])
     started = play(editor, scene)
     check("bots: a second play without a player plays both bots", started["player_node_id"] is None, f"{started}")
-    replan = {"goal_sent": None, "goal_plans": None, "goal_checked": False, "rebuilt": None, "rebuild_checked": False, "both_following": False}
+    replan = {"goal_sent": None, "goal_plans": None, "goal_checked": False, "rebuild_refused": False, "both_following": False}
 
     def before_step(states):
         goal_state    = states.get("goal change")
-        rebuild_state = states.get("navigation rebuild")
+        rebuild_state = states.get("refused rebuild")
         if (goal_state is not None) and (rebuild_state is not None) and goal_state["bot"] and rebuild_state["bot"] \
                 and (goal_state["bot"]["state"] == "following") and (rebuild_state["bot"]["state"] == "following"):
             replan["both_following"] = True
@@ -1265,42 +1201,23 @@ def run_bots(editor, level_path):
                       (bot["plan_count"] == replan["goal_plans"] + 1) and (horizontal_distance(bot["corners"][-1], goal_b) == 0.0)
                       and (horizontal_distance(bot["corners"][0], planned_from) == 0.0),
                       f"plans {replan['goal_plans']} -> {bot['plan_count']}, path {bot['corners'][0]} .. {bot['corners'][-1]}, planned from {planned_from}")
-        if replan["goal_checked"] and (replan["rebuilt"] is None) and (rebuild_state is not None) and (rebuild_state["bot"] is not None) \
+        if replan["goal_checked"] and (not replan["rebuild_refused"]) and (rebuild_state is not None) and (rebuild_state["bot"] is not None) \
                 and (rebuild_state["bot"]["state"] == "following"):
-            # No step runs while the box goes in and the mesh rebuilds (manual time).
-            plans = {"goal change": goal_state["bot"]["plan_count"], "navigation rebuild": rebuild_state["bot"]["plan_count"]}
-            old_corners = rebuild_state["bot"]["corners"]
-            cx, cz = REBUILD_BOX["center"]
-            sx, sz = REBUILD_BOX["size"]
-            editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [sx, REBUILD_BOX["height"], sz],
-                                         "position": [cx, 0.5 * REBUILD_BOX["height"], cz], "motion_mode": "static", "name": "Rebuild Box"})
-            editor.wait_idle()
-            rebuild_job = editor.call("navigation_build", {"scene_name": scene})
-            rebuild_status = wait_navigation_job(editor, rebuild_job["job_id"])
-            pending = {name: character_state(editor, node_id)["bot"]["plan_pending"] for name, node_id in (("goal change", goal_bot), ("navigation rebuild", rebuild_bot))}
-            check("bots: the navigation mesh rebuilds during play, and both following bots are told to plan again",
-                  (rebuild_status.get("state") == "done") and all(pending.values()), f"{rebuild_status.get('state')} {rebuild_status.get('error', '')}, pending {pending}")
-            replan["rebuilt"] = {"step": rebuild_state["step_count"], "plans": plans, "old_corners": old_corners}
-            return []
-        if (replan["rebuilt"] is not None) and (not replan["rebuild_checked"]) and (rebuild_state is not None) \
-                and (rebuild_state["step_count"] > replan["rebuilt"]["step"]) and (not rebuild_state["bot"]["plan_pending"]):
-            replan["rebuild_checked"] = True
-            bot = rebuild_state["bot"]
-            box_min = [REBUILD_BOX["center"][0] - 0.5 * REBUILD_BOX["size"][0], REBUILD_BOX["center"][1] - 0.5 * REBUILD_BOX["size"][1]]
-            box_max = [REBUILD_BOX["center"][0] + 0.5 * REBUILD_BOX["size"][0], REBUILD_BOX["center"][1] + 0.5 * REBUILD_BOX["size"][1]]
-            corners = bot["corners"]
-            old_hit = any(segment_hits_rectangle(a, b, box_min, box_max) for a, b in zip(replan["rebuilt"]["old_corners"], replan["rebuilt"]["old_corners"][1:]))
-            new_hit = any(segment_hits_rectangle(a, b, box_min, box_max) for a, b in zip(corners, corners[1:]))
-            check("bots: after the rebuild the bot plans once again, around the new box its old path crossed",
-                  (bot["plan_count"] == replan["rebuilt"]["plans"]["navigation rebuild"] + 1) and old_hit and (not new_hit) and (bot["state"] == "following"),
-                  f"plans {replan['rebuilt']['plans']['navigation rebuild']} -> {bot['plan_count']}, old path crosses the box {old_hit}, "
-                  f"new {new_hit}, {len(corners)} corners")
+            # No step runs while the calls are made (manual time).
+            replan["rebuild_refused"] = True
+            plans = {node_id: character_state(editor, node_id)["bot"]["plan_count"] for node_id in (goal_bot, rebuild_bot)}
+            not_refused = refused_edits(editor, [
+                ("create_shape", {"scene_name": scene, "shape": "box", "size": [1.0, 1.0, 4.0], "position": [-26.0, 0.5, -21.0], "motion_mode": "static", "name": "Late Box"}),
+                ("navigation_build", {"scene_name": scene})])
+            bots = {node_id: character_state(editor, node_id)["bot"] for node_id in (goal_bot, rebuild_bot)}
+            check("bots: a new shape and a navigation build are refused during play, and no bot plans again",
+                  (not_refused == []) and all((bot["plan_count"] == plans[node_id]) and (not bot["plan_pending"]) for node_id, bot in bots.items()), f"{not_refused}")
         return []
 
     step_bots(editor, [goal_run, rebuild_run], "bots replan", before_step)
     check("bots: the two bots follow their paths at the same time in the player-less play", replan["both_following"], "")
     check("bots: the goal change was made mid-path", replan["goal_checked"], f"{replan['goal_sent']}")
-    check("bots: the rebuild was made mid-path", replan["rebuild_checked"], f"{replan['rebuilt']}")
+    check("bots: the navigation build was refused mid-path", replan["rebuild_refused"], "")
     for run in (goal_run, rebuild_run):
         evaluate_bot_run(run, ids, foot_height)
     check_bot_speed(goal_run, "bots: a bot walks at the walk speed on flat ground (the controller's target speed)")
@@ -1403,6 +1320,25 @@ def run_game(editor, level_path):
     visible_before = {node_id: item_visible(editor, node_id) for node_id in pickup_ids}
 
     editor.call("advance_time", {"mode": "manual"})
+    # A bot placed in a pickup before a play of its own: that pickup's sensor reports the bot's body, and the pickup stays.
+    first = pickups[0]
+    bot_one = bot_ids[0]
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": bot_one, "space": "world", "translation": first["ground"]})
+    editor.wait_idle()
+    editor.call("game_play", {"scene_name": scene, "player_node_id": player_id, "player_driver": "bot"})
+    for _ in range(4):
+        game, player = game_frame(editor, scene, player_id)
+    bot_state = character_state(editor, bot_one)
+    entry = next(e for e in game["pickups"] if e["name"] == first["name"])
+    reach = asset.PICKUP_RADIUS + level.agent.radius
+    check("game: a bot in a pickup is reported by the pickup's sensor and does not collect it",
+          (entry["other_enter_count"] == 1) and (entry["player_enter_count"] == 0) and (not entry["collected"])
+          and (game["pickups_left"] == len(pickups)) and (horizontal_distance(bot_state["position"], first["position"]) < reach),
+          f"{entry}, bot at {bot_state['position']}, sensor reach {reach}")
+    stop(editor, scene)
+    editor.call("undo")
+    editor.wait_idle()
+
     started = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id, "player_driver": "bot"})
     game = started["round"]
     start = before[player_id]["translation"]
@@ -1418,22 +1354,7 @@ def run_game(editor, level_path):
     check("game: the follow camera's boom passes through the player's own body (full length at the start)",
           (camera is not None) and (not camera["shortened"]) and (camera["boom_length"] == camera["full_boom_length"]), f"{camera}")
 
-    # A bot inside a pickup: that pickup's sensor reports the bot's body, and the pickup stays.
-    first = pickups[0]
-    bot_one = bot_ids[0]
     radius = level.agent.radius
-    editor.call("set_node_transform", {"scene_name": scene, "node_id": bot_one, "space": "world", "translation": first["ground"]})
-    for _ in range(4):
-        game, player = game_frame(editor, scene, player_id)
-    bot_state = character_state(editor, bot_one)
-    entry = next(e for e in game["pickups"] if e["name"] == first["name"])
-    reach = asset.PICKUP_RADIUS + radius
-    check("game: a bot in a pickup is reported by the pickup's sensor and does not collect it",
-          (entry["other_enter_count"] == 1) and (entry["player_enter_count"] == 0) and (not entry["collected"])
-          and (game["pickups_left"] == len(pickups)) and (horizontal_distance(bot_state["position"], first["position"]) < reach),
-          f"{entry}, bot at {bot_state['position']}, sensor reach {reach}")
-    editor.call("set_node_transform", {"scene_name": scene, "node_id": bot_one, "space": "world", "translation": before[bot_one]["translation"]})
-    # The bot plans again from where the teleport put it; the count below starts after that.
     for _ in range(2):
         game, player = game_frame(editor, scene, player_id)
 
@@ -1513,28 +1434,22 @@ def run_game(editor, level_path):
     hidden = {node_id: item_visible(editor, node_id) for node_id in pickup_ids}
     check("game: the collected pickups are hidden", all(not visible for visible, _ in hidden.values()), f"{hidden}")
 
-    # A collected pickup deleted during the round leaves it with its visibility from before the round, so the undo
-    # after the stop brings it back visible.
-    deleted_id = pickup_ids[0]
-    editor.call("delete_nodes", {"scene_name": scene, "ids": [deleted_id]})
+    # Edits of the round's items are refused, and the round goes on as it was.
+    not_refused = refused_edits(editor, [
+        ("delete_nodes", {"scene_name": scene, "ids": [pickup_ids[0]]}),
+        ("set_item_property", {"item_id": pickup_ids[1], "property": "active", "value": False}),
+        ("set_node_transform", {"scene_name": scene, "node_id": bot_one, "space": "world", "translation": first["ground"]}),
+        ("delete_nodes", {"scene_name": scene, "ids": [player_id]})])
     for _ in range(2):
         game, player = game_frame(editor, scene, player_id)
-    check("game: a collected pickup deleted during the round leaves it, its score kept",
-          (pickups[0]["name"] not in [entry["name"] for entry in game["pickups"]]) and (game["score"] == len(pickups)) and (game["state"] == "won"),
-          f"{[entry['name'] for entry in game['pickups']]}, score {game['score']}")
-    present = [node_id for node_id in tracked if node_id != deleted_id]
+    check("game: a delete and a deactivation of a pickup, a move of a bot and a delete of the player are refused and leave the round as it was",
+          (not_refused == []) and (sorted(entry["name"] for entry in game["pickups"]) == sorted(p["name"] for p in pickups))
+          and (game["score"] == len(pickups)) and (game["state"] == "won"), f"{not_refused}, {game['state']}, score {game['score']}")
 
     # The stop, read in the same frame: the round, the pickups and every node as before play.
-    calls = [{"tool": "game_stop", "arguments": {"scene_name": scene}}] + [call for node_id, call in zip(tracked, before_calls) if node_id != deleted_id]
-    results = editor.call("batch", {"calls": calls})["results"]
+    results = editor.call("batch", {"calls": [{"tool": "game_stop", "arguments": {"scene_name": scene}}] + before_calls})["results"]
     stopped = results[0]["result"]
-    after = {node_id: result["result"]["world_transform"] for node_id, result in zip(present, results[1:])}
-    editor.call("undo")
-    editor.wait_idle()
-    restored = editor.call("get_game_state", {"scene_name": scene})["round"]["pickups"]
-    after[deleted_id] = editor.call("get_node_details", {"scene_name": scene, "node_id": deleted_id})["world_transform"]
-    check("game: the undo of the delete brings the pickup back as a Pickup item",
-          pickups[0]["name"] in [entry["name"] for entry in restored], f"{[entry['name'] for entry in restored]}")
+    after = {node_id: result["result"]["world_transform"] for node_id, result in zip(tracked, results[1:])}
     visible_after = {node_id: item_visible(editor, node_id) for node_id in pickup_ids}
     check("game: the stop ends the round and takes the pickups out of it",
           (stopped["round"]["state"] == "none") and (stopped["round"]["score"] == 0) and (stopped["round"]["pickups_left"] == 0)
@@ -1554,16 +1469,8 @@ def run_game(editor, level_path):
           (game["state"] == "playing") and (game["score"] == 0) and (game["pickups_left"] == len(pickups)) and (game["caught_count"] == 0)
           and all(entry["in_round"] and (not entry["collected"]) and (entry["player_enter_count"] == 0) and (entry["other_enter_count"] == 0) for entry in game["pickups"])
           and all(item_visible(editor, node_id) == visible_before[node_id] for node_id in pickup_ids), f"{game['state']}, {game['score']}")
-    # A pickup deactivated during the round leaves it: one fewer to collect.
-    deactivated_id = pickup_ids[1]
-    editor.call("set_item_property", {"item_id": deactivated_id, "property": "active", "value": False})
-    editor.wait_idle()
     away = [start[0], start[1], start[2] + 4.0]
     game, player = game_frame(editor, scene, player_id, [{"tool": "character_set_goal", "arguments": {"node_id": player_id, "goal": away}}])
-    entry = next(e for e in game["pickups"] if e["node_id"] == deactivated_id)
-    check("game: a pickup deactivated during the round leaves it",
-          (not entry["in_round"]) and (game["pickup_count"] == len(pickups) - 1) and (game["pickups_left"] == len(pickups) - 1),
-          f"{entry}, count {game['pickup_count']}, left {game['pickups_left']}")
     teleports_before = player["teleport_count"]
     caught = None
     cleared = False
@@ -1592,28 +1499,10 @@ def run_game(editor, level_path):
     else:
         check("game: a bot's touch sends the player back to its start exactly; the round goes on", False, f"no touch, player at {player['position']}")
 
-    # The player deleted during the round ends it: no round, the bots stand.
-    editor.call("delete_nodes", {"scene_name": scene, "ids": [player_id]})
-    editor.wait_idle()
-    for _ in range(2):
-        round_state = editor.call("get_game_state", {"scene_name": scene})["round"]
-        editor.call("advance_time", {"seconds": GAME_STEPS_PER_FRAME * STEP_SECONDS})
-    round_state = editor.call("get_game_state", {"scene_name": scene})["round"]
-    check("game: the player deleted during the round ends it, and the bots stand",
-          (round_state["state"] == "none") and all(bot["state"] == "idle" for bot in round_state["bots"]),
-          f"{round_state['state']}, {[(bot['name'], bot['state']) for bot in round_state['bots']]}")
-
-    calls = [{"tool": "game_stop", "arguments": {"scene_name": scene}}] + [call for node_id, call in zip(tracked, before_calls) if node_id != player_id]
-    results = editor.call("batch", {"calls": calls})["results"]
-    present = [node_id for node_id in tracked if node_id != player_id]
-    after = {node_id: result["result"]["world_transform"] for node_id, result in zip(present, results[1:])}
-    editor.call("undo")
-    editor.wait_idle()
-    after[player_id] = editor.call("get_node_details", {"scene_name": scene, "node_id": player_id})["world_transform"]
-    editor.call("set_item_property", {"item_id": deactivated_id, "property": "active", "value": True})
-    editor.wait_idle()
+    results = editor.call("batch", {"calls": [{"tool": "game_stop", "arguments": {"scene_name": scene}}] + before_calls})["results"]
+    after = {node_id: result["result"]["world_transform"] for node_id, result in zip(tracked, results[1:])}
     moved = [node_id for node_id in tracked if after[node_id] != before[node_id]]
-    check("game: the second stop, and the undo of the player's delete, restore every node bit-exactly",
+    check("game: the second stop restores every node bit-exactly",
           (results[0]["result"]["round"]["state"] == "none") and (moved == []),
           f"{[(node_id, before[node_id]['translation'], after[node_id]['translation']) for node_id in moved][:3]}")
     editor.call("advance_time", {"mode": "wall_clock"})
@@ -1743,7 +1632,7 @@ def run_play(editor, level_path, work):
     player_id = editor.call("character_create", {"scene_name": scene, "name": "Play Runner", "position": start, "yaw": PLAY_YAW})["node_id"]
     push = level.station("push_light")
     pusher_id = editor.call("character_create", {"scene_name": scene, "name": "Play Pusher", "position": push["start"], "yaw": 0.0, "kind": "bot"})["node_id"]
-    # A dynamic box (positions are world space) under a moved and turned parent, deleted during play and brought back by an undo after the stop.
+    # A dynamic box (positions are world space) under a moved and turned parent, whose delete during play is refused.
     editor.call("create_node", {"scene_name": scene, "name": "Turned Shelf", "position": [-45.0, 0.0, -22.0]})
     editor.wait_idle()
     shelf_id = node_id_by_name(editor, scene, "Turned Shelf")
@@ -1840,8 +1729,8 @@ def run_play(editor, level_path, work):
     check("play: the pusher pushes the light box", (pushed is not None) and (light["position"][2] - box_moved[2] > 0.5), f"box at {box_moved}")
     check("play: a dynamic body of another open scene does not move while the setting is off", other_box() == other_before,
           f"{other_before['translation']} -> {other_box()['translation']}")
-    editor.call("delete_nodes", {"scene_name": scene, "ids": [shelf_box_id]})
-    editor.wait_idle()
+    not_refused = refused_edits(editor, [("delete_nodes", {"scene_name": scene, "ids": [shelf_box_id]})])
+    check("play: the delete of a body is refused while the scene plays", (not_refused == []) and (node_id_by_name(editor, scene, "Shelf Box") == shelf_box_id), f"{not_refused}")
 
     # The boom against the wall behind the player: the probe sphere stops a radius in front of the wall's face.
     rested = wait_state(editor, player_id, "player rest", lambda s: s["grounded"] and (s["horizontal_speed"] < 1e-3), 2 * int(FIXED_STEP_HZ))
@@ -1951,23 +1840,18 @@ def run_play(editor, level_path, work):
           f"{chain_moved}")
 
     path = os.path.join(work, "character_play.glb")
-    try:
-        job = editor.client.save("save_scene", {"scene_name": scene, "path": path})
-        refusal = job.get("error", "") if job.get("state") == "failed" else None
-    except RuntimeError as error:
-        refusal = str(error)
+    refusal = editor.refusal("save_scene", {"scene_name": scene, "path": path})
     check("play: a save while playing is refused and writes no file",
           (refusal is not None) and ("the scene is playing" in refusal) and not os.path.exists(path), f"{refusal}")
 
     # The stop, read in the same frame: the poses and the motion at play are back.
     calls = [{"tool": "game_stop", "arguments": {"scene_name": scene}}]
-    calls += [{"tool": "get_node_details", "arguments": {"scene_name": scene, "node_id": node_id}} for node_id in tracked_ids if node_id != shelf_box_id]
+    calls += [{"tool": "get_node_details", "arguments": {"scene_name": scene, "node_id": node_id}} for node_id in tracked_ids]
     calls += [{"tool": "get_physics_state", "arguments": {"scene_name": scene, "node_id": node_id}} for node_id in box_ids]
     results = editor.call("batch", {"calls": calls})["results"]
     stopped = results[0]["result"]
-    present = [node_id for node_id in tracked_ids if node_id != shelf_box_id]
-    nodes_after  = {node_id: results[1 + i]["result"]["world_transform"] for i, node_id in enumerate(present)}
-    bodies_after = {node_id: results[1 + len(present) + i]["result"] for i, node_id in enumerate(box_ids)}
+    nodes_after  = {node_id: results[1 + i]["result"]["world_transform"] for i, node_id in enumerate(tracked_ids)}
+    bodies_after = {node_id: results[1 + len(tracked_ids) + i]["result"] for i, node_id in enumerate(box_ids)}
     check("play: game_stop ends play and gives the input back; the simulation setting stays off",
           stopped["stopped"] and (not stopped["playing"]) and (not stopped["input_focus"]) and (stopped["camera"] is None)
           and (stopped["player_node_id"] is None) and (not stopped["simulation_running"]) and (not stopped["simulation_setting"]), f"{stopped}")
@@ -1998,13 +1882,8 @@ def run_play(editor, level_path, work):
     check("play: after the stop the Delete key reaches the selection tool again", node_id_by_name(editor, scene, marker_name) is None, "")
     editor.call("undo")
     editor.wait_idle()
-    # The next undo brings back the box deleted during play, under its turned parent at its pose at play.
-    editor.call("undo")
-    editor.wait_idle()
-    restored_shelf_box = node_id_by_name(editor, scene, "Shelf Box")
-    shelf_box_after = editor.call("get_node_details", {"scene_name": scene, "node_id": restored_shelf_box})["world_transform"] if restored_shelf_box else None
-    check("play: a body deleted during play is back at its pose at play after the stop and an undo",
-          shelf_box_after == nodes_before[shelf_box_id], f"{nodes_before[shelf_box_id]['translation']} -> {shelf_box_after['translation'] if shelf_box_after else None}")
+    check("play: the stop restores the body under the turned parent exactly", nodes_after[shelf_box_id] == nodes_before[shelf_box_id],
+          f"{nodes_before[shelf_box_id]['translation']} -> {nodes_after[shelf_box_id]['translation']}")
     editor.call("select_items", {"scene_name": scene, "ids": [marker_id]})
     editor.wait_idle()
     editor.call("mouse_click", {"x": center[0], "y": center[1]})
@@ -2076,29 +1955,29 @@ def main():
             log_start = len(pav.read_log())
             scene = run_basic(editor, work)
             # The refused save is logged by the save service and by the MCP save job; the refused export once.
-            warnings = group_warnings(log_start, scene, ("Save", "Save", "glTF export")) if scene else ["the group did not finish"]
+            warnings = group_warnings(log_start) if scene else ["the group did not finish"]
             check("basic: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
         if run_all or args.only_stations:
             log_start = len(pav.read_log())
             scene = run_stations(editor, os.path.join(pav.REPO_ROOT, args.level), args.trace)
-            warnings = group_warnings(log_start, scene, ()) if scene else ["the group did not finish"]
+            warnings = group_warnings(log_start) if scene else ["the group did not finish"]
             check("stations: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
         if run_all or args.only_bots:
             log_start = len(pav.read_log())
             scene = run_bots(editor, os.path.join(pav.REPO_ROOT, args.level))
-            warnings = group_warnings(log_start, scene, ()) if scene else ["the group did not finish"]
+            warnings = group_warnings(log_start) if scene else ["the group did not finish"]
             check("bots: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
         if run_all or args.only_game:
             log_start = len(pav.read_log())
             scene = run_game(editor, os.path.join(pav.REPO_ROOT, args.level))
-            warnings = group_warnings(log_start, scene, ()) if scene else ["the group did not finish"]
+            warnings = group_warnings(log_start) if scene else ["the group did not finish"]
             check("game: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
         # The play group exits the editor, so it runs last.
         if run_all or args.only_play:
             log_start = len(pav.read_log())
             scene = run_play(editor, os.path.join(pav.REPO_ROOT, args.level), work)
             # The refused save is logged by the save service and by the MCP save job.
-            warnings = group_warnings(log_start, scene, ("Save", "Save")) if scene else ["the group did not finish"]
+            warnings = group_warnings(log_start) if scene else ["the group did not finish"]
             check("play: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
     finally:
         if editor is not None:

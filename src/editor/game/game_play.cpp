@@ -320,7 +320,6 @@ void Game_play::toggle_play()
 void Game_play::take_camera(Scene_root& scene_root)
 {
     m_camera_node.reset();
-    m_camera_parent = nullptr;
     if (m_context.scene_views == nullptr) {
         return;
     }
@@ -338,26 +337,17 @@ void Game_play::take_camera(Scene_root& scene_root)
         log_game->info("play '{}': no viewport shows the scene, the follow camera drives no camera", scene_root.get_name());
         return;
     }
-    const std::shared_ptr<erhe::scene::Node> parent = camera->get_parent_node();
     m_camera_node             = camera;
-    m_camera_parent           = parent.get();
     m_camera_parent_from_node = camera->parent_from_node_transform();
-    m_camera_world_from_node  = camera->world_from_node_transform();
 }
 
 void Game_play::end_player_play(const Camera_return camera_return)
 {
     const std::shared_ptr<erhe::scene::Node> camera_node = m_camera_node.lock();
     if (camera_node && (camera_return == Camera_return::restore)) {
-        // The local pose under the same parent is the exact one; under another parent, the world pose.
-        if (camera_node->get_parent_node().get() == m_camera_parent) {
-            camera_node->set_parent_from_node(m_camera_parent_from_node);
-        } else {
-            camera_node->set_world_from_node(m_camera_world_from_node);
-        }
+        camera_node->set_parent_from_node(m_camera_parent_from_node);
     }
     m_camera_node.reset();
-    m_camera_parent = nullptr;
     // A closed scene can outlive this part: it keeps no pointer to it.
     const std::shared_ptr<Scene_root> scene_root = m_scene.lock();
     if (scene_root) {

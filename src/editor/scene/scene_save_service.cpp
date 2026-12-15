@@ -203,7 +203,39 @@ auto Scene_save_service::can_start() const -> bool
 
 auto Scene_save_service::is_scene_quiescent() const -> bool
 {
-    return get_busy_reason() == nullptr;
+    // Not in get_busy_reason(), which a second scene's play reads.
+    const bool playing = (m_context.operation_stack != nullptr) && m_context.operation_stack->is_any_scene_playing();
+    return !playing && (get_busy_reason() == nullptr);
+}
+
+void Scene_save_service::refuse_requests_during_play()
+{
+    if (m_requests.empty() || !m_context.operation_stack->is_any_scene_playing()) {
+        return;
+    }
+    std::deque<Scene_save_request> refused;
+    for (std::deque<Scene_save_request>::iterator i = m_requests.begin(); i != m_requests.end();) {
+        const bool status_job = (i->job == Scene_save_job::store) && (i->export_mode == Scene_export_mode::status);
+        if (status_job) {
+            ++i; // writes no node: it waits for the play's end
+            continue;
+        }
+        refused.push_back(std::move(*i));
+        i = m_requests.erase(i);
+    }
+    for (Scene_save_request& request : refused) {
+        const std::shared_ptr<Scene_root> scene_root = request.scene_root.lock();
+        const std::string_view            action     = (request.job == Scene_save_job::save_scene) ? std::string_view{"Save"} : std::string_view{get_export_action(request.export_mode)};
+        // The scene to save when it is the one that plays, else the one that does.
+        std::string refusal = scene_root ? get_scene_play_refusal(*scene_root, action) : std::string{};
+        if (refusal.empty()) {
+            refusal = m_context.operation_stack->get_play_refusal(action);
+        }
+        log_operations->warn("{}", refusal);
+        if (request.on_finished) {
+            request.on_finished(make_failed_result(refusal));
+        }
+    }
 }
 
 auto Scene_save_service::get_busy_reason() const -> const char*
@@ -317,6 +349,7 @@ void Scene_save_service::update_requests()
             request.on_finished(make_failed_result("the scene was closed before the save ran"));
         }
     }
+    refuse_requests_during_play();
     if (m_requests.empty()) {
         return;
     }
@@ -344,20 +377,6 @@ void Scene_save_service::start(Scene_save_request&& request)
         return;
     }
     const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
-
-    // The jobs that write the scene's node transforms to a file (a status or navigation job writes none).
-    const bool writes_nodes =
-        (request.job == Scene_save_job::save_scene) ||
-        (request.export_mode == Scene_export_mode::export_items) ||
-        (request.export_mode == Scene_export_mode::bake_world_meshes);
-    const std::string play_refusal = writes_nodes ? get_scene_play_refusal(*scene_root, (request.job == Scene_save_job::save_scene) ? "Save" : get_export_action(request.export_mode)) : std::string{};
-    if (!play_refusal.empty()) {
-        log_operations->warn("{}", play_refusal);
-        if (request.on_finished) {
-            request.on_finished(make_failed_result(play_refusal));
-        }
-        return;
-    }
 
     // A USD-backed scene saves through erhe::usd on the main thread.
     if ((request.job == Scene_save_job::save_scene) && (scene_root->get_source_format() == Scene_source_format::usd)) {

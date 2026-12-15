@@ -1459,7 +1459,7 @@ void Properties::curve_edit(const std::shared_ptr<erhe::scene::Curve>& curve, co
         m_context.level_kits->end_layout_preview();
     }
     if (ImGui::IsItemDeactivatedAfterEdit()) {
-        m_context.operation_stack->queue(std::make_shared<Curve_set_operation>(curve, m_curve_edit_before, curve->get_path(), what));
+        m_context.operation_stack->queue_applied(std::make_shared<Curve_set_operation>(curve, m_curve_edit_before, curve->get_path(), what));
     }
 }
 

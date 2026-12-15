@@ -16,11 +16,11 @@ namespace editor {
 
 class App_context;
 
-// What Operation_stack::execute_now() did with an operation.
+// What Operation_stack::execute_now() or queue() did with an operation.
 enum class Operation_outcome : unsigned int {
     executed = 0, // executed and recorded
     refused,      // not executed or its execute refused: is_refused() and get_error() say why
-    deferred      // waits in the queue until a scene save ends
+    deferred      // waits in the queue: of the next update(), or until what holds the stack ends
 };
 
 class Operation

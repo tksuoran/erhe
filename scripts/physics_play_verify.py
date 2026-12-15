@@ -10,7 +10,7 @@ their floats.
   flags as they were; a body asleep before a play falls in it, in the
   first play and in the next one after a revert; a keep records one
   "Physics play" entry whose undo and redo give both states exactly with the bodies at rest at their nodes; a save is
-  refused during a play; a node reparented or deleted during a play, for both ends; a held physics_drag ends with the
+  refused during a play; a held physics_drag ends with the
   play and stays held when a second start is refused; a scene closed while it plays, with a player and without one, ends
   its play in the close and leaves nothing behind.
 
@@ -19,8 +19,14 @@ their floats.
   Physics window's controls, the status bar's text of a playing and a stopped scene, and the disabled Play of a scene
   without a physics world with its refusal as the tooltip. --screenshot-dir adds screenshots for a person to look at.
 
+- gate: while a scene plays every edit is refused (doc/editor/operations.md "While a scene plays"). Edits that reach the
+  undo stack past the MCP table leave the scene as it was: a drag of a plain node, a live drag of a Properties row, the
+  Delete key, a menu command. A drag of a jointed body pulls it and records nothing. A save of another scene and a status
+  job, a geometry graph that a simulated node drives (evaluated once at the stop), a background terrain solve that ends
+  during the play (applied after it), and two scenes that play and stop on their own.
+
 Usage: python3 scripts/physics_play_verify.py [--editor <binary>] [--cwd <working directory>] [--only-ends] [--only-controls]
-       [--screenshot-dir <directory>]
+       [--only-gate] [--screenshot-dir <directory>]
 """
 
 import argparse
@@ -37,6 +43,8 @@ from prepared_asset_verify import RESULTS, Editor, check  # noqa: E402
 
 NODES  = ("Box", "Chain Top", "Chain Link", "Chain Bottom")
 BODIES = ("Box", "Chain Top", "Chain Bottom")
+
+PROVOKED = "refused: the scene is playing; stop or revert the play first"
 
 
 def create_scene(editor):
@@ -65,7 +73,7 @@ class Scene:
         editor.wait_idle()
         self.call("set_node_transform", node_name="Chain Link", rotation_xyzw=[0.0, 0.3826834, 0.0, 0.9238795])
         self.shape("Chain Bottom", [0.5, 0.5, 0.5], [0.5, 2.3, 0.0], "dynamic", parent_node_name="Chain Link")
-        # A holder elsewhere, for the edits during a play.
+        # A plain node elsewhere, for the edits the gate refuses.
         self.call("create_node", name="Shelf", position=[4.0, 1.0, -3.0])
         editor.wait_idle()
 
@@ -161,9 +169,8 @@ def run_ends(editor, work):
     check("ends: the fixed steps and the writeback record nothing and mark nothing changed", (playing[0]["undo"], playing[1:]) == (state[0]["undo"], state[1:]),
           f"dirty {playing[1]}, stale {playing[2]}")
     path = os.path.join(work, "playing.glb")
-    job = editor.client.save("save_scene", {"scene_name": scene.name, "path": path})
-    check("ends: a save during the play is refused and writes no file",
-          (job.get("state") == "failed") and ("the scene is playing" in job.get("error", "")) and not os.path.exists(path), f"{job.get('error')}")
+    refusal = scene.refusal("save_scene", path=path)
+    check("ends: a save during the play is refused and writes no file", (PROVOKED in str(refusal)) and not os.path.exists(path), f"{refusal}")
     scene.wait_asleep("Box")
     landed = scene.details("Box")["world_transform"]["translation"][1]
     stopped = scene.stop("revert")
@@ -200,32 +207,6 @@ def run_ends(editor, work):
     check("ends: the kept scene saves", os.path.exists(os.path.join(work, "kept.glb")))
     editor.call("undo")
 
-    # Edits during a play (until the gate refuses them).
-    scene.play(12)
-    scene.call("reparent_item", item_name="Box", parent_name="Shelf")
-    scene.call("delete_nodes", names=["Chain Bottom"])
-    editor.wait_idle()
-    scene.stop("revert")
-    box_now = scene.details("Box")["world_transform"]["translation"]
-    check("ends: a revert puts a node reparented during the play at its place before it",
-          max(abs(a - b) for a, b in zip(box_now, start["Box"][2]["translation"])) < 1e-4, f"{box_now}")
-    editor.call("undo")
-    editor.wait_idle()
-    check("ends: a revert and an undo give a node deleted during the play back bit for bit", scene.transforms(("Chain Bottom",))["Chain Bottom"] == start["Chain Bottom"])
-    editor.call("undo")
-    editor.wait_idle()
-
-    depth = len(editor.call("get_undo_redo_stack")["undo"])
-    scene.play(12)
-    scene.call("reparent_item", item_name="Box", parent_name="Shelf")
-    editor.wait_idle()
-    stopped = scene.stop("keep")
-    entries = [str(entry) for entry in editor.call("get_undo_redo_stack")["undo"][depth:]]
-    check("ends: a keep leaves a node reparented during the play to the entry of its reparent",
-          (len(entries) == 2) and (stopped["changed_node_count"] == 2) and ("Physics play" in entries[1]), f"{stopped} {entries}")
-    editor.call("undo", {"count": 2})
-    editor.wait_idle()
-
     # A held drag.
     scene.play(4)
     held = scene.call("physics_drag", node_name="Box", translation=[0.0, 1.0, 0.0], frames=4, release=False)
@@ -251,9 +232,8 @@ def run_ends(editor, work):
         editor.wait_frames(4)
         check_close(editor, game.name, f"ends: the {attempt} scene closed while its player plays")
     log = editor.read_log()
-    provoked = "refused: the scene is playing; stop or revert the play first"
     lines = [line for line in log[log_start:].splitlines()
-             if (("] [W] [" in line) or ("] [E] [" in line)) and (provoked not in line) and ("Used fallback smooth normal" not in line)]
+             if (("] [W] [" in line) or ("] [E] [" in line)) and (PROVOKED not in line) and ("Used fallback smooth normal" not in line)]
     check("ends: the group logs no warning or error", lines == [], "; ".join(lines[:3])[:400])
 
 
@@ -398,12 +378,210 @@ def run_controls(editor, work, screenshot_dir):
     check("controls: the group logs no warning or error", lines == [], "; ".join(lines[:3])[:400])
 
 
+def undo_entries(editor):
+    return [str(entry) for entry in editor.call("get_undo_redo_stack")["undo"]]
+
+
+def drag_property_row(editor, label):
+    """Drags the Properties window's row by 60 pixels; returns whether the row was there."""
+    items = editor.call("get_imgui_items", {"window": "Properties", "visible_only": False, "limit": 400})["items"]
+    rows = [item for item in items if item.get("label", "").lstrip("* ") == label]
+    if not rows:
+        return False
+    x, y = rows[0]["x"] + (0.5 * rows[0]["width"]), rows[0]["y"] + (0.5 * rows[0]["height"])
+    editor.call("mouse_drag", {"from": [x, y], "to": [x + 60.0, y], "frames": 10})
+    editor.wait_frames(4)
+    return True
+
+
+def item_values(scene, name, properties):
+    listed = scene.call("get_item_properties", item_id=scene.details(name)["id"])["properties"]
+    return {entry["name"]: (entry["value"], entry["local"]) for entry in listed if entry["name"] in properties}
+
+
+def check_gate_edits(editor):
+    """Edits that pass the MCP table (the input drivers, drag_selection) and meet the gate at the undo stack."""
+    scene  = Scene(editor)
+    window = show_viewport(editor, scene.name)
+    scene.call("create_light", name="Lamp", type="point", position=[0.0, 5.0, 0.0])
+    editor.wait_idle()
+    lamp_properties = ("intensity", "range", "color")
+    start       = scene.transforms(NODES + ("Shelf", "Floor", "Lamp"))
+    lamp        = item_values(scene, "Lamp", lamp_properties)
+    undo_before = undo_entries(editor)
+    scene.play(4)
+
+    for name, drag in (("Shelf", {"translation": [0.5, 0.0, 0.5]}), ("Floor", {"rotation_axis": [0.0, 1.0, 0.0], "rotation_angle_deg": 20.0}), ("Lamp", {"translation": [1.0, 0.0, 0.0]})):
+        scene.call("select_items", paths=[name])
+        held = editor.call("drag_selection", {**drag, "frames": 4, "release": False})
+        moved = scene.transforms((name,))[name] != start[name]
+        refusal = editor.refusal("drag_selection", {"action": "release"})
+        check(f"gate: the release of a drag of {name} during a play is refused and puts the node back",
+              (held["released"] is False) and moved and (PROVOKED in str(refusal)) and (scene.transforms((name,))[name] == start[name]), f"moved {moved}, {refusal}")
+
+    editor.call("set_window_visibility", {"title": "Properties", "visible": True, "focus": True})
+    editor.wait_frames(8)
+    for label in ("Range", "Flux (lm)"):  # a stored value, and a computed one that writes the intensity
+        dragged = drag_property_row(editor, label)
+        check(f"gate: a drag of the Properties row {label} during a play leaves the value as it was",
+              dragged and (item_values(scene, "Lamp", lamp_properties) == lamp), f"{lamp} -> {item_values(scene, 'Lamp', lamp_properties)}")
+
+    # A key command and a menu command.
+    scene.call("select_items", paths=["Shelf"])
+    center = [item for item in editor.call("get_imgui_items", {"window": window, "visible_only": False, "limit": 400})["items"] if item.get("height", 0) > 500]
+    editor.call("imgui_hover", {"window": window, "id": center[0]["id"]})
+    editor.wait_frames(3)
+    log_start = len(editor.read_log())
+    editor.call("key_press", {"key": "delete"})
+    editor.wait_frames(4)
+    log = editor.read_log()[log_start:]
+    check("gate: the Delete key during a play deletes nothing and logs the refusal",
+          (editor.refusal("get_node_details", {"scene_name": scene.name, "node_name": "Shelf"}) is None) and (PROVOKED in log), log[-200:])
+    editor.call("key_press", {"key": "z", "modifiers": ["ctrl"]})
+    editor.wait_frames(4)
+    check("gate: none of these edits is on the undo stack", undo_entries(editor) == undo_before, f"{undo_entries(editor)[len(undo_before):]}")
+    check("gate: the scene still plays", play_state(scene) == "playing")
+    scene.stop("revert")
+    check("gate: after the revert every node, the light too, is where it was", scene.transforms(NODES + ("Shelf", "Floor", "Lamp")) == start)
+
+    # The same edits run in the stopped scene.
+    scene.call("select_items", paths=["Lamp"])
+    editor.wait_frames(8)
+    drag_property_row(editor, "Range")
+    editor.wait_idle()
+    check("gate: the same row drag is recorded once no scene plays",
+          (item_values(scene, "Lamp", ("range",)) != {"range": lamp["range"]}) and (len(undo_entries(editor)) == len(undo_before) + 1), f"{undo_entries(editor)[len(undo_before):]}")
+    editor.close(scene.name)
+
+
+def check_gate_jointed_drag(editor):
+    scene = Scene(editor)
+    scene.shape("Bob", [0.4, 0.4, 0.4], [6.0, 3.0, 0.0], "dynamic")
+    # A slider along X, held by the world.
+    scene.call("create_physics_joint_settings", name="Slider", limits=[
+        {"linear_axes": [True, False, False], "min": -2.0, "max": 2.0}, {"linear_axes": [False, True, False], "min": 0.0, "max": 0.0},
+        {"linear_axes": [False, False, True], "min": 0.0, "max": 0.0}])
+    editor.wait_idle()
+    scene.call("create_joint", node_name="Bob", settings_name="Slider")
+    editor.wait_idle()
+    start   = scene.transforms(("Bob",))
+    entries = undo_entries(editor)
+    scene.play(4)
+    scene.call("select_items", paths=["Bob"])
+    reply = editor.call("drag_selection", {"translation": [1.0, 0.0, 0.0], "frames": 30})
+    moved = scene.details("Bob")["world_transform"]["translation"]
+    check("gate: a drag of a jointed body during a play pulls it and records nothing",
+          reply["released"] and (abs(moved[0] - start["Bob"][2]["translation"][0]) > 0.05) and (undo_entries(editor) == entries), f"{start['Bob'][2]['translation']} -> {moved}")
+    stopped = scene.stop("keep")
+    kept = scene.transforms(("Bob",))
+    check("gate: what the drag did is in the play's kept entry", (len(undo_entries(editor)) == len(entries) + 1) and (kept != start), f"{stopped}")
+    editor.call("undo")
+    check("gate: the undo of the kept entry takes the drag back", scene.transforms(("Bob",)) == start)
+    editor.close(scene.name)
+
+
+def check_gate_held_work(editor, work):
+    """Work that waits for the play's end: the geometry graph a simulated node drives, a terrain solve, a status job."""
+    scene = Scene(editor)
+    scene.call("create_graph_mesh", name="Follower")
+    ids = {}
+    for kind in ("box", "transform_from_node", "output"):
+        ids[kind] = editor.call("geometry_graph_add_node", {"type": kind})["id"]
+    editor.call("geometry_graph_set_parameter", {"node_id": ids["transform_from_node"], "parameters": {"transform_node": "Box", "space": 1}})
+    for source, sink in (("box", "transform_from_node"), ("transform_from_node", "output")):
+        editor.call("geometry_graph_connect", {"source_node_id": ids[source], "sink_node_id": ids[sink]})
+    scene.call("create_node", name="Bound")
+    editor.wait_idle()
+    scene.call("set_node_graph_mesh", node_name="Bound", graph_mesh="Follower")
+    editor.call("get_geometry_graph")
+    editor.wait_idle()
+
+    def graph_products():
+        held = editor.call("get_geometry_graph")["evaluation_held"]
+        return held, scene.details("Bound")["subtree_world_aabb"]
+
+    scene.call("terrain_create", name="Ground", region_size=64, position=[100.0, 0.0, 100.0])
+    editor.wait_idle()
+    scene.call("terrain_generate_texture_coordinates", terrain_name="Ground", method="area_transport", hold=True)
+    before = graph_products()
+    entries = undo_entries(editor)
+    path = os.path.join(work, "other.glb")
+    other = create_scene(editor)
+    scene.play(12)
+    scene.call("terrain_release_texture_coordinates_hold", terrain_name="Ground")
+    deadline = time.monotonic() + 120.0
+    while (editor.call("get_async_status")["queued_operations"] == 0) and (time.monotonic() < deadline):
+        pass
+    held = graph_products()
+    status = editor.call("get_async_status")
+    check("gate: the geometry graph of a simulated node is not evaluated during the play",
+          (before[0] is False) and (held[0] is True) and (held[1:] == before[1:]) and (before[1] is not None), f"{before} -> {held}")
+    check("gate: a terrain solve that ends during the play waits in the undo stack's queue",
+          (status["queued_operations"] == 1) and (undo_entries(editor) == entries), f"queued {status['queued_operations']}")
+    refusal = editor.refusal("save_scene", {"scene_name": other, "path": path})
+    check("gate: a save of another scene is refused during the play and writes no file", (PROVOKED in str(refusal)) and not os.path.exists(path), f"{refusal}")
+    scene.stop("revert")
+    editor.wait_idle()
+    reverted = graph_products()
+    check("gate: after the revert the terrain solve is applied as its own entry", len(undo_entries(editor)) == len(entries) + 1, f"{undo_entries(editor)[len(entries):]}")
+    check("gate: after a revert the graph evaluates to what it was", reverted == before)
+    scene.play(12)
+    scene.stop("keep")
+    editor.wait_idle()
+    kept = graph_products()
+    check("gate: after a keep the graph follows the node to where the play left it", (kept[0] is False) and (kept[1:] != before[1:]), f"{before} -> {kept}")
+    editor.save(other, path)
+    check("gate: the other scene saves after the play", os.path.exists(path))
+    editor.close(other)
+    editor.close(scene.name)
+
+
+def check_gate_two_scenes(editor):
+    first, second = Scene(editor), Scene(editor)
+    start = (first.transforms(), second.transforms())
+    entries = undo_entries(editor)
+    for ends_first, ends_last in ((first, second), (second, first)):
+        ends_first.play()
+        ends_last.play(12)
+        ends_first.stop("keep")
+        now = undo_entries(editor)[len(entries):]
+        check("gate: a play kept while another scene still plays is one 'Physics play' entry",
+              (len(now) == 1) and ("Physics play" in now[0]) and (play_state(ends_last) == "playing") and (ends_first.bodies_rest_at_nodes() == []), f"{now}")
+        ends_last.stop("revert")
+        check("gate: the other play reverts and records nothing", len(undo_entries(editor)) == len(entries) + 1)
+        editor.call("undo")
+        check("gate: after the undo both scenes are as before", (first.transforms(), second.transforms()) == start)
+    for ends_first, ends_last in ((first, second), (second, first)):
+        ends_first.play()
+        ends_last.play(12)
+        ends_first.stop("revert")
+        check("gate: a play reverted while another scene still plays records nothing",
+              (undo_entries(editor) == entries) and (play_state(ends_last) == "playing"))
+        ends_last.stop("revert")
+        check("gate: after both reverts both scenes are as before", (first.transforms(), second.transforms()) == start)
+    editor.close(first.name)
+    editor.close(second.name)
+
+
+def run_gate(editor, work):
+    log_start = len(editor.read_log())
+    check_gate_edits(editor)
+    check_gate_jointed_drag(editor)
+    check_gate_held_work(editor, work)
+    check_gate_two_scenes(editor)
+    log = editor.read_log()[log_start:]
+    lines = [line for line in log.splitlines()
+             if (("] [W] [" in line) or ("] [E] [" in line)) and (PROVOKED not in line) and ("Used fallback smooth normal" not in line)]
+    check("gate: the group logs no warning or error but the refusals", lines == [], "; ".join(lines[:3])[:400])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
     parser.add_argument("--cwd", default=None, help="the editor's working directory (config/, res/, logs/); the repository root by default")
     parser.add_argument("--only-ends", action="store_true", help="run only the ends group")
     parser.add_argument("--only-controls", action="store_true", help="run only the controls group")
+    parser.add_argument("--only-gate", action="store_true", help="run only the gate group")
     parser.add_argument("--screenshot-dir", default=None, help="where the controls group writes its screenshots")
     args = parser.parse_args()
 
@@ -411,10 +589,13 @@ def main():
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        if not args.only_controls:
+        run_all = not (args.only_ends or args.only_controls or args.only_gate)
+        if run_all or args.only_ends:
             run_ends(editor, work)
-        if not args.only_ends:
+        if run_all or args.only_controls:
             run_controls(editor, work, args.screenshot_dir)
+        if run_all or args.only_gate:
+            run_gate(editor, work)
     finally:
         if editor is not None:
             editor.stop()

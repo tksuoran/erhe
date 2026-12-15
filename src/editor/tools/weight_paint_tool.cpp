@@ -757,7 +757,7 @@ void Weight_paint_tool::end_stroke()
     if (parameters.vertices.empty()) {
         return;
     }
-    m_context.operation_stack->queue(
+    m_context.operation_stack->queue_applied(
         std::make_shared<Paint_weights_operation>(std::move(parameters))
     );
 }

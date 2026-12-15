@@ -1553,16 +1553,24 @@ void Dependency_property_rows::abandon_edit()
         return;
     }
     end_edit_hooks();
-    if (m_edit_written && m_edit_items && (m_edit_before.size() == m_edit_items->size())) {
-        for (std::size_t i = 0; i < m_edit_items->size(); ++i) {
-            erhe::Item_base& item = *(*m_edit_items)[i];
-            erhe::property::Dependency_object* const object = m_edit_sub_object.has_value() ? item.get_property_sub_object(m_edit_sub_object.value()) : &item;
-            if (object != nullptr) {
-                static_cast<void>(apply_item_property(m_context, item, *object, *m_edit_recorded, m_edit_before[i]));
-            }
-        }
+    if (m_edit_written) {
+        restore_edit_values();
     }
     clear_edit_session();
+}
+
+void Dependency_property_rows::restore_edit_values()
+{
+    if (!m_edit_items || (m_edit_before.size() != m_edit_items->size())) {
+        return;
+    }
+    for (std::size_t i = 0; i < m_edit_items->size(); ++i) {
+        erhe::Item_base& item = *(*m_edit_items)[i];
+        erhe::property::Dependency_object* const object = m_edit_sub_object.has_value() ? item.get_property_sub_object(m_edit_sub_object.value()) : &item;
+        if ((object != nullptr) && (object->read_local_state(*m_edit_recorded) != m_edit_before[i])) {
+            static_cast<void>(apply_item_property(m_context, item, *object, *m_edit_recorded, m_edit_before[i]));
+        }
+    }
 }
 
 auto Dependency_property_rows::is_session_row(const Dependency_property& property) const -> bool
@@ -1667,10 +1675,14 @@ void Dependency_property_rows::end_edit(const Dependency_property& property)
             std::static_pointer_cast<Property_set_operation>(operations[i])->set_follow_ups(Property_set_follow_ups::none);
         }
     }
+    Operation_outcome outcome = Operation_outcome::executed;
     if (operations.size() == 1) {
-        m_context.operation_stack->queue(operations.front());
+        outcome = m_context.operation_stack->queue(operations.front());
     } else if (!operations.empty()) {
-        m_context.operation_stack->queue(std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = std::move(operations)}));
+        outcome = m_context.operation_stack->queue(std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = std::move(operations)}));
+    }
+    if (outcome == Operation_outcome::refused) {
+        restore_edit_values();
     }
     clear_edit_session();
 }
@@ -1696,10 +1708,14 @@ void Dependency_property_rows::queue_set(const Dependency_property& property, co
                 parameters.operations.push_back(std::make_shared<Property_set_operation>((*m_items)[i], m_sub_object, recorded, m_edit_before[i], target(i)->read_local_state(recorded)));
             }
         }
+        Operation_outcome outcome = Operation_outcome::executed;
         if (parameters.operations.size() == 1) {
-            m_context.operation_stack->queue(parameters.operations.front());
+            outcome = m_context.operation_stack->queue(parameters.operations.front());
         } else if (!parameters.operations.empty()) {
-            m_context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(parameters)));
+            outcome = m_context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(parameters)));
+        }
+        if (outcome == Operation_outcome::refused) {
+            restore_edit_values();
         }
         return;
     }

@@ -1133,6 +1133,9 @@ Operations::Operations(
 
     m_load_scene_file_subscription = app_message_bus.load_scene_file.subscribe(
         [&](Load_scene_file_message& message) {
+            if (m_context.operation_stack->refuse_during_play("Open scene")) {
+                return;
+            }
             try {
                 // A USD file opens as a USD-backed scene: the file's prims
                 // become the scene's nodes and Save Scene writes USDA back

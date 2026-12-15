@@ -339,7 +339,7 @@ void Light_mixer_window::end_edit()
     }
     const bool alive = (m_context.app_scenes != nullptr) && m_context.app_scenes->is_host_registered(m_edit_light->get_item_host());
     if (alive && (m_context.operation_stack != nullptr)) {
-        m_context.operation_stack->queue(
+        m_context.operation_stack->queue_applied(
             std::make_shared<Property_set_operation>(
                 m_edit_light,
                 *m_edit_property,

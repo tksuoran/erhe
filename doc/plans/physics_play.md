@@ -166,11 +166,16 @@ Each is checked by the step that depends on it, before that step's code.
   modifier does not also run the command bound to the bare key (F6,
   `Game.toggle_play`). S5.
 - A5 The Transform tool's physics-driven drag records no operation, and so
-  reaches no autokey, when it releases a body that stayed dynamic. S3.
+  reaches no autokey, when it releases a body that stayed dynamic. Read in S3:
+  false outside a play (the release records a transform entry and autokeys);
+  during a play the release records nothing (`doc/editor/transform.md` "Edits
+  while a scene plays").
 - A6 Every MCP tool that changes a scene without an operation is found by
-  reading the dispatch table (475 entries); the table was read in part. S3.
+  reading the dispatch table (475 entries). Read in S3: the table of the tools
+  that run is `Mcp_server::get_play_tools()`.
 - A7 Geometry graph evaluation driven by a scene node (`transform_from_node`)
-  commits through a path the gate holds. S3.
+  commits through a path the gate holds. Read in S3: false, it writes the bound
+  nodes directly, so the Geometry Graph window holds its runs itself.
 - A8 The follow camera's write on a camera node that carries the animated
   layer rewrites the node's authored base, as F5's writeback does (F15; read,
   not reproduced). S10.
@@ -587,22 +592,17 @@ MCP replies) with one group per step that names it.
 - S2 Done: the record, `Play_end::keep` and `revert`, the "Physics play"
   entry and the three MCP tools (V1 - V6, T4 without `conflicts`), described
   in `doc/editor/physics.md` "Play"; A2 holds. Not run: the xformOp stack
-  case, which needs a USD-enabled tree (H5). Edits during a play are still
-  possible until S3, which removes what serves them: the `parent` and
-  `world_from_node` of `Play_node_start` and the reparented pass of
-  `Scene_play::restore_nodes()`.
-- S3 The gate at its two funnels (G1 - G3, G7): the restore passes for a
-  reparented node go (V2), `Play_hold` in
-  `get_operation_admission()`, `get_play_refusal()`, `get_play_tools()`
-  with its startup check; reads A5, A6, A7 first. Keyed on `Scene_play`, so
-  a scene simulating through `dynamic_enable` alone is not gated yet. Files:
-  `operations/live_edit.*`, `operations/operation_stack.*`,
-  `mcp/mcp_server.cpp`. Checks: admission unit cases for the three request
-  kinds; MCP cases for one tool of each row of G6 refused with the text and
-  the scene unchanged, and `animation_playback` admitted with
-  `animation_create_key` refused (B3); `--only-gate`. Depends on S2.
-  Checks also: with two scenes playing, each stops with keep and with revert,
-  and the kept entry is on the stack.
+  case, which needs a USD-enabled tree (H5).
+- S3 Done: the gate at its two funnels (G1 - G3, G7), described in
+  `doc/editor/operations.md` "While a scene plays" and `doc/editor/transform.md`
+  "Edits while a scene plays". Keyed on `Scene_play`, so a scene simulating
+  through `dynamic_enable` alone is not gated yet. Paths of the user interface
+  that change a scene without the stack are not refused by it and are S4's:
+  the Create window's Create Brush, the lightmap and PVS windows' buttons,
+  Generate LODs, the prefab reload, making an asset external or internal, and
+  the numeric Transform fields of a jointed body.
+  Also S4's: a PVS bake in flight reads the scene while a play moves it, so
+  `get_play_refusal()` names it as the navigation build's read hold is named.
 - S4 Affordances (G4, G5, G8): gesture-start refusals, disabled rows and
   entries with tooltips, the status bar line. Files: `transform/
   transform_tool.cpp`, `windows/dependency_property_rows.cpp`,

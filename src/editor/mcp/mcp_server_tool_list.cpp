@@ -161,17 +161,21 @@ void Mcp_server::validate_tool_list_against_dispatch()
     std::lock_guard<std::mutex> lock{m_tools_mutex};
     const std::span<const Tool_dispatch_entry> dispatch_table = get_dispatch_table();
 
-    // Every tool a live edit lets through is a dispatched tool, so the table cannot name a renamed or removed one.
-    for (const std::string_view name : get_live_edit_tools()) {
-        const bool dispatched = std::any_of(
-            dispatch_table.begin(), dispatch_table.end(),
-            [name](const Tool_dispatch_entry& entry) { return name == entry.name; }
-        );
-        if (!dispatched) {
-            log_mcp->error("MCP server: live edit tool '{}' is no dispatched tool", name);
+    // Every tool a live edit or a play lets through is a dispatched tool, so no table can name a renamed or removed one.
+    const auto verify_dispatched = [&dispatch_table](const std::span<const std::string_view> names, const std::string_view table) {
+        for (const std::string_view name : names) {
+            const bool dispatched = std::any_of(
+                dispatch_table.begin(), dispatch_table.end(),
+                [name](const Tool_dispatch_entry& entry) { return name == entry.name; }
+            );
+            if (!dispatched) {
+                log_mcp->error("MCP server: {} tool '{}' is no dispatched tool", table, name);
+            }
+            ERHE_VERIFY(dispatched);
         }
-        ERHE_VERIFY(dispatched);
-    }
+    };
+    verify_dispatched(get_live_edit_tools(), "live edit");
+    verify_dispatched(get_play_tools(), "play");
 
     for (const Tool_dispatch_entry& entry : dispatch_table) {
         const auto i = std::find_if(

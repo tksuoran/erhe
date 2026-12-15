@@ -178,24 +178,6 @@ void Scene_characters::remove_pickup(erhe::scene::Node& node)
             m_game.drop_pickup();
         }
     }
-    // A collected pickup leaves the round visible as it was, so an undo of its delete brings it back so; written
-    // outside the system's mutex (apply_pickup_visibility(), or the stop).
-    if (pickup.collected) {
-        m_pickup_hides.erase(
-            std::remove_if(
-                m_pickup_hides.begin(), m_pickup_hides.end(),
-                [&node](const std::weak_ptr<erhe::scene::Node>& hidden) { return hidden.lock().get() == &node; }
-            ),
-            m_pickup_hides.end()
-        );
-        m_pickup_restores.push_back(
-            Pickup_restore{
-                .node              = node.shared_node_from_this(),
-                .had_local_visible = pickup.had_local_visible,
-                .local_visible     = pickup.local_visible
-            }
-        );
-    }
     m_pickups.erase(i);
 }
 
@@ -217,12 +199,6 @@ void Scene_characters::add_entry(erhe::scene::Node& node)
     entry->kind      = get_character_kind(node);
     entry->is_player = m_player_node_id.has_value() && (m_player_node_id.value() == node.get_id());
     refresh_shape(*entry);
-    if (m_in_play) {
-        m_scene_root.get_scene_play().record_character(node);
-        if (!entry->controller) {
-            start_controller(*entry);
-        }
-    }
 }
 
 void Scene_characters::remove_entry(erhe::scene::Node& node)
@@ -237,9 +213,7 @@ void Scene_characters::remove_entry(erhe::scene::Node& node)
     if (i->get()->is_player) {
         abort_round();
     }
-    // The node leaves play at its start pose, so an undo brings it back there.
     drop_controller(*i->get());
-    m_scene_root.get_scene_play().restore_character(node);
     m_entries.erase(i);
 }
 

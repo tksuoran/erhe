@@ -443,7 +443,9 @@ Scene_commands::Scene_commands(erhe::commands::Commands& commands, App_context& 
 
     m_create_scene_subscription = app_message_bus.create_scene.subscribe(
         [this](Create_scene_message&) {
-            create_new_scene();
+            if (!m_context.operation_stack->refuse_during_play("Create scene")) {
+                create_new_scene();
+            }
         }
     );
 }

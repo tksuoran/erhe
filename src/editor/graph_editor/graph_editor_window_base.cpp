@@ -295,7 +295,7 @@ void Graph_editor_window_base::record_layout_edit(App_context& context)
     m_edited_nodes.clear();
     m_edited_links.clear();
     if (!nodes.empty() || !links.empty()) {
-        context.operation_stack->queue(std::make_shared<Graph_layout_operation>(std::move(nodes), std::move(links)));
+        context.operation_stack->queue_applied(std::make_shared<Graph_layout_operation>(std::move(nodes), std::move(links)));
     }
 }
 

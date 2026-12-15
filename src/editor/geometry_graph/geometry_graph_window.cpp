@@ -978,12 +978,14 @@ void Geometry_graph_window::update_evaluation()
 
     process_node_push_requests();
 
-    if (m_evaluation_run) {
+    // A finished run swaps meshes and collision shapes, which a play keeps as they were.
+    const bool held = m_app_context.operation_stack->is_any_scene_playing();
+    if (!held && m_evaluation_run) {
         if (is_evaluation_run_done()) {
             finish_evaluation();
         }
     }
-    if (!m_evaluation_run) {
+    if (!held && !m_evaluation_run) {
         const std::shared_ptr<Graph_mesh> next = next_graph_needing_evaluation();
         if (next) {
             launch_evaluation(next);
@@ -1255,6 +1257,9 @@ auto Geometry_graph_window::advance_evaluation() -> Evaluation_state
     // made while it ran), and other graphs wait their turn behind the
     // single in-flight run. Without worker contexts a launch completes
     // inline, so the loop reaches idle within the call.
+    if (m_app_context.operation_stack->is_any_scene_playing()) {
+        return Evaluation_state::held;
+    }
     for (;;) {
         if (m_evaluation_run) {
             if (!is_evaluation_run_done()) {

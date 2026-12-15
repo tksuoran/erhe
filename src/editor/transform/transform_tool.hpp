@@ -154,6 +154,8 @@ class Transform_entry
 public:
     std::shared_ptr<erhe::scene::Node>        node;
     erhe::scene::Trs_transform                parent_from_node_before;
+    // Differs from the one above under an applied animation, whose pose that one holds.
+    erhe::scene::Trs_transform                authored_from_node_before;
     // The node's authored xformOp stack when the drag started (M8).
     std::optional<erhe::scene::Xform_op_stack> xform_op_stack_before;
     erhe::scene::Trs_transform                world_from_node_before;
@@ -353,7 +355,8 @@ public:
     [[nodiscard]] auto get_ray_sphere_plane_crossing_position_in_world() const -> std::optional<glm::vec3>;
 
     // Records one undo entry when at least one entry's local transform differs from its drag-start value.
-    void record_transform_operation();
+    // Records the edit's node transforms; while a scene plays, takes them back and returns the refusal.
+    auto record_transform_operation() -> std::string;
     // An identity delta puts every entry back at its drag-start pose exactly (no round-off from recomposing); a drag's
     // connector snap then snaps it as any step.
     void restore_start_pose();
@@ -381,7 +384,7 @@ public:
         float                      connector_snap_distance,
         Connector_snap_orientation connector_snap_orientation
     ) -> bool;
-    void end_scripted_drag  ();
+    auto end_scripted_drag  () -> std::string; // record_transform_operation()'s refusal
     // Cancels the gizmo drag of nodes (pointer or scripted): the entries, their bodies and the moved layouts'
     // children return to the drag start and nothing is recorded. False when no node drag is active.
     auto cancel_node_drag   () -> bool;
@@ -523,6 +526,16 @@ private:
     void on_active_item     (Active_item_changed_message& message);
     void on_animation_update(Animation_update_message& message);
     void on_node_touched    (Node_touched_message& message);
+    // Whether a paused playback pose may become the authored pose (adopt_playback_pose()).
+    [[nodiscard]] auto can_adopt_playback_pose() const -> bool;
+    // At an edit's start: adopts the poses that a selection made during a play left as they were.
+    void adopt_target_poses();
+    // The end of a node edit while a scene plays: nothing is recorded (doc/editor/transform.md "Edits while a scene plays").
+    enum class Take_back : unsigned int {
+        unchanged = 0,
+        restored
+    };
+    [[nodiscard]] auto take_back_node_edit(const std::string& refusal) -> Take_back;
     void on_render_scene_view(Render_scene_view_message& message);
     void on_close_scene     (Close_scene_message& message);
     void on_items_removed   (Items_removed_message& message);
