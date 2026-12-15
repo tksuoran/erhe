@@ -57,3 +57,8 @@ Read first: `memory-bank/topics/performance.md`,
   stores, blocked by store sharing between `Mesh_attributes`), geogram
   colocate serialization, reopen during payload release contending on the
   heap; import completion follow-up.
+- Animated materials (read, not measured): a write of one material value per
+  frame rewrites every record of both material sets and repopulates the texture
+  heap (`Material_set::update()`), makes `Ray_trace_scene::update_materials()`
+  walk every instance, and renders each visible thumbnail of the material
+  again. Measure on a scene with many materials before changing any of it.

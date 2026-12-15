@@ -158,22 +158,28 @@ from a document without reading the code behind it. Nothing was built or run.
 
 Each is checked by the step that depends on it, before that step's code.
 
-- A1 An animated write of a light, camera or material value reaches the
-  renderer's reader of it through the object's change hook or a direct read,
-  with nothing of F10 needed. S3, S4.
-- A2 No material value of N3's first tier changes the draw list class by its
-  value (an `opacity` crossing 1). S4.
-- A3 Which scene settings are registered properties beyond
-  `Scene.ambient_light` and the cache limits of
-  `scene/scene_setting_properties.cpp`, and how the sky settings reach the
-  renderer. S5.
+- A1 Holds (read): an animated write and its removal reach the light and
+  camera snapshots and the material record through the change hooks, with
+  nothing of F10 needed. A shadowed point or spot light whose `range` or
+  `outer_spot_angle` moves, and a camera whose projection or `shadow_range`
+  moves, redraw their shadow maps as a moving light or camera does. The
+  lightmap baker takes an animated light as an edited one, as it does for
+  `color` and `intensity`; indirect diffuse follows with its usual lag.
+- A2 Holds (read): no first tier material value carries a partition or variant
+  flag or changes the draw list class by its value.
+- A3 Read: the registered scene properties are `ambient_light` and the six of
+  `scene/scene_setting_properties.cpp`, none of which draws. Sky, wind, grid
+  and the fit settings are fields of `Scene_settings` that the render snapshot
+  copies each frame; a sky field becomes animatable once it is a property, for
+  which `make_metadata` there is the pattern ("later" in N3).
 - A6 How a USD save writes a scene that holds more than one animation. S15.
 - A7 A D29 sub-object index stays usable across the undo of a structural
   edit of the owning item. S14.
 - A8 `mouse_drag` drives a canvas drag of an ImGui window in a headless run.
   S18.
-- A9 The wind response and foliage properties, which the inventory script
-  did not list. S5.
+- A9 Read: the wind response is no registered property and its setter
+  registers the mesh again; `Kit_piece.foliage_radius` is of the kit piece row.
+  Neither is animatable.
 - A10 The inventory of N3 was taken by a script over the registration calls;
   helper-wrapped registrations (camera projection, scene settings) are in it
   by reading, and each owner step re-reads its owner.
@@ -211,7 +217,7 @@ Each is checked by the step that depends on it, before that step's code.
   | `Light` | `color`, `intensity` | `temperature`, `range`, `inner_spot_angle`, `outer_spot_angle` | `cast_shadow` (held) | `light_type` (shader variant); `flux` and `blackbody` (computed: key `intensity`, `temperature`) |
   | `Camera` | | `exposure`, the `fov_*`, `ortho_*` and `frustum_*` extents, clip planes, `shadow_range` | | `projection_type`, `infinite_z_far` |
   | `Material` | `base_color`, `opacity`, `roughness`, `metallic` | `emissive`, `reflectance`, `ior`, `transmission`, `thickness`, `diffuse_transmission`, `diffuse_transmission_color`, the `back_*` values, `normal_texture_scale`, the two occlusion strengths, `alpha_cutoff` | the `detail_blend_*` floats | every enumeration and bool carrying a flag of F10 (`blending_mode`, `double_sided`, `bxdf_model`, the channel and source selectors, the `use_*` switches); texture references |
-  | `Mesh`, `Gprim` | | `display_color` | | `shadow_cast`, `lightmapped`, `double_sided` (draw list, bake); `material` (reference); morph weights (erhe has no morph targets) |
+  | `Mesh`, `Gprim` | | | | `display_color` (each write rebuilds the mesh: vertex data); `shadow_cast`, `lightmapped`, `double_sided` (draw list, bake); `material` (reference); morph weights (erhe has no morph targets) |
   | `Scene` | | `ambient_light` | the continuous sky and exposure settings of A3 | cache limits, bake and evaluation settings |
   | `Draw_mode` (on a node) | | | `draw_mode_color` | the mode, the card textures, the extents |
   | `Lod`, `Layout`, `Ik` (on a node) | | | `Lod.forced_level`, `Lod.bias`, `Layout.gap`, the margins, `Ik.pole_angle`, `Ik.stiffness` | the mode and type enumerations, the grid tracks |
@@ -585,10 +591,15 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   authored one after `clear_applied()`; `--only-light-camera` renders a
   scene image at two playhead times and after stop, and the first two
   differ and the third equals the image before play.
+  A range that breaks the projection or the cone is a coercion of the property
+  (N5): a curve that overshoots is clamped, silently.
 - S4 Materials (N3 tier 1, A1, A2). Checks: the unit case per property on
   the material's uniform data; `--only-material` as S3's group.
-- S5 Scene and the rest of tier 1 (A3, A9): `Scene.ambient_light`,
-  `Gprim.display_color`, and the settings A3 finds cheap. Checks: as S3.
+  Also in the step, in a commit of its own: any material write makes the shadow
+  cache forget every pass, since `shadow_render_node.cpp` puts the draw list
+  set's write count in the cache configuration (`tint_material_serial`); the
+  key becomes the materials of the tint casters.
+- S5 Scene and the rest of tier 1 (A3, A9): `Scene.ambient_light`. Checks: as S3.
   `scene_roundtrip_verify.py --only-animation` expects the channel on
   `ambient_light` to be refused: the step gives that check another undeclared
   property.
