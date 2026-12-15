@@ -607,10 +607,9 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   `doc/editor/properties_window.md` "Keying" and `doc/editor/editor.md`
   "Keyframing". MCP `set_item_property` adopts no pose. Checks that stay:
   `animation_verify.py --only-rows`, `Key_mark_cache_test.*`.
-  Open, older than the step: `Transform_tool::update_target_nodes()` adopts
-  the whole pose of a selected node at the selection and at every seek, with
-  no undo entry, so selecting a keyed node and scrubbing overwrites its
-  authored transform. K4 wants the adoption at the edit's start.
+  An edit adopts the pose at its start and in its undo entry, for what it
+  changes (`doc/editor/editor.md` "Adopting a pose"); check that stays:
+  `animation_verify.py --only-adoption`.
 - S8 Done: owner-qualified channel labels, component names by presentation and
   STEP alone for held values, described in `doc/editor/editor.md` "Animation
   window and playback". Check that stays: `animation_verify.py --only-window`.
@@ -769,8 +768,8 @@ specific to the plan.
 
 For the session that starts this plan, in the commit of the step named.
 
-- `doc/plans/timeline_editor.md`: remove item 1 (this plan's S1), item 8
-  (`scripts/animation_verify.py`) and the first bullet of item 9 (K4, S7);
+- `doc/plans/timeline_editor.md`: remove item 1 (this plan's S1) and item 8
+  (`scripts/animation_verify.py`);
   item 6's display rate and snap-to-frame refer to S19; replace "the editor
   has no test target" in item 3 (F15); the "Out of scope" lines on morph
   targets and on several animations at once point here.

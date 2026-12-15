@@ -103,7 +103,6 @@ void Frame_controller::set_node(const std::shared_ptr<erhe::scene::Node>& node)
             // - a tool, a parent node, animation, undo, MCP - and for the
             // deferred propagation pass in Scene::update_node_transforms().
             get_transform_from_node(&observed_node, "external node transform write (Frame_controller transform observer)");
-            update();
         }
     );
     get_transform_from_node(node.get(), "Frame_controller::set_node (camera switch)");
@@ -240,13 +239,14 @@ void Frame_controller::update()
     }
 #endif
 
+    // Only the controller's own motion writes the node: what it read back may be a pose, which is no authored state.
+    if (!m_user_motion) {
+        return;
+    }
+    m_user_motion      = false;
     m_transform_update = true;
-    if (m_user_motion) {
-        m_user_motion = false;
-        const bool playing = m_animation_playing_query && m_animation_playing_query();
-        if (!playing) {
-            static_cast<void>(adopt_playback_pose(*node));
-        }
+    if (m_pose_adoption_query && m_pose_adoption_query()) {
+        static_cast<void>(adopt_playback_pose(*node));
     }
     node->set_world_from_node(erhe::scene::Trs_transform{m_position, m_orientation});
     const glm::vec4 direction_in_world = node->direction_in_world();
@@ -365,9 +365,9 @@ void Frame_controller::update_fixed_step()
     update();
 }
 
-void Frame_controller::set_animation_playing_query(std::function<bool()> query)
+void Frame_controller::set_pose_adoption_query(std::function<bool()> query)
 {
-    m_animation_playing_query = std::move(query);
+    m_pose_adoption_query = std::move(query);
 }
 
 void Frame_controller::apply_rotation(float rx, float ry, float rz)
@@ -412,6 +412,7 @@ void Frame_controller::level_roll()
     const glm::vec3 up    = glm::cross(back, right);
     m_orientation = glm::normalize(glm::quat_cast(glm::mat3{right, up, back}));
     m_orthonormality_warn_threshold = 1.0e-5f;
+    m_user_motion = true;
     update();
 }
 #endif // ERHE_CAMERA_ROLL_DIAGNOSTICS

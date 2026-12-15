@@ -12,7 +12,7 @@ Transform gizmo system for interactive translate, rotate, and scale operations.
 
 - **`Move_tool`** -- Subtool for translation. Renders axis arrows and plane handles. Computes translation from pointer ray intersection with the appropriate constraint plane/line.
 
-- **`Ik_drag`** (`ik_drag.hpp`) -- The IK side of a translate drag of a bone with the Move tool's "Bone IK" on: `Ik_drag::begin` discovers the chain on the drag's first update (`Transform_tool::try_translate_ik`) and stores the gesture's `Ik_drag_options`, each `apply` solves the chain toward the target, and the gesture is one undo step (`make_transform_operation`). The options are session state in `Transform_tool_settings::ik_drag_options`, edited in the Move tool group of the Transform window after "Bone IK": Effector Orientation (Keep World / Follow Last Segment), Mid-Chain Drag (Rigid Children / Pin Chain End: a lower chain from the dragged bone to its end joint is solved so the end joint keeps its drag-start world pose), Solve From (Drag Start: path independent / Previous Step: continuous), Pole Alignment (Snap / Ease In, with Pole Ease Distance as a fraction of the chain's reach). The MCP `ik_drag` tool takes the same options as arguments and never reads the settings. Requirements: `doc/plans/rigging/ik_drag_options.md`.
+- **`Ik_drag`** (`ik_drag.hpp`) -- The IK side of a translate drag of a bone with the Move tool's "Bone IK" on: `Ik_drag::begin` discovers the chain on the drag's first update (`Transform_tool::try_translate_ik`) and stores the gesture's `Ik_drag_options`, each `apply` solves the chain toward the target, and the gesture is one undo step, recorded by its caller ("Edits at a pose"). The options are session state in `Transform_tool_settings::ik_drag_options`, edited in the Move tool group of the Transform window after "Bone IK": Effector Orientation (Keep World / Follow Last Segment), Mid-Chain Drag (Rigid Children / Pin Chain End: a lower chain from the dragged bone to its end joint is solved so the end joint keeps its drag-start world pose), Solve From (Drag Start: path independent / Previous Step: continuous), Pole Alignment (Snap / Ease In, with Pole Ease Distance as a fraction of the chain's reach). The MCP `ik_drag` tool takes the same options as arguments and never reads the settings. Requirements: `doc/plans/rigging/ik_drag_options.md`.
 
 - **`Rotate_tool`** -- Subtool for rotation. Computes rotation angle from pointer position relative to the gizmo center. During an active drag `render()` draws a protractor in place of the gizmo ring: radius = view scale * `Transform_tool_config::rotate_ring_size` (default 4.0 = the gizmo rings' own radius; slider in the Transform window), a black background disc behind the whole protractor (`rotate_background_alpha` codegen setting, 0 disables; depth-tested visible-pass-only on stencil reference 1, so it never covers geometry in front of the rotation plane while every protractor line draws over it), thin (1 px) axis-colored ring, step markers on a fixed grid (small every 5 deg, medium every 10 deg, major every 45 deg; thinner than the spokes/ring; inner radii scale with the ring) and the two indicator spokes (initial and current = initial + snapped angle). `Transform_tool_config::rotate_snap_absolute` (default on; checkbox in the Transform window's Rotate Tool group) makes rotation snapping land the resulting absolute angle (initial twist + delta) on snap multiples instead of snapping the drag delta. `Transform_tool_config::rotate_sector_anchoring` (enum, Settings window) picks the protractor frame: Drag Relative anchors the initial spoke to the pointer position at drag start; Axis Absolute anchors theta = 0 to the active space's plane side, so the spokes sit at the anchor's absolute twist angles around the rotation axis (the drag delta amount is computed identically in both modes). The swept sector is emphasized in yellow: 1.41 px ring arc (per-segment classification of one polyline, not overdraw) and in-sector step markers, plus a 0.14-alpha fill. Angle labels: initial and current (white) sit just outside the ring at their directions - initial is the swing-twist decomposition of the anchor's start orientation about the rotation axis, current = initial + snapped drag angle (continuous past +/-180 deg); the on-screen upper label is bottom-anchored and the lower top-anchored (exact font measure bounds, framebuffer-origin aware) so they can never overlap. The yellow delta label sits on the sector bisector at the same radius with its ink box centered on the anchor (baseline anchoring would hang the text above the anchor, crowding the upper label while leaving room below), and is hidden when its box would intersect either label's box - a rect test, so horizontal separation counts as fitting just like vertical.
 
@@ -244,10 +244,35 @@ status bar notice, and the numeric fields are drawn disabled and refuse their
 edits (`apply_translation_edit()` and the others). Nothing is moved, so the
 take-back is the guard of a drag that began before the play of another scene.
 
-An edit adopts a paused playback pose as the authored one only while no scene
-plays (`can_adopt_playback_pose()`). An edit that begins after the stop adopts
-it then (`adopt_target_poses()`). A mesh component edit that ends during a play
-is cancelled.
+A mesh component edit that ends during a play is cancelled.
+
+## Edits at a pose
+
+`transform/node_edit.hpp` holds the edits that write a node's transform live:
+the Transform tool's drags and numeric fields, the MCP `ik_drag` and a kit
+connector join. `Node_edit_start`, the base of `Transform_entry`, keeps what the
+node showed (`parent_from_node_before`, the pose while an animation shows one)
+and what it authors (`authored_from_node_before`, the xform op stack). The
+selection, a seek and a touched node only capture it.
+
+- `Transform_tool::begin_node_edit()` runs when a drag has started, at every step
+  of a numeric field, and when an IK drag has appended its joints.
+  `adopt_node_pose()` takes the animated layer off each entry the drag moves,
+  where `doc/editor/editor.md` "Adopting a pose" allows it, and the node keeps
+  standing where it stood. The steps compute from what the node showed.
+- While the edit runs, an animation update does not capture the entries again,
+  so a drag over a playing clip has one start. A seek during the edit poses the
+  node anew; the next step and the end take that layer off.
+- `end_node_edit()` compares the components with what the node showed
+  (`get_changed_transform_properties()`, with a tolerance for the rounding of
+  the parents' matrices). The changed ones stay as edited; the others get their
+  authored value and their pose back, so a translate drag adopts the
+  translation alone. Skew has no property and no layer: a changed skew takes all
+  three components. The undo entry goes from the authored transform and stack to
+  the new authored transform, and autokey keys the changed components.
+- `give_up_node_edit()` puts the authored transform, the stack and the pose back:
+  for a cancel, a take-back during a play, and an edit whose entries are rebuilt
+  before it ended.
 
 ## Drag cancel
 
@@ -256,8 +281,8 @@ any handle (translate axis or plane, rotate ring, scale) or a held scripted
 drag - and records nothing. It ends the subtool without its record
 (`Subtool::cancel()`), ends the live layout preview (the moved locked
 layouts get their children from before the drag back, `doc/editor/level_tools.md`
-"Live layout preview"), detaches the springs of a pull, restores every entry's
-`parent_from_node_before` and xform op stack (so snaps to the surface, orients and
+"Live layout preview"), detaches the springs of a pull, gives up every entry's
+edit ("Edits at a pose"; so snaps to the surface, orients and
 an IK chain's joints are undone too; the bodies follow as after any edit),
 ends the IK part and rebuilds the entries from the selection. A body pulled in
 a playing scene is let go where it is: its place belongs to the play
@@ -296,9 +321,9 @@ drag follows the pointer as usual.
 
 - `Transform_tool` is registered as a tool and activated from the hotbar
 - `Transform_tool::update_target_nodes()` resolves the selection to the nodes the gizmo actually drives, via `resolve_transform_target()`. This is identity for everything except a skinned mesh whose joints live outside its own subtree: glTF 2.0 requires skinning to ignore the mesh node's transform (and erhe's `Joint_buffer` / `standard.vert` do), so dragging the host node would move the gizmo and leave the mesh in place. Such a selection redirects to `erhe::scene::get_skin_transform_root()`, and the Transform window shows a note naming the driven node. Targets are de-duplicated, so several meshes sharing one skin produce a single entry (otherwise a drag would apply its delta once per mesh). Selection itself is untouched - the host node stays selected, so delete / duplicate / Properties keep acting on what the user picked.
-- Each entry's drag-start state (`parent_from_node_before`, `world_from_node_before`) is refreshed on a `Node_touched_message` for the touched node and for every target below it: an operation that moves an ancestor (a parent bone's rotation edited in Properties, set over MCP or undone while its child is selected) moves the target too, and a stale baseline would start the next drag - and draw the gizmo - from the old position.
+- Each entry's drag-start state (`parent_from_node_before`, `world_from_node_before`) is refreshed on a `Node_touched_message` for the touched node and for every target below it: an operation that moves an ancestor (a parent bone's rotation edited in Properties, set over MCP or undone while its child is selected) moves the target too, and a stale baseline would start the next drag - and draw the gizmo - from the old position. An entry whose running edit adopted a pose refreshes `world_from_node_before` alone.
 - One producer owns the gizmo at a time, decided each idle frame in `update_for_view()` (`Transform_tool::m_component_source`): the node selection, the mesh component selection (for as long as a vertex / edge / face mode is active, including while that selection is empty and the gizmo is hidden), or the selected points of a point set tool - a designated lattice node's control point, the selected curve's points and handle ends (`Point_set_transform`, `doc/editor/point_set_editing.md`). The node-selection entries (`Transform_tool_shared::entries`) exist only while the node selection owns the gizmo, so the node-selection message handlers (selection, active scene, active item, animation update, `Node_touched_message`, reference settings) act only then; leaving the component or point set mode rebuilds the entries from the selection.
-- Creates `Node_transform_operation` entries on the operation stack for undo/redo
+- Creates `Node_transform_operation` entries on the operation stack for undo/redo ("Edits at a pose")
 - Uses `Time::begin_transform_animation()` for animated transform transitions
 
 ## Dependencies

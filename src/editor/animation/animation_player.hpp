@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace erhe        { class Item_base; class Item_host; }
 namespace erhe::property { class Dependency_property; }
@@ -91,8 +92,8 @@ public:
     // What the active animation holds of the property at the playhead; read from a cache every change here reports to.
     [[nodiscard]] auto get_key_mark(const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> Key_mark;
 
-    // An edit that adopted a pose value and was given up: the targets show the pose they showed before it.
-    void show_pose_again();
+    // The properties of one item show the pose at the playhead again (Pose_adoption); nothing while no pose is shown.
+    void show_pose(erhe::Item_base& item, const std::vector<const erhe::property::Dependency_property*>& properties);
 
     // Autokey (LightWave-style): when not off, finished edits of the Transform
     // tool and of the Properties rows key the edited properties into the active
@@ -104,6 +105,7 @@ private:
     void set_time(float time);
     void refresh_time_range();
     void apply();
+    void clear_applied();
 
     // Scene close: drop the active animation when the closing scene's
     // content library hosts it - stops the player applying a dead scene's

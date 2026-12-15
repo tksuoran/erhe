@@ -5,6 +5,7 @@
 #include "app_message_bus.hpp"
 #include "renderers/indirect_diffuse.hpp"
 #include "time.hpp"
+#include "transform/node_edit.hpp"
 
 #include "erhe_log/log_glm.hpp"
 
@@ -24,9 +25,27 @@ Node_transform_operation::Node_transform_operation(const Parameters& parameters)
     );
 }
 
+void Node_transform_operation::adopt_shown_pose(App_context& context)
+{
+    const erhe::scene::Node& node = *m_parameters.node;
+    if (m_parameters.pose_adoption.has_value() || !node.is_local_transform_animated()) {
+        return;
+    }
+    m_parameters.parent_from_node_before = node.authored_parent_from_node_transform();
+    m_parameters.xform_op_stack_before   = node.copy_xform_op_stack();
+    m_parameters.pose_adoption           = find_pose_adoption(context, m_parameters.node, get_transform_properties());
+}
+
 void Node_transform_operation::execute(App_context& context)
 {
     log_operations->trace("Op Execute {}", describe());
+    const erhe::scene::Trs_transform shown_before = m_parameters.parent_from_node_before;
+    if (m_parameters.first_execute == Node_transform_first_execute::apply) {
+        adopt_shown_pose(context);
+    }
+    if (m_parameters.pose_adoption.has_value()) {
+        m_parameters.pose_adoption->drop(context);
+    }
     if (m_parameters.time_duration == 0.0f) {
         if (m_xform_op_stack_after_recorded) {
             // Redo: restore the recorded transform and stack verbatim.
@@ -52,7 +71,7 @@ void Node_transform_operation::execute(App_context& context)
     } else {
         context.time->begin_transform_animation(
             m_parameters.node,
-            m_parameters.parent_from_node_before,
+            shown_before,
             m_parameters.parent_from_node_after,
             m_parameters.time_duration
         );
@@ -63,6 +82,9 @@ void Node_transform_operation::undo(App_context& context)
 {
     log_operations->trace("Op Undo {}", describe());
     m_parameters.node->restore_local_transform(m_parameters.parent_from_node_before, m_parameters.xform_op_stack_before);
+    if (m_parameters.pose_adoption.has_value()) {
+        m_parameters.pose_adoption->show(context);
+    }
     context.app_message_bus->node_touched.send_message(
         Node_touched_message{
             .source = Node_touch_source::operation_stack,

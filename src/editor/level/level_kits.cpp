@@ -40,6 +40,7 @@
 #include "scene/scene_view.hpp"
 #include "tools/selection_tool.hpp"
 #include "tools/tools.hpp"
+#include "transform/node_edit.hpp"
 
 #include "erhe_verify/verify.hpp"
 #include "erhe_geometry/geometry.hpp"
@@ -2574,21 +2575,16 @@ auto Level_kits::connect_piece(Scene_root& scene_root, const std::shared_ptr<erh
     const erhe::scene::Trs_transform before = node->parent_from_node_transform();
     // Rebuilt from its components, so the stored local matrix is an exact TRS; the node's own scale is kept as stored.
     const erhe::scene::Trs_transform after = make_joined_local_transform(parent_from_node, before.get_scale());
-    const std::optional<erhe::scene::Xform_op_stack> xform_op_stack_before = node->copy_xform_op_stack();
     // Applied first, so the layout move hook sees the moved pose (as set_node_transform does); the operation re-applies it.
+    Node_edit_start edit;
+    capture_node_edit(node, edit);
+    adopt_node_pose(m_context, edit);
     node->set_parent_from_node(after);
     node->update_world_from_node();
     std::vector<std::shared_ptr<Operation>> operations;
-    operations.push_back(
-        std::make_shared<Node_transform_operation>(
-            Node_transform_operation::Parameters{
-                .node                    = node,
-                .parent_from_node_before = before,
-                .parent_from_node_after  = after,
-                .xform_op_stack_before   = xform_op_stack_before
-            }
-        )
-    );
+    if (const std::shared_ptr<Operation> move = end_node_edit(m_context, edit).operation; move) {
+        operations.push_back(move);
+    }
     // The attachment is written before the move hook's following, which then finds the piece on its new join.
     if (attach_operation) {
         operations.push_back(attach_operation);

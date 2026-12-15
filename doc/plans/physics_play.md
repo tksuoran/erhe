@@ -145,8 +145,9 @@ what was not read to the bottom.
 - F16 Two writers change a node's authored transform without an operation:
   the fly camera (`scene/frame_controller.cpp`) on its camera node, and
   `adopt_playback_pose()` (`animation/animation_keying.cpp`), which makes a
-  paused playback pose the authored one; the Transform tool calls it when a
-  gesture starts, the fly camera when the user moves an animated camera.
+  paused playback pose the authored one, for the fly camera when the user moves
+  an animated camera. An edit adopts in its undo entry (`doc/editor/editor.md`
+  "Adopting a pose").
 - F17 The function keys F1 and F3 - F10 have default bindings; F5 is
   `create new rendertarget` (`scene/scene_commands.cpp`) and F6 is
   `Game.toggle_play`.

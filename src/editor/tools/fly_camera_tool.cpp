@@ -1,7 +1,7 @@
 
 #include "tools/fly_camera_tool.hpp"
 
-#include "animation/animation_player.hpp"
+#include "animation/animation_keying.hpp"
 #include "scene/scene_save_service.hpp"
 #include "app_context.hpp"
 #include "editor_log.hpp"
@@ -766,12 +766,7 @@ Fly_camera_tool::Fly_camera_tool(
     }
 
     m_camera_controller = std::make_unique<Frame_controller>();
-    m_camera_controller->set_animation_playing_query(
-        [this]() -> bool {
-            const Animation_player* player = m_context.animation_player;
-            return (player != nullptr) && player->is_playing();
-        }
-    );
+    m_camera_controller->set_pose_adoption_query([this]() -> bool { return can_adopt_playback_pose(m_context); });
 
     m_camera_controller->get_variable(Variable::translate_x).set_damp_and_max_delta(config.velocity_damp, config.velocity_max_delta);
     m_camera_controller->get_variable(Variable::translate_y).set_damp_and_max_delta(config.velocity_damp, config.velocity_max_delta);
@@ -1122,8 +1117,12 @@ auto Fly_camera_tool::zoom(int64_t timestamp_ns, const float delta) -> bool
         if (four_view != nullptr) {
             four_view->set_view_height(four_view->get_view_height() * scale);
         } else {
-            m_camera->set_ortho_width (m_camera->projection()->ortho_width  * scale);
-            m_camera->set_ortho_height(m_camera->projection()->ortho_height * scale);
+            for (const erhe::property::Property<float>* const size : {&erhe::scene::Camera::ortho_width_property, &erhe::scene::Camera::ortho_height_property}) {
+                if (can_adopt_playback_pose(m_context)) {
+                    static_cast<void>(adopt_playback_value(*m_camera, size->get()));
+                }
+                m_camera->set_value(*size, m_camera->get_animation_base_value(*size) * scale);
+            }
         }
 
         if (ray_origin_before.has_value()) {

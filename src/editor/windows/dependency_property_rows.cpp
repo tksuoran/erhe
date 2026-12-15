@@ -9,6 +9,7 @@
 #include "animation/animation_keying.hpp"
 #include "animation/animation_player.hpp"
 #include "animation/animation_window.hpp"
+#include "animation/pose_adoption.hpp"
 #include "app_context.hpp"
 #include "app_settings.hpp"
 #include "brushes/brush_placement.hpp"
@@ -18,6 +19,7 @@
 #include "level/level_kits.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/pose_adoption_operation.hpp"
 #include "operations/property_set_operation.hpp"
 #include "operations/style_set_operation.hpp"
 #include "scene/item_lookup.hpp"
@@ -1606,7 +1608,7 @@ void Dependency_property_rows::restore_edit_value(const std::size_t i)
     }
     if (m_edit_adopted[i].has_value()) {
         m_edit_adopted[i].reset();
-        m_context.animation_player->show_pose_again();
+        Pose_adoption{(*m_edit_items)[i], {m_edit_recorded}}.show(m_context);
     }
 }
 
@@ -1777,16 +1779,17 @@ void Dependency_property_rows::queue_edit(const Dependency_property& recorded, s
         return;
     }
     std::vector<Keying_request> edits;
+    std::vector<Pose_adoption>  adoptions;
     for (const std::shared_ptr<Operation>& operation : operations) {
         const std::shared_ptr<Property_set_operation> write = std::dynamic_pointer_cast<Property_set_operation>(operation);
-        const bool is_edited = write && (&write->get_property() == &recorded) && (std::find(m_items->begin(), m_items->end(), write->get_item()) != m_items->end());
+        const std::vector<std::shared_ptr<erhe::Item_base>>::const_iterator i =
+            write ? std::find(m_items->begin(), m_items->end(), write->get_item()) : m_items->end();
+        const bool is_edited = (i != m_items->end()) && (&write->get_property() == &recorded);
+        if (is_edited && m_edit_adopted[static_cast<std::size_t>(std::distance(m_items->begin(), i))].has_value()) {
+            adoptions.emplace_back(write->get_item(), std::vector<const Dependency_property*>{&recorded});
+        }
         if (!is_edited || !is_autokeyed(*write->get_item(), recorded)) {
             continue; // a hook's write on another item is no edit of the row
-        }
-        erhe::Item_base& item = *write->get_item();
-        if (item.has_animated_value(recorded)) {
-            // A playing pose covers the edit: the key takes the edited value, which the next sample then shows.
-            static_cast<void>(item.set_animated_value(recorded, item.get_animation_base_value(recorded)));
         }
         edits.push_back(Keying_request{.item = write->get_item(), .properties = {&recorded}});
     }
@@ -1794,6 +1797,10 @@ void Dependency_property_rows::queue_edit(const Dependency_property& recorded, s
     if (keying) {
         // First, because the keys are made already: a write that refuses itself takes them back with it.
         operations.insert(operations.begin(), keying);
+    }
+    if (!adoptions.empty()) {
+        // Before all: its undo comes last, when the authored values are back under the pose.
+        operations.insert(operations.begin(), std::make_shared<Pose_adoption_operation>(std::move(adoptions)));
     }
     const Operation_outcome outcome = (operations.size() == 1)
         ? m_context.operation_stack->queue(operations.front())

@@ -135,10 +135,8 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
 // under it, and a physics play freezes the authored state.
 [[nodiscard]] auto can_adopt_playback_pose(const App_context& context) -> bool;
 
-// An interactive edit (fly camera, gizmo drag) of a node that holds a paused
-// playback pose: the pose becomes the node's authored transform and the
-// animated layer is dropped, so the edit shows; the next seek, play or key
-// edit samples the pose again. Returns false when the node holds no pose.
+// The start of an edit that can_adopt_playback_pose() allows: the pose becomes the node's authored transform and its
+// animated layer goes, so the edit shows (doc/editor/editor.md "Adopting a pose"). False when the node holds no pose.
 auto adopt_playback_pose(erhe::scene::Node& node) -> bool;
 
 // The same for one property of any item; the other components of a node's pose keep their layer. False, with nothing

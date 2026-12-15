@@ -8,7 +8,6 @@
 #include "transform/scale_tool.hpp"
 
 #include "animation/animation_keying.hpp"
-#include "animation/animation_player.hpp"
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "app_settings.hpp"
@@ -430,6 +429,9 @@ void Transform_tool::on_animation_update(Animation_update_message&)
     if (!is_node_selection_driving()) {
         return;
     }
+    if (m_node_edit_active) {
+        return; // the edit keeps the start its record compares with
+    }
     update_target_nodes(nullptr);
 }
 
@@ -805,6 +807,7 @@ void Transform_tool::update_target_nodes(erhe::scene::Node* node_filter)
     }
 
     if (node_filter == nullptr) {
+        give_up_adopted_poses();
         shared.entries.clear();
     }
     std::size_t i = 0;
@@ -849,31 +852,19 @@ void Transform_tool::update_target_nodes(erhe::scene::Node* node_filter)
         }
 
         ++node_count;
-        // A paused playback pose becomes the authored pose the drag starts
-        // from, so the drag shows (adopt_playback_pose); a playing animation
-        // keeps its pose and the drag edits the base under it.
-        if (can_adopt_playback_pose(m_context) && ((node_filter == nullptr) || (node.get() == node_filter) || node->is_ancestor(node_filter))) {
-            static_cast<void>(adopt_playback_pose(*node));
-        }
         if (node_filter == nullptr) {
-            shared.entries.push_back(
-                Transform_entry{
-                    .node                      = node,
-                    .parent_from_node_before   = node->parent_from_node_transform(),
-                    .authored_from_node_before = node->authored_parent_from_node_transform(),
-                    .xform_op_stack_before     = node->copy_xform_op_stack(),
-                    .world_from_node_before    = node->world_from_node_transform(),
-                    .original_motion_mode      = {}
-                }
-            );
+            Transform_entry& entry = shared.entries.emplace_back();
+            capture_node_edit(node, entry);
+            entry.world_from_node_before = node->world_from_node_transform();
         } else {
             // A touched ancestor moves the target too (a parent bone edited
             // while its child is selected), so its baselines are stale as well.
             if ((node.get() == node_filter) || node->is_ancestor(node_filter)) {
-                shared.entries.at(i).parent_from_node_before   = node->parent_from_node_transform();
-                shared.entries.at(i).authored_from_node_before = node->authored_parent_from_node_transform();
-                shared.entries.at(i).xform_op_stack_before     = node->copy_xform_op_stack();
-                shared.entries.at(i).world_from_node_before    = node->world_from_node_transform();
+                Transform_entry& entry = shared.entries.at(i);
+                if (!entry.has_adopted) { // an edit that adopted a pose keeps its start until it ends
+                    capture_node_edit(node, entry);
+                }
+                entry.world_from_node_before = node->world_from_node_transform();
             }
             ++i;
         }
@@ -935,7 +926,7 @@ void enforce_channel_locks(erhe::scene::Node& node, const erhe::scene::Trs_trans
     if (locks == 0) {
         return;
     }
-    node.set_parent_from_node(apply_channel_locks(parent_from_node_before, node.parent_from_node_transform(), locks));
+    node.set_parent_from_node(apply_channel_locks(parent_from_node_before, node.authored_parent_from_node_transform(), locks));
 }
 
 void Transform_tool::adjust(const mat4& updated_world_from_anchor)
@@ -1842,16 +1833,9 @@ auto Transform_tool::try_translate_ik(const glm::vec3 translation) -> bool
                 const std::vector<std::shared_ptr<erhe::scene::Node>>& upper_joints = m_ik_drag.get_upper_joints();
                 const std::vector<std::shared_ptr<erhe::scene::Node>>& lower_joints = m_ik_drag.get_lower_joints();
                 const auto append_joint_entry = [this](const std::shared_ptr<erhe::scene::Node>& joint) {
-                    shared.entries.push_back(
-                        Transform_entry{
-                            .node                      = joint,
-                            .parent_from_node_before   = joint->parent_from_node_transform(),
-                            .authored_from_node_before = joint->authored_parent_from_node_transform(),
-                            .xform_op_stack_before     = joint->copy_xform_op_stack(),
-                            .world_from_node_before    = joint->world_from_node_transform(),
-                            .original_motion_mode      = {}
-                        }
-                    );
+                    Transform_entry& entry = shared.entries.emplace_back();
+                    capture_node_edit(joint, entry);
+                    entry.world_from_node_before = joint->world_from_node_transform();
                 };
                 for (std::size_t i = 0; i + 1 < upper_joints.size(); ++i) {
                     append_joint_entry(upper_joints[i]);
@@ -1860,6 +1844,7 @@ auto Transform_tool::try_translate_ik(const glm::vec3 translation) -> bool
                     append_joint_entry(lower_joints[i]);
                 }
                 m_ik_entries_appended = shared.entries.size() > 1;
+                begin_node_edit(); // the joints are edited from here on
             }
         }
     }
@@ -1980,7 +1965,7 @@ void Transform_tool::apply_translation_edit(const glm::vec3 translation, const b
         apply_component_transform(updated_world_from_anchor.get_matrix());
         return;
     }
-    adopt_target_poses();
+    begin_node_edit();
     if (shared.entries.empty()) {
         return;
     }
@@ -2021,7 +2006,7 @@ void Transform_tool::apply_rotation_edit(const glm::quat rotation, const bool lo
         apply_component_transform(updated_world_from_anchor.get_matrix());
         return;
     }
-    adopt_target_poses();
+    begin_node_edit();
     if (shared.entries.empty()) {
         return;
     }
@@ -2079,7 +2064,7 @@ void Transform_tool::apply_scale_edit(const glm::vec3 scale, const bool local)
         apply_component_transform(updated_world_from_anchor.get_matrix());
         return;
     }
-    adopt_target_poses();
+    begin_node_edit();
     if (shared.entries.empty()) {
         return;
     }
@@ -2126,7 +2111,7 @@ void Transform_tool::apply_skew_edit(const glm::vec3 skew, const bool local)
         apply_component_transform(updated_world_from_anchor.get_matrix());
         return;
     }
-    adopt_target_poses();
+    begin_node_edit();
     if (shared.entries.empty()) {
         return;
     }
@@ -2474,10 +2459,6 @@ auto Transform_tool::on_drag_ready() -> bool
         return false;
     }
 
-    if (!shared.component_mode) {
-        adopt_target_poses();
-    }
-
     const unsigned int axis_mask = get_axis_mask(m_active_handle);
     // Begin the component edit only once the subtool drag has actually started: a
     // subtool begin() can fail (e.g. the rotate ring hit edge-on), in which case
@@ -2489,6 +2470,7 @@ auto Transform_tool::on_drag_ready() -> bool
         m_drag_scene_view = scene_view;
     }
     if (started && !shared.component_mode) {
+        begin_node_edit();
         m_physics_drag.begin(shared.entries, drag_kind);
         m_drag_surface = Surface_options{};
         m_drag_surface_direction = Surface_drag_direction::explicit_vector;
@@ -3867,14 +3849,23 @@ auto Transform_tool::get_drag_play_refusal(const Transform_drag_kind kind) const
     return m_context.operation_stack->get_play_refusal("Transform");
 }
 
-void Transform_tool::adopt_target_poses()
+void Transform_tool::begin_node_edit()
 {
-    const bool animated = std::any_of(
-        shared.entries.begin(), shared.entries.end(),
-        [](const Transform_entry& entry) -> bool { return entry.node && entry.node->is_local_transform_animated(); }
-    );
-    if (animated && can_adopt_playback_pose(m_context)) {
-        update_target_nodes(nullptr);
+    m_node_edit_active = true;
+    for (Transform_entry& entry : shared.entries) {
+        if (is_moved_by_drag(entry)) {
+            adopt_node_pose(m_context, entry);
+        }
+    }
+}
+
+void Transform_tool::give_up_adopted_poses()
+{
+    m_node_edit_active = false;
+    for (Transform_entry& entry : shared.entries) {
+        if (entry.has_adopted) {
+            give_up_node_edit(m_context, entry);
+        }
     }
 }
 
@@ -3901,19 +3892,15 @@ auto is_simulated(const erhe::scene::Node& node) -> bool
 
 auto Transform_tool::take_back_node_edit(const std::string& refusal) -> Take_back
 {
-    const auto is_moved = [](const Transform_entry& entry) -> bool {
-        return
-            (entry.node->authored_parent_from_node_transform() != entry.authored_from_node_before) ||
-            (entry.node->copy_xform_op_stack() != entry.xform_op_stack_before);
-    };
     std::vector<std::shared_ptr<erhe::scene::Node>> restored;
-    for (const Transform_entry& entry : shared.entries) {
-        if (!is_moved_by_drag(entry) || is_simulated(*entry.node) || !is_moved(entry)) {
+    for (Transform_entry& entry : shared.entries) {
+        if (!is_moved_by_drag(entry) || is_simulated(*entry.node) || !is_node_edit_changed(entry)) {
             continue;
         }
-        entry.node->restore_local_transform(entry.authored_from_node_before, entry.xform_op_stack_before);
+        give_up_node_edit(m_context, entry);
         restored.push_back(entry.node);
     }
+    give_up_adopted_poses();
     if (restored.empty()) {
         return Take_back::unchanged;
     }
@@ -3933,60 +3920,31 @@ auto Transform_tool::record_transform_operation() -> std::string
     if (const std::string refusal = m_context.operation_stack->get_play_refusal("Transform"); !refusal.empty()) {
         return (take_back_node_edit(refusal) == Take_back::restored) ? refusal : std::string{};
     }
-    const bool changed = std::any_of(
-        shared.entries.begin(), shared.entries.end(), [](const Transform_entry& entry) -> bool {
-            return entry.node &&
-                ((entry.node->parent_from_node_transform() != entry.parent_from_node_before) ||
-                 (entry.node->copy_xform_op_stack() != entry.xform_op_stack_before));
+    m_node_edit_active = false;
+    Compound_operation::Parameters compompound_parameters;
+    std::vector<Keying_request>    edits;
+    bool                           changed = false;
+    for (Transform_entry& entry : shared.entries) {
+        if (!entry.node) {
+            continue;
         }
-    );
+        Node_edit_end end = end_node_edit(m_context, entry);
+        changed = changed || end.is_changed;
+        if (end.operation) {
+            compompound_parameters.operations.push_back(end.operation);
+        }
+        edits.push_back(Keying_request{.item = entry.node, .properties = std::move(end.components)});
+    }
     if (!changed) {
         return {};
     }
 
     log_trs_tool->trace("creating transform operation");
 
-    Compound_operation::Parameters compompound_parameters;
-    for (auto& entry : shared.entries) {
-        auto node_operation = std::make_shared<Node_transform_operation>(
-            Node_transform_operation::Parameters{
-                .node                    = entry.node,
-                .parent_from_node_before = entry.parent_from_node_before,
-                .parent_from_node_after  = entry.node->parent_from_node_transform(),
-                .xform_op_stack_before   = entry.xform_op_stack_before
-            }
-        );
-        compompound_parameters.operations.push_back(node_operation);
-    }
-
     // Autokey (LightWave-style): the keying operation joins the same
     // compound, so a single undo reverts both the transform and the keys.
-    Animation_player* player = m_context.animation_player;
-    if ((player != nullptr) && (player->get_autokey_mode() != Autokey_mode::off) && player->get_animation()) {
-        constexpr float epsilon = 1.0e-6f;
-        std::vector<Keying_request> edits;
-        edits.reserve(shared.entries.size());
-        for (auto& entry : shared.entries) {
-            const erhe::scene::Trs_transform& before = entry.parent_from_node_before;
-            const erhe::scene::Trs_transform& after  = entry.node->parent_from_node_transform();
-            const bool translation_changed = glm::any(glm::greaterThan(glm::abs(after.get_translation() - before.get_translation()), glm::vec3{epsilon}));
-            const bool scale_changed       = glm::any(glm::greaterThan(glm::abs(after.get_scale()       - before.get_scale()),       glm::vec3{epsilon}));
-            const glm::quat rotation_delta = after.get_rotation() - before.get_rotation();
-            const bool rotation_changed =
-                (std::abs(rotation_delta.x) > epsilon) ||
-                (std::abs(rotation_delta.y) > epsilon) ||
-                (std::abs(rotation_delta.z) > epsilon) ||
-                (std::abs(rotation_delta.w) > epsilon);
-            Keying_request& edit = edits.emplace_back();
-            edit.item = entry.node;
-            if (translation_changed) { edit.properties.push_back(erhe::scene::Xformable::translation_property.get_ptr()); }
-            if (rotation_changed)    { edit.properties.push_back(erhe::scene::Xformable::rotation_property.get_ptr()); }
-            if (scale_changed)       { edit.properties.push_back(erhe::scene::Xformable::scale_property.get_ptr()); }
-        }
-        std::shared_ptr<Operation> keying_operation = make_autokey_operation(m_context, std::move(edits));
-        if (keying_operation) {
-            compompound_parameters.operations.push_back(std::move(keying_operation));
-        }
+    if (std::shared_ptr<Operation> keying_operation = make_autokey_operation(m_context, std::move(edits)); keying_operation) {
+        compompound_parameters.operations.push_back(std::move(keying_operation));
     }
 
     // A moved locked kit layout node with a surface setting snaps its pieces to the surface again in the same entry (D3.9).
@@ -4044,7 +4002,7 @@ auto Transform_tool::begin_scripted_drag(
     if (std::string refusal = get_drag_play_refusal(kind); !refusal.empty()) {
         return refusal;
     }
-    adopt_target_poses();
+    begin_node_edit();
     m_scripted_drag_active = true;
     // The subtool a gizmo press on a handle of this kind makes active, so the
     // drag is the interactive one in every respect the adjust_*() paths check
@@ -4105,11 +4063,12 @@ auto Transform_tool::cancel_node_drag() -> bool
     end_layout_preview();
     m_physics_drag.end();
     m_connector_snap.end();
-    for (const Transform_entry& entry : shared.entries) {
+    for (Transform_entry& entry : shared.entries) {
         if (is_moved_by_drag(entry) && !is_simulated(*entry.node)) {
-            entry.node->restore_local_transform(entry.parent_from_node_before, entry.xform_op_stack_before);
+            give_up_node_edit(m_context, entry);
         }
     }
+    m_node_edit_active = false;
     m_scripted_drag_active = false;
     m_active_handle        = Handle::e_handle_none;
     m_active_tool          = nullptr;

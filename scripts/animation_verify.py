@@ -29,15 +29,24 @@ with ERHE_animation channels, one animation per animated property.
 - rows: keys from the rows of the Properties window, driven through the input tools. The row's context menu inserts and
   removes a key and a channel, refuses a property that takes none, and offers the removal of a body; the tooltip names
   the key mark, which follows the playhead, undo and redo. A slider drag, a checkbox on two items and Reset to default
-  at a paused pose adopt the pose, and their undo gives back the unset value; with autokey on the key is in the edit's
-  one undo entry; a drag that ends where it began leaves the pose. While the animation plays an edit writes the value
-  under the pose. MCP set_item_property adopts nothing. Add Property under an inherited pose adds the authored value,
+  at a paused pose adopt the pose, and their undo gives back the unset value under the pose; with autokey on the key
+  is in the edit's one undo entry; a drag that ends where it began leaves the pose. While the animation plays an edit
+  writes the value under the pose. MCP set_item_property adopts nothing. Add Property under an inherited pose adds the authored value,
   and Remove expression and Edit as expression give each item of a selection its own value. After the scene of the
   animation's targets is closed no new item shows a key mark. --shots <directory> keeps the screenshot of the three marks.
+- adoption: what an edit at a paused pose does to the authored values (doc/editor/editor.md "Keyframing"). Selecting,
+  scrubbing and showing the node through a viewport's camera change nothing and record nothing. A gizmo drag, a
+  scripted drag, a numeric edit, MCP set_node_transform, Reset Transform and a Properties row each adopt what they
+  edit; their undo gives back the authored value and shows the pose again, the redo shows the edit, and after a stop
+  neither leaves a layer. A drag given up with Escape or a cancel, a drag back to its start and a refused set leave
+  both. An edit that ends at the pose of one of two lights leaves that pose and the other light's edit. While the
+  animation plays an edit goes under the pose. The orthographic zoom scales the width that shows when paused and the
+  authored one while playing.
 
 Usage: python3 scripts/animation_verify.py [--editor <binary>] [--cwd <working directory>]
                                            [--only-light-camera] [--only-material] [--only-scene]
-                                           [--only-expression] [--only-window] [--only-rows] [--shots <directory>]
+                                           [--only-expression] [--only-window] [--only-rows] [--only-adoption]
+                                           [--shots <directory>]
 """
 
 import argparse
@@ -476,18 +485,13 @@ class Rows:
     def __init__(self, editor, scene):
         self.editor = editor
         self.scene  = scene
+        # In front: the expression group docks a window of its own over it.
+        editor.call("set_window_visibility", {"title": "Properties", "visible": True, "focus": True})
+        editor.wait_frames(3)
 
     def select(self, *paths):
         self.editor.call("select_items", {"scene_name": self.scene, "paths": list(paths)})
         self.editor.wait_frames(3)
-
-    def pin(self, node):
-        """Drops the node's row of the Hierarchy on the window's Pin field and clears the selection."""
-        source = next(item for item in self.items() if (item.get("label") == node) and item["window"].startswith("Scene Hierarchy"))
-        target = next(item for item in self.items("Properties") if item.get("label") == "(selection)")
-        self.editor.call("mouse_drag", {"from": [source["x"] + 40.0, source["center_y"]], "to": [target["center_x"], target["center_y"]], "frames": 20})
-        self.settle()
-        self.select()
 
     def items(self, window=None):
         arguments = {"limit": 5000}
@@ -646,7 +650,7 @@ def run_rows(editor, shots):
     edited = value("Paint", "metallic")
     check("rows: the drag is one undo entry and makes no key", (edited == held) and (depth() == start + 1) and (key_counts() == {("Paint", "metallic"): 2}), f"{edited} {depth() - start} {key_counts()}")
     step("undo")
-    check("rows: its undo gives back the unset value", (value("Paint", "metallic")[1:] == ("default", None)) and (depth() == start), str(value("Paint", "metallic")))
+    check("rows: its undo gives back the unset value under the pose", (value("Paint", "metallic")[1:] == ("animated", None)) and (number("Paint", "metallic") == pose) and (depth() == start), str(value("Paint", "metallic")))
     step("redo")
     check("rows: its redo gives the edited value", value("Paint", "metallic") == edited, str(value("Paint", "metallic")))
     step("undo")
@@ -701,7 +705,7 @@ def run_rows(editor, shots):
     rows.choose("Metallic", "Reset to default")
     check("rows: Reset to default at a paused pose shows the default", (value("Paint", "metallic")[1:] == ("default", None)) and (depth() == start + 1), str(value("Paint", "metallic")))
     step("undo")
-    check("rows: its undo gives back the authored value", value("Paint", "metallic")[1] == "local" and abs(number("Paint", "metallic") - 0.9) < 1e-6, str(value("Paint", "metallic")))
+    check("rows: its undo gives back the authored value under the pose", (number("Paint", "metallic") == pose) and (value("Paint", "metallic")[1:] == ("animated", "0.9")), str(value("Paint", "metallic")))
     step("undo")
     playback(time=0.5)
 
@@ -780,13 +784,12 @@ def run_rows(editor, shots):
     check_rows_authored_values(editor, scene, rows, value, set_value, playback, depth, step)
 
     # A transform row: the adoption of one component leaves the rest of the pose, and a drag back to its start leaves all of it.
-    # The window is pinned to the node, since the Transform tool adopts the whole pose of a selected node by itself.
     set_value("First", "translation", "4 0 0")
     editor.call("animation_create_key", {"scene_name": scene, "items": ["First"], "time": 0.0})
     playback(action="stop")
     set_value("First", "translation", "0 0 0")
     set_value("First", "scale", "2 2 2")
-    rows.pin("First")
+    rows.select("First")
     rows.open_group("Local Transform")
     playback(time=0.5)
     transform = lambda: [value("First", name) for name in ("translation", "rotation", "scale")]
@@ -944,6 +947,352 @@ def run_window(editor, shots):
     editor.close(scene)
 
 
+class Posed:
+    """A scene whose items author one value and show another while their animation is paused."""
+
+    def __init__(self, editor):
+        before = set(editor.scene_names())
+        editor.call("create_scene")
+        editor.wait_idle()
+        self.editor = editor
+        self.scene  = next(name for name in editor.scene_names() if name not in before)
+
+    def value(self, item, name):
+        """(effective value, value source, authored value or None)"""
+        entries = self.editor.call("get_item_properties", {"scene_name": self.scene, "item_name": item})["properties"]
+        entry   = next(entry for entry in entries if entry["name"] == name)
+        return entry["value"], entry["source"], entry["local"]
+
+    def transform(self, item):
+        return [self.value(item, name) for name in ("translation", "rotation", "scale")]
+
+    def set_value(self, item, name, value):
+        self.editor.call("set_item_property", {"scene_name": self.scene, "item_name": item, "property": name, "value": value})
+        self.editor.wait_idle()
+
+    def playback(self, **arguments):
+        self.editor.call("animation_playback", arguments)
+        self.editor.wait_frames(3)
+
+    def key(self, item, name, *times_and_values):
+        """Keys the values and leaves the item with the one it authors now."""
+        authored = self.value(item, name)[2]
+        for time, value in times_and_values:
+            if self.editor.call("get_scene_animations", {"scene_name": self.scene})["animations"]:
+                self.playback(action="stop")
+            self.set_value(item, name, value)
+            self.editor.call("animation_create_key", {"scene_name": self.scene, "items": [item], "properties": [name], "time": time})
+        self.playback(action="stop")
+        self.set_value(item, name, authored)
+
+    def select(self, *paths):
+        self.editor.call("select_items", {"scene_name": self.scene, "paths": list(paths)})
+        self.editor.wait_frames(3)
+
+    def depth(self):
+        return len(self.editor.call("get_undo_redo_stack")["undo"])
+
+    def step(self, *tools):
+        for tool in tools:
+            self.editor.call(tool)
+            self.settle()
+
+    def settle(self):
+        self.editor.wait_frames(3)
+        self.editor.wait_idle()
+
+
+def numbers(text):
+    return [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?(?:e[-+]?\d+)?", str(text))]
+
+
+def run_adoption(editor):
+    import curve_verify as cv        # noqa: E402
+    import level_tools_verify as ltv  # noqa: E402
+    posed  = Posed(editor)
+    scene  = posed.scene
+    editor.call("create_shape", {"scene_name": scene, "shape": "box", "name": "Mover", "position": [0.0, 1.0, 0.0], "motion_mode": "none"})
+    for name in ("First", "Second"):
+        editor.call("create_light", {"scene_name": scene, "name": name, "type": "point", "position": [0.0, 4.0, 0.0], "color": [1.0, 1.0, 1.0], "intensity": 4.0, "range": 9.0, "cast_shadow": False})
+    editor.wait_idle()
+    turned = "0.7071068 0 0.7071068 0"
+    posed.key("Mover", "translation", (0.0, "1 1 0"), (1.0, "3 1 0"))
+    posed.key("Mover", "rotation",    (0.0, turned))
+    posed.key("Mover", "scale",       (0.0, "2 2 2"))
+    posed.key("First",  "intensity", (0.0, 10.0))
+    posed.key("Second", "intensity", (0.0, 20.0))
+    cv.frame_camera(editor, scene, [2.0, 4.0, 9.0], [2.0, 1.0, 0.0], [[0.0, 0.0, 0.0], [5.0, 2.0, 0.0]])
+    viewport = cv.viewport_of(editor, scene)
+    cv.choose_move_tool(editor, viewport)
+    transform = lambda: posed.transform("Mover")
+    authored  = transform()
+    check_adoption_gizmo(editor, posed, viewport, ltv, transform, authored)
+    check_adoption_mcp(editor, posed, transform, authored)
+    check_adoption_rows(editor, posed)
+    check_adoption_camera(editor, posed, cv)
+    editor.close(scene)
+    check_adoption_refused_entry(editor)
+
+
+def check_adoption_gizmo(editor, posed, viewport, ltv, transform, authored):
+    base = lambda state: [v[2] for v in state]
+
+    # Selecting and scrubbing.
+    start = posed.depth()
+    posed.select("Mover")
+    for time in (0.25, 1.0, 0.5):
+        posed.playback(time=time)
+    pose = transform()
+    check("adoption: a selected node shows the pose over its authored transform", ([v[1] for v in pose] == ["animated"] * 3) and (pose[0][0] == "2 1 0") and (base(pose) == base(authored)), str(pose))
+    posed.playback(action="stop")
+    check("adoption: selecting a keyed node and scrubbing leaves the authored transform and records nothing", (transform() == authored) and (posed.depth() == start), f"{transform()} {posed.depth() - start}")
+    anchor = editor.call("get_transform_state")["anchor_frame"]["translation"]
+    check("adoption: the gizmo follows the node to its authored place at the stop", max(abs(a - b) for a, b in zip(anchor, numbers(authored[0][0]))) < 1e-4, str(anchor))
+    posed.playback(time=0.5)
+
+    # A gizmo drag, its undo and redo, at the pose and after a stop.
+    ltv.gizmo_drag(editor, viewport, ltv.TRANSLATE_X, [1.0, 0.0, 0.0])
+    posed.settle()
+    edited = transform()
+    check("adoption: a gizmo drag at a paused pose moves the node from the pose in one undo entry",
+          (edited[0][1] == "local") and (numbers(edited[0][0])[0] > 2.5) and (posed.depth() == start + 1), f"{edited} {posed.depth() - start}")
+    check("adoption: the drag leaves the pose and the authored values it did not edit", edited[1:] == pose[1:], str(edited))
+    posed.step("undo")
+    check("adoption: its undo gives the authored transform back and shows the pose again", transform() == pose, str(transform()))
+    posed.step("redo")
+    check("adoption: its redo shows the edit again", transform() == edited, str(transform()))
+    posed.playback(time=0.25)
+    sought = transform()
+    check("adoption: a seek after the edit samples the clip over it", (sought[0][:2] == ("1.5 1 0", "animated")) and (base(sought) == base(edited)), str(sought))
+    posed.step("undo")
+    check("adoption: an undo after the seek shows the pose at the playhead", (transform()[0][0] == "1.5 1 0") and (base(transform()) == base(authored)), str(transform()))
+    posed.step("redo")
+    check("adoption: a redo after the seek shows the edit", transform()[0] == edited[0], str(transform()))
+    posed.playback(action="stop")
+    stopped = transform()
+    check("adoption: after the stop the node holds the edit", (stopped[0] == edited[0]) and (stopped[1:] == authored[1:]), str(stopped))
+    posed.step("undo")
+    check("adoption: an undo after the stop leaves no layer behind", transform() == authored, str(transform()))
+    posed.step("redo")
+    check("adoption: a redo after the stop leaves no layer behind", transform() == stopped, str(transform()))
+    posed.step("undo")
+    posed.playback(time=0.5)
+
+    # Given up: Escape, the cancel tool, and a drag back to its start.
+    ltv.gizmo_drag(editor, viewport, ltv.TRANSLATE_X, [1.0, 0.0, 0.0], hold=True)
+    held = transform()
+    editor.call("key_press", {"key": "escape"})
+    editor.wait_frames(2)
+    cancelled = transform()
+    editor.call("mouse_release")
+    posed.settle()
+    check("adoption: the held drag shows its step", (held[0][1] == "local") and (numbers(held[0][0])[0] > 2.5), str(held))
+    check("adoption: Escape gives the pose and the authored transform back and records nothing", (cancelled == pose) and (transform() == pose) and (posed.depth() == start), f"{cancelled} {transform()} {posed.depth() - start}")
+    editor.call("drag_selection", {"translation": [0.0, 0.0, 1.0], "frames": 3, "release": False})
+    editor.call("cancel_transform_drag")
+    posed.settle()
+    check("adoption: cancel_transform_drag does the same for a scripted drag", (transform() == pose) and (posed.depth() == start), f"{transform()} {posed.depth() - start}")
+    editor.call("drag_selection", {"translation": [0.0, 0.0, 1.0], "frames": 3, "release": False})
+    editor.call("drag_selection", {"action": "move", "translation": [0.0, 0.0, 0.0]})
+    editor.call("drag_selection", {"action": "release"})
+    posed.settle()
+    check("adoption: a drag back to its start leaves the pose and records nothing", (transform() == pose) and (posed.depth() == start), f"{transform()} {posed.depth() - start}")
+    editor.call("drag_selection", {"translation": [0.0, 0.0, 1.0], "frames": 3, "release": False})
+    posed.playback(time=1.0)
+    editor.call("drag_selection", {"action": "release"})
+    posed.settle()
+    sought = transform()
+    posed.step("undo")
+    check("adoption: a seek during a drag changes neither the edit nor its undo",
+          (numbers(sought[0][0]) == [2.0, 1.0, 1.0]) and (posed.depth() == start) and (base(transform()) == base(authored)), f"{sought} {transform()} {posed.depth() - start}")
+    posed.playback(time=0.5)
+
+    # The numeric fields of the Transform window, through the tool that shares their path.
+    editor.call("transform_selection", {"space": "local", "translation": [2.0, 1.0, 5.0]})
+    posed.settle()
+    check("adoption: a numeric translation adopts the translation alone", (transform()[0] == ("2 1 5", "local", "2 1 5")) and (transform()[1:] == pose[1:]) and (posed.depth() == start + 1), str(transform()))
+    posed.step("undo")
+    check("adoption: its undo shows the pose again", transform() == pose, str(transform()))
+    editor.call("transform_selection", {"space": "local", "translation": [2.0, 1.0, 0.0]})
+    posed.settle()
+    check("adoption: a numeric edit that keeps the value records nothing", (transform() == pose) and (posed.depth() == start), str(transform()))
+
+    # While the animation plays, standing still at speed 0, the edit goes under the pose.
+    posed.playback(time=0.5, speed=0.0, action="play")
+    editor.call("drag_selection", {"translation": [0.0, 0.0, 1.0], "frames": 4})
+    posed.settle()
+    playing = transform()
+    check("adoption: a drag while the animation plays writes the translation under the pose in one undo entry",
+          ([v[:2] for v in playing] == [v[:2] for v in pose]) and (numbers(playing[0][2]) == [2.0, 1.0, 1.0]) and (base(playing)[1:] == base(authored)[1:]) and (posed.depth() == start + 1), f"{playing} {posed.depth() - start}")
+    posed.step("undo")
+    check("adoption: its undo gives the authored transform back under the pose", transform() == pose, str(transform()))
+    posed.playback(action="pause", speed=1.0, time=0.5)
+
+    # Autokey: the key of the edited component is in the drag's entry, paused and playing.
+    keys = lambda: {c["property"]: c["keyframes"] for a in editor.call("get_scene_animations", {"scene_name": posed.scene})["animations"] for c in a["channels"] if c["target"] == "Mover"}
+    before = keys()
+    for mode, arguments in (("paused", {}), ("playing", {"speed": 0.0, "action": "play"})):
+        posed.playback(autokey="modified", **arguments)
+        editor.call("drag_selection", {"translation": [0.0, 0.0, 1.0], "frames": 4})
+        posed.settle()
+        keyed = transform()
+        check(f"adoption: an autokeyed drag while {mode} keys the edited translation alone in one undo entry",
+              (numbers(keyed[0][0]) == [2.0, 1.0, 1.0]) and (base(keyed)[1:] == base(authored)[1:]) and (keys() == dict(before, translation=before["translation"] + 1)) and (posed.depth() == start + 1), f"{keyed} {before} {keys()} {posed.depth() - start}")
+        posed.step("undo")
+        check(f"adoption: its undo takes the key and the edit back while {mode}", (transform() == pose) and (keys() == before), f"{transform()} {keys()}")
+    posed.playback(autokey="off", action="pause", speed=1.0, time=0.5)
+
+    # A command that writes the transform of the selected node.
+    posed.step("Geometry.ResetTransform")
+    check("adoption: Reset Transform shows at a paused pose", ([v[0] for v in transform()] == ["0 0 0", "0 0 0 1", "1 1 1"]) and (posed.depth() == start + 1), f"{transform()} {posed.depth() - start}")
+    posed.step("undo")
+    check("adoption: its undo gives the authored transform back and shows the pose again", transform() == pose, str(transform()))
+
+
+def check_adoption_mcp(editor, posed, transform, authored):
+    base = lambda state: [v[2] for v in state]
+    posed.select()
+    posed.playback(time=0.5)
+    pose  = transform()
+    start = posed.depth()
+    move  = lambda **arguments: editor.call("set_node_transform", dict({"scene_name": posed.scene, "node_name": "Mover"}, **arguments))
+    move(space="local", translation=[7.0, 1.0, 0.0])
+    posed.settle()
+    edited = transform()
+    check("adoption: set_node_transform with a local translation adopts the translation alone", (edited[0] == ("7 1 0", "local", "7 1 0")) and (edited[1:] == pose[1:]) and (posed.depth() == start + 1), f"{edited} {posed.depth() - start}")
+    posed.step("undo")
+    check("adoption: its undo gives the authored transform back and shows the pose again", transform() == pose, str(transform()))
+    posed.step("redo")
+    check("adoption: its redo shows the edit", transform() == edited, str(transform()))
+    posed.step("undo")
+    posed.playback(action="stop")
+    check("adoption: after its undo and a stop the node holds what it authored", transform() == authored, str(transform()))
+    posed.playback(time=0.5)
+    move(translation=[7.0, 1.0, 0.0])
+    posed.settle()
+    check("adoption: a world set adopts the three components", [v[:2] for v in transform()] == [("7 1 0", "local"), (pose[1][0], "local"), (pose[2][0], "local")], str(transform()))
+    posed.step("undo")
+    check("adoption: the undo of the world set shows the pose again", transform() == pose, str(transform()))
+    posed.playback(speed=0.0, action="play")
+    move(space="local", translation=[7.0, 1.0, 0.0])
+    posed.settle()
+    playing = transform()
+    check("adoption: a local set while the animation plays writes the supplied component under the pose",
+          ([v[:2] for v in playing] == [v[:2] for v in pose]) and (base(playing) == ["7 1 0"] + base(authored)[1:]), str(playing))
+    posed.step("undo")
+    posed.playback(action="pause", speed=1.0, time=0.5)
+    editor.call("physics_play", {"scene_name": posed.scene})
+    editor.wait_frames(3)
+    refusal = editor.refusal("set_node_transform", {"scene_name": posed.scene, "node_name": "Mover", "translation": [7.0, 1.0, 0.0]})
+    editor.call("physics_stop", {"scene_name": posed.scene, "result": "revert"})
+    posed.settle()
+    check("adoption: a set refused during a physics play leaves the pose and the authored transform", (refusal is not None) and (transform() == pose) and (posed.depth() == start), f"{refusal} {transform()}")
+
+
+def check_adoption_rows(editor, posed):
+    rows = Rows(editor, posed.scene)
+    lights = lambda: [posed.value(name, "intensity") for name in ("First", "Second")]
+    posed.playback(time=0.0)
+    rows.select("First", "Second")
+    pose  = lights()
+    start = posed.depth()
+    rect  = rows.row("Intensity")
+    editor.call("mouse_click", {"x": rect["center_x"], "y": rect["center_y"], "modifiers": ["ctrl"]})
+    editor.wait_frames(2)
+    editor.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    editor.call("type_text", {"text": "20"})
+    editor.call("key_press", {"key": "enter"})
+    posed.settle()
+    edited = lights()
+    check("adoption: an edit that ends at one light's pose keeps that pose and shows the other light's edit",
+          (pose == [("10", "animated", "4"), ("20", "animated", "4")]) and (edited == [("20", "local", "20"), pose[1]]) and (posed.depth() == start + 1), f"{pose} {edited} {posed.depth() - start}")
+    posed.step("undo")
+    check("adoption: the undo of the row edit shows the pose again", (lights() == pose) and (posed.depth() == start), str(lights()))
+    posed.step("redo")
+    check("adoption: the redo of the row edit shows the edit", lights() == edited, str(lights()))
+    posed.playback(action="stop")
+    posed.step("undo")
+    check("adoption: the undo of the row edit after a stop leaves no layer behind", [v[:2] for v in lights()] == [("4", "local")] * 2, str(lights()))
+
+
+def check_adoption_camera(editor, posed, cv):
+    """The camera of the viewport: what the fly camera reads back from a pose, its motion and the orthographic zoom."""
+    viewport = cv.viewport_of(editor, posed.scene)
+    camera   = viewport["camera_path"].split("/")[-1]
+    x, y     = viewport["x"] + 0.5 * viewport["width"], viewport["y"] + 0.5 * viewport["height"]
+    posed.select()
+    posed.key(camera, "translation", (0.0, "0 2 12"))
+    for name, value in (("ortho_width", 8.0), ("ortho_height", 6.0)):
+        posed.set_value(camera, name, value)
+    posed.key(camera, "ortho_width", (0.0, 20.0))
+    editor.call("mouse_wheel", {"x": x, "y": y, "dy": 0.0})  # the fly camera takes the hovered viewport's camera
+    editor.wait_frames(4)
+    authored = posed.transform(camera)
+    posed.playback(time=0.0)
+    editor.wait_frames(10)
+    pose = posed.transform(camera)
+    check("adoption: the viewport's camera at a pose keeps its authored transform", (pose[0][:2] == ("0 2 12", "animated")) and ([v[2] for v in pose] == [v[2] for v in authored]), f"{authored} {pose}")
+
+    # The wheel of a perspective view is the camera's own motion.
+    start = posed.depth()
+    posed.playback(speed=0.0, action="play")
+    editor.call("mouse_wheel", {"x": x, "y": y, "dy": 2.0})
+    editor.wait_frames(30)
+    playing = posed.transform(camera)
+    check("adoption: camera motion while the animation plays leaves the pose", playing[0][:2] == pose[0][:2], str(playing))
+    posed.playback(action="stop", speed=1.0)
+    posed.set_value(camera, "translation", authored[0][2])
+    posed.set_value(camera, "rotation", authored[1][2])
+    posed.playback(time=0.0)
+    start = posed.depth()
+    editor.call("mouse_wheel", {"x": x, "y": y, "dy": 2.0})
+    editor.wait_frames(30)
+    moved = posed.transform(camera)
+    check("adoption: camera motion at a paused pose moves the camera from the pose and records nothing",
+          (moved[0][1] == "local") and (moved[0][0] != pose[0][0]) and (max(abs(a - b) for a, b in zip(numbers(moved[0][0]), [0.0, 2.0, 12.0])) < 4.0) and (posed.depth() == start), f"{moved} {posed.depth() - start}")
+
+    posed.playback(action="stop")
+    posed.set_value(camera, "projection_type", "Orthographic")
+    size = lambda: [posed.value(camera, name) for name in ("ortho_width", "ortho_height")]
+    posed.playback(speed=0.0, action="play")
+    start = size()
+    editor.call("mouse_wheel", {"x": x, "y": y, "dy": 1.0})
+    posed.settle()
+    playing = size()
+    check("adoption: the orthographic zoom while the animation plays scales the authored width under the pose",
+          (start[0] == ("20", "animated", "8")) and (playing[0][:2] == start[0][:2]) and (abs(float(playing[0][2]) - 7.2) < 1e-3) and (abs(float(playing[1][2]) - 5.4) < 1e-3), f"{start} {playing}")
+    posed.playback(action="pause", speed=1.0, time=0.0)
+    editor.call("mouse_wheel", {"x": x, "y": y, "dy": 1.0})
+    posed.settle()
+    paused = size()
+    check("adoption: the orthographic zoom at a paused pose scales the width it shows", (paused[0][1] == "local") and (abs(float(paused[0][0]) - 18.0) < 1e-3), str(paused))
+    posed.playback(action="stop")
+
+
+def check_adoption_refused_entry(editor):
+    """A kit wall whose floor cannot fit the move: the entry is refused after it ran in part."""
+    posed = Posed(editor)
+    scene = posed.scene
+    floor = editor.call("level_create_layout", {"scene_name": scene, "name": "Ground", "position": [0.0, 0.0, 0.0], "pattern": {"kind": "floor"}})
+    editor.wait_idle()
+    for k in range(4):
+        wall = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": "architecture.wall", "name": f"Wall {k}", "connect": {"connector": "base", "to_piece_id": floor["id"], "to_connector": f"edge_{k}"}}]})["pieces"][0]
+        editor.wait_idle()
+    posed.set_value("Wall 3", "Node_physics.motion_mode", None)  # a keyed node has no body
+    posed.key("Wall 3", "scale", (0.0, "1 1 1"))
+    posed.playback(time=0.0)
+    pose     = posed.transform("Wall 3")
+    start    = posed.depth()
+    position = wall["position"]
+    far_away = [position[0] * -4.0, position[1], position[2] * -4.0]
+    refusal  = editor.refusal("set_node_transform", {"scene_name": scene, "node_name": "Wall 3", "translation": far_away, "rotation_xyzw": wall["rotation_xyzw"]})
+    posed.settle()
+    check("adoption: a set whose entry is refused leaves the pose and the authored transform",
+          (refusal is not None) and ("cannot fit" in refusal) and (pose[2][1] == "animated") and (posed.transform("Wall 3") == pose) and (posed.depth() == start), f"{refusal} {pose} {posed.transform('Wall 3')} {posed.depth() - start}")
+    posed.playback(action="stop")
+    editor.close(scene)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
@@ -954,6 +1303,7 @@ def main():
     parser.add_argument("--only-expression", action="store_true", help="run only the expression group")
     parser.add_argument("--only-window", action="store_true", help="run only the window group")
     parser.add_argument("--only-rows", action="store_true", help="run only the rows group")
+    parser.add_argument("--only-adoption", action="store_true", help="run only the adoption group")
     parser.add_argument("--shots", default=None, help="directory the rows group writes its screenshots to")
     args = parser.parse_args()
 
@@ -961,7 +1311,7 @@ def main():
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression or args.only_window or args.only_rows)
+        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression or args.only_window or args.only_rows or args.only_adoption)
         if run_all or args.only_light_camera:
             run_light_camera(editor, work)
         if run_all or args.only_material:
@@ -974,6 +1324,8 @@ def main():
             run_window(editor, args.shots)
         if run_all or args.only_rows:
             run_rows(editor, args.shots)
+        if run_all or args.only_adoption:
+            run_adoption(editor)
     finally:
         if editor is not None:
             editor.stop()

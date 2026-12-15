@@ -23,6 +23,11 @@ physics: `doc/editor/physics.md`.
 - A nested node cut while a paused animation shows its pose, then pasted after
   the stop, may lose its parent's transform: the stop recomputes the world
   transform of the node while it has no parent. Read, not reproduced.
+- Flying a keyed camera while its animation plays writes the pose plus the last
+  step as the camera's authored transform (`scene/frame_controller.cpp`); the
+  motion belongs on the authored transform alone.
+- The undo of a skew edit made at a paused pose, after a seek, does not restore
+  the skew: skew has no animated layer (`transform/node_edit.cpp`).
 - With nothing explicitly active and several scenes open, the hovered
   view's scene becomes the active scene without an
   `Active_scene_changed_message` (`Selection::get_active_scene_root()`,

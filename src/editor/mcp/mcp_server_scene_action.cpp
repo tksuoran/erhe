@@ -3,8 +3,7 @@
 
 #include "app_scenes.hpp"
 #include "mcp/mcp_server.hpp"
-#include "animation/animation_keying.hpp"
-#include "animation/animation_player.hpp"
+#include "animation/pose_adoption.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "editor_item_bits.hpp"
 #include "mcp/mcp_server_shared.hpp"
@@ -76,6 +75,7 @@
 #include "terrain/terrain.hpp"
 #include "tools/selection_tool.hpp"
 #include "transform/ik_drag.hpp"
+#include "transform/node_edit.hpp"
 #include "transform/transform_tool.hpp"
 
 #include "erhe_dataformat/dataformat.hpp"
@@ -2389,20 +2389,26 @@ auto Mcp_server::action_set_node_transform(const json& args) -> std::string
     // provided components replace those of the node's current transform in
     // the requested space, in ONE call, without touching the selection (no
     // gizmo rebind, no kinematic hold on selected dynamic bodies).
-    // A paused playback pose becomes the pose the edit starts from, as the
-    // gizmo does (adopt_playback_pose); a playing animation keeps its pose.
-    {
-        const Animation_player* const player = m_context.animation_player;
-        if ((player == nullptr) || !player->is_playing()) {
-            static_cast<void>(adopt_playback_pose(*node));
-        }
+    if (const std::string refusal = m_context.operation_stack->get_execute_now_refusal(); !refusal.empty()) {
+        return make_error_content("set_node_transform: refused: " + refusal + "; nothing was changed");
     }
-    const erhe::scene::Trs_transform parent_from_node_before = node->parent_from_node_transform();
+    // The call adopts the shown pose of what it sets (doc/editor/editor.md "Adopting a pose"): all three components in
+    // world space. The others, and all of them while nothing may be adopted, start from their authored value.
+    std::vector<const erhe::property::Dependency_property*> edited;
+    if (world || translation.has_value()) { edited.push_back(erhe::scene::Node::translation_property.get_ptr()); }
+    if (world || rotation.has_value())    { edited.push_back(erhe::scene::Node::rotation_property.get_ptr());    }
+    if (world || scale.has_value())       { edited.push_back(erhe::scene::Node::scale_property.get_ptr());       }
+    const Pose_adoption                              adoption              = find_pose_adoption(m_context, node, edited);
+    const erhe::scene::Trs_transform                 authored_before       = node->authored_parent_from_node_transform();
     const std::optional<erhe::scene::Xform_op_stack> xform_op_stack_before = node->copy_xform_op_stack();
-    erhe::scene::Trs_transform trs = world ? node->world_from_node_transform() : parent_from_node_before;
+    const erhe::scene::Trs_transform                 start                 = adoption.is_empty()
+        ? authored_before
+        : with_transform_properties(authored_before, node->parent_from_node_transform(), edited);
+    erhe::scene::Trs_transform trs = world ? node->world_from_node_transform() : start;
     if (translation.has_value()) { trs.set_translation(translation.value()); }
     if (rotation.has_value())    { trs.set_rotation   (rotation.value());    }
     if (scale.has_value())       { trs.set_scale      (scale.value());       }
+    adoption.drop(m_context);
     if (world) {
         node->set_world_from_node(trs);
     } else {
@@ -2410,7 +2416,7 @@ auto Mcp_server::action_set_node_transform(const json& args) -> std::string
     }
     // Channel locks hold for programmatic edits too; the enforced transform
     // is what the operation below records, so redo replays the masked pose.
-    enforce_channel_locks(*node, parent_from_node_before);
+    enforce_channel_locks(*node, start);
 
     // Applied immediately (so chained set_node_transform calls compose), then
     // recorded for undo: Node_transform_operation's execute is an idempotent
@@ -2421,9 +2427,10 @@ auto Mcp_server::action_set_node_transform(const json& args) -> std::string
         std::make_shared<Node_transform_operation>(
             Node_transform_operation::Parameters{
                 .node                    = node,
-                .parent_from_node_before = parent_from_node_before,
-                .parent_from_node_after  = node->parent_from_node_transform(),
-                .xform_op_stack_before   = xform_op_stack_before
+                .parent_from_node_before = authored_before,
+                .parent_from_node_after  = node->authored_parent_from_node_transform(),
+                .xform_op_stack_before   = xform_op_stack_before,
+                .pose_adoption           = adoption
             }
         )
     );
@@ -2576,6 +2583,17 @@ auto Mcp_server::action_ik_drag(const json& args) -> std::string
         r["isError"] = true;
         return r.dump();
     }
+    // The lower chain's first joint is the effector, the last of the upper chain.
+    std::vector<Node_edit_start> edits;
+    const std::vector<std::shared_ptr<erhe::scene::Node>>& upper = drag.get_upper_joints();
+    const std::vector<std::shared_ptr<erhe::scene::Node>>& lower = drag.get_lower_joints();
+    for (std::size_t i = 0; i < upper.size() + lower.size(); ++i) {
+        if (i != upper.size()) {
+            Node_edit_start& edit = edits.emplace_back();
+            capture_node_edit((i < upper.size()) ? upper[i] : lower[i - upper.size()], edit);
+            adopt_node_pose(m_context, edit);
+        }
+    }
     for (const glm::vec3& step_target : targets) {
         drag.apply(step_target);
     }
@@ -2601,9 +2619,16 @@ auto Mcp_server::action_ik_drag(const json& args) -> std::string
     const json joints       = joints_to_json(drag.get_upper_joints());
     const json lower_joints = joints_to_json(drag.get_lower_joints());
 
-    const std::shared_ptr<Operation> operation = drag.make_transform_operation();
-    if (operation) {
-        m_context.operation_stack->queue(operation);
+    Compound_operation::Parameters compound_parameters;
+    for (Node_edit_start& edit : edits) {
+        const Node_edit_end end = end_node_edit(m_context, edit);
+        if (end.is_changed) {
+            compound_parameters.operations.push_back(end.operation);
+        }
+    }
+    const bool is_recorded = !compound_parameters.operations.empty();
+    if (is_recorded) {
+        m_context.operation_stack->queue(std::make_shared<Compound_operation>(std::move(compound_parameters)));
     }
 
     const std::shared_ptr<erhe::scene::Node> pole = drag.get_pole_node();
@@ -2622,7 +2647,7 @@ auto Mcp_server::action_ik_drag(const json& args) -> std::string
         {"pole_ease_distance", options.pole_ease_distance},
         {"pole_weight",        drag.get_pole_weight()},
         {"steps",         targets.size()},
-        {"recorded",      operation ? true : false}
+        {"recorded",      is_recorded}
     };
     if (pole) {
         result["pole"] = pole->get_reference_path();

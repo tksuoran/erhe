@@ -321,6 +321,56 @@ TEST(animation_apply, an_edit_of_an_unanimated_component_keeps_the_pose_and_the_
     EXPECT_NEAR(node->parent_from_node_transform().get_rotation().y, new_rotation.y, 1e-5f);
 }
 
+// A recorded transform restored under a pose of one component: the stack comes back verbatim, where a write-back of
+// the components one by one would collapse it.
+TEST(animation_apply, a_restore_under_a_partial_pose_keeps_the_recorded_stack)
+{
+    Test_scene_host host;
+
+    auto node = std::make_shared<erhe::scene::Xform>("animated node");
+    node->set_parent(host.scene.get_root_node());
+    erhe::scene::Xform_op_stack stack;
+    erhe::scene::Xform_op translate_op{};
+    translate_op.type  = erhe::scene::Xform_op_type::translate;
+    translate_op.value = glm::dvec3{1.0, 2.0, 3.0};
+    stack.ops.push_back(translate_op);
+    node->set_xform_op_stack(stack);
+    const erhe::scene::Trs_transform                 recorded       = node->parent_from_node_transform();
+    const std::optional<erhe::scene::Xform_op_stack> recorded_stack = node->copy_xform_op_stack();
+
+    erhe::scene::Animation animation{"test animation"};
+    make_translation_animation(animation, node);
+    animation.apply(1.0f);
+    erhe::scene::Trs_transform edit = recorded;
+    edit.set_rotation(glm::angleAxis(1.0f, glm::vec3{0.0f, 1.0f, 0.0f})); // the translate op cannot carry it
+    edit.set_scale(glm::vec3{2.0f});
+    node->set_parent_from_node(edit);
+    EXPECT_NE(node->copy_xform_op_stack(), recorded_stack);
+
+    node->restore_local_transform(recorded, recorded_stack);
+    EXPECT_EQ(node->copy_xform_op_stack(), recorded_stack);
+    EXPECT_EQ(node->authored_parent_from_node_transform(), recorded);
+    EXPECT_FLOAT_EQ(node->parent_from_node_transform().get_translation().x, 10.0f);
+}
+
+// The skew has no property, so no animated layer: the authored transform of a posed prim holds it.
+TEST(animation_apply, the_authored_transform_of_a_posed_prim_keeps_its_skew)
+{
+    Test_scene_host host;
+
+    auto node = std::make_shared<erhe::scene::Xform>("animated node");
+    node->set_parent(host.scene.get_root_node());
+    erhe::scene::Trs_transform skewed;
+    skewed.set_translation(glm::vec3{1.0f, 2.0f, 3.0f});
+    skewed.set_skew(glm::vec3{0.25f, 0.0f, 0.0f});
+    node->set_parent_from_node(skewed);
+
+    erhe::scene::Animation animation{"test animation"};
+    make_translation_animation(animation, node);
+    animation.apply(1.0f);
+    EXPECT_EQ(node->authored_parent_from_node_transform(), skewed);
+}
+
 // --- Channels driving properties other than the transform ---------------
 //
 // An Animation_channel names a Dependency_property of its target, so a clip

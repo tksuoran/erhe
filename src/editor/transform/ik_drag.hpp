@@ -3,7 +3,6 @@
 #include "transform/ik_solver.hpp"
 
 #include "erhe_scene/trs_transform.hpp"
-#include "erhe_scene/xform_op.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -17,8 +16,6 @@ namespace erhe::scene {
 }
 
 namespace editor {
-
-class Operation;
 
 // What the effector's own orientation does while the chain bends under it
 // (doc/plans/rigging/ik_drag_options.md section 1). The solver rotates every
@@ -158,14 +155,9 @@ public:
     // world transform refreshed under its solved parent.
     void solve_and_write_back(glm::vec3 target, glm::quat root_parent_world_rotation, float pole_weight);
 
-    // Appends one Node_transform_operation per joint in [first_index, end)
-    // whose parent_from_node changed since capture().
-    void append_transform_operations(std::size_t first_index, std::vector<std::shared_ptr<Operation>>& operations) const;
-
 private:
     std::vector<std::shared_ptr<erhe::scene::Node>>         m_joints; // root .. tip
     std::vector<erhe::scene::Trs_transform>                 m_parent_from_joint_before;
-    std::vector<std::optional<erhe::scene::Xform_op_stack>> m_xform_op_stack_before;
     std::vector<glm::vec3>                                  m_initial_positions;
     std::vector<float>                                      m_lengths;
     std::vector<glm::quat>                                  m_local_rotations_before;
@@ -261,17 +253,6 @@ public:
     // ease-in weight under ease_in; 1 before the first apply(). Both chains
     // solve with it.
     [[nodiscard]] auto get_pole_weight() const -> float { return m_pole_weight; }
-
-    // One Compound_operation of Node_transform_operation covering the joints
-    // of both chains whose parent_from_node changed since begin(), so a
-    // complete gesture is one undo step (R19, R22, ik_drag_options.md R24).
-    // Null when no joint moved. The interactive Transform tool records its
-    // gesture through Transform_tool::record_transform_operation() instead:
-    // that path owns the autokey and physics-spring state a one-shot scripted
-    // gesture has none of, and it covers both chains because
-    // try_translate_ik() appends their joints to the tool's transform
-    // entries.
-    [[nodiscard]] auto make_transform_operation() const -> std::shared_ptr<Operation>;
 
 private:
     // Finds the pole of chain from its joints' Ik.pole_target and

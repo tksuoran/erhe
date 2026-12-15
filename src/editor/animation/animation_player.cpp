@@ -107,16 +107,13 @@ void Animation_player::set_animation(const std::shared_ptr<erhe::scene::Animatio
     if (m_animation == animation) {
         return;
     }
-    if (m_animation) {
-        // The previous animation's targets go back to the pose they authored:
-        // a player that just lets go would leave them frozen in the last
-        // sampled pose (D5).
-        m_animation->clear_applied();
-    }
+    // The previous animation's targets go back to the pose they authored:
+    // a player that just lets go would leave them frozen in the last
+    // sampled pose (D5).
+    clear_applied();
     m_animation  = animation;
     m_key_marks.on_channels_changed();
     m_playing    = false;
-    m_pose_shown = false;
     refresh_time_range();
     // Keep the playhead where it is (the timeline range is independent of the
     // animation): Create Key on a fresh animation must not jump time back to
@@ -140,9 +137,37 @@ auto Animation_player::get_key_mark(const erhe::Item_base& item, const erhe::pro
     return m_key_marks.get(m_animation.get(), m_time, item, property);
 }
 
-void Animation_player::show_pose_again()
+void Animation_player::show_pose(erhe::Item_base& item, const std::vector<const erhe::property::Dependency_property*>& properties)
 {
-    m_apply_requested = m_apply_requested || m_pose_shown;
+    if (!m_animation || !m_pose_shown) {
+        return;
+    }
+    bool is_moved = false;
+    for (erhe::scene::Animation_channel& channel : m_animation->channels) {
+        if ((channel.target.get() != &item) || (std::find(properties.begin(), properties.end(), channel.property) == properties.end())) {
+            continue;
+        }
+        static_cast<void>(m_animation->samplers.at(channel.sampler_index).apply(channel, m_time));
+        is_moved = is_moved || (erhe::scene::get_animation_path(channel) != erhe::scene::Animation_path::INVALID);
+    }
+    if (is_moved && erhe::is<erhe::scene::Node>(&item)) {
+        erhe::scene::Node& node = static_cast<erhe::scene::Node&>(item);
+        node.update_world_from_node();
+        node.handle_transform_update(erhe::scene::Node_transforms::get_next_serial());
+    }
+}
+
+void Animation_player::clear_applied()
+{
+    const bool was_shown = m_pose_shown;
+    m_pose_shown = false;
+    if (!m_animation) {
+        return;
+    }
+    m_animation->clear_applied();
+    if (was_shown) {
+        m_context.app_message_bus->animation_update.send_message(Animation_update_message{});
+    }
 }
 
 auto Animation_player::get_animation() const -> const std::shared_ptr<erhe::scene::Animation>&
@@ -186,13 +211,10 @@ void Animation_player::stop()
     m_playing         = false;
     set_time(m_start_time);
     m_apply_requested = false;
-    m_pose_shown      = false;
-    if (m_animation) {
-        // Stopping rewinds AND drops the animated layer (D5): the targets hold
-        // the transform they authored again, which is also what an edit made
-        // while playing changed and what a save writes.
-        m_animation->clear_applied();
-    }
+    // Stopping rewinds AND drops the animated layer (D5): the targets hold
+    // the transform they authored again, which is also what an edit made
+    // while playing changed and what a save writes.
+    clear_applied();
 }
 
 void Animation_player::seek(const float time)

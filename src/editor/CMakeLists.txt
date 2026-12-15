@@ -104,6 +104,8 @@ erhe_target_sources_grouped(
     animation/animation_window.hpp
     animation/key_mark_cache.cpp
     animation/key_mark_cache.hpp
+    animation/pose_adoption.cpp
+    animation/pose_adoption.hpp
     ai_driver.cpp
     ai_driver.hpp
     app_context.cpp
@@ -661,6 +663,8 @@ erhe_target_sources_grouped(
     operations/scene_settings_operation.hpp
     operations/node_transform_operation.cpp
     operations/node_transform_operation.hpp
+    operations/pose_adoption_operation.cpp
+    operations/pose_adoption_operation.hpp
     operations/play_gate_scope.cpp
     operations/play_gate_scope.hpp
     operations/operations_window.cpp
@@ -1161,6 +1165,8 @@ erhe_target_sources_grouped(
     transform/mesh_component_transform.hpp
     transform/move_tool.cpp
     transform/move_tool.hpp
+    transform/node_edit.cpp
+    transform/node_edit.hpp
     transform/physics_driven_drag.cpp
     transform/physics_driven_drag.hpp
     transform/point_set_transform.cpp

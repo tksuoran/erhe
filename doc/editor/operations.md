@@ -111,7 +111,12 @@ Implements the undo/redo operation system and all concrete editor operations.
     queues one per selected node, setting its local transform to the identity
     except for its locked channels (`apply_channel_locks()`); a mesh whose
     whole path from the scene root is then the identity draws as world-space
-    vertices (`doc/erhe/shader_variants.md` "World-space vertices").
+    vertices (`doc/erhe/shader_variants.md` "World-space vertices"). On a node
+    that shows a paused pose it adopts it (`doc/editor/editor.md` "Adopting a
+    pose").
+  - `Pose_adoption_operation` -- first in the entry of a Properties row edit at a
+    paused pose: the execute drops the animated layer of the edited properties,
+    the undo shows the pose again (`doc/editor/editor.md` "Adopting a pose")
   - `Material_change_operation` -- undo/redo a whole `Material_data` snapshot (MCP `edit_material`); the Properties window records `Property_set_operation`s instead
   - `Property_set_operation` -- one property's local state (value, expression or none) before / after; the Properties window rows, MCP `set_item_property`, and MCP `edit_light` / `edit_camera` (one per field, grouped into a `Compound_operation` with a `Node_transform_operation` for `edit_light`'s position)
   - `Lightmap_tile_overrides_operation` -- a scene's lightmap quadtree leaf overrides before / after (the Lightmap window's and MCP's subdivide / merge); execute and undo let the Lightmap window re-prepare a live partition

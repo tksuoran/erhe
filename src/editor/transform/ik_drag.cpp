@@ -2,8 +2,6 @@
 #include "transform/ik_constraint.hpp"
 
 #include "editor_log.hpp"
-#include "operations/compound_operation.hpp"
-#include "operations/node_transform_operation.hpp"
 #include "scene/ik_properties.hpp"
 
 #include "erhe_item/hierarchy.hpp"
@@ -67,12 +65,10 @@ void Ik_drag_chain::capture(std::vector<std::shared_ptr<erhe::scene::Node>>&& jo
     reset();
     m_joints = std::move(joints);
     m_parent_from_joint_before.reserve(m_joints.size());
-    m_xform_op_stack_before.reserve(m_joints.size());
     m_initial_positions.reserve(m_joints.size());
     m_local_rotations_before.reserve(m_joints.size());
     for (const std::shared_ptr<erhe::scene::Node>& joint : m_joints) {
         m_parent_from_joint_before.push_back(joint->parent_from_node_transform());
-        m_xform_op_stack_before.push_back(joint->copy_xform_op_stack());
         m_initial_positions.push_back(vec3{joint->position_in_world()});
         m_local_rotations_before.push_back(m_parent_from_joint_before.back().get_rotation());
     }
@@ -104,7 +100,6 @@ void Ik_drag_chain::reset()
 {
     m_joints.clear();
     m_parent_from_joint_before.clear();
-    m_xform_op_stack_before.clear();
     m_initial_positions.clear();
     m_lengths.clear();
     m_local_rotations_before.clear();
@@ -252,29 +247,6 @@ void Ik_drag_chain::solve_and_write_back(
     // the lower chain's pinned end); its cached world transform follows its
     // now final parent.
     m_joints.back()->update_world_from_node();
-}
-
-void Ik_drag_chain::append_transform_operations(
-    const std::size_t                        first_index,
-    std::vector<std::shared_ptr<Operation>>& operations
-) const
-{
-    for (std::size_t i = first_index; i < m_joints.size(); ++i) {
-        const erhe::scene::Trs_transform parent_from_joint_after = m_joints[i]->parent_from_node_transform();
-        if (parent_from_joint_after == m_parent_from_joint_before[i]) {
-            continue;
-        }
-        operations.push_back(
-            std::make_shared<Node_transform_operation>(
-                Node_transform_operation::Parameters{
-                    .node                    = m_joints[i],
-                    .parent_from_node_before = m_parent_from_joint_before[i],
-                    .parent_from_node_after  = parent_from_joint_after,
-                    .xform_op_stack_before   = m_xform_op_stack_before[i]
-                }
-            )
-        );
-    }
 }
 
 // Ik_drag
@@ -433,18 +405,6 @@ void Ik_drag::discover_pole(Ik_drag_chain& chain, const char* const chain_label)
             effector.get_name(), chain_label, rejected_pole->get_name(), rejected_reason
         );
     }
-}
-
-auto Ik_drag::make_transform_operation() const -> std::shared_ptr<Operation>
-{
-    Compound_operation::Parameters parameters;
-    m_upper.append_transform_operations(0, parameters.operations);
-    // The lower chain's first joint is the effector, already covered above.
-    m_lower.append_transform_operations(1, parameters.operations);
-    if (parameters.operations.empty()) {
-        return {};
-    }
-    return std::make_shared<Compound_operation>(std::move(parameters));
 }
 
 auto Ik_drag::pole_weight(const glm::vec3 target_position_in_world) const -> float

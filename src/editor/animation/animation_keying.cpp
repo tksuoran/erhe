@@ -378,6 +378,7 @@ auto make_autokey_operation(App_context& context, std::vector<Keying_request> ed
         if (!edit.item) {
             continue;
         }
+        const std::vector<const erhe::property::Dependency_property*> edited = edit.properties;
         if ((player->get_autokey_mode() == Autokey_mode::all_paths) && erhe::is<erhe::scene::Node>(edit.item)) {
             for (const erhe::scene::Animation_path path : c_transform_paths) {
                 const erhe::property::Dependency_property* const property = erhe::scene::get_transform_property(path);
@@ -399,6 +400,13 @@ auto make_autokey_operation(App_context& context, std::vector<Keying_request> ed
         );
         if (!first_refusal.empty()) {
             context.operation_stack->note_refusal("Autokey: " + first_refusal);
+        }
+        for (const erhe::property::Dependency_property* const property : edited) {
+            const bool is_keyed = std::find(edit.properties.begin(), edit.properties.end(), property) != edit.properties.end();
+            if (is_keyed && edit.item->has_animated_value(*property)) {
+                // A playing pose covers the edit: the key takes the edited value, which the next sample then shows.
+                static_cast<void>(edit.item->set_animated_value(*property, edit.item->get_animation_base_value(*property)));
+            }
         }
     }
     std::string                refusal;

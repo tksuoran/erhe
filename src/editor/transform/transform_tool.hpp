@@ -4,6 +4,7 @@
 #include "transform/handle_visualizations.hpp"
 #include "transform/transform_tool_settings.hpp"
 #include "transform/ik_drag.hpp"
+#include "transform/node_edit.hpp"
 #include "transform/point_set_transform.hpp"
 #include "transform/mesh_component_transform.hpp"
 #include "transform/physics_driven_drag.hpp"
@@ -149,15 +150,9 @@ private:
     App_context& m_context;
 };
 
-class Transform_entry
+class Transform_entry : public Node_edit_start
 {
 public:
-    std::shared_ptr<erhe::scene::Node>        node;
-    erhe::scene::Trs_transform                parent_from_node_before;
-    // Differs from the one above under an applied animation, whose pose that one holds.
-    erhe::scene::Trs_transform                authored_from_node_before;
-    // The node's authored xformOp stack when the drag started (M8).
-    std::optional<erhe::scene::Xform_op_stack> xform_op_stack_before;
     erhe::scene::Trs_transform                world_from_node_before;
     std::optional<erhe::physics::Motion_mode> original_motion_mode;
     erhe::physics::Motion_mode                motion_mode{erhe::physics::Motion_mode::e_none};
@@ -528,8 +523,10 @@ private:
     void on_node_touched    (Node_touched_message& message);
     // While a scene plays only the pull of jointed bodies starts (it records nothing); empty when the drag may start.
     [[nodiscard]] auto get_drag_play_refusal(Transform_drag_kind kind) const -> std::string;
-    // At an edit's start: adopts the poses that a selection made during a play left as they were.
-    void adopt_target_poses();
+    // At every start of an edit and every numeric step: the moved entries adopt the pose they show.
+    void begin_node_edit();
+    // An edit that ended without its record or cancel gives back what it adopted.
+    void give_up_adopted_poses();
     // The end of a node edit while a scene plays: nothing is recorded (doc/editor/transform.md "Edits while a scene plays").
     enum class Take_back : unsigned int {
         unchanged = 0,
@@ -626,6 +623,7 @@ private:
     // Physics_driven_drag). Started with the node drag, ended at release.
     Physics_driven_drag                 m_physics_drag;
     bool                                m_scripted_drag_active{false};
+    bool                                m_node_edit_active{false}; // begin_node_edit() until the record, cancel or rebuild
     // The surface options of the running translate drag (D4.6); off outside one.
     Surface_options                     m_drag_surface{};
     std::optional<Surface_options>      m_surface_snapped_options; // the options of the last snap that rested entries (S2.1)

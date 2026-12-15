@@ -311,8 +311,8 @@ chain's root: the lower solve sets its rotation, and the effector orientation
 under `rigid_children`, and to any drag without a lower chain.
 
 **R24.** Every joint of the lower chain takes part in the gesture's undo step
-(`Ik_drag::make_transform_operation`, and the joints
-`Transform_tool::try_translate_ik` appends to the transform entries), and in
+(MCP `ik_drag` records the joints of both chains, and
+`Transform_tool::try_translate_ik` appends them to the transform entries), and in
 the chain visualization of section 2: the chain polyline continues from the
 effector through the lower chain to the end joint, and the end joint gets a
 marker in the root color - it is held fixed the way the root is.
@@ -521,8 +521,8 @@ Section 3 is implemented as specified:
   `previous_step` a drag with a lower chain keeps the effector's previous
   local rotation too, as a solved joint of the lower chain (R26).
 - Joints - `Ik_drag::get_upper_joints()` and `get_lower_joints()`;
-  `Ik_drag::make_transform_operation` and `Transform_tool::try_translate_ik`
-  cover both chains (R24).
+  MCP `ik_drag` and `Transform_tool::try_translate_ik` record both
+  chains (R24).
 - Visualization - `Ik_drag_line_input::lower_joint_positions`:
   `build_ik_drag_lines` continues the polyline through the lower chain and
   marks the end joint in the root color (R24), unit test

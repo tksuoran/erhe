@@ -1,5 +1,6 @@
 #pragma once
 
+#include "animation/pose_adoption.hpp"
 #include "operations/operation.hpp"
 
 #include "erhe_scene/node.hpp"
@@ -43,6 +44,9 @@ public:
         // record_only: the node's stack next to parent_from_node_after, taken
         // when the play ended (no value when the node has no stack).
         std::optional<erhe::scene::Xform_op_stack> xform_op_stack_after{};
+        // What an edit that wrote the node live adopted, and parent_from_node_before is then the authored transform.
+        // Without a value the first execute adopts the pose the node shows (doc/editor/editor.md "Adopting a pose").
+        std::optional<Pose_adoption> pose_adoption{};
     };
 
     explicit Node_transform_operation(const Parameters& parameters);
@@ -52,6 +56,8 @@ public:
     void undo   (App_context& context) override;
 
 private:
+    void adopt_shown_pose(App_context& context);
+
     Parameters m_parameters;
     // The stack the first execute() produced, recorded so that redo restores
     // it instead of running the write-back a second time.

@@ -740,15 +740,18 @@ void Xformable::clear_xform_op_stack()
 
 void Xformable::restore_local_transform(const Trs_transform& parent_from_node, const std::optional<Xform_op_stack>& stack)
 {
-    if (stack.has_value()) {
-        m_xform_op_stack = std::make_unique<Xform_op_stack>(stack.value());
-    } else {
-        m_xform_op_stack.reset();
-    }
-    if (is_local_transform_animated()) {
+    // Without a stack during the writes: each component would otherwise be written back into it on its own.
+    m_xform_op_stack.reset();
+    const bool animated = is_local_transform_animated();
+    if (animated) {
         // The recorded transform is authored state: it goes to the base, and
         // the pose the animation is playing stays where it is.
         write_animation_base_transform(parent_from_node);
+    }
+    if (stack.has_value()) {
+        m_xform_op_stack = std::make_unique<Xform_op_stack>(stack.value());
+    }
+    if (animated) {
         return;
     }
     node_data.transforms.parent_from_node = parent_from_node;
@@ -841,12 +844,10 @@ auto Xformable::authored_parent_from_node_transform() const -> Trs_transform
     if (!is_local_transform_animated()) {
         return node_data.transforms.parent_from_node;
     }
-    Trs_transform transform;
-    transform.set_trs(
-        get_animation_base_value(translation_property),
-        get_animation_base_value(rotation_property),
-        get_animation_base_value(scale_property)
-    );
+    Trs_transform transform = node_data.transforms.parent_from_node; // the skew has no animated layer
+    transform.set_translation(get_animation_base_value(translation_property));
+    transform.set_rotation   (get_animation_base_value(rotation_property));
+    transform.set_scale      (get_animation_base_value(scale_property));
     return transform;
 }
 

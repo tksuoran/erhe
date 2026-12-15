@@ -197,14 +197,12 @@ take no key.
   disabled on the only key of a channel; Remove Channel. Show in Animation
   Window shows that window with the curves of the row's property alone. What
   the entries offer is asked once, when the menu opens.
-- An edit while a pose is shown and the animation does not play starts from the
-  pose: its first write adopts the value (`adopt_playback_value()`), so the
-  edit shows, and the next seek or play samples the clip again. The undo gives
-  back the authored value from before the adoption, an unset one included. An
-  edit that is given up or ends at the pose it began with puts the authored
-  value and the pose back. For a transform row the other two components stay as
-  they are. A node selected in the Transform tool arrives here with its pose
-  adopted already, by that tool.
+- An edit at a shown pose adopts it with its first write
+  (`adopt_playback_value()`, `doc/editor/editor.md` "Adopting a pose"), for each
+  selected item by itself: an item whose edit is given up or ends at the pose it
+  began with gets its own pose back, and the edits of the others stay. The undo
+  gives back an unset value as unset. For a transform row the other two
+  components stay as they are.
 - An edit while the animation plays writes the authored value under the pose:
   the row shows the authored value while its widget is held and the pose
   otherwise.

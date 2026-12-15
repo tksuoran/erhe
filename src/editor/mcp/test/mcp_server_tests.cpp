@@ -9382,6 +9382,82 @@ void expect_authored_copy(Property_keying_scene& scene, const Posed_item& posed,
 
 } // anonymous namespace
 
+// doc/editor/editor.md "Adopting a pose": an IK drag adopts the rotations it turns, and its undo gives every joint its
+// authored transform and its pose back, for the scripted chain and for the Move tool's Bone IK.
+TEST_F(Mcp_test, animation_ik_drag_at_a_paused_pose_adopts_and_gives_back)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    const std::string scene  = import_into_new_scene(client);
+    ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
+    ASSERT_TRUE(wait_until_idle(client, 60000));
+    const std::string animation = first_animation_name(client, scene);
+    ASSERT_FALSE(animation.empty()) << "test glTF carries no animation";
+    const auto call = [&client, &scene](const char* const tool, json arguments) -> json {
+        arguments["scene_name"] = scene;
+        const Mcp_client::Tool_result result = client.call_tool(tool, arguments);
+        EXPECT_FALSE(result.is_error) << tool << ": " << result.text;
+        return result.payload;
+    };
+    const auto settle = [&client]() {
+        EXPECT_TRUE(wait_until_idle(client, 10000));
+        advance_frames(client, 3);
+    };
+    // Every transform value of the arm: what shows, from where, and what is authored.
+    const auto read_arm = [&call]() -> json {
+        json arm = json::object();
+        for (const char* const joint : {"arm_joint_L_1", "arm_joint_L_2", "arm_joint_L_3"}) {
+            const json properties = call("get_item_properties", json{{"item_name", joint}}).at("properties");
+            for (const json& entry : properties) {
+                const std::string name = entry.at("name").get<std::string>();
+                if ((name == "translation") || (name == "rotation") || (name == "scale")) {
+                    arm[joint][name] = json{{"value", entry.at("value")}, {"source", entry.at("source")}, {"local", entry.at("local")}};
+                }
+            }
+        }
+        return arm;
+    };
+    const auto position_of = [&call]() -> json {
+        return call("get_node_details", json{{"node_name", "arm_joint_L_3"}}).at("world_transform").at("translation");
+    };
+
+    const json authored = read_arm();
+    call("animation_playback", json{{"animation", animation}, {"action", "pause"}, {"time", 0.25}});
+    advance_frames(client, 3);
+    const json pose = read_arm();
+    ASSERT_EQ(pose.at("arm_joint_L_1").at("rotation").at("source"), "animated");
+    const json start = position_of();
+
+    for (const char* const tool : {"ik_drag", "drag_selection"}) {
+        SCOPED_TRACE(tool);
+        if (std::string{tool} == "ik_drag") {
+            const json target{start[0].get<float>() + 0.05f, start[1], start[2]};
+            EXPECT_EQ(call(tool, json{{"node_name", "arm_joint_L_3"}, {"target", target}}).at("recorded"), true);
+        } else {
+            EXPECT_EQ(call("select_items", json{{"paths", {"arm_joint_L_3"}}}).value("selected_count", 0), 1);
+            advance_frames(client, 2);
+            call(tool, json{{"translation", {0.05, 0.0, 0.0}}, {"frames", 4}});
+        }
+        settle();
+        const json edited = read_arm();
+        EXPECT_NEAR(position_of()[0].get<float>(), start[0].get<float>() + 0.05f, 1.0e-2f) << "the drag does not show";
+        EXPECT_EQ(edited.at("arm_joint_L_1").at("rotation").at("source"), "local");
+        EXPECT_EQ(edited.at("arm_joint_L_1").at("translation").at("local"), authored.at("arm_joint_L_1").at("translation").at("local")) << "the drag turns the joint only";
+        EXPECT_FALSE(client.call_tool("undo", json::object()).is_error);
+        settle();
+        EXPECT_EQ(read_arm().dump(), pose.dump()) << "after the undo";
+        EXPECT_FALSE(client.call_tool("redo", json::object()).is_error);
+        settle();
+        EXPECT_EQ(read_arm().dump(), edited.dump()) << "after the redo";
+        EXPECT_FALSE(client.call_tool("undo", json::object()).is_error);
+        settle();
+    }
+    EXPECT_FALSE(client.call_tool("animation_playback", json{{"action", "stop"}}).is_error);
+    advance_frames(client, 3);
+    EXPECT_EQ(read_arm().dump(), authored.dump());
+    client.call_tool("close_scene", json{{"scene_name", scene}});
+    advance_frames(client, 4);
+}
+
 // doc/erhe/property_system.md D10: a copy takes the authored state, whatever pose its source shows.
 TEST_F(Mcp_test, animation_copies_take_the_authored_state)
 {
