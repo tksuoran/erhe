@@ -115,10 +115,6 @@ void Animation_structure_operation::undo(App_context& context)
 
 void Animation_structure_operation::apply(App_context& context, const erhe::scene::Animation_state& state)
 {
-    const Scene_animation* const playback = find_playback_of(context, *m_animation);
-    if ((playback != nullptr) && (playback->get_state() != Playback_state::stopped)) {
-        clear_animated_values_of_dropped_channels(*m_animation.get(), state);
-    }
     restore_animation_state(*m_animation.get(), state);
     if (Scene_root* const scene_root = dynamic_cast<Scene_root*>(m_animation->get_item_host()); scene_root != nullptr) {
         scene_root->get_scene_exclusivity().mark_stale();

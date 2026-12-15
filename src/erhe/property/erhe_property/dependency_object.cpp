@@ -1527,21 +1527,20 @@ void Dependency_object::propagate_to_descendants(
     const Property_value&      new_value
 )
 {
-    for_each_inheritance_child(
-        [&](Dependency_object& child) {
-            if (child.supplies_value_to_descendants(property)) {
-                return; // a local, style, reference or animated value shadows the subtree
-            }
-            const Property_metadata& child_metadata = child.get_metadata(property);
-            Property_value child_old = old_value;
-            Property_value child_new = new_value;
-            if (child_metadata.coerce) {
-                child_old = child_metadata.coerce(child, child_old);
-                child_new = child_metadata.coerce(child, child_new);
-            }
-            child.notify(property, child_old, Value_source::inherited, child_new, Value_source::inherited);
+    const auto visit = [&](Dependency_object& child) {
+        if (child.supplies_value_to_descendants(property)) {
+            return; // a local, style, reference or animated value shadows the subtree
         }
-    );
+        const Property_metadata& child_metadata = child.get_metadata(property);
+        Property_value child_old = old_value;
+        Property_value child_new = new_value;
+        if (child_metadata.coerce) {
+            child_old = child_metadata.coerce(child, child_old);
+            child_new = child_metadata.coerce(child, child_new);
+        }
+        child.notify(property, child_old, Value_source::inherited, child_new, Value_source::inherited);
+    };
+    for_each_inheritance_child(std::cref(visit)); // by reference: the captures do not fit the inline storage of std::function
 }
 
 Dependency_object::Change_batch::Change_batch(Dependency_object& object)

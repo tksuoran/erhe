@@ -352,7 +352,7 @@ that would break the rule is refused and leaves nothing behind:
   preview is asked when it is recorded (`doc/editor/operations.md` "Animation
   or physics").
 - The undo of a key that made a channel takes the applied pose off its target
-  (`clear_animated_values_of_dropped_channels()`), so a node without a channel
+  (`doc/erhe/scene.md` "Animation evaluator"), so a node without a channel
   holds no animated transform.
 - "+ Key" on a node with a body, or above bodies, opens a popup with the
   refusal and "Remove Body and Insert Key": one undo entry that removes every

@@ -189,8 +189,10 @@ public:
     // world transform and the notification - runs once, when the transform is
     // whole: a half-restored transform must never reach the authored stack.
     void clear_animated_local_transform();
-    // True while clear_animated_local_transform() is writing the components of
-    // one transform; the bridged transform properties then only store.
+    // Drops the layer of one component and only stores: the caller runs handle_local_transform_written() once the transform is whole.
+    void drop_animated_transform_component(const erhe::property::Dependency_property& property);
+    // True while the two above write components of one transform; the bridged
+    // transform properties then only store.
     [[nodiscard]] auto is_local_transform_write_deferred  () const -> bool;
     // The local transform with the animated layer taken off: what the prim
     // holds when playback stops, and what every serializer writes. Equal to
@@ -284,8 +286,7 @@ private:
     // carries a null pointer and handle_transform_update tests it once.
     std::shared_ptr<Transform_observer_list> m_transform_observers;
     std::unique_ptr<Xform_op_stack> m_xform_op_stack;
-    // Set while clear_animated_local_transform() writes the components of one
-    // transform: the bridged property writes then only store.
+    // is_local_transform_write_deferred()
     bool                            m_local_transform_write_deferred{false};
     // The collapse of an unrepresentable edit is logged once per prim.
     bool                            m_xform_op_stack_collapse_logged{false};

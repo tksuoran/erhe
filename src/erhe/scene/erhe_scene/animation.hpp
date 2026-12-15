@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace erhe::scene {
 
@@ -122,6 +123,31 @@ public:
     std::size_t                value_offset = 0
 ) -> Animation_channel;
 
+// What finish() does about the nodes below the ones it updates.
+enum class Descendant_update : unsigned int {
+    deferred = 0, // Scene::update_node_transforms() of the next frame reaches them
+    immediate     // it runs now; the caller does not hold the item host mutex
+};
+
+// Writes and drops the animated layer of many properties, and updates each node a transform component of changed once.
+class Animated_layer_batch
+{
+public:
+    auto write  (const Animation_sampler& sampler, Animation_channel& channel, float time) -> Channel_apply_result;
+    void release(erhe::Item_base& item, const erhe::property::Dependency_property& property); // nothing without a layer
+    void finish (Descendant_update descendants);
+
+private:
+    class Entry
+    {
+    public:
+        Xformable* node       {nullptr};
+        bool       is_released{false}; // a component went back to its base, which the authored xformOp stack takes
+    };
+
+    std::vector<Entry> m_entries; // empty between batches; capacity kept
+};
+
 class Animation : public Item<Item_base, erhe::Typed, Animation>
 {
 public:
@@ -164,8 +190,8 @@ public:
     void apply(float time_current);
 
     // Drops the animated layer of every channel, so each target holds the
-    // value it authored again. The player calls it when playback stops and
-    // when it lets go of the animation.
+    // value it authored again. The editor plays through Animation_evaluator;
+    // these two serve a caller with one animation and no arrangement.
     void clear_applied();
 
     // Names in one warning every property whose channels do not play and that no earlier warning named.
@@ -175,9 +201,7 @@ public:
     std::vector<Animation_channel> channels;
 
 private:
-    // Distinct Xformable channel targets of the last apply(). A member only to
-    // keep its capacity across frames; carries no state between calls.
-    std::vector<Node*> m_applied_nodes;
+    Animated_layer_batch m_layers; // a member to keep its capacity
 };
 
 } // namespace erhe::scene

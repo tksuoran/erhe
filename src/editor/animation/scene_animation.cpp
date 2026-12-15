@@ -77,8 +77,7 @@ void Scene_animation::set_animation(const std::shared_ptr<erhe::scene::Animation
     }
     clear_applied();
     m_animation = animation;
-    m_key_marks.on_channels_changed();
-    refresh_time_range();
+    on_channels_changed();
     // The playhead stays: the first key of a new animation goes where the playhead is.
     set_time(std::clamp(m_time_ns, m_start_time_ns, m_end_time_ns));
     request_apply();
@@ -107,19 +106,7 @@ void Scene_animation::show_pose(erhe::Item_base& item, const std::vector<const e
     if (!m_animation || (m_state == Playback_state::stopped)) {
         return;
     }
-    bool is_moved = false;
-    for (erhe::scene::Animation_channel& channel : m_animation->channels) {
-        if ((channel.target.get() != &item) || (std::find(properties.begin(), properties.end(), channel.property) == properties.end())) {
-            continue;
-        }
-        static_cast<void>(m_animation->samplers.at(channel.sampler_index).apply(channel, get_time()));
-        is_moved = is_moved || (erhe::scene::get_animation_path(channel) != erhe::scene::Animation_path::INVALID);
-    }
-    if (is_moved && erhe::is<erhe::scene::Node>(&item)) {
-        erhe::scene::Node& node = static_cast<erhe::scene::Node&>(item);
-        node.update_world_from_node();
-        node.handle_transform_update(erhe::scene::Node_transforms::get_next_serial());
-    }
+    m_evaluator.evaluate_properties(item, properties, get_time());
 }
 
 void Scene_animation::clear_applied()
@@ -130,7 +117,7 @@ void Scene_animation::clear_applied()
     if (!m_animation) {
         return;
     }
-    m_animation->clear_applied();
+    m_evaluator.clear();
     if (was_shown && (m_app_message_bus != nullptr)) {
         m_app_message_bus->animation_update.send_message(Animation_update_message{});
     }
@@ -249,12 +236,18 @@ auto Scene_animation::get_end_time() const -> float
 
 void Scene_animation::on_animation_edited(const Pose_after_edit pose)
 {
-    m_key_marks.on_channels_changed();
-    refresh_time_range();
+    on_channels_changed();
     set_time(std::clamp(m_time_ns, m_start_time_ns, m_end_time_ns));
     if ((pose == Pose_after_edit::sample) || (m_state != Playback_state::stopped)) {
         request_apply();
     }
+}
+
+void Scene_animation::on_channels_changed()
+{
+    m_evaluator.set_arrangement(erhe::scene::make_preview_arrangement(m_animation));
+    m_key_marks.on_channels_changed();
+    refresh_time_range();
 }
 
 void Scene_animation::refresh_time_range()
@@ -280,24 +273,10 @@ void Scene_animation::apply()
         return;
     }
 
-    m_animation->apply(get_time());
+    m_evaluator.evaluate(get_time());
 
     if (m_app_message_bus != nullptr) {
         m_app_message_bus->animation_update.send_message(Animation_update_message{});
-    }
-
-    // A pasted animation keeps its targets, so they may be in another scene than the animation.
-    erhe::scene::Scene* last_scene = nullptr;
-    for (const erhe::scene::Animation_channel& channel : m_animation->channels) {
-        const std::shared_ptr<erhe::scene::Node> target = erhe::scene::get_target_node(channel);
-        if (!target) {
-            continue;
-        }
-        erhe::scene::Scene* const scene = target->get_scene();
-        if ((scene != nullptr) && (scene != last_scene)) {
-            scene->update_node_transforms();
-            last_scene = scene;
-        }
     }
 }
 

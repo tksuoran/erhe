@@ -165,9 +165,6 @@ void restore_animation_state(Animation& animation, const Animation_state& state)
 // Takes the matching channels out of the state, with the samplers that only they used.
 void remove_channels(Animation_state& state, const std::function<bool(const Animation_channel&)>& is_removed);
 
-// Before `state` is restored over an applied animation: no later apply or clear reaches the channels it drops.
-void clear_animated_values_of_dropped_channels(Animation& animation, const Animation_state& state);
-
 // The node's current local (parent-from-node) value for an animation path,
 // in glTF component order: translation / scale in xyz, rotation quaternion
 // in xyzw.

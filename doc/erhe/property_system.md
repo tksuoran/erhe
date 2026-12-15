@@ -1501,7 +1501,7 @@ components are the common case rather than the only one.
 `set_animated_value` (D5), so playback holds the pose in the animated layer
 and the value the item authored stays readable as the base under it: a save
 writes the base, an edit made while playing edits the base, and
-`Animation::clear_applied` - what the editor's player calls when playback
+`Animation_evaluator::clear` - what the editor's player calls when playback
 stops - puts every target back on it.
 `Xformable::authored_parent_from_node_transform()` is what the USD and glTF
 writers read, and `Xformable::clear_animated_local_transform()` restores the

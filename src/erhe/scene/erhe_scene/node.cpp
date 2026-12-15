@@ -96,9 +96,9 @@ auto make_transform_bridge(
                 // A playback pose is not authored state: the authored xformOp
                 // stack (M8) carries the base under it and stays as the file
                 // wrote it, and the world transform follows once per node -
-                // Animation::apply() runs it when every channel of the node
-                // is in, so a three-channel node updates once, not three
-                // times.
+                // Animated_layer_batch::finish() runs it when every channel of
+                // the node is in, so a three-channel node updates once, not
+                // three times.
                 return;
             }
             // Same tail as the setters: an authored xformOp stack takes the
@@ -861,12 +861,17 @@ void Xformable::clear_animated_local_transform()
     if (!is_local_transform_animated()) {
         return;
     }
-    m_local_transform_write_deferred = true;
-    clear_animated_value(translation_property);
-    clear_animated_value(rotation_property);
-    clear_animated_value(scale_property);
-    m_local_transform_write_deferred = false;
+    drop_animated_transform_component(translation_property.get());
+    drop_animated_transform_component(rotation_property.get());
+    drop_animated_transform_component(scale_property.get());
     handle_local_transform_written(World_transform_state::needs_update);
+}
+
+void Xformable::drop_animated_transform_component(const erhe::property::Dependency_property& property)
+{
+    m_local_transform_write_deferred = true;
+    clear_animated_value(property);
+    m_local_transform_write_deferred = false;
 }
 
 void Xformable::copy_authored_transform(const Xformable& src)

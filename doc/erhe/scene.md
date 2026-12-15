@@ -217,7 +217,8 @@ declared, a value of a physics group among them. The load keeps the channel,
 `Animation_sampler::apply` writes nothing for it, and a save writes it back, so
 no channel is lost. `Animation::report_refused_channels` names these channels in
 one warning for the animation, each property once; the glTF load calls it, and
-`Animation::apply` calls it for a channel nothing has named yet. MCP
+the evaluator and `Animation::apply` call it for a channel nothing has named
+yet. MCP
 `get_scene_animations` gives each channel's `refusal`. What the load cannot make
 at all (a type with no keyframe form among them) is named in a warning of its
 own (`doc/gltf_extensions/ERHE_animation.md` "Loading (erhe)").
@@ -243,9 +244,7 @@ with one key holding the target's effective value of any animatable property (a
 transform component reads the node's local transform) and the channel;
 `set_key_from_target` writes the current value as a key. `Animation_sampler_state`
 snapshots one sampler and `Animation_state` all samplers and channels, for undo;
-`remove_channels` serves the exclusivity resolution, and
-`clear_animated_values_of_dropped_channels` the undo of every structural edit:
-it takes the applied value off each property whose channel goes. `pack_property_value` is the property-value to sampler
+`remove_channels` serves the exclusivity resolution. `pack_property_value` is the property-value to sampler
 packing. Tests: `test_animation_edit.cpp`.
 
 An animation plays through the animated layer of the driven property
@@ -276,15 +275,20 @@ A copy of a posed item holds the authored state and no pose
 instance stand where the item stands after a stop.
 
 A pose is written one component at a time, so the per-component write only
-stores: `Animation::apply` runs the world-transform update and
-`handle_transform_update` once per `Xformable` target of a transform channel,
-after every transform channel of that target is in. A channel driving any other
-property needs nothing beyond the write - `set_animated_value` notifies its
-readers. `Animation::clear_applied` - what the editor's player calls when
-playback stops and when it lets go of an animation - drops the layer of every
-transform target through `Xformable::clear_animated_local_transform`, which
-restores the three components together and runs that same tail once with the
-transform whole, and clears every other channel's property on its own.
+stores. `Animated_layer_batch` is the one place that writes and drops the layer
+of many properties: `write()` samples a channel, `release()` drops the layer of
+one property, and `finish()` runs the world-transform update and
+`handle_transform_update` once per node that had a transform component written
+or released, when its transform is whole. A node with a released component runs
+`handle_local_transform_written`, the tail of an authored write, since its
+authored xformOp stack may have to take the base. A property that is no
+transform component needs nothing beyond the write - `set_animated_value`
+notifies its readers. `Descendant_update::immediate` brings the scenes of these
+nodes up to date as well, so the nodes below them follow at once.
+
+The editor plays through `Animation_evaluator` ("Animation evaluator").
+`Animation::apply(time)` and `Animation::clear_applied()` do the same for a
+caller that has one animation and no arrangement.
 
 Core glTF carries transform channels only; a channel driving any other
 property is written in `ERHE_animation`
@@ -345,12 +349,48 @@ alive.
 `Animation_lane` for each (target, property) that a clip drives, with its clips by
 start time. Muted clips and channels that do not play are in no lane, and of
 two channels of one animation on one property the last is the writer, as in
-`Animation::apply`. The lanes are derived state, built again by whoever changes
-the arrangement or the channels of a placed animation.
+`Animation::apply`.
 
 The clips are the sequence's property sub-objects
 (`doc/erhe/property_system.md` section 4.32). A copy of a sequence has its own
 tracks and clips and places the same animations.
+
+## Animation evaluator
+
+`Animation_evaluator` (`erhe_scene/animation_evaluator.hpp`) shows an
+arrangement at a time on the targets of its clips. It holds a copy of the
+arrangement and its lanes, and runs on the main thread.
+
+`evaluate(time)` gives each lane one value:
+
+- inside a clip, the clip's sample;
+- in a gap, the last sample of the clip before it when that clip's `after` is
+  `hold`; else the first sample of the clip after it when that clip's `before`
+  is `hold`; else the authored value, for which the animated layer is dropped.
+  The time before the first clip and the time after the last one are gaps with
+  one neighbor.
+
+"First" and "last" are in the order the clip plays, so a reversed clip holds the
+end of its source range in front of it. A lane with a writer is written by every
+call, also when the sample is the one it wrote before: an edit that adopted the
+pose has dropped the layer in between, and the next evaluation covers it again.
+Nothing is written while nobody calls. `evaluate_properties()` does the same for
+some properties of one item. `clear()` drops the layer of every lane and keeps
+the lanes. `evaluate()` allocates nothing.
+
+The lanes are derived state. Whoever changes the arrangement, or the channels or
+keys of an animation it places, calls `set_arrangement()` after the change; the
+channels are read by index, so no evaluation runs between the two. The call
+builds the lanes again, and a property that lost its lane - a removed or muted
+clip, a removed channel, a channel whose target was let go - shows its authored
+value again at once, while the other lanes keep their pose. The evaluator then
+holds no reference to the item.
+
+`make_preview_arrangement(animation)` is the arrangement that plays one
+animation alone: one clip that starts at time zero with a source range from zero
+to the last key, so the sequence time is the animation time. It holds on both
+sides, which is what the sampler does outside its keys. An animation with keys
+before zero has its clip start at the first key.
 
 ## Instance overrides
 
@@ -623,7 +663,7 @@ bakes it (`doc/editor/renderers.md`) and MCP `get_pvs_status` reports it.
 - Call `scene.update_node_transforms()` each frame to propagate world transforms.
 - Use `Node::set_parent_from_node()` / `set_world_from_node()` to position nodes.
 - `Camera::projection_transforms(viewport)` returns clip-from-world matrices.
-- `Animation::apply(time)` drives node transforms from keyframe data.
+- `Animation_evaluator::evaluate(time)` drives the animated properties of any item from keyframe data.
 
 ## Dependencies
 - erhe::item (Item, Hierarchy, Unique_id)

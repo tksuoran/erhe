@@ -3,6 +3,7 @@ add_executable(${_target}
     main.cpp
     test_animation_apply.cpp
     test_animation_edit.cpp
+    test_animation_evaluator.cpp
     test_animation_light_camera.cpp
     test_animation_sampler.cpp
     test_animation_sequence.cpp

@@ -1,6 +1,7 @@
 #include "erhe_scene/animation.hpp"
 
 #include "erhe_scene/node.hpp"
+#include "erhe_scene/scene.hpp"
 #include "erhe_scene/scene_log.hpp"
 #include "erhe_property/dependency_object.hpp"
 #include "erhe_verify/verify.hpp"
@@ -10,6 +11,8 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <functional>
+#include <limits>
 
 namespace erhe::scene {
 
@@ -101,21 +104,26 @@ auto get_transform_property(const Animation_path path) -> const erhe::property::
     }
 }
 
-auto get_animation_path(const Animation_channel& channel) -> Animation_path
+[[nodiscard]] static auto get_property_path(const erhe::property::Dependency_property* const property) -> Animation_path
 {
-    if (channel.property == nullptr) {
+    if (property == nullptr) {
         return Animation_path::INVALID;
     }
-    if (channel.property == Xformable::translation_property.get_ptr()) {
+    if (property == Xformable::translation_property.get_ptr()) {
         return Animation_path::TRANSLATION;
     }
-    if (channel.property == Xformable::rotation_property.get_ptr()) {
+    if (property == Xformable::rotation_property.get_ptr()) {
         return Animation_path::ROTATION;
     }
-    if (channel.property == Xformable::scale_property.get_ptr()) {
+    if (property == Xformable::scale_property.get_ptr()) {
         return Animation_path::SCALE;
     }
     return Animation_path::INVALID;
+}
+
+auto get_animation_path(const Animation_channel& channel) -> Animation_path
+{
+    return get_property_path(channel.property);
 }
 
 auto get_target_node(const Animation_channel& channel) -> std::shared_ptr<Xformable>
@@ -488,7 +496,7 @@ auto Animation_sampler::apply(Animation_channel& channel, const float time_curre
     // says and stopping the animation puts the prim back on it. The write
     // notifies the property readers but not the scene - a transform channel
     // carries only one of translation / rotation / scale, and several
-    // channels can target the same prim, so Animation::apply() does the
+    // channels can target the same prim, so Animated_layer_batch does the
     // world-transform update and the scene notification once per target.
     if (!channel.target || (channel.property == nullptr)) {
         return Channel_apply_result::no_target;
@@ -503,8 +511,88 @@ auto Animation_sampler::apply(Animation_channel& channel, const float time_curre
     return Channel_apply_result::applied;
 }
 
-//
-//
+// Animated_layer_batch
+
+// The node whose transform the property is a component of; null for any other property.
+[[nodiscard]] static auto get_transformed_node(erhe::Item_base& item, const erhe::property::Dependency_property& property) -> Xformable*
+{
+    const bool is_component = get_property_path(&property) != Animation_path::INVALID;
+    return (is_component && erhe::is<Xformable>(&item)) ? static_cast<Xformable*>(&item) : nullptr;
+}
+
+auto Animated_layer_batch::write(const Animation_sampler& sampler, Animation_channel& channel, const float time) -> Channel_apply_result
+{
+    const Channel_apply_result result = sampler.apply(channel, time);
+    if (result == Channel_apply_result::applied) {
+        Xformable* const node = get_transformed_node(*channel.target, *channel.property);
+        if (node != nullptr) {
+            m_entries.push_back(Entry{.node = node, .is_released = false});
+        }
+    }
+    return result;
+}
+
+void Animated_layer_batch::release(erhe::Item_base& item, const erhe::property::Dependency_property& property)
+{
+    if (!item.has_animated_value(property)) {
+        return;
+    }
+    Xformable* const node = get_transformed_node(item, property);
+    if (node == nullptr) {
+        item.clear_animated_value(property);
+        return;
+    }
+    node->drop_animated_transform_component(property);
+    m_entries.push_back(Entry{.node = node, .is_released = true});
+}
+
+void Animated_layer_batch::finish(const Descendant_update descendants)
+{
+    if (m_entries.empty()) {
+        return;
+    }
+    // One entry per node, a released one first.
+    std::sort(
+        m_entries.begin(), m_entries.end(),
+        [](const Entry& lhs, const Entry& rhs) -> bool {
+            return (lhs.node != rhs.node) ? std::less<>{}(lhs.node, rhs.node) : (lhs.is_released && !rhs.is_released);
+        }
+    );
+    m_entries.erase(
+        std::unique(m_entries.begin(), m_entries.end(), [](const Entry& lhs, const Entry& rhs) -> bool { return lhs.node == rhs.node; }),
+        m_entries.end()
+    );
+
+    // One serial for the whole pose: all of these nodes moved at the same time.
+    // A node whose animated parent is updated after it briefly holds a world
+    // transform computed from the parent's previous pose; the scene's next
+    // update_node_transforms() pass walks dirty nodes ancestors-first and
+    // recomputes those descendants from the final parent transform.
+    const uint64_t serial = Node_transforms::get_next_serial();
+    for (const Entry& entry : m_entries) {
+        if (entry.is_released) {
+            entry.node->handle_local_transform_written(World_transform_state::needs_update);
+        } else {
+            entry.node->update_world_from_node();
+            entry.node->handle_transform_update(serial);
+        }
+    }
+
+    if (descendants == Descendant_update::immediate) {
+        // The targets of one animation may be in several scenes; a scene without dirty nodes returns at once.
+        Scene* last_scene = nullptr;
+        for (const Entry& entry : m_entries) {
+            Scene* const scene = entry.node->get_scene();
+            if ((scene != nullptr) && (scene != last_scene)) {
+                scene->update_node_transforms();
+                last_scene = scene;
+            }
+        }
+    }
+    m_entries.clear();
+}
+
+// Animation
 
 Animation::Animation(const Animation&)            = default;
 Animation& Animation::operator=(const Animation&) = default;
@@ -587,55 +675,19 @@ auto Animation::evaluate(const float time_current, const std::size_t channel_ind
     return value[static_cast<glm::vec4::length_type>(component)];
 }
 
-void Animation::apply(float time_current)
+void Animation::apply(const float time_current)
 {
-    // Animation_sampler::apply() writes the sampled component into the target's
-    // animated layer, which stores it without touching the world transform.
-    // Collect the touched nodes so that each one gets exactly one
-    // world-transform update and one handle_transform_update() after all of its
-    // channels have been applied.
-    // Without that notification the transform observers never see the new pose
-    // and the node is never marked dirty, so Scene::update_node_transforms() - dirty-list
-    // driven since 1d2375d6a - has nothing to propagate and the viewport keeps
-    // rendering the old pose.
-    // A channel driving any other property of any other kind of item needs
-    // nothing beyond the write: set_animated_value() notifies its readers.
-    m_applied_nodes.clear();
     bool has_unreported_refusal = false;
-    for (auto& channel : channels) {
+    for (Animation_channel& channel : channels) {
         // A channel can lose its target (the editor resets targets pointing
         // into a closing scene); the sampler data stays, the channel just no
         // longer applies anywhere.
-        if (!channel.target) {
-            continue;
-        }
-        auto& sampler = samplers.at(channel.sampler_index);
-        if (sampler.apply(channel, time_current) == Channel_apply_result::refused) {
+        const Channel_apply_result result = m_layers.write(samplers.at(channel.sampler_index), channel, time_current);
+        if (result == Channel_apply_result::refused) {
             has_unreported_refusal = has_unreported_refusal || !channel.refusal_logged;
-            continue;
-        }
-        if (get_animation_path(channel) == Animation_path::INVALID) {
-            continue;
-        }
-        Xformable* node = erhe::is<Xformable>(channel.target) ? static_cast<Xformable*>(channel.target.get()) : nullptr;
-        if (node != nullptr) {
-            m_applied_nodes.push_back(node);
         }
     }
-
-    std::sort(m_applied_nodes.begin(), m_applied_nodes.end());
-    m_applied_nodes.erase(std::unique(m_applied_nodes.begin(), m_applied_nodes.end()), m_applied_nodes.end());
-
-    // One serial for the whole pose: all of these nodes moved at the same time.
-    // A node whose animated parent is updated after it briefly holds a world
-    // transform computed from the parent's previous pose; the scene's next
-    // update_node_transforms() pass walks dirty nodes ancestors-first and
-    // recomputes those descendants from the final parent transform.
-    const uint64_t serial = Node_transforms::get_next_serial();
-    for (Node* node : m_applied_nodes) {
-        node->update_world_from_node();
-        node->handle_transform_update(serial);
-    }
+    m_layers.finish(Descendant_update::deferred);
     if (has_unreported_refusal) {
         report_refused_channels();
     }
@@ -682,30 +734,12 @@ void Animation::report_refused_channels()
 
 void Animation::clear_applied()
 {
-    // Transform channels clear per target, not per channel: the three
-    // components of a transform come back together
-    // (Xformable::clear_animated_local_transform), which also runs the
-    // world-transform update and the notification once, as apply() does. A
-    // channel driving any other property clears that property on its own.
-    m_applied_nodes.clear();
-    for (Animation_channel& channel : channels) {
-        if (!channel.target) {
-            continue;
-        }
-        Xformable* node = erhe::is<Xformable>(channel.target) ? static_cast<Xformable*>(channel.target.get()) : nullptr;
-        if ((node != nullptr) && (get_animation_path(channel) != Animation_path::INVALID)) {
-            m_applied_nodes.push_back(node);
-            continue;
-        }
-        if (channel.property != nullptr) {
-            channel.target->clear_animated_value(*channel.property);
+    for (const Animation_channel& channel : channels) {
+        if (channel.target && (channel.property != nullptr)) {
+            m_layers.release(*channel.target, *channel.property);
         }
     }
-    std::sort(m_applied_nodes.begin(), m_applied_nodes.end());
-    m_applied_nodes.erase(std::unique(m_applied_nodes.begin(), m_applied_nodes.end()), m_applied_nodes.end());
-    for (Node* node : m_applied_nodes) {
-        node->clear_animated_local_transform();
-    }
+    m_layers.finish(Descendant_update::deferred);
 }
 
 } // namespace erhe::scene

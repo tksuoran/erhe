@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene`: `erhe_scene/animation_evaluator.hpp`: `Animation_evaluator` shows an `Animation_arrangement` at a time, and `make_preview_arrangement()` plays one animation through it; `Animated_layer_batch` with `Descendant_update` is the shared write, release and node update, over the new `Xformable::drop_animated_transform_component()` (`doc/erhe/scene.md` "Animation evaluator").
 - `erhe::scene`: `erhe_scene/animation_sequence.hpp`: `Animation_sequence` with its tracks and `Animation_clip` sub-objects, `get_clip_local_time()`, `get_placement_refusal()` and `build_animation_lanes()` (`doc/erhe/scene.md` "Animation sequence"). `erhe::item`: `Item_type::animation_sequence`; the indices of the library types behind `animation` move by one. `erhe::property`: `Property<T>::register_member()` keeps an object-level `metadata.bridge.validate`, and an expression result that such a validate refuses is not written and becomes the expression's error (`doc/erhe/property_system.md` D18).
 - `erhe::usd`: time samples of the light temperature, spot cone, camera lens, clipping range and exposure, and the material emissive color and ior carry as animation channels both ways, through the new `erhe_usd/usd_conversions.hpp` (`doc/erhe/usd.md` "Beyond the transform").
 - `erhe::scene`: `find_key_at_time()`: the key of a channel at a time, the one `delete_key_at_time()` takes (`doc/editor/editor.md` "Keyframing").
@@ -740,6 +741,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::scene`: `clear_animated_values_of_dropped_channels()`; `Animation_evaluator::set_arrangement()` drops the pose of a removed channel (`doc/erhe/scene.md` "Animation evaluator").
 - `erhe::graphics`: `Mip_filter::kaiser`; `Mip_filter::lanczos` replaces it for the levels of the texture graph bakes, the one caller it had (`doc/erhe/graphics.md` "Image reduction").
 - `erhe::scene_renderer`: `Color_environment`; `Draw_color_parameters::environment` and
   `Draw_list_scene::set_color_environment()` take `Color_pass_environment`.

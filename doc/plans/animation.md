@@ -370,7 +370,8 @@ Each is checked by the step that depends on it, before that step's code.
   (`Playback_source::sequence`) or one animation alone
   (`Playback_source::animation`, the preview the Animation window has
   today). The preview is the same evaluator given one clip at time zero with
-  `release` on both sides, so there is one code path. Changing the source
+  `hold` on both sides, as a sampler holds outside its keys, so there is one
+  code path. Changing the source
   stops the scene first.
 - P4 Transport, the same for both sources: play; pause (keeps the pose);
   seek and scrub (apply once at the new time); stop (rewind to the start and
@@ -631,12 +632,9 @@ Part B, the sequence (S11 - S20).
 - S12 Done: `Animation_sequence` (C1 - C5, C8, A7), described in
   `doc/erhe/scene.md` "Animation sequence". Checks that stay:
   `test_animation_sequence.cpp`.
-- S13 Evaluator (C6, C7, P4, P5): apply, hold, release and stop over lanes,
-  the shared transform tail. Checks: unit cases - the value before, inside,
-  between and after clips for each combination of the two hold settings; a
-  released lane reads the authored value; stop clears every layer; one
-  animation placed twice; no allocation in a steady frame (capacity
-  unchanged across 100 evaluations). Depends on S12.
+- S13 Done: `Animation_evaluator` (C6, C7, P4, P5), described in
+  `doc/erhe/scene.md` "Animation evaluator"; the preview plays through it.
+  Checks that stay: `test_animation_evaluator.cpp`.
 - S14 The scene plays its sequence (P3, P7, C2's `Scene.sequence`, T7's
   operation, T9): the two sources, the content library folder, the edit
   target, `Sequence_edit_operation`, the two MCP tools and
@@ -645,6 +643,9 @@ Part B, the sequence (S11 - S20).
   inside each and in the gap; switch source and back; a refused overlap
   leaves the sequence unchanged; undo and redo of each edit action; a key
   made at the playhead lands at the clip-local time. Depends on S11, S13.
+  From S13: `on_animation_edited()` and the target reset of a scene close reach
+  a scene whose sequence places the animation too, and every arrangement edit,
+  a clip's property write included, hands the evaluator the arrangement again.
   From S12: removing an animation clears the references of its clips in the same
   entry, since the undo stack keeps it alive; X6's refusal sits at the channel
   creation; two queued edits of one frame must not start from one snapshot.

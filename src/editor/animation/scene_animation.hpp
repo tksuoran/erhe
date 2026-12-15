@@ -2,6 +2,8 @@
 
 #include "animation/key_mark_cache.hpp"
 
+#include "erhe_scene/animation_evaluator.hpp"
+
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -84,12 +86,14 @@ private:
     void set_time          (int64_t time_ns);
     void set_range         (int64_t start_ns, int64_t end_ns);
     void refresh_time_range();
+    void on_channels_changed();
     void request_apply     ();
     void apply             ();
     void clear_applied     ();
 
     App_message_bus*                        m_app_message_bus{nullptr};
     std::shared_ptr<erhe::scene::Animation> m_animation;
+    erhe::scene::Animation_evaluator        m_evaluator; // built again with every change of m_animation or its channels and keys
     Key_mark_cache                          m_key_marks;
     Playback_state                          m_state          {Playback_state::stopped};
     Playback_loop                           m_loop           {Playback_loop::repeat};

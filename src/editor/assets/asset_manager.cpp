@@ -1737,7 +1737,7 @@ void Asset_manager::on_close_scene(Scene_root* scene_root)
     // nodes (nodes must die with their scene; the watchdog's must-die half
     // would flag them). Reset every channel target pointing into the
     // closing scene on every manager-known animation - channels keep their
-    // sampler data, the target becomes null and Animation::apply skips it.
+    // sampler data, the target becomes null and drives nothing.
     erhe::Item_host* const closing_host = static_cast<erhe::Item_host*>(scene_root);
     std::size_t dropped_target_count = 0;
     for (const auto& [container_id, record] : m_containers) {
