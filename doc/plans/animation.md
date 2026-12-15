@@ -26,7 +26,7 @@ written "the physics plan's E3".
 
 Labels: R rulings, F facts of the present code, A assumptions, N animatable
 properties, K keying, C clip and sequence model, P playback, T timeline
-window, Z serialization, E physics exclusivity, Q open decisions, S steps,
+window, Z serialization, E physics exclusivity, Q decisions, S steps,
 H harness, X risks.
 
 ## Rulings
@@ -268,7 +268,8 @@ Each is checked by the step that depends on it, before that step's code.
   its label: filled when the edit target animation (P7) has a key of this
   property at the playhead, hollow when it has a channel and no key there,
   absent otherwise. The row context menu gets Insert Key, Remove Key, Remove
-  Channel and Show in Animation Window; a row that is not animatable shows
+  Channel and Show in Animation Window, and on a node with a body the action
+  of the physics plan's Q5; a row that is not animatable shows
   Insert Key disabled with the refusal of N1 as its tooltip. Each entry is
   one undo entry. The mark is rebuilt when the playhead, the edit target or
   the animation's keys change (`Animation_update_message` and the edit
@@ -722,9 +723,7 @@ specific to the plan.
   USD tests in a USD-enabled tree, reported as not run where none exists.
   When the physics plan's S12 lands in the same series, one pass runs both
   plans' lists.
-- H6 The user's answers are recorded under "Rulings" before the steps they
-  shape start: Q1, Q2 and Q5 before S12, Q4 before S15, Q6 before S17. Q3
-  shapes no step. S1 - S11 and S16 wait for none.
+- H6 Every decision that shapes a step is answered ("Decisions").
 
 ## Out of scope
 
