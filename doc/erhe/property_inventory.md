@@ -77,7 +77,11 @@ may drive. These are the registrations that have it:
 
 - `Xformable`: translation, rotation, scale.
 - `Item_base`: visible.
-- `Light`: color, intensity.
+- `Light`: color, intensity, temperature, range, inner_spot_angle,
+  outer_spot_angle.
+- `Camera`: exposure, shadow_range, the fov_*, ortho_*, frustum_* and
+  clip plane properties (every projection property but `projection_type` and
+  `infinite_z_far`).
 - `Material`: base_color, opacity, roughness, metallic.
 
 The Properties window tints a row's label by its value source (D12):
@@ -146,6 +150,8 @@ purple by layer, computed rows dim gray. Untinted rows are hand-written.
 | Property | Storage | Notes |
 |---|---|---|
 | light_type, color, intensity, temperature, range, inner_spot_angle, outer_spot_angle, cast_shadow | entry | inherits (D30, from the node chain); shared property_changed re-resolves the light set |
+| range, inner_spot_angle, outer_spot_angle | entry | coerced: range to 0 and up, the spot angles to 0 - pi (a curve that overshoots is clamped silently). Relations stay the reader's: the shader reads an inner angle above the outer one as no soft edge, and a spot shadow projection needs range above its 0.04 near plane and an outer angle below pi |
+| temperature | entry | serialize (no glTF carrier, a value entry) and animatable; a negative value reads as 0 (disabled) at the consumers, so it is not coerced |
 | flux | computed | writes intensity (intensity times the emission solid angle); point and spot lights |
 | blackbody | computed | read-only chromaticity of temperature; shown while temperature is positive |
 
@@ -162,10 +168,11 @@ purple by layer, computed rows dim gray. Untinted rows are hand-written.
 | Property | Storage | Notes |
 |---|---|---|
 | projection_type, infinite_z_far | entry | inherits (D30); mirrored into `Projection` by `on_property_changed` |
-| fov_x, fov_y, fov_left, fov_right, fov_up, fov_down | entry | inherits; mirrored; angle rows |
+| fov_x, fov_y, fov_left, fov_right, fov_up, fov_down | entry | inherits; mirrored; angle rows; coerced into the row's range less 0.001 rad at each end (0 - pi, and -pi/2 - pi/2 for the XR sides), since a field of view at the end has no projection |
 | ortho_left, ortho_width, ortho_bottom, ortho_height, frustum_left, frustum_right, frustum_bottom, frustum_top, perspective_z_near, perspective_z_far | entry | inherits; mirrored; logarithmic extents |
+| ortho_width, ortho_height, perspective_z_near | entry | coerced to 1e-4, 1e-4 and 1e-5 and up (a zero extent or a near plane at the eye has no projection); the corner and frustum extents and both far planes are signed or free and are not coerced. The far plane above the near one (perspective, orthographic) and frustum left / right and bottom / top in order are the reader's: `Projection::get_projection_matrix` does not guard them |
 | orthographic_z_near, orthographic_z_far | entry | inherits; mirrored; signed (the near plane may lie behind the camera) |
-| exposure, shadow_range | entry | inherits |
+| exposure, shadow_range | entry | inherits; coerced to 0 and up, and to 0.001 and up |
 
 ### Node_physics (`src/editor/scene/node_physics.cpp`, section 4.26)
 

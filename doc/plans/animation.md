@@ -585,14 +585,11 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   flag (a physics value, a tier 1 one before its step) is kept, saved back,
   not played and named once. Not compiled: the changed lines of
   `usd_import.cpp` (no USD tree here), which S10 meets first.
-- S3 Lights and cameras (N3 tier 1, A1): the flags, and what A1 finds
-  missing in the change hooks. Checks: a unit case per property that the
-  light snapshot or the camera projection reads the animated value and the
-  authored one after `clear_applied()`; `--only-light-camera` renders a
-  scene image at two playhead times and after stop, and the first two
-  differ and the third equals the image before play.
-  A range that breaks the projection or the cone is a coercion of the property
-  (N5): a curve that overshoots is clamped, silently.
+- S3 Done: the light and camera values of the first tier (N3, N5), with a
+  coercion where an overshoot breaks the projection or the cone
+  (`doc/erhe/property_inventory.md`). Checks that stay:
+  `animation_light_camera.*` in `erhe_scene_tests`, `animation_verify.py
+  --only-light-camera`.
 - S4 Materials (N3 tier 1, A1, A2). Checks: the unit case per property on
   the material's uniform data; `--only-material` as S3's group.
   Also in the step, in a commit of its own: any material write makes the shadow

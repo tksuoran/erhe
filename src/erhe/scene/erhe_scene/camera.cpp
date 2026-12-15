@@ -6,6 +6,9 @@
 
 #include <glm/gtc/constants.hpp>
 
+#include <algorithm>
+#include <limits>
+
 namespace erhe::scene {
 
 namespace {
@@ -23,7 +26,8 @@ const erhe::property::Owner_type c_owner = Camera::property_owner_type();
 // ERHE_camera writes the complete projection, exposure and shadow_range as
 // typed fields on every export, so none of them needs a property value
 // entry of its own (Property_flags::native_gltf).
-constexpr uint32_t c_native = Property_flags::serialize | Property_flags::native_gltf;
+constexpr uint32_t c_native            = Property_flags::serialize | Property_flags::native_gltf;
+constexpr uint32_t c_animatable_native = c_native | Property_flags::animatable;
 constexpr std::string_view c_group = "Projection";
 
 // The visible_when callbacks read the camera's projection mirror; they are
@@ -51,27 +55,51 @@ auto uses_frustum  (const Dependency_object& object) -> bool { return projection
 auto uses_perspective_clip_range (const Dependency_object& object) -> bool { return !static_cast<const Camera&>(object).projection()->is_orthographic(); }
 auto uses_orthographic_clip_range(const Dependency_object& object) -> bool { return static_cast<const Camera&>(object).projection()->is_orthographic(); }
 
+// Clamps into [min_value, max_value] on every write, the animated layer included.
+auto clamp_float(const float min_value, const float max_value) -> erhe::property::Coerce_callback
+{
+    return [min_value, max_value](const Dependency_object&, const Property_value& value) -> Property_value {
+        return std::clamp(std::get<float>(value), min_value, max_value);
+    };
+}
+
+constexpr float c_float_max = std::numeric_limits<float>::max();
+constexpr float c_min_extent = 1.0e-4f; // an orthographic width or height of 0 has no projection
+constexpr float c_min_z_near = 1.0e-5f; // a perspective near plane at or behind the eye has no projection
+
+// A field of view of 0 or pi has no projection; the margin is a twentieth of a degree.
+constexpr float c_fov_margin = 0.001f;
+
 auto angle(const std::string_view name, float Projection::*member, const float min, const float max, const std::string_view label, const Property_ui::Visible_when visible_when) -> Property<float>
 {
     return Property<float>::register_property(
         name, c_owner,
         Property_metadata{
             .default_value = Projection{}.*member,
+            .coerce        = clamp_float(min + c_fov_margin, max - c_fov_margin),
             .inherits      = true,
-            .flags         = c_native,
+            .flags         = c_animatable_native,
             .ui            = Property_ui{.min = min, .max = max, .presentation = Property_ui::Presentation::angle_degrees, .group = c_group, .label = label, .visible_when = visible_when}
         }
     );
 }
 
-auto extent(const std::string_view name, float Projection::*member, const std::string_view label, const Property_ui::Visible_when visible_when, const std::string_view tooltip = {}) -> Property<float>
+auto extent(
+    const std::string_view             name,
+    float Projection::*                member,
+    const std::string_view             label,
+    const Property_ui::Visible_when    visible_when,
+    const std::string_view             tooltip = {},
+    erhe::property::Coerce_callback    coerce  = {}
+) -> Property<float>
 {
     return Property<float>::register_property(
         name, c_owner,
         Property_metadata{
             .default_value = Projection{}.*member,
+            .coerce        = std::move(coerce),
             .inherits      = true,
-            .flags         = c_native,
+            .flags         = c_animatable_native,
             .ui            = Property_ui{.min = 0.0f, .max = 1000.0f, .presentation = Property_ui::Presentation::slider, .logarithmic = true, .group = c_group, .tooltip = tooltip, .label = label, .visible_when = visible_when}
         }
     );
@@ -87,7 +115,7 @@ auto signed_distance(const std::string_view name, float Projection::*member, con
         Property_metadata{
             .default_value = Projection{}.*member,
             .inherits      = true,
-            .flags         = c_native,
+            .flags         = c_animatable_native,
             .ui            = Property_ui{.group = c_group, .label = label, .visible_when = visible_when}
         }
     );
@@ -119,14 +147,14 @@ const Property<float> Camera::fov_right_property           = angle("fov_right", 
 const Property<float> Camera::fov_up_property              = angle("fov_up", &Projection::fov_up, -c_half_pi, c_half_pi, "Fov Up",    uses_fov_sides);
 const Property<float> Camera::fov_down_property            = angle("fov_down", &Projection::fov_down, -c_half_pi, c_half_pi, "Fov Down",  uses_fov_sides);
 const Property<float> Camera::ortho_left_property          = extent("ortho_left", &Projection::ortho_left, "Left",   uses_corner);
-const Property<float> Camera::ortho_width_property         = extent("ortho_width", &Projection::ortho_width, "Width",  uses_width);
+const Property<float> Camera::ortho_width_property         = extent("ortho_width", &Projection::ortho_width, "Width",  uses_width, {}, clamp_float(c_min_extent, c_float_max));
 const Property<float> Camera::ortho_bottom_property        = extent("ortho_bottom", &Projection::ortho_bottom, "Bottom", uses_corner);
-const Property<float> Camera::ortho_height_property        = extent("ortho_height", &Projection::ortho_height, "Height", uses_height);
+const Property<float> Camera::ortho_height_property        = extent("ortho_height", &Projection::ortho_height, "Height", uses_height, {}, clamp_float(c_min_extent, c_float_max));
 const Property<float> Camera::frustum_left_property        = extent("frustum_left", &Projection::frustum_left, "Frustum Left",   uses_frustum);
 const Property<float> Camera::frustum_right_property       = extent("frustum_right", &Projection::frustum_right, "Frustum Right",  uses_frustum);
 const Property<float> Camera::frustum_bottom_property      = extent("frustum_bottom", &Projection::frustum_bottom, "Frustum Bottom", uses_frustum);
 const Property<float> Camera::frustum_top_property         = extent("frustum_top", &Projection::frustum_top, "Frustum Top",    uses_frustum);
-const Property<float> Camera::perspective_z_near_property  = extent("perspective_z_near", &Projection::perspective_z_near, "Z Near", uses_perspective_clip_range);
+const Property<float> Camera::perspective_z_near_property  = extent("perspective_z_near", &Projection::perspective_z_near, "Z Near", uses_perspective_clip_range, {}, clamp_float(c_min_z_near, c_float_max));
 const Property<float> Camera::perspective_z_far_property   = extent("perspective_z_far", &Projection::perspective_z_far, "Z Far", uses_perspective_clip_range, "Stays the depth hint for shadow fitting and the gizmo while Infinite Z Far is set");
 const Property<float> Camera::orthographic_z_near_property = signed_distance("orthographic_z_near", &Projection::orthographic_z_near, "Z Near", uses_orthographic_clip_range);
 const Property<float> Camera::orthographic_z_far_property  = signed_distance("orthographic_z_far", &Projection::orthographic_z_far, "Z Far", uses_orthographic_clip_range);
@@ -140,10 +168,10 @@ const Property<bool>  Camera::infinite_z_far_property      = Property<bool>::reg
     }
 );
 const Property<float> Camera::exposure_property = Property<float>::register_property(
-    "exposure", c_owner, Property_metadata{.default_value = 1.0f, .inherits = true, .flags = c_native, .ui = log_slider(0.0f, 800000.0f, "Exposure")}
+    "exposure", c_owner, Property_metadata{.default_value = 1.0f, .coerce = clamp_float(0.0f, c_float_max), .inherits = true, .flags = c_animatable_native, .ui = log_slider(0.0f, 800000.0f, "Exposure")}
 );
 const Property<float> Camera::shadow_range_property = Property<float>::register_property(
-    "shadow_range", c_owner, Property_metadata{.default_value = 22.0f, .inherits = true, .flags = c_native, .ui = log_slider(1.0f, 1000.0f, "Shadow Range", "Radius of the bounding sphere the directional shadow fit covers around the camera")}
+    "shadow_range", c_owner, Property_metadata{.default_value = 22.0f, .coerce = clamp_float(1.0e-3f, c_float_max), .inherits = true, .flags = c_animatable_native, .ui = log_slider(1.0f, 1000.0f, "Shadow Range", "Radius of the bounding sphere the directional shadow fit covers around the camera")}
 );
 
 Camera::Camera()           = default;

@@ -150,9 +150,9 @@ The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `scripts/curve_verify.py`, `scripts/navigation_verify.py`,
 `scripts/prepared_asset_verify.py`, `scripts/prepared_asset_bistro_verify.py`,
 `scripts/level_shape_render.py`, `scripts/foliage_wind_verify.py`, `scripts/terrain_verify.py`,
-`scripts/character_verify.py`, `scripts/physics_play_verify.py`, `scripts/sdf_function_verify.py`,
+`scripts/character_verify.py`, `scripts/physics_play_verify.py`, `scripts/animation_verify.py`, `scripts/sdf_function_verify.py`,
 `scripts/texture_graph_node_verify.py`, `scripts/texture_graph_smoke_test.py`) launch their headless editor through
-`prepared_asset_verify.Editor`. `scripts/material_maker_import_verify.py`
+`prepared_asset_verify.Editor`. `scripts/animation_verify.py` (group `--only-light-camera`: a glTF with ERHE_animation channels; scene images at two playhead times differ from each other and from the image before the play, and the image after the stop equals it byte for byte) is one of them. `scripts/material_maker_import_verify.py`
 (groups `--only-import`, `--only-undo`, `--only-roundtrip`, `--only-render`,
 `--only-inline`, `--only-sdf` with images in `<--out>_sdf`,
 `--only-material` (an import with a created Material; undo and redo of

@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace erhe::scene {
 
@@ -54,6 +55,14 @@ auto has_solid_angle(const Dependency_object& object) -> bool
 auto has_temperature(const Dependency_object& object) -> bool
 {
     return static_cast<const Light&>(object).get_temperature() > 0.0f;
+}
+
+// A coerced float: clamped into [min_value, max_value] on every write, the animated layer included.
+auto clamp_float(const float min_value, const float max_value) -> erhe::property::Coerce_callback
+{
+    return [min_value, max_value](const Dependency_object&, const erhe::property::Property_value& value) -> erhe::property::Property_value {
+        return std::clamp(std::get<float>(value), min_value, max_value);
+    };
 }
 
 auto log_slider(const float min, const float max, const std::string_view label, const std::string_view tooltip = {}, Property_ui::Visible_when visible_when = {}) -> Property_ui
@@ -135,7 +144,7 @@ const Property<float> Light::flux_property = Property<float>::register_computed(
 );
 const Property<float> Light::temperature_property = Property<float>::register_property(
     "temperature", c_owner,
-    Property_metadata{.default_value = 0.0f, .property_changed = Light::on_light_property_changed, .inherits = true, .ui = Property_ui{.min = 0.0f, .max = 12000.0f, .presentation = Property_ui::Presentation::slider, .tooltip = "Correlated color temperature in Kelvin; 0 disables the temperature contribution", .label = "Temperature"}}
+    Property_metadata{.default_value = 0.0f, .property_changed = Light::on_light_property_changed, .inherits = true, .flags = Property_flags::serialize | Property_flags::animatable, .ui = Property_ui{.min = 0.0f, .max = 12000.0f, .presentation = Property_ui::Presentation::slider, .tooltip = "Correlated color temperature in Kelvin; 0 disables the temperature contribution", .label = "Temperature"}}
 );
 const Property<glm::vec3> Light::blackbody_property = Property<glm::vec3>::register_computed(
     "blackbody", c_owner,
@@ -144,15 +153,15 @@ const Property<glm::vec3> Light::blackbody_property = Property<glm::vec3>::regis
 );
 const Property<float> Light::range_property = Property<float>::register_property(
     "range", c_owner,
-    Property_metadata{.default_value = 100.0f, .property_changed = Light::on_light_property_changed, .inherits = true, .flags = c_native, .ui = log_slider(1.0f, 20000.0f, "Range", "Distance the light reaches; a point light with range 0 emits no light")}
+    Property_metadata{.default_value = 100.0f, .property_changed = Light::on_light_property_changed, .coerce = clamp_float(0.0f, std::numeric_limits<float>::max()), .inherits = true, .flags = c_animatable_native, .ui = log_slider(1.0f, 20000.0f, "Range", "Distance the light reaches; a point light with range 0 emits no light")}
 );
 const Property<float> Light::inner_spot_angle_property = Property<float>::register_property(
     "inner_spot_angle", c_owner,
-    Property_metadata{.default_value = glm::pi<float>() * 0.4f, .property_changed = Light::on_light_property_changed, .inherits = true, .flags = c_native, .ui = Property_ui{.min = 0.0f, .max = glm::pi<float>(), .presentation = Property_ui::Presentation::angle_degrees, .label = "Inner Spot", .visible_when = is_spot}}
+    Property_metadata{.default_value = glm::pi<float>() * 0.4f, .property_changed = Light::on_light_property_changed, .coerce = clamp_float(0.0f, glm::pi<float>()), .inherits = true, .flags = c_animatable_native, .ui = Property_ui{.min = 0.0f, .max = glm::pi<float>(), .presentation = Property_ui::Presentation::angle_degrees, .label = "Inner Spot", .visible_when = is_spot}}
 );
 const Property<float> Light::outer_spot_angle_property = Property<float>::register_property(
     "outer_spot_angle", c_owner,
-    Property_metadata{.default_value = glm::pi<float>() * 0.5f, .property_changed = Light::on_light_property_changed, .inherits = true, .flags = c_native, .ui = Property_ui{.min = 0.0f, .max = glm::pi<float>(), .presentation = Property_ui::Presentation::angle_degrees, .tooltip = "0 makes the spot light inactive", .label = "Outer Spot", .visible_when = is_spot}}
+    Property_metadata{.default_value = glm::pi<float>() * 0.5f, .property_changed = Light::on_light_property_changed, .coerce = clamp_float(0.0f, glm::pi<float>()), .inherits = true, .flags = c_animatable_native, .ui = Property_ui{.min = 0.0f, .max = glm::pi<float>(), .presentation = Property_ui::Presentation::angle_degrees, .tooltip = "0 makes the spot light inactive", .label = "Outer Spot", .visible_when = is_spot}}
 );
 const Property<bool> Light::cast_shadow_property = Property<bool>::register_property(
     "cast_shadow", c_owner,
