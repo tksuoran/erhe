@@ -10,8 +10,8 @@ physics: `doc/editor/physics.md`.
 ## An agent can close
 
 - Physics play and animation follow the "Combined order" in
-  `doc/plans/physics_play.md`. Start at its O4 window review against
-  `doc/plans/animation.md` T1 - T9.
+  `doc/plans/physics_play.md`. Run the shared H5 verification with
+  `doc/plans/animation.md` and reduce both plans.
 - Delete with the pointer over the Animation window deletes the selected key
   and also the selected nodes (reported 2026-12-15 by the coder of the play
   gate fixes; reproduce it first).
@@ -65,8 +65,6 @@ physics: `doc/editor/physics.md`.
 
 ## Needs the user
 
-- USD keys outside the stage's time samples (`doc/plans/animation.md` Q7).
-  The remaining steps can proceed independently of this decision.
 - On Quest, a scene saved with its sky on shows the sky and hides the camera
   passthrough; new scenes start with the sky off
   (`doc/editor/settings_codegen_scene_reference.md` "Scene settings and their
@@ -93,6 +91,9 @@ physics: `doc/editor/physics.md`.
   during drag) (`doc/plans/rigging/interactive_test_pass.md`).
 
 ## On hold
+
+- USD additions, including keys outside the stage's time samples
+  (`doc/plans/animation.md` Q7), are future work (user, 2026-12-16).
 
 - Property rows of editor-global settings and tools (Settings, Debug
   Visualizations, the graph style, Move / Rotate / Transform): deferred (user,

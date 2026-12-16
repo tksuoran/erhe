@@ -566,7 +566,7 @@ stay listed as what a later request could pick up.
   of an option on `play_scene()` and of a transport that moves when physics
   is reverted. It can follow without changing a file.
 
-Open (the user's, raised 2026-12-16; nothing waits for it):
+Deferred by the user on 2026-12-16. New USD support is future work.
 
 - Q7 Keys a USD stage cannot hold (A6): a second animation on one property, and
   transform keys of nodes without a sampled `xformOp`. Today a USD save drops

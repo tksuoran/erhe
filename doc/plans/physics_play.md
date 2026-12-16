@@ -671,11 +671,9 @@ The one statement of the order of both plans' steps; the animation plan
 refers here. "P-S3" is S3 of this plan, "A-S9" is S9 of
 `doc/plans/animation.md`.
 
-Next is O4's review of the windows, from A-S16 through A-S19. Include the
-frame controls and snapping in both windows. A-S20 shares the change with
-A-S19. Check its physics play refusals separately against B3, G3 and G4.
-Resolve the review findings before P-S12 and A-S21, then run both H5
-lists together.
+The window review and P-S12 are complete. After A-S21 run both H5
+lists together, then reduce both plans to the remaining work. New USD
+support is deferred. Run existing USD checks where a build is available.
 
 - O1 The order:
   1. A-S9: a save of a glTF-backed scene keeps every channel. It repairs a
