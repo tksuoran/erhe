@@ -23,6 +23,7 @@
 #include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
 
@@ -148,8 +149,16 @@ void Animation_window::on_close_scene(erhe::Item_host* const closing_host)
     }
 }
 
+void Animation_window::hidden()
+{
+    cancel_drag();
+}
+
 void Animation_window::set_animation(const std::shared_ptr<erhe::scene::Animation>& animation)
 {
+    if (m_animation != animation) {
+        cancel_drag();
+    }
     if (animation) {
         // The animation of the edit clip is shown while the sequence stays the source; any other one becomes the source.
         Scene_animation* const playback = find_scene_animation(m_context, *animation);
@@ -167,7 +176,6 @@ void Animation_window::set_animation(const std::shared_ptr<erhe::scene::Animatio
     }
     m_animation = animation;
     m_selection.clear();
-    m_drag_mode = Drag_mode::none;
     m_channel_visibility.clear();
     ensure_visibility_size();
     if (m_animation) {
@@ -970,6 +978,15 @@ void Animation_window::delete_key_for_selection()
 
 void Animation_window::on_channels_changed()
 {
+    // An edit between press and first movement can shift the pressed key's indices.
+    if ((m_drag_edit.get_serial() == 0) && ((m_drag_mode == Drag_mode::move_keys) || (m_drag_mode == Drag_mode::move_handle))) {
+        m_drag_mode = Drag_mode::none;
+    }
+    refresh_channel_labels();
+}
+
+void Animation_window::refresh_channel_labels()
+{
     m_channel_labels.clear();
     if (m_animation) {
         for (const erhe::scene::Animation_channel& channel : m_animation->channels) {
@@ -1355,56 +1372,99 @@ void Animation_window::apply_handle_drag(const ImVec2 mouse_px)
     on_animation_edited(m_context, m_animation);
 }
 
-void Animation_window::finish_handle_drag(const bool moved)
-{
-    if (moved && m_animation && !m_edit_before.empty() && (m_context.operation_stack != nullptr)) {
-        std::vector<erhe::scene::Animation_sampler_state> after;
-        after.reserve(m_edit_before.size());
-        for (const erhe::scene::Animation_sampler_state& state : m_edit_before) {
-            after.push_back(capture_sampler_state(*m_animation.get(), state.sampler_index));
-        }
-        m_context.operation_stack->queue_applied(
-            std::make_shared<Animation_edit_operation>(
-                "Edit tangent",
-                m_animation,
-                std::move(m_edit_before),
-                std::move(after)
-            )
-        );
-    }
-    m_edit_before.clear();
-}
-
 void Animation_window::begin_drag_movement()
 {
-    // The press selected a key (session state); the first move is the edit.
-    if (m_context.operation_stack->refuse_gesture_during_play("Key drag")) {
+    // A press only selects. The first movement owns the stack until release or cancellation.
+    Operation_stack& stack = *m_context.operation_stack;
+    if (stack.refuse_gesture_during_play("Key drag")) {
         m_drag_mode = Drag_mode::none;
-        m_drag_initial.clear();
-        m_edit_before.clear();
         return;
     }
-    m_drag_moved = true;
+    std::string refusal;
+    m_drag_edit = stack.begin_live_edit(
+        "a key or tangent is dragged in the Animation window (release it, or give it up with Escape)",
+        [this]() { restore_drag(); },
+        refusal
+    );
+    if (!refusal.empty()) {
+        stack.note_refusal(refusal);
+        m_drag_mode = Drag_mode::none;
+        return;
+    }
+
+    const erhe::scene::Animation& animation = *m_animation;
+    if (m_drag_mode == Drag_mode::move_handle) {
+        const erhe::scene::Animation_channel& channel = animation.channels.at(m_dragged_handle.point.channel_index);
+        m_edit_before.push_back(capture_sampler_state(animation, channel.sampler_index));
+        return;
+    }
+    for (const Curve_point& point : m_selection) {
+        const erhe::scene::Animation_channel& channel = animation.channels.at(point.channel_index);
+        const erhe::scene::Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
+        m_drag_initial.emplace_back(
+            sampler.timestamps.at(point.key_index),
+            get_keyframe_value(animation, point.channel_index, point.key_index, point.component)
+        );
+        if (std::ranges::find(m_edit_before, channel.sampler_index, &erhe::scene::Animation_sampler_state::sampler_index) == m_edit_before.end()) {
+            m_edit_before.push_back(capture_sampler_state(animation, channel.sampler_index));
+        }
+    }
 }
 
-void Animation_window::finish_key_drag(const bool moved)
+void Animation_window::finish_drag()
 {
-    if (moved && m_animation && !m_edit_before.empty() && (m_context.operation_stack != nullptr)) {
+    Operation_stack& stack = *m_context.operation_stack;
+    const bool changed = std::ranges::any_of(
+        m_edit_before,
+        [this](const erhe::scene::Animation_sampler_state& state) {
+            const erhe::scene::Animation_sampler& sampler = m_animation->samplers.at(state.sampler_index);
+            return (state.timestamps != sampler.timestamps) || (state.data != sampler.data);
+        }
+    );
+    if (changed) {
         std::vector<erhe::scene::Animation_sampler_state> after;
         after.reserve(m_edit_before.size());
         for (const erhe::scene::Animation_sampler_state& state : m_edit_before) {
-            after.push_back(capture_sampler_state(*m_animation.get(), state.sampler_index));
+            after.push_back(capture_sampler_state(*m_animation, state.sampler_index));
         }
-        m_context.operation_stack->queue_applied(
+        const bool executed = stack.execute_in_live_edit(
+            m_drag_edit,
             std::make_shared<Animation_edit_operation>(
-                "Move keyframes",
+                (m_drag_mode == Drag_mode::move_handle) ? "Edit tangent" : "Move keyframes",
                 m_animation,
                 std::move(m_edit_before),
                 std::move(after)
             )
         );
+        ERHE_VERIFY(executed);
+    }
+    const Live_edit_end result = stack.end_live_edit(m_drag_edit);
+    ERHE_VERIFY(result != Live_edit_end::refused);
+    m_edit_before.clear();
+    m_drag_initial.clear();
+}
+
+void Animation_window::cancel_drag()
+{
+    if (m_drag_edit.get_serial() != 0) {
+        const bool cancelled = m_context.operation_stack->cancel_live_edit(m_drag_edit);
+        ERHE_VERIFY(cancelled);
+        restore_drag();
+    }
+    m_drag_mode = Drag_mode::none;
+}
+
+void Animation_window::restore_drag()
+{
+    // The stack has no operation to undo until release.
+    for (const erhe::scene::Animation_sampler_state& state : m_edit_before) {
+        restore_sampler_state(*m_animation, state);
     }
     m_edit_before.clear();
+    m_drag_initial.clear();
+    m_drag_mode = Drag_mode::none;
+    m_drag_edit = {};
+    on_animation_edited(m_context, m_animation);
 }
 
 void Animation_window::delete_selected_keys()
@@ -1690,7 +1750,7 @@ void Animation_window::curve_canvas()
         if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
             seek_to_adjacent_key(Key_step::previous);
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_I)) {
+        if ((m_drag_mode == Drag_mode::none) && ImGui::IsKeyPressed(ImGuiKey_I)) {
             insert_keys_at_current_time();
         }
     }
@@ -1760,14 +1820,8 @@ void Animation_window::curve_canvas()
             scrub_target_to(m_curve_axis.x_to_time(io.MousePos.x));
         } else if (m_hovered_handle >= 0) {
             m_dragged_handle = m_tangent_handles[static_cast<std::size_t>(m_hovered_handle)];
-            m_edit_before.clear();
-            if (m_animation) {
-                const erhe::scene::Animation_channel& channel = m_animation->channels.at(m_dragged_handle.point.channel_index);
-                m_edit_before.push_back(capture_sampler_state(*m_animation.get(), channel.sampler_index));
-            }
             m_drag_mode     = Drag_mode::move_handle;
             m_drag_start_px = io.MousePos;
-            m_drag_moved    = false;
         } else if (m_hovered_point >= 0) {
             const Curve_point pressed = m_visible_points[static_cast<std::size_t>(m_hovered_point)];
             m_pressed_point              = pressed;
@@ -1778,34 +1832,8 @@ void Animation_window::curve_canvas()
                 }
                 m_selection.push_back(pressed);
             }
-            // Record initial (time, value) per selected point and snapshot
-            // the affected samplers for undo.
-            m_drag_initial.clear();
-            m_edit_before.clear();
-            if (m_animation) {
-                erhe::scene::Animation& animation = *m_animation.get();
-                for (const Curve_point& point : m_selection) {
-                    const erhe::scene::Animation_channel& channel = animation.channels.at(point.channel_index);
-                    const erhe::scene::Animation_sampler& sampler = animation.samplers.at(channel.sampler_index);
-                    m_drag_initial.push_back(
-                        ImVec2{
-                            sampler.timestamps.at(point.key_index),
-                            get_keyframe_value(animation, point.channel_index, point.key_index, point.component)
-                        }
-                    );
-                    const bool captured = std::find_if(
-                        m_edit_before.begin(),
-                        m_edit_before.end(),
-                        [&channel](const erhe::scene::Animation_sampler_state& state) { return state.sampler_index == channel.sampler_index; }
-                    ) != m_edit_before.end();
-                    if (!captured) {
-                        m_edit_before.push_back(capture_sampler_state(animation, channel.sampler_index));
-                    }
-                }
-            }
             m_drag_mode     = Drag_mode::move_keys;
             m_drag_start_px = io.MousePos;
-            m_drag_moved    = false;
         } else if (io.KeyCtrl) {
             insert_key_at(m_curve_axis.x_to_time(io.MousePos.x), io.MousePos);
         } else {
@@ -1826,13 +1854,17 @@ void Animation_window::curve_canvas()
         }
     }
 
-    if (m_drag_mode == Drag_mode::move_keys) {
-        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+    if ((m_drag_mode == Drag_mode::move_keys) || (m_drag_mode == Drag_mode::move_handle)) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            cancel_drag();
+        } else if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             const ImVec2 delta_px{io.MousePos.x - m_drag_start_px.x, io.MousePos.y - m_drag_start_px.y};
-            if (!m_drag_moved && ((std::abs(delta_px.x) > c_drag_threshold_px) || (std::abs(delta_px.y) > c_drag_threshold_px))) {
+            if ((m_drag_edit.get_serial() == 0) && ((std::abs(delta_px.x) > c_drag_threshold_px) || (std::abs(delta_px.y) > c_drag_threshold_px))) {
                 begin_drag_movement();
             }
-            if (m_drag_moved) {
+            if ((m_drag_edit.get_serial() != 0) && (m_drag_mode == Drag_mode::move_handle)) {
+                apply_handle_drag(io.MousePos);
+            } else if (m_drag_edit.get_serial() != 0) {
                 const float time_per_px  = m_curve_axis.get_time_per_pixel();
                 const float value_per_px = (m_view_value_max - m_view_value_min) / std::max(canvas_size.y - m_ruler_height, 1.0f);
                 // Axis locks, read every frame so they can be toggled mid-drag:
@@ -1845,7 +1877,9 @@ void Animation_window::curve_canvas()
                 );
             }
         } else {
-            if (!m_drag_moved) {
+            if (m_drag_edit.get_serial() != 0) {
+                finish_drag();
+            } else if (m_drag_mode == Drag_mode::move_keys) {
                 // Plain click on a key: resolve selection.
                 if (io.KeyCtrl && m_pressed_point_was_selected) {
                     // erase_if, not value-based remove: see the Curve_point declaration.
@@ -1860,22 +1894,6 @@ void Animation_window::curve_canvas()
                     m_selection.push_back(m_pressed_point);
                 }
             }
-            finish_key_drag(m_drag_moved);
-            m_drag_mode = Drag_mode::none;
-        }
-    }
-
-    if (m_drag_mode == Drag_mode::move_handle) {
-        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            const ImVec2 delta_px{io.MousePos.x - m_drag_start_px.x, io.MousePos.y - m_drag_start_px.y};
-            if (!m_drag_moved && ((std::abs(delta_px.x) > c_drag_threshold_px) || (std::abs(delta_px.y) > c_drag_threshold_px))) {
-                begin_drag_movement();
-            }
-            if (m_drag_moved) {
-                apply_handle_drag(io.MousePos);
-            }
-        } else {
-            finish_handle_drag(m_drag_moved);
             m_drag_mode = Drag_mode::none;
         }
     }
@@ -1903,7 +1921,7 @@ void Animation_window::curve_canvas()
     // Delete selected keyframes
     if (
         (canvas_hovered || ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) &&
-        !m_selection.empty() &&
+        (m_drag_mode == Drag_mode::none) && !m_selection.empty() &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_X))
     ) {
         delete_selected_keys();
@@ -2143,7 +2161,7 @@ void Animation_window::imgui()
     ensure_visibility_size();
     // No rename notification reaches this window; the item mutation serial is the change signal (as in Item_tree_window).
     if (m_labels_item_serial != erhe::get_item_mutation_serial()) {
-        on_channels_changed();
+        refresh_channel_labels();
     }
     prune_stale_selection();
 
@@ -2163,6 +2181,8 @@ void Animation_window::imgui()
 
     if (ImGui::BeginChild("curve_pane", ImVec2{0.0f, 0.0f}, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         curve_canvas();
+    } else {
+        cancel_drag();
     }
     ImGui::EndChild();
 }

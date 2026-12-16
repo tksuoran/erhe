@@ -62,8 +62,9 @@ with ERHE_animation channels, one animation per animated property.
 - timeline-frames: the frames of the sequence's frame_rate (doc/editor/editor.md "Frames") in both windows. The Timeline's frame
   field and frame rate field (the latter one undo entry per change, also 23.976), a scrub on its ruler that lands on a frame while the
   magnet is on, Ctrl inverts and the magnet off leaves it, the Animation window's own magnet with the frame rate of its scene's
-  sequence (the property's default for a scene without one), the snap of a key dragged in its curve canvas, and a screenshot of
-  each toolbar. --shots keeps them.
+  sequence (the property's default for a scene without one) and the snap of a key dragged in its curve canvas. A held key or tangent
+  blocks play and target changes. Escape restores the pose, release records one undo entry and physics play prevents either drag.
+  --shots keeps a screenshot of each toolbar.
 - physics-gate: a scene with a dynamic body and a sequence while it plays physics (doc/editor/operations.md "While a scene
   plays"). The sequence plays and seeks, and a revert leaves its playhead and pose. The key entries of a Properties row, which
   carry the play's text as the tooltip, and the Animation window's key buttons are disabled, sequence_edit and animation_create_key are
@@ -2282,10 +2283,10 @@ def run_timeline_frames(editor, shots):
     posed.settle()
     end_time = lambda: editor.call("get_scene_animations", {"scene_name": scene})["animations"][0]["end_time"]
 
-    def key_point():
+    def key_point(time=2.0):
         canvas = max((item for item in editor.call("get_imgui_items", {"limit": 5000, "visible_only": False})["items"] if "curve_pane" in item.get("window", "")), key=lambda item: item["width"] * item["height"])
-        # Times -0.1 - 2.1 and values -0.4 - 4.4 under a ruler of 22 pixels.
-        return [canvas["x"] + (canvas["width"] * (2.1 / 2.2)), canvas["y"] + canvas["height"] - ((canvas["height"] - 22.0) * (4.4 / 4.8))]
+        # Times -0.1 - 2.1 and values -0.4 - 4.4 under a ruler of 22 pixels. The initial slope is 2.
+        return [canvas["x"] + (canvas["width"] * ((time + 0.1) / 2.2)), canvas["y"] + canvas["height"] - ((canvas["height"] - 22.0) * ((2.0 * time + 0.4) / 4.8))]
 
     def drag_key(**arguments):
         x, y = key_point()
@@ -2306,6 +2307,49 @@ def run_timeline_frames(editor, shots):
     posed.step("undo")
     press_animation(magnet)
     check("timeline-frames: so does the magnet off", off == free, f"{off} {free}")
+
+    def held_drag(label, start, end):
+        depth = posed.depth()
+        pose = lambda: posed.value("Mover", "translation")[0]
+        before = pose()
+        editor.call("mouse_drag", {"from": start, "to": end, "hold": True})
+        editor.wait_frames(3)
+        held = pose()
+        play = editor.refusal("physics_play", {"scene_name": scene})
+        target = editor.refusal("set_animation_target", {"scene_name": scene})
+        check(f"timeline-frames: a held {label} drag shows its pose and blocks play and a change of target",
+              (held != before) and (posed.depth() == depth) and all("dragged in the Animation window" in str(reason) for reason in (play, target)), f"{before} -> {held}, {play}, {target}")
+        editor.call("key_press", {"key": "escape"})
+        editor.call("mouse_release")
+        posed.settle()
+        check(f"timeline-frames: Escape restores the {label} without an entry", (pose(), posed.depth()) == (before, depth))
+        editor.call("mouse_drag", {"from": start, "to": end})
+        posed.settle()
+        check(f"timeline-frames: releasing the {label} keeps the pose in one entry", (pose(), posed.depth()) == (held, depth + 1))
+        posed.step("undo")
+        check(f"timeline-frames: undo restores the {label}", (pose(), posed.depth()) == (before, depth))
+        editor.call("physics_play", {"scene_name": scene})
+        editor.call("mouse_drag", {"from": start, "to": end, "hold": True})
+        editor.wait_frames(3)
+        check(f"timeline-frames: physics play prevents a {label} drag", (pose(), posed.depth()) == (before, depth))
+        editor.call("mouse_release")
+        editor.call("physics_stop", {"scene_name": scene, "result": "revert"})
+        posed.settle()
+
+    posed.playback(scene_name=scene, time=1.0)
+    x, y = key_point()
+    held_drag("key", [x, y], [x - 35.0, y])
+
+    # The end key stays selected. Its incoming cubic handle is a third of the way to the previous key.
+    press_animation("Mover Translation", button="right")
+    for label in ("Interpolation", "Cubic Spline"):
+        menu = next(item for item in editor.call("get_imgui_items", {"limit": 5000})["items"] if item.get("label") == label)
+        editor.call("imgui_click", {"window": menu["window"], "id": menu["id"]})
+        posed.settle()
+    x, y = key_point(4.0 / 3.0)
+    held_drag("tangent", [x, y], [x, y + 20.0])
+    posed.step("undo")  # back to linear
+    posed.playback(scene_name=scene, action="stop")
 
     # The Timeline: the sequence and its frame fields.
     edit = lambda action, **arguments: (editor.call("sequence_edit", dict({"scene_name": scene, "action": action}, **arguments)), posed.settle())

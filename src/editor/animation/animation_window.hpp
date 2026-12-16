@@ -67,6 +67,7 @@ public:
 
     // Implements Imgui_window
     void imgui() override;
+    void hidden() override;
 
     // Makes the animation the window's target and the source of its scene's
     // playback; no other scene's playback changes. Null takes the target out
@@ -185,12 +186,15 @@ private:
 
     [[nodiscard]] auto channel_passes_filter(std::size_t channel_index) const -> bool;
 
+    void refresh_channel_labels ();
     void ensure_visibility_size ();
     void prune_stale_selection  ();
     void compute_frame_all_view (float canvas_height_px);
-    void begin_drag_movement    (); // the pointer left the press: moves the keys or the handle, or ends the drag during a play
+    void begin_drag_movement    ();
+    void finish_drag            ();
+    void cancel_drag            ();
+    void restore_drag           ();
     void apply_key_drag         (float time_delta, float value_delta);
-    void finish_key_drag        (bool moved);
     // Interpolation mode of the channel's sampler, as one undo entry; a
     // CUBICSPLINE sampler can also have its tangents reset to the smooth
     // default.
@@ -199,7 +203,6 @@ private:
     // Handles of the selected CUBICSPLINE keys for this frame's view.
     void build_tangent_handles  ();
     void apply_handle_drag      (ImVec2 mouse_px);
-    void finish_handle_drag     (bool moved);
     void delete_selected_keys   ();
     void insert_key_at          (float time, ImVec2 mouse_px);
     // Blender's I: a key at the playhead on the channels of the selected
@@ -274,7 +277,7 @@ private:
     Snapping                 m_snapping{Snapping::on}; // its own state, apart from the Timeline window
     Drag_mode                m_drag_mode{Drag_mode::none};
     ImVec2                   m_drag_start_px{0.0f, 0.0f};
-    bool                     m_drag_moved{false};
+    Live_edit_token          m_drag_edit;
     Curve_point              m_pressed_point{};
     bool                     m_pressed_point_was_selected{false};
     int                      m_hovered_point{-1}; // index into m_visible_points, -1 = none
