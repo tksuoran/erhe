@@ -423,7 +423,7 @@ before a save or a live edit:
   selection, the Physics tool, cameras and the animation transport. A press on a
   key or a tangent handle of the Animation window selects; the first move of the
   drag is what is refused.
-- Controls are drawn disabled with the refusal as their tooltip. A window asks
+- Controls are drawn disabled with the refusal as their tooltip (a Properties row's key menu included: it opens during a play and asks once when it opens). A window asks
   `Operation_stack::get_play_hold()` once per frame and passes it to
   `Play_gate_scope` (`operations/play_gate_scope.hpp`), an RAII scope around one
   item or, with `Play_gate_extent::group`, a block; `play_gate_tooltip()` serves

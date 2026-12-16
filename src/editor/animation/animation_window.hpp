@@ -2,6 +2,7 @@
 
 #include "erhe_scene/animation_edit.hpp"
 #include "animation/animation_keying.hpp"
+#include "animation/snapping.hpp"
 #include "animation/time_axis.hpp"
 
 #include "app_message.hpp"
@@ -153,6 +154,12 @@ private:
     [[nodiscard]] auto get_target_time() const -> std::optional<float>;
     // Seeks the playback to where the target animation is at the time; nothing when the playback keys another one.
     void               scrub_target_to(float target_time);
+    // The scrubs of the ruler and the strip seek to a frame while the magnet is on, Ctrl inverts.
+    void               scrub_seek(Scene_animation& playback, float time) const;
+    // The frame rate of the sequence of the shown scene, else the default of the property.
+    [[nodiscard]] auto get_frame_rate() const -> float;
+    // The time a drag of keys moves the pressed key to, snapped like a scrub; the drag moves all selected keys by the same delta.
+    [[nodiscard]] auto get_snapped_key_delta(float time_delta) const -> float;
 
     void animation_combo    ();
     void shown_scene_label  ();
@@ -264,6 +271,7 @@ private:
     // Selection and drag state
     std::vector<Curve_point> m_selection;
     Play_hold                m_play_hold{Play_hold::none}; // set by imgui()
+    Snapping                 m_snapping{Snapping::on}; // its own state, apart from the Timeline window
     Drag_mode                m_drag_mode{Drag_mode::none};
     ImVec2                   m_drag_start_px{0.0f, 0.0f};
     bool                     m_drag_moved{false};

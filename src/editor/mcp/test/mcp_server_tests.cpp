@@ -10526,6 +10526,86 @@ TEST_F(Mcp_test, animation_sequence_and_preview_play_in_two_scenes)
     preview.expect_authored();
 }
 
+// doc/plans/physics_play.md B1 - B3: the sequence plays and seeks while the scene plays physics, and the end of the play leaves its
+// playhead and its pose as they were.
+TEST_F(Mcp_test, animation_sequence_plays_and_seeks_during_a_physics_play)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    scene.place("Rise", 0.5);
+    scene.place("Fall", 2.5);
+    scene.play_sequence();
+    scene.seek(1.0);
+    const json        box_before = scene.local_transform("box");
+    const std::size_t depth      = scene.depth();
+
+    scene.play_for(4);
+    EXPECT_NE(scene.local_transform("box").dump(), box_before.dump()) << "the body falls";
+    scene.expect_intensity(1.0, 6.0);
+    scene.expect_intensity(3.0, 6.0);
+    scene.expect_intensity(2.0, 8.0);
+    scene.playback(json{{"action", "play"}, {"time", 0.0}});
+    EXPECT_EQ(scene.transport().at("source"), "sequence");
+    EXPECT_NE(scene.transport().at("state"), "stopped");
+    scene.seek(1.0);
+    EXPECT_EQ(scene.source("lamp", "intensity"), "animated");
+    EXPECT_EQ(scene.depth(), depth) << "the transport records nothing";
+
+    const double playhead = scene.transport().at("time").get<double>();
+    const std::string pose = scene.property("lamp", "intensity");
+    scene.call("physics_stop", json{{"result", "revert"}});
+    advance_frames(client, 2);
+    EXPECT_EQ(scene.local_transform("box").dump(), box_before.dump());
+    const json state = scene.transport();
+    EXPECT_EQ(state.at("source"), "sequence");
+    EXPECT_EQ(state.at("state"),  "paused");
+    EXPECT_EQ(state.at("time").get<double>(), playhead);
+    EXPECT_EQ(scene.property("lamp", "intensity"), pose);
+    EXPECT_EQ(scene.source("lamp", "intensity"),   "animated");
+    EXPECT_EQ(scene.depth(), depth) << "a revert leaves the undo stack";
+    scene.stop();
+    scene.expect_authored();
+}
+
+// doc/plans/physics_play.md B3: every edit of the sequence and of the keys is refused during a play, with the play's text; the choice
+// of the edit target is session state and stays.
+TEST_F(Mcp_test, animation_sequence_edits_and_keys_are_refused_during_a_physics_play)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    scene.place("Rise", 0.5);
+    scene.play_sequence();
+    const json        sequence   = scene.read().at("sequence");
+    const json        animations = scene.call("get_scene_animations", json::object());
+    const std::size_t depth      = scene.depth();
+
+    scene.play_for(2);
+    for (const json& edit : {
+        json{{"action", "add_track"}},
+        json{{"action", "place_clip"}, {"animation", "Fall"}, {"start", 3.0}},
+        json{{"action", "edit_clip"},  {"clip", 0}, {"speed", 2.0}},
+        json{{"action", "remove_clip"}, {"clip", 0}}
+    }) {
+        json arguments = edit;
+        arguments["scene_name"] = scene.get_name();
+        const Mcp_client::Tool_result refused = client.call_tool("sequence_edit", arguments); // the bodies move, so no whole-scene compare
+        EXPECT_TRUE(refused.is_error) << edit.dump();
+        EXPECT_NE(refused.text.find("the scene is playing"), std::string::npos) << refused.text;
+        EXPECT_EQ(scene.read().at("sequence").dump(), sequence.dump()) << edit.dump();
+    }
+    const Mcp_client::Tool_result key = client.call_tool("animation_create_key", json{{"scene_name", scene.get_name()}, {"items", {"lamp"}}, {"properties", {"intensity"}}, {"time", 0.25}});
+    EXPECT_TRUE(key.is_error);
+    EXPECT_NE(key.text.find("the scene is playing"), std::string::npos) << key.text;
+    EXPECT_EQ(scene.call("get_scene_animations", json::object()).dump(), animations.dump());
+    EXPECT_EQ(scene.depth(), depth);
+
+    scene.playback(json{{"edit_clip", 0}});
+    EXPECT_EQ(scene.transport().at("edit_clip"), 0);
+    scene.call("physics_stop", json{{"result", "revert"}});
+    EXPECT_EQ(scene.read().at("sequence").dump(), sequence.dump());
+    EXPECT_EQ(scene.depth(), depth);
+}
+
 namespace {
 
 // What get_scene_sequence replies of a sequence, less the session ids.
@@ -10861,6 +10941,30 @@ private:
 };
 
 } // namespace
+
+// doc/plans/animation.md E3: clips add no case, so a scene that holds a conflict plays its sequence while stopped.
+TEST_F(Mcp_test, physics_conflict_scene_plays_its_sequence_while_stopped)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Conflict_scene scene{client};
+    ASSERT_EQ(scene.conflict_names().size(), 2u);
+    const json hit = scene.call("get_node_details", json{{"node_name", "hit"}}).at("local_transform");
+    scene.build("sequence_edit", json{{"action", "add_track"}});
+    scene.build("sequence_edit", json{{"action", "place_clip"}, {"animation", "Clip"}, {"start", 0.0}, {"track", 0}});
+    EXPECT_EQ(scene.conflict_names().size(), 2u) << "a clip changes no node's standing";
+
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"scene_name", scene.get_name()}, {"source", "sequence"}, {"action", "pause"}, {"time", 0.5}}).is_error);
+    advance_frames(client, 3);
+    const json shown = scene.call("get_node_details", json{{"node_name", "hit"}}).at("local_transform");
+    EXPECT_NE(shown.dump(), hit.dump()) << "the sequence plays over the conflict";
+    EXPECT_EQ(scene.call("animation_playback", json::object()).at("source"), "sequence");
+    scene.expect_play_refused("2 nodes are both animated and physics-bound");
+
+    ASSERT_FALSE(client.call_tool("animation_playback", json{{"scene_name", scene.get_name()}, {"action", "stop"}}).is_error);
+    advance_frames(client, 3);
+    EXPECT_EQ(scene.call("get_node_details", json{{"node_name", "hit"}}).at("local_transform").dump(), hit.dump());
+    EXPECT_EQ(scene.conflict_names().size(), 2u);
+}
 
 // doc/editor/physics.md "Conflicts in loaded data": an import takes both sides, lists each node, and the scene does not play.
 TEST_F(Mcp_test, physics_conflict_of_a_file_is_listed_and_keeps_the_scene_from_playing)

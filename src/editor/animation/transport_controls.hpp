@@ -1,5 +1,7 @@
 #pragma once
 
+#include "animation/snapping.hpp"
+
 #include <optional>
 
 namespace erhe::imgui { class Imgui_renderer; }
@@ -34,10 +36,20 @@ inline constexpr const char* c_icon_fit_to_page   = "\xf3\xb0\xbb\xb6"; // U+F0E
 // The time an edit asks for.
 [[nodiscard]] auto time_field(float time, float start_time, float end_time) -> std::optional<float>;
 
+// The whole frame an edit asks for, as the time of that frame (doc/editor/editor.md "Frames"); a time off a frame is marked.
+[[nodiscard]] auto frame_field(float time, float frame_rate, float start_time, float end_time) -> std::optional<float>;
+
+// The magnet button of a window's snapping: true when pressed.
+[[nodiscard]] auto snap_button(const erhe::imgui::Imgui_renderer& imgui_renderer, Snapping snapping) -> bool;
+
+// The next toolbar item of the width goes beside the one before it, or on the next line when the window ends first.
+void next_toolbar_item(float width);
+
 void speed_field  (Scene_animation& playback);
 void autokey_combo(Animation_window& animation_window);
 
 inline constexpr float c_time_field_width   {130.0f};
+inline constexpr float c_frame_field_width  {90.0f};
 inline constexpr float c_speed_field_width  {110.0f};
 inline constexpr float c_autokey_combo_width{100.0f};
 

@@ -121,6 +121,7 @@ private:
     void contents          ();
     void empty_state       (Scene_root& scene_root);
     void toolbar_row       (const Shown& shown);
+    void frame_rate_field  (const Shown& shown);
     void tracks_pane       (const Shown& shown);
     void ruler             (const Shown& shown, ImVec2 size);
     void track_rows        (const Shown& shown, float canvas_width);
@@ -215,6 +216,7 @@ private:
     std::size_t                                    m_menu_clip        {0};
     std::size_t                                    m_menu_track       {0};
     Snapping                                       m_snapping         {Snapping::on};
+    std::optional<float>                           m_frame_rate_edit;  // the value of the field while it is edited
     bool                                           m_has_focus        {false};
 
     // Of the frame

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "animation/snapping.hpp"
 #include "operations/sequence_live_edit.hpp"
 
 #include "erhe_scene/animation_sequence.hpp"
@@ -30,11 +31,6 @@ enum class Clip_gesture : unsigned int {
 };
 
 [[nodiscard]] auto c_str(Clip_gesture gesture) -> const char*;
-
-enum class Snapping : unsigned int {
-    off = 0,
-    on
-};
 
 // What a time may snap to, and from how far.
 class Snap_settings

@@ -59,11 +59,21 @@ with ERHE_animation channels, one animation per animated property.
   of a track and the Delete key. A held move shows the pose of the moved clip, refuses an undo and a physics play, stops
   beside an occupied place and snaps, which Ctrl inverts. Escape gives the sequence back, a drag back to its start records
   nothing, and no gesture starts during a physics play. --shots keeps the previews, a drag, a blocked one and the menus.
+- timeline-frames: the frames of the sequence's frame_rate (doc/editor/editor.md "Frames") in both windows. The Timeline's frame
+  field and frame rate field (the latter one undo entry per change, also 23.976), a scrub on its ruler that lands on a frame while the
+  magnet is on, Ctrl inverts and the magnet off leaves it, the Animation window's own magnet with the frame rate of its scene's
+  sequence (the property's default for a scene without one), the snap of a key dragged in its curve canvas, and a screenshot of
+  each toolbar. --shots keeps them.
+- physics-gate: a scene with a dynamic body and a sequence while it plays physics (doc/editor/operations.md "While a scene
+  plays"). The sequence plays and seeks, and a revert leaves its playhead and pose. The key entries of a Properties row, which
+  carry the play's text as the tooltip, and the Animation window's key buttons are disabled, sequence_edit and animation_create_key are
+  refused with that text, and all of them work after the stop.
 
 Usage: python3 scripts/animation_verify.py [--editor <binary>] [--cwd <working directory>]
                                            [--only-light-camera] [--only-material] [--only-scene]
                                            [--only-expression] [--only-window] [--only-rows] [--only-adoption]
                                            [--only-sequence] [--only-timeline] [--only-timeline-edit]
+                                           [--only-timeline-frames] [--only-physics-gate]
                                            [--shots <directory>]
 """
 
@@ -2198,6 +2208,266 @@ def run_timeline_edit(editor, shots):
     editor.close(scene)
 
 
+def float32(value):
+    return struct.unpack("f", struct.pack("f", value))[0]
+
+
+def frame_time(frame, rate):
+    """The time of a frame as the editor computes it: in double from the float rate, then a float."""
+    return float32(frame / float32(rate))
+
+
+def is_on_frame(time, rate):
+    return abs(time * rate - round(time * rate)) < 2e-4 * max(1.0, time)
+
+
+def run_timeline_frames(editor, shots):
+    log_start = len(editor.read_log())
+    posed     = Posed(editor)
+    scene     = posed.scene
+    timeline  = Timeline(editor, scene)
+
+    def shot(name):
+        if shots:
+            os.makedirs(shots, exist_ok=True)
+            editor.call("capture_screenshot", {"path": os.path.abspath(os.path.join(shots, name))})
+
+    def animation_items():
+        return editor.call("get_imgui_items", {"window": "Animation", "limit": 5000})["items"]
+
+    def animation_item(*labels):
+        return next(item for item in animation_items() if item.get("label") in labels)
+
+    def press_animation(*labels, **arguments):
+        found = animation_item(*labels)
+        editor.call("imgui_click", dict({"window": found["window"], "id": found["id"]}, **arguments))
+        posed.settle()
+
+    def type_into(press, text):
+        press()
+        editor.call("type_text", {"text": text})
+        editor.call("key_press", {"key": "enter"})
+        posed.settle()
+
+    def time_of():
+        return timeline.playback()["time"]
+
+    ids      = make_animations(posed, ("Walk", "Mover", "translation", "4 0 0"))
+    viewport = find_viewport_title(editor, scene)
+    layout   = lambda: lay_out_windows(
+        editor, viewport,
+        {"window": "Animation", "target": viewport, "direction": "down", "fraction": 0.25},
+        {"window": "Timeline", "target": "Animation", "direction": "right", "fraction": 0.5})
+    layout()
+    magnet = "\U000f0347"
+
+    # The Animation window without a sequence: the frame rate of the property's default.
+    editor.call("set_animation_target", {"animation": "Walk", "scene_name": scene})
+    posed.settle()
+    strip = lambda: animation_item("timeline_strip")
+    scrub = lambda fraction, **arguments: (editor.call("mouse_drag", dict({"from": [strip()["x"] + 0.2 * strip()["width"], strip()["center_y"]], "to": [strip()["x"] + fraction * strip()["width"], strip()["center_y"]]}, **arguments)), posed.settle(), time_of())[-1]
+    on = scrub(0.373)
+    check("timeline-frames: the Animation window's scrub lands on a frame of the default 30 fps without a sequence", is_on_frame(on, 30.0) and (on > 0.0), str(on))
+    inverted = scrub(0.373, modifiers=["ctrl"])
+    check("timeline-frames: Ctrl inverts it", (not is_on_frame(inverted, 30.0)) and (abs(inverted - on) < 0.5 / 30.0 + 1e-6), f"{inverted} {on}")
+    press_animation(magnet)
+    off = scrub(0.373)
+    check("timeline-frames: the magnet of the window turns it off", (off == inverted), f"{off} {inverted}")
+    press_animation(magnet)
+    check("timeline-frames: and on", scrub(0.373) == on)
+    shot("timeline_frames_animation.png")
+
+    # A key dragged in the curve canvas lands on a frame; the keys are at 0 s and 2 s.
+    editor.call("set_window_visibility", {"title": "Animation", "visible": True, "focus": True})
+    posed.settle()
+    end_time = lambda: editor.call("get_scene_animations", {"scene_name": scene})["animations"][0]["end_time"]
+
+    def key_point():
+        canvas = max((item for item in editor.call("get_imgui_items", {"limit": 5000, "visible_only": False})["items"] if "curve_pane" in item.get("window", "")), key=lambda item: item["width"] * item["height"])
+        # Times -0.1 - 2.1 and values -0.4 - 4.4 under a ruler of 22 pixels.
+        return [canvas["x"] + (canvas["width"] * (2.1 / 2.2)), canvas["y"] + canvas["height"] - ((canvas["height"] - 22.0) * (4.4 / 4.8))]
+
+    def drag_key(**arguments):
+        x, y = key_point()
+        editor.call("mouse_drag", dict({"from": [x, y], "to": [x + 41.0, y]}, **arguments))
+        posed.settle()
+        return end_time()
+
+    depth = posed.depth()
+    snapped = drag_key()
+    check("timeline-frames: a key dragged in the curve canvas lands on a frame", is_on_frame(snapped, 30.0) and (snapped != 2.0), str(snapped))
+    posed.step("undo")
+    check("timeline-frames: its undo gives the time back, and the drag was one entry", (end_time() == 2.0) and (posed.depth() == depth), f"{end_time()} {posed.depth() - depth}")
+    free = drag_key(modifiers=["ctrl"])
+    posed.step("undo")
+    check("timeline-frames: Ctrl leaves the time as dragged", (not is_on_frame(free, 30.0)) and (abs(free - snapped) <= 0.5 / 30.0 + 1e-6) and (frame_time(round(free * 30.0), 30.0) == snapped), f"{free} {snapped}")
+    press_animation(magnet)
+    off = drag_key()
+    posed.step("undo")
+    press_animation(magnet)
+    check("timeline-frames: so does the magnet off", off == free, f"{off} {free}")
+
+    # The Timeline: the sequence and its frame fields.
+    edit = lambda action, **arguments: (editor.call("sequence_edit", dict({"scene_name": scene, "action": action}, **arguments)), posed.settle())
+    edit("add_track")
+    edit("place_clip", animation="Walk", track=0, start=0.0)
+    editor.call("set_item_property", {"scene_name": scene, "item_id": timeline.read()["sequence"]["id"], "property": "end_time", "value": 4.0})
+    posed.settle()
+    layout()
+    timeline.press("\U000f0ef6", "Frame the sequence (Home)")
+    shot("timeline_frames_timeline.png")
+    check("timeline-frames: a sequence has 30 fps by default", timeline.read()["sequence"]["frame_rate"] == 30.0)
+    type_into(lambda: timeline.press("##frame", modifiers=["ctrl"]), "15")
+    state = timeline.playback()
+    check("timeline-frames: the frame field seeks the sequence to the time of the frame", (state["source"], state["time"]) == ("sequence", frame_time(15, 30.0)), str(state))
+    depth = posed.depth()
+    type_into(lambda: timeline.press("##frame_rate", modifiers=["ctrl"]), "24")
+    check("timeline-frames: the frame rate field sets the rate of the sequence in one undo entry", (timeline.read()["sequence"]["frame_rate"], posed.depth()) == (24.0, depth + 1), f"{timeline.read()['sequence']['frame_rate']} {posed.depth() - depth}")
+    posed.step("undo")
+    check("timeline-frames: its undo gives 30 fps back", (timeline.read()["sequence"]["frame_rate"], posed.depth()) == (30.0, depth))
+    posed.step("redo")
+    rate = timeline.read()["sequence"]["frame_rate"]
+
+    # A scrub on the ruler lands on a frame of 24 fps.
+    target = 1.0137
+    snapped_scrub = lambda **arguments: (timeline.drag(timeline.point(0.5), timeline.point(target), **arguments), timeline.settle(), time_of())[-1]
+    on = snapped_scrub()
+    check("timeline-frames: a scrub on the ruler lands on a frame", is_on_frame(on, 24.0) and (abs(on - target) <= 0.5 / 24.0 + 0.01), f"{on}")
+    free = snapped_scrub(modifiers=["ctrl"])
+    check("timeline-frames: Ctrl leaves the scrub where it is", (not is_on_frame(free, 24.0)) and (abs(free - target) < 0.01), f"{free}")
+    timeline.press(magnet)
+    check("timeline-frames: the magnet of the Timeline turns it off", not is_on_frame(snapped_scrub(), 24.0))
+    check("timeline-frames: and Ctrl then snaps", is_on_frame(snapped_scrub(modifiers=["ctrl"]), 24.0))
+    timeline.press(magnet)
+    check("timeline-frames: the magnet of the Animation window is its own", is_on_frame(snapped_scrub(), 24.0))
+
+    # The Animation window follows the sequence.
+    editor.call("set_animation_target", {"animation": "Walk", "scene_name": scene})
+    posed.settle()
+    editor.call("animation_playback", {"scene_name": scene, "source": "sequence"})
+    posed.settle()
+    check("timeline-frames: with a sequence the Animation window scrubs on its 24 fps", is_on_frame(scrub(0.373), 24.0) and (not is_on_frame(scrub(0.373, modifiers=["ctrl"]), 24.0)))
+
+    # 23.976 fps: the time of a frame is computed in double from the rate and made a float.
+    type_into(lambda: timeline.press("##frame_rate", modifiers=["ctrl"]), "23.976")
+    rate = timeline.read()["sequence"]["frame_rate"]
+    check("timeline-frames: a fractional rate is kept", abs(rate - 23.976) < 1e-5, str(rate))
+    for frame in (24, 90):
+        type_into(lambda: timeline.press("##frame", modifiers=["ctrl"]), str(frame))
+        check(f"timeline-frames: frame {frame} of 23.976 fps is {frame} / rate", time_of() == frame_time(frame, rate), f"{time_of()} {frame_time(frame, rate)}")
+    posed.step("undo")
+    layout()
+    shot("timeline_frames_timeline_after.png")
+    editor.call("set_window_layout", {"placements": [{"window": viewport}, {"window": "Animation", "target": viewport, "direction": "down", "fraction": 0.25}, {"window": "Timeline", "target": "Animation", "direction": "right", "fraction": 0.2}]})
+    editor.wait_frames(4)
+    shot("timeline_frames_narrow.png")
+    errors = [line for line in editor.read_log()[log_start:].splitlines() if "] [E] [" in line]
+    check("timeline-frames: the group logs no error", not errors, "\n".join(errors))
+    editor.close(scene)
+
+
+def run_physics_gate(editor, shots):
+    log_start = len(editor.read_log())
+    posed     = Posed(editor)
+    scene     = posed.scene
+    timeline  = Timeline(editor, scene)
+    rows      = Rows(editor, scene)
+    refused   = "the scene is playing"
+    editor.call("create_shape", {"scene_name": scene, "shape": "box", "name": "Crate", "position": [3.0, 4.0, 0.0], "motion_mode": "dynamic"})
+    editor.call("create_material", {"scene_name": scene, "name": "Paint"})
+    posed.settle()
+    make_animations(posed, ("Walk", "Mover", "translation", "4 0 0"))
+    for time, value in ((0.0, 0.25), (1.0, 0.75)):
+        posed.set_value("Paint", "metallic", value)
+        editor.call("animation_create_key", {"scene_name": scene, "items": ["Paint"], "properties": ["metallic"], "time": time})
+        posed.playback(action="stop")
+    editor.call("sequence_edit", {"scene_name": scene, "action": "add_track"})
+    editor.call("sequence_edit", {"scene_name": scene, "action": "place_clip", "animation": "Walk", "track": 0, "start": 0.5})
+    posed.settle()
+    viewport = find_viewport_title(editor, scene)
+    lay_out_windows(editor, viewport, {"window": "Animation", "target": viewport, "direction": "down", "fraction": 0.25}, {"window": "Timeline", "target": "Animation", "direction": "right", "fraction": 0.5},
+                    {"window": "Properties", "target": viewport, "direction": "left", "fraction": 0.3})
+    posed.playback(scene_name=scene, source="sequence", time=1.0)
+    rows.select("Paint")
+    animation = next(a["name"] for a in editor.call("get_scene_animations", {"scene_name": scene})["animations"] if any(c["target"] == "Paint" for c in a["channels"]))
+    editor.call("set_animation_target", {"animation": animation, "scene_name": scene})
+    posed.playback(scene_name=scene, source=animation, time=0.0)
+    keys    = lambda: [(a["name"], [c["keyframes"] for c in a["channels"]]) for a in editor.call("get_scene_animations", {"scene_name": scene})["animations"]]
+    x       = lambda: numbers(posed.value("Mover", "translation")[0])[0]
+    crate_y = lambda: float(posed.value("Crate", "translation")[0].split()[1])
+
+    def menu_state():
+        rows.open_menu("Metallic")
+        found = {label: rows.entry(label) for label in ("Insert Key", "Remove Key", "Remove Channel", "Show in Animation Window")}
+        tips  = {label: rows.hover_text(found[label]["window"], found[label]["id"]) for label in ("Insert Key", "Remove Key", "Remove Channel") if found[label] is not None}
+        rows.close_menu()
+        return found, tips
+
+    found, _ = menu_state()
+    check("physics-gate: before a play the key entries of a row are enabled", not any(found[label]["status"]["disabled"] for label in ("Insert Key", "Remove Key", "Remove Channel")), str(found))
+    pose, depth, before_y, entries = None, posed.depth(), crate_y(), keys()
+    editor.call("physics_play", {"scene_name": scene})
+    editor.wait_frames(6)
+
+    # Key entries of a row: the menu opens, its edits are disabled with the play's text.
+    found, tips = menu_state()
+    check("physics-gate: the key entries of a row are disabled during the play", all(found[label]["status"]["disabled"] for label in ("Insert Key", "Remove Key", "Remove Channel")), str(found))
+    check("physics-gate: each carries the play's text as its tooltip", all(refused in text for text in tips.values()) and (len(tips) == 3), str(tips))
+    check("physics-gate: Show in Animation Window stays enabled", not found["Show in Animation Window"]["status"]["disabled"], str(found["Show in Animation Window"]))
+    check("physics-gate: the menu edits nothing", (keys() == entries) and (posed.depth() == depth), f"{keys()} {posed.depth() - depth}")
+
+    # The sequence plays and seeks while the scene plays physics.
+    posed.playback(scene_name=scene, source="sequence", time=1.5)
+    pose = x()
+    check("physics-gate: the body falls and the sequence shows its pose", (crate_y() < before_y) and (abs(pose - 2.0) < 1e-3), f"{crate_y()} {before_y} {pose}")
+    posed.playback(scene_name=scene, source="sequence", time=2.0)
+    check("physics-gate: a seek during the play moves the pose of the sequence", abs(x() - 3.0) < 1e-3, f"{x()}")
+    posed.playback(scene_name=scene, time=1.5)
+    timeline.press("\U000f040a", "Play the sequence")
+    check("physics-gate: the Timeline's Play works", timeline.playback()["state"] == "playing", str(timeline.playback()))
+    timeline.press("\U000f03e4", "Pause")
+    posed.playback(scene_name=scene, time=1.5)
+
+    # The Animation window's key buttons.
+    buttons = {label: animation_button for label in ("+ Key", "- Key", "Insert Key") for animation_button in [next(item for item in editor.call("get_imgui_items", {"window": "Animation", "limit": 5000})["items"] if item.get("label") == label)]}
+    check("physics-gate: the Animation window's key buttons are disabled", all(item["status"]["disabled"] for item in buttons.values()), str(buttons))
+    texts = {label: rows.hover_text("Animation", item["id"]) for label, item in buttons.items()}
+    check("physics-gate: with the play's text", all(refused in text for text in texts.values()), str(texts))
+
+    # MCP: the edit is refused, the transport is not.
+    sequence = timeline.read()["sequence"]
+    for action, arguments in (("add_track", {}), ("place_clip", {"animation": "Walk", "start": 3.0}), ("edit_clip", {"clip": 0, "speed": 2.0}), ("remove_clip", {"clip": 0})):
+        text = editor.refusal("sequence_edit", dict({"scene_name": scene, "action": action}, **arguments))
+        check(f"physics-gate: sequence_edit {action} is refused with the play's text", (text is not None) and (refused in text), str(text))
+    text = editor.refusal("animation_create_key", {"scene_name": scene, "items": ["Paint"], "properties": ["metallic"], "time": 0.5})
+    check("physics-gate: animation_create_key is refused with the play's text", (text is not None) and (refused in text), str(text))
+    check("physics-gate: nothing changed", (timeline.read()["sequence"] == sequence) and (keys() == entries) and (posed.depth() == depth), f"{keys()} {posed.depth() - depth}")
+    posed.playback(scene_name=scene, edit_clip=0)
+    check("physics-gate: the choice of the edit clip is session state and works", timeline.playback()["edit_clip"] == 0)
+    posed.playback(scene_name=scene, edit_clip=None, source="sequence", time=1.75)
+    playhead, shown = timeline.playback()["time"], x()
+    editor.call("physics_stop", {"scene_name": scene, "result": "revert"})
+    editor.wait_frames(4)
+    state = timeline.playback()
+    check("physics-gate: a revert leaves the playhead and the pose", (state["source"], state["time"], x()) == ("sequence", playhead, shown) and (crate_y() == before_y), f"{state} {x()} {shown} {crate_y()} {before_y}")
+    check("physics-gate: and the history", (posed.depth() == depth) and (keys() == entries), f"{posed.depth() - depth}")
+
+    # After the stop.
+    posed.playback(scene_name=scene, source=animation, time=0.0)
+    rows.select("Paint")
+    found, _ = menu_state()
+    check("physics-gate: after the stop the key entries are enabled again", not any(found[label]["status"]["disabled"] for label in ("Insert Key", "Remove Channel")), str(found))
+    rows.choose("Metallic", "Remove Channel")
+    check("physics-gate: Remove Channel works and is one undo entry", (posed.depth() == depth + 1) and (keys() != entries), f"{posed.depth() - depth} {keys()}")
+    posed.step("undo")
+    editor.call("sequence_edit", {"scene_name": scene, "action": "add_track"})
+    posed.settle()
+    check("physics-gate: so does sequence_edit", len(timeline.read()["sequence"]["tracks"]) == 2)
+    errors = [line for line in editor.read_log()[log_start:].splitlines() if "] [E] [" in line]
+    check("physics-gate: the group logs no error", not errors, "\n".join(errors))
+    editor.close(scene)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
@@ -2212,6 +2482,8 @@ def main():
     parser.add_argument("--only-sequence", action="store_true", help="run only the sequence group")
     parser.add_argument("--only-timeline", action="store_true", help="run only the timeline group")
     parser.add_argument("--only-timeline-edit", action="store_true", help="run only the timeline-edit group")
+    parser.add_argument("--only-timeline-frames", action="store_true", help="run only the timeline-frames group")
+    parser.add_argument("--only-physics-gate", action="store_true", help="run only the physics-gate group")
     parser.add_argument("--shots", default=None, help="directory the rows, window, sequence and timeline groups write their screenshots to")
     args = parser.parse_args()
 
@@ -2219,7 +2491,7 @@ def main():
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression or args.only_window or args.only_rows or args.only_adoption or args.only_sequence or args.only_timeline or args.only_timeline_edit)
+        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression or args.only_window or args.only_rows or args.only_adoption or args.only_sequence or args.only_timeline or args.only_timeline_edit or args.only_timeline_frames or args.only_physics_gate)
         if run_all or args.only_light_camera:
             run_light_camera(editor, work)
         if run_all or args.only_material:
@@ -2240,6 +2512,10 @@ def main():
             run_timeline(editor, args.shots)
         if run_all or args.only_timeline_edit:
             run_timeline_edit(editor, args.shots)
+        if run_all or args.only_timeline_frames:
+            run_timeline_frames(editor, args.shots)
+        if run_all or args.only_physics_gate:
+            run_physics_gate(editor, args.shots)
     finally:
         if editor is not None:
             editor.stop()

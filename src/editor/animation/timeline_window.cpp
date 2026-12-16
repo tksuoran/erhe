@@ -1,6 +1,7 @@
 #include "animation/timeline_window.hpp"
 
 #include "animation/animation_window.hpp"
+#include "animation/frame_time.hpp"
 #include "animation/scene_animation.hpp"
 #include "animation/transport_controls.hpp"
 #include "app_context.hpp"
@@ -54,6 +55,7 @@ constexpr float c_hatch_spacing_px   = 7.0f;
 constexpr float c_min_tick_px        = 4.0f;
 constexpr float c_arrow_size_px      = 4.0f;
 constexpr float c_arrow_spacing_px   = 18.0f;
+constexpr float c_frame_rate_field_width = 100.0f;
 
 constexpr ImU32 c_playhead_color    = IM_COL32( 90, 200, 220, 255);
 constexpr ImU32 c_clip_color        = IM_COL32( 52,  92, 138, 255);
@@ -73,7 +75,6 @@ constexpr ImU32 c_blocking_color    = IM_COL32(255,  92,  72, 255);
 constexpr ImU32 c_retime_color      = IM_COL32(220, 130, 255, 255); // the edge whose drag changes the speed
 constexpr ImU32 c_ghost_color       = IM_COL32( 92, 150, 220, 130);
 constexpr ImU32 c_readout_color     = IM_COL32( 24,  24,  28, 235);
-constexpr ImVec4 c_active_button    {0.20f, 0.42f, 0.62f, 1.0f};
 constexpr ImVec4 c_muted_button     {0.62f, 0.42f, 0.10f, 1.0f};
 
 // The way the hatching of a held gap leans: a pose held on from before the gap, or held back from behind it.
@@ -112,18 +113,14 @@ auto draw_reverse_arrow(ImDrawList& draw_list, const float x, const float y, con
     return (1.5f * c_arrow_size_px) + 4.0f;
 }
 
+[[nodiscard]] auto get_frame_rate(const Animation_sequence& sequence) -> float
+{
+    return sequence.get_value(Animation_sequence::frame_rate_property);
+}
+
 [[nodiscard]] auto is_selected(const Sequence_view& view, const std::size_t clip) -> bool
 {
     return std::find(view.selection.begin(), view.selection.end(), clip) != view.selection.end();
-}
-
-// The next toolbar item of the width goes beside the one before it, or on the next line when the window ends first.
-void next_toolbar_item(const float width)
-{
-    ImGui::SameLine();
-    if (ImGui::GetContentRegionAvail().x < width) {
-        ImGui::NewLine();
-    }
 }
 
 } // anonymous namespace
@@ -609,6 +606,14 @@ void Timeline_window::toolbar_row(const Shown& shown)
         play_sequence(shown);
         playback.seek(time.value());
     }
+    next_toolbar_item(c_frame_field_width);
+    const std::optional<float> frame = frame_field(is_source ? playback.get_time() : 0.0f, get_frame_rate(*shown.sequence), 0.0f, m_end_time);
+    if (frame.has_value()) {
+        play_sequence(shown);
+        playback.seek(frame.value());
+    }
+    next_toolbar_item(c_frame_rate_field_width);
+    frame_rate_field(shown);
     next_toolbar_item(c_speed_field_width);
     speed_field(playback);
     next_toolbar_item(button);
@@ -616,16 +621,8 @@ void Timeline_window::toolbar_row(const Shown& shown)
         shown.view.frame_all = true;
     }
     next_toolbar_item(button);
-    const bool is_snapping = (m_snapping == Snapping::on);
-    if (is_snapping) {
-        ImGui::PushStyleColor(ImGuiCol_Button, c_active_button);
-    }
-    const bool is_snapping_pressed = transport_button(m_imgui_renderer, c_icon_magnet, is_snapping ? "Snapping is on (Ctrl while dragging inverts)" : "Snapping is off (Ctrl while dragging inverts)");
-    if (is_snapping) {
-        ImGui::PopStyleColor();
-    }
-    if (is_snapping_pressed) {
-        m_snapping = is_snapping ? Snapping::off : Snapping::on;
+    if (snap_button(m_imgui_renderer, m_snapping)) {
+        m_snapping = (m_snapping == Snapping::on) ? Snapping::off : Snapping::on;
     }
 
     const char* const autokey_label = "Autokey";
@@ -659,6 +656,40 @@ void Timeline_window::toolbar_row(const Shown& shown)
             ImGui::EndTooltip();
         }
     }
+}
+
+void Timeline_window::frame_rate_field(const Shown& shown)
+{
+    edit_control(
+        *shown.sequence, "Set Frame Rate",
+        [this, &shown]() {
+            const erhe::property::Dependency_property& property = Animation_sequence::frame_rate_property.get();
+            const float                                current  = get_frame_rate(*shown.sequence);
+            float                                      edited   = m_frame_rate_edit.value_or(current);
+            ImGui::SetNextItemWidth(c_frame_rate_field_width);
+            if (ImGui::DragFloat("##frame_rate", &edited, 0.1f, 1.0f, 1000.0f, "%g fps", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_AlwaysClamp)) {
+                m_frame_rate_edit = edited; // recorded when the edit ends: one undo entry per edit
+            }
+            if (ImGui::IsItemDeactivatedAfterEdit() && m_frame_rate_edit.has_value()) {
+                const float value = m_frame_rate_edit.value();
+                m_frame_rate_edit.reset();
+                if (value != current) {
+                    static_cast<void>(
+                        m_context.operation_stack->queue(
+                            std::make_shared<Property_set_operation>(
+                                shown.sequence, property, shown.sequence->read_local_state(property), erhe::property::Local_state{erhe::property::make_value(value)}
+                            )
+                        )
+                    );
+                }
+            } else if (!ImGui::IsItemActive() && !ImGui::IsItemDeactivatedAfterEdit()) {
+                m_frame_rate_edit.reset();
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("Frames per second of the sequence, for the frame field and for snapping; times stay in seconds");
+            }
+        }
+    );
 }
 
 void Timeline_window::tracks_pane(const Shown& shown)
@@ -723,7 +754,8 @@ void Timeline_window::ruler(const Shown& shown, const ImVec2 size)
     const std::optional<float> scrub_time = axis.scrub((is_active && ImGui::IsMouseDown(ImGuiMouseButton_Left)) ? Button_state::down : Button_state::up, io.MousePos.x);
     if (scrub_time.has_value()) {
         play_sequence(shown);
-        shown.playback.seek(scrub_time.value());
+        const bool is_snapping = (m_snapping == Snapping::on) != io.KeyCtrl;
+        shown.playback.seek(is_snapping ? snap_to_frame(scrub_time.value(), get_frame_rate(*shown.sequence)) : scrub_time.value());
     }
     if (m_ruler_hovered || axis.is_scrubbing()) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
@@ -1249,8 +1281,13 @@ void Timeline_window::drop_target(const Shown& shown)
             );
             m_drop_label = animation->get_name();
             const Animation_clip& clip = m_drop.value().clip;
-            char                  text[128];
-            snprintf(text, sizeof(text), "%.3f s - %.3f s%s", static_cast<double>(clip.start), static_cast<double>(clip.get_end_time()), (clip.track >= track_count) ? "\nnew track" : "");
+            const float           frame_rate = get_frame_rate(*shown.sequence);
+            char                  start_frame[24];
+            char                  end_frame  [24];
+            format_frame(start_frame, clip.start, frame_rate);
+            format_frame(end_frame, clip.get_end_time(), frame_rate);
+            char                  text[160];
+            snprintf(text, sizeof(text), "%.3f s - %.3f s   %s - %s%s", static_cast<double>(clip.start), static_cast<double>(clip.get_end_time()), start_frame, end_frame, (clip.track >= track_count) ? "\nnew track" : "");
             drop_tooltip(text, ImGui::GetColorU32(ImGuiCol_Text));
             if (payload->IsDelivery()) {
                 place_clip_of(shown.scene_root, shown.sequence, clip);
@@ -1500,13 +1537,18 @@ void Timeline_window::draw_drag(const Shown& shown)
         const Drag_press&     press   = m_drag.get_press();
         const double          start   = static_cast<double>(clip.start);
         const double          end     = static_cast<double>(clip.get_end_time());
-        char                  text[128];
+        const float           frame_rate = get_frame_rate(*shown.sequence);
+        char                  start_frame[24];
+        char                  end_frame  [24];
+        format_frame(start_frame, clip.start, frame_rate);
+        format_frame(end_frame, clip.get_end_time(), frame_rate);
+        char                  text[160];
         if (press.gesture == Clip_gesture::retime) {
-            snprintf(text, sizeof(text), "speed %.3f   %.3f s - %.3f s", static_cast<double>(clip.speed), start, end);
+            snprintf(text, sizeof(text), "speed %.3f   %.3f s - %.3f s   %s - %s", static_cast<double>(clip.speed), start, end, start_frame, end_frame);
         } else if ((press.gesture == Clip_gesture::trim) && (clip.repeat_count > 1.0f)) {
-            snprintf(text, sizeof(text), "%.3f s - %.3f s   repeat %.3g", start, end, static_cast<double>(clip.repeat_count));
+            snprintf(text, sizeof(text), "%.3f s - %.3f s   %s - %s   repeat %.3g", start, end, start_frame, end_frame, static_cast<double>(clip.repeat_count));
         } else {
-            snprintf(text, sizeof(text), "%.3f s - %.3f s%s", start, end, m_drag.is_at_source_end() ? "   no more keys" : "");
+            snprintf(text, sizeof(text), "%.3f s - %.3f s   %s - %s%s", start, end, start_frame, end_frame, m_drag.is_at_source_end() ? "   no more keys" : "");
         }
         if (press.part != Clip_part::body) {
             draw_edge(shown, grabbed.value(), press.part, press.gesture);

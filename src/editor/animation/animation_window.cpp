@@ -1,6 +1,7 @@
 #include "animation/animation_window.hpp"
 
 #include "animation/animation_keying.hpp"
+#include "animation/frame_time.hpp"
 #include "animation/scene_animation.hpp"
 #include "animation/transport_controls.hpp"
 #include "app_context.hpp"
@@ -19,6 +20,7 @@
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_scene/animation.hpp"
+#include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
 
@@ -212,13 +214,48 @@ void Animation_window::scrub_target_to(const float target_time)
         return;
     }
     if (!m_animation) {
-        playback->seek(target_time); // the canvas of no animation is in the time of the playhead
+        scrub_seek(*playback, target_time); // the canvas of no animation is in the time of the playhead
         return;
     }
     const std::optional<float> time = (playback->get_edit_animation() == m_animation) ? playback->find_time_of_edit_time(target_time) : std::optional<float>{};
     if (time.has_value()) {
-        playback->seek(time.value());
+        scrub_seek(*playback, time.value());
     }
+}
+
+void Animation_window::scrub_seek(Scene_animation& playback, const float time) const
+{
+    const bool is_snapping = (m_snapping == Snapping::on) != ImGui::GetIO().KeyCtrl;
+    playback.seek(is_snapping ? snap_to_frame(time, get_frame_rate()) : time);
+}
+
+auto Animation_window::get_frame_rate() const -> float
+{
+    const Scene_animation* const playback = get_playback();
+    if ((playback != nullptr) && playback->get_sequence()) {
+        return playback->get_sequence()->get_value(erhe::scene::Animation_sequence::frame_rate_property);
+    }
+    return std::get<float>(
+        erhe::scene::Animation_sequence::frame_rate_property.get().get_default_value(erhe::scene::Animation_sequence::property_owner_type())
+    );
+}
+
+auto Animation_window::get_snapped_key_delta(const float time_delta) const -> float
+{
+    const bool is_snapping = (m_snapping == Snapping::on) != ImGui::GetIO().KeyCtrl;
+    if (!is_snapping || (time_delta == 0.0f) || m_drag_initial.empty()) {
+        return time_delta;
+    }
+    // The pressed key lands on a frame and the others keep their distance to it.
+    std::size_t pressed = 0;
+    for (std::size_t i = 0; i < m_selection.size(); ++i) {
+        if (m_selection[i] == m_pressed_point) {
+            pressed = i;
+            break;
+        }
+    }
+    const float start = m_drag_initial[pressed].x;
+    return snap_to_frame(start + time_delta, get_frame_rate()) - start;
 }
 
 void Animation_window::set_autokey_mode(const Autokey_mode mode)
@@ -500,18 +537,29 @@ void Animation_window::transport_toolbar()
         ImGui::EndDisabled();
     }
 
-    ImGui::SameLine();
+    next_toolbar_item(c_speed_field_width);
     speed_field(*playback);
 
-    ImGui::SameLine();
+    next_toolbar_item(c_time_field_width);
     const std::optional<float> time = time_field(playback->get_time(), playback->get_start_time(), playback->get_end_time());
     if (time.has_value()) {
         playback->seek(time.value());
     }
 
-    ImGui::SameLine();
+    next_toolbar_item(c_frame_field_width);
+    const std::optional<float> frame = frame_field(playback->get_time(), get_frame_rate(), playback->get_start_time(), playback->get_end_time());
+    if (frame.has_value()) {
+        playback->seek(frame.value());
+    }
+
+    next_toolbar_item(ImGui::GetFrameHeight() * 1.5f);
     if (transport_button(m_imgui_renderer, c_icon_fit_to_page, "Frame visible curves (Home)")) {
         m_frame_all_queued = true;
+    }
+
+    next_toolbar_item(ImGui::GetFrameHeight() * 1.5f);
+    if (snap_button(m_imgui_renderer, m_snapping)) {
+        m_snapping = (m_snapping == Snapping::on) ? Snapping::off : Snapping::on;
     }
 }
 
@@ -728,7 +776,7 @@ void Animation_window::timeline_strip()
         io.MousePos.x
     );
     if (strip_scrub.has_value()) {
-        playback->seek(strip_scrub.value());
+        scrub_seek(*playback, strip_scrub.value());
     }
     if (hovered || active) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
@@ -1792,7 +1840,7 @@ void Animation_window::curve_canvas()
                 const bool lock_value = io.KeyShift && !io.KeyAlt;
                 const bool lock_time  = io.KeyShift && io.KeyAlt;
                 apply_key_drag(
-                    lock_time  ? 0.0f : delta_px.x * time_per_px,
+                    lock_time  ? 0.0f : get_snapped_key_delta(delta_px.x * time_per_px),
                     lock_value ? 0.0f : -delta_px.y * value_per_px
                 );
             }

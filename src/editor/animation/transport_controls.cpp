@@ -1,6 +1,7 @@
 #include "animation/transport_controls.hpp"
 
 #include "animation/animation_window.hpp"
+#include "animation/frame_time.hpp"
 #include "animation/scene_animation.hpp"
 #include "windows/armed_accent.hpp"
 
@@ -8,7 +9,14 @@
 
 #include <imgui/imgui.h>
 
+#include <algorithm>
+#include <cmath>
+
 namespace editor {
+
+namespace {
+constexpr ImVec4 c_active_button{0.20f, 0.42f, 0.62f, 1.0f};
+}
 
 auto transport_button(const erhe::imgui::Imgui_renderer& imgui_renderer, const char* const icon, const char* const tooltip) -> bool
 {
@@ -45,6 +53,41 @@ auto time_field(const float time, const float start_time, const float end_time) 
         ImGui::SetTooltip("Current time (drag to scrub)");
     }
     return changed ? std::optional<float>{edited} : std::nullopt;
+}
+
+auto frame_field(const float time, const float frame_rate, const float start_time, const float end_time) -> std::optional<float>
+{
+    // The range holds the whole frames of [start_time, end_time]; a range inside one frame holds that frame.
+    const int first = static_cast<int>(std::ceil (static_cast<double>(start_time) * static_cast<double>(frame_rate) - 1.0e-6));
+    const int last  = std::max(first, static_cast<int>(std::floor(static_cast<double>(end_time) * static_cast<double>(frame_rate) + 1.0e-6)));
+    int       frame = static_cast<int>(get_nearest_frame(time, frame_rate));
+    ImGui::SetNextItemWidth(c_frame_field_width);
+    const bool changed = ImGui::DragInt("##frame", &frame, 0.25f, first, last, is_on_frame(time, frame_rate) ? "f %d" : "f ~%d", ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Current frame at the frame rate (drag to scrub); ~ marks a time between two frames");
+    }
+    return changed ? std::optional<float>{get_frame_time(frame, frame_rate)} : std::nullopt;
+}
+
+auto snap_button(const erhe::imgui::Imgui_renderer& imgui_renderer, const Snapping snapping) -> bool
+{
+    const bool is_snapping = (snapping == Snapping::on);
+    if (is_snapping) {
+        ImGui::PushStyleColor(ImGuiCol_Button, c_active_button);
+    }
+    const bool pressed = transport_button(imgui_renderer, c_icon_magnet, is_snapping ? "Snapping is on (Ctrl while dragging inverts)" : "Snapping is off (Ctrl while dragging inverts)");
+    if (is_snapping) {
+        ImGui::PopStyleColor();
+    }
+    return pressed;
+}
+
+void next_toolbar_item(const float width)
+{
+    ImGui::SameLine();
+    if (ImGui::GetContentRegionAvail().x < width) {
+        ImGui::NewLine();
+    }
 }
 
 void speed_field(Scene_animation& playback)

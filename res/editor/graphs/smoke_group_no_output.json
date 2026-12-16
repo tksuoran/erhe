@@ -1,0 +1,1 @@
+{"version": 1, "nodes": [{"type": "group_input", "parameters": {}}, {"type": "subdivide", "parameters": {"mode": 0, "iterations": 1}}], "links": [{"source_node": 0, "source_slot": 0, "sink_node": 1, "sink_slot": 0}]}

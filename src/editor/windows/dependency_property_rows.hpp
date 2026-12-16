@@ -254,6 +254,7 @@ private:
     std::string                                              m_key_refusal;
     std::size_t                                              m_key_removable_body_count{0};
     Key_mark                                                 m_key_menu_mark{};
+    Play_hold                                                m_key_menu_hold{Play_hold::none}; // of the frame the key menu opened
     bool                                                     m_key_removable{false}; // a key at the playhead that is not the last of its channel
     std::string                                              m_text_scratch;
     // Array rows (D34): the element fields edit these, cleared and refilled

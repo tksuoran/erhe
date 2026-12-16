@@ -195,7 +195,9 @@ take no key.
   Insert Key" when a rigid body is all that stands in the way; Remove Key,
   disabled on the only key of a channel; Remove Channel. Show in Animation
   Window shows that window with the curves of the row's property alone. What
-  the entries offer is asked once, when the menu opens.
+  the entries offer is asked once, when the menu opens. While a scene plays
+  physics the menu opens as well, with Insert Key, Remove Key and Remove Channel
+  disabled and the play's refusal as their tooltip.
 - An edit at a shown pose adopts it with its first write
   (`adopt_playback_value()`, `doc/editor/editor.md` "Adopting a pose"), for each
   selected item by itself: an item whose edit is given up or ends at the pose it

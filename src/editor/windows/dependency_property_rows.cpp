@@ -19,6 +19,7 @@
 #include "level/level_kits.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/play_gate_scope.hpp"
 #include "operations/pose_adoption_operation.hpp"
 #include "operations/property_set_operation.hpp"
 #include "operations/style_set_operation.hpp"
@@ -927,6 +928,12 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
             const bool changed = draw_widget(property, metadata, value, mixed, immediate);
             ImGui::EndDisabled();
             if (read_only) {
+                if (playing && !sealed && !property.is_read_only()) { // the menu opens during a play: its edits are disabled with the play's text
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_AllowWhenBlockedByPopup) && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+                        ImGui::OpenPopup("property_row_context"); // BeginPopupContextItem() skips a disabled item
+                    }
+                    context_menu(property, metadata);
+                }
                 return;
             }
             if (immediate) {
@@ -2002,6 +2009,7 @@ void Dependency_property_rows::open_key_menu(const Dependency_property& property
     m_key_removable_body_count = offer.removable_body_count;
     m_key_menu_mark            = Key_mark::none;
     m_key_removable            = false;
+    m_key_menu_hold            = m_context.operation_stack->get_play_hold(); // asked once, with the rest of the menu
     for (const std::shared_ptr<erhe::Item_base>& item : *m_items) {
         Scene_animation* const playback = find_scene_animation(m_context, *item);
         const std::shared_ptr<erhe::scene::Animation> animation = (playback != nullptr) ? playback->get_edit_animation() : std::shared_ptr<erhe::scene::Animation>{};
@@ -2022,27 +2030,36 @@ void Dependency_property_rows::key_menu(const Dependency_property& property)
     if (ImGui::IsWindowAppearing()) {
         open_key_menu(property);
     }
-    if (ImGui::MenuItem("Insert Key", nullptr, false, m_key_refusal.empty())) {
+    const bool is_playing = (m_key_menu_hold == Play_hold::playing); // a play refuses every key entry
+    if (ImGui::MenuItem("Insert Key", nullptr, false, m_key_refusal.empty() && !is_playing)) {
         static_cast<void>(insert_keys(m_context, make_keying_requests(property), Insert_keys_parameters{}));
     }
-    if (!m_key_refusal.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+    if (is_playing) {
+        play_gate_tooltip(*m_context.operation_stack, m_key_menu_hold, "Insert Key");
+    } else if (!m_key_refusal.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::BeginTooltip();
         erhe::imgui::recorded_text(m_key_refusal); // readable through get_imgui_items
         ImGui::EndTooltip();
     }
-    if ((m_key_removable_body_count > 0) && ImGui::MenuItem(get_remove_body_label(m_key_removable_body_count).c_str())) {
+    if ((m_key_removable_body_count > 0) && ImGui::MenuItem(get_remove_body_label(m_key_removable_body_count).c_str(), nullptr, false, !is_playing)) {
         static_cast<void>(insert_keys(m_context, make_keying_requests(property), Insert_keys_parameters{.bodies = Keying_bodies::removed_by_entry}));
     }
-    if (ImGui::MenuItem("Remove Key", nullptr, false, m_key_removable)) {
+    if ((m_key_removable_body_count > 0) && is_playing) {
+        play_gate_tooltip(*m_context.operation_stack, m_key_menu_hold, "Insert Key");
+    }
+    if (ImGui::MenuItem("Remove Key", nullptr, false, m_key_removable && !is_playing)) {
         remove_key(property);
     }
-    if ((m_key_menu_mark == Key_mark::key) && !m_key_removable && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+    if (is_playing) {
+        play_gate_tooltip(*m_context.operation_stack, m_key_menu_hold, "Remove Key");
+    } else if ((m_key_menu_mark == Key_mark::key) && !m_key_removable && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::SetTooltip("The only key of its channel: Remove Channel takes both away");
     }
     const bool has_channel = (m_key_menu_mark != Key_mark::none);
-    if (ImGui::MenuItem("Remove Channel", nullptr, false, has_channel)) {
+    if (ImGui::MenuItem("Remove Channel", nullptr, false, has_channel && !is_playing)) {
         remove_channel(property);
     }
+    play_gate_tooltip(*m_context.operation_stack, m_key_menu_hold, "Remove Channel");
     if (ImGui::MenuItem("Show in Animation Window", nullptr, false, has_channel && (m_context.animation_window != nullptr))) {
         show_in_animation_window(property);
     }
@@ -2066,6 +2083,9 @@ void Dependency_property_rows::show_in_animation_window(const Dependency_propert
 
 void Dependency_property_rows::remove_key(const Dependency_property& property)
 {
+    if (m_context.operation_stack->refuse_during_play("Remove Key")) {
+        return;
+    }
     std::string                      refusal;
     const std::shared_ptr<Operation> operation = make_delete_keys_operation(m_context, make_keying_requests(property), {}, refusal);
     if (!refusal.empty()) {
@@ -2078,6 +2098,9 @@ void Dependency_property_rows::remove_key(const Dependency_property& property)
 
 void Dependency_property_rows::remove_channel(const Dependency_property& property)
 {
+    if (m_context.operation_stack->refuse_during_play("Remove Channel")) {
+        return;
+    }
     std::string                      refusal;
     const std::shared_ptr<Operation> operation = make_remove_channels_operation(m_context, make_keying_requests(property), refusal);
     if (!refusal.empty()) {

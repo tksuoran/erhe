@@ -6,6 +6,7 @@ add_executable(${_target}
     # library to link against. The character types need erhe::physics and glm only; Bot_driver
     # reads the navigation path result's header-only types. The exclusivity rule reads the three
     # value groups; the test gives the characters' navigation defaults, which need a Scene_root.
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../animation/frame_time.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../animation/key_mark_cache.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../animation/playback_time.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../animation/time_axis.cpp
@@ -23,6 +24,7 @@ add_executable(${_target}
     test_animation_physics_exclusivity.cpp
     test_character_controller.cpp
     test_follow_camera.cpp
+    test_frame_time.cpp
     test_game.cpp
     test_key_mark_cache.cpp
     test_playback_time.cpp

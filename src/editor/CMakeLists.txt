@@ -104,6 +104,9 @@ erhe_target_sources_grouped(
     animation/key_mark_cache.hpp
     animation/playback_time.cpp
     animation/playback_time.hpp
+    animation/frame_time.cpp
+    animation/frame_time.hpp
+    animation/snapping.hpp
     animation/time_axis.cpp
     animation/time_axis.hpp
     animation/time_axis_draw.cpp

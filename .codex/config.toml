@@ -1,0 +1,7 @@
+[mcp_servers.metavr]
+command = "/home/timo/.metavr/bin/metavr"
+args = [
+    "mcp",
+    "server",
+    "--update",
+]
