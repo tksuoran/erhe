@@ -166,7 +166,10 @@ nodes none.
 
 ## Play
 
-A scene simulates exactly while it plays. `Scene_play` (`scene/scene_play.hpp`,
+Each scene starts stopped and simulates only while it plays. Several scenes
+can play at once and each stops independently. Starting or ending a play
+leaves the scene's animation source, playhead and pose alone
+(`doc/editor/editor.md` "Scene playback"). `Scene_play` (`scene/scene_play.hpp`,
 one per `Scene_root`) owns the play state, which is session state: no file holds
 it and no undo entry records it. `play_scene()` starts a play and
 `stop_scene(context, scene_root, Play_end)` ends it; the MCP tools `physics_play`, `physics_stop` and
@@ -304,7 +307,7 @@ that plays under wind and after a late force start alike, and the wake around a
 static body that a simulated node carries away; the `Mcp_test.physics_stopped_*` cases check what a play
 starts from in a first play, after a revert and after a save and reload. `scripts/physics_play_verify.py --only-controls` drives the
 controls and `--only-gate` the refused edits, the held work and two scenes that
-play at once. `doc/plans/physics_play.md` holds what is not built yet.
+play at once.
 
 ## Animation and physics on one node
 
@@ -437,3 +440,8 @@ Checks: `editor_game_tests` `Animation_physics_exclusivity.*` (the rule) and
 - erhe::physics (IWorld, IRigid_body, IConstraint, ICollision_shape)
 - erhe::raytrace (for picking)
 - editor: App_context, Tools, Scene_view, Node_physics
+
+## Future work
+
+- Scene play and the interaction with animation in `doc/plans/physics_play.md`.
+- Physics backends and joint drags in `doc/plans/physics.md`.

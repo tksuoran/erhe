@@ -135,11 +135,9 @@ holds it.
   "Play and stop"; a bot's first goal replaces it, "Bots") and starts the fixed step count at 0. It records the dynamic bodies for the stop as well
   (`doc/editor/game.md` "Play and stop"). A node outside the active subtree (`Item_base::is_active()`
   false) gets no controller.
-- `play_scene()` is the entry point of `Game_play::play()` (MCP
-  `game_play`, `doc/editor/game.md`): it
-  refuses a scene without a physics world or
-  already playing, and while a save, Export or navigation build runs or work is in flight
-  (`doc/editor/physics.md` "Play").
+- `Game_play::play()` (MCP `game_play`, `doc/editor/game.md`) enters through
+  `play_scene()`. Its admission checks include the character node and its
+  ancestors (`doc/editor/physics.md` "Animation and physics on one node").
 - `stop()` destroys the controllers and drivers and, for a revert, writes
   each recorded local transform back, whether or not the character has a
   controller (`doc/editor/physics.md` "Play").
@@ -154,15 +152,12 @@ holds it.
   never saved again.
 - The settings are read when a controller is made, at `play()`.
 - A transform write to a playing character's node by anything other than
-  the writeback (a held gizmo drag of the node or an ancestor, an animated
-  ancestor) is seen by the node's transform observer, which marks the
-  entry. The next frame's `before_physics_simulation_steps()` compares the
+  the writeback marks the character's entry through the node's transform
+  observer. The next frame's `before_physics_simulation_steps()` compares the
   node's world pose with the pose the writeback last gave it and teleports
   the controller (`Character_controller::teleport()`) only when they differ
   (by more than 0.1 mm or 0.1 mrad): a propagation pass that leaves the node
-  in place is no move. A character under an ancestor an animation moves
-  keeps its world pose: the writeback, after the animation, writes the node
-  back to the controller's pose.
+  in place is no move.
 - `set_driver()` replaces a playing character's driver.
 - Every writer of the scene's node transforms to a file refuses a playing
   scene with `get_scene_play_refusal()` ("<action> of '<scene>' refused:

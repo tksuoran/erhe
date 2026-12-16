@@ -270,9 +270,9 @@ they run: `collect_item_references()` reports what they retain, and nothing
 outside the stack records or undoes them.
 
 - `begin_live_edit(reason, on_abandoned, out_refusal)` opens one and returns
-  its token (`Live_edit_token`, move-only), unless `get_undo_block_reason()`
-  names a reason (a scene save, another live edit), which it writes to
-  `out_refusal`, returning an empty token. One is open at a time.
+  its token (`Live_edit_token`, move-only). A save, another live edit or
+  a playing scene blocks the request. The stack returns an empty token and
+  writes the reason to `out_refusal`.
 - The owner's calls take the token, and the stack refuses one (logged,
   returning false or `Live_edit_end::refused`) whose token names no open
   edit: an ended or abandoned edit's token is dead.
@@ -331,7 +331,7 @@ edit back when its record is refused, with the restore its own cancel uses
 (the parameter widgets: the operation's undo), so a refused commit leaves
 the scene as before the edit. The live edits that record through `queue()`
 (the Transform tool's releases, the Properties rows' edit sessions, the
-paint tools, the Animation window) wait and record after the live edit's
+paint tools) wait and record after the live edit's
 entry; a play refuses them ("While a scene plays").
 
 - `get_undo_block_reason()` names the live edit: `undo()`, `redo()` and the
@@ -510,8 +510,14 @@ one frame build on each other and undo in order, and a compound that refuses
 itself leaves no key behind. The function returns a text to refuse. The keyed
 items whose `session_only` flag the key cleared get it back with the undo.
 
-`Animation_edit_operation` records a gesture of the curve canvas, which has
-changed the keys already: it holds the touched samplers before and after.
+In the Animation window a press can select a key. The first movement of a
+key or tangent handle opens a live edit ("Live edits") and snapshots the
+affected samplers. The canvas applies the drag directly, so the preview
+follows the pointer. The live edit blocks physics play and MCP changes of
+target until release. A changed drag records one `Animation_edit_operation`
+with the before and after samplers. Escape, hiding the canvas, switching
+the window's target or abandoning the edit restores the original samplers
+without recording an entry.
 
 ## Animation or physics
 

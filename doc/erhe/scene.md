@@ -288,6 +288,11 @@ notifies its readers. `Descendant_update::immediate` brings the scenes of these
 nodes up to date as well, so the nodes below them follow at once.
 
 The editor plays through `Animation_evaluator` ("Animation evaluator").
+It checks the targets of every animation in the scene, including ones
+outside the active sequence, before starting physics
+(`doc/editor/physics.md` "Animation and physics on one node"). The animation
+transport works while physics runs. Editing waits for the last play to end
+(`doc/editor/operations.md` "While a scene plays").
 `Animation::apply(time)` and `Animation::clear_applied()` do the same for a
 caller that has one animation and no arrangement.
 

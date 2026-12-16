@@ -14,10 +14,11 @@ owns the player's side of play.
 
 ## Play and stop
 
-A scene plays with a player or without one, and one player plays at a time.
+Several scenes can play at once. Only one can have a player, since the
+player takes the editor's input focus.
 
-- A scene simulates exactly while it plays (`doc/editor/physics.md` "Play");
-  every other open scene stands still. `Scene_play::is_playing()` is the one
+- Each scene simulates exactly while it plays (`doc/editor/physics.md` "Play").
+  `Scene_play::is_playing()` is the one
   rule the steps, the form of the node -> body pass, the writeback, the Physics
   tool's and the Transform tool's physics drags and the MCP tools that move
   bodies read.
@@ -33,7 +34,7 @@ A scene plays with a player or without one, and one player plays at a time.
   the follow camera takes a viewport camera of the scene ("Follow camera").
 - `Scene_play::play()` records the authored transform of every node with a
   dynamic rigid body and of every character node (`doc/editor/physics.md`
-  "Play"). Edits are refused until the stop, so the characters, pickups and
+  "Play"). Edits are refused until the last play ends, so the characters, pickups and
   bodies of a round are the ones the play started with
   (`doc/editor/operations.md` "While a scene plays").
 - `Game_play::stop(scene, Play_end)` stops through `stop_scene()`; a play

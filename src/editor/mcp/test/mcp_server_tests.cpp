@@ -8658,7 +8658,7 @@ TEST_F(Mcp_test, physics_play_refuses_a_batch_with_an_edit)
     EXPECT_EQ(chain.stacks().dump(), stacks.dump());
 }
 
-// doc/plans/physics_play.md B3: the transport runs during a play, an edit of the animation does not.
+// The transport changes session state during play (doc/editor/operations.md "While a scene plays").
 TEST_F(Mcp_test, physics_play_admits_the_transport_and_refuses_a_key)
 {
     Mcp_client&       client = Mcp_env::get().client();
@@ -8690,7 +8690,7 @@ TEST_F(Mcp_test, physics_play_admits_the_transport_and_refuses_a_key)
     advance_frames(client, 4);
 }
 
-// doc/plans/physics_play.md P5: each scene's play ends on its own while the other still plays.
+// Each play owns its start poses (doc/editor/physics.md "Play").
 TEST_F(Mcp_test, physics_play_of_two_scenes_ends_each_with_keep_and_revert)
 {
     Mcp_env&           env    = Mcp_env::get();
@@ -8855,7 +8855,7 @@ TEST_F(Mcp_test, physics_play_refuses_a_terrain_texture_coordinate_job)
     ASSERT_TRUE(wait_until_idle(client, 10000));
 }
 
-// doc/plans/physics_play.md P5: an operation one play holds is no work a second play waits for.
+// Held operations wait for the last stop (doc/editor/operations.md "While a scene plays").
 TEST_F(Mcp_test, physics_play_of_a_second_scene_starts_beside_a_held_operation)
 {
     Mcp_env&           env    = Mcp_env::get();
@@ -8898,7 +8898,7 @@ TEST_F(Mcp_test, physics_play_of_a_second_scene_starts_beside_a_held_operation)
     advance_frames(client, 4);
 }
 
-// doc/plans/physics_play.md B2: a play and its end leave the playback of a node without a body alone.
+// A revert restores only simulated nodes (doc/editor/physics.md "Play").
 TEST_F(Mcp_test, physics_play_revert_leaves_animation_playback_alone)
 {
     Mcp_client&       client = Mcp_env::get().client();
@@ -10526,8 +10526,7 @@ TEST_F(Mcp_test, animation_sequence_and_preview_play_in_two_scenes)
     preview.expect_authored();
 }
 
-// doc/plans/physics_play.md B1 - B3: the sequence plays and seeks while the scene plays physics, and the end of the play leaves its
-// playhead and its pose as they were.
+// The playhead and pose belong to scene playback (doc/editor/editor.md "Scene playback").
 TEST_F(Mcp_test, animation_sequence_plays_and_seeks_during_a_physics_play)
 {
     Mcp_client&    client = Mcp_env::get().client();
@@ -10567,8 +10566,7 @@ TEST_F(Mcp_test, animation_sequence_plays_and_seeks_during_a_physics_play)
     scene.expect_authored();
 }
 
-// doc/plans/physics_play.md B3: every edit of the sequence and of the keys is refused during a play, with the play's text; the choice
-// of the edit target is session state and stays.
+// The edit target is session state (doc/editor/operations.md "While a scene plays").
 TEST_F(Mcp_test, animation_sequence_edits_and_keys_are_refused_during_a_physics_play)
 {
     Mcp_client&    client = Mcp_env::get().client();
