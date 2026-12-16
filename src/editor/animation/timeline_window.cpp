@@ -137,7 +137,7 @@ Timeline_window::Timeline_window(
     , m_drag         {app_context}
 {
     set_default_visibility(erhe::imgui::Window_visibility::hidden);
-    set_min_size(320.0f, 160.0f);
+    set_min_size(320.0f, 52.0f);
 
     m_close_scene_subscription = app_message_bus.close_scene.subscribe(
         [this](Close_scene_message& message) { drop_views(static_cast<const erhe::Item_host*>(message.scene_root.get())); }
@@ -397,6 +397,12 @@ auto Timeline_window::flags() -> ImGuiWindowFlags
 
 void Timeline_window::hidden()
 {
+    hide_tracks();
+    m_has_focus = false;
+}
+
+void Timeline_window::hide_tracks()
+{
     m_property_rows.abandon_edit();
     cancel_drag(); // nobody sees what it edits, and it would keep the undo stack
     if (m_drag.is_held()) {
@@ -405,7 +411,7 @@ void Timeline_window::hidden()
     m_renamed_track.reset();
     m_is_box_selecting = false;
     m_drop.reset();
-    m_has_focus = false;
+    m_frame_rate_edit.reset();
 }
 
 auto Timeline_window::has_focus() const -> bool
@@ -422,7 +428,7 @@ void Timeline_window::delete_selected_clips()
 {
     const std::shared_ptr<Animation_sequence> sequence = m_shown_sequence.lock();
     const Sequence_view* const                view     = sequence ? find_view(*sequence) : nullptr;
-    if ((view == nullptr) || view->selection.empty() || m_drag.is_open()) {
+    if (m_ruler_only || (view == nullptr) || view->selection.empty() || m_drag.is_open()) {
         return;
     }
     const std::string_view action  = "Delete Clip";
@@ -472,6 +478,15 @@ void Timeline_window::contents()
     m_play_hold = m_context.operation_stack->get_play_hold(); // asked once per frame
     m_has_focus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     m_drop.reset();
+    const ImVec2 content      = ImGui::GetContentRegionAvail();
+    const float  ruler_height = std::floor(ImGui::GetTextLineHeight() + 8.0f);
+    m_row_height = std::floor(ImGui::GetFrameHeight() * 1.4f);
+    const bool ruler_only = content.y < (ImGui::GetFrameHeightWithSpacing() + ruler_height + m_row_height);
+    if (ruler_only && !m_ruler_only) {
+        hide_tracks();
+    }
+    m_ruler_only = ruler_only;
+
     // The scene of a drag stays while the pointer crosses the viewport of another one.
     const std::shared_ptr<Scene_root> dragged_scene = m_drag.is_held() ? m_shown_scene.lock() : std::shared_ptr<Scene_root>{};
     const std::shared_ptr<Scene_root> scene_root    = (dragged_scene && !dragged_scene->is_closed()) ? dragged_scene : pick_playback_scene(m_context);
@@ -500,6 +515,10 @@ void Timeline_window::contents()
     const Shown shown{.scene_root = *scene_root, .playback = playback, .sequence = sequence, .view = get_view(sequence)};
     refresh_cache(shown);
     select_placed_clip(shown);
+    if (m_ruler_only) {
+        ruler(shown, ImVec2{std::max(content.x, 1.0f), std::clamp(content.y, 1.0f, ruler_height)});
+        return;
+    }
     toolbar_row(shown);
 
     // The properties are beside the tracks, or below them in a narrow window.
@@ -516,7 +535,7 @@ void Timeline_window::contents()
         is_wide ? available.y : (available.y - inspector_size.y - spacing.y)
     };
     if (ImGui::BeginChild("timeline_tracks", tracks_size, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-        tracks_pane(shown);
+        tracks_pane(shown, ruler_height);
     }
     ImGui::EndChild();
     if (is_wide) {
@@ -692,23 +711,15 @@ void Timeline_window::frame_rate_field(const Shown& shown)
     );
 }
 
-void Timeline_window::tracks_pane(const Shown& shown)
+void Timeline_window::tracks_pane(const Shown& shown, const float ruler_height)
 {
     const ImVec2 available = ImGui::GetContentRegionAvail();
     const ImVec2 origin    = ImGui::GetCursorScreenPos();
-    m_row_height   = std::floor(ImGui::GetFrameHeight() * 1.4f);
     m_header_width = std::floor(std::min(ImGui::GetFontSize() * 10.0f, available.x * 0.35f));
 
-    const float ruler_height = std::floor(ImGui::GetTextLineHeight() + 8.0f);
     const float rows_height  = m_row_height * static_cast<float>(shown.sequence->get_arrangement().tracks.size() + 1); // one free, for a drop
     const float scrollbar    = (rows_height > (available.y - ruler_height)) ? ImGui::GetStyle().ScrollbarSize : 0.0f;
     const float canvas_width = std::max(available.x - m_header_width - scrollbar, 20.0f);
-
-    shown.view.axis.set_screen_x(origin.x + m_header_width, canvas_width);
-    if (shown.view.frame_all) {
-        shown.view.frame_all = false;
-        shown.view.axis.frame_range(0.0f, (m_end_time > 0.0f) ? m_end_time : c_empty_sequence_s);
-    }
 
     edit_control(
         *shown.sequence, "Add Track",
@@ -742,13 +753,22 @@ void Timeline_window::ruler(const Shown& shown, const ImVec2 size)
     const ImVec2      min       = ImGui::GetCursorScreenPos();
     const ImVec2      max       {min.x + size.x, min.y + size.y};
 
+    axis.set_screen_x(min.x, size.x);
+    if (shown.view.frame_all) {
+        shown.view.frame_all = false;
+        axis.frame_range(0.0f, (m_end_time > 0.0f) ? m_end_time : c_empty_sequence_s);
+    }
+
     ImGui::InvisibleButton("timeline_ruler", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight);
     const bool is_active = ImGui::IsItemActive();
-    m_ruler_hovered = ImGui::IsItemHovered();
+    const bool is_hovered = ImGui::IsItemHovered();
+    if ((is_hovered || m_has_focus) && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home)) {
+        shown.view.frame_all = true;
+    }
     if (is_active && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) || ImGui::IsMouseDragging(ImGuiMouseButton_Right))) {
         axis.pan_pixels(io.MouseDelta.x);
     }
-    if (m_ruler_hovered && (io.MouseWheel != 0.0f)) {
+    if (is_hovered && (io.MouseWheel != 0.0f)) {
         axis.zoom_around_x(io.MousePos.x, std::pow(1.15f, -io.MouseWheel));
     }
     const std::optional<float> scrub_time = axis.scrub((is_active && ImGui::IsMouseDown(ImGuiMouseButton_Left)) ? Button_state::down : Button_state::up, io.MousePos.x);
@@ -757,7 +777,7 @@ void Timeline_window::ruler(const Shown& shown, const ImVec2 size)
         const bool is_snapping = (m_snapping == Snapping::on) != io.KeyCtrl;
         shown.playback.seek(is_snapping ? snap_to_frame(scrub_time.value(), get_frame_rate(*shown.sequence)) : scrub_time.value());
     }
-    if (m_ruler_hovered || axis.is_scrubbing()) {
+    if (is_hovered || axis.is_scrubbing()) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
     }
 
@@ -974,7 +994,7 @@ void Timeline_window::canvas_input(const Shown& shown)
     if (is_hovered && (io.MouseWheel != 0.0f)) {
         axis.zoom_around_x(io.MousePos.x, std::pow(1.15f, -io.MouseWheel));
     }
-    if ((is_hovered || m_ruler_hovered || ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home)) {
+    if (is_hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home)) {
         shown.view.frame_all = true;
     }
 

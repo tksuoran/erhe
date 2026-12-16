@@ -119,10 +119,11 @@ private:
     void refresh_hold_spans(const Shown& shown);
 
     void contents          ();
+    void hide_tracks       ();
     void empty_state       (Scene_root& scene_root);
     void toolbar_row       (const Shown& shown);
     void frame_rate_field  (const Shown& shown);
-    void tracks_pane       (const Shown& shown);
+    void tracks_pane       (const Shown& shown, float ruler_height);
     void ruler             (const Shown& shown, ImVec2 size);
     void track_rows        (const Shown& shown, float canvas_width);
     void track_header      (const Shown& shown, std::size_t track, ImVec2 position);
@@ -225,7 +226,7 @@ private:
     float     m_row_height   {0.0f};
     ImVec2    m_canvas_min   {0.0f, 0.0f}; // of the rows, scrolled
     ImVec2    m_canvas_max   {0.0f, 0.0f};
-    bool      m_ruler_hovered{false};
+    bool      m_ruler_only   {false};
 
     // The corner a box select started at, in what does not move with zoom, pan and scroll.
     bool  m_is_box_selecting{false};

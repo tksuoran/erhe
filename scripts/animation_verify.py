@@ -52,7 +52,7 @@ with ERHE_animation channels, one animation per animated property.
   sequence, the selection by click, Ctrl and box and the clip that takes the keys, the transport, the scrub, zoom, pan
   and Home, the double-click that opens the Animation window, the rename and the mute of a track and the loop with one
   undo entry each, a clip value in the inspector, the selection over the undo of a structural edit, the controls during
-  a physics play, and the ids of the window's items, which are unique. --shots keeps the window wide, narrow and empty.
+  a physics play, the ruler alone in a short dock and the unique item ids. --shots keeps the window wide, narrow, short and empty.
 - timeline-edit: the gestures of the Timeline window (doc/editor/editor.md "Dragging clips"), each with its result and its
   one undo entry: drops from the Hierarchy, the first of which makes the sequence, a move in time and to another track, of
   one and of two clips, trims of a forward, a reversed and a repeated clip, a retime, a duplicate, the menus of a clip and
@@ -1709,6 +1709,28 @@ def run_timeline(editor, shots):
     editor.wait_frames(3)
     check("timeline: Home frames the sequence", timeline.range() == framed, f"{timeline.range()} {framed}")
     check("timeline: zoom and pan change no selection", timeline.selected() == [1], str(timeline.selected()))
+
+    # A short dock keeps the ruler interactive and the hidden selection safe.
+    depth = posed.depth()
+    wide_width = timeline.item("timeline_ruler")["width"]
+    layout({"window": "Timeline", "target": viewport, "direction": "down", "fraction": 0.045})
+    labels = {item.get("label") for item in timeline.items()}
+    check("timeline: a short dock shows only the full-width ruler",
+          (timeline.item("timeline_ruler")["width"] > wide_width) and labels.isdisjoint({"##time", "+ Track", "timeline_canvas", "Start", "* Start"}), str(labels))
+    timeline.drag(timeline.point(0.5), timeline.point(1.0))
+    check("timeline: the slim ruler scrubs the sequence", abs(timeline.playback()["time"] - 1.0) < 0.02, str(timeline.playback()["time"]))
+    shot("timeline_slim.png")
+    editor.call("key_press", {"key": "delete"})
+    timeline.settle()
+    check("timeline: Delete leaves the hidden clip alone", (timeline.selected(), posed.depth()) == ([1], depth))
+    timeline.wheel(timeline.point(1.0), 3.0)
+    check("timeline: the slim ruler zooms", timeline.range() != framed)
+    editor.call("key_press", {"key": "home"})
+    timeline.settle()
+    check("timeline: Home frames the slim ruler", timeline.range() == framed)
+    layout({"window": "Timeline", "target": viewport, "direction": "down", "fraction": 0.25})
+    check("timeline: expanding restores the tracks, selection and view",
+          timeline.item("timeline_canvas")["status"]["visible"] and (timeline.selected(), timeline.range()) == ([1], framed))
 
     # Edits: the inspector, the headers and the loop.
     inspector = lambda label: timeline.item(label, "* " + label)
