@@ -1637,31 +1637,49 @@ def section_static_compound_fold():
         mutate("load_scene", {"path": str(path)})
         scene = path.stem
         if not wait_for_scene(scene):
-            return scene, None, None
+            return scene, None, {}
         wait_for_async_idle()
         names = [n.get("name") for n in call("get_scene_nodes", {"scene_name": scene}).get("nodes", [])]
         details = call("get_node_details", {"scene_name": scene, "node_name": "Static pair"}) if "Static pair" in names else {}
         return scene, names, details.get("physics") or {}
 
+    # The backend defines the mass reported for a static body.
+    def has_folded_body(names, physics):
+        return ((names is not None) and ("Static pair" in names) and
+                not any("_collider_" in (name or "") for name in names) and
+                (physics.get("motion_mode") == "static") and
+                ("compound_shape(" in physics.get("body_shape_base", "")))
+
     scene, names, physics = loaded_state(STATIC_COMPOUND_GLTF)
-    check(S, "a static body of two offset boxes on synthesized carriers loads as one body on its node, the carriers removed",
-          (names is not None) and ("Static pair" in names) and not any("_collider_" in (n or "") for n in names) and
-          (physics.get("motion_mode") == "static") and (abs(physics.get("mass", 0.0) - 2.0) < 1.0e-4),
-          f"nodes {names} physics {json.dumps(physics)[:300]}")
+    check(S, "the two collider carriers fold into one live static compound body",
+          has_folded_body(names, physics), f"nodes {names} physics {physics}")
     saved = wait_for_save(call, mutate("save_scene", {"scene_name": scene, "path": str(STATIC_COMPOUND_RESAVE_GLTF)}))
     check(S, "save_scene", bool(saved) and saved.get("saved"), str(saved))
     resaved = read_glb_json(STATIC_COMPOUND_RESAVE_GLTF) if STATIC_COMPOUND_RESAVE_GLTF.is_file() else {}
-    carriers = sorted(n.get("name", "") for n in resaved.get("nodes", []) if "_collider_" in n.get("name", ""))
-    check(S, "the re-save writes the two carriers again, no more", carriers == ["Static pair_collider_0", "Static pair_collider_1"], str(carriers))
+    shapes = resaved.get("extensions", {}).get("KHR_implicit_shapes", {}).get("shapes", [])
+    carriers = []
+    for node in resaved.get("nodes", []):
+        name = node.get("name", "")
+        if "_collider_" not in name:
+            continue
+        collider = node.get("extensions", {}).get("KHR_physics_rigid_bodies", {}).get("collider", {})
+        shape_index = collider.get("geometry", {}).get("shape", -1)
+        shape = shapes[shape_index] if 0 <= shape_index < len(shapes) else None
+        carriers.append((name, node.get("translation"), shape))
+    expected_carriers = [
+        ("Static pair_collider_0", [-1.0, 0.5, 0.0], {"type": "box", "box": {"size": [1.0, 1.0, 1.0]}}),
+        ("Static pair_collider_1", [1.0, 0.5, 0.0], {"type": "box", "box": {"size": [1.0, 1.0, 1.0]}}),
+    ]
+    check(S, "the re-save writes both box carriers with their original offsets and sizes",
+          sorted(carriers, key=lambda carrier: carrier[0]) == expected_carriers, str(carriers))
     mutate("close_scene", {"scene_name": scene})
     check(S, "scene closed", wait_for_scene_gone(scene))
-    scene, names, physics = loaded_state(STATIC_COMPOUND_RESAVE_GLTF)
-    check(S, "the re-saved file loads as one body of mass 2 again, without carriers",
-          (names is not None) and not any("_collider_" in (n or "") for n in names) and (abs(physics.get("mass", 0.0) - 2.0) < 1.0e-4),
-          f"nodes {names} physics {json.dumps(physics)[:300]}")
+    scene, names, reloaded_physics = loaded_state(STATIC_COMPOUND_RESAVE_GLTF)
+    check(S, "the re-saved file folds into the same live static compound body",
+          has_folded_body(names, reloaded_physics) and (reloaded_physics.get("body_shape_base") == physics.get("body_shape_base")),
+          f"nodes {names} physics {reloaded_physics}")
     mutate("close_scene", {"scene_name": scene})
     check(S, "re-saved scene closed", wait_for_scene_gone(scene))
-
 
 # --------------------------------------------------------------------------
 # Section 4: prefab scene round-trip (user scene, skipped when absent)
