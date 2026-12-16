@@ -656,9 +656,6 @@ Part B, the sequence (S11 - S20).
   clip that takes the keys is chosen by `animation_playback` `edit_clip` or
   "Takes Keys" in the Properties window. Checks that stay:
   `Mcp_test.animation_sequence_*`, `animation_verify.py --only-sequence`.
-  Open: a queued removal of a placed animation and a "+ Key" of the same frame
-  may undo in the wrong order, since `key_items()` applies at once and queues its
-  entry; not tested.
 - S15 Done: sequences in both file formats (Z3, Z5, Z6, A6), described in
   `doc/gltf_extensions/ERHE_sequences.md`, `doc/erhe/usd.md` and
   `doc/editor/scene_serialization.md`. Checks that stay:

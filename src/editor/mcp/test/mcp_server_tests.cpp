@@ -10351,6 +10351,159 @@ TEST_F(Mcp_test, animation_sequence_lets_go_of_a_removed_animation_and_sequence)
     EXPECT_TRUE(other.read().at("sequences").empty());
 }
 
+// doc/editor/operations.md "Sequence edits": a pasted sequence is judged against the channels its animations have now.
+TEST_F(Mcp_test, animation_sequence_paste_takes_the_clips_that_fit)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    scene.place("Rise", 0.0);
+    scene.place("Tint", 0.0, 1);
+    scene.place("Fall", 3.0, 1);
+    EXPECT_EQ(scene.call("clipboard_copy_nodes", json{{"node_ids", {scene.sequence().at("id")}}}).at("copied_count"), 1);
+    scene.play_sequence();
+    scene.edit(json{{"action", "edit_clip"}, {"clip", 1}, {"start", 5.0}});
+    scene.playback(json{{"edit_clip", 1}});
+    scene.build("animation_create_key", json{{"items", {"lamp"}}, {"properties", {"intensity"}}, {"time", 5.5}});
+    EXPECT_EQ(scene.animation("Tint").at("channels").size(), 2u);
+
+    const std::string original = scene.sequence().dump();
+    const std::size_t depth    = scene.depth();
+    const auto        pasted   = [&scene]() -> json { return scene.call("get_scene_sequence", json{{"sequence", "Sequence Copy"}}).at("sequence").at("clips"); };
+    const std::filesystem::path log_path = std::filesystem::path{ERHE_MCP_TEST_REPO_ROOT} / "logs" / "log.txt";
+    std::error_code             size_error;
+    const std::uintmax_t        log_offset = std::filesystem::file_size(log_path, size_error);
+    ASSERT_FALSE(size_error) << "cannot read " << log_path.string();
+    scene.build("clipboard_paste", json::object());
+    ASSERT_EQ(pasted().size(), 2u) << "'Rise' and 'Tint' overlap and both drive the intensity now";
+    EXPECT_EQ(pasted().at(0).at("animation"), "Rise");
+    EXPECT_EQ(pasted().at(1).at("animation"), "Fall");
+    EXPECT_EQ(scene.depth(), depth + 1);
+    EXPECT_EQ(scene.sequence().dump(), original);
+    const std::string log = read_log_from(log_path, log_offset); // Operation_stack::note_refusal() logs what the status bar shows
+    EXPECT_NE(log.find("'Sequence Copy' comes without the clips it may not have: 'Tint' and 'Rise' overlap and both drive"), std::string::npos) << log;
+    scene.step("undo");
+    EXPECT_EQ(scene.read().at("sequences").size(), 1u);
+    scene.step("redo");
+    EXPECT_EQ(pasted().size(), 2u);
+}
+
+namespace {
+
+// Sends `first` and then `second` while the editor's main thread is busy with a batch, so one pass takes both and their
+// operations wait in the queue together. A caller finds out from the outcome whether they met in one frame.
+void call_behind_a_busy_frame(Mcp_client& client, const json& first, const json& second)
+{
+    const std::string host = env_or    ("ERHE_MCP_TEST_HOST", "127.0.0.1");
+    const int         port = env_or_int("ERHE_MCP_TEST_PORT", 3743);
+    const auto send = [&host, port](const json& call) {
+        Mcp_client sender{host, port};
+        EXPECT_FALSE(sender.call_tool(call.at("tool").get<std::string>(), call.at("arguments")).is_error) << call.dump();
+    };
+    // get_save_status is answered off the main thread: two replies later the request sent before them is in the queue.
+    const auto let_it_arrive = [&client]() {
+        for (int i = 0; i < 2; ++i) {
+            EXPECT_FALSE(client.call_tool("get_save_status", json::object()).is_error);
+        }
+    };
+    const json busy = json{{"tool", "batch"}, {"arguments", json{{"calls", json(400, json{{"tool", "get_scene_nodes"}, {"arguments", json{{"scene_name", Mcp_env::get().scene_name()}}}})}}}};
+    std::thread blocker{send, busy};
+    let_it_arrive();
+    std::thread first_sender{send, first};
+    let_it_arrive();
+    std::thread second_sender{send, second};
+    blocker.join();
+    first_sender.join();
+    second_sender.join();
+}
+
+} // anonymous namespace
+
+// doc/editor/editor.md "Keyframing": keys are made when their entry runs, so what an earlier entry of the frame took away
+// takes no key, and the two undo in order.
+TEST_F(Mcp_test, animation_key_behind_a_queued_removal_leaves_nothing_behind)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    scene.place("Rise", 0.0);
+    scene.play_sequence();
+    scene.build("set_item_property", json{{"item_id", scene.sequence().at("id")}, {"property", "end_time"}, {"value", 10.0}});
+    EXPECT_EQ(scene.call("select_items", json{{"paths", {"free"}}}).value("selected_count", 0), 1);
+    const auto read_animations = [&scene]() -> std::string {
+        std::string text;
+        for (const char* const name : {"Rise", "Fall", "Tint"}) { // the undo of a removal puts its item last
+            text += scene.animation(name).dump();
+        }
+        return text;
+    };
+    const std::string animations = read_animations();
+    const json        authored   = scene.local_transform("free");
+    const std::size_t depth      = scene.depth();
+    const std::filesystem::path log_path = std::filesystem::path{ERHE_MCP_TEST_REPO_ROOT} / "logs" / "log.txt";
+    bool met = false;
+    for (int attempt = 0; (attempt < 20) && !met && !HasFailure(); ++attempt) {
+        scene.playback(json{{"edit_clip", 0}, {"time", 2.0}, {"autokey", "modified"}}); // a key there makes the clip longer
+        const json        placed = scene.sequence();
+        std::error_code   size_error;
+        const std::uintmax_t log_offset = std::filesystem::file_size(log_path, size_error);
+        ASSERT_FALSE(size_error) << "cannot read " << log_path.string();
+        call_behind_a_busy_frame(
+            client,
+            json{{"tool", "delete_nodes"},        {"arguments", json{{"scene_name", scene.get_name()}, {"ids", {scene.animation("Rise").at("id")}}}}},
+            json{{"tool", "transform_selection"}, {"arguments", json{{"scene_name", scene.get_name()}, {"translation", {1.0, 0.0, 0.0}}}}}
+        );
+        ASSERT_TRUE(wait_until_idle(client, 10000));
+        met = read_log_from(log_path, log_offset).find("Autokey: 'Rise' is in no open scene") != std::string::npos;
+        EXPECT_EQ(scene.depth(), depth + 2) << "the removal and the edit stand";
+        EXPECT_NE(scene.local_transform("free").dump(), authored.dump());
+        EXPECT_EQ(scene.clip(0).at("animation"), nullptr);
+        EXPECT_EQ(scene.clip(0).at("end"), 1.0);
+        scene.step("undo");
+        scene.step("undo");
+        EXPECT_EQ(scene.local_transform("free").dump(), authored.dump());
+        EXPECT_EQ(scene.sequence().dump(), placed.dump());
+        EXPECT_EQ(read_animations(), animations);
+    }
+    EXPECT_TRUE(met) << "the two calls never met in one frame";
+}
+
+// doc/editor/editor.md "Scene playback": the playhead gives back the float it was set to, also where a nanosecond is coarser.
+TEST_F(Mcp_test, animation_sequence_seek_meets_a_clip_that_starts_below_a_nanosecond_step)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    const double start = static_cast<double>(0.0012345678f);
+    scene.place("Rise", start);
+    scene.play_sequence();
+    scene.playback(json{{"edit_clip", 0}, {"action", "pause"}, {"time", start}});
+    EXPECT_EQ(scene.transport().at("time"), start);
+    EXPECT_EQ(scene.transport().at("edit_time"), 0.0);
+}
+
+// The clip that takes the keys is chosen while the sequence is the source.
+TEST_F(Mcp_test, animation_sequence_edit_clip_is_refused_during_the_preview)
+{
+    Mcp_client&    client = Mcp_env::get().client();
+    Sequence_scene scene{client};
+    scene.place("Rise", 0.0);
+    scene.place("Fall", 2.0);
+    scene.playback(json{{"source", "Rise"}});
+    const std::string text = "the scene '" + scene.get_name() + "' previews an animation; play its sequence to choose the clip that takes the keys";
+    scene.expect_refusal("animation_playback", json{{"edit_clip", 1}}, text);
+    EXPECT_EQ(scene.transport().at("source"), "animation");
+    scene.play_sequence();
+    EXPECT_EQ(scene.transport().at("edit_clip"), nullptr);
+    scene.playback(json{{"edit_clip", 1}});
+    EXPECT_EQ(scene.transport().at("animation"), "Fall");
+    // Named as the source, the animation of the edit clip is previewed like any other.
+    scene.playback(json{{"source", "Fall"}});
+    EXPECT_EQ(scene.transport().at("source"), "animation");
+    // The choice is kept while the preview is the source, and follows the edits of the sequence meanwhile.
+    scene.playback(json{{"source", "Rise"}});
+    scene.edit(json{{"action", "remove_clip"}, {"clip", 0}});
+    scene.play_sequence();
+    EXPECT_EQ(scene.transport().at("edit_clip"), 0);
+}
+
 // Two scenes, one with a sequence and one with an animation as source, play, stop and close on their own.
 TEST_F(Mcp_test, animation_sequence_and_preview_play_in_two_scenes)
 {

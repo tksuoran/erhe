@@ -6,8 +6,10 @@
 
 #include "erhe_scene/animation_edit.hpp"
 
+#include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace erhe        { class Item_base; }
@@ -46,21 +48,22 @@ private:
     Asset_reference                         m_usership;
 };
 
-// Undoable structural edit of an animation: full before/after snapshots of
-// the samplers and channels arrays. Used by keying (autokey / Create Key /
-// Delete Key), which can add channels and touch many samplers in one
-// gesture - shapes the per-sampler snapshots of Animation_edit_operation
-// cannot represent. The edit may also make session_only items authored.
+// Changes the animation, or returns why it does not, with nothing changed then.
+using Animation_edit_function = std::function<std::string(App_context& context, erhe::scene::Animation& animation)>;
+
+// Undoable structural edit of an animation, which can add and remove channels and touch many samplers: what keying and the
+// removal of channels record. The first execute runs the function on the keys and channels the animation has then, so edits
+// queued in one frame build on each other, and keeps the snapshots before and after. It refuses itself when the function does.
 class Animation_structure_operation : public Operation
 {
 public:
+    // The keyed items that are session_only until then become authored content.
     Animation_structure_operation(
-        std::string&&                           label,
-        std::shared_ptr<erhe::scene::Animation> animation,
-        erhe::scene::Animation_state&&                       before,
-        erhe::scene::Animation_state&&                       after,
-        Pose_after_edit                         pose = Pose_after_edit::sample,
-        std::vector<std::shared_ptr<erhe::Item_base>>&&      authored_items = {}
+        std::string_view                               label,
+        const std::shared_ptr<erhe::scene::Animation>& animation,
+        Animation_edit_function                        edit,
+        Pose_after_edit                                pose,
+        std::vector<std::shared_ptr<erhe::Item_base>>  keyed_items = {}
     );
 
     // Implements Operation
@@ -68,15 +71,22 @@ public:
     void undo   (App_context& context) override;
 
 private:
-    void apply(App_context& context, const erhe::scene::Animation_state& state);
+    void on_changed(App_context& context) const;
 
-    std::shared_ptr<erhe::scene::Animation> m_animation;
-    erhe::scene::Animation_state                         m_before;
-    erhe::scene::Animation_state                         m_after;
-    Pose_after_edit                         m_pose;
-    std::vector<std::shared_ptr<erhe::Item_base>>        m_authored_items; // session_only before the edit, saved after it
+    std::shared_ptr<erhe::scene::Animation>       m_animation;
+    Animation_edit_function                       m_edit; // empty once it has run
+    erhe::scene::Animation_state                  m_before;
+    erhe::scene::Animation_state                  m_after;
+    Pose_after_edit                               m_pose;
+    std::vector<std::shared_ptr<erhe::Item_base>> m_authored_items; // once the function has run: session_only before the edit, saved after it
     // See Animation_edit_operation::m_usership.
-    Asset_reference                         m_usership;
+    Asset_reference                               m_usership;
 };
+
+// Takes the channels `is_removed` accepts out of the animation when it executes; null when it accepts none now.
+[[nodiscard]] auto make_channel_removal_operation(
+    const std::shared_ptr<erhe::scene::Animation>&             animation,
+    std::function<bool(const erhe::scene::Animation_channel&)> is_removed
+) -> std::shared_ptr<Operation>;
 
 }

@@ -13500,7 +13500,7 @@
           "type": "string"
         },
         "edit_clip": {
-          "description": "Index of the clip (get_scene_sequence) whose animation takes the keys while the sequence is the source: animation_create_key, autokey and the key marks then work in its time. null: none, and a key makes a new animation in a clip at the playhead (optional)",
+          "description": "Index of the clip (get_scene_sequence) whose animation takes the keys while the sequence is the source: animation_create_key, autokey and the key marks then work in its time. null: none, and a key makes a new animation in a clip at the playhead. An index is refused while an animation is the source (optional)",
           "type": [
             "integer",
             "null"

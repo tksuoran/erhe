@@ -39,6 +39,7 @@ using erhe::scene::find_clip_local_time;
 using erhe::scene::find_extended_source_out;
 using erhe::scene::get_channel_placement_refusal;
 using erhe::scene::get_clip_local_time;
+using erhe::scene::get_clip_sequence_time;
 using erhe::scene::get_placement_refusal;
 using erhe::scene::split_clip;
 
@@ -202,6 +203,35 @@ TEST(animation_clip, the_end_time_plays_the_last_sample_for_values_without_an_ex
         clip.direction = Clip_direction::reverse;
         EXPECT_EQ(get_clip_local_time(clip, clip.get_end_time()), clip.source_in)  << i;
     }
+}
+
+TEST(animation_clip, the_sequence_time_of_an_animation_time_plays_it)
+{
+    Animation_clip clip = make_clip(1000.1f, 1.0f, 4.0f);
+    for (const float speed : {1.0f, 0.7f, 2.0f}) {
+        for (const Clip_direction direction : {Clip_direction::forward, Clip_direction::reverse}) {
+            for (const float repeat_count : {1.0f, 2.0f, 2.5f}) {
+                clip.speed        = speed;
+                clip.direction    = direction;
+                clip.repeat_count = repeat_count;
+                SCOPED_TRACE(testing::Message{} << speed << " " << static_cast<int>(direction) << " " << repeat_count);
+                for (const float local_time : {1.0f, 1.25f, 2.7f, 3.999f, 4.0f}) {
+                    const float time = get_clip_sequence_time(clip, local_time);
+                    EXPECT_NEAR(get_clip_local_time(clip, time), local_time, 5.0e-4f);
+                    EXPECT_LT(time, clip.start + (3.0f / speed) + 1.0e-3f) << "in the first repeat";
+                }
+                const bool  is_forward = (direction == Clip_direction::forward);
+                const float ahead      = is_forward ? -7.0f : 70.0f;
+                const float behind     = is_forward ? 70.0f : -7.0f;
+                EXPECT_EQ(get_clip_sequence_time(clip, ahead), clip.start);
+                EXPECT_EQ(get_clip_sequence_time(clip, behind), get_clip_sequence_time(clip, is_forward ? 4.0f : 1.0f));
+                if (repeat_count == 1.0f) {
+                    EXPECT_EQ(get_clip_sequence_time(clip, behind), clip.get_end_time());
+                }
+            }
+        }
+    }
+    EXPECT_EQ(get_clip_sequence_time(make_clip(3.0f, 2.0f, 2.0f), 5.0f), 3.0f) << "a clip of one key";
 }
 
 TEST(animation_clip, a_clip_of_one_key_plays_that_key)
@@ -646,4 +676,42 @@ TEST_F(Sequence_fixture, every_change_of_the_arrangement_runs_the_callback)
     Animation_sequence copy{sequence};
     copy.get_property_sub_object(1)->set_value(Animation_clip::start_property, 9.0f);
     EXPECT_EQ(count, 2);
+}
+
+// Catches: a replaced clip that keeps its formula and follows its source at the next read of the value alone.
+TEST_F(Sequence_fixture, an_expression_of_a_clip_follows_its_source_after_every_replacement)
+{
+    const auto expect_follows = [](Animation_sequence& sequence, const float repeat_count) {
+        int count = 0;
+        sequence.set_arrangement_changed_callback([&count]() { ++count; });
+        sequence.get_property_sub_object(0)->set_value(Animation_clip::repeat_count_property, repeat_count);
+        EXPECT_EQ(sequence.get_arrangement().clips[0].start, 2.0f * repeat_count);
+        EXPECT_GT(count, 0);
+        const int count_before_read = count;
+        EXPECT_EQ(sequence.get_property_sub_object(0)->get_value(Animation_clip::start_property), 2.0f * repeat_count);
+        EXPECT_EQ(count, count_before_read) << "a read changed the arrangement";
+        sequence.set_arrangement_changed_callback({});
+    };
+    const std::shared_ptr<Animation_sequence> owner    = std::make_shared<Animation_sequence>("s");
+    Animation_sequence&                       sequence = *owner;
+    ASSERT_EQ(sequence.set_arrangement(with_clips({Animation_clip{walk, 0, 0.0f}})), "");
+    ASSERT_TRUE(sequence.get_property_sub_object(0)->set_expression(Animation_clip::start_property, "2 * {repeat_count}"));
+    expect_follows(sequence, 2.0f);
+
+    ASSERT_EQ(sequence.set_arrangement(sequence.get_arrangement()), "");
+    expect_follows(sequence, 3.0f);
+    EXPECT_TRUE(sequence.set_accepted_arrangement(Animation_arrangement{sequence.get_arrangement()}).empty());
+    expect_follows(sequence, 4.0f);
+    const std::shared_ptr<Animation_sequence> copy = std::make_shared<Animation_sequence>(sequence);
+    expect_follows(*copy, 5.0f);
+    const std::shared_ptr<Animation_sequence> assigned = std::make_shared<Animation_sequence>("assigned");
+    *assigned = sequence;
+    expect_follows(*assigned, 6.0f);
+    expect_follows(sequence, 7.0f);
+
+    // The formula gives the value, not what the snapshot holds.
+    Animation_arrangement snapshot = sequence.get_arrangement();
+    snapshot.clips[0].start = 100.0f;
+    ASSERT_EQ(sequence.set_arrangement(snapshot), "");
+    EXPECT_EQ(sequence.get_arrangement().clips[0].start, 14.0f);
 }

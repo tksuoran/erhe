@@ -240,9 +240,10 @@ LINEAR, the in-tangent, value, out-tangent triplet for CUBICSPLINE;
 structural edit ends in `reset_channel_seek_state`, which puts every channel
 cursor back at the first key. `find_channel` and `ensure_channel` are keyed on
 (target item, `Dependency_property`): `ensure_channel` creates a sampler
-with one key holding the target's effective value of any animatable property (a
-transform component reads the node's local transform) and the channel;
-`set_key_from_target` writes the current value as a key. `Animation_sampler_state`
+with one key holding the value it is given and the channel; `set_key` writes a
+value as a key. `get_key_value` is the target's effective value of a property in
+that form (a transform component reads the node's local transform), so a caller
+can read the value before it writes the key. `Animation_sampler_state`
 snapshots one sampler and `Animation_state` all samplers and channels, for undo;
 `remove_channels` serves the exclusivity resolution. `pack_property_value` is the property-value to sampler
 packing. Tests: `test_animation_edit.cpp`.
@@ -318,6 +319,10 @@ the repeat that starts there, the end plays the last sample, and a time outside
 the clip gives the first or the last sample. A clip of one key has no length
 and plays that key. `find_clip_local_time()` is the same mapping for an edit at
 a time: it is empty outside the clip, and the end is inside.
+`get_clip_sequence_time()` is the inverse, for a scrub in animation time. It
+counts from the clip's start in either direction, gives the start or the end of
+the clip for a time outside the source range, and of a repeated clip a time of
+its first repeat.
 
 `find_extended_source_out()` gives the `source_out` with which a clip reaches a
 later time, for a clip that ends at the last key of its animation, runs forward
@@ -342,7 +347,10 @@ the moment it starts at, so a clip that starts at `Animation_clip::get_end_time(
 of its neighbor is accepted. `set_arrangement()` returns the refusal and
 leaves the sequence unchanged. A write of one clip property asks the same
 function through the property's object-level validation, so a Properties row,
-MCP and an expression are refused with the same text. The check runs at these
+MCP and an expression are refused with the same text. An expression on a clip
+property follows its sources through every replacement of the clips: the sequence
+resolves the expressions of the clips it takes over, so a read of a clip value
+never changes the arrangement. The check runs at these
 edits: whoever adds a channel to an animation that a clip places asks
 `get_channel_placement_refusal()` before adding it.
 

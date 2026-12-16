@@ -484,9 +484,9 @@ namespace {
     return Animation_path::INVALID;
 }
 
-// The target's current value of the property packed as a sampler key. A
-// transform component reads the node's local transform, as the player writes it.
-[[nodiscard]] auto get_current_value(const erhe::Item_base& target, const erhe::property::Dependency_property& property) -> glm::vec4
+} // anonymous namespace
+
+auto get_key_value(const erhe::Item_base& target, const erhe::property::Dependency_property& property) -> glm::vec4
 {
     const Animation_path path = get_property_path(property);
     if (path != Animation_path::INVALID) {
@@ -494,8 +494,6 @@ namespace {
     }
     return pack_property_value(target.get_value(property));
 }
-
-} // anonymous namespace
 
 auto find_channel(
     const Animation&                           animation,
@@ -518,7 +516,8 @@ auto ensure_channel(
     Animation&                                 animation,
     const std::shared_ptr<erhe::Item_base>&    target,
     const erhe::property::Dependency_property& property,
-    const float                                time
+    const float                                time,
+    const glm::vec4&                           value
 ) -> std::size_t
 {
     std::size_t channel_index = 0;
@@ -528,7 +527,6 @@ auto ensure_channel(
 
     const std::size_t component_count = get_component_count(property);
     ERHE_VERIFY(is_animatable(*target, property));
-    const glm::vec4 value = get_current_value(*target.get(), property);
 
     Animation_sampler sampler{get_default_interpolation_mode(property)};
     sampler.timestamps.push_back(time);
@@ -550,21 +548,20 @@ auto ensure_channel(
     return animation.channels.size() - 1;
 }
 
-auto set_key_from_target(
+auto set_key(
     Animation&        animation,
     const std::size_t channel_index,
-    const float       time
+    const float       time,
+    const glm::vec4&  value
 ) -> std::size_t
 {
     const Animation_channel& channel = animation.channels.at(channel_index);
-    ERHE_VERIFY(channel.target);
     ERHE_VERIFY(channel.property != nullptr);
     const std::size_t component_count = get_component_count(channel);
-    const glm::vec4   value           = get_current_value(*channel.target, *channel.property);
 
     // insert_keyframe() seeds the new key with the curve's evaluated value
     // (and estimated tangents for CUBICSPLINE); the value components are then
-    // overwritten with the target's current state.
+    // overwritten.
     const std::size_t key_index = insert_keyframe(animation, channel.sampler_index, time);
     for (std::size_t component = 0; component < component_count; ++component) {
         set_keyframe_value(animation, channel_index, key_index, component, value[static_cast<glm::vec4::length_type>(component)]);

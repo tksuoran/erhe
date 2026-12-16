@@ -1,7 +1,6 @@
 #include "animation/scene_animation.hpp"
 
 #include "animation/animation_window.hpp"
-#include "animation/playback_time.hpp"
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "app_scenes.hpp"
@@ -84,7 +83,7 @@ void Scene_animation::set_sequence(const std::shared_ptr<erhe::scene::Animation_
     }
     if (was_source) {
         on_source_changed();
-        set_time(get_start_time_ns());
+        set_time(get_range_start());
     }
 }
 
@@ -111,7 +110,7 @@ auto Scene_animation::set_source(const Playback_source source) -> bool
     stop();
     m_source = source;
     on_source_changed();
-    set_time(get_start_time_ns());
+    set_time(get_range_start());
     return true;
 }
 
@@ -149,14 +148,32 @@ auto Scene_animation::drives(const std::function<bool(const erhe::scene::Node&)>
     );
 }
 
-auto Scene_animation::set_edit_clip(const std::optional<std::size_t> clip_index) -> bool
+auto Scene_animation::get_edit_clip_refusal() const -> std::string
 {
-    if (clip_index.has_value() && (!m_sequence || (clip_index.value() >= m_sequence->get_arrangement().clips.size()))) {
-        return false;
+    return (m_source == Playback_source::animation)
+        ? fmt::format("the scene '{}' previews an animation; play its sequence to choose the clip that takes the keys", m_scene.get_name())
+        : std::string{};
+}
+
+auto Scene_animation::set_edit_clip(const std::optional<std::size_t> clip_index) -> std::string
+{
+    if (clip_index.has_value()) {
+        std::string refusal = get_edit_clip_refusal();
+        if (refusal.empty() && (clip_index.value() >= m_sequence->get_arrangement().clips.size())) {
+            refusal = fmt::format("the sequence of the scene '{}' has no clip {}", m_scene.get_name(), clip_index.value());
+        }
+        if (!refusal.empty()) {
+            return refusal;
+        }
     }
+    change_edit_clip(clip_index);
+    return {};
+}
+
+void Scene_animation::change_edit_clip(const std::optional<std::size_t> clip_index)
+{
     m_edit_clip = clip_index;
     m_key_marks.on_channels_changed();
-    return true;
 }
 
 auto Scene_animation::get_edit_clip() const -> std::optional<std::size_t>
@@ -171,7 +188,7 @@ void Scene_animation::on_clips_changed(const std::span<const std::size_t> remove
     }
     std::size_t index = m_edit_clip.value();
     if (std::find(removed.begin(), removed.end(), index) != removed.end()) {
-        static_cast<void>(set_edit_clip({}));
+        change_edit_clip({});
         return;
     }
     index -= static_cast<std::size_t>(std::count_if(removed.begin(), removed.end(), [index](const std::size_t i) -> bool { return i < index; }));
@@ -180,7 +197,7 @@ void Scene_animation::on_clips_changed(const std::span<const std::size_t> remove
             ++index;
         }
     }
-    static_cast<void>(set_edit_clip(index));
+    change_edit_clip(index);
 }
 
 auto Scene_animation::find_edit_clip() const -> const erhe::scene::Animation_clip*
@@ -204,6 +221,15 @@ auto Scene_animation::get_edit_time(const float time) const -> std::optional<flo
     }
     const erhe::scene::Animation_clip* const clip = find_edit_clip();
     return (clip != nullptr) ? erhe::scene::find_clip_local_time(*clip, time) : std::optional<float>{};
+}
+
+auto Scene_animation::find_time_of_edit_time(const float edit_time) const -> std::optional<float>
+{
+    if (m_source == Playback_source::animation) {
+        return edit_time;
+    }
+    const erhe::scene::Animation_clip* const clip = find_edit_clip();
+    return (clip != nullptr) ? erhe::scene::get_clip_sequence_time(*clip, edit_time) : std::optional<float>{};
 }
 
 auto Scene_animation::get_extended_edit_time(const float time) const -> std::optional<float>
@@ -247,19 +273,19 @@ void Scene_animation::update(const int64_t advance_ns)
 
 void Scene_animation::advance(const int64_t advance_ns)
 {
-    const int64_t start_time_ns = get_start_time_ns();
-    const int64_t end_time_ns   = get_end_time_ns();
-    if (end_time_ns <= start_time_ns) {
-        set_time(start_time_ns);
+    const Playback_time start = get_range_start();
+    const Playback_time end   = get_range_end();
+    if (end.ns <= start.ns) {
+        set_time(start);
         m_state = Playback_state::paused;
     } else {
         const int64_t step_ns = get_playback_step_ns(advance_ns, m_speed);
-        const int64_t time_ns = m_time_ns + step_ns;
+        const int64_t time_ns = m_time.ns + step_ns;
         if (get_loop() == Playback_loop::repeat) {
-            set_time(wrap_playback_time(time_ns, start_time_ns, end_time_ns));
+            set_time(make_playback_time(wrap_playback_time(time_ns, start.ns, end.ns), start, end));
         } else {
-            set_time(std::clamp(time_ns, start_time_ns, end_time_ns));
-            if (((step_ns > 0) && (time_ns >= end_time_ns)) || ((step_ns < 0) && (time_ns <= start_time_ns))) {
+            set_time(make_playback_time(time_ns, start, end));
+            if (((step_ns > 0) && (time_ns >= end.ns)) || ((step_ns < 0) && (time_ns <= start.ns))) {
                 m_state = Playback_state::paused;
             }
         }
@@ -292,25 +318,25 @@ auto Scene_animation::get_animation() const -> const std::shared_ptr<erhe::scene
     return m_animation;
 }
 
-auto Scene_animation::get_start_time_ns() const -> int64_t
+auto Scene_animation::get_range_start() const -> Playback_time
 {
-    return (m_source == Playback_source::sequence) ? 0 : m_start_time_ns;
+    return (m_source == Playback_source::sequence) ? Playback_time{} : m_start_time;
 }
 
-auto Scene_animation::get_end_time_ns() const -> int64_t
+auto Scene_animation::get_range_end() const -> Playback_time
 {
-    return (m_source == Playback_source::sequence) ? m_sequence_end_ns : m_end_time_ns;
+    return (m_source == Playback_source::sequence) ? m_sequence_end : m_end_time;
 }
 
 void Scene_animation::clamp_time()
 {
-    set_time(std::clamp(m_time_ns, get_start_time_ns(), get_end_time_ns()));
+    set_time(std::clamp(m_time, get_range_start(), get_range_end()));
 }
 
-void Scene_animation::set_time(const int64_t time_ns)
+void Scene_animation::set_time(const Playback_time& time)
 {
-    if (m_time_ns != time_ns) {
-        m_time_ns = time_ns;
+    if (m_time != time) {
+        m_time = time;
         m_key_marks.on_playhead_moved();
     }
 }
@@ -345,10 +371,10 @@ void Scene_animation::play()
         return;
     }
     if (get_loop() == Playback_loop::once) { // from the end it stands on, over the whole range again
-        if ((m_speed >= 0.0f) && (m_time_ns >= get_end_time_ns())) {
-            set_time(get_start_time_ns());
-        } else if ((m_speed < 0.0f) && (m_time_ns <= get_start_time_ns())) {
-            set_time(get_end_time_ns());
+        if ((m_speed >= 0.0f) && (m_time.ns >= get_range_end().ns)) {
+            set_time(get_range_start());
+        } else if ((m_speed < 0.0f) && (m_time.ns <= get_range_start().ns)) {
+            set_time(get_range_end());
         }
     }
     m_state           = Playback_state::playing;
@@ -364,7 +390,7 @@ void Scene_animation::pause()
 
 void Scene_animation::stop()
 {
-    set_time(get_start_time_ns());
+    set_time(get_range_start());
     clear_applied();
 }
 
@@ -381,14 +407,14 @@ void Scene_animation::request_apply()
 
 void Scene_animation::seek(const float time)
 {
-    set_time(std::clamp(to_playback_ns(time), get_start_time_ns(), get_end_time_ns()));
+    set_time(std::clamp(make_playback_time(time), get_range_start(), get_range_end()));
     request_apply();
 }
 
-void Scene_animation::set_range(const int64_t start_ns, const int64_t end_ns)
+void Scene_animation::set_range(const Playback_time& start, const Playback_time& end)
 {
-    m_start_time_ns = start_ns;
-    m_end_time_ns   = end_ns;
+    m_start_time = start;
+    m_end_time   = end;
     if (m_source == Playback_source::animation) {
         clamp_time();
         request_apply();
@@ -397,14 +423,14 @@ void Scene_animation::set_range(const int64_t start_ns, const int64_t end_ns)
 
 void Scene_animation::set_start_time(const float time)
 {
-    const int64_t start_ns = to_playback_ns(time);
-    set_range(start_ns, std::max(start_ns, m_end_time_ns));
+    const Playback_time start = make_playback_time(time);
+    set_range(start, std::max(start, m_end_time));
 }
 
 void Scene_animation::set_end_time(const float time)
 {
-    const int64_t end_ns = to_playback_ns(time);
-    set_range(std::min(m_start_time_ns, end_ns), end_ns);
+    const Playback_time end = make_playback_time(time);
+    set_range(std::min(m_start_time, end), end);
 }
 
 void Scene_animation::set_speed(const float speed)
@@ -442,17 +468,17 @@ auto Scene_animation::get_speed() const -> float
 
 auto Scene_animation::get_time() const -> float
 {
-    return to_playback_seconds(m_time_ns);
+    return m_time.seconds;
 }
 
 auto Scene_animation::get_start_time() const -> float
 {
-    return to_playback_seconds(get_start_time_ns());
+    return get_range_start().seconds;
 }
 
 auto Scene_animation::get_end_time() const -> float
 {
-    return to_playback_seconds(get_end_time_ns());
+    return get_range_end().seconds;
 }
 
 void Scene_animation::on_animation_edited(const Pose_after_edit pose)
@@ -469,7 +495,7 @@ void Scene_animation::on_source_changed()
     m_key_marks.on_channels_changed();
     if (m_source == Playback_source::sequence) {
         m_evaluator.set_arrangement(m_sequence->get_arrangement());
-        m_sequence_end_ns = to_playback_ns(m_sequence->get_end_time());
+        m_sequence_end = make_playback_time(m_sequence->get_end_time());
     } else {
         m_evaluator.set_arrangement(erhe::scene::make_preview_arrangement(m_animation));
         refresh_time_range();
@@ -487,8 +513,8 @@ void Scene_animation::refresh_time_range()
     if (last_time < first_time) {
         return;
     }
-    m_start_time_ns = std::min(m_start_time_ns, to_playback_ns(first_time));
-    m_end_time_ns   = std::max(m_end_time_ns,   to_playback_ns(last_time));
+    m_start_time = std::min(m_start_time, make_playback_time(first_time));
+    m_end_time   = std::max(m_end_time,   make_playback_time(last_time));
 }
 
 void Scene_animation::apply()

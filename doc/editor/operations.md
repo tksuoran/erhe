@@ -468,9 +468,6 @@ of the arrangement:
   arrangements before and after; undo and redo put those back. A function that
   returns a text, and a result the sequence does not accept, refuse the
   operation with that text (`set_refused()`), and nothing is changed.
-- A caller inside the ImGui iteration may execute it at once and queue it then,
-  as the keying does when a key extends a clip; an applied edit is not applied
-  again.
 - A function takes a clip out with `Sequence_edit::remove_clip()` and puts new
   ones last, so the operation knows which indices moved and the edit clip of the
   playback follows them.
@@ -484,6 +481,25 @@ removes the sequence the scene names it clears `Scene.sequence`
 (`append_sequence_release_operations()`); the undo gives both back after the
 item. `get_scene_exclusivity_refusal()` asks `get_sequence_move_refusal()` for an
 item that enters another scene.
+
+A pasted sequence follows the rule of a load (`doc/erhe/scene.md` "Animation
+sequence"), since the animations it places may have got channels after the copy
+was made: `Accept_pasted_sequences_operation`, the first of the paste, keeps the
+clips that fit, in order, and one notice in the status bar names the others.
+
+## Channel and key edits
+
+`Animation_structure_operation` (`operations/animation_edit_operation.hpp`) is the
+undo entry of keying, of the removal of keys and of the removal of channels
+(`doc/editor/editor.md` "Keyframing"). Like `Sequence_edit_operation` it is given a
+function: the first execute runs it on the keys and channels the animation has
+then and keeps the samplers and channels before and after. So two edits queued in
+one frame build on each other and undo in order, and a compound that refuses
+itself leaves no key behind. The function returns a text to refuse. The keyed
+items whose `session_only` flag the key cleared get it back with the undo.
+
+`Animation_edit_operation` records a gesture of the curve canvas, which has
+changed the keys already: it holds the touched samplers before and after.
 
 ## Animation or physics
 

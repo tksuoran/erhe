@@ -228,9 +228,7 @@ auto Animation_window::get_shown_scene() const -> Scene_root*
 auto Animation_window::get_playback() const -> Scene_animation*
 {
     if (m_animation) {
-        // An animation whose queued entry has not attached it yet is in no scene, and one a scene plays.
-        Scene_animation* const playback = find_playback_of(m_context, *m_animation);
-        return (playback != nullptr) ? playback : find_scene_animation(m_context, *m_animation);
+        return find_scene_animation(m_context, *m_animation);
     }
     Scene_root* const scene_root = get_shown_scene();
     return (scene_root != nullptr) ? &scene_root->get_scene_animation() : nullptr;
@@ -243,6 +241,22 @@ auto Animation_window::get_target_time() const -> std::optional<float>
         return {};
     }
     return playback->get_edit_time(playback->get_time());
+}
+
+void Animation_window::scrub_target_to(const float target_time)
+{
+    Scene_animation* const playback = get_playback();
+    if (playback == nullptr) {
+        return;
+    }
+    if (!m_animation) {
+        playback->seek(target_time); // the canvas of no animation is in the time of the playhead
+        return;
+    }
+    const std::optional<float> time = (playback->get_edit_animation() == m_animation) ? playback->find_time_of_edit_time(target_time) : std::optional<float>{};
+    if (time.has_value()) {
+        playback->seek(time.value());
+    }
 }
 
 void Animation_window::set_autokey_mode(const Autokey_mode mode)
@@ -1031,7 +1045,7 @@ void Animation_window::delete_key_for_selection()
         requests.push_back(Keying_request{.item = node, .properties = {}});
     }
     std::string                refusal;
-    std::shared_ptr<Operation> operation = delete_keys(m_context, requests, {}, refusal);
+    std::shared_ptr<Operation> operation = make_delete_keys_operation(m_context, requests, {}, refusal);
     if (!refusal.empty()) {
         m_context.operation_stack->note_refusal("Delete Key: " + refusal);
     }
@@ -1705,9 +1719,8 @@ auto Animation_window::find_curve_near(
 
 void Animation_window::curve_canvas()
 {
-    const ImGuiIO&         io        = ImGui::GetIO();
-    ImDrawList* const      draw_list = ImGui::GetWindowDrawList();
-    Scene_animation* const playback  = get_playback();
+    const ImGuiIO&    io        = ImGui::GetIO();
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
 
     const ImVec2 canvas_pos  = ImGui::GetCursorScreenPos();
     ImVec2       canvas_size = ImGui::GetContentRegionAvail();
@@ -1835,9 +1848,7 @@ void Animation_window::curve_canvas()
     if (canvas_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (in_ruler) {
             m_drag_mode = Drag_mode::scrub;
-            if (playback != nullptr) {
-                playback->seek(x_to_time(io.MousePos.x));
-            }
+            scrub_target_to(x_to_time(io.MousePos.x));
         } else if (m_hovered_handle >= 0) {
             m_dragged_handle = m_tangent_handles[static_cast<std::size_t>(m_hovered_handle)];
             m_edit_before.clear();
@@ -1896,9 +1907,7 @@ void Animation_window::curve_canvas()
 
     if (m_drag_mode == Drag_mode::scrub) {
         if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            if (playback != nullptr) {
-                playback->seek(x_to_time(io.MousePos.x));
-            }
+            scrub_target_to(x_to_time(io.MousePos.x));
         } else {
             m_drag_mode = Drag_mode::none;
         }

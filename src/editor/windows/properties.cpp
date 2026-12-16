@@ -591,8 +591,14 @@ void Properties::sequence_properties(const std::shared_ptr<erhe::scene::Animatio
             add_entry({Property_row_id::properties_sequence_edit_clip, i}, "Takes Keys", [scene_root, i]() {
                 Scene_animation& playback = scene_root->get_scene_animation();
                 bool             is_edited = (playback.get_edit_clip() == std::optional<std::size_t>{i});
+                const bool       previews  = (playback.get_source() == Playback_source::animation);
+                ImGui::BeginDisabled(previews);
                 if (ImGui::Checkbox("##edit_clip", &is_edited)) {
-                    static_cast<void>(playback.set_edit_clip(is_edited ? std::optional<std::size_t>{i} : std::optional<std::size_t>{}));
+                    static_cast<void>(playback.set_edit_clip(is_edited ? std::optional<std::size_t>{i} : std::optional<std::size_t>{})); // disabled when refused
+                }
+                ImGui::EndDisabled();
+                if (previews && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                    ImGui::SetTooltip("%s", playback.get_edit_clip_refusal().c_str());
                 }
             }, "While the sequence plays, new keys go into the animation of this clip.");
         }

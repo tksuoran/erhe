@@ -150,6 +150,8 @@ private:
     [[nodiscard]] auto get_playback   () const -> Scene_animation*;
     // The time in the target animation at the playhead; empty when the playback keys another one or is outside its clip.
     [[nodiscard]] auto get_target_time() const -> std::optional<float>;
+    // Seeks the playback to where the target animation is at the time; nothing when the playback keys another one.
+    void               scrub_target_to(float target_time);
 
     void animation_combo    ();
     void shown_scene_label  ();

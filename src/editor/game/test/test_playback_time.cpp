@@ -8,18 +8,28 @@
 
 namespace {
 
+using editor::Playback_time;
 using editor::get_playback_step_ns;
+using editor::make_playback_time;
 using editor::to_playback_ns;
-using editor::to_playback_seconds;
 using editor::wrap_playback_time;
 
 // Catches: a key at the playhead, or a range that ends on the last key, that misses its key by a bit.
 TEST(Playback_time, a_key_time_survives_the_playhead)
 {
-    for (const float seconds : {0.0f, 0.1f, 0.25f, 1.0f / 60.0f, 1.0f / 3.0f, 1.7f, 59.94f, 3600.1f, -0.7f}) {
-        EXPECT_EQ(to_playback_seconds(to_playback_ns(seconds)), seconds);
+    const Playback_time start = make_playback_time(-1.0f);
+    const Playback_time end   = make_playback_time(0.0012345678f);
+    for (const float seconds : {0.0f, 0.1f, 0.25f, 1.0f / 60.0f, 1.0f / 3.0f, 1.7f, 59.94f, 3600.1f, -0.7f, 0.0012345678f}) {
+        EXPECT_EQ(make_playback_time(seconds).seconds, seconds);
     }
     EXPECT_EQ(to_playback_ns(1.5f), 1'500'000'000);
+    // A playhead that plays to an end of the range is on it, and one between the ends has the seconds of its nanoseconds.
+    EXPECT_EQ(make_playback_time(end.ns,     start, end), end);
+    EXPECT_EQ(make_playback_time(end.ns + 5, start, end), end);
+    EXPECT_EQ(make_playback_time(start.ns,   start, end), start);
+    EXPECT_EQ(make_playback_time(1'000'000,  start, end).seconds, 0.001f);
+    // Two floats of one nanosecond keep their order.
+    EXPECT_LT(make_playback_time(0.0012345678f), make_playback_time(0.0012345679f));
 }
 
 // Catches: a sum in seconds, whose error grows with the frames played.

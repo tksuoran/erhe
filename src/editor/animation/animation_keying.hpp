@@ -61,18 +61,6 @@ enum class Keying_bodies : unsigned int {
 // Removes every rigid body in the way; none when a character, a pickup or a node that cannot be edited is in the way too.
 [[nodiscard]] auto make_remove_body_operations(const std::vector<Keying_request>& requests) -> std::vector<std::shared_ptr<Operation>>;
 
-// Keys the effective value of each requested property at `time`, creating the missing channels. Applied at once; the
-// returned operation holds the snapshots for undo and redo. Null when there is nothing to key, and with nothing
-// changed and the reason in `out_refusal` when get_keying_refusal() has one.
-[[nodiscard]] auto key_items(
-    App_context&                                   context,
-    const std::shared_ptr<erhe::scene::Animation>& animation,
-    const std::vector<Keying_request>&             requests,
-    float                                          time,
-    std::string&                                   out_refusal,
-    Keying_bodies                                  bodies = Keying_bodies::refuse
-) -> std::shared_ptr<Operation>;
-
 // The edit target of an item is that of its own scene, and the playhead that scene's (doc/editor/editor.md "Keyframing").
 // Whether the keys can be inserted into it, or into a new animation when there is none, at `time`; the playhead when empty.
 class Insert_key_offer
@@ -102,15 +90,15 @@ class Insert_keys_result
 {
 public:
     std::string                             refusal         {}; // empty: every request is keyed
-    std::shared_ptr<erhe::scene::Animation> animation       {}; // what was keyed, null after a refusal
-    std::size_t                             channels_created{0};
+    std::shared_ptr<erhe::scene::Animation> animation       {}; // what the entry keys, null after a refusal
+    std::size_t                             channels_created{0};  // by the entry
     float                                   time            {0.0f}; // on the playhead's axis
     float                                   key_time        {0.0f}; // in the animation
 };
 
-// Keys the requests as one undo entry, with the removal of the bodies, the new animation and the edit of the sequence it
-// takes. Asks
-// get_insert_key_offer() itself; a refusal is the status bar's notice, is returned, and leaves nothing behind.
+// Keys the effective value the requested properties have now as one undo entry, with the removal of the bodies, the new
+// animation and the edit of the sequence it takes. Nothing changes before the entry runs, and it runs whole or not at all.
+// Asks get_insert_key_offer() itself; a refusal is the status bar's notice, is returned, and leaves nothing behind.
 auto insert_keys(App_context& context, const std::vector<Keying_request>& requests, const Insert_keys_parameters& parameters) -> Insert_keys_result;
 
 // Takes the channels of the requested properties out of the edit target of each item when the operation executes; null
@@ -122,13 +110,16 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
 ) -> std::shared_ptr<Operation>;
 
 // Autokey of a finished edit: keys the edited properties at the playhead into each item's edit target, as the autokey
-// mode says. The items hold the edited values. A property that takes no key is left out with a notice, since the edit
-// stands. Null when autokey is off or nothing is keyed; the caller adds the operation to the edit's own undo entry.
+// mode says. The items hold the edited values now, which the keys take when the operation executes. A property that takes
+// no key is left out with a notice, since the edit stands; so are all keys when they cannot be made by then, and the
+// operation is never refused. Null when autokey is off or nothing is keyed; the caller adds the operation to the edit's own
+// undo entry, after the edit.
 [[nodiscard]] auto make_autokey_operation(App_context& context, std::vector<Keying_request> edits) -> std::shared_ptr<Operation>;
 
 // Deletes the keys at (approximately) `time`, the playhead when empty, from the channels of the requested properties in
-// the edit target of each item; a request without properties names every channel of its item. Applies and returns as key_items() does.
-[[nodiscard]] auto delete_keys(
+// the edit target of each item when the operation executes; a request without properties names every channel of its item.
+// Null when there is no key to delete, and with the reason in `out_refusal` when one cannot be deleted.
+[[nodiscard]] auto make_delete_keys_operation(
     const App_context&                 context,
     const std::vector<Keying_request>& requests,
     std::optional<float>               time,

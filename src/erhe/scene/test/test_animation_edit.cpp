@@ -142,15 +142,29 @@ TEST(animation_edit, a_structural_edit_resets_the_channel_cursor)
     EXPECT_EQ(animation.channels[0].start_position, 0u);
 }
 
+namespace {
+
+[[nodiscard]] auto ensure_channel(
+    Animation&                                 animation,
+    const std::shared_ptr<erhe::Item_base>&    target,
+    const erhe::property::Dependency_property& property,
+    const float                                time
+) -> std::size_t
+{
+    return erhe::scene::ensure_channel(animation, target, property, time, erhe::scene::get_key_value(*target, property));
+}
+
+} // anonymous namespace
+
 TEST(animation_edit, ensure_channel_on_a_float_property)
 {
     auto light = std::make_shared<erhe::scene::Light>("l");
     light->set_intensity(4.0f);
     Animation animation{"a"};
 
-    const std::size_t index = erhe::scene::ensure_channel(animation, light, *erhe::scene::Light::intensity_property.get_ptr(), 1.0f);
+    const std::size_t index = ensure_channel(animation, light, *erhe::scene::Light::intensity_property.get_ptr(), 1.0f);
     ASSERT_EQ(animation.channels.size(), 1u);
-    EXPECT_EQ(erhe::scene::ensure_channel(animation, light, *erhe::scene::Light::intensity_property.get_ptr(), 2.0f), index);
+    EXPECT_EQ(ensure_channel(animation, light, *erhe::scene::Light::intensity_property.get_ptr(), 2.0f), index);
     EXPECT_EQ(animation.channels.size(), 1u);
     ASSERT_EQ(animation.samplers.size(), 1u);
     EXPECT_EQ(animation.samplers[0].interpolation_mode, Animation_interpolation_mode::LINEAR);
@@ -163,7 +177,7 @@ TEST(animation_edit, ensure_channel_on_a_float_property)
     EXPECT_FALSE(erhe::scene::find_channel(animation, light.get(), erhe::scene::Light::range_property.get_ptr(), found));
 
     light->set_intensity(9.0f);
-    static_cast<void>(erhe::scene::set_key_from_target(animation, index, 3.0f));
+    static_cast<void>(erhe::scene::set_key(animation, index, 3.0f, erhe::scene::get_key_value(*light, *erhe::scene::Light::intensity_property.get_ptr())));
     ASSERT_EQ(animation.samplers[0].timestamps.size(), 2u);
     EXPECT_FLOAT_EQ(animation.samplers[0].data[1], 9.0f);
 }
@@ -174,7 +188,7 @@ TEST(animation_edit, ensure_channel_on_a_color_property)
     light->set_color(glm::vec3{0.25f, 0.5f, 0.75f});
     Animation animation{"a"};
 
-    static_cast<void>(erhe::scene::ensure_channel(animation, light, *erhe::scene::Light::color_property.get_ptr(), 0.0f));
+    static_cast<void>(ensure_channel(animation, light, *erhe::scene::Light::color_property.get_ptr(), 0.0f));
     ASSERT_EQ(animation.samplers.size(), 1u);
     EXPECT_EQ(animation.samplers[0].data, (std::vector<float>{0.25f, 0.5f, 0.75f}));
 }
@@ -184,7 +198,7 @@ TEST(animation_edit, ensure_channel_on_a_bool_property)
     auto light = std::make_shared<erhe::scene::Light>("l");
     Animation animation{"a"};
 
-    static_cast<void>(erhe::scene::ensure_channel(animation, light, *erhe::Item_base::visible_property.get_ptr(), 0.0f));
+    static_cast<void>(ensure_channel(animation, light, *erhe::Item_base::visible_property.get_ptr(), 0.0f));
     ASSERT_EQ(animation.samplers.size(), 1u);
     EXPECT_EQ(animation.samplers[0].data, std::vector<float>{1.0f});
     EXPECT_EQ(animation.samplers[0].interpolation_mode, Animation_interpolation_mode::STEP);
@@ -196,7 +210,7 @@ TEST(animation_edit, ensure_channel_on_a_quaternion_property)
     node->set_parent_from_node(glm::rotate(glm::mat4{1.0f}, 1.0f, glm::vec3{0.0f, 0.0f, 1.0f}));
     Animation animation{"a"};
 
-    static_cast<void>(erhe::scene::ensure_channel(animation, node, *erhe::scene::Xformable::rotation_property.get_ptr(), 0.0f));
+    static_cast<void>(ensure_channel(animation, node, *erhe::scene::Xformable::rotation_property.get_ptr(), 0.0f));
     ASSERT_EQ(animation.samplers.size(), 1u);
     ASSERT_EQ(animation.samplers[0].data.size(), 4u);
     const glm::quat expected = glm::angleAxis(1.0f, glm::vec3{0.0f, 0.0f, 1.0f});

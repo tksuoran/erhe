@@ -109,6 +109,11 @@ void for_each_clip_file_value(
 // The same for a time from the clip's start to its end, both included; empty for any other time.
 [[nodiscard]] auto find_clip_local_time(const Animation_clip& clip, float time) -> std::optional<float>;
 
+// The inverse, for a scrub in animation time: the sequence time in the first repeat, counted from the clip's start in either
+// direction. A time outside the source range gives the start or the end of the clip; of a repeated clip the last time of its
+// first repeat, as the seam plays the next one.
+[[nodiscard]] auto get_clip_sequence_time(const Animation_clip& clip, float local_time) -> float;
+
 // The source_out with which the clip reaches a time past its end. Only a clip that ends at the last key of its animation,
 // runs forward and plays once is extended so (doc/erhe/scene.md "Animation sequence"); empty for any other.
 [[nodiscard]] auto find_extended_source_out(const Animation_clip& clip, float time) -> std::optional<float>;
@@ -217,7 +222,7 @@ public:
 private:
     friend class Animation_clip;
 
-    void stamp_clip_owners();
+    void on_clips_replaced(); // by copies
     void on_arrangement_changed();
 
     Animation_arrangement m_arrangement;

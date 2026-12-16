@@ -28,7 +28,8 @@ public:
 
     void key(const erhe::property::Dependency_property& property, const float key_time)
     {
-        static_cast<void>(erhe::scene::set_key_from_target(animation, erhe::scene::ensure_channel(animation, node, property, key_time), key_time));
+        const glm::vec4 value = erhe::scene::get_key_value(*node, property);
+        static_cast<void>(erhe::scene::set_key(animation, erhe::scene::ensure_channel(animation, node, property, key_time, value), key_time, value));
     }
 
     void move_playhead(const float new_time)

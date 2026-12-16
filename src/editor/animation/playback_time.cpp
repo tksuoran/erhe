@@ -27,6 +27,19 @@ auto to_playback_seconds(const int64_t time_ns) -> float
     return static_cast<float>(static_cast<double>(time_ns) / 1.0e9);
 }
 
+auto make_playback_time(const float seconds) -> Playback_time
+{
+    return Playback_time{.ns = to_playback_ns(seconds), .seconds = seconds};
+}
+
+auto make_playback_time(const int64_t time_ns, const Playback_time& start, const Playback_time& end) -> Playback_time
+{
+    if (time_ns >= end.ns) {
+        return end;
+    }
+    return (time_ns <= start.ns) ? start : Playback_time{.ns = time_ns, .seconds = to_playback_seconds(time_ns)};
+}
+
 auto get_playback_step_ns(const int64_t advance_ns, const float speed) -> int64_t
 {
     return round_to_playback_ns(static_cast<double>(advance_ns) * static_cast<double>(speed));

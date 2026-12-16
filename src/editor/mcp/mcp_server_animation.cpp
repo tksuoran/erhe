@@ -379,6 +379,10 @@ auto Mcp_server::action_animation_playback(const json& args) -> std::string
         if (!found) {
             return make_error_content("Animation not found: " + name);
         }
+        Scene_animation* const named = source.empty() ? nullptr : find_scene_animation(m_context, *found);
+        if (named != nullptr) {
+            named->set_animation(found); // the window keeps the sequence as source for the animation of its edit clip
+        }
         window->set_animation(found);
         scene_root = find_scene_root_for_item(m_context, *found);
     } else if (!scene_name.empty()) {
@@ -415,8 +419,9 @@ auto Mcp_server::action_animation_playback(const json& args) -> std::string
         if (!edit_clip.is_null() && !edit_clip.is_number_unsigned()) {
             return make_error_content("animation_playback: 'edit_clip' is the index of a clip or null; got " + edit_clip.dump());
         }
-        if (!playback.set_edit_clip(edit_clip.is_null() ? std::optional<std::size_t>{} : std::optional<std::size_t>{edit_clip.get<std::size_t>()})) {
-            return make_error_content("animation_playback: the sequence of the scene '" + scene_root->get_name() + "' has no clip " + edit_clip.dump());
+        const std::string refusal = playback.set_edit_clip(edit_clip.is_null() ? std::optional<std::size_t>{} : std::optional<std::size_t>{edit_clip.get<std::size_t>()});
+        if (!refusal.empty()) {
+            return make_error_content("animation_playback: " + refusal);
         }
     }
     if (args.contains("autokey") && args["autokey"].is_string()) {
@@ -503,7 +508,7 @@ auto Mcp_server::action_animation_delete_key(const json& args) -> std::string
     const float reply_time = time.value_or(playback->get_time());
 
     std::string                refusal;
-    std::shared_ptr<Operation> operation = delete_keys(m_context, requests, time, refusal);
+    std::shared_ptr<Operation> operation = make_delete_keys_operation(m_context, requests, time, refusal);
     if (!refusal.empty()) {
         return make_error_content("animation_delete_key: " + refusal + "; nothing was changed");
     }

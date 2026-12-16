@@ -15,6 +15,7 @@
 #include "operations/library_attach_operation.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/sequence_edit_operation.hpp"
 #include "prefabs/prefab_library.hpp"
 #include "scene/item_lookup.hpp"
 #include "scene/scene_commands.hpp"
@@ -403,6 +404,7 @@ auto Clipboard::try_paste(
         }
     }
 
+    compound_parameters.operations.push_back(std::make_shared<Accept_pasted_sequences_operation>(pasted_hierarchies));
     for (const std::shared_ptr<erhe::Hierarchy>& pasted_hierarchy : pasted_hierarchies) {
         if (target_scene_root != nullptr) {
             set_copied_brush_collision_shapes(*target_scene_root, *pasted_hierarchy);

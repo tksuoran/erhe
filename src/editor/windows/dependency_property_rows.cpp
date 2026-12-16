@@ -1796,8 +1796,7 @@ void Dependency_property_rows::queue_edit(const Dependency_property& recorded, s
     }
     const std::shared_ptr<Operation> keying = edits.empty() ? std::shared_ptr<Operation>{} : make_autokey_operation(m_context, std::move(edits));
     if (keying) {
-        // First, because the keys are made already: a write that refuses itself takes them back with it.
-        operations.insert(operations.begin(), keying);
+        operations.push_back(keying);
     }
     if (!adoptions.empty()) {
         // Before all: its undo comes last, when the authored values are back under the pose.
@@ -1807,9 +1806,6 @@ void Dependency_property_rows::queue_edit(const Dependency_property& recorded, s
         ? m_context.operation_stack->queue(operations.front())
         : m_context.operation_stack->queue(std::make_shared<Compound_operation>(Compound_operation::Parameters{.operations = std::move(operations)}));
     if (outcome == Operation_outcome::refused) {
-        if (keying) {
-            keying->undo(m_context);
-        }
         restore_edit_values();
     }
 }
@@ -2063,12 +2059,12 @@ void Dependency_property_rows::show_in_animation_window(const Dependency_propert
 void Dependency_property_rows::remove_key(const Dependency_property& property)
 {
     std::string                      refusal;
-    const std::shared_ptr<Operation> operation = delete_keys(m_context, make_keying_requests(property), {}, refusal);
+    const std::shared_ptr<Operation> operation = make_delete_keys_operation(m_context, make_keying_requests(property), {}, refusal);
     if (!refusal.empty()) {
         m_context.operation_stack->note_refusal("Remove Key: " + refusal);
     }
     if (operation) {
-        static_cast<void>(m_context.operation_stack->queue_applied(operation));
+        static_cast<void>(m_context.operation_stack->queue(operation));
     }
 }
 

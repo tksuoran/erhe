@@ -1346,6 +1346,41 @@ def check_adoption_refused_entry(editor):
     editor.close(scene)
 
 
+def check_sequence_ruler(editor, posed, animation):
+    """The ruler of the curve canvas is in the time of the animation: a scrub there puts the sequence where the edit clip plays that time."""
+    scene = posed.scene
+    editor.call("set_window_visibility", {"title": "Animation", "visible": True, "focus": True})
+    posed.playback(scene_name=scene, source="sequence")
+    editor.call("sequence_edit", {"scene_name": scene, "action": "edit_clip", "clip": 1, "speed": 2.0})
+    posed.playback(scene_name=scene, edit_clip=1)
+    editor.call("set_animation_target", {"animation": animation, "scene_name": scene})
+    editor.wait_frames(3)
+    frame = next(item for item in editor.call("get_imgui_items", {"window": "Animation", "limit": 5000})["items"] if item.get("label") in ("\U000f0ef6", "Frame visible curves (Home)"))
+    editor.call("imgui_click", {"window": frame["window"], "id": frame["id"]})
+    editor.wait_frames(3)
+
+    def scrub(start, end, hold=False):
+        canvas = next(item for item in editor.call("get_imgui_items", {"window": "Animation", "limit": 5000})["items"] if item.get("label") == "curve_canvas")
+        point  = lambda fraction: [canvas["x"] + fraction * canvas["width"], canvas["y"] + 6.0]
+        editor.call("mouse_drag", {"from": point(start), "to": point(end), "hold": hold})
+        editor.wait_frames(2)
+        return editor.call("animation_playback", {"scene_name": scene})
+
+    state  = scrub(0.5, 0.6)
+    inside = (state["source"], state["time"], state["edit_time"])
+    before = scrub(0.5, 0.001)["time"]
+    after  = scrub(0.5, 0.999)["time"]
+    posed.playback(scene_name=scene, edit_clip=None)  # the window shows the animation of the edit clip without making it the source
+    posed.playback(scene_name=scene, source=animation)
+    local = scrub(0.5, 0.6)["time"]  # the same place in the preview, whose time is that of the animation
+    check("sequence: a scrub on the curve canvas seeks to where the edit clip plays that time",
+          (inside[0] == "sequence") and (0.2 < local < 0.9) and (inside[2] is not None) and (abs(inside[2] - local) < 1e-5) and (abs(inside[1] - (3.0 + local / 2.0)) < 1e-5), f"{inside} {local}")
+    check("sequence: a scrub past the clip stops at its ends", (before, after) == (3.0, 3.5), f"{before} {after}")
+    posed.playback(scene_name=scene, source="sequence")
+    posed.playback(scene_name=scene, edit_clip=None, time=1.5)
+    posed.step("undo")
+
+
 def run_sequence(editor, shots):
     log_start = len(editor.read_log())
     posed     = Posed(editor)
@@ -1392,6 +1427,8 @@ def run_sequence(editor, shots):
     end = clips()[0]["end"]
     check("sequence: a drag into the neighbour stops before it", 2.0 < end <= 3.0, str(end))
     posed.step("undo")
+
+    check_sequence_ruler(editor, posed, animation)
 
     # The keys of the windows: queued entries, made inside the ImGui iteration.
     def press(label):

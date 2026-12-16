@@ -7,6 +7,7 @@
 #include "editor_log.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/library_attach_operation.hpp"
+#include "operations/operation_stack.hpp"
 #include "operations/property_set_operation.hpp"
 #include "scene/scene_root.hpp"
 
@@ -52,9 +53,6 @@ Sequence_edit_operation::Sequence_edit_operation(
 void Sequence_edit_operation::execute(App_context& context)
 {
     log_operations->trace("Op Execute {}", describe());
-    if (m_is_applied) {
-        return;
-    }
     if (m_edit) {
         Sequence_edit edit{.arrangement = m_sequence->get_arrangement(), .removed_clips = {}};
         m_before = edit.arrangement;
@@ -74,10 +72,8 @@ void Sequence_edit_operation::execute(App_context& context)
         m_after         = std::move(edit.arrangement);
         m_removed_clips = std::move(edit.removed_clips);
         m_edit          = {};
-        m_is_applied    = true;
         return;
     }
-    m_is_applied = true;
     const std::string refusal = apply(context, m_after, m_removed_clips, m_added_clips);
     if (!refusal.empty()) {
         log_operations->error("{}: the redo was refused: {}", describe(), refusal);
@@ -87,10 +83,6 @@ void Sequence_edit_operation::execute(App_context& context)
 void Sequence_edit_operation::undo(App_context& context)
 {
     log_operations->trace("Op Undo {}", describe());
-    if (!m_is_applied) {
-        return;
-    }
-    m_is_applied = false;
     const std::string refusal = apply(context, m_before, m_added_clips, m_removed_clips);
     if (!refusal.empty()) {
         log_operations->error("{}: the undo was refused: {}", describe(), refusal);
@@ -242,6 +234,40 @@ void append_release_of_item(Scene_root& scene_root, const erhe::Hierarchy& item,
 }
 
 } // anonymous namespace
+
+Accept_pasted_sequences_operation::Accept_pasted_sequences_operation(const std::vector<std::shared_ptr<erhe::Hierarchy>>& items)
+    : m_items{items}
+{
+    set_description(fmt::format("[{}] Accept the sequences of {} pasted items", get_serial(), m_items.size()));
+}
+
+void Accept_pasted_sequences_operation::execute(App_context& context)
+{
+    log_operations->trace("Op Execute {}", describe());
+    std::string notice;
+    for (const std::shared_ptr<erhe::Hierarchy>& item : m_items) {
+        item->for_each<erhe::scene::Animation_sequence>(
+            [&notice](erhe::scene::Animation_sequence& sequence) -> bool {
+                std::string text;
+                for (const std::string& refusal : sequence.set_accepted_arrangement(erhe::scene::Animation_arrangement{sequence.get_arrangement()})) {
+                    text += fmt::format("{}{}", text.empty() ? "" : "; ", refusal);
+                }
+                if (!text.empty()) {
+                    notice += fmt::format("{}'{}' comes without the clips it may not have: {}", notice.empty() ? "" : ". ", sequence.get_name(), text);
+                }
+                return true;
+            }
+        );
+    }
+    if (!notice.empty()) {
+        context.operation_stack->note_refusal(notice);
+    }
+}
+
+void Accept_pasted_sequences_operation::undo(App_context&)
+{
+    log_operations->trace("Op Undo {}", describe());
+}
 
 void append_sequence_release_operations(const erhe::Hierarchy& item, const Removed_subtree subtree, std::vector<std::shared_ptr<Operation>>& out_operations)
 {

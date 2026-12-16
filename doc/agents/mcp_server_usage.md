@@ -1215,7 +1215,8 @@ default is the scene of the Animation window's target (`set_animation_target`).
 one of `scene_name` when several scenes hold the name. `source` `"sequence"` makes
 the scene play its sequence instead (`get_scene_sequence`), any other `source` is an
 animation's name; a change of the source stops the scene. `edit_clip` is the index
-of the clip whose animation takes the keys while the sequence plays, null for none.
+of the clip whose animation takes the keys while the sequence is the source, null for none;
+an index is refused while an animation is the source.
 `looping` is refused then: the loop is the sequence's `loop` property. `autokey` is one mode for
 the whole editor; the other arguments are the scene's. Times are seconds.
 `set_animation_target` without `animation` clears the target and takes the

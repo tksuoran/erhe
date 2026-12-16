@@ -381,6 +381,29 @@ auto find_clip_local_time(const Animation_clip& clip, const float time) -> std::
     return get_clip_local_time(clip, time);
 }
 
+auto get_clip_sequence_time(const Animation_clip& clip, const float local_time) -> float
+{
+    const double source_length = get_source_length(clip);
+    const double repeat_time   = (clip.direction == Clip_direction::forward)
+        ? (static_cast<double>(local_time) - static_cast<double>(clip.source_in))
+        : (static_cast<double>(clip.source_out) - static_cast<double>(local_time));
+    if (!(repeat_time > 0.0)) {
+        return clip.start;
+    }
+    if ((clip.repeat_count == 1.0f) && (repeat_time >= source_length)) {
+        return clip.get_end_time();
+    }
+    const double played = std::min(repeat_time, source_length);
+    float        time   = static_cast<float>(static_cast<double>(clip.start) + (played / static_cast<double>(clip.speed)));
+    if (clip.repeat_count == 1.0f) {
+        return std::min(time, clip.get_end_time());
+    }
+    while ((time > clip.start) && (get_played_time(clip, time) >= source_length)) { // the seam plays the next repeat
+        time = std::nextafter(time, clip.start);
+    }
+    return time;
+}
+
 auto find_extended_source_out(const Animation_clip& clip, const float time) -> std::optional<float>
 {
     const std::shared_ptr<Animation> animation = clip.animation.lock();
@@ -618,7 +641,7 @@ Animation_sequence::Animation_sequence(const Animation_sequence& src)
     : Item         {src}
     , m_arrangement{src.m_arrangement}
 {
-    stamp_clip_owners();
+    on_clips_replaced();
 }
 
 Animation_sequence& Animation_sequence::operator=(const Animation_sequence& src)
@@ -626,7 +649,7 @@ Animation_sequence& Animation_sequence::operator=(const Animation_sequence& src)
     if (this != &src) {
         Item::operator=(src);
         m_arrangement = src.m_arrangement;
-        stamp_clip_owners();
+        on_clips_replaced();
         on_arrangement_changed();
     }
     return *this;
@@ -683,7 +706,7 @@ auto Animation_sequence::set_arrangement(Animation_arrangement arrangement) -> s
         }
     }
     m_arrangement = std::move(arrangement);
-    stamp_clip_owners();
+    on_clips_replaced();
     on_arrangement_changed();
     return {};
 }
@@ -701,7 +724,7 @@ auto Animation_sequence::set_accepted_arrangement(const Animation_arrangement& a
         }
     }
     m_arrangement = std::move(accepted);
-    stamp_clip_owners();
+    on_clips_replaced();
     on_arrangement_changed();
     return refusals;
 }
@@ -718,11 +741,15 @@ void Animation_sequence::on_arrangement_changed()
     }
 }
 
-void Animation_sequence::stamp_clip_owners()
+void Animation_sequence::on_clips_replaced()
 {
     for (std::size_t i = 0, end = m_arrangement.clips.size(); i < end; ++i) {
         m_arrangement.clips[i].m_sequence = this;
         m_arrangement.clips[i].m_index    = i;
+    }
+    // A copied expression follows no source until it is resolved, and a later read would be what changes the clip.
+    for (Animation_clip& clip : m_arrangement.clips) {
+        clip.resolve_expressions();
     }
 }
 

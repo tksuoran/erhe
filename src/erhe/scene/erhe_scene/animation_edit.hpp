@@ -179,24 +179,29 @@ void remove_channels(Animation_state& state, const std::function<bool(const Anim
     std::size_t&                                out_channel_index
 ) -> bool;
 
+// The target's effective value of the property, packed as a key. A
+// transform component reads the node's local transform, as the player writes it.
+[[nodiscard]] auto get_key_value(const erhe::Item_base& target, const erhe::property::Dependency_property& property) -> glm::vec4;
+
 // Returns the channel animating (target, property), creating it if needed: a
-// new sampler (get_default_interpolation_mode) seeded with a single key at
-// `time` holding the target's current value of the property, plus the channel
-// referencing it. The caller has asked get_animation_refusal().
+// new sampler (get_default_interpolation_mode) with a single key at `time`
+// holding `value`, plus the channel referencing it. The caller has asked
+// get_animation_refusal().
 auto ensure_channel(
     Animation&                                 animation,
     const std::shared_ptr<erhe::Item_base>&    target,
     const erhe::property::Dependency_property& property,
-    float                                      time
+    float                                      time,
+    const glm::vec4&                           value
 ) -> std::size_t;
 
-// Writes the target's current value of the channel's property as a key at
-// `time` (inserting a new key, or overwriting the values of a key already at
-// that time). Returns the key index.
-auto set_key_from_target(
-    Animation&  animation,
-    std::size_t channel_index,
-    float       time
+// Writes `value` as a key at `time` (inserting a new key, or overwriting the
+// values of a key already at that time). Returns the key index.
+auto set_key(
+    Animation&       animation,
+    std::size_t      channel_index,
+    float            time,
+    const glm::vec4& value
 ) -> std::size_t;
 
 // The key of the channel's sampler at (approximately) `time`: the one delete_key_at_time() takes.

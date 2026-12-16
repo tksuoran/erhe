@@ -147,16 +147,12 @@ auto make_resolution_operation(const Node_conflict& conflict, const Conflict_res
         return make_entry(std::move(operations), fmt::format("Remove physics of '{}'", bound_node->get_name()));
     }
     for (const std::shared_ptr<erhe::scene::Animation>& animation : get_animations(conflict)) {
-        erhe::scene::Animation_state before = capture_animation_state(*animation);
-        erhe::scene::Animation_state after  = before;
-        remove_channels(
-            after,
-            [&](const erhe::scene::Animation_channel& channel) { return is_conflict_channel(conflict, *bound_node, channel); }
+        std::shared_ptr<Operation> removal = make_channel_removal_operation(
+            animation,
+            [conflict, bound_node](const erhe::scene::Animation_channel& channel) -> bool { return is_conflict_channel(conflict, *bound_node, channel); }
         );
-        if (after.channels.size() != before.channels.size()) {
-            operations.push_back(
-                std::make_shared<Animation_structure_operation>("Remove channels", animation, std::move(before), std::move(after), Pose_after_edit::as_shown)
-            );
+        if (removal) {
+            operations.push_back(std::move(removal));
         }
     }
     return make_entry(std::move(operations), fmt::format("Remove the channels that move '{}'", bound_node->get_name()));

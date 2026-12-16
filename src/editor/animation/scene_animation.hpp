@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animation/key_mark_cache.hpp"
+#include "animation/playback_time.hpp"
 
 #include "erhe_property/dependency_object.hpp"
 #include "erhe_scene/animation_evaluator.hpp"
@@ -80,9 +81,10 @@ public:
     // Whether the source drives a node `is_affected` accepts.
     [[nodiscard]] auto drives(const std::function<bool(const erhe::scene::Node&)>& is_affected) const -> bool;
 
-    // The clip of the sequence whose animation takes the keys while the sequence is the source; empty: none. Returns
-    // false, with nothing changed, for an index without a clip.
-    auto set_edit_clip(std::optional<std::size_t> clip_index) -> bool;
+    // The clip of the sequence whose animation takes the keys while the sequence is the source; empty: none. Returns why
+    // it cannot be chosen, with nothing changed then: an index without a clip, or the preview is the source.
+    [[nodiscard]] auto set_edit_clip(std::optional<std::size_t> clip_index) -> std::string;
+    [[nodiscard]] auto get_edit_clip_refusal() const -> std::string; // of any clip now
     [[nodiscard]] auto get_edit_clip() const -> std::optional<std::size_t>;
     // Sequence_edit_operation took clips out of the sequence and then put clips in; both lists ascend.
     void on_clips_changed(std::span<const std::size_t> removed, std::span<const std::size_t> added);
@@ -91,6 +93,8 @@ public:
     [[nodiscard]] auto get_edit_animation() const -> std::shared_ptr<erhe::scene::Animation>;
     // The time in the edit target at a time of the playhead's axis; empty outside the edit clip.
     [[nodiscard]] auto get_edit_time(float time) const -> std::optional<float>;
+    // The inverse: the time of the playhead's axis at which the edit target is at `edit_time`; empty without an edit clip.
+    [[nodiscard]] auto find_time_of_edit_time(float edit_time) const -> std::optional<float>;
     // Where a key at a time past the edit clip goes when the clip grows with it; empty when the clip does not.
     [[nodiscard]] auto get_extended_edit_time(float time) const -> std::optional<float>;
     [[nodiscard]] auto get_edit_time_refusal (float time) const -> std::string; // of a time without an edit time
@@ -131,16 +135,17 @@ public:
 
 private:
     void advance           (int64_t advance_ns);
-    void set_time          (int64_t time_ns);
+    void set_time          (const Playback_time& time);
     void clamp_time        ();
-    void set_range         (int64_t start_ns, int64_t end_ns);
+    void set_range         (const Playback_time& start, const Playback_time& end);
     void refresh_time_range();
     void on_source_changed ();
     void on_sequence_edited();
     void set_sequence      (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence);
     void read_scene_sequence();
-    [[nodiscard]] auto get_start_time_ns() const -> int64_t;
-    [[nodiscard]] auto get_end_time_ns  () const -> int64_t;
+    void change_edit_clip  (std::optional<std::size_t> clip_index);
+    [[nodiscard]] auto get_range_start  () const -> Playback_time;
+    [[nodiscard]] auto get_range_end    () const -> Playback_time;
     [[nodiscard]] auto find_edit_clip   () const -> const erhe::scene::Animation_clip*;
     void request_apply     ();
     void apply             ();
@@ -159,10 +164,10 @@ private:
     Playback_state                          m_state          {Playback_state::stopped};
     Playback_loop                           m_loop           {Playback_loop::repeat};
     float                                   m_speed          {1.0f};
-    int64_t                                 m_time_ns        {0};
-    int64_t                                 m_start_time_ns  {0};
-    int64_t                                 m_end_time_ns    {10'000'000'000};
-    int64_t                                 m_sequence_end_ns{0};
+    Playback_time                           m_time;         // the float a seek set until the playhead moves
+    Playback_time                           m_start_time;
+    Playback_time                           m_end_time       {make_playback_time(10.0f)};
+    Playback_time                           m_sequence_end;
     bool                                    m_apply_requested{false};
 };
 

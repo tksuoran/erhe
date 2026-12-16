@@ -411,4 +411,32 @@ def Xform "World"
     EXPECT_EQ(loaded.sequence->get_arrangement().clips[1].direction, Clip_direction::forward);
 }
 
+// Catches: prims read by name, where track_10 comes before track_2 and every clip changes its track.
+TEST(Usd_sequences, round_trip_of_more_than_ten_tracks_and_clips)
+{
+    Sequence_content                 content;
+    const std::shared_ptr<Animation> glow = content.add_animation("Glow", content.lamp, 2.5f);
+    Animation_arrangement            arrangement;
+    for (std::size_t i = 0; i < 23; ++i) {
+        arrangement.tracks.push_back(erhe::scene::Animation_track{.name = "Track " + std::to_string(i)});
+        arrangement.clips.push_back(Animation_clip{glow, i, 100.0f - (4.0f * static_cast<float>(i))});
+        arrangement.clips.back().name = "Clip " + std::to_string(i);
+    }
+    content.add_sequence("Main", arrangement);
+    const std::filesystem::path path = temporary_path("many_tracks.usda");
+    EXPECT_TRUE(save(path, content.root, content.animations).warning.empty());
+    const Loaded_file file{path};
+    file.place_items();
+    ASSERT_EQ(file.result.data.sequences.size(), 1u);
+    const Animation_arrangement& loaded = file.result.data.sequences[0].sequence->get_arrangement();
+    ASSERT_EQ(loaded.tracks.size(), arrangement.tracks.size());
+    ASSERT_EQ(loaded.clips.size(),  arrangement.clips.size());
+    for (std::size_t i = 0; i < loaded.tracks.size(); ++i) {
+        EXPECT_EQ(loaded.tracks[i].name, arrangement.tracks[i].name);
+        EXPECT_EQ(loaded.clips[i].name,  arrangement.clips[i].name);
+        EXPECT_EQ(loaded.clips[i].track, i);
+        EXPECT_EQ(loaded.clips[i].start, arrangement.clips[i].start);
+    }
+}
+
 } // anonymous namespace
