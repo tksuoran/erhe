@@ -6609,7 +6609,8 @@ TEST_F(Mcp_test, property_row_is_addressable_by_its_label)
     const bool properties_was_open = is_window_active("Properties");
     Mcp_client::Tool_result shown = client.call_tool("set_window_visibility", json{
         {"title",   "Properties"},
-        {"visible", true}
+        {"visible", true},
+        {"focus",   true}
     });
     ASSERT_FALSE(shown.is_error) << shown.text;
     advance_frames(client, 3);
@@ -6655,10 +6656,10 @@ TEST_F(Mcp_test, property_row_is_addressable_by_its_label)
     // header has been clicked open.
     json row = first_translation_x();
     if (row.empty()) {
-        Mcp_client::Tool_result open_group = client.call_tool("imgui_click", json{
-            {"window", "Properties"},
-            {"label",  "Local Transform"}
-        });
+        const json group = {{"window", "Properties"}, {"label", "Local Transform"}};
+        const Mcp_client::Tool_result scrolled = client.call_tool("imgui_scroll_to_item", group);
+        ASSERT_FALSE(scrolled.is_error) << scrolled.text;
+        const Mcp_client::Tool_result open_group = client.call_tool("imgui_click", group);
         ASSERT_FALSE(open_group.is_error) << open_group.text;
         advance_frames(client, 3);
         row = first_translation_x();
