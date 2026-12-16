@@ -91,10 +91,10 @@ one support carrying 1,000 items.
 
 ## Needs another platform or hardware
 
-- `editor_level_tests` `Kit_texcoords.limits` fails on macOS arm64, Debug
-  (2026-12-13): the scallop shell (`nature.shell form=scallop ribs=12 seed=4
-  shading=smooth`) passes check K6, which the test pins as a known failure.
-  A float difference between the platforms is the likely cause; not looked at.
+- `editor_level_tests` `Kit_texcoords.limits` fails in Debug on macOS arm64
+  and on Linux with Box3D. The scallop shell (`nature.shell form=scallop
+  ribs=12 seed=4 shading=smooth`) passes K6, which the test pins as a known
+  failure. Linux with Jolt reproduces the pinned K6 failure and passes the test.
 - Level tools, windowed Metal: a path stairs control point drag shows no
   stale staircase geometry (the mesh upload order is verified headless
   only).
