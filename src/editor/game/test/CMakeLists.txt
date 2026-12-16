@@ -8,6 +8,7 @@ add_executable(${_target}
     # value groups; the test gives the characters' navigation defaults, which need a Scene_root.
     ${CMAKE_CURRENT_SOURCE_DIR}/../../animation/key_mark_cache.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../animation/playback_time.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../animation/time_axis.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../scene/animation_physics_exclusivity.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../scene/node_physics.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../bot_driver.cpp
@@ -27,6 +28,7 @@ add_executable(${_target}
     test_playback_time.cpp
     test_player_driver.cpp
     test_scripted_driver.cpp
+    test_time_axis.cpp
 )
 
 # "game/character_controller.hpp" is reached relative to the editor source root.

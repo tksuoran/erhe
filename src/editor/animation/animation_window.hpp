@@ -2,6 +2,7 @@
 
 #include "erhe_scene/animation_edit.hpp"
 #include "animation/animation_keying.hpp"
+#include "animation/time_axis.hpp"
 
 #include "app_message.hpp"
 #include "operations/live_edit.hpp"
@@ -209,10 +210,8 @@ private:
         std::size_t& out_component
     ) const -> bool;
 
-    // View mapping (set up at the start of curve_canvas() each frame)
-    [[nodiscard]] auto time_to_x (float time)  const -> float;
+    // Value mapping (set up at the start of curve_canvas() each frame); the time mapping is m_curve_axis
     [[nodiscard]] auto value_to_y(float value) const -> float;
-    [[nodiscard]] auto x_to_time (float x)     const -> float;
     [[nodiscard]] auto y_to_value(float y)     const -> float;
 
     App_context& m_context;
@@ -246,12 +245,13 @@ private:
 
     // Timeline strip state
     Key_marker_source  m_key_marker_source{Key_marker_source::selected_objects};
-    bool               m_strip_scrubbing{false};
     std::vector<float> m_marker_times; // scratch, rebuilt each frame
 
-    // View rectangle in curve space.
-    float m_view_time_min  {0.0f};
-    float m_view_time_max  {1.0f};
+    // The time axes of the curve canvas and of the strip (the strip's range is the playback's).
+    Time_axis m_curve_axis;
+    Time_axis m_strip_axis;
+
+    // The value range of the curve canvas.
     float m_view_value_min {-1.0f};
     float m_view_value_max {1.0f};
     bool  m_frame_all_queued{true};

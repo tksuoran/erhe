@@ -119,24 +119,6 @@ auto get_channel_interpolation_modes(const erhe::scene::Animation_channel& chann
         : std::span<const erhe::scene::Animation_interpolation_mode>{c_all_modes};
 }
 
-namespace {
-
-// Rounds a raw step to a "nice" 1-2-5 progression value.
-[[nodiscard]] auto nice_step(const float raw_step) -> float
-{
-    if (!(raw_step > 0.0f) || !std::isfinite(raw_step)) {
-        return 1.0f;
-    }
-    const float power    = std::pow(10.0f, std::floor(std::log10(raw_step)));
-    const float mantissa = raw_step / power;
-    if (mantissa < 1.5f) return 1.0f * power;
-    if (mantissa < 3.5f) return 2.0f * power;
-    if (mantissa < 7.5f) return 5.0f * power;
-    return 10.0f * power;
-}
-
-} // anonymous namespace
-
 Animation_window::Animation_window(
     erhe::imgui::Imgui_renderer& imgui_renderer,
     erhe::imgui::Imgui_windows&  imgui_windows,
@@ -369,22 +351,10 @@ auto Animation_window::get_component_color(const std::size_t component) const ->
     }
 }
 
-auto Animation_window::time_to_x(const float time) const -> float
-{
-    const float span = std::max(m_view_time_max - m_view_time_min, 1.0e-6f);
-    return m_canvas_min.x + ((time - m_view_time_min) / span) * (m_canvas_max.x - m_canvas_min.x);
-}
-
 auto Animation_window::value_to_y(const float value) const -> float
 {
     const float span = std::max(m_view_value_max - m_view_value_min, 1.0e-9f);
     return m_canvas_max.y - ((value - m_view_value_min) / span) * (m_canvas_max.y - (m_canvas_min.y + m_ruler_height));
-}
-
-auto Animation_window::x_to_time(const float x) const -> float
-{
-    const float width = std::max(m_canvas_max.x - m_canvas_min.x, 1.0f);
-    return m_view_time_min + ((x - m_canvas_min.x) / width) * (m_view_time_max - m_view_time_min);
 }
 
 auto Animation_window::y_to_value(const float y) const -> float
@@ -397,8 +367,7 @@ void Animation_window::compute_frame_all_view(const float canvas_height_px)
 {
     static_cast<void>(canvas_height_px);
     if (!m_animation || m_animation->channels.empty()) {
-        m_view_time_min  = 0.0f;
-        m_view_time_max  = 1.0f;
+        m_curve_axis.frame_range(1.0f, 0.0f);
         m_view_value_min = -1.0f;
         m_view_value_max = 1.0f;
         return;
@@ -445,16 +414,11 @@ void Animation_window::compute_frame_all_view(const float canvas_height_px)
         value_max = 1.0f;
     }
 
-    float time_margin = (time_max - time_min) * 0.05f;
-    if (time_margin <= 0.0f) {
-        time_margin = 0.5f;
-    }
     float value_margin = (value_max - value_min) * 0.1f;
     if (value_margin <= 0.0f) {
         value_margin = 1.0f;
     }
-    m_view_time_min  = time_min  - time_margin;
-    m_view_time_max  = time_max  + time_margin;
+    m_curve_axis.frame_range(time_min, time_max);
     m_view_value_min = value_min - value_margin;
     m_view_value_max = value_max + value_margin;
 }
@@ -839,24 +803,20 @@ void Animation_window::timeline_strip()
     const float margin = (range_max - range_min) * 0.02f;
     range_min -= margin;
     range_max += margin;
-
-    const auto strip_time_to_x = [&](const float time) -> float {
-        return pos.x + ((time - range_min) / (range_max - range_min)) * size.x;
-    };
-    const auto strip_x_to_time = [&](const float x) -> float {
-        return range_min + ((x - pos.x) / std::max(size.x, 1.0f)) * (range_max - range_min);
-    };
+    m_strip_axis.set_screen_x(pos.x, size.x);
+    m_strip_axis.set_range(range_min, range_max);
 
     ImGui::InvisibleButton("timeline_strip", size, ImGuiButtonFlags_MouseButtonLeft);
     const bool active  = ImGui::IsItemActive();
     const bool hovered = ImGui::IsItemHovered();
 
     // Moving the timeline: click / drag anywhere on the strip scrubs.
-    if (active && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        playback->seek(strip_x_to_time(io.MousePos.x));
-        m_strip_scrubbing = true;
-    } else {
-        m_strip_scrubbing = false;
+    const std::optional<float> strip_scrub = m_strip_axis.scrub(
+        (active && ImGui::IsMouseDown(ImGuiMouseButton_Left)) ? Button_state::down : Button_state::up,
+        io.MousePos.x
+    );
+    if (strip_scrub.has_value()) {
+        playback->seek(strip_scrub.value());
     }
     if (hovered || active) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
@@ -871,15 +831,7 @@ void Animation_window::timeline_strip()
     {
         const ImU32 grid_color  = ImGui::GetColorU32(ImGuiCol_Separator, 0.6f);
         const ImU32 label_color = ImGui::GetColorU32(ImGuiCol_TextDisabled);
-        const float step        = nice_step((range_max - range_min) * 80.0f / size.x);
-        const float first_tick  = std::ceil(range_min / step) * step;
-        for (float t = first_tick; t <= range_max; t += step) {
-            const float x = strip_time_to_x(t);
-            draw_list->AddLine(ImVec2{x, pos.y}, ImVec2{x, max.y}, grid_color);
-            char label[32];
-            snprintf(label, sizeof(label), "%g", static_cast<double>(t));
-            draw_list->AddText(ImVec2{x + 3.0f, pos.y + 1.0f}, label_color, label);
-        }
+        m_strip_axis.draw_ticks(*draw_list, pos.y, max.y, pos.y + 1.0f, grid_color, label_color);
     }
 
     // Key markers (LightWave frame-slider style pale yellow lines)
@@ -888,7 +840,7 @@ void Animation_window::timeline_strip()
         const ImU32 marker_color = IM_COL32(235, 220, 120, 210);
         const float marker_top   = pos.y + (size.y * 0.35f);
         for (const float time : m_marker_times) {
-            const float x = strip_time_to_x(time);
+            const float x = m_strip_axis.time_to_x(time);
             draw_list->AddLine(ImVec2{x, marker_top}, ImVec2{x, max.y - 1.0f}, marker_color, 1.5f);
         }
     }
@@ -900,7 +852,7 @@ void Animation_window::timeline_strip()
     // (Create Key / autokey key at the current time).
     {
         const float time = playback->get_time();
-        const float x    = strip_time_to_x(time);
+        const float x    = m_strip_axis.time_to_x(time);
         const ImU32 playhead_color = IM_COL32(90, 200, 220, 255);
         draw_list->AddLine(ImVec2{x, pos.y}, ImVec2{x, max.y}, playhead_color, 2.0f);
 
@@ -913,7 +865,7 @@ void Animation_window::timeline_strip()
         const ImVec2 knob_min{knob_left, pos.y + 1.0f};
         const ImVec2 knob_max{knob_left + knob_width, max.y - 1.0f};
         const ImU32 knob_color = ImGui::GetColorU32(
-            (active || m_strip_scrubbing) ? ImGuiCol_SliderGrabActive : (hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button)
+            (active || m_strip_axis.is_scrubbing()) ? ImGuiCol_SliderGrabActive : (hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button)
         );
         draw_list->AddRectFilled(knob_min, knob_max, knob_color, style.FrameRounding);
         draw_list->AddRect      (knob_min, knob_max, playhead_color, style.FrameRounding);
@@ -929,8 +881,8 @@ void Animation_window::timeline_strip()
 
     draw_list->PopClipRect();
 
-    if ((hovered || m_strip_scrubbing) && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        ImGui::SetTooltip("t = %.3f", static_cast<double>(strip_x_to_time(io.MousePos.x)));
+    if ((hovered || m_strip_axis.is_scrubbing()) && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        ImGui::SetTooltip("t = %.3f", static_cast<double>(m_strip_axis.x_to_time(io.MousePos.x)));
     }
 
     ImGui::SameLine();
@@ -1387,17 +1339,17 @@ void Animation_window::build_tangent_handles()
         const float value = get_keyframe_value(animation, point.channel_index, point.key_index, point.component);
         const float span_before = (point.key_index > 0) ? (time - sampler.timestamps[point.key_index - 1]) : 0.0f;
         const float span_after  = ((point.key_index + 1) < key_count) ? (sampler.timestamps[point.key_index + 1] - time) : 0.0f;
-        const float fallback    = 0.1f * (m_view_time_max - m_view_time_min);
+        const float fallback    = 0.1f * (m_curve_axis.get_time_max() - m_curve_axis.get_time_min());
         const float reach_in    = ((span_before > 0.0f) ? span_before : ((span_after > 0.0f) ? span_after : fallback)) / 3.0f;
         const float reach_out   = ((span_after  > 0.0f) ? span_after  : ((span_before > 0.0f) ? span_before : fallback)) / 3.0f;
         const float in_tangent  = get_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, erhe::scene::Tangent_side::in);
         const float out_tangent = get_keyframe_tangent(animation, point.channel_index, point.key_index, point.component, erhe::scene::Tangent_side::out);
-        const ImVec2 key_px{time_to_x(time), value_to_y(value)};
+        const ImVec2 key_px{m_curve_axis.time_to_x(time), value_to_y(value)};
         m_tangent_handles.push_back(
             Tangent_handle{
                 .point  = point,
                 .side   = erhe::scene::Tangent_side::in,
-                .px     = ImVec2{time_to_x(time - reach_in), value_to_y(value - (in_tangent * reach_in))},
+                .px     = ImVec2{m_curve_axis.time_to_x(time - reach_in), value_to_y(value - (in_tangent * reach_in))},
                 .key_px = key_px
             }
         );
@@ -1405,7 +1357,7 @@ void Animation_window::build_tangent_handles()
             Tangent_handle{
                 .point  = point,
                 .side   = erhe::scene::Tangent_side::out,
-                .px     = ImVec2{time_to_x(time + reach_out), value_to_y(value + (out_tangent * reach_out))},
+                .px     = ImVec2{m_curve_axis.time_to_x(time + reach_out), value_to_y(value + (out_tangent * reach_out))},
                 .key_px = key_px
             }
         );
@@ -1426,7 +1378,7 @@ void Animation_window::apply_handle_drag(const ImVec2 mouse_px)
     }
     const float key_time   = sampler.timestamps[point.key_index];
     const float key_value  = get_keyframe_value(animation, point.channel_index, point.key_index, point.component);
-    const float dt         = x_to_time(mouse_px.x) - key_time;
+    const float dt         = m_curve_axis.x_to_time(mouse_px.x) - key_time;
     const float dv         = y_to_value(mouse_px.y) - key_value;
     // The handle stays on its side of the key: an in handle before it, an
     // out handle after it, so the slope keeps its sign convention.
@@ -1685,7 +1637,7 @@ auto Animation_window::find_curve_near(
         return false;
     }
     erhe::scene::Animation& animation = *m_animation.get();
-    const float time = x_to_time(mouse_px.x);
+    const float time = m_curve_axis.x_to_time(mouse_px.x);
 
     float best_distance = max_distance_px;
     bool  found         = false;
@@ -1728,6 +1680,7 @@ void Animation_window::curve_canvas()
     canvas_size.y = std::max(canvas_size.y, 50.0f);
     m_canvas_min = canvas_pos;
     m_canvas_max = ImVec2{canvas_pos.x + canvas_size.x, canvas_pos.y + canvas_size.y};
+    m_curve_axis.set_screen_x(m_canvas_min.x, m_canvas_max.x - m_canvas_min.x);
 
     if (m_frame_all_queued) {
         compute_frame_all_view(canvas_size.y);
@@ -1746,10 +1699,8 @@ void Animation_window::curve_canvas()
     // Input: pan / zoom
     // -----------------------------------------------------------------
     if (canvas_active && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) || ImGui::IsMouseDragging(ImGuiMouseButton_Right))) {
-        const float time_per_px  = (m_view_time_max - m_view_time_min) / std::max(canvas_size.x, 1.0f);
         const float value_per_px = (m_view_value_max - m_view_value_min) / std::max(canvas_size.y - m_ruler_height, 1.0f);
-        m_view_time_min  -= io.MouseDelta.x * time_per_px;
-        m_view_time_max  -= io.MouseDelta.x * time_per_px;
+        m_curve_axis.pan_pixels(io.MouseDelta.x);
         m_view_value_min += io.MouseDelta.y * value_per_px;
         m_view_value_max += io.MouseDelta.y * value_per_px;
     }
@@ -1759,9 +1710,7 @@ void Animation_window::curve_canvas()
         const bool  zoom_time  = !io.KeyAlt;
         const bool  zoom_value = !io.KeyCtrl;
         if (zoom_time) {
-            const float pivot = x_to_time(io.MousePos.x);
-            m_view_time_min = pivot + (m_view_time_min - pivot) * zoom;
-            m_view_time_max = pivot + (m_view_time_max - pivot) * zoom;
+            m_curve_axis.zoom_around_x(io.MousePos.x, zoom);
         }
         if (zoom_value) {
             const float pivot = y_to_value(io.MousePos.y);
@@ -1805,7 +1754,7 @@ void Animation_window::curve_canvas()
                     const float time  = sampler.timestamps[key];
                     const float value = get_keyframe_value(animation, channel_index, key, component);
                     m_visible_points.push_back(Curve_point{.channel_index = channel_index, .component = component, .key_index = key});
-                    m_visible_point_px.push_back(ImVec2{time_to_x(time), value_to_y(value)});
+                    m_visible_point_px.push_back(ImVec2{m_curve_axis.time_to_x(time), value_to_y(value)});
                 }
             }
         }
@@ -1848,7 +1797,7 @@ void Animation_window::curve_canvas()
     if (canvas_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (in_ruler) {
             m_drag_mode = Drag_mode::scrub;
-            scrub_target_to(x_to_time(io.MousePos.x));
+            scrub_target_to(m_curve_axis.x_to_time(io.MousePos.x));
         } else if (m_hovered_handle >= 0) {
             m_dragged_handle = m_tangent_handles[static_cast<std::size_t>(m_hovered_handle)];
             m_edit_before.clear();
@@ -1898,7 +1847,7 @@ void Animation_window::curve_canvas()
             m_drag_start_px = io.MousePos;
             m_drag_moved    = false;
         } else if (io.KeyCtrl) {
-            insert_key_at(x_to_time(io.MousePos.x), io.MousePos);
+            insert_key_at(m_curve_axis.x_to_time(io.MousePos.x), io.MousePos);
         } else {
             m_drag_mode     = Drag_mode::box_select;
             m_drag_start_px = io.MousePos;
@@ -1906,8 +1855,12 @@ void Animation_window::curve_canvas()
     }
 
     if (m_drag_mode == Drag_mode::scrub) {
-        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            scrub_target_to(x_to_time(io.MousePos.x));
+        const std::optional<float> scrub_time = m_curve_axis.scrub(
+            ImGui::IsMouseDown(ImGuiMouseButton_Left) ? Button_state::down : Button_state::up,
+            io.MousePos.x
+        );
+        if (scrub_time.has_value()) {
+            scrub_target_to(scrub_time.value());
         } else {
             m_drag_mode = Drag_mode::none;
         }
@@ -1920,7 +1873,7 @@ void Animation_window::curve_canvas()
                 begin_drag_movement();
             }
             if (m_drag_moved) {
-                const float time_per_px  = (m_view_time_max - m_view_time_min) / std::max(canvas_size.x, 1.0f);
+                const float time_per_px  = m_curve_axis.get_time_per_pixel();
                 const float value_per_px = (m_view_value_max - m_view_value_min) / std::max(canvas_size.y - m_ruler_height, 1.0f);
                 // Axis locks, read every frame so they can be toggled mid-drag:
                 // Shift moves in time only, Shift+Alt in value only.
@@ -2016,17 +1969,9 @@ void Animation_window::curve_canvas()
         const ImU32 axis_color  = ImGui::GetColorU32(ImGuiCol_SeparatorActive, 0.75f);
         const ImU32 label_color = ImGui::GetColorU32(ImGuiCol_TextDisabled);
 
-        const float time_step = nice_step((m_view_time_max - m_view_time_min) * 80.0f / std::max(canvas_size.x, 1.0f));
-        const float first_time_tick = std::ceil(m_view_time_min / time_step) * time_step;
-        for (float t = first_time_tick; t <= m_view_time_max; t += time_step) {
-            const float x = time_to_x(t);
-            draw_list->AddLine(ImVec2{x, curve_top}, ImVec2{x, m_canvas_max.y}, grid_color);
-            char label[32];
-            snprintf(label, sizeof(label), "%g", static_cast<double>(t));
-            draw_list->AddText(ImVec2{x + 3.0f, m_canvas_min.y + 3.0f}, label_color, label);
-        }
+        m_curve_axis.draw_ticks(*draw_list, curve_top, m_canvas_max.y, m_canvas_min.y + 3.0f, grid_color, label_color);
 
-        const float value_step = nice_step((m_view_value_max - m_view_value_min) * 40.0f / std::max(canvas_size.y - m_ruler_height, 1.0f));
+        const float value_step = get_nice_step((m_view_value_max - m_view_value_min) * 40.0f / std::max(canvas_size.y - m_ruler_height, 1.0f));
         const float first_value_tick = std::ceil(m_view_value_min / value_step) * value_step;
         for (float v = first_value_tick; v <= m_view_value_max; v += value_step) {
             const float y = value_to_y(v);
@@ -2040,8 +1985,8 @@ void Animation_window::curve_canvas()
         }
 
         // Zero axes
-        if ((0.0f >= m_view_time_min) && (0.0f <= m_view_time_max)) {
-            const float x = time_to_x(0.0f);
+        if ((0.0f >= m_curve_axis.get_time_min()) && (0.0f <= m_curve_axis.get_time_max())) {
+            const float x = m_curve_axis.time_to_x(0.0f);
             draw_list->AddLine(ImVec2{x, curve_top}, ImVec2{x, m_canvas_max.y}, axis_color);
         }
         if ((0.0f >= m_view_value_min) && (0.0f <= m_view_value_max)) {
@@ -2076,13 +2021,13 @@ void Animation_window::curve_canvas()
                 // Constant extensions beyond the first / last key
                 const float first_value = get_keyframe_value(animation, channel_index, 0, component);
                 const float last_value  = get_keyframe_value(animation, channel_index, key_count - 1, component);
-                if (sampler.timestamps.front() > m_view_time_min) {
+                if (sampler.timestamps.front() > m_curve_axis.get_time_min()) {
                     const float y = value_to_y(first_value);
-                    draw_list->AddLine(ImVec2{m_canvas_min.x, y}, ImVec2{time_to_x(sampler.timestamps.front()), y}, dim_color);
+                    draw_list->AddLine(ImVec2{m_canvas_min.x, y}, ImVec2{m_curve_axis.time_to_x(sampler.timestamps.front()), y}, dim_color);
                 }
-                if (sampler.timestamps.back() < m_view_time_max) {
+                if (sampler.timestamps.back() < m_curve_axis.get_time_max()) {
                     const float y = value_to_y(last_value);
-                    draw_list->AddLine(ImVec2{time_to_x(sampler.timestamps.back()), y}, ImVec2{m_canvas_max.x, y}, dim_color);
+                    draw_list->AddLine(ImVec2{m_curve_axis.time_to_x(sampler.timestamps.back()), y}, ImVec2{m_canvas_max.x, y}, dim_color);
                 }
 
                 draw_list->PathClear();
@@ -2091,7 +2036,7 @@ void Animation_window::curve_canvas()
                 switch (drawn_mode) {
                     case erhe::scene::Animation_interpolation_mode::STEP: {
                         for (std::size_t key = 0; key < key_count; ++key) {
-                            const float x = time_to_x(sampler.timestamps[key]);
+                            const float x = m_curve_axis.time_to_x(sampler.timestamps[key]);
                             const float y = value_to_y(get_keyframe_value(animation, channel_index, key, component));
                             if (key > 0) {
                                 const float previous_y = value_to_y(get_keyframe_value(animation, channel_index, key - 1, component));
@@ -2105,7 +2050,7 @@ void Animation_window::curve_canvas()
                         for (std::size_t key = 0; key < key_count; ++key) {
                             draw_list->PathLineTo(
                                 ImVec2{
-                                    time_to_x(sampler.timestamps[key]),
+                                    m_curve_axis.time_to_x(sampler.timestamps[key]),
                                     value_to_y(get_keyframe_value(animation, channel_index, key, component))
                                 }
                             );
@@ -2123,13 +2068,13 @@ void Animation_window::curve_canvas()
                                 const float rel  = static_cast<float>(step) / static_cast<float>(steps);
                                 const float time = t0 + rel * (t1 - t0);
                                 const float value = animation.evaluate(time, channel_index, component);
-                                draw_list->PathLineTo(ImVec2{time_to_x(time), value_to_y(value)});
+                                draw_list->PathLineTo(ImVec2{m_curve_axis.time_to_x(time), value_to_y(value)});
                             }
                         }
                         if (key_count == 1) {
                             draw_list->PathLineTo(
                                 ImVec2{
-                                    time_to_x(sampler.timestamps[0]),
+                                    m_curve_axis.time_to_x(sampler.timestamps[0]),
                                     value_to_y(get_keyframe_value(animation, channel_index, 0, component))
                                 }
                             );
@@ -2195,21 +2140,7 @@ void Animation_window::curve_canvas()
 
     // Playhead
     if (const std::optional<float> target_time = get_target_time(); target_time.has_value()) {
-        const float time = target_time.value();
-        if ((time >= m_view_time_min) && (time <= m_view_time_max)) {
-            const float x = time_to_x(time);
-            const ImU32 playhead_color = IM_COL32(90, 200, 220, 255);
-            draw_list->AddLine(ImVec2{x, m_canvas_min.y}, ImVec2{x, m_canvas_max.y}, playhead_color, 1.5f);
-            draw_list->AddTriangleFilled(
-                ImVec2{x - 5.0f, m_canvas_min.y},
-                ImVec2{x + 5.0f, m_canvas_min.y},
-                ImVec2{x, m_canvas_min.y + 8.0f},
-                playhead_color
-            );
-            char label[32];
-            snprintf(label, sizeof(label), "%.3f", static_cast<double>(time));
-            draw_list->AddText(ImVec2{x + 7.0f, m_canvas_min.y + 6.0f}, playhead_color, label);
-        }
+        m_curve_axis.draw_playhead_marker(*draw_list, target_time.value(), m_canvas_min.y, m_canvas_max.y, IM_COL32(90, 200, 220, 255));
     }
 
     draw_list->PopClipRect();

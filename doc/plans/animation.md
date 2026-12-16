@@ -663,11 +663,8 @@ Part B, the sequence (S11 - S20).
   `scene_roundtrip_verify.py --only-sequence`,
   `Mcp_test.animation_sequence_survives_a_save`. Known: LightUSD prints sample
   values and time codes with six digits, so USD keys are not bit exact.
-- S16 `Time_axis` factored out of `Animation_window` (T3); no behavior
-  change. Checks: `--only-window`, a screenshot of the curve canvas equal to
-  the one before the step.
-  The canvas shows clip-local time while the sequence is the source, so the axis
-  takes its scrub through the inverse of `get_clip_local_time()`.
+- S16 Done: `Time_axis` (T3), used by the curve canvas and the strip. Check that
+  stays: `Time_axis.*` in `editor_game_tests`.
 - S17 Timeline window, display and transport (T1, T2, T6, T8): toolbar,
   headers, canvas, playhead, scrub, selection, the inspector strip. Checks:
   `--only-timeline` clicks play and scrubs the ruler through the input
