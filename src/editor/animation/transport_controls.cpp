@@ -9,9 +9,6 @@
 
 #include <imgui/imgui.h>
 
-#include <algorithm>
-#include <cmath>
-
 namespace editor {
 
 namespace {
@@ -57,12 +54,10 @@ auto time_field(const float time, const float start_time, const float end_time) 
 
 auto frame_field(const float time, const float frame_rate, const float start_time, const float end_time) -> std::optional<float>
 {
-    // The range holds the whole frames of [start_time, end_time]; a range inside one frame holds that frame.
-    const int first = static_cast<int>(std::ceil (static_cast<double>(start_time) * static_cast<double>(frame_rate) - 1.0e-6));
-    const int last  = std::max(first, static_cast<int>(std::floor(static_cast<double>(end_time) * static_cast<double>(frame_rate) + 1.0e-6)));
-    int       frame = static_cast<int>(get_nearest_frame(time, frame_rate));
+    const Frame_range range = get_frame_range(start_time, end_time, frame_rate);
+    int               frame = static_cast<int>(get_nearest_frame(time, frame_rate));
     ImGui::SetNextItemWidth(c_frame_field_width);
-    const bool changed = ImGui::DragInt("##frame", &frame, 0.25f, first, last, is_on_frame(time, frame_rate) ? "f %d" : "f ~%d", ImGuiSliderFlags_AlwaysClamp);
+    const bool changed = ImGui::DragInt("##frame", &frame, 0.25f, static_cast<int>(range.first), static_cast<int>(range.last), is_on_frame(time, frame_rate) ? "f %d" : "f ~%d", ImGuiSliderFlags_AlwaysClamp);
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("Current frame at the frame rate (drag to scrub); ~ marks a time between two frames");
     }

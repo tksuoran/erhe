@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -11,6 +12,7 @@
 namespace {
 
 using editor::format_frame;
+using editor::get_frame_range;
 using editor::get_frame_time;
 using editor::get_nearest_frame;
 using editor::is_on_frame;
@@ -27,6 +29,22 @@ TEST(Frame_time, frame_time_is_computed_from_the_frame_number)
         }
     }
     EXPECT_FLOAT_EQ(get_frame_time(30, 30.0f), 1.0f);
+}
+
+TEST(Frame_time, range_includes_both_round_tripped_endpoints)
+{
+    for (const float rate : {30.0f, 23.976f}) {
+        const float start_time = get_frame_time(128, rate);
+        const float end_time   = get_frame_time(145, rate);
+        const editor::Frame_range range = get_frame_range(start_time, end_time, rate);
+        EXPECT_EQ(range.first, 128);
+        EXPECT_EQ(range.last, 145);
+        EXPECT_EQ(get_frame_range(0.0f, get_frame_time(126, rate), rate).last, 126);
+
+        const editor::Frame_range inside = get_frame_range(std::nextafter(start_time, end_time), std::nextafter(end_time, start_time), rate);
+        EXPECT_EQ(inside.first, 129);
+        EXPECT_EQ(inside.last, 144);
+    }
 }
 
 TEST(Frame_time, stepping_never_drifts)

@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+
 // doc/editor/editor.md "Animation window and playback".
 
 namespace {
@@ -102,6 +104,18 @@ TEST(Time_axis, tick_steps_follow_the_zoom)
     EXPECT_NEAR(make_axis(0.0f, 0.5f).get_tick_step(), 0.1f, 1.0e-6f);
     EXPECT_FLOAT_EQ(editor::get_nice_step(0.0f), 1.0f);
     EXPECT_FLOAT_EQ(editor::get_nice_step(0.3f), 0.2f);
+}
+
+TEST(Time_axis, ticks_advance_across_adjacent_float_times)
+{
+    for (const float start : {10000.0f, -10000.0f}) {
+        Time_axis axis = make_axis(start, std::nextafter(start, start + 1.0f));
+        axis.set_screen_x(0.0f, 1000.0f);
+        const float step = axis.get_tick_step();
+        ASSERT_GT(step, 0.0f);
+        EXPECT_GT(axis.get_time_min() + step, axis.get_time_min());
+        EXPECT_GT(axis.get_time_max() + step, axis.get_time_max());
+    }
 }
 
 // Catches: a scrub that goes on after the button is released.

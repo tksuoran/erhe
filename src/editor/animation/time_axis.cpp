@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace editor {
 
@@ -16,6 +17,14 @@ auto get_nice_step(const float raw_step) -> float
     if (mantissa < 3.5f) return 2.0f * power;
     if (mantissa < 7.5f) return 5.0f * power;
     return 10.0f * power;
+}
+
+auto get_grid_step(const float minimum, const float maximum, const float pixels, const float spacing) -> float
+{
+    const float raw_step = (maximum - minimum) * (spacing / std::max(pixels, 1.0f));
+    // Even after rounding to a nice step, adding it must advance a float at either end.
+    const float resolution = std::max(std::abs(minimum), std::abs(maximum)) * std::numeric_limits<float>::epsilon();
+    return get_nice_step(std::max({raw_step, resolution, std::numeric_limits<float>::min()}));
 }
 
 void Time_axis::set_screen_x(const float x_min, const float width)
@@ -94,7 +103,7 @@ void Time_axis::frame_range(const float time_min, const float time_max)
 
 auto Time_axis::get_tick_step() const -> float
 {
-    return get_nice_step((m_time_max - m_time_min) * 80.0f / std::max(m_width, 1.0f));
+    return get_grid_step(m_time_min, m_time_max, m_width, 80.0f);
 }
 
 auto Time_axis::scrub(const Button_state button, const float x) -> std::optional<float>

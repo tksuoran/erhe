@@ -17,6 +17,20 @@ auto get_frame_time(const int64_t frame, const float frame_rate) -> float
     return static_cast<float>(static_cast<double>(frame) / static_cast<double>(frame_rate));
 }
 
+auto get_frame_range(const float start_time, const float end_time, const float frame_rate) -> Frame_range
+{
+    // Compare in the same float seconds that seeking to a frame stores.
+    int64_t first = get_nearest_frame(start_time, frame_rate);
+    int64_t last  = get_nearest_frame(end_time, frame_rate);
+    if (get_frame_time(first, frame_rate) < start_time) {
+        ++first;
+    }
+    if (get_frame_time(last, frame_rate) > end_time) {
+        --last;
+    }
+    return Frame_range{first, std::max(first, last)};
+}
+
 auto is_on_frame(const float time, const float frame_rate) -> bool
 {
     const float frame_time = get_frame_time(get_nearest_frame(time, frame_rate), frame_rate);
