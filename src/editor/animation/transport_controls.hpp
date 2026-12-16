@@ -13,6 +13,7 @@ enum class Playback_loop : unsigned int;
 // The controls that the toolbars of the Animation window and the Timeline window share.
 
 // Material Design Icons. IconsMaterialDesignIcons.h also defines arrays, so one translation unit (icon_browser.cpp) includes it.
+inline constexpr const char* c_icon_magnet        = "\xf3\xb0\x8d\x87"; // U+F0347
 inline constexpr const char* c_icon_pause         = "\xf3\xb0\x8f\xa4"; // U+F03E4
 inline constexpr const char* c_icon_play          = "\xf3\xb0\x90\x8a"; // U+F040A
 inline constexpr const char* c_icon_repeat        = "\xf3\xb0\x91\x96"; // U+F0456

@@ -78,6 +78,7 @@ class Selection_delete_command : public erhe::commands::Command
 public:
     Selection_delete_command(erhe::commands::Commands& commands, App_context& context);
     auto try_call() -> bool override;
+    auto try_call_with_input(erhe::commands::Input_arguments& input) -> bool override; // the key
 
 private:
     App_context& m_context;
@@ -291,6 +292,8 @@ public:
     void set_edit_focus_graph_editor(Graph_editor_window_base& window);
     // Called by a graph editor window's destructor, so the edit focus never names a destroyed window.
     void on_graph_editor_destroyed  (const Graph_editor_window_base& window);
+    // Whether Delete acts on the scene: no graph editor holds the edit focus and the Timeline window is not focused.
+    [[nodiscard]] auto is_scene_edit_focus() const -> bool;
     // The graph editor holding the edit focus; null when the edit focus is the active scene.
     [[nodiscard]] auto get_edit_focus_graph_editor() const -> Graph_editor_window_base*;
 

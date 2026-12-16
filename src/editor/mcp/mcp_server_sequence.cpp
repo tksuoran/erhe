@@ -143,12 +143,37 @@ void add_time(json& out, const char* const name, const float value)
     return result;
 }
 
+[[nodiscard]] auto index_json(const std::optional<std::size_t> index) -> json
+{
+    return index.has_value() ? json(index.value()) : json(nullptr);
+}
+
+[[nodiscard]] auto drag_json(const Timeline_drag& drag, const Animation_sequence& sequence) -> json
+{
+    if (!drag.is_open() || (drag.get_press().sequence.get() != &sequence)) {
+        return nullptr;
+    }
+    const std::optional<float> snap_time = drag.get_snap_time();
+    return json{
+        {"gesture",       editor::c_str(drag.get_press().gesture)},
+        {"clips",         std::vector<std::size_t>{drag.get_clips().begin(), drag.get_clips().end()}},
+        {"clip",          index_json(drag.get_grabbed())},
+        {"snap_time",     snap_time.has_value() ? json(snap_time.value()) : json(nullptr)},
+        {"blocking_clip", index_json(drag.get_blocking_clip())}
+    };
+}
+
 // What the Timeline window shows of the sequence; null when it has not shown it.
 [[nodiscard]] auto timeline_json(const Timeline_window* const window, const Animation_sequence& sequence) -> json
 {
     const Sequence_view* const view = (window != nullptr) ? window->find_view(sequence) : nullptr;
     return (view != nullptr)
-        ? json{{"selected_clips", view->selection}, {"time_min", view->axis.get_time_min()}, {"time_max", view->axis.get_time_max()}}
+        ? json{
+            {"selected_clips", view->selection},
+            {"time_min",       view->axis.get_time_min()},
+            {"time_max",       view->axis.get_time_max()},
+            {"drag",           drag_json(window->get_drag(), sequence)}
+        }
         : json(nullptr);
 }
 

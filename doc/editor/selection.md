@@ -107,7 +107,10 @@ visible in either layout.
 Delete and the clipboard keys act on the editor the user worked in last: the
 scenes, or one graph editor window (`Graph_editor_window_base`: the geometry
 graph, texture graph and render graph windows). `Selection` holds it as
-`get_edit_focus_graph_editor()`, null while the scenes have it:
+`get_edit_focus_graph_editor()`, null while the scenes have it. While the
+Timeline window has the ImGui focus the Delete key is for its clips
+(`Selection::is_scene_edit_focus()`, `doc/editor/editor.md` "Timeline window").
+The rest is decided by the window focused last:
 
 - a focused viewport window or item tree window (scene hierarchy, content
   library) gives it to the scenes (`set_edit_focus_scene()`);

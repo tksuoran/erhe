@@ -20,11 +20,16 @@
 #include "erhe_scene/animation.hpp"
 #include "erhe_scene/animation_sequence.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <functional>
+#include <limits>
 #include <tuple>
 #include <utility>
 
@@ -37,10 +42,14 @@ using erhe::scene::Animation_track;
 
 namespace {
 
+constexpr std::size_t c_no_index = std::numeric_limits<std::size_t>::max();
+
 constexpr float c_empty_sequence_s   = 10.0f; // what an empty sequence shows, the range of an empty preview
 constexpr float c_min_clip_width_px  = 5.0f; // a clip of a single key has no length
 constexpr float c_clip_hit_margin_px = 3.0f;
-constexpr float c_box_threshold_px   = 3.0f;
+constexpr float c_drag_threshold_px  = 3.0f; // of a clip and of a box
+constexpr float c_edge_width_px      = 6.0f; // of a clip that has room for both and a body
+constexpr float c_min_body_width_px  = 8.0f;
 constexpr float c_hatch_spacing_px   = 7.0f;
 constexpr float c_min_tick_px        = 4.0f;
 constexpr float c_arrow_size_px      = 4.0f;
@@ -59,6 +68,12 @@ constexpr ImU32 c_edit_clip_color   = IM_COL32(255, 176,  64, 255);
 constexpr ImU32 c_clip_mark_color   = IM_COL32(255, 255, 255, 120); // repeat ticks, and the arrows of a reversed clip
 constexpr ImU32 c_hatch_color       = IM_COL32(130, 170, 220, 110);
 constexpr ImU32 c_outside_color     = IM_COL32(  0,   0,   0,  90);
+constexpr ImU32 c_snap_color        = IM_COL32(255, 230,  90, 255);
+constexpr ImU32 c_blocking_color    = IM_COL32(255,  92,  72, 255);
+constexpr ImU32 c_retime_color      = IM_COL32(220, 130, 255, 255); // the edge whose drag changes the speed
+constexpr ImU32 c_ghost_color       = IM_COL32( 92, 150, 220, 130);
+constexpr ImU32 c_readout_color     = IM_COL32( 24,  24,  28, 235);
+constexpr ImVec4 c_active_button    {0.20f, 0.42f, 0.62f, 1.0f};
 constexpr ImVec4 c_muted_button     {0.62f, 0.42f, 0.10f, 1.0f};
 
 // The way the hatching of a held gap leans: a pose held on from before the gap, or held back from behind it.
@@ -122,6 +137,7 @@ Timeline_window::Timeline_window(
     : Imgui_window   {imgui_renderer, imgui_windows, "Timeline", "timeline"}
     , m_context      {app_context}
     , m_property_rows{app_context}
+    , m_drag         {app_context}
 {
     set_default_visibility(erhe::imgui::Window_visibility::hidden);
     set_min_size(320.0f, 160.0f);
@@ -139,6 +155,7 @@ Timeline_window::Timeline_window(
 
 void Timeline_window::drop_views(const erhe::Item_host* const closing_host)
 {
+    m_placed_clip.reset();
     m_property_rows.release_edit_items([closing_host](const erhe::Item_base& item) { return item.get_item_host() == closing_host; });
     std::erase_if(
         m_views,
@@ -151,6 +168,7 @@ void Timeline_window::drop_views(const erhe::Item_host* const closing_host)
 
 void Timeline_window::drop_views(const Removed_items& removed)
 {
+    m_placed_clip.reset();
     m_property_rows.release_edit_items([&removed](const erhe::Item_base& item) { return removed.lookup.contains(&item); });
     std::erase_if(
         m_views,
@@ -170,6 +188,13 @@ void Timeline_window::on_clips_changed(const Animation_sequence& sequence, const
 {
     if (m_cached_sequence.lock().get() == &sequence) {
         m_renamed_track.reset(); // the tracks may have moved
+    }
+    if (m_drag.is_pressed() && (m_drag.get_press().sequence.get() == &sequence)) {
+        m_drag.forget(); // its clips may have moved
+    }
+    if (m_shown_sequence.lock().get() == &sequence) { // an open menu goes on with its clip, and closes with it
+        m_menu_clip  = (m_menu_clip != c_no_index) ? find_clip_after_edit(m_menu_clip, removed, added).value_or(c_no_index) : c_no_index;
+        m_menu_track = c_no_index;
     }
     for (Sequence_view& view : m_views) {
         if (view.sequence.lock().get() != &sequence) {
@@ -376,8 +401,65 @@ auto Timeline_window::flags() -> ImGuiWindowFlags
 void Timeline_window::hidden()
 {
     m_property_rows.abandon_edit();
+    cancel_drag(); // nobody sees what it edits, and it would keep the undo stack
+    if (m_drag.is_held()) {
+        m_drag.release();
+    }
     m_renamed_track.reset();
     m_is_box_selecting = false;
+    m_drop.reset();
+    m_has_focus = false;
+}
+
+auto Timeline_window::has_focus() const -> bool
+{
+    return m_has_focus;
+}
+
+auto Timeline_window::get_drag() const -> const Timeline_drag&
+{
+    return m_drag;
+}
+
+void Timeline_window::delete_selected_clips()
+{
+    const std::shared_ptr<Animation_sequence> sequence = m_shown_sequence.lock();
+    const Sequence_view* const                view     = sequence ? find_view(*sequence) : nullptr;
+    if ((view == nullptr) || view->selection.empty() || m_drag.is_open()) {
+        return;
+    }
+    const std::string_view action  = "Delete Clip";
+    const std::string      refusal = get_edit_refusal(*sequence, action);
+    if (!refusal.empty()) {
+        m_context.operation_stack->note_refusal(refusal);
+        return;
+    }
+    delete_clips(sequence, view->selection);
+}
+
+void Timeline_window::delete_clips(const std::shared_ptr<Animation_sequence>& sequence, std::vector<std::size_t> clips)
+{
+    std::sort(clips.begin(), clips.end());
+    static_cast<void>(
+        m_context.operation_stack->queue(
+            std::make_shared<Sequence_edit_operation>(
+                (clips.size() == 1) ? "Delete Clip" : "Delete Clips", sequence,
+                [clips](Sequence_edit& edit) -> std::string {
+                    std::string refusal;
+                    for (std::size_t i = clips.size(); (i > 0) && refusal.empty(); --i) {
+                        refusal = remove_clip(edit, clips[i - 1]);
+                    }
+                    return refusal;
+                }
+            )
+        )
+    );
+}
+
+auto Timeline_window::get_edit_refusal(const Animation_sequence& sequence, const std::string_view action) const -> std::string
+{
+    std::string refusal = m_context.operation_stack->get_play_refusal(action);
+    return refusal.empty() ? get_item_edit_refusal(sequence) : refusal;
 }
 
 void Timeline_window::imgui()
@@ -391,7 +473,19 @@ void Timeline_window::imgui()
 void Timeline_window::contents()
 {
     m_play_hold = m_context.operation_stack->get_play_hold(); // asked once per frame
-    const std::shared_ptr<Scene_root> scene_root = pick_playback_scene(m_context);
+    m_has_focus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    m_drop.reset();
+    // The scene of a drag stays while the pointer crosses the viewport of another one.
+    const std::shared_ptr<Scene_root> dragged_scene = m_drag.is_held() ? m_shown_scene.lock() : std::shared_ptr<Scene_root>{};
+    const std::shared_ptr<Scene_root> scene_root    = (dragged_scene && !dragged_scene->is_closed()) ? dragged_scene : pick_playback_scene(m_context);
+    m_shown_scene    = scene_root;
+    m_shown_sequence = scene_root ? scene_root->get_scene_animation().get_sequence() : std::shared_ptr<Animation_sequence>{};
+    if (!m_drag.is_open()) {
+        restore_selection(); // the undo stack ended the drag on its own
+        if (m_drag.is_held() && (m_drag.get_press().sequence != m_shown_sequence.lock())) {
+            m_drag.release(); // its scene closed
+        }
+    }
     if (!scene_root) {
         ImGui::TextDisabled("No scene is open");
         return;
@@ -408,6 +502,7 @@ void Timeline_window::contents()
     }
     const Shown shown{.scene_root = *scene_root, .playback = playback, .sequence = sequence, .view = get_view(sequence)};
     refresh_cache(shown);
+    select_placed_clip(shown);
     toolbar_row(shown);
 
     // The properties are beside the tracks, or below them in a narrow window.
@@ -440,7 +535,7 @@ void Timeline_window::empty_state(Scene_root& scene_root)
 {
     ImGui::TextUnformatted(scene_root.get_name().c_str());
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("This scene has no sequence. A sequence places the animations of the scene as clips on tracks.");
+    ImGui::TextWrapped("This scene has no sequence. A sequence places the animations of the scene as clips on tracks. Drop an animation here to start one.");
     ImGui::PopStyleColor();
     if (!scene_root.get_content_library()) {
         return;
@@ -453,6 +548,7 @@ void Timeline_window::empty_state(Scene_root& scene_root)
             )
         );
     }
+    drop_on_empty(scene_root);
 }
 
 void Timeline_window::toolbar_row(const Shown& shown)
@@ -519,6 +615,18 @@ void Timeline_window::toolbar_row(const Shown& shown)
     if (transport_button(m_imgui_renderer, c_icon_fit_to_page, "Frame the sequence (Home)")) {
         shown.view.frame_all = true;
     }
+    next_toolbar_item(button);
+    const bool is_snapping = (m_snapping == Snapping::on);
+    if (is_snapping) {
+        ImGui::PushStyleColor(ImGuiCol_Button, c_active_button);
+    }
+    const bool is_snapping_pressed = transport_button(m_imgui_renderer, c_icon_magnet, is_snapping ? "Snapping is on (Ctrl while dragging inverts)" : "Snapping is off (Ctrl while dragging inverts)");
+    if (is_snapping) {
+        ImGui::PopStyleColor();
+    }
+    if (is_snapping_pressed) {
+        m_snapping = is_snapping ? Snapping::off : Snapping::on;
+    }
 
     const char* const autokey_label = "Autokey";
     next_toolbar_item(ImGui::CalcTextSize(autokey_label).x + ImGui::GetStyle().ItemSpacing.x + c_autokey_combo_width);
@@ -561,7 +669,7 @@ void Timeline_window::tracks_pane(const Shown& shown)
     m_header_width = std::floor(std::min(ImGui::GetFontSize() * 10.0f, available.x * 0.35f));
 
     const float ruler_height = std::floor(ImGui::GetTextLineHeight() + 8.0f);
-    const float rows_height  = m_row_height * static_cast<float>(shown.sequence->get_arrangement().tracks.size());
+    const float rows_height  = m_row_height * static_cast<float>(shown.sequence->get_arrangement().tracks.size() + 1); // one free, for a drop
     const float scrollbar    = (rows_height > (available.y - ruler_height)) ? ImGui::GetStyle().ScrollbarSize : 0.0f;
     const float canvas_width = std::max(available.x - m_header_width - scrollbar, 20.0f);
 
@@ -634,7 +742,7 @@ void Timeline_window::track_rows(const Shown& shown, const float canvas_width)
 {
     const std::size_t track_count = shown.sequence->get_arrangement().tracks.size();
     const ImVec2      origin      = ImGui::GetCursorScreenPos();
-    const float       height      = std::max(m_row_height * static_cast<float>(track_count), ImGui::GetContentRegionAvail().y);
+    const float       height      = std::max(m_row_height * static_cast<float>(track_count + 1), ImGui::GetContentRegionAvail().y);
     ImDrawList* const draw_list   = ImGui::GetWindowDrawList();
     const Time_axis&  axis        = shown.view.axis;
     m_canvas_min = ImVec2{origin.x + m_header_width, origin.y};
@@ -645,6 +753,7 @@ void Timeline_window::track_rows(const Shown& shown, const float canvas_width)
         "timeline_canvas", ImVec2{canvas_width, height},
         ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight
     );
+    drop_target(shown);
     canvas_input(shown);
 
     draw_list->PushClipRect(m_canvas_min, m_canvas_max, true);
@@ -669,11 +778,20 @@ void Timeline_window::track_rows(const Shown& shown, const float canvas_width)
             ImGui::PushID(i);
             track_header(shown, track, ImVec2{origin.x, y});
             ImGui::PopID();
+            if (
+                ImGui::IsWindowHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
+                ImGui::IsMouseHoveringRect(ImVec2{origin.x, y}, ImVec2{origin.x + m_header_width, y + m_row_height})
+            ) {
+                m_menu_track = track;
+                ImGui::OpenPopup("track_menu");
+            }
             draw_track(shown, track, y);
         }
     }
     clipper.End();
     ImGui::SetCursorScreenPos(m_canvas_min);
+    clip_menu(shown);
+    track_menu(shown);
 
     draw_list->PushClipRect(m_canvas_min, m_canvas_max, true);
     if (m_is_box_selecting) {
@@ -688,9 +806,11 @@ void Timeline_window::track_rows(const Shown& shown, const float canvas_width)
         const float x = axis.time_to_x(shown.playback.get_time());
         draw_list->AddLine(ImVec2{x, m_canvas_min.y}, ImVec2{x, m_canvas_max.y}, c_playhead_color, 1.5f);
     }
+    draw_drag(shown);
+    draw_drop(shown);
     draw_list->PopClipRect();
-    if (track_count == 0) {
-        draw_list->AddText(ImVec2{m_canvas_min.x + 8.0f, m_canvas_min.y + 6.0f}, ImGui::GetColorU32(ImGuiCol_TextDisabled), "No tracks");
+    if ((track_count == 0) && !m_drop.has_value()) {
+        draw_list->AddText(ImVec2{m_canvas_min.x + 8.0f, m_canvas_min.y + 6.0f}, ImGui::GetColorU32(ImGuiCol_TextDisabled), "No tracks. Drop an animation here.");
     }
 }
 
@@ -757,7 +877,7 @@ void Timeline_window::track_name(const Shown& shown, const std::size_t track, co
             ImGui::InvisibleButton("track_name", ImVec2{std::max(width, 1.0f), ImGui::GetFrameHeight()});
             erhe::imgui::set_item_debug_label(name);
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s\nDouble-click to rename", name.c_str());
+                ImGui::SetTooltip("%s\nDouble-click to rename, right-click for more", name.c_str());
                 if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                     m_renamed_track = track;
                     m_rename_text   = name;
@@ -813,7 +933,6 @@ void Timeline_window::canvas_input(const Shown& shown)
     const bool                is_active   = ImGui::IsItemActive();
     Time_axis&                axis        = shown.view.axis;
     std::vector<std::size_t>& selection   = shown.view.selection;
-    const Animation_arrangement& arrangement = shown.sequence->get_arrangement();
 
     ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY); // the wheel zooms here and scrolls the rows over the headers
     if (is_active && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) || ImGui::IsMouseDragging(ImGuiMouseButton_Right))) {
@@ -827,52 +946,607 @@ void Timeline_window::canvas_input(const Shown& shown)
         shown.view.frame_all = true;
     }
 
-    const std::optional<std::size_t> hovered_clip = (is_hovered && !m_is_box_selecting) ? find_clip_at(shown, io.MousePos) : std::optional<std::size_t>{};
-    if (is_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        if (!hovered_clip.has_value()) {
+    m_hovered_clip = (is_hovered && !m_is_box_selecting && !m_drag.is_held()) ? find_clip_at(shown, io.MousePos) : std::optional<std::size_t>{};
+    if (m_hovered_clip.has_value()) {
+        m_hovered_part = get_clip_part(shown, m_hovered_clip.value(), io.MousePos.x);
+    }
+    if (is_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !m_drag.is_held()) {
+        if (!m_hovered_clip.has_value()) {
             m_is_box_selecting = true;
             m_box_time         = axis.x_to_time(io.MousePos.x);
             m_box_y            = io.MousePos.y - m_canvas_min.y;
-        } else if (io.KeyCtrl) {
-            if (is_selected(shown.view, hovered_clip.value())) {
-                std::erase(selection, hovered_clip.value());
-            } else {
-                selection.push_back(hovered_clip.value());
-            }
-            on_selection_changed(shown);
-        } else if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-            open_clip(shown, hovered_clip.value());
+        } else if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !io.KeyCtrl) {
+            open_clip(shown, m_hovered_clip.value());
         } else {
-            selection.assign(1, hovered_clip.value());
-            on_selection_changed(shown);
+            press_clip(shown, m_hovered_clip.value());
         }
     }
-
-    if (m_is_box_selecting && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        m_is_box_selecting = false;
-        if (!io.KeyCtrl) {
-            selection.clear();
+    const bool is_right_click = ImGui::IsMouseReleased(ImGuiMouseButton_Right) && (io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] < (io.MouseDragThreshold * io.MouseDragThreshold)); // else it panned
+    if (m_hovered_clip.has_value() && is_right_click) {
+        m_menu_clip = m_hovered_clip.value();
+        if (!is_selected(shown.view, m_menu_clip)) {
+            selection.assign(1, m_menu_clip);
+            on_selection_changed(shown);
         }
-        const ImVec2 start{axis.time_to_x(m_box_time), m_canvas_min.y + m_box_y};
-        const ImVec2 box_min{std::min(start.x, io.MousePos.x), std::min(start.y, io.MousePos.y)};
-        const ImVec2 box_max{std::max(start.x, io.MousePos.x), std::max(start.y, io.MousePos.y)};
-        const bool   is_box = ((box_max.x - box_min.x) > c_box_threshold_px) || ((box_max.y - box_min.y) > c_box_threshold_px);
-        for (std::size_t i = 0, end = arrangement.clips.size(); is_box && (i < end); ++i) {
-            const Animation_clip& clip = arrangement.clips[i];
-            const float           y    = m_canvas_min.y + (m_row_height * static_cast<float>(clip.track));
-            const bool            is_inside =
-                (get_clip_x1(shown, clip) >= box_min.x) && (get_clip_x0(shown, clip) <= box_max.x) &&
-                ((y + m_row_height)       >= box_min.y) && (y                        <= box_max.y);
-            if (is_inside && !is_selected(shown.view, i)) {
-                selection.push_back(i);
+        ImGui::OpenPopup("clip_menu");
+    }
+
+    drag_input(shown);
+    if (m_is_box_selecting && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        end_box_select(shown);
+    }
+    set_cursor(shown);
+    if (m_hovered_clip.has_value() && !is_active) {
+        clip_tooltip(shown, m_hovered_clip.value());
+    }
+}
+
+void Timeline_window::end_box_select(const Shown& shown)
+{
+    const ImGuiIO&               io          = ImGui::GetIO();
+    const Animation_arrangement& arrangement = shown.sequence->get_arrangement();
+    std::vector<std::size_t>&    selection   = shown.view.selection;
+    m_is_box_selecting = false;
+    if (!io.KeyCtrl) {
+        selection.clear();
+    }
+    const ImVec2 start{shown.view.axis.time_to_x(m_box_time), m_canvas_min.y + m_box_y};
+    const ImVec2 box_min{std::min(start.x, io.MousePos.x), std::min(start.y, io.MousePos.y)};
+    const ImVec2 box_max{std::max(start.x, io.MousePos.x), std::max(start.y, io.MousePos.y)};
+    const bool   is_box = ((box_max.x - box_min.x) > c_drag_threshold_px) || ((box_max.y - box_min.y) > c_drag_threshold_px);
+    for (std::size_t i = 0, end = arrangement.clips.size(); is_box && (i < end); ++i) {
+        const Animation_clip& clip = arrangement.clips[i];
+        const float           y    = get_row_y(clip.track);
+        const bool            is_inside =
+            (get_clip_x1(shown, clip) >= box_min.x) && (get_clip_x0(shown, clip) <= box_max.x) &&
+            ((y + m_row_height)       >= box_min.y) && (y                        <= box_max.y);
+        if (is_inside && !is_selected(shown.view, i)) {
+            selection.push_back(i);
+        }
+    }
+    on_selection_changed(shown);
+}
+
+auto Timeline_window::get_row_y(const std::size_t track) const -> float
+{
+    return m_canvas_min.y + (m_row_height * static_cast<float>(track));
+}
+
+auto Timeline_window::get_pointer_track() const -> std::ptrdiff_t
+{
+    return static_cast<std::ptrdiff_t>(std::floor((ImGui::GetIO().MousePos.y - m_canvas_min.y) / m_row_height));
+}
+
+auto Timeline_window::get_clip_part(const Shown& shown, const std::size_t clip_index, const float x) const -> Clip_part
+{
+    const Animation_clip& clip = shown.sequence->get_arrangement().clips[clip_index];
+    const float           x0   = get_clip_x0(shown, clip);
+    const float           x1   = get_clip_x1(shown, clip);
+    const float           edge = std::clamp(((x1 - x0) - c_min_body_width_px) * 0.5f, 0.0f, c_edge_width_px); // a narrow clip has its edges outside
+    if (x < (x0 + edge)) {
+        return Clip_part::start_edge;
+    }
+    return (x > (x1 - edge)) ? Clip_part::end_edge : Clip_part::body;
+}
+
+auto Timeline_window::get_snap_settings(const Shown& shown, const Snapping snapping) const -> Snap_settings
+{
+    const bool has_playhead = (shown.playback.get_source() == Playback_source::sequence) && !shown.playback.is_playing(); // one that stays
+    return Snap_settings{
+        .snapping       = snapping,
+        .time_per_pixel = shown.view.axis.get_time_per_pixel(),
+        .playhead       = has_playhead ? std::optional<float>{shown.playback.get_time()} : std::nullopt
+    };
+}
+
+void Timeline_window::press_clip(const Shown& shown, const std::size_t clip)
+{
+    const ImGuiIO&            io        = ImGui::GetIO();
+    std::vector<std::size_t>& selection = shown.view.selection;
+    const Clip_part           part      = get_clip_part(shown, clip, io.MousePos.x);
+    const bool                is_body   = (part == Clip_part::body);
+    m_press_position = io.MousePos;
+    m_press_has_ctrl = io.KeyCtrl;
+    m_ctrl_asks_copy = io.KeyCtrl && is_body;
+    if (!io.KeyCtrl && !is_selected(shown.view, clip)) { // of several selected ones the release decides
+        selection.assign(1, clip);
+        on_selection_changed(shown);
+    }
+    m_drag.press(
+        Drag_press{
+            .sequence = shown.sequence,
+            .clips    = (is_body && is_selected(shown.view, clip)) ? selection : std::vector<std::size_t>{clip},
+            .grabbed  = clip,
+            .part     = part,
+            .gesture  = is_body ? (io.KeyCtrl ? Clip_gesture::duplicate : Clip_gesture::move) : (io.KeyAlt ? Clip_gesture::retime : Clip_gesture::trim),
+            .time     = shown.view.axis.x_to_time(io.MousePos.x),
+            .track    = get_pointer_track()
+        }
+    );
+}
+
+void Timeline_window::drag_input(const Shown& shown)
+{
+    if (!m_drag.is_held()) {
+        return;
+    }
+    const ImGuiIO&            io        = ImGui::GetIO();
+    std::vector<std::size_t>& selection = shown.view.selection;
+    const std::size_t         grabbed   = m_drag.get_press().grabbed;
+    if (!io.KeyCtrl) {
+        m_ctrl_asks_copy = false;
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        cancel_drag();
+        refresh_cache(shown); // the copies of a duplicate are gone
+    }
+    if (m_drag.is_pressed()) {
+        const float dx = io.MousePos.x - m_press_position.x;
+        const float dy = io.MousePos.y - m_press_position.y;
+        if (((dx * dx) + (dy * dy)) > (c_drag_threshold_px * c_drag_threshold_px)) {
+            m_selection_before = selection;
+            m_edit_clip_before = shown.playback.get_edit_clip();
+            const bool is_begun = m_drag.begin();
+            m_restorable = is_begun ? shown.sequence : std::shared_ptr<Animation_sequence>{};
+            if (is_begun && (m_drag.get_press().part != Clip_part::body) && ((selection.size() != 1) || (selection.front() != grabbed))) {
+                selection.assign(1, grabbed); // its values are what the inspector shows
+                on_selection_changed(shown);
             }
+        }
+    }
+    if (m_drag.is_open()) {
+        const bool is_inverted = io.KeyCtrl && !m_ctrl_asks_copy;
+        const bool is_snapping = (m_snapping == Snapping::on) != is_inverted;
+        m_drag.step(
+            Drag_pointer{
+                .time  = shown.view.axis.x_to_time(io.MousePos.x),
+                .track = get_pointer_track(),
+                .snap  = get_snap_settings(shown, is_snapping ? Snapping::on : Snapping::off)
+            }
+        );
+        if (m_drag.get_press().gesture == Clip_gesture::duplicate) { // the copies are what is held
+            const std::span<const std::size_t> clips = m_drag.get_clips().empty() ? std::span<const std::size_t>{m_selection_before} : m_drag.get_clips();
+            if (!std::equal(clips.begin(), clips.end(), selection.begin(), selection.end())) {
+                selection.assign(clips.begin(), clips.end());
+                on_selection_changed(shown);
+            }
+        }
+        refresh_cache(shown); // the rows below are drawn with what the step changed
+    }
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        const bool is_click = m_drag.is_pressed();
+        m_restorable.reset();
+        m_drag.release();
+        if (!is_click) {
+            return;
+        }
+        if (!m_press_has_ctrl) {
+            if (selection.size() > 1) {
+                selection.assign(1, grabbed);
+                on_selection_changed(shown);
+            }
+            return;
+        }
+        if (is_selected(shown.view, grabbed)) {
+            std::erase(selection, grabbed);
+        } else {
+            selection.push_back(grabbed);
         }
         on_selection_changed(shown);
     }
+}
 
-    if (hovered_clip.has_value() && !is_active) {
-        clip_tooltip(shown, hovered_clip.value());
+void Timeline_window::cancel_drag()
+{
+    if (!m_drag.is_held()) {
+        return;
     }
+    m_drag.cancel();
+    restore_selection();
+}
+
+void Timeline_window::restore_selection()
+{
+    const std::shared_ptr<Animation_sequence> sequence = m_restorable.lock();
+    m_restorable.reset();
+    Scene_root* const scene_root = sequence ? dynamic_cast<Scene_root*>(sequence->get_item_host()) : nullptr;
+    if (scene_root == nullptr) { // none began, or its scene closed
+        return;
+    }
+    get_view(sequence).selection = m_selection_before;
+    Scene_animation& playback = scene_root->get_scene_animation();
+    if ((playback.get_sequence() == sequence) && (playback.get_source() == Playback_source::sequence) && (playback.get_edit_clip() != m_edit_clip_before)) {
+        static_cast<void>(playback.set_edit_clip(m_edit_clip_before)); // a clip of the source
+    }
+    m_cache_stale = true;
+}
+
+void Timeline_window::set_cursor(const Shown& shown)
+{
+    if (m_drag.is_open()) {
+        ImGui::SetMouseCursor((m_drag.get_press().part == Clip_part::body) ? ImGuiMouseCursor_ResizeAll : ImGuiMouseCursor_ResizeEW);
+    } else if (m_drag.is_held() && !m_drag.is_pressed()) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
+    } else if (m_hovered_clip.has_value()) {
+        const bool is_edge = (m_hovered_part != Clip_part::body) && can_edit(shown);
+        ImGui::SetMouseCursor(is_edge ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_Hand);
+    }
+}
+
+auto Timeline_window::can_edit(const Shown& shown) const -> bool
+{
+    return (m_play_hold == Play_hold::none) && !shown.sequence->is_sealed();
+}
+
+namespace {
+
+// The animation a drag of an item carries over the last item or rectangle; null: none, or another item.
+[[nodiscard]] auto get_dragged_animation() -> std::shared_ptr<erhe::scene::Animation>
+{
+    const ImGuiPayload* const payload = ImGui::GetDragDropPayload();
+    if ((payload == nullptr) || !payload->IsDataType(erhe::scene::Animation::static_type_name.data()) || (payload->DataSize != static_cast<int>(sizeof(erhe::Item_base*)))) {
+        return {};
+    }
+    erhe::Item_base* const item = *static_cast<erhe::Item_base* const*>(payload->Data); // the source keeps it alive
+    return (item != nullptr) ? std::dynamic_pointer_cast<erhe::scene::Animation>(item->shared_from_this()) : std::shared_ptr<erhe::scene::Animation>{};
+}
+
+// Inside a drop target: hovering, or the drop itself.
+[[nodiscard]] auto accept_animation() -> const ImGuiPayload*
+{
+    return ImGui::AcceptDragDropPayload(
+        erhe::scene::Animation::static_type_name.data(), ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect
+    );
+}
+
+// What the drop does; ImGui shows it in place of the tooltip of the drag source.
+void drop_tooltip(const char* const text, const ImU32 color)
+{
+    if (ImGui::BeginTooltip()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, color);
+        erhe::imgui::recorded_text(text);
+        ImGui::PopStyleColor();
+        ImGui::EndTooltip();
+    }
+}
+
+[[nodiscard]] auto get_drop_refusal(const erhe::scene::Animation& animation, const Scene_root& scene_root) -> std::string
+{
+    return (animation.get_item_host() == static_cast<const erhe::Item_host*>(&scene_root))
+        ? std::string{}
+        : fmt::format("'{}' is not in the scene '{}': a sequence places the animations of its own scene", animation.get_name(), scene_root.get_name());
+}
+
+} // anonymous namespace
+
+void Timeline_window::drop_target(const Shown& shown)
+{
+    const std::shared_ptr<erhe::scene::Animation> animation = get_dragged_animation();
+    if (!animation || !ImGui::BeginDragDropTarget()) {
+        return;
+    }
+    const ImGuiPayload* const payload = accept_animation();
+    if (payload != nullptr) {
+        const ImGuiIO&         io          = ImGui::GetIO();
+        const std::size_t      track_count = shown.sequence->get_arrangement().tracks.size();
+        const std::string_view action      = "Place Clip";
+        std::string            refusal     = get_edit_refusal(*shown.sequence, action);
+        if (refusal.empty()) {
+            refusal = get_drop_refusal(*animation, shown.scene_root);
+        }
+        if (!refusal.empty()) {
+            drop_tooltip(refusal.c_str(), c_blocking_color);
+            ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
+            if (payload->IsDelivery()) {
+                m_context.operation_stack->note_refusal(fmt::format("{}: {}", action, refusal));
+            }
+        } else {
+            const std::size_t row         = static_cast<std::size_t>(std::max<std::ptrdiff_t>(get_pointer_track(), 0));
+            const bool        is_snapping = (m_snapping == Snapping::on) != io.KeyCtrl;
+            m_drop = find_drop_place(
+                *shown.sequence, animation, std::min(row, track_count), shown.view.axis.x_to_time(io.MousePos.x),
+                get_snap_settings(shown, is_snapping ? Snapping::on : Snapping::off)
+            );
+            m_drop_label = animation->get_name();
+            const Animation_clip& clip = m_drop.value().clip;
+            char                  text[128];
+            snprintf(text, sizeof(text), "%.3f s - %.3f s%s", static_cast<double>(clip.start), static_cast<double>(clip.get_end_time()), (clip.track >= track_count) ? "\nnew track" : "");
+            drop_tooltip(text, ImGui::GetColorU32(ImGuiCol_Text));
+            if (payload->IsDelivery()) {
+                place_clip_of(shown.scene_root, shown.sequence, clip);
+                if (!m_drop.value().refusal.empty()) {
+                    m_context.operation_stack->set_notice(m_drop.value().refusal); // why it is not where it was dropped
+                }
+            }
+        }
+    }
+    ImGui::EndDragDropTarget();
+}
+
+void Timeline_window::drop_on_empty(Scene_root& scene_root)
+{
+    const std::shared_ptr<erhe::scene::Animation> animation = get_dragged_animation();
+    if (!animation) {
+        return;
+    }
+    const ImRect area = ImGui::GetCurrentWindow()->InnerRect;
+    if (!ImGui::BeginDragDropTargetCustom(area, ImGui::GetID("drop_first"))) {
+        return;
+    }
+    const ImGuiPayload* const payload = accept_animation();
+    if (payload != nullptr) {
+        const std::string_view action = "Place Clip";
+        std::string            text   = m_context.operation_stack->get_play_refusal(action);
+        if (text.empty()) {
+            text = get_drop_refusal(*animation, scene_root);
+        }
+        const bool is_refused = !text.empty();
+        if (!is_refused) {
+            text = fmt::format("Make a sequence with '{}'", animation->get_name());
+        } else {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
+        }
+        ImGui::GetWindowDrawList()->AddRect(
+            ImVec2{area.Min.x + 2.0f, area.Min.y + 2.0f}, ImVec2{area.Max.x - 2.0f, area.Max.y - 2.0f},
+            is_refused ? c_blocking_color : ImGui::GetColorU32(ImGuiCol_DragDropTarget), 3.0f, 2.0f
+        );
+        drop_tooltip(text.c_str(), is_refused ? c_blocking_color : ImGui::GetColorU32(ImGuiCol_Text));
+        if (payload->IsDelivery()) {
+            if (is_refused) {
+                m_context.operation_stack->note_refusal(fmt::format("{}: {}", action, text));
+            } else {
+                place_clip_of(scene_root, {}, Animation_clip{animation, 0, 0.0f});
+            }
+        }
+    }
+    ImGui::EndDragDropTarget();
+}
+
+void Timeline_window::place_clip_of(Scene_root& scene_root, std::shared_ptr<Animation_sequence> sequence, const Animation_clip& clip)
+{
+    const std::size_t                clip_index = sequence ? sequence->get_arrangement().clips.size() : 0;
+    const std::shared_ptr<Operation> operation  = make_sequence_entry(
+        m_context, scene_root, sequence, "Sequence", "Place Clip",
+        [clip](Sequence_edit& edit) -> std::string {
+            if (clip.track >= edit.arrangement.tracks.size()) { // dropped below them
+                const std::string refusal = add_track(edit, {});
+                if (!refusal.empty()) {
+                    return refusal;
+                }
+            }
+            return place_clip(edit, clip, Clip_track::of_clip);
+        }
+    );
+    if (m_context.operation_stack->queue(operation) != Operation_outcome::refused) {
+        m_placed_clip = Placed_clip{.operation = operation, .sequence = sequence, .clip = clip_index};
+    }
+}
+
+void Timeline_window::select_placed_clip(const Shown& shown)
+{
+    if (!m_placed_clip.has_value()) {
+        return;
+    }
+    const Placed_clip& placed = m_placed_clip.value();
+    if (placed.operation->is_refused()) {
+        m_placed_clip.reset();
+    } else if ((placed.sequence == shown.sequence) && (placed.clip < shown.sequence->get_arrangement().clips.size())) {
+        shown.view.selection.assign(1, placed.clip);
+        m_placed_clip.reset();
+        on_selection_changed(shown);
+    }
+}
+
+auto Timeline_window::menu_entry(const char* const label, const char* const shortcut, const Menu_check check, const std::string& refusal) -> bool
+{
+    const bool is_pressed = ImGui::MenuItem(label, shortcut, check == Menu_check::checked, refusal.empty());
+    if (!refusal.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::BeginTooltip();
+        erhe::imgui::recorded_text(refusal);
+        ImGui::EndTooltip();
+    }
+    return is_pressed;
+}
+
+void Timeline_window::clip_menu(const Shown& shown)
+{
+    if (!ImGui::BeginPopup("clip_menu")) {
+        return;
+    }
+    const Animation_arrangement& arrangement = shown.sequence->get_arrangement();
+    if (m_menu_clip >= arrangement.clips.size()) { // it was removed meanwhile
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    const Animation_clip&          clip    = arrangement.clips[m_menu_clip];
+    const std::vector<std::size_t> clips   = is_selected(shown.view, m_menu_clip) ? shown.view.selection : std::vector<std::size_t>{m_menu_clip};
+    const bool                     is_one  = (clips.size() == 1);
+    const auto                     checked = [](const bool value) -> Menu_check { return value ? Menu_check::checked : Menu_check::none; };
+    const auto set_values = [this, &shown, &clips](const std::string_view label, std::function<void(Animation_clip&)> set) {
+        queue_edit(
+            shown, label,
+            [clips, set = std::move(set)](Sequence_edit& edit) -> std::string {
+                for (const std::size_t i : clips) {
+                    std::string refusal = get_clip_refusal(edit, i);
+                    if (!refusal.empty()) {
+                        return refusal;
+                    }
+                    set(edit.arrangement.clips[i]);
+                }
+                return {};
+            }
+        );
+    };
+
+    const float time          = shown.playback.get_time();
+    std::string split_refusal = get_edit_refusal(*shown.sequence, "Split Clip");
+    if (split_refusal.empty()) {
+        Animation_clip first;
+        Animation_clip second;
+        split_refusal = (shown.playback.get_source() == Playback_source::sequence)
+            ? erhe::scene::split_clip(clip, time, first, second)
+            : std::string{"the scene previews an animation; the sequence has no playhead"};
+    }
+    if (menu_entry("Split at Playhead", nullptr, Menu_check::none, split_refusal)) {
+        queue_edit(shown, "Split Clip", [index = m_menu_clip, time](Sequence_edit& edit) -> std::string { return split_clip(edit, index, time); });
+    }
+    ImGui::Separator();
+    using erhe::scene::Clip_hold;
+    if (menu_entry("Mute", nullptr, checked(clip.muted), get_edit_refusal(*shown.sequence, "Mute Clip"))) {
+        const bool muted = !clip.muted;
+        set_values(
+            muted ? (is_one ? "Mute Clip" : "Mute Clips") : (is_one ? "Unmute Clip" : "Unmute Clips"),
+            [muted](Animation_clip& values) { values.muted = muted; }
+        );
+    }
+    if (menu_entry("Hold First Pose Before", nullptr, checked(clip.before == Clip_hold::hold), get_edit_refusal(*shown.sequence, "Set Hold Before"))) {
+        const Clip_hold hold = (clip.before == Clip_hold::hold) ? Clip_hold::release : Clip_hold::hold;
+        set_values("Set Hold Before", [hold](Animation_clip& values) { values.before = hold; });
+    }
+    if (menu_entry("Hold Last Pose After", nullptr, checked(clip.after == Clip_hold::hold), get_edit_refusal(*shown.sequence, "Set Hold After"))) {
+        const Clip_hold hold = (clip.after == Clip_hold::hold) ? Clip_hold::release : Clip_hold::hold;
+        set_values("Set Hold After", [hold](Animation_clip& values) { values.after = hold; });
+    }
+    ImGui::Separator();
+    if (menu_entry(is_one ? "Delete" : "Delete Selected", "Del", Menu_check::none, get_edit_refusal(*shown.sequence, "Delete Clip"))) {
+        delete_clips(shown.sequence, clips);
+    }
+    ImGui::EndPopup();
+}
+
+void Timeline_window::track_menu(const Shown& shown)
+{
+    if (!ImGui::BeginPopup("track_menu")) {
+        return;
+    }
+    const std::vector<Animation_track>& tracks = shown.sequence->get_arrangement().tracks;
+    if (m_menu_track >= tracks.size()) { // the tracks changed meanwhile
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    const std::size_t track    = m_menu_track;
+    const bool        is_muted = tracks[track].muted;
+    if (menu_entry("Rename", nullptr, Menu_check::none, get_edit_refusal(*shown.sequence, "Rename Track"))) {
+        m_renamed_track = track;
+        m_rename_text   = tracks[track].name;
+        m_rename_starts = true;
+    }
+    if (menu_entry("Mute", nullptr, is_muted ? Menu_check::checked : Menu_check::none, get_edit_refusal(*shown.sequence, "Mute Track"))) {
+        queue_edit(
+            shown, is_muted ? "Unmute Track" : "Mute Track",
+            [track, is_muted](Sequence_edit& edit) -> std::string { return edit_track(edit, track, Track_values{.name = {}, .muted = !is_muted}); }
+        );
+    }
+    ImGui::Separator();
+    if (menu_entry("Remove Track", nullptr, Menu_check::none, get_edit_refusal(*shown.sequence, "Remove Track"))) {
+        queue_edit(shown, "Remove Track", [track](Sequence_edit& edit) -> std::string { return remove_track(edit, track); });
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Removes the track and the %d clips on it", static_cast<int>(get_track_clips(track).size()));
+    }
+    ImGui::EndPopup();
+}
+
+void Timeline_window::draw_edge(const Shown& shown, const std::size_t clip_index, const Clip_part part, const Clip_gesture gesture)
+{
+    const Animation_clip& clip     = shown.sequence->get_arrangement().clips[clip_index];
+    const float           y        = get_row_y(clip.track);
+    const bool            is_start = (part == Clip_part::start_edge);
+    const float           x        = is_start ? get_clip_x0(shown, clip) : get_clip_x1(shown, clip);
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        ImVec2{is_start ? x : (x - 4.0f), y + 2.0f}, ImVec2{is_start ? (x + 4.0f) : x, y + m_row_height - 3.0f},
+        (gesture == Clip_gesture::retime) ? c_retime_color : c_selected_color, 2.0f
+    );
+}
+
+void Timeline_window::draw_readout(const Shown& shown, const Animation_clip& clip, const char* const text)
+{
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    const ImVec2      size      = ImGui::CalcTextSize(text);
+    const float       row_y     = get_row_y(clip.track);
+    const float       height    = size.y + 6.0f;
+    const float       below     = row_y + m_row_height + 1.0f;
+    const float       y         = ((below + height) <= draw_list->GetClipRectMax().y) ? below : (row_y - height - 1.0f); // inside the window
+    const float       x         = std::clamp(get_clip_x0(shown, clip), m_canvas_min.x, std::max(m_canvas_min.x, m_canvas_max.x - size.x - 10.0f));
+    draw_list->AddRectFilled(ImVec2{x, y}, ImVec2{x + size.x + 10.0f, y + height}, c_readout_color, 3.0f);
+    draw_list->AddText      (ImVec2{x + 5.0f, y + 3.0f}, ImGui::GetColorU32(ImGuiCol_Text), text);
+}
+
+void Timeline_window::draw_stops(const Shown& shown, const std::optional<float> snap_time, const std::optional<std::size_t> blocking_clip)
+{
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    if (snap_time.has_value()) {
+        const float x = shown.view.axis.time_to_x(snap_time.value());
+        draw_list->AddLine(ImVec2{x, m_canvas_min.y}, ImVec2{x, m_canvas_max.y}, c_snap_color, 1.5f);
+    }
+    if (blocking_clip.has_value()) {
+        const Animation_clip& clip = shown.sequence->get_arrangement().clips[blocking_clip.value()];
+        const float           y    = get_row_y(clip.track);
+        draw_list->AddRect(ImVec2{get_clip_x0(shown, clip), y + 2.0f}, ImVec2{get_clip_x1(shown, clip), y + m_row_height - 3.0f}, c_blocking_color, 3.0f, 2.5f);
+    }
+}
+
+void Timeline_window::draw_drag(const Shown& shown)
+{
+    if (m_drag.is_open()) {
+        draw_stops(shown, m_drag.get_snap_time(), m_drag.get_blocking_clip());
+        const std::optional<std::size_t> grabbed = m_drag.get_grabbed();
+        if (!grabbed.has_value()) {
+            return;
+        }
+        const Animation_clip& clip    = shown.sequence->get_arrangement().clips[grabbed.value()];
+        const Drag_press&     press   = m_drag.get_press();
+        const double          start   = static_cast<double>(clip.start);
+        const double          end     = static_cast<double>(clip.get_end_time());
+        char                  text[128];
+        if (press.gesture == Clip_gesture::retime) {
+            snprintf(text, sizeof(text), "speed %.3f   %.3f s - %.3f s", static_cast<double>(clip.speed), start, end);
+        } else if ((press.gesture == Clip_gesture::trim) && (clip.repeat_count > 1.0f)) {
+            snprintf(text, sizeof(text), "%.3f s - %.3f s   repeat %.3g", start, end, static_cast<double>(clip.repeat_count));
+        } else {
+            snprintf(text, sizeof(text), "%.3f s - %.3f s%s", start, end, m_drag.is_at_source_end() ? "   no more keys" : "");
+        }
+        if (press.part != Clip_part::body) {
+            draw_edge(shown, grabbed.value(), press.part, press.gesture);
+        }
+        draw_readout(shown, clip, text);
+        return;
+    }
+    if (!m_hovered_clip.has_value() || !can_edit(shown)) {
+        return;
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    if (m_hovered_part != Clip_part::body) {
+        draw_edge(shown, m_hovered_clip.value(), m_hovered_part, io.KeyAlt ? Clip_gesture::retime : Clip_gesture::trim);
+    } else if (io.KeyCtrl) { // a drag takes a copy
+        ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+        const ImVec2      at        {io.MousePos.x + 12.0f, io.MousePos.y - 8.0f};
+        draw_list->AddLine(ImVec2{at.x - 5.0f, at.y}, ImVec2{at.x + 5.0f, at.y}, c_selected_color, 2.0f);
+        draw_list->AddLine(ImVec2{at.x, at.y - 5.0f}, ImVec2{at.x, at.y + 5.0f}, c_selected_color, 2.0f);
+    }
+}
+
+void Timeline_window::draw_drop(const Shown& shown)
+{
+    if (!m_drop.has_value()) {
+        return;
+    }
+    ImDrawList* const     draw_list = ImGui::GetWindowDrawList();
+    const Clip_drop&      drop      = m_drop.value();
+    const Animation_clip& clip      = drop.clip;
+    const float           y         = get_row_y(clip.track);
+    const ImVec2          min       {get_clip_x0(shown, clip), y + 2.0f};
+    const ImVec2          max       {get_clip_x1(shown, clip), y + m_row_height - 3.0f};
+    draw_list->AddRectFilled(min, max, c_ghost_color, 3.0f);
+    draw_list->AddRect      (min, max, c_selected_color, 3.0f, 1.5f);
+    const ImVec4 clip_rect{min.x, min.y, max.x - 3.0f, max.y};
+    draw_list->AddText(
+        nullptr, 0.0f, ImVec2{min.x + 5.0f, std::floor(((min.y + max.y) - ImGui::GetFontSize()) * 0.5f)}, ImGui::GetColorU32(ImGuiCol_Text),
+        m_drop_label.data(), m_drop_label.data() + m_drop_label.size(), 0.0f, &clip_rect
+    );
+    draw_stops(shown, drop.snap_time, drop.blocking_clip);
 }
 
 void Timeline_window::clip_tooltip(const Shown& shown, const std::size_t clip_index) const
@@ -883,7 +1557,7 @@ void Timeline_window::clip_tooltip(const Shown& shown, const std::size_t clip_in
     const bool                                    takes_keys =
         (shown.playback.get_source() == Playback_source::sequence) && (shown.playback.get_edit_clip() == std::optional<std::size_t>{clip_index});
     ImGui::SetTooltip(
-        "%s\nAnimation: %s\nClip: %.3f s to %.3f s\nSource: %.3f s to %.3f s%s\nSpeed: %g, repeat: %g\nBefore: %s, after: %s%s%s%s",
+        "%s\nAnimation: %s\nClip: %.3f s to %.3f s\nSource: %.3f s to %.3f s%s\nSpeed: %g, repeat: %g\nBefore: %s, after: %s%s%s%s%s",
         m_clip_labels[clip_index].c_str(),
         animation ? animation->get_name().c_str() : "(none)",
         static_cast<double>(clip.start), static_cast<double>(clip.get_end_time()),
@@ -894,7 +1568,8 @@ void Timeline_window::clip_tooltip(const Shown& shown, const std::size_t clip_in
         (clip.after  == erhe::scene::Clip_hold::hold) ? "hold" : "release",
         is_muted   ? "\nMuted"                       : "",
         takes_keys ? "\nNew keys go into this clip" : "",
-        animation  ? "\nDouble-click to edit the animation" : ""
+        animation  ? "\nDouble-click to edit the animation" : "",
+        !can_edit(shown) ? "" : (m_hovered_part == Clip_part::body) ? "\nDrag to move, Ctrl-drag to copy" : "\nDrag to trim, Alt-drag to change the speed"
     );
 }
 

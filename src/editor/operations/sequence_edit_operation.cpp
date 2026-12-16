@@ -39,6 +39,28 @@ void Sequence_edit::remove_clip(const std::size_t clip_index)
     removed_clips.insert(std::upper_bound(removed_clips.begin(), removed_clips.end(), index_before), index_before);
 }
 
+auto replace_arrangement(
+    App_context&                       context,
+    erhe::scene::Animation_sequence&   sequence,
+    erhe::scene::Animation_arrangement arrangement,
+    const std::span<const std::size_t> removed_clips,
+    const std::span<const std::size_t> added_clips
+) -> std::string
+{
+    std::string refusal = sequence.set_arrangement(std::move(arrangement)); // tells the playback that plays it
+    if (!refusal.empty()) {
+        return refusal;
+    }
+    Scene_root* const scene_root = dynamic_cast<Scene_root*>(sequence.get_item_host());
+    if ((scene_root != nullptr) && (scene_root->get_scene_animation().get_sequence().get() == &sequence)) {
+        scene_root->get_scene_animation().on_clips_changed(removed_clips, added_clips);
+    }
+    if (context.timeline_window != nullptr) {
+        context.timeline_window->on_clips_changed(sequence, removed_clips, added_clips);
+    }
+    return {};
+}
+
 Sequence_edit_operation::Sequence_edit_operation(
     const std::string_view                                  label,
     const std::shared_ptr<erhe::scene::Animation_sequence>& sequence,
@@ -51,9 +73,33 @@ Sequence_edit_operation::Sequence_edit_operation(
     set_description(fmt::format("[{}] {} of sequence '{}'", get_serial(), label, m_sequence->get_name()));
 }
 
+Sequence_edit_operation::Sequence_edit_operation(
+    const std::string_view                                  label,
+    const std::shared_ptr<erhe::scene::Animation_sequence>& sequence,
+    erhe::scene::Animation_arrangement                      before
+)
+    : m_sequence{sequence}
+    , m_before  {std::move(before)}
+    , m_after   {sequence->get_arrangement()}
+{
+    ERHE_VERIFY(m_after.clips.size() >= m_before.clips.size());
+    for (std::size_t i = m_before.clips.size(), end = m_after.clips.size(); i < end; ++i) {
+        m_added_clips.push_back(i);
+    }
+    m_is_applied = true;
+    set_description(fmt::format("[{}] {} of sequence '{}'", get_serial(), label, m_sequence->get_name()));
+}
+
 void Sequence_edit_operation::execute(App_context& context)
 {
     log_operations->trace("Op Execute {}", describe());
+    if (m_is_applied) {
+        m_is_applied = false;
+        if (context.asset_manager != nullptr) {
+            context.asset_manager->mark_item_dirty(*m_sequence);
+        }
+        return;
+    }
     if (m_edit) {
         Sequence_edit edit{.arrangement = m_sequence->get_arrangement(), .removed_clips = {}};
         m_before = edit.arrangement;
@@ -97,21 +143,11 @@ auto Sequence_edit_operation::apply(
     const std::span<const std::size_t>        added_clips
 ) const -> std::string
 {
-    std::string refusal = m_sequence->set_arrangement(arrangement); // tells the playback that plays it
-    if (!refusal.empty()) {
-        return refusal;
-    }
-    if (context.asset_manager != nullptr) {
+    std::string refusal = replace_arrangement(context, *m_sequence, arrangement, removed_clips, added_clips);
+    if (refusal.empty() && (context.asset_manager != nullptr)) {
         context.asset_manager->mark_item_dirty(*m_sequence);
     }
-    Scene_root* const scene_root = dynamic_cast<Scene_root*>(m_sequence->get_item_host());
-    if ((scene_root != nullptr) && (scene_root->get_scene_animation().get_sequence() == m_sequence)) {
-        scene_root->get_scene_animation().on_clips_changed(removed_clips, added_clips);
-    }
-    if (context.timeline_window != nullptr) {
-        context.timeline_window->on_clips_changed(*m_sequence, removed_clips, added_clips);
-    }
-    return {};
+    return refusal;
 }
 
 void Sequence_edit_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const

@@ -958,7 +958,7 @@ auto Curve_tool::execute(const std::shared_ptr<Curve_set_operation>& operation) 
 
 auto Curve_tool::is_scene_edit_focus() const -> bool
 {
-    return m_context.selection->get_edit_focus_graph_editor() == nullptr;
+    return m_context.selection->is_scene_edit_focus();
 }
 
 auto Curve_tool::can_run(const Curve_tool_action action) const -> bool

@@ -31,6 +31,16 @@ public:
     std::vector<std::size_t>           removed_clips; // indices before the edit, ascending
 };
 
+// Gives the sequence the arrangement and moves the edit clip of its player and the selection of the Timeline window with the
+// clips taken out and then put in. Returns why the sequence refuses it, nothing is changed then.
+[[nodiscard]] auto replace_arrangement(
+    App_context&                             context,
+    erhe::scene::Animation_sequence&         sequence,
+    erhe::scene::Animation_arrangement       arrangement,
+    std::span<const std::size_t>             removed_clips,
+    std::span<const std::size_t>             added_clips
+) -> std::string;
+
 // Changes the arrangement, or returns why it does not.
 using Sequence_edit_function = std::function<std::string(Sequence_edit& edit)>;
 
@@ -41,6 +51,10 @@ class Sequence_edit_operation : public Operation
 {
 public:
     Sequence_edit_operation(std::string_view label, const std::shared_ptr<erhe::scene::Animation_sequence>& sequence, Sequence_edit_function edit);
+
+    // An edit the sequence has already (Sequence_live_edit): `before` is the arrangement without it, whose clips lead the
+    // present ones. The first execute changes nothing.
+    Sequence_edit_operation(std::string_view label, const std::shared_ptr<erhe::scene::Animation_sequence>& sequence, erhe::scene::Animation_arrangement before);
 
     // Implements Operation
     void execute(App_context& context) override;
@@ -57,6 +71,7 @@ private:
 
     std::shared_ptr<erhe::scene::Animation_sequence> m_sequence;
     Sequence_edit_function                           m_edit; // empty once it has run
+    bool                                             m_is_applied{false}; // the sequence has m_after before the first execute
     erhe::scene::Animation_arrangement               m_before;
     erhe::scene::Animation_arrangement               m_after;
     std::vector<std::size_t>                         m_removed_clips; // indices in m_before

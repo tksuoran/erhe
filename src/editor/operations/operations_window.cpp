@@ -781,7 +781,7 @@ Scene_focus_key_command::Scene_focus_key_command(
 
 auto Scene_focus_key_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
 {
-    if (m_context.selection->get_edit_focus_graph_editor() != nullptr) {
+    if (!m_context.selection->is_scene_edit_focus()) {
         return false;
     }
     return try_call();

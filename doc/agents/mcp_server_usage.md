@@ -1233,7 +1233,8 @@ python3 scripts/mcp_call.py animation_playback '{"scene_name": "Default Scene", 
 (`scene_sequence`) with its tracks and clips, the lanes (per driven property the
 clips that drive it) and the playback; `sequence` reads another one by name or id.
 `timeline` is what the Timeline window shows of the sequence: `selected_clips`,
-`time_min` and `time_max`, null for a sequence the window has not shown. With the
+`time_min`, `time_max` and, while clips are dragged there, `drag` (`gesture`,
+`clips`, `clip`, `snap_time`, `blocking_clip`), null for a sequence the window has not shown. With the
 range and the rectangle of the item `timeline_ruler` (`get_imgui_items`) a time is a
 pixel, and the button `M` of a track gives its row, so a script points at a clip.
 Every time is also given as a hexadecimal float, `start_hex` beside `start`.

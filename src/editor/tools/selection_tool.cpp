@@ -8,6 +8,7 @@
 #include "tools/bone_visualization.hpp"
 #include "tools/mesh_component_selection.hpp"
 
+#include "animation/timeline_window.hpp"
 #include "app_context.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "editor_log.hpp"
@@ -319,6 +320,16 @@ Selection_delete_command::Selection_delete_command(erhe::commands::Commands& com
     : Command  {commands, "Selection.delete"}
     , m_context{app_context}
 {
+}
+
+auto Selection_delete_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
+{
+    // The key belongs to the clips of a focused Timeline window, never to the scene's selection behind it.
+    if ((m_context.timeline_window != nullptr) && m_context.timeline_window->has_focus()) {
+        m_context.timeline_window->delete_selected_clips();
+        return true;
+    }
+    return try_call();
 }
 
 auto Selection_delete_command::try_call() -> bool
@@ -658,6 +669,11 @@ void Selection::on_graph_editor_destroyed(const Graph_editor_window_base& window
     if (m_edit_focus_graph_editor == &window) {
         m_edit_focus_graph_editor = nullptr;
     }
+}
+
+auto Selection::is_scene_edit_focus() const -> bool
+{
+    return (m_edit_focus_graph_editor == nullptr) && ((m_context.timeline_window == nullptr) || !m_context.timeline_window->has_focus());
 }
 
 auto Selection::get_edit_focus_graph_editor() const -> Graph_editor_window_base*

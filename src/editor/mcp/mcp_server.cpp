@@ -734,9 +734,9 @@ auto Mcp_server::get_live_edit_tools() -> std::span<const std::string_view>
 {
     // The Detour-only queries are dispatched tools only with ERHE_USE_DETOUR.
 #if defined(ERHE_USE_DETOUR)
-    constexpr std::size_t tool_count = 40;
+    constexpr std::size_t tool_count = 42;
 #else
-    constexpr std::size_t tool_count = 38;
+    constexpr std::size_t tool_count = 40;
 #endif
     static constexpr std::array<std::string_view, tool_count> tools{
         "get_async_status",
@@ -749,6 +749,8 @@ auto Mcp_server::get_live_edit_tools() -> std::span<const std::string_view>
         "get_scene_nodes",
         "get_node_details",
         "get_scene_materials",
+        "get_item_properties",
+        "get_scene_sequence",
         "level_get_pieces",
         "level_get_foliage",
         "level_get_foliage_brush",

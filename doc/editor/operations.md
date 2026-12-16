@@ -476,6 +476,13 @@ of the arrangement:
   ones last, so the operation knows which indices moved and the edit clip of the
   playback and the selection of the Timeline window follow them
   (`find_clip_after_edit()`).
+- `Sequence_live_edit` (`operations/sequence_live_edit.hpp`) is an edit that spans
+  frames, the drags of the Timeline window: a live edit ("Live edits") whose steps
+  put each arrangement into the sequence themselves. New clips follow the ones from
+  before it, so those keep their indices. Its end runs one `Sequence_edit_operation`
+  that has the arrangement from before and changes nothing at its first execute; an
+  end without a change records nothing. A cancel and an abandon put the arrangement
+  back.
 - A clip property has the ordinary `Property_set_operation` on its sub-object,
   since the sequence itself reports the write to its player.
 

@@ -13608,7 +13608,7 @@
     "name": "animation_delete_key"
   },
   {
-    "description": "The sequence of a scene (doc/editor/editor.md \"Sequences\"): the sequences of its content library, the one the scene names with its tracks and clips, the lanes (per driven property the clips that drive it, by start), what the Timeline window shows of it ('timeline': selected_clips, time_min and time_max, null when the window has not shown it) and the playback. Times are seconds, each also as a hexadecimal float under '<name>_hex'. 'sequence' is null when the scene names none.",
+    "description": "The sequence of a scene (doc/editor/editor.md \"Sequences\"): the sequences of its content library, the one the scene names with its tracks and clips, the lanes (per driven property the clips that drive it, by start), what the Timeline window shows of it ('timeline': selected_clips, time_min, time_max and, while clips are dragged there, 'drag' with the gesture (move, duplicate, trim or retime), clips, clip (the one under the pointer), snap_time and blocking_clip; null when the window has not shown it) and the playback. Times are seconds, each also as a hexadecimal float under '<name>_hex'. 'sequence' is null when the scene names none.",
     "inputSchema": {
       "properties": {
         "scene_name": {

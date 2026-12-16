@@ -53,11 +53,17 @@ with ERHE_animation channels, one animation per animated property.
   and Home, the double-click that opens the Animation window, the rename and the mute of a track and the loop with one
   undo entry each, a clip value in the inspector, the selection over the undo of a structural edit, the controls during
   a physics play, and the ids of the window's items, which are unique. --shots keeps the window wide, narrow and empty.
+- timeline-edit: the gestures of the Timeline window (doc/editor/editor.md "Dragging clips"), each with its result and its
+  one undo entry: drops from the Hierarchy, the first of which makes the sequence, a move in time and to another track, of
+  one and of two clips, trims of a forward, a reversed and a repeated clip, a retime, a duplicate, the menus of a clip and
+  of a track and the Delete key. A held move shows the pose of the moved clip, refuses an undo and a physics play, stops
+  beside an occupied place and snaps, which Ctrl inverts. Escape gives the sequence back, a drag back to its start records
+  nothing, and no gesture starts during a physics play. --shots keeps the previews, a drag, a blocked one and the menus.
 
 Usage: python3 scripts/animation_verify.py [--editor <binary>] [--cwd <working directory>]
                                            [--only-light-camera] [--only-material] [--only-scene]
                                            [--only-expression] [--only-window] [--only-rows] [--only-adoption]
-                                           [--only-sequence] [--only-timeline]
+                                           [--only-sequence] [--only-timeline] [--only-timeline-edit]
                                            [--shots <directory>]
 """
 
@@ -1546,6 +1552,41 @@ class Timeline:
         self.editor.wait_frames(2)
 
 
+def find_viewport_title(editor, scene):
+    return next(entry for entry in editor.call("get_viewports")["viewports"] if entry["scene"] == scene)["title"]
+
+
+def lay_out_windows(editor, viewport, *placements):
+    """Shows the viewport and the placements; the pointer crosses the viewport, so the Timeline window shows its scene."""
+    editor.call("set_window_layout", {"placements": [{"window": viewport}, *placements]})
+    editor.wait_frames(4)
+    rect = next(entry for entry in editor.call("get_viewports")["viewports"] if entry["title"] == viewport)
+    editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": rect["x"] + rect["width"] / 2, "y": rect["y"] + rect["height"] / 2}]})
+    editor.wait_frames(3)
+
+
+def make_animations(posed, *animations):
+    """Two seconds of linear keys per (animation, item, property, value at the end), on new nodes; the ids by name."""
+    editor, scene = posed.editor, posed.scene
+    for name in dict.fromkeys(item for _, item, _, _ in animations):
+        editor.call("create_node", {"scene_name": scene, "name": name, "position": [0.0, 0.0, 0.0]})
+    editor.wait_idle()
+    ids = {}
+    for name, item, prop, last in animations:
+        editor.call("set_animation_target", {"scene_name": scene})
+        first = "1 1 1" if prop == "scale" else "0 0 0"
+        for time, value in ((0.0, first), (2.0, last)):
+            posed.set_value(item, prop, value)
+            editor.call("animation_create_key", {"scene_name": scene, "items": [item], "properties": [prop], "time": time})
+            posed.playback(action="stop")
+        posed.set_value(item, prop, first)
+        entry = next(a for a in editor.call("get_scene_animations", {"scene_name": scene})["animations"] if a["id"] not in ids.values())
+        editor.call("set_item_property", {"scene_name": scene, "item_id": entry["id"], "property": "name", "value": name})
+        ids[name] = entry["id"]
+    posed.settle()
+    return ids
+
+
 def run_timeline(editor, shots):
     log_start = len(editor.read_log())
     posed     = Posed(editor)
@@ -1557,15 +1598,8 @@ def run_timeline(editor, shots):
             os.makedirs(shots, exist_ok=True)
             editor.call("capture_screenshot", {"path": os.path.abspath(os.path.join(shots, name))})
 
-    # The window shows the scene of the viewport the pointer was over last.
-    viewport = next(entry for entry in editor.call("get_viewports")["viewports"] if entry["scene"] == scene)["title"]
-
-    def layout(*placements):
-        editor.call("set_window_layout", {"placements": [{"window": viewport}, *placements]})
-        editor.wait_frames(4)
-        rect = next(entry for entry in editor.call("get_viewports")["viewports"] if entry["title"] == viewport)
-        editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": rect["x"] + rect["width"] / 2, "y": rect["y"] + rect["height"] / 2}]})
-        editor.wait_frames(3)
+    viewport = find_viewport_title(editor, scene)
+    layout   = lambda *placements: lay_out_windows(editor, viewport, *placements)
 
     def edit(action, **arguments):
         editor.call("sequence_edit", dict({"scene_name": scene, "action": action}, **arguments))
@@ -1585,22 +1619,7 @@ def run_timeline(editor, shots):
     check("timeline: + Track adds a track", [track["name"] for track in timeline.read()["sequence"]["tracks"]] == ["Track 1", "Track 2"])
     edit("add_track", name="Props")
 
-    for name in ("Mover", "Other", "Third"):
-        editor.call("create_node", {"scene_name": scene, "name": name, "position": [0.0, 0.0, 0.0]})
-    editor.wait_idle()
-    animations = {}
-    for name, item, prop, last in (("Walk", "Mover", "translation", "4 0 0"), ("Grow", "Other", "scale", "3 3 3"), ("Spin", "Third", "translation", "0 2 0"), ("Gone", "Third", "scale", "2 2 2")):
-        editor.call("set_animation_target", {"scene_name": scene})
-        first = "1 1 1" if prop == "scale" else "0 0 0"
-        for time, value in ((0.0, first), (2.0, last)):
-            posed.set_value(item, prop, value)
-            editor.call("animation_create_key", {"scene_name": scene, "items": [item], "properties": [prop], "time": time})
-            posed.playback(action="stop")
-        posed.set_value(item, prop, first)
-        entry = next(a for a in editor.call("get_scene_animations", {"scene_name": scene})["animations"] if a["id"] not in animations.values())
-        editor.call("set_item_property", {"scene_name": scene, "item_id": entry["id"], "property": "name", "value": name})
-        animations[name] = entry["id"]
-    posed.settle()
+    animations = make_animations(posed, ("Walk", "Mover", "translation", "4 0 0"), ("Grow", "Other", "scale", "3 3 3"), ("Spin", "Third", "translation", "0 2 0"), ("Gone", "Third", "scale", "2 2 2"))
     edit("place_clip", animation="Walk", track=0, start=0.0)                                                         # 0
     edit("place_clip", animation="Walk", track=0, start=3.0, source_in=0.5, source_out=1.5, name="Walk trimmed", before="release", after="release")  # 1
     edit("place_clip", animation="Walk", track=0, start=5.0, direction="reverse", name="Walk back", before="release")  # 2
@@ -1775,6 +1794,410 @@ def run_timeline(editor, shots):
     check("timeline: the group logs no error", not errors, "\n".join(errors))
 
 
+class Timeline_edit:
+    """Clips of one scene dragged in its Timeline window."""
+
+    def __init__(self, editor, shots):
+        self.editor   = editor
+        self.shots    = shots
+        self.posed    = Posed(editor)
+        self.scene    = self.posed.scene
+        self.timeline = Timeline(editor, self.scene)
+        self.viewport = find_viewport_title(editor, self.scene)
+
+    def shot(self, name):
+        if self.shots:
+            os.makedirs(self.shots, exist_ok=True)
+            self.editor.call("capture_screenshot", {"path": os.path.abspath(os.path.join(self.shots, name))})
+
+    def edit(self, action, **arguments):
+        self.editor.call("sequence_edit", dict({"scene_name": self.scene, "action": action}, **arguments))
+        self.posed.settle()
+
+    def clips(self):
+        return self.timeline.read()["sequence"]["clips"]
+
+    def drag_state(self):
+        return self.timeline.read()["timeline"]["drag"]
+
+    def values(self, clip):
+        found = self.clips()[clip]
+        return {name: found[name] for name in ("track", "start", "end", "source_in", "source_out", "speed", "repeat_count")}
+
+    def is_at(self, clip, **expected):
+        """Each value is the expected one; a time may be off by less than what the pointer tells apart."""
+        found = self.values(clip)
+        return all(abs(found[name] - value) < (0.5 * self.pixel() if name in ("start", "end", "source_in", "source_out") else 0.01) for name, value in expected.items())
+
+    def pixel(self):
+        low, high = self.timeline.range()
+        return (high - low) / self.timeline.item("timeline_ruler")["width"]
+
+    def at(self, time, track, offset=0.0):
+        x, y = self.timeline.point(time, track)
+        return [x + offset, y]
+
+    def edge(self, clip, side, time=None):
+        """A pixel on the edge of the clip, or where that pixel goes when the edge goes to `time`."""
+        found = self.clips()[clip]
+        return self.at(found[side] if time is None else time, found["track"], 2.0 if side == "start" else -2.0)
+
+    def drag(self, start, end, **arguments):
+        """A whole drag, or with hold=True up to before its release."""
+        self.timeline.drag(start, end, **arguments)
+        self.editor.wait_frames(3)
+
+    def release(self):
+        self.editor.call("mouse_release")
+        self.posed.settle()
+
+    def key(self, key, **arguments):
+        self.editor.call("key_press", dict({"key": key}, **arguments))
+        self.posed.settle()
+
+    def one_entry(self, label, depth, before, after):
+        """The gesture is one undo entry, whose undo and redo give the two arrangements."""
+        recorded = self.posed.depth() - depth
+        self.posed.step("undo")
+        undone = self.clips()
+        self.posed.step("redo")
+        check(f"timeline-edit: {label} is one undo entry, and its undo and redo give both arrangements",
+              (recorded, undone == before, self.clips() == after) == (1, True, True), f"{recorded} {undone == before} {self.clips() == after}")
+
+    def notice(self, part):
+        return any(part in str(item.get("label")) for item in self.editor.call("get_imgui_items", {"limit": 5000, "label_contains": part})["items"])
+
+    def menu(self, label):
+        return next((item for item in self.editor.call("get_imgui_items", {"limit": 5000})["items"] if (item.get("display_label") == label) and ("Popup" in item["window"])), None)
+
+    def press_menu(self, label):
+        found = self.menu(label)
+        if found is None:
+            raise RuntimeError(f"no menu entry '{label}'")
+        self.editor.call("imgui_click", {"window": found["window"], "id": found["id"]})
+        self.posed.settle()
+
+
+def run_timeline_edit(editor, shots):
+    log_start = len(editor.read_log())
+    view      = Timeline_edit(editor, shots)
+    posed, timeline, scene = view.posed, view.timeline, view.scene
+    make_animations(posed, ("Walk", "Mover", "translation", "4 0 0"), ("Grow", "Other", "scale", "3 3 3"), ("Spin", "Third", "translation", "0 2 0"))
+    hierarchy = None
+    trees     = [window["display_name"] for window in editor.call("get_imgui_windows")["windows"] if window["display_name"].startswith("Scene Hierarchy")]
+    for name in trees:
+        placements = [{"window": "Timeline", "target": view.viewport, "direction": "down", "fraction": 0.3}, {"window": name, "target": view.viewport, "direction": "left", "fraction": 0.2}]
+        if editor.refusal("set_window_layout", {"placements": [{"window": view.viewport}, *placements]}):
+            continue  # ImGui lists the window of a closed scene too
+        lay_out_windows(editor, view.viewport, *placements)
+        if any(item.get("label") == "Mover" for item in editor.call("get_imgui_items", {"window": name, "limit": 500})["items"]):
+            hierarchy = name
+            break
+
+    def row(label):
+        return next((item for item in editor.call("get_imgui_items", {"window": hierarchy, "limit": 500})["items"] if item.get("label") == label), None)
+
+    folder = row("Animations")
+    editor.call("mouse_click", {"x": folder["x"] + 8.0, "y": folder["center_y"]})
+    editor.wait_frames(3)
+    source = lambda label: [row(label)["center_x"], row(label)["center_y"]]
+
+    # A drop on the window of a scene without a sequence.
+    window = next(entry for entry in editor.call("get_imgui_windows")["windows"] if entry["display_name"] == "Timeline")
+    depth  = posed.depth()
+    target = [window["x"] + window["width"] / 2, window["y"] + window["height"] / 2]
+    view.drag(source("Walk"), target, hold=True)
+    view.shot("timeline_drop_first.png")
+    check("timeline-edit: an animation over the window makes nothing yet", timeline.read()["sequence"] is None)
+    view.release()
+    made = timeline.read()
+    check("timeline-edit: a drop on a scene without a sequence makes it, with a track and the clip",
+          (made["sequence"] is not None) and ([track["name"] for track in made["sequence"]["tracks"]] == ["Track 1"]) and ([(clip["animation"], clip["start"], clip["end"]) for clip in made["sequence"]["clips"]] == [("Walk", 0.0, 2.0)]), str(made["sequence"]))
+    check("timeline-edit: that is one undo entry, and the clip is selected", (posed.depth() - depth, timeline.selected()) == (1, [0]), f"{posed.depth() - depth} {timeline.selected()}")
+    posed.step("undo")
+    check("timeline-edit: its undo takes the sequence out again", timeline.read()["sequence"] is None)
+    posed.step("redo")
+
+    editor.call("set_item_property", {"scene_name": scene, "item_id": timeline.read()["sequence"]["id"], "property": "end_time", "value": 12.0})
+    view.edit("add_track")
+    timeline.press("\U000f0ef6", "Frame the sequence (Home)")
+
+    # Drops on a track, on an occupied place and below the tracks.
+    before, depth = view.clips(), posed.depth()
+    view.drag(source("Grow"), view.at(2.0, 1, 5.0), hold=True)
+    view.shot("timeline_drop_preview.png")
+    check("timeline-edit: the preview of a drop edits nothing", (view.clips() == before) and (posed.depth() == depth))
+    view.release()
+    check("timeline-edit: a drop places a clip on the track under the pointer, snapped to the end of a clip", view.is_at(1, track=1, start=2.0, end=4.0) and (view.clips()[1]["start"] == 2.0), str(view.clips()[1:]))
+    view.one_entry("a drop on a track", depth, before, view.clips())
+    before, depth = view.clips(), posed.depth()
+    view.drag(source("Spin"), view.at(0.6, 0))
+    posed.settle()
+    check("timeline-edit: a drop on a clip lands at the nearest free place, with the reason in the status bar",
+          (view.clips()[2]["start"], view.clips()[2]["track"]) == (2.0, 0) and view.notice("'Spin' and 'Walk' overlap on track 'Track 1'"), str(view.clips()[2:]))
+    posed.step("undo")
+    view.drag(source("Spin"), view.at(5.0, 1, 0.0)[:1] + [view.at(5.0, 1)[1] + (view.at(5.0, 1)[1] - view.at(5.0, 0)[1])], hold=True)
+    view.shot("timeline_drop_new_track.png")
+    view.release()
+    check("timeline-edit: a drop below the tracks makes a track for it", (len(timeline.read()["sequence"]["tracks"]), view.clips()[2]["track"]) == (3, 2) and view.is_at(2, start=5.0), str(view.clips()[2:]))
+    view.one_entry("a drop below the tracks", depth, before, view.clips())
+    view.drag(source("Walk"), view.at(8.0, 0), hold=True)
+    view.key("escape")
+    view.release()
+    check("timeline-edit: Escape gives a drop up", len(view.clips()) == 3, str(view.clips()[3:]))
+
+    # A move: the window's canvas drag of A8, the pose and the one entry.
+    lay_out_windows(editor, view.viewport, {"window": "Timeline", "target": view.viewport, "direction": "down", "fraction": 0.3})
+    view.edit("add_track", name="Free")
+    view.edit("edit_clip", clip=0, start=1.0)
+    view.edit("edit_clip", clip=1, start=8.0)
+    view.edit("edit_clip", clip=2, track=2, start=5.0)
+    timeline.press("\U000f0ef6", "Frame the sequence (Home)")
+    posed.playback(scene_name=scene, source="sequence", time=3.0)
+    pose = lambda: numbers(posed.value("Mover", "translation")[0])[0]
+    before, depth = view.clips(), posed.depth()
+    view.drag(view.at(2.0, 0), view.at(3.0, 0), hold=True)
+    held = view.clips()[0]
+    check("timeline-edit: a held drag of the body has moved the clip in the sequence", view.is_at(0, start=2.0, end=4.0) and (view.drag_state() or {}).get("gesture") == "move", f"{held} {view.drag_state()}")
+    check("timeline-edit: and the pose at the playhead is that of the moved clip", abs(pose() - 2.0 * (3.0 - held["start"])) < 1e-3, f"{pose()} {held['start']}")
+    check("timeline-edit: and no entry is recorded", posed.depth() == depth)
+    refusal = editor.refusal("undo", {})
+    view.key("z", modifiers=["ctrl"])
+    check("timeline-edit: an undo waits for the end of the drag, over MCP with the reason", ("a clip is dragged in the Timeline window" in str(refusal)) and (view.drag_state() is not None) and (posed.depth() == depth), f"{refusal} {view.drag_state()}")
+    refusal = editor.refusal("physics_play", {"scene_name": scene})
+    check("timeline-edit: so does a physics play", "a clip is dragged in the Timeline window" in str(refusal), str(refusal))
+    view.release()
+    after = view.clips()
+    check("timeline-edit: the release keeps what the drag showed", after[0] == held, f"{after[0]} {held}")
+    view.one_entry("a move", depth, before, after)
+    posed.step("undo")
+
+    # Escape, and a drag back to its start.
+    depth = posed.depth()
+    view.drag(view.at(2.0, 0), view.at(5.0, 0), hold=True)
+    moved = view.clips() != before
+    view.key("escape")
+    check("timeline-edit: Escape gives the sequence back in the middle of the drag", moved and (view.clips() == before) and (view.drag_state() is None) and (abs(pose() - 4.0) < 1e-3), f"{moved} {view.drag_state()} {pose()}")
+    view.drag(view.at(5.0, 0), view.at(6.0, 0), hold=True)
+    view.release()
+    check("timeline-edit: what is left of the drag does nothing, and nothing is recorded", (view.clips() == before) and (posed.depth() == depth), str(posed.depth() - depth))
+    editor.call("undo")
+    posed.settle()
+    check("timeline-edit: the undo stack is free again", posed.depth() == depth - 1, str(posed.depth() - depth))
+    posed.step("redo")
+    view.drag(view.at(2.0, 0), view.at(4.0, 0), hold=True)
+    view.drag(view.at(4.0, 0), view.at(2.0, 0), hold=True)
+    view.release()
+    check("timeline-edit: a drag that ends where it began records nothing", (view.clips() == before) and (posed.depth() == depth), str(posed.depth() - depth))
+
+    # Tracks, an occupied place, snapping.
+    depth = posed.depth()
+    view.drag(view.at(2.0, 0), view.at(2.0, 3))
+    posed.settle()
+    after = view.clips()
+    check("timeline-edit: a drag to another track keeps the time", (after[0]["track"], after[0]["start"]) == (3, 1.0), str(after[0]))
+    view.one_entry("a move to another track", depth, before, after)
+    posed.step("undo")
+
+    view.edit("place_clip", animation="Grow", track=0, start=5.0, name="Block", muted=True)  # 3
+    before, depth = view.clips(), posed.depth()
+    view.drag(view.at(2.0, 0), view.at(5.4, 0), hold=True)
+    state = view.drag_state()
+    check("timeline-edit: a move into a clip stops at its nearer side and names it",
+          view.is_at(0, start=3.0, end=5.0) and ((state or {}).get("blocking_clip") == 3) and view.notice("'Walk' and 'Block' overlap on track 'Track 1'"), f"{view.values(0)} {state}")
+    view.shot("timeline_move_blocked.png")
+    view.drag(view.at(5.4, 0), view.at(7.4, 0), hold=True)
+    check("timeline-edit: and passes it to the other side", view.is_at(0, start=7.0, end=9.0), str(view.values(0)))
+    view.drag(view.at(7.4, 0), view.at(10.5, 0), hold=True)
+    check("timeline-edit: in the free the refusal goes", ((view.drag_state() or {}).get("blocking_clip", 0) is None) and not view.notice("overlap on track"), str(view.drag_state()))
+    view.key("escape")
+    view.release()
+
+    near = 5.0 + 5.0 * view.pixel()  # its end is five pixels past the start of Spin, on a track of its own
+    view.drag(view.at(2.0, 0), view.at(near - 1.0, 3), hold=True)
+    state = view.drag_state()
+    check("timeline-edit: an edge near the edge of another clip snaps to it", (abs(view.values(0)["end"] - 5.0) < 1e-5) and (abs(state["snap_time"] - 5.0) < 1e-5), f"{view.values(0)} {state}")
+    view.shot("timeline_move_snapped.png")
+    view.drag(view.at(near - 1.0, 3), view.at(near - 1.0, 3, 1.0), modifiers=["ctrl"], hold=True)
+    state = view.drag_state()
+    check("timeline-edit: Ctrl while dragging gives the snapping up", (view.values(0)["end"] - 5.0 > 3.0 * view.pixel()) and (state["snap_time"] is None) and (len(view.clips()) == len(before)), f"{view.values(0)} {state}")
+    view.key("escape")
+    view.release()
+    posed.playback(scene_name=scene, source="sequence", time=6.31)
+    playhead = timeline.playback()["time"]
+    view.drag(view.at(2.0, 0), view.at(7.31 + 4.0 * view.pixel(), 3), hold=True)
+    check("timeline-edit: the start snaps to the playhead", abs(view.values(0)["start"] - playhead) < 1e-5, f"{view.values(0)} {playhead}")
+    view.key("escape")
+    view.release()
+    timeline.press("\U000f0347", "Snapping is on (Ctrl while dragging inverts)")
+    view.drag(view.at(2.0, 0), view.at(near - 1.0, 3), hold=True)
+    state = view.drag_state()
+    check("timeline-edit: with the button off nothing snaps", state["snap_time"] is None, str(state))
+    view.drag(view.at(near - 1.0, 3), view.at(near - 1.0, 3, 1.0), modifiers=["ctrl"], hold=True)
+    check("timeline-edit: and Ctrl snaps", view.drag_state()["snap_time"] == 5.0, str(view.drag_state()))
+    view.key("escape")
+    view.release()
+    timeline.press("\U000f0347", "Snapping is off (Ctrl while dragging inverts)")
+    check("timeline-edit: none of these recorded anything", (view.clips() == before) and (posed.depth() == depth), str(posed.depth() - depth))
+
+    # Frames: between the marks a start lands on one thirtieth.
+    view.drag(view.at(2.0, 0), view.at(2.55, 3))
+    posed.settle()
+    start = view.values(0)["start"]
+    check("timeline-edit: a start in the free lands on a frame", abs(start * 30.0 - round(start * 30.0)) < 1e-3, str(start))
+    posed.step("undo")
+
+    # Edges.
+    for name, side, time, expected in (("the end", "end", 2.5, {"start": 1.0, "end": 2.5, "source_in": 0.0, "source_out": 1.5}), ("the start", "start", 1.5, {"start": 1.5, "end": 3.0, "source_in": 0.5, "source_out": 2.0})):
+        before, depth = view.clips(), posed.depth()
+        view.drag(view.edge(0, side), view.edge(0, side, time))
+        posed.settle()
+        check(f"timeline-edit: a drag of {name} trims", view.is_at(0, speed=1.0, **expected), str(view.values(0)))
+        view.one_entry(f"a trim of {name}", depth, before, view.clips())
+        posed.step("undo")
+    view.drag(view.edge(0, "end"), view.edge(0, "end", 4.2))
+    posed.settle()
+    check("timeline-edit: an edge stops at the last key, and nothing is recorded", (view.clips() == before) and (posed.depth() == depth), str(view.values(0)))
+    view.edit("edit_clip", clip=0, direction="reverse")
+    before, depth = view.clips(), posed.depth()
+    view.drag(view.edge(0, "end"), view.edge(0, "end", 2.5))
+    posed.settle()
+    check("timeline-edit: the end of a reversed clip trims what it plays last", view.is_at(0, start=1.0, end=2.5, source_in=0.5, source_out=2.0), str(view.values(0)))
+    view.one_entry("a trim of a reversed clip", depth, before, view.clips())
+    posed.step("undo", "undo")
+    view.edit("edit_clip", clip=0, repeat_count=1.5)
+    view.drag(view.edge(0, "end"), view.edge(0, "end", 5.0 - 5.0 * view.pixel()))
+    posed.settle()
+    check("timeline-edit: the end of a repeated clip changes the repeats and snaps to a whole one", view.is_at(0, start=1.0, end=5.0, repeat_count=2.0, source_out=2.0), str(view.values(0)))
+    posed.step("undo", "undo")
+
+    before, depth = view.clips(), posed.depth()
+    view.drag(view.edge(0, "end"), view.edge(0, "end", 2.0), modifiers=["menu"], hold=True)
+    check("timeline-edit: an Alt drag of an edge is a retime", (view.drag_state() or {}).get("gesture") == "retime", str(view.drag_state()))
+    view.shot("timeline_retime.png")
+    view.release()
+    check("timeline-edit: it changes the speed and keeps the source range", view.is_at(0, start=1.0, end=2.0, speed=2.0, source_in=0.0, source_out=2.0), str(view.values(0)))
+    view.one_entry("a retime", depth, before, view.clips())
+    posed.step("undo")
+
+    # A duplicate. Ctrl is down at the press and inverts the snapping only after it was up once.
+    view.drag(view.at(2.0, 0), view.at(9.5, 0), modifiers=["ctrl"], hold=True)
+    check("timeline-edit: a Ctrl drag moves a copy", (len(view.clips()) == 5) and (view.clips()[0] == before[0]) and view.is_at(4, track=0, start=8.5) and (timeline.selected() == [4]), f"{view.clips()[4:]} {timeline.selected()}")
+    view.key("escape")
+    view.release()
+    check("timeline-edit: Escape takes the copy away and gives the selection back", (view.clips() == before) and (timeline.selected() == [0]) and (posed.depth() == depth), f"{timeline.selected()} {posed.depth() - depth}")
+    view.drag(view.at(2.0, 0), view.at(9.5, 0), modifiers=["ctrl"])
+    posed.settle()
+    view.one_entry("a duplicate", depth, before, view.clips())
+    posed.step("undo")
+    timeline.click(2.0, 0, modifiers=["ctrl"])
+    check("timeline-edit: a Ctrl click without a drag toggles the selection", (len(view.clips()) == 4) and (timeline.selected() == [0]), str(timeline.selected()))
+
+    # Several clips.
+    timeline.click(6.0, 2, modifiers=["ctrl"])
+    check("timeline-edit: two clips are selected", sorted(timeline.selected()) == [0, 2], str(timeline.selected()))
+    before, depth = view.clips(), posed.depth()
+    view.drag(view.at(6.0, 2), view.at(7.0, 2))
+    posed.settle()
+    after = view.clips()
+    check("timeline-edit: the selected clips move together", (abs((after[0]["start"] - before[0]["start"]) - (after[2]["start"] - before[2]["start"])) < 1e-5) and view.is_at(2, start=6.0) and (sorted(timeline.selected()) == [0, 2]), f"{view.values(0)} {view.values(2)}")
+    view.one_entry("a move of two clips", depth, before, after)
+    posed.step("undo")
+    timeline.click(6.0, 2)
+    check("timeline-edit: a click on one of several selected clips selects it alone", timeline.selected() == [2], str(timeline.selected()))
+
+    # The menu of a clip.
+    posed.playback(scene_name=scene, source="sequence", time=2.0)
+    timeline.click(1.5, 0, button="right")
+    view.shot("timeline_clip_menu.png")
+    before, depth = view.clips(), posed.depth()
+    view.press_menu("Split at Playhead")
+    after = view.clips()
+    check("timeline-edit: Split at Playhead cuts the clip", view.is_at(0, start=1.0, end=2.0, source_out=1.0) and view.is_at(4, start=2.0, end=3.0, source_in=1.0), f"{view.values(0)} {after[4:]}")
+    view.one_entry("a split", depth, before, after)
+    posed.step("undo")
+    for entry, name, value in (("Mute", "muted", True), ("Hold First Pose Before", "before", "release"), ("Hold Last Pose After", "after", "release")):
+        timeline.click(1.5, 0, button="right")
+        view.press_menu(entry)
+        check(f"timeline-edit: the menu entry {entry} sets '{name}'", (view.clips()[0][name] == value) and (posed.depth() == depth + 1), str(view.clips()[0]))
+        posed.step("undo")
+    timeline.click(1.5, 0, button="right")
+    view.press_menu("Delete")
+    check("timeline-edit: the menu deletes the clip", [clip["animation"] for clip in view.clips()] == ["Grow", "Spin", "Grow"], str(view.clips()))
+    view.one_entry("a delete by the menu", depth, before, view.clips())
+    posed.step("undo")
+    posed.playback(scene_name=scene, time=4.0)
+    timeline.click(1.5, 0, button="right")
+    split = view.menu("Split at Playhead")
+    check("timeline-edit: a split is offered only where the clip plays", (split is not None) and split["status"]["disabled"], str(split))
+    view.key("escape")
+
+    # The Delete key, which is the scene's while another window has the focus.
+    posed.select("Mover")
+    timeline.click(1.5, 0)
+    view.key("delete")
+    nodes = lambda: [node["name"] for node in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"]]
+    check("timeline-edit: the Delete key deletes the selected clip and not the selected node", (len(view.clips()) == 3) and ("Mover" in nodes()), f"{len(view.clips())} {nodes()}")
+    view.one_entry("a delete by the key", depth, before, view.clips())
+    posed.step("undo")
+    timeline.click(1.5, 0)
+    timeline.press("Track 1", double=True)
+    view.key("delete")
+    view.key("escape")
+    check("timeline-edit: in a text field the key is the field's", (len(view.clips()) == 4) and (posed.depth() == depth), str(posed.depth() - depth))
+
+    # The menu of a track.
+    timeline.press("Track 1", button="right")
+    view.shot("timeline_track_menu.png")
+    view.press_menu("Rename")
+    editor.call("type_text", {"text": "Body"})
+    view.key("enter")
+    check("timeline-edit: the menu of a track renames it", timeline.read()["sequence"]["tracks"][0]["name"] == "Body", str(timeline.read()["sequence"]["tracks"]))
+    posed.step("undo")
+    timeline.press("Track 1", button="right")
+    view.press_menu("Mute")
+    check("timeline-edit: and mutes it", timeline.read()["sequence"]["tracks"][0]["muted"])
+    posed.step("undo")
+    timeline.press("Track 1", button="right")
+    view.press_menu("Remove Track")
+    read = timeline.read()["sequence"]
+    check("timeline-edit: and removes it with its clips", ([track["name"] for track in read["tracks"]] == ["Track 2", "Track 3", "Free"]) and ([clip["animation"] for clip in read["clips"]] == ["Grow", "Spin"]), str(read))
+    view.one_entry("a removed track", depth, before, view.clips())
+    posed.step("undo")
+
+    # A clip that is all body.
+    view.edit("place_clip", animation="Walk", track=3, start=10.0, source_in=0.0, source_out=0.0)  # 4
+    view.drag([view.at(10.0, 3)[0] + 2.0, view.at(10.0, 3)[1]], view.at(11.0, 3, 2.0))
+    posed.settle()
+    check("timeline-edit: a clip of one moment stays movable", view.is_at(4, start=11.0, end=11.0), str(view.values(4)))
+    posed.step("undo", "undo")
+
+    # While the scene plays physics no gesture starts.
+    before, depth = view.clips(), posed.depth()
+    editor.call("physics_play", {"scene_name": scene})
+    editor.wait_frames(3)
+    for label, start, end, arguments in (("a move", view.at(2.0, 0), view.at(4.0, 0), {}), ("a trim", view.edge(0, "end"), view.edge(0, "end", 2.0), {}), ("a duplicate", view.at(2.0, 0), view.at(9.0, 0), {"modifiers": ["ctrl"]})):
+        view.drag(start, end, hold=True, **arguments)
+        check(f"timeline-edit: {label} is refused during a physics play, with the reason in the status bar", (view.drag_state() is None) and (view.clips() == before) and view.notice("the scene is playing"), str(view.drag_state()))
+        editor.call("mouse_release")
+    view.key("delete")
+    check("timeline-edit: so is the Delete key", view.clips() == before)
+    editor.call("physics_stop", {"scene_name": scene, "result": "revert"})
+    editor.wait_frames(3)
+    check("timeline-edit: and the play leaves no entry", posed.depth() == depth, str(posed.depth() - depth))
+
+    # The pointer leaves the window.
+    view.drag(view.at(2.0, 0), [view.at(4.0, 0)[0], 100.0], hold=True)
+    state = view.drag_state()
+    check("timeline-edit: a drag goes on outside of the window, on the outer track", (state is not None) and (view.values(0)["track"] == 0) and view.is_at(0, start=3.0), f"{state} {view.values(0)}")
+    view.key("escape")
+    view.release()
+    check("timeline-edit: and Escape gives it up there", (view.clips() == before) and (posed.depth() == depth))
+    errors = [line for line in editor.read_log()[log_start:].splitlines() if "] [E] [" in line]
+    check("timeline-edit: the group logs no error", not errors, "\n".join(errors))
+    editor.close(scene)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
@@ -1788,6 +2211,7 @@ def main():
     parser.add_argument("--only-adoption", action="store_true", help="run only the adoption group")
     parser.add_argument("--only-sequence", action="store_true", help="run only the sequence group")
     parser.add_argument("--only-timeline", action="store_true", help="run only the timeline group")
+    parser.add_argument("--only-timeline-edit", action="store_true", help="run only the timeline-edit group")
     parser.add_argument("--shots", default=None, help="directory the rows, window, sequence and timeline groups write their screenshots to")
     args = parser.parse_args()
 
@@ -1795,7 +2219,7 @@ def main():
     editor = None
     try:
         editor = Editor(args.editor or editor_build.default_editor(), workdir=args.cwd)
-        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression or args.only_window or args.only_rows or args.only_adoption or args.only_sequence or args.only_timeline)
+        run_all = not (args.only_light_camera or args.only_material or args.only_scene or args.only_expression or args.only_window or args.only_rows or args.only_adoption or args.only_sequence or args.only_timeline or args.only_timeline_edit)
         if run_all or args.only_light_camera:
             run_light_camera(editor, work)
         if run_all or args.only_material:
@@ -1814,6 +2238,8 @@ def main():
             run_sequence(editor, args.shots)
         if run_all or args.only_timeline:
             run_timeline(editor, args.shots)
+        if run_all or args.only_timeline_edit:
+            run_timeline_edit(editor, args.shots)
     finally:
         if editor is not None:
             editor.stop()

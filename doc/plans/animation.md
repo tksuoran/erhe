@@ -669,19 +669,11 @@ Part B, the sequence (S11 - S20).
   in `doc/editor/editor.md` "Timeline window". The scene picks up its sequence
   when a transport control of the window is used; one selected clip takes the
   keys. Checks that stay: `animation_verify.py --only-timeline`.
-- S18 Timeline window, direct manipulation (T4, T5, T7; A8 first). Checks:
-  `--only-timeline-edit` drives a drop, a move, a trim, a retime, a
-  duplicate and a split, reads each result and its one undo entry, reads a
-  node's pose in the middle of a move, and reads a restored sequence after
-  Escape. Depends on S17.
-  From S14 and S17: a live drag needs the operation to take its "before" snapshot
-  from the drag, and tells the edit clip and the window of a changed clip count
-  (`on_clips_changed()` of both); the window selects on press, so a drag of
-  several clips moves the click's resolution to the release; right drag pans, so
-  the context menu opens on a click without movement; no control removes a track.
-  From the review after S15: a placement refusal names the blocking clip as
-  data, so a drag can stop at it; a drag step copies the arrangement twice and
-  builds the lanes once, which is the cost to look at with many clips.
+- S18 Done: direct manipulation (T4, T5, T7, A8), described in
+  `doc/editor/editor.md` "Dragging clips", on the clip edits of
+  `doc/erhe/scene.md` "Clip edits". Checks that stay: `animation_verify.py
+  --only-timeline-edit`, `test_animation_clip_edit.cpp`. Known: the view does not
+  scroll when a drag reaches the edge of the canvas.
 - S19 Frames (C2's `frame_rate`): the frame fields and snap to frame in
   both windows. Checks: `--only-timeline-frames`. Depends on S18.
 - S20 The sequence under the physics gate (E2, E3; the physics plan's B3,
