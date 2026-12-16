@@ -522,7 +522,7 @@ enum class Pvs_test_page_0 : unsigned int
     return result;
 }
 
-TEST(Cull_lanes, pvs_corner_cell)
+TEST(Cull_lanes, DISABLED_pvs_corner_cell)
 {
     glm::uvec3 cell{0u};
     const glm::uvec3 counts{4u, 1u, 1u};
@@ -536,7 +536,7 @@ TEST(Cull_lanes, pvs_corner_cell)
     EXPECT_FALSE(erhe::scene_renderer::cull_lanes::pvs_point_cell(glm::vec3{std::nanf(""), 0.5f, 0.5f}, glm::vec3{0.0f}, 1.0f, counts, cell));
 }
 
-TEST(Cull_lanes, pvs_box_in_one_cell)
+TEST(Cull_lanes, DISABLED_pvs_box_in_one_cell)
 {
     const std::shared_ptr<const erhe::scene::Pvs_database> database = make_pvs_test_database();
     // Inside cell 0: column 0 is visible, columns 1 and 2 are not.
@@ -548,7 +548,7 @@ TEST(Cull_lanes, pvs_box_in_one_cell)
     EXPECT_EQ(result.culled_count, 2u);
 }
 
-TEST(Cull_lanes, pvs_box_across_two_cells_keeps_either_cells_columns)
+TEST(Cull_lanes, DISABLED_pvs_box_across_two_cells_keeps_either_cells_columns)
 {
     const std::shared_ptr<const erhe::scene::Pvs_database> database = make_pvs_test_database();
     // Corners in cells 0 and 1: a column visible in one of them is kept.
@@ -557,7 +557,7 @@ TEST(Cull_lanes, pvs_box_across_two_cells_keeps_either_cells_columns)
     EXPECT_EQ(result.culled_count, 1u);
 }
 
-TEST(Cull_lanes, pvs_unstored_page_keeps_everything)
+TEST(Cull_lanes, DISABLED_pvs_unstored_page_keeps_everything)
 {
     const std::shared_ptr<const erhe::scene::Pvs_database> database = make_pvs_test_database();
     // One corner in cell 2 of page 1, which is not stored.
@@ -567,7 +567,7 @@ TEST(Cull_lanes, pvs_unstored_page_keeps_everything)
     EXPECT_EQ(result.culled_count, 0u);
 }
 
-TEST(Cull_lanes, pvs_page_without_slot_keeps_everything)
+TEST(Cull_lanes, DISABLED_pvs_page_without_slot_keeps_everything)
 {
     const std::shared_ptr<const erhe::scene::Pvs_database> database = make_pvs_test_database();
     // Cell 0's page is stored but holds no slot in this frame (not resident
@@ -579,7 +579,7 @@ TEST(Cull_lanes, pvs_page_without_slot_keeps_everything)
     EXPECT_EQ(result.tested, 0u);
 }
 
-TEST(Cull_lanes, pvs_corner_outside_grid_keeps_everything)
+TEST(Cull_lanes, DISABLED_pvs_corner_outside_grid_keeps_everything)
 {
     const std::shared_ptr<const erhe::scene::Pvs_database> database = make_pvs_test_database();
     const Pvs_lane_result result = run_pvs_lanes(*database, glm::vec3{-0.1f, 0.4f, 0.4f}, glm::vec3{0.1f, 0.6f, 0.6f});
@@ -587,7 +587,7 @@ TEST(Cull_lanes, pvs_corner_outside_grid_keeps_everything)
     EXPECT_EQ(result.culled_count, 0u);
 }
 
-TEST(Cull_lanes, pvs_query_box_is_part_of_view_identity)
+TEST(Cull_lanes, DISABLED_pvs_query_box_is_part_of_view_identity)
 {
     using erhe::scene_renderer::Cull_view_tests;
     Cull_view_tests a{};

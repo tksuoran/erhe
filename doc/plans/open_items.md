@@ -66,8 +66,7 @@ changes still need that pass.
 
 Pre-push coverage includes `level_tools`, `terrain`, `prepared_asset`,
 `character`, `foliage_wind`, `curve`, `detail_blend`, `navigation`,
-`texture_graph_smoke`, `mesh_modeling`, `pvs` (without Bistro), `lod_*`,
-`gi`, `shader_fp16` and `visible_entries`. Run `sdf_function_verify.py`
+`texture_graph_smoke`, `mesh_modeling`, `lod_*`, `gi` and `shader_fp16`. Run `sdf_function_verify.py`
 from a cold start.
 
 Recheck the known failures in `texture_graph_node_verify.py`

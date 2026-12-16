@@ -1035,7 +1035,6 @@ WINDOW_CONTROLS = (
     ("Operations", ("Delete", "Undo", "Redo", "Platonic Solids"), ("Fetch Bistro Scene",)),
     ("Create",     ("Xform",),                                    ("Preview Shape", "Preview Ideal Shape", "Box")),
     ("Lightmap",   ("Cell size (m)", "Start"),                    ("Show tile bounds", "Chart gutter (texels)")),
-    ("PVS",        ("Bake",),                                     ("Debug overlay", "Face resolution")),
     ("LOD",        ("Generate for scene",),                       ("Levels", "Ratio")),
     ("Level Kit",  ("Module", "Group Selected"),                  ("Snap To Module", "Support Report")),
 )
@@ -1053,9 +1052,6 @@ def check_affordances_windows(editor, stopped_check):
         editor.call("set_window_visibility", {"title": title, "visible": True, "focus": True})
         editor.wait_frames(8)
         items    = window_items(editor, title)
-        if (title == "PVS") and not items:
-            print("affordances: no PVS window, which needs developer mode (editor_settings.json developer.enable in --cwd)", flush=True)
-            continue
         statuses = {label: (named_item(items, label) or {}).get("status", {}).get("disabled") for label in edits + others}
         if stopped_check:
             # Delete, Undo and Redo follow the selection and the history.

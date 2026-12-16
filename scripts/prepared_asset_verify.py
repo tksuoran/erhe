@@ -4230,7 +4230,7 @@ def main():
     parser.add_argument("--skip-kill", action="store_true", help="skip the kill checks")
     parser.add_argument("--only-world", action="store_true", help="run the world-space checks alone")
     parser.add_argument("--mothballed", action="store_true", help="also run the PVS checks (mothballed, doc/editor/pvs.md)")
-    parser.add_argument("--only-pvs", action="store_true", help="run the PVS checks alone")
+    parser.add_argument("--only-pvs", action="store_true", help="run the PVS checks alone with --mothballed")
     parser.add_argument("--only-pvs-bodies", action="store_true", help="run the checks of a scene whose every mesh carries a body alone")
     parser.add_argument("--only-encoding", action="store_true", help="run the texture_encoding checks alone")
     parser.add_argument("--only-multi", action="store_true", help="run the several-files checks alone")
@@ -4238,6 +4238,9 @@ def main():
     parser.add_argument("--only-graph-textures", action="store_true", help="run the graph_textures checks alone")
     parser.add_argument("--only-status", action="store_true", help="run the first Export and the re-export, status and open checks alone")
     args = parser.parse_args()
+    if args.only_pvs and not args.mothballed:
+        print("PVS verification is disabled (doc/editor/pvs.md).")
+        return 0
 
     start = time.monotonic()
     cache_before = cache_directory_state()

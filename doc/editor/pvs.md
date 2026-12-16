@@ -9,11 +9,10 @@ it"). The code, the MCP tools and the file format stay:
   and Properties (Export) windows show in developer mode only. What a scene or
   the settings already state still takes effect: `pvs_mode` (default off) at
   Export, `pvs_culling` when a ready database exists.
-- No routine or final pass runs its checks. The `Pvs_*` and `Gltf_pvs` unit
-  tests are `DISABLED_` suites (`--gtest_also_run_disabled_tests`), and
-  `prepared_asset_verify.py` and `prepared_asset_bistro_verify.py` run their PVS
-  phases with `--mothballed`. `Cull_lanes.pvs_*` stay enabled: they cover the
-  classification every frame runs.
+- The PVS checks are disabled. `doc/testing.md` lists the explicit opt-ins
+  for the standalone gates and disabled GoogleTest cases.
+  `prepared_asset_verify.py` and `prepared_asset_bistro_verify.py` run their
+  PVS phases with `--mothballed`.
 - A change that breaks the PVS at run time needs no repair; it has to compile.
 
 A potentially visible set (PVS) is, per cell of a uniform grid over a

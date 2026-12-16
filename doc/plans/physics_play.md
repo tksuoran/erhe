@@ -505,7 +505,7 @@ plan's playback state is its P1 - P4.
 - M3 Scripts that call `toggle_physics`: `character_verify.py`,
   `joint_constraint_assets_verify.py`, `joint_visualization_verify.py`,
   `level_tools_verify.py`, `mcp_ragdoll_spider.py`,
-  `physics_node_pose_gate.py`, `pvs_verify.py`, `scene_roundtrip_verify.py`,
+  `physics_node_pose_gate.py`, `scene_roundtrip_verify.py`,
   `shadow_fit_ab.py`, `shadow_fit_capture.py`, `terrain_verify.py`,
   `test_editor_mcp.py`, `creations/common.py`,
   `creations/creation_17_rock_piles.py`; `physics_drag_joint_sweep.py` needs
@@ -514,8 +514,8 @@ plan's playback state is its P1 - P4.
   `.claude/skills/erhe-creations/references/physics_rigs.md` and
   `doc/agents/mcp_server_usage.md` describe the tool.
 - M4 What each kind of use becomes:
-  - "off" at the start to keep the scene still (`pvs_verify.py`,
-    `shadow_fit_*.py`, `joint_visualization_verify.py`): the call goes.
+  - "off" at the start to keep the scene still (`shadow_fit_*.py`,
+    `joint_visualization_verify.py`): the call goes.
   - on, wait, off, then read poses (`level_tools_verify.py`, the creations):
     `physics_play`, the wait, `physics_stop` with `keep`.
   - an edit while the simulation runs, to see bodies react (`terrain_verify.py`

@@ -570,13 +570,12 @@ verification"; the commands:
 The PVS is mothballed ([`editor/pvs.md`](editor/pvs.md)): no routine or final
 pass runs these. Its "Verification" section holds what each gate checks.
 
-- **Unit tests**: `DISABLED_` suites; run them with
-  `--gtest_also_run_disabled_tests --gtest_filter=*Pvs_*:*Gltf_pvs*` on
-  `erhe_scene_tests`, `erhe_gltf_tests`, `erhe_scene_renderer_tests` and
+- GoogleTest suites and cases use `DISABLED_`. An explicit run uses
+  `--gtest_also_run_disabled_tests --gtest_filter=*Pvs_*:*Gltf_pvs*:Cull_lanes.DISABLED_pvs_*`
+  on `erhe_scene_tests`, `erhe_gltf_tests`, `erhe_scene_renderer_tests` and
   `erhe_scene_renderer_gpu_tests`.
-- **Gates**: `scripts/visible_entries_check.py --editor <editor>` and
-  `scripts/pvs_verify.py --editor <editor> --sections
-  sampled,wall,heavy,bistro,streaming`.
+- The standalone gates `scripts/visible_entries_check.py` and
+  `scripts/pvs_verify.py` require `--mothballed`.
 
 ## Prepared asset verification
 

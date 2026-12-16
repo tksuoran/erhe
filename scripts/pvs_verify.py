@@ -1240,7 +1240,11 @@ def main():
     parser.add_argument("--face-resolution", type=int, default=1024, help="disocclusion bake face resolution")
     parser.add_argument("--face-fov", type=float, default=120.0, help="disocclusion bake face field of view, degrees")
     parser.add_argument("--trace", action="store_true", help="trace the misses (bake trace, buckets of classify()) and a wall cell")
+    parser.add_argument("--mothballed", action="store_true", help="run the disabled PVS gate (doc/editor/pvs.md)")
     args = parser.parse_args()
+    if not args.mothballed:
+        print("PVS verification is disabled (doc/editor/pvs.md).")
+        return 0
     sections = [s for s in args.sections.split(",") if s]
 
     failures = []

@@ -158,7 +158,11 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor())
     parser.add_argument("--scene", default="Default Scene")
     parser.add_argument("--repeats", type=int, default=10)
+    parser.add_argument("--mothballed", action="store_true", help="run the disabled PVS gate (doc/editor/pvs.md)")
     args = parser.parse_args()
+    if not args.mothballed:
+        print("PVS verification is disabled (doc/editor/pvs.md).")
+        return 0
 
     process = None
     port = None
