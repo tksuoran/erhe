@@ -671,9 +671,12 @@ The one statement of the order of both plans' steps; the animation plan
 refers here. "P-S3" is S3 of this plan, "A-S9" is S9 of
 `doc/plans/animation.md`.
 
-The window review, P-S12 and A-S21 are complete. Run both H5 lists
-together, then reduce both plans to the remaining work. New USD
-support is deferred. Run existing USD checks where a build is available.
+The shared H5 pass has one remaining run, `shadow_fit_capture.py` in the
+Vulkan Debug Box3D tree. Both backends pass the core verification scripts and
+the other M3 runs in scope. The Box3D CTest exception is the scallop texcoord
+expectation in `doc/plans/open_items/level_kit.md`. The PVS is mothballed
+(`doc/editor/pvs.md`), and the USD checks require an available USD-enabled
+tree. Reduce both plans to the remaining work after the capture.
 
 - O1 The order:
   1. A-S9: a save of a glTF-backed scene keeps every channel. It repairs a
