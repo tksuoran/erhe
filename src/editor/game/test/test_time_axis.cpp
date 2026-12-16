@@ -73,6 +73,25 @@ TEST(Time_axis, frame_range_adds_a_margin)
     EXPECT_FLOAT_EQ(axis.get_time_max(), 1.0f);
 }
 
+// Catches: a zoom so deep that the tick loop cannot advance, and one that cannot be left.
+TEST(Time_axis, zoom_stops_at_its_limits)
+{
+    Time_axis axis = make_axis(99.0f, 101.0f);
+    for (int i = 0; i < 1000; ++i) {
+        axis.zoom_around_x(300.0f, 0.9f);
+    }
+    const float step = axis.get_tick_step();
+    EXPECT_GT(axis.get_time_max(), axis.get_time_min());
+    EXPECT_GT(axis.get_time_max() + step, axis.get_time_max());
+    const float deepest = axis.get_time_max() - axis.get_time_min();
+    axis.zoom_around_x(300.0f, 1.5f);
+    EXPECT_GT(axis.get_time_max() - axis.get_time_min(), deepest);
+    for (int i = 0; i < 1000; ++i) {
+        axis.zoom_around_x(300.0f, 1.5f);
+    }
+    EXPECT_LE(axis.get_time_max() - axis.get_time_min(), 1.0e6f);
+}
+
 // Catches: ticks that crowd together or thin out when the view is zoomed.
 TEST(Time_axis, tick_steps_follow_the_zoom)
 {

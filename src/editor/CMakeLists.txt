@@ -111,6 +111,10 @@ erhe_target_sources_grouped(
     animation/pose_adoption.hpp
     animation/scene_animation.cpp
     animation/scene_animation.hpp
+    animation/timeline_window.cpp
+    animation/timeline_window.hpp
+    animation/transport_controls.cpp
+    animation/transport_controls.hpp
     ai_driver.cpp
     ai_driver.hpp
     app_context.cpp
@@ -653,6 +657,8 @@ erhe_target_sources_grouped(
     operations/separate_operation.hpp
     operations/sequence_edit_operation.cpp
     operations/sequence_edit_operation.hpp
+    operations/sequence_edits.cpp
+    operations/sequence_edits.hpp
     operations/flip_joint_operation.cpp
     operations/flip_joint_operation.hpp
     operations/exclusivity_refusal.cpp

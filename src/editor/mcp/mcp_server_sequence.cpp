@@ -5,12 +5,12 @@
 #include "mcp/mcp_server_shared.hpp"
 
 #include "animation/scene_animation.hpp"
+#include "animation/timeline_window.hpp"
 #include "app_context.hpp"
 #include "content_library/content_library.hpp"
-#include "operations/compound_operation.hpp"
 #include "operations/exclusivity_resolution.hpp"
 #include "operations/operation_stack.hpp"
-#include "operations/sequence_edit_operation.hpp"
+#include "operations/sequence_edits.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_item/item.hpp"
@@ -40,7 +40,6 @@ using erhe::scene::Animation;
 using erhe::scene::Animation_arrangement;
 using erhe::scene::Animation_clip;
 using erhe::scene::Animation_sequence;
-using erhe::scene::Animation_track;
 using erhe::scene::Clip_direction;
 using erhe::scene::Clip_hold;
 using erhe::scene::Sequence_loop;
@@ -142,6 +141,15 @@ void add_time(json& out, const char* const name, const float value)
     };
     add_time(result, "time", playback.get_time());
     return result;
+}
+
+// What the Timeline window shows of the sequence; null when it has not shown it.
+[[nodiscard]] auto timeline_json(const Timeline_window* const window, const Animation_sequence& sequence) -> json
+{
+    const Sequence_view* const view = (window != nullptr) ? window->find_view(sequence) : nullptr;
+    return (view != nullptr)
+        ? json{{"selected_clips", view->selection}, {"time_min", view->axis.get_time_min()}, {"time_max", view->axis.get_time_max()}}
+        : json(nullptr);
 }
 
 // An item of the library of the scene by its name or session id.
@@ -285,93 +293,66 @@ void read_clip(Sequence_arguments& arguments, const Scene_root& scene_root, Anim
     arguments.read_choice("after",     Clip_hold::hold,         Clip_hold::release,      clip.after);
 }
 
-[[nodiscard]] auto get_next_track_name(const Animation_arrangement& arrangement) -> std::string
+// The values of an edit_track.
+[[nodiscard]] auto read_track(Sequence_arguments& arguments) -> Track_values
 {
-    return fmt::format("Track {}", arrangement.tracks.size() + 1);
-}
-
-// Adds a clip of the arguments' animation, on a first track when the sequence has none.
-void place_clip(Sequence_arguments& arguments, const Scene_root& scene_root, Animation_arrangement& arrangement)
-{
-    if (arrangement.tracks.empty() && !arguments.has("track")) {
-        arrangement.tracks.push_back(Animation_track{.name = get_next_track_name(arrangement)});
+    Track_values values;
+    if (arguments.has("name")) {
+        arguments.read("name", values.name.emplace());
     }
-    std::weak_ptr<Animation> animation;
-    arguments.require("animation");
-    arguments.read_animation(scene_root, animation);
-    Animation_clip clip{animation.lock(), 0, 0.0f};
-    read_clip(arguments, scene_root, clip);
-    arrangement.clips.push_back(clip);
-}
-
-void remove_track(const std::size_t track, Sequence_edit& edit)
-{
-    for (std::size_t i = edit.arrangement.clips.size(); i > 0; --i) {
-        if (edit.arrangement.clips[i - 1].track == track) {
-            edit.remove_clip(i - 1);
-        }
+    if (arguments.has("muted")) {
+        arguments.read("muted", values.muted.emplace());
     }
-    edit.arrangement.tracks.erase(edit.arrangement.tracks.begin() + static_cast<std::ptrdiff_t>(track));
-    for (Animation_clip& clip : edit.arrangement.clips) {
-        if (clip.track > track) {
-            --clip.track;
-        }
-    }
+    return values;
 }
 
 // One action of sequence_edit on the arrangement; returns why it is refused.
 [[nodiscard]] auto edit_sequence(const std::string& action, const json& args, const Scene_root& scene_root, Sequence_edit& edit) -> std::string
 {
-    Sequence_arguments     arguments{args};
-    Animation_arrangement& arrangement = edit.arrangement;
+    Sequence_arguments arguments{args};
     if (action == "add_track") {
-        std::string name = get_next_track_name(arrangement);
-        arguments.read("name", name);
-        arrangement.tracks.push_back(Animation_track{.name = name});
-        return arguments.get_error();
+        const Track_values values = read_track(arguments);
+        return arguments.get_error().empty() ? add_track(edit, values.name) : arguments.get_error();
     }
     if (action == "place_clip") {
-        place_clip(arguments, scene_root, arrangement);
-        return arguments.get_error();
+        std::weak_ptr<Animation> animation;
+        arguments.require("animation");
+        arguments.read_animation(scene_root, animation);
+        Animation_clip clip{animation.lock(), 0, 0.0f};
+        read_clip(arguments, scene_root, clip);
+        return arguments.get_error().empty()
+            ? place_clip(edit, clip, arguments.has("track") ? Clip_track::of_clip : Clip_track::first)
+            : arguments.get_error();
     }
-    const bool        is_track_action = (action == "remove_track");
-    const char* const index_name      = is_track_action ? "track" : "clip";
-    const std::size_t count           = is_track_action ? arrangement.tracks.size() : arrangement.clips.size();
-    std::size_t       index           = 0;
+    const char* const index_name = ((action == "edit_track") || (action == "remove_track")) ? "track" : "clip";
+    std::size_t       index      = 0;
     arguments.require(index_name);
     arguments.read(index_name, index);
-    if (arguments.get_error().empty() && (index >= count)) {
-        arguments.set_error(fmt::format("the sequence has no {} {}", index_name, index));
-    }
     if (!arguments.get_error().empty()) {
         return arguments.get_error();
     }
+    if (action == "edit_track") {
+        const Track_values values = read_track(arguments);
+        return arguments.get_error().empty() ? edit_track(edit, index, values) : arguments.get_error();
+    }
     if (action == "remove_track") {
-        remove_track(index, edit);
-        return {};
+        return remove_track(edit, index);
     }
     if (action == "remove_clip") {
-        edit.remove_clip(index);
-        return {};
+        return remove_clip(edit, index);
+    }
+    const std::string clip_refusal = get_clip_refusal(edit, index);
+    if (!clip_refusal.empty()) {
+        return clip_refusal;
     }
     if (action == "edit_clip") {
-        read_clip(arguments, scene_root, arrangement.clips[index]);
+        read_clip(arguments, scene_root, edit.arrangement.clips[index]);
         return arguments.get_error();
     }
     float time = 0.0f;
     arguments.require("time");
     arguments.read("time", time);
-    if (!arguments.get_error().empty()) {
-        return arguments.get_error();
-    }
-    Animation_clip first;
-    Animation_clip second;
-    std::string    refusal = erhe::scene::split_clip(arrangement.clips[index], time, first, second);
-    if (refusal.empty()) {
-        arrangement.clips[index] = first;
-        arrangement.clips.push_back(second);
-    }
-    return refusal;
+    return arguments.get_error().empty() ? split_clip(edit, index, time) : arguments.get_error();
 }
 
 // The arguments each action takes beside scene_name, sequence and action.
@@ -386,6 +367,9 @@ void remove_track(const std::size_t track, Sequence_edit& edit)
     }
     if (action == "remove_track") {
         return find_unknown_key(rest, {"track"});
+    }
+    if (action == "edit_track") {
+        return find_unknown_key(rest, {"track", "name", "muted"});
     }
     if (action == "remove_clip") {
         return find_unknown_key(rest, {"clip"});
@@ -422,6 +406,7 @@ auto Mcp_server::query_scene_sequence(const json& args) -> std::string
         {"sequences",      sequences},
         {"sequence",       nullptr},
         {"lanes",          json::array()},
+        {"timeline",       nullptr},
         {"playback",       playback_json(scene_root->get_scene_animation())}
     };
     std::string                               error;
@@ -432,6 +417,7 @@ auto Mcp_server::query_scene_sequence(const json& args) -> std::string
     if (sequence) {
         result["sequence"] = sequence_json(*sequence);
         result["lanes"]    = lanes_json(*sequence);
+        result["timeline"] = timeline_json(m_context.timeline_window, *sequence);
     }
     return make_json_content(result).dump();
 }
@@ -451,7 +437,7 @@ auto Mcp_server::action_sequence_edit(const json& args) -> std::string
     };
     const std::string action = args.value("action", "");
     const bool        known  = [&action]() -> bool {
-        for (const char* const name : {"create_sequence", "add_track", "remove_track", "place_clip", "edit_clip", "remove_clip", "split_clip"}) {
+        for (const char* const name : {"create_sequence", "add_track", "edit_track", "remove_track", "place_clip", "edit_clip", "remove_clip", "split_clip"}) {
             if (action == name) {
                 return true;
             }
@@ -459,7 +445,7 @@ auto Mcp_server::action_sequence_edit(const json& args) -> std::string
         return false;
     }();
     if (!known) {
-        return refuse("unknown action '" + action + "' (create_sequence, add_track, remove_track, place_clip, edit_clip, remove_clip or split_clip)");
+        return refuse("unknown action '" + action + "' (create_sequence, add_track, edit_track, remove_track, place_clip, edit_clip, remove_clip or split_clip)");
     }
     const std::optional<std::string> unknown = find_unknown_argument(action, args);
     if (unknown.has_value()) {
@@ -471,14 +457,14 @@ auto Mcp_server::action_sequence_edit(const json& args) -> std::string
     const bool                          creates  = (action == "create_sequence") || (!args.contains("sequence") && !playback.get_sequence() && ((action == "add_track") || (action == "place_clip")));
     std::string                         error;
     std::shared_ptr<Animation_sequence> sequence;
-    Compound_operation::Parameters      compound;
+    std::string                         new_sequence_name{"Sequence"};
     if (creates) {
         if (!scene_root->get_content_library()) {
             return refuse(fmt::format("the scene '{}' cannot hold a sequence", scene_root->get_name()));
         }
-        const bool is_named = (action == "create_sequence") && args.contains("name") && args["name"].is_string();
-        sequence = std::make_shared<Animation_sequence>(is_named ? args["name"].get<std::string>() : std::string{"Sequence"});
-        compound.operations.push_back(make_sequence_insert_operation(m_context, *scene_root, sequence, {}));
+        if ((action == "create_sequence") && args.contains("name") && args["name"].is_string()) {
+            new_sequence_name = args["name"].get<std::string>();
+        }
     } else {
         sequence = find_sequence(*scene_root, args, error);
         if (!sequence) {
@@ -489,18 +475,12 @@ auto Mcp_server::action_sequence_edit(const json& args) -> std::string
             return refuse(edit_refusal);
         }
     }
+    Sequence_edit_function edit;
     if (action != "create_sequence") {
         // Holds the scene: a save in progress lets the entry run later.
-        compound.operations.push_back(
-            std::make_shared<Sequence_edit_operation>(
-                action, sequence,
-                [action, args, scene = scene_root->shared_from_this()](Sequence_edit& edit) -> std::string { return edit_sequence(action, args, *scene, edit); }
-            )
-        );
+        edit = [action, args, scene = scene_root->shared_from_this()](Sequence_edit& to_edit) -> std::string { return edit_sequence(action, args, *scene, to_edit); };
     }
-    const std::shared_ptr<Operation> entry = (compound.operations.size() == 1)
-        ? compound.operations.front()
-        : std::make_shared<Compound_operation>(std::move(compound));
+    const std::shared_ptr<Operation> entry = make_sequence_entry(m_context, *scene_root, sequence, new_sequence_name, action, std::move(edit));
     const std::string hold = m_context.operation_stack->get_execute_now_refusal();
     if (!hold.empty()) {
         return refuse(hold);

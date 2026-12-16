@@ -10,6 +10,12 @@
             "fraction": 0.25
         },
         {
+            "window": "Timeline",
+            "target": "Animation",
+            "direction": "right",
+            "fraction": 0.5
+        },
+        {
             "window": "Scene Hierarchy [1]",
             "target": "$primary_viewport",
             "direction": "left",

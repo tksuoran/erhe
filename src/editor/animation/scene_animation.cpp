@@ -1,11 +1,15 @@
 #include "animation/scene_animation.hpp"
 
 #include "animation/animation_window.hpp"
+#include "animation/timeline_window.hpp"
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "app_scenes.hpp"
+#include "operations/sequence_edits.hpp"
 #include "scene/item_lookup.hpp"
+#include "scene/scene_play_controls.hpp"
 #include "scene/scene_root.hpp"
+#include "tools/selection_tool.hpp"
 
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene/animation.hpp"
@@ -94,6 +98,9 @@ auto Scene_animation::get_sequence() const -> const std::shared_ptr<erhe::scene:
 
 void Scene_animation::on_sequence_edited()
 {
+    if (m_app_message_bus != nullptr) {
+        m_app_message_bus->animation_sequence_edited.send_message(Animation_sequence_edited_message{});
+    }
     if (m_source == Playback_source::sequence) {
         on_animation_edited(Pose_after_edit::as_shown);
     }
@@ -122,6 +129,11 @@ auto Scene_animation::get_source() const -> Playback_source
 auto Scene_animation::has_source() const -> bool
 {
     return (m_source == Playback_source::sequence) || m_animation;
+}
+
+auto Scene_animation::get_lanes() const -> const erhe::scene::Animation_lanes&
+{
+    return m_evaluator.get_lanes();
 }
 
 auto Scene_animation::plays(const erhe::scene::Animation& animation) const -> bool
@@ -186,18 +198,7 @@ void Scene_animation::on_clips_changed(const std::span<const std::size_t> remove
     if (!m_edit_clip.has_value()) {
         return;
     }
-    std::size_t index = m_edit_clip.value();
-    if (std::find(removed.begin(), removed.end(), index) != removed.end()) {
-        change_edit_clip({});
-        return;
-    }
-    index -= static_cast<std::size_t>(std::count_if(removed.begin(), removed.end(), [index](const std::size_t i) -> bool { return i < index; }));
-    for (const std::size_t i : added) {
-        if (i <= index) {
-            ++index;
-        }
-    }
-    change_edit_clip(index);
+    change_edit_clip(find_clip_after_edit(m_edit_clip.value(), removed, added));
 }
 
 auto Scene_animation::find_edit_clip() const -> const erhe::scene::Animation_clip*
@@ -538,6 +539,12 @@ auto find_scene_animation(const App_context& context, const erhe::Item_base& ite
     return (scene_root != nullptr) ? &scene_root->get_scene_animation() : nullptr;
 }
 
+auto pick_playback_scene(const App_context& context) -> std::shared_ptr<Scene_root>
+{
+    const std::shared_ptr<Scene_root> scene_root = context.scene_play_controls->pick_scene_root();
+    return scene_root ? scene_root : context.selection->get_active_scene_root();
+}
+
 auto find_playback_of(const App_context& context, const erhe::scene::Animation& animation) -> Scene_animation*
 {
     if (context.app_scenes == nullptr) {
@@ -559,6 +566,9 @@ void on_animation_edited(const App_context& context, const std::shared_ptr<erhe:
     }
     if ((context.animation_window != nullptr) && (context.animation_window->get_animation() == animation)) {
         context.animation_window->on_channels_changed();
+    }
+    if (context.timeline_window != nullptr) {
+        context.timeline_window->on_animation_edited();
     }
     Scene_animation* const playback = find_playback_of(context, *animation);
     if (playback != nullptr) {

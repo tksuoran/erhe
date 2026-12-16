@@ -23,6 +23,7 @@ namespace editor {
 
 class App_context;
 class App_message_bus;
+class Scene_root;
 struct Removed_items;
 
 enum class Playback_state : unsigned int {
@@ -75,6 +76,9 @@ public:
 
     // What Scene.sequence names, whatever the source; null: none.
     [[nodiscard]] auto get_sequence() const -> const std::shared_ptr<erhe::scene::Animation_sequence>&;
+
+    // The lanes of what the source plays.
+    [[nodiscard]] auto get_lanes() const -> const erhe::scene::Animation_lanes&;
 
     // Whether the source plays the animation.
     [[nodiscard]] auto plays(const erhe::scene::Animation& animation) const -> bool;
@@ -173,6 +177,10 @@ private:
 
 // The playback an edit of the item asks: that of the scene the item belongs to, null when that is no open scene.
 [[nodiscard]] auto find_scene_animation(const App_context& context, const erhe::Item_base& item) -> Scene_animation*;
+
+// The scene a window without a target shows and drives: that of the hovered viewport, else of the last hovered one, else the
+// active one; null when none is open.
+[[nodiscard]] auto pick_playback_scene(const App_context& context) -> std::shared_ptr<Scene_root>;
 
 // The playback whose source plays `animation`, null when no open scene does.
 [[nodiscard]] auto find_playback_of(const App_context& context, const erhe::scene::Animation& animation) -> Scene_animation*;

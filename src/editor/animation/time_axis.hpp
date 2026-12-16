@@ -34,7 +34,7 @@ public:
 
     // Moves the range with the pointer: the time under it stays under it.
     void pan_pixels(float delta_x);
-    // Scales the range around the time under x; a factor below one zooms in.
+    // Scales the range around the time under x; a factor below one zooms in. Stops where the ticks would fall together.
     void zoom_around_x(float x, float factor);
     // Shows the range with a margin; an empty or single-time range gets a margin of half a second,
     // and a range that is not one (the minimum above the maximum) shows 0 to 1.
@@ -45,7 +45,7 @@ public:
 
     // The ticks as vertical lines from y_top to y_bottom and their time labels at label_y.
     void draw_ticks(ImDrawList& draw_list, float y_top, float y_bottom, float label_y, uint32_t grid_color, uint32_t label_color) const;
-    // A line with a flag and the time at the top, nothing outside the range.
+    // A line with a flag and the time at the top, on the side that has room for it; nothing outside the range.
     void draw_playhead_marker(ImDrawList& draw_list, float time, float y_top, float y_bottom, uint32_t color) const;
 
     // The time under x while the button is down, which is the scrub; nothing once it is up.

@@ -1,6 +1,7 @@
 #include "operations/sequence_edit_operation.hpp"
 
 #include "animation/scene_animation.hpp"
+#include "animation/timeline_window.hpp"
 #include "app_context.hpp"
 #include "assets/asset_manager.hpp"
 #include "content_library/content_library.hpp"
@@ -106,6 +107,9 @@ auto Sequence_edit_operation::apply(
     Scene_root* const scene_root = dynamic_cast<Scene_root*>(m_sequence->get_item_host());
     if ((scene_root != nullptr) && (scene_root->get_scene_animation().get_sequence() == m_sequence)) {
         scene_root->get_scene_animation().on_clips_changed(removed_clips, added_clips);
+    }
+    if (context.timeline_window != nullptr) {
+        context.timeline_window->on_clips_changed(*m_sequence, removed_clips, added_clips);
     }
     return {};
 }

@@ -1232,10 +1232,14 @@ python3 scripts/mcp_call.py animation_playback '{"scene_name": "Default Scene", 
 `get_scene_sequence` replies the sequences of a scene, the one it names
 (`scene_sequence`) with its tracks and clips, the lanes (per driven property the
 clips that drive it) and the playback; `sequence` reads another one by name or id.
+`timeline` is what the Timeline window shows of the sequence: `selected_clips`,
+`time_min` and `time_max`, null for a sequence the window has not shown. With the
+range and the rectangle of the item `timeline_ruler` (`get_imgui_items`) a time is a
+pixel, and the button `M` of a track gives its row, so a script points at a clip.
 Every time is also given as a hexadecimal float, `start_hex` beside `start`.
 
 `sequence_edit` is one undo entry per call: `create_sequence`, `add_track`,
-`remove_track`, `place_clip`, `edit_clip`, `remove_clip` and `split_clip`.
+`edit_track` (`name`, `muted`), `remove_track`, `place_clip`, `edit_clip`, `remove_clip` and `split_clip`.
 `add_track` and `place_clip` make the sequence when the scene names none.
 `edit_clip` applies all its values together, where `set_item_property` with
 `sub_object` the index of the clip writes one. Put a clip at the `end` of the one

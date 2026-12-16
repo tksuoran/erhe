@@ -22,7 +22,7 @@ void Time_axis::draw_ticks(
         const float x = time_to_x(t);
         draw_list.AddLine(ImVec2{x, y_top}, ImVec2{x, y_bottom}, grid_color);
         char label[32];
-        snprintf(label, sizeof(label), "%g", static_cast<double>(t));
+        snprintf(label, sizeof(label), "%g", (std::abs(t) < (step * 0.5f)) ? 0.0 : static_cast<double>(t)); // no "-0"
         draw_list.AddText(ImVec2{x + 3.0f, label_y}, label_color, label);
     }
 }
@@ -37,7 +37,13 @@ void Time_axis::draw_playhead_marker(ImDrawList& draw_list, const float time, co
     draw_list.AddTriangleFilled(ImVec2{x - 5.0f, y_top}, ImVec2{x + 5.0f, y_top}, ImVec2{x, y_top + 8.0f}, color);
     char label[32];
     snprintf(label, sizeof(label), "%.3f", static_cast<double>(time));
-    draw_list.AddText(ImVec2{x + 7.0f, y_top + 6.0f}, color, label);
+    const ImVec2 text_size = ImGui::CalcTextSize(label);
+    const bool   fits      = (x + 9.0f + text_size.x) < (m_screen_x + m_width);
+    const ImVec2 text_min{fits ? (x + 7.0f) : (x - 7.0f - text_size.x), y_top + 3.0f};
+    draw_list.AddRectFilled( // over the labels of the ticks
+        ImVec2{fits ? (x + 1.0f) : (text_min.x - 2.0f), text_min.y}, ImVec2{fits ? (text_min.x + text_size.x + 2.0f) : (x - 1.0f), text_min.y + text_size.y}, ImGui::GetColorU32(ImGuiCol_WindowBg)
+    );
+    draw_list.AddText(text_min, color, label);
 }
 
 } // namespace editor

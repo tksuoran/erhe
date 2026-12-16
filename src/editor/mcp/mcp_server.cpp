@@ -1663,9 +1663,15 @@ auto Mcp_server::action_batch(const json& args) -> std::string
         }
     }
 
-    // All sub-call operations become ONE undo entry. The group is closed
+    const std::string entries = args.value("entries", "one");
+    if ((entries != "one") && (entries != "each")) {
+        return make_error_content("batch: 'entries' is \"one\" or \"each\"; got \"" + entries + "\"");
+    }
+
+    // With "one" all sub-call operations become ONE undo entry. The group is closed
     // before returning on every path; sub-call exceptions are caught below.
-    Operation_stack* const operation_stack = m_context.operation_stack;
+    // With "each" they queue as they would alone, and run in the next update of the stack.
+    Operation_stack* const operation_stack = (entries == "one") ? m_context.operation_stack : nullptr;
     if (operation_stack != nullptr) {
         operation_stack->begin_group();
     }

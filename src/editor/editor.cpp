@@ -64,6 +64,7 @@
 #include "thread_pools.hpp"
 
 #include "animation/animation_window.hpp"
+#include "animation/timeline_window.hpp"
 #include "asset_browser/asset_browser.hpp"
 #include "assets/asset_load_tick_context.hpp"
 #include "assets/asset_fetch.hpp"
@@ -3773,6 +3774,7 @@ public:
                 m_icon_browser           = std::make_unique<Icon_browser                    >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_sheet_window           = std::make_unique<Sheet_window                    >(*m_commands.get(),       *m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context, *m_app_message_bus.get());
                 m_animation_window       = std::make_unique<Animation_window                >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context, *m_app_message_bus.get());
+                m_timeline_window        = std::make_unique<Timeline_window                 >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context, *m_app_message_bus.get());
                 m_layers_window          = std::make_unique<Layers_window                   >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_network_window         = std::make_unique<Network_window                  >(m_editor_settings.network, *m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_operations             = std::make_unique<Operations                      >(m_editor_settings.scene, *m_commands.get(),       *m_imgui_renderer.get(), *m_imgui_windows.get(), m_app_context, *m_app_message_bus.get());
@@ -4932,6 +4934,7 @@ public:
         m_app_context.time                     = m_time                  .get();
         m_app_context.frame_tick_history       = m_frame_tick_history    .get();
         m_app_context.animation_window         = m_animation_window      .get();
+        m_app_context.timeline_window          = m_timeline_window       .get();
         m_app_context.tools                    = m_tools                 .get();
         m_app_context.transform_tool           = m_transform_tool        .get();
         m_app_context.analytic_hover_providers.push_back(m_transform_tool.get());
@@ -5328,7 +5331,7 @@ public:
         // Part-owned close cleanup (tool state, caches) is NOT here: parts
         // subscribe to close_scene themselves and drop their own hosted
         // references (Brush_tool, Material_paint_tool, Material_preview,
-        // Brdf_slice, Physics_tool, Operations, Animation_window; see doc/editor/coding_rules.md "Scene-hosted references").
+        // Brdf_slice, Physics_tool, Operations, Animation_window, Timeline_window; see doc/editor/coding_rules.md "Scene-hosted references").
         {
             erhe::Item_host* const closing_host = static_cast<erhe::Item_host*>(scene_root.get());
             for_each_graph_window(
@@ -6363,6 +6366,7 @@ public:
     std::unique_ptr<Lightmap_texture_window         >        m_lightmap_texture_window;
     std::unique_ptr<Rendergraph_window              >        m_rendergraph_window;
     std::unique_ptr<Animation_window                >        m_animation_window;
+    std::unique_ptr<Timeline_window                 >        m_timeline_window;
     std::unique_ptr<Tool_properties_window          >        m_tool_properties_window;
     std::unique_ptr<erhe::imgui::Logs               >        m_logs;
     std::unique_ptr<erhe::imgui::Log_settings_window>        m_log_settings_window;

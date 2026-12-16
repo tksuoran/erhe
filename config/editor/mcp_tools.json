@@ -1,6 +1,6 @@
 [
   {
-    "description": "Execute a list of tool calls in one request and one editor frame. Sub-calls run in order; each entry's result (unwrapped payload) and ok flag are reported in 'results'. Every operation the sub-calls record becomes ONE undo entry ('grouped_operations' reports how many were grouped). A failing sub-call does not stop the batch (error_count > 0 marks the whole response as an error, but earlier successes stay applied). While a scene plays the batch is refused when any of its calls is, and a call after one that starts a play is refused on its own. batch cannot nest, and tools that need a rendered frame before answering (capture_screenshot in the windowed build) must be called on their own.",
+    "description": "Execute a list of tool calls in one request and one editor frame. Sub-calls run in order; each entry's result (unwrapped payload) and ok flag are reported in 'results'. Every operation the sub-calls record becomes ONE undo entry ('grouped_operations' reports how many were grouped), unless 'entries' is 'each'. A failing sub-call does not stop the batch (error_count > 0 marks the whole response as an error, but earlier successes stay applied). While a scene plays the batch is refused when any of its calls is, and a call after one that starts a play is refused on its own. batch cannot nest, and tools that need a rendered frame before answering (capture_screenshot in the windowed build) must be called on their own.",
     "inputSchema": {
       "properties": {
         "calls": {
@@ -24,6 +24,14 @@
           "maxItems": 1024,
           "minItems": 1,
           "type": "array"
+        },
+        "entries": {
+          "description": "one (default): the operations of all calls are one undo entry and run at once. each: every call keeps its own undo entries, and queued ones run together in the next frame, so a later call does not see what an earlier one queued",
+          "enum": [
+            "one",
+            "each"
+          ],
+          "type": "string"
         }
       },
       "required": [
@@ -13600,7 +13608,7 @@
     "name": "animation_delete_key"
   },
   {
-    "description": "The sequence of a scene (doc/editor/editor.md \"Sequences\"): the sequences of its content library, the one the scene names with its tracks and clips, the lanes (per driven property the clips that drive it, by start) and the playback. Times are seconds, each also as a hexadecimal float under '<name>_hex'. 'sequence' is null when the scene names none.",
+    "description": "The sequence of a scene (doc/editor/editor.md \"Sequences\"): the sequences of its content library, the one the scene names with its tracks and clips, the lanes (per driven property the clips that drive it, by start), what the Timeline window shows of it ('timeline': selected_clips, time_min and time_max, null when the window has not shown it) and the playback. Times are seconds, each also as a hexadecimal float under '<name>_hex'. 'sequence' is null when the scene names none.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -13623,11 +13631,11 @@
     "name": "get_scene_sequence"
   },
   {
-    "description": "Edit the tracks and clips of a sequence; each call is one undo entry (doc/editor/editor.md \"Sequences\"). create_sequence makes an empty one, which a scene without one then names; add_track and place_clip make one too when the scene names none. edit_clip changes the given values together. remove_track takes its clips along. A refused edit - an unknown name, a value out of range, two clips that overlap on a track or while both drive one property - changes nothing and replies the reason. Replies the sequence as get_scene_sequence does, and the index of the new clip of place_clip and split_clip as 'clip'.",
+    "description": "Edit the tracks and clips of a sequence; each call is one undo entry (doc/editor/editor.md \"Sequences\"). create_sequence makes an empty one, which a scene without one then names; add_track and place_clip make one too when the scene names none. edit_track renames and mutes a track, whose clips then drive nothing. edit_clip changes the given values together. remove_track takes its clips along. A refused edit - an unknown name, a value out of range, two clips that overlap on a track or while both drive one property - changes nothing and replies the reason. Replies the sequence as get_scene_sequence does, and the index of the new clip of place_clip and split_clip as 'clip'.",
     "inputSchema": {
       "properties": {
         "action": {
-          "description": "create_sequence, add_track, remove_track, place_clip, edit_clip, remove_clip or split_clip",
+          "description": "create_sequence, add_track, edit_track, remove_track, place_clip, edit_clip, remove_clip or split_clip",
           "type": "string"
         },
         "after": {
@@ -13654,7 +13662,7 @@
           "type": "string"
         },
         "muted": {
-          "description": "A muted clip drives nothing and keeps its place",
+          "description": "edit_track, place_clip, edit_clip: a muted track or clip drives nothing and keeps its place",
           "type": "boolean"
         },
         "name": {
@@ -13697,7 +13705,7 @@
           "type": "number"
         },
         "track": {
-          "description": "place_clip, edit_clip, remove_track: index of the track (place_clip default: 0)",
+          "description": "place_clip, edit_clip, edit_track, remove_track: index of the track (place_clip default: 0)",
           "type": "integer"
         }
       },

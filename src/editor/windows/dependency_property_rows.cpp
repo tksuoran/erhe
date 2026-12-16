@@ -371,10 +371,15 @@ void Dependency_property_rows::add_rows(Property_editor& editor, const std::vect
     if (m_items->empty()) {
         return;
     }
-    draw_rows(editor);
+    draw_rows(editor, Property_row_headers::shown);
 }
 
-void Dependency_property_rows::add_sub_object_rows(Property_editor& editor, const std::shared_ptr<erhe::Item_base>& item, const std::size_t sub_object)
+void Dependency_property_rows::add_sub_object_rows(
+    Property_editor&                        editor,
+    const std::shared_ptr<erhe::Item_base>& item,
+    const std::size_t                       sub_object,
+    const Property_row_headers              headers
+)
 {
     if (!item || (item->get_property_sub_object(sub_object) == nullptr)) {
         return;
@@ -382,7 +387,7 @@ void Dependency_property_rows::add_sub_object_rows(Property_editor& editor, cons
     m_items      = std::make_shared<const std::vector<std::shared_ptr<erhe::Item_base>>>(std::vector<std::shared_ptr<erhe::Item_base>>{item});
     m_sub_object = sub_object;
     ERHE_DEFER( m_items.reset(); );
-    draw_rows(editor);
+    draw_rows(editor, headers);
 }
 
 auto Dependency_property_rows::target(const std::size_t i) const -> erhe::property::Dependency_object*
@@ -391,7 +396,7 @@ auto Dependency_property_rows::target(const std::size_t i) const -> erhe::proper
     return m_sub_object.has_value() ? item.get_property_sub_object(m_sub_object.value()) : &item;
 }
 
-void Dependency_property_rows::draw_rows(Property_editor& editor)
+void Dependency_property_rows::draw_rows(Property_editor& editor, const Property_row_headers headers)
 {
     m_play_hold = m_context.operation_stack->get_play_hold(); // the rows are drawn disabled while a scene plays
     // Properties common to every selected item's type, in the first item's
@@ -468,9 +473,12 @@ void Dependency_property_rows::draw_rows(Property_editor& editor)
     );
     // Ungrouped rows first, then each group in order of first appearance.
     for (const Dependency_property* property : properties) {
-        if (property->get_metadata(owner_type).ui.group.empty()) {
+        if (property->get_metadata(owner_type).ui.group.empty() || (headers == Property_row_headers::hidden)) {
             row(editor, *property);
         }
+    }
+    if (headers == Property_row_headers::hidden) {
+        return;
     }
     // The groups in the user's persisted order (Property_group_states): a
     // group seen for the first time joins the order where it first appears.

@@ -165,6 +165,7 @@ class Texture_graph_window;
 class Texture_file_loader;
 class Thumbnails;
 class Time;
+class Timeline_window;
 class Frame_tick_history;
 class Executor_status;
 class Scene_save_service;
@@ -483,6 +484,7 @@ public:
     Texture_file_loader*               texture_file_loader  {nullptr};
     Thumbnails*                        thumbnails           {nullptr};
     Time*                              time                 {nullptr};
+    Timeline_window*                   timeline_window      {nullptr};
     Frame_tick_history*                frame_tick_history   {nullptr};
     Tools*                             tools                {nullptr};
     Transform_tool*                    transform_tool       {nullptr};

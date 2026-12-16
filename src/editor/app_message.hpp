@@ -383,6 +383,11 @@ struct Animation_update_message
 {
 };
 
+// The tracks, the clips or a property of the sequence a scene names changed, by an edit, an undo or a redo.
+class Animation_sequence_edited_message
+{
+};
+
 // Payload of Items_removed_message. Shared, because Message_bus::send_message
 // takes the message by value and undoing a large import announces thousands of
 // items at once.

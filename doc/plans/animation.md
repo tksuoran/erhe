@@ -665,27 +665,20 @@ Part B, the sequence (S11 - S20).
   values and time codes with six digits, so USD keys are not bit exact.
 - S16 Done: `Time_axis` (T3), used by the curve canvas and the strip. Check that
   stays: `Time_axis.*` in `editor_game_tests`.
-- S17 Timeline window, display and transport (T1, T2, T6, T8): toolbar,
-  headers, canvas, playhead, scrub, selection, the inspector strip. Checks:
-  `--only-timeline` clicks play and scrubs the ruler through the input
-  tools, reads the playhead through MCP and screenshots a sequence with two
-  tracks. Depends on S14, S16.
-  From the review after S15: the track and clip edits of
-  `mcp_server_sequence.cpp` move into functions both callers share, the first
-  one of them; selecting a clip sets the edit clip before the Animation window's
-  target, which otherwise turns the source to the preview; the scene pick of
-  P6 is private to the Animation window and is shared; a selection of several
-  clips follows `on_clips_changed()` as the edit clip does; the window builds
-  the lanes itself while the preview is the source; a loaded scene starts with
-  the preview as its source, and the window's Play chooses the sequence.
+- S17 Done: `Timeline_window` (T1, T2 without the track lock, T6, T8), described
+  in `doc/editor/editor.md` "Timeline window". The scene picks up its sequence
+  when a transport control of the window is used; one selected clip takes the
+  keys. Checks that stay: `animation_verify.py --only-timeline`.
 - S18 Timeline window, direct manipulation (T4, T5, T7; A8 first). Checks:
   `--only-timeline-edit` drives a drop, a move, a trim, a retime, a
   duplicate and a split, reads each result and its one undo entry, reads a
   node's pose in the middle of a move, and reads a restored sequence after
   Escape. Depends on S17.
-  From S14: no track mute or rename edit exists; a live drag needs the operation
-  to take its "before" snapshot from the drag, and calls `on_clips_changed()` when
-  it changes the clip count.
+  From S14 and S17: a live drag needs the operation to take its "before" snapshot
+  from the drag, and tells the edit clip and the window of a changed clip count
+  (`on_clips_changed()` of both); the window selects on press, so a drag of
+  several clips moves the click's resolution to the release; right drag pans, so
+  the context menu opens on a click without movement; no control removes a track.
   From the review after S15: a placement refusal names the blocking clip as
   data, so a drag can stop at it; a drag step copies the arrangement twice and
   builds the lanes once, which is the cost to look at with many clips.

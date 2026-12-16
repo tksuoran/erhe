@@ -2,6 +2,7 @@
 
 #include "animation/animation_keying.hpp"
 #include "animation/scene_animation.hpp"
+#include "animation/transport_controls.hpp"
 #include "app_context.hpp"
 #include "assets/asset_manager.hpp"
 #include "app_message_bus.hpp"
@@ -12,25 +13,8 @@
 #include "operations/operation_stack.hpp"
 #include "operations/play_gate_scope.hpp"
 #include "scene/item_lookup.hpp"
-#include "scene/scene_play_controls.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
-#include "windows/armed_accent.hpp"
-
-// From IconsMaterialDesignIcons.h - that header also defines the (non-inline)
-// icon name/code arrays for the icon browser, so it must only be included in
-// one translation unit (icon_browser.cpp). Transport icons are re-declared
-// here instead.
-#define ICON_MDI_PAUSE               "\xf3\xb0\x8f\xa4" // U+F03E4
-#define ICON_MDI_PLAY                "\xf3\xb0\x90\x8a" // U+F040A
-#define ICON_MDI_REPEAT              "\xf3\xb0\x91\x96" // U+F0456
-#define ICON_MDI_REPEAT_OFF          "\xf3\xb0\x91\x97" // U+F0457
-#define ICON_MDI_SKIP_NEXT           "\xf3\xb0\x92\xad" // U+F04AD
-#define ICON_MDI_SKIP_PREVIOUS       "\xf3\xb0\x92\xae" // U+F04AE
-#define ICON_MDI_STOP                "\xf3\xb0\x93\x9b" // U+F04DB
-#define ICON_MDI_CHEVRON_LEFT        "\xf3\xb0\x85\x81" // U+F0141
-#define ICON_MDI_CHEVRON_RIGHT       "\xf3\xb0\x85\x82" // U+F0142
-#define ICON_MDI_FIT_TO_PAGE_OUTLINE "\xf3\xb0\xbb\xb6" // U+F0EF6
 
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -200,11 +184,7 @@ void Animation_window::set_animation(const std::shared_ptr<erhe::scene::Animatio
 
 auto Animation_window::get_shown_scene() const -> Scene_root*
 {
-    if (m_animation) {
-        return find_scene_root_for_item(m_context, *m_animation);
-    }
-    const std::shared_ptr<Scene_root> scene_root = m_context.scene_play_controls->pick_scene_root();
-    return scene_root ? scene_root.get() : m_context.selection->get_active_scene_root().get();
+    return m_animation ? find_scene_root_for_item(m_context, *m_animation) : pick_playback_scene(m_context).get();
 }
 
 auto Animation_window::get_playback() const -> Scene_animation*
@@ -473,59 +453,39 @@ void Animation_window::transport_toolbar()
         return;
     }
 
-    ImFont* icon_font = m_imgui_renderer.material_design_font();
-    const float icon_font_size =
-        m_imgui_renderer.get_imgui_settings().scale_factor *
-        m_imgui_renderer.get_imgui_settings().material_design_font_size;
-
-    const auto icon_button = [icon_font, icon_font_size](const char* icon, const char* tooltip) -> bool {
-        bool pressed = false;
-        if (icon_font != nullptr) {
-            ImGui::PushFont(icon_font, icon_font_size);
-            pressed = ImGui::Button(icon);
-            ImGui::PopFont();
-        } else {
-            pressed = ImGui::Button(tooltip);
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", tooltip);
-        }
-        return pressed;
-    };
-
     ImGui::SameLine();
-    if (icon_button(ICON_MDI_SKIP_PREVIOUS, "Seek to start")) {
+    if (transport_button(m_imgui_renderer, c_icon_skip_previous, "Seek to start")) {
         playback->seek(playback->get_start_time());
     }
 
     ImGui::SameLine();
-    if (icon_button(ICON_MDI_CHEVRON_LEFT, "Previous key (Down arrow)")) {
+    if (transport_button(m_imgui_renderer, c_icon_chevron_left, "Previous key (Down arrow)")) {
         seek_to_adjacent_key(Key_step::previous);
     }
 
     ImGui::SameLine();
     if (playback->is_playing()) {
-        if (icon_button(ICON_MDI_PAUSE, "Pause")) {
+        if (transport_button(m_imgui_renderer, c_icon_pause, "Pause")) {
             playback->pause();
         }
     } else {
-        if (icon_button(ICON_MDI_PLAY, "Play")) {
+        if (transport_button(m_imgui_renderer, c_icon_play, "Play")) {
             playback->play();
         }
     }
 
     ImGui::SameLine();
-    if (icon_button(ICON_MDI_STOP, "Stop (seek to start)")) {
+    if (transport_button(m_imgui_renderer, c_icon_stop, "Stop (seek to start)")) {
         playback->stop();
     }
 
     ImGui::SameLine();
-    if (icon_button(ICON_MDI_CHEVRON_RIGHT, "Next key (Up arrow)")) {
+    if (transport_button(m_imgui_renderer, c_icon_chevron_right, "Next key (Up arrow)")) {
         seek_to_adjacent_key(Key_step::next);
     }
 
     ImGui::SameLine();
-    if (icon_button(ICON_MDI_SKIP_NEXT, "Seek to end")) {
+    if (transport_button(m_imgui_renderer, c_icon_skip_next, "Seek to end")) {
         playback->seek(playback->get_end_time());
     }
 
@@ -533,81 +493,33 @@ void Animation_window::transport_toolbar()
     ImGui::SameLine();
     {
         ImGui::BeginDisabled(is_sequence); // the sequence has a loop of its own
-        if (playback->get_loop() == Playback_loop::repeat) {
-            if (icon_button(ICON_MDI_REPEAT, "Looping - press to play once")) {
-                playback->set_loop(Playback_loop::once);
-            }
-        } else {
-            if (icon_button(ICON_MDI_REPEAT_OFF, "Play once - press to loop")) {
-                playback->set_loop(Playback_loop::repeat);
-            }
+        const std::optional<Playback_loop> loop = loop_button(m_imgui_renderer, playback->get_loop());
+        if (loop.has_value()) {
+            playback->set_loop(loop.value());
         }
         ImGui::EndDisabled();
     }
 
     ImGui::SameLine();
-    {
-        float speed = playback->get_speed();
-        ImGui::SetNextItemWidth(110.0f);
-        if (ImGui::DragFloat("##speed", &speed, 0.01f, -100.0f, 100.0f, "speed %.2fx", ImGuiSliderFlags_NoRoundToFormat)) {
-            playback->set_speed(speed);
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Playback speed; negative plays backwards");
-        }
+    speed_field(*playback);
+
+    ImGui::SameLine();
+    const std::optional<float> time = time_field(playback->get_time(), playback->get_start_time(), playback->get_end_time());
+    if (time.has_value()) {
+        playback->seek(time.value());
     }
 
     ImGui::SameLine();
-    {
-        float time = playback->get_time();
-        ImGui::SetNextItemWidth(130.0f);
-        if (ImGui::DragFloat("##time", &time, 0.01f, playback->get_start_time(), playback->get_end_time(), "t = %.3f s", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_AlwaysClamp)) {
-            playback->seek(time);
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Current time (drag to scrub)");
-        }
-    }
-
-    ImGui::SameLine();
-    if (icon_button(ICON_MDI_FIT_TO_PAGE_OUTLINE, "Frame visible curves (Home)")) {
+    if (transport_button(m_imgui_renderer, c_icon_fit_to_page, "Frame visible curves (Home)")) {
         m_frame_all_queued = true;
     }
 }
 
 void Animation_window::keying_toolbar()
 {
-    // Autokey mode (3ds-Max-style red tint while armed)
     ImGui::TextUnformatted("Autokey");
     ImGui::SameLine();
-    {
-        const Autokey_mode mode = m_autokey_mode;
-        const bool armed = mode != Autokey_mode::off;
-        if (armed) {
-            ImGui::PushStyleColor(ImGuiCol_FrameBg,        c_armed_accent);
-            ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, c_armed_accent_hovered);
-        }
-        ImGui::SetNextItemWidth(100.0f);
-        if (ImGui::BeginCombo("##autokey", c_str(mode))) {
-            const Autokey_mode modes[3] = {Autokey_mode::off, Autokey_mode::modified_paths, Autokey_mode::all_paths};
-            for (const Autokey_mode candidate : modes) {
-                if (ImGui::Selectable(c_str(candidate), candidate == mode)) {
-                    set_autokey_mode(candidate);
-                }
-            }
-            ImGui::EndCombo();
-        }
-        if (armed) {
-            ImGui::PopStyleColor(2);
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(
-                "Autokey: key edited nodes at the current time when a transform edit ends.\n"
-                "Modified keys only the changed paths (move -> translation); All keys T, R and S.\n"
-                "Keys go into the animation the scene of the node plays; a scene without one takes none."
-            );
-        }
-    }
+    autokey_combo(*this);
 
     // Manual Create / Delete Key with LightWave-dialog-style path toggles
     ImGui::SameLine(0.0f, 12.0f);

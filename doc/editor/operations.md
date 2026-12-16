@@ -468,9 +468,14 @@ of the arrangement:
   arrangements before and after; undo and redo put those back. A function that
   returns a text, and a result the sequence does not accept, refuse the
   operation with that text (`set_refused()`), and nothing is changed.
+- The functions for a track (add, rename and mute, remove) and for a clip (place,
+  split, remove) are in `operations/sequence_edits.hpp`, for the Timeline window and
+  MCP `sequence_edit` alike. `make_sequence_entry()` makes the entry, and the sequence
+  with it for a scene that has none.
 - A function takes a clip out with `Sequence_edit::remove_clip()` and puts new
   ones last, so the operation knows which indices moved and the edit clip of the
-  playback follows them.
+  playback and the selection of the Timeline window follow them
+  (`find_clip_after_edit()`).
 - A clip property has the ordinary `Property_set_operation` on its sub-object,
   since the sequence itself reports the write to its player.
 

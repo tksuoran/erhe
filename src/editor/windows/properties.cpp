@@ -582,7 +582,7 @@ void Properties::sequence_properties(const std::shared_ptr<erhe::scene::Animatio
             if (ImGui::Checkbox("##play_sequence", &plays)) {
                 static_cast<void>(playback.set_source(plays ? Playback_source::sequence : Playback_source::animation));
             }
-        }, "The scene plays this sequence, instead of one animation alone. The transport is that of the Animation window.");
+        }, "The scene plays this sequence, instead of one animation alone. The Timeline window has its transport.");
     }
     for (std::size_t i = 0, end = sequence->get_property_sub_object_count(); i < end; ++i) {
         push_group({Property_row_id::properties_sequence_clip, i}, sequence->get_property_sub_object_label(i), ImGuiTreeNodeFlags_DefaultOpen, m_indent);

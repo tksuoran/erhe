@@ -66,6 +66,12 @@ void Time_axis::pan_pixels(const float delta_x)
 
 void Time_axis::zoom_around_x(const float x, const float factor)
 {
+    // A range below what a float tells apart at its times has no ticks.
+    const float min_span = std::max({std::abs(m_time_min), std::abs(m_time_max), 1.0f}) * 1.0e-4f;
+    const float span     = (m_time_max - m_time_min) * factor;
+    if (((factor < 1.0f) && (span < min_span)) || ((factor > 1.0f) && (span > 1.0e6f))) {
+        return;
+    }
     const float pivot = x_to_time(x);
     m_time_min = pivot + (m_time_min - pivot) * factor;
     m_time_max = pivot + (m_time_max - pivot) * factor;

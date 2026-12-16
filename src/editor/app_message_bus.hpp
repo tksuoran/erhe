@@ -54,6 +54,8 @@ public:
     erhe::message_bus::Message_bus<Mesh_component_selection_changed_message, queue> mesh_component_selection_changed;
     erhe::message_bus::Message_bus<Render_scene_view_message,     sync>  render_scene_view;
     erhe::message_bus::Message_bus<Animation_update_message,      sync>  animation_update;
+    // Subscribers only mark what they cached of the sequence stale: an edit sends it at every step of a drag.
+    erhe::message_bus::Message_bus<Animation_sequence_edited_message, sync> animation_sequence_edited;
     // Sent only from Asset_manager::flush_pending_removals(), which Editor::tick
     // calls just before the bus pump - i.e. outside ImGui iteration and outside
     // every lock the producing operations hold. Subscribers only null out

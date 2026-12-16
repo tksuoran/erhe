@@ -87,6 +87,12 @@ public:
     std::function<void(const Items&, const erhe::property::Dependency_property&, std::vector<std::shared_ptr<Operation>>&)> commit{};
 };
 
+// Whether the property groups of an object's rows have their header.
+enum class Property_row_headers : unsigned int {
+    shown = 0,
+    hidden     // the rows alone: a small window that shows one sub-object, whose enclosing group names it
+};
+
 class Dependency_property_rows
 {
 public:
@@ -112,10 +118,15 @@ public:
     // owner type lists the properties, every write is a Property_set_operation
     // on (item, index), and the bag entries of the context menu (copy, paste,
     // style) are not offered. Same push_group() / show_entries() protocol.
-    void add_sub_object_rows(Property_editor& editor, const std::shared_ptr<erhe::Item_base>& item, std::size_t sub_object);
+    void add_sub_object_rows(
+        Property_editor&                        editor,
+        const std::shared_ptr<erhe::Item_base>& item,
+        std::size_t                             sub_object,
+        Property_row_headers                    headers = Property_row_headers::shown
+    );
 
 private:
-    void draw_rows(Property_editor& editor);
+    void draw_rows(Property_editor& editor, Property_row_headers headers);
     void row(Property_editor& editor, const erhe::property::Dependency_property& property);
 
     // The Dependency_object row i reads and writes: item i itself, or its

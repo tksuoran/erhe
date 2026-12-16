@@ -10073,6 +10073,11 @@ TEST_F(Mcp_test, animation_sequence_edits_undo_and_redo)
     check(json{{"action", "edit_clip"}, {"clip", 1}, {"start", 0.5}, {"speed", 2.0}, {"direction", "reverse"}, {"repeat_count", 1.5}, {"name", "Paint it"}});
     check(json{{"action", "remove_clip"}, {"clip", 0}});
     EXPECT_EQ(scene.clip(0).at("name"), "Paint it") << "the others keep their order";
+    check(json{{"action", "edit_track"}, {"track", 1}, {"name", "Color"}, {"muted", true}});
+    EXPECT_EQ(scene.sequence().at("tracks").at(1).at("name"), "Color");
+    EXPECT_EQ(scene.read().at("lanes").size(), 1u) << "a muted track drives nothing";
+    check(json{{"action", "edit_track"}, {"track", 1}, {"muted", false}});
+    EXPECT_EQ(scene.sequence().at("tracks").at(1).at("name"), "Color") << "a value that is not given stays";
     const json lanes = scene.read().at("lanes");
     ASSERT_EQ(lanes.size(), 2u) << lanes.dump();
     check(json{{"action", "remove_track"}, {"track", 0}});
@@ -10115,10 +10120,20 @@ TEST_F(Mcp_test, animation_sequence_refused_edits_leave_nothing_behind)
     scene.expect_edit_refusal(json{{"action", "place_clip"}, {"animation", "Fall"}, {"start", 0.5}, {"track", 2}}, "'Rise' and 'Fall' overlap and both drive 'intensity' of 'lamp'");
     scene.expect_edit_refusal(json{{"action", "edit_clip"}, {"clip", 0}, {"speed", 0.0}}, "the speed of a clip is above zero");
     scene.expect_edit_refusal(json{{"action", "edit_clip"}, {"clip", 7}}, "the sequence has no clip 7");
+    scene.expect_edit_refusal(json{{"action", "edit_track"}, {"track", 7}, {"name", "Lost"}}, "the sequence has no track 7");
+    scene.expect_edit_refusal(json{{"action", "edit_track"}, {"track", 0}, {"locked", true}}, "edit_track takes no argument 'locked'");
     scene.expect_edit_refusal(json{{"action", "edit_clip"}, {"clip", 0}, {"tempo", 2.0}}, "edit_clip takes no argument 'tempo'");
     scene.expect_edit_refusal(json{{"action", "edit_clip"}, {"clip", 0}, {"before", "stay"}}, "'before' must be \"hold\" or \"release\"");
     scene.expect_edit_refusal(json{{"action", "place_clip"}, {"animation", "Nothing"}}, "has no animation \"Nothing\"");
     scene.expect_edit_refusal(json{{"action", "split_clip"}, {"clip", 0}, {"time", 5.0}}, "it is split between the two");
+
+    // A clip may lie over another while its track is muted; the track is then not unmuted.
+    scene.edit(json{{"action", "edit_track"}, {"track", 2}, {"muted", true}});
+    scene.edit(json{{"action", "place_clip"}, {"animation", "Fall"}, {"start", 0.5}, {"track", 2}});
+    scene.expect_edit_refusal(json{{"action", "edit_track"}, {"track", 2}, {"muted", false}}, "overlap and both drive 'intensity' of 'lamp'");
+    scene.step("undo");
+    scene.step("undo");
+
     const json id = scene.sequence().at("id");
     scene.build("lock_items", json{{"ids", {id}}});
     scene.expect_edit_refusal(json{{"action", "remove_clip"}, {"clip", 0}}, "'Sequence' is locked; turn its Edit lock off");
@@ -10387,37 +10402,6 @@ TEST_F(Mcp_test, animation_sequence_paste_takes_the_clips_that_fit)
     EXPECT_EQ(pasted().size(), 2u);
 }
 
-namespace {
-
-// Sends `first` and then `second` while the editor's main thread is busy with a batch, so one pass takes both and their
-// operations wait in the queue together. A caller finds out from the outcome whether they met in one frame.
-void call_behind_a_busy_frame(Mcp_client& client, const json& first, const json& second)
-{
-    const std::string host = env_or    ("ERHE_MCP_TEST_HOST", "127.0.0.1");
-    const int         port = env_or_int("ERHE_MCP_TEST_PORT", 3743);
-    const auto send = [&host, port](const json& call) {
-        Mcp_client sender{host, port};
-        EXPECT_FALSE(sender.call_tool(call.at("tool").get<std::string>(), call.at("arguments")).is_error) << call.dump();
-    };
-    // get_save_status is answered off the main thread: two replies later the request sent before them is in the queue.
-    const auto let_it_arrive = [&client]() {
-        for (int i = 0; i < 2; ++i) {
-            EXPECT_FALSE(client.call_tool("get_save_status", json::object()).is_error);
-        }
-    };
-    const json busy = json{{"tool", "batch"}, {"arguments", json{{"calls", json(400, json{{"tool", "get_scene_nodes"}, {"arguments", json{{"scene_name", Mcp_env::get().scene_name()}}}})}}}};
-    std::thread blocker{send, busy};
-    let_it_arrive();
-    std::thread first_sender{send, first};
-    let_it_arrive();
-    std::thread second_sender{send, second};
-    blocker.join();
-    first_sender.join();
-    second_sender.join();
-}
-
-} // anonymous namespace
-
 // doc/editor/editor.md "Keyframing": keys are made when their entry runs, so what an earlier entry of the frame took away
 // takes no key, and the two undo in order.
 TEST_F(Mcp_test, animation_key_behind_a_queued_removal_leaves_nothing_behind)
@@ -10439,31 +10423,33 @@ TEST_F(Mcp_test, animation_key_behind_a_queued_removal_leaves_nothing_behind)
     const json        authored   = scene.local_transform("free");
     const std::size_t depth      = scene.depth();
     const std::filesystem::path log_path = std::filesystem::path{ERHE_MCP_TEST_REPO_ROOT} / "logs" / "log.txt";
-    bool met = false;
-    for (int attempt = 0; (attempt < 20) && !met && !HasFailure(); ++attempt) {
-        scene.playback(json{{"edit_clip", 0}, {"time", 2.0}, {"autokey", "modified"}}); // a key there makes the clip longer
-        const json        placed = scene.sequence();
-        std::error_code   size_error;
-        const std::uintmax_t log_offset = std::filesystem::file_size(log_path, size_error);
-        ASSERT_FALSE(size_error) << "cannot read " << log_path.string();
-        call_behind_a_busy_frame(
-            client,
-            json{{"tool", "delete_nodes"},        {"arguments", json{{"scene_name", scene.get_name()}, {"ids", {scene.animation("Rise").at("id")}}}}},
-            json{{"tool", "transform_selection"}, {"arguments", json{{"scene_name", scene.get_name()}, {"translation", {1.0, 0.0, 0.0}}}}}
-        );
-        ASSERT_TRUE(wait_until_idle(client, 10000));
-        met = read_log_from(log_path, log_offset).find("Autokey: 'Rise' is in no open scene") != std::string::npos;
-        EXPECT_EQ(scene.depth(), depth + 2) << "the removal and the edit stand";
-        EXPECT_NE(scene.local_transform("free").dump(), authored.dump());
-        EXPECT_EQ(scene.clip(0).at("animation"), nullptr);
-        EXPECT_EQ(scene.clip(0).at("end"), 1.0);
-        scene.step("undo");
-        scene.step("undo");
-        EXPECT_EQ(scene.local_transform("free").dump(), authored.dump());
-        EXPECT_EQ(scene.sequence().dump(), placed.dump());
-        EXPECT_EQ(read_animations(), animations);
-    }
-    EXPECT_TRUE(met) << "the two calls never met in one frame";
+    scene.playback(json{{"edit_clip", 0}, {"time", 2.0}, {"autokey", "modified"}}); // a key there makes the clip longer
+    const json           placed = scene.sequence();
+    std::error_code      size_error;
+    const std::uintmax_t log_offset = std::filesystem::file_size(log_path, size_error);
+    ASSERT_FALSE(size_error) << "cannot read " << log_path.string();
+    // One pass with an entry per call: both operations wait in the queue together.
+    scene.call(
+        "batch",
+        json{
+            {"entries", "each"},
+            {"calls", {
+                json{{"tool", "delete_nodes"},        {"arguments", json{{"scene_name", scene.get_name()}, {"ids", {scene.animation("Rise").at("id")}}}}},
+                json{{"tool", "transform_selection"}, {"arguments", json{{"scene_name", scene.get_name()}, {"translation", {1.0, 0.0, 0.0}}}}}
+            }}
+        }
+    );
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    EXPECT_NE(read_log_from(log_path, log_offset).find("Autokey: 'Rise' is in no open scene"), std::string::npos);
+    EXPECT_EQ(scene.depth(), depth + 2) << "the removal and the edit stand";
+    EXPECT_NE(scene.local_transform("free").dump(), authored.dump());
+    EXPECT_EQ(scene.clip(0).at("animation"), nullptr);
+    EXPECT_EQ(scene.clip(0).at("end"), 1.0);
+    scene.step("undo");
+    scene.step("undo");
+    EXPECT_EQ(scene.local_transform("free").dump(), authored.dump());
+    EXPECT_EQ(scene.sequence().dump(), placed.dump());
+    EXPECT_EQ(read_animations(), animations);
 }
 
 // doc/editor/editor.md "Scene playback": the playhead gives back the float it was set to, also where a nanosecond is coarser.

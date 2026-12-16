@@ -251,7 +251,9 @@ The item a row belongs to enters through the group that encloses its rows:
   ids of the selected items, so it does not depend on their order, and
   `Selection::end_selection_change` computes it when the selection changes;
 - the rows of a property sub-object (a mesh primitive, D29) are added inside
-  a group whose instance is the sub-object's index.
+  a group whose instance is the sub-object's index. The Timeline window draws
+  the rows of a clip without the headers of their property groups
+  (`Property_row_headers::hidden`): the rows are then directly in that group.
 
 Uniqueness: a property is listed once for one object, so (item or selection
 key, sub-object, property index) names one row; a hand-written row is named
