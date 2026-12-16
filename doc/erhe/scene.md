@@ -363,6 +363,29 @@ their animations have all their channels. `for_each_clip_file_value()` and
 (`doc/gltf_extensions/ERHE_sequences.md`, `doc/erhe/usd.md` "Animation and
 sequence prims").
 
+### Clip edits
+
+`erhe_scene/animation_clip_edit.hpp` holds the edits of a drag: each takes the
+place asked for and gives the nearest one the sequence accepts, with the clip in
+the way as a `Clip_conflict` (both clip indices and, when they do not share a
+track, the property both drive) and the refusal text.
+
+- `get_free_time_range()` is the time around a clip up to the nearest clips it may
+  not overlap. `find_exclusion()` says whether two clips may not overlap, wherever
+  they are in time.
+- `move_clips()` moves clips together, by tracks and by time. They keep their
+  distances, and none starts before zero. When two of them may not overlap on the
+  other tracks (those are not muted, say) they take the nearest tracks they can.
+- `trim_clip()` moves one edge and keeps what the rest of the clip plays at each
+  time. The start of a forward clip is its `source_in`, of a reversed one its
+  `source_out`; the edge stops at the first or the last key. The end of a repeated
+  clip changes `repeat_count`; its start is where `split_clip()` can cut, or whole
+  repeats earlier, and free in the last repeat.
+- `retime_clip()` moves one edge by `speed` alone.
+
+An edge put at the time it has gives the clip back bit for bit, and a place that
+touches another clip is rounded to the side the sequence accepts.
+
 `set_arrangement_changed_callback()` names the one function that runs after every
 change of the arrangement, a write of a clip property included. The player of
 the sequence sets it, and hands its evaluator the arrangement again.

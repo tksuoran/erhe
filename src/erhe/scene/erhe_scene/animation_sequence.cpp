@@ -69,15 +69,6 @@ const Enum_info c_sequence_loop_enum_info {"Sequence_loop",  c_sequence_loop_ent
     return {};
 }
 
-// A clip owns [start, end), and always the moment it starts at, so no lane has two clips with one start.
-[[nodiscard]] auto overlaps_in_time(const Animation_clip& lhs, const Animation_clip& rhs) -> bool
-{
-    if (lhs.start == rhs.start) {
-        return true;
-    }
-    return (lhs.start < rhs.start) ? (rhs.start < lhs.get_end_time()) : (lhs.start < rhs.get_end_time());
-}
-
 [[nodiscard]] auto is_playing_channel(const Animation_channel& channel) -> bool
 {
     return channel.target && (channel.property != nullptr) && is_animatable(*channel.target, *channel.property);
@@ -105,6 +96,14 @@ const Enum_info c_sequence_loop_enum_info {"Sequence_loop",  c_sequence_loop_ent
 }
 
 } // anonymous namespace
+
+auto overlap_in_time(const Animation_clip& lhs, const Animation_clip& rhs) -> bool
+{
+    if (lhs.start == rhs.start) {
+        return true;
+    }
+    return (lhs.start < rhs.start) ? (rhs.start < lhs.get_end_time()) : (lhs.start < rhs.get_end_time());
+}
 
 // Animation_clip
 
@@ -462,6 +461,61 @@ auto split_clip(const Animation_clip& clip, const float time, Animation_clip& ou
     return {};
 }
 
+auto have_same_values(const Animation_clip& lhs, const Animation_clip& rhs) -> bool
+{
+    return
+        (lhs.animation.lock() == rhs.animation.lock()) &&
+        (lhs.name             == rhs.name            ) &&
+        (lhs.track            == rhs.track           ) &&
+        (lhs.start            == rhs.start           ) &&
+        (lhs.source_in        == rhs.source_in       ) &&
+        (lhs.source_out       == rhs.source_out      ) &&
+        (lhs.speed            == rhs.speed           ) &&
+        (lhs.direction        == rhs.direction       ) &&
+        (lhs.repeat_count     == rhs.repeat_count    ) &&
+        (lhs.before           == rhs.before          ) &&
+        (lhs.after            == rhs.after           ) &&
+        (lhs.muted            == rhs.muted           );
+}
+
+auto find_exclusion(
+    const Animation_arrangement& arrangement,
+    const std::size_t            clip_index,
+    const Animation_clip&        placement,
+    const std::size_t            other_index
+) -> std::optional<Clip_conflict>
+{
+    const Animation_clip& other = arrangement.clips.at(other_index);
+    if (other.track == placement.track) {
+        return Clip_conflict{.clip_index = clip_index, .other_index = other_index};
+    }
+    const std::shared_ptr<Animation> animation       = placement.animation.lock();
+    const std::shared_ptr<Animation> other_animation = other.animation.lock();
+    if (!animation || !other_animation || is_muted(arrangement, placement) || is_muted(arrangement, other)) {
+        return {};
+    }
+    const Animation_channel* const shared = find_shared_channel(*animation, *other_animation);
+    if (shared == nullptr) {
+        return {};
+    }
+    return Clip_conflict{.clip_index = clip_index, .other_index = other_index, .target = shared->target, .property = shared->property};
+}
+
+auto get_conflict_text(const Animation_arrangement& arrangement, const Animation_clip& placement, const Clip_conflict& conflict) -> std::string
+{
+    const std::string label       = get_clip_label(placement, conflict.clip_index);
+    const std::string other_label = get_clip_label(arrangement.clips.at(conflict.other_index), conflict.other_index);
+    if (conflict.property == nullptr) {
+        return fmt::format("'{}' and '{}' overlap on track '{}'", label, other_label, arrangement.tracks.at(placement.track).name);
+    }
+    return fmt::format(
+        "'{}' and '{}' overlap and both drive '{}' of '{}'",
+        label, other_label,
+        erhe::property::Property_registry::get().qualified_name(*conflict.target, *conflict.property),
+        conflict.target->get_name()
+    );
+}
+
 auto get_placement_refusal(const Animation_arrangement& arrangement, const std::size_t clip_index, const Animation_clip& placement) -> std::string
 {
     const std::string_view value_refusal = get_clip_value_refusal(placement);
@@ -471,31 +525,13 @@ auto get_placement_refusal(const Animation_arrangement& arrangement, const std::
     if (placement.track >= arrangement.tracks.size()) {
         return fmt::format("'{}': the sequence has no track {}", get_clip_label(placement, clip_index), placement.track);
     }
-    const std::shared_ptr<Animation> animation = placement.animation.lock();
-    const bool                       muted     = is_muted(arrangement, placement);
     for (std::size_t i = 0, end = arrangement.clips.size(); i < end; ++i) {
-        const Animation_clip& other = arrangement.clips[i];
-        if ((i == clip_index) || !overlaps_in_time(placement, other)) {
+        if ((i == clip_index) || !overlap_in_time(placement, arrangement.clips[i])) {
             continue;
         }
-        if (other.track == placement.track) {
-            return fmt::format(
-                "'{}' and '{}' overlap on track '{}'",
-                get_clip_label(placement, clip_index), get_clip_label(other, i), arrangement.tracks[placement.track].name
-            );
-        }
-        const std::shared_ptr<Animation> other_animation = other.animation.lock();
-        if (muted || !animation || !other_animation || is_muted(arrangement, other)) {
-            continue;
-        }
-        const Animation_channel* const shared = find_shared_channel(*animation, *other_animation);
-        if (shared != nullptr) {
-            return fmt::format(
-                "'{}' and '{}' overlap and both drive '{}' of '{}'",
-                get_clip_label(placement, clip_index), get_clip_label(other, i),
-                erhe::property::Property_registry::get().qualified_name(*shared->target, *shared->property),
-                shared->target->get_name()
-            );
+        const std::optional<Clip_conflict> conflict = find_exclusion(arrangement, clip_index, placement, i);
+        if (conflict.has_value()) {
+            return get_conflict_text(arrangement, placement, conflict.value());
         }
     }
     return {};
@@ -528,7 +564,7 @@ auto get_channel_placement_refusal(
             const Animation_clip&            other           = arrangement.clips[j];
             const std::shared_ptr<Animation> other_animation = other.animation.lock();
             if (
-                (i != j) && other_animation && !is_muted(arrangement, other) && overlaps_in_time(clip, other) &&
+                (i != j) && other_animation && !is_muted(arrangement, other) && overlap_in_time(clip, other) &&
                 ((other_animation.get() == &animation) || drives(*other_animation))
             ) {
                 return fmt::format(

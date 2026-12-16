@@ -2,6 +2,7 @@ set(_target "erhe_scene_tests")
 add_executable(${_target}
     main.cpp
     test_animation_apply.cpp
+    test_animation_clip_edit.cpp
     test_animation_edit.cpp
     test_animation_evaluator.cpp
     test_animation_light_camera.cpp

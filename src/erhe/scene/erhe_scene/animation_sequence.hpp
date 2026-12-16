@@ -92,6 +92,9 @@ private:
     std::size_t         m_index   {0};
 };
 
+// Whether the two have the same values; expressions are not compared.
+[[nodiscard]] auto have_same_values(const Animation_clip& lhs, const Animation_clip& rhs) -> bool;
+
 // The values of a clip that a scene file carries: every property but the animation, which a file names in its own way.
 // A value an expression drives is its result, as a file holds no expression.
 void for_each_clip_file_value(
@@ -136,6 +139,30 @@ public:
     std::vector<Animation_track> tracks;
     std::vector<Animation_clip>  clips;
 };
+
+// Two clips that may not overlap in time, and what they share.
+class Clip_conflict
+{
+public:
+    std::size_t                                clip_index {0};      // the clip that was asked about
+    std::size_t                                other_index{0};      // the clip in its way
+    std::shared_ptr<erhe::Item_base>           target     {};       // of the property both drive; null: they are on one track
+    const erhe::property::Dependency_property* property   {nullptr};
+};
+
+// A clip owns [start, end), and always the moment it starts at, so no lane has two clips with one start.
+[[nodiscard]] auto overlap_in_time(const Animation_clip& lhs, const Animation_clip& rhs) -> bool;
+
+// What keeps `placement`, as clip `clip_index`, from overlapping clip `other_index`, wherever the two are in time; empty when
+// they may overlap. Every track index has to name a track.
+[[nodiscard]] auto find_exclusion(
+    const Animation_arrangement& arrangement,
+    std::size_t                  clip_index,
+    const Animation_clip&        placement,
+    std::size_t                  other_index
+) -> std::optional<Clip_conflict>;
+
+[[nodiscard]] auto get_conflict_text(const Animation_arrangement& arrangement, const Animation_clip& placement, const Clip_conflict& conflict) -> std::string;
 
 // Why `placement` may not be clip `clip_index` of the arrangement (the clip count: a new one); empty when it may.
 [[nodiscard]] auto get_placement_refusal(const Animation_arrangement& arrangement, std::size_t clip_index, const Animation_clip& placement) -> std::string;
