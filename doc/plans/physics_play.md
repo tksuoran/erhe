@@ -13,9 +13,7 @@ stop", `doc/editor/character_controller.md` "Play" and
 `doc/editor/operations.md` "Live edits". It is a document of its own beside
 `doc/plans/physics.md`: that plan is the backlog of the physics library and
 its backends (Box3D sweeps, drag gaps), a list without steps, and this one is
-one design with ordered steps and a harness. It closes the first agent item
-of `doc/plans/open_items/editor_ui.md` (a rigid body on an animated node
-rewrites the node's base transform) through E3.
+one design with ordered steps and a harness.
 
 Its sibling is `doc/plans/animation.md` (more animatable properties, the
 scene sequence). The two are worked as one series: this plan owns the
@@ -631,9 +629,7 @@ MCP replies) with one group per step that names it.
 - S7 Done: a scene simulates exactly while it plays (R1, P2, P4, M1, M2),
   described in `doc/editor/physics.md` "Bodies of a stopped scene" and "Play".
   A1 holds. Checks that stay: `physics_play_verify.py --only-default`,
-  `Mcp_test.physics_stopped_scenes_stand_still` and
-  `physics_play_by_toggle_physics_keeps_and_refuses`. Not run: a USD-enabled
-  tree (`parsers/usd.cpp` lost one initializer).
+  `Mcp_test.physics_stopped_scenes_stand_still`.
 - S8 Done: the scripts and the creations play and stop (M3 - M5), with the
   lift of a terrain stroke removed (`doc/editor/terrain.md` "Collision"). The
   pass of O4 is clean in the Vulkan Debug tree and, for the game tests, the
@@ -659,20 +655,27 @@ MCP replies) with one group per step that names it.
   `resolve_physics_conflict`; MCP `create_physics_body` records an undo entry.
   Checks that stay: `Animation_physics_exclusivity.*`,
   `Mcp_test.physics_exclusivity_*`, `physics_play_verify.py
-  --only-exclusivity`. Not run: a USD import (no USD tree).
+  --only-exclusivity`. A USD import with a conflict remains to be checked.
 - S12 Documents: `doc/editor/physics.md` (play, gate, exclusivity, a "Future
   work" link to this plan and to `doc/plans/physics.md`),
   `doc/editor/game.md`, `doc/editor/character_controller.md`,
   `doc/editor/operations.md`, `doc/erhe/scene.md` "Animation playback"
-  (exclusivity and B), `doc/testing.md` (the new script); the item of
-  `doc/plans/open_items/editor_ui.md` removed; this plan reduced to what is
-  left. Then the final pass (H5).
+  (exclusivity and B), `doc/testing.md` (the new script). Keep the combined
+  order through A-S21 and the shared final pass (H5). Then reduce this plan
+  to what is left and remove the series from the agent items in
+  `doc/plans/open_items/editor_ui.md`.
 
 ## Combined order with the animation plan
 
 The one statement of the order of both plans' steps; the animation plan
 refers here. "P-S3" is S3 of this plan, "A-S9" is S9 of
-`doc/plans/animation.md`. Each step is one commit, S8 three.
+`doc/plans/animation.md`.
+
+Next is O4's review of the windows, from A-S16 through A-S19. Include the
+frame controls and snapping in both windows. A-S20 shares the change with
+A-S19. Check its physics play refusals separately against B3, G3 and G4.
+Resolve the review findings before P-S12 and A-S21, then run both H5
+lists together.
 
 - O1 The order:
   1. A-S9: a save of a glTF-backed scene keeps every channel. It repairs a
@@ -700,9 +703,9 @@ refers here. "P-S3" is S3 of this plan, "A-S9" is S9 of
   - P-S3 and A-S11, A-S14 meet in `mcp/mcp_server.cpp`: the step that lands
     second adds the other's transport and read tools to `get_play_tools()`
     (G3).
-  - The scenes of `scripts/animation_verify.py` hold no dynamic body, so its
-    images and poses are the same before and after P-S7, and the script
-    calls a physics tool in A-S20's group alone.
+  - `scripts/animation_verify.py` exercises the physics gate in the adoption,
+    timeline, timeline-edit and physics-gate groups. Each starts and ends
+    its own play.
   - P-S8 and A-S9, A-S15 add to `scripts/scene_roundtrip_verify.py`, each
     its own group.
 - O4 Review checkpoints, each a fresh agent on Fable at medium effort, given

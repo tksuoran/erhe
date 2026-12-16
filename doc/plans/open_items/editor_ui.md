@@ -9,11 +9,9 @@ physics: `doc/editor/physics.md`.
 
 ## An agent can close
 
-- Physics play and animation, one series of steps in two plans:
-  `doc/plans/physics_play.md` (its "Combined order" is the order of both) and
-  `doc/plans/animation.md`. Every decision is answered.
-  The series closes the defect that a rigid body on an animated node rewrites
-  the node's authored transform each physics step.
+- Physics play and animation follow the "Combined order" in
+  `doc/plans/physics_play.md`. Start at its O4 window review against
+  `doc/plans/animation.md` T1 - T9.
 - Delete with the pointer over the Animation window deletes the selected key
   and also the selected nodes (reported 2026-12-15 by the coder of the play
   gate fixes; reproduce it first).
@@ -67,6 +65,8 @@ physics: `doc/editor/physics.md`.
 
 ## Needs the user
 
+- USD keys outside the stage's time samples (`doc/plans/animation.md` Q7).
+  The remaining steps can proceed independently of this decision.
 - On Quest, a scene saved with its sky on shows the sky and hides the camera
   passthrough; new scenes start with the sky off
   (`doc/editor/settings_codegen_scene_reference.md` "Scene settings and their

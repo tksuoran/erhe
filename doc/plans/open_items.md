@@ -35,6 +35,10 @@ them, so a session loads this page, one topic file and that topic's documents.
 
 ## Work order
 
+For the physics play and animation series, start with the first agent item in
+`doc/plans/open_items/editor_ui.md`. The table lists numbered tasks only.
+Each topic file also tracks unnumbered work.
+
 | Topic file (`doc/plans/open_items/`) | Numbered tasks an agent can do | Numbered tasks that wait for the user, hardware or a request |
 |---|---|---|
 | `verify_scripts.md` | 42 | |
@@ -54,19 +58,19 @@ The topics are in the order to work them when the user names none (user,
 
 ## Before the push
 
-The commits on the branch are unpushed. `ctest` (180 of 180) and the full
-verify scripts ran on them in the Linux Vulkan Debug tree on 2026-12-14:
-`level_tools` 2553, `terrain` 701, `prepared_asset` 389, `character` 283,
-`foliage_wind` 186, `curve` 157, `detail_blend` 120, `navigation` 108,
-`texture_graph_smoke` 1158, `sdf_function --only-lit` 42, and
-`mesh_modeling`, `pvs` (without Bistro), `lod_*`, `gi`, `shader_fp16` and
-`visible_entries` pass. Known failures: `texture_graph_node_verify.py` 283 of
-1473 (`open_items/verify_scripts.md`, `open_items/texture_graph.md`), and 9
-gates of `shadow_verify.py`, all in its `shadow_cull_mode=cull_front`
-configurations. `sdf_function_verify.py` as a whole needs a cold start and
-passed all but that check. The evening's commits after
-that run change code (automated test mode, `create_joint`, drag and drop
-sources) and most script launchers, and ran only their own checks: run the
-whole set again before the push. So did the commits of 2026-12-15 (the undo of
-scene-saved state, the terrain, curve and scene settings properties, the scene's
-own settings); a USD build has not run the scene settings' save and load.
+Run `ctest` and the full verify scripts on the commits to be pushed. The
+physics play and animation series shares one final pass (H5 in
+`doc/plans/physics_play.md` and `doc/plans/animation.md`). Count its results
+for the same revisions and build options. The Timeline and physics gate
+changes still need that pass.
+
+Pre-push coverage includes `level_tools`, `terrain`, `prepared_asset`,
+`character`, `foliage_wind`, `curve`, `detail_blend`, `navigation`,
+`texture_graph_smoke`, `mesh_modeling`, `pvs` (without Bistro), `lod_*`,
+`gi`, `shader_fp16` and `visible_entries`. Run `sdf_function_verify.py`
+from a cold start.
+
+Recheck the known failures in `texture_graph_node_verify.py`
+(`doc/plans/open_items/texture_graph.md`), the nine `shadow_verify.py`
+checks with `shadow_cull_mode=cull_front` and the USD texture graph
+round trip (`doc/plans/open_items/assets_io.md`).

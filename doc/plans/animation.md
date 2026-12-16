@@ -577,16 +577,16 @@ Open (the user's, raised 2026-12-16; nothing waits for it):
 
 ## Steps
 
-One commit each; the physics plan's "Combined order with the animation
-plan" gives the order of both plans' steps. A step's checks are its own
+The physics plan's "Combined order with the animation plan" gives the order
+of both plans' steps. A step's checks are its own
 cases and script groups (`AGENTS.md` "When to run the slow test suites").
 New deviceless cases go into `erhe_scene_tests`, `erhe_gltf_tests` and the USD tests, MCP cases into
 `mcp_server_tests.cpp`, and a new `scripts/animation_verify.py` (headless,
 `ERHE_DETERMINISTIC_CLOCK=1`, `ERHE_DEFAULT_LAYOUT=1`, waits on MCP replies)
 gets one group per step that names it. Poses and times are compared as
 hexfloat strings. A step that changes a library's public API adds its
-`CHANGELOG.md` line. The script's scenes hold no dynamic body, so no check
-depends on whether physics runs by default.
+`CHANGELOG.md` line. The physics plan's O3 names the groups that start a
+physics play.
 
 Part A, animatable properties (S1 - S10); none depends on part B.
 
@@ -598,8 +598,7 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   N5), described in `doc/erhe/scene.md` "Animation playback" and
   `doc/erhe/property_system.md` D4. A loaded channel on a property without the
   flag (a physics value, a tier 1 one before its step) is kept, saved back,
-  not played and named once. Not compiled: the changed lines of
-  `usd_import.cpp` (no USD tree here), which S10 meets first.
+  not played and named once.
 - S3 Done: the light and camera values of the first tier (N3, N5), with a
   coercion where an overshoot breaks the projection or the cone
   (`doc/erhe/property_inventory.md`). Checks that stay:
@@ -617,7 +616,6 @@ Part A, animatable properties (S1 - S10); none depends on part B.
   or expression". A11 did not hold: saves wrote the pose of every property but
   the node transforms; they read `get_animation_base_value()` now. Checks that
   stay: the `Mcp_test` keying cases, `animation_verify.py --only-expression`.
-  Not compiled with USD on: the edit in `parsers/usd.cpp`.
 - S7 Done: the Properties rows key their property (K3, K4), described in
   `doc/editor/properties_window.md` "Keying" and `doc/editor/editor.md`
   "Keyframing". MCP `set_item_property` adopts no pose. Checks that stay:
@@ -652,9 +650,7 @@ Part B, the sequence (S11 - S20).
   Checks that stay: `test_animation_evaluator.cpp`.
 - S14 Done: the scene plays its sequence (P3, P7, `Scene.sequence`, T7's
   operation, T9, X6), described in `doc/editor/editor.md` "Scene playback" and
-  "Keyframing", and `doc/editor/operations.md` "Sequence edits". Until S17 the
-  clip that takes the keys is chosen by `animation_playback` `edit_clip` or
-  "Takes Keys" in the Properties window. Checks that stay:
+  "Keyframing", and `doc/editor/operations.md` "Sequence edits". Checks that stay:
   `Mcp_test.animation_sequence_*`, `animation_verify.py --only-sequence`.
 - S15 Done: sequences in both file formats (Z3, Z5, Z6, A6), described in
   `doc/gltf_extensions/ERHE_sequences.md`, `doc/erhe/usd.md` and
@@ -674,24 +670,22 @@ Part B, the sequence (S11 - S20).
   `doc/erhe/scene.md` "Clip edits". Checks that stay: `animation_verify.py
   --only-timeline-edit`, `test_animation_clip_edit.cpp`. Known: the view does not
   scroll when a drag reaches the edge of the canvas.
-- S19 Frames (C2's `frame_rate`): the frame fields and snap to frame in
-  both windows. Checks: `--only-timeline-frames`. Depends on S18.
-- S20 The sequence under the physics gate (E2, E3; the physics plan's B3,
-  G3, G4): the gesture-start refusals of the Timeline window and of the
-  rows' key entries during a physics play, `get_scene_sequence` and
-  `animation_playback` in `get_play_tools()`. Depends on S18 and on the
-  physics plan's S4. Checks: MCP cases - a sequence plays and seeks while
-  the scene plays physics, and its playhead and pose are unchanged by a
-  revert; `sequence_edit` and `animation_create_key` are refused meanwhile
-  with the play's text; a scene with a loaded conflict plays its sequence
-  while stopped. `--only-physics-gate`.
+- S19 Done: frame fields and snapping in both windows (C2, T5), described
+  in `doc/editor/editor.md` "Frames". Checks that stay: `Frame_time.*` in
+  `editor_game_tests` and `animation_verify.py --only-timeline-frames`.
+- S20 Done: during physics play the transport works and the editor refuses
+  clip and key edits (E2, E3, the physics plan's B3, G3, G4). See `doc/editor/editor.md`
+  "Timeline window" and `doc/editor/properties_window.md` "Keying".
+  Checks that stay: `Mcp_test.animation_sequence_*during_a_physics_play`,
+  `Mcp_test.physics_conflict_scene_plays_its_sequence_while_stopped` and
+  `animation_verify.py --only-physics-gate`.
 - S21 Documents: `doc/editor/editor.md` (the animation part and its Future
   work link), `doc/erhe/scene.md` "Animation playback",
   `doc/erhe/property_system.md` (the flag), `doc/editor/properties_window.md`,
   `doc/editor/windows.md`, `doc/editor/scene_serialization.md`,
   `doc/agents/mcp_server_usage.md`, `doc/testing.md` (the script), the
-  edits listed under "Edits to other documents"; this plan reduced to what
-  is left. Then the final pass (H5).
+  edits listed under "Edits to other documents". After the shared final
+  pass (H5), reduce this plan to what is left, including Q7 if still open.
 
 ## Harness
 
