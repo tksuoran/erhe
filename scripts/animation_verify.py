@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify animated properties of the editor (doc/plans/animation.md, doc/erhe/scene.md "Animation playback").
+"""Verify animated properties of the editor (doc/editor/editor.md "Scene playback", doc/erhe/scene.md "Animation playback").
 
 Launches a headless editor through prepared_asset_verify.Editor (deterministic clock, default layout, stopped by its
 own pid) and checks over MCP. Every wait reads a reply; nothing sleeps. Scenes are small glTF files this script writes

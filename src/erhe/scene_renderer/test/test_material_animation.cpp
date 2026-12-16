@@ -1,6 +1,6 @@
 // The first tier material values are animatable: an animated write reaches Material::get_values(), the authored value
 // returns with clear_applied(), an overshooting curve is clamped without a log line, and no value changes the draw list
-// class or the shader key (doc/erhe/property_inventory.md, doc/plans/animation.md N3, N5, A2).
+// class or the shader key (doc/erhe/property_inventory.md).
 
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_primitive/material.hpp"

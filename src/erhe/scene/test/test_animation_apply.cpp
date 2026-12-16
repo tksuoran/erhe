@@ -516,7 +516,7 @@ TEST(animation_property_channel, get_animation_path_classifies_the_driven_proper
     );
 }
 
-// Catches: a "now" property of doc/plans/animation.md N3 without the flag, and a refusal with the wrong reason.
+// Catches: a property listed as animatable in doc/erhe/property_inventory.md without the flag, and a refusal with the wrong reason.
 TEST(animation_property_channel, a_property_is_animatable_when_its_registration_declares_it)
 {
     using erhe::scene::Light;

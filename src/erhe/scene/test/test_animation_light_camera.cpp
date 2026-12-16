@@ -1,7 +1,7 @@
 // Lights and cameras are animatable: an animated write reaches the light and
 // camera snapshots, the authored value returns with clear_applied(), and a
 // curve that overshoots a property's range is clamped by its coercion
-// (doc/plans/animation.md N5).
+// (doc/erhe/scene.md "Animation playback").
 
 #include "erhe_scene/animation.hpp"
 #include "erhe_scene/camera.hpp"

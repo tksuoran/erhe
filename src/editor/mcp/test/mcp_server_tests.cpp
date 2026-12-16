@@ -10940,7 +10940,7 @@ private:
 
 } // namespace
 
-// doc/plans/animation.md E3: clips add no case, so a scene that holds a conflict plays its sequence while stopped.
+// Conflicts block physics alone (doc/editor/physics.md "Conflicts in loaded data").
 TEST_F(Mcp_test, physics_conflict_scene_plays_its_sequence_while_stopped)
 {
     Mcp_client&    client = Mcp_env::get().client();

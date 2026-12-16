@@ -4,7 +4,7 @@ Stability: experimental
 
 ## Contributors / status
 
-erhe project. Draft vendor extension (`doc/plans/animation.md` Z1).
+erhe project. Draft vendor extension (`doc/erhe/scene.md` "Animation playback").
 
 ## Dependencies
 

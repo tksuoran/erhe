@@ -22,6 +22,8 @@ ImGui window implementations for the editor UI, including viewport display, prop
 
 - **`Level_kit_window`** (`level/level_kit_window.{hpp,cpp}`, "Level Kit") -- kit shapes to place, the level lengths, the placement settings and the selected piece's parameters (`doc/editor/level_tools.md` "Level Kit window").
 
+- **`Animation_window`** (`animation/animation_window.{hpp,cpp}`, "Animation") -- edits the keys and curves of one animation (`doc/editor/editor.md` "Animation window and playback").
+
 - **`Timeline_window`** (`animation/timeline_window.{hpp,cpp}`, "Timeline") -- the sequence of a scene as clips on tracks, and its transport (`doc/editor/editor.md` "Timeline window"). Closed until it is opened; its place in the default layout is the right half of the row the Animation window is in, and either one alone takes the whole row.
 
 - **`Viewport_config_window`** -- Configures rendering options for a viewport (grid, shadows, selection outline, etc.).

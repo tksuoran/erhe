@@ -1217,7 +1217,7 @@ the scene play its sequence instead (`get_scene_sequence`), any other `source` i
 animation's name; a change of the source stops the scene. `edit_clip` is the index
 of the clip whose animation takes the keys while the sequence is the source, null for none;
 an index is refused while an animation is the source.
-`looping` is refused then: the loop is the sequence's `loop` property. `autokey` is one mode for
+When the sequence is the source, set its `loop` property. The transport accepts `looping` only for an animation preview. `autokey` is one mode for
 the whole editor; the other arguments are the scene's. Times are seconds.
 `set_animation_target` without `animation` clears the target and takes the
 animation out of its scene's preview.
@@ -1236,7 +1236,8 @@ clips that drive it) and the playback; `sequence` reads another one by name or i
 `time_min`, `time_max` and, while clips are dragged there, `drag` (`gesture`,
 `clips`, `clip`, `snap_time`, `blocking_clip`), null for a sequence the window has not shown. With the
 range and the rectangle of the item `timeline_ruler` (`get_imgui_items`) a time is a
-pixel, and the button `M` of a track gives its row, so a script points at a clip.
+pixel. In a short dock only the ruler is visible. Expand the dock and use
+the `M` button of a track to find its row before pointing at a clip.
 Every time is also given as a hexadecimal float, `start_hex` beside `start`.
 
 `sequence_edit` is one undo entry per call: `create_sequence`, `add_track`,

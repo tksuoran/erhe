@@ -352,7 +352,7 @@ TEST(Gltf_animation, sampler_shared_by_two_component_counts)
     }
 }
 
-// Catches: a material value of doc/plans/animation.md N3 "now" without the flag.
+// Catches: an animatable material value of doc/erhe/property_inventory.md without the flag.
 TEST(Gltf_animation, declared_material_properties)
 {
     using erhe::primitive::Material;

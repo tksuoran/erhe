@@ -17,44 +17,12 @@ handle rendering, normalized display), not the data model: erhe keeps glTF's
 sampler/channel form (STEP / LINEAR / CUBICSPLINE) so import and export stay
 lossless.
 
-## Starting point
-
-- `Scene_animation` (`animation/scene_animation.{hpp,cpp}`), one per scene, owns
-  playback and is advanced from `Editor::tick()` (`editor.cpp`), independent of
-  window visibility.
-- `Animation_window` (`animation/animation_window.{hpp,cpp}`) is a single
-  window with: animation combo, transport and keying toolbars, timeline strip,
-  channel list (name filter, per-component visibility, All / None / Animated)
-  and one curve canvas. The canvas pans / zooms, frames all (Home), click /
-  Ctrl-click / box selects keys, drags keys in time and value, inserts keys
-  (Ctrl+click near a curve) and deletes keys (Delete / X), each edit one undo
-  entry (`operations/animation_edit_operation.*`). Curves are drawn per
-  segment: STEP as stairs, LINEAR as polylines, CUBICSPLINE tessellated with
-  a fixed `c_cubic_segment_steps` per key interval.
-- Keyframe edit helpers live in the editor (`animation/animation_edit.hpp`:
-  `insert_keyframe`, `delete_keyframe`, `set_keyframe_time`,
-  `set_keyframe_value`, `ensure_channel`, `set_key_from_node`, sampler and
-  whole-animation snapshots). They have no unit tests.
-- MCP tools: `get_scene_animations` (per-channel summaries, key counts),
-  `set_animation_target`, `animation_playback`, `animation_edit_keyframe`,
-  `animation_create_key`, `animation_delete_key`.
-- `erhe_scene_tests` (`src/erhe/scene/test/test_animation_sampler.cpp`,
-  `test_animation_apply.cpp`) cover sampler evaluation and apply.
-
 ## Outstanding work
 
-Each item is independently verifiable and commits separately.
-
-### 1. Edit API in `erhe::scene` with unit tests
-
-Move the pure sampler-edit helpers of `animation/animation_edit.{hpp,cpp}`
-(everything that touches only `Animation` / `Animation_sampler` storage) into
-`erhe::scene` as `Animation_sampler` / `Animation` member functions, so the
-layout invariants (CUBICSPLINE triplets, component strides, strictly
-increasing timestamps, channel cursor reset) live next to the data. Add
-`erhe_scene_tests` cases: insert / delete / retime keeping sortedness and
-triplet layout, value set per component, cursor reset after structural edits,
-and the shared-sampler policy of item 2.
+The curve canvas uses the edit helpers described in `doc/erhe/scene.md`
+"Animation playback". Test the storage in `erhe_scene_tests`
+(`test_animation_edit.cpp`) and the window with `scripts/animation_verify.py`
+(`doc/testing.md` "Verify scripts").
 
 ### 2. Shared-sampler policy
 
@@ -66,10 +34,9 @@ channel re-pointing (the whole-animation `Animation_state` already does).
 
 ### 3. Interpolation mode editing
 
-Built: the channel row context menu and `animation_set_interpolation`
-(`doc/editor/editor.md` "Animation window and playback"). Open: the gtest
-conversion round-trip (the editor has no test target; the conversion is
-checked through MCP).
+Add a conversion round trip for `set_sampler_interpolation_mode()` to
+`test_animation_edit.cpp`. Check that conversion to cubic and back preserves
+every key value and timestamp.
 
 ### 4. CUBICSPLINE tangent handles
 
@@ -90,13 +57,10 @@ retime implementation.
 
 ### 6. Curve canvas conveniences
 
-- Escape during a key drag restores the drag-start snapshot without pushing
-  an operation.
 - Normalized display (each curve scaled to [-1, 1], display only) for comparing
   channels of different magnitude.
-- Display rate (default 30 fps) for ruler subticks, and snap-to-frame for key
-  drags and scrubbing (toggle; Ctrl inverts while dragging). Time storage stays
-  float seconds.
+- Use the sequence frame rate for ruler subticks. The display rate and frame
+  snapping are described in `doc/editor/editor.md` "Frames".
 - Per-channel lock (edit protection) in the channel list.
 
 ### 7. Channel removal and full keyframe dumps
@@ -107,22 +71,10 @@ retime implementation.
   hexfloat strings per the diagnostic float serialization rule, so scripted
   verification can compare keys bit-exactly.
 
-### 8. Smoke test
-
-`scripts/animation_smoke_test.py`, following the existing `*_smoke_test.py`
-scripts: import a small animated test asset (one TRANSLATION / LINEAR, one
-ROTATION / CUBICSPLINE and one STEP channel, authored with the MCP keying
-tools or a tiny glTF writer committed next to the script), play / seek and
-check node transforms, edit / insert / delete keys with undo / redo, save /
-reload the scene and re-check, and capture a screenshot of the window.
-Gesture ergonomics (dragging keys and handles, box select, snapping) are
-checked interactively by the user on the windowed build.
-
 ## Out of scope
 
-- Morph-target `WEIGHTS` channels (no morph-target rendering in erhe; the UI
-  hides them).
-- Several animations playing at once, blending, layers, NLA: the player plays
-  one animation (`doc/erhe/scene_format_support.md`).
+- Morph-target weights and blending belong to `doc/plans/animation.md`.
+  Several animations can play together in a sequence
+  (`doc/erhe/scene.md` "Animation sequence").
 - Driver expressions, constraints, curve modifiers; IK is the rigging topic.
 - Frame-integer time storage: glTF time is float seconds and stays canonical.

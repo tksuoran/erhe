@@ -671,8 +671,8 @@ The one statement of the order of both plans' steps; the animation plan
 refers here. "P-S3" is S3 of this plan, "A-S9" is S9 of
 `doc/plans/animation.md`.
 
-The window review and P-S12 are complete. After A-S21 run both H5
-lists together, then reduce both plans to the remaining work. New USD
+The window review, P-S12 and A-S21 are complete. Run both H5 lists
+together, then reduce both plans to the remaining work. New USD
 support is deferred. Run existing USD checks where a build is available.
 
 - O1 The order:
