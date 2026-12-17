@@ -43,8 +43,8 @@ Embree_scene::Embree_scene(const std::string_view debug_label)
         return;
     }
     rtcSetSceneBuildQuality(m_scene, RTC_BUILD_QUALITY_LOW);
-    // Ray::filter is an argument filter; Embree invokes those only in scenes with this flag.
-    rtcSetSceneFlags(m_scene, RTC_SCENE_FLAG_FILTER_FUNCTION_IN_ARGUMENTS);
+    // Robust triangle traversal includes hits at t_near, including rays starting on a surface.
+    rtcSetSceneFlags(m_scene, RTC_SCENE_FLAG_ROBUST | RTC_SCENE_FLAG_FILTER_FUNCTION_IN_ARGUMENTS);
 }
 
 Embree_scene::~Embree_scene() noexcept

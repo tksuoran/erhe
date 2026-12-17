@@ -63,6 +63,11 @@ modify the scene.
   every scene is created with `RTC_SCENE_FLAG_FILTER_FUNCTION_IN_ARGUMENTS`.
 - `none` has no hits to filter.
 
+Run the editor's Level Kit surface snapping checks on `bvh`, `tinybvh` and `embree` with
+`scripts/level_tools_verify.py --editor <editor> --only-snap-to-surface`.
+They exercise the nearest accepted hit and the collection of all candidate
+hits, including surfaces at the ray origin.
+
 `Hit::normal`, returned and handed to a filter, is the unnormalized
 geometric normal of the hit triangle in the space of the instance's parent
 (world space for an instance in the root scene): the local normal
@@ -223,6 +228,8 @@ Backend selected at CMake time via `ERHE_RAYTRACE_LIBRARY`:
 - Uses `rtcSetSharedGeometryBuffer()` with raw pointer from `Cpu_buffer` (requires 16 bytes tail padding)
 - Explicit `RTCFormat` mapping: `format_32_vec3_float` -> `RTC_FORMAT_FLOAT3`, `format_32_vec3_uint` -> `RTC_FORMAT_UINT3`
 - Native TLAS: Embree builds scene-level acceleration in `rtcCommitScene()`; O(log N) instance traversal
+- `RTC_SCENE_FLAG_ROBUST` selects the triangle intersector that includes hits at `t_near`, including rays starting on a surface (`Hit_filter.RayStartsOnFrontFace`).
+- The Embree build supports one instance level. The `Hierarchy` tests exercise deeper nesting on the `bvh` and `tinybvh` backends.
 - `rtcCommitGeometry()` called automatically after `set_mask()`/`enable()`/`disable()` so changes take effect without explicit re-commit
 - Default geometry mask set to `0xFFFFFFFF` in constructor (Embree 4 changed default to `0x1`)
 - User data stored internally (not delegated to Embree's user data, which is used for backend-internal pointers)

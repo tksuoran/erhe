@@ -138,6 +138,22 @@ TEST(Hit_filter, AllRejectedIsMiss)
     EXPECT_FLOAT_EQ(ray.t_far, 1.6f);
 }
 
+TEST(Hit_filter, RayStartsOnFrontFace)
+{
+    Test_geometry cube   = make_cube();
+    Test_geometry ground = make_floor();
+    Two_instances scene{cube, ground, Attach_order::first_first};
+    const glm::vec3 down{0.0f, -1.0f, 0.0f};
+    const Test_filter filter{nullptr, down};
+    Ray ray = make_ray({0.1f, -0.5f, 0.2f}, down);
+    ray.filter = &filter;
+    Hit hit{};
+    ASSERT_TRUE(scene.root->intersect(ray, hit));
+    EXPECT_EQ(hit.instance, scene.instances[1].get());
+    EXPECT_FLOAT_EQ(hit.t, 0.0f);
+    EXPECT_FLOAT_EQ(ray.t_far, 0.0f);
+}
+
 // Rejects every candidate and keeps the distance of each.
 class Distance_recorder : public IHit_filter
 {

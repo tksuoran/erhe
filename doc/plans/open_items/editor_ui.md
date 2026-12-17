@@ -7,16 +7,6 @@ One topic of `doc/plans/open_items.md`, which states the rules of the list.
 Read first: `doc/editor/windows.md`, `doc/editor/properties_window.md`;
 physics: `doc/editor/physics.md`.
 
-## An agent can close
-
-- `erhe::raytrace` hit filters (`doc/erhe/raytrace.md` "Hit filters"): the
-  tinybvh and embree paths are verified only by `erhe_raytrace_tests` in
-  macOS arm64 Debug scratch builds (tinybvh 55/55, embree 36/36 without the
-  `Hierarchy` tests, which abort in Embree's instance stack on nested
-  instances); the editor has not run on either backend (a tree with
-  `-DERHE_RAYTRACE_LIBRARY=tinybvh` or `embree`).
-  `scripts/test_raytrace_all_backends.bat` covers the backends on Windows.
-
 ## Needs another platform or hardware
 
 - Collision under scale, what remains (`doc/editor/physics.md` "Collision

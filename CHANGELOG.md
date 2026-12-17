@@ -706,6 +706,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::raytrace`: Embree intersections include triangle hits at `Ray::t_near`, including hits at the ray origin.
+
 - `erhe::scene`: `Xformable::restore_local_transform()` restores skew while a pose supplies the animated transform components.
 - `erhe::property`: a copy or an assignment of a `Dependency_object` takes the authored state: the animated layer stays with the source. An owner that stores an animatable property behind a bridge copies `get_animation_base_value()` of the source into its storage, as `erhe::scene::Xformable` does (`doc/erhe/property_system.md` D10).
 - `erhe::geometry`: `compute_mesh_tangents()` gave corner 0 of every triangle and quad the facet center, facet normal and mean texture coordinate instead of its own, and used a facet normal that was not unit length; a facet without texture coordinates of the set now gets no tangent instead of an arbitrary one (`doc/erhe/geometry.md` "Tangents").
