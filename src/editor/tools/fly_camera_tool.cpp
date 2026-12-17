@@ -711,7 +711,6 @@ Fly_camera_tool::Fly_camera_tool(
     : Tool                            {app_context, tools, Tool_flags::background}
     , m_window                        {imgui_renderer, imgui_windows, "Fly Camera", "fly_camera", [this]() { window_imgui(); }}
     , m_headlamp                      {app_context}
-    , m_scene_settings_edit           {app_context}
     , m_turn_command                  {commands, app_context}
     , m_tumble_command                {commands, app_context}
     , m_track_command                 {commands, app_context}
@@ -739,6 +738,7 @@ Fly_camera_tool::Fly_camera_tool(
     , m_py_graph       {"Py",      "time", "ms", "Py",      ""}
     , m_pz_graph       {"Pz",      "time", "ms", "Pz",      ""}
     , m_heading_graph  {"Heading", "time", "ms", "heading", ""}
+    , m_scene_settings_edit{app_context}
 {
     ERHE_PROFILE_FUNCTION();
 
