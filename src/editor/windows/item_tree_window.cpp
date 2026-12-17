@@ -1471,7 +1471,23 @@ void Item_tree::item_update_selection(const std::shared_ptr<erhe::Item_base>& it
         }
     }
 
-    if (non_mouse_activated || (hovered && mouse_released)) {
+    bool row_clicked = false;
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_NoNavOverride)) {
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            // TreeNodeEx skips mouse activation on the label when modifiers are held.
+            ImGui::SetItemKeyOwner(ImGuiKey_MouseLeft);
+        }
+        if (mouse_released && (ImGui::GetKeyOwner(ImGuiKey_MouseLeft) == ImGui::GetItemID())) {
+            const ImGuiIO& io = ImGui::GetIO();
+            const ImVec2 release_delta = io.MousePos - io.MouseClickedPos[ImGuiMouseButton_Left];
+            // ImGui's maximum drag distance only includes frames while the button is down.
+            row_clicked =
+                !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left) &&
+                (ImLengthSqr(release_delta) < (io.MouseDragThreshold * io.MouseDragThreshold));
+        }
+    }
+
+    if (non_mouse_activated || row_clicked) {
         if (ctrl_down) {
             range_selection.reset(item->get_item_host());
             if (item->is_selected()) {
