@@ -15,11 +15,10 @@ Read first: `doc/erhe/scene_renderer.md`; shadows: `doc/erhe/shadows.md` and
   close both, create a third one like them, save it, load the file. The kernel
   log has Xid 13 "3D WIDTH ZT Violation" (a depth attachment narrower than what
   is rendered into it) and the editor stops replying; the validation layer
-  reports nothing. Older than the keying funnel of `doc/plans/animation.md` S6;
-  how old is not known. The keying cases of `mcp_server_tests.cpp` give their
-  lights no shadow so as not to meet it: take that back with the fix. Start at
-  what keeps the size of the point light cube or 2D shadow maps across scenes
-  (`shadow_render_node.cpp`, `shadow_renderer.cpp`).
+  reports nothing. The keying cases of `mcp_server_tests.cpp` use lights
+  without shadows because of this stall. Restore shadows in those cases with
+  the fix. Start with the size of the point light cube or 2D shadow maps
+  across scenes (`shadow_render_node.cpp`, `shadow_renderer.cpp`).
 - Projections no reader guards (`doc/erhe/property_inventory.md`, the camera
   and light rows): a far plane at or before the near one, a frustum with equal
   sides, and the shadow projection of a spot light with `range` <= 0.04 or

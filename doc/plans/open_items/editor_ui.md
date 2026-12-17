@@ -9,9 +9,6 @@ physics: `doc/editor/physics.md`.
 
 ## An agent can close
 
-- Finish the Box3D shadow capture in the shared H5 pass
-  (`doc/plans/physics_play.md` "Combined order"), then reduce the physics
-  play and animation plans.
 - Delete with the pointer over the Animation window deletes the selected key
   and also the selected nodes (reported 2026-12-15 by the coder of the play
   gate fixes; reproduce it first).

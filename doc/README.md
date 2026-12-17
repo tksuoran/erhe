@@ -453,7 +453,7 @@ flowchart TD
 ### Plans (`plans/`)
 
 - [plans/android.md](plans/android.md) (proposed): Android: full editor on a phone
-- [plans/animation.md](plans/animation.md) (in progress): Animation: animatable properties declared per property with an inventory by owner, keying from the Properties rows, the glTF carrier of property channels, the scene sequence (animations placed as clips on tracks, one writer per property, hold and release), per-scene playback, the Timeline window; facts, design, decisions, steps with coder models; worked as one series with plans/physics_play.md
+- [plans/animation.md](plans/animation.md) (proposed): Animation proposals for channel targets, clip playback, glTF interoperability and deferred USD additions
 - [plans/animation_keyframing.md](plans/animation_keyframing.md) (in progress): Keyframing and timeline for the Animation window: outstanding work
 - [plans/apple_gpu_shader_gap.md](plans/apple_gpu_shader_gap.md) (blocked): Apple GPU: the standard shader's cost through SPIRV-Cross vs KosmicKrisp
 - [plans/asset_loading.md](plans/asset_loading.md) (proposed): Asset loading: outstanding work
@@ -563,7 +563,7 @@ flowchart TD
 - [plans/overdraw_visualization.md](plans/overdraw_visualization.md) (in progress): Overdraw visualization
 - [plans/parallel_editor_init.md](plans/parallel_editor_init.md) (proposed): Parallel editor initialization: a Taskflow graph over the init steps
 - [plans/physics.md](plans/physics.md) (in progress): Physics: outstanding work
-- [plans/physics_play.md](plans/physics_play.md) (in progress): Physics play: physics off until a scene is played, toolbar play / stop / revert, the pre-play record and the kept result as one undo entry, the edit freeze while a scene plays, animation and physics exclusive per node, physics play beside animation playback, the combined step order of this plan and plans/animation.md; facts, design, decisions, steps with coder models
+- [plans/physics_play.md](plans/physics_play.md) (proposed): Physics play proposals for animation integration, transport, exact replay and edit gate scope
 - [plans/post_processing.md](plans/post_processing.md) (proposed): Post-processing follow-ups
 - [plans/procedural_sky.md](plans/procedural_sky.md) (proposed): Procedural sky verification
 - [plans/prepared_scene_shadow_phantom.md](plans/prepared_scene_shadow_phantom.md) (in progress): Phantom shadow caster with stored vertex streams (prepared runs): GPU-generated shadow commands; findings, reproduction, hypotheses

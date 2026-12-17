@@ -35,9 +35,8 @@ them, so a session loads this page, one topic file and that topic's documents.
 
 ## Work order
 
-For the physics play and animation series, start with the first agent item in
-`doc/plans/open_items/editor_ui.md`. The table lists numbered tasks only.
-Each topic file also tracks unnumbered work.
+The table lists numbered tasks only. Each topic file also tracks unnumbered
+work.
 
 | Topic file (`doc/plans/open_items/`) | Numbered tasks an agent can do | Numbered tasks that wait for the user, hardware or a request |
 |---|---|---|
@@ -58,11 +57,8 @@ The topics are in the order to work them when the user names none (user,
 
 ## Before the push
 
-Run `ctest` and the full verify scripts on the commits to be pushed. The
-physics play and animation series shares one final pass (H5 in
-`doc/plans/physics_play.md` and `doc/plans/animation.md`). Count its results
-for the same revisions and build options. The Timeline and physics gate
-changes still need that pass.
+Run `ctest` and the full verify scripts on the commits to be pushed. Count
+completed checks for the same revisions and build options.
 
 Pre-push coverage includes `level_tools`, `terrain`, `prepared_asset`,
 `character`, `foliage_wind`, `curve`, `detail_blend`, `navigation`,

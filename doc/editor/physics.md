@@ -443,5 +443,6 @@ Checks: `editor_game_tests` `Animation_physics_exclusivity.*` (the rule) and
 
 ## Future work
 
-- Scene play and the interaction with animation in `doc/plans/physics_play.md`.
+- Play controls, exact replay, the edit gate and animation integration in
+  `doc/plans/physics_play.md`.
 - Physics backends and joint drags in `doc/plans/physics.md`.

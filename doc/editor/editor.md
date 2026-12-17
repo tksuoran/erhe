@@ -1438,7 +1438,7 @@ The HTTP server (cpp-httplib) runs on a background thread. All requests are queu
 ## Future work
 
 - Parallel part construction: `doc/plans/parallel_editor_init.md`
-- Animation channels and sequences in `doc/plans/animation.md`
+- Animation channel and sequence proposals in `doc/plans/animation.md`
 - Keyframing and timeline: `doc/plans/animation_keyframing.md`
 - Dope sheet and curve editor: `doc/plans/timeline_editor.md`
 - Simple game, character controller and play state: `doc/plans/simple_game.md`
