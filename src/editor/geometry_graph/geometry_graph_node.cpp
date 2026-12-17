@@ -10,6 +10,7 @@
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
 
+#include "erhe_asset_store/key.hpp"
 #include "erhe_defer/defer.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graph/link.hpp"
@@ -26,6 +27,8 @@
 
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
+
+#include <bit>
 
 namespace editor {
 
@@ -118,6 +121,15 @@ auto read_ivec3(const nlohmann::json& in, const char* key, const glm::ivec3& fal
 Geometry_graph_node::Geometry_graph_node(const char* label)
     : Graph_editor_node{label}
 {
+}
+
+void Geometry_graph_node::append_bake_transform(erhe::asset_store::Key_builder& builder, const glm::mat4& transform)
+{
+    for (glm::length_t column = 0; column < transform.length(); ++column) {
+        for (glm::length_t row = 0; row < transform[column].length(); ++row) {
+            builder.add_uint_setting("matrix_component", std::bit_cast<std::uint32_t>(transform[column][row]));
+        }
+    }
 }
 
 auto Geometry_graph_node::accumulate_input_from_links(const std::size_t i) const -> Geometry_payload

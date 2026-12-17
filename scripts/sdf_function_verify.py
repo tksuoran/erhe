@@ -1086,13 +1086,20 @@ def run_curves(editor):
     check("sdf2d_from_curve -> sdf3d_extrusion -> sdf_rasterize -> sdf_mesh -> output gives a non-empty mesh",
           vertex_count(mesh_payload) > 0, f"sdf={sdf_payload} mesh={mesh_payload}")
 
+    original_key = graph_mesh_entry(editor, scene, GRAPH_NAME)["baked_input_key"]
+    check("the mesh from the curve profile publishes an input key", bool(original_key))
+
     # A path edit re-captures with no graph call; undo restores the first square.
     editor.call("set_curve", {"scene_name": scene, "curve_id": square["id"], "points": corner_square(0.5)})
     node, changed = wait_node(editor, graph, profile, lambda n: not same_values(probes(n), first))
     check("set_curve to a larger square changes the probe distances", changed and same_values(probes(node)[0], -0.5), f"{first} -> {probes(node)}")
+    edited_key = graph_mesh_entry(editor, scene, GRAPH_NAME)["baked_input_key"]
+    check("the curve path edit changes the published mesh key", bool(edited_key) and edited_key != original_key)
     editor.call("undo")
     node, restored = wait_node(editor, graph, profile, lambda n: same_values(probes(n), first))
     check("undo of set_curve restores the probe distances", restored, f"{probes(node)} vs {first}")
+    check("undo of set_curve restores the published mesh key",
+          bool(original_key) and graph_mesh_entry(editor, scene, GRAPH_NAME)["baked_input_key"] == original_key)
 
     # An open curve: the warning and no output.
     editor.call("create_curve", {"scene_name": scene, "name": "profile open", "points": corner_square(0.3)[:3]})
@@ -1129,11 +1136,14 @@ def run_curves(editor):
     node, missing = wait_node(editor, graph, profile, lambda n: any("not found" in warning for warning in warnings_of(n)))
     check("deleting the bound curve shows the missing curve", missing, f"{warnings_of(node)}")
     check("... and the output is empty", is_empty_output(node), f"{output_payload(node)}")
+    check("an unresolved curve leaves the mesh publication unkeyed",
+          graph_mesh_entry(editor, scene, GRAPH_NAME)["baked_input_key"] is None)
     editor.call("undo")
     node, rebound = wait_node(editor, graph, profile, lambda n: (not warnings_of(n)) and same_values(probes(n), first))
     check("undo of the delete binds the curve again", rebound, f"{warnings_of(node)} {probes(node)}")
 
     # Save and load: the loaded graph binds the curve by name again.
+    saved_key = graph_mesh_entry(editor, scene, GRAPH_NAME)["baked_input_key"]
     work_directory = tempfile.mkdtemp(prefix="sdf_curve_verify_")
     try:
         path = os.path.join(work_directory, "sdf_curve_verify.glb")
@@ -1149,6 +1159,8 @@ def run_curves(editor):
             if bound:
                 node, restored = wait_node(editor, graph, bound[0]["id"], lambda n: (not warnings_of(n)) and same_values(probes(n), first))
                 check("... it binds the loaded curve: the same probe distances, no warning", restored, f"{warnings_of(node)} {probes(node)}")
+                loaded_key = graph_mesh_entry(editor, "sdf_curve_verify", GRAPH_NAME)["baked_input_key"]
+                check("the reloaded curves produce the same mesh input key", bool(saved_key) and loaded_key == saved_key)
     finally:
         shutil.rmtree(work_directory, ignore_errors=True)
 

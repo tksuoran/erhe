@@ -478,11 +478,13 @@ disconnect link, graph load / clear) goes through the editor `Operation_stack`
 
 ## Serialization
 
-For a self-contained graph with one mesh output, the published revision
-carries an input key. It hashes node types and parameters, ordered links
-and display and ghost designations. `get_graph_meshes` reports the key as
-`baked_input_key`. The gates are `geometry_nodes_smoke_test.py --only
-bake_input_key,graph_mesh_asset`. The storage design is in
+For a graph with one mesh output and covered inputs, the published revision
+carries an input key. It hashes node types and parameters, ordered links,
+display and ghost designations, and the captured matrices and curve profiles
+the worker reads. `get_graph_meshes` reports the key as `baked_input_key`.
+The gates are `geometry_nodes_smoke_test.py --only
+bake_input_key,bake_transform_inputs,graph_mesh_asset` and
+`sdf_function_verify.py --only-curves`. The storage design is in
 `doc/plans/geometry_graph/mesh_cache.md`.
 
 `save_graph()` / `load_graph()` / `clear_graph()`, JSON version 1:

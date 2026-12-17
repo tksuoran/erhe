@@ -75,12 +75,19 @@ auto write_graph_mesh_graph(Graph_mesh& graph_mesh) -> nlohmann::json
 
 auto make_graph_mesh_bake_key(Graph_mesh& graph_mesh) -> std::optional<erhe::asset_store::Key>
 {
+    erhe::asset_store::Key_builder builder{erhe::asset_store::Item_kind::graph_mesh_bake};
+    builder.add_code_version(graph_mesh_bake_recipe_version);
+    const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = graph_mesh.nodes();
     std::size_t output_count = 0;
-    for (const std::shared_ptr<Geometry_graph_node>& node : graph_mesh.nodes()) {
-        if (!is_self_contained(*node)) {
-            return {};
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        const Geometry_graph_node& node = *nodes[i];
+        if (!is_self_contained(node)) {
+            builder.add_uint_setting("external_node", i);
+            if (!node.append_external_bake_inputs(builder)) {
+                return {};
+            }
         }
-        if (node->is_scene_output()) {
+        if (node.is_scene_output()) {
             ++output_count;
         }
     }
@@ -90,8 +97,6 @@ auto make_graph_mesh_bake_key(Graph_mesh& graph_mesh) -> std::optional<erhe::ass
 
     const nlohmann::json graph_json = write_graph_mesh_graph_json(graph_mesh, Graph_json_scope::evaluation);
     const std::vector<std::uint8_t> bytes = nlohmann::json::to_cbor(graph_json);
-    erhe::asset_store::Key_builder builder{erhe::asset_store::Item_kind::graph_mesh_bake};
-    builder.add_code_version(graph_mesh_bake_recipe_version);
     builder.add_bytes(std::as_bytes(std::span{bytes}));
     return builder.finish();
 }

@@ -8,6 +8,7 @@
 #include "windows/item_reference.hpp"
 #include "scene/scene_root.hpp"
 
+#include "erhe_asset_store/key.hpp"
 #include "erhe_math/curve_path.hpp"
 #include "erhe_scene/curve.hpp"
 #include "erhe_sdf/sdf_descriptor.hpp"
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <span>
 
@@ -186,6 +188,21 @@ void Sdf_curve_profile_node::prepare_for_evaluation()
     if (!m_curve_reference.get() && !m_curve_reference.get_key().name.empty()) {
         log_graph_editor->warn("Sdf_curve_profile_node: curve '{}' not found (unresolved asset reference)", m_curve_reference.get_key().name);
     }
+}
+
+auto Sdf_curve_profile_node::append_external_bake_inputs(erhe::asset_store::Key_builder& builder) const -> bool
+{
+    if ((m_capture_state == Capture_state::missing) || (m_capture_state == Capture_state::not_a_curve)) {
+        return false;
+    }
+    builder.add_uint_setting("profile_state", static_cast<unsigned int>(m_capture_state));
+    builder.add_uint_setting("plane_deviation", std::bit_cast<std::uint32_t>(m_plane_deviation));
+    builder.add_uint_setting("point_count", m_polyline.size());
+    for (const glm::vec2& point : m_polyline) {
+        builder.add_uint_setting("x", std::bit_cast<std::uint32_t>(point.x));
+        builder.add_uint_setting("y", std::bit_cast<std::uint32_t>(point.y));
+    }
+    return true;
 }
 
 void Sdf_curve_profile_node::capture_evaluation_state(const Geometry_graph_node& live_node)

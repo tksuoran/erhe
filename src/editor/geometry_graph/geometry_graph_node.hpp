@@ -14,6 +14,7 @@
 #include <vector>
 
 namespace ax::NodeEditor { class EditorContext; }
+namespace erhe::asset_store { class Key_builder; }
 namespace erhe::graphics { class Texture; }
 namespace erhe::primitive { class Primitive; }
 namespace erhe::scene { class Xformable; using Node = Xformable; }
@@ -137,6 +138,9 @@ public:
     // resolve assets or register asset userships - a shadow clone can be
     // destroyed off the main thread.
     virtual void capture_evaluation_state(const Geometry_graph_node&) {}
+
+    // Main thread after prepare_for_evaluation(); false means the inputs cannot be keyed.
+    [[nodiscard]] virtual auto append_external_bake_inputs(erhe::asset_store::Key_builder&) const -> bool { return false; }
     // Runs on the LIVE node when the run finishes, after the payloads, only for a shadow that evaluated
     // (adopt_evaluation_state()): copy state evaluate() derived on the shadow from inputs and parameters.
     virtual void take_evaluation_state(const Geometry_graph_node&) {}
@@ -201,6 +205,8 @@ public:
     [[nodiscard]] auto get_preview_desired_texture_size() const -> int;
 
 protected:
+    static void append_bake_transform(erhe::asset_store::Key_builder& builder, const glm::mat4& transform);
+
     // Implements Graph_editor_node
     [[nodiscard]] auto pin_key_color(std::size_t key) const -> ImU32 override;
     void commit_parameter_operation(App_context& context, std::string&& before_parameters, std::string&& after_parameters) override;

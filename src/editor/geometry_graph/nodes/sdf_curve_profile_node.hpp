@@ -32,6 +32,7 @@ public:
     void read_parameters (const nlohmann::json& in) override;
     void prepare_for_evaluation() override;
     void capture_evaluation_state(const Geometry_graph_node& live_node) override;
+    [[nodiscard]] auto append_external_bake_inputs(erhe::asset_store::Key_builder& builder) const -> bool override;
     [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
     [[nodiscard]] auto get_referenced_scene_node() const -> std::shared_ptr<erhe::scene::Node> override;
 

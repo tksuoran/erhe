@@ -83,6 +83,9 @@ void Lattice_node::resolve_transform_reference()
         return;
     }
     m_transform_node_reference.resolve(*m_context.asset_manager, get_owning_scene_root().get());
+    if (m_transform_node_reference.get_as<erhe::scene::Node>()) {
+        mark_dirty();
+    }
 }
 
 auto Lattice_node::capture_transform() -> bool
@@ -115,6 +118,15 @@ void Lattice_node::update_live()
 void Lattice_node::prepare_for_evaluation()
 {
     update_live();
+}
+
+auto Lattice_node::append_external_bake_inputs(erhe::asset_store::Key_builder& builder) const -> bool
+{
+    if (!m_transform_node_reference.get_key().name.empty() && !m_transform_node_reference.get_as<erhe::scene::Node>()) {
+        return false;
+    }
+    append_bake_transform(builder, m_captured_transform);
+    return true;
 }
 
 void Lattice_node::capture_evaluation_state(const Geometry_graph_node& live_node)

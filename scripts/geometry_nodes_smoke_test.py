@@ -1282,15 +1282,60 @@ def wait_for_scene_node(scene_name, node_name, tries=6000):
     return False
 
 
+def current_graph_publication():
+    get_graph()
+    entries = call("get_graph_meshes", {"scene_name": scene_name_of_test()})["graph_meshes"]
+    return next(entry for entry in entries if entry["name"] == _current_graph_name)
+
+
+def section_bake_transform_inputs():
+    S = "bake-transform-inputs"
+    scene_name = scene_name_of_test()
+    for type_name in ("transform_from_node", "lattice"):
+        fresh_graph()
+        parent_name = f"Key Parent {type_name}"
+        driver_name = f"Key Driver {type_name}"
+        box = add_node("mesh_box")["id"]
+        transform = add_node(type_name)["id"]
+        output = add_node("output")["id"]
+        connect(box, 0, transform, 0)
+        connect(transform, 0, output, 0)
+
+        set_param(transform, {"transform_node": driver_name})
+        missing = current_graph_publication()
+        check(S, f"{type_name}: unresolved driver leaves the publication unkeyed",
+              missing["has_bake"] and missing["baked_input_key"] is None)
+
+        mutate("create_node", {"name": parent_name, "scene_name": scene_name})
+        wait_for_scene_node(scene_name, parent_name)
+        mutate("create_node", {"name": driver_name, "parent_node_name": parent_name, "scene_name": scene_name})
+        wait_for_scene_node(scene_name, driver_name)
+        resolved = current_graph_publication()
+        key = resolved["baked_input_key"]
+        check(S, f"{type_name}: an identity driver that arrives later enables a key",
+              bool(key) and resolved["baked_revision"] > missing["baked_revision"])
+
+        mutate("set_node_transform", {"node_name": parent_name, "scene_name": scene_name, "translation": [2, 0, 0]})
+        check(S, f"{type_name}: parent movement leaves the local driver key unchanged",
+              current_graph_publication()["baked_input_key"] == key)
+
+        mutate("set_node_transform", {"node_name": driver_name, "scene_name": scene_name, "translation": [1, 0, 0]})
+        moved = current_graph_publication()
+        check(S, f"{type_name}: driver movement changes the key",
+              bool(moved["baked_input_key"]) and moved["baked_input_key"] != key)
+
+        if type_name == "transform_from_node":
+            set_param(transform, {"space": 1})
+            world_key = current_graph_publication()["baked_input_key"]
+            mutate("set_node_transform", {"node_name": parent_name, "scene_name": scene_name, "translation": [4, 0, 0]})
+            moved_world_key = current_graph_publication()["baked_input_key"]
+            check(S, "the world driver key changes when its parent moves",
+                  bool(world_key) and bool(moved_world_key) and moved_world_key != world_key)
+
+
 def section_bake_input_key():
     S = "bake-input-key"
     fresh_graph()
-    scene_name = scene_name_of_test()
-
-    def publication():
-        get_graph()
-        entries = call("get_graph_meshes", {"scene_name": scene_name})["graph_meshes"]
-        return next(entry for entry in entries if entry["name"] == _current_graph_name)
 
     box = add_node("mesh_box")["id"]
     sphere = add_node("mesh_sphere")["id"]
@@ -1299,38 +1344,38 @@ def section_bake_input_key():
     connect(box, 0, join, 0)
     connect(sphere, 0, join, 0)
     connect(join, 0, output, 0)
-    baked = publication()
+    baked = current_graph_publication()
     key = baked["baked_input_key"]
     if not check(S, "the published mesh has an input key", bool(key) and len(key) == 32, str(baked)):
         return
 
     mutate("geometry_graph_set_node_layout", {"node_id": box, "position": [300, 150], "width": 220})
-    moved = publication()
+    moved = current_graph_publication()
     check(S, "a layout edit keeps the input key and revision",
           (moved["baked_input_key"], moved["baked_revision"]) == (key, baked["baked_revision"]))
 
     set_param(sphere, {"radius": 0.75})
-    edited = publication()
+    edited = current_graph_publication()
     check(S, "a parameter edit changes the published key with the revision",
           bool(edited["baked_input_key"]) and edited["baked_input_key"] != key
           and edited["baked_revision"] > baked["baked_revision"])
     mutate("undo")
-    check(S, "undo recovers the original key", publication()["baked_input_key"] == key)
+    check(S, "undo recovers the original key", current_graph_publication()["baked_input_key"] == key)
 
     disconnect(box, 0, join, 0)
     connect(box, 0, join, 0)
-    reordered = publication()["baked_input_key"]
+    reordered = current_graph_publication()["baked_input_key"]
     check(S, "multi-input order changes the key", bool(reordered) and reordered != key)
 
     mutate("geometry_graph_set_display_flags", {"node_id": sphere, "display": True})
-    display = publication()["baked_input_key"]
+    display = current_graph_publication()["baked_input_key"]
     check(S, "the display designation changes the key", bool(display) and display != reordered)
     mutate("geometry_graph_set_display_flags", {"node_id": box, "ghost": True})
-    ghost = publication()["baked_input_key"]
+    ghost = current_graph_publication()["baked_input_key"]
     check(S, "the ghost designation changes the key", bool(ghost) and ghost != display)
 
     add_node("output")
-    check(S, "a second mesh output makes the graph ineligible", publication()["baked_input_key"] is None)
+    check(S, "a second mesh output makes the graph ineligible", current_graph_publication()["baked_input_key"] is None)
 
 
 def section_graph_mesh_asset():
@@ -1600,6 +1645,7 @@ def main():
         section_parameter_abuse,
         section_output_physics_edges,
         section_bake_input_key,
+        section_bake_transform_inputs,
         section_graph_mesh_asset,
         section_residency,
         section_stress,
