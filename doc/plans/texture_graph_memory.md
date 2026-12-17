@@ -242,9 +242,8 @@ deletes this plan.
 - On the desktop (Debug, RTX 5070 laptop) the same load is the other way round:
   8.0 s of GPU time for the passes of 41.6 s, and 30.1 s waiting for the store
   tasks, which run one at a time.
-- Geometry graphs (`doc/plans/open_items.md` Work order item 45): the
-  residency is built (`doc/editor/geometry_nodes.md` "Residency"); left are their output meshes in the editor asset and the cache
-  database under an input key.
+- Geometry graph output caching is planned in
+  `doc/plans/geometry_graph/mesh_cache.md` (item 45).
 - Other computed data of a prepared run, such as the Raytrace BVHs it builds
   when the stored ones do not fit the build (R11.4).
 

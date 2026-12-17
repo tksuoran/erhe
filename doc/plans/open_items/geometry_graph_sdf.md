@@ -9,16 +9,8 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- **45.** Geometry graph caching: output meshes stored like the texture graph
-  bakes (`doc/plans/texture_graph_memory.md`); a plan to write first ("Editor
-  features" below). The release of hidden graphs is built.
-- Geometry graph caching: the residency is built
-  (`doc/editor/geometry_nodes.md` "Residency"). Left is storing the output
-  meshes in the editor asset and the cache database, as the texture graph
-  bakes are (`doc/plans/texture_graph_memory.md` "Later"), so a load evaluates
-  no unchanged graph. Needs a plan: an input key over the graph, its group
-  files and the brushes, scene meshes, curves and transform drivers its source
-  nodes read; and a graph whose mesh came from the store starts released.
+- **45.** Implement the geometry graph output mesh cache in
+  `doc/plans/geometry_graph/mesh_cache.md`.
 - Mesh editing: no weld after an in-place edit; per-facet texcoords with
   seams keep no LOD chain; a reparent that changes only the carrier is not
   re-resolved.
