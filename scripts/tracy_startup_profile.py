@@ -5,7 +5,7 @@ Needs an editor built with -DERHE_PROFILE_LIBRARY=tracy -DERHE_TRACY_ON_DEMAND=O
 (with on-demand ON, Tracy drops everything recorded before the capture tool
 connects, which is the startup). For every run the script starts
 tracy-capture first, launches the editor with ERHE_AI_DRIVER=1 from the repo
-root, waits for "Main loop: completed frame 12" in logs/log.txt, asks the
+root, waits for the editor's frame 12 and the Tracy connection, asks the
 editor to exit over MCP, and exports the capture with tracy-csvexport -u.
 
 Tool locations come from --tracy-dir or the ERHE_TRACY_DIR environment
@@ -21,14 +21,15 @@ Examples:
 import argparse
 import csv
 import os
-import re
 import subprocess
 import sys
 import time
 from collections import defaultdict
 
+import editor_build
+from erhe_mcp import McpClient
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-READY_LINE = "Main loop: completed frame 12"
 
 
 def find_tool(tracy_dir, name):
@@ -39,57 +40,50 @@ def find_tool(tracy_dir, name):
     sys.exit(f"{name} not found in '{tracy_dir}' (use --tracy-dir or ERHE_TRACY_DIR)")
 
 
-def read_log(log_path):
-    try:
-        with open(log_path, encoding="utf-8", errors="replace") as f:
-            return f.read()
-    except OSError:
-        return ""
+def start_capture(capture_exe, out_path):
+    out_path = os.path.abspath(out_path)
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    log_path = f"{out_path}.capture.log"
+    with open(log_path, "w", encoding="utf-8") as log:
+        process = subprocess.Popen([capture_exe, "-o", out_path, "-f"], stdout=log, stderr=subprocess.STDOUT)
+    return process, log_path
+
+
+def wait_for_capture(client, capture_process, capture_log, timeout_s):
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if capture_process.poll() is not None:
+            raise RuntimeError(f"Tracy capture exited with {capture_process.returncode}; see {capture_log}")
+        info = client.call("get_server_info", timeout_s=min(5, max(0.01, deadline - time.monotonic())))
+        if "tracy_connected" not in info:
+            raise RuntimeError("the editor build does not report Tracy connection state")
+        if info["tracy_connected"]:
+            return
+    raise RuntimeError(f"Tracy did not connect; see {capture_log}")
 
 
 def capture(editor, capture_exe, out_path, timeout_s):
-    log_path = os.path.join(REPO_ROOT, "logs", "log.txt")
-    if os.path.exists(log_path):
-        os.remove(log_path)
-    if os.path.exists(out_path):
-        os.remove(out_path)
-    creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    capture_process = subprocess.Popen(
-        [capture_exe, "-o", out_path, "-f"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-    )
-    time.sleep(1.0)
-    env = dict(os.environ, ERHE_AI_DRIVER="1", ERHE_AUTOMATED_TEST="1")
-    start = time.time()
-    editor_process = subprocess.Popen(
-        [editor], cwd=REPO_ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        creationflags=creation_flags
-    )
-    ready_s = None
-    text = ""
-    while ((time.time() - start) < timeout_s) and (editor_process.poll() is None):
-        text = read_log(log_path)
-        if READY_LINE in text:
-            ready_s = time.time() - start
-            break
-        time.sleep(0.05)
-    if ready_s is None:
-        print(f"editor did not reach frame 12 (exit code {editor_process.poll()}); see logs/log.txt")
-    time.sleep(2.0)
-    port = re.search(r"MCP server: listening on 127\.0\.0\.1:(\d+)", read_log(log_path))
-    if (editor_process.poll() is None) and port:
-        subprocess.run(
-            [sys.executable, os.path.join(REPO_ROOT, "scripts", "mcp_call.py"), "request_exit"],
-            cwd=REPO_ROOT, env=dict(env, ERHE_MCP_PORT=port.group(1)), stdout=subprocess.DEVNULL
+    capture_process, capture_log = start_capture(capture_exe, out_path)
+    editor_process = None
+    try:
+        editor_build.wait_for_log_marker(capture_process, capture_log, "Connecting to", timeout_s)
+        start = time.monotonic()
+        editor_process, port = editor_build.launch_editor(
+            editor, environment=editor_build.measurement_environment(), timeout_s=timeout_s, mode_arguments=(),
         )
-    try:
+        ready_s = time.monotonic() - start
+        client = McpClient(port)
+        wait_for_capture(client, capture_process, capture_log, timeout_s)
+        client.call("request_exit")
         editor_process.wait(60)
-    except subprocess.TimeoutExpired:
-        editor_process.kill()
-    try:
-        capture_process.wait(120)
-    except subprocess.TimeoutExpired:
-        capture_process.kill()
-    return ready_s
+        if capture_process.wait(120) != 0:
+            raise RuntimeError(f"Tracy capture failed; see {capture_log}")
+        return ready_s
+    finally:
+        for process in (editor_process, capture_process):
+            if process is not None and process.poll() is None:
+                process.kill()
+                process.wait()
 
 
 def load_events(csvexport_exe, tracy_path):

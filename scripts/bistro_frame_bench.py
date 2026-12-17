@@ -47,11 +47,13 @@ import urllib.request
 import zipfile
 from collections import defaultdict
 
+import editor_build
+from erhe_mcp import McpClient
 from mcp_viewport_isolation import isolate_viewport
+from tracy_startup_profile import start_capture, wait_for_capture
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_PATH = os.path.join(REPO_ROOT, "logs", "log.txt")
-READY_LINE = "Main loop: completed frame 12"
+LOG_PATH = editor_build.log_path(REPO_ROOT)
 DEFAULT_SCENE = "res/editor/assets/bistro_lights_compressed/bistro_lights_c.gltf"
 # The default scene is not in the repository (res/editor/assets/ is
 # ignored): a zip of the bistro_lights_compressed folder (268 MB; the
@@ -190,18 +192,6 @@ def mcp(port, tool, arguments=None):
     return reply
 
 
-def wait_for_ready(editor_process, timeout_s):
-    start = time.time()
-    while ((time.time() - start) < timeout_s) and (editor_process.poll() is None):
-        text = read_log()
-        if READY_LINE in text:
-            port = re.search(r"MCP server: listening on 127\.0\.0\.1:(\d+)", text)
-            if port:
-                return int(port.group(1)), time.time() - start
-        time.sleep(0.1)
-    return None, None
-
-
 def scene_names(port):
     reply = mcp(port, "list_scenes")
     if isinstance(reply, dict) and ("scenes" in reply):
@@ -209,17 +199,16 @@ def scene_names(port):
     return None
 
 
-def wait_until_settled(port, scene_file, timeout_s):
+def wait_until_settled(port, scene_file, timeout_s, *, process=None):
     """Returns (seconds until idle, listed scene name) or (None, None)."""
-    start = time.time()
+    start = time.monotonic()
     listed_name = None
-    while (time.time() - start) < timeout_s:
-        status = mcp(port, "get_async_status")
+    while ((process is None) or (process.poll() is None)) and ((time.monotonic() - start) < timeout_s):
         if listed_name is None:
             listed_name = next((name for name in (scene_names(port) or []) if scene_file in name), None)
+        status = mcp(port, "get_async_status")
         if (listed_name is not None) and isinstance(status, dict) and status.get("idle"):
-            return time.time() - start, listed_name
-        time.sleep(0.5)
+            return time.monotonic() - start, listed_name
     return None, None
 
 
@@ -597,8 +586,6 @@ def main():
     if not os.path.isfile(editor):
         sys.exit(f"editor not found: {editor}")
     ensure_scene(args.scene, drive_id, DEFAULT_SCENE_ARCHIVE_ROOT, test_download=False)
-    if os.path.exists(LOG_PATH):
-        os.remove(LOG_PATH)
     if os.path.exists(args.out):
         os.remove(args.out)
 
@@ -622,31 +609,55 @@ def main():
 
 
 def run_and_analyze(args, capture_exe, csvexport_exe, editor):
-    env = dict(os.environ, ERHE_AI_DRIVER="1", ERHE_AUTOMATED_TEST="1", ERHE_DISABLE_POWER_SAVE="1", ERHE_SPIRV_OPTIMIZATION=("1" if args.spirv_optimization == "on" else "0"))
+    env = editor_build.measurement_environment()
+    env["ERHE_DISABLE_POWER_SAVE"] = "1"
+    env["ERHE_SPIRV_OPTIMIZATION"] = "1" if args.spirv_optimization == "on" else "0"
     if args.port is not None:
         env["ERHE_MCP_PORT"] = str(args.port)
-    creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    editor_process = subprocess.Popen(
-        [editor, "--no-scene"], cwd=REPO_ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        creationflags=creation_flags
+    start = time.monotonic()
+    editor_process, port = editor_build.launch_editor(
+        editor, ["--no-scene"], environment=env, timeout_s=600, mode_arguments=(),
     )
-    port, ready_s = wait_for_ready(editor_process, 600.0)
-    if port is None:
-        sys.exit(f"editor did not reach frame 12 (exit code {editor_process.poll()}); see logs/log.txt")
-    print(f"editor ready in {ready_s:.1f} s, MCP port {port}")
+    print(f"editor ready in {time.monotonic() - start:.1f} s, MCP port {port}")
     # The capture connects once the editor runs: connected before the
     # editor's Tracy listener was up, it was dropped in the handshake
     # (measured on macOS, "client has disconnected during the initial
     # connection handshake") and no capture was written. With
     # ERHE_TRACY_ON_DEMAND the editor records from the connection on, which
     # covers the scene open and the quiet window.
-    capture_process = subprocess.Popen([capture_exe, "-o", args.out, "-f"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(1.0)
+    capture_process = None
+    leave_running = False
+    try:
+        capture_process, capture_log = start_capture(capture_exe, args.out)
+        wait_for_capture(McpClient(port), capture_process, capture_log, 60)
+        measure_scene(args, editor_process, port)
+        if args.keep_running:
+            leave_running = True
+            print(f"editor left running on port {port}; analyse later with --analyze-only once it has exited")
+            capture_code = capture_process.wait()
+        else:
+            mcp(port, "request_exit")
+            editor_process.wait(120)
+            capture_code = capture_process.wait(300)
+        if capture_code != 0:
+            raise RuntimeError(f"Tracy capture failed; see {capture_log}")
+    finally:
+        for process in (None if leave_running else editor_process, capture_process):
+            if process is not None and process.poll() is None:
+                process.kill()
+                process.wait()
+    print()
+    result = analyze(args.out, csvexport_exe, args.frames, args.measure_s)
+    if not args.keep_running:
+        analyze_pacing_records(args.out + ".pacing.json", args.frames)
+    return result
 
+
+def measure_scene(args, editor_process, port):
     scene_file = os.path.basename(args.scene)
-    start = time.time()
+    start = time.monotonic()
     reply = mcp(port, "open_scene", {"path": args.scene})
-    idle_s, scene_name = wait_until_settled(port, scene_file, args.timeout)
+    idle_s, scene_name = wait_until_settled(port, scene_file, args.timeout, process=editor_process)
     if idle_s is None:
         print(f"open_scene did not settle in {args.timeout:.0f} s: {str(reply)[:200]}")
     else:
@@ -688,16 +699,18 @@ def run_and_analyze(args, capture_exe, csvexport_exe, editor):
         print(f"{tool}: {str(reply)[:200]}")
     # Any deferred work the transform change queued (lightmap / BVH / draw
     # list rebuilds) settles before the silence.
-    wait_until_settled(port, scene_file, args.timeout)
+    idle_s, _ = wait_until_settled(port, scene_file, args.timeout, process=editor_process)
+    if idle_s is None:
+        raise RuntimeError(f"scene did not settle before sampling: {args.scene}")
     print(f"settling {args.settle_s:.0f} s without MCP traffic, then measuring {args.measure_s:.0f} s")
     log_offset = len(read_log())
-    time.sleep(args.settle_s)
+    editor_build.wait_for_measurement(editor_process, args.settle_s)
     # One last MCP call marks the start of the quiet window in the capture;
     # it also restarts the frame pacing capture (the Frame_time_record of
     # every frame: fence wait, GPU bracket, submit, present), read back after
     # the window.
     mcp(port, "set_frame_pacing_capture", {"clear": True, "max_frames": 0})
-    time.sleep(args.measure_s)
+    editor_build.wait_for_measurement(editor_process, args.measure_s)
     status = mcp(port, "get_frame_pacing_status")
     if isinstance(status, dict):
         print(f"frame pacing: tier {status.get('tier')}, refresh {status.get('display_refresh_period_ms')} ms, enforce {status.get('frame_pacing_enforce')}")
@@ -714,26 +727,6 @@ def run_and_analyze(args, capture_exe, csvexport_exe, editor):
         print(f"phase log lines during settle + measure ({len(rows)}):")
         for row in rows:
             print("  " + " ".join(f"{k} {v:.0f}" for k, v in row.items() if k in ("full tick", "M1", "frame_start_wait", "M2", "slot_acquire", "scene", "M3", "R", "swapchain", "join_wait")))
-
-    if args.keep_running:
-        print(f"editor left running on port {port}; analyse later with --analyze-only once it has exited")
-        capture_process.wait()
-        return analyze(args.out, csvexport_exe, args.frames, args.measure_s)
-
-    mcp(port, "request_exit")
-    try:
-        editor_process.wait(120)
-    except subprocess.TimeoutExpired:
-        editor_process.kill()
-    try:
-        capture_process.wait(300)
-    except subprocess.TimeoutExpired:
-        capture_process.kill()
-    print()
-    result = analyze(args.out, csvexport_exe, args.frames, args.measure_s)
-    analyze_pacing_records(args.out + ".pacing.json", args.frames)
-    return result
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -23,16 +23,14 @@ import argparse
 import json
 import os
 import pathlib
-import re
 import subprocess
 import sys
-import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import mcp_call  # noqa: E402
+import editor_build  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-LOG = REPO / "logs" / "log.txt"
 FLOATING_WINDOWS = ["PVS", "LOD", "Light Mixer"]
 
 
@@ -69,23 +67,13 @@ def build(tree):
 
 
 def launch(editor):
-    process = subprocess.Popen(
-        [str(editor)], cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
-    )
-    pattern = re.compile(rf"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid {process.pid}\b")
-    deadline = time.monotonic() + 180.0
-    port = None
-    while (port is None) and (time.monotonic() < deadline):
-        require(process.poll() is None, f"the editor exited during startup (code {process.returncode}); see logs/log.txt")
-        if LOG.is_file():
-            for line in LOG.read_text(encoding="utf-8", errors="replace").splitlines():
-                match = pattern.search(line)
-                if match:
-                    port = int(match.group(1))
-        if port is None:
-            time.sleep(0.5)
-    require(port is not None, f"no 'MCP server: listening' line for pid {process.pid} in logs/log.txt")
-    return process, port
+    try:
+        return editor_build.launch_editor(
+            str(editor), working_directory=REPO, environment=dict(os.environ),
+            mode_arguments=(), timeout_s=180.0, start_new_session=True,
+        )
+    except RuntimeError as error:
+        raise Step_failure(str(error)) from error
 
 
 class Editor:
@@ -105,18 +93,6 @@ class Editor:
             return json.loads(text)
         except json.JSONDecodeError:
             raise Step_failure(f"{tool} answered text that is not JSON: {text[:600]}")
-
-    def wait_ready(self):
-        deadline = time.monotonic() + 240.0
-        while time.monotonic() < deadline:
-            require(self.process.poll() is None, f"the editor exited (code {self.process.returncode}) while starting")
-            try:
-                self.call("list_scenes")
-                return
-            except (OSError, Step_failure):
-                time.sleep(0.5)
-        raise Step_failure("the editor did not answer MCP calls within 240 s")
-
 
 def create_scene(editor):
     before = {scene["name"] for scene in editor.call("list_scenes")["scenes"]}
@@ -305,7 +281,6 @@ def main():
         require(editor_path.is_file(), f"no editor binary at {editor_path}")
         process, port = launch(editor_path)
         editor = Editor(process, port)
-        editor.wait_ready()
         scene = create_scene(editor)
         editor.call("set_active_scene", {"scene_name": scene})
         ids = build_level(editor, scene)

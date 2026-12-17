@@ -37,6 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import idle_memory_check as imc  # reuse run-dir isolation + sampling helpers
+import editor_build
 
 GDB_SCRIPT = r'''
 import gdb
@@ -221,7 +222,8 @@ def main() -> int:
 
     out_path = run_dir / "census_gdb_output.log"
     out_file = out_path.open("wb")
-    env = dict(os.environ)
+    env = editor_build.measurement_environment()
+    env["ERHE_LOG_FILE"] = "logs/log.txt"
     if args.debuginfod:
         env.setdefault("DEBUGINFOD_URLS", "https://debuginfod.ubuntu.com")
 
@@ -236,66 +238,59 @@ def main() -> int:
             gdb.stdin.write((command + "\n").encode())
         gdb.stdin.flush()
 
-    send(
-        "set pagination off",
-        "set confirm off",
-        "set width 0",
-        "set breakpoint pending on",
-        "set debuginfod enabled " + ("on" if args.debuginfod else "off"),
-        f"source {script_path}",
-        "run",
-    )
-
     # Find the editor pid (child of gdb) once it spawns.
-    def find_inferior_pid() -> int:
-        for _ in range(200):
-            result = subprocess.run(["pgrep", "-P", str(gdb.pid)], capture_output=True, text=True)
-            pids = [int(p) for p in result.stdout.split()]
-            if pids:
-                return pids[0]
-            time.sleep(0.1)
-        return 0
+    def find_inferior_pid():
+        result = subprocess.run(["pgrep", "-P", str(gdb.pid)], capture_output=True, text=True)
+        pids = result.stdout.split()
+        return int(pids[0]) if pids else None
 
-    inferior_pid = find_inferior_pid()
-    if inferior_pid == 0:
-        print("error: editor did not spawn under gdb", file=sys.stderr)
-        gdb.kill()
-        return 2
-    print(f"gdb pid {gdb.pid}, editor pid {inferior_pid}")
-
-    # Wait for readiness marker in the run log.
-    log_file = run_dir / "logs" / "log.txt"
-    t0 = time.monotonic()
-    while time.monotonic() - t0 < args.readiness_timeout:
-        if gdb.poll() is not None:
-            print(f"error: gdb exited during startup; see {out_path}", file=sys.stderr)
-            return 2
-        if log_file.is_file() and imc.READINESS_MARKER in log_file.read_text(errors="replace"):
-            break
-        time.sleep(0.5)
-    else:
-        print("error: readiness marker not seen; killing", file=sys.stderr)
-        gdb.kill()
-        return 2
-    print(f"editor ready after {time.monotonic() - t0:.1f}s; settling {args.settle:.0f}s")
-    time.sleep(args.settle)
-
-    sample_begin = imc.take_sample(inferior_pid, 0.0)
-    os.kill(inferior_pid, signal.SIGINT)  # gdb intercepts: editor never sees it
-    send("python census_enable()", "continue")
-    census_t0 = time.monotonic()
-    print(f"census running for {args.duration:.0f}s ...")
-    time.sleep(args.duration)
-    census_seconds = time.monotonic() - census_t0
-    sample_end = imc.take_sample(inferior_pid, census_seconds)
-
-    os.kill(inferior_pid, signal.SIGINT)
-    send("python census_report()", "kill", "quit")
+    inferior_pid = None
     try:
+        send(
+            "set pagination off",
+            "set confirm off",
+            "set width 0",
+            "set breakpoint pending on",
+            "set startup-with-shell off",
+            "set debuginfod enabled " + ("on" if args.debuginfod else "off"),
+            f"source {script_path}",
+            "run",
+        )
+        inferior_pid = editor_build.wait_for_process_condition(gdb, find_inferior_pid, 20, "the GDB inferior")
+        print(f"gdb pid {gdb.pid}, editor pid {inferior_pid}")
+
+        t0 = time.monotonic()
+        editor_build.wait_for_log_marker(
+            gdb, run_dir / "logs" / "log.txt", imc.READINESS_MARKER, args.readiness_timeout
+        )
+        print(f"editor ready after {time.monotonic() - t0:.1f}s; settling {args.settle:.0f}s")
+        editor_build.wait_for_measurement(gdb, args.settle)
+
+        sample_begin = imc.take_sample(inferior_pid, 0.0)
+        os.kill(inferior_pid, signal.SIGINT)  # gdb intercepts: editor never sees it
+        send("python census_enable()", "continue")
+        census_t0 = time.monotonic()
+        print(f"census running for {args.duration:.0f}s ...")
+        editor_build.wait_for_measurement(gdb, args.duration)
+        census_seconds = time.monotonic() - census_t0
+        sample_end = imc.take_sample(inferior_pid, census_seconds)
+
+        os.kill(inferior_pid, signal.SIGINT)
+        send("python census_report()", "kill", "quit")
         gdb.wait(timeout=60)
-    except subprocess.TimeoutExpired:
-        gdb.kill()
-    out_file.close()
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(f"error: {error}; see {out_path}", file=sys.stderr)
+        return 2
+    finally:
+        if gdb.poll() is None:
+            if inferior_pid is not None and find_inferior_pid() == inferior_pid:
+                try:
+                    os.kill(inferior_pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            gdb.kill()
+            gdb.wait()
+        out_file.close()
 
     # Parse counts.
     text = out_path.read_text(errors="replace")

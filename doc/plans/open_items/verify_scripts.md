@@ -6,15 +6,6 @@ One topic of `doc/plans/open_items.md`, which states the rules of the list.
 
 Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
 
-## An agent can close
-
-- No time-based sleeps (AGENTS.md "Waiting for the editor: no time-based
-  sleeps"): the checks follow the rule. Left are the editor waits of the
-  measurement and hand-off scripts: `bistro_frame_bench.py`,
-  `render_thread_bench.py`, `scene_load_profile.py`,
-  `tracy_startup_profile.py`, `frame_pacing_live_gate.py`,
-  `vk_alloc_census.py`, `level_test_session.py`, `device_loss_repro.py`.
-
 ## Needs another platform or hardware
 
 - `editor --headless` (`doc/agents/editor_runs.md` "Headless runs") is built

@@ -49,11 +49,11 @@ import statistics
 import subprocess
 import sys
 import time
-import urllib.request
+
+import editor_build
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 GRAPHICS_CONFIG = REPO_ROOT / "config" / "editor" / "erhe_graphics.json"
-LOG_PATH = REPO_ROOT / "logs" / "log.txt"
 
 
 def mcp(port, *args):
@@ -65,19 +65,6 @@ def mcp(port, *args):
         return json.loads(completed.stdout)
     except json.JSONDecodeError:
         return completed.stdout.strip() # tools that answer with plain text (request_exit)
-
-
-def wait_health(port, timeout_s):
-    deadline = time.monotonic() + timeout_s
-    while time.monotonic() < deadline:
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1.0) as response:
-                if response.status == 200:
-                    return True
-        except OSError:
-            pass
-        time.sleep(0.5)
-    return False
 
 
 def quantile(values, q):
@@ -298,14 +285,14 @@ def main():
     editor = pathlib.Path(args.editor)
     if not editor.is_absolute():
         editor = REPO_ROOT / editor
-    env = dict(os.environ)
-    env["ERHE_AI_DRIVER"] = "1"
-    env.setdefault("ERHE_AUTOMATED_TEST", "1")
+    env = editor_build.measurement_environment()
+    env["ERHE_MCP_PORT"] = str(args.port)
     # The gate measures the focused rate; --power-save-cycle drives the activity through MCP.
     env["ERHE_DISABLE_POWER_SAVE"] = "1"
     for item in args.env:
         key, _, value = item.partition("=")
         env[key] = value
+    log_path = pathlib.Path(editor_build.log_path(REPO_ROOT, env))
 
     original_config = GRAPHICS_CONFIG.read_text(encoding="utf-8") if args.graphics else None
     if args.graphics:
@@ -320,37 +307,40 @@ def main():
     failures = 0
     try:
         for run in range(1, args.runs + 1):
-            process = subprocess.Popen([str(editor)], cwd=str(REPO_ROOT), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
-                if not wait_health(args.port, 120.0):
-                    print(f"run {run}: MCP server did not come up")
-                    failures += 1
-                    continue
+                process, port = editor_build.launch_editor(
+                    str(editor), environment=env, mode_arguments=(), timeout_s=120.0
+                )
+            except RuntimeError as error:
+                print(f"run {run}: {error}")
+                failures += 1
+                continue
+            try:
                 if args.power_save_cycle:
                     print(f"run {run}:")
-                    if not power_save_cycle(args.port):
+                    if not power_save_cycle(port):
                         failures += 1
-                    mcp(args.port, "request_exit")
+                    mcp(port, "request_exit")
                     continue
-                time.sleep(args.settle)
+                editor_build.wait_for_measurement(process, args.settle)
                 if args.pin_min_vsyncs is not None:
-                    mcp(args.port, "set_frame_pacing_min_vsyncs", json.dumps({"min_vsyncs": args.pin_min_vsyncs}))
-                    time.sleep(args.settle)
-                status = mcp(args.port, "get_frame_pacing_status")
+                    mcp(port, "set_frame_pacing_min_vsyncs", json.dumps({"min_vsyncs": args.pin_min_vsyncs}))
+                    editor_build.wait_for_measurement(process, args.settle)
+                status = mcp(port, "get_frame_pacing_status")
                 frames = []
                 for window in range(args.windows):
                     if window > 0:
-                        time.sleep(1.2)
-                    frames += mcp(args.port, "get_frame_pacing_frames").get("frames", [])
-                undisplayed = "were not displayed" in LOG_PATH.read_text(encoding="utf-8", errors="replace")
+                        editor_build.wait_for_measurement(process, 1.2)
+                    frames += mcp(port, "get_frame_pacing_frames").get("frames", [])
+                undisplayed = "were not displayed" in log_path.read_text(encoding="utf-8", errors="replace")
                 result = analyze(frames, status)
                 print_run(run, args.label, result, undisplayed)
-                history = fetch_history(args.port, args.history) if (args.history > 0) else []
+                history = fetch_history(port, args.history) if (args.history > 0) else []
                 if history:
                     print_transitions(run, history)
                 if out_dir:
                     (out_dir / f"run_{run}.json").write_text(json.dumps({"status": status, "frames": frames, "history": history}, indent=1) + "\n", encoding="utf-8")
-                mcp(args.port, "request_exit")
+                mcp(port, "request_exit")
             finally:
                 try:
                     process.wait(timeout=30)

@@ -146,6 +146,13 @@ its log says it serves calls. A script takes
 and its client from `editor_client()`, which launches a headless editor for
 the run, or attaches to the one `--port` names.
 
+Measurement scripts wait for the state they measure through the editor log
+or MCP. The scene load profiler waits for the `scene_payload_release`
+background work to drain before reopening a scene. The Tracy scripts read
+`tracy_connected` from `get_server_info` before opening the measured scene or
+ending a startup capture. Quiet warm-up and sampling intervals run against
+the wall clock without MCP traffic, and a process exit ends them early.
+
 The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `scripts/curve_verify.py`, `scripts/navigation_verify.py`,
 `scripts/prepared_asset_verify.py`, `scripts/prepared_asset_bistro_verify.py`,

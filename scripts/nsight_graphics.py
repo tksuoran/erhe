@@ -35,6 +35,7 @@ import sys
 import time
 
 import bistro_frame_bench as bench
+import editor_build
 
 REPO_ROOT = bench.REPO_ROOT
 FINAL_STATES = ("stopped", "failed")
@@ -161,11 +162,17 @@ def run(args):
     editor = args.editor if os.path.isabs(args.editor) else os.path.join(REPO_ROOT, args.editor)
     out_dir = os.path.abspath(args.out_dir)
     os.makedirs(out_dir, exist_ok=True)
-    if os.path.exists(bench.LOG_PATH):
-        os.remove(bench.LOG_PATH)
-
     spirv_optimization = "1" if args.spirv_optimization == "on" else "0"
-    env = ";".join(["ERHE_AI_DRIVER=1", f"ERHE_SPIRV_OPTIMIZATION={spirv_optimization}"] + args.env) + ";"
+    environment = {
+        "ERHE_AI_DRIVER": "1",
+        "ERHE_SPIRV_OPTIMIZATION": spirv_optimization,
+        "ERHE_LOG_FILE": bench.LOG_PATH,
+    }
+    environment.update(item.split("=", 1) for item in args.env)
+    log_path = editor_build.log_path(REPO_ROOT, environment)
+    if os.path.exists(log_path):
+        os.remove(log_path)
+    env = ";".join(f"{key}={value}" for key, value in environment.items()) + ";"
     ngfx_log_path = os.path.join(out_dir, "ngfx.log")
     launched = time.time()
     with open(ngfx_log_path, "w") as ngfx_log:
@@ -180,11 +187,14 @@ def run(args):
         ngfx_process.kill()
         sys.exit(f"editor did not start under ngfx; see {ngfx_log_path}")
     editor_process = Editor_process(pid)
-    port, ready_s = bench.wait_for_ready(editor_process, args.timeout)
-    if port is None:
+    start = time.monotonic()
+    try:
+        port = editor_build.wait_for_editor_ready(ngfx_process, log_path, args.timeout, editor_pid=pid)
+    except RuntimeError as error:
         ngfx_process.kill()
-        sys.exit(f"editor (pid {pid}) not ready; see logs/log.txt and {ngfx_log_path}")
-    print(f"editor pid {pid} ready in {ready_s:.1f} s, MCP port {port}")
+        ngfx_process.wait()
+        sys.exit(f"{error}; see {ngfx_log_path}")
+    print(f"editor pid {pid} ready in {time.monotonic() - start:.1f} s, MCP port {port}")
 
     def call(tool, arguments=None):
         return bench.mcp(port, tool, arguments)
@@ -201,13 +211,10 @@ def run(args):
         else:
             scene_file = os.path.basename(args.scene)
             call("open_scene", {"path": args.scene})
-            idle_s = bench.wait_until_settled(port, scene_file, args.timeout)
+            idle_s, scene_name = bench.wait_until_settled(port, scene_file, args.timeout, process=editor_process)
             if idle_s is None:
                 raise RuntimeError("open_scene did not settle")
             print(f"open: idle after {idle_s:.1f} s")
-            scene_name = next((name for name in (bench.scene_names(port) or []) if scene_file in name), None)
-            if scene_name is None:
-                raise RuntimeError("scene not listed")
             for node_name, translation, rotation in (
                 ("Camera", json.loads(args.camera_translation), json.loads(args.camera_rotation)),
                 (scene_name, json.loads(args.root_translation), json.loads(args.root_rotation)),
@@ -221,7 +228,8 @@ def run(args):
         for spec in args.mcp:
             tool, _, arguments = spec.partition("=")
             print(f"{tool}: {json.dumps(call(tool, json.loads(arguments) if arguments else {}))}")
-        if bench.wait_until_settled(port, scene_file, args.timeout) is None:
+        idle_s, _ = bench.wait_until_settled(port, scene_file, args.timeout, process=editor_process)
+        if idle_s is None:
             raise RuntimeError("scene did not settle after the setup calls")
 
         tool = "start_nsight_gpu_trace" if (args.activity == "trace") else "start_nsight_graphics_capture"

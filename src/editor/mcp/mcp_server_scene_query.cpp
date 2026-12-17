@@ -98,6 +98,7 @@
 #include "erhe_physics/physics_joint_settings.hpp"
 #include "erhe_physics/physics_material.hpp"
 #include "erhe_primitive/material.hpp"
+#include "erhe_profile/profile.hpp"
 #include "erhe_raytrace/iinstance.hpp"
 #include "erhe_raytrace/iscene.hpp"
 #include "erhe_raytrace/ray.hpp"
@@ -2958,12 +2959,18 @@ auto Mcp_server::query_scene_materials(const json& args) -> std::string
 auto Mcp_server::query_server_info(const json& args) -> std::string
 {
     static_cast<void>(args);
+#if defined(ERHE_PROFILE_LIBRARY_TRACY) && defined(TRACY_ENABLE)
+    const bool tracy_connected = TracyIsConnected;
+#else
+    const bool tracy_connected = false;
+#endif
     return make_json_content({
-        {"name",    "erhe-editor"},
-        {"version", "0.2.0"},
-        {"pid",     get_process_id()},
-        {"build",   c_mcp_build_timestamp},
-        {"port",    m_port}
+        {"name",            "erhe-editor"},
+        {"version",         "0.2.0"},
+        {"pid",             get_process_id()},
+        {"build",           c_mcp_build_timestamp},
+        {"port",            m_port},
+        {"tracy_connected", tracy_connected}
     }).dump();
 }
 

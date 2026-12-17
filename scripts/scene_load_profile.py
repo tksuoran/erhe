@@ -26,11 +26,13 @@ import re
 import subprocess
 import sys
 import time
-import editor_build  # noqa: E402
+
+import editor_build
+from erhe_mcp import McpClient
+from tracy_startup_profile import start_capture, wait_for_capture
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_PATH = editor_build.log_path(REPO_ROOT)
-READY_LINE = "Main loop: completed frame 12"
 DEFAULT_SCENE = "res/editor/assets/bistro_lights_compressed/bistro_lights_c.gltf"
 
 
@@ -63,18 +65,6 @@ def mcp(port, tool, arguments=None):
     return reply
 
 
-def wait_for_ready(editor_process, timeout_s):
-    start = time.time()
-    while ((time.time() - start) < timeout_s) and (editor_process.poll() is None):
-        text = read_log()
-        if READY_LINE in text:
-            port = re.search(r"MCP server: listening on 127\.0\.0\.1:(\d+)", text)
-            if port:
-                return int(port.group(1)), time.time() - start
-        time.sleep(0.1)
-    return None, None
-
-
 def scene_stem(scene_path):
     """The listed name of a scene opened from scene_path: load_scene names the
     scene after the file stem (no extension). The --no-scene startup scene
@@ -92,18 +82,17 @@ def scene_names(port):
     return None
 
 
-def wait_until_settled(port, scene_path, timeout_s):
+def wait_until_settled(port, scene_path, timeout_s, *, process=None):
     """Returns (seconds until the scene is listed, seconds until idle)."""
-    start = time.time()
+    start = time.monotonic()
     listed_s = None
     scene_file = scene_stem(scene_path)
-    while (time.time() - start) < timeout_s:
-        status = mcp(port, "get_async_status")
+    while ((process is None) or (process.poll() is None)) and ((time.monotonic() - start) < timeout_s):
         if (listed_s is None) and any(scene_file in name for name in (scene_names(port) or [])):
-            listed_s = time.time() - start
+            listed_s = time.monotonic() - start
+        status = mcp(port, "get_async_status")
         if isinstance(status, dict) and status.get("idle") and (listed_s is not None):
-            return listed_s, time.time() - start
-        time.sleep(0.25)
+            return listed_s, time.monotonic() - start
     return listed_s, None
 
 
@@ -158,48 +147,60 @@ def main():
     editor = args.editor if os.path.isabs(args.editor) else os.path.join(REPO_ROOT, args.editor)
     if not os.path.isfile(editor):
         sys.exit(f"editor not found: {editor}")
-    if os.path.exists(LOG_PATH):
-        os.remove(LOG_PATH)
-
     capture_process = None
-    if args.tracy_dir:
-        capture_exe = next(
-            (p for p in (os.path.join(args.tracy_dir, "tracy-capture.exe"), os.path.join(args.tracy_dir, "tracy-capture")) if os.path.isfile(p)),
-            None
-        )
-        if capture_exe is None:
-            sys.exit(f"tracy-capture not found in {args.tracy_dir}")
-        if os.path.exists(args.out):
-            os.remove(args.out)
-        capture_process = subprocess.Popen([capture_exe, "-o", args.out, "-f"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(1.0)
+    editor_process = None
+    try:
+        if args.tracy_dir:
+            capture_exe = next(
+                (p for p in (os.path.join(args.tracy_dir, "tracy-capture.exe"), os.path.join(args.tracy_dir, "tracy-capture")) if os.path.isfile(p)),
+                None
+            )
+            if capture_exe is None:
+                sys.exit(f"tracy-capture not found in {args.tracy_dir}")
+            capture_process, capture_log = start_capture(capture_exe, args.out)
+            editor_build.wait_for_log_marker(capture_process, capture_log, "Connecting to", 60)
 
-    env = editor_build.measurement_environment()
-    if args.port is not None:
-        env["ERHE_MCP_PORT"] = str(args.port)
-    creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    editor_process = subprocess.Popen(
-        [editor, *editor_build.MODE_ARGUMENTS, "--no-scene"], cwd=REPO_ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        creationflags=creation_flags
-    )
-    port, ready_s = wait_for_ready(editor_process, 600.0)
-    if port is None:
-        sys.exit(f"editor did not reach frame 12 (exit code {editor_process.poll()}); see {editor_build.LOG_FILE}")
-    print(f"editor ready in {ready_s:.1f} s, MCP port {port}")
+        env = editor_build.measurement_environment()
+        if args.port is not None:
+            env["ERHE_MCP_PORT"] = str(args.port)
+        start = time.monotonic()
+        editor_process, port = editor_build.launch_editor(editor, ["--no-scene"], environment=env, timeout_s=600)
+        print(f"editor ready in {time.monotonic() - start:.1f} s, MCP port {port}")
+        if capture_process is not None:
+            wait_for_capture(McpClient(port), capture_process, capture_log, 60)
 
+        profile_opens(args, editor_process, port)
+        mcp(port, "request_exit")
+        editor_process.wait(120)
+        if capture_process is not None:
+            if capture_process.wait(300) != 0:
+                raise RuntimeError(f"Tracy capture failed; see {capture_log}")
+            print(f"capture: {args.out}")
+    finally:
+        for process in (editor_process, capture_process):
+            if process is not None and process.poll() is None:
+                process.kill()
+                process.wait()
+
+
+def profile_opens(args, process, port):
     scene_path = args.scene
     for open_index in range(1, args.opens + 1):
         marker_offset = len(read_log())
-        start = time.time()
+        start = time.monotonic()
         reply = mcp(port, args.tool, {"path": scene_path})
-        listed_s, idle_s = wait_until_settled(port, scene_path, args.timeout)
-        total_s = time.time() - start
+        listed_s, idle_s = wait_until_settled(port, scene_path, args.timeout, process=process)
+        total_s = time.monotonic() - start
         listed_text = f"{listed_s:.2f} s" if listed_s is not None else "never"
         idle_text = f"{idle_s:.2f} s" if idle_s is not None else f"not idle after {total_s:.0f} s"
         print(f"open {open_index}: scene listed after {listed_text}, idle after {idle_text}")
         if not isinstance(reply, dict):
             print(f"  open_scene replied: {str(reply)[:200]}")
         summarize_log(read_log(), marker_offset)
+        if idle_s is None:
+            if process.returncode is not None:
+                raise RuntimeError(f"editor exited with {process.returncode} during scene open")
+            raise RuntimeError(f"scene did not settle: {scene_path}")
         if args.render_image:
             image_path = args.render_image if open_index == 1 else re.sub(r"(\.[^.]+)$", lambda m: "_" + str(open_index) + m.group(1), args.render_image)
             image_path = os.path.abspath(image_path)
@@ -216,46 +217,28 @@ def main():
             })
             print(f"  render: {image_path} {'ok' if os.path.isfile(image_path) else 'FAILED: ' + str(render)[:200]}")
         if (open_index < args.opens) or not args.keep_open:
-            close_log_offset = len(read_log())
-            for name in (scene_names(port) or []):
-                if scene_stem(scene_path) in name:
-                    mcp(port, "close_scene", {"scene_name": name})
-            close_start = time.time()
-            gone_s = None
-            while (time.time() - close_start) < 120.0:
+            closing = [name for name in (scene_names(port) or []) if scene_stem(scene_path) in name]
+            close_start = time.monotonic()
+            for name in closing:
+                mcp(port, "close_scene", {"scene_name": name})
+            while (process.poll() is None) and ((time.monotonic() - close_start) < 120.0):
                 names = scene_names(port)
                 if (names is not None) and not any(scene_stem(scene_path) in name for name in names):
-                    gone_s = time.time() - close_start
                     break
-                time.sleep(0.25)
-            # The close runs on the main thread; a stalled main loop delays the
-            # list_scenes reply, so this is the user-visible close time.
-            print(f"close {open_index}: scene gone after {gone_s:.2f} s" if gone_s is not None else f"close {open_index}: scene still listed after 120 s")
+            else:
+                raise RuntimeError(f"scene close was not confirmed: {scene_path}; see {LOG_PATH}")
+            print(f"close {open_index}: scene gone after {time.monotonic() - close_start:.2f} s")
             # The closed scene's mesh payload is freed by a worker task
             # (Scene_payload_release) that runs for seconds after the close and
-            # contends with a reopen on the process heap. Wait for its log line
-            # so the next open measures the caches, not that contention.
-            freed_s = None
-            while (time.time() - close_start) < 300.0:
-                m = re.search(r"scene payload release: .* released in (\d+) ms", read_log()[close_log_offset:])
-                if m:
-                    freed_s = time.time() - close_start
+            # contends with a reopen on the process heap.
+            while (process.poll() is None) and ((time.monotonic() - close_start) < 300.0):
+                status = mcp(port, "get_async_status")
+                release = status.get("background", {}).get("scene_payload_release") if isinstance(status, dict) else None
+                if release is not None and not any(release.values()):
+                    print(f"release {open_index}: payload freed after {time.monotonic() - close_start:.2f} s")
                     break
-                time.sleep(0.25)
-            print(f"release {open_index}: payload freed after {freed_s:.2f} s" if freed_s is not None else f"release {open_index}: no payload release line after 300 s")
-            time.sleep(1.0)
-
-    mcp(port, "request_exit")
-    try:
-        editor_process.wait(120)
-    except subprocess.TimeoutExpired:
-        editor_process.kill()
-    if capture_process is not None:
-        try:
-            capture_process.wait(300)
-        except subprocess.TimeoutExpired:
-            capture_process.kill()
-        print(f"capture: {args.out}")
+            else:
+                raise RuntimeError(f"scene payload release did not settle after closing {closing}; see {LOG_PATH}")
 
 
 if __name__ == "__main__":

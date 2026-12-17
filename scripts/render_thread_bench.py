@@ -46,6 +46,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import editor_build
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from idle_memory_check import apply_override  # noqa: E402
@@ -239,6 +241,7 @@ def run_once(args: argparse.Namespace, runs_root: Path, config_name: str, index:
     editor = find_editor(args)
     env = dict(os.environ)
     env["ERHE_AI_DRIVER"] = "1"
+    env["ERHE_LOG_FILE"] = "logs/log.txt"
     env.setdefault("ERHE_AUTOMATED_TEST", "1")
     env["ERHE_DISABLE_POWER_SAVE"] = "1"  # wall-clock measurement of an unfocused window
     env["ERHE_SPIRV_OPTIMIZATION"] = "1" if args.spirv_optimization == "on" else "0"
@@ -247,54 +250,49 @@ def run_once(args: argparse.Namespace, runs_root: Path, config_name: str, index:
     env.update(CONFIGS[config_name])
 
     cmd = (args.wrapper.split() if args.wrapper else []) + [str(editor), "--commands", SCENES[args.scene]]
-    stdout_log = (run_dir / "editor_stdout.log").open("wb")
-    t0 = time.monotonic()
-    proc = subprocess.Popen(cmd, cwd=run_dir, env=env, stdout=stdout_log, stderr=subprocess.STDOUT, start_new_session=True)
+    with (run_dir / "editor_stdout.log").open("wb") as stdout_log:
+        proc = subprocess.Popen(cmd, cwd=run_dir, env=env, stdout=stdout_log, stderr=subprocess.STDOUT, start_new_session=True)
     print(f"[{name}] pid {proc.pid} in {run_dir}", flush=True)
 
     log_file = run_dir / "logs" / "log.txt"
-    ready = False
-    while time.monotonic() - t0 < args.readiness_timeout:
-        if proc.poll() is not None:
-            break
-        if log_file.is_file() and READINESS_MARKER in log_file.read_text(errors="replace"):
-            ready = True
-            break
-        time.sleep(0.5)
-    if not ready and proc.poll() is None:
-        os.killpg(proc.pid, signal.SIGKILL)
-        raise SystemExit(f"[{name}] readiness marker not seen; killed")
-
     # The capture connects after the readiness marker: connecting while
     # the Tracy client is still starting up (macOS) ends in "disconnected
     # during the initial connection handshake". The client records on
     # demand, so the capture starts at frame 12; the warm-up skip covers it.
     capture = None
-    if args.tracy and ready:
-        capture_exe = find_tracy_capture(args)
-        capture_log = (run_dir / "tracy_capture.log").open("wb")
-        capture = subprocess.Popen(
-            [capture_exe, "-o", str(run_dir / "capture.tracy"), "-a", "127.0.0.1", "-f"],
-            stdout=capture_log, stderr=subprocess.STDOUT
-        )
-
     cpu_samples = defaultdict(lambda: defaultdict(int))
-    deadline = time.monotonic() + args.run_timeout
-    while proc.poll() is None and time.monotonic() < deadline:
-        if args.sample_cpus:
-            sample_thread_cpus(proc.pid, cpu_samples)
-        time.sleep(0.2)
     try:
-        proc.wait(timeout=max(0.0, deadline - time.monotonic()))
-    except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
-        raise SystemExit(f"[{name}] editor did not quit after {args.frames} frames; killed")
-    if capture is not None:
+        editor_build.wait_for_log_marker(proc, log_file, READINESS_MARKER, args.readiness_timeout)
+        if args.tracy:
+            capture_exe = find_tracy_capture(args)
+            with (run_dir / "tracy_capture.log").open("wb") as capture_log:
+                capture = subprocess.Popen(
+                    [capture_exe, "-o", str(run_dir / "capture.tracy"), "-a", "127.0.0.1", "-f"],
+                    stdout=capture_log, stderr=subprocess.STDOUT
+                )
+        deadline = time.monotonic() + args.run_timeout
+        while args.sample_cpus and (proc.poll() is None):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            sample_thread_cpus(proc.pid, cpu_samples)
+            try:
+                proc.wait(timeout=min(0.2, remaining))
+            except subprocess.TimeoutExpired:
+                continue
         try:
-            capture.wait(timeout=120)
-        except subprocess.TimeoutExpired:
+            proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(f"[{name}] editor did not quit after {args.frames} frames") from error
+        if capture is not None and capture.wait(timeout=120) != 0:
+            raise RuntimeError(f"[{name}] Tracy capture failed; see {run_dir / 'tracy_capture.log'}")
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+        if capture is not None and capture.poll() is None:
             capture.kill()
-            print(f"[{name}] tracy-capture did not finish; killed", flush=True)
+            capture.wait()
 
     rows = parse_phase_lines(log_file.read_text(errors="replace"))
     summary = steady_state(rows, args.skip)

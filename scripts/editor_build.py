@@ -68,9 +68,10 @@ def check_environment():
     return env
 
 
-def log_path(working_directory=REPO_ROOT):
-    """The log of an editor launched in that directory with one of the environments above."""
-    return os.path.join(working_directory, LOG_FILE)
+def log_path(working_directory=REPO_ROOT, environment=None):
+    """The editor log for the given launch environment, defaulting to the verify log."""
+    relative_log = LOG_FILE if environment is None else (environment.get("ERHE_LOG_FILE") or os.path.join("logs", "log.txt"))
+    return os.path.join(working_directory, relative_log)
 
 
 def default_editor():
@@ -81,45 +82,83 @@ def default_editor():
     return next((path for path in _CANDIDATES if os.path.isfile(os.path.join(REPO_ROOT, path))), _CANDIDATES[0])
 
 
+def wait_for_process_condition(process, condition, timeout_s, description):
+    """Read a log or other external state until it is ready, the process exits, or the timeout expires."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        result = condition()
+        if result:
+            return result
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError(f"timed out waiting for {description}")
+        try:
+            code = process.wait(timeout=min(0.1, remaining))
+        except subprocess.TimeoutExpired:
+            continue
+        raise RuntimeError(f"process {process.pid} exited with {code} while waiting for {description}")
+
+
+def wait_for_log_marker(process, log, marker, timeout_s):
+    def marker_written():
+        try:
+            with open(log, encoding="utf-8", errors="replace") as handle:
+                return marker in handle.read()
+        except FileNotFoundError:
+            return False
+
+    return wait_for_process_condition(process, marker_written, timeout_s, f"{marker!r} in {log}")
+
+
+def wait_for_measurement(process, seconds):
+    """Let a wall-clock sample elapse without sending work to the editor."""
+    try:
+        code = process.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return
+    raise RuntimeError(f"process {process.pid} exited with {code} during a {seconds:g} s measurement interval")
+
+
 def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, environment=None, stderr_path=None, timeout_s=300.0,
-                  mode_arguments=None):
+                  mode_arguments=None, start_new_session=False):
     """Launches an editor (a path relative to the repository root, or absolute) and returns (process, port) once its log names
     the MCP port of this process and frame 12 is done. The environment is check_environment() and the mode MODE_ARGUMENTS unless given."""
     exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
     if not os.path.isfile(exe):
         raise RuntimeError(f"no editor at {exe}")
-    log = log_path(working_directory)
+    environment = check_environment() if environment is None else environment
+    log = log_path(working_directory, environment)
     os.makedirs(os.path.dirname(log), exist_ok=True)
     open(log, "w").close()
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     with open(stderr_path or os.devnull, "w", encoding="utf-8") as stderr_file:
         process = subprocess.Popen([exe, *(MODE_ARGUMENTS if mode_arguments is None else mode_arguments), *extra_arguments], cwd=working_directory,
-                                   env=check_environment() if environment is None else environment,
-                                   creationflags=flags, stdout=subprocess.DEVNULL, stderr=stderr_file)
+                                   env=environment, creationflags=flags, start_new_session=start_new_session,
+                                   stdout=subprocess.DEVNULL, stderr=stderr_file)
     try:
-        return process, _wait_ready(process, log, timeout_s)
+        return process, wait_for_editor_ready(process, log, timeout_s)
     except BaseException:  # an interrupt too: nothing else knows the process yet
         process.kill()
         process.wait()
         raise
 
 
-def _wait_ready(process, log, timeout_s):
+def wait_for_editor_ready(process, log, timeout_s, *, editor_pid=None):
+    """Wait for frame 12 and read the port of the editor, including one launched by a profiler."""
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
-    deadline = time.monotonic() + timeout_s
-    while time.monotonic() < deadline:
-        with open(log, "r", encoding="utf-8", errors="replace") as handle:
-            text = handle.read()
-        ports = [int(m.group(1)) for m in pattern.finditer(text) if int(m.group(2)) == process.pid]
-        if ports and ("Main loop: completed frame 12" in text):
-            return ports[0]
-        # Before the MCP server answers, the log is the only report: read it again after a while, or at once when the process exits.
+    pid = process.pid if editor_pid is None else editor_pid
+
+    def ready_port():
         try:
-            code = process.wait(timeout=0.1)
-        except subprocess.TimeoutExpired:
-            continue
-        raise RuntimeError(f"editor exited with {code} during startup; see {log}")
-    raise RuntimeError(f"editor did not become ready; see {log}")
+            with open(log, "r", encoding="utf-8", errors="replace") as handle:
+                text = handle.read()
+        except FileNotFoundError:
+            return None
+        if "Main loop: completed frame 12" in text:
+            return next((int(match.group(1)) for match in pattern.finditer(text) if int(match.group(2)) == pid), None)
+        return None
+
+    return wait_for_process_condition(process, ready_port, timeout_s, f"editor readiness in {log}")
 
 
 def main():

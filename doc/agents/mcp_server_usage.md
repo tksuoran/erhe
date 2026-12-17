@@ -47,7 +47,8 @@ Caveats:
   fallback scan may move the server off 3743 when the port is taken (e.g. a
   second editor). Set `ERHE_MCP_PORT` to give an instance a deterministic
   port, and verify identity with `get_server_info` (it reports pid + build
-  timestamp).
+  timestamp). Its `tracy_connected` field reports whether the editor has an
+  active Tracy capture connection.
 - **Bearer auth**: if `~/.agents/erhe_mcp_token` exists the server requires
   the token; add it to the registration:
   `claude mcp add --transport http erhe http://127.0.0.1:3743/mcp --header "Authorization: Bearer <token>"`.
