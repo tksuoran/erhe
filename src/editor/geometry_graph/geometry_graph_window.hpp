@@ -1,6 +1,7 @@
 #pragma once
 
 #include "geometry_graph/geometry_graph.hpp"
+#include "geometry_graph/graph_mesh_serialization.hpp"
 #include "editor_item_bits.hpp"
 #include "graph_editor/graph_editor_window_base.hpp"
 #include "operations/operation.hpp"
@@ -257,6 +258,7 @@ private:
     public:
         std::shared_ptr<Graph_mesh>                       target;
         Geometry_graph                                    shadow_graph;
+        std::optional<Graph_mesh_bake_inputs>              bake_inputs;
         std::optional<erhe::asset_store::Key>              input_key;
         std::vector<std::shared_ptr<Geometry_graph_node>> shadow_nodes;
         std::vector<std::size_t>                          live_node_ids; // parallel to shadow_nodes

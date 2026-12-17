@@ -43,6 +43,7 @@ public:
     void read_parameters (const nlohmann::json& in) override;
     void prepare_for_evaluation() override;
     void capture_evaluation_state(const Geometry_graph_node& live_node) override;
+    [[nodiscard]] auto append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool override;
 
     // Binds the brush and captures its geometry (main thread; used by the
     // canvas drag-drop and the picker).
@@ -70,6 +71,7 @@ public:
     void read_parameters (const nlohmann::json& in) override;
     void prepare_for_evaluation() override;
     void capture_evaluation_state(const Geometry_graph_node& live_node) override;
+    [[nodiscard]] auto append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool override;
 
     // Binds the mesh and captures its primitives' geometries (main thread).
     // The geometry is the mesh's local-space shape; the scene node's

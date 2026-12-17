@@ -824,7 +824,7 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
         run->shadow_graph.mark_dirty();
     }
     if (run->publishes) {
-        run->input_key = make_graph_mesh_bake_key(*graph_mesh);
+        run->bake_inputs = capture_graph_mesh_bake_inputs(*graph_mesh);
     }
     // The snapshot now owns the dirty state; edits made while the run is
     // in flight re-mark nodes dirty and trigger the next run.
@@ -849,6 +849,9 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
             // for the GPU buffer allocations. No-op on the main thread
             // and on other backends.
             const erhe::graphics::Scoped_worker_context worker_context{*context.graphics_device};
+            if (run->bake_inputs.has_value()) {
+                run->input_key = run->bake_inputs->finish();
+            }
             run->shadow_graph.evaluate_if_dirty();
         } catch (const std::exception& e) {
             log_graph_editor->error("Geometry graph evaluation failed: {}", e.what());

@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/transform_from_node.hpp"
+#include "geometry_graph/graph_mesh_serialization.hpp"
 
 #include "app_context.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
@@ -81,12 +82,12 @@ void Transform_from_node::prepare_for_evaluation()
     update_live();
 }
 
-auto Transform_from_node::append_external_bake_inputs(erhe::asset_store::Key_builder& builder) const -> bool
+auto Transform_from_node::append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool
 {
     if (!m_transform_node_reference.get_key().name.empty() && !m_transform_node_reference.get_as<erhe::scene::Node>()) {
         return false;
     }
-    append_bake_transform(builder, m_captured_transform);
+    append_bake_transform(inputs.fields(), m_captured_transform);
     return true;
 }
 

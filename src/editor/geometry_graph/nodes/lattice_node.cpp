@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/lattice_node.hpp"
+#include "geometry_graph/graph_mesh_serialization.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
 #include "app_context.hpp"
@@ -120,12 +121,12 @@ void Lattice_node::prepare_for_evaluation()
     update_live();
 }
 
-auto Lattice_node::append_external_bake_inputs(erhe::asset_store::Key_builder& builder) const -> bool
+auto Lattice_node::append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool
 {
     if (!m_transform_node_reference.get_key().name.empty() && !m_transform_node_reference.get_as<erhe::scene::Node>()) {
         return false;
     }
-    append_bake_transform(builder, m_captured_transform);
+    append_bake_transform(inputs.fields(), m_captured_transform);
     return true;
 }
 

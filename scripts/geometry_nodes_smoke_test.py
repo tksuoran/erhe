@@ -1333,6 +1333,53 @@ def section_bake_transform_inputs():
                   bool(world_key) and bool(moved_world_key) and moved_world_key != world_key)
 
 
+def section_bake_geometry_inputs():
+    S = "bake-geometry-inputs"
+    key_sets = []
+    source_scenes = []
+    for size in (1.0, 2.0, 1.0):
+        before = {entry["name"] for entry in call("list_scenes")["scenes"]}
+        mutate("create_scene")
+        deadline = time.monotonic() + 30.0
+        while True:
+            added = [entry["name"] for entry in call("list_scenes")["scenes"] if entry["name"] not in before]
+            if added or time.monotonic() >= deadline:
+                break
+        if not check(S, "opened a scene for the source geometry", len(added) == 1, str(added)):
+            return
+        scene = added[0]
+        source_scenes.append(scene)
+        shape = mutate("create_shape", {
+            "scene_name": scene, "shape": "box", "name": "Bake Source", "add_brush": True, "size": [size, 1.0, 1.0]
+        })
+        if not check(S, "created a brush and mesh with known names", bool(shape and shape.get("brush_id") and shape.get("node_name")), str(shape)):
+            return
+        wait_for_scene_node(scene, shape["node_name"])
+        keys = {}
+        for node_type, parameter, item_name in (
+            ("brush", "brush", shape["name"]),
+            ("scene_mesh", "mesh", shape["name"]),
+        ):
+            mutate("create_graph_mesh", {"scene_name": scene, "name": node_type})
+            source = add_node(node_type)["id"]
+            output = add_node("output")["id"]
+            set_param(source, {parameter: item_name})
+            connect(source, 0, output, 0)
+            get_graph()
+            entry = next(entry for entry in call("get_graph_meshes", {"scene_name": scene})["graph_meshes"]
+                         if entry["name"] == node_type)
+            key = entry["baked_input_key"]
+            check(S, f"{node_type} publishes a mesh and input key", bool(entry["has_bake"] and key), str(entry))
+            keys[node_type] = key
+        key_sets.append(keys)
+    for scene in source_scenes:
+        mutate("close_scene", {"scene_name": scene})
+    for node_type in key_sets[0]:
+        first, changed, repeated = (keys[node_type] for keys in key_sets)
+        check(S, f"{node_type} content changes the key under the same name", bool(first and changed) and first != changed)
+        check(S, f"{node_type} identical captured geometry restores the key", bool(first) and first == repeated)
+
+
 def section_bake_input_key():
     S = "bake-input-key"
     fresh_graph()
@@ -1646,6 +1693,7 @@ def main():
         section_output_physics_edges,
         section_bake_input_key,
         section_bake_transform_inputs,
+        section_bake_geometry_inputs,
         section_graph_mesh_asset,
         section_residency,
         section_stress,

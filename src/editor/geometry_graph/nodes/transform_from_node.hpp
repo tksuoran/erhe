@@ -40,7 +40,7 @@ public:
     void update_live() override;
     void prepare_for_evaluation() override;
     void capture_evaluation_state(const Geometry_graph_node& live_node) override;
-    [[nodiscard]] auto append_external_bake_inputs(erhe::asset_store::Key_builder& builder) const -> bool override;
+    [[nodiscard]] auto append_external_bake_inputs(Graph_mesh_bake_inputs& builder) const -> bool override;
 
     // Binds the driver node and captures its transform (main thread; null clears).
     void set_transform_node(const std::shared_ptr<erhe::scene::Node>& node);

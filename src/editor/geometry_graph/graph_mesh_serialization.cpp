@@ -9,8 +9,13 @@
 #include "graph_editor/graph_serialization.hpp"
 
 #include "erhe_asset_store/item_kind.hpp"
+#include "erhe_geometry/geometry.hpp"
+
+#include <geogram/basic/attributes.h>
+#include <geogram/mesh/mesh.h>
 
 #include <algorithm>
+#include <bit>
 #include <memory>
 
 namespace editor {
@@ -18,6 +23,72 @@ namespace editor {
 namespace {
 
 constexpr std::uint32_t graph_mesh_bake_recipe_version = 1;
+
+[[nodiscard]] auto append_attributes(
+    erhe::asset_store::Key_builder& builder,
+    const GEO::AttributesManager&   attributes,
+    GEO::vector<std::string>&       names
+) -> bool
+{
+    attributes.list_attribute_names(names);
+    std::sort(names.begin(), names.end());
+    builder.add_uint_setting("attribute_count", names.size());
+    for (const std::string& name : names) {
+        const GEO::AttributeStore* store = attributes.find_attribute_store(name);
+        if (!GEO::AttributeStore::element_by_typeid_name_is_trivially_copyable(store->element_typeid_name())) {
+            return false;
+        }
+        builder.add_text_setting("attribute", name);
+        builder.add_text_setting("type", GEO::AttributeStore::element_type_name_by_element_typeid_name(store->user_element_typeid_name()));
+        builder.add_uint_setting("dimension", store->dimension());
+        builder.add_uint_setting("element_size", store->element_size());
+        const std::size_t byte_count = static_cast<std::size_t>(attributes.size()) * store->dimension() * store->element_size();
+        builder.add_bytes({static_cast<const std::byte*>(store->data()), byte_count});
+    }
+    return true;
+}
+
+[[nodiscard]] auto append_geometry(
+    erhe::asset_store::Key_builder& builder,
+    const erhe::geometry::Geometry& geometry
+) -> bool
+{
+    const GEO::Mesh& mesh = geometry.get_mesh();
+    if ((std::endian::native != std::endian::little) || (mesh.cells.nb() != 0)) {
+        return false;
+    }
+    builder.add_text_setting("name", geometry.get_name());
+    builder.add_uint_setting("index_size", sizeof(GEO::index_t));
+    builder.add_uint_setting("vertices", mesh.vertices.nb());
+    builder.add_uint_setting("dimension", mesh.vertices.dimension());
+    builder.add_uint_setting("facets", mesh.facets.nb());
+    builder.add_uint_setting("corners", mesh.facet_corners.nb());
+    builder.add_uint_setting("edges", mesh.edges.nb());
+
+    std::vector<GEO::index_t> indices;
+    indices.reserve(mesh.facets.nb());
+    for (const GEO::index_t facet : mesh.facets) {
+        indices.push_back(mesh.facets.nb_vertices(facet));
+    }
+    builder.add_bytes(std::as_bytes(std::span{indices}));
+    if (mesh.facet_corners.nb() > 0) {
+        builder.add_bytes(std::as_bytes(std::span{
+            mesh.facet_corners.vertex_index_ptr(0), mesh.facet_corners.nb()
+        }));
+    }
+    if (mesh.edges.nb() > 0) {
+        builder.add_bytes(std::as_bytes(std::span{
+            mesh.edges.vertex_index_ptr(0), static_cast<std::size_t>(mesh.edges.nb()) * 2
+        }));
+    }
+
+    GEO::vector<std::string> names;
+    return
+        append_attributes(builder, mesh.vertices.attributes(), names) &&
+        append_attributes(builder, mesh.facets.attributes(), names) &&
+        append_attributes(builder, mesh.facet_corners.attributes(), names) &&
+        append_attributes(builder, mesh.edges.attributes(), names);
+}
 
 [[nodiscard]] auto is_self_contained(const Geometry_graph_node& node) -> bool
 {
@@ -73,17 +144,44 @@ auto write_graph_mesh_graph(Graph_mesh& graph_mesh) -> nlohmann::json
     return write_graph_mesh_graph_json(graph_mesh, Graph_json_scope::authored);
 }
 
-auto make_graph_mesh_bake_key(Graph_mesh& graph_mesh) -> std::optional<erhe::asset_store::Key>
+Graph_mesh_bake_inputs::Graph_mesh_bake_inputs()
+    : m_builder{erhe::asset_store::Item_kind::graph_mesh_bake}
 {
-    erhe::asset_store::Key_builder builder{erhe::asset_store::Item_kind::graph_mesh_bake};
-    builder.add_code_version(graph_mesh_bake_recipe_version);
+    m_builder.add_code_version(graph_mesh_bake_recipe_version);
+}
+
+auto Graph_mesh_bake_inputs::fields() -> erhe::asset_store::Key_builder&
+{
+    return m_builder;
+}
+
+void Graph_mesh_bake_inputs::add_geometry(const std::shared_ptr<const erhe::geometry::Geometry>& geometry)
+{
+    m_builder.add_uint_setting("geometry_slot", m_geometries.size());
+    m_geometries.push_back(geometry);
+}
+
+auto Graph_mesh_bake_inputs::finish() -> std::optional<erhe::asset_store::Key>
+{
+    for (const std::shared_ptr<const erhe::geometry::Geometry>& geometry : m_geometries) {
+        m_builder.add_uint_setting("geometry_present", geometry ? 1 : 0);
+        if (geometry && !append_geometry(m_builder, *geometry)) {
+            return {};
+        }
+    }
+    return m_builder.finish();
+}
+
+auto capture_graph_mesh_bake_inputs(Graph_mesh& graph_mesh) -> std::optional<Graph_mesh_bake_inputs>
+{
+    Graph_mesh_bake_inputs inputs;
     const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = graph_mesh.nodes();
     std::size_t output_count = 0;
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         const Geometry_graph_node& node = *nodes[i];
         if (!is_self_contained(node)) {
-            builder.add_uint_setting("external_node", i);
-            if (!node.append_external_bake_inputs(builder)) {
+            inputs.fields().add_uint_setting("external_node", i);
+            if (!node.append_external_bake_inputs(inputs)) {
                 return {};
             }
         }
@@ -97,8 +195,8 @@ auto make_graph_mesh_bake_key(Graph_mesh& graph_mesh) -> std::optional<erhe::ass
 
     const nlohmann::json graph_json = write_graph_mesh_graph_json(graph_mesh, Graph_json_scope::evaluation);
     const std::vector<std::uint8_t> bytes = nlohmann::json::to_cbor(graph_json);
-    builder.add_bytes(std::as_bytes(std::span{bytes}));
-    return builder.finish();
+    inputs.fields().add_bytes(std::as_bytes(std::span{bytes}));
+    return inputs;
 }
 
 auto read_graph_mesh_graph(Graph_mesh& graph_mesh, const nlohmann::json& root, App_context& context) -> bool

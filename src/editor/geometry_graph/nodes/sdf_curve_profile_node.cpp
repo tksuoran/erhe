@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/sdf_curve_profile_node.hpp"
+#include "geometry_graph/graph_mesh_serialization.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 
 #include "app_context.hpp"
@@ -190,11 +191,12 @@ void Sdf_curve_profile_node::prepare_for_evaluation()
     }
 }
 
-auto Sdf_curve_profile_node::append_external_bake_inputs(erhe::asset_store::Key_builder& builder) const -> bool
+auto Sdf_curve_profile_node::append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool
 {
     if ((m_capture_state == Capture_state::missing) || (m_capture_state == Capture_state::not_a_curve)) {
         return false;
     }
+    erhe::asset_store::Key_builder& builder = inputs.fields();
     builder.add_uint_setting("profile_state", static_cast<unsigned int>(m_capture_state));
     builder.add_uint_setting("plane_deviation", std::bit_cast<std::uint32_t>(m_plane_deviation));
     builder.add_uint_setting("point_count", m_polyline.size());

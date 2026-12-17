@@ -43,7 +43,7 @@ public:
     void update_live() override;
     void prepare_for_evaluation() override;
     void capture_evaluation_state(const Geometry_graph_node& live_node) override;
-    [[nodiscard]] auto append_external_bake_inputs(erhe::asset_store::Key_builder& builder) const -> bool override;
+    [[nodiscard]] auto append_external_bake_inputs(Graph_mesh_bake_inputs& builder) const -> bool override;
     void take_evaluation_state(const Geometry_graph_node& from) override;
 
     // Viewport editing API (Lattice_tool). Main

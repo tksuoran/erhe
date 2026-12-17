@@ -25,6 +25,7 @@ namespace editor {
 class App_context;
 class Geometry_graph;
 class Graph_mesh;
+class Graph_mesh_bake_inputs;
 class Scene_root;
 
 // Applies the Geometry::process() flags every generator / operation node
@@ -140,7 +141,7 @@ public:
     virtual void capture_evaluation_state(const Geometry_graph_node&) {}
 
     // Main thread after prepare_for_evaluation(); false means the inputs cannot be keyed.
-    [[nodiscard]] virtual auto append_external_bake_inputs(erhe::asset_store::Key_builder&) const -> bool { return false; }
+    [[nodiscard]] virtual auto append_external_bake_inputs(Graph_mesh_bake_inputs&) const -> bool { return false; }
     // Runs on the LIVE node when the run finishes, after the payloads, only for a shadow that evaluated
     // (adopt_evaluation_state()): copy state evaluate() derived on the shadow from inputs and parameters.
     virtual void take_evaluation_state(const Geometry_graph_node&) {}

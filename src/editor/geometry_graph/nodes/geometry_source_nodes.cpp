@@ -8,7 +8,9 @@
 #include "brushes/brush.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
+#include "geometry_graph/geometry_graph_mesh.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/graph_mesh_serialization.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -113,6 +115,15 @@ void Brush_geometry_node::prepare_for_evaluation()
     if (!m_brush_reference.get() && !m_brush_reference.get_key().name.empty()) {
         log_graph_editor->warn("Brush_geometry_node: brush '{}' not found (unresolved asset reference)", m_brush_reference.get_key().name);
     }
+}
+
+auto Brush_geometry_node::append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool
+{
+    if (!m_brush_reference.get_key().name.empty() && (!m_brush_reference.get_as<Brush>() || !m_source_geometry)) {
+        return false;
+    }
+    inputs.add_geometry(m_source_geometry);
+    return true;
 }
 
 void Brush_geometry_node::capture_evaluation_state(const Geometry_graph_node& live_node)
@@ -275,6 +286,24 @@ void Scene_mesh_geometry_node::prepare_for_evaluation()
     if (!m_mesh_reference.get() && !m_mesh_reference.get_key().name.empty()) {
         log_graph_editor->warn("Scene_mesh_geometry_node: mesh '{}' not found (unresolved asset reference)", m_mesh_reference.get_key().name);
     }
+}
+
+auto Scene_mesh_geometry_node::append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool
+{
+    const std::shared_ptr<erhe::scene::Mesh> mesh = m_mesh_reference.get_as<erhe::scene::Mesh>();
+    if (!mesh && !m_mesh_reference.get_key().name.empty()) {
+        return false;
+    }
+    // A prepared load must order graph-produced sources after their producers.
+    const std::shared_ptr<erhe::scene::Node> parent = mesh ? mesh->get_parent_node() : nullptr;
+    if (mesh && (carries_geometry_graph_mesh(*mesh) || (parent && carries_geometry_graph_mesh(*parent)))) {
+        return false;
+    }
+    inputs.fields().add_uint_setting("primitive_count", m_source_geometries.size());
+    for (const std::shared_ptr<erhe::geometry::Geometry>& geometry : m_source_geometries) {
+        inputs.add_geometry(geometry);
+    }
+    return true;
 }
 
 void Scene_mesh_geometry_node::capture_evaluation_state(const Geometry_graph_node& live_node)
