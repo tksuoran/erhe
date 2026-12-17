@@ -2429,7 +2429,7 @@ def main():
     args = parser.parse_args()
     if verify_jobs.is_parent(args):
         return verify_jobs.run_jobs(args, "material_maker_import")
-    verify_jobs.enter_working_directory(args)
+    verify_jobs.enter_working_directory(args, prepared_asset_verify)
     workdir  = prepared_asset_verify.REPO_ROOT
     out      = os.path.abspath(args.out)
     selected = [g for g in GROUPS if getattr(args, f"only_{g}")] or list(GROUPS)
@@ -2484,7 +2484,7 @@ def main():
             # A group per file, so the jobs divide them.
             groups.append((f"equivalence {os.path.splitext(os.path.basename(path))[0]}", run_equivalence, editor, path, work_dir))
     try:
-        verify_jobs.run_groups("material_maker_import", verify_jobs.select_groups(args, groups), lambda name, function, *arguments: function(*arguments))
+        verify_jobs.run_groups("material_maker_import", verify_jobs.select_groups(args, groups), lambda name, function, *arguments: function(*arguments), workdir)
     finally:
         editor.stop()
         shutil.rmtree(work_dir, ignore_errors=True)

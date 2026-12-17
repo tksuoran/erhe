@@ -144,6 +144,7 @@ Checks (one PASS / FAIL line each):
    byte-identical. No Export leaves a temporary file.
 
 Usage: python3 scripts/prepared_asset_verify.py --editor <headless editor>
+       [--cwd DIR] [--jobs N]
        [--mesh-count N] [--keep] [--negative-control image|items|drop|multi] [--skip-kill] [--only-world] [--mothballed] [--only-pvs] [--only-pvs-bodies] [--only-encoding] [--only-multi] [--only-navigation] [--only-graph-textures] [--only-status]
 Exit code 0 = every check passed.
 """
@@ -166,7 +167,9 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
+import verify_jobs  # noqa: E402
 from erhe_mcp import DEFAULT_TIMEOUT_S, McpClient  # noqa: E402
+from verify_window_layout import Window_layout  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_PATH  = editor_build.log_path(REPO_ROOT)
@@ -180,7 +183,7 @@ KIND_BASIS_TEXTURE = 6
 KIND_PVS          = 7
 KIND_GRAPH_PROGRAM = 17
 # Basis Universal KTX2 images of the Bistro download (doc/agents/linux.md); the texture checks skip without them.
-BASIS_DIR    = os.path.join(REPO_ROOT, "res", "editor", "assets", "bistro_lights_compressed")
+BASIS_DIR    = os.path.join("res", "editor", "assets", "bistro_lights_compressed")
 BASIS_IMAGES = ("MASTER_Trim_Cornice_BaseColor-MASTER_Trim_Cornice_BaseColor.ktx2", "MASTER_Trim_Cornice_Normal.ktx2")
 
 # Export settings of the checks that export without the world-space bake. Their
@@ -370,6 +373,12 @@ class Editor:
     def render(self, scene, path, eye, target):
         camera = {"eye": eye, "target": target, "fov_y_degrees": 50.0, "near": 0.05, "far": 200.0}
         self.call("render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 270, "output": "png", "path": path})
+
+
+class Asset_editor(Editor):
+    def __init__(self, exe, workdir=None):
+        super().__init__(exe, workdir)
+        Window_layout(self).set([])
 
 
 def add_editor_arguments(parser):
@@ -663,26 +672,29 @@ DERIVED_DATA_NAMES = ("ERHE_mesh_optimized", "ERHE_mesh_topology", "ERHE_raytrac
 
 
 # R12.3: the editor asset is the only persistent derived-data store.
-CACHE_DIRECTORIES = (os.path.join(REPO_ROOT, "cache", "mesh_optimizer"), os.path.join(REPO_ROOT, "cache", "bvh"))
+def cache_directories():
+    return tuple(os.path.join(REPO_ROOT, "cache", name) for name in ("mesh_optimizer", "bvh"))
 
 
 def cache_directory_state():
-    """Which of CACHE_DIRECTORIES exist, and the mtime of every file in them."""
+    """Which directories exist, and the mtime of every file in them."""
     files = {}
-    for directory in CACHE_DIRECTORIES:
+    directories = cache_directories()
+    for directory in directories:
         for root, _, names in os.walk(directory):
             for name in names:
                 path = os.path.join(root, name)
                 files[path] = os.stat(path).st_mtime_ns
-    return {"existed": [os.path.exists(directory) for directory in CACHE_DIRECTORIES], "files": files}
+    return {"existed": [os.path.exists(directory) for directory in directories], "files": files}
 
 
 def check_cache_directories(before):
     """R12.3: no cache directory created, none an earlier build left touched."""
+    directories = cache_directories()
     after = cache_directory_state()
-    created = [d for d, existed in zip(CACHE_DIRECTORIES, before["existed"]) if (not existed) and os.path.exists(d)]
+    created = [d for d, existed in zip(directories, before["existed"]) if (not existed) and os.path.exists(d)]
     touched = sorted(path for path in set(before["files"]) | set(after["files"]) if before["files"].get(path) != after["files"].get(path))
-    left = [d for d, existed in zip(CACHE_DIRECTORIES, before["existed"]) if existed]
+    left = [d for d, existed in zip(directories, before["existed"]) if existed]
     if left:
         print(f"note: {left} left by an earlier build; this build neither reads nor writes them", flush=True)
     check("R12.3: the run creates no cache/mesh_optimizer and no cache/bvh directory and touches no file in one an earlier build left",
@@ -1021,7 +1033,7 @@ def phase_export(args, work):
         os.makedirs(directory, exist_ok=True)
     foreign = write_small_scene(foreign_dir)
     source = os.path.join(source_dir, "small.glb")
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         name = editor.open_foreign(foreign)
         # Export settings (doc/editor/prepared_assets.md "Export settings"): an imported scene has none.
@@ -1160,7 +1172,7 @@ def phase_reexport_and_open(args, work, source, source_images, first_status):
     source_dir = os.path.dirname(source)
     prepared   = os.path.join(source_dir, "small.pc.erhe_prepared")
     images_dir = os.path.join(work, "images")
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(source)
         # R8.2, R13.3 in small: a second open builds every primitive from the items the first stored.
@@ -1412,7 +1424,7 @@ def phase_quest_target(args, work, source, source_images, source_hit):
     editor_asset = os.path.join(source_dir, "small.erhe_editor")
     images_dir   = os.path.join(work, "images")
     pc_before    = read_store(pc_prepared)
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(source)
         status = editor.export(scene, "quest")
@@ -1536,7 +1548,7 @@ def phase_default_scene(args, work):
         os.makedirs(directory, exist_ok=True)
     source   = os.path.join(default_dir, "default_scene.glb")
     prepared = os.path.join(default_dir, "default_scene.pc.erhe_prepared")
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         default_scene = "Default Scene"
         check("the editor starts with its default scene", default_scene in editor.scene_names(), json.dumps(editor.scene_names()))
@@ -1601,7 +1613,7 @@ def phase_settings(args, work, source, source_images, source_hit):
     copy     = os.path.join(settings_dir, "small.glb")
     prepared = os.path.join(settings_dir, "small.pc.erhe_prepared")
     shutil.copyfile(source, copy)
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(copy)
         with_bvh = editor.export(scene)
@@ -1720,7 +1732,7 @@ def write_basis_scene(directory):
     """basis.gltf + basis.bin: a plane and a box with a Basis Universal base color and normal map."""
     builder = Gltf_builder()
     for name in BASIS_IMAGES:
-        shutil.copyfile(os.path.join(BASIS_DIR, name), os.path.join(directory, name))
+        shutil.copyfile(os.path.join(REPO_ROOT, BASIS_DIR, name), os.path.join(directory, name))
     meshes = [{"name": "plane", "primitives": [builder.primitive(make_plane(2.0), 0)]},
               {"name": "cube",  "primitives": [builder.primitive(make_box(0.5, 0.5, 0.5), 0)]}]
     document = {
@@ -1801,8 +1813,9 @@ def set_texture_property(editor, texture_id, name, value):
 
 def phase_textures(args, work):
     """Texture properties (D8 step 6a) and Texture items for Basis Universal sources (6b)."""
-    if not all(os.path.isfile(os.path.join(BASIS_DIR, name)) for name in BASIS_IMAGES):
-        print(f"SKIP: texture checks: the Basis Universal images are not in {BASIS_DIR} (the Bistro download)", flush=True)
+    basis_dir = os.path.join(REPO_ROOT, BASIS_DIR)
+    if not all(os.path.isfile(os.path.join(basis_dir, name)) for name in BASIS_IMAGES):
+        print(f"SKIP: texture checks: the Basis Universal images are not in {basis_dir} (the Bistro download)", flush=True)
         return
     foreign_dir = os.path.join(work, "basis_foreign")
     source_dir  = os.path.join(work, "basis_source")
@@ -1815,7 +1828,7 @@ def phase_textures(args, work):
     pc_prepared    = os.path.join(source_dir, "basis.pc.erhe_prepared")
     quest_prepared = os.path.join(source_dir, "basis.quest.erhe_prepared")
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         # 6a: the import derives the properties from the uses, once.
         scene = editor.open_foreign(foreign)
@@ -1890,7 +1903,7 @@ def phase_textures(args, work):
     finally:
         editor.stop()
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(source)
         status = editor.export(scene, "pc")
@@ -2053,7 +2066,7 @@ def phase_texture_encoding(args, work):
     quest        = os.path.join(source_dir, "png.quest.erhe_prepared")
     settings     = {"bake_static_to_world_space": False}
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         name = editor.open_foreign(foreign)
         editor.set_export_settings(name, settings)
@@ -2158,7 +2171,7 @@ def phase_texture_encoding(args, work):
     finally:
         editor.stop()
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(source)
         status = editor.export(scene, "pc")
@@ -2314,7 +2327,7 @@ def phase_graph_inputs(args, work):
     source   = os.path.join(source_dir, "inputs.glb")
     prepared = os.path.join(source_dir, "inputs.pc.erhe_prepared")
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.open_foreign(foreign)
         editor.set_export_settings(scene, {"graph_textures": "load"})
@@ -2336,7 +2349,7 @@ def phase_graph_inputs(args, work):
     finally:
         editor.stop()
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(source)
         source_images = render_textures(editor, scene, images_dir, "inputs_source")
@@ -2366,7 +2379,7 @@ def phase_graph_inputs(args, work):
     workdir = make_workdir(work, "graph_inputs_workdir")
     from_cache = "Texture graph 'Image Graph': the bakes of 1 output node(s) are from the cache database"
     for label, cached in (("first", False), ("second", True)):
-        editor = Editor(args.editor, workdir)
+        editor = Asset_editor(args.editor, workdir)
         try:
             run = editor.load(os.path.join(run_dir, "inputs.pc.erhe_prepared"))
             check(f"graph inputs: the {label} start of the prepared run " + ("takes the bake from the cache database" if cached else "bakes"),
@@ -2388,7 +2401,7 @@ def phase_cache_database(args, work, prepared, source_images, images_dir):
 
     def run_once(label, tag, then=None, prepared=prepared):
         """(log, memory entry of the graph, peak intermediate bytes, images) of one start and load."""
-        editor = Editor(args.editor, workdir)
+        editor = Asset_editor(args.editor, workdir)
         try:
             run = editor.load(prepared)
             graphs = [entry.get("name") for entry in editor.call("get_graph_textures").get("graph_textures", [])]
@@ -2514,7 +2527,7 @@ def phase_graph_textures(args, work):
     source = os.path.join(source_dir, "graph.glb")
     quest  = os.path.join(source_dir, "graph.quest.erhe_prepared")
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         name = editor.open_foreign(foreign)
         editor.set_export_settings(name, {"bake_static_to_world_space": False})
@@ -2525,7 +2538,7 @@ def phase_graph_textures(args, work):
     finally:
         editor.stop()
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(source)
         baked, names = wait_graph_bakes(editor, scene)
@@ -2646,7 +2659,7 @@ def phase_graph_textures(args, work):
     finally:
         editor.stop()
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         run = editor.load(os.path.join(prepare_dir, "graph.quest.erhe_prepared"))
         graphs = [entry.get("name") for entry in editor.call("get_graph_textures").get("graph_textures", [])]
@@ -2702,7 +2715,7 @@ def phase_identities(args, work):
     moved   = os.path.join(moved_dir, "small.glb")
     root    = os.path.basename(foreign)
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.open_foreign(foreign)
         first = scene_identities(editor, scene)
@@ -2729,7 +2742,7 @@ def phase_identities(args, work):
           (not plain_root_written) and moved_root_written,
           f"identity save {'writes' if plain_root_written else 'omits'} it, transformed save {'writes' if moved_root_written else 'omits'} it")
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.open_foreign(foreign)
         second = scene_identities(editor, scene)
@@ -2786,7 +2799,7 @@ def phase_kill(args, work):
         KILL_LOD = dict(json.load(handle).get("lod", {}))
     KILL_LOD["level_count"] = 3
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         name = editor.open_foreign(foreign)
         editor.set_export_settings(name, NO_BAKE)
@@ -2805,7 +2818,7 @@ def phase_kill(args, work):
     prepared     = os.path.join(kill_dir, "many.pc.erhe_prepared")
 
     # Killed while making mesh items.
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     scene = load(editor, kill_source)
     stored = len(read_store(editor_asset)[0]) if os.path.isfile(editor_asset) else 0
     hit, status = wait_for_stage(editor, editor.begin_export(scene), "making mesh items", editor_asset, stored)
@@ -2824,7 +2837,7 @@ def phase_kill(args, work):
         with open(path, "rb") as handle:
             return handle.read()
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     scene = load(editor, kill_source)
     hit, status = wait_for_stage(editor, editor.begin_export(scene), "copying items")
     editor.kill()
@@ -2833,7 +2846,7 @@ def phase_kill(args, work):
           hit and not os.path.exists(prepared) and (len(left) == 1),
           f"progress {json.dumps(status.get('progress', {}))}; temporaries {left}")
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         mark = len(read_log())
         scene = load(editor, kill_source)
@@ -2852,7 +2865,7 @@ def phase_kill(args, work):
         editor.stop()
 
     before = file_bytes(prepared)
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     scene = load(editor, kill_source)
     hit, status = wait_for_stage(editor, editor.begin_export(scene), "copying items")
     editor.kill()
@@ -2861,7 +2874,7 @@ def phase_kill(args, work):
           hit and (file_bytes(prepared) == before) and (len(left) <= 1),
           f"progress {json.dumps(status.get('progress', {}))}; temporaries {left}")
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = load(editor, kill_source)
         rerun = editor.export(scene)
@@ -3076,7 +3089,7 @@ def phase_world_space(args, work):
     source = os.path.join(source_dir, "world.glb")
     prepared = os.path.join(source_dir, "world.pc.erhe_prepared")
     editor_asset = os.path.join(source_dir, "world.erhe_editor")
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         name = editor.open_foreign(write_world_scene(foreign_dir, "world", False))
         editor.save(name, source)
@@ -3236,7 +3249,7 @@ def phase_world_space(args, work):
     finally:
         editor.stop()
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(source)
         second = editor.export(scene)
@@ -3266,7 +3279,7 @@ def phase_world_space(args, work):
     # The same scene with every child listed before its parent.
     child_dir = os.path.join(work, "world_children_first")
     os.makedirs(child_dir, exist_ok=True)
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         name = editor.open_foreign(write_world_scene(child_dir, "world_cf", True))
         child_source = os.path.join(child_dir, "world_cf.glb")
@@ -3340,7 +3353,7 @@ def phase_pvs(args, work):
     source = os.path.join(source_dir, "pvs.glb")
     prepared = os.path.join(source_dir, "pvs.pc.erhe_prepared")
     editor_asset = os.path.join(source_dir, "pvs.erhe_editor")
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         name = editor.open_foreign(write_world_scene(foreign_dir, "pvs", False))
         editor.save(name, source)
@@ -3461,7 +3474,7 @@ def phase_pvs(args, work):
     finally:
         editor.stop()
 
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(source)
         second = editor.export(scene)
@@ -3492,7 +3505,7 @@ def phase_pvs(args, work):
     for suffix in (".glb", ".erhe_editor", ".erhe_editor-wal", ".erhe_editor-shm"):
         if os.path.exists(os.path.join(away_dir, "pvs" + suffix)):
             shutil.move(os.path.join(away_dir, "pvs" + suffix), os.path.join(source_dir, "pvs" + suffix))
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(source)
         editor.set_export_settings(scene, {"pvs_mode": "off"})
@@ -3517,7 +3530,7 @@ def phase_pvs_bodies(args, work):
     source = os.path.join(source_dir, "bodies.glb")
     prepared = os.path.join(source_dir, "bodies.pc.erhe_prepared")
     editor_asset = os.path.join(source_dir, "bodies.erhe_editor")
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         name = editor.open_foreign(write_world_scene(foreign_dir, "bodies", False))
         for node in WORLD_NODES:
@@ -3729,7 +3742,7 @@ def phase_several_files(args, work):
     images_dir = os.path.join(work, "multi_images")
     for path in (directory, images_dir):
         os.makedirs(path, exist_ok=True)
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         prefab_b, prefab_a, host = build_multi_scene(editor, directory)
         doc = glb_document(host)
@@ -3822,7 +3835,7 @@ def phase_several_files(args, work):
         editor.stop()
 
     # A new process: nothing is made or copied; a prefab's own differing export setting is logged (R10.5).
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         name = editor.load(prefab_a)
         editor.set_export_settings(name, {"raytrace_bvh": False, "texture_encoding": "source"})
@@ -3878,7 +3891,7 @@ def phase_several_files(args, work):
         editor.stop()
 
     # The world-space bake covers the instances' static meshes (R10.4).
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(host)
         editor.set_export_settings(scene, {"bake_static_to_world_space": True, "instancing": "duplicate"})
@@ -3906,7 +3919,7 @@ def phase_several_files(args, work):
     os.makedirs(away, exist_ok=True)
     for stem in ("host.glb", "prefab_a.glb", "prefab_b.glb", "materials.gltf", "brick.png", "tile.png"):
         shutil.move(os.path.join(directory, stem), os.path.join(away, stem))
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         run = editor.load(os.path.join(directory, "host.pc.erhe_prepared"))
         check("R10.3: the prepared asset opens as a prepared run with every source file away", run == "host.pc", run)
@@ -3924,7 +3937,7 @@ def phase_several_files(args, work):
     moved = os.path.join(work, "multi_moved")
     shutil.copytree(directory, moved)
     os.rename(os.path.join(moved, "host.glb"), os.path.join(moved, "renamed.glb"))
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         scene = editor.load(os.path.join(moved, "renamed.glb"))
         status = editor.export(scene)
@@ -3939,7 +3952,7 @@ def phase_several_files(args, work):
     # R10.8: references the open could not resolve fail the Export naming the file (a stub material, an empty carrier).
     for missing, expected in (("materials.gltf", "holds a stub of the material"), ("prefab_b.glb", "could not be read")):
         os.rename(os.path.join(moved, missing), os.path.join(moved, missing + ".away"))
-        editor = Editor(args.editor)
+        editor = Asset_editor(args.editor)
         try:
             scene = editor.load(os.path.join(moved, "renamed.glb"))
             failed = editor.export(scene)
@@ -3968,7 +3981,7 @@ def phase_several_files(args, work):
     if writable:
         print("SKIP: R2.5 fallback checks (a read-only directory is writable for this user)")
     else:
-        editor = Editor(args.editor)
+        editor = Asset_editor(args.editor)
         try:
             scene = editor.load(os.path.join(readonly, "host.glb"))
             out_path = os.path.join(work, "readonly_host.pc.erhe_prepared")
@@ -4063,7 +4076,7 @@ def phase_navigation(args, work):
         os.makedirs(directory, exist_ok=True)
     source   = os.path.join(source_dir, "navigation.glb")
     prepared = os.path.join(source_dir, "navigation.pc.erhe_prepared")
-    editor = Editor(args.editor)
+    editor = Asset_editor(args.editor)
     try:
         if "navigation_build" not in editor.client.tool_names():
             check("navigation: this editor builds navigation meshes (ERHE_USE_RECAST); the navigation checks are skipped", True)
@@ -4221,6 +4234,50 @@ def phase_navigation(args, work):
         editor.stop()
 
 
+def phase_export_and_open(args, work):
+    source, images, status, _ = phase_export(args, work)
+    source_hit = phase_reexport_and_open(args, work, source, images, status)
+    if not args.only_status:
+        phase_quest_target(args, work, source, images, source_hit)
+        phase_settings(args, work, source, images, source_hit)
+
+
+def check_groups(args):
+    graph_groups = [("graph_inputs", phase_graph_inputs), ("graph_textures", phase_graph_textures)]
+    for selected, groups in (
+        (args.only_world, [("world", phase_world_space)]),
+        (args.only_pvs, [("pvs", phase_pvs)]),
+        (args.only_pvs_bodies, [("pvs_bodies", phase_pvs_bodies)]),
+        (args.only_encoding, [("encoding", phase_texture_encoding)]),
+        (args.only_multi, [("multi", phase_several_files)]),
+        (args.only_navigation, [("navigation", phase_navigation)]),
+        (args.only_graph_textures, graph_groups),
+        (args.only_status, [("status", phase_export_and_open)]),
+    ):
+        if selected:
+            return groups
+
+    groups = [
+        ("export_and_open", phase_export_and_open),
+        ("default_scene", phase_default_scene),
+        ("textures", phase_textures),
+        ("encoding", phase_texture_encoding),
+        *graph_groups,
+        ("identities", phase_identities),
+        ("world", phase_world_space),
+    ]
+    if args.mothballed:
+        groups.append(("pvs", phase_pvs))
+    groups.extend([
+        ("pvs_bodies", phase_pvs_bodies),
+        ("multi", phase_several_files),
+        ("navigation", phase_navigation),
+    ])
+    if not args.skip_kill:
+        groups.append(("kill", phase_kill))
+    return groups
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", required=True, help="headless editor binary (relative to the repository root or absolute)")
@@ -4237,10 +4294,18 @@ def main():
     parser.add_argument("--only-navigation", action="store_true", help="run the navigation checks alone")
     parser.add_argument("--only-graph-textures", action="store_true", help="run the graph_textures checks alone")
     parser.add_argument("--only-status", action="store_true", help="run the first Export and the re-export, status and open checks alone")
+    verify_jobs.add_arguments(parser)
     args = parser.parse_args()
     if args.only_pvs and not args.mothballed:
         print("PVS verification is disabled (doc/editor/pvs.md).")
         return 0
+
+    groups = check_groups(args)
+    if verify_jobs.is_parent(args) and (len(groups) > 1):
+        args.jobs = min(args.jobs, len(groups))
+        return verify_jobs.run_jobs(args, "prepared_asset", keep_directories=args.keep)
+    verify_jobs.enter_working_directory(args, sys.modules[__name__])
+    groups = verify_jobs.select_groups(args, groups)
 
     start = time.monotonic()
     cache_before = cache_directory_state()
@@ -4248,50 +4313,7 @@ def main():
     work = os.path.realpath(tempfile.mkdtemp(prefix="prepared_asset_verify_"))
     print(f"work directory {work}", flush=True)
     try:
-        if args.only_world:
-            phase_world_space(args, work)
-            raise SystemExit
-        if args.only_pvs:
-            phase_pvs(args, work)
-            raise SystemExit
-        if args.only_pvs_bodies:
-            phase_pvs_bodies(args, work)
-            raise SystemExit
-        if args.only_encoding:
-            phase_texture_encoding(args, work)
-            raise SystemExit
-        if args.only_multi:
-            phase_several_files(args, work)
-            raise SystemExit
-        if args.only_navigation:
-            phase_navigation(args, work)
-            raise SystemExit
-        if args.only_graph_textures:
-            phase_graph_inputs(args, work)
-            phase_graph_textures(args, work)
-            raise SystemExit
-        source, images, status, _ = phase_export(args, work)
-        source_hit = phase_reexport_and_open(args, work, source, images, status)
-        if args.only_status:
-            raise SystemExit
-        phase_quest_target(args, work, source, images, source_hit)
-        phase_settings(args, work, source, images, source_hit)
-        phase_default_scene(args, work)
-        phase_textures(args, work)
-        phase_texture_encoding(args, work)
-        phase_graph_inputs(args, work)
-        phase_graph_textures(args, work)
-        phase_identities(args, work)
-        phase_world_space(args, work)
-        if args.mothballed:
-            phase_pvs(args, work)
-        phase_pvs_bodies(args, work)
-        phase_several_files(args, work)
-        phase_navigation(args, work)
-        if not args.skip_kill:
-            phase_kill(args, work)
-    except SystemExit:
-        pass
+        verify_jobs.run_groups("prepared_asset", groups, lambda _name, phase: phase(args, work), REPO_ROOT)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

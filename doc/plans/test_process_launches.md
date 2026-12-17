@@ -184,13 +184,11 @@ Considered and not done:
    refresh calibration (0.6 s per windowed start) when pacing is off at
    start, which would take the measured refresh period from the observer mode.
 
-4. The docked window layout (`scripts/verify_window_layout.py`) and `--cwd` /
-   `--jobs` (`scripts/verify_jobs.py`) are in `level_tools_verify.py` and
-   `terrain_verify.py`, the jobs also in `material_maker_import_verify.py`.
-   The longest scripts without them are `prepared_asset_verify.py`,
-   `rc_texel_verify.py`, `skeleton_editing_verify.py` and
-   `texture_graph_smoke_test.py`; `ctest -L editor` and the GPU suites share
-   the GPU with them.
+4. Use the docked window layout (`scripts/verify_window_layout.py`) and
+   `--cwd` / `--jobs` (`scripts/verify_jobs.py`) in `rc_texel_verify.py`,
+   `skeleton_editing_verify.py` and `texture_graph_smoke_test.py`. See
+   `doc/testing.md` "Verify scripts" for the scripts that use them. The
+   `ctest -L editor` and GPU suites share the GPU with these runs.
 6. `level_tools_verify.py` serial (277 s; `--timings` prints the tables) is
    flat: its waits are `wait_idle` (4749 calls of three frames, 45 s), the
    rest is the editor's own work. A `wait_idle` of two frames would save about

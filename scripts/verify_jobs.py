@@ -6,10 +6,10 @@ The script lists its groups of checks in the order of its full run, each as (nam
     args = parser.parse_args()
     if verify_jobs.is_parent(args):
         return verify_jobs.run_jobs(args, "terrain")
-    verify_jobs.enter_working_directory(args)
+    verify_jobs.enter_working_directory(args, prepared_asset_verify)
     ...
     groups = verify_jobs.select_groups(args, groups)
-    verify_jobs.run_groups("terrain", groups, lambda name, function, *arguments: function(editor, *arguments))
+    verify_jobs.run_groups("terrain", groups, run_group, prepared_asset_verify.REPO_ROOT)
 """
 
 import argparse
@@ -23,7 +23,6 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
-import prepared_asset_verify as pav  # noqa: E402
 
 JOB_WINDOW_SIZE = (1536, 960)
 
@@ -40,12 +39,12 @@ def is_parent(args):
     return (args.jobs > 1) and (args.job is None)
 
 
-def enter_working_directory(args):
-    """The editor reads config/ and res/ and writes logs/ under --cwd; pav.REPO_ROOT and pav.LOG_PATH name it from here on."""
+def enter_working_directory(args, verify_module):
+    """The editor reads config/ and res/ and writes logs/ under --cwd."""
     if args.cwd is not None:
-        args.editor = args.editor if os.path.isabs(args.editor) else os.path.join(pav.REPO_ROOT, args.editor)
-        pav.REPO_ROOT = os.path.abspath(args.cwd)
-        pav.LOG_PATH  = editor_build.log_path(pav.REPO_ROOT)
+        args.editor = os.path.join(editor_build.REPO_ROOT, args.editor)
+        verify_module.REPO_ROOT = os.path.realpath(args.cwd)
+        verify_module.LOG_PATH = editor_build.log_path(verify_module.REPO_ROOT)
 
 
 def group_seconds_file(script_name):
@@ -134,14 +133,14 @@ def select_groups(args, groups):
     return groups[first:end]
 
 
-def run_groups(script_name, groups, run):
+def run_groups(script_name, groups, run, working_directory):
     """Calls run(name, function, *arguments) for each group and writes the seconds each took."""
     group_seconds = {}
     for name, function, *arguments in groups:
         start = time.monotonic()
         run(name, function, *arguments)
         group_seconds[name] = round(time.monotonic() - start, 1)
-    write_group_seconds(os.path.join(pav.REPO_ROOT, group_seconds_file(script_name)), group_seconds)
+    write_group_seconds(os.path.join(working_directory, group_seconds_file(script_name)), group_seconds)
 
 
 def make_job_directory(root, directory):
@@ -174,12 +173,12 @@ def get_job_arguments():
     return arguments
 
 
-def run_jobs(args, script_name, merged_files=()):
+def run_jobs(args, script_name, merged_files=(), *, keep_directories=False):
     """--jobs: runs the calling script once per job, side by side. Each run has an editor and a working directory of its
     own and runs one consecutive range of the groups. merged_files are further JSON objects under the working directory,
     by group name like the seconds, that the jobs' runs add to."""
-    root = os.path.abspath(args.cwd) if args.cwd is not None else pav.REPO_ROOT
-    editor_path = args.editor if os.path.isabs(args.editor) else os.path.join(pav.REPO_ROOT, args.editor)
+    root = os.path.abspath(args.cwd) if args.cwd is not None else editor_build.REPO_ROOT
+    editor_path = os.path.join(editor_build.REPO_ROOT, args.editor)
     script_path = os.path.abspath(sys.argv[0])
     seconds_file = group_seconds_file(script_name)
     base = tempfile.mkdtemp(prefix=f"{script_name}_jobs_")
@@ -220,7 +219,7 @@ def run_jobs(args, script_name, merged_files=()):
         for _, _, process in runs:
             if process.poll() is None:
                 process.terminate()
-        if os.environ.get("ERHE_VERIFY_KEEP_JOBS") == "1":
+        if keep_directories or (os.environ.get("ERHE_VERIFY_KEEP_JOBS") == "1"):
             print(f"job directories kept in {base}")
         else:
             shutil.rmtree(base, ignore_errors=True)

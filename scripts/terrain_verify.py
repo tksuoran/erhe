@@ -8858,7 +8858,7 @@ def main():
     args = parser.parse_args()
     if verify_jobs.is_parent(args):
         return verify_jobs.run_jobs(args, "terrain")
-    verify_jobs.enter_working_directory(args)
+    verify_jobs.enter_working_directory(args, pav)
     only = {name for name, value in vars(args).items() if name.startswith("only_") and value}
 
     start = time.monotonic()
@@ -8921,7 +8921,7 @@ def main():
                 besides = f" besides {known_name}" if known_name is not None else ""
                 check(f"{name}: the group logs no warning or error{besides}", warnings == [], "; ".join(warnings[:3])[:400])
 
-        verify_jobs.run_groups("terrain", verify_jobs.select_groups(args, groups), run_group)
+        verify_jobs.run_groups("terrain", verify_jobs.select_groups(args, groups), run_group, pav.REPO_ROOT)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

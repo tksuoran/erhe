@@ -23228,7 +23228,7 @@ def main():
     MOTHBALLED = args.mothballed
     if verify_jobs.is_parent(args):
         return verify_jobs.run_jobs(args, "level_tools", merged_files=(GROUP_WINDOWS_FILE,))
-    verify_jobs.enter_working_directory(args)
+    verify_jobs.enter_working_directory(args, pav)
     if args.timings:
         import verify_timings
         verify_timings.install([sys.modules[__name__]])
@@ -23531,7 +23531,7 @@ def main():
         if args.groups is not None:
             by_name = {group[0]: group for group in groups}
             groups = [by_name[name.strip()] for name in args.groups.split(",")]
-        verify_jobs.run_groups("level_tools", verify_jobs.select_groups(args, groups), functools.partial(run_group, editor))
+        verify_jobs.run_groups("level_tools", verify_jobs.select_groups(args, groups), functools.partial(run_group, editor), pav.REPO_ROOT)
         end_state = editor_state(editor)
         check("the run ends with the scenes it started with open and the tool it started with active",
               (end_state["scenes"] == start_state["scenes"]) and (end_state["active tool"] == start_state["active tool"]) and

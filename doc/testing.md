@@ -262,8 +262,8 @@ same two environment variables, and their `Editor.create_scene()` isolates the
 new scene's viewport (`scripts/mcp_viewport_isolation.py`): a new scene's
 viewport opens as a hidden dock tab behind the Default Scene's.
 
-`--jobs <n>` of `level_tools_verify.py`, `terrain_verify.py` and
-`material_maker_import_verify.py` runs the groups in `<n>` editors side by
+`--jobs <n>` of `level_tools_verify.py`, `terrain_verify.py`,
+`material_maker_import_verify.py` and `prepared_asset_verify.py` runs groups in editors side by
 side (`scripts/verify_jobs.py`, whose docstring shows how a script takes part;
 three on a 12 GB GPU, two for the Material Maker graphs; `doc/plans/test_process_launches.md` "Editors
 side by side" has the measurements):
@@ -271,7 +271,7 @@ side by side" has the measurements):
 - Each job is a run of the script with an editor and a working directory of
   its own: `config/` copied, `res/`, `spirv_cache/` and `pipeline_cache/`
   linked (both caches are written through a temporary file and a rename),
-  its own `logs/log.txt`, and the MCP port its editor finds free. The
+  its own `logs/verify_log.txt`, and the MCP port its editor finds free. The
   images the groups write under `logs/` are copied to the main `logs/` at
   the end.
 - The jobs' graphics presets hold one shadow mapped light per light type
@@ -283,6 +283,11 @@ side by side" has the measurements):
   about equal time by `logs/<script>_group_seconds.json`, which every
   run writes; without it they are of equal count.
 - `ERHE_VERIFY_KEEP_JOBS=1` keeps the jobs' directories for their logs.
+- `prepared_asset_verify.py --cwd <dir>` uses that directory's config,
+  resources, logs and cache. Export, re-export, Quest target and export
+  settings share one group because they use the same source and prepared
+  files. A job launches the editors its groups need in sequence. `--keep`
+  preserves the generated fixtures and the job directories.
 - `res/` is one directory for all jobs: checks that write under it are one
   group (the Asset Browser checks of `material_maker_import_verify.py`).
 - `level_tools_verify.py --groups "<name>,<name>"` runs the named groups of the full run alone in
@@ -301,6 +306,10 @@ fails its "shows only the windows it lists" check, that of `terrain_verify.py`
 prints a `NOTE:`; both name the window to add to the list. Checks
 of cases a user is unlikely to meet (closing a scene mid-stroke) are
 mothballed: they run with `--mothballed` only.
+
+`prepared_asset_verify.py` starts with a viewport-only layout. The cache
+checks dock the Texture Graph window when they show it to check how
+visibility affects baking.
 
 `scripts/verify_timings.py <script> <its arguments>` runs a script that
 launches through `prepared_asset_verify.Editor` (level_tools_verify and
