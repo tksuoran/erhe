@@ -248,9 +248,36 @@ void Frame_controller::update()
     if (m_pose_adoption_query && m_pose_adoption_query(*node)) {
         static_cast<void>(adopt_playback_pose(*node));
     }
-    node->set_world_from_node(erhe::scene::Trs_transform{m_position, m_orientation});
-    const glm::vec4 direction_in_world = node->direction_in_world();
-    // log_input_frame->info("Frame_controller::update() direction_in_world = {}", glm::vec3{direction_in_world});
+    if (node->is_local_transform_animated()) {
+        const erhe::scene::Trs_transform& shown = node->world_from_node_transform();
+        const glm::vec3 translation = m_position - shown.get_translation();
+        const glm::quat shown_rotation = glm::normalize(shown.get_rotation());
+        const glm::quat rotation = m_orientation * glm::conjugate(shown_rotation);
+        const std::shared_ptr<erhe::scene::Node> parent = node->get_parent_node();
+        // Measure the motion in the view and apply only its delta to the authored local components.
+        if (translation != glm::vec3{0.0f}) {
+            const glm::vec3 local_delta = parent
+                ? glm::vec3{parent->node_from_world() * glm::vec4{translation, 0.0f}}
+                : translation;
+            node->set_value(
+                erhe::scene::Node::translation_property,
+                node->get_animation_base_value(erhe::scene::Node::translation_property) + local_delta
+            );
+        }
+        if (m_orientation != shown_rotation) {
+            const glm::quat parent_rotation = parent
+                ? glm::normalize(parent->world_from_node_transform().get_rotation())
+                : glm::quat{1.0f, 0.0f, 0.0f, 0.0f};
+            const glm::quat local_delta = glm::conjugate(parent_rotation) * rotation * parent_rotation;
+            node->set_value(
+                erhe::scene::Node::rotation_property,
+                glm::normalize(local_delta * node->get_animation_base_value(erhe::scene::Node::rotation_property))
+            );
+        }
+        get_transform_from_node(node, "Frame_controller::update (keyed camera)");
+    } else {
+        node->set_world_from_node(erhe::scene::Trs_transform{m_position, m_orientation});
+    }
     m_transform_update = false;
 }
 
@@ -386,8 +413,8 @@ void Frame_controller::apply_rotation(float rx, float ry, float rz)
 
     if ((rx != 0.0f) || (ry != 0.0f) || (rz != 0.0f)) {
         m_user_motion = true;
+        m_orientation = compose_rotation(m_orientation, rx, ry, rz);
     }
-    m_orientation = compose_rotation(m_orientation, rx, ry, rz);
     update();
 }
 

@@ -69,6 +69,9 @@ public:
     void imgui() override;
     void hidden() override;
 
+    [[nodiscard]] auto owns_delete_key() const -> bool;
+    void delete_selected_keys();
+
     // Makes the animation the window's target and the source of its scene's
     // playback; no other scene's playback changes. Null takes the target out
     // of both. Used by the animation combo, the Properties window and MCP.
@@ -203,7 +206,6 @@ private:
     // Handles of the selected CUBICSPLINE keys for this frame's view.
     void build_tangent_handles  ();
     void apply_handle_drag      (ImVec2 mouse_px);
-    void delete_selected_keys   ();
     void insert_key_at          (float time, ImVec2 mouse_px);
     // Blender's I: a key at the playhead on the channels of the selected
     // keys (or, with none selected, every shown channel), with the curve's
@@ -274,6 +276,7 @@ private:
 
     // Selection and drag state
     std::vector<Curve_point> m_selection;
+    bool                     m_owns_delete_key{false};
     Play_hold                m_play_hold{Play_hold::none}; // set by imgui()
     Snapping                 m_snapping{Snapping::on}; // its own state, apart from the Timeline window
     Drag_mode                m_drag_mode{Drag_mode::none};

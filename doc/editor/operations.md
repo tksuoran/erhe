@@ -125,7 +125,7 @@ Implements the undo/redo operation system and all concrete editor operations.
     Blender's separate selection (P): the facets of each mesh's component
     selection (`get_selection_facets()`) become a new `Mesh` named
     `<original> separated` under the original's parent, at the sibling index
-    after it, with its transform, material per primitive, persistent flags
+    after it, with its authored local transform, material per primitive, persistent flags
     and layer; the original keeps the rest
     (`erhe::geometry::operation::extract_facets()`). The constructor builds
     both geometries and primitives on the main thread from a

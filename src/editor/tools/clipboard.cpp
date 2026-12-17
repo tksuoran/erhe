@@ -428,6 +428,17 @@ auto Clipboard::try_paste(
     return true; // TODO
 }
 
+auto Clipboard::make_snapshot(const erhe::Item_base& item) -> std::shared_ptr<erhe::Item_base>
+{
+    std::shared_ptr<erhe::Item_base> clone = item.clone();
+    const erhe::Hierarchy* const source = dynamic_cast<const erhe::Hierarchy*>(&item);
+    erhe::Hierarchy* const target = dynamic_cast<erhe::Hierarchy*>(clone.get());
+    if ((source != nullptr) && (target != nullptr)) {
+        remap_copied_surface_attachments(*source, *target);
+    }
+    return clone;
+}
+
 void Clipboard::set_contents(const std::vector<std::shared_ptr<erhe::Item_base>>& items)
 {
     m_contents = items;

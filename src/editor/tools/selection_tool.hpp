@@ -292,8 +292,8 @@ public:
     void set_edit_focus_graph_editor(Graph_editor_window_base& window);
     // Called by a graph editor window's destructor, so the edit focus never names a destroyed window.
     void on_graph_editor_destroyed  (const Graph_editor_window_base& window);
-    // Whether Delete acts on the scene: no graph editor holds the edit focus and the Timeline window is not focused.
     [[nodiscard]] auto is_scene_edit_focus() const -> bool;
+    [[nodiscard]] auto is_scene_delete_key_target() const -> bool;
     // The graph editor holding the edit focus; null when the edit focus is the active scene.
     [[nodiscard]] auto get_edit_focus_graph_editor() const -> Graph_editor_window_base*;
 
@@ -385,6 +385,7 @@ private:
     std::unordered_map<erhe::Item_host*, std::vector<std::shared_ptr<erhe::Item_base>>> m_hosted_selection;
     std::vector<std::shared_ptr<erhe::Item_base>> m_command_target_selection; // get_command_target_selection() scratch
     std::weak_ptr<Scene_root>                     m_active_scene_root;
+    std::weak_ptr<Scene_root>                     m_announced_active_scene_root;
     Graph_editor_window_base*                     m_edit_focus_graph_editor{nullptr};
     Range_selection                               m_range_selection;
     // The hovered content node: a mesh, or a light picked by its debug visualization.

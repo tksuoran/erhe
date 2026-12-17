@@ -9,25 +9,6 @@ physics: `doc/editor/physics.md`.
 
 ## An agent can close
 
-- Delete with the pointer over the Animation window deletes the selected key
-  and also the selected nodes (reported 2026-12-15 by the coder of the play
-  gate fixes; reproduce it first).
-- Separate sets the new mesh's local transform before the mesh has a parent
-  (`operations/separate_operation.cpp`), so a mesh below a moved parent may land
-  in the wrong place. Read, not reproduced.
-- A nested node cut while a paused animation shows its pose, then pasted after
-  the stop, may lose its parent's transform: the stop recomputes the world
-  transform of the node while it has no parent. Read, not reproduced.
-- Flying a keyed camera while its animation plays writes the pose plus the last
-  step as the camera's authored transform (`scene/frame_controller.cpp`); the
-  motion belongs on the authored transform alone.
-- The undo of a skew edit made at a paused pose, after a seek, does not restore
-  the skew: skew has no animated layer (`transform/node_edit.cpp`).
-- With nothing explicitly active and several scenes open, the hovered
-  view's scene becomes the active scene without an
-  `Active_scene_changed_message` (`Selection::get_active_scene_root()`,
-  `doc/editor/selection.md` "The active scene"); no defect is known from
-  it.
 - `erhe::raytrace` hit filters (`doc/erhe/raytrace.md` "Hit filters"): the
   tinybvh and embree paths are verified only by `erhe_raytrace_tests` in
   macOS arm64 Debug scratch builds (tinybvh 55/55, embree 36/36 without the

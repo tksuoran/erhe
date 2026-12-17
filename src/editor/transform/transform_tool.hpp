@@ -66,7 +66,7 @@ namespace editor {
 class Compound_operation;
 class Ray_hit_style;
 class App_message_bus;
-struct Active_scene_changed_message;
+class Active_scene_changed_message;
 class  Active_item_changed_message;
 struct Hover_scene_view_message;
 struct Selection_message;

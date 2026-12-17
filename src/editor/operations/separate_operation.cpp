@@ -223,7 +223,7 @@ void Separate_selection_operation::execute(App_context& context)
             index  = entry.original->get_index_in_parent() + 1;
         }
         ERHE_VERIFY(parent);
-        entry.separated->set_parent(parent, index);
+        entry.separated->Hierarchy::set_parent(parent, index);
         if (entry.separated_physics.motion_mode != erhe::physics::Motion_mode::e_none) {
             Mesh_operation::restore_physics(*entry.separated, entry.separated_physics);
         }

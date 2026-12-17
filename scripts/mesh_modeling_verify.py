@@ -1635,7 +1635,15 @@ def run_split_rip_separate(e):
     except RuntimeError:
         check_true("rip in face mode is refused", True)
 
-    # Separate one face into a new node right after the box.
+    # Separate one face from a mesh whose local transform differs from its world transform.
+    e.call("create_node", {"scene_name": e.scene, "name": "Separate Parent", "position": [3.0, 7.0, -4.0]})
+    wait_idle(e)
+    e.call("reparent_item", {"scene_name": e.scene, "item_name": BOX, "parent_name": "Separate Parent"})
+    wait_idle(e)
+    def transforms(name):
+        details = e.call("get_node_details", {"scene_name": e.scene, "node_name": name})
+        return details["local_transform"], details["world_transform"]
+    box_transforms = transforms(BOX)
     order_before = scene_node_order(e)
     undo_before = undo_count(e)
     select_on(e, BOX, facets=[0])
@@ -1646,6 +1654,7 @@ def run_split_rip_separate(e):
     expect("separate: one undo entry", undo_count(e), undo_before + 1)
     expect("separate: the original -> (8, 12, 5)", geometry_counts(e, BOX), (8, 12, 5))
     expect("separate: the new node -> (4, 4, 1)", geometry_counts(e, new_name), (4, 4, 1))
+    expect("separate: the sibling matches the source's local and world transforms", transforms(new_name), box_transforms)
     order = scene_node_order(e)
     box_entry = next((entry for entry in order if entry[1] == BOX), None)
     new_index = next((i for i, entry in enumerate(order) if entry[1] == new_name), None)
@@ -1666,6 +1675,7 @@ def run_split_rip_separate(e):
     expect("separate redo: the original -> (8, 12, 5)", geometry_counts(e, BOX), (8, 12, 5))
     expect("separate redo: the new node -> (4, 4, 1)", geometry_counts(e, new_name), (4, 4, 1))
     expect("separate redo: the new node is back at its place", scene_node_order(e), order)
+    expect("separate redo: the sibling keeps its transforms", transforms(new_name), box_transforms)
     e.call("undo")
     wait_idle(e)
     expect("separate undo after redo: the order restored", scene_node_order(e), order_before)

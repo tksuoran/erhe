@@ -255,7 +255,7 @@ auto Curve_tool_command::try_call() -> bool
 
 auto Curve_tool_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
 {
-    if ((m_action == Curve_tool_action::remove_points) && !m_tool.is_scene_edit_focus()) {
+    if ((m_action == Curve_tool_action::remove_points) && !m_tool.is_scene_delete_key_target()) {
         return false;
     }
     return try_call();
@@ -956,9 +956,9 @@ auto Curve_tool::execute(const std::shared_ptr<Curve_set_operation>& operation) 
     return m_context.operation_stack->execute_now(operation);
 }
 
-auto Curve_tool::is_scene_edit_focus() const -> bool
+auto Curve_tool::is_scene_delete_key_target() const -> bool
 {
-    return m_context.selection->is_scene_edit_focus();
+    return m_context.selection->is_scene_delete_key_target();
 }
 
 auto Curve_tool::can_run(const Curve_tool_action action) const -> bool

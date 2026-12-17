@@ -69,13 +69,12 @@ struct Selection_message
     Selection_change selection_change{};
 };
 
-// Published when the active scene changes (Selection::set_active_scene_root).
-// The active scene is the scene that commands targeting scene-hosted items
-// act on; the UI highlights its windows. scene_root is null when no scene is
-// explicitly active (consumers fall back via Selection::get_active_scene_root).
-struct Active_scene_changed_message
+class Active_scene_changed_message
 {
+public:
+    enum class Cause { activation, hover_fallback };
     std::shared_ptr<Scene_root> scene_root{};
+    Cause cause{Cause::activation};
 };
 
 // Published when the active item changes (doc/editor/active_item.md D4). The

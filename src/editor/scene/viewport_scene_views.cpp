@@ -167,7 +167,9 @@ Scene_views::Scene_views(
 
     m_active_scene_subscription = app_message_bus.active_scene.subscribe(
         [&](Active_scene_changed_message& message) {
-            handle_active_scene_changed(message.scene_root);
+            if (message.cause == Active_scene_changed_message::Cause::activation) {
+                handle_active_scene_changed(message.scene_root);
+            }
         }
     );
 

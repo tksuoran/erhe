@@ -8,6 +8,7 @@
 #include "tools/bone_visualization.hpp"
 #include "tools/mesh_component_selection.hpp"
 
+#include "animation/animation_window.hpp"
 #include "animation/timeline_window.hpp"
 #include "app_context.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
@@ -324,6 +325,10 @@ Selection_delete_command::Selection_delete_command(erhe::commands::Commands& com
 
 auto Selection_delete_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
 {
+    if ((m_context.animation_window != nullptr) && m_context.animation_window->owns_delete_key()) {
+        m_context.animation_window->delete_selected_keys();
+        return true;
+    }
     // The key belongs to the clips of a focused Timeline window, never to the scene's selection behind it.
     if ((m_context.timeline_window != nullptr) && m_context.timeline_window->has_focus()) {
         m_context.timeline_window->delete_selected_clips();
@@ -461,6 +466,18 @@ Selection::Selection(erhe::commands::Commands& commands, App_context& context, A
     m_hover_scene_view_subscription = app_message_bus.hover_scene_view.subscribe(
         [&](Hover_scene_view_message& message) {
             m_hover_scene_view = message.scene_view;
+            if ((message.scene_view != nullptr) && m_active_scene_root.expired()) {
+                const std::shared_ptr<Scene_root> scene_root = get_active_scene_root();
+                if (m_announced_active_scene_root.lock() != scene_root) {
+                    m_announced_active_scene_root = scene_root;
+                    m_context.app_message_bus->active_scene.send_message(
+                        Active_scene_changed_message{
+                            .scene_root = scene_root,
+                            .cause      = Active_scene_changed_message::Cause::hover_fallback
+                        }
+                    );
+                }
+            }
         }
     );
 
@@ -597,6 +614,7 @@ void Selection::set_active_scene_root(const std::shared_ptr<Scene_root>& scene_r
         return;
     }
     m_active_scene_root = scene_root;
+    m_announced_active_scene_root = scene_root;
     m_context.app_message_bus->active_scene.send_message(
         Active_scene_changed_message{
             .scene_root = scene_root
@@ -615,6 +633,7 @@ void Selection::on_scene_closed(const Scene_root& closed_scene_root)
     const std::shared_ptr<Scene_root> successor = get_active_scene_root();
     ERHE_VERIFY(successor.get() != &closed_scene_root);
     m_active_scene_root = successor;
+    m_announced_active_scene_root = successor;
     m_context.app_message_bus->active_scene.send_message(
         Active_scene_changed_message{
             .scene_root = successor
@@ -674,6 +693,11 @@ void Selection::on_graph_editor_destroyed(const Graph_editor_window_base& window
 auto Selection::is_scene_edit_focus() const -> bool
 {
     return (m_edit_focus_graph_editor == nullptr) && ((m_context.timeline_window == nullptr) || !m_context.timeline_window->has_focus());
+}
+
+auto Selection::is_scene_delete_key_target() const -> bool
+{
+    return is_scene_edit_focus() && ((m_context.animation_window == nullptr) || !m_context.animation_window->owns_delete_key());
 }
 
 auto Selection::get_edit_focus_graph_editor() const -> Graph_editor_window_base*
@@ -833,7 +857,12 @@ auto Selection::cut_selection() -> bool
             return false;
         }
     }
-    m_context.clipboard->set_contents(target_selection);
+    std::vector<std::shared_ptr<erhe::Item_base>> snapshots;
+    snapshots.reserve(target_selection.size());
+    for (const std::shared_ptr<erhe::Item_base>& item : target_selection) {
+        snapshots.push_back(Clipboard::make_snapshot(*item));
+    }
+    m_context.clipboard->set_contents(snapshots);
     return delete_selection();
 }
 
@@ -850,13 +879,7 @@ auto Selection::copy_selection() -> bool
             log_selection->info("Copy refused: {}", refusal.value());
             continue;
         }
-        std::shared_ptr<erhe::Item_base> clone = item->clone();
-        const erhe::Hierarchy* const source_hierarchy = dynamic_cast<const erhe::Hierarchy*>(item.get());
-        erhe::Hierarchy* const       clone_hierarchy  = dynamic_cast<erhe::Hierarchy*>(clone.get());
-        if ((source_hierarchy != nullptr) && (clone_hierarchy != nullptr)) {
-            remap_copied_surface_attachments(*source_hierarchy, *clone_hierarchy);
-        }
-        selection_clone.push_back(std::move(clone));
+        selection_clone.push_back(Clipboard::make_snapshot(*item));
     }
     if (selection_clone.empty()) {
         return false;

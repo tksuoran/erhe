@@ -1202,6 +1202,7 @@ def run_adoption(editor):
     check_adoption_mcp(editor, posed, transform, authored)
     check_adoption_rows(editor, posed)
     check_adoption_camera(editor, posed, cv)
+    check_paused_skew_and_cut(editor, posed, cv)
     editor.close(scene)
     check_adoption_refused_entry(editor)
 
@@ -1387,6 +1388,47 @@ def check_adoption_rows(editor, posed):
     check("adoption: the undo of the row edit after a stop leaves no layer behind", [v[:2] for v in lights()] == [("4", "local")] * 2, str(lights()))
 
 
+def check_paused_skew_and_cut(editor, posed, cv):
+    scene = {"scene_name": posed.scene}
+    details = lambda name: editor.call("get_node_details", dict(scene, node_name=name))
+    editor.call("create_node", dict(scene, name="Offset Parent", position=[12.0, 0.0, 0.0]))
+    posed.settle()
+    editor.call("create_node", dict(scene, name="Nested", parent_node_name="Offset Parent", position=[15.0, 2.0, 0.0]))
+    posed.settle()
+    original = details("Nested")
+    posed.key("Nested", "translation", (0.0, "4 2 0"), (1.0, "6 2 0"))
+    posed.select("Offset Parent/Nested")
+    posed.playback(time=0.25)
+    editor.call("transform_selection", {"space": "local", "skew": [0.25, 0.0, 0.0]})
+    posed.settle()
+    changed = details("Nested")["local_transform"]["skew"]
+    posed.playback(time=0.75)
+    posed.step("undo")
+    after = details("Nested")["local_transform"]
+    check("adoption: undo restores skew while a later key pose is visible",
+          (changed == [0.25, 0.0, 0.0]) and (after["skew"] == original["local_transform"]["skew"]) and
+          (after["translation"] == [5.5, 2.0, 0.0]), f"{changed} -> {after}")
+    posed.step("redo")
+    check("adoption: redo restores the skew under the pose", details("Nested")["local_transform"]["skew"] == changed)
+    posed.step("undo")
+
+    viewport = cv.viewport_of(editor, posed.scene)
+    x, y = viewport["x"] + 0.5 * viewport["width"], viewport["y"] + 0.5 * viewport["height"]
+    editor.call("mouse_click", {"x": x, "y": y})
+    posed.select("Offset Parent/Nested")
+    posed.playback(time=0.75)
+    editor.call("key_press", {"key": "x", "modifiers": ["ctrl"]})
+    posed.settle()
+    nodes = editor.call("get_scene_nodes", scene)["nodes"]
+    check("adoption: Cut removes the posed child", all(node["name"] != "Nested" for node in nodes))
+    posed.playback(action="stop")
+    editor.call("clipboard_paste", scene)
+    posed.settle()
+    pasted = details("Nested Copy")
+    check("adoption: Paste puts the cut child's authored transform in world space",
+          pasted["world_transform"] == original["world_transform"], str(pasted["world_transform"]))
+
+
 def check_adoption_camera(editor, posed, cv):
     """The camera of the viewport: what the fly camera reads back from a pose, its motion and the orthographic zoom."""
     viewport = cv.viewport_of(editor, posed.scene)
@@ -1412,6 +1454,8 @@ def check_adoption_camera(editor, posed, cv):
     editor.wait_frames(30)
     playing = posed.transform(camera)
     check("adoption: camera motion while the animation plays leaves the pose", playing[0][:2] == pose[0][:2], str(playing))
+    base_move = max(abs(a - b) for a, b in zip(numbers(playing[0][2]), numbers(authored[0][2])))
+    check("adoption: the camera base moves from its authored position", 0.01 < base_move < 4.0, f"{authored} -> {playing}")
     posed.playback(action="stop", speed=1.0)
     posed.set_value(camera, "translation", authored[0][2])
     posed.set_value(camera, "rotation", authored[1][2])

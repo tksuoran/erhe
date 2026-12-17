@@ -1650,7 +1650,7 @@ void Item_tree::item_context_menu_entries(
         if (item->is_selected()) {
             m_context.selection->cut_selection();
         } else {
-            m_context.clipboard->set_contents(item);
+            m_context.clipboard->set_contents(Clipboard::make_snapshot(*item));
             auto op = std::make_shared<Item_insert_remove_operation>(
                 Item_insert_remove_operation::Parameters{
                     .context = m_context,
@@ -1673,14 +1673,7 @@ void Item_tree::item_context_menu_entries(
         if (item->is_selected()) {
             m_context.selection->copy_selection();
         } else {
-            std::shared_ptr<erhe::Item_base> clone = item->clone();
-            if (hierarchy && clone) {
-                erhe::Hierarchy* const clone_hierarchy = dynamic_cast<erhe::Hierarchy*>(clone.get());
-                if (clone_hierarchy != nullptr) {
-                    remap_copied_surface_attachments(*hierarchy, *clone_hierarchy); // S1.3
-                }
-            }
-            m_context.clipboard->set_contents(clone);
+            m_context.clipboard->set_contents(Clipboard::make_snapshot(*item));
         }
     }
     if (!can_copy) {

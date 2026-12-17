@@ -1121,14 +1121,18 @@ def check_affordances_animation_press(editor, scene):
 
 def check_affordances_animation_selection(editor, scene):
     """After the stop: the key pressed during the play is still the selected one, and its drag moves it."""
-    scene.call("select_items", ids=[])  # the Delete key deletes selected nodes too
+    scene.call("select_items", paths=["Shelf"])
     x, y    = last_key_point(editor, scene)
     keys    = animation_keys(scene)
     entries = undo_entries(editor)
+    editor.call("set_window_visibility", {"title": "Properties", "visible": True, "focus": True})
+    editor.wait_frames(4)
     editor.call("mouse_wheel", {"x": x - 40.0, "y": y + 60.0, "dy": 0.0})  # the pointer over the canvas, no press
     editor.call("key_press", {"key": "delete"})
     editor.wait_idle()
     deleted = animation_keys(scene)
+    shelf = next((node for node in scene.call("get_scene_nodes")["nodes"] if node["name"] == "Shelf"), None)
+    check("affordances: deleting an Animation key leaves Shelf selected", shelf is not None and scene.details("Shelf")["selected"])
     check("affordances: the key clicked and dragged during the play is the selected one after it", (sum(deleted[0]) == sum(keys[0]) - 1) and (len(undo_entries(editor)) == len(entries) + 1), f"{keys} -> {deleted}")
     if undo_entries(editor) != entries:
         editor.call("undo")

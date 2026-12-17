@@ -752,9 +752,14 @@ void Xformable::restore_local_transform(const Trs_transform& parent_from_node, c
         m_xform_op_stack = std::make_unique<Xform_op_stack>(stack.value());
     }
     if (animated) {
-        return;
+        const glm::vec3 skew = parent_from_node.get_skew();
+        if (node_data.transforms.parent_from_node.get_skew() == skew) {
+            return;
+        }
+        node_data.transforms.parent_from_node.set_skew(skew);
+    } else {
+        node_data.transforms.parent_from_node = parent_from_node;
     }
-    node_data.transforms.parent_from_node = parent_from_node;
     update_world_from_node();
     handle_transform_update(Node_transforms::get_next_serial());
 }

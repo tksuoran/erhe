@@ -1374,7 +1374,7 @@ Who adopts what:
 - the Transform tool, the MCP `ik_drag` and a kit connector join the transform components the edit changed (`doc/editor/transform.md` "Edits at a pose");
 - MCP `set_node_transform` the supplied components in local space, all three in world space;
 - every other `Node_transform_operation` (Reset Transform, an alignment, a bone edit) the whole transform at its first execute, which also replaces the pose its maker read by the authored transform as what the undo restores;
-- the fly camera's own motion the whole transform of its camera, and the orthographic zoom the width and the height. Neither records an undo entry. A pose the controller reads back is never written to the camera;
+- the fly camera's own motion the whole transform of its camera, and the orthographic zoom the width and the height. Both work outside the undo history. During playback the controller applies the translation and rotation increments to the authored transform beneath the pose;
 - MCP `set_item_property` nothing (`doc/agents/mcp_server_usage.md` "animation_create_key, animation_delete_key").
 
 `scripts/animation_verify.py --only-adoption` and `Mcp_test.animation_ik_drag_at_a_paused_pose_adopts_and_gives_back` check it.

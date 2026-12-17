@@ -62,6 +62,8 @@ public:
     ) -> bool;
     auto try_paste() -> bool;
 
+    [[nodiscard]] static auto make_snapshot(const erhe::Item_base& item) -> std::shared_ptr<erhe::Item_base>;
+
     // Public API
     void set_contents(const std::vector<std::shared_ptr<erhe::Item_base>>& items);
     void set_contents(const std::shared_ptr<erhe::Item_base>& item);

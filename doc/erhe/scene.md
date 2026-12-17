@@ -189,7 +189,8 @@ with its own signs).
 Undo restores a recorded transform and its recorded stack verbatim through
 `Xformable::restore_local_transform`, which runs no write-back, so a stack a
 collapse replaced comes back whole; `Node_transform_operation` records the
-stack next to the matrices.
+stack next to the matrices. At a pose, restore writes the recorded translation,
+rotation and scale beneath the animation and restores skew directly.
 
 ## Animation playback
 

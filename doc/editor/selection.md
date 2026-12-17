@@ -72,16 +72,15 @@ removed node back into the selection.
 
 ## The active scene
 
-The scene a command acts on is explicit tracked state, not a heuristic
-recomputed per call site: `get_active_scene_root()` /
-`set_active_scene_root()`, with an `Active_scene_changed_message` so tools and
-UI react. It changes on deliberate acts and never on hover alone, which would
-flicker as the pointer crosses a viewport on its way elsewhere:
+Commands use the scene returned by `get_active_scene_root()`.
+`set_active_scene_root()` records a deliberate activation, and
+`Active_scene_changed_message` tells tools when their target scene changes:
 
 - a selection change in a scene makes that scene active;
 - focusing a scene's viewport or hierarchy window makes that scene active;
 - with nothing explicitly active the getter falls back to the last hovered
-  scene view's scene, then to the single open scene;
+  scene view's scene, then to the single open scene. A hover that changes this
+  fallback notifies tools and leaves keyboard focus where it was;
 - closing the active scene, or any scene while nothing is explicitly
   active, makes the fallback's pick among the scenes that stay open the
   active scene (none when it picks none) and announces it
@@ -109,8 +108,10 @@ scenes, or one graph editor window (`Graph_editor_window_base`: the geometry
 graph, texture graph and render graph windows). `Selection` holds it as
 `get_edit_focus_graph_editor()`, null while the scenes have it. While the
 Timeline window has the ImGui focus the Delete key is for its clips
-(`Selection::is_scene_edit_focus()`, `doc/editor/editor.md` "Timeline window").
-The rest is decided by the window focused last:
+(`doc/editor/editor.md` "Timeline window"). The Animation window takes priority
+for Delete while focused or while the pointer is over its curve canvas. It
+removes selected keyframes as one undo entry. The rest is decided by the
+window focused last:
 
 - a focused viewport window or item tree window (scene hierarchy, content
   library) gives it to the scenes (`set_edit_focus_scene()`);
@@ -139,7 +140,8 @@ step: cut, copy and duplicate take the selected nodes, or the hovered node when
 none is selected; paste runs in the window's next frame, at the pointer when it
 is over the canvas, else at the canvas center. The scene side acts on the
 active scene (the scene of the focused viewport or hierarchy window). Neither
-side touches the other's selection.
+side touches the other's selection. Scene Cut captures the same authored
+subtree snapshot as Copy while the source still has its parent.
 
 `Geometry.Delete.Selected` (Delete) and `Geometry.Dissolve.Selected` (Ctrl+X)
 for mesh components, and `Curve.remove_points` (Delete) for curve points, take

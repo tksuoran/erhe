@@ -134,7 +134,7 @@ public:
     auto select_curve_points(const std::shared_ptr<erhe::scene::Curve>& curve, std::span<const Curve_point_ref> refs, Point_select select) -> bool;
     [[nodiscard]] auto can_run(Curve_tool_action action) const -> bool;
     // False while a graph editor holds the edit focus: the Delete key is then the graph editor's.
-    [[nodiscard]] auto is_scene_edit_focus() const -> bool;
+    [[nodiscard]] auto is_scene_delete_key_target() const -> bool;
     auto run(Curve_tool_action action) -> bool;
 
     // Implements IPoint_set

@@ -118,11 +118,19 @@ enum class Operation_reference
 class Scene_focus_key_command : public erhe::commands::Lambda_command
 {
 public:
-    Scene_focus_key_command(erhe::commands::Commands& commands, App_context& context, std::string_view name, std::function<bool()> callback);
+    enum class Action { delete_selection, dissolve_selection };
+    Scene_focus_key_command(
+        erhe::commands::Commands& commands,
+        App_context&              context,
+        std::string_view          name,
+        Action                    action,
+        std::function<bool()>     callback
+    );
     auto try_call_with_input(erhe::commands::Input_arguments& input) -> bool override;
 
 private:
     App_context& m_context;
+    Action       m_action;
 };
 
 class Operations : public erhe::imgui::Imgui_window

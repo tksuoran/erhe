@@ -152,6 +152,7 @@ void Animation_window::on_close_scene(erhe::Item_host* const closing_host)
 
 void Animation_window::hidden()
 {
+    m_owns_delete_key = false;
     cancel_drag();
 }
 
@@ -1476,9 +1477,14 @@ void Animation_window::restore_drag()
     on_animation_edited(m_context, m_animation);
 }
 
+auto Animation_window::owns_delete_key() const -> bool
+{
+    return is_window_visible() && m_owns_delete_key;
+}
+
 void Animation_window::delete_selected_keys()
 {
-    if (!m_animation || m_selection.empty() || (m_context.operation_stack == nullptr)) {
+    if (!m_animation || m_selection.empty() || (m_drag_mode != Drag_mode::none) || (m_context.operation_stack == nullptr)) {
         return;
     }
     if (m_context.operation_stack->refuse_during_play("Delete keyframes")) {
@@ -1722,6 +1728,7 @@ void Animation_window::curve_canvas()
         ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight
     );
     const bool canvas_hovered = ImGui::IsItemHovered();
+    m_owns_delete_key = canvas_hovered || ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     const bool canvas_active  = ImGui::IsItemActive();
 
     // -----------------------------------------------------------------
@@ -1931,7 +1938,7 @@ void Animation_window::curve_canvas()
     if (
         (canvas_hovered || ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) &&
         (m_drag_mode == Drag_mode::none) && !m_selection.empty() &&
-        (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_X))
+        (io.KeyMods == ImGuiMod_None) && ImGui::IsKeyPressed(ImGuiKey_X)
     ) {
         delete_selected_keys();
         // Selection / key indices changed; visible points are rebuilt next frame.
@@ -2166,6 +2173,7 @@ void Animation_window::curve_canvas()
 
 void Animation_window::imgui()
 {
+    m_owns_delete_key = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     m_play_hold = m_context.operation_stack->get_play_hold(); // asked once per frame
     ensure_visibility_size();
     // No rename notification reaches this window; the item mutation serial is the change signal (as in Item_tree_window).
