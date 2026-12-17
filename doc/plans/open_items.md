@@ -40,7 +40,7 @@ work.
 
 | Topic file (`doc/plans/open_items/`) | Numbered tasks an agent can do | Numbered tasks that wait for the user, hardware or a request |
 |---|---|---|
-| `verify_scripts.md` | 42 | |
+| `verify_scripts.md` | | |
 | `geometry_graph_sdf.md` | 45 | 35 |
 | `level_kit.md` | 21, 25 | 15, 16, 17, 18, 20, 24, 26, 28, 43 |
 | `rendering.md` | 2, 23 | 4, 9, 22, 27, 34 |

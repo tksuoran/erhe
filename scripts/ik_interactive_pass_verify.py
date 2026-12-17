@@ -624,16 +624,16 @@ def launch_editor(editor_exe):
     raise RuntimeError("editor did not become ready")
 
 
-def log_size():
+def log_size(path=LOG_PATH):
     try:
-        return os.path.getsize(LOG_PATH)
+        return os.path.getsize(path)
     except OSError:
         return 0
 
 
-def log_since(offset):
+def log_since(offset, path=LOG_PATH):
     try:
-        with open(LOG_PATH, "rb") as handle:
+        with open(path, "rb") as handle:
             handle.seek(offset)
             return handle.read().decode("utf-8", errors="replace")
     except OSError:
@@ -1705,10 +1705,10 @@ def load_scene_file(e: Editor, path):
     raise RuntimeError(f"load_scene produced no scene for {path}")
 
 
-def usd_supported(e: Editor):
+def usd_supported(e: Editor, path=USD_PATH):
     """False when the editor is built without USD (ERHE_USD_LIBRARY=none): its describe_usd_file says so."""
     try:
-        e.call("describe_usd_file", {"path": USD_PATH})
+        e.call("describe_usd_file", {"path": path})
     except RuntimeError as error:
         if "USD support not built" in str(error):
             return False

@@ -132,6 +132,7 @@ import creation_24_gi_test_rooms as rooms  # noqa: E402
 import gi_verify  # noqa: E402
 import verify_jobs  # noqa: E402
 from common import Creation  # noqa: E402
+from mcp_viewport_isolation import isolate_viewport  # noqa: E402
 
 RADIANCE_TOLERANCE = 0.005   # relative, per channel
 RADIANCE_FLOOR     = 1.0e-3  # absolute floor of the relative error denominator
@@ -1137,7 +1138,8 @@ def check_mask_decomposition(c, name):
 class Station_creation(Creation):
     def new_scene(self):
         scene = super().new_scene()
-        self.mutate("set_window_layout", {"placements": [{"window": "$primary_viewport"}]})
+        viewport = isolate_viewport(self.call, scene_name=scene)["title"]
+        self.mutate("set_window_layout", {"placements": [{"window": viewport}]})
         return scene
 
 

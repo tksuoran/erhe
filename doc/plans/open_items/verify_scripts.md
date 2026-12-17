@@ -8,11 +8,6 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
 
 ## An agent can close
 
-- **42.** Faster tests: one process per suite, headless editor runs, a first
-  round of less work per test, `level_tools_verify.py --jobs 3` and its
-  docked window layout are built and measured in Debug and Release, and
-  automated runs leave the user's window state out; next, its "Next"
-  4 (`doc/plans/test_process_launches.md`).
 - No time-based sleeps (AGENTS.md "Waiting for the editor: no time-based
   sleeps"): the checks follow the rule. Left are the editor waits of the
   measurement and hand-off scripts: `bistro_frame_bench.py`,

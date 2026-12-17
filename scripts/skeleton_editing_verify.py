@@ -45,11 +45,11 @@ bones selected; one undo step; the entry disabled once the mesh is skinned),
 checks that an IK drag of the top bone deforms the mesh (skinned bounds and a
 screenshot diff) and that Ctrl+Z undoes the drag and then the bind.
 
-    py -3 scripts/skeleton_editing_verify.py [--port N] [--launch]
+    py -3 scripts/skeleton_editing_verify.py [--port N] [--launch] [--cwd DIR] [--jobs N] [--only GROUP ...]
 
---launch starts build_vs2026_vulkan/bin/Debug/editor.exe (or
---editor), reads its MCP port from logs/log.txt and asks it to exit at the
-end. The scenes the script opens are closed before that, so a reused editor is
+--launch starts a headless editor (selected with --editor) and asks it to
+exit at the end. --cwd selects its working directory and --jobs runs groups
+side by side with --launch. The scenes the script opens are closed, so a reused editor is
 left with the scenes it had. One PASS/FAIL line per check, exit code 1 when
 any check fails.
 """
@@ -61,10 +61,13 @@ import sys
 import tempfile
 
 from erhe_mcp import DEFAULT_PORT, McpClient, check_true, report, wait_for_server
+import editor_build
+import verify_jobs
 from ik_interactive_pass_verify import (DEFAULT_EDITOR, ROW_PROPERTIES, USD_PATH, Editor, Rig, ensure_group_open,
-                                       ensure_row_visible, have_pil, launch_editor, load_rgb, load_scene_file, log_since,
+                                       ensure_row_visible, have_pil, load_rgb, load_scene_file, log_since,
                                        log_size, select_for_properties, ui_checkbox, ui_type_field, undo_viewport,
                                        usd_supported)
+from mcp_viewport_isolation import isolate_viewport
 
 ASSET_PATH = "res/editor/assets/RiggedFigure/RiggedFigure.glb"
 BONE_ENTRIES = ["Select Parent", "Select Children", "Select Children (All)", "Select Chain", "Select Mirror", "Flip Names"]
@@ -81,6 +84,24 @@ def hierarchy_window(editor: Editor, scene: str) -> str:
         if any(Editor.label_matches(item, scene) for item in editor.items(window=name)):
             return name
     return hierarchy[-1]
+
+
+class Docked_editor(Editor):
+    def __init__(self, client):
+        super().__init__(client)
+        self.windows = ()
+
+    def isolate(self, scene):
+        viewport = isolate_viewport(self.call, scene_name=scene)["title"]
+        placements = [{"window": viewport}]
+        target = viewport
+        for window in self.windows:
+            title = hierarchy_window(self, scene) if window == "Scene Hierarchy" else window
+            direction, fraction = ("left", 0.26) if target == viewport else ("down", 0.5)
+            placements.append({"window": title, "target": target, "direction": direction, "fraction": fraction})
+            target = title
+        self.call("set_window_layout", {"placements": placements})
+        self.call("wait_frames", {"frames": 2})
 
 
 def reveal_rows(editor: Editor, window: str, label: str) -> bool:
@@ -383,12 +404,13 @@ def posing_checks(figure: Figure):
     figure.set_filter("")
 
 
-def usd_warning_check(e: Editor, opened):
+def usd_warning_check(e: Editor, opened, log_path):
     """Local Rig.* values are counted by the USD save's 'not written' warning, as Ik.* values are."""
-    if not usd_supported(e):
+    usd_fixture = os.path.join(editor_build.REPO_ROOT, USD_PATH)
+    if not usd_supported(e, usd_fixture):
         print("  [SKIP] C.10 USD save warning (the editor is built without USD)")
         return
-    usd_scene = load_scene_file(e, USD_PATH)
+    usd_scene = load_scene_file(e, usd_fixture)
     opened.append(usd_scene)
     formats = {sc["name"]: sc.get("source_format") for sc in e.call("list_scenes")["scenes"]}
     if formats.get(usd_scene) != "usd":
@@ -404,10 +426,10 @@ def usd_warning_check(e: Editor, opened):
     e.call("select_items", {"scene_name": usd_scene, "ids": []})
     e.advance(2)
     usd_path = os.path.join(tempfile.mkdtemp(prefix="erhe_skeleton_editing_"), "rest.usda")
-    offset = log_size()
+    offset = log_size(log_path)
     e.c.save("save_scene", {"scene_name": usd_scene, "path": usd_path})
     e.wait_idle()
-    text = log_since(offset)
+    text = log_since(offset, log_path)
     warned = ("carry IK settings or rest transforms" in text) and ("1 node(s)" in text)
     check_true("C.10 saving as USD warns that the one created bone's Rig.* values (its rest transform) are not written",
                warned and os.path.isfile(usd_path), f"warned={warned} file={os.path.isfile(usd_path)}")
@@ -641,7 +663,7 @@ def near(a, b, eps=1.0e-4):
     return (a is not None) and (b is not None) and (distance(a, b) < eps)
 
 
-def structure_refusal_checks(figure: Figure):
+def structure_refusal_checks(figure: Figure, log_path):
     """R9 on RiggedFigure, while its Hierarchy window is the visible one."""
     print("\n== Bone structure refused on a bound skeleton (R9) ==")
     e = figure.e
@@ -654,7 +676,7 @@ def structure_refusal_checks(figure: Figure):
     disabled = {label: items[label].get("status", {}).get("disabled", False) for label in items}
     check_true("E.1 on RiggedFigure's 'arm_joint_L_2' (a skin joint) the structure entries are offered disabled",
                (set(disabled) == set(STRUCTURE_ENTRIES)) and all(disabled.values()), f"disabled={disabled}")
-    offset = log_size()
+    offset = log_size(log_path)
     depth = e.undo_depth()
     try:
         e.call("extrude_bones", {"scene_name": figure.scene, "bones": ["arm_joint_L_2"]})
@@ -662,7 +684,7 @@ def structure_refusal_checks(figure: Figure):
     except RuntimeError:
         refused_call = True
     e.advance(2)
-    text = log_since(offset)
+    text = log_since(offset, log_path)
     check_true("E.2 extrude_bones on it is refused and the log names the skin; nothing is queued",
                refused_call and ("is a joint of skin '" in text) and (e.undo_depth() == depth),
                f"refused={refused_call} logged={'is a joint of skin' in text}")
@@ -1120,46 +1142,76 @@ def display_and_bind_checks(e: Editor, opened):
                f"skinned={mesh.get('skinned')} undo depth {e.undo_depth()} (before the bind {depth})")
 
 
+def figure_checks(e, opened, log_path):
+    opened.clear()  # setup() resets the editor, which closes earlier scenes.
+    figure = setup(e)
+    opened.append(figure.scene)
+    selection_checks(figure)
+    flip_names_checks(figure)
+    posing_checks(figure)
+    structure_refusal_checks(figure, log_path)
+    symmetry_refusal_checks(figure)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=None)
     parser.add_argument("--launch", action="store_true", help="start the headless editor and stop it at the end")
     parser.add_argument("--editor", default=DEFAULT_EDITOR, help=f"editor executable for --launch (default {DEFAULT_EDITOR})")
+    groups = [
+        ("display", display_and_bind_checks, ("Scene Hierarchy", "Properties")),
+        ("figure", figure_checks, ("Scene Hierarchy",)),
+        ("usd", usd_warning_check, ()),
+        ("foundations", foundations_checks, ("Properties",)),
+        ("structure", structure_checks, ("Scene Hierarchy",)),
+        ("symmetry", symmetry_checks, ("Scene Hierarchy",)),
+    ]
+    parser.add_argument("--only", nargs="+", choices=[group[0] for group in groups], help="run the selected groups")
+    verify_jobs.add_arguments(parser)
     args = parser.parse_args()
+    if (args.jobs > 1) and not args.launch:
+        parser.error("--jobs needs a separate editor for each job; pass --launch")
+    if args.only:
+        groups = [group for group in groups if group[0] in args.only]
+    if verify_jobs.is_parent(args) and (len(groups) > 1):
+        args.jobs = min(args.jobs, len(groups))
+        return verify_jobs.run_jobs(args, "skeleton_editing")
+    groups = verify_jobs.select_groups(args, groups)
+    working_directory = os.path.realpath(args.cwd) if args.cwd is not None else editor_build.REPO_ROOT
+    log_path = editor_build.log_path(working_directory)
 
     process = None
     port = args.port if args.port is not None else DEFAULT_PORT
     if args.launch:
-        process, port = launch_editor(args.editor)
+        process, port = editor_build.launch_editor(args.editor, working_directory=working_directory, timeout_s=180.0)
         print(f"launched {args.editor} (MCP port {port})")
     client = McpClient(port)
-    wait_for_server(client, 60.0)
-    e = Editor(client)
+    e = Docked_editor(client) if args.launch else Editor(client)
     opened = []
     try:
-        display_and_bind_checks(e, opened)
-        opened.clear()  # setup() resets the editor, which closes that scene
-        figure = setup(e)
-        opened.append(figure.scene)
-        selection_checks(figure)
-        flip_names_checks(figure)
-        posing_checks(figure)
-        structure_refusal_checks(figure)
-        symmetry_refusal_checks(figure)
-        usd_warning_check(e, opened)
-        foundations_checks(e, opened)
-        structure_checks(e, opened)
-        symmetry_checks(e, opened)
+        wait_for_server(client, 60.0)
+
+        def run_group(name, check, windows):
+            if isinstance(e, Docked_editor):
+                e.windows = windows
+            if name in ("figure", "usd"):
+                check(e, opened, log_path)
+            else:
+                check(e, opened)
+
+        verify_jobs.run_groups("skeleton_editing", groups, run_group, working_directory)
     finally:
-        # Leave a reused editor with the scenes it had.
-        for scene in reversed(opened):
-            e.close_scene(scene)
-        if process is not None:
-            try:
-                client.call("request_exit")
-                process.wait(timeout=60)
-            except Exception:
-                process.kill()
+        try:
+            for scene in reversed(opened):
+                e.close_scene(scene)
+        finally:
+            if (process is not None) and (process.poll() is None):
+                try:
+                    client.call("request_exit")
+                    process.wait(timeout=60)
+                except Exception:
+                    process.kill()
+                    process.wait()
     return report()
 
 

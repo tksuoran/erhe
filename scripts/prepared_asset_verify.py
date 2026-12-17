@@ -3987,12 +3987,13 @@ def phase_several_files(args, work):
             out_path = os.path.join(work, "readonly_host.pc.erhe_prepared")
             first = editor.finish_export(editor.call("prepare_scene", {"scene_name": scene, "target": "pc", "path": out_path})["job_id"])
             second = editor.finish_export(editor.call("prepare_scene", {"scene_name": scene, "target": "pc", "path": out_path})["job_id"])
-            fallbacks = [entry.get("editor_asset", "") for entry in first.get("export", {}).get("files", [])]
-            cache = os.path.join(REPO_ROOT, "cache", "editor_assets")
+            fallback_paths = [entry.get("editor_asset") for entry in first.get("export", {}).get("files", [])]
+            fallbacks = [os.path.abspath(os.path.join(editor.workdir, path)) for path in fallback_paths if path]
+            cache = os.path.join(editor.workdir, "cache", "editor_assets")
             check("R2.5: in a read-only directory every file's editor asset is a fallback under the cache directory",
                   (first.get("state") == "done") and (len(fallbacks) == 4) and
                   all(entry.get("location") == "fallback" for entry in first.get("export", {}).get("files", [])) and
-                  all(os.path.dirname(os.path.abspath(path)) == cache for path in fallbacks),
+                  all(os.path.dirname(path) == cache for path in fallbacks),
                   first.get("error", "") + " " + json.dumps(export_files(first)))
             check("R2.5: the fallback is logged once per file", read_log().count("cannot be written - using the fallback") == 4,
                   str(read_log().count("cannot be written - using the fallback")))

@@ -257,14 +257,15 @@ editor: no time-based sleeps"):
 
 The rigging scripts (`scripts/ik_interactive_pass_verify.py`,
 `scripts/skeleton_editing_verify.py`, `scripts/viewport_input_focus_verify.py`)
-launch through `ik_interactive_pass_verify.launch_editor()`, which sets the
-same two environment variables, and their `Editor.create_scene()` isolates the
+launch headless with the same two environment variables, and their
+`Editor.create_scene()` isolates the
 new scene's viewport (`scripts/mcp_viewport_isolation.py`): a new scene's
 viewport opens as a hidden dock tab behind the Default Scene's.
 
 `--jobs <n>` of `level_tools_verify.py`, `terrain_verify.py`,
 `material_maker_import_verify.py`, `prepared_asset_verify.py`,
-`rc_texel_verify.py` and `texture_graph_smoke_test.py` runs groups in editors side by side
+`rc_texel_verify.py`, `texture_graph_smoke_test.py` and
+`skeleton_editing_verify.py --launch` runs groups in editors side by side
 (`scripts/verify_jobs.py`, whose docstring shows how a script takes part;
 three on a 12 GB GPU, two for the Material Maker graphs; `doc/plans/test_process_launches.md` "Editors
 side by side" has the measurements):
@@ -279,10 +280,11 @@ side by side" has the measurements):
   and no MSAA (`lighten_graphics_presets()`; `ERHE_VERIFY_JOB_MSAA=4` keeps
   MSAA) and their editor window is 1536 x 960: the editors share one GPU,
   which serves their frames in turn.
-- A job runs one consecutive range of the full run's groups, in that order,
-  so a group meets the state the groups before it leave. The ranges are of
-  about equal time by `logs/<script>_group_seconds.json`, which every
-  run writes; without it they are of equal count.
+- A job runs one consecutive range of groups in their full-run order. Each
+  job starts with its own editor state. The runner divides the ranges by
+  about equal time using a snapshot of `logs/<script>_group_seconds.json`.
+  Without measurements it divides them by count. Finished jobs contribute
+  their measurements to the next run.
 - `ERHE_VERIFY_KEEP_JOBS=1` keeps the jobs' directories for their logs.
 - `prepared_asset_verify.py --cwd <dir>` uses that directory's config,
   resources, logs and cache. Export, re-export, Quest target and export
@@ -320,6 +322,10 @@ in its own job.
 viewport in its own editors. Sections control its visibility when they
 check which bakes the editor keeps in memory. The last job provides the
 final screenshot.
+
+`skeleton_editing_verify.py --launch` docks the active scene viewport and
+the Hierarchy and Properties windows each group uses. `--only` selects
+groups for a focused run.
 
 `scripts/verify_timings.py <script> <its arguments>` runs a script that
 launches through `prepared_asset_verify.Editor` (level_tools_verify and

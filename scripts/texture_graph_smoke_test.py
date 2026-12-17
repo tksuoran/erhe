@@ -5008,6 +5008,8 @@ def section_compression():
         loaded_mip = params_of(loaded_mat).get("mip_filter", {})
         check(S, "load: the mip filter survives save and load", loaded_mip.get("color") == mip_color, f"mip_filter={loaded_mip}")
         check(S, "load: the normal variance strength survives save and load", params_of(loaded_mat).get("normal_variance_roughness") == 0.75, str(params_of(loaded_mat)))
+        # Native compression applies while the loaded graph is hidden.
+        show_graph_window(False)
         for family in families:
             set_bake_family(loaded_scene, family)
             set_bake_format(loaded_scene, "native_compressed")

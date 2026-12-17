@@ -188,21 +188,24 @@ def run_jobs(args, script_name, merged_files=(), *, keep_directories=False):
     failed = 0
     exit_codes = []
     try:
+        seconds_snapshot = os.path.join(base, "group_seconds.json")
+        write_group_seconds(seconds_snapshot, read_group_seconds(os.path.join(root, seconds_file)))
         for job in range(args.jobs):
             directory = os.path.join(base, f"job_{job}")
             make_job_directory(root, directory)
             output = open(os.path.join(base, f"job_{job}.txt"), "w+", encoding="utf-8")
             process = subprocess.Popen([sys.executable, script_path, *get_job_arguments(), "--editor", editor_path, "--cwd", directory,
-                                        "--job", f"{job}/{args.jobs}", "--group-seconds", os.path.join(root, seconds_file)],
+                                        "--job", f"{job}/{args.jobs}", "--group-seconds", seconds_snapshot],
                                        stdout=output, stderr=subprocess.STDOUT)
             runs.append((directory, output, process))
         for directory, output, process in runs:
             exit_codes.append(process.wait())
             output.seek(0)
             for line in output:
-                if line.startswith(("PASS: ", "[PASS] ")):
+                check_line = line.lstrip()
+                if check_line.startswith(("PASS: ", "[PASS] ")):
                     passed += 1
-                elif line.startswith(("FAIL: ", "[FAIL] ")):
+                elif check_line.startswith(("FAIL: ", "[FAIL] ")):
                     failed += 1
                 elif ("checks passed" in line) or line.startswith("checks="):
                     continue  # the run's own count; the sum is printed below

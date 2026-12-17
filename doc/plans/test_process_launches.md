@@ -42,9 +42,9 @@ A Release tree (clang, tests on) on the same machine, 2026-12-12:
 | `texture_graph_smoke_test.py` | 40 s | 18 s |
 
 The GPU suites take 26 s alone and 67 s inside `ctest -j 12`, beside the
-deviceless set. The three scripts below `level_tools_verify.py` take no
-`--cwd`; they ran in a scratch working directory through a wrapper that
-sets `prepared_asset_verify.REPO_ROOT` and `LOG_PATH` ("Next" 4).
+deviceless set. The three scripts below `level_tools_verify.py` ran in a
+scratch working directory through a wrapper that set
+`prepared_asset_verify.REPO_ROOT` and `LOG_PATH`.
 
 "At the start" of the whole `ctest` is one process per case, of the others a
 windowed editor paced to a 60 Hz display. What brought the time down in the
@@ -184,11 +184,6 @@ Considered and not done:
    refresh calibration (0.6 s per windowed start) when pacing is off at
    start, which would take the measured refresh period from the observer mode.
 
-4. Use the docked window layout (`scripts/verify_window_layout.py`) and
-   `--cwd` / `--jobs` (`scripts/verify_jobs.py`) in
-   `skeleton_editing_verify.py`. See
-   `doc/testing.md` "Verify scripts" for the scripts that use them. The
-   `ctest -L editor` and GPU suites share the GPU with these runs.
 6. `level_tools_verify.py` serial (277 s; `--timings` prints the tables) is
    flat: its waits are `wait_idle` (4749 calls of three frames, 45 s), the
    rest is the editor's own work. A `wait_idle` of two frames would save about
@@ -222,11 +217,12 @@ Considered and not done:
 
 ## Known failures
 
-Seen in the Release pass of 2026-12-12, each the same with the Debug editor
-where checked:
-
-- `prepared_asset_verify.py` R2.5 (read-only directory fallbacks), Release,
-  scratch working directory: 400 of 401. Not run with the Debug editor.
+- `prepared_asset_verify.py --only-status` reports 89 of 90 checks on the
+  Linux Vulkan Debug editor. The imported-scene settings assertion expects
+  the `export_settings` key to be absent and receives it with a null value.
+- `prepared_asset_verify.py --only-navigation` reports 15 of 16 checks on
+  the Linux Vulkan Debug editor. The check that compares the source binding
+  and undo stack across the exports fails.
 
 Seen on 2026-12-14 (Debug), the same before and after the shared environment:
 
