@@ -4,6 +4,7 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/nodes/conway_node.hpp"
+#include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/sdf_function_node.hpp"
 
 #include "graph_editor/graph_serialization.hpp"
@@ -35,7 +36,11 @@ constexpr std::uint32_t graph_mesh_bake_recipe_version = 1;
     builder.add_uint_setting("attribute_count", names.size());
     for (const std::string& name : names) {
         const GEO::AttributeStore* store = attributes.find_attribute_store(name);
-        if (!GEO::AttributeStore::element_by_typeid_name_is_trivially_copyable(store->element_typeid_name())) {
+        const std::string type_id = store->element_typeid_name();
+        if (
+            !GEO::AttributeStore::element_typeid_name_is_known(type_id) ||
+            !GEO::AttributeStore::element_by_typeid_name_is_trivially_copyable(type_id)
+        ) {
             return false;
         }
         builder.add_text_setting("attribute", name);
@@ -90,22 +95,6 @@ constexpr std::uint32_t graph_mesh_bake_recipe_version = 1;
         append_attributes(builder, mesh.edges.attributes(), names);
 }
 
-[[nodiscard]] auto is_self_contained(const Geometry_graph_node& node) -> bool
-{
-    // Each admitted node derives its outputs from its parameters and upstream payloads.
-    static constexpr std::string_view types[] = {
-        "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc", "mesh_boolean",
-        "subdivide", "conway", "transform", "triangulate", "normalize", "smooth_normals", "reverse", "repair",
-        "distribute", "instance", "realize", "join", "float", "integer", "vector", "math", "passthrough", "output",
-        "sdf_grid_sphere", "sdf_grid_capsule", "sdf_grid_boolean", "sdf_grid_offset", "sdf_grid_smooth",
-        "sdf_grid_from_mesh", "sdf_grid_to_mesh", "sdf_grid_from_function", "sdf_function_from_grid"
-    };
-    return
-        (std::ranges::find(types, node.get_factory_type_name()) != std::ranges::end(types)) ||
-        (dynamic_cast<const Conway_node*>(&node) != nullptr) ||
-        (dynamic_cast<const Sdf_function_node*>(&node) != nullptr);
-}
-
 [[nodiscard]] auto write_graph_mesh_graph_json(Graph_mesh& graph_mesh, const Graph_json_scope scope) -> nlohmann::json
 {
     nlohmann::json root = write_graph_asset_json(graph_mesh.nodes(), graph_mesh.graph(), scope);
@@ -139,6 +128,22 @@ constexpr std::uint32_t graph_mesh_bake_recipe_version = 1;
 
 } // namespace
 
+auto is_self_contained_graph_mesh_node(const Geometry_graph_node& node) -> bool
+{
+    // Each admitted node derives its outputs from its parameters and upstream payloads.
+    static constexpr std::string_view types[] = {
+        "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc", "mesh_boolean",
+        "subdivide", "conway", "transform", "triangulate", "normalize", "smooth_normals", "reverse", "repair",
+        "distribute", "instance", "realize", "join", "float", "integer", "vector", "math", "passthrough", "output",
+        "sdf_grid_sphere", "sdf_grid_capsule", "sdf_grid_boolean", "sdf_grid_offset", "sdf_grid_smooth",
+        "sdf_grid_from_mesh", "sdf_grid_to_mesh", "sdf_grid_from_function", "sdf_function_from_grid"
+    };
+    return
+        (std::ranges::find(types, node.get_factory_type_name()) != std::ranges::end(types)) ||
+        (dynamic_cast<const Conway_node*>(&node) != nullptr) ||
+        (dynamic_cast<const Sdf_function_node*>(&node) != nullptr);
+}
+
 auto write_graph_mesh_graph(Graph_mesh& graph_mesh) -> nlohmann::json
 {
     return write_graph_mesh_graph_json(graph_mesh, Graph_json_scope::authored);
@@ -161,8 +166,26 @@ void Graph_mesh_bake_inputs::add_geometry(const std::shared_ptr<const erhe::geom
     m_geometries.push_back(geometry);
 }
 
+void Graph_mesh_bake_inputs::add_group(const std::shared_ptr<Group_node>& group)
+{
+    m_builder.add_uint_setting("group_slot", m_groups.size());
+    m_groups.push_back(group);
+}
+
 auto Graph_mesh_bake_inputs::finish() -> std::optional<erhe::asset_store::Key>
 {
+    bool groups_keyed = true;
+    for (const std::shared_ptr<Group_node>& group : m_groups) {
+        const std::optional<erhe::asset_store::Key> key = group->prepare_bake_key();
+        if (key.has_value()) {
+            m_builder.add_key(*key);
+        } else {
+            groups_keyed = false;
+        }
+    }
+    if (!groups_keyed) {
+        return {};
+    }
     for (const std::shared_ptr<const erhe::geometry::Geometry>& geometry : m_geometries) {
         m_builder.add_uint_setting("geometry_present", geometry ? 1 : 0);
         if (geometry && !append_geometry(m_builder, *geometry)) {
@@ -172,16 +195,28 @@ auto Graph_mesh_bake_inputs::finish() -> std::optional<erhe::asset_store::Key>
     return m_builder.finish();
 }
 
-auto capture_graph_mesh_bake_inputs(Graph_mesh& graph_mesh) -> std::optional<Graph_mesh_bake_inputs>
+auto capture_graph_mesh_bake_inputs(
+    Graph_mesh& graph_mesh,
+    const std::span<const std::shared_ptr<Geometry_graph_node>> shadow_nodes
+) -> std::optional<Graph_mesh_bake_inputs>
 {
     Graph_mesh_bake_inputs inputs;
     const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = graph_mesh.nodes();
     std::size_t output_count = 0;
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         const Geometry_graph_node& node = *nodes[i];
-        if (!is_self_contained(node)) {
+        if (!is_self_contained_graph_mesh_node(node)) {
             inputs.fields().add_uint_setting("external_node", i);
-            if (!node.append_external_bake_inputs(inputs)) {
+            const Group_node* group = dynamic_cast<const Group_node*>(&node);
+            if (group != nullptr) {
+                const std::shared_ptr<Group_node> snapshot = shadow_nodes.empty()
+                    ? group->make_bake_clone()
+                    : std::dynamic_pointer_cast<Group_node>(shadow_nodes[i]);
+                if (!snapshot) {
+                    return {};
+                }
+                inputs.add_group(snapshot);
+            } else if (!node.append_external_bake_inputs(inputs)) {
                 return {};
             }
         }

@@ -119,9 +119,9 @@ load functional.
 
 ## Steps
 
-1. **Input identity (D1).** Add group captures and verify an edit under the
-   same group path and an edit during a worker run. Graph-produced scene
-   meshes need producer ordering before they can supply a key.
+1. **Input identity (D1).** Exercise an edit during a worker run.
+   Graph-produced scene meshes need producer ordering before they can
+   supply a key. Groups with scene-dependent members use ordinary evaluation.
 2. **Payload and released installation (D2).** Add the item codec and
    share output product construction. Test empty and ghost-only outputs,
    polygon and attribute round trips and malformed data. Extend the

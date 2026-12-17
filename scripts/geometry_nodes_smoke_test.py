@@ -29,6 +29,7 @@ import json
 import os
 import pathlib
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -1380,6 +1381,76 @@ def section_bake_geometry_inputs():
         check(S, f"{node_type} identical captured geometry restores the key", bool(first) and first == repeated)
 
 
+def section_bake_input_key_in_flight():
+    S = "bake-input-key-in-flight"
+    fresh_graph()
+    box = add_node("mesh_box")["id"]
+    subdivide = add_node("subdivide")["id"]
+    output = add_node("output")["id"]
+    connect(box, 0, subdivide, 0)
+    connect(subdivide, 0, output, 0)
+    current_graph_publication()
+    call("set_log_levels", {"loggers": {"editor.graph_editor": "trace"}})
+    try:
+        log_before = log_size()
+        set_param(subdivide, {"iterations": 6})
+        started = wait_memory(lambda entry: entry["evaluation_pending"], tries=120)
+        if not check(S, "the publishing evaluation is in flight", started["evaluation_pending"], str(started)):
+            return
+        set_param(box, {"size": [2.0, 1.0, 1.0]})
+        latest_key = current_graph_publication()["baked_input_key"]
+        check(S, "the superseded evaluation omits its input key",
+              "input key omitted for superseded run" in log_tail(log_before))
+        mutate("undo")
+        before_key = current_graph_publication()["baked_input_key"]
+        mutate("redo")
+        reedited_key = current_graph_publication()["baked_input_key"]
+        check(S, "the final edit publishes its own deterministic key",
+              bool(latest_key) and bool(before_key) and latest_key != before_key and latest_key == reedited_key)
+    finally:
+        call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
+
+
+def section_bake_group_inputs():
+    S = "bake-group-inputs"
+    fresh_graph()
+    with tempfile.TemporaryDirectory(prefix="erhe_bake_group_inputs_") as temporary_dir:
+        nested = pathlib.Path(temporary_dir) / "nested.json"
+        outer = pathlib.Path(temporary_dir) / "outer.json"
+        cyclic = pathlib.Path(temporary_dir) / "cyclic.json"
+        original_nodes = [("mesh_box", {}), ("group_output", {})]
+        edges = [(0, 0, 1, 0)]
+        write_graph_file(nested, original_nodes, edges)
+        write_graph_file(outer, [("group", {"path": str(nested)}), ("group_output", {})], edges)
+        write_graph_file(cyclic, [("group", {"path": str(cyclic)}), ("group_output", {})], edges)
+
+        group = add_node("group")["id"]
+        transform = add_node("transform")["id"]
+        output = add_node("output")["id"]
+        set_param(group, {"path": str(outer)})
+        connect(group, 0, transform, 0)
+        connect(transform, 0, output, 0)
+        original = current_graph_publication()
+        key = original["baked_input_key"]
+        counts = geometry_counts(group)
+        check(S, "the nested group publishes a keyed mesh", bool(key) and counts is not None, str(original))
+
+        write_graph_file(nested, [("mesh_box", {"subdivisions": [3, 3, 3]}), ("group_output", {})], edges)
+        set_param(transform, {"translation": [1.0, 0.0, 0.0]})
+        changed = current_graph_publication()
+        new_counts = geometry_counts(group)
+        check(S, "changing a nested file under the same name re-evaluates its output",
+              new_counts is not None and new_counts != counts, f"{counts} -> {new_counts}")
+        mutate("undo")
+        no_transform = current_graph_publication()["baked_input_key"]
+        check(S, "identical root parameters still key the new nested file differently",
+              bool(no_transform) and no_transform != key and no_transform != changed["baked_input_key"])
+
+        set_param(group, {"path": str(cyclic)})
+        uncached = current_graph_publication()
+        check(S, "a group reference cycle publishes no cache key", uncached["baked_input_key"] is None, str(uncached))
+
+
 def section_bake_input_key():
     S = "bake-input-key"
     fresh_graph()
@@ -1694,6 +1765,8 @@ def main():
         section_bake_input_key,
         section_bake_transform_inputs,
         section_bake_geometry_inputs,
+        section_bake_group_inputs,
+        section_bake_input_key_in_flight,
         section_graph_mesh_asset,
         section_residency,
         section_stress,

@@ -2,10 +2,13 @@
 #include "graph_editor/graph_editor_widgets.hpp"
 
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/graph_mesh_serialization.hpp"
 #include "geometry_graph/nodes/geometry_output_node.hpp"
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "editor_log.hpp"
 
+#include "erhe_asset_store/item_kind.hpp"
+#include "erhe_defer/defer.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graph/pin.hpp"
 
@@ -106,19 +109,21 @@ void Group_node::unload_subgraph()
     m_input_node     = nullptr;
     m_output_node    = nullptr;
     m_loaded_path.clear();
+    m_loaded_file_hash.reset();
     m_load_attempted = false;
 }
 
 auto Group_node::load_subgraph(const std::filesystem::path& path) -> bool
 {
-    std::ifstream stream{path};
+    std::ifstream stream{path, std::ios::binary};
     if (!stream) {
         log_graph_editor->warn("Group node: cannot open group asset '{}'", path.string());
         return false;
     }
     std::stringstream buffer;
     buffer << stream.rdbuf();
-    const nlohmann::json root = nlohmann::json::parse(buffer.str(), nullptr, false);
+    const std::string bytes = buffer.str();
+    const nlohmann::json root = nlohmann::json::parse(bytes, nullptr, false);
     if (root.is_discarded() || !root.is_object()) {
         log_graph_editor->warn("Group node: group asset '{}' is not valid JSON", path.string());
         return false;
@@ -186,6 +191,7 @@ auto Group_node::load_subgraph(const std::filesystem::path& path) -> bool
     if (m_output_node == nullptr) {
         log_graph_editor->warn("Group node: group asset '{}' has no Group Output node; the group produces no output", path.string());
     }
+    m_loaded_file_hash = erhe::asset_store::Content_hasher::hash(std::as_bytes(std::span{bytes.data(), bytes.size()}));
     log_graph_editor->info("Group node: loaded group asset '{}' ({} nodes)", path.string(), node_count);
     return true;
 }
@@ -210,10 +216,56 @@ void Group_node::ensure_loaded()
     }
 }
 
+auto Group_node::make_bake_clone() const -> std::shared_ptr<Group_node>
+{
+    std::shared_ptr<Group_node> clone = std::make_shared<Group_node>(m_context);
+    clone->m_path = m_path;
+    return clone;
+}
+
+auto Group_node::prepare_bake_key(const int depth) -> std::optional<erhe::asset_store::Key>
+{
+    m_prepared_bake_key.reset();
+    if (depth < max_group_evaluation_depth) {
+        ensure_loaded();
+        if (m_loaded_file_hash.has_value() && (m_output_node != nullptr)) {
+            erhe::asset_store::Key_builder builder{erhe::asset_store::Item_kind::graph_mesh_bake};
+            builder.add_format_stamp("geometry group");
+            builder.add_content_hash(*m_loaded_file_hash);
+            bool keyed = true;
+            for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph_nodes) {
+                Group_node* group = dynamic_cast<Group_node*>(node.get());
+                if (group != nullptr) {
+                    const std::optional<erhe::asset_store::Key> nested = group->prepare_bake_key(depth + 1);
+                    if (nested.has_value()) {
+                        builder.add_key(*nested);
+                    } else {
+                        keyed = false;
+                    }
+                } else if (
+                    (node.get() != m_input_node) &&
+                    (node.get() != m_output_node) &&
+                    (node->is_scene_output() || !is_self_contained_graph_mesh_node(*node))
+                ) {
+                    keyed = false;
+                }
+            }
+            if (keyed) {
+                m_prepared_bake_key = builder.finish();
+            }
+        }
+    }
+    if (m_prepared_bake_key != m_evaluated_bake_key) {
+        mark_dirty();
+    }
+    return m_prepared_bake_key;
+}
+
 void Group_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
     ensure_loaded();
+    m_evaluated_bake_key = m_prepared_bake_key;
     m_has_sdf_raymarch = false;
     if (m_subgraph_nodes.empty()) {
         set_output(0, Geometry_payload{});
@@ -225,6 +277,7 @@ void Group_node::evaluate(Geometry_graph&)
         return;
     }
     ++g_group_evaluation_depth;
+    const erhe::defer::Defer depth_scope{[] { --g_group_evaluation_depth; }};
 
     if (m_input_node != nullptr) {
         m_input_node->set_output(0, get_input(0));
@@ -242,8 +295,6 @@ void Group_node::evaluate(Geometry_graph&)
         }
     }
     set_output(0, (m_output_node != nullptr) ? m_output_node->get_input(0) : Geometry_payload{});
-
-    --g_group_evaluation_depth;
 }
 
 void Group_node::adopt_subgraph_outputs(Group_node& shadow, const int depth)
@@ -255,7 +306,7 @@ void Group_node::adopt_subgraph_outputs(Group_node& shadow, const int depth)
         return; // shadow never evaluated (clean at snapshot) or failed to load
     }
     ensure_loaded();
-    if ((m_loaded_path != shadow.m_loaded_path) || (m_subgraph_nodes.size() != shadow.m_subgraph_nodes.size())) {
+    if ((m_loaded_path != shadow.m_loaded_path) || (m_loaded_file_hash != shadow.m_loaded_file_hash)) {
         return; // asset changed between snapshot and finish; a re-evaluation is already pending
     }
     for (std::size_t i = 0, end = m_subgraph_nodes.size(); i < end; ++i) {
@@ -307,9 +358,16 @@ void Group_node::imgui()
     }
 }
 
+void Group_node::capture_evaluation_state(const Geometry_graph_node& live_node)
+{
+    m_evaluated_bake_key = static_cast<const Group_node&>(live_node).m_evaluated_bake_key;
+}
+
 void Group_node::take_evaluation_state(const Geometry_graph_node& from)
 {
-    m_has_sdf_raymarch = static_cast<const Group_node&>(from).m_has_sdf_raymarch;
+    const Group_node& shadow = static_cast<const Group_node&>(from);
+    m_evaluated_bake_key = shadow.m_evaluated_bake_key;
+    m_has_sdf_raymarch  = shadow.m_has_sdf_raymarch;
 }
 
 auto Group_node::has_sdf_raymarch() const -> bool

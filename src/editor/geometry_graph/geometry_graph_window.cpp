@@ -824,7 +824,7 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
         run->shadow_graph.mark_dirty();
     }
     if (run->publishes) {
-        run->bake_inputs = capture_graph_mesh_bake_inputs(*graph_mesh);
+        run->bake_inputs = capture_graph_mesh_bake_inputs(*graph_mesh, run->shadow_nodes);
     }
     // The snapshot now owns the dirty state; edits made while the run is
     // in flight re-mark nodes dirty and trigger the next run.
@@ -885,8 +885,12 @@ void Geometry_graph_window::finish_evaluation()
     // evaluated scene products. Main thread.
     const std::shared_ptr<Evaluation_run> run = std::move(m_evaluation_run);
     const std::vector<std::shared_ptr<Geometry_graph_node>>& live_nodes = run->target->nodes();
+    const bool superseded = run->target->graph().is_evaluation_needed();
     const std::optional<erhe::asset_store::Key> input_key =
-        (run->publishes && !run->failed && !run->target->graph().is_evaluation_needed()) ? run->input_key : std::nullopt;
+        (run->publishes && !run->failed && !superseded) ? run->input_key : std::nullopt;
+    if (superseded && run->input_key.has_value()) {
+        log_graph_editor->trace("Geometry_graph: input key omitted for superseded run of '{}'", run->target->get_name());
+    }
     for (std::size_t i = 0, end = run->shadow_nodes.size(); i < end; ++i) {
         const std::size_t live_id = run->live_node_ids[i];
         Geometry_graph_node* live_node = nullptr;

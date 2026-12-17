@@ -482,9 +482,11 @@ For a graph with one mesh output and covered inputs, the published revision
 carries an input key. It hashes node types and parameters, ordered links,
 display and ghost designations, and the captured matrices, curve profiles,
 brushes and scene-mesh primitives the worker reads. The worker hashes the
-geometry's topology and attribute bytes in primitive order. `get_graph_meshes` reports the key as `baked_input_key`.
+geometry's topology and attribute bytes in primitive order, and uses the
+same group file bytes for parsing and key construction. The group tree is
+keyed in nesting order. Eligible groups contain self-contained nodes. `get_graph_meshes` reports the key as `baked_input_key`.
 The gates are `geometry_nodes_smoke_test.py --only
-bake_input_key,bake_transform_inputs,bake_geometry_inputs,graph_mesh_asset` and
+bake_input_key,bake_transform_inputs,bake_geometry_inputs,bake_group_inputs,graph_mesh_asset` and
 `sdf_function_verify.py --only-curves`. The storage design is in
 `doc/plans/geometry_graph/mesh_cache.md`.
 

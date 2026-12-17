@@ -5,10 +5,12 @@
 
 // Group_node holds a Geometry_graph by value; its links vector needs the
 // complete Link type wherever Group_node is destroyed.
+#include "erhe_asset_store/key.hpp"
 #include "erhe_graph/link.hpp"
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -62,10 +64,13 @@ public:
     void on_removed_from_graph() override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
+    void capture_evaluation_state(const Geometry_graph_node& live_node) override;
     void take_evaluation_state(const Geometry_graph_node& from) override;
     [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
     // An sdf_raymarch node in the subgraph, or in a nested group; set by evaluate().
     [[nodiscard]] auto has_sdf_raymarch() const -> bool;
+    [[nodiscard]] auto make_bake_clone() const -> std::shared_ptr<Group_node>;
+    [[nodiscard]] auto prepare_bake_key(int depth = 0) -> std::optional<erhe::asset_store::Key>;
 
     // Background evaluation support: a scene Output node inside a group
     // asset builds its evaluated products on the shadow clone's private
@@ -90,6 +95,9 @@ private:
     std::string                                       m_path;
     std::string                                       m_loaded_path;
     bool                                              m_load_attempted{false};
+    std::optional<erhe::asset_store::Key>              m_loaded_file_hash;
+    std::optional<erhe::asset_store::Key>              m_prepared_bake_key;
+    std::optional<erhe::asset_store::Key>              m_evaluated_bake_key;
     Geometry_graph                                    m_subgraph;
     std::vector<std::shared_ptr<Geometry_graph_node>> m_subgraph_nodes;
     Group_input_node*                                 m_input_node {nullptr};
