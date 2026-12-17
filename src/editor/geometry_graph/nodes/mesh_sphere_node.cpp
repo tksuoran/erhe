@@ -78,7 +78,7 @@ const Property<float> Mesh_sphere_node::uv_scale_v_property = Property<float>::r
 );
 
 Mesh_sphere_node::Mesh_sphere_node()
-    : Geometry_graph_node{"Sphere"}
+    : Geometry_graph_node{"Mesh Sphere"}
 {
     make_input_pin(Geometry_pin_key::float_value, "radius");
     make_input_pin(Geometry_pin_key::int_value,   "slices");

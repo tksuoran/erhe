@@ -4158,7 +4158,7 @@ def section_sdf_render():
                    {"material_name": SDF_LOOP_MATERIAL, "slot": "base_color", "graph_texture": "SDF Render Texture", "scene_name": scene})
     check(S, "the loop material samples the SDF Render Texture", bool(bound) and bound.get("bound"), str(bound))
     call("set_geometry_graph_target", {"graph_mesh": SDF_RENDER_MESH, "scene_name": scene})
-    loop_box = geometry("geometry_graph_add_node", {"type": "box"})["id"]
+    loop_box = geometry("geometry_graph_add_node", {"type": "mesh_box"})["id"]
     loop_output = geometry("geometry_graph_add_node", {"type": "output"})["id"]
     geometry("geometry_graph_set_parameter", {"node_id": loop_output, "parameters": {"material": SDF_LOOP_MATERIAL}})
     geometry("geometry_graph_connect", {"source_node_id": loop_box, "source_slot": 0, "sink_node_id": loop_output, "sink_slot": 0})

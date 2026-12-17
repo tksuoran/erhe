@@ -855,7 +855,7 @@ TEST_F(Mcp_test, lattice_designation_and_binding_switch_the_gizmo_owner)
         EXPECT_FALSE(node.is_error) << node.text;
         return node.payload.value("id", std::size_t{0});
     };
-    const std::size_t box     = add_node("box");
+    const std::size_t box     = add_node("mesh_box");
     const std::size_t lattice = add_node("lattice");
     const std::size_t output  = add_node("output");
     ASSERT_NE(lattice, 0u);
@@ -7303,7 +7303,7 @@ TEST_F(Mcp_test, graph_material_name_resolves_in_the_scene_of_the_graph)
     ASSERT_NE(own_material, other_material);
 
     ASSERT_FALSE(client.call_tool("create_graph_mesh", json{{"name", "material name graph"}, {"scene_name", scene}}).is_error);
-    Mcp_client::Tool_result box    = client.call_tool("geometry_graph_add_node", json{{"type", "box"}});
+    Mcp_client::Tool_result box    = client.call_tool("geometry_graph_add_node", json{{"type", "mesh_box"}});
     Mcp_client::Tool_result output = client.call_tool("geometry_graph_add_node", json{{"type", "output"}});
     ASSERT_FALSE(box.is_error) << box.text;
     ASSERT_FALSE(output.is_error) << output.text;
@@ -7496,7 +7496,7 @@ TEST_F(Mcp_test, graph_canvas_layout_edits_are_undoable)
         EXPECT_FALSE(node.is_error) << node.text;
         return node.payload.value("id", 0);
     };
-    const int  box    = add_node("box");
+    const int  box    = add_node("mesh_box");
     const int  output = add_node("output");
     const json link{{"source_node_id", box}, {"source_slot", 0}, {"sink_node_id", output}, {"sink_slot", 0}};
     ASSERT_FALSE(client.call_tool("geometry_graph_connect", link).is_error);
@@ -7594,7 +7594,7 @@ TEST_F(Mcp_test, graph_node_layout_is_undoable_properties)
     Mcp_client& client = env.client();
 
     ASSERT_FALSE(client.call_tool("create_graph_mesh", json{{"name", "layout graph"}, {"scene_name", env.scene_name()}}).is_error);
-    for (const char* const type : {"box", "passthrough"}) {
+    for (const char* const type : {"mesh_box", "passthrough"}) {
         Mcp_client::Tool_result added = client.call_tool("geometry_graph_add_node", json{{"type", type}});
         ASSERT_FALSE(added.is_error) << added.text;
         const int node_id = added.payload.value("id", 0);
@@ -8594,7 +8594,7 @@ TEST_F(Mcp_test, physics_play_refuses_edits_of_every_kind)
         {"level_foliage_paint",     json{{"stamps", json::array()}, {"palette", json::array()}}},
         {"paint_vertex_channel",    json{{"node_name", "play_top"}, {"channel", "r"}, {"centers", {{0.3, 5.0, -2.0}}}, {"radius", 1.0}}},
         {"create_graph_mesh",       json{{"name", "play_graph_mesh"}}},
-        {"geometry_graph_add_node", json{{"type", "box"}}},
+        {"geometry_graph_add_node", json{{"type", "mesh_box"}}},
         {"create_graph_texture",    json{{"name", "play_graph_texture"}}},
         {"create_material",         json{{"name", "play_material"}}},
         {"create_physics_material", json{{"name", "play_physics_material"}}},

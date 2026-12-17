@@ -15,7 +15,7 @@ User, 2026-12-04:
   id-palette preview shading are accepted; each is easy to amend later.
 - Phase 9 (material ids, D9) is future work: a new facet attribute is the
   likely route; unit 9a is not part of this run.
-- The cross-build asset debt of D1 (a graph with `sdf_rasterize` dropped
+- The cross-build asset debt of D1 (a graph with `sdf_grid_from_function` dropped
   on a `none` build) is future work, outside this plan.
 - The license file location of D12 is accepted.
 
@@ -33,7 +33,7 @@ mesh and a raymarched preview. It is the "implicit-function node" of
 A Material Maker `sdf3d` value is a function `float f(vec3 p)` composed as
 GLSL and consumed by a raymarcher. The geometry graph has the consumer side
 of a mesh pipeline: `erhe::voxel::Grid` (narrow-band level set) with
-`sdf_mesh`, `sdf_boolean`, `sdf_offset`, `sdf_smooth` and `voxelize`. This
+`sdf_grid_to_mesh`, `sdf_grid_boolean`, `sdf_grid_offset`, `sdf_grid_smooth` and `sdf_grid_from_mesh`. This
 plan adds the function as a pin value, one node that samples a function into
 a grid, and a raymarcher that shows a function without a grid.
 
@@ -68,7 +68,7 @@ Multi-link accumulation on an `sdf_function` pin is a union (minimum) into a
 new tree node, matching the `sdf` pin.
 
 In a build without OpenVDB the function nodes and the preview work and the
-conversion nodes (`sdf_rasterize`, `sdf_function_from_grid`) are absent; a
+conversion nodes (`sdf_grid_from_function`, `sdf_function_from_grid`) are absent; a
 graph asset that contains one meets the "Known debt: cross-build asset
 compatibility" of `doc/plans/geometry_graph/openvdb_sdf.md`.
 
@@ -125,7 +125,7 @@ one radius per center, and returns `L_t * child`.
 | `sdf3d_boolean`, `sdf3d_smoothboolean`, `sdf3d_morph` | largest child (the smooth minimum's gradient is a convex mix of the children's) | false |
 | `sdf3d_scale_xyz` | child (Material Maker multiplies the distance by the smallest scale factor) | false |
 | `sdf3d_elongation` | child | false |
-| `twist` | `(1 + abs(a) * rho) * child`; `a` the twist in radians per unit, `rho` the largest distance of the sphere from the axis | false |
+| `sdf3d_twist` | `(1 + abs(a) * rho) * child`; `a` the twist in radians per unit, `rho` the largest distance of the sphere from the axis | false |
 | `sdf3d_bend` | `(1 + abs(r) * rho) * child`; `rho` the largest `length(p.xy)` over the sphere | false |
 | `sdf3d_repeat`, `sdf3d_circle_repeat` | infinity when the sphere crosses a cell or sector boundary or the repeat axis; else child on the mapped sphere | false |
 | `sdf3d_fbm` | infinity (the noise lattice is discontinuous away from the surface) | false |
@@ -143,7 +143,7 @@ one radius per center, and returns `L_t * child`.
 | `sdf3d_smoothboolean` intersection, subtraction | as the plain boolean (the smooth maximum lies above the maximum) |
 | Rigid transform, scale | the transformed box |
 | `sdf3d_rounded`, `sdf3d_elongation` | child grown by the parameter |
-| `twist`, `sdf3d_bend` | the box of the child's bounding cylinder around the axis (twist); the box of the bent child box's corners and edge extremes (bend) |
+| `sdf3d_twist`, `sdf3d_bend` | the box of the child's bounding cylinder around the axis (twist); the box of the bent child box's corners and edge extremes (bend) |
 | `sdf3d_fbm` | child grown by `2 * abs(scaling) + smoothness / 2` |
 | `sdf3d_repeat`, an unconnected input | unbounded |
 | `sdf3d_circle_repeat` | the child box revolved around the axis |
@@ -154,7 +154,7 @@ bound it can fall short; the clip report of D3 shows it.
 ### D3 Rasterizing a function into a grid
 
 `Grid::from_function(create_info, function, box)` in `erhe::voxel`, and the
-node `sdf_rasterize` (function in; `sdf` out and a `clipped` bool out) over
+node `sdf_grid_from_function` (function in; `sdf` out and a `clipped` bool out) over
 it. The node has the shared `Sdf_create_parameters` voxel size and a bounds
 box (center, size) with an "auto" toggle: auto uses `get_bounds()` grown by
 the narrow band plus one voxel, and the explicit box when the function is
@@ -187,7 +187,7 @@ Steps of `from_function`:
 5. Sign-flood-fill and prune the grid. When `is_exact()` is false or the
    result is clipped, rebuild the level set
    (`openvdb::tools::levelSetRebuild`) so the grid holds a true distance
-   for `sdf_offset` and `sdf_smooth`.
+   for `sdf_grid_offset` and `sdf_grid_smooth`.
 
 The sample count is proportional to the surface area in voxels where the
 bound is finite, and to the volume of the box where it is infinite
@@ -208,7 +208,7 @@ the origin). Deviations, each stated in the descriptor's source comment:
 | Seed | a node with randomness has an `int` seed parameter; the `variations` toggle of the repeats (a per-cell seed for the child) is left out |
 | `sdf3d_repeat` z | the z coordinate passes through (Material Maker computes `mod(z, 0)`, which GLSL leaves undefined) |
 | Zero scale | `sdf3d_scale` and `sdf3d_scale_xyz` clamp each factor to at least 0.001 |
-| `sdf3d_capsule` | the two end radii of erhe's `sdf_capsule` replace the `profile` curve parameter |
+| `sdf3d_capsule` | the two end radii of erhe's `sdf_grid_capsule` replace the `profile` curve parameter |
 
 ### D5 Descriptors and the one node class
 
@@ -246,7 +246,7 @@ property bridge, and the UsdShade form (`doc/erhe/usd_node_graphs.md`) once
 for all descriptors. A `float` or `vec3` parameter also has an input pin of
 the matching value key, as the existing SDF nodes have. The nodes sit in a
 palette category "SDF Function" with their own pin color and are built in
-every configuration; the conversion nodes `sdf_rasterize` and
+every configuration; the conversion nodes `sdf_grid_from_function` and
 `sdf_function_from_grid` compile under `ERHE_VOXEL_LIBRARY_OPENVDB`, each in
 its own file.
 
@@ -271,17 +271,17 @@ sources:
 
 ### D7 Node list
 
-Every node below is a descriptor (D5). Names are Material Maker's.
+The function rows list the erhe descriptor IDs (D5).
 
 | Group | Nodes |
 |---|---|
 | Primitives | `sdf3d_sphere`, `sdf3d_box`, `sdf3d_box_frame`, `sdf3d_capsule`, `sdf3d_cone`, `sdf3d_cone2`, `sdf3d_cut_sphere`, `sdf3d_cylinder`, `sdf3d_ellipsoid`, `sdf3d_hex_prism`, `sdf3d_link`, `sdf3d_octahedron`, `sdf3d_plane`, `sdf3d_pyramid`, `sdf3d_solid_angle`, `sdf3d_torus`, `sdf3d_angle` |
 | Booleans | `sdf3d_boolean`, `sdf3d_smoothboolean` (these cover Material Maker's `_v` variadic forms), `sdf3d_morph` |
 | Transforms | `sdf3d_translate`, `sdf3d_rotate`, `sdf3d_scale`, `sdf3d_scale_xyz` |
-| Domain operations | `sdf3d_elongation`, `sdf3d_rounded`, `sdf3d_repeat`, `sdf3d_circle_repeat`, `twist`, `sdf3d_bend`, `sdf3d_fbm` (the `mode` enum covers `sdf3d_fbm2`) |
+| Domain operations | `sdf3d_elongation`, `sdf3d_rounded`, `sdf3d_repeat`, `sdf3d_circle_repeat`, `sdf3d_twist`, `sdf3d_bend`, `sdf3d_fbm` (the `mode` enum covers `sdf3d_fbm2`) |
 | From profiles | `sdf3d_revolution`, `sdf3d_extrusion` (each with the `axis` enum of the `2` variant), and the profile sources of D6 |
 | Material id | `sdf3d_color` |
-| Conversion (editor nodes, not descriptors) | `sdf_rasterize` (D3), `sdf_function_from_grid` (D8), `sdf_raymarch` (D11) |
+| Conversion (editor nodes, not descriptors) | `sdf_grid_from_function` (D3), `sdf_function_from_grid` (D8), `sdf_raymarch` (D11) |
 
 `sdf3d_capsule2` and the `profile` curve of `sdf3d_capsule` arrive with the
 2D Bezier editor widget of `doc/plans/curves.md`. The rest of the Material
@@ -315,7 +315,7 @@ the state of "set material" in `doc/plans/geometry_graph/geometry_nodes.md`
 
 ### D10 Where the function is evaluated: CPU for grids, GPU for the preview
 
-Decision: `sdf_rasterize` samples on the CPU; the GPU evaluates the function
+Decision: `sdf_grid_from_function` samples on the CPU; the GPU evaluates the function
 only in the raymarched preview (D11); one test checks the two forms of every
 descriptor against each other. A GPU rasterize path is not built.
 
@@ -377,9 +377,9 @@ passes after the opaque content, marches the ray in the node's local space
 from the box entry point or the near plane, whichever is farther, discards a
 miss and writes the hit depth in the viewport's depth convention, so the
 shape is occluded by and occludes scene meshes and the near plane cuts it.
-`sdf_raymarch` has the same auto / explicit box as `sdf_rasterize`
+`sdf_raymarch` has the same auto / explicit box as `sdf_grid_from_function`
 and shows `max(f, box_distance)`, so the preview is the shape that
-`sdf_rasterize` with that box meshes. Per frame, for each published function
+`sdf_grid_from_function` with that box meshes. Per frame, for each published function
 and each view, the pass writes the parameter and view blocks to the ring
 buffers and draws 36 vertices; the view block changes with the camera, and a
 ring-buffer write allocates nothing. Publication, and a compile for a new
@@ -387,8 +387,8 @@ source hash, happen only when a run finishes. With no published function the
 pass is skipped.
 
 Headless check (`scripts/sdf_function_verify.py --only-preview`): a graph
-with a smooth union feeding both `sdf_raymarch` and `sdf_rasterize` ->
-`sdf_mesh` -> output; `render_scene_image` once with only the raymarch
+with a smooth union feeding both `sdf_raymarch` and `sdf_grid_from_function` ->
+`sdf_grid_to_mesh` -> output; `render_scene_image` once with only the raymarch
 shown and once with only the mesh; the two silhouettes (pixels that differ
 from the background, decoded in pure Python) overlap by at least 97 %. A
 second image after an undo of a parameter edit equals the first.
@@ -418,7 +418,7 @@ or `erhe::voxel` adds its `CHANGELOG.md` line.
    descriptor table and its two deviceless suites (D5), and the exemplar
    descriptors in `sdf_exemplars.cpp`: `sdf3d_sphere`, `sdf3d_box`, `sdf3d_torus`,
    `sdf3d_boolean`, `sdf3d_smoothboolean`, `sdf3d_translate`,
-   `sdf3d_rotate`, `sdf3d_scale`, `twist`.
+   `sdf3d_rotate`, `sdf3d_scale`, `sdf3d_twist`.
 2. **Rasterizer.** `Grid::from_function` (D3) and the batch `sample`. Tests
    in `erhe_voxel_tests` (`Sdf_rasterize.*`): a rasterized sphere against
    `Grid::make_sphere` (volume within 1 %, `sample()` within half a voxel on
@@ -429,10 +429,10 @@ or `erhe::voxel` adds its `CHANGELOG.md` line.
 3. **GLSL.** `Sdf_glsl_emitter`, `emit_glsl` of the exemplars, and
    `Sdf_glsl.cross_check` (D10).
 4. **Graph.** The payload alternative and pin key (D1), `Sdf_function_node`
-   (D5), `sdf_rasterize`, factory and palette registration, JSON and
+   (D5), `sdf_grid_from_function`, factory and palette registration, JSON and
    UsdShade round trip. Checks: `scripts/sdf_function_verify.py` with the
    groups `nodes` (every descriptor the factory lists: add, connect to
-   `sdf_rasterize` -> `sdf_mesh` -> output, parameter edit with undo / redo,
+   `sdf_grid_from_function` -> `sdf_grid_to_mesh` -> output, parameter edit with undo / redo,
    save / load) and `rasterize` (warnings, `clipped`, one
    `render_scene_image` of a smooth union).
 5. **Descriptor ports.** The remaining Primitives, Booleans, Transforms and
@@ -547,7 +547,7 @@ After each commit the orchestrator removes the done unit's row from
   with the camera inside a shape, a box past the far plane (depth clamp),
   and the skip of a zero-scale transform.
 - A GPU rasterize path, if the samples-per-second log of
-  `Sdf_glsl.cross_check` and a profile of `sdf_rasterize` show sampling to
+  `Sdf_glsl.cross_check` and a profile of `sdf_grid_from_function` show sampling to
   dominate a real graph's evaluation; D10 lists what it has to solve.
 - The `variations` toggle of the repeats (a per-point seed stream through
   `evaluate`).

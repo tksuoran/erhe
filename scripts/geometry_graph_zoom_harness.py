@@ -33,7 +33,7 @@ def build_known_graph(call):
     scene_name = call("list_scenes")["scenes"][0]["name"]
     call("create_graph_mesh", {"name": "Zoom Harness", "scene_name": scene_name})
 
-    box = call("geometry_graph_add_node", {"type": "box"})["id"]
+    box = call("geometry_graph_add_node", {"type": "mesh_box"})["id"]
     subdivide = call("geometry_graph_add_node", {"type": "subdivide"})["id"]
     output = call("geometry_graph_add_node", {"type": "output"})["id"]
     call("geometry_graph_add_node", {"type": "math"})  # extra widgets on screen

@@ -281,7 +281,7 @@ def section_every_node_type():
 
     # All five primitives into a multi-link join into output.
     prims = {}
-    for type_name in ("box", "sphere", "torus", "cone", "disc"):
+    for type_name in ("mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc"):
         prims[type_name] = add_node(type_name)["id"]
     join = add_node("join")["id"]
     output = add_node("output")["id"]
@@ -303,7 +303,7 @@ def section_every_node_type():
     # Operation chain: box -> passthrough -> subdivide -> conway ->
     # transform -> lattice -> triangulate -> normalize -> reverse -> repair -> output
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     ops = {}
     for type_name in ("passthrough", "subdivide", "conway", "transform", "lattice", "triangulate", "normalize", "reverse", "repair"):
         ops[type_name] = add_node(type_name)["id"]
@@ -325,7 +325,7 @@ def section_every_node_type():
     # Lattice deform: identity passes counts through; a corner control point
     # offset deforms positions without changing topology.
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     lattice = add_node("lattice")["id"]
     output = add_node("output")["id"]
     connect(box, 0, lattice, 0)
@@ -348,7 +348,7 @@ def section_every_node_type():
     vv = add_node("vector")["id"]
     math1 = add_node("math")["id"]
     math2 = add_node("math")["id"]
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     tr = add_node("transform")["id"]
     output = add_node("output")["id"]
     set_param(fv, {"value": 2.0})
@@ -371,9 +371,9 @@ def section_every_node_type():
 
     # Instances: sphere -> distribute -> instance(box) -> realize -> output
     fresh_graph()
-    sphere = add_node("sphere")["id"]
+    sphere = add_node("mesh_sphere")["id"]
     dist = add_node("distribute")["id"]
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     inst = add_node("instance")["id"]
     real = add_node("realize")["id"]
     output = add_node("output")["id"]
@@ -392,10 +392,10 @@ def section_every_node_type():
 
     # Boolean of two boxes.
     fresh_graph()
-    box_a = add_node("box")["id"]
-    box_b = add_node("box")["id"]
+    box_a = add_node("mesh_box")["id"]
+    box_b = add_node("mesh_box")["id"]
     tr = add_node("transform")["id"]
-    boolean = add_node("boolean")["id"]
+    boolean = add_node("mesh_boolean")["id"]
     output = add_node("output")["id"]
     set_param(tr, {"translation": [0.5, 0.5, 0.5]})
     connect(box_a, 0, boolean, 0)
@@ -408,7 +408,7 @@ def section_every_node_type():
     # Groups: author the asset file directly, then use it.
     ensure_group_assets()
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     group = add_node("group")["id"]
     output = add_node("output")["id"]
     connect(box, 0, group, 0)
@@ -445,7 +445,7 @@ def section_parameter_sweeps():
               f"a={state_a} b={state_b} undo={state_after_undo}")
 
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     output = add_node("output")["id"]
     connect(box, 0, output, 0)
     sweep(box, {"size": [0.1, 0.1, 0.1], "subdivisions": [1, 1, 1], "power": 1.0},
@@ -453,7 +453,7 @@ def section_parameter_sweeps():
           verify=lambda: geometry_counts(box)[0] > 26, label="box size/steps/power")
 
     fresh_graph()
-    sphere = add_node("sphere")["id"]
+    sphere = add_node("mesh_sphere")["id"]
     output = add_node("output")["id"]
     connect(sphere, 0, output, 0)
     params = node_by_id(get_graph(), sphere)["parameters"]
@@ -476,7 +476,7 @@ def section_parameter_sweeps():
     b = edge_values(params, 3.0, 16, True)
     sweep(sphere, a, b, verify=lambda: geometry_counts(sphere)[0] > 0, label="sphere all")
 
-    for prim in ("torus", "cone", "disc"):
+    for prim in ("mesh_torus", "mesh_cone", "mesh_disc"):
         fresh_graph()
         node = add_node(prim)["id"]
         output = add_node("output")["id"]
@@ -489,7 +489,7 @@ def section_parameter_sweeps():
 
     # Subdivide: mode 0/1, iterations edge 0 and 6 (on a small box).
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     sub = add_node("subdivide")["id"]
     output = add_node("output")["id"]
     connect(box, 0, sub, 0)
@@ -502,7 +502,7 @@ def section_parameter_sweeps():
 
     # Conway: all 9 operators.
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     conway = add_node("conway")["id"]
     output = add_node("output")["id"]
     connect(box, 0, conway, 0)
@@ -529,7 +529,7 @@ def section_parameter_sweeps():
     for type_name in ("conway_ambo", "conway_dual", "conway_join", "conway_kis", "conway_meta",
                       "conway_subdivide", "conway_truncate", "conway_chamfer", "conway_gyro"):
         fresh_graph()
-        box = add_node("box")["id"]
+        box = add_node("mesh_box")["id"]
         node = add_node(type_name)["id"]
         output = add_node("output")["id"]
         connect(box, 0, node, 0)
@@ -542,7 +542,7 @@ def section_parameter_sweeps():
 
     # Transform.
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     tr = add_node("transform")["id"]
     output = add_node("output")["id"]
     connect(box, 0, tr, 0)
@@ -553,9 +553,9 @@ def section_parameter_sweeps():
 
     # Distribute / instance.
     fresh_graph()
-    sphere = add_node("sphere")["id"]
+    sphere = add_node("mesh_sphere")["id"]
     dist = add_node("distribute")["id"]
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     inst = add_node("instance")["id"]
     real = add_node("realize")["id"]
     output = add_node("output")["id"]
@@ -571,10 +571,10 @@ def section_parameter_sweeps():
 
     # Boolean all modes.
     fresh_graph()
-    box_a = add_node("box")["id"]
-    box_b = add_node("box")["id"]
+    box_a = add_node("mesh_box")["id"]
+    box_b = add_node("mesh_box")["id"]
     tr = add_node("transform")["id"]
-    boolean = add_node("boolean")["id"]
+    boolean = add_node("mesh_boolean")["id"]
     output = add_node("output")["id"]
     set_param(tr, {"translation": [0.5, 0.5, 0.5]})
     connect(box_a, 0, boolean, 0)
@@ -621,7 +621,7 @@ def section_parameter_sweeps():
 
     # Output node parameters.
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     output = add_node("output")["id"]
     connect(box, 0, output, 0)
     sweep(output, {"name": "Smoke A", "physics": False, "physics_motion": "static"},
@@ -631,7 +631,7 @@ def section_parameter_sweeps():
     # Group path parameter round trip already covered in 6e verify; sweep empty/set.
     ensure_group_assets()
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     group = add_node("group")["id"]
     output = add_node("output")["id"]
     connect(box, 0, group, 0)
@@ -650,10 +650,10 @@ def section_incremental():
           bool(levels) and any(e.get("name") == "editor.graph_editor" for e in levels.get("applied", [])),
           detail=str(levels))
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     sub = add_node("subdivide")["id"]
     out1 = add_node("output")["id"]
-    sphere = add_node("sphere")["id"]
+    sphere = add_node("mesh_sphere")["id"]
     conway = add_node("conway")["id"]
     out2 = add_node("output")["id"]
     connect(box, 0, sub, 0)
@@ -696,7 +696,7 @@ def section_incremental():
 def section_structural_churn():
     S = "churn"
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     sub = add_node("subdivide")["id"]
     output = add_node("output")["id"]
     connect(box, 0, sub, 0)
@@ -736,7 +736,7 @@ def section_structural_churn():
 
     # Removal of a linked middle node restores links on undo.
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     sub = add_node("subdivide")["id"]
     output = add_node("output")["id"]
     connect(box, 0, sub, 0)
@@ -759,7 +759,7 @@ def section_output_edge_cases():
     sn = scene_name_of_test()
     fresh_graph()
     asset_name = _current_graph_name
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     out1 = add_node("output")["id"]
     connect(box, 0, out1, 0)
     get_graph()  # evaluation barrier
@@ -810,9 +810,9 @@ def section_multilink_partial_disconnect():
 
     # Join with 3 inputs.
     fresh_graph()
-    box = add_node("box")["id"]
-    sphere = add_node("sphere")["id"]
-    torus = add_node("torus")["id"]
+    box = add_node("mesh_box")["id"]
+    sphere = add_node("mesh_sphere")["id"]
+    torus = add_node("mesh_torus")["id"]
     join = add_node("join")["id"]
     output = add_node("output")["id"]
     for node_id in (box, sphere, torus):
@@ -835,10 +835,10 @@ def section_multilink_partial_disconnect():
 
     # Instance points pin: two distribute nodes into one instance node.
     fresh_graph()
-    sphere = add_node("sphere")["id"]
+    sphere = add_node("mesh_sphere")["id"]
     dist_a = add_node("distribute")["id"]
     dist_b = add_node("distribute")["id"]
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     inst = add_node("instance")["id"]
     real = add_node("realize")["id"]
     output = add_node("output")["id"]
@@ -861,10 +861,10 @@ def section_multilink_partial_disconnect():
 
     # Realize instances pin: two instance nodes into one realize.
     fresh_graph()
-    sphere = add_node("sphere")["id"]
+    sphere = add_node("mesh_sphere")["id"]
     dist_a = add_node("distribute")["id"]
     dist_b = add_node("distribute")["id"]
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     inst_a = add_node("instance")["id"]
     inst_b = add_node("instance")["id"]
     real = add_node("realize")["id"]
@@ -897,7 +897,7 @@ def section_invalid_connects():
     S = "invalid-connect"
     fresh_graph()
     fv = add_node("float")["id"]
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     sub = add_node("subdivide")["id"]
     math_node = add_node("math")["id"]
     tr_a = add_node("transform")["id"]
@@ -950,7 +950,7 @@ def section_group_asset_errors():
 
     # Group node error paths: bad path, non-graph file, no Group Output.
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     group = add_node("group")["id"]
     output = add_node("output")["id"]
     connect(box, 0, group, 0)
@@ -994,7 +994,7 @@ def section_parameter_abuse():
 
     # Subdivide iterations clamp to [0, 6].
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     sub = add_node("subdivide")["id"]
     output = add_node("output")["id"]
     connect(box, 0, sub, 0)
@@ -1010,9 +1010,9 @@ def section_parameter_abuse():
 
     # Distribute count clamps to >= 0; empty points flow downstream.
     fresh_graph()
-    sphere = add_node("sphere")["id"]
+    sphere = add_node("mesh_sphere")["id"]
     dist = add_node("distribute")["id"]
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     inst = add_node("instance")["id"]
     real = add_node("realize")["id"]
     output = add_node("output")["id"]
@@ -1038,7 +1038,7 @@ def section_parameter_abuse():
 
     # Box size 0 / negative.
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     output = add_node("output")["id"]
     connect(box, 0, output, 0)
     set_param(box, {"size": [0.0, 0.0, 0.0]})
@@ -1051,7 +1051,7 @@ def section_parameter_abuse():
     # Out-of-range operation indices: no enum case matches; the node
     # must produce an empty/zero result, not crash.
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     conway = add_node("conway")["id"]
     output = add_node("output")["id"]
     connect(box, 0, conway, 0)
@@ -1064,9 +1064,9 @@ def section_parameter_abuse():
     check(S, "conway recovers after out-of-range operation", counts is not None and counts[0] > 0, f"counts={counts}")
 
     fresh_graph()
-    box_a = add_node("box")["id"]
-    box_b = add_node("box")["id"]
-    boolean = add_node("boolean")["id"]
+    box_a = add_node("mesh_box")["id"]
+    box_b = add_node("mesh_box")["id"]
+    boolean = add_node("mesh_boolean")["id"]
     output = add_node("output")["id"]
     connect(box_a, 0, boolean, 0)
     connect(box_b, 0, boolean, 1)
@@ -1092,7 +1092,7 @@ def section_output_physics_edges():
     sn = scene_name_of_test()
     fresh_graph()
     asset_name = _current_graph_name
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     output = add_node("output")["id"]
     connect(box, 0, output, 0)
     set_param(output, {"name": "Phys Edge", "physics": True, "physics_motion": "dynamic"})
@@ -1138,7 +1138,7 @@ def section_output_physics_edges():
 def section_stress():
     S = "stress"
     fresh_graph()
-    box = add_node("box")["id"]
+    box = add_node("mesh_box")["id"]
     sub = add_node("subdivide")["id"]
     output = add_node("output")["id"]
     connect(box, 0, sub, 0)
@@ -1157,12 +1157,12 @@ def section_stress():
 
     # Boolean of two subdivided meshes.
     fresh_graph()
-    box_a = add_node("box")["id"]
+    box_a = add_node("mesh_box")["id"]
     sub_a = add_node("subdivide")["id"]
-    box_b = add_node("box")["id"]
+    box_b = add_node("mesh_box")["id"]
     sub_b = add_node("subdivide")["id"]
     tr = add_node("transform")["id"]
-    boolean = add_node("boolean")["id"]
+    boolean = add_node("mesh_boolean")["id"]
     output = add_node("output")["id"]
     connect(box_a, 0, sub_a, 0)
     connect(box_b, 0, sub_b, 0)
@@ -1303,7 +1303,7 @@ def section_graph_mesh_asset():
     check(S, "geometry_graph tools target the created asset",
           (graph.get("graph_mesh_name") == "Smoke GM") and (graph.get("selected") is True))
 
-    box = add_node("box")
+    box = add_node("mesh_box")
     out = add_node("output")
     connect(box["id"], 0, out["id"], 0)
     get_graph()  # evaluation barrier
@@ -1456,11 +1456,11 @@ def section_residency():
     call("set_log_levels", {"loggers": {"editor.graph_editor": "trace"}})
     call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": False})
     fresh_graph()
-    box       = add_node("box")["id"]
+    box       = add_node("mesh_box")["id"]
     subdivide = add_node("subdivide")["id"]
     transform = add_node("transform")["id"]
     output    = add_node("output")["id"]
-    sphere    = add_node("sphere")["id"]
+    sphere    = add_node("mesh_sphere")["id"]
     measured  = add_node("passthrough")["id"]
     connect(box, 0, subdivide, 0)
     connect(subdivide, 0, transform, 0)

@@ -707,8 +707,8 @@ def check_lattice_viewport(editor):
     scene = create_scene(editor)
     editor.call("set_active_scene", {"scene_name": scene})
     editor.call("create_graph_mesh", {"name": "lattice graph", "scene_name": scene})
-    ids = {t: editor.call("geometry_graph_add_node", {"type": t})["id"] for t in ("box", "lattice", "output")}
-    for a, b in (("box", "lattice"), ("lattice", "output")):
+    ids = {t: editor.call("geometry_graph_add_node", {"type": t})["id"] for t in ("mesh_box", "lattice", "output")}
+    for a, b in (("mesh_box", "lattice"), ("lattice", "output")):
         editor.call("geometry_graph_connect", {"source_node_id": ids[a], "source_slot": 0, "sink_node_id": ids[b], "sink_slot": 0})
     editor.call("geometry_graph_set_parameter", {"node_id": ids["lattice"], "parameters": {"auto_fit": False, "cage_min": [-1, -1, -1], "cage_max": [1, 1, 1], "divisions": [1, 1, 1]}})
     editor.call("get_geometry_graph")

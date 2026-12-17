@@ -790,10 +790,10 @@ def check_gate_held_work(editor, work):
     scene = Scene(editor)
     scene.call("create_graph_mesh", name="Follower")
     ids = {}
-    for kind in ("box", "transform_from_node", "output"):
+    for kind in ("mesh_box", "transform_from_node", "output"):
         ids[kind] = editor.call("geometry_graph_add_node", {"type": kind})["id"]
     editor.call("geometry_graph_set_parameter", {"node_id": ids["transform_from_node"], "parameters": {"transform_node": "Box", "space": 1}})
-    for source, sink in (("box", "transform_from_node"), ("transform_from_node", "output")):
+    for source, sink in (("mesh_box", "transform_from_node"), ("transform_from_node", "output")):
         editor.call("geometry_graph_connect", {"source_node_id": ids[source], "sink_node_id": ids[sink]})
     scene.call("create_node", name="Bound")
     editor.wait_idle()
@@ -1321,8 +1321,8 @@ def check_exclusivity_edits(editor):
     start = exclusivity_state(scene, names)
     # A geometry graph whose baked output has a body gives it to the node that is bound to it, in the write itself.
     scene.call("create_graph_mesh", name="Solid")
-    ids = {kind: editor.call("geometry_graph_add_node", {"type": kind})["id"] for kind in ("box", "output")}
-    editor.call("geometry_graph_connect", {"source_node_id": ids["box"], "sink_node_id": ids["output"]})
+    ids = {kind: editor.call("geometry_graph_add_node", {"type": kind})["id"] for kind in ("mesh_box", "output")}
+    editor.call("geometry_graph_connect", {"source_node_id": ids["mesh_box"], "sink_node_id": ids["output"]})
     editor.call("geometry_graph_set_parameter", {"node_id": ids["output"], "parameters": {"physics": True}})
     scene.call("create_node", name="Bound", position=[-6.0, 1.0, 0.0])
     editor.wait_idle()

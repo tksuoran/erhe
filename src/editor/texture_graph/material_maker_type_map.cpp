@@ -1040,7 +1040,7 @@ constexpr Material_maker_type_row k_rows[] = {
     },
     {
         .mm_type = "twist",
-        .erhe_type = "twist",
+        .erhe_type = "sdf3d_twist",
         .graph = Material_maker_graph::geometry,
         .defaults = k_twist_defaults,
         .fidelity = Material_maker_fidelity::exact,

@@ -78,7 +78,7 @@ const Property<int> Mesh_cone_node::stacks_property = Property<int>::register_me
 );
 
 Mesh_cone_node::Mesh_cone_node()
-    : Geometry_graph_node{"Cone"}
+    : Geometry_graph_node{"Mesh Cone"}
 {
     make_input_pin(Geometry_pin_key::float_value, "height");
     make_input_pin(Geometry_pin_key::float_value, "radius");

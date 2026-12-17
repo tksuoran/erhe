@@ -321,7 +321,7 @@ def palette_types(editor, category_name=CATEGORY):
 
 
 def has_rasterize(editor):
-    return "sdf_rasterize" in palette_types(editor, "SDF")
+    return "sdf_grid_from_function" in palette_types(editor, "SDF Conversion")
 
 
 class Mesh_chain:
@@ -329,8 +329,8 @@ class Mesh_chain:
 
     def __init__(self, graph):
         self.graph      = graph
-        self.rasterize  = graph.add("sdf_rasterize")["id"]
-        self.mesh       = graph.add("sdf_mesh")["id"]
+        self.rasterize  = graph.add("sdf_grid_from_function")["id"]
+        self.mesh       = graph.add("sdf_grid_to_mesh")["id"]
         self.output     = graph.add("output")["id"]
         graph.connect(self.rasterize, 0, self.mesh, 0)
         graph.connect(self.mesh, 0, self.output, 0)
@@ -381,6 +381,29 @@ def run_nodes(editor):
     scene = new_scene(editor)
     editor.call("create_graph_mesh", {"name": GRAPH_NAME, "scene_name": scene})
     graph = Graph(editor)
+
+    categories = {
+        category["name"]: {entry["type"]: entry for entry in category["entries"]}
+        for category in editor.call("get_geometry_graph_palette")["categories"]
+    }
+    expected_entries = [
+        ("Mesh Primitives", "mesh_sphere", "Mesh Sphere", None),
+        ("Mesh Combine", "mesh_boolean", "Mesh Boolean", None),
+        (CATEGORY, "sdf3d_sphere", "SDF Function Sphere", "Primitives"),
+        (CATEGORY, "sdf3d_boolean", "SDF Function Boolean", "Booleans"),
+        (CATEGORY, "sdf3d_twist", "SDF Function Twist", "Domain operations"),
+        ("Output", "sdf_raymarch", "SDF Raymarch", None),
+    ]
+    if has_rasterize(editor):
+        expected_entries += [
+            ("Grid SDF", "sdf_grid_sphere", "Grid SDF Sphere", None),
+            ("Grid SDF", "sdf_grid_boolean", "Grid SDF Boolean", None),
+            ("SDF Conversion", "sdf_grid_from_function", "SDF Function to Grid", None),
+        ]
+    for category, type_name, label, menu_group in expected_entries:
+        entry = categories.get(category, {}).get(type_name, {})
+        check(f"{type_name}: create menu category, label and subgroup match",
+              entry.get("label") == label and entry.get("menu_group") == menu_group, str(entry))
 
     types = palette_types(editor)
     check(f"palette category '{CATEGORY}' lists the function nodes", len(types) > 0, f"{types}")
@@ -527,7 +550,7 @@ def run_rasterize(editor, image_path):
     editor.call("create_graph_mesh", {"name": GRAPH_NAME, "scene_name": scene})
     graph = Graph(editor)
 
-    added = graph.add("sdf_rasterize")
+    added = graph.add("sdf_grid_from_function")
     check("sdf_rasterize: one function input, sdf and clipped bool outputs",
           ([pin["key"] for pin in added["inputs"]] == [SDF_FUNCTION_KEY])
           and ([pin["key"] for pin in added["outputs"]] == [SDF_KEY, BOOL_KEY]),
@@ -760,7 +783,7 @@ def run_preview(editor, image_dir):
     """sdf_raymarch beside sdf_rasterize -> sdf_mesh: the raymarched and the meshed silhouettes agree."""
     editor.call("reset_editor_state")
     editor.wait_idle()
-    check("palette category 'SDF' lists sdf_raymarch", "sdf_raymarch" in palette_types(editor, "SDF"), f"{palette_types(editor, 'SDF')}")
+    check("palette category 'Output' lists sdf_raymarch", "sdf_raymarch" in palette_types(editor, "Output"))
     if not has_rasterize(editor):
         check("palette category 'SDF' lists sdf_rasterize (an OpenVDB build)", False, f"{palette_types(editor, 'SDF')}")
         return
@@ -1197,7 +1220,7 @@ def run_grids(editor, image_dir):
     grids_start = log_offset()
     editor.call("reset_editor_state")
     editor.wait_idle()
-    check("palette category 'SDF' lists sdf_function_from_grid", "sdf_function_from_grid" in palette_types(editor, "SDF"),
+    check("palette category 'SDF Conversion' lists sdf_function_from_grid", "sdf_function_from_grid" in palette_types(editor, "SDF Conversion"),
           f"{palette_types(editor, 'SDF')}")
     if not has_rasterize(editor):
         check("palette category 'SDF' lists sdf_rasterize (an OpenVDB build)", False, f"{palette_types(editor, 'SDF')}")
@@ -1213,7 +1236,7 @@ def run_grids(editor, image_dir):
     from_grid = added["id"]
 
     # Voxel size 0.05 and the default band of 3 voxels: the band is 0.15.
-    sphere = graph.add("sdf_sphere")["id"]
+    sphere = graph.add("sdf_grid_sphere")["id"]
     graph.set_parameters(sphere, {"radius": 0.4, "voxel_size": 0.05})
     graph.connect(sphere, 0, from_grid, 0)
     node = graph.node(from_grid)
@@ -1309,7 +1332,7 @@ def run_grids(editor, image_dir):
           has_warning(node, BAND_WARNING) and is_empty_output(node), f"{warnings_of(node)} {output_payload(node)}")
 
     def grid_function(target):
-        grid = target.add("sdf_sphere")["id"]
+        grid = target.add("sdf_grid_sphere")["id"]
         target.set_parameters(grid, {"radius": 0.4, "voxel_size": 0.05})
         function_node = target.add("sdf_function_from_grid")["id"]
         target.connect(grid, 0, function_node, 0)
@@ -1331,15 +1354,15 @@ def run_grids(editor, image_dir):
 
     # D18 case 2: a voxelized box as a grid function, raymarched and meshed through sdf_mesh.
     scene, g2 = new_graph_scene(editor, "SDF Grid Overlap", "grid overlap")
-    box_geometry = g2.add("box")["id"]
-    voxelize = g2.add("voxelize")["id"]
+    box_geometry = g2.add("mesh_box")["id"]
+    voxelize = g2.add("sdf_grid_from_mesh")["id"]
     g2.set_parameters(voxelize, {"voxel_size": 0.05})
     g2.connect(box_geometry, 0, voxelize, 0)
     box_function = g2.add("sdf_function_from_grid")["id"]
     g2.connect(voxelize, 0, box_function, 0)
     raymarch2 = g2.add("sdf_raymarch")["id"]
     g2.set_parameters(raymarch2, {"voxel_size": 0.02})
-    grid_mesh = g2.add("sdf_mesh")["id"]
+    grid_mesh = g2.add("sdf_grid_to_mesh")["id"]
     output2 = g2.add("output")["id"]
     g2.connect(voxelize, 0, grid_mesh, 0)
     check("voxelize -> sdf_function_from_grid: the function has the narrow band and no warning",
@@ -1373,7 +1396,7 @@ def run_grids(editor, image_dir):
     # D18 case 4: a smooth union of two grid functions of different voxel sizes draws, with no warning on the sink.
     scene, g4 = new_graph_scene(editor, "SDF Grid Two", "grid two")
     grid4a = grid_function(g4)
-    grid4b_source = g4.add("sdf_sphere")["id"]
+    grid4b_source = g4.add("sdf_grid_sphere")["id"]
     g4.set_parameters(grid4b_source, {"radius": 0.3, "voxel_size": 0.04})
     grid4b = g4.add("sdf_function_from_grid")["id"]
     g4.connect(grid4b_source, 0, grid4b, 0)
@@ -1396,7 +1419,7 @@ def run_grids(editor, image_dir):
     # D18 case 5: the upload and release lines of the sdf_buffer.
     upload_start = log_offset()
     scene, g5 = new_graph_scene(editor, "SDF Grid Upload", "grid upload")
-    source5 = g5.add("sdf_sphere")["id"]
+    source5 = g5.add("sdf_grid_sphere")["id"]
     g5.set_parameters(source5, {"radius": 0.4, "voxel_size": 0.05})
     grid5 = g5.add("sdf_function_from_grid")["id"]
     g5.connect(source5, 0, grid5, 0)
@@ -1684,7 +1707,7 @@ def run_output_material_close(editor):
     editor.call("create_material", {"scene_name": scene, "name": OUTPUT_CLOSE_MATERIAL})
     editor.wait_idle()
     graph = Graph(editor)
-    box = graph.add("box")["id"]
+    box = graph.add("mesh_box")["id"]
     mesh_output = graph.add("output")["id"]
     graph.set_parameters(mesh_output, {"material": OUTPUT_CLOSE_MATERIAL})
     graph.connect(box, 0, mesh_output, 0)
@@ -1852,7 +1875,7 @@ def lit_case_1(editor, image_dir):
     sphere = scene.graph.add("sdf3d_sphere")["id"]
     scene.graph.set_parameters(sphere, {"r": 0.5})
     sink = scene.sink(sphere, [material])
-    mesh_sphere = scene.graph.add("sphere")["id"]
+    mesh_sphere = scene.graph.add("mesh_sphere")["id"]
     scene.graph.set_parameters(mesh_sphere, {"radius": 0.5, "slices": 128, "stacks": 128})
     output = scene.graph.add("output")["id"]
     scene.graph.set_parameters(output, {"material": material_name})
@@ -1992,7 +2015,7 @@ def lit_case_7(editor, image_dir):
     start = log_offset()
     scene = Lit_scene(editor, image_dir, "lit case 7")
     material = scene.material("lit case 7 material", [0.7, 0.5, 0.3])
-    grid = scene.graph.add("sdf_sphere")["id"]
+    grid = scene.graph.add("sdf_grid_sphere")["id"]
     scene.graph.set_parameters(grid, {"radius": 0.4, "voxel_size": 0.05})
     from_grid = scene.graph.add("sdf_function_from_grid")["id"]
     scene.graph.connect(grid, 0, from_grid, 0)
@@ -2131,7 +2154,7 @@ def run_responsive(editor, image_dir, cold_problems):
 
     # The non-barrier tools only: none of them waits for the evaluation run.
     from_grid = editor.call("geometry_graph_add_node", {"type": "sdf_function_from_grid"})["id"]
-    sphere    = editor.call("geometry_graph_add_node", {"type": "sdf_sphere"})["id"]
+    sphere    = editor.call("geometry_graph_add_node", {"type": "sdf_grid_sphere"})["id"]
     editor.call("geometry_graph_set_parameter", {"node_id": sphere, "parameters": {"radius": 0.4, "voxel_size": 0.05}})
     editor.call("geometry_graph_connect", {"source_node_id": sphere, "source_slot": 0, "sink_node_id": from_grid, "sink_slot": 0})
 

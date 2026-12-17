@@ -56,8 +56,8 @@ constexpr const char* c_tool_list_path = "config/editor/mcp_tools.json";
 void remove_sdf_geometry_node_types(std::vector<Mcp_tool_info>& tools)
 {
     static constexpr std::string_view c_sdf_node_types[] = {
-        "sdf_sphere", "sdf_capsule", "voxelize", "sdf_mesh",
-        "sdf_boolean", "sdf_offset", "sdf_smooth", "sdf_rasterize", "sdf_function_from_grid"
+        "sdf_grid_sphere", "sdf_grid_capsule", "sdf_grid_from_mesh", "sdf_grid_to_mesh",
+        "sdf_grid_boolean", "sdf_grid_offset", "sdf_grid_smooth", "sdf_grid_from_function", "sdf_function_from_grid"
     };
     for (Mcp_tool_info& tool : tools) {
         if (tool.name != "geometry_graph_add_node") {

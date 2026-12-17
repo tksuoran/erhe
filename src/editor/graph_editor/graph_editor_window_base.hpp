@@ -151,6 +151,7 @@ public:
     public:
         std::string type_name;
         std::string label;
+        std::string menu_group{};
     };
     // One palette category (e.g. "Primitives") and its entries.
     class Palette_category

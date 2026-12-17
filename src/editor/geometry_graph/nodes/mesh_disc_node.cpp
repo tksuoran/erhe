@@ -68,7 +68,7 @@ const Property<int> Mesh_disc_node::stacks_property = Property<int>::register_me
 );
 
 Mesh_disc_node::Mesh_disc_node()
-    : Geometry_graph_node{"Disc"}
+    : Geometry_graph_node{"Mesh Disc"}
 {
     make_input_pin(Geometry_pin_key::float_value, "outer r");
     make_input_pin(Geometry_pin_key::float_value, "inner r");

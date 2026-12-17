@@ -374,7 +374,7 @@ the library names of every descriptor against the prefixes.
 its voxel size and every word of its data are parameter slots or buffer
 contents; the hash covers the source text, which holds the include line
 and the value type. A new grid under the same tree shape (a voxel size
-edit upstream of `voxelize`) reuses the compiled program and uploads one
+edit upstream of `sdf_grid_from_mesh`) reuses the compiled program and uploads one
 buffer (D8); a parameter edit downstream of the grid reuses both.
 
 **D15 No `double` reaches a backend.** The wrapper calls only the float
@@ -413,7 +413,7 @@ cross-check compares all points:
   gradient at most sqrt(3)); for another value type the bound is that plus
   the error M1 measures;
 - trees over the leaf, by the rule of `Sdf_glsl.cross_check` (1e-4 of the
-  point set's extent, ids equal): `sdf3d_translate`, `sdf3d_scale`, `twist`,
+  point set's extent, ids equal): `sdf3d_translate`, `sdf3d_scale`, `sdf3d_twist`,
   `sdf3d_smoothboolean` with an `sdf3d_sphere`, `sdf3d_boolean` of two grids
   of different voxel sizes (two entries in one buffer), and one grid
   function referenced twice (one entry).
@@ -437,15 +437,15 @@ cross-check compares all points:
 The `grids` group keeps its trusted-band checks and replaces its two "no
 preview" expectations with:
 
-1. `sdf_sphere` grid -> `sdf_function_from_grid`: the node reports no
+1. `sdf_grid_sphere` grid -> `sdf_function_from_grid`: the node reports no
    preview warning; one `capture_screenshot` of the graph window shows the
    thumbnail (read by the orchestrator).
-2. `box` -> `voxelize` -> `sdf_function_from_grid` -> `sdf_raymarch`, and
-   the same grid -> `sdf_mesh` -> output: `render_scene_image` with only the
+2. `mesh_box` -> `sdf_grid_from_mesh` -> `sdf_function_from_grid` -> `sdf_raymarch`, and
+   the same grid -> `sdf_grid_to_mesh` -> output: `render_scene_image` with only the
    raymarch and with only the mesh, and the silhouettes overlap by at least
    97 %, by the functions of the `preview` group.
 3. `sdf3d_smoothboolean` of the grid function and an `sdf3d_sphere` ->
-   `sdf_raymarch`, against `sdf_rasterize` -> `sdf_mesh` of the same
+   `sdf_raymarch`, against `sdf_grid_from_function` -> `sdf_grid_to_mesh` of the same
    function: the same overlap.
 4. A smooth union of two grid functions with different voxel sizes draws
    (covered pixels above a floor) with no warning on the sink.

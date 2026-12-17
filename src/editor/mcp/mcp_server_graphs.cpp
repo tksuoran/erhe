@@ -505,7 +505,11 @@ auto Mcp_server::query_geometry_graph_palette(const json& args) -> std::string
     for (const Graph_editor_window_base::Palette_category& category : window->get_palette_categories()) {
         json entries = json::array();
         for (const Graph_editor_window_base::Palette_entry& entry : category.entries) {
-            entries.push_back(json{{"type", entry.type_name}, {"label", entry.label}});
+            json item{{"type", entry.type_name}, {"label", entry.label}};
+            if (!entry.menu_group.empty()) {
+                item["menu_group"] = entry.menu_group;
+            }
+            entries.push_back(std::move(item));
         }
         categories.push_back(json{{"name", category.name}, {"entries", entries}});
     }

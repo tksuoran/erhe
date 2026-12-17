@@ -270,7 +270,7 @@ TEST(Sdf_rasterize, twisted_box_loses_no_leaf)
 {
     const erhe::voxel::Grid_create_info create_info{.voxel_size = 0.02f, .narrow_band_width = 3};
     const Function_ptr box_function = make_function("sdf3d_box", {}, {});
-    const Function_ptr twisted      = make_function("twist", {box_function}, {{"angle", 180.0f}}, {{"axis", 1}});
+    const Function_ptr twisted      = make_function("sdf3d_twist", {box_function}, {{"angle", 180.0f}}, {{"axis", 1}});
     ASSERT_FALSE(twisted->is_exact());
 
     // A margin wide enough that the box distance never decides a band voxel.
@@ -289,7 +289,7 @@ TEST(Sdf_rasterize, steep_twist_gives_closed_mesh)
 {
     const erhe::voxel::Grid_create_info create_info{.voxel_size = 0.02f, .narrow_band_width = 3};
     const Function_ptr box_function = make_function("sdf3d_box", {}, {{"sx", 1.0f}, {"sy", 0.3f}, {"sz", 1.0f}, {"r", 0.0f}});
-    const Function_ptr twisted      = make_function("twist", {box_function}, {{"angle", 360.0f}}, {{"axis", 1}});
+    const Function_ptr twisted      = make_function("sdf3d_twist", {box_function}, {{"angle", 360.0f}}, {{"axis", 1}});
 
     // Near the vertical edges the gradient exceeds the band width in voxels: without the
     // distance band whole leaves across the surface stay unwritten (volume about 0.1 of the box).

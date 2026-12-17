@@ -76,7 +76,7 @@ doc/plans/geometry_graph/sdf3d.md.
 ## Descriptors
 | Source file | Descriptors |
 |---|---|
-| `sdf_exemplars.cpp` | `sdf3d_sphere`, `sdf3d_box`, `sdf3d_torus`, `sdf3d_boolean`, `sdf3d_smoothboolean`, `sdf3d_translate`, `sdf3d_rotate`, `sdf3d_scale`, `twist` |
+| `sdf_exemplars.cpp` | `sdf3d_sphere`, `sdf3d_box`, `sdf3d_torus`, `sdf3d_boolean`, `sdf3d_smoothboolean`, `sdf3d_translate`, `sdf3d_rotate`, `sdf3d_scale`, `sdf3d_twist` |
 | `sdf_primitives.cpp` | `sdf3d_capsule`, `sdf3d_cylinder`, `sdf3d_ellipsoid`, `sdf3d_plane`, `sdf3d_cone`, `sdf3d_cone2`, `sdf3d_octahedron`, `sdf3d_box_frame`, `sdf3d_cut_sphere`, `sdf3d_hex_prism`, `sdf3d_link`, `sdf3d_pyramid`, `sdf3d_solid_angle`, `sdf3d_angle` |
 | `sdf_operations.cpp` | `sdf3d_morph`, `sdf3d_scale_xyz`, `sdf3d_elongation`, `sdf3d_rounded`, `sdf3d_color`, `sdf3d_bend` |
 | `sdf_repeat.cpp` | `sdf3d_repeat`, `sdf3d_circle_repeat`, `sdf3d_fbm` |
@@ -272,7 +272,7 @@ puts `res/shaders` on its include paths.
 
 The exemplar GLSL is the `.mmg` code: `box3d`, `sdTorus` with the `axis`
 swizzle, `sdf3dc_union` / `sdf3dc_sub` / `sdf3dc_inter`, the
-`sdf3d_smooth_*` functions and `rotate` of `rotate.mmg` for `twist`. The
+`sdf3d_smooth_*` functions and `rotate` of `rotate.mmg` for `sdf3d_twist`. The
 deviations follow the C++ form: the smooth booleans compute their weight with
 `sdf_smooth_weight()`, which takes the limit at `k` 0 as the C++ does;
 `sdf3d_rotate` multiplies by the evaluation matrix, passed as three `vec3`

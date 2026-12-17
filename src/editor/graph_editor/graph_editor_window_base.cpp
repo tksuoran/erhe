@@ -60,6 +60,8 @@ namespace {
         {"Generators",   simple   }, {"Primitives", simple   }, {"Sources",    simple   },
         {"Gradients",    simple   }, {"Fill",       simple   },
         {"SDF",          sdf      }, {"SDF Function", sdf    },
+        {"Grid SDF",     sdf      }, {"SDF Conversion", sdf  },
+        {"Mesh Primitives", simple}, {"Mesh Operations", filter}, {"Mesh Combine", workflow},
         {"Patterns",     pattern  }, {"Variations", pattern  },
         {"Filters",      filter   }, {"Channels",   filter   }, {"Operations", filter   }, {"Conway", filter},
         {"Color",        color    },
@@ -895,17 +897,35 @@ void Graph_editor_window_base::node_background_context_menu(ax::NodeEditor::Edit
         }
         ImGui::Separator();
         build_palette();
-        for (const Palette_category& category : m_palette_categories) {
-            if (ImGui::BeginMenu(category.name.c_str())) {
-                for (const Palette_entry& entry : category.entries) {
-                    ImGui::PushID(entry.type_name.c_str());
-                    if (ImGui::MenuItem(entry.label.c_str())) {
-                        add_node_from_palette(entry.type_name, &spawn_position);
-                    }
-                    ImGui::PopID();
-                }
-                ImGui::EndMenu();
+        const auto draw_entry = [this, &spawn_position](const Palette_entry& entry) {
+            ImGui::PushID(entry.type_name.c_str());
+            if (ImGui::MenuItem(entry.label.c_str())) {
+                add_node_from_palette(entry.type_name, &spawn_position);
             }
+            ImGui::PopID();
+        };
+        for (const Palette_category& category : m_palette_categories) {
+            if (!ImGui::BeginMenu(category.name.c_str())) {
+                continue;
+            }
+            std::vector<Palette_entry>::const_iterator entry = category.entries.begin();
+            while (entry != category.entries.end()) {
+                if (entry->menu_group.empty()) {
+                    draw_entry(*entry++);
+                    continue;
+                }
+                const std::string& group = entry->menu_group;
+                const std::vector<Palette_entry>::const_iterator group_end = std::find_if(
+                    entry, category.entries.end(),
+                    [&group](const Palette_entry& candidate) { return candidate.menu_group != group; }
+                );
+                if (ImGui::BeginMenu(group.c_str())) {
+                    std::for_each(entry, group_end, draw_entry);
+                    ImGui::EndMenu();
+                }
+                entry = group_end;
+            }
+            ImGui::EndMenu();
         }
         background_context_menu_extra_items();
         ImGui::EndPopup();

@@ -43,11 +43,11 @@ namespace editor {
 auto make_geometry_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>
 {
     std::shared_ptr<Geometry_graph_node> node{};
-    if      (type_name == "box")          { node = std::make_shared<Mesh_box_node   >(); }
-    else if (type_name == "sphere")       { node = std::make_shared<Mesh_sphere_node>(); }
-    else if (type_name == "torus")        { node = std::make_shared<Mesh_torus_node >(); }
-    else if (type_name == "cone")         { node = std::make_shared<Mesh_cone_node  >(); }
-    else if (type_name == "disc")         { node = std::make_shared<Mesh_disc_node  >(); }
+    if      (type_name == "mesh_box")          { node = std::make_shared<Mesh_box_node   >(); }
+    else if (type_name == "mesh_sphere")       { node = std::make_shared<Mesh_sphere_node>(); }
+    else if (type_name == "mesh_torus")        { node = std::make_shared<Mesh_torus_node >(); }
+    else if (type_name == "mesh_cone")         { node = std::make_shared<Mesh_cone_node  >(); }
+    else if (type_name == "mesh_disc")         { node = std::make_shared<Mesh_disc_node  >(); }
     else if (type_name == "brush")        { node = std::make_shared<Brush_geometry_node     >(context); }
     else if (type_name == "scene_mesh")   { node = std::make_shared<Scene_mesh_geometry_node>(context); }
     else if (type_name == "subdivide")    { node = std::make_shared<Subdivide_node  >(); }
@@ -64,7 +64,7 @@ auto make_geometry_graph_node(App_context& context, const std::string& type_name
     else if (type_name == "instance")     { node = std::make_shared<Instance_on_points_node>(); }
     else if (type_name == "realize")      { node = std::make_shared<Realize_instances_node >(); }
     else if (type_name == "join")         { node = std::make_shared<Join_geometry_node>(); }
-    else if (type_name == "boolean")      { node = std::make_shared<Boolean_node      >(); }
+    else if (type_name == "mesh_boolean")      { node = std::make_shared<Boolean_node      >(); }
     else if (type_name == "float")        { node = std::make_shared<Float_value_node  >(); }
     else if (type_name == "integer")      { node = std::make_shared<Integer_value_node>(); }
     else if (type_name == "vector")       { node = std::make_shared<Vector_value_node >(); }
@@ -79,14 +79,14 @@ auto make_geometry_graph_node(App_context& context, const std::string& type_name
     else if (type_name == "sdf_function_output") { node = std::make_shared<Sdf_function_output_node>(context); }
     else if (type_name == "sdf2d_from_curve") { node = std::make_shared<Sdf_curve_profile_node>(context); } // binds a scene curve
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
-    else if (type_name == "sdf_sphere")   { node = std::make_shared<Sdf_sphere_node       >(); }
-    else if (type_name == "sdf_capsule")  { node = std::make_shared<Sdf_capsule_node      >(); }
-    else if (type_name == "voxelize")     { node = std::make_shared<Sdf_from_geometry_node>(); }
-    else if (type_name == "sdf_mesh")     { node = std::make_shared<Sdf_to_geometry_node  >(); }
-    else if (type_name == "sdf_boolean")  { node = std::make_shared<Sdf_boolean_node      >(); }
-    else if (type_name == "sdf_offset")   { node = std::make_shared<Sdf_offset_node       >(); }
-    else if (type_name == "sdf_smooth")   { node = std::make_shared<Sdf_smooth_node       >(); }
-    else if (type_name == "sdf_rasterize") { node = std::make_shared<Sdf_rasterize_node   >(); }
+    else if (type_name == "sdf_grid_sphere")   { node = std::make_shared<Sdf_sphere_node       >(); }
+    else if (type_name == "sdf_grid_capsule")  { node = std::make_shared<Sdf_capsule_node      >(); }
+    else if (type_name == "sdf_grid_from_mesh")     { node = std::make_shared<Sdf_from_geometry_node>(); }
+    else if (type_name == "sdf_grid_to_mesh")     { node = std::make_shared<Sdf_to_geometry_node  >(); }
+    else if (type_name == "sdf_grid_boolean")  { node = std::make_shared<Sdf_boolean_node      >(); }
+    else if (type_name == "sdf_grid_offset")   { node = std::make_shared<Sdf_offset_node       >(); }
+    else if (type_name == "sdf_grid_smooth")   { node = std::make_shared<Sdf_smooth_node       >(); }
+    else if (type_name == "sdf_grid_from_function") { node = std::make_shared<Sdf_rasterize_node   >(); }
     else if (type_name == "sdf_function_from_grid") { node = std::make_shared<Sdf_function_from_grid_node>(); }
 #endif
     if (!node) {

@@ -62,7 +62,7 @@ const Property<float> Mesh_box_node::power_property = Property<float>::register_
 );
 
 Mesh_box_node::Mesh_box_node()
-    : Geometry_graph_node{"Box"}
+    : Geometry_graph_node{"Mesh Box"}
 {
     make_input_pin(Geometry_pin_key::float_value, "x size");
     make_input_pin(Geometry_pin_key::float_value, "y size");

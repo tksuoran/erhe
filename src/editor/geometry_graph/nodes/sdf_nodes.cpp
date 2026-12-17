@@ -107,7 +107,7 @@ const Property<glm::vec3> Sdf_sphere_node::center_property = Property<glm::vec3>
 );
 
 Sdf_sphere_node::Sdf_sphere_node()
-    : Geometry_graph_node{"SDF Sphere"}
+    : Geometry_graph_node{"Grid SDF Sphere"}
 {
     make_input_pin(Geometry_pin_key::float_value, "radius");
     make_input_pin(Geometry_pin_key::vec3_value,  "center");
@@ -215,7 +215,7 @@ const Property<float> Sdf_capsule_node::radius1_property = Property<float>::regi
 );
 
 Sdf_capsule_node::Sdf_capsule_node()
-    : Geometry_graph_node{"SDF Capsule"}
+    : Geometry_graph_node{"Grid SDF Capsule"}
 {
     make_input_pin(Geometry_pin_key::vec3_value,  "p0");
     make_input_pin(Geometry_pin_key::vec3_value,  "p1");
@@ -295,7 +295,7 @@ const Property<float> Sdf_from_geometry_node::voxel_size_property = Property<flo
 );
 
 Sdf_from_geometry_node::Sdf_from_geometry_node()
-    : Geometry_graph_node{"Voxelize"}
+    : Geometry_graph_node{"Mesh to SDF Grid"}
 {
     make_input_pin(Geometry_pin_key::geometry, "geometry");
     make_output_pin(Geometry_pin_key::sdf, "sdf");
@@ -355,7 +355,7 @@ const Property<float> Sdf_to_geometry_node::adaptivity_property = Property<float
 );
 
 Sdf_to_geometry_node::Sdf_to_geometry_node()
-    : Geometry_graph_node{"SDF Mesh"}
+    : Geometry_graph_node{"SDF Grid to Mesh"}
 {
     make_input_pin(Geometry_pin_key::sdf, "sdf");
     make_input_pin(Geometry_pin_key::float_value, "adaptivity");
@@ -435,7 +435,7 @@ const Property<Sdf_boolean_node::Boolean_operation> Sdf_boolean_node::operation_
     );
 
 Sdf_boolean_node::Sdf_boolean_node()
-    : Geometry_graph_node{"SDF Boolean"}
+    : Geometry_graph_node{"Grid SDF Boolean"}
 {
     make_input_pin(Geometry_pin_key::sdf, "a");
     // b is a multi-input socket: multiple links union together (see
@@ -530,7 +530,7 @@ const Property<float> Sdf_offset_node::distance_property = Property<float>::regi
 );
 
 Sdf_offset_node::Sdf_offset_node()
-    : Geometry_graph_node{"SDF Offset"}
+    : Geometry_graph_node{"Grid SDF Offset"}
 {
     make_input_pin(Geometry_pin_key::sdf, "sdf");
     make_input_pin(Geometry_pin_key::float_value, "distance");
@@ -601,7 +601,7 @@ const Property<int> Sdf_smooth_node::iterations_property = Property<int>::regist
 );
 
 Sdf_smooth_node::Sdf_smooth_node()
-    : Geometry_graph_node{"SDF Smooth"}
+    : Geometry_graph_node{"Grid SDF Smooth"}
 {
     make_input_pin(Geometry_pin_key::sdf, "sdf");
     make_input_pin(Geometry_pin_key::int_value, "iterations");

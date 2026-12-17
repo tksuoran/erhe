@@ -848,6 +848,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::sdf`: the twist descriptor is registered as `sdf3d_twist`.
+
 - `erhe::primitive`: the mesh optimizer measures ACMR, overdraw and fetch bytes only while `erhe.primitive.primitive` logs at debug; `Mesh_optimize_statistics::analyzed` and `Mesh_optimize_totals::analyzed_triangle_count` say what was measured (`doc/erhe/meshoptimizer_integration.md` "Statistics").
 - `erhe::texgen`: `convert()` turns rgb and rgba into grayscale as the channel average `dot(rgb, vec3(1.0)) / 3.0`, Material Maker's conversion, in place of the red channel; the hashes of `common_library_glsl()` are Material Maker's text again (`doc/erhe/texgen.md`).
 - `erhe::texgen`: `Composer` writes an unresolved `$name` (an unknown variable, an input without coordinates or without a sampler source) inside a `//` or `/* */` comment as its plain name, not as an `(error: ...)` marker (`doc/erhe/texgen.md`).

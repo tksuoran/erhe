@@ -11,7 +11,7 @@
 namespace editor {
 
 Sdf_function_from_grid_node::Sdf_function_from_grid_node()
-    : Geometry_graph_node{"SDF Function from Grid"}
+    : Geometry_graph_node{"SDF Grid to Function"}
 {
     make_input_pin (Geometry_pin_key::sdf,          "sdf");
     make_output_pin(Geometry_pin_key::sdf_function, "function");

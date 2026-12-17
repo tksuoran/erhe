@@ -1274,7 +1274,7 @@ GEOMETRY_TYPES = {
     "sdf3d_sphere":        _geometry("sdf3d_sphere",        {"r": 0.5}),
     "sdf3d_torus":         _geometry("sdf3d_torus",         {"axis": 2, "R": 0.5, "r": 0.1}),
     "sdf3d_translate":     _geometry("sdf3d_translate",     {"x": 0, "y": 0, "z": 0}),
-    "twist":               _geometry("twist",               {"axis": 2, "angle": 0}),
+    "twist":               _geometry("sdf3d_twist",               {"axis": 2, "angle": 0}),
 }
 
 

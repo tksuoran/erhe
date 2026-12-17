@@ -45,7 +45,7 @@ const erhe::property::Property<Boolean_node::Boolean_operation> Boolean_node::op
     );
 
 Boolean_node::Boolean_node()
-    : Geometry_graph_node{"Boolean"}
+    : Geometry_graph_node{"Mesh Boolean"}
 {
     make_input_pin(Geometry_pin_key::geometry, "A");
     make_input_pin(Geometry_pin_key::geometry, "B");

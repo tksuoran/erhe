@@ -1000,7 +1000,7 @@ def section_build_scene():
         # Graph mesh bound to a scene node (ERHE_node_graphs node binding).
         created = mutate("create_graph_mesh", {"scene_name": scene, "name": "P6 GM"})
         check(S, "create_graph_mesh", bool(created) and created.get("created"), str(created))
-        gm_box = mutate("geometry_graph_add_node", {"type": "box"})
+        gm_box = mutate("geometry_graph_add_node", {"type": "mesh_box"})
         gm_out = mutate("geometry_graph_add_node", {"type": "output"})
         connected = mutate("geometry_graph_connect", {
             "source_node_id": gm_box["id"], "source_slot": 0,
@@ -2571,7 +2571,7 @@ def usd_geometry_graph_leg(S):
         return
     graph = mutate("create_graph_mesh", {"scene_name": scene_name, "name": graph_name})
     check(S, "geometry graph leg: create_graph_mesh", bool(graph) and graph.get("created"), str(graph))
-    box    = mutate("geometry_graph_add_node", {"type": "box"})
+    box    = mutate("geometry_graph_add_node", {"type": "mesh_box"})
     output = mutate("geometry_graph_add_node", {"type": "output"})
     connected = mutate("geometry_graph_connect", {
         "source_node_id": box["id"], "source_slot": 0,

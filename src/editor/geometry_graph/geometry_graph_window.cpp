@@ -27,6 +27,7 @@
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "preview/brush_preview.hpp"
+#include "geometry_graph/nodes/sdf_function_node.hpp"
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
 #include "scene/scene_root.hpp"
@@ -554,13 +555,13 @@ void Geometry_graph_window::build_palette()
     // headers + selectables); the categories follow the old toolbar rows.
     m_palette_categories = {
         Palette_category{
-            .name    = "Primitives",
+            .name    = "Mesh Primitives",
             .entries = {
-                Palette_entry{.type_name = "box",    .label = "Box"},
-                Palette_entry{.type_name = "sphere", .label = "Sphere"},
-                Palette_entry{.type_name = "torus",  .label = "Torus"},
-                Palette_entry{.type_name = "cone",   .label = "Cone"},
-                Palette_entry{.type_name = "disc",   .label = "Disc"}
+                Palette_entry{.type_name = "mesh_box",    .label = "Mesh Box"},
+                Palette_entry{.type_name = "mesh_sphere", .label = "Mesh Sphere"},
+                Palette_entry{.type_name = "mesh_torus",  .label = "Mesh Torus"},
+                Palette_entry{.type_name = "mesh_cone",   .label = "Mesh Cone"},
+                Palette_entry{.type_name = "mesh_disc",   .label = "Mesh Disc"}
             }
         },
         Palette_category{
@@ -571,7 +572,7 @@ void Geometry_graph_window::build_palette()
             }
         },
         Palette_category{
-            .name    = "Operations",
+            .name    = "Mesh Operations",
             .entries = {
                 Palette_entry{.type_name = "subdivide",   .label = "Subdivide"},
                 Palette_entry{.type_name = "transform",   .label = "Transform"},
@@ -595,29 +596,33 @@ void Geometry_graph_window::build_palette()
             }
         },
         Palette_category{
-            .name    = "Combine",
+            .name    = "Mesh Combine",
             .entries = {
                 Palette_entry{.type_name = "join",    .label = "Join"},
-                Palette_entry{.type_name = "boolean", .label = "Boolean"}
+                Palette_entry{.type_name = "mesh_boolean", .label = "Mesh Boolean"}
+            }
+        },
+#if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
+        Palette_category{
+            .name    = "Grid SDF",
+            .entries = {
+                Palette_entry{.type_name = "sdf_grid_sphere",  .label = "Grid SDF Sphere"},
+                Palette_entry{.type_name = "sdf_grid_capsule", .label = "Grid SDF Capsule"},
+                Palette_entry{.type_name = "sdf_grid_boolean", .label = "Grid SDF Boolean"},
+                Palette_entry{.type_name = "sdf_grid_offset",  .label = "Grid SDF Offset"},
+                Palette_entry{.type_name = "sdf_grid_smooth",  .label = "Grid SDF Smooth"}
             }
         },
         Palette_category{
-            .name    = "SDF",
+            .name    = "SDF Conversion",
             .entries = {
-#if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
-                Palette_entry{.type_name = "sdf_sphere",  .label = "SDF Sphere"},
-                Palette_entry{.type_name = "sdf_capsule", .label = "SDF Capsule"},
-                Palette_entry{.type_name = "voxelize",    .label = "Voxelize"},
-                Palette_entry{.type_name = "sdf_boolean", .label = "SDF Boolean"},
-                Palette_entry{.type_name = "sdf_offset",  .label = "SDF Offset"},
-                Palette_entry{.type_name = "sdf_smooth",  .label = "SDF Smooth"},
-                Palette_entry{.type_name = "sdf_rasterize", .label = "SDF Rasterize"},
-                Palette_entry{.type_name = "sdf_function_from_grid", .label = "SDF Function from Grid"},
-                Palette_entry{.type_name = "sdf_mesh",    .label = "SDF Mesh"},
-#endif
-                Palette_entry{.type_name = "sdf_raymarch", .label = "SDF Raymarch"}
+                Palette_entry{.type_name = "sdf_grid_from_mesh",     .label = "Mesh to SDF Grid"},
+                Palette_entry{.type_name = "sdf_grid_to_mesh",       .label = "SDF Grid to Mesh"},
+                Palette_entry{.type_name = "sdf_grid_from_function", .label = "SDF Function to Grid"},
+                Palette_entry{.type_name = "sdf_function_from_grid", .label = "SDF Grid to Function"}
             }
         },
+#endif
         Palette_category{
             .name    = "Values",
             .entries = {
@@ -645,31 +650,36 @@ void Geometry_graph_window::build_palette()
         Palette_category{
             .name    = "Output",
             .entries = {
-                Palette_entry{.type_name = "output", .label = "Output"}
+                Palette_entry{.type_name = "output",       .label = "Output"},
+                Palette_entry{.type_name = "sdf_raymarch", .label = "SDF Raymarch"}
             }
         }
     };
 
-    // "Conway" group right after "Operations", one entry per operator, built
+    // "Conway" group right after "Mesh Operations", one entry per operator, built
     // from the operator table so the palette cannot drift from the factory.
     Palette_category conway_category{.name = "Conway", .entries = {}};
     for (const Conway_node::Operation_info& info : Conway_node::c_operation_infos) {
         conway_category.entries.push_back(Palette_entry{.type_name = info.type_name, .label = info.label});
     }
-    const auto operations_it = std::find_if(
+    const std::vector<Palette_category>::iterator operations_it = std::find_if(
         m_palette_categories.begin(), m_palette_categories.end(),
-        [](const Palette_category& category) { return category.name == "Operations"; }
+        [](const Palette_category& category) { return category.name == "Mesh Operations"; }
     );
     m_palette_categories.insert(
         (operations_it != m_palette_categories.end()) ? operations_it + 1 : m_palette_categories.end(),
         std::move(conway_category)
     );
 
-    // "SDF Function" before "Values", one entry per erhe::sdf descriptor in table order, then the sink.
     Palette_category sdf_function_category{.name = "SDF Function", .entries = {}};
     for (const erhe::sdf::Sdf_function_descriptor& descriptor : erhe::sdf::get_sdf_function_descriptors()) {
-        sdf_function_category.entries.push_back(Palette_entry{.type_name = descriptor.name, .label = descriptor.label});
+        sdf_function_category.entries.push_back(Palette_entry{
+            .type_name  = descriptor.name,
+            .label      = Sdf_function_node::make_label(descriptor),
+            .menu_group = descriptor.group
+        });
     }
+    std::ranges::stable_sort(sdf_function_category.entries, {}, &Palette_entry::menu_group);
     sdf_function_category.entries.push_back(Palette_entry{.type_name = "sdf_function_output", .label = "SDF Function Output"});
     const std::vector<Palette_category>::iterator values_it = std::find_if(
         m_palette_categories.begin(), m_palette_categories.end(),

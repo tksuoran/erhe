@@ -37,7 +37,7 @@ constexpr float c_plane_tolerance = 1.0e-4f;
 }
 
 Sdf_curve_profile_node::Sdf_curve_profile_node(App_context& context)
-    : Geometry_graph_node{"From Curve (2D)"}
+    : Geometry_graph_node{"SDF Function from Curve (2D)"}
     , m_context          {context}
     , m_descriptor       {erhe::sdf::find_sdf_function_descriptor(c_descriptor_name)}
 {

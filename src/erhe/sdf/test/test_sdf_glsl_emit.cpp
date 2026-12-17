@@ -198,14 +198,14 @@ TEST(Sdf_glsl_emit, parameter_edit_keeps_source_and_hash)
 {
     const Function_ptr before = make(
         "sdf3d_smoothboolean",
-        {make("sdf3d_box", {}, {}), make("twist", {make("sdf3d_sphere", {}, {})}, {{"angle", float_value(30.0f)}})},
+        {make("sdf3d_box", {}, {}), make("sdf3d_twist", {make("sdf3d_sphere", {}, {})}, {{"angle", float_value(30.0f)}})},
         {}
     );
     const Function_ptr after = make(
         "sdf3d_smoothboolean",
         {
             make("sdf3d_box", {}, {{"sx", float_value(0.6f)}, {"r", float_value(0.0f)}}),
-            make("twist", {make("sdf3d_sphere", {}, {{"r", float_value(0.2f)}})}, {{"angle", float_value(-90.0f)}})
+            make("sdf3d_twist", {make("sdf3d_sphere", {}, {{"r", float_value(0.2f)}})}, {{"angle", float_value(-90.0f)}})
         },
         {{"k", float_value(0.0f)}}
     );

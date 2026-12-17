@@ -141,7 +141,7 @@ TEST_P(Sdf_grid_glsl, cross_check)
         },
         Test_tree{
             .label              = "twist",
-            .function           = make_sdf_node("twist", {box_leaf}, {{"axis", sdf_int(1)}, {"angle", sdf_float(90.0f)}}),
+            .function           = make_sdf_node("sdf3d_twist", {box_leaf}, {{"axis", sdf_int(1)}, {"angle", sdf_float(90.0f)}}),
             .buffer_entry_count = 1
         },
         Test_tree{

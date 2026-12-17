@@ -234,8 +234,13 @@ auto Sdf_function_node::get_property_owner_type() const -> erhe::property::Owner
     return (i != state.owner_types.end()) ? i->second : property_owner_type();
 }
 
+auto Sdf_function_node::make_label(const erhe::sdf::Sdf_function_descriptor& descriptor) -> std::string
+{
+    return "SDF Function " + descriptor.label;
+}
+
 Sdf_function_node::Sdf_function_node(const erhe::sdf::Sdf_function_descriptor& descriptor)
-    : Geometry_graph_node{descriptor.label.c_str()}
+    : Geometry_graph_node{make_label(descriptor).c_str()}
     , m_descriptor      {descriptor}
     , m_parameter_values{descriptor}
 {

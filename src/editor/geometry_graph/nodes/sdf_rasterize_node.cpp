@@ -94,7 +94,7 @@ const Property<glm::vec3> Sdf_rasterize_node::size_property = Property<glm::vec3
 );
 
 Sdf_rasterize_node::Sdf_rasterize_node()
-    : Geometry_graph_node{"SDF Rasterize"}
+    : Geometry_graph_node{"SDF Function to Grid"}
 {
     make_input_pin (Geometry_pin_key::sdf_function, "function");
     make_output_pin(Geometry_pin_key::sdf,          "sdf");

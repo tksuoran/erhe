@@ -178,10 +178,10 @@ hash, the milliseconds and whether the thread is the main thread.
 **Viewport preview.** The `sdf_raymarch` sink node (`nodes/sdf_raymarch_node`,
 built in every configuration, palette category "SDF") shows its input function
 in the scene viewports at every scene node the graph's `Graph_mesh` controls.
-It has the box parameters of `sdf_rasterize` (voxel size, auto box, center,
+It has the box parameters of `sdf_grid_from_function` (voxel size, auto box, center,
 size; `make_sdf_box_plan()` serves both nodes) and shows `max(f, box
 distance)` with the box shrunk by the narrow band, so the preview is the shape
-`sdf_rasterize` with the same box meshes. The worker emits the function's GLSL
+`sdf_grid_from_function` with the same box meshes. The worker emits the function's GLSL
 for the box; when the run finishes, `Sdf_raymarch_node::take_evaluated()`
 moves the box plan behind the node's warnings to the live node, looks up the
 viewport program the run built (`compile_viewport()` in
@@ -315,11 +315,18 @@ use the dropdowns of `graph_editor/graph_editor_widgets.hpp`
 
 ## Node types
 
-- **Sources**: box, sphere, torus, cone, disc, and the external-item source
-  nodes (`geometry_source_nodes`) that capture geometry from a brush or a
-  scene mesh.
+The palette and canvas create menu share the same categories. **Mesh
+Primitives**, **Mesh Operations** and **Mesh Combine** work with polygon
+meshes. **Grid SDF** contains the OpenVDB grid primitives and operations.
+**SDF Conversion** contains the mesh, grid and function conversions.
+**SDF Function** groups the function constructors by descriptor group in
+the create menu. **Output** contains the mesh and raymarch outputs.
+
+- **Sources**: `mesh_box`, `mesh_sphere`, `mesh_torus`, `mesh_cone`,
+  `mesh_disc`, and the external-item source nodes (`geometry_source_nodes`)
+  that capture geometry from a brush or a scene mesh.
 - **Operations**: subdivide (Catmull-Clark / sqrt3, iteration count), conway
-  (all 9 operators via an enum plus a per-operator ratio), boolean (CSG union /
+  (all 9 operators via an enum plus a per-operator ratio), `mesh_boolean` (CSG union /
   intersection / difference), transform and lattice deform
   (`doc/editor/lattice_deform_geometry_node.md`).
 - **Values**: `material` (no inputs, one `material` output on pin key
@@ -330,15 +337,15 @@ use the dropdowns of `graph_editor/graph_editor_widgets.hpp`
   main-thread resolve and the JSON). The node resolves in
   `prepare_for_evaluation()` and the shadow clone copies that capture, so
   the evaluation worker never touches the asset manager.
-- **SDF** (`sdf_nodes`, compiled only with `ERHE_VOXEL_LIBRARY=openvdb`, in
-  their own palette category with an orchid pin color): `sdf_sphere`,
-  `sdf_capsule`, `voxelize` (geometry -> sdf), `sdf_mesh` (sdf -> geometry
+- **Grid SDF and conversions** (`sdf_nodes`, compiled with
+  `ERHE_VOXEL_LIBRARY=openvdb`, grid pins in orchid): `sdf_grid_sphere`,
+  `sdf_grid_capsule`, `sdf_grid_from_mesh` (geometry -> sdf), `sdf_grid_to_mesh` (sdf -> geometry
   through `volumeToMesh` with an adaptivity parameter, then
-  `process_for_graph`), `sdf_boolean` (union / intersection / difference, with
+  `process_for_graph`), `sdf_grid_boolean` (union / intersection / difference, with
   a multi-link b pin; a voxel-size mismatch passes input a through and warns),
-  `sdf_offset` (clamped to twice the background, because
+  `sdf_grid_offset` (clamped to twice the background, because
   `LevelSetFilter::offset` steps at about half-voxel CFL rate and an unclamped
-  offset looks like a hang), `sdf_smooth` and `sdf_rasterize` (SDF function ->
+  offset looks like a hang), `sdf_grid_smooth` and `sdf_grid_from_function` (SDF function ->
   sdf through `Grid::from_function`, plus a `clipped` bool output) and
   `sdf_function_from_grid` (sdf -> SDF function: an `erhe::voxel::Grid_function`
   sharing the input grid; its node and its payload summary's
@@ -355,7 +362,7 @@ use the dropdowns of `graph_editor/graph_editor_widgets.hpp`
   are never serialized: they are always re-evaluated from parameters. Grids
   flow only through payloads, so the shadow-clone snapshot model needs no extra
   hooks and the OpenVDB operations are safe on the evaluation worker.
-- **`sdf_rasterize`** samples its input function over a bounds box (center,
+- **`sdf_grid_from_function`** samples its input function over a bounds box (center,
   size) with an "Auto box" toggle: auto uses `make_sdf_box_plan()` (the
   function bounds grown by the narrow band plus one voxel), which falls back
   to the explicit box for an unbounded function. A 2D profile input
@@ -476,7 +483,7 @@ disconnect link, graph load / clear) goes through the editor `Operation_stack`
 ```json
 {
     "version": 1,
-    "nodes": [ { "type": "box", "position": [0.0, 0.0], "parameters": {} } ],
+    "nodes": [ { "type": "mesh_box", "position": [0.0, 0.0], "parameters": {} } ],
     "links": [ { "source_node": 0, "source_slot": 0, "sink_node": 1, "sink_slot": 0 } ]
 }
 ```
@@ -536,8 +543,8 @@ checkpoints. A new node type must gain its row in the sweep.
 
 `scripts/sdf_function_verify.py` covers the SDF function nodes with its own
 headless editor; `--only-nodes` adds every type of the "SDF Function" palette
-category, connects its function inputs, meshes it through `sdf_rasterize` ->
-`sdf_mesh` -> output, edits its first parameter with undo / redo, checks a
+category, connects its function inputs, meshes it through `sdf_grid_from_function` ->
+`sdf_grid_to_mesh` -> output, edits its first parameter with undo / redo, checks a
 value pin and the multi-link union, and round-trips the graph through a scene
 save and load. `--only-rasterize` checks the auto box, the warnings, `clipped`,
 the voxel cap, undo / redo of a box edit and renders a smooth union.

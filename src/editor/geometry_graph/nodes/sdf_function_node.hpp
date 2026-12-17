@@ -19,6 +19,8 @@ class Sdf_function_node : public Geometry_graph_node
 public:
     explicit Sdf_function_node(const erhe::sdf::Sdf_function_descriptor& descriptor);
 
+    [[nodiscard]] static auto make_label(const erhe::sdf::Sdf_function_descriptor& descriptor) -> std::string;
+
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
     void write_parameters(nlohmann::json& out) const override;

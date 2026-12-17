@@ -68,7 +68,7 @@ const Property<int> Mesh_torus_node::minor_steps_property = Property<int>::regis
 );
 
 Mesh_torus_node::Mesh_torus_node()
-    : Geometry_graph_node{"Torus"}
+    : Geometry_graph_node{"Mesh Torus"}
 {
     make_input_pin(Geometry_pin_key::float_value, "major r");
     make_input_pin(Geometry_pin_key::float_value, "minor r");

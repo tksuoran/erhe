@@ -12302,7 +12302,7 @@
     "name": "get_geometry_graph_memory"
   },
   {
-    "description": "List the Geometry Graph window's node palette: categories in palette order, each with its entries (factory type name accepted by geometry_graph_add_node, and label). The 'SDF Function' category lists one type per erhe::sdf function descriptor.",
+    "description": "List the Geometry Graph window's node palette: categories in palette order, each with its entries (factory type name accepted by geometry_graph_add_node, label, and optional create-menu subgroup). The 'SDF Function' category lists one type per erhe::sdf function descriptor.",
     "inputSchema": {
       "properties": {},
       "type": "object"

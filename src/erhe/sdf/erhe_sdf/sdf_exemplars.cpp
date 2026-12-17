@@ -1339,7 +1339,7 @@ void register_sdf_exemplars(std::vector<Sdf_function_descriptor>& table)
     });
 
     table.push_back(Sdf_function_descriptor{
-        .name       = "twist",
+        .name       = "sdf3d_twist",
         .label      = "Twist",
         .group      = "Domain operations",
         .inputs     = {single_input("in", "", Sdf_accepted_dimension::three)},
