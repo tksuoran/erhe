@@ -22,10 +22,19 @@ Graph_mesh::Graph_mesh(const std::string_view name)
 
 Graph_mesh::~Graph_mesh() noexcept = default;
 
-void Graph_mesh::set_baked_products(const Graph_mesh_baked_products& products)
+void Graph_mesh::set_baked_products(
+    const Graph_mesh_baked_products& products,
+    const std::optional<erhe::asset_store::Key> input_key
+)
 {
-    m_baked_products = products;
+    m_baked_products  = products;
+    m_baked_input_key = input_key;
     ++m_baked_revision;
+}
+
+auto Graph_mesh::get_baked_input_key() const -> const std::optional<erhe::asset_store::Key>&
+{
+    return m_baked_input_key;
 }
 
 auto Graph_mesh::get_baked_products() const -> const Graph_mesh_baked_products&

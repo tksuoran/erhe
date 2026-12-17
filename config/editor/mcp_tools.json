@@ -12964,7 +12964,7 @@
     "name": "set_node_graph_mesh"
   },
   {
-    "description": "List the Graph Mesh assets in a scene's content library (or all scenes when scene_name is omitted): name, id, scene, node_count, baked_revision and has_bake (whether the graph has published baked products).",
+    "description": "List the Graph Mesh assets in a scene's content library (or all scenes when scene_name is omitted): name, id, scene, node_count, baked_revision, baked_input_key (hex or null) and has_bake (whether the graph has a renderable mesh).",
     "inputSchema": {
       "properties": {
         "scene_name": {

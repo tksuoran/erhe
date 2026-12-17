@@ -47,12 +47,18 @@ class App_context;
     return result;
 }
 
+enum class Graph_json_scope : unsigned int {
+    authored,
+    evaluation
+};
+
 // Serialize the node graph to JSON. NodeT is deduced from the node vector.
 // graph is non-const because erhe::graph::Graph::get_links() is non-const.
 template <typename NodeT>
 [[nodiscard]] auto write_graph_asset_json(
     const std::vector<std::shared_ptr<NodeT>>& nodes,
-    erhe::graph::Graph&                        graph
+    erhe::graph::Graph&                         graph,
+    Graph_json_scope                           scope = Graph_json_scope::authored
 ) -> nlohmann::json
 {
     nlohmann::json root;
@@ -65,31 +71,33 @@ template <typename NodeT>
         nlohmann::json parameters = nlohmann::json::object();
         node->write_parameters(parameters);
         node_json["parameters"] = parameters;
-        // Node layout (Node Properties "Size" extent and "Inputs" / "Outputs"
-        // pin edges); optional, defaults automatic / left / right.
-        if (node->get_ui_width() > 0.0f) {
-            node_json["width"] = node->get_ui_width();
-        }
-        if (node->get_ui_height() > 0.0f) {
-            node_json["height"] = node->get_ui_height();
-        }
-        if (node->get_pin_label_width() != Graph_editor_node::default_pin_label_width) {
-            node_json["pin_label_width"] = node->get_pin_label_width();
-        }
-        if (node->get_input_pin_edge() != Node_edge::left) {
-            node_json["input_edge"] = node->get_input_pin_edge();
-        }
-        if (node->get_output_pin_edge() != Node_edge::right) {
-            node_json["output_edge"] = node->get_output_pin_edge();
-        }
-        const Graph_node_source& source = node->get_source();
-        if (!source.node.empty()) {
-            node_json["source"] = {{"node", source.node}, {"type", source.type}, {"ports", source.ports}};
-        }
-        // Canvas position (model-side; every editor window syncs to it).
-        if (node->has_canvas_position()) {
-            node_json["x"] = node->get_canvas_x();
-            node_json["y"] = node->get_canvas_y();
+        if (scope == Graph_json_scope::authored) {
+            // Node layout (Node Properties "Size" extent and "Inputs" / "Outputs"
+            // pin edges); optional, defaults automatic / left / right.
+            if (node->get_ui_width() > 0.0f) {
+                node_json["width"] = node->get_ui_width();
+            }
+            if (node->get_ui_height() > 0.0f) {
+                node_json["height"] = node->get_ui_height();
+            }
+            if (node->get_pin_label_width() != Graph_editor_node::default_pin_label_width) {
+                node_json["pin_label_width"] = node->get_pin_label_width();
+            }
+            if (node->get_input_pin_edge() != Node_edge::left) {
+                node_json["input_edge"] = node->get_input_pin_edge();
+            }
+            if (node->get_output_pin_edge() != Node_edge::right) {
+                node_json["output_edge"] = node->get_output_pin_edge();
+            }
+            const Graph_node_source& source = node->get_source();
+            if (!source.node.empty()) {
+                node_json["source"] = {{"node", source.node}, {"type", source.type}, {"ports", source.ports}};
+            }
+            // Canvas position (model-side; every editor window syncs to it).
+            if (node->has_canvas_position()) {
+                node_json["x"] = node->get_canvas_x();
+                node_json["y"] = node->get_canvas_y();
+            }
         }
         nodes_json.push_back(node_json);
     }
@@ -117,14 +125,16 @@ template <typename NodeT>
             {"sink_node",   sink_node},
             {"sink_slot",   link->get_sink()->get_slot()}
         };
-        // Wire routing (model-side, see erhe::graph::Link); optional,
-        // defaults to no mid points and all-zero curve params.
-        if (!link->get_mid_points().empty()) {
-            link_json["mid_points"] = link_routing_to_json(*link);
-        }
-        const erhe::graph::Link_curve_params& curve = link->get_curve_params();
-        if ((curve.tension != 0.0f) || (curve.continuity != 0.0f) || (curve.bias != 0.0f)) {
-            link_json["curve"] = {curve.tension, curve.continuity, curve.bias};
+        if (scope == Graph_json_scope::authored) {
+            // Wire routing (model-side, see erhe::graph::Link); optional,
+            // defaults to no mid points and all-zero curve params.
+            if (!link->get_mid_points().empty()) {
+                link_json["mid_points"] = link_routing_to_json(*link);
+            }
+            const erhe::graph::Link_curve_params& curve = link->get_curve_params();
+            if ((curve.tension != 0.0f) || (curve.continuity != 0.0f) || (curve.bias != 0.0f)) {
+                link_json["curve"] = {curve.tension, curve.continuity, curve.bias};
+            }
         }
         links_json.push_back(std::move(link_json));
     }

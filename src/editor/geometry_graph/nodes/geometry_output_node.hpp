@@ -3,10 +3,12 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/material_reference_parameter.hpp"
 
+#include "erhe_asset_store/key.hpp"
 #include "erhe_physics/irigid_body.hpp"
 #include "erhe_property/dependency_property.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace erhe::geometry  { class Geometry; }
@@ -67,7 +69,7 @@ public:
     // Publishes the products of the latest evaluate() to the owning
     // Graph_mesh asset. No-op when evaluate() has not run since the last
     // apply. Main thread only.
-    void apply_evaluated_to_scene();
+    void apply_evaluated_to_scene(std::optional<erhe::asset_store::Key> input_key = {});
 
     // Moves the evaluated products from a shadow clone of this node onto
     // this (live) node, so a background evaluation's results can be

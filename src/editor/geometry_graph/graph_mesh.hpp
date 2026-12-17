@@ -8,11 +8,13 @@
 #include "graph_editor/graph_asset.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
 
+#include "erhe_asset_store/key.hpp"
 #include "erhe_item/item.hpp"
 #include "erhe_physics/irigid_body.hpp"
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -97,7 +99,8 @@ public:
     // apply_evaluated_to_scene() (main thread); consumed by the bound
     // nodes. Every publish advances the revision so late binders can apply
     // the latest bake immediately.
-    void set_baked_products(const Graph_mesh_baked_products& products);
+    void set_baked_products(const Graph_mesh_baked_products& products, std::optional<erhe::asset_store::Key> input_key = {});
+    [[nodiscard]] auto get_baked_input_key() const -> const std::optional<erhe::asset_store::Key>&;
     [[nodiscard]] auto get_baked_products() const -> const Graph_mesh_baked_products&;
     [[nodiscard]] auto get_baked_revision() const -> uint64_t;
 
@@ -147,6 +150,7 @@ public:
 private:
     Graph_mesh_baked_products                         m_baked_products;
     uint64_t                                          m_baked_revision{0};
+    std::optional<erhe::asset_store::Key>              m_baked_input_key;
     bool                                              m_node_push_requested{false};
     bool                                              m_restore_requested{false};
     std::vector<std::size_t>                          m_sdf_raymarch_node_ids; // parallel to m_sdf_raymarch_sources

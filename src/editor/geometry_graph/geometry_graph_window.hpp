@@ -6,6 +6,7 @@
 #include "operations/operation.hpp"
 
 #include "config/generated/preview_edge_lines_config.hpp"
+#include "erhe_asset_store/key.hpp"
 #include "erhe_imgui/imgui_window.hpp"
 
 #include <nlohmann/json_fwd.hpp>
@@ -13,6 +14,7 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -255,6 +257,7 @@ private:
     public:
         std::shared_ptr<Graph_mesh>                       target;
         Geometry_graph                                    shadow_graph;
+        std::optional<erhe::asset_store::Key>              input_key;
         std::vector<std::shared_ptr<Geometry_graph_node>> shadow_nodes;
         std::vector<std::size_t>                          live_node_ids; // parallel to shadow_nodes
         std::mutex                                        mutex;

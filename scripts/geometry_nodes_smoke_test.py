@@ -1282,6 +1282,57 @@ def wait_for_scene_node(scene_name, node_name, tries=6000):
     return False
 
 
+def section_bake_input_key():
+    S = "bake-input-key"
+    fresh_graph()
+    scene_name = scene_name_of_test()
+
+    def publication():
+        get_graph()
+        entries = call("get_graph_meshes", {"scene_name": scene_name})["graph_meshes"]
+        return next(entry for entry in entries if entry["name"] == _current_graph_name)
+
+    box = add_node("mesh_box")["id"]
+    sphere = add_node("mesh_sphere")["id"]
+    join = add_node("join")["id"]
+    output = add_node("output")["id"]
+    connect(box, 0, join, 0)
+    connect(sphere, 0, join, 0)
+    connect(join, 0, output, 0)
+    baked = publication()
+    key = baked["baked_input_key"]
+    if not check(S, "the published mesh has an input key", bool(key) and len(key) == 32, str(baked)):
+        return
+
+    mutate("geometry_graph_set_node_layout", {"node_id": box, "position": [300, 150], "width": 220})
+    moved = publication()
+    check(S, "a layout edit keeps the input key and revision",
+          (moved["baked_input_key"], moved["baked_revision"]) == (key, baked["baked_revision"]))
+
+    set_param(sphere, {"radius": 0.75})
+    edited = publication()
+    check(S, "a parameter edit changes the published key with the revision",
+          bool(edited["baked_input_key"]) and edited["baked_input_key"] != key
+          and edited["baked_revision"] > baked["baked_revision"])
+    mutate("undo")
+    check(S, "undo recovers the original key", publication()["baked_input_key"] == key)
+
+    disconnect(box, 0, join, 0)
+    connect(box, 0, join, 0)
+    reordered = publication()["baked_input_key"]
+    check(S, "multi-input order changes the key", bool(reordered) and reordered != key)
+
+    mutate("geometry_graph_set_display_flags", {"node_id": sphere, "display": True})
+    display = publication()["baked_input_key"]
+    check(S, "the display designation changes the key", bool(display) and display != reordered)
+    mutate("geometry_graph_set_display_flags", {"node_id": box, "ghost": True})
+    ghost = publication()["baked_input_key"]
+    check(S, "the ghost designation changes the key", bool(ghost) and ghost != display)
+
+    add_node("output")
+    check(S, "a second mesh output makes the graph ineligible", publication()["baked_input_key"] is None)
+
+
 def section_graph_mesh_asset():
     """Graph Mesh as a content-library asset + Geometry Graph Mesh node
     attachment: create + select, edit the selected asset, bind scene nodes,
@@ -1382,6 +1433,11 @@ def section_graph_mesh_asset():
     check(S, "unbind removes the binding and the controlled mesh",
           (binding is None) and (facets is None), detail=f"binding={binding} facets={facets}")
 
+    saved_key = next(
+        entry["baked_input_key"]
+        for entry in call("get_graph_meshes", {"scene_name": scene_name})["graph_meshes"]
+        if entry["name"] == "Smoke GM"
+    )
     # Scene save/load round-trip (erhe-authored glTF scene file; the graph
     # assets and bindings ride in the root-level ERHE_node_graphs extension).
     # The baked products must NOT be double-persisted as ordinary mesh /
@@ -1413,6 +1469,9 @@ def section_graph_mesh_asset():
     after = [g for g in call("get_graph_meshes")["graph_meshes"] if g["name"] == "Smoke GM"]
     check(S, "reloaded scene reconstructs the asset", len(after) >= before + 1, detail=f"{before}->{len(after)}")
     check(S, "reloaded asset re-bakes", len(after) >= 1 and all(g.get("has_bake") for g in after), detail=str(after))
+    reloaded = [g for g in after if g["scene"] == "smoke_graph_mesh"]
+    check(S, "the reloaded graph publishes the same input key",
+          bool(saved_key) and len(reloaded) == 1 and reloaded[0]["baked_input_key"] == saved_key, detail=str(reloaded))
 
     # Cleanup: unbind the remaining node, drop the scene file, clear the target.
     mutate("set_node_graph_mesh", {"node_name": "Smoke GM Node", "graph_mesh": "", "scene_name": scene_name})
@@ -1540,6 +1599,7 @@ def main():
         section_group_asset_errors,
         section_parameter_abuse,
         section_output_physics_edges,
+        section_bake_input_key,
         section_graph_mesh_asset,
         section_residency,
         section_stress,

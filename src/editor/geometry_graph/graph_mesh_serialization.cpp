@@ -3,16 +3,41 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/nodes/conway_node.hpp"
+#include "geometry_graph/nodes/sdf_function_node.hpp"
 
 #include "graph_editor/graph_serialization.hpp"
 
+#include "erhe_asset_store/item_kind.hpp"
+
+#include <algorithm>
 #include <memory>
 
 namespace editor {
 
-auto write_graph_mesh_graph(Graph_mesh& graph_mesh) -> nlohmann::json
+namespace {
+
+constexpr std::uint32_t graph_mesh_bake_recipe_version = 1;
+
+[[nodiscard]] auto is_self_contained(const Geometry_graph_node& node) -> bool
 {
-    nlohmann::json root = write_graph_asset_json<Geometry_graph_node>(graph_mesh.nodes(), graph_mesh.graph());
+    // Each admitted node derives its outputs from its parameters and upstream payloads.
+    static constexpr std::string_view types[] = {
+        "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc", "mesh_boolean",
+        "subdivide", "conway", "transform", "triangulate", "normalize", "smooth_normals", "reverse", "repair",
+        "distribute", "instance", "realize", "join", "float", "integer", "vector", "math", "passthrough", "output",
+        "sdf_grid_sphere", "sdf_grid_capsule", "sdf_grid_boolean", "sdf_grid_offset", "sdf_grid_smooth",
+        "sdf_grid_from_mesh", "sdf_grid_to_mesh", "sdf_grid_from_function", "sdf_function_from_grid"
+    };
+    return
+        (std::ranges::find(types, node.get_factory_type_name()) != std::ranges::end(types)) ||
+        (dynamic_cast<const Conway_node*>(&node) != nullptr) ||
+        (dynamic_cast<const Sdf_function_node*>(&node) != nullptr);
+}
+
+[[nodiscard]] auto write_graph_mesh_graph_json(Graph_mesh& graph_mesh, const Graph_json_scope scope) -> nlohmann::json
+{
+    nlohmann::json root = write_graph_asset_json(graph_mesh.nodes(), graph_mesh.graph(), scope);
 
     // Display / ghost designation (Houdini display / template flags), as
     // indices into the nodes array - node ids are session-local, indices
@@ -39,6 +64,36 @@ auto write_graph_mesh_graph(Graph_mesh& graph_mesh) -> nlohmann::json
         root["ghost_node"] = ghost_index;
     }
     return root;
+}
+
+} // namespace
+
+auto write_graph_mesh_graph(Graph_mesh& graph_mesh) -> nlohmann::json
+{
+    return write_graph_mesh_graph_json(graph_mesh, Graph_json_scope::authored);
+}
+
+auto make_graph_mesh_bake_key(Graph_mesh& graph_mesh) -> std::optional<erhe::asset_store::Key>
+{
+    std::size_t output_count = 0;
+    for (const std::shared_ptr<Geometry_graph_node>& node : graph_mesh.nodes()) {
+        if (!is_self_contained(*node)) {
+            return {};
+        }
+        if (node->is_scene_output()) {
+            ++output_count;
+        }
+    }
+    if (output_count != 1) {
+        return {};
+    }
+
+    const nlohmann::json graph_json = write_graph_mesh_graph_json(graph_mesh, Graph_json_scope::evaluation);
+    const std::vector<std::uint8_t> bytes = nlohmann::json::to_cbor(graph_json);
+    erhe::asset_store::Key_builder builder{erhe::asset_store::Item_kind::graph_mesh_bake};
+    builder.add_code_version(graph_mesh_bake_recipe_version);
+    builder.add_bytes(std::as_bytes(std::span{bytes}));
+    return builder.finish();
 }
 
 auto read_graph_mesh_graph(Graph_mesh& graph_mesh, const nlohmann::json& root, App_context& context) -> bool

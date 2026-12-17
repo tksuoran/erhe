@@ -10,6 +10,7 @@
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/graph_mesh_serialization.hpp"
 #include "geometry_graph/nodes/geometry_output_node.hpp"
 #include "geometry_graph/nodes/geometry_source_nodes.hpp"
 #include "geometry_graph/nodes/conway_node.hpp"
@@ -822,6 +823,9 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
     if (live_graph.consume_forced_full()) {
         run->shadow_graph.mark_dirty();
     }
+    if (run->publishes) {
+        run->input_key = make_graph_mesh_bake_key(*graph_mesh);
+    }
     // The snapshot now owns the dirty state; edits made while the run is
     // in flight re-mark nodes dirty and trigger the next run.
     for (const std::shared_ptr<Geometry_graph_node>& node : live_nodes) {
@@ -878,6 +882,8 @@ void Geometry_graph_window::finish_evaluation()
     // evaluated scene products. Main thread.
     const std::shared_ptr<Evaluation_run> run = std::move(m_evaluation_run);
     const std::vector<std::shared_ptr<Geometry_graph_node>>& live_nodes = run->target->nodes();
+    const std::optional<erhe::asset_store::Key> input_key =
+        (run->publishes && !run->failed && !run->target->graph().is_evaluation_needed()) ? run->input_key : std::nullopt;
     for (std::size_t i = 0, end = run->shadow_nodes.size(); i < end; ++i) {
         const std::size_t live_id = run->live_node_ids[i];
         Geometry_graph_node* live_node = nullptr;
@@ -915,7 +921,7 @@ void Geometry_graph_window::finish_evaluation()
         Geometry_output_node* shadow_output = dynamic_cast<Geometry_output_node*>(shadow_node);
         if ((live_output != nullptr) && (shadow_output != nullptr)) {
             live_output->take_evaluated(*shadow_output);
-            live_output->apply_evaluated_to_scene();
+            live_output->apply_evaluated_to_scene(input_key);
         }
         Group_node* live_group   = dynamic_cast<Group_node*>(live_node);
         Group_node* shadow_group = dynamic_cast<Group_node*>(shadow_node);

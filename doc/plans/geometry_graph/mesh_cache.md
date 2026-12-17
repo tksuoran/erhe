@@ -1,6 +1,6 @@
 # Geometry graph output mesh cache
 
-Status: proposed
+Status: in progress
 
 Open item 45. Extends the residency behavior in
 `doc/editor/geometry_nodes.md` and the derived-data storage in
@@ -119,11 +119,11 @@ load functional.
 
 ## Steps
 
-1. **Input identity (D1).** Add key construction and snapshot/publication
-   pairing. Focused tests vary graph parameters, link order, display/ghost
-   flags and each captured source independently. Verify equality across
-   fresh processes and scene save/load. Exercise a nested group edit under
-   the same path and an edit during a worker run.
+1. **Input identity (D1).** Self-contained single-output graphs carry
+   keys on their published revisions. The remaining captures are geometry
+   sources, scene transforms, curve profiles and groups. Verify each
+   captured input independently, a group edit under the same path and
+   an edit during a worker run.
 2. **Payload and released installation (D2).** Add the item codec and
    share output product construction. Test empty and ghost-only outputs,
    polygon and attribute round trips and malformed data. Extend the

@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::asset_store`: `Item_kind::graph_mesh_bake` identifies geometry graph output meshes.
+
 - `erhe::scene`: `Animation::start_time_property` and `Animation::end_time_property` define editable preview bounds in seconds, separately from the keyed range. Authored bounds round-trip through the glTF `ERHE_animation` extension.
 
 - `erhe::scene`: `erhe_scene/animation_clip_edit.hpp`: `move_clips()`, `trim_clip()`, `retime_clip()` and `get_free_time_range()`, the clip edits that stop at the nearest place a sequence accepts (`doc/erhe/scene.md` "Clip edits"). `erhe_scene/animation_sequence.hpp`: `Clip_conflict`, `find_exclusion()`, `get_conflict_text()`, `overlap_in_time()` and `have_same_values()`.

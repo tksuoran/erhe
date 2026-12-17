@@ -300,7 +300,7 @@ void Geometry_output_node::take_evaluated(Geometry_output_node& from)
     from.m_evaluated_valid = false;
 }
 
-void Geometry_output_node::apply_evaluated_to_scene()
+void Geometry_output_node::apply_evaluated_to_scene(const std::optional<erhe::asset_store::Key> input_key)
 {
     if (!m_evaluated_valid) {
         return;
@@ -329,7 +329,7 @@ void Geometry_output_node::apply_evaluated_to_scene()
         products.physics_motion_mode = m_physics_motion_mode;
         products.ghost_geometry      = std::move(m_evaluated_ghost_geometry);
         products.ghost_primitive     = std::move(m_evaluated_ghost_primitive);
-        owning_graph_mesh->set_baked_products(products);
+        owning_graph_mesh->set_baked_products(products, input_key);
     }
     m_evaluated_geometry.reset();
     m_evaluated_primitive.reset();

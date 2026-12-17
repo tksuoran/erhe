@@ -1,19 +1,21 @@
 #pragma once
 
+#include "erhe_asset_store/key.hpp"
+
 #include <nlohmann/json_fwd.hpp>
+
+#include <optional>
 
 namespace editor {
 
 class App_context;
 class Graph_mesh;
 
-// Serialize a Graph_mesh's node graph to JSON (geometry-graph v1 format:
-// nodes with factory type + parameters, links by node index + pin slot).
-// Canvas positions are not included (they live in the editor window's
-// ax::NodeEditor context, not the asset); a scene-loaded graph lays its
-// nodes out on the spawn grid when first opened. Used by scene
-// serialization to persist a Graph_mesh.
+// The authored graph JSON includes the evaluation inputs and canvas layout.
 [[nodiscard]] auto write_graph_mesh_graph(Graph_mesh& graph_mesh) -> nlohmann::json;
+
+// The key of a self-contained, single-output graph (doc/plans/geometry_graph/mesh_cache.md).
+[[nodiscard]] auto make_graph_mesh_bake_key(Graph_mesh& graph_mesh) -> std::optional<erhe::asset_store::Key>;
 
 // Rebuild graph_mesh's node graph from JSON produced by
 // write_graph_mesh_graph (or the editor's file format). Clears any existing

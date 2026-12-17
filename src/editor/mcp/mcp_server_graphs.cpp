@@ -1859,6 +1859,9 @@ auto Mcp_server::query_graph_meshes(const json& args) -> std::string
                 {"scene",          scene_root.get_name()},
                 {"node_count",     graph_mesh->nodes().size()},
                 {"baked_revision", graph_mesh->get_baked_revision()},
+                {"baked_input_key", graph_mesh->get_baked_input_key().has_value()
+                    ? json(graph_mesh->get_baked_input_key()->to_hex())
+                    : json(nullptr)},
                 {"has_bake",       static_cast<bool>(graph_mesh->get_baked_products().primitive)},
                 {"baked_material", graph_mesh->get_baked_products().material ? graph_mesh->get_baked_products().material->get_name() : std::string{}},
                 {"sdf_function_outputs",         sdf_function_outputs},
