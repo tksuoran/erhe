@@ -22,6 +22,7 @@ launched or stopped). Waits read editor frames (the wait_frames tool), never
 wall time. The "all node types" checks compare with
 texture_graph_list_node_types; NODE_SPECS holds only the default-parameter
 rows of the nodes listed there.
+--cwd selects the editor working directory and --jobs runs section groups side by side.
 --only <name>[,<name>...] runs the named sections (section_ prefix optional). Texture
 graph evaluation is synchronous (doc/editor/texture_graph.md decision 8), so a
 get_texture_graph after a mutation reads settled state with no async barrier.
@@ -43,14 +44,17 @@ import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import editor_build  # noqa: E402
+import verify_jobs  # noqa: E402
 from erhe_mcp import McpClient, wait_for_save  # noqa: E402
 from prepared_asset_verify import REPO_ROOT, Editor, png_bytes  # noqa: E402
+from verify_window_layout import Window_layout  # noqa: E402
 
 DEFAULT_EDITOR = editor_build.default_editor()
 PORT = 3743
 LOG_PATH = pathlib.Path(editor_build.log_path())
 TMP_DIR = pathlib.Path(REPO_ROOT) / "logs" / "texgraph_smoke"
 CLIENT = None
+WINDOW_LAYOUT = None
 RESULTS = []
 
 
@@ -204,7 +208,8 @@ def show_graph_window(visible):
     since the viewport of a loaded scene covers its dock tab."""
     global _graph_window_visible
     _graph_window_visible = visible
-    call("set_window_visibility", {"title": "Texture Graph", "visible": visible, "focus": visible})
+    set_visibility = WINDOW_LAYOUT.call if WINDOW_LAYOUT is not None else call
+    set_visibility("set_window_visibility", {"title": "Texture Graph", "visible": visible, "focus": visible})
     wait_frames(3)
 
 
@@ -287,6 +292,8 @@ def wait_for_scene(scene_name, timeout_s=600.0):
     while time.monotonic() < deadline:
         scenes = call("list_scenes").get("scenes", [])
         if any(s.get("name") == scene_name for s in scenes):
+            if WINDOW_LAYOUT is not None:
+                WINDOW_LAYOUT.close_floating()
             return True
         wait_frames(1)
     return False
@@ -5335,8 +5342,10 @@ def main():
     parser.add_argument("--editor", default=DEFAULT_EDITOR, help="headless editor to launch (default as texture_graph_node_verify.py)")
     parser.add_argument("--port", type=int, default=0, help="drive an editor someone else launched on this port; none is launched or stopped")
     parser.add_argument("--only", default="", help="comma separated section names")
+    verify_jobs.add_arguments(parser)
     args = parser.parse_args()
-    global PORT, CLIENT
+    if (args.port != 0) and (args.jobs > 1):
+        parser.error("--jobs needs a separate editor for each job; omit --port")
     if args.only:
         wanted = {name if name.startswith("section_") else f"section_{name}" for name in args.only.split(",")}
         unknown = wanted - {section.__name__ for section in sections}
@@ -5344,30 +5353,47 @@ def main():
             print(f"unknown sections: {sorted(unknown)}")
             return 2
         sections = [section for section in sections if section.__name__ in wanted]
+    groups = [(section.__name__.removeprefix("section_"), section) for section in sections]
+    if verify_jobs.is_parent(args) and (len(groups) > 1):
+        args.jobs = min(args.jobs, len(groups))
+        return verify_jobs.run_jobs(args, "texture_graph_smoke")
+    groups = verify_jobs.select_groups(args, groups)
+
+    global PORT, CLIENT, LOG_PATH, TMP_DIR, WINDOW_LAYOUT
+    working_directory = pathlib.Path(args.cwd).resolve() if args.cwd is not None else pathlib.Path(REPO_ROOT)
+    LOG_PATH = pathlib.Path(editor_build.log_path(working_directory))
+    TMP_DIR = working_directory / "logs" / "texgraph_smoke"
     editor = None
     if args.port != 0:
         PORT = args.port
         CLIENT = McpClient(PORT)
     else:
-        editor = Editor(args.editor)
+        editor = Editor(args.editor, working_directory)
         CLIENT = editor.client
         PORT = int(CLIENT.url.rsplit(":", 1)[1].split("/")[0])
     try:
-        for section in sections:
-            print(f"\n=== {section.__name__} ===")
+        if editor is not None:
+            WINDOW_LAYOUT = Window_layout(editor)
+            WINDOW_LAYOUT.set(["Texture Graph"])
+
+        def run_section(name, section):
+            print(f"\n=== {name} ===")
             try:
                 section()
             except Exception as error:  # keep sweeping; report the wreck
-                check(section.__name__, "section completed without exception", False, repr(error))
+                check(name, "section completed without exception", False, repr(error))
 
-        try:
-            fresh_graph()
-            get_graph()
-            call("capture_screenshot", {"path": "logs/texgraph_smoke_final.png"})
-        except RuntimeError as error:
-            print(f"  (final screenshot skipped: {error})")
+        verify_jobs.run_groups("texture_graph_smoke", groups, run_section, working_directory)
+        if verify_jobs.is_last_job(args):
+            try:
+                fresh_graph()
+                get_graph()
+                call("capture_screenshot", {"path": "logs/texgraph_smoke_final.png"})
+            except RuntimeError as error:
+                print(f"  (final screenshot skipped: {error})")
 
     finally:
+        WINDOW_LAYOUT = None
         if editor is not None:
             editor.stop()
 

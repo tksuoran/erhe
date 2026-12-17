@@ -200,9 +200,9 @@ def run_jobs(args, script_name, merged_files=(), *, keep_directories=False):
             exit_codes.append(process.wait())
             output.seek(0)
             for line in output:
-                if line.startswith("PASS: "):
+                if line.startswith(("PASS: ", "[PASS] ")):
                     passed += 1
-                elif line.startswith("FAIL: "):
+                elif line.startswith(("FAIL: ", "[FAIL] ")):
                     failed += 1
                 elif ("checks passed" in line) or line.startswith("checks="):
                     continue  # the run's own count; the sum is printed below

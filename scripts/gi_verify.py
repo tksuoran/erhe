@@ -175,9 +175,9 @@ def ratio(a, b):
 
 # --- editor process ------------------------------------------------------------
 
-def launch_editor(editor_exe):
+def launch_editor(editor_exe, working_directory=REPO_ROOT):
     """Launch a headless editor without a default scene; return (process, port)."""
-    return editor_build.launch_editor(editor_exe, ("--commands", rooms_empty_commands()))
+    return editor_build.launch_editor(editor_exe, ("--commands", rooms_empty_commands()), working_directory=working_directory)
 
 
 def rooms_empty_commands():

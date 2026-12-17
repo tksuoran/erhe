@@ -691,9 +691,10 @@ All checks below ran at the defaults of "Settings" (`s0` 1.5 m, `q0` 8,
 `interval_scale` 2); the per-mode ones for every merge mode.
 
 - Trace against an analytic ground truth,
-  `py -3 scripts/rc_texel_verify.py [--station ...] [--reuse]` (self-launching
-  headless editor with config backup / restore like `gi_verify.py`; exit
-  1 on any failure; tolerances and the skip rule in its docstring; direction
+  `py -3 scripts/rc_texel_verify.py [--station ...] [--reuse]` (headless
+  launch by default, with `--cwd` and `--jobs` as described in
+  `doc/testing.md`; exit 1 on any failure; tolerances and the skip rule in
+  its docstring; direction
   jitter `none` and single bounce pinned): every raw texel of every cascade
   of `cornell`, `emissive_only`, `courtyard`, `leak_pair` and `corridor`
   (read with `get_radiance_cascades_texels` after two sweeps) matches a CPU

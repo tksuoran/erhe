@@ -111,8 +111,9 @@ The merged checks run for each --merge-mode (default: all three), on the
 same station build; the raw checks once. Switching into or out of
 per_neighbour_trace refits, so the script waits for two new sweeps then.
 
-Without --reuse the script launches the headless editor
-like gi_verify.py and stops it at the end. Exit code 0 when
+Without --reuse the script launches the headless editor and stops it at the end.
+--cwd selects its working directory and --jobs runs station groups side by side.
+Exit code 0 when
 every checked texel passes, 1 otherwise.
 """
 
@@ -129,6 +130,7 @@ sys.path.insert(0, os.path.join(SCRIPTS_DIR, "creations"))
 
 import creation_24_gi_test_rooms as rooms  # noqa: E402
 import gi_verify  # noqa: E402
+import verify_jobs  # noqa: E402
 from common import Creation  # noqa: E402
 
 RADIANCE_TOLERANCE = 0.005   # relative, per channel
@@ -1098,7 +1100,8 @@ def check_mask_decomposition(c, name):
     _, _, ambient = describe_station(name)
     rooms.build_station(c, name, ddgi=False)
     rooms.set_indirect_diffuse(c, "radiance_cascades")
-    c.mutate("set_radiance_cascades", {"debug_cascade_mask": 0})
+    c.mutate("set_radiance_cascades", {"debug_cascade_mask": 0, "merge_mode": "interpolate",
+                                       "direction_jitter": "none", "bounces": "single"})
     c.settle()
     rc = wait_sweeps(c, SWEEPS)
     count = rc["cascade_count"]
@@ -1131,45 +1134,71 @@ def check_mask_decomposition(c, name):
     return 0 if ok else 1
 
 
+class Station_creation(Creation):
+    def new_scene(self):
+        scene = super().new_scene()
+        self.mutate("set_window_layout", {"placements": [{"window": "$primary_viewport"}]})
+        return scene
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--station", nargs="+", default=list(SUPPORTED), choices=SUPPORTED)
     parser.add_argument("--merge-mode", nargs="+", default=list(MERGE_MODES), choices=MERGE_MODES,
-                        help="merge modes whose merged checks run (default: both)")
+                        help="merge modes whose merged checks run (default: all)")
     parser.add_argument("--mask-check", nargs="*", default=["cornell"], choices=SUPPORTED,
                         help="stations for the debug_cascade_mask decomposition check (none: skip)")
     parser.add_argument("--reuse", action="store_true", help="drive the editor already running on --port")
     parser.add_argument("--port", type=int, default=3743)
     parser.add_argument("--editor", default=gi_verify.DEFAULT_EDITOR)
+    verify_jobs.add_arguments(parser)
     args = parser.parse_args()
+
+    if args.reuse and (args.jobs > 1):
+        parser.error("--jobs needs a separate editor for each job; omit --reuse")
+    groups = [(f"station_{name}", check_station, name, args.merge_mode) for name in args.station]
+    groups.extend((f"mask_{name}", check_mask_decomposition, name) for name in args.mask_check)
+    if verify_jobs.is_parent(args) and (len(groups) > 1):
+        args.jobs = min(args.jobs, len(groups))
+        return verify_jobs.run_jobs(args, "rc_texel")
+    working_directory = os.path.realpath(args.cwd) if args.cwd is not None else gi_verify.REPO_ROOT
+    groups = verify_jobs.select_groups(args, groups)
 
     process = None
     port = args.port
     if not args.reuse:
-        process, port = gi_verify.launch_editor(args.editor)
+        process, port = gi_verify.launch_editor(args.editor, working_directory)
         print(f"launched editor pid {process.pid} on port {port}")
     c = None
     try:
-        c = Creation("rc_texel_verify", port=port, pause_s=0.0, reuse=True, manage_windows=False)
+        creation_type = Creation if args.reuse else Station_creation
+        c = creation_type("rc_texel_verify", port=port, pause_s=0.0, reuse=True, manage_windows=False)
         if process is not None:
             pid = c.call("get_server_info").get("pid")
             if pid != process.pid:
                 raise RuntimeError(f"port {port} is served by pid {pid}, not the launched editor {process.pid}")
         headlight = c.call("set_graphics_settings", {}).get("headlight_when_unlit", True)
         failures = 0
+
+        def run_group(group, check, *arguments):
+            nonlocal failures
+            count = check(c, *arguments)
+            failures += count
+            print(f"FAIL: {group} ({count} texel(s))" if count else f"PASS: {group}", flush=True)
+
         try:
-            for name in args.station:
-                failures += check_station(c, name, args.merge_mode)
-            for name in args.mask_check:
-                failures += check_mask_decomposition(c, name)
+            verify_jobs.run_groups("rc_texel", groups, run_group, working_directory)
             c.close_all_scenes()
         finally:
             rooms.set_headlight(c, headlight)
-        print("PASS" if failures == 0 else f"FAIL: {failures} texel(s)")
         return 0 if failures == 0 else 1
     finally:
         if process is not None:
-            gi_verify.stop_editor(c, process) if c is not None else process.kill()
+            if c is not None:
+                gi_verify.stop_editor(c, process)
+            else:
+                process.kill()
+                process.wait()
 
 
 if __name__ == "__main__":

@@ -185,8 +185,8 @@ Considered and not done:
    start, which would take the measured refresh period from the observer mode.
 
 4. Use the docked window layout (`scripts/verify_window_layout.py`) and
-   `--cwd` / `--jobs` (`scripts/verify_jobs.py`) in `rc_texel_verify.py`,
-   `skeleton_editing_verify.py` and `texture_graph_smoke_test.py`. See
+   `--cwd` / `--jobs` (`scripts/verify_jobs.py`) in
+   `skeleton_editing_verify.py`. See
    `doc/testing.md` "Verify scripts" for the scripts that use them. The
    `ctest -L editor` and GPU suites share the GPU with these runs.
 6. `level_tools_verify.py` serial (277 s; `--timings` prints the tables) is

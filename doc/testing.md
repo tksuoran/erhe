@@ -263,8 +263,9 @@ new scene's viewport (`scripts/mcp_viewport_isolation.py`): a new scene's
 viewport opens as a hidden dock tab behind the Default Scene's.
 
 `--jobs <n>` of `level_tools_verify.py`, `terrain_verify.py`,
-`material_maker_import_verify.py` and `prepared_asset_verify.py` runs groups in editors side by
-side (`scripts/verify_jobs.py`, whose docstring shows how a script takes part;
+`material_maker_import_verify.py`, `prepared_asset_verify.py`,
+`rc_texel_verify.py` and `texture_graph_smoke_test.py` runs groups in editors side by side
+(`scripts/verify_jobs.py`, whose docstring shows how a script takes part;
 three on a 12 GB GPU, two for the Material Maker graphs; `doc/plans/test_process_launches.md` "Editors
 side by side" has the measurements):
 
@@ -310,6 +311,15 @@ mothballed: they run with `--mothballed` only.
 `prepared_asset_verify.py` starts with a viewport-only layout. The cache
 checks dock the Texture Graph window when they show it to check how
 visibility affects baking.
+
+`rc_texel_verify.py` docks each station in a viewport-only layout when
+it launches the editor. Each station and each mask decomposition can run
+in its own job.
+
+`texture_graph_smoke_test.py` docks the Texture Graph window beside the
+viewport in its own editors. Sections control its visibility when they
+check which bakes the editor keeps in memory. The last job provides the
+final screenshot.
 
 `scripts/verify_timings.py <script> <its arguments>` runs a script that
 launches through `prepared_asset_verify.Editor` (level_tools_verify and
