@@ -770,6 +770,7 @@ auto Scene_root::make_browser_window(
                 entry("Collision Filter",       [](Scene_commands& sc, erhe::Hierarchy& p) -> std::shared_ptr<erhe::Hierarchy> { static_cast<void>(sc.create_new_collision_filter(&p)); return {}; });
                 entry("Physics Joint Settings", [](Scene_commands& sc, erhe::Hierarchy& p) -> std::shared_ptr<erhe::Hierarchy> { static_cast<void>(sc.create_new_joint_settings  (&p)); return {}; });
                 entry("Style",                  [](Scene_commands& sc, erhe::Hierarchy& p) -> std::shared_ptr<erhe::Hierarchy> { static_cast<void>(sc.create_new_style           (&p)); return {}; });
+                entry("Animation",              [](Scene_commands& sc, erhe::Hierarchy& p) -> std::shared_ptr<erhe::Hierarchy> { static_cast<void>(sc.create_new_animation       (&p)); return {}; });
                 entry("Sequence",               [](Scene_commands& sc, erhe::Hierarchy& p) -> std::shared_ptr<erhe::Hierarchy> { static_cast<void>(sc.create_new_sequence        (&p)); return {}; });
                 entry("Graph Texture",          [](Scene_commands& sc, erhe::Hierarchy& p) -> std::shared_ptr<erhe::Hierarchy> { static_cast<void>(sc.create_new_graph_texture   (&p)); return {}; });
                 entry("Graph Mesh",             [](Scene_commands& sc, erhe::Hierarchy& p) -> std::shared_ptr<erhe::Hierarchy> { static_cast<void>(sc.create_new_graph_mesh      (&p)); return {}; });

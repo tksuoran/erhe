@@ -13,6 +13,7 @@
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "operations/play_gate_scope.hpp"
+#include "operations/property_set_operation.hpp"
 #include "scene/item_lookup.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
@@ -741,21 +742,40 @@ void Animation_window::timeline_strip()
     const float height      = ImGui::GetFrameHeight() * 1.4f;
     const float field_width = ImGui::GetFontSize() * 3.5f;
 
-    // Editable timeline range (LightWave-style): start field, strip, end field. A sequence has its own.
+    using erhe::scene::Animation;
     const bool is_sequence = (playback->get_source() == Playback_source::sequence);
-    ImGui::BeginDisabled(is_sequence);
-    {
-        float start_time = playback->get_start_time();
+    const std::shared_ptr<Animation>& animation = playback->get_animation();
+    const auto range_bound = [this, &animation, is_sequence, field_width](
+        const char* id, const char* tooltip, const erhe::property::Dependency_property& property, const float bound
+    ) {
+        const bool disabled = is_sequence || !animation || animation->is_write_sealed(property) || (m_play_hold == Play_hold::playing);
+        ImGui::PushID(animation.get());
+        ImGui::BeginDisabled(disabled);
         ImGui::SetNextItemWidth(field_width);
-        if (ImGui::DragFloat("##timeline_start", &start_time, 0.01f, 0.0f, 0.0f, "%.2f", ImGuiSliderFlags_NoRoundToFormat)) {
-            playback->set_start_time(start_time);
+        float value = (ImGui::GetActiveID() == ImGui::GetID(id)) ? m_range_edit_value : bound;
+        const bool edited = ImGui::DragFloat(id, &value, 0.01f, 0.0f, 0.0f, "%.2f", ImGuiSliderFlags_NoRoundToFormat);
+        if (edited || ImGui::IsItemActivated()) {
+            m_range_edit_value = value;
         }
+        if (!disabled && ImGui::IsItemDeactivatedAfterEdit() && (m_range_edit_value != bound)) {
+            const erhe::property::Property_value new_value{m_range_edit_value};
+            std::string refusal;
+            if (animation->validate_value(property, new_value, refusal)) {
+                static_cast<void>(m_context.operation_stack->queue(std::make_shared<Property_set_operation>(
+                    animation, property, animation->read_local_state(property), erhe::property::Local_state{new_value}
+                )));
+            } else {
+                m_context.operation_stack->note_refusal(refusal);
+            }
+        }
+        ImGui::EndDisabled();
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Timeline start time");
+            ImGui::SetTooltip("%s", tooltip);
         }
-        ImGui::SameLine();
-    }
-    ImGui::EndDisabled();
+        ImGui::PopID();
+    };
+    range_bound("##timeline_start", "Animation start time", Animation::start_time_property.get(), playback->get_start_time());
+    ImGui::SameLine();
 
     const ImVec2 pos  = ImGui::GetCursorScreenPos();
     ImVec2       size = ImGui::GetContentRegionAvail();
@@ -854,18 +874,7 @@ void Animation_window::timeline_strip()
     }
 
     ImGui::SameLine();
-    {
-        float end_time = playback->get_end_time();
-        ImGui::BeginDisabled(is_sequence);
-        ImGui::SetNextItemWidth(field_width);
-        if (ImGui::DragFloat("##timeline_end", &end_time, 0.01f, 0.0f, 0.0f, "%.2f", ImGuiSliderFlags_NoRoundToFormat)) {
-            playback->set_end_time(end_time);
-        }
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Timeline end time");
-        }
-    }
+    range_bound("##timeline_end", "Animation end time", Animation::end_time_property.get(), playback->get_end_time());
 }
 
 void Animation_window::collect_selected_nodes(std::vector<std::shared_ptr<erhe::scene::Node>>& out_nodes) const

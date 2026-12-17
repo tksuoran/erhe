@@ -4155,6 +4155,7 @@ public:
             }
         }
         append_extension_animation_channels();
+        read_animation_ranges();
         const long long animation_ms = elapsed_ms(animation_start_time);
 
         log_gltf->trace("parsing physics");
@@ -4485,6 +4486,51 @@ private:
         }
     }
 
+    void read_animation_ranges()
+    {
+        using erhe::scene::Animation;
+        for (std::size_t index = 0; index < m_data_out.animations.size(); ++index) {
+            Animation& animation = *m_data_out.animations[index];
+            const float default_start = animation.get_value(Animation::start_time_property);
+            const float default_end   = animation.get_value(Animation::end_time_property);
+            const auto extension = m_animation_extensions.find(index);
+            if (
+                (extension != m_animation_extensions.end()) &&
+                (extension->second.start_time.has_value() || extension->second.end_time.has_value())
+            ) {
+                const Animation_extension& data = extension->second;
+                const float start = data.start_time.value_or(std::min(default_start, data.end_time.value_or(default_end)));
+                const float end   = data.end_time.value_or(std::max(default_end, start));
+                if (!std::isfinite(start) || !std::isfinite(end) || (start > end)) {
+                    log_gltf->warn("ERHE_animation: invalid playback range for animation '{}'", animation.get_name());
+                    continue;
+                }
+                if (data.start_time.has_value()) {
+                    animation.set_value(Animation::start_time_property, start);
+                }
+                if (data.end_time.has_value()) {
+                    animation.set_value(Animation::end_time_property, end);
+                }
+                continue;
+            }
+            // Older files derive the initial bounds once, including samplers for deferred channels.
+            float start = default_start;
+            float end   = default_end;
+            for (const erhe::scene::Animation_sampler& sampler : animation.samplers) {
+                if (!sampler.timestamps.empty()) {
+                    start = std::min(start, sampler.timestamps.front());
+                    end   = std::max(end, sampler.timestamps.back());
+                }
+            }
+            if (start != default_start) {
+                animation.set_value(Animation::start_time_property, start);
+            }
+            if (end != default_end) {
+                animation.set_value(Animation::end_time_property, end);
+            }
+        }
+    }
+
     // One entry of ERHE_animation (doc/gltf_extensions/ERHE_animation.md), by animation index.
     class Animation_extension_channel
     {
@@ -4498,6 +4544,8 @@ private:
     {
     public:
         std::optional<std::size_t>               placeholder_sampler;
+        std::optional<float>                     start_time;
+        std::optional<float>                     end_time;
         std::vector<Animation_extension_channel> channels;
     };
     std::map<std::size_t, Animation_extension> m_animation_extensions;
@@ -5556,6 +5604,13 @@ public:
                 continue;
             }
             Animation_extension& extension = m_animation_extensions[static_cast<std::size_t>(animation_index)];
+            double seconds = 0.0;
+            if (entry["start_time"].get_double().get(seconds) == simdjson::SUCCESS) {
+                extension.start_time = static_cast<float>(seconds);
+            }
+            if (entry["end_time"].get_double().get(seconds) == simdjson::SUCCESS) {
+                extension.end_time = static_cast<float>(seconds);
+            }
             std::uint64_t placeholder_sampler = 0;
             if (entry["placeholder_sampler"].get_uint64().get(placeholder_sampler) == simdjson::SUCCESS) {
                 if ((placeholder_sampler + 1) == m_asset->animations[animation_index].samplers.size()) {
@@ -13225,8 +13280,10 @@ private:
     class Exported_animation
     {
     public:
-        std::optional<std::size_t>              placeholder_sampler;
-        std::vector<Exported_animation_channel> channels;
+        std::optional<std::size_t>               placeholder_sampler;
+        std::optional<float>                     start_time;
+        std::optional<float>                     end_time;
+        std::vector<Exported_animation_channel>  channels;
     };
     std::map<std::size_t, Exported_animation> m_animation_extensions; // by glTF animation index
 
@@ -13301,7 +13358,23 @@ private:
     {
         fastgltf::Animation gltf_animation{};
         gltf_animation.name = std::string{animation.get_name()};
-        Exported_animation extension{};
+        using erhe::scene::Animation;
+        Exported_animation extension{
+            .placeholder_sampler = {},
+            .start_time          = animation.read_local_value(Animation::start_time_property),
+            .end_time            = animation.read_local_value(Animation::end_time_property),
+            .channels            = {}
+        };
+        const bool has_bounds = extension.start_time.has_value() || extension.end_time.has_value();
+        if (!has_bounds) {
+            const float start = animation.get_value(Animation::start_time_property);
+            const float end   = animation.get_value(Animation::end_time_property);
+            if ((animation.get_first_time() < start) || (animation.get_last_time() > end)) {
+                // Keep a default range that deliberately excludes keys distinct from a legacy file.
+                extension.start_time = start;
+                extension.end_time   = end;
+            }
+        }
 
         // (erhe sampler index, component count) -> glTF sampler index, filled lazily: the output accessor type comes
         // from the channel's property, and a sampler only skipped channels reference is not written.
@@ -13383,7 +13456,7 @@ private:
             log_gltf->warn("glTF export: animation '{}' is written without the channels the file cannot hold: {}", animation.get_name(), skipped);
         }
         if (gltf_animation.channels.empty()) {
-            if (extension.channels.empty() && !animation.channels.empty() && !is_placed_by_exported_sequence(animation)) {
+            if (extension.channels.empty() && !animation.channels.empty() && !has_bounds && !is_placed_by_exported_sequence(animation)) {
                 log_gltf->warn("glTF export: animation '{}' has no exportable channels - skipped", animation.get_name());
                 return;
             }
@@ -13399,7 +13472,7 @@ private:
             gltf_animation.channels.emplace_back(std::move(gltf_channel));
         }
         const std::size_t gltf_animation_index = m_gltf_asset.animations.size();
-        if (extension.placeholder_sampler.has_value() || !extension.channels.empty()) {
+        if (extension.placeholder_sampler.has_value() || !extension.channels.empty() || extension.start_time.has_value() || extension.end_time.has_value()) {
             m_animation_extensions.emplace(gltf_animation_index, std::move(extension));
         }
         m_exported_animations.insert({&animation, gltf_animation_index});
@@ -13488,6 +13561,12 @@ private:
             out += fmt::format("{}{{\"animation\":{}", animation_separator, animation_index);
             if (extension.placeholder_sampler.has_value()) {
                 out += fmt::format(",\"placeholder_sampler\":{}", extension.placeholder_sampler.value());
+            }
+            if (extension.start_time.has_value()) {
+                out += fmt::format(",\"start_time\":{}", extension.start_time.value());
+            }
+            if (extension.end_time.has_value()) {
+                out += fmt::format(",\"end_time\":{}", extension.end_time.value());
             }
             out += ",\"channels\":[";
             const char* channel_separator = "";

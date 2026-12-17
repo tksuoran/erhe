@@ -553,10 +553,6 @@ void Properties::animation_properties(const std::shared_ptr<erhe::scene::Animati
 {
     ERHE_PROFILE_FUNCTION();
 
-    // The time range and the sampler / channel counts are computed
-    // properties drawn by the generic rows (doc/erhe/property_system.md section
-    // 4.16). Playback and curve editing live in the Animation window
-    // (issue #243).
     add_entry(Property_row_id::properties_edit, "Edit", [this, animation]() {
         if (ImGui::Button("Open in Animation Window")) {
             m_context.animation_window->set_animation(animation);

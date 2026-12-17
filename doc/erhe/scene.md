@@ -193,6 +193,11 @@ stack next to the matrices.
 
 ## Animation playback
 
+An animation's `start_time` and `end_time` properties set its preview
+playback bounds. The keyed range from `get_first_time()` and `get_last_time()`
+still supplies clip defaults. Editing the playback bounds keeps the samplers
+and existing clip trims intact.
+
 An `Animation_channel` names the property it drives: a target
 `std::shared_ptr<erhe::Item_base>` and the `erhe::property::Dependency_property`
 of it that the sampler feeds. The three local transform components of an

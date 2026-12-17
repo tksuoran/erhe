@@ -13,6 +13,7 @@
 #include "app_context.hpp"
 #include "app_settings.hpp"
 #include "brushes/brush_placement.hpp"
+#include "content_library/content_library.hpp"
 #include "editor_log.hpp"
 #include "level/kit_layout.hpp"
 #include "level/kit_piece.hpp"
@@ -24,6 +25,7 @@
 #include "operations/property_set_operation.hpp"
 #include "operations/style_set_operation.hpp"
 #include "scene/item_lookup.hpp"
+#include "scene/scene_root.hpp"
 #include "tools/clipboard.hpp"
 
 #include "erhe_defer/defer.hpp"
@@ -47,6 +49,7 @@
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
+#include <unordered_map>
 #include <cctype>
 #include <cmath>
 #include <string_view>
@@ -2004,8 +2007,9 @@ auto Dependency_property_rows::make_keying_requests(const Dependency_property& p
 
 void Dependency_property_rows::open_key_menu(const Dependency_property& property)
 {
-    Insert_key_offer offer = get_insert_key_offer(m_context, make_keying_requests(property));
-    m_key_refusal              = std::move(offer.refusal);
+    const std::vector<Keying_request> requests = make_keying_requests(property);
+    const Insert_key_offer offer = get_insert_key_offer(m_context, requests);
+    m_key_refusal              = get_keying_refusal(m_context, nullptr, requests);
     m_key_removable_body_count = offer.removable_body_count;
     m_key_menu_mark            = Key_mark::none;
     m_key_removable            = false;
@@ -2031,15 +2035,71 @@ void Dependency_property_rows::key_menu(const Dependency_property& property)
         open_key_menu(property);
     }
     const bool is_playing = (m_key_menu_hold == Play_hold::playing); // a play refuses every key entry
-    if (ImGui::MenuItem("Insert Key", nullptr, false, m_key_refusal.empty() && !is_playing)) {
-        static_cast<void>(insert_keys(m_context, make_keying_requests(property), Insert_keys_parameters{}));
-    }
+    const bool choose_animation = ImGui::BeginMenu("Insert Key", m_key_refusal.empty() && !is_playing);
     if (is_playing) {
         play_gate_tooltip(*m_context.operation_stack, m_key_menu_hold, "Insert Key");
     } else if (!m_key_refusal.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::BeginTooltip();
         erhe::imgui::recorded_text(m_key_refusal); // readable through get_imgui_items
         ImGui::EndTooltip();
+    }
+    if (choose_animation) {
+        const Scene_root* const scene_root = find_scene_root_for_item(m_context, *m_items->front());
+        const Content_library* const library = (scene_root != nullptr) ? scene_root->get_content_library().get() : nullptr;
+        if (library != nullptr) {
+            const std::vector<std::shared_ptr<erhe::scene::Animation>>& animations = library->get_all<erhe::scene::Animation>();
+            if (ImGui::IsWindowAppearing()) {
+                const std::vector<Keying_request> requests = make_keying_requests(property);
+                const std::shared_ptr<erhe::scene::Animation> edit_animation = scene_root->get_scene_animation().get_edit_animation();
+                std::unordered_map<std::string_view, std::size_t> name_counts;
+                for (const std::shared_ptr<erhe::scene::Animation>& animation : animations) {
+                    ++name_counts[animation->get_name()];
+                }
+                m_key_menu_targets.clear();
+                for (const std::shared_ptr<erhe::scene::Animation>& animation : animations) {
+                    Insert_key_offer offer = get_insert_key_offer(m_context, requests, {}, Keying_target{animation});
+                    m_key_menu_targets.push_back(Key_menu_target{
+                        .animation_id = animation->get_id(),
+                        .label        = (name_counts.at(animation->get_name()) > 1) ? animation->get_reference_path() : animation->get_name(),
+                        .refusal      = std::move(offer.refusal),
+                        .selected     = (animation == edit_animation)
+                    });
+                }
+                Insert_key_offer offer = get_insert_key_offer(m_context, requests, {}, Keying_target{std::in_place});
+                m_key_menu_targets.push_back(Key_menu_target{.animation_id = {}, .label = "Create New", .refusal = std::move(offer.refusal)});
+            }
+
+            for (std::size_t index = 0; index < m_key_menu_targets.size(); ++index) {
+                const Key_menu_target& target = m_key_menu_targets[index];
+                ImGui::PushID(static_cast<int>(index));
+                if (ImGui::MenuItem(target.label.c_str(), nullptr, target.selected, target.refusal.empty())) {
+                    Keying_target choice{std::in_place};
+                    if (target.animation_id.has_value()) {
+                        const std::vector<std::shared_ptr<erhe::scene::Animation>>::const_iterator it = std::find_if(
+                            animations.begin(), animations.end(),
+                            [&target](const std::shared_ptr<erhe::scene::Animation>& animation) {
+                                return animation->get_id() == target.animation_id.value();
+                            }
+                        );
+                        if (it != animations.end()) {
+                            choice = *it;
+                        } else {
+                            choice.reset();
+                        }
+                    }
+                    if (choice.has_value()) {
+                        static_cast<void>(insert_keys(m_context, make_keying_requests(property), Insert_keys_parameters{.target = std::move(choice)}));
+                    }
+                }
+                if (!target.refusal.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                    ImGui::BeginTooltip();
+                    erhe::imgui::recorded_text(target.refusal);
+                    ImGui::EndTooltip();
+                }
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndMenu();
     }
     if ((m_key_removable_body_count > 0) && ImGui::MenuItem(get_remove_body_label(m_key_removable_body_count).c_str(), nullptr, false, !is_playing)) {
         static_cast<void>(insert_keys(m_context, make_keying_requests(property), Insert_keys_parameters{.bodies = Keying_bodies::removed_by_entry}));

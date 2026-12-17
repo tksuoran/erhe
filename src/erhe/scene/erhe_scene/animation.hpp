@@ -177,6 +177,9 @@ public:
     static const erhe::property::Property<int>   channel_count_property;
     void notify_keyframes_changed();
 
+    static const erhe::property::Property<float> start_time_property;
+    static const erhe::property::Property<float> end_time_property;
+
     // Public API
     [[nodiscard]] auto evaluate      (float time_current, std::size_t channel_index, std::size_t component) -> float;
     [[nodiscard]] auto get_first_time() const -> float;

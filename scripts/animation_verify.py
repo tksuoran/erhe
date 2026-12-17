@@ -546,19 +546,24 @@ class Rows:
 
     def entry(self, label):
         """The entry of the open context menu; None when it has none."""
-        return next((item for item in self.items() if (item.get("label") == label) and item["window"].startswith("##Popup")), None)
+        return next((item for item in self.items() if (item.get("label") == label) and
+                     (item["window"].startswith("##Popup") or "###Menu_" in item["window"])), None)
 
     def close_menu(self):
         self.editor.call("key_press", {"key": "escape"})
         self.editor.wait_frames(2)
 
-    def choose(self, label, entry):
+    def choose(self, label, *entries):
         self.open_menu(label)
-        found = self.entry(entry)
-        if (found is None) or found["status"]["disabled"]:
-            raise RuntimeError(f"no enabled '{entry}' in the context menu of {label}: {found}")
-        self.editor.call("imgui_click", {"window": found["window"], "id": found["id"]})
-        self.settle()
+        self.choose_entries(*entries)
+
+    def choose_entries(self, *entries):
+        for entry in entries:
+            found = self.entry(entry)
+            if (found is None) or found["status"]["disabled"]:
+                raise RuntimeError(f"no enabled '{entry}' in the context menu: {found}")
+            self.editor.call("imgui_click", {"window": found["window"], "id": found["id"]})
+            self.settle()
 
     def settle(self):
         self.editor.wait_frames(2)
@@ -634,7 +639,7 @@ def run_rows(editor, shots):
     set_value("Paint", "metallic", 0.25)
     start = depth()
     check("rows: a row of an unkeyed property has no mark", rows.mark("Metallic") == "none")
-    rows.choose("Metallic", "Insert Key")
+    rows.choose("Metallic", "Insert Key", "Create New")
     check("rows: Insert Key makes the animation, the channel and the key in one undo entry",
           (key_counts() == {("Paint", "metallic"): 1}) and (depth() == start + 1), f"{key_counts()} {depth() - start}")
     check("rows: the mark is filled at the key", rows.mark("Metallic") == "key")
@@ -844,6 +849,98 @@ def run_rows(editor, shots):
     check("rows: its undo gives the authored transform back", [v[2] for v in transform()] == [v[2] for v in posed], str(transform()))
     playback(action="stop")
     check("rows: the stop leaves the authored transform", [v[0] for v in transform()] == [v[2] for v in posed], str(transform()))
+    # Create an empty animation through the Hierarchy and explicitly key it while another is the edit target.
+    for tree in editor.call("get_editor_references")["item_trees"]:
+        title = tree["label"]
+        if title.startswith("Scene Hierarchy"):
+            editor.call("set_window_visibility", {"title": title, "visible": True, "focus": True})
+            editor.wait_frames(3)
+            hierarchy_row = next((item for item in rows.items(title) if item.get("display_label") == "First"), None)
+            if hierarchy_row is not None:
+                break
+    else:
+        raise RuntimeError("no Scene Hierarchy window shows First")
+    start = depth()
+    editor.call("imgui_click", {"window": hierarchy_row["window"], "id": hierarchy_row["id"], "button": "right"})
+    rows.settle()
+    rows.choose_entries("Create", "Animation")
+
+    def animations():
+        return editor.call("get_scene_animations", {"scene_name": scene})["animations"]
+
+    created = next(item for item in animations() if item["name"] != animation)
+    check("rows: Hierarchy Create Animation adds an empty animation in one undo entry",
+          (created["channels"] == []) and (depth() == start + 1), str(animations()))
+    step("undo")
+    check("rows: undo removes the empty animation", all(item["id"] != created["id"] for item in animations()))
+    step("redo")
+    editor.call("set_window_visibility", {"title": "Properties", "visible": True, "focus": True})
+    rows.select("Paint")
+    start = depth()
+    rows.choose("Metallic", "Insert Key", created["name"])
+    keyed = next(item for item in animations() if item["id"] == created["id"])
+    check("rows: Insert Key can target another animation in one undo entry",
+          ([(c["target"], c["keyframes"]) for c in keyed["channels"]] == [("Paint", 1)]) and (depth() == start + 1), str(keyed))
+    step("undo")
+    check("rows: undo removes the chosen animation's key and keeps the animation",
+          next(item for item in animations() if item["id"] == created["id"])["channels"] == [])
+    step("redo")
+
+    editor.call("set_animation_target", {"animation": created["name"], "scene_name": scene})
+    editor.call("select_items", {"scene_name": scene, "ids": [created["id"]]})
+    rows.settle()
+    def playback_bounds():
+        state = editor.call("animation_playback", {"scene_name": scene})
+        return state["start_time"], state["end_time"]
+
+    editor.call("animation_create_key", {"scene_name": scene, "items": ["Paint"], "properties": ["metallic"], "time": 12.0})
+    rows.settle()
+    late_key = next(item for item in animations() if item["id"] == created["id"])
+    check("rows: a late key leaves the default playback range fixed",
+          (late_key["end_time"] == 12.0) and (playback_bounds() == (0.0, 10.0)), str(late_key))
+    step("undo")
+    rows.open_group("Animation")
+    start = depth()
+    for label, seconds in (("Start Time", "0.5"), ("End Time", "2.5")):
+        editor.call("imgui_click", {"window": "Properties", "id": rows.row(label)["id"], "modifiers": ["ctrl"]})
+        editor.call("type_text", {"text": seconds})
+        editor.call("key_press", {"key": "enter"})
+        rows.settle()
+
+    check("rows: editing Start and End Time updates the preview range in two undo entries",
+          (playback_bounds() == (0.5, 2.5)) and (depth() == start + 2), str(playback_bounds()))
+    check("rows: editing the preview range preserves the keys",
+          next(item for item in animations() if item["id"] == created["id"])["channels"] == keyed["channels"])
+    step("undo")
+    check("rows: undo restores the default end time", playback_bounds() == (0.5, 10.0), str(playback_bounds()))
+    step("redo")
+    check("rows: redo restores the authored end time", playback_bounds() == (0.5, 2.5), str(playback_bounds()))
+    editor.call("animation_create_key", {"scene_name": scene, "items": ["Paint"], "properties": ["metallic"], "time": 3.0})
+    rows.settle()
+    keyed = next(item for item in animations() if item["id"] == created["id"])
+    check("rows: a key beyond End Time extends only the stored key range",
+          (keyed["end_time"] == 3.0) and (playback_bounds() == (0.5, 2.5)), str(keyed))
+    check("rows: Properties displays read-only first and last key time rows",
+          all(rows.row(label)["status"]["disabled"] for label in ("First Key Time", "Last Key Time")))
+    editor.call("set_window_visibility", {"title": "Animation", "visible": True, "focus": True})
+    rows.settle()
+    strip_end = next(item for item in rows.items("Animation") if item.get("label") == "##timeline_end")
+    start = depth()
+    editor.call("imgui_click", {"window": "Animation", "id": strip_end["id"], "modifiers": ["ctrl"]})
+    editor.call("type_text", {"text": "4"})
+    editor.call("key_press", {"key": "enter"})
+    rows.settle()
+    check("rows: the Animation strip edits the same End Time in one undo entry",
+          (number(created["name"], "end_time") == 4.0) and (playback_bounds() == (0.5, 4.0)) and (depth() == start + 1),
+          str(playback_bounds()))
+    editor.call("set_window_visibility", {"title": "Properties", "visible": True, "focus": True})
+    rows.select("Paint")
+    ids = {item["id"] for item in animations()}
+    start = depth()
+    rows.choose("Metallic", "Insert Key", "Create New")
+    new_animations = [item for item in animations() if item["id"] not in ids]
+    check("rows: Create New makes a separate animation even with an edit target",
+          (len(new_animations) == 1) and (len(new_animations[0]["channels"]) == 1) and (depth() == start + 1), str(new_animations))
     editor.close(scene)
     check_marks_after_scene_close(editor)
 

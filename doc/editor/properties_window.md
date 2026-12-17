@@ -167,6 +167,12 @@ their edits are refused at the undo stack.
 Graph-node parameters (section 6 of the design record) are drawn by the Node
 Properties window, not this one.
 
+### Animation range
+
+Select an animation and open its Animation group to edit Start Time and End
+Time in seconds. The Animation window's strip edits the same bounds. First
+Key Time and Last Key Time show the read-only extent of the stored keys.
+
 ## 4. Verification
 
 Headless over MCP: `get_item_properties` lists the migrated rows with the
@@ -181,23 +187,28 @@ the user drives that check (doc/agents/editor_runs.md "Once the user starts test
 
 ## 5. Keying
 
-A row keys its property into the edit target of the item's scene; which properties take a key, what a key holds and how the marks are
-kept are in `doc/editor/editor.md` "Keyframing". The rows of a sub-object
-take no key.
+A row keys its property into an animation of the item's scene. The scene's
+edit target supplies the key marks, autokey and removal commands.
+See `doc/editor/editor.md` "Keyframing" for which properties take keys and
+what the keys hold. The rows of a sub-object take no key.
 
 - The mark is a diamond before the label: filled when the animation has a key
   of the property at the playhead, hollow when it has a channel and no key
   there, absent without a channel. The row of a selection is filled when every
   item has the key and hollow when any item has a channel. The tooltip says the
   same in words, and names the authored value while a pose covers it.
-- The context menu, each entry one undo entry: Insert Key, disabled with the
-  refusal as its tooltip when the property cannot be keyed; "Remove Body and
-  Insert Key" when a rigid body is all that stands in the way; Remove Key,
-  disabled on the only key of a channel; Remove Channel. Show in Animation
-  Window shows that window with the curves of the row's property alone. What
-  the entries offer is asked once, when the menu opens. While a scene plays
-  physics the menu opens as well, with Insert Key, Remove Key and Remove Channel
-  disabled and the play's refusal as their tooltip.
+- Insert Key opens a submenu of animations in the item's scene and
+  Create New. The scene's edit target is checked in the list. Choosing the
+  active edit clip's animation uses its clip-local time. Other existing
+  animations take keys at the scene playhead's time. Create New makes the
+  animation and its first keys in one undo entry. When the sequence is the
+  source, that entry also places a clip starting at the playhead.
+- Remove Body and Insert Key is available when removing rigid bodies allows
+  keying into the edit target. Remove Key is disabled for a channel's only
+  key, and Remove Channel removes the entire curve. Show in Animation
+  Window opens that window with the curves of the row's property alone.
+  During physics play, the key edits are disabled with the play's refusal
+  as their tooltip.
 - An edit at a shown pose adopts it with its first write
   (`adopt_playback_value()`, `doc/editor/editor.md` "Adopting a pose"), for each
   selected item by itself: an item whose edit is given up or ends at the pose it

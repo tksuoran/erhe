@@ -13,6 +13,8 @@
                 "properties": {
                     "animation":           {"type": "integer", "minimum": 0, "description": "index into animations"},
                     "placeholder_sampler": {"type": "integer", "minimum": 0, "description": "the animation's last sampler, which only its node-less core channel uses"},
+                    "start_time":          {"type": "number", "description": "authored preview start in seconds"},
+                    "end_time":            {"type": "number", "description": "authored preview end in seconds"},
                     "channels": {
                         "type": "array",
                         "items": {

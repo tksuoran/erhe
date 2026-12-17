@@ -1995,18 +1995,16 @@ hand-written rendertarget rows.
 
 ### 4.16 Animation
 
-`Animation` (`erhe::scene`) registers its keyed time range and its
-sampler and channel counts as read-only computed properties (D26, group
-`Animation`, not serialized): `first_time` and `last_time` over
-`get_first_time()` / `get_last_time()`, `sampler_count` and
-`channel_count` over the two vectors. The samplers and channels stay
-public vectors edited in place by the animation editing functions and
-the glTF loader, so the values are always current on read and
-`Animation::notify_keyframes_changed()` is the push for expression
-readers: `reset_channel_seek_state` (the tail of every keyframe edit in
-`src/erhe/scene/erhe_scene/animation_edit.cpp`) and the channel creation
-call it. `Properties::animation_properties` keeps only the "Open in
-Animation Window" button; the generic section draws the four rows.
+`Animation` (`erhe::scene`) registers editable `start_time` and `end_time`
+playback bounds in seconds (group Animation). A new animation runs from zero
+to ten seconds. An unset bound extends that default interval to an opposing
+authored bound when needed. Key edits leave both playback bounds in place. See `doc/erhe/scene.md` "Animation playback".
+
+`first_time`, `last_time`, `sampler_count` and `channel_count` are read-only
+computed properties (D26). `Animation::notify_keyframes_changed()`
+invalidates expressions that depend on the range or counts when the public
+samplers and channels change. The Properties window draws the rows and
+offers Open in Animation Window.
 
 ### 4.17 Joint
 

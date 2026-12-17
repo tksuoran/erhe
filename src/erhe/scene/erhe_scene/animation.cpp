@@ -11,6 +11,8 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <cmath>
+#include <compare>
 #include <functional>
 #include <limits>
 
@@ -602,17 +604,38 @@ namespace {
 
 constexpr std::string_view c_animation_group = "Animation";
 
+auto validate_playback_bound(
+    const erhe::property::Dependency_object& object,
+    const erhe::property::Property_value& value,
+    const erhe::property::Property<float>& other_bound,
+    const std::partial_ordering refused_order,
+    std::string& out_error
+) -> bool
+{
+    const float seconds = std::get<float>(value);
+    if (!std::isfinite(seconds)) {
+        out_error = "Enter a finite time in seconds";
+        return false;
+    }
+    const std::optional<float> other = object.read_local_value(other_bound);
+    if (other.has_value() && ((seconds <=> other.value()) == refused_order)) {
+        out_error = "Start Time must be at or before End Time";
+        return false;
+    }
+    return true;
+}
+
 } // anonymous namespace
 
 const erhe::property::Property<float> Animation::first_time_property = erhe::property::Property<float>::register_computed(
     "first_time", Animation::property_owner_type(),
     [](const erhe::property::Dependency_object& object) -> erhe::property::Property_value { return static_cast<const Animation&>(object).get_first_time(); },
-    erhe::property::Property_metadata{.flags = erhe::property::Property_flags::none, .ui = erhe::property::Property_ui{.group = c_animation_group, .tooltip = "Earliest keyframe time over the channels, in seconds", .label = "Start Time"}}
+    erhe::property::Property_metadata{.flags = erhe::property::Property_flags::none, .ui = erhe::property::Property_ui{.group = c_animation_group, .tooltip = "Earliest keyframe time over the channels, in seconds", .label = "First Key Time", .visible_when = [](const erhe::property::Dependency_object& object) { return !static_cast<const Animation&>(object).channels.empty(); }}}
 );
 const erhe::property::Property<float> Animation::last_time_property = erhe::property::Property<float>::register_computed(
     "last_time", Animation::property_owner_type(),
     [](const erhe::property::Dependency_object& object) -> erhe::property::Property_value { return static_cast<const Animation&>(object).get_last_time(); },
-    erhe::property::Property_metadata{.flags = erhe::property::Property_flags::none, .ui = erhe::property::Property_ui{.group = c_animation_group, .tooltip = "Latest keyframe time over the channels, in seconds", .label = "End Time"}}
+    erhe::property::Property_metadata{.flags = erhe::property::Property_flags::none, .ui = erhe::property::Property_ui{.group = c_animation_group, .tooltip = "Latest keyframe time over the channels, in seconds", .label = "Last Key Time", .visible_when = [](const erhe::property::Dependency_object& object) { return !static_cast<const Animation&>(object).channels.empty(); }}}
 );
 const erhe::property::Property<int> Animation::sampler_count_property = erhe::property::Property<int>::register_computed(
     "sampler_count", Animation::property_owner_type(),
@@ -623,6 +646,41 @@ const erhe::property::Property<int> Animation::channel_count_property = erhe::pr
     "channel_count", Animation::property_owner_type(),
     [](const erhe::property::Dependency_object& object) -> erhe::property::Property_value { return static_cast<int>(static_cast<const Animation&>(object).channels.size()); },
     erhe::property::Property_metadata{.flags = erhe::property::Property_flags::none, .ui = erhe::property::Property_ui{.group = c_animation_group, .label = "Channels"}}
+);
+
+const erhe::property::Property<float> Animation::start_time_property = erhe::property::Property<float>::register_property(
+    "start_time", Animation::property_owner_type(),
+    erhe::property::Property_metadata{
+        .default_value = 0.0f,
+        .ui = erhe::property::Property_ui{
+            .group = c_animation_group, .tooltip = "Playback start in seconds", .label = "Start Time"
+        },
+        .bridge = erhe::property::Property_bridge{
+            .validate = [](const erhe::property::Dependency_object& object, const erhe::property::Property_value& value, std::string& error) {
+                return validate_playback_bound(object, value, end_time_property, std::partial_ordering::greater, error);
+            }
+        },
+        .compute_default = [](const erhe::property::Dependency_object& object) -> erhe::property::Property_value {
+            return std::min(0.0f, object.read_local_value(end_time_property).value_or(0.0f));
+        }
+    }
+);
+const erhe::property::Property<float> Animation::end_time_property = erhe::property::Property<float>::register_property(
+    "end_time", Animation::property_owner_type(),
+    erhe::property::Property_metadata{
+        .default_value = 10.0f,
+        .ui = erhe::property::Property_ui{
+            .group = c_animation_group, .tooltip = "Playback end in seconds", .label = "End Time"
+        },
+        .bridge = erhe::property::Property_bridge{
+            .validate = [](const erhe::property::Dependency_object& object, const erhe::property::Property_value& value, std::string& error) {
+                return validate_playback_bound(object, value, start_time_property, std::partial_ordering::less, error);
+            }
+        },
+        .compute_default = [](const erhe::property::Dependency_object& object) -> erhe::property::Property_value {
+            return std::max(10.0f, object.read_local_value(start_time_property).value_or(10.0f));
+        }
+    }
 );
 
 void Animation::notify_keyframes_changed()

@@ -61,6 +61,7 @@ and component, and one whose `CUBICSPLINE` sampler has a single key.
 | `animations` | array | one entry per animation that needs one |
 | `animations[].animation` | integer | index into the core `animations` |
 | `animations[].placeholder_sampler` | integer | the animation's last sampler, present when the animation has no core channel of its own ("Placeholder") |
+| `animations[].start_time`, `animations[].end_time` | number | individually optional authored preview bounds in seconds |
 | `animations[].channels` | array | the channels; empty for an animation that has none |
 | `channels[].sampler` | integer | index into the animation's `samplers` |
 | `channels[].target` | object | exactly one of `uid`, `scene`, `path` |
@@ -100,11 +101,15 @@ reader of this extension drops it and the channel.
 The exporter writes a channel when its target is in the file. Channels on
 content outside the export, without a target, or with keys that do not fit
 their property are named in one warning per animation and stay in the scene;
-an animation all of whose channels are such is not written, unless a sequence
-places it ([`ERHE_sequences`](ERHE_sequences.md)). An animation
-that has no channel at all is written.
+an animation whose channels are all skipped is written when a sequence
+places it ([`ERHE_sequences`](ERHE_sequences.md)) or when it has an authored
+preview bound. An empty animation is written as well.
 
 ## Loading (erhe)
+
+A legacy file without playback bounds starts with a range that covers zero
+through ten seconds and its imported keys. The loaded bounds stay fixed
+when keys change.
 
 `parse_gltf` makes the `uid` channels. A `scene` or `path` target exists
 only in the scene the content enters: `Gltf_data::unresolved_animation_channels`

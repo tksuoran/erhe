@@ -260,6 +260,7 @@ private:
     // The time axes of the curve canvas and of the strip (the strip's range is the playback's).
     Time_axis m_curve_axis;
     Time_axis m_strip_axis;
+    float     m_range_edit_value{0.0f};
 
     // The value range of the curve canvas.
     float m_view_value_min {-1.0f};

@@ -298,6 +298,7 @@ void Scene_animation::set_animation(const std::shared_ptr<erhe::scene::Animation
 {
     if (m_source == Playback_source::sequence) {
         m_animation = animation;
+        on_animation_range_edited();
         if (animation) {
             static_cast<void>(set_source(Playback_source::animation));
         }
@@ -308,6 +309,7 @@ void Scene_animation::set_animation(const std::shared_ptr<erhe::scene::Animation
     }
     clear_applied();
     m_animation = animation;
+    on_animation_range_edited();
     on_source_changed();
     // The playhead stays: the first key of a new animation goes where the playhead is.
     clamp_time();
@@ -422,18 +424,6 @@ void Scene_animation::set_range(const Playback_time& start, const Playback_time&
     }
 }
 
-void Scene_animation::set_start_time(const float time)
-{
-    const Playback_time start = make_playback_time(time);
-    set_range(start, std::max(start, m_end_time));
-}
-
-void Scene_animation::set_end_time(const float time)
-{
-    const Playback_time end = make_playback_time(time);
-    set_range(std::min(m_start_time, end), end);
-}
-
 void Scene_animation::set_speed(const float speed)
 {
     m_speed = speed;
@@ -499,23 +489,15 @@ void Scene_animation::on_source_changed()
         m_sequence_end = make_playback_time(m_sequence->get_end_time());
     } else {
         m_evaluator.set_arrangement(erhe::scene::make_preview_arrangement(m_animation));
-        refresh_time_range();
     }
 }
 
-void Scene_animation::refresh_time_range()
+void Scene_animation::on_animation_range_edited()
 {
-    // Every key stays in reach; only the user shrinks the range.
-    if (!m_animation || m_animation->channels.empty()) {
-        return;
-    }
-    const float first_time = m_animation->get_first_time();
-    const float last_time  = m_animation->get_last_time();
-    if (last_time < first_time) {
-        return;
-    }
-    m_start_time = std::min(m_start_time, make_playback_time(first_time));
-    m_end_time   = std::max(m_end_time,   make_playback_time(last_time));
+    using erhe::scene::Animation;
+    const float start = m_animation ? m_animation->get_value(Animation::start_time_property) : 0.0f;
+    const float end   = m_animation ? m_animation->get_value(Animation::end_time_property)   : 10.0f;
+    set_range(make_playback_time(start), make_playback_time(std::max(start, end)));
 }
 
 void Scene_animation::apply()

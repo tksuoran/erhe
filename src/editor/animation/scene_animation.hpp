@@ -111,10 +111,7 @@ public:
     void stop (); // rewinds and gives the targets their authored values
     void seek (float time); // clamped to the range; applied by the next update()
 
-    // Range and loop of the preview; a sequence has its own. The range is the user's; the keys of the animation only
-    // extend it. One end pushes the other.
-    void set_start_time(float time);
-    void set_end_time  (float time);
+    // Speed and loop of the preview; a sequence has its own loop.
     void set_speed     (float speed); // negative plays backwards
     void set_loop      (Playback_loop loop);
 
@@ -128,6 +125,7 @@ public:
 
     // The channels or keys of an animation the source plays changed; editor::on_animation_edited() is what an edit calls.
     void on_animation_edited(Pose_after_edit pose);
+    void on_animation_range_edited();
 
     void on_items_removed(const Removed_items& removed);
 
@@ -142,7 +140,6 @@ private:
     void set_time          (const Playback_time& time);
     void clamp_time        ();
     void set_range         (const Playback_time& start, const Playback_time& end);
-    void refresh_time_range();
     void on_source_changed ();
     void on_sequence_edited();
     void set_sequence      (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence);

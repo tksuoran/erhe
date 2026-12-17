@@ -255,6 +255,7 @@ All of them are `native_gltf` and inherit, and all of them refresh the two
 
 | Property | Storage | Notes |
 |---|---|---|
+| start_time, end_time | float | editable playback bounds in seconds independent of the keyed range |
 | first_time, last_time, sampler_count, channel_count | computed | read-only over the samplers and channels; notify_keyframes_changed pushes to expressions |
 
 ### Animation_sequence and Animation_clip (`src/erhe/scene/erhe_scene/animation_sequence.cpp`, section 4.32)

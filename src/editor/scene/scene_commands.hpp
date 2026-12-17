@@ -42,6 +42,7 @@ namespace erhe::rendergraph {
     class Rendergraph;
 }
 namespace erhe::scene {
+    class Animation;
     class Animation_sequence;
     class Camera;
     class Curve;
@@ -337,6 +338,7 @@ public:
     // An empty style named uniquely in the scene's library (doc/editor/style_library.md R1).
     auto create_new_style           (erhe::Hierarchy* parent = nullptr) -> std::shared_ptr<Style>;
     // An empty sequence; a scene without one plays it.
+    auto create_new_animation       (erhe::Hierarchy* parent = nullptr) -> std::shared_ptr<erhe::scene::Animation>;
     auto create_new_sequence        (erhe::Hierarchy* parent = nullptr) -> std::shared_ptr<erhe::scene::Animation_sequence>;
     // A texture graph asset; the Texture Graph window is pointed at it (#252).
     auto create_new_graph_texture   (erhe::Hierarchy* parent = nullptr) -> std::shared_ptr<Graph_texture>;

@@ -1,5 +1,6 @@
 #include "app_context.hpp"
 
+#include "animation/scene_animation.hpp"
 #include "app_message_bus.hpp"
 #include "app_scenes.hpp"
 #include "assets/asset_manager.hpp"
@@ -20,6 +21,7 @@
 #include "erhe_item/item.hpp"
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_primitive/material.hpp"
+#include "erhe_scene/animation.hpp"
 #include "erhe_scene/light.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
@@ -48,6 +50,14 @@ void App_context::on_item_property_changed(erhe::Item_base& item, const erhe::pr
     // edit too - the file no longer matches the live state either way).
     if ((asset_manager != nullptr) && ((flags & Property_flags::serialize) != 0)) {
         asset_manager->mark_item_dirty(item);
+    }
+
+    using erhe::scene::Animation;
+    if ((&property == &Animation::start_time_property.get()) || (&property == &Animation::end_time_property.get())) {
+        Scene_animation* const playback = find_scene_animation(*this, item);
+        if ((playback != nullptr) && (playback->get_animation().get() == &item)) {
+            playback->on_animation_range_edited();
+        }
     }
 
     // Draw lists (Draw_list_scene) partition by material fields that select

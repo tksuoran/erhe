@@ -265,6 +265,9 @@ TEST(Gltf_animation, no_transform_channel)
     add_channel(*animation, content.light, erhe::scene::Light::intensity_property.get_ptr(), add_sampler(*animation, Animation_interpolation_mode::LINEAR, 1));
     add_channel(*animation, content.node,  erhe::Item_base::visible_property.get_ptr(),      add_sampler(*animation, Animation_interpolation_mode::STEP,   1));
     const std::shared_ptr<Animation> empty = make_animation("empty");
+    ASSERT_TRUE(animation->set_value(Animation::start_time_property.get(), 0.25f));
+    ASSERT_TRUE(animation->set_value(Animation::end_time_property.get(), 0.5f));
+    ASSERT_TRUE(empty->set_value(Animation::end_time_property.get(), 2.0f));
 
     const std::string glb = content.export_glb({animation, empty});
     ASSERT_FALSE(glb.empty());
@@ -287,6 +290,11 @@ TEST(Gltf_animation, no_transform_channel)
     ASSERT_EQ(data.animations.size(), 2u);
     expect_same_animation(*animation, *data.animations[0]);
     expect_same_animation(*empty,     *data.animations[1]);
+    EXPECT_EQ(data.animations[0]->read_local_value(Animation::start_time_property), 0.25f);
+    EXPECT_EQ(data.animations[0]->read_local_value(Animation::end_time_property), 0.5f);
+    EXPECT_GT(data.animations[0]->get_last_time(), data.animations[0]->get_value(Animation::end_time_property));
+    EXPECT_FALSE(data.animations[1]->read_local_value(Animation::start_time_property).has_value());
+    EXPECT_EQ(data.animations[1]->read_local_value(Animation::end_time_property), 2.0f);
 
     const std::string second_glb = erhe::gltf::export_gltf(
         erhe::gltf::Gltf_export_arguments{

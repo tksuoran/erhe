@@ -69,7 +69,11 @@ public:
     std::string refusal;                   // empty: insert_keys() keys every request
     std::size_t removable_body_count{0};   // the bodies whose removal is all the keys need
 };
-[[nodiscard]] auto get_insert_key_offer (App_context& context, const std::vector<Keying_request>& requests, std::optional<float> time = {}) -> Insert_key_offer;
+// An unset choice uses the scene's edit target. An explicit empty pointer creates an animation.
+using Keying_target = std::optional<std::shared_ptr<erhe::scene::Animation>>;
+[[nodiscard]] auto get_insert_key_offer(
+    App_context& context, const std::vector<Keying_request>& requests, std::optional<float> time = {}, const Keying_target& choice = {}
+) -> Insert_key_offer;
 [[nodiscard]] auto get_remove_body_label(std::size_t body_count) -> std::string;
 
 // How insert_keys() hands its entry to the undo stack.
@@ -84,6 +88,7 @@ public:
     Keying_bodies        bodies{Keying_bodies::refuse};
     Key_entry            entry {Key_entry::queued};
     std::optional<float> time  {}; // on the axis of the playhead of the items' scene; the playhead when empty
+    Keying_target        target{};
 };
 
 class Insert_keys_result

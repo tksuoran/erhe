@@ -1171,6 +1171,18 @@ auto Scene_commands::create_new_style(erhe::Hierarchy* parent) -> std::shared_pt
     return new_style;
 }
 
+auto Scene_commands::create_new_animation(erhe::Hierarchy* parent) -> std::shared_ptr<erhe::scene::Animation>
+{
+    Scene_root* const scene_root = get_resource_scene_root(parent);
+    if ((scene_root == nullptr) || (m_context.asset_manager == nullptr)) {
+        return {};
+    }
+    const std::shared_ptr<erhe::scene::Animation> animation = m_context.asset_manager->create<erhe::scene::Animation>(*scene_root, "New Animation");
+    animation->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
+    queue_resource_insert(*scene_root, parent, animation);
+    return animation;
+}
+
 auto Scene_commands::create_new_sequence(erhe::Hierarchy* parent) -> std::shared_ptr<erhe::scene::Animation_sequence>
 {
     Scene_root* const scene_root = get_resource_scene_root(parent);

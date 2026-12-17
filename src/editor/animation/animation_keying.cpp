@@ -319,12 +319,14 @@ void place_keys(
 
 // Why a key at the time cannot go into the edit target of a scene that plays its sequence; empty when it can, or when the
 // preview is the source. The clip may have to grow or to be made for it, which the sequence may refuse.
-[[nodiscard]] auto get_sequence_keying_refusal(const Scene_animation& playback, const std::vector<Keying_request>& requests, const float time) -> std::string
+[[nodiscard]] auto get_sequence_keying_refusal(
+    const Scene_animation& playback, const std::vector<Keying_request>& requests, const float time,
+    const std::shared_ptr<erhe::scene::Animation>& edit_animation
+) -> std::string
 {
-    if (playback.get_source() == Playback_source::animation) {
+    if ((playback.get_source() == Playback_source::animation) || (edit_animation && (edit_animation != playback.get_edit_animation()))) {
         return {};
     }
-    const std::shared_ptr<erhe::scene::Animation> edit_animation = playback.get_edit_animation();
     if (edit_animation && playback.get_edit_time(time).has_value()) {
         return {};
     }
@@ -462,16 +464,20 @@ private:
 
 } // anonymous namespace
 
-auto get_insert_key_offer(App_context& context, const std::vector<Keying_request>& requests, const std::optional<float> time) -> Insert_key_offer
+auto get_insert_key_offer(
+    App_context& context, const std::vector<Keying_request>& requests, const std::optional<float> time, const Keying_target& choice
+) -> Insert_key_offer
 {
     const std::vector<Keying_request>::const_iterator first     = std::find_if(requests.begin(), requests.end(), keys_anything);
     const Scene_animation* const                      playback  = (first != requests.end()) ? find_scene_animation(context, *first->item) : nullptr;
-    const std::shared_ptr<erhe::scene::Animation>     target    = (playback != nullptr) ? playback->get_edit_animation() : std::shared_ptr<erhe::scene::Animation>{};
-    const erhe::scene::Animation* const               animation = target.get();
+    const std::shared_ptr<erhe::scene::Animation> target = choice.has_value()
+        ? choice.value()
+        : ((playback != nullptr) ? playback->get_edit_animation() : std::shared_ptr<erhe::scene::Animation>{});
+    const erhe::scene::Animation* const animation = target.get();
     // What the removal of the bodies does not resolve comes first.
     std::string refusal = get_keying_refusal(context, animation, requests, Keying_bodies::removed_by_entry);
     if (refusal.empty() && (playback != nullptr)) {
-        refusal = get_sequence_keying_refusal(*playback, requests, time.value_or(playback->get_time()));
+        refusal = get_sequence_keying_refusal(*playback, requests, time.value_or(playback->get_time()), target);
     }
     if (!refusal.empty()) {
         return Insert_key_offer{.refusal = std::move(refusal)};
@@ -495,7 +501,7 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
     if (context.operation_stack->refuse_during_play("Insert Key")) {
         return Insert_keys_result{.refusal = context.operation_stack->get_refusal_notice()};
     }
-    Insert_key_offer offer = get_insert_key_offer(context, requests, parameters.time);
+    Insert_key_offer offer = get_insert_key_offer(context, requests, parameters.time, parameters.target);
     const bool remove_bodies = (parameters.bodies == Keying_bodies::removed_by_entry) && (offer.removable_body_count > 0);
     if (remove_bodies) {
         offer.refusal.clear();
@@ -517,13 +523,16 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
     Scene_root* const                       scene_root  = find_scene_root_for_item(context, *first->item);
     Scene_animation&                        playback    = scene_root->get_scene_animation();
     const float                             time        = parameters.time.value_or(playback.get_time());
-    std::shared_ptr<erhe::scene::Animation> animation   = playback.get_edit_animation();
-    const bool                              is_new      = !animation;
-    const bool                              in_sequence = (playback.get_source() == Playback_source::sequence);
-    // A new animation of a sequence starts with its clip. The offer has checked that the edit clip reaches the time.
-    const float key_time = (is_new && in_sequence)
-        ? 0.0f
-        : (is_new ? time : playback.get_edit_time(time).value_or(playback.get_extended_edit_time(time).value_or(time)));
+    const std::shared_ptr<erhe::scene::Animation> edit_animation = playback.get_edit_animation();
+    std::shared_ptr<erhe::scene::Animation> animation = parameters.target.value_or(edit_animation);
+    const bool is_new      = !animation;
+    const bool in_sequence = (playback.get_source() == Playback_source::sequence);
+    const bool use_clip    = in_sequence && (is_new || (animation == edit_animation));
+
+    float key_time = time;
+    if (use_clip) {
+        key_time = is_new ? 0.0f : playback.get_edit_time(time).value_or(playback.get_extended_edit_time(time).value_or(time));
+    }
     if (is_new) {
         const std::shared_ptr<Content_library> library = scene_root->get_content_library();
         if (!library || (context.asset_manager == nullptr)) {
@@ -554,9 +563,11 @@ auto insert_keys(App_context& context, const std::vector<Keying_request>& reques
         .key_time         = key_time
     };
     compound_parameters.operations.push_back(make_keying_operation(animation, get_key_values(requests), key_time));
-    std::shared_ptr<Operation> sequence_operation = make_sequence_operation(context, playback, animation, time);
-    if (sequence_operation) {
-        compound_parameters.operations.push_back(std::move(sequence_operation));
+    if (use_clip) {
+        std::shared_ptr<Operation> sequence_operation = make_sequence_operation(context, playback, animation, time);
+        if (sequence_operation) {
+            compound_parameters.operations.push_back(std::move(sequence_operation));
+        }
     }
     if (is_new) {
         compound_parameters.operations.push_back(std::make_shared<Target_new_animation_operation>(animation));
@@ -669,7 +680,7 @@ auto make_autokey_operation(App_context& context, std::vector<Keying_request> ed
         if (!key_time.has_value()) {
             key_time = playback.get_extended_edit_time(time);
         }
-        const std::string sequence_refusal = get_sequence_keying_refusal(playback, {}, time);
+        const std::string sequence_refusal = get_sequence_keying_refusal(playback, {}, time, animation);
         if (!sequence_refusal.empty() || !key_time.has_value()) {
             context.operation_stack->note_refusal("Autokey: " + (sequence_refusal.empty() ? playback.get_edit_time_refusal(time) : sequence_refusal));
             continue;

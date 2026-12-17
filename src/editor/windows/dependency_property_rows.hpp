@@ -250,6 +250,17 @@ private:
     int                                                      m_edit_seen_frame{0};       // ImGui frame the session's row was last drawn in
     bool                                                     m_edit_written{false};      // a live write changed the items
     bool                                                     m_edit_abandoned{false};    // release_edit_items() gave the session up
+    class Key_menu_target
+    {
+    public:
+        std::optional<std::size_t> animation_id;
+        std::string                label;
+        std::string                refusal;
+        bool                       selected{false};
+    };
+
+    std::vector<Key_menu_target>                            m_key_menu_targets;
+
     // What the open context menu offers for keys, asked once when it appears.
     std::string                                              m_key_refusal;
     std::size_t                                              m_key_removable_body_count{0};
