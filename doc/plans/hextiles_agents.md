@@ -1,0 +1,252 @@
+# Hextiles: AI agents as players, observing, recording and replay
+
+Status: in progress
+
+Extends [../hextiles.md](../hextiles.md); the rules (R1 - R14) and the design (D1 - D5) it builds on are in
+[hextiles_mvp.md](hextiles_mvp.md). LLM agents play Hextiles against each other, a person watches the game on the
+computer of the host, and every game is recorded so that it can be reviewed on a timeline afterwards. What the
+recorded games teach about the rules and the definitions is the subject of [hextiles_balance.md](hextiles_balance.md),
+which builds on the recordings of this plan.
+
+## Rulings
+
+- The AI agents are LLM agents that play through MCP (user, 2026-12-18): each agent, for example a Claude session,
+  joins as a player through an MCP server, reads the view and the legal moves of its player, and sends commands. A
+  scripted bot is included for tests and as a fill-in opponent.
+- The observer sees the whole map and all units and can switch to what one chosen player sees. Observing is allowed
+  only when no human plays, so it is no way to cheat (user, 2026-12-18).
+- The request (user, 2026-12-18): "Enable AI agents to play the game against each other while user can observe the
+  game. Add ability to record all game events so user can review the game history (timeline scrubbing)."
+
+## Before this work
+
+The fixes of the review of MVP steps 5 - 7 are committed, and MVP step 8 (final pass) has run: this plan changes the
+protocol and `Host_session`, and a verified state before it makes a regression traceable to a step of this plan. The
+user's game on two computers runs beside this work; its findings go to `doc/plans/open_items/hextiles.md`.
+
+## Harness
+
+`doc/agents/orchestration_harness.md`. The session orchestrates on Opus at medium effort.
+
+- One coder at a time in the main checkout, a fresh agent for each step; the steps share files, so none run in
+  parallel. The model of each step is in "Steps": `opus` where the step makes design decisions, `sonnet` where this
+  plan gives the interface.
+- A brief is: the text of the step copied from here, the labels of the design items it names, "read
+  `doc/hextiles.md` and the headers of the files in the scope", the checks of the step and nothing else to run, and
+  the standing rules of the harness document (commit nothing, spawn nothing, report in at most 40 lines). The
+  orchestrator sends no file contents and runs no scout: the scope lists of the steps name the files.
+- The orchestrator reads each diff, runs the check named "Re-run" in the step itself, commits with explicit paths,
+  and reduces the step here to nothing: a finished step is removed, its lasting facts go to `doc/hextiles.md`.
+- Reviews by Fable at medium effort, two in all: after step 5 (recording, replay, protocol 4, the observing gate,
+  the observer UI) and after step 9 (the agent tools, seat isolation, the launcher). A reviewer gets the commit range
+  and the labels of this plan, and none of the orchestrator's conclusions. Its findings are fixed by one `opus`
+  coder in one commit, and a finding about behavior is confirmed by a test before it is fixed.
+- A step is checked with its own test cases (`--gtest_filter`) and its own group of `scripts/hextiles_verify.py`;
+  the whole suites run in step 10 only.
+
+## Design
+
+A1. Agent client. `hextiles_agent` is an executable of `hextiles_core`, `hextiles_net` and `hextiles_play`, without
+graphics, window or ImGui. One process holds one `Client_session`, so one seat, and is an MCP server on its standard
+input and output (JSON-RPC 2.0, one message per line; `initialize`, `tools/list`, `tools/call`; notifications get no
+answer). The MCP client starts the process, so there is no port, no listening socket and nothing another program
+can connect to. Reasons: the process has only the `Player_view` of its seat (D4), so no tool can return what another
+player, the observer or the recording holds; and an agent on another computer needs nothing more. The tools take no
+file path. The process logs to `logs/agent_<name>.txt` only, since its standard output is the protocol. A thread
+reads the input lines into a queue under a mutex; the main thread polls the session and answers.
+
+A2. Nothing of the editor's MCP server is extracted into a library. `src/editor/mcp/` is HTTP through httplib with
+requests queued to the main loop of the editor; what it would share with a server on standard input is the JSON-RPC
+envelope, about a hundred lines. `Mcp_server::setup_routes()`, `handle_initialize()` and `handle_tools_list()` are
+the model for the envelope, and `doc/agents/mcp_api_guidelines.md` for the tools. `scripts/mcp_call.py` speaks HTTP;
+the verify script has its own helper that writes lines to the process and reads lines back.
+
+A3. Starting agents. `hextiles_agent --address <a> --port <p> --name <n> [--state <dir>]` joins the lobby, or
+rejoins when `<dir>` (default `state/hextiles/agents/<n>/`) holds a ticket of `Rejoin_store` for this address, port
+and name; the token appears in no tool result and no log. `scripts/hextiles_agents.py --port <p> --agents <count>
+[--model <m>] [--prompt <file>]` makes a directory for each agent with an MCP configuration that names the
+executable and its arguments, and starts one headless Claude session in each with only the tools of this server
+allowed: the recording of the host is on the same disk, and a session with file tools could read it. One agent by
+hand is `claude mcp add hextiles -- <path>/hextiles_agent --address ... --name ...`.
+
+A4. Tools. A result is text in lines with a fixed column order, which costs a fraction of the same data as JSON;
+units are `u<id>`, hexes are `x,y`, directions are `N NE SE S SW NW`. The agent never has to compute a neighbor on
+the hex torus itself: every tool that names a hex also gives the direction and the distance from the unit asked
+about.
+
+| Tool | Does |
+| --- | --- |
+| `get_rules` | Once per game: the rules R4 - R13 as text with the parameters of this game, a table of the unit types that can be produced and one of the terrain types, both made from `Tiles`, the map size and the formats of the other tools |
+| `get_state` | The first call and `{"full": true}`: turn, round, players (out, away), own cities with production, own units, visible enemies. Later calls: what changed since the last result this agent got, and the reports since then as sentences (`make_report()`) |
+| `get_moves` | For one unit: each of the six neighbor hexes with terrain, cost and what `Player_control::check()` says to a move, attack or unload there; the carriers it can load into; the nearest city terrain without own city and the nearest visible enemies, each with distance and first direction of a path |
+| `look` | The known terrain and the visible units of the hexes within a radius (at most 8) of a hex, one line per hex that holds something other than the most common terrain of the area |
+| `command` | A list of commands as strings, executed in order until one is refused: `move u7 N NE`, `goto u7 34,12` (a move-to order of `Unit_orders`, which goes on in later rounds), `produce u3 <type>`, `capture u7 [name]`, `load u9 u7`, `unload u7 SE`, `rename u3 <name>`, `cancel u7`, `end_round`, `resign`. Returns one line per command and the changes as in `get_state` |
+| `wait` | Returns when a round of this player begins, when the game is over, or after `timeout_s` (default 45, at most 50) with "not your turn yet, call wait again"; carries the changes and reports since the last result |
+| `note` | A reason for a move, or after the game a comment on the rules and the units; at most 1000 bytes; the host records it (A9) and sends it to no player |
+
+A turn of an agent is `wait`, one or two `command` calls and, when it needs them, `get_moves` calls. A refusal is
+the name of the `Command_result`, the values behind it and what to do next ("not_enough_move_points: u7 has 1 of 2;
+it moves again next round"); a table gives the advice for every `Command_result` and every tool error (unknown
+unit, bad direction, not in a game), and a test requires an entry for each enum value.
+
+A5. `Command_batch` in `play/` runs a list of commands through a `Player_control`, one at a time as the results
+arrive, and `State_text` makes the texts of A4 from a `Player_view` and the view before it; `hextiles_agent` adds
+only the envelope. `Player_control` gets the entry points by unit id that the batch needs.
+
+A6. Seat kinds and the host's role. `Join_message` carries `Seat_kind` (`human`, `agent`, `bot`), and the lobby
+and the game start tell every player the kind of each seat. `Host_settings` carries `Host_role`: `player` (the host
+is player 0, as now) or `observer` (the host has no seat, every player is a connection, and the lobby says that the
+host observes). Protocol version 4.
+
+A7. The observing gate. `Host_session::get_live_recording()` returns the recording (A9) of the running game when
+the role is `observer` and every seat is `agent` or `bot`, otherwise nullptr; it is the only way from the host's
+state to a screen. The trust basis is the person at the host: a kind is declared by the client and can not be
+proven, the host has the seed in any game, and the program can only make sure that its own process holds no seat
+while it observes and that every player sees in the lobby that the host observes. A player who declares `human`
+closes the gate for that game.
+
+A8. Slow and dead agents. An agent process that ends leaves its seat away, as any lost connection; started again
+it rejoins (A3). `Host_settings` gets a round time limit for seats that are not `human` (0 is none; O2): when the
+round of such a seat lasts longer, the host ends the round in its place, and after three such rounds in a row the
+host resigns it (R14). Both are commands in the recording, marked as the host's. A human seat has no limit; the
+host's button to resign a player who is away stays.
+
+A9. Recording. `Game_recording` in `core/` is the header (map, `Game_parameters` with the seed, player names and
+kinds, `get_definition_hash()`, `rules_version`: a constant of `game_rules.hpp` that every change of a rule
+increases) and the accepted commands in order, each with its player, whether the host issued it, and the events
+`execute()` gave. By D3 the header and the commands are the game; the events are in the recording so that a program
+without the rules can read what happened (`hextiles_balance.md`), and so that a replay notices rules that differ.
+`Host_session` keeps the recording of every game in memory.
+
+A10. Recording file. `Recording_file` in `net/` (it uses the command encoding of `protocol.cpp`) writes JSON
+Lines to `state/hextiles/recordings/<date>_<time>_<player names>.jsonl` in the working directory of the host,
+readable only by the user: line 1 the header with a format version and the texts of the definition files; then one
+line per command, per note (player, text), per end of a turn (a hash of the state made with `Content_hash`, and
+for each player the cities and the units by type) and one for the end of the game. Each line is flushed when
+written, and a reader drops a last line that is not complete, so a killed host loses nothing before it. The writer
+holds an operating system lock on the file; `Recording_file` opens only a file it can lock, so the recording of a
+running game, with humans or without, can not be opened by the replay of this or another process. Games with humans
+are recorded too; while they run, A7 and the lock keep the recording from the screen. Reading refuses a file whose
+format version, `rules_version` or definition hash differs from the program, and names both values; a file of an
+older version is not converted.
+
+A11. Replay. `Replay` in `core/` holds a `Game_state` that it moves to any position (a count of commands) of a
+recording by executing commands from the nearest keyframe before it. Keyframes are copies of the state made while
+it first passes, every 256 commands, at most 256 of them (the spacing doubles when the game is longer). The first
+pass also makes the index the timeline draws: for each command its turn, round, player and a mask of its event
+types. A command that is refused in a replay, events that differ from the recorded ones or a state hash that
+differs end the replay at that position with a message. `make_full_view()` in `core/` makes a `Player_view` with
+every hex known and visible and every unit in full; `make_player_view()` makes the view of a chosen player. A
+recording that grows is followed: the position of the end moves, nothing else changes.
+
+A12. One mechanism for watching. `Replay_control` in `play/` is what the observer and the replay window both use:
+a `Replay`, the position, the view mode (whole map, or player n), playing or paused, a speed (1, 4, 16, 64 commands
+per second, or as fast as they come) and whether it follows the end. Live observing is a `Replay_control` on
+`get_live_recording()` that follows the end at 4 commands per second unless changed, so a burst of an agent stays
+visible; "Live" jumps to the end. Review is the same object on a `Recording_file`. It steps by command, round and
+turn in both directions and jumps to the next and the previous battle, capture and elimination by the index.
+Playback advances with the time of `Game::update()`; the map and the windows update from its change handler.
+
+A13. Presenter and windows. `Map_presenter`, `Reports_window` and `Selection_window` read a `Map_view_source` (the
+view, the selected hex and unit, the neighbor hints, the path, the reports) that `Player_control` and
+`Replay_control` both implement; with a `Replay_control` the selection shows a unit and commands nothing. The
+`Replay_window` has the timeline (turns as ticks, a band in the color of the player whose round it is, markers for
+battles, captures and eliminations; a drag scrubs), the transport buttons, the speed and the view mode. The reports
+window lists the events up to the position, made for the chosen view, and a click on one moves the position to it.
+Notes of agents (A4) appear there in the whole map mode. The menu gets "Replays", the list of the recordings
+directory.
+
+A14. Bot. `Bot` in `play/` chooses the commands of a round from the `Known_state` and the view of its player with
+its own `Random`, seeded from its seed and its player, so a game of bots is the same on every run. It plays to a
+winner on land: every city produces (a unit that can capture while unowned city terrain is known, otherwise the
+type with the most attack per production time that the technology allows); a unit that can capture goes to the
+nearest city terrain without own city and captures; other units go to the nearest known enemy and attack it when
+next to it after the protection, or toward the nearest unknown hex; an aircraft turns back to an own city while
+its fuel still covers the way. It uses no cargo. What more it needs for balance work is in `hextiles_balance.md`.
+`Bot_player` is a `Client_session`, a `Player_control` and a `Bot`: the host window's "Add bot" makes one in the
+host's process that joins through the loopback address like any player, and `hextiles_agent --bot <seed>` is one
+as a process.
+
+## Steps
+
+Each step is one commit. Targets: `hextiles`, `hextiles_agent`, `hextiles_core_tests`, `hextiles_net_tests`,
+`hextiles_play_tests`; the verify script runs from a scratch `--cwd`.
+
+1. Recording and replay in `core/` (`opus`). A9 and A11: `game_recording.{hpp,cpp}`, `replay.{hpp,cpp}`,
+   `make_full_view()` in `player_view`, the state hash, `rules_version`. Checks: `hextiles_core_tests` cases that
+   record the random games of `core/test/random_game.hpp`, replay them and compare the `Game_state` with the
+   original after every command; seek to positions in a shuffled order and compare with the sequential state;
+   a recording with one changed command ends the replay at that command; the full view against the state.
+   Re-run: the state equality case.
+2. Bot (`sonnet`). A14 without `Bot_player`: `play/bot.{hpp,cpp}`. Checks: `hextiles_play_tests` cases where two
+   and four bots play on a `Game_state` without a network (each gets `make_player_view()`, its commands go to
+   `execute()`) to a winner within a turn bound, for several seeds; the same seeds give the same recording; the
+   recording is scrubbed as in step 1. Re-run: the winner case.
+3. Protocol 4 and the host (`opus`). A6, A7, A9 in `Host_session`, the note message of A4 (client to host, recorded
+   only), `Bot_player`. Scope: `net/protocol`, `net/host_session`, `net/client_session`, `net/session`,
+   `play/bot_player`, the fixtures of `net/test`. Checks: `hextiles_net_tests` cases: a host in the observer role
+   with two and four bot players runs to a winner and its recording replays to the host's final state; the gate is
+   closed with role `player`, with one human seat and before the start; kinds reach every lobby; a note reaches
+   the recording and no other player; the untrusted-input cases cover the new fields. Re-run: the gate cases.
+4. Round time limit (`sonnet`). A8, with the clock given to `Host_session` so that a test moves it. Checks: net
+   cases for a silent agent seat (round ended by the host, resigned after three), a human seat without limit, the
+   host's commands marked in the recording. Re-run: the silent seat case.
+5. Observer UI (`opus`). A12 and A13 without the timeline: `Map_view_source`, `play/replay_control`, a
+   `Replay_window` with pause, step, speed, Live and the view mode; the host window gets the role and "Add bot";
+   the lobby shows kinds and that the host observes; script steps for the new items and
+   `wait` conditions on the replay position. Checks: `hextiles_play_tests` for `Replay_control` (following a
+   growing recording, pause, step, speed with a given time); `hextiles_verify.py --only-observe`: a headless host
+   in the observer role with two bots, screenshots of the whole map and of one player's view during the game and
+   at its end, and a host in the player role where no observer control exists. Re-run: `--only-observe`, and the
+   orchestrator looks at the screenshots. The user can watch a bot game from here on.
+
+   Review 1 (Fable, medium): steps 1 - 5.
+6. Recording files and the timeline (`sonnet`). A10, the rest of A13: `net/recording_file`, the lock, the Replays
+   list, the timeline, the jumps, the reports in step with the position. Checks: net cases (round trip of a
+   recording through a file, a cut last line, a locked file, each refusal); `hextiles_verify.py --only-replay`:
+   a bot game whose host is killed in the middle, the file opened by a new process up to its last command, scrub
+   to several positions with a screenshot each, a jump to the first battle, a game with a human seat whose file
+   is refused while it runs. Re-run: `--only-replay`.
+7. Agent texts and batches (`opus`). A5 with the formats and the advice table of A4: `play/command_batch`,
+   `play/state_text`, `play/rules_text`. Checks: `hextiles_play_tests`: a batch that stops at a refusal, a `goto`
+   that goes on in the next round, the delta text against a full text after a sequence of views, an advice entry
+   for every `Command_result`, the rules text names every unit type that can be produced. The report states the
+   size in bytes of `get_rules` and of a typical `get_state` for the shipped definitions. Re-run: the delta case.
+8. `hextiles_agent` (`sonnet`). A1, A3 without the launcher, the tools of A4 over step 7; `src/hextiles/agent/`.
+   Checks: `hextiles_verify.py --only-agents`: a headless observer host and two agent processes driven by the
+   script through their standard input, which play a short game to a winner with `wait`, `get_moves` and
+   `command`; `wait` returns at the turn and at its timeout; an agent killed and started again rejoins; no result
+   of one agent names a unit that the replay of the recording does not show in that player's view at that position;
+   a malformed line and an unknown tool get errors. Re-run: `--only-agents`.
+9. Launcher and documents (`sonnet`). `scripts/hextiles_agents.py` (A3; the flags of the Claude command line are
+   taken from its `--help`, and the script reports the token use and cost that each session prints at its end), the
+   default prompt for an agent, the sections of `doc/hextiles.md` for agents, observing, recordings and replay.
+   Checks: the script with `--dry-run` writes the directories and prints the commands; `check_doc_links.py`.
+
+   Review 2 (Fable, medium): steps 7 - 9.
+10. Final pass (orchestrator). All hextiles tests, `hextiles_verify.py` with every group, then one real game: two
+    LLM agents on a small map with a protection of 1 turn (the first turns of a default game have up to 12 rounds
+    each), started with the launcher, the user or the orchestrator watching. Its token cost is unknown until this
+    run measures it; the measured cost per round and per game goes into `doc/hextiles.md`, and a tool whose results
+    dominate the cost is made smaller before a second game.
+
+## Open decisions
+
+The work goes on with the recommendations until the user rules otherwise.
+
+- O1. An MCP endpoint over HTTP as well, for a client that can not start a process: `--mcp-port`, bound to
+  127.0.0.1 only, with a bearer token. Recommendation: standard input and output only until such a client exists.
+- O2. The round time limit of A8. Recommendation: 10 minutes for agent and bot seats, set in the host window, 0
+  to turn it off.
+- O3. Watching a live game from another computer. It needs the recording sent as it grows to a connection that
+  the host accepts as an observer. Recommendation: after this plan; until then a finished recording is a file that
+  can be copied and replayed anywhere with the same definitions.
+- O4. The model of the first real game. Recommendation: the cheapest current model for step 10, then one game with
+  the model the user names, once the cost per round is known.
+- O5. A host in the observer role with human players (a host that only serves; the gate is closed). Recommendation:
+  allowed, since it costs nothing more.
+
+## After
+
+Live observing over the network (O3), an observer that takes over a seat, agents on other LLM services, spoken or
+written commentary of a replay, export of a replay as a video. The balance work: `hextiles_balance.md`.

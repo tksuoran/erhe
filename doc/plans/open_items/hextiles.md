@@ -10,6 +10,8 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 ## An agent can close
 
 - The steps of `doc/plans/hextiles_mvp.md`, in order; a step that is done is removed from the plan.
+- Then the steps of `doc/plans/hextiles_agents.md` (LLM agents as players, observing, recording, replay), and from
+  its step 6 on `doc/plans/hextiles_balance.md` (what the games teach about rules and definitions).
 - Unit ids are one global sequence, so gaps in a player's own ids hint at how many units others made. Accepted
   for the MVP.
 - Events sent into a connection that was already dead (up to 30 s) are lost as reports; the view has their effects.
@@ -18,6 +20,9 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - The shipped map has room for 32 of the 40 default land cities at distance 7.
 
 ## Needs the user
+
+- Rule on the open decisions of `hextiles_agents.md` (round time limit, remote observer, model of the first real
+  game) and `hextiles_balance.md` (target numbers, how good the bot has to be); the work uses the recommendations.
 
 - Try the UI in a window: typing, right drag, wheel, the close button of the window, 3 - 4 players. Only headless
   runs with injected input were made.

@@ -1,0 +1,134 @@
+# Hextiles: learning from recorded games how to improve rules and definitions
+
+Status: proposed
+
+Extends [../hextiles.md](../hextiles.md) and builds on the recordings, the bot and the agents of
+[hextiles_agents.md](hextiles_agents.md) (its labels A1 - A14); the rules R1 - R14 are in
+[hextiles_mvp.md](hextiles_mvp.md). Its steps start after step 6 of that plan; the steps that use LLM games start
+after its step 10.
+
+## Rulings
+
+- The goal (user, 2026-12-18): "we also want to learn for games that AI agents play how to improve game rule /
+  unit / terrain definitions to make game interesting - ideally we find some sort of rock-paper-scissors like
+  balanced interesting game."
+- The user approves every change of the shipped rules and definitions (`res/hextiles/`, the constants of the
+  rules). A session proposes; it changes variants only (B5).
+- The rules and definitions of PowerBattle 0.8037 are the baseline (MVP rulings: combat as in 0.8037, "balance is
+  tuned later with simulations"). The shipped definitions are that baseline until the first approved change. The
+  commit of that change adds the variant `powerbattle_8037`, which gives the original values back, and a test that
+  its definition hash is the hash of the original.
+
+## Harness
+
+`doc/agents/orchestration_harness.md`; the orchestrator and the briefs as in `hextiles_agents.md` "Harness". One
+coder at a time; the model of each step is in "Steps". One review by Fable at medium effort, of the first baseline
+report (step 5): it reads the report, the analysis script and a sample of recordings, and checks that each
+conclusion follows from its source and sample size (B2 - B4). Generated recordings and reports live under
+`logs/hextiles_balance/` and are not committed.
+
+## Design
+
+B1. Targets. "Interesting" and "rock-paper-scissors like" mean these measures; the numbers are proposals (O1).
+
+| Measure | Computed from | Target |
+| --- | --- | --- |
+| T1 Counters | The matchup matrix (B2): for attacker type a and defender type b, the production time destroyed per production time lost | No type beats every other type of its battle type per cost, none loses to all; among the types of each technology band a cycle of three or more exists (a beats b beats c beats a); every type is the best answer per cost to at least one other type |
+| T2 Use | Production events of the recordings | Every type that can be produced is built by a winner in at least 5 % of the games where the technology allows it; the build mix of winners has at least 4 types with 10 % or more of the production time |
+| T3 Lead changes | The turn lines of the recordings: strength of a player = production time of its units plus that of its cities' sizes | The median game has 2 or more changes of the leader after the protection ends; the leader at one third of the game wins less than 75 % of the games |
+| T4 Length | End lines | 90 % of the games have a winner before the turn limit; the middle half of the games lasts between half and twice the median |
+| T5 Fairness | Winner by seat and by start city | With equal players each seat wins 1 / n of the games within the 95 % interval of the sample |
+| T6 Terrain | Attack events with the terrain of both hexes | The share of defenders that survive rises with `defence_bonus`; no terrain type that units can enter holds less than 1 % of the fights and the moves |
+
+B2. Without playing. `hextiles_sim --matchups` fights every pair of unit types with the code of the rules itself
+(`execute()` on a state of two units, 2000 fights per cell and side, on each class of terrain: open, defensive,
+city), so the matrix follows any rule change by itself. It settles T1 for single fights, and what terrain and the
+city modifiers do. It says nothing of speed, fuel, vision, cargo, the technology a type needs, or stacks of mixed
+types; a conclusion about those needs B3 or B4.
+
+B3. Mass games of the bot. `hextiles_sim --games <n>` plays bots on a `Game_state` without a network and writes a
+recording per game (A10); a turn limit ends a game without a winner. It settles T3 - T5 and the part of T6 that
+movement shows: 400 games give a 95 % interval of about 5 points on a rate near one half, so a comparison of two
+variants uses 1000 games each on the same seeds, and a difference inside the interval is no finding. A weak bot
+misleads in known ways: its T2 shows its own production rule and not the worth of a type; it uses no cargo, so sea
+maps and transports are outside of what it can show; it fights without a plan, so a type that needs support looks
+worse than it is. A finding counts when it holds for every bot policy (B6), on at least three maps and with the
+seats exchanged.
+
+B4. LLM games. They are few and cost tokens: at most 10 per question until `hextiles_agents.md` step 10 has
+measured the cost. They show what the others can not: whether the rules text is understood, which plans a
+reasoning player finds (transports, combined types, fuel), which types it never considers and why, by its notes
+(A4 `note`) and its comment after the game. From fewer than 30 games no rate is quoted; a finding is an observation
+with the recording and the position it was seen at, and it becomes a proposal only when B2 or B3 supports it or
+the user decides so.
+
+B5. Variants as data. `Rule_parameters` in `core/` holds what the rules now have as constants (the battle rounds,
+the lower bound of a roll, the hit points of a captured city, the stack limit of a city, the experience limit, the
+production speed of the city sizes, the repair and defense gains of R5) and is read from `rules_v1.json` beside
+the other definition files; `get_definition_hash()` includes it. A variant is one file
+`res/hextiles/variants/<name>.json`: the reason for it, and the values it changes by type name and field, applied
+over the shipped definitions when `Tiles` loads. `hextiles`, `hextiles_agent` and `hextiles_sim` take `--variant
+<name>`; players join only with the same hash, and a recording opens only with the variant it was made with, whose
+name its header holds. The shipped files change only by an approved proposal.
+
+B6. Bot policies. The bot of A14 gets a policy: weights for what a city produces by battle type and cost, how
+strong a unit must be by the matchup matrix before it attacks, how many units defend cities. Three policies are
+named (`rush`, `expand`, `mixed`), and a game of the sim names the policy of each seat. It stays without cargo and
+without plans over several units (O2).
+
+B7. The analysis. `scripts/hextiles_balance.py report <dir>` reads the recordings of a directory, which hold
+everything it needs without the rules (the definitions, the events of each command, the turn lines, the notes),
+and writes the measures of B1 with their sample sizes and intervals, the types nobody builds, and the notes
+grouped by unit type. `compare <baseline dir> <variant dir>` states for each measure whether the variant differs
+beyond the interval.
+
+B8. The loop. A baseline report of the shipped definitions comes first. Then, one change at a time: a finding
+with its source (B2, B3 or B4) and sample; a variant with its reason; the matchup matrix and the mass games of the
+variant on the seeds of the baseline; a comparison; a second run on seeds and a map that the proposal was not made
+with; the proposal to the user with the comparison. An approved variant is merged into the shipped files, and the
+baseline report is made again.
+
+## Steps
+
+Each step is one commit; checks are the step's own test cases and script runs.
+
+1. Rule parameters and variants (`opus`). B5: `core/rule_parameters`, the variant loader in `Tiles`, `--variant`
+   in `hextiles`. Checks: core cases: the shipped `rules_v1.json` gives the same games as before (the recordings
+   of the random games are equal), a variant changes the hash and the outcome of a fight, an unknown type or field
+   in a variant is an error that names it. Re-run: the equal recordings case.
+2. `hextiles_sim` (`sonnet`). B2 and B3 with the bot of A14: `src/hextiles/sim/`, linking `hextiles_core`,
+   `hextiles_net` (for `Recording_file`) and `hextiles_play`. Checks: play cases for the matchup of two types
+   against a value computed by hand from R8; 20 games by one command, each file replays (A11) to its end; the same
+   seed gives the same file. Re-run: the replay of the 20 games.
+3. Analysis script (`sonnet`). B7. Checks: `scripts/hextiles_balance.py --self-test` on three small recordings
+   kept under `scripts/test_data/hextiles_balance/`, with every measure computed by hand in the test; `report`
+   on the 20 games of step 2.
+4. Bot policies (`opus`). B6. Checks: play cases: each policy plays to a winner on the test map for several
+   seeds; the policies differ in what they build; games are deterministic by seed and policy. Re-run: the winner
+   case.
+5. Baseline report (orchestrator). The matchup matrix, 1000 games for each pairing of policies on three maps (the
+   shipped one and two saved from the map generator), the report; then the LLM games of B4 when their cost is
+   known. Review (Fable, medium) of the report and its conclusions. The report and the first proposals go to the
+   user.
+6. The loop of B8, one proposal per round (orchestrator; an `opus` coder when a proposal needs a rule that is not
+   a parameter yet).
+
+## Open decisions
+
+- O1. The target numbers of B1. Recommendation: take them as written for the baseline report and set them again
+  with the user when it shows where the original stands.
+- O2. How good the bot has to be. The ruling of `hextiles_agents.md` keeps it for tests and as a fill-in; B6 makes
+  it a measuring tool as well. Recommendation: B6 as written (policies by weights, no cargo, no plans), with sea
+  transport and combined arms judged from B2 and B4 only; a stronger bot is a plan of its own when the baseline
+  report shows that the questions left open matter.
+- O3. A population of bot policies that play each other and keep the winners, so that "no dominant type" is
+  measured against the best policy found and not against three written by hand. Recommendation: after the first
+  round of B8, when a proposal fails its second run for the reason that a policy exploits it.
+- O4. The number of LLM games per round of the loop. Recommendation: 4 (each pairing of two models or prompts,
+  seats exchanged), set when the cost is known.
+
+## After
+
+Ranged attack and the other parts of PowerBattle that the MVP leaves out change the matchups: each gets its
+baseline report before it ships. New unit and terrain types, maps made for balance, and a rating of agents and
+bots by their games.
