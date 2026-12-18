@@ -224,6 +224,9 @@ queue in the order of the events, and a key or click of the player finishes what
 shortest time in which the eye still follows it (about 0.1 s). Below that slides of different units run at the same time, and
 moves of one unit that follow each other join into one path; explosions get shorter and overlap in the same way. The same holds when a player gets the moves of
 bots in a burst. Only a jump, a drag on the timeline and a step back show the end state at once. The time comes from `Game::update()`. It can be switched off.
+The selected unit pulses instead of blinking (user, 2026-12-18: "Add option (default on) to use alpha blend opacity animation
+instead"): opacity 1 for 0.7 s, then linear to 1/3 and back to 1 within 0.3 s together (0.15 s each way), a loop of 1 s that starts
+at full opacity with each selection. With the option off it blinks as in PowerBattle. A unit that slides has full opacity.
 The events stay as they are in this step, since a change of them makes stored recordings unreadable; if a battle needs an
 event for each strike, that comes with the new `rules_version` of step 5b.
 
@@ -289,7 +292,8 @@ Step 5 (the observer UI) is built: `doc/hextiles.md` "Observing a game", "Bots".
 
 6b. Animation and sound (`opus`). A19 and A20 in two commits. `play/` decides what is shown and played at a given time and is
    tested without a device; `Map_presenter` draws it and a small class in `game/` owns the miniaudio engine. Checks:
-   `hextiles_play_tests` with a given time: the order, the skipping, the edge of the torus, a move out of sight, slides and explosions in a replay at each speed, also "As they come", the pitch of each unit type against `8037.txt`; `hextiles_verify.py --only-animation`: screenshots in the middle
+   `hextiles_play_tests` with a given time: the order, the skipping, the edge of the torus, a move out of sight, the
+   opacity of the selected unit, slides and explosions in a replay at each speed, also "As they come", the pitch of each unit type against `8037.txt`; `hextiles_verify.py --only-animation`: screenshots in the middle
    of a slide and of an explosion, and the log of the played sounds in a headless run. Re-run: `--only-animation`. Needs the user:
    how it looks and sounds.
 
