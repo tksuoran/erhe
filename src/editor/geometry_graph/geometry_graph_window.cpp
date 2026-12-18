@@ -10,6 +10,7 @@
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/graph_mesh_bake_item.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "geometry_graph/nodes/geometry_output_node.hpp"
 #include "geometry_graph/nodes/geometry_source_nodes.hpp"
@@ -32,6 +33,8 @@
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
 #include "scene/scene_root.hpp"
+#include "texture_graph/graph_bake_store.hpp"
+#include "texture_graph/texture_graph_baker.hpp"
 #include "tools/selection_tool.hpp"
 #include "windows/inventory_slot_payload.hpp"
 #include "windows/item_reference.hpp"
@@ -824,7 +827,10 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
         run->shadow_graph.mark_dirty();
     }
     if (run->publishes) {
-        run->bake_inputs = capture_graph_mesh_bake_inputs(*graph_mesh, run->shadow_nodes);
+        run->bake_inputs  = capture_graph_mesh_bake_inputs(*graph_mesh, run->shadow_nodes);
+        run->lookup_store = graph_mesh->take_bake_lookup();
+        const std::shared_ptr<Scene_root> scene = get_hosting_scene_root(graph_mesh.get());
+        run->prepared_cache = run->lookup_store && scene && scene->is_prepared_run();
     }
     // The snapshot now owns the dirty state; edits made while the run is
     // in flight re-mark nodes dirty and trigger the next run.
@@ -852,7 +858,25 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
             if (run->bake_inputs.has_value()) {
                 run->input_key = run->bake_inputs->finish();
             }
-            run->shadow_graph.evaluate_if_dirty();
+            if (run->lookup_store && run->input_key.has_value()) {
+                try {
+                    const std::optional<Graph_mesh_bake_geometry> cached = read_graph_mesh_bake(*run->lookup_store, *run->input_key);
+                    if (cached.has_value()) {
+                        for (std::size_t i = 0; i < run->shadow_nodes.size(); ++i) {
+                            Geometry_output_node* output = dynamic_cast<Geometry_output_node*>(run->shadow_nodes[i].get());
+                            if ((output != nullptr) && output->build_baked_products(*cached)) {
+                                run->cached_output_index = i;
+                                break;
+                            }
+                        }
+                    }
+                } catch (const std::exception& e) {
+                    log_graph_editor->warn("Geometry graph mesh bake {} could not be restored: {}", run->input_key->to_hex(), e.what());
+                }
+            }
+            if (!run->cached_output_index.has_value()) {
+                run->shadow_graph.evaluate_if_dirty();
+            }
         } catch (const std::exception& e) {
             log_graph_editor->error("Geometry graph evaluation failed: {}", e.what());
             run->failed = true;
@@ -885,12 +909,43 @@ void Geometry_graph_window::finish_evaluation()
     // evaluated scene products. Main thread.
     const std::shared_ptr<Evaluation_run> run = std::move(m_evaluation_run);
     const std::vector<std::shared_ptr<Geometry_graph_node>>& live_nodes = run->target->nodes();
-    const bool superseded = run->target->graph().is_evaluation_needed();
+    const bool same_nodes = (live_nodes.size() == run->live_node_ids.size()) && std::equal(
+        live_nodes.begin(), live_nodes.end(), run->live_node_ids.begin(),
+        [](const std::shared_ptr<Geometry_graph_node>& node, const std::size_t id) { return node->get_id() == id; }
+    );
+    const bool superseded = !same_nodes || run->target->graph().is_evaluation_needed();
     const std::optional<erhe::asset_store::Key> input_key =
         (run->publishes && !run->failed && !superseded) ? run->input_key : std::nullopt;
     if (superseded && run->input_key.has_value()) {
         log_graph_editor->trace("Geometry_graph: input key omitted for superseded run of '{}'", run->target->get_name());
     }
+    if (run->cached_output_index.has_value()) {
+        if (!m_app_context.app_scenes->is_host_registered(run->target->get_item_host())) {
+            return;
+        }
+        if (superseded) {
+            if (!same_nodes) {
+                run->target->graph().mark_dirty();
+            }
+            return;
+        }
+        const std::size_t index = *run->cached_output_index;
+        Geometry_output_node& live_output = static_cast<Geometry_output_node&>(*live_nodes[index]);
+        Geometry_output_node& shadow_output = static_cast<Geometry_output_node&>(*run->shadow_nodes[index]);
+        for (const std::shared_ptr<Geometry_graph_node>& node : live_nodes) {
+            node->start_with_released_intermediates();
+        }
+        live_output.take_evaluated(shadow_output);
+        live_output.apply_evaluated_to_scene(input_key, Mesh_bake_publication::restored);
+        apply_baked_products_to_bound_nodes(run->target);
+        if (run->prepared_cache && input_key.has_value()) {
+            m_app_context.texture_graph_baker->get_bake_store().use_mesh_bake(run->target, *input_key);
+        }
+        m_app_context.geometry_graph_residency->restore_if_resident(*run->target);
+        log_graph_editor->info("Geometry graph '{}' restored from mesh bake cache", run->target->get_name());
+        return;
+    }
+    const std::uint64_t revision_before = run->target->get_baked_revision();
     for (std::size_t i = 0, end = run->shadow_nodes.size(); i < end; ++i) {
         const std::size_t live_id = run->live_node_ids[i];
         Geometry_graph_node* live_node = nullptr;
@@ -941,6 +996,17 @@ void Geometry_graph_window::finish_evaluation()
     // finishes are rare, so the scene sweep costs nothing per frame.
     if (run->publishes) {
         apply_baked_products_to_bound_nodes(run->target);
+    }
+    if (
+        run->prepared_cache && input_key.has_value() &&
+        (run->target->get_baked_revision() != revision_before) &&
+        (run->target->get_baked_input_key() == input_key) &&
+        m_app_context.app_scenes->is_host_registered(run->target->get_item_host())
+    ) {
+        const Graph_mesh_baked_products& products = run->target->get_baked_products();
+        m_app_context.texture_graph_baker->get_bake_store().request_mesh_store(
+            run->target, *input_key, Graph_mesh_bake_geometry{products.geometry, products.ghost_geometry}
+        );
     }
     Geometry_graph_residency& residency = *m_app_context.geometry_graph_residency;
     residency.start_idle_count(run->target);

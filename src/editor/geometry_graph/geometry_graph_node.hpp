@@ -83,6 +83,7 @@ public:
     // Residency (doc/editor/geometry_nodes.md "Residency"). Releasing drops the preview and the payloads
     // that hold meshes, points, instances or grids; numbers, materials and functions stay.
     void release_intermediates();
+    void start_with_released_intermediates();
     [[nodiscard]] auto has_released_input () const -> bool;
     [[nodiscard]] auto has_released_output() const -> bool;
     [[nodiscard]] auto is_preview_missing () const -> bool;

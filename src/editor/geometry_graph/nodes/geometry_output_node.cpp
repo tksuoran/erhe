@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/geometry_output_node.hpp"
+#include "geometry_graph/graph_mesh_bake_item.hpp"
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
@@ -201,12 +202,27 @@ void Geometry_output_node::evaluate(Geometry_graph& graph)
         source = get_input(0).get_geometry();
     }
 
+    const auto prepare = [](const std::shared_ptr<erhe::geometry::Geometry>& geometry) -> std::shared_ptr<erhe::geometry::Geometry> {
+        return (geometry && (geometry->get_mesh().facets.nb() > 0)) ? prepare_render_geometry(geometry) : nullptr;
+    };
+    Geometry_graph_node* ghost_node = graph.find_node_by_log_id(graph.get_ghost_node_id());
+    const std::shared_ptr<erhe::geometry::Geometry> ghost_source =
+        ((ghost_node != nullptr) && !ghost_node->is_scene_output()) ? get_designated_geometry(*ghost_node) : nullptr;
+    static_cast<void>(build_baked_products(Graph_mesh_bake_geometry{
+        .geometry       = prepare(source),
+        .ghost_geometry = prepare(ghost_source)
+    }));
+}
+
+auto Geometry_output_node::build_baked_products(const Graph_mesh_bake_geometry& baked) -> bool
+{
     m_evaluated_geometry.reset();
     m_evaluated_primitive.reset();
     m_evaluated_collision_shape.reset();
     m_evaluated_ghost_geometry.reset();
     m_evaluated_ghost_primitive.reset();
-    m_evaluated_valid = true;
+    m_evaluated_valid    = false;
+    m_evaluated_complete = false;
 
     const erhe::primitive::Build_info build_info{
         .primitive_types = {
@@ -218,30 +234,21 @@ void Geometry_output_node::evaluate(Geometry_graph& graph)
         },
         .buffer_info = m_context.mesh_memory->make_primitive_buffer_info()
     };
-
-    // A facet-less geometry (e.g. an out-of-range Conway operation index,
-    // a boolean of empty inputs) has nothing to render; treat it like a
-    // disconnected input: a valid-but-empty result makes
-    // apply_evaluated_to_scene() clear the scene mesh rather than keep a
-    // mesh with an empty primitive. The ghost bake below still runs.
-    if (source && (source->get_mesh().facets.nb() > 0)) {
-        const std::shared_ptr<erhe::geometry::Geometry> render_geometry = prepare_render_geometry(source);
-
-        std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(render_geometry);
-        const bool renderable_ok = primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals);
-        if (!renderable_ok) {
+    const std::shared_ptr<erhe::geometry::Geometry>& render_geometry = baked.geometry;
+    if (render_geometry) {
+        if (render_geometry->get_mesh().facets.nb() == 0) {
+            return false;
+        }
+        const std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(render_geometry);
+        if (!primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals)) {
             log_graph_editor->warn("Geometry_output_node: failed to build renderable mesh for '{}'", render_geometry->get_name());
-            // Leave the scene mesh as it is rather than clearing it.
-            m_evaluated_valid = false;
-            return;
+            return false;
         }
         if (!primitive->make_raytrace()) {
             log_graph_editor->warn("Geometry_output_node: failed to build raytrace shape for '{}'", render_geometry->get_name());
         }
-
         m_evaluated_geometry  = render_geometry;
         m_evaluated_primitive = primitive;
-
         if (m_physics_enabled) {
             GEO::Mesh convex_hull{};
             const bool convex_hull_ok = erhe::geometry::make_convex_hull(render_geometry->get_mesh(), convex_hull);
@@ -265,33 +272,28 @@ void Geometry_output_node::evaluate(Geometry_graph& graph)
         }
     }
 
-    // Houdini template flag: bake the ghost node's geometry as an
-    // edge-lines-only companion. No raytrace (invisible to hover /
-    // picking) and no physics; the consuming node renders it
-    // through the dedicated ghost edge-lines pass (render_wireframe
-    // flag). The fill primitive types are built too - the primitive
-    // builder's fill path is its primary path - but no composition pass
-    // draws them (the ghost mesh carries no `content` flag).
-    Geometry_graph_node* ghost_node = graph.find_node_by_log_id(graph.get_ghost_node_id());
-    if ((ghost_node != nullptr) && !ghost_node->is_scene_output()) {
-        const std::shared_ptr<erhe::geometry::Geometry> ghost_source = get_designated_geometry(*ghost_node);
-        if (ghost_source && (ghost_source->get_mesh().facets.nb() > 0)) {
-            const std::shared_ptr<erhe::geometry::Geometry> ghost_geometry = prepare_render_geometry(ghost_source);
-            std::shared_ptr<erhe::primitive::Primitive> ghost_primitive = std::make_shared<erhe::primitive::Primitive>(ghost_geometry);
-            const bool ghost_ok = ghost_primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals);
-            if (ghost_ok) {
-                m_evaluated_ghost_geometry  = ghost_geometry;
-                m_evaluated_ghost_primitive = ghost_primitive;
-            } else {
-                log_graph_editor->warn("Geometry_output_node: failed to build ghost renderable mesh for '{}'", ghost_geometry->get_name());
-            }
+    m_evaluated_valid = true;
+    const std::shared_ptr<erhe::geometry::Geometry>& ghost_geometry = baked.ghost_geometry;
+    if (ghost_geometry) {
+        if (ghost_geometry->get_mesh().facets.nb() == 0) {
+            return false;
         }
+        const std::shared_ptr<erhe::primitive::Primitive> ghost_primitive = std::make_shared<erhe::primitive::Primitive>(ghost_geometry);
+        if (!ghost_primitive->make_renderable_mesh(build_info, erhe::primitive::Normal_style::point_normals)) {
+            log_graph_editor->warn("Geometry_output_node: failed to build ghost renderable mesh for '{}'", ghost_geometry->get_name());
+            return false;
+        }
+        m_evaluated_ghost_geometry  = ghost_geometry;
+        m_evaluated_ghost_primitive = ghost_primitive;
     }
+    m_evaluated_complete = true;
+    return true;
 }
 
 void Geometry_output_node::take_evaluated(Geometry_output_node& from)
 {
     m_evaluated_valid           = from.m_evaluated_valid;
+    m_evaluated_complete        = from.m_evaluated_complete;
     m_evaluated_geometry        = std::move(from.m_evaluated_geometry);
     m_evaluated_primitive       = std::move(from.m_evaluated_primitive);
     m_evaluated_collision_shape = std::move(from.m_evaluated_collision_shape);
@@ -300,7 +302,10 @@ void Geometry_output_node::take_evaluated(Geometry_output_node& from)
     from.m_evaluated_valid = false;
 }
 
-void Geometry_output_node::apply_evaluated_to_scene(const std::optional<erhe::asset_store::Key> input_key)
+void Geometry_output_node::apply_evaluated_to_scene(
+    const std::optional<erhe::asset_store::Key> input_key,
+    const Mesh_bake_publication publication
+)
 {
     if (!m_evaluated_valid) {
         return;
@@ -329,7 +334,7 @@ void Geometry_output_node::apply_evaluated_to_scene(const std::optional<erhe::as
         products.physics_motion_mode = m_physics_motion_mode;
         products.ghost_geometry      = std::move(m_evaluated_ghost_geometry);
         products.ghost_primitive     = std::move(m_evaluated_ghost_primitive);
-        owning_graph_mesh->set_baked_products(products, input_key);
+        owning_graph_mesh->set_baked_products(products, m_evaluated_complete ? input_key : std::nullopt, publication);
     }
     m_evaluated_geometry.reset();
     m_evaluated_primitive.reset();

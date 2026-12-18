@@ -24,17 +24,34 @@ Graph_mesh::~Graph_mesh() noexcept = default;
 
 void Graph_mesh::set_baked_products(
     const Graph_mesh_baked_products& products,
-    const std::optional<erhe::asset_store::Key> input_key
+    const std::optional<erhe::asset_store::Key> input_key,
+    const Mesh_bake_publication publication
 )
 {
-    m_baked_products  = products;
-    m_baked_input_key = input_key;
+    m_baked_products   = products;
+    m_baked_input_key  = input_key;
+    m_bake_publication = publication;
     ++m_baked_revision;
 }
 
 auto Graph_mesh::get_baked_input_key() const -> const std::optional<erhe::asset_store::Key>&
 {
     return m_baked_input_key;
+}
+
+auto Graph_mesh::is_restored_from_bake() const -> bool
+{
+    return m_bake_publication == Mesh_bake_publication::restored;
+}
+
+void Graph_mesh::request_bake_lookup(const std::shared_ptr<const erhe::asset_store::Asset_store>& store)
+{
+    m_bake_lookup_store = store;
+}
+
+auto Graph_mesh::take_bake_lookup() -> std::shared_ptr<const erhe::asset_store::Asset_store>
+{
+    return std::move(m_bake_lookup_store);
 }
 
 auto Graph_mesh::get_baked_products() const -> const Graph_mesh_baked_products&

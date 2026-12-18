@@ -1,5 +1,6 @@
 #pragma once
 
+#include "geometry_graph/graph_mesh_bake_item.hpp"
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/node_bake.hpp"
 
@@ -19,6 +20,7 @@
 #include <string>
 #include <vector>
 
+namespace erhe              { class Item_base; }
 namespace erhe::asset_store { class Asset_store; }
 namespace erhe::graph       { class Node; }
 
@@ -27,6 +29,7 @@ enum class Graph_bake_format : unsigned int; // scene/generated/graph_bake_forma
 namespace editor {
 
 class App_context;
+class Graph_mesh;
 class Bake_encode_job;
 class Derived_data_cache;
 class Graph_texture;
@@ -112,6 +115,9 @@ public:
 
     // The change site of Scene_settings::cache_limit_pc_mib and cache_limit_quest_mib.
     void on_cache_limit_changed();
+    [[nodiscard]] auto get_mesh_cache_store() -> std::shared_ptr<const erhe::asset_store::Asset_store>;
+    void use_mesh_bake(const std::shared_ptr<Graph_mesh>& graph, const erhe::asset_store::Key& key);
+    void request_mesh_store(const std::shared_ptr<Graph_mesh>& graph, const erhe::asset_store::Key& key, const Graph_mesh_bake_geometry& geometry);
 
     // Once per frame, before the frame's bakes: finishes the running task and starts the next bake's.
     void update(Texture_renderer& renderer);
@@ -168,8 +174,8 @@ private:
     class Cache_use
     {
     public:
-        std::weak_ptr<Graph_texture> graph_texture;
-        erhe::asset_store::Key       key;
+        std::weak_ptr<erhe::Item_base> graph;
+        erhe::asset_store::Key         key;
     };
 
     [[nodiscard]] auto can_encode(const Bake_use& use, const std::optional<Block_family>& family) const -> bool;
@@ -192,7 +198,7 @@ private:
         Texture_renderer&                  renderer,
         std::vector<Installed_bake>&       out
     ) -> bool;
-    void add_cache_use (const std::weak_ptr<Graph_texture>& graph_texture, const erhe::asset_store::Key& key);
+    void add_cache_use (const std::weak_ptr<erhe::Item_base>& graph, const erhe::asset_store::Key& key);
     void add_cache_uses(const std::weak_ptr<Graph_texture>& graph_texture, const Node_bake& bake, const std::optional<Block_family>& family);
     void collect(Request& request);
     // False when the bake needs no task.
@@ -206,7 +212,15 @@ private:
     std::shared_ptr<Derived_data_cache> m_cache;
     std::vector<Cache_use>              m_cache_uses;
     bool                                m_cache_changed{false}; // used, written or its limit changed since the last update
+    class Mesh_store_request
+    {
+    public:
+        erhe::asset_store::Key   key;
+        Graph_mesh_bake_geometry geometry;
+    };
+
     std::deque<Request>                 m_requests;
+    std::deque<Mesh_store_request>      m_mesh_requests;
     std::shared_ptr<Background_task>    m_task;
 };
 

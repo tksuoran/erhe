@@ -1128,6 +1128,8 @@ public:
     // controlled meshes (doc/editor/gltf_scene_roundtrip.md phase 3
     // exclusion hook).
     std::unordered_set<const erhe::scene::Mesh*> excluded_meshes{};
+    // Keep the node and its children, with its mesh data omitted.
+    std::unordered_set<const erhe::scene::Mesh*> excluded_mesh_data{};
     // Items the application keeps out of the file: a prim whose flag bits
     // meet excluded_item_flag_bits (the editor's rendertarget meshes, UI
     // quads rendered into every frame with no serializable source image)

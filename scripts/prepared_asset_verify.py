@@ -182,6 +182,7 @@ KIND_TEXTURE      = 5
 KIND_BASIS_TEXTURE = 6
 KIND_PVS          = 7
 KIND_GRAPH_PROGRAM = 17
+KIND_GRAPH_MESH_BAKE = 18
 # Basis Universal KTX2 images of the Bistro download (doc/agents/linux.md); the texture checks skip without them.
 BASIS_DIR    = os.path.join("res", "editor", "assets", "bistro_lights_compressed")
 BASIS_IMAGES = ("MASTER_Trim_Cornice_BaseColor-MASTER_Trim_Cornice_BaseColor.ktx2", "MASTER_Trim_Cornice_Normal.ktx2")
@@ -2389,6 +2390,185 @@ def phase_graph_inputs(args, work):
             editor.stop()
 
 
+def phase_graph_meshes(args, work):
+    source_dir = os.path.join(work, "mesh_source")
+    run_dir = os.path.join(work, "mesh_run")
+    os.makedirs(source_dir)
+    os.makedirs(run_dir)
+    source = os.path.join(source_dir, "graphs.glb")
+    save_as = os.path.join(source_dir, "graphs_copy.glb")
+    group = os.path.join(source_dir, "box.json")
+    with open(group, "w", encoding="utf-8") as handle:
+        json.dump({
+            "version": 1,
+            "nodes": [{"type": "mesh_box"}, {"type": "group_output"}],
+            "links": [{"source_node": 0, "source_slot": 0, "sink_node": 1, "sink_slot": 0}],
+        }, handle)
+
+    def publication(editor, scene, name, revision=1):
+        deadline = time.monotonic() + 60.0
+        while time.monotonic() < deadline:
+            entries = editor.call("get_graph_meshes", {"scene_name": scene})["graph_meshes"]
+            result = next((entry for entry in entries if entry["name"] == name), {})
+            if result.get("has_bake") and result["baked_revision"] >= revision and result["baked_input_key"]:
+                return result
+            editor.wait_frames(1)
+        raise RuntimeError(f"{name} did not publish revision {revision} in {scene}: {result}")
+
+    def details(editor, scene, node):
+        return editor.call("get_node_details", {"scene_name": scene, "node_name": node})
+
+    def read_bound_mesh(editor, scene, node):
+        carrier = details(editor, scene, node)
+        mesh = carrier.get("mesh")
+        if mesh is None:
+            child_meshes = [
+                details(editor, scene, child).get("mesh")
+                for child in carrier.get("children", []) if not child.endswith(" Ghost Mesh")
+            ]
+            mesh = next((child for child in child_meshes if child), {})
+        return (mesh.get("primitive_count"), mesh.get("facet_count"), mesh.get("world_aabb"))
+
+    def add(editor, type_name, parameters=None):
+        node = editor.call("geometry_graph_add_node", {"type": type_name})["id"]
+        if parameters is not None:
+            editor.call("geometry_graph_set_parameter", {"node_id": node, "parameters": parameters})
+        return node
+
+    def connect(editor, source_node, sink_node, sink_slot=0):
+        editor.call("geometry_graph_connect", {
+            "source_node_id": source_node, "source_slot": 0, "sink_node_id": sink_node, "sink_slot": sink_slot,
+        })
+
+    graph_name = "Portable Mesh Graph"
+    fallback = "File Mesh Graph"
+    carrier = "Portable Carrier"
+    fallback_carrier = "File Carrier"
+    writer = Asset_editor(args.editor)
+    try:
+        scene = writer.scene_names()[0]
+        writer.set_export_settings(scene, {**NO_BAKE, "pvs_mode": "off"})
+        for name, binding in ((graph_name, carrier), (fallback, fallback_carrier)):
+            writer.call("create_node", {"name": binding, "scene_name": scene})
+            writer.call("create_graph_mesh", {"name": name, "scene_name": scene})
+            if name == graph_name:
+                scalar = add(writer, "float", {"value": 1.5})
+                geometry = add(writer, "mesh_sphere")
+                connect(writer, scalar, geometry)
+            else:
+                geometry = add(writer, "group", {"path": group})
+            connect(writer, geometry, add(writer, "output"))
+            writer.call("set_node_graph_mesh", {"scene_name": scene, "node_name": binding, "graph_mesh": name})
+            publication(writer, scene, name)
+        writer.wait_idle()
+        authored_meshes = [read_bound_mesh(writer, scene, node) for node in (carrier, fallback_carrier)]
+        check("mesh bakes: both source bindings have triangles", all(mesh[1] for mesh in authored_meshes), str(authored_meshes))
+        key = publication(writer, scene, graph_name)["baked_input_key"]
+        writer.save(scene, source)
+    finally:
+        writer.stop()
+
+    exporter = Asset_editor(args.editor)
+    try:
+        scene = exporter.load(source)
+        publication(exporter, scene, graph_name)
+        publication(exporter, scene, fallback)
+        status = exporter.export(scene, "pc")
+        check("mesh bakes: prepared export succeeds", status.get("state") == "done", counts_text(status))
+        exporter.save(scene, save_as)
+    finally:
+        exporter.stop()
+
+    sidecar = os.path.splitext(save_as)[0] + ".erhe_editor"
+    items, _ = read_store(sidecar)
+    check("mesh bakes: Save As writes both bakes beside the new scene",
+          sum(item[0] == KIND_GRAPH_MESH_BAKE for item in items.values()) == 2)
+
+    reader = Asset_editor(args.editor)
+    try:
+        reopened = reader.load(save_as)
+        cached = publication(reader, reopened, graph_name)
+        check("mesh bakes: a fresh editor restores the first publication from the sidecar",
+              cached["restored_from_bake"] and cached["baked_revision"] == 1 and cached["baked_input_key"] == key, str(cached))
+        memory = next(entry for entry in reader.call("get_geometry_graph_memory")["graphs"]
+                      if entry["scene"] == reopened and entry["graph_mesh"] == graph_name)
+        check("mesh bakes: installed nodes begin released", memory["payload_count"] == 0 and not memory["evaluation_pending"], str(memory))
+        check("mesh bakes: the sidecar restores the same bound geometry", read_bound_mesh(reader, reopened, carrier) == authored_meshes[0])
+
+        reader.call("set_geometry_graph_target", {"graph_mesh": graph_name, "scene_name": reopened})
+        graph = reader.call("get_geometry_graph")
+        scalar_node = next(node for node in graph["nodes"] if node["type"] == "float")
+        check("mesh bakes: reading a released scalar restores its value without a publication",
+              scalar_node["output_payloads"][0].get("value") == 1.5 and publication(reader, reopened, graph_name)["baked_revision"] == 1,
+              str(scalar_node["output_payloads"]))
+        reader.call("geometry_graph_set_parameter", {"node_id": scalar_node["id"], "parameters": {"value": 2.0}})
+        edited = publication(reader, reopened, graph_name, revision=2)
+        check("mesh bakes: editing the restored graph publishes its own key",
+              not edited["restored_from_bake"] and edited["baked_input_key"] != key, str(edited))
+        reader.close(reopened)
+
+        with sqlite3.connect(sidecar) as database:
+            database.execute("UPDATE item SET meta = '{}' WHERE kind = ?", (KIND_GRAPH_MESH_BAKE,))
+        reopened = reader.load(save_as)
+        cold = publication(reader, reopened, graph_name)
+        check("mesh bakes: a damaged sidecar item falls back to evaluation",
+              not cold["restored_from_bake"] and cold["baked_input_key"] == key, str(cold))
+    finally:
+        reader.stop()
+
+    prepared = os.path.join(run_dir, "graphs.pc.erhe_prepared")
+    os.replace(os.path.join(source_dir, "graphs.pc.erhe_prepared"), prepared)
+    items, records = read_store(prepared)
+    document = scene_item_document(items[records["prepared.scene_key"]][4])
+    graphs = document.get("extensions", {}).get("ERHE_node_graphs", {}).get("graph_meshes", [])
+    check("mesh bakes: prepared Scene contains the portable graph and no stored mesh bake",
+          [entry["name"] for entry in graphs] == [graph_name] and not any(item[0] == KIND_GRAPH_MESH_BAKE for item in items.values()),
+          str([entry["name"] for entry in graphs]))
+    shutil.rmtree(source_dir)
+
+    workdir = make_workdir(work, "mesh_cache_workdir")
+    cache = os.path.join(workdir, "cache", "derived_data.erhe_cache")
+    prepared_hash = sha256_of(prepared)
+    for label, warm in (("cold", False), ("warm", True)):
+        editor = Asset_editor(args.editor, workdir)
+        try:
+            scene = editor.load(prepared)
+            result = publication(editor, scene, graph_name)
+            editor.wait_idle()
+            check(f"mesh bakes: {label} prepared start publishes once",
+                  result["baked_revision"] == 1 and result["baked_input_key"] == key and result["restored_from_bake"] == warm,
+                  str(result))
+            meshes = [read_bound_mesh(editor, scene, name) for name in (carrier, fallback_carrier)]
+            check(f"mesh bakes: {label} prepared start loads the graph binding and fallback triangles",
+                  meshes[0] == authored_meshes[0] and meshes[1][0] == authored_meshes[1][0] and
+                  meshes[1][2] == authored_meshes[1][2] and
+                  details(editor, scene, carrier).get("geometry_graph_mesh", {}).get("graph_mesh") == graph_name,
+                  str(meshes))
+            if warm:
+                # An unused texture bake competes for the same limit as the live mesh bake.
+                with contextlib.closing(sqlite3.connect(cache)) as database:
+                    old_texture = b"\x01" * 16
+                    row = database.execute(
+                        "INSERT INTO item (key, kind, target, stamp, payload_size, meta, info) VALUES (?, 16, '', 'zstd', 64, '{}', '1')",
+                        (old_texture,),
+                    ).lastrowid
+                    database.execute("INSERT INTO item_payload (id, payload) VALUES (?, zeroblob(64))", (row,))
+                    database.commit()
+                editor.call("set_scene_settings", {
+                    "scene_name": scene, "merge": True, "settings": {"_version": 7, "cache_limit_pc_mib": 0},
+                })
+                editor.wait_idle()
+                remaining, _ = read_store(cache)
+                check("mesh bakes: the shared limit evicts an unused texture bake and retains the bound mesh bake",
+                      set(remaining) == {key}, str(list(remaining)))
+        finally:
+            editor.stop()
+        cached_items, _ = read_store(cache)
+        check(f"mesh bakes: {label} prepared start keeps one derived mesh item",
+              sum(item[0] == KIND_GRAPH_MESH_BAKE for item in cached_items.values()) == 1)
+    check("mesh bakes: prepared bytes survive cold and warm starts", sha256_of(prepared) == prepared_hash)
+
+
 def phase_cache_database(args, work, prepared, source_images, images_dir):
     """The prepared runs of an asset exported with graph_textures load (doc/editor/prepared_assets.md "Cache
     database"), in a working directory whose cache/ is this phase's own: the first bakes and stores, the second
@@ -4253,6 +4433,7 @@ def check_groups(args):
         (args.only_multi, [("multi", phase_several_files)]),
         (args.only_navigation, [("navigation", phase_navigation)]),
         (args.only_graph_textures, graph_groups),
+        (args.only_graph_meshes, [("graph_meshes", phase_graph_meshes)]),
         (args.only_status, [("status", phase_export_and_open)]),
     ):
         if selected:
@@ -4264,6 +4445,7 @@ def check_groups(args):
         ("textures", phase_textures),
         ("encoding", phase_texture_encoding),
         *graph_groups,
+        ("graph_meshes", phase_graph_meshes),
         ("identities", phase_identities),
         ("world", phase_world_space),
     ]
@@ -4294,6 +4476,7 @@ def main():
     parser.add_argument("--only-multi", action="store_true", help="run the several-files checks alone")
     parser.add_argument("--only-navigation", action="store_true", help="run the navigation checks alone")
     parser.add_argument("--only-graph-textures", action="store_true", help="run the graph_textures checks alone")
+    parser.add_argument("--only-graph-meshes", action="store_true", help="run the graph mesh bake checks alone")
     parser.add_argument("--only-status", action="store_true", help="run the first Export and the re-export, status and open checks alone")
     verify_jobs.add_arguments(parser)
     args = parser.parse_args()

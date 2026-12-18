@@ -1,6 +1,7 @@
 #pragma once
 
 #include "geometry_graph/geometry_graph.hpp"
+#include "geometry_graph/graph_mesh_bake_item.hpp"
 #include "editor_item_bits.hpp"
 // Complete type needed: Graph_asset::set_item_host (a virtual, instantiated
 // with the class) forwards the host to the nodes.
@@ -99,8 +100,16 @@ public:
     // apply_evaluated_to_scene() (main thread); consumed by the bound
     // nodes. Every publish advances the revision so late binders can apply
     // the latest bake immediately.
-    void set_baked_products(const Graph_mesh_baked_products& products, std::optional<erhe::asset_store::Key> input_key = {});
+    void set_baked_products(
+        const Graph_mesh_baked_products& products,
+        std::optional<erhe::asset_store::Key> input_key = {},
+        Mesh_bake_publication publication = Mesh_bake_publication::evaluated
+    );
     [[nodiscard]] auto get_baked_input_key() const -> const std::optional<erhe::asset_store::Key>&;
+    [[nodiscard]] auto is_restored_from_bake() const -> bool;
+
+    void request_bake_lookup(const std::shared_ptr<const erhe::asset_store::Asset_store>& store);
+    [[nodiscard]] auto take_bake_lookup() -> std::shared_ptr<const erhe::asset_store::Asset_store>;
     [[nodiscard]] auto get_baked_products() const -> const Graph_mesh_baked_products&;
     [[nodiscard]] auto get_baked_revision() const -> uint64_t;
 
@@ -151,6 +160,8 @@ private:
     Graph_mesh_baked_products                         m_baked_products;
     uint64_t                                          m_baked_revision{0};
     std::optional<erhe::asset_store::Key>              m_baked_input_key;
+    Mesh_bake_publication                             m_bake_publication{Mesh_bake_publication::evaluated};
+    std::shared_ptr<const erhe::asset_store::Asset_store> m_bake_lookup_store;
     bool                                              m_node_push_requested{false};
     bool                                              m_restore_requested{false};
     std::vector<std::size_t>                          m_sdf_raymarch_node_ids; // parallel to m_sdf_raymarch_sources

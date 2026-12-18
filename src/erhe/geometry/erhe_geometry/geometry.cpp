@@ -1880,6 +1880,56 @@ void build_extra_connectivity(
     }
 }
 
+auto Geometry::restore_edge_connectivity() -> bool
+{
+    const GEO::index_t edge_count = m_mesh.edges.nb();
+    const GEO::index_t vertex_count = m_mesh.vertices.nb();
+    m_vertex_to_edges.begin_count(vertex_count);
+    for (const GEO::index_t edge : m_mesh.edges) {
+        const GEO::index_t a = m_mesh.edges.vertex(edge, 0);
+        const GEO::index_t b = m_mesh.edges.vertex(edge, 1);
+        if ((a >= vertex_count) || (b >= vertex_count) || (a == b)) {
+            return false;
+        }
+        m_vertex_to_edges.count(a);
+        m_vertex_to_edges.count(b);
+    }
+    m_vertex_to_edges.begin_fill();
+    for (const GEO::index_t edge : m_mesh.edges) {
+        m_vertex_to_edges.add(m_mesh.edges.vertex(edge, 0), edge);
+        m_vertex_to_edges.add(m_mesh.edges.vertex(edge, 1), edge);
+    }
+
+    m_corner_to_edge.resize(m_mesh.facet_corners.nb());
+    m_edge_to_facets.begin_count(edge_count);
+    for (const GEO::index_t facet : m_mesh.facets) {
+        for (const GEO::index_t corner : m_mesh.facets.corners(facet)) {
+            const GEO::index_t next = m_mesh.facets.next_corner_around_facet(facet, corner);
+            const GEO::index_t a = m_mesh.facet_corners.vertex(corner);
+            const GEO::index_t b = m_mesh.facet_corners.vertex(next);
+            if ((a >= vertex_count) || (b >= vertex_count) || (a == b)) {
+                return false;
+            }
+            const std::span<const GEO::index_t> edges = m_vertex_to_edges.get(a);
+            const auto edge = std::ranges::find_if(edges, [this, b](const GEO::index_t candidate) {
+                return (m_mesh.edges.vertex(candidate, 0) == b) || (m_mesh.edges.vertex(candidate, 1) == b);
+            });
+            if (edge == edges.end()) {
+                return false;
+            }
+            m_corner_to_edge[corner] = *edge;
+            m_edge_to_facets.count(*edge);
+        }
+    }
+    m_edge_to_facets.begin_fill();
+    for (const GEO::index_t facet : m_mesh.facets) {
+        for (const GEO::index_t corner : m_mesh.facets.corners(facet)) {
+            m_edge_to_facets.add(m_corner_to_edge[corner], facet);
+        }
+    }
+    return true;
+}
+
 void Geometry::update_connectivity()
 {
     ERHE_PROFILE_FUNCTION();

@@ -26,6 +26,7 @@
 #include "renderers/pvs_baker.hpp"
 #include "texture_graph/bake_compression.hpp"
 #include "texture_graph/bake_run.hpp"
+#include "geometry_graph/graph_mesh.hpp"
 #include "texture_graph/graph_bake_export.hpp"
 #include "texture_graph/graph_bake_store.hpp"
 #include "texture_graph/graph_texture.hpp"
@@ -260,7 +261,7 @@ void collect_export_shapes(
         ) {
             continue;
         }
-        if (mesh != nullptr) {
+        if ((mesh != nullptr) && !arguments.excluded_mesh_data.contains(mesh)) {
             const glm::mat4* world_from_node = nullptr;
             if (arguments.world_bake != nullptr) {
                 const auto baked = arguments.world_bake->baked_meshes.find(mesh);
@@ -625,6 +626,7 @@ public:
     std::map<Key, std::vector<std::size_t>>                                  textures_by_basis_key;
     // A status: the items the scene's graphs ask the editor asset for.
     std::vector<Key>                                                         graph_bake_item_keys;
+    std::vector<Key>                                                         graph_mesh_bake_item_keys;
     // The material slots that sample a texture graph bake: the Texture item each is written against
     // (nullopt: written empty, as for a graph the Scene item holds), and each material's values with
     // its bakes uncompressed (doc/editor/prepared_assets.md "Export").
@@ -851,6 +853,12 @@ auto begin_scene_export(
             arguments.root_node, arguments, file_of, 0, 0, impl.shapes, impl.shape_indices, impl.world_primitives,
             materials, material_files, material_set
         );
+        for (const std::shared_ptr<erhe::primitive::Material>& material : arguments.extra_materials) {
+            if (material_set.insert(material.get()).second) {
+                materials.push_back(material.get());
+                material_files.push_back(0);
+            }
+        }
         for (std::size_t i = 0, end = impl.world_primitives.size(); i < end; ++i) {
             impl.world_primitive_indices.emplace(std::pair{impl.world_primitives[i].mesh, impl.world_primitives[i].primitive_index}, i);
         }
@@ -903,6 +911,14 @@ auto begin_scene_export(
         }
         if (mode != Scene_export_mode::export_items) {
             collect_graph_bake_item_keys(context, scene_root, impl.graph_bake_item_keys);
+            if (content_library) {
+                for (const std::shared_ptr<Graph_mesh>& graph : content_library->get_all<Graph_mesh>()) {
+                    const std::optional<Key>& key = graph->get_baked_input_key();
+                    if (key.has_value() && impl.editor_asset->get_store().contains(*key)) {
+                        impl.graph_mesh_bake_item_keys.push_back(*key);
+                    }
+                }
+            }
         }
     }
     collect_export_textures(materials, material_files, graph_bakes, impl.textures, impl.texture_indices);
@@ -2774,6 +2790,10 @@ auto Scene_export::Impl::compute_status() -> bool
         asked[Item_kind::graph_bake].insert(key);
         ask(0, Item_kind::graph_bake, key);
     }
+    for (const Key& key : graph_mesh_bake_item_keys) {
+        asked[Item_kind::graph_mesh_bake].insert(key);
+        ask(0, Item_kind::graph_mesh_bake, key);
+    }
 
     // The Scene item Export would write, in memory; a key check leaves it to a status job, which holds the scene read-only.
     std::optional<Key> scene_key;
@@ -2888,7 +2908,10 @@ auto Scene_export::Impl::compute_status() -> bool
         if (scene_key.has_value()) {
             std::set<Key> all_asked;
             for (const auto& [kind, keys] : asked) {
-                if ((kind != Item_kind::basis_texture) && (kind != Item_kind::navigation_mesh) && (kind != Item_kind::graph_bake)) {
+                if (
+                    (kind != Item_kind::basis_texture) && (kind != Item_kind::navigation_mesh) &&
+                    (kind != Item_kind::graph_bake) && (kind != Item_kind::graph_mesh_bake)
+                ) {
                     all_asked.insert(keys.begin(), keys.end());
                 }
             }

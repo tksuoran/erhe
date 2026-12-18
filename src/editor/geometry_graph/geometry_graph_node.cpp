@@ -329,6 +329,17 @@ void Geometry_graph_node::release_intermediates()
     }
 }
 
+void Geometry_graph_node::start_with_released_intermediates()
+{
+    std::fill(m_input_payloads.begin(), m_input_payloads.end(), Geometry_payload{});
+    std::fill(m_output_payloads.begin(), m_output_payloads.end(), Geometry_payload{});
+    m_input_released  = !m_input_payloads.empty();
+    m_output_released = !m_output_payloads.empty();
+    if (m_output_released && !is_scene_output()) {
+        mark_preview_missing();
+    }
+}
+
 auto Geometry_graph_node::has_released_input() const -> bool
 {
     return m_input_released;

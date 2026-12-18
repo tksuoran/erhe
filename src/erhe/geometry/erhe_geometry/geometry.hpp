@@ -1023,6 +1023,7 @@ public:
     void generate_mesh_facet_texture_coordinates(std::size_t usage_index = 1);
     void build_edges();
     void update_connectivity();
+    [[nodiscard]] auto restore_edge_connectivity() -> bool;
     void merge_coplanar_neighbors();
 
     // Returns empty string if mesh is valid, or a description of the first problem found.

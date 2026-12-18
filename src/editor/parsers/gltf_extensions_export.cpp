@@ -414,7 +414,8 @@ void add_gltf_editor_state(
     const Physics_description_items&   physics_items,
     const Gltf_editor_state_scope      scope,
     const std::unordered_set<const Graph_texture*>* const exported_graphs,
-    const std::string_view             editor_asset_record
+    const std::string_view             editor_asset_record,
+    const std::unordered_set<const Graph_mesh*>& exported_mesh_graphs
 )
 {
     const bool scene_file = (scope == Gltf_editor_state_scope::scene_file);
@@ -457,21 +458,26 @@ void add_gltf_editor_state(
         // rebuilds on load.
         const Geometry_graph_mesh_entry* const graph_mesh_entry =
             scene_root.get_geometry_graph_mesh_system().find_entry(*node.get());
-        // A Scene item writes the graph's mesh as a mesh (its derived triangles).
+        const std::optional<Geometry_graph_mesh_data> graph_mesh_data = read_geometry_graph_mesh(*node.get());
+        const Graph_mesh* graph_mesh = graph_mesh_data.has_value() ? graph_mesh_data->graph_mesh.get() : nullptr;
+        const bool exports_binding = (graph_mesh != nullptr) && (scene_file || exported_mesh_graphs.contains(graph_mesh));
         if (graph_mesh_entry != nullptr) {
-            if (graph_mesh_entry->mesh && scene_file) {
-                arguments.excluded_meshes.insert(graph_mesh_entry->mesh.get());
+            if (graph_mesh_entry->mesh && exports_binding) {
+                if (graph_mesh_entry->mesh.get() == node.get()) {
+                    arguments.excluded_mesh_data.insert(graph_mesh_entry->mesh.get());
+                } else {
+                    arguments.excluded_meshes.insert(graph_mesh_entry->mesh.get());
+                }
             }
             if (graph_mesh_entry->ghost_mesh) {
                 arguments.excluded_meshes.insert(graph_mesh_entry->ghost_mesh.get());
             }
         }
-        const std::optional<Geometry_graph_mesh_data> graph_mesh_data = read_geometry_graph_mesh(*node.get());
-        if (scene_file && graph_mesh_data.has_value() && graph_mesh_data.value().graph_mesh) {
+        if (exports_binding) {
             data->node_bindings.push_back(
                 Node_binding_record{
                     .node            = node.get(),
-                    .graph_mesh_name = graph_mesh_data.value().graph_mesh->get_name(),
+                    .graph_mesh_name = graph_mesh->get_name(),
                 }
             );
         }
@@ -783,8 +789,11 @@ void add_gltf_editor_state(
             );
         }
     }
-    if (content_library && scene_file) {
+    if (content_library) {
         for (const std::shared_ptr<Graph_mesh>& graph_mesh : content_library->get_all<Graph_mesh>()) {
+            if (!scene_file && !exported_mesh_graphs.contains(graph_mesh.get())) {
+                continue;
+            }
             data->graph_meshes.push_back(
                 nlohmann::json{
                     {"name",  graph_mesh->get_name()},

@@ -119,9 +119,15 @@ load functional.
 
 ## Steps
 
-1. **Input identity (D1).** Exercise an edit during a worker run.
-   Graph-produced scene meshes need producer ordering before they can
-   supply a key. Groups with scene-dependent members use ordinary evaluation.
+The input-key checks cover changes during evaluation and nested group files.
+The codec checks cover precision, attributes, malformed items and empty and
+ghost-only payloads. Fresh-process checks cover a Save As sidecar, released
+payload restoration, an edit of the restored graph, damaged editor items,
+cold and warm prepared starts and eviction across both bake kinds.
+
+1. **Input identity (D1).** Resolve graph-produced scene meshes in producer
+   order before they can supply a key. Groups with scene-dependent members
+   use ordinary evaluation.
 2. **Payload and released installation (D2).** Add the item codec and
    share output product construction. Test empty and ghost-only outputs,
    polygon and attribute round trips and malformed data. Extend the

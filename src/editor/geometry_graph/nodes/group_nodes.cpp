@@ -207,13 +207,17 @@ void Group_node::ensure_loaded()
     if (m_path.empty()) {
         return;
     }
-    if (!load_subgraph(std::filesystem::path{m_path})) {
-        unload_subgraph();
-        // Remember the failed path so the load is not retried every
-        // evaluation; committing the path again retries.
-        m_load_attempted = true;
-        m_loaded_path    = m_path;
+    try {
+        if (load_subgraph(std::filesystem::path{m_path})) {
+            return;
+        }
+    } catch (const nlohmann::json::exception& error) {
+        log_graph_editor->warn("Group node: invalid group asset '{}': {}", m_path, error.what());
     }
+    unload_subgraph();
+    // Remember the failed path until it is committed again.
+    m_load_attempted = true;
+    m_loaded_path    = m_path;
 }
 
 auto Group_node::make_bake_clone() const -> std::shared_ptr<Group_node>

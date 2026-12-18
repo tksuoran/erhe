@@ -1862,6 +1862,7 @@ auto Mcp_server::query_graph_meshes(const json& args) -> std::string
                 {"baked_input_key", graph_mesh->get_baked_input_key().has_value()
                     ? json(graph_mesh->get_baked_input_key()->to_hex())
                     : json(nullptr)},
+                {"restored_from_bake", graph_mesh->is_restored_from_bake()},
                 {"has_bake",       static_cast<bool>(graph_mesh->get_baked_products().primitive)},
                 {"baked_material", graph_mesh->get_baked_products().material ? graph_mesh->get_baked_products().material->get_name() : std::string{}},
                 {"sdf_function_outputs",         sdf_function_outputs},

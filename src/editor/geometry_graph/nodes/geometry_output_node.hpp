@@ -1,6 +1,7 @@
 #pragma once
 
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/graph_mesh_bake_item.hpp"
 #include "geometry_graph/material_reference_parameter.hpp"
 
 #include "erhe_asset_store/key.hpp"
@@ -69,12 +70,18 @@ public:
     // Publishes the products of the latest evaluate() to the owning
     // Graph_mesh asset. No-op when evaluate() has not run since the last
     // apply. Main thread only.
-    void apply_evaluated_to_scene(std::optional<erhe::asset_store::Key> input_key = {});
+    void apply_evaluated_to_scene(
+        std::optional<erhe::asset_store::Key> input_key = {},
+        Mesh_bake_publication publication = Mesh_bake_publication::evaluated
+    );
 
     // Moves the evaluated products from a shadow clone of this node onto
     // this (live) node, so a background evaluation's results can be
     // applied here via apply_evaluated_to_scene().
     void take_evaluated(Geometry_output_node& from);
+
+    // Rebuilds runtime products from already render-processed mesh geometry.
+    [[nodiscard]] auto build_baked_products(const Graph_mesh_bake_geometry& baked) -> bool;
 
 private:
     App_context&                               m_context;
@@ -87,6 +94,7 @@ private:
     // A valid result with a null geometry means "input empty or
     // disconnected": apply clears the scene mesh primitives.
     bool                                              m_evaluated_valid{false};
+    bool                                              m_evaluated_complete{false};
     std::shared_ptr<erhe::geometry::Geometry>         m_evaluated_geometry;
     std::shared_ptr<erhe::primitive::Primitive>       m_evaluated_primitive;
     std::shared_ptr<erhe::physics::ICollision_shape>  m_evaluated_collision_shape;

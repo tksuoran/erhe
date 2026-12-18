@@ -25,6 +25,10 @@
 #   include "assets/navigation_item.hpp"
 #endif
 #include "content_library/content_library.hpp"
+#include "geometry_graph/geometry_graph_mesh.hpp"
+#include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/graph_mesh_bake_item.hpp"
+#include "geometry_graph/graph_mesh_serialization.hpp"
 #include "scene/scene_root.hpp"
 #include "texture_graph/graph_bake_export.hpp"
 #include "texture_graph/graph_bake_store.hpp"
@@ -52,6 +56,7 @@
 
 #include "items.hpp"
 
+#include "erhe_asset_store/asset_store.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
@@ -1993,6 +1998,14 @@ public:
     {
     }
 
+    class Mesh_bake_save
+    {
+    public:
+        erhe::asset_store::Key       published_key;
+        Graph_mesh_bake_inputs      inputs;
+        Graph_mesh_bake_geometry    geometry;
+    };
+
     Scene_root&                                         scene_root;
     std::shared_ptr<erhe::scene::Node>                  root_node;
     std::filesystem::path                               path;
@@ -2010,6 +2023,8 @@ public:
     std::optional<erhe::gltf::Gltf_export_arguments>    export_arguments;
     Overwritten_sources                                 overwritten;
     std::string                                         editor_asset_record; // R2.2, relative to the written file
+    std::shared_ptr<Editor_asset>                       mesh_bake_asset;
+    std::vector<Mesh_bake_save>                         mesh_bakes;
     std::size_t                                         detached_primitive_count{0};
     std::unique_ptr<Terrain_store_snapshot>             terrain_store; // a scene file's terrains (doc/editor/terrain.md "Storage")
     Terrain_store_result                                terrain_store_result;
@@ -2116,6 +2131,34 @@ auto begin_scene_save_gltf(
     }
     // R2.2: a scene file records its editor asset; a Scene item does not.
     if (kind == Gltf_scene_save_kind::scene) {
+        const std::shared_ptr<Content_library> library = scene_root.get_content_library();
+        if (library && (context.editor_asset_registry != nullptr)) {
+            for (const std::shared_ptr<Graph_mesh>& graph_mesh : library->get_all<Graph_mesh>()) {
+                const std::optional<erhe::asset_store::Key> published_key = graph_mesh->get_baked_input_key();
+                if (!published_key.has_value()) {
+                    continue;
+                }
+                for (const std::shared_ptr<Geometry_graph_node>& node : graph_mesh->nodes()) {
+                    node->prepare_for_evaluation();
+                }
+                std::optional<Graph_mesh_bake_inputs> inputs = capture_graph_mesh_bake_inputs(*graph_mesh);
+                if (inputs.has_value()) {
+                    const Graph_mesh_baked_products& products = graph_mesh->get_baked_products();
+                    impl.mesh_bakes.push_back(Gltf_scene_save::Impl::Mesh_bake_save{
+                        .published_key = *published_key,
+                        .inputs        = std::move(*inputs),
+                        .geometry      = {products.geometry, products.ghost_geometry}
+                    });
+                }
+            }
+            if (!impl.mesh_bakes.empty()) {
+                const std::filesystem::path destination = normalize_asset_path(path);
+                const std::filesystem::path record = (destination == normalize_asset_path(scene_root.get_source_path()))
+                    ? scene_root.get_editor_asset_record()
+                    : std::filesystem::path{};
+                impl.mesh_bake_asset = context.editor_asset_registry->get(destination, record);
+            }
+        }
         impl.editor_asset_record = make_editor_asset_record(
             context.editor_asset_registry, path, scene_root.get_source_path(), scene_root.get_editor_asset_record()
         );
@@ -2127,11 +2170,36 @@ auto begin_scene_save_gltf(
     const bool select_graphs = (kind == Gltf_scene_save_kind::scene_item) && (export_settings != nullptr) && scene_root.get_content_library();
     const std::unordered_set<const Graph_texture*> exported_graphs =
         select_graphs ? get_exported_graphs(*scene_root.get_content_library(), export_settings->graph_textures) : std::unordered_set<const Graph_texture*>{};
+    std::unordered_set<const Graph_mesh*> exported_mesh_graphs;
+    if (
+        (kind == Gltf_scene_save_kind::scene_item) && (export_settings != nullptr) &&
+        !export_settings->bake_static_to_world_space && (export_settings->pvs_mode == Pvs_mode::off) &&
+        scene_root.get_variant_table().get_sets().empty()
+    ) {
+        scene.for_each_node([&exported_mesh_graphs](const std::shared_ptr<erhe::scene::Node>& node) {
+            const std::optional<Geometry_graph_mesh_data> binding = read_geometry_graph_mesh(*node);
+            const Graph_mesh* graph = binding.has_value() ? binding->graph_mesh.get() : nullptr;
+            if ((graph != nullptr) && graph->get_baked_input_key().has_value()) {
+                const bool portable = std::all_of(
+                    graph->nodes().begin(), graph->nodes().end(),
+                    [](const std::shared_ptr<Geometry_graph_node>& graph_node) {
+                        return is_self_contained_graph_mesh_node(*graph_node) &&
+                               !std::string_view{graph_node->get_factory_type_name()}.starts_with("sdf");
+                    }
+                );
+                if (portable) {
+                    exported_mesh_graphs.insert(graph);
+                }
+            }
+            return true;
+        });
+    }
     add_gltf_editor_state(
         export_arguments, scene_root, path, impl.physics_items,
         (kind == Gltf_scene_save_kind::scene_item) ? Gltf_editor_state_scope::scene_item : Gltf_editor_state_scope::scene_file,
         select_graphs ? &exported_graphs : nullptr,
-        impl.editor_asset_record
+        impl.editor_asset_record,
+        exported_mesh_graphs
     );
 
     // Saving onto the file the scene's soups and images read from: the save
@@ -2223,6 +2291,27 @@ auto write_scene_save_gltf(Gltf_scene_save& save) -> bool
         return false;
     }
     impl.file_bytes = document.get_byte_count();
+    if (impl.mesh_bake_asset) {
+        erhe::asset_store::Asset_store& store = impl.mesh_bake_asset->get_store();
+        std::unordered_set<erhe::asset_store::Key, erhe::asset_store::Key_hash> stored_keys;
+        for (Gltf_scene_save::Impl::Mesh_bake_save& bake : impl.mesh_bakes) {
+            const std::optional<erhe::asset_store::Key> key = bake.inputs.finish();
+            if ((key != bake.published_key) || stored_keys.contains(bake.published_key)) {
+                continue;
+            }
+            const std::optional<Graph_mesh_bake_item> item = encode_graph_mesh_bake(bake.geometry);
+            if (item.has_value()) {
+                if (put_graph_mesh_bake(store, bake.published_key, *item)) {
+                    stored_keys.insert(bake.published_key);
+                } else {
+                    log_parsers->warn("save_scene_gltf: mesh bake {} could not be stored", bake.published_key.to_hex());
+                }
+            }
+        }
+        if (!stored_keys.empty()) {
+            impl.mesh_bake_asset->invalidate_item_catalog();
+        }
+    }
     if (impl.terrain_store) {
         write_terrain_store(*impl.terrain_store);
     }
@@ -2659,6 +2748,28 @@ auto finish_open_scene_gltf(
                 );
             } else {
                 log_parsers->warn("open_scene_gltf: '{}' names sequence {}, which it does not hold", erhe::file::to_string(path), scene_state->sequence_index.value());
+            }
+        }
+    }
+
+    const std::vector<std::shared_ptr<Graph_mesh>> graphs = content_library->get_all<Graph_mesh>();
+    if (!graphs.empty()) {
+        std::shared_ptr<const erhe::asset_store::Asset_store> store;
+        if (prepared_asset) {
+            if (context.texture_graph_baker != nullptr) {
+                store = context.texture_graph_baker->get_bake_store().get_mesh_cache_store();
+            }
+        } else if (context.editor_asset_registry != nullptr) {
+            const std::shared_ptr<Editor_asset> editor_asset = context.editor_asset_registry->get(
+                scene_root->get_source_path(), scene_root->get_editor_asset_record()
+            );
+            if (editor_asset) {
+                store = {editor_asset, &editor_asset->get_store()};
+            }
+        }
+        if (store) {
+            for (const std::shared_ptr<Graph_mesh>& graph : graphs) {
+                graph->request_bake_lookup(store);
             }
         }
     }

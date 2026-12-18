@@ -11232,6 +11232,7 @@ private:
             if (
                 (mesh != nullptr) &&
                 !m_arguments.excluded_meshes.contains(mesh) &&
+                !m_arguments.excluded_mesh_data.contains(mesh) &&
                 ((mesh->get_flag_bits() & m_arguments.excluded_item_flag_bits) == 0)
             ) {
                 for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh->get_primitives()) {
@@ -14049,7 +14050,7 @@ private:
         std::shared_ptr<erhe::scene::Mesh> erhe_mesh = std::dynamic_pointer_cast<erhe::scene::Mesh>(
             const_cast<erhe::scene::Node&>(erhe_node).shared_from_this()
         );
-        if (erhe_mesh && m_arguments.excluded_meshes.contains(erhe_mesh.get())) {
+        if (erhe_mesh && (m_arguments.excluded_meshes.contains(erhe_mesh.get()) || m_arguments.excluded_mesh_data.contains(erhe_mesh.get()))) {
             erhe_mesh.reset();
         }
         if (erhe_mesh && ((erhe_mesh->get_flag_bits() & m_arguments.excluded_item_flag_bits) != 0)) {

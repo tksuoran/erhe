@@ -9,6 +9,8 @@
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
+#include "geometry_graph/geometry_graph_window.hpp"
+#include "geometry_graph/graph_mesh.hpp"
 #include "assets/derived_data_cache.hpp"
 #include "assets/editor_asset.hpp"
 #include "assets/item_keys.hpp"
@@ -365,17 +367,17 @@ auto Graph_bake_store::read_node_compressed(
     return ok;
 }
 
-void Graph_bake_store::add_cache_use(const std::weak_ptr<Graph_texture>& graph_texture, const Key& key)
+void Graph_bake_store::add_cache_use(const std::weak_ptr<erhe::Item_base>& graph, const Key& key)
 {
     m_cache_changed = true;
     const bool known = std::any_of(
         m_cache_uses.begin(), m_cache_uses.end(),
-        [&key, &graph_texture](const Cache_use& use) -> bool {
-            return (use.key == key) && !use.graph_texture.owner_before(graph_texture) && !graph_texture.owner_before(use.graph_texture);
+        [&key, &graph](const Cache_use& use) -> bool {
+            return (use.key == key) && !use.graph.owner_before(graph) && !graph.owner_before(use.graph);
         }
     );
     if (!known) {
-        m_cache_uses.push_back(Cache_use{.graph_texture = graph_texture, .key = key});
+        m_cache_uses.push_back(Cache_use{.graph = graph, .key = key});
     }
 }
 
@@ -691,6 +693,26 @@ void Graph_bake_store::run_store_task(Store_task& task)
     }
 }
 
+auto Graph_bake_store::get_mesh_cache_store() -> std::shared_ptr<const Asset_store>
+{
+    return m_cache->get_store();
+}
+
+void Graph_bake_store::use_mesh_bake(const std::shared_ptr<Graph_mesh>& graph, const Key& key)
+{
+    add_cache_use(graph, key);
+}
+
+void Graph_bake_store::request_mesh_store(
+    const std::shared_ptr<Graph_mesh>& graph,
+    const Key&                       key,
+    const Graph_mesh_bake_geometry&  geometry
+)
+{
+    use_mesh_bake(graph, key);
+    m_mesh_requests.push_back(Mesh_store_request{key, geometry});
+}
+
 void Graph_bake_store::on_cache_limit_changed()
 {
     m_cache_changed = true;
@@ -709,6 +731,15 @@ void Graph_bake_store::update_cache_database()
         if (std::any_of(graph_textures.begin(), graph_textures.end(), [](const std::shared_ptr<Graph_texture>& graph_texture) -> bool { return graph_texture->wants_stored_bakes(); })) {
             return; // its items are not known to be in use yet
         }
+        const Geometry_graph_window* window = m_context.geometry_graph_window;
+        if (window != nullptr) {
+            const std::vector<std::shared_ptr<Graph_mesh>> graph_meshes = content_library->get_all<Graph_mesh>();
+            if (std::any_of(graph_meshes.begin(), graph_meshes.end(), [window](const std::shared_ptr<Graph_mesh>& graph) {
+                return window->is_evaluation_pending(*graph);
+            })) {
+                return;
+            }
+        }
         prepared_run = true;
         limit_bytes  = std::max(limit_bytes, get_cache_limit_bytes(scene_root->get_scene_settings()));
     }
@@ -720,7 +751,7 @@ void Graph_bake_store::update_cache_database()
     if (!store) {
         return;
     }
-    std::erase_if(m_cache_uses, [](const Cache_use& use) -> bool { return use.graph_texture.expired(); });
+    std::erase_if(m_cache_uses, [](const Cache_use& use) -> bool { return use.graph.expired(); });
     Item_key_set in_use;
     for (const Cache_use& use : m_cache_uses) {
         in_use.insert(use.key);
@@ -765,6 +796,24 @@ void Graph_bake_store::update(Texture_renderer& renderer)
             on_done();
         }
     }
+    if (!m_mesh_requests.empty()) {
+        Mesh_store_request request = std::move(m_mesh_requests.front());
+        m_mesh_requests.pop_front();
+        run_in_background(std::make_shared<Background_task>(), [cache = m_cache, request = std::move(request)]() {
+            const std::shared_ptr<Asset_store> store = cache->get_store();
+            if (store) {
+                try {
+                    const std::optional<Graph_mesh_bake_item> item = encode_graph_mesh_bake(request.geometry);
+                    if (item.has_value() && !put_graph_mesh_bake(*store, request.key, *item)) {
+                        cache->check_after_failed_write(store);
+                    }
+                } catch (const std::exception& e) {
+                    log_graph_editor->warn("Could not save mesh bake {}: {}", request.key.to_hex(), e.what());
+                }
+            }
+        });
+        return;
+    }
     if (m_cache_changed && (m_context.app_scenes != nullptr)) {
         update_cache_database();
     }
@@ -772,7 +821,7 @@ void Graph_bake_store::update(Texture_renderer& renderer)
 
 auto Graph_bake_store::get_pending_count() const -> std::size_t
 {
-    return m_requests.size() + (((m_task || m_cache_changed) && m_requests.empty()) ? 1u : 0u);
+    return m_requests.size() + m_mesh_requests.size() + (((m_task || m_cache_changed) && m_requests.empty()) ? 1u : 0u);
 }
 
 void collect_graph_bake_item_keys(App_context& context, const Scene_root& scene_root, std::vector<Key>& out)

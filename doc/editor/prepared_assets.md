@@ -1183,13 +1183,20 @@ only (open the source asset to save or export)":
 
 ## Cache database
 
-What a prepared run computes from inputs the prepared asset holds - the bakes
-of its texture graphs (`graph_textures` `load`) - is stored in the cache
-database, so that a later start does not compute it again (R11.7). The
+The cache database stores what a prepared run computes from the prepared
+asset's inputs. This includes texture graph bakes (`graph_textures` `load`)
+and mesh graph bakes. A later start can restore either kind (R11.7). The
 prepared asset stays read-only. `Derived_data_cache`
 (`src/editor/assets/derived_data_cache.hpp`) is the file;
 `Graph_bake_store` is its only user (`doc/editor/graph_texture.md` "Stored
 bakes").
+
+Export includes the authored graph and scene bindings for portable,
+self-contained mesh graphs. The prepared run either evaluates the graph on
+first use or installs its output from the cache database. Export keeps
+ordinary baked meshes for graphs that need authoring-side inputs, variants,
+or export modes that consume mesh output such as world-space baking and PVS.
+Editor sidecar mesh bakes are optional items outside Export's required set.
 
 - The file is `cache/derived_data.erhe_cache` under the editor's working
   directory, one for all scenes: an `erhe::asset_store` container opened

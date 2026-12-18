@@ -11,6 +11,7 @@
 namespace editor {
 
 class Graph_texture;
+class Graph_mesh;
 class Scene_root;
 
 // Fills glTF export arguments with the editor-domain ERHE_* extension
@@ -64,7 +65,8 @@ void add_gltf_editor_state(
     const Physics_description_items&   physics_items,
     Gltf_editor_state_scope            scope,
     const std::unordered_set<const Graph_texture*>* exported_graphs,
-    std::string_view                   editor_asset_record = {} // R2.2: ERHE_scene editor_asset, empty for none
+    std::string_view                   editor_asset_record = {},
+    const std::unordered_set<const Graph_mesh*>& exported_mesh_graphs = {}
 );
 
 }

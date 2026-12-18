@@ -22,6 +22,8 @@
 
 struct ImVec2;
 
+namespace erhe::asset_store { class Asset_store; }
+
 namespace erhe {
     class Hierarchy;
     class Item_base;
@@ -260,6 +262,9 @@ private:
         Geometry_graph                                    shadow_graph;
         std::optional<Graph_mesh_bake_inputs>              bake_inputs;
         std::optional<erhe::asset_store::Key>              input_key;
+        std::shared_ptr<const erhe::asset_store::Asset_store> lookup_store;
+        std::optional<std::size_t>                        cached_output_index;
+        bool                                              prepared_cache{false};
         std::vector<std::shared_ptr<Geometry_graph_node>> shadow_nodes;
         std::vector<std::size_t>                          live_node_ids; // parallel to shadow_nodes
         std::mutex                                        mutex;
