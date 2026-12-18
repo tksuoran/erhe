@@ -438,12 +438,12 @@ auto Map_window::pixel_to_tile(Pixel_coordinate pixel_coordinate) const -> Tile_
 
 void Map_window::scale_zoom(const float scale)
 {
-    m_projection.zoom_at(scale, m_projection.get_window_center());
+    m_projection.zoom_at(get_key_zoom(m_projection.get_zoom(), scale), m_projection.get_window_center());
 }
 
 void Map_window::zoom_pointer(const float scale)
 {
-    m_projection.zoom_at(scale, m_hover_window_position.value_or(m_projection.get_window_center()));
+    m_projection.zoom_at(get_wheel_zoom(m_projection.get_zoom(), scale), m_hover_window_position.value_or(m_projection.get_window_center()));
 }
 
 void Map_window::set_zoom(const float zoom)

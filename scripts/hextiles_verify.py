@@ -21,7 +21,8 @@ Groups; without an --only-* option all of them run:
                  new process that opens its file up to the last command, the timeline (scrub, drag, jumps, a click on a
                  report), a complete game opened from the menu without a host, and the file of a game with a human that
                  can not be opened while it runs
-  --only-zoom    the map drawing: at whole zooms every pixel is that of zoom 1 enlarged, at fractional zooms the average of
+  --only-zoom    the map drawing: at whole zooms, also those that the wheel and the keys reach after a drag, every pixel is
+                 that of zoom 1 enlarged, at fractional zooms the average of
                  the texels it covers, computed here; a tile drawn over the map at a fractional place; the hex under the
                  pointer near its edges, in a game and in the map editor; the wheel (needs numpy and Pillow)
 
@@ -1548,6 +1549,90 @@ def check_average(image, expected, tolerance, text, inner):
           f"{outside.max():.5f} of linear light beyond {LEVEL_ERROR} levels, {(outside / tolerance[inner]).max():.2f} of the limit")
 
 
+def compare_with_enlarged(image, reference, zoom):
+    """Finds an image of a whole zoom in the one of zoom 1: how many pixels differ from it enlarged (None when it is not there).
+
+    The place comes from the pixels alone."""
+    import numpy
+
+    def pack(levels):
+        levels = levels.astype(numpy.uint32)
+        return (levels[..., 0] << 16) | (levels[..., 1] << 8) | levels[..., 2]
+
+    image, reference = pack(image), pack(reference)
+    height, width = image.shape
+    counts = numpy.ones(image.shape, dtype=bool)
+    counts[[0, -1], :] = counts[:, [0, -1]] = False  # the border of the window
+
+    # The first pixel of a texel on each axis: neighbors differ most often there
+    phase = []
+    for lines, valid in ((image, counts), (image.T, counts.T)):
+        steps = ((lines[:, 1:] != lines[:, :-1]) & valid[:, 1:] & valid[:, :-1]).sum(axis=0)
+        phase.append(max(range(zoom), key=lambda first: steps[(first - 1) % zoom::zoom].sum()))
+    texels, valid = image[phase[1]::zoom, phase[0]::zoom], counts[phase[1]::zoom, phase[0]::zoom]
+
+    # A piece with much detail, and where the reference has it
+    size = 24
+    pieces = [(y, x) for y in range(1, texels.shape[0] - size, 8) for x in range(1, texels.shape[1] - size, 8) if valid[y:y + size, x:x + size].all()]
+    y, x = max(pieces, key=lambda at: (numpy.diff(texels[at[0]:at[0] + size, at[1]:at[1] + size], axis=1) != 0).sum())
+    piece = texels[y:y + size, x:x + size]
+    rows, columns = numpy.nonzero(reference[:-size, :-size] == piece[0, 0])
+    for (v, u), value in numpy.ndenumerate(piece):
+        match = reference[rows + v, columns + u] == value
+        rows, columns = rows[match], columns[match]
+    if rows.size == 0:
+        return None
+    # The map can have the piece more than once
+    results = []
+    for row, column in zip(rows, columns):
+        at_y = (numpy.arange(height) - phase[1]) // zoom + row - y
+        at_x = (numpy.arange(width) - phase[0]) // zoom + column - x
+        inside = ((at_y > 0) & (at_y < reference.shape[0] - 1))[:, None] & ((at_x > 0) & (at_x < reference.shape[1] - 1))[None, :] & counts
+        enlarged = reference[numpy.clip(at_y, 0, reference.shape[0] - 1)[:, None], numpy.clip(at_x, 0, reference.shape[1] - 1)[None, :]]
+        if inside.sum() > 0.4 * width * height:
+            results.append(int(((image != enlarged) & inside).sum()))
+    return min(results, default=None)
+
+
+def check_wheel(player):
+    """Every whole zoom that the wheel or a key reaches has whole texels, wherever the pointer is and after a drag."""
+    leave_map = click("Elevation", "Map Generator")  # the hex under the pointer has a marker
+    reference = map_image(player, "37_zoom_1", map_view(1.0), leave_map)
+    height, width = reference.shape[:2]
+    for case, (pointer, drag) in enumerate((((317, 211), None), ((width - 150, 403), (37, -23)), ((205, height - 120), (-41, 18)))):
+        view = player.play(map_view(1.0))
+        if drag is not None:
+            start = (width // 2, height // 2)
+            view = player.play(map_view(1.37), {"drag_map": {"from": {"x": start[0], "y": start[1]}, "to": {"x": start[0] + drag[0], "y": start[1] + drag[1]}}})
+        results = {}
+        shown = []
+        for steps in (1, -1):
+            # A zoom out at the place of the zoom in would bring back the offset it began with
+            pointer = pointer if steps > 0 else (pointer[0] + 91, pointer[1] - 53)
+            player.play({"point_map": {"x": pointer[0], "y": pointer[1]}})
+            for count in range(60):
+                view = player.play({"wheel": steps})
+                zoom = view["map_window"]["zoom"]
+                shown.append(round(zoom, 3))
+                if zoom == int(zoom):
+                    image = map_image(player, f"38_wheel_{case}_{'in' if steps > 0 else 'out'}_{int(zoom)}", leave_map)
+                    results[(steps, int(zoom))] = compare_with_enlarged(image, reference, int(zoom))
+                    player.play({"point_map": {"x": pointer[0], "y": pointer[1]}})
+                if (zoom >= 8.0) if steps > 0 else (zoom <= 1.0):
+                    break
+        check(all(value == 0 for value in results.values()), f"the pointer at {pointer}, drag {drag}: whole zooms of the wheel have whole texels, pixels that differ {results}")
+        check(set(results) == {(1, n) for n in range(2, 9)} | {(-1, n) for n in range(1, 8)}, f"and the wheel lands on each whole zoom: {shown}")
+        player.play(leave_map)
+        for key in ("comma", "period"):
+            for _ in range(3):
+                before = view["map_window"]["zoom"]
+                view = player.play({"key": key})
+                zoom = view["map_window"]["zoom"]
+                image = map_image(player, f"39_key_{case}_{key}_{int(zoom)}")
+                differing = compare_with_enlarged(image, reference, int(zoom))
+                check(zoom == int(zoom) and differing == 0, f"key {key}: zoom {before:g} to {zoom:g}, {differing} pixels differ")
+
+
 def check_drawing(player):
     import numpy
     from PIL import Image
@@ -1565,8 +1650,13 @@ def check_drawing(player):
         difference = abs(image.astype(int) - reference[numpy.ix_(y, x)].astype(int))[inner]
         check(difference.max() == 0, f"zoom {zoom} offset {offset}: every pixel is that of zoom 1 enlarged, {(difference.max(axis=2) > 0).sum()} differ")
 
+    # A fractional offset is rounded at a whole zoom
+    for zoom, offset, shown in ((3, (1.4, 2.25), (1, 2)), (1, (0.6, 5.4), (1, 5))):
+        difference = abs(map_image(player, f"31_zoom_{zoom}_fraction", map_view(zoom, offset)).astype(int) - map_image(player, f"31_zoom_{zoom}_whole", map_view(zoom, shown)))
+        check(difference.max() == 0, f"zoom {zoom} offset {offset} is drawn as offset {shown}")
+
     print(f"     {player._path('32_zoom_4.83_0.png')}", flush=True)
-    for index, (zoom, offset) in enumerate((ZOOM_SHOWN, (4.83, (3.3, 7.6)), (1.1, (0.0, 0.0)), (1.37, (3.3, 7.6)), (2.5, (0.5, 0.25)), (3.0, (1.5, 2.25)), (11.3, (100.7, 60.1)))):
+    for index, (zoom, offset) in enumerate((ZOOM_SHOWN, (4.83, (3.3, 7.6)), (1.1, (0.0, 0.0)), (1.37, (3.3, 7.6)), (2.5, (0.5, 0.25)), (11.3, (100.7, 60.1)))):
         image = map_image(player, f"32_zoom_{zoom}_{index}", map_view(zoom, offset))
         (x, wx), (y, wy) = texel_spans(width, center[0], zoom, offset[0]), texel_spans(height, center[1], zoom, offset[1])
         expected, tolerance = average(linear, (x + center[0], wx), (y + center[1], wy))
@@ -1675,6 +1765,7 @@ def check_editor(player):
 
 def zoom_map(host, client, players):
     check_drawing(host)
+    check_wheel(host)
     check_editor(host)
     host.play(click("Back to Menu", "Map Tool"), {"wait": {"item": {"item": "Host Game"}}})
     start_short_game(host, client)

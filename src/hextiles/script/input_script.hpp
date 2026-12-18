@@ -74,6 +74,7 @@ private:
     [[nodiscard]] auto run_map_sprites(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_point_map (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_click_map (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_drag_map  (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_wheel     (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto point_at_map  (const nlohmann::json& arguments) -> std::optional<glm::vec2>; // once the map has the pointer there
     [[nodiscard]] auto point_at_hex  (Tile_coordinate hex) -> std::optional<glm::vec2>; // the center, once the pointer is on the hex

@@ -186,8 +186,8 @@ public:
     [[nodiscard]] auto wrap_center  (Tile_coordinate in) const -> Tile_coordinate;
     [[nodiscard]] bool hit_tile     (Tile_coordinate tile_coordinate) const;
     [[nodiscard]] auto pixel_to_tile(Pixel_coordinate pixel_coordinate) const -> Tile_coordinate;
-    void scale_zoom   (float scale); // keeps the center of the window in place
-    void zoom_pointer (float scale); // keeps what is under the pointer in place
+    void scale_zoom   (float scale); // of a key; keeps the center of the window in place
+    void zoom_pointer (float scale); // of the wheel; keeps what is under the pointer in place
     void set_zoom     (float zoom);
     void set_view     (Tile_coordinate center_tile, float zoom, glm::vec2 pixel_offset); // for a script
 

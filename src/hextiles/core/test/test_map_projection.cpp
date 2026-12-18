@@ -133,7 +133,7 @@ TEST(Map_projection, zoom_keeps_the_texel_at_the_position)
         for (int step = 0; step < 30; ++step) {
             const Tile_coordinate center_before = projection.get_center_tile();
             const glm::vec2       texel_before  = projection.window_to_texel(position);
-            projection.zoom_at((step < 18) ? 1.1f : 0.9f, position);
+            projection.zoom_at(projection.get_zoom() * ((step < 18) ? 1.1f : 0.9f), position);
             const Tile_coordinate moved = projection.get_center_tile() - center_before;
             const glm::vec2       texel = projection.window_to_texel(position) + glm::vec2{moved.x * Tile_shape::interleave_width, moved.y * Tile_shape::height};
             EXPECT_NEAR(texel.x, texel_before.x, 2.0e-3f);
@@ -143,10 +143,99 @@ TEST(Map_projection, zoom_keeps_the_texel_at_the_position)
     }
 }
 
+TEST(Map_projection, whole_zoom_has_texels_on_pixel_corners)
+{
+    for (const float zoom : {1.0f, 2.0f, 3.0f, 8.0f, 21.0f}) {
+        for (const glm::vec2 offset : c_offsets) {
+            const Map_projection projection = make_projection(zoom, offset);
+            const glm::vec2      corner     = projection.texel_to_window(glm::vec2{Map_projection::get_tile_corner(Tile_coordinate{1, 1})});
+            EXPECT_EQ(corner, glm::round(corner)) << zoom;
+            for (int pixel = 0; pixel < 603; ++pixel) {
+                const glm::vec2    texel  = projection.window_to_texel(glm::vec2{static_cast<float>(pixel) + 0.5f});
+                const Texel_sample sample = get_texel_sample(texel.y, zoom);
+                EXPECT_NEAR(std::abs(sample.second_weight - 0.5f), 0.5f, 1.0f / 1024.0f) << zoom << " " << pixel; // one texel only
+            }
+        }
+    }
+    // A fractional zoom keeps the fraction of the offset: 3.3 and 7.6, counted from an odd column
+    const Map_projection projection = make_projection(1.37f, glm::vec2{3.3f, 7.6f});
+    const glm::vec2      middle     = projection.texel_to_window(glm::vec2{Tile_shape::interleave_width, Tile_shape::odd_y_offset});
+    EXPECT_NEAR(projection.get_window_center().x - middle.x, 3.3f, 1.0e-3f);
+}
+
+TEST(Map_projection, zoom_steps_do_not_drift)
+{
+    // The rounding at each whole zoom must not enter into the next step
+    const glm::vec2 position  {123.0f, 456.0f};
+    Map_projection  projection = make_projection(1.37f, glm::vec2{3.3f, 7.6f});
+    const auto get_absolute_texel = [&projection, position]() -> glm::vec2 {
+        const Tile_coordinate center = projection.get_center_tile();
+        return projection.window_to_texel(position) + glm::vec2{center.x * Tile_shape::interleave_width, center.y * Tile_shape::height};
+    };
+    const glm::vec2 before = get_absolute_texel();
+    for (int round = 0; round < 50; ++round) {
+        for (const float zoom : {2.0f, 3.0f, 4.0f, 3.0f, 2.0f, 1.0f}) {
+            projection.zoom_at(zoom, position);
+            const glm::vec2 distance = glm::abs(get_absolute_texel() - before);
+            EXPECT_LE(std::max(distance.x, distance.y) * zoom, 0.52f); // the rounding alone
+        }
+    }
+    projection.zoom_at(1.37f, position);
+    EXPECT_NEAR(get_absolute_texel().x, before.x, 2.0e-2f);
+    EXPECT_NEAR(get_absolute_texel().y, before.y, 2.0e-2f);
+}
+
+TEST(Map_projection, wheel_lands_on_whole_zooms)
+{
+    for (const float step : {0.1f, 0.013f, 0.0007f, 0.35f}) {
+        float zoom       = 1.0f;
+        int   last_whole = 1;
+        for (int i = 0; (i < 20000) && (zoom < 6.5f); ++i) {
+            const float next = get_wheel_zoom(zoom, 1.0f + step);
+            ASSERT_GT(next, zoom);
+            if (std::floor(next) > static_cast<float>(last_whole)) {
+                EXPECT_EQ(next, std::floor(next)) << step;
+                last_whole = static_cast<int>(next);
+            }
+            zoom = next;
+        }
+        EXPECT_GE(zoom, 6.5f);
+        for (int i = 0; (i < 20000) && (zoom > 1.0f); ++i) {
+            const float next = get_wheel_zoom(zoom, 1.0f - step);
+            ASSERT_LT(next, zoom);
+            if (std::ceil(next) < std::ceil(zoom)) {
+                EXPECT_EQ(next, std::ceil(next)) << step;
+            }
+            zoom = next;
+        }
+        EXPECT_EQ(zoom, 1.0f);
+        EXPECT_EQ(get_wheel_zoom(zoom, 1.0f - step), 1.0f);
+    }
+    EXPECT_EQ(get_wheel_zoom(2.5f, 2.0f), 5.0f);  // of several that a fast turn passes the last one
+    EXPECT_EQ(get_wheel_zoom(5.5f, 0.45f), 3.0f);
+    EXPECT_EQ(get_wheel_zoom(5.5f, -0.2f), 1.0f);
+    EXPECT_EQ(get_wheel_zoom(3.0f, 1.0f), 3.0f);
+}
+
+TEST(Map_projection, keys_go_to_whole_zooms)
+{
+    for (float zoom = 1.0f; zoom < 9.0f; zoom += 0.093f) {
+        const float up   = get_key_zoom(zoom, 2.0f);
+        const float down = get_key_zoom(zoom, 0.5f);
+        EXPECT_EQ(up,   std::round(up));
+        EXPECT_EQ(down, std::round(down));
+        EXPECT_GT(up, zoom);
+        EXPECT_TRUE((down < zoom) || (zoom == 1.0f)) << zoom;
+    }
+    EXPECT_EQ(get_key_zoom(3.0f, 0.5f), 2.0f);
+    EXPECT_EQ(get_key_zoom(2.0f, 0.5f), 1.0f);
+    EXPECT_EQ(get_key_zoom(1.0f, 0.5f), 1.0f);
+}
+
 TEST(Map_projection, zoom_is_at_least_one)
 {
     Map_projection projection = make_projection(1.05f, glm::vec2{0.0f, 0.0f});
-    projection.zoom_at(0.5f, glm::vec2{10.0f, 20.0f});
+    projection.zoom_at(0.5f * projection.get_zoom(), glm::vec2{10.0f, 20.0f});
     EXPECT_EQ(projection.get_zoom(), 1.0f);
     projection.set_zoom(0.25f);
     EXPECT_EQ(projection.get_zoom(), 1.0f);

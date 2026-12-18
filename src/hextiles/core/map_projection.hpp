@@ -23,6 +23,12 @@ public:
 // The share of the pixel that is inside an image of the given size in texels
 [[nodiscard]] auto get_texel_coverage(float texel, float zoom, float size) -> float;
 
+// A step of the wheel. One that passes whole zooms ends at the last of them, exactly, and the next one goes on from there.
+[[nodiscard]] auto get_wheel_zoom(float zoom, float scale) -> float;
+
+// A step of a key: the whole zoom nearest to the scaled one
+[[nodiscard]] auto get_key_zoom(float zoom, float scale) -> float;
+
 class Texel_rectangle
 {
 public:
@@ -50,7 +56,7 @@ public:
 
     void set_window_size(glm::ivec2 size);
     void set_zoom       (float zoom);
-    void zoom_at        (float scale, glm::vec2 window_position); // what is at the position stays there
+    void zoom_at        (float zoom, glm::vec2 window_position); // what is at the position stays there
     void scroll         (glm::vec2 window_delta);
     void scroll_to      (Tile_coordinate center_tile);
 
@@ -71,9 +77,11 @@ public:
     [[nodiscard]] auto get_tiles_in_view () const -> Tile_range;      // all that have a texel there
 
 private:
+    [[nodiscard]] auto get_shown_offset() const -> glm::vec2; // whole at a whole zoom, so that texels have whole pixels
+
     glm::ivec2      m_window_size {0, 0};
     float           m_zoom        {1.0f};
-    glm::vec2       m_pixel_offset{0.0f, 0.0f}; // of the center of the window from the middle of the center tile
+    glm::vec2       m_pixel_offset{0.0f, 0.0f}; // of the center of the window from the middle of the center tile; exact, so that zooming does not drift
     Tile_coordinate m_center_tile {0, 0};       // its column is even: Pixel_lookup counts the columns from it
 };
 

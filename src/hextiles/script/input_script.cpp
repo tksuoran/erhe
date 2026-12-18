@@ -179,6 +179,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("map_sprites")) { return run_map_sprites(step.at("map_sprites")); }
     if (step.contains("point_map" )) { return run_point_map (step.at("point_map" )); }
     if (step.contains("click_map" )) { return run_click_map (step.at("click_map" )); }
+    if (step.contains("drag_map"  )) { return run_drag_map  (step.at("drag_map"  )); }
     if (step.contains("wheel"     )) { return run_wheel     (step.at("wheel"     )); }
     if (step.contains("key"       )) { return run_key       (step.at("key"       )); }
     if (step.contains("screenshot")) { return run_screenshot(step.at("screenshot")); }
@@ -517,6 +518,21 @@ auto Input_script::run_click_map(const nlohmann::json& arguments) -> Step_state
         return Step_state::running;
     }
     m_input.click(position.value(), erhe::window::Mouse_button_left);
+    return Step_state::done;
+}
+
+auto Input_script::run_drag_map(const nlohmann::json& arguments) -> Step_state
+{
+    const std::optional<glm::vec2> from = point_at_map(arguments.at("from"));
+    if (!from.has_value()) {
+        return Step_state::running;
+    }
+    const nlohmann::json& to = arguments.at("to");
+    m_input.drag(
+        from.value(),
+        m_context.map_window.get_content_position() + glm::vec2{to.at("x").get<float>(), to.at("y").get<float>()},
+        erhe::window::Mouse_button_right
+    );
     return Step_state::done;
 }
 

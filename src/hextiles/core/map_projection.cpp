@@ -36,6 +36,22 @@ auto get_texel_coverage(const float texel, const float zoom, const float size) -
         std::clamp(((size - texel) * zoom) + 0.5f, 0.0f, 1.0f);
 }
 
+auto get_wheel_zoom(const float zoom, const float scale) -> float
+{
+    const float new_zoom = std::max(zoom * scale, Map_projection::min_zoom);
+    if (new_zoom > zoom) {
+        const float last_passed = std::floor(new_zoom);
+        return (last_passed > zoom) ? last_passed : new_zoom;
+    }
+    const float last_passed = std::ceil(new_zoom);
+    return (last_passed < zoom) ? last_passed : new_zoom;
+}
+
+auto get_key_zoom(const float zoom, const float scale) -> float
+{
+    return std::max(std::round(zoom * scale), Map_projection::min_zoom);
+}
+
 void Map_projection::set_window_size(const glm::ivec2 size)
 {
     m_window_size = size;
@@ -48,11 +64,12 @@ void Map_projection::set_zoom(const float zoom)
     m_zoom          = new_zoom;
 }
 
-void Map_projection::zoom_at(const float scale, const glm::vec2 window_position)
+void Map_projection::zoom_at(const float zoom, const glm::vec2 window_position)
 {
-    const glm::vec2 texel = window_to_texel(window_position);
-    m_zoom         = std::max(m_zoom * scale, min_zoom);
-    m_pixel_offset = (texel * m_zoom) - (window_position - get_window_center());
+    const glm::vec2 from_center = window_position - get_window_center();
+    const glm::vec2 texel       = (from_center + m_pixel_offset) / m_zoom;
+    m_zoom         = std::max(zoom, min_zoom);
+    m_pixel_offset = (texel * m_zoom) - from_center;
     scroll(glm::vec2{0.0f, 0.0f});
 }
 
@@ -103,20 +120,25 @@ auto Map_projection::get_window_size() const -> glm::ivec2
     return m_window_size;
 }
 
-// On a pixel corner, so that a whole zoom with a whole offset has whole texels
+// On a pixel corner, as get_shown_offset() needs it
 auto Map_projection::get_window_center() const -> glm::vec2
 {
     return glm::vec2{m_window_size.x / 2, (m_window_size.y + 1) / 2};
 }
 
+auto Map_projection::get_shown_offset() const -> glm::vec2
+{
+    return (m_zoom == std::floor(m_zoom)) ? glm::round(m_pixel_offset) : m_pixel_offset;
+}
+
 auto Map_projection::window_to_texel(const glm::vec2 window_position) const -> glm::vec2
 {
-    return ((window_position - get_window_center()) + m_pixel_offset) / m_zoom;
+    return ((window_position - get_window_center()) + get_shown_offset()) / m_zoom;
 }
 
 auto Map_projection::texel_to_window(const glm::vec2 texel) const -> glm::vec2
 {
-    return ((texel * m_zoom) - m_pixel_offset) + get_window_center();
+    return ((texel * m_zoom) - get_shown_offset()) + get_window_center();
 }
 
 auto Map_projection::get_tile_corner(const Tile_coordinate relative_tile) -> glm::ivec2

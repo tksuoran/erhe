@@ -403,6 +403,11 @@ Over the map the second pass draws the sprites (`Map_window::set_sprites()`): im
 opacity. They have the same filter, the area outside of the image counts as transparent, and the sample stays inside the image, so
 nothing of the neighbors in the tileset gets into the edges. Text comes last, at the resolution of the window.
 
+At a whole zoom the map is drawn at the offset rounded to whole pixels, so every texel covers whole pixels and nothing is blended.
+`Map_projection` keeps the exact offset and zooms with it, so many steps do not drift. At a fractional zoom the texel edges
+that fall inside a pixel are blended. A step of the wheel multiplies the zoom by 1.1 or 0.9; a step that passes a whole zoom ends on it
+(`get_wheel_zoom()`). The keys `,` and `.` double and halve it, rounded to the nearest whole zoom (`get_key_zoom()`).
+
 `Map_projection` (`core/map_projection.hpp`) is the only mapping between pixels of the window and texels of the map. The drawing, the
 hex under the pointer (with `Pixel_lookup`), the markers, the sprites, the text and the odds tooltip use it. Positions have y down and count
 from the top left of the window; texels count from the middle of the center tile. The hex under the pointer is the one at the center of the pixel. The wheel
@@ -438,6 +443,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"point_hex": {"x", "y"}}` | Moves the pointer onto a hex of the map, scrolled into view, without a click |
 | `{"map_view": {"x", "y", "zoom", "offset": [x, y]}}` | Puts the hex into the center of the map window, then scrolls by the offset in pixels |
 | `{"point_map": {"x", "y"}}`, `{"click_map": {"x", "y"}}` | Moves the pointer to a pixel of the map window, counted from its top left; the second one clicks there |
+| `{"drag_map": {"from": {"x", "y"}, "to": {"x", "y"}}}` | Drags with the right button from one pixel of the map window to another, which scrolls the map |
 | `{"wheel": <steps>}` | Turns the mouse wheel where the pointer is |
 | `{"map_sprites": [{"x", "y", "offset": [x, y], "shape": [x, y], "opacity"}]}` | Replaces the sprites of "Drawing the map": the hex, the offset from it in texels, and the place of the image in the tileset |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
@@ -454,4 +460,4 @@ compares the battle oracle window with the matrix of `hextiles_sim` (`--only-ora
 (`--only-observe`). `--only-replay` plays a game of bots into a file, kills the host in the middle of another, opens its file in a
 new process (the timeline, scrub, drag, jumps, a click on a report), opens the complete game from the menu without a host, and
 checks that the file of a game with a human is refused while it runs. `--only-zoom` compares the pixels of the map at whole and fractional
-zooms with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, and the wheel.
+zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, and the wheel.
