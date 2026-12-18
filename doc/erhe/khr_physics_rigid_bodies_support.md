@@ -103,7 +103,7 @@ physics fields of `get_node_details`.
   children). Both extension names go into `extensionsUsed`, not
   `extensionsRequired`.
 - The call sites are `operations_window.cpp` (File > Export), the MCP
-  `export_gltf` tool and scene save (`save_scene_gltf` in `parsers/gltf.cpp`).
+  `export_gltf` tool and scene save (`begin_scene_save_gltf` in `parsers/gltf.cpp`).
   The scene file itself is the canonical physics store
   (`doc/editor/scene_serialization.md`; the erhe-specific remainder rides in the
   `ERHE_node` `properties` map of the body's node).

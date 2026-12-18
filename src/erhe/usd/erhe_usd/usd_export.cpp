@@ -5,6 +5,7 @@
 
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_dataformat/vertex_format.hpp"
+#include "erhe_file/file.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_item/item.hpp"
 #include "erhe_item/scope.hpp"
@@ -43,7 +44,6 @@
 #include "core/model-scope.hh"
 #include "core/prim-metas.hh"
 #include "stage.hh"
-#include "usda-writer.hh"
 #include "usdGeom.hh"
 #include "usdShade.hh"
 #include "usdLux.hh"
@@ -1172,15 +1172,11 @@ public:
         stage.commit();
 
         const std::string filename = m_arguments.path.generic_string();
-        std::string       warning;
-        std::string       error;
-        if (!lightusd::usda::SaveAsUSDA(filename, stage, &warning, &error)) {
-            m_result.error = error.empty() ? std::string{"USDA write failed"} : error;
+        // Through a temporary file: a failed save leaves the old layer as it was.
+        if (!erhe::file::write_file_via_temp(m_arguments.path, stage.ExportToString())) {
+            m_result.error = "USDA write failed";
             log_usd->error("Writing USD stage '{}' failed: {}", filename, m_result.error);
             return;
-        }
-        if (!warning.empty()) {
-            add_warning(warning);
         }
         log_usd->info(
             "USD '{}': {} node(s), {} mesh prim(s), {} material prim(s)",

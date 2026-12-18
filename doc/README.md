@@ -458,7 +458,6 @@ flowchart TD
 - [plans/apple_gpu_shader_gap.md](plans/apple_gpu_shader_gap.md) (blocked): Apple GPU: the standard shader's cost through SPIRV-Cross vs KosmicKrisp
 - [plans/asset_loading.md](plans/asset_loading.md) (proposed): Asset loading: outstanding work
 - [plans/audit_2026_09_30_followups.md](plans/audit_2026_09_30_followups.md) (in progress): 2026-09-30 audit: medium-term set and follow-ups
-- [plans/background_scene_save.md](plans/background_scene_save.md) (in progress): Background scene save and Prepare: outstanding work
 - [plans/curves.md](plans/curves.md) (in progress): Curves: curve node type, control point editing in the 3D viewport, kit layouts along a curve, 2D Bezier editor widget
 - [plans/prepared_assets.md](plans/prepared_assets.md) (proposed): Source, editor and prepared assets: requirements (three assets, content-addressed items, SQLite container, Export)
 - [plans/prepared_assets_design.md](plans/prepared_assets_design.md) (proposed): Source, editor and prepared assets: design and incremental build plan (MVP first)

@@ -11,8 +11,6 @@ save: `doc/editor/scene_serialization.md`.
 
 ## An agent can close
 
-- **10.** Background scene save follow-ups: `doc/plans/background_scene_save.md`,
-  then `doc/editor/scene_serialization.md` "Saving in the background".
 - **12.** Audit follow-ups: `doc/plans/audit_2026_09_30_followups.md`.
 - Prefab templates and imports do not load from items.
 - A template stub material from a missing container is not detected.

@@ -7801,7 +7801,7 @@
     "name": "unload_asset"
   },
   {
-    "description": "Write a loaded asset container back to its file. A container open as a scene delegates to the scene save (clears the record's dirty flag); an authored material container (created by make_asset_external) is rewritten from its live materials (R7 asset-file save); a container parsed from an arbitrary glTF stays read-only (its file may hold unmanaged content) - discard-unload drops its edits instead.",
+    "description": "Write a loaded asset container back to its file. A container open as a scene queues a scene save, as save_scene does, and returns its job (poll get_save_status); an authored material container (created by make_asset_external) is rewritten from its live materials (R7 asset-file save); a container parsed from an arbitrary glTF stays read-only (its file may hold unmanaged content) - discard-unload drops its edits instead.",
     "inputSchema": {
       "properties": {
         "path": {

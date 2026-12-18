@@ -461,14 +461,15 @@ public:
     // asset's DEFINING container dirty. No-op for builtins and unmanaged
     // items.
     void mark_item_dirty(const erhe::Item_base& item);
-    // Scene save clears the scene's own record (called by save_scene_gltf
+    // Scene save clears the scene's own record (called by a scene save
     // after a successful write).
     void on_scene_saved(Scene_root& scene_root);
 
-    // R5.8 save_container v1: a record open as a scene delegates to the
-    // scene save (clearing dirty via on_scene_saved); a non-scene container
-    // cannot be written back until R7's asset-file save and is refused with
-    // a reason (discard-unload is the escape hatch for dropping its edits).
+    // The scene a container is open as, whose save is a Scene_save_service request; null when it is not open as one.
+    [[nodiscard]] auto find_open_scene(const std::filesystem::path& path) const -> std::shared_ptr<Scene_root>;
+
+    // Rewrites a material container; false with a reason for any other
+    // (doc/editor/asset_manager.md "Dirty tracking and saving").
     auto save_container(const std::filesystem::path& path, std::string& out_error) -> bool;
 
     // One parse per container. Refuses (with a clear error) a missing file

@@ -1385,7 +1385,7 @@ Who adopts what:
 
 ### Scene Serialization
 
-Scenes persist as single erhe-authored glTF files (`.glb`; `ERHE_scene` in `extensionsUsed` marks the file): one `export_gltf()` call carries render content, physics (KHR_physics_rigid_bodies), prefab external-asset references, texture sources, animations, and the editor-domain `ERHE_*` extension payloads (`parsers/gltf.hpp` `save_scene_gltf` / `open_scene_gltf`; full reference `doc/editor/scene_serialization.md`, design record `doc/editor/gltf_scene_roundtrip.md`). Collision shape types (box, sphere, cylinder, capsule, compound) are persisted and recreated faithfully on load rather than degrading to convex hulls.
+Scenes persist as single erhe-authored glTF files (`.glb`; `ERHE_scene` in `extensionsUsed` marks the file): one `export_gltf()` call carries render content, physics (KHR_physics_rigid_bodies), prefab external-asset references, texture sources, animations, and the editor-domain `ERHE_*` extension payloads (`parsers/gltf.hpp` `begin_scene_save_gltf` / `open_scene_gltf`; full reference `doc/editor/scene_serialization.md`, design record `doc/editor/gltf_scene_roundtrip.md`). Collision shape types (box, sphere, cylinder, capsule, compound) are persisted and recreated faithfully on load rather than degrading to convex hulls.
 
 ### Asynchronous asset loading
 

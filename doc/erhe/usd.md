@@ -531,7 +531,7 @@ same function - sees that one composed stage.
   future work (doc/plans/usd_compatibility.md, "Layer-stack editing"). The
   save logs one
   line naming the sublayers the file it was opened from had
-  (`editor::save_scene_usd`, from `Scene_root::get_usd_sublayers()`).
+  (`editor::begin_scene_save_usd`, from `Scene_root::get_usd_sublayers()`).
 
 ### Composition arcs
 

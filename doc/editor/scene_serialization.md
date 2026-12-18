@@ -163,8 +163,7 @@ section 4.23).
 
 Entry points: `editor::begin_scene_save_gltf()`, `write_scene_save_gltf()`
 and `finish_scene_save_gltf()` in `src/editor/parsers/gltf.cpp` (run by
-`Scene_save_service`, "Saving in the background" below), and the
-synchronous `save_scene_gltf()` that runs the three on the calling thread.
+`Scene_save_service`, "Saving in the background" below).
 The same functions write the Scene item of an Export
 (`Gltf_scene_save_kind::scene_item`, doc/editor/prepared_assets.md "Export"). The save assembles one
 `erhe::gltf::Gltf_export_arguments` and calls `erhe::gltf::export_gltf()`:
@@ -306,7 +305,7 @@ prefab source is Save Scene on the scene opened from that source.
 - **MCP `save_scene`** (`mcp/mcp_server_file_io.cpp`): optional path
   (default: same resolution as File > Save Scene); an explicit path with a
   missing/other extension is normalized to `.glb`.
-- Both run `editor::save_scene_gltf(App_context&, ...)`: a save triggers
+- Both queue the save on `Scene_save_service`: a finished save sends
   `Scene_saved_message` (Asset Browser rescan), and when the written file is
   a loaded prefab source the prefab is reloaded so every instance in every
   scene reflects the edit - the prefab editing round-trip is open the
@@ -354,8 +353,12 @@ doc/editor/navigation.md "Job") runs a `Scene_service_job` through the same step
    runs on a worker thread; the export's parallel stages use the executor.
 3. When the worker is done, `finish_scene_save_gltf()` runs on the main
    thread: source rebinding, the save log lines, `Scene_saved_message`, and
-   for a scene save the clean container record and the prefab reload. A
-   USD-backed scene saves on the main thread in step 2 instead.
+   for a scene save the clean container record and the prefab reload.
+
+A USD-backed scene runs the same steps with `begin_scene_save_usd()` (the
+save arguments, the planned prim paths and the scene block),
+`write_scene_save_usd()` (the stage and the file) and
+`finish_scene_save_usd()` (`src/editor/parsers/usd.cpp`).
 
 While a save runs the editor keeps rendering, and nothing writes the scenes
 the worker reads:
@@ -387,7 +390,7 @@ the stage's progress.
 A scene loaded from a file keeps reading from it: released triangle soups
 read back their byte ranges, and image sources are byte ranges of it
 (doc/erhe/gltf.md "Image source streams"). A save onto that file replaces it
-(through a temporary file), so `save_scene_gltf()` first finds the scene's
+(through a temporary file), so `begin_scene_save_gltf()` first finds the scene's
 primitives whose soup source references the target file, or for a text
 .gltf its buffer file (`erhe::gltf::get_gltf_buffer_file_path()`)
 (`Triangle_soup_source::references_file()`), and the content-library
@@ -510,7 +513,7 @@ included, writes them.
 
 | Part | Location | Role |
 |---|---|---|
-| `save_scene_gltf` / `open_scene_gltf` | `src/editor/parsers/gltf.{hpp,cpp}` | scene save / open entry points |
+| `begin_scene_save_gltf` / `open_scene_gltf` | `src/editor/parsers/gltf.{hpp,cpp}` | scene save / open entry points |
 | `scan_gltf`, `is_erhe_scene` | `src/editor/parsers/gltf.cpp` | cheap scan; erhe-authored detection |
 | `add_gltf_editor_state` | `src/editor/parsers/gltf_extensions_export.cpp` | editor-domain `ERHE_*` payloads + exclusion hook |
 | `import_gltf_editor_state` | `src/editor/parsers/gltf_extensions_import.cpp` | editor-domain `ERHE_*` apply on open/import |
@@ -567,7 +570,7 @@ glTF is the editor's own format and the one a scene saves in by default. A
 scene opened from a `.usd` / `.usda` / `.usdc` / `.usdz` file is USD-backed
 instead: `Scene_root::get_source_format()` reports `usd`, and Save Scene
 (the menu command, the Asset Browser's "Load scene", MCP `save_scene`)
-writes a `.usda` layer back through `erhe::usd` (`save_scene_usd`,
+writes a `.usda` layer back through `erhe::usd` (`begin_scene_save_usd`,
 `doc/erhe/usd.md`). A scene never converts between the two formats -
 neither direction is offered anywhere
 ([`usd_compatibility_design.md`](../erhe/usd_compatibility_design.md) G3).
@@ -689,8 +692,6 @@ the whole section skips when the editor was built with
 
 ## Future work
 
-- [plans/background_scene_save.md](../plans/background_scene_save.md) - open
-  items of the background save.
 - [plans/prepared_assets.md](../plans/prepared_assets.md) - requirements for
   the source / editor / prepared asset split.
 - [plans/gltf.md](../plans/gltf.md) - open items of the persistence design,

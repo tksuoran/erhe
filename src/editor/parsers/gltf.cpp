@@ -2472,27 +2472,6 @@ void finish_scene_save_gltf(App_context& context, Gltf_scene_save& save, Gltf_sc
     }
 }
 
-namespace {
-
-[[nodiscard]] auto save_scene_gltf_now(
-    App_context&                          context,
-    Scene_root&                           scene_root,
-    const std::filesystem::path&          path,
-    const Gltf_scene_save_kind            kind,
-    const erhe::gltf::Gltf_texture_export texture_export,
-    Gltf_scene_save_report* const         report
-) -> bool
-{
-    const std::unique_ptr<Gltf_scene_save> save = begin_scene_save_gltf(context, scene_root, path, kind, texture_export, nullptr);
-    if (!save || !write_scene_save_gltf(*save)) {
-        return false;
-    }
-    finish_scene_save_gltf(context, *save, report);
-    return true;
-}
-
-} // anonymous namespace
-
 auto make_gltf_gpu_vertex_formats(const erhe::scene_renderer::Mesh_memory& mesh_memory) -> erhe::gltf::Gltf_gpu_vertex_formats
 {
     return erhe::gltf::Gltf_gpu_vertex_formats{
@@ -2520,16 +2499,6 @@ auto get_quest_scene_item_texture_export(const Texture_supercompression supercom
 auto get_export_lod_settings(const Scene_export_settings& export_settings) -> erhe::primitive::Lod_settings
 {
     return to_lod_settings(export_settings.lod);
-}
-
-auto save_scene_gltf(
-    App_context&                  context,
-    Scene_root&                   scene_root,
-    const std::filesystem::path&  path,
-    Gltf_scene_save_report* const report
-) -> bool
-{
-    return save_scene_gltf_now(context, scene_root, path, Gltf_scene_save_kind::scene, erhe::gltf::Gltf_texture_export::source, report);
 }
 
 auto default_scene_dir() -> std::filesystem::path

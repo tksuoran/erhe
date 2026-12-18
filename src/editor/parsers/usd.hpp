@@ -62,7 +62,7 @@ void import_usd(
 // nodes (no import_root wrapper - the file is the scene) and the file's
 // materials and textures as the scene's own library items. Editor state
 // comes from the root layer's `customLayerData` (`erhe:scene`), written by
-// save_scene_usd(); when it is absent the scene keeps editor defaults. The
+// a USD scene save; when it is absent the scene keeps editor defaults. The
 // scene's source format is Scene_source_format::usd, so Save Scene writes
 // USDA back to `path`.
 //
@@ -75,6 +75,20 @@ void import_usd(
     const std::filesystem::path& path
 ) -> std::shared_ptr<Scene_root>;
 
+// One USD scene save split by thread, as Gltf_scene_save is
+// (doc/editor/scene_serialization.md "Saving in the background").
+class Usd_scene_save
+{
+public:
+    class Impl;
+    Usd_scene_save();
+    ~Usd_scene_save() noexcept;
+    Usd_scene_save(const Usd_scene_save&) = delete;
+    auto operator=(const Usd_scene_save&) -> Usd_scene_save& = delete;
+
+    std::unique_ptr<Impl> impl;
+};
+
 // Writes `scene_root` to `path` as one USDA layer through erhe::usd:
 // the scene graph, the content library's materials with the image files
 // their texture slots name, and the editor's scene state (ambient light,
@@ -82,11 +96,16 @@ void import_usd(
 // entry of `customLayerData`, in the same JSON shape the glTF ERHE_scene
 // block carries. Editor-state kinds a USD file does not carry yet - brushes,
 // node graphs, library folders, styles - are logged, one line per kind.
-[[nodiscard]] auto save_scene_usd(
-    App_context&                 context,
+//
+// Main thread; null when the save is refused (logged).
+[[nodiscard]] auto begin_scene_save_usd(
     Scene_root&                  scene_root,
     const std::filesystem::path& path
-) -> bool;
+) -> std::unique_ptr<Usd_scene_save>;
+// Any thread while the scene is read-only; false when nothing was written (logged).
+[[nodiscard]] auto write_scene_save_usd(Usd_scene_save& save) -> bool;
+// Main thread, after a successful write: the clean container record and Scene_saved_message.
+void finish_scene_save_usd(App_context& context, Usd_scene_save& save);
 
 // What one USD file contributes as a prefab template
 // (doc/erhe/usd_compatibility_design.md X1). `root` is an unhosted node whose

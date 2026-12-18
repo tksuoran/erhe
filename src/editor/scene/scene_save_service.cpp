@@ -383,27 +383,6 @@ void Scene_save_service::start(Scene_save_request&& request)
     }
     const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
 
-    // A USD-backed scene saves through erhe::usd on the main thread.
-    if ((request.job == Scene_save_job::save_scene) && (scene_root->get_source_format() == Scene_source_format::usd)) {
-        if (request.on_started) {
-            request.on_started(std::shared_ptr<const Scene_export>{});
-        }
-        Scene_save_result result{};
-        result.usd = true;
-        result.saved = save_scene_usd(m_context, *scene_root, request.path);
-        if (result.saved && (request.source_binding == Scene_save_source_binding::set_source)) {
-            scene_root->set_source_path(request.path, Scene_source_format::usd);
-        }
-        result.save_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start_time).count();
-        if (!result.saved) {
-            result.error = "save failed: " + request.path.string() + " (details in logs/log.txt)";
-        }
-        if (request.on_finished) {
-            request.on_finished(result);
-        }
-        return;
-    }
-
     if ((request.job == Scene_save_job::store) && (request.export_mode == Scene_export_mode::build_navigation)) {
         if (start_service_job(request, scene_root)) {
             m_running_start_time = start_time;
@@ -413,6 +392,7 @@ void Scene_save_service::start(Scene_save_request&& request)
     }
 
     std::unique_ptr<Gltf_scene_save> save;
+    std::unique_ptr<Usd_scene_save>  usd_save;
     std::unique_ptr<Scene_export>    scene_export;
     if (request.job == Scene_save_job::store) {
         // The scene's export settings as they are when the Export starts are its only settings input (R7.2).
@@ -437,10 +417,12 @@ void Scene_save_service::start(Scene_save_request&& request)
         if (scene_export) {
             set_scene_export_navigation(*scene_export, navigation);
         }
+    } else if (scene_root->get_source_format() == Scene_source_format::usd) {
+        usd_save = begin_scene_save_usd(*scene_root, request.path);
     } else {
         save = begin_scene_save_gltf(m_context, *scene_root, request.path, Gltf_scene_save_kind::scene, erhe::gltf::Gltf_texture_export::source, nullptr);
     }
-    if (!save && !scene_export) {
+    if (!save && !usd_save && !scene_export) {
         if (request.on_finished) {
             request.on_finished(make_failed_result("save refused: " + request.path.string() + " (details in logs/log.txt)"));
         }
@@ -450,6 +432,7 @@ void Scene_save_service::start(Scene_save_request&& request)
     m_running_request    = std::move(request);
     m_running_scene_root = scene_root;
     m_running_save       = std::move(save);
+    m_running_usd_save   = std::move(usd_save);
     m_running_export     = std::move(scene_export);
     m_running_start_time = start_time;
     {
@@ -624,16 +607,18 @@ void Scene_save_service::launch_worker()
         m_worker_ok   = false;
     }
     Gltf_scene_save*   const save_pointer    = m_running_save.get();
+    Usd_scene_save*    const usd_pointer     = m_running_usd_save.get();
     Scene_export*      const export_pointer  = m_running_export.get();
     Scene_service_job* const service_pointer = m_running_service_job.get();
     m_worker = std::thread{
-        [this, save_pointer, export_pointer, service_pointer]() {
+        [this, save_pointer, usd_pointer, export_pointer, service_pointer]() {
             ERHE_PROFILE_THREAD_NAME("Scene save");
             bool ok = false;
             try {
                 ok =
                     (service_pointer != nullptr) ? service_pointer->run() :
                     (export_pointer  != nullptr) ? run_scene_export(*export_pointer) :
+                    (usd_pointer     != nullptr) ? write_scene_save_usd(*usd_pointer) :
                     write_scene_save_gltf(*save_pointer);
             } catch (const std::exception& e) {
                 log_operations->error("Scene save threw: {}", e.what());
@@ -658,6 +643,7 @@ void Scene_save_service::finish_running()
     }
     Scene_save_result result{};
     result.saved = ok;
+    result.usd   = (m_running_usd_save != nullptr);
     if (m_running_service_job) {
         m_running_service_job->finish(m_context, ok, result);
         ok = result.saved;
@@ -668,6 +654,14 @@ void Scene_save_service::finish_running()
         finish_scene_export(m_context, *m_running_export, &export_report);
         result.file_bytes    = export_report.prepared_asset_bytes;
         result.export_report = std::move(export_report);
+    } else if (ok && m_running_usd_save) {
+        finish_scene_save_usd(m_context, *m_running_usd_save);
+        if (m_running_request.source_binding == Scene_save_source_binding::set_source) {
+            m_running_scene_root->set_source_path(m_running_request.path, Scene_source_format::usd);
+        }
+        std::error_code      error_code;
+        const std::uintmax_t file_bytes = std::filesystem::file_size(m_running_request.path, error_code);
+        result.file_bytes = error_code ? 0 : file_bytes;
     } else if (ok) {
         finish_scene_save_gltf(m_context, *m_running_save, &result.report);
         if (m_running_request.source_binding == Scene_save_source_binding::set_source) {
@@ -705,6 +699,7 @@ void Scene_save_service::finish_running()
     Scene_save_request request = std::move(m_running_request);
     m_running_request = Scene_save_request{};
     m_running_save.reset();
+    m_running_usd_save.reset();
     m_running_export.reset();
     m_running_service_job.reset();
     m_running_navigation = Export_navigation_report{};
@@ -842,6 +837,8 @@ auto Scene_save_service::imgui_status() const -> bool
         ImGui::Text("%s '%s': %s %.0f s", verb, m_running_scene_root->get_name().c_str(), c_str(progress.stage), elapsed_s);
         done  = progress.done;
         total = progress.total;
+    } else if (m_running_usd_save) {
+        ImGui::Text("Saving '%s': writing scene %.0f s", m_running_scene_root->get_name().c_str(), elapsed_s);
     } else {
         const erhe::gltf::Gltf_export_progress_state progress = get_scene_save_progress(*m_running_save);
         ImGui::Text("Saving '%s': %s %.0f s", m_running_scene_root->get_name().c_str(), erhe::gltf::c_str(progress.stage), elapsed_s);

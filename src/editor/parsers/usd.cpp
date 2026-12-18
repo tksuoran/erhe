@@ -3932,7 +3932,21 @@ void collect_usd_variant_sets(
 
 } // anonymous namespace
 
-auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::filesystem::path& path) -> bool
+class Usd_scene_save::Impl
+{
+public:
+    Scene_root*                       scene_root{nullptr};
+    std::filesystem::path             path;
+    // save_arguments.physics points at the description.
+    Physics_description_items         physics_items;
+    erhe::scene::Physics_description  physics_description;
+    erhe::usd::Usd_save_arguments     save_arguments;
+};
+
+Usd_scene_save::Usd_scene_save() = default;
+Usd_scene_save::~Usd_scene_save() noexcept = default;
+
+auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& path) -> std::unique_ptr<Usd_scene_save>
 {
     ERHE_PROFILE_FUNCTION();
 
@@ -3940,10 +3954,15 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
     const std::shared_ptr<erhe::scene::Node> root_node = scene.get_root_node();
     if (!root_node) {
         log_parsers->error("save_scene_usd: scene '{}' has no root node", scene_root.get_name());
-        return false;
+        return {};
     }
 
-    erhe::usd::Usd_save_arguments save_arguments{
+    std::unique_ptr<Usd_scene_save> save = std::make_unique<Usd_scene_save>();
+    save->impl = std::make_unique<Usd_scene_save::Impl>();
+    save->impl->scene_root = &scene_root;
+    save->impl->path       = path;
+    erhe::usd::Usd_save_arguments& save_arguments = save->impl->save_arguments;
+    save_arguments = erhe::usd::Usd_save_arguments{
         .path                    = path,
         .root_node               = root_node,
         .excluded_item_flag_bits = Editor_item_flags::rendertarget,
@@ -4053,10 +4072,8 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
     // tree each record sits on and the physics world's gravity. It is
     // complete before the plan below, which reserves the names of the prims a
     // body adds under itself.
-    Physics_description_items              physics_items;
-    const erhe::scene::Physics_description physics_description =
-        build_physics_description(scene, content_library.get(), &physics_items);
-    collect_usd_physics(scene_root, physics_description, physics_items, save_arguments.physics);
+    save->impl->physics_description = build_physics_description(scene, content_library.get(), &save->impl->physics_items);
+    collect_usd_physics(scene_root, save->impl->physics_description, save->impl->physics_items, save_arguments.physics);
 
     // The draw modes of the tree (doc/erhe/usd_compatibility.md, "Draw modes"):
     // one `GeomModelAPI` per prim carrying the draw-mode values, complete before
@@ -4129,7 +4146,15 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
         save_arguments.custom_layer_data[c_usd_version_key]     = c_usd_version_value;
     }
 
-    const erhe::usd::Usd_save_result result = erhe::usd::save_usda(save_arguments);
+    return save;
+}
+
+auto write_scene_save_usd(Usd_scene_save& save) -> bool
+{
+    ERHE_PROFILE_FUNCTION();
+
+    const std::filesystem::path&     path   = save.impl->path;
+    const erhe::usd::Usd_save_result result = erhe::usd::save_usda(save.impl->save_arguments);
     if (!result.warning.empty()) {
         log_parsers->warn("save_scene_usd '{}': {}", erhe::file::to_string(path), result.warning);
     }
@@ -4137,6 +4162,13 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
         log_parsers->error("save_scene_usd '{}' failed: {}", erhe::file::to_string(path), result.error);
         return false;
     }
+    return true;
+}
+
+void finish_scene_save_usd(App_context& context, Usd_scene_save& save)
+{
+    Scene_root&                  scene_root = *save.impl->scene_root;
+    const std::filesystem::path& path       = save.impl->path;
 
     // Same post-save bookkeeping the glTF save does, minus the prefab reload
     // (a USD file is not a prefab source).
@@ -4145,7 +4177,6 @@ auto save_scene_usd(App_context& context, Scene_root& scene_root, const std::fil
     }
     context.app_message_bus->scene_saved.send_message(Scene_saved_message{.path = path});
     log_parsers->info("save_scene_usd: scene '{}' saved to '{}'", scene_root.get_name(), erhe::file::to_string(path));
-    return true;
 }
 
 void import_usd(
@@ -4202,10 +4233,26 @@ auto open_scene_usd(App_context&, const std::filesystem::path& path) -> std::sha
     return {};
 }
 
-auto save_scene_usd(App_context&, Scene_root&, const std::filesystem::path& path) -> bool
+class Usd_scene_save::Impl
+{
+};
+
+Usd_scene_save::Usd_scene_save() = default;
+Usd_scene_save::~Usd_scene_save() noexcept = default;
+
+auto begin_scene_save_usd(Scene_root&, const std::filesystem::path& path) -> std::unique_ptr<Usd_scene_save>
 {
     log_parsers->error("save_scene_usd '{}': USD support not built (ERHE_USD_LIBRARY=none)", path.generic_string());
+    return {};
+}
+
+auto write_scene_save_usd(Usd_scene_save&) -> bool
+{
     return false;
+}
+
+void finish_scene_save_usd(App_context&, Usd_scene_save&)
+{
 }
 
 auto load_usd_prefab_template(

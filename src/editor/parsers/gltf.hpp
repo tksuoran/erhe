@@ -270,7 +270,7 @@ public:
 [[nodiscard]] auto scan_gltf(const std::filesystem::path& path) -> Gltf_scan_summary;
 
 // True when extensionsUsed lists ERHE_scene: the file is an erhe-authored
-// scene (written by save_scene_gltf / export with editor state), opened as
+// scene (written by a scene save / export with editor state), opened as
 // a full Scene_root instead of imported as an asset.
 [[nodiscard]] auto is_erhe_scene(const std::vector<std::string>& extensions_used) -> bool;
 
@@ -281,11 +281,10 @@ public:
 // payload (add_gltf_editor_state). Binary .glb unless the path ends in
 // .gltf. Soup primitives are written as prepared cores with the
 // ERHE_mesh_optimized / ERHE_mesh_topology / ERHE_raytrace_bvh extensions
-// (doc/plans/gltf_fast_load.md), prepared in parallel on 'executor' (serial
-// when null). Returns false when the scene has no root node or the write
-// fails.
-// What one scene save did: filled by the save_scene_gltf() overloads below
-// when the caller passes one (MCP get_save_status reports it).
+// (doc/plans/gltf_fast_load.md).
+
+// What one scene save did: filled by finish_scene_save_gltf() when the
+// caller passes one (MCP get_save_status reports it).
 class Gltf_scene_save_report
 {
 public:
@@ -355,17 +354,6 @@ public:
 // and sends the saved-scene side effects (asset browser rescan; for a scene
 // save also the clean container record and the prefab reload).
 void finish_scene_save_gltf(App_context& context, Gltf_scene_save& save, Gltf_scene_save_report* report);
-
-// Synchronous scene save (all three phases on the calling main thread): sends Scene_saved_message (asset
-// browser rescan), and, when 'path' is a loaded prefab source, reloads the
-// prefab so every instance in every scene reflects the edit (this replaced
-// the separate Save Prefab command).
-[[nodiscard]] auto save_scene_gltf(
-    App_context&                 context,
-    Scene_root&                  scene_root,
-    const std::filesystem::path& path,
-    Gltf_scene_save_report*      report = nullptr
-) -> bool;
 
 // The running Mesh_memory's layouts, as the GPU-ready vertex streams of a save carry them.
 [[nodiscard]] auto make_gltf_gpu_vertex_formats(const erhe::scene_renderer::Mesh_memory& mesh_memory) -> erhe::gltf::Gltf_gpu_vertex_formats;

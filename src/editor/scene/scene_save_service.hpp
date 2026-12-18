@@ -19,6 +19,7 @@ namespace editor {
 
 class App_context;
 class Scene_root;
+class Usd_scene_save;
 
 // What a request runs: Save Scene (glTF, or USDA for a USD-backed scene), or a
 // job of the store (an Export, a status or a bake; Scene_save_request::export_mode).
@@ -223,6 +224,7 @@ private:
     Scene_save_request                         m_running_request;
     std::shared_ptr<Scene_root>                m_running_scene_root;
     std::unique_ptr<Gltf_scene_save>           m_running_save;
+    std::unique_ptr<Usd_scene_save>            m_running_usd_save;
     std::shared_ptr<Scene_export>              m_running_export;
     std::shared_ptr<Scene_service_job>         m_running_service_job;
     std::chrono::steady_clock::time_point      m_running_start_time;

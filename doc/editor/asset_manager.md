@@ -275,9 +275,10 @@ Asset-edit paths (material change, animation edit/keying operations) mark
 the edited asset's **defining** container dirty. An edit of an animation
 sequence - its tracks, clips and properties - or a property of the scene item
 marks the record of its scene. A successful scene save
-clears the scene's own record. `save_container(path)`:
+clears the scene's own record. MCP `save_container`:
 
-- a record open as a scene delegates to the scene save;
+- a container open as a scene (`find_open_scene()`) queues a scene save in
+  the scene's own format on `Scene_save_service` and returns its job;
 - an authored material container rewrites from its live objects;
 - a reopened pure-material container rewrites with texture sources served
   from the parse's retained encoded image streams;

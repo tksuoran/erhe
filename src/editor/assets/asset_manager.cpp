@@ -1020,6 +1020,13 @@ void Asset_manager::on_scene_saved(Scene_root& scene_root)
     log_asset->info("scene '{}' saved; container record {} is clean", scene_root.get_name(), record->id);
 }
 
+auto Asset_manager::find_open_scene(const std::filesystem::path& path) const -> std::shared_ptr<Scene_root>
+{
+    verify_main_thread();
+    const std::shared_ptr<Asset_container_record> record = find_record_by_path(normalize_asset_path(path));
+    return (record && record->is_open_as_scene()) ? record->scene_root.lock() : std::shared_ptr<Scene_root>{};
+}
+
 auto Asset_manager::save_container(const std::filesystem::path& path, std::string& out_error) -> bool
 {
     verify_main_thread();
@@ -1029,16 +1036,8 @@ auto Asset_manager::save_container(const std::filesystem::path& path, std::strin
         return false;
     }
     if (record->is_open_as_scene()) {
-        const std::shared_ptr<Scene_root> scene_root = record->scene_root.lock();
-        if (!scene_root) {
-            out_error = fmt::format("record {} is open as scene '{}' but the scene is gone", record->id, record->scene_name);
-            return false;
-        }
-        const bool ok = save_scene_gltf(m_context, *scene_root, record->canonical_path);
-        if (!ok) {
-            out_error = fmt::format("scene save of '{}' failed", record->display_path);
-        }
-        return ok;
+        out_error = fmt::format("container '{}' is open as scene '{}', which saves through Scene_save_service", record->display_path, record->scene_name);
+        return false;
     }
     // R7 asset-file save. Rewritable containers: records authored by
     // make-external (live objects, no parse), and parsed containers whose

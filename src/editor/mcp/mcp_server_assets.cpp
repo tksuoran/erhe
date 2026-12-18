@@ -19,6 +19,7 @@
 #include "brushes/brush_tool.hpp"
 #include "content_library/content_library.hpp"
 #include "scene/scene_root.hpp"
+#include "scene/scene_save_service.hpp"
 #include "tools/material_paint_tool.hpp"
 #include "level/kit_item.hpp"
 #include "windows/inventory_window.hpp"
@@ -369,6 +370,16 @@ auto Mcp_server::action_save_container(const json& args) -> std::string
     const std::string path = args.value("path", "");
     if (path.empty()) {
         return make_error_content("Missing required 'path'");
+    }
+    const std::shared_ptr<Scene_root> scene_root = asset_manager->find_open_scene(std::filesystem::path{path});
+    if (scene_root) {
+        const std::string refusal = get_prepared_run_refusal(*scene_root, "Save");
+        if (!refusal.empty()) {
+            return make_error_content("save_container: " + refusal);
+        }
+        return make_json_content(
+            queue_save(Scene_save_job::save_scene, "save_container", scene_root, scene_root->get_source_path(), Scene_save_source_binding::keep)
+        ).dump();
     }
     std::string error;
     const bool ok = asset_manager->save_container(std::filesystem::path{path}, error);

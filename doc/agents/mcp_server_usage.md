@@ -811,8 +811,8 @@ Returns: `{queued, active_item: {name, type, id}}`
 
 ### Saving scenes: save_scene, prepare_scene, get_save_status
 
-The save tools (`save_scene`, `prepare_scene`, `save_scene_for_quest`) are
-asynchronous. The tool validates its arguments (unknown scene, a USD-backed
+The save tools (`save_scene`, `prepare_scene`, `save_scene_for_quest`, and
+`save_container` of a container that is open as a scene) are asynchronous. The tool validates its arguments (unknown scene, a USD-backed
 scene for an Export), queues the save and returns
 the job at once: `{job_id, tool, scene_name, path, format, state: "pending",
 saved: false, message}`. The save runs in the editor's scene save service,

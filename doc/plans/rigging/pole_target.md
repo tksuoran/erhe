@@ -320,7 +320,7 @@ the rest of the `Ik.*` values, which is not at all: the USD writer has a
 form for `Node_physics` and `Joint` (through the physics description),
 the composition arcs of a prim, `Draw_mode` (`GeomModelAPI`) and
 `Geometry_graph_mesh` (the `erhe:scene` block), and none for rig data.
-`save_scene_usd` (`parsers/usd.cpp`) counts the nodes holding a local `Ik.*`
+`begin_scene_save_usd` (`parsers/usd.cpp`) counts the nodes holding a local `Ik.*`
 or `Rig.*` value (`count_rig_value_holders` over `has_local_ik_value` and
 `has_local_rig_value`, `skeleton_editing.md` R2) and logs one warning per
 save naming that count, stating that USD has no form for IK settings and
@@ -439,7 +439,7 @@ against.
   (`doc/gltf_extensions/ERHE_node.md`), written in
   `gltf_extensions_export.cpp` and `erhe::gltf`
   (`gltf_fastgltf.{hpp,cpp}`, `gltf_item_flags.{hpp,cpp}`) and read in
-  `gltf_extensions_import.cpp`. `save_scene_usd` (`parsers/usd.cpp`) logs
+  `gltf_extensions_import.cpp`. `begin_scene_save_usd` (`parsers/usd.cpp`) logs
   the count of nodes holding IK values, which USD has no form for.
 - Acceptance verification - `scripts/ik_pole_verify.py`, criteria 1 to 9
   and 12; the reload legs also run in

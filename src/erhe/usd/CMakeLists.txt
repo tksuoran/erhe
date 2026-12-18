@@ -28,6 +28,7 @@ target_include_directories(${_target} SYSTEM PRIVATE ${ERHE_LIGHTUSD_INCLUDE_DIR
 target_link_libraries(${_target}
     PRIVATE
         erhe::dataformat
+        erhe::file
         erhe::geometry
         erhe::item
         erhe::log

@@ -84,7 +84,7 @@ the file exists) and is then associated with that file. A save or Export of
 a scene that plays is refused (doc/editor/character_controller.md "Play"). One `export_gltf()`
 call carries the render content plus physics data, prefab external-asset
 references, embedded texture sources, animations and the editor-domain
-`ERHE_*` extensions (`parsers/gltf.hpp save_scene_gltf`; `ERHE_scene` in
+`ERHE_*` extensions (`parsers/gltf.hpp begin_scene_save_gltf`; `ERHE_scene` in
 `extensionsUsed` marks the file as erhe-authored). File > Load Scene is a
 `.glb`/`.gltf` file picker; the
 `load_scene_file` message handler opens an erhe-authored file as a full
