@@ -128,6 +128,7 @@ target_link_libraries(
         erhe::graphics
         erhe::imgui
         erhe::log
+        erhe::net
         erhe::profile
         erhe::renderer
         erhe::rendergraph
