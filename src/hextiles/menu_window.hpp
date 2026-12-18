@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/game.hpp"
+#include "game/oracle_window.hpp"
 #include "map_editor/map_editor.hpp"
 #include "type_editors/type_editor.hpp"
 
@@ -37,8 +38,12 @@ public:
     void show_menu(); // leaves the game, if there is one
     void show_host_window();
     void show_join_window();
+    void show_battle_oracle (); // the game goes on
+    void show_battle_oracle (const Duel& duel);
+    void close_battle_oracle(); // back to the menu when there is no game and no lobby
 
-    [[nodiscard]] auto get_game() -> Game&;
+    [[nodiscard]] auto get_game         () -> Game&;
+    [[nodiscard]] auto get_oracle_window() -> Oracle_window&;
 
 private:
     erhe::window::Input_event_handler& m_input_event_handler;
@@ -48,6 +53,7 @@ private:
     Map_editor                         m_map_editor;
     Game                               m_game;
     Type_editor                        m_type_editor;
+    Oracle_window                      m_oracle_window;
 };
 
 } // namespace hextiles

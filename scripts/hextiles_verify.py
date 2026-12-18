@@ -5,13 +5,15 @@ Starts headless hextiles on a free port, one hosts and the others join, and driv
 next can depend on the game. The steps, the views and the screenshots are in <cwd>/logs/hextiles_verify*/ of each.
 
     python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>]
-                                       [--only-game] [--only-rejoin] [--only-players]
+                                       [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
   --only-rejoin  a client that is killed and comes back as a new process, resigning, a host that is killed
   --only-players a game of four from the lobby to the winner: one leaves the lobby, one is defeated, one resigns, one is
                  away for a while; every view is compared with the units of the others and the vision rule (R12)
+  --only-oracle  the Battle Oracle window without a game and during one; its values are compared with those that
+                 hextiles_sim, which has to be beside hextiles, writes for the same definitions
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -902,6 +904,125 @@ def play_four_players(host, bob, cid, dora, eve, players):
         check(player.quit() == 0, f"{player.name} quits")
 
 
+def run_matchups(player):
+    """The matrix of hextiles_sim: (terrain class, attacker, defender) to its matchup."""
+    directory = os.path.join(player.directory, "matchups")
+    os.makedirs(directory)
+    name = "hextiles_sim" + os.path.splitext(player.executable)[1]
+    with open(os.path.join(directory, "output.txt"), "w", encoding="utf-8") as output:
+        subprocess.run([os.path.join(os.path.dirname(player.executable), name), "--matchups", "--fights", "1", "--output", directory],
+                       cwd=player.working_directory, check=True, stdout=output, stderr=subprocess.STDOUT, timeout=ANSWER_TIMEOUT_S)
+    with open(os.path.join(directory, "matchups.json"), encoding="utf-8") as file:
+        result = json.load(file)
+    return result, {(m["terrain_class"], m["attacker"], m["defender"]): m for m in result["matchups"]}
+
+
+def oracle_values(values):
+    return [values[name] for name in ("attacker_destroyed", "defender_destroyed", "attacker_left", "defender_left", "attacker_loss", "defender_loss")]
+
+
+def matchup_values(matchup):
+    exact = matchup["exact"]
+    return [exact["attacker_destroyed"], exact["defender_destroyed"], exact["attacker_hit_points"], exact["defender_hit_points"],
+            *[matchup[loss]["destroyed"] + matchup[loss]["damaged"] for loss in ("attacker_loss", "defender_loss")]]
+
+
+def choose(combo, item, window="Battle Oracle"):
+    return [click(combo, window), {"wait": {"item": item}}, click(item)]
+
+
+def check_oracle_without_game(player):
+    result, matchups = run_matchups(player)
+    names = {unit["type"]: unit["name"] for unit in result["types"]}
+    panzer, infantry = (next(t for t, name in names.items() if name == wanted) for wanted in ("Panzer", "Infantry"))
+    view = player.play(click("Battle Oracle", "Menu"), {"wait": {"item": {"item": "Panzer attacks Infantry", "window": "Battle Oracle"}}})
+    oracle = view["oracle"]
+    check(view["state"] == "none" and oracle is not None, "Battle Oracle opens from the menu without a game")
+    check(len(oracle["rows"]) == len(oracle["columns"]) == 27, "all 27 unit types are shown")
+    player.screenshot("01_matrix")
+    # Ships are on open water and all others on open land in both
+    cells = {(cell["attacker"], cell["defender"]): cell for cell in oracle["cells"]}
+    is_ship = {t: not matchups[("open", t, t)]["defender_can_stand"] for t in oracle["rows"]}
+    different = [pair for pair, cell in cells.items()
+                 if oracle_values(cell) != matchup_values(matchups[("water" if is_ship[pair[1]] else "open", *pair)])]
+    check(len(cells) == 27 * 27 and not different, f"the {len(cells)} values on open terrain are those of hextiles_sim ({len(different)} differ)")
+
+    forest = result["terrains"]["defensive"]
+    oracle = player.play(*choose("Defenders terrain", forest["name"]), click("Panzer attacks Infantry", "Battle Oracle"))["oracle"]
+    pair = oracle["attack"]
+    check((pair["attacker"], pair["defender"], pair["defender_terrain"]) == (panzer, infantry, forest["terrain"]),
+          f"a click on a cell opens Panzer against Infantry on {forest['name']}")
+    expected = matchup_values(matchups[("defensive", panzer, infantry)])
+    check(oracle_values(pair) == expected, f"the pair has the values of hextiles_sim: {oracle_values(pair)}")
+    impossible = {(cell["attacker"], cell["defender"]) for cell in oracle["cells"] if not cell["is_possible"]}
+    refused = {(a, d) for (terrain, a, d), m in matchups.items()
+               if terrain == "defensive" and d in is_ship and not (m["attack_allowed"] and m["defender_can_stand"])}
+    check(impossible == refused, f"the {len(impossible)} marked cells are those that the rules refuse in hextiles_sim")
+    player.screenshot("02_pair_on_forest")
+
+    before = pair
+    oracle = player.play(click("Exchange Sides", "Battle Oracle"))["oracle"]
+    pair = oracle["attack"]
+    check((pair["attacker"], pair["defender"], pair["attacker_terrain"], pair["defender_terrain"]) ==
+          (before["defender"], before["attacker"], before["defender_terrain"], before["attacker_terrain"]), "Exchange Sides exchanges the pair with its terrains")
+    check(oracle_values(oracle["counter_attack"]) == expected, "the other way round is the fight from before")
+    oracle = player.play(click("Exchange Sides", "Battle Oracle"), {"enter": {"item": "Defenders experience", "text": "15"}},
+                         {"enter": {"item": "Defenders hit points", "text": "50"}})["oracle"]
+    pair = oracle["attack"]
+    full = next(unit["hit_points"] for unit in result["types"] if unit["type"] == infantry)
+    check((pair["defender_experience"], pair["defender_hit_points"]) == (15, (full + 1) // 2), "experience and hit points above the matrix reach the pair")
+    player.screenshot("03_damaged_and_experienced")
+    oracle = player.play(click("New Units", "Battle Oracle"))["oracle"]
+    check(oracle_values(oracle["attack"]) == expected, "New Units gives the values of new units again")
+
+    player.play(*choose("Measure", "Production time won"), *choose("Order", "Average result"), click("City", "Battle Oracle"))
+    oracle = player.view["oracle"]
+    check(len(oracle["columns"]) == 27 + len([u for u in result["types"] if u["city_size"] > 0]), "cities can be shown as defenders")
+    player.screenshot("04_production_time_by_result")
+    oracle = player.play(click("City", "Battle Oracle"), *choose("Measure", "Won per production time"), *choose("Defenders terrain", "Open terrain"),
+                         click("H. Panzer", "Battle Oracle"))["oracle"]
+    check(oracle["type"]["name"] == "H. Panzer" and oracle["type"]["beats"] and oracle["type"]["beaten_by"], "a click on a name lists what the type beats and what beats it")
+    player.screenshot("05_type")
+    oracle = player.play({"enter": {"item": "Technology", "text": "33"}})["oracle"]
+    levels = {unit["type"]: unit["tech_level"] for unit in result["types"]}
+    check(oracle["rows"] and max(levels[t] for t in oracle["rows"] + oracle["columns"]) <= 33, "the technology limit leaves out later types")
+    player.screenshot("06_technology_limit")
+    view = player.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "Quit", "window": "Menu"}}})
+    check(view["oracle"] is None, "Close goes back to the menu")
+
+
+def check_oracle_in_game(host, client):
+    port = find_free_port()
+    host.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": PARAMETERS}}, {"wait": {"state": "lobby"}})
+    client.play({"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
+    before = host.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    view = host.play(click("Battle Oracle", "Game"), {"wait": {"item": {"item": "Panzer attacks Infantry", "window": "Battle Oracle"}}},
+                     click("Panzer attacks Infantry", "Battle Oracle"), {"enter": {"item": "Technology", "text": "66"}})
+    check(view["oracle"] is not None and orders(view) == orders(before), "the window opens during a game and changes nothing in it")
+    host.screenshot("07_during_a_game")
+    skipped = view["selected_unit"]
+    view = host.play({"key": "space"})
+    unit = own_unit(view, skipped)
+    check(view["selected_unit"] != skipped and not unit["is_waiting"], "the keys still go to the game")
+    before = view
+    view = host.play(click("Measure", "Battle Oracle"), {"wait": {"item": "Production time won"}}, {"key": "space"}, {"key": "f"}, {"key": "right"},
+                     click("Production time won"))
+    check(orders(view) == orders(before), "an open list in the window keeps the keys")
+    view = host.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "End Round", "window": "Game"}}})
+    check(view["oracle"] is None and view["state"] == "playing" and view["is_own_turn"], "Close goes back to the game")
+    settler = next(unit for unit in units_of_type(view, "Settler") if unit["is_waiting"])
+    select_unit(host, settler)
+    check(host.view["selected_unit"] == settler["id"], "the map takes clicks again")
+    host.screenshot("08_back_in_the_game")
+
+
+def check_oracle(host, client, players):
+    check_oracle_without_game(host)
+    check_oracle_in_game(host, client)
+    for player in players:
+        check(player.quit() == 0, f"{player.name} ends without a failed step")
+
+
 def play_games(host, client, players):
     port = find_free_port()
     run(host, client, port)
@@ -918,8 +1039,9 @@ def main():
     parser.add_argument("--only-game", action="store_true", help="run this group")
     parser.add_argument("--only-rejoin", action="store_true", help="run this group")
     parser.add_argument("--only-players", action="store_true", help="run this group")
+    parser.add_argument("--only-oracle", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_game or args.only_rejoin or args.only_players)
+    runs_all = not (args.only_game or args.only_rejoin or args.only_players or args.only_oracle)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -927,6 +1049,8 @@ def main():
         groups.append(("hextiles_verify_rejoin", play_rejoin_games, 2))
     if runs_all or args.only_players:
         groups.append(("hextiles_verify_players", play_four_players, 5))
+    if runs_all or args.only_oracle:
+        groups.append(("hextiles_verify_oracle", check_oracle, 2))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")

@@ -28,18 +28,19 @@ Menu_window::Menu_window(
     , m_map_editor         {commands, imgui_renderer, imgui_windows, m_map_window, *this, m_tile_renderer, m_tiles}
     , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles}
     , m_type_editor        {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
-
+    , m_oracle_window      {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
 {
     show_window();
 }
 
 void Menu_window::show_menu()
 {
-    m_game       .request_leave();
-    m_game       .hide_windows();
-    m_map_editor .hide_windows();
-    m_map_window .hide_window();
-    m_type_editor.hide_windows();
+    m_game         .request_leave();
+    m_game         .hide_windows();
+    m_map_editor   .hide_windows();
+    m_map_window   .hide_window();
+    m_type_editor  .hide_windows();
+    m_oracle_window.hide_window();
     show_window();
 }
 
@@ -55,9 +56,35 @@ void Menu_window::show_join_window()
     m_game.get_join_window().open();
 }
 
+void Menu_window::show_battle_oracle()
+{
+    hide_window();
+    m_oracle_window.open();
+}
+
+void Menu_window::show_battle_oracle(const Duel& duel)
+{
+    hide_window();
+    m_oracle_window.open(duel);
+}
+
+void Menu_window::close_battle_oracle()
+{
+    m_oracle_window.hide_window();
+    const Session* const session = m_game.get_session();
+    if ((m_game.get_control().get_view() == nullptr) && ((session == nullptr) || (session->get_session_state() == Session_state::closed))) {
+        show_window();
+    }
+}
+
 auto Menu_window::get_game() -> Game&
 {
     return m_game;
+}
+
+auto Menu_window::get_oracle_window() -> Oracle_window&
+{
+    return m_oracle_window;
 }
 
 void Menu_window::imgui()
@@ -84,6 +111,9 @@ void Menu_window::imgui()
     if (ImGui::Button("Unit Editor", button_size)) {
         hide_window();
         m_type_editor.unit_editor_window.show_window();
+    }
+    if (ImGui::Button("Battle Oracle", button_size)) {
+        show_battle_oracle();
     }
     if (ImGui::Button("Quit", button_size)) {
         m_input_event_handler.on_window_close_event(

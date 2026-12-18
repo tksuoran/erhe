@@ -11,6 +11,7 @@ add_executable(${_target}
     test_bot_decisions.cpp
     test_connection_store.cpp
     test_known_state.cpp
+    test_oracle_explorer.cpp
     test_path_search.cpp
     test_player_control.cpp
     test_rejoin_store.cpp

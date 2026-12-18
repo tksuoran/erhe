@@ -1,5 +1,7 @@
 #include "matchup_summary.hpp"
 
+#include "battle_terrain.hpp"
+#include "exchange.hpp"
 #include "game_state.hpp"
 #include "matchups.hpp"
 #include "tiles.hpp"
@@ -17,15 +19,6 @@ namespace hextiles {
 
 namespace {
 
-// Of the production time of a unit, over the attack of each side; below it for both, the fight says nothing
-constexpr double least_loss_share = 0.05;
-
-// The production time destroyed for each one lost, from which a type beats another
-constexpr double beats_ratio = 1.1;
-
-// Ratios from here on are as good as no loss and count as equal
-constexpr double highest_ratio = 99.0;
-
 constexpr int technology_band_width = 15; // after the starting technology
 constexpr int max_listed_cycles     = 12;
 
@@ -34,20 +27,6 @@ class Technology_band
 public:
     int first{0};
     int last {0};
-};
-
-// Attacks of a on b and of b on a, each defender on the open terrain it can enter
-class Exchange
-{
-public:
-    double destroyed  {0.0}; // production time of the other type
-    double lost       {0.0}; // production time of the type
-    bool   is_harmless{true};
-};
-
-enum class Counter_measure : unsigned int {
-    ratio = 0,
-    production_return
 };
 
 class Cycle
@@ -79,6 +58,7 @@ public:
             m_bands.pop_back();
         }
         m_bands.back().last = last_level;
+        fill_exchanges();
     }
 
     auto make() -> std::string
@@ -142,72 +122,30 @@ private:
 
     [[nodiscard]] auto get_open_matchup(const unit_t attacker, const unit_t defender) const -> const Matchup&
     {
-        return get_matchup(get_open_terrain_class(m_tiles, m_matchups, defender), attacker, defender);
+        return get_matchup(get_open_terrain_class(m_tiles, m_matchups.terrains, defender), attacker, defender);
     }
 
-    [[nodiscard]] auto get_exchange(const unit_t type, const unit_t other) const -> Exchange
+    [[nodiscard]] static auto get_losses(const Matchup& matchup) -> Duel_losses
     {
-        const Matchup& attack = get_open_matchup(type,  other);
-        const Matchup& reply  = get_open_matchup(other, type);
-        Exchange       exchange;
-        exchange.destroyed   = attack.defender_loss.get_total() + reply.attacker_loss.get_total();
-        exchange.lost        = attack.attacker_loss.get_total() + reply.defender_loss.get_total();
-        exchange.is_harmless =
-            (exchange.destroyed < (least_loss_share * get_type(other).production_time)) &&
-            (exchange.lost      < (least_loss_share * get_type(type ).production_time));
-        return exchange;
+        return Duel_losses{.attacker = matchup.attacker_loss, .defender = matchup.defender_loss};
     }
 
-    // Production time destroyed for each one lost, up to highest_ratio
-    [[nodiscard]] static auto get_ratio(const Exchange& exchange) -> double
+    // With each defender on the open terrain it can enter
+    void fill_exchanges()
     {
-        if (exchange.lost > 0.0) {
-            return std::min(highest_ratio, exchange.destroyed / exchange.lost);
-        }
-        return (exchange.destroyed > 0.0) ? highest_ratio : 1.0;
-    }
-
-    // Production time won for each one the type costs
-    [[nodiscard]] auto get_return(const unit_t type, const Exchange& exchange) const -> double
-    {
-        return (exchange.destroyed - exchange.lost) / static_cast<double>(get_type(type).production_time);
-    }
-
-    [[nodiscard]] auto is_beaten(const unit_t loser, const unit_t winner) const -> bool
-    {
-        const Exchange exchange = get_exchange(winner, loser);
-        return !exchange.is_harmless && (get_ratio(exchange) >= beats_ratio);
-    }
-
-    // Of two with the same ratio the one with the higher return is better
-    [[nodiscard]] auto get_counter_value(const Counter_measure measure, const unit_t counter, const unit_t type) const -> std::array<double, 2>
-    {
-        const Exchange exchange = get_exchange(counter, type);
-        const double   gain     = get_return(counter, exchange);
-        return (measure == Counter_measure::ratio) ? std::array<double, 2>{get_ratio(exchange), gain} : std::array<double, 2>{gain, 0.0};
-    }
-
-    // Unit_none when nothing beats the type
-    [[nodiscard]] auto find_best_counter(const Counter_measure measure, const unit_t type, std::span<const unit_t> candidates) const -> unit_t
-    {
-        unit_t                best = Unit_none;
-        std::array<double, 2> best_value{};
-        for (const unit_t candidate : candidates) {
-            if (!is_beaten(type, candidate)) {
-                continue;
-            }
-            const std::array<double, 2> value = get_counter_value(measure, candidate, type);
-            if ((best == Unit_none) || (value > best_value)) {
-                best       = candidate;
-                best_value = value;
+        m_exchanges.reset(m_tiles, m_matchups.types);
+        for (const unit_t type : m_matchups.types) {
+            for (const unit_t other : m_matchups.types) {
+                const Duel_losses attack = get_losses(get_open_matchup(type,  other));
+                const Duel_losses reply  = get_losses(get_open_matchup(other, type));
+                m_exchanges.set(type, other, make_exchange(get_type(type), get_type(other), attack, reply));
             }
         }
-        return best;
     }
 
     [[nodiscard]] auto is_ship(const unit_t type) const -> bool
     {
-        return get_open_terrain_class(m_tiles, m_matchups, type) == Terrain_class::water;
+        return get_open_terrain_class(m_tiles, m_matchups.terrains, type) == Terrain_class::water;
     }
 
     [[nodiscard]] auto get_land_and_air_types() const -> std::vector<unit_t>
@@ -323,7 +261,7 @@ private:
         for (const unit_t type : m_matchups.types) {
             add("{:>2} {:<15}", type, get_type(type).name);
             for (const unit_t other : m_matchups.types) {
-                const Exchange exchange = get_exchange(type, other);
+                const Exchange& exchange = m_exchanges.get(type, other);
                 if (exchange.is_harmless) {
                     add(" {:>4}", ".");
                 } else {
@@ -342,10 +280,10 @@ private:
             std::vector<unit_t> beats;
             std::vector<unit_t> beaten_by;
             for (const unit_t other : m_matchups.types) {
-                if (is_beaten(other, type)) {
+                if (m_exchanges.is_beaten(other, type)) {
                     beats.push_back(other);
                 }
-                if (is_beaten(type, other)) {
+                if (m_exchanges.is_beaten(type, other)) {
                     beaten_by.push_back(other);
                 }
             }
@@ -388,12 +326,12 @@ private:
                     add(" {:<19}", "-");
                     continue;
                 }
-                const unit_t counter = find_best_counter(measure, type, column);
+                const unit_t counter = m_exchanges.find_best_counter(measure, type, column);
                 if (counter == Unit_none) {
                     add(" {:<19}", "nothing");
                     continue;
                 }
-                add(" {:<19}", fmt::format("{} {:.1f}", get_type(counter).name, get_counter_value(measure, counter, type)[0]));
+                add(" {:<19}", fmt::format("{} {:.1f}", get_type(counter).name, m_exchanges.get_counter_value(measure, counter, type)[0]));
                 std::erase(unused, counter);
             }
             add("\n");
@@ -415,8 +353,8 @@ private:
             std::size_t wins   = 0;
             std::size_t losses = 0;
             for (const unit_t other : types) {
-                wins   += is_beaten(other, type) ? 1 : 0;
-                losses += is_beaten(type, other) ? 1 : 0;
+                wins   += m_exchanges.is_beaten(other, type) ? 1 : 0;
+                losses += m_exchanges.is_beaten(type, other) ? 1 : 0;
             }
             const std::size_t other_count = types.size() - 1;
             if (wins == other_count) {
@@ -464,13 +402,13 @@ private:
         for (std::size_t i = 0; i < types.size(); ++i) {
             for (std::size_t j = i + 1; j < types.size(); ++j) {
                 for (std::size_t k = i + 1; k < types.size(); ++k) {
-                    if ((k == j) || !is_beaten(types[j], types[i]) || !is_beaten(types[k], types[j]) || !is_beaten(types[i], types[k])) {
+                    if ((k == j) || !m_exchanges.is_beaten(types[j], types[i]) || !m_exchanges.is_beaten(types[k], types[j]) || !m_exchanges.is_beaten(types[i], types[k])) {
                         continue;
                     }
                     const double weakest = std::min({
-                        get_ratio(get_exchange(types[i], types[j])),
-                        get_ratio(get_exchange(types[j], types[k])),
-                        get_ratio(get_exchange(types[k], types[i]))
+                        get_ratio(m_exchanges.get(types[i], types[j])),
+                        get_ratio(m_exchanges.get(types[j], types[k])),
+                        get_ratio(m_exchanges.get(types[k], types[i]))
                     });
                     cycles.push_back(Cycle{.types = {types[i], types[j], types[k]}, .weakest = weakest});
                 }
@@ -483,7 +421,7 @@ private:
             add(
                 "  - {} > {} > {} > {} (ratios {:.1f}, {:.1f}, {:.1f})\n",
                 get_type(t[0]).name, get_type(t[1]).name, get_type(t[2]).name, get_type(t[0]).name,
-                get_ratio(get_exchange(t[0], t[1])), get_ratio(get_exchange(t[1], t[2])), get_ratio(get_exchange(t[2], t[0]))
+                get_ratio(m_exchanges.get(t[0], t[1])), get_ratio(m_exchanges.get(t[1], t[2])), get_ratio(m_exchanges.get(t[2], t[0]))
             );
         }
     }
@@ -495,7 +433,7 @@ private:
         std::vector<char> reaches(count * count, 0);
         for (std::size_t i = 0; i < count; ++i) {
             for (std::size_t j = 0; j < count; ++j) {
-                reaches[(i * count) + j] = is_beaten(types[j], types[i]) ? 1 : 0;
+                reaches[(i * count) + j] = m_exchanges.is_beaten(types[j], types[i]) ? 1 : 0;
             }
         }
         for (std::size_t via = 0; via < count; ++via) {
@@ -613,6 +551,7 @@ private:
 
     const Tiles&                 m_tiles;
     const Matchups&              m_matchups;
+    Exchange_table               m_exchanges;
     std::vector<Technology_band> m_bands;
     std::string                  m_text;
 };

@@ -235,10 +235,9 @@ Step 2c (the bot uses the oracle) is built: `doc/hextiles.md` "Bot". It wins 78 
 oracle. For step 3: `Bot_player` gives the bot each view that arrives, also during the turns of others, or the bot misses
 the damage it did while it defended.
 
-2d. Oracle window (`opus`). A17: `game/oracle_window`, script steps as needed, `doc/hextiles.md`. What the window
-   shows comes from functions in `play/` that have unit tests (sorting, filters, counters, the modifiers). Checks: those cases;
-   `hextiles_verify.py --only-oracle`: opened from the menu, a terrain and a pair chosen, screenshots the
-   orchestrator looks at; the values of one pair equal those of the `hextiles_sim` matrix.
+Step 2d (the oracle window) is built: `doc/hextiles.md` "Battle oracle window". Step 2e opens it with
+`Menu_window::show_battle_oracle(duel)`.
+
 2e. Attack odds during play (`sonnet`). A18: the odds in `Player_control` as a function of the pointed hex, shown by the map
    and the selection window. Checks: play cases: the odds equal the oracle for known values, nothing is shown that the
    view does not hold, no odds for a hex without a visible enemy or without a connection; a check in

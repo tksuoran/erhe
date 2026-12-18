@@ -18,6 +18,7 @@ target_link_libraries(${_target}
         erhe::verify
         fmt::fmt
         hextiles_core
+        hextiles_play
         nlohmann_json::nlohmann_json
 )
 

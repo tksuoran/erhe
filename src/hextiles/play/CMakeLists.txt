@@ -5,16 +5,26 @@ erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     attack_valuation.cpp
     attack_valuation.hpp
+    battle_terrain.cpp
+    battle_terrain.hpp
     bot.cpp
     bot.hpp
     bot_attack.cpp
     bot_settings.hpp
     connection_store.cpp
     connection_store.hpp
+    duel_details.cpp
+    duel_details.hpp
     enemy_memory.cpp
     enemy_memory.hpp
+    exchange.cpp
+    exchange.hpp
     known_state.cpp
     known_state.hpp
+    matchup_matrix.cpp
+    matchup_matrix.hpp
+    oracle_explorer.cpp
+    oracle_explorer.hpp
     path_search.cpp
     path_search.hpp
     player_control.cpp
@@ -40,6 +50,7 @@ target_link_libraries(${_target}
     PRIVATE
         erhe::file
         erhe::log
+        erhe::verify
         fmt::fmt
         nlohmann_json::nlohmann_json
 )

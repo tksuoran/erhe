@@ -11,9 +11,9 @@ design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md).
 | --- | --- |
 | `core/` | `hextiles_core`: the game state, the rules, the view of a player |
 | `net/` | `hextiles_net`: the protocol, `Host_session` and `Client_session` |
-| `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports |
+| `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports; the bot; what the battle oracle tells about the unit types |
 | `sim/` | `hextiles_sim`: runs the rules without a window to measure them |
-| `game/` | the windows to host, join and play, and what the map shows of the view (`Map_presenter`) |
+| `game/` | the windows to host, join and play, the battle oracle window, and what the map shows of the view (`Map_presenter`) |
 | `script/` | `--script` |
 | `map_editor/`, `map_generator/`, `type_editors/` | the editors |
 
@@ -42,13 +42,14 @@ when the host leaves, so a host who is out of the game stays until it is over.
 
 | Window | For |
 | --- | --- |
-| Menu | Host Game, Join Game, the editors |
+| Menu | Host Game, Join Game, the editors, Battle Oracle |
 | Host Game | Name, port, number of players, parameters and map of the game; the lobby |
 | Join Game | Name, address and port; the lobby; the games to come back to |
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
-| Game | Whose turn it is, End Round, who is away or out, Resign, Leave Game |
+| Game | Whose turn it is, End Round, who is away or out, Resign, Battle Oracle, Leave Game |
 | Selection | The selected hex and its units; production and name of a city; capturing a city, loading and unloading |
 | Reports | What happened; a click shows the place |
+| Battle Oracle | What every unit type does to every other one ("Battle oracle window") |
 
 The Window menu brings back a window that was closed with its X.
 
@@ -210,6 +211,38 @@ city. `estimate()` is for these: it runs the rule on a small state of its own, w
 copy of the given `Random`. An oracle and its results keep their memory: a `predict()` that uses them again allocates
 nothing once the largest units were seen.
 
+## Battle oracle window
+
+Battle Oracle, in the menu and in the Game window, shows what `predict()` says about every unit type that attacks every
+other one: single fights, nobody else in the two hexes. During a game it is a tab beside the map; the game goes on and
+keeps its keys. Close goes back to the game or to the menu.
+
+The matrix has the attackers as rows and the defenders as columns. Above it:
+
+- Attackers and Defenders: the terrain, the experience and the hit points of all units of the side, and the battle types to
+  show; the defenders can be cities too. "Open terrain" is open land, open water for a type that can not enter that, and its
+  own terrain for a city.
+- Exchange Sides makes attackers of the defenders. New Units gives everyone the experience and the hit points of a new unit.
+- Color and number: the chance to destroy, the chance to be destroyed, the production time won (destroyed less lost), or the
+  same for each production time that the attacker costs. Blue is good for the attacker, orange is bad, gray is nothing.
+- Order and the technology limit. "Average result" has the best attackers on top and the weakest defenders on the left.
+
+A cell with an orange corner is a fight that the rules refuse, because a unit can not stand there or the attacker has too few
+move points; it is computed all the same.
+
+A click on a cell opens the pair, both ways round: the chance that each side is destroyed, the distribution of the hit points
+it keeps, what is left after each battle round, and the calculation of one strike with every modifier. The type, terrain, hit points
+and experience of the two can be changed there without the matrix; a change above the matrix applies to the pair too. A
+click on the name of a type lists what it beats and what beats it, with the best counters, as the summary of the matchup
+simulation defines them: new units on open terrain, up to the technology limit.
+
+`Oracle_explorer` (`play/oracle_explorer.hpp`) holds all that the window shows and computes a part when its input changes.
+`Matchup_matrix` has the cells, the filter and the order, `duel_details` the modifiers and the refusals, and `exchange` and
+`battle_terrain` what "beats" means and which terrains stand for open, defensive, city and water, also for `hextiles_sim`. The
+editors write into the types directly and tell nobody, so the window compares `get_definition_hash()` when it comes into
+view, and with the button Read Types Again. `Menu_window::show_battle_oracle(duel)` opens it with a given pair; the caller
+decides what it assumes of a unit that it does not know.
+
 ## Matchup simulation
 
 `hextiles_sim --matchups`, started in the clone, lets every unit type that can be produced attack every other one and the
@@ -236,11 +269,12 @@ step has another value). The log names each step and the reason when one fails.
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`) |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
 With `view` and `run` another program plays step by step: `scripts/hextiles_verify.py` hosts and joins with two
 processes and plays the beginning of a game and a short whole one (`--only-game`), kills a client that comes back as a
 new process (`--only-rejoin`), and plays a whole game of four processes in which it compares the view of each player
-with the units of the others (`--only-players`).
+with the units of the others (`--only-players`). It
+compares the battle oracle window with the matrix of `hextiles_sim` (`--only-oracle`).

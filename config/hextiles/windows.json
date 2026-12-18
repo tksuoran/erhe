@@ -1,5 +1,6 @@
 {
     "windows": {
+        "battle_oracle": false,
         "frame_log": false,
         "game": false,
         "log_settings": false,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "battle_oracle.hpp"
+#include "battle_terrain.hpp"
 #include "game_rules.hpp"
 #include "types.hpp"
 
@@ -12,17 +13,6 @@
 namespace hextiles {
 
 class Tiles;
-struct Terrain_type;
-struct Unit_type;
-
-// Where the defender stands
-enum class Terrain_class : unsigned int {
-    open = 0,
-    defensive,
-    city,
-    water
-};
-constexpr std::size_t terrain_class_count = 4;
 
 enum class Battle_measure : unsigned int {
     attacker_destroyed = 0,
@@ -32,7 +22,6 @@ enum class Battle_measure : unsigned int {
 };
 constexpr std::size_t battle_measure_count = 4;
 
-[[nodiscard]] auto c_str(Terrain_class terrain_class) -> const char*;
 [[nodiscard]] auto c_str(Battle_measure measure) -> const char*;
 
 class Measure_result
@@ -67,16 +56,11 @@ public:
 
     uint64_t                                   seed       {0};
     int                                        fight_count{0}; // for each matchup
-    std::array<terrain_t, terrain_class_count> terrains   {};  // of units; a city stands on the terrain of its size
+    Battle_terrains                            terrains   {};  // of units; a city stands on the terrain of its size
     std::vector<unit_t>                        types;          // that can be produced
     std::vector<unit_t>                        city_types;     // defenders only
     std::vector<Matchup>                       matchups;       // ordered by terrain class, attacker, defender
 };
-
-[[nodiscard]] auto can_stand(const Unit_type& unit_type, const Terrain_type& terrain_type) -> bool;
-
-// Open land, or open water for a type that can not enter it
-[[nodiscard]] auto get_open_terrain_class(const Tiles& tiles, const Matchups& matchups, unit_t type) -> Terrain_class;
 
 // Every type against every type on each class of terrain: the prediction of the oracle, and fights by execute()
 [[nodiscard]] auto run_matchups(const Tiles& tiles, int fight_count, uint64_t seed) -> Matchups;

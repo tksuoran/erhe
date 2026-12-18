@@ -246,6 +246,11 @@ void Game_window::resign_imgui()
 
 void Game_window::leave_imgui()
 {
+    if (ImGui::Button("Battle Oracle")) {
+        m_menu_window.show_battle_oracle();
+    }
+    ImGui::SetItemTooltip("What every unit does to every other one; the game goes on");
+    ImGui::SameLine();
     if (ImGui::Button("Leave Game")) {
         ImGui::OpenPopup("Leave the game?");
     }

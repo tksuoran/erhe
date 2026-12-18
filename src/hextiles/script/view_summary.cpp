@@ -1,6 +1,7 @@
 #include "script/view_summary.hpp"
 
 #include "game/game.hpp"
+#include "oracle_explorer.hpp"
 #include "player_control.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
@@ -8,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include <optional>
+#include <span>
 
 namespace hextiles {
 
@@ -99,6 +101,81 @@ void add_view(const Tiles& tiles, const Player_control& control, const Player_vi
     summary["visible_hex_count"] = visible_count;
 }
 
+[[nodiscard]] auto to_json(const Pair_attack& attack) -> nlohmann::json
+{
+    const Duel_round_state& result = attack.prediction.get_result();
+    return nlohmann::json{
+        {"attacker",             attack.duel.attacker.type},
+        {"defender",             attack.duel.defender.type},
+        {"attacker_terrain",     attack.duel.attacker_terrain},
+        {"defender_terrain",     attack.duel.defender_terrain},
+        {"attacker_hit_points",  attack.duel.attacker.hit_points},
+        {"defender_hit_points",  attack.duel.defender.hit_points},
+        {"attacker_experience",  attack.duel.attacker.experience},
+        {"defender_experience",  attack.duel.defender.experience},
+        {"attacker_destroyed",   result.attacker.destroyed},
+        {"defender_destroyed",   result.defender.destroyed},
+        {"attacker_left",        result.attacker.expected_hit_points},
+        {"defender_left",        result.defender.expected_hit_points},
+        {"attacker_loss",        attack.prediction.attacker_loss.get_total()},
+        {"defender_loss",        attack.prediction.defender_loss.get_total()},
+        {"issues",               attack.issue_texts}
+    };
+}
+
+[[nodiscard]] auto to_names(const Tiles& tiles, const std::span<const Opponent_result> opponents) -> nlohmann::json
+{
+    nlohmann::json names = nlohmann::json::array();
+    for (const Opponent_result& opponent : opponents) {
+        names.push_back(tiles.get_unit_type(opponent.type).name);
+    }
+    return names;
+}
+
+}
+
+auto make_oracle_summary(const Tiles& tiles, const Oracle_explorer& explorer) -> nlohmann::json
+{
+    nlohmann::json        summary;
+    const Matchup_matrix& matrix = explorer.get_matrix();
+    summary["measure"] = c_str(explorer.get_measure());
+    summary["order"]   = c_str(explorer.get_order());
+    summary["rows"]    = matrix.get_rows();
+    summary["columns"] = matrix.get_columns();
+    summary["cells"]   = nlohmann::json::array();
+    for (const unit_t attacker : matrix.get_types().units) {
+        for (const unit_t defender : matrix.get_types().units) {
+            const Matrix_cell& cell = matrix.get_cell(attacker, defender);
+            summary["cells"].push_back(
+                nlohmann::json{
+                    {"attacker",           attacker},
+                    {"defender",           defender},
+                    {"attacker_destroyed", cell.attacker_destroyed},
+                    {"defender_destroyed", cell.defender_destroyed},
+                    {"attacker_left",      cell.attacker_hit_points},
+                    {"defender_left",      cell.defender_hit_points},
+                    {"attacker_loss",      cell.attacker_loss.get_total()},
+                    {"defender_loss",      cell.defender_loss.get_total()},
+                    {"is_possible",        cell.issues.is_possible()}
+                }
+            );
+        }
+    }
+    if (explorer.has_pair()) {
+        summary["attack"]         = to_json(explorer.get_attack());
+        summary["counter_attack"] = to_json(explorer.get_counter_attack());
+    }
+    if (explorer.get_selected_type() != Unit_none) {
+        const Type_report& report = explorer.get_type_report();
+        summary["type"] = nlohmann::json{
+            {"name",           tiles.get_unit_type(explorer.get_selected_type()).name},
+            {"beats",          to_names(tiles, report.beats)},
+            {"beaten_by",      to_names(tiles, report.beaten_by)},
+            {"best_by_ratio",  tiles.get_unit_type(report.best_by_ratio ).name},
+            {"best_by_return", tiles.get_unit_type(report.best_by_return).name}
+        };
+    }
+    return summary;
 }
 
 auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
