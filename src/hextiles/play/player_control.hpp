@@ -74,10 +74,12 @@ public:
     void set_production(unit_id_t city, unit_t type);
     void rename_city   (unit_id_t city, const std::string& name);
     void end_round     ();
+    void resign        (); // also outside the own turn; after the command that is on its way
 
     [[nodiscard]] auto get_view           () const -> const Player_view*; // nullptr when there is no game
     [[nodiscard]] auto is_own_turn        () const -> bool;
     [[nodiscard]] auto can_command        () const -> bool; // on the own turn, when no command is on its way
+    [[nodiscard]] auto is_playing         () const -> bool; // in the game, and it is not over
     [[nodiscard]] auto is_busy            () const -> bool; // a command is on its way
     [[nodiscard]] auto get_selected_hex   () const -> std::optional<Tile_coordinate>;
     [[nodiscard]] auto get_selected_unit  () const -> const Unit*;
@@ -95,7 +97,8 @@ public:
 private:
     void on_view      (const Player_view& view);
     void on_result    (uint32_t request, Command_result result);
-    void send         (const Game_command& command);
+    void send         (const Game_command& command); // when the player can command
+    void send_now     (const Game_command& command);
     void go           (const Unit& unit, Tile_coordinate target);
     void take_steps   ();
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
@@ -119,6 +122,7 @@ private:
 
     uint32_t  m_pending_request{0};          // 0 is none
     unit_id_t m_stepping_unit  {no_unit_id}; // the pending command is a step of its move-to order
+    bool      m_wants_to_resign{false};
 
     // Of the last view
     int m_current_player{no_player};

@@ -61,6 +61,8 @@ TEST_F(Report_test, damage_and_losses)
     event.cause        = Event_cause::city_undefended;
     event.other_player = no_player;
     EXPECT_EQ(get_text(event), "Bob's city at (1, 2) fell when its last defender left.");
+    event.cause        = Event_cause::resigned;
+    EXPECT_EQ(get_text(event), "Bob's city at (1, 2) was given up.");
 }
 
 TEST_F(Report_test, cities_and_the_end)

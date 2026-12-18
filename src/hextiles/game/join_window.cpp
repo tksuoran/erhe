@@ -5,12 +5,15 @@
 #include "game/ui_style.hpp"
 #include "menu_window.hpp"
 #include "protocol.hpp"
+#include "rejoin_store.hpp"
 #include "tile_renderer.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 
 #include <imgui/imgui.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
+
+#include <span>
 
 namespace hextiles {
 
@@ -47,6 +50,12 @@ Join_window::Join_window(
 {
     set_initial_placement("", 0.25f, 0.55f);
     hide_window();
+}
+
+void Join_window::open()
+{
+    m_game.get_rejoin_store().load();
+    show_window();
 }
 
 void Join_window::set_address(const std::string& address, const int port, const std::string& player_name)
@@ -100,15 +109,37 @@ void Join_window::imgui()
     }
 
     ImGui::Spacing();
-    if (client == nullptr) {
-        return;
-    }
     if (state == Session_state::connecting) {
         ImGui::TextColored(waiting_color, "Connecting...");
     } else if (state == Session_state::lobby) {
         lobby_imgui(client->get_lobby(), client->get_player());
     } else if (state == Session_state::closed) {
-        end_imgui(*client);
+        if (client != nullptr) {
+            end_imgui(*client);
+        }
+        rejoin_imgui();
+    }
+}
+
+void Join_window::rejoin_imgui()
+{
+    const std::span<const Rejoin_ticket> tickets = m_game.get_rejoin_store().get_tickets();
+    if (tickets.empty()) {
+        return;
+    }
+    const Rejoin_ticket* pressed = nullptr;
+    ImGui::SeparatorText("Games You Can Come Back To");
+    for (const Rejoin_ticket& ticket : tickets) {
+        ImGui::PushID(&ticket);
+        if (ImGui::Button("Rejoin")) {
+            pressed = &ticket;
+        }
+        ImGui::PopID();
+        ImGui::SameLine();
+        ImGui::Text("%s at %s port %d", ticket.player_name.c_str(), ticket.address.c_str(), ticket.port);
+    }
+    if (pressed != nullptr) {
+        m_game.rejoin(*pressed);
     }
 }
 

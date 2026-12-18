@@ -33,12 +33,14 @@ public:
     // Implements Imgui_window
     void imgui() override;
 
+    void open       (); // shows the window with the games the player can come back to
     void set_address(const std::string& address, int port, const std::string& player_name);
     void connect    ();
 
 private:
     void lobby_imgui(const Lobby_state& lobby, int own_player);
     void end_imgui  (const Client_session& client);
+    void rejoin_imgui();
 
     Game&          m_game;
     Menu_window&   m_menu_window;

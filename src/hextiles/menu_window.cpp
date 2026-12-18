@@ -52,7 +52,7 @@ void Menu_window::show_host_window()
 void Menu_window::show_join_window()
 {
     hide_window();
-    m_game.get_join_window().show_window();
+    m_game.get_join_window().open();
 }
 
 auto Menu_window::get_game() -> Game&

@@ -1,5 +1,6 @@
 #include "session.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace hextiles {
@@ -34,6 +35,11 @@ void Session::set_lobby_handler(Lobby_handler handler)
     m_lobby_handler = std::move(handler);
 }
 
+void Session::set_away_handler(Away_handler handler)
+{
+    m_away_handler = std::move(handler);
+}
+
 auto Session::get_session_state() const -> Session_state
 {
     return m_session_state;
@@ -47,6 +53,16 @@ auto Session::get_lobby() const -> const Lobby_state&
 auto Session::get_player() const -> int
 {
     return m_player;
+}
+
+auto Session::get_away_players() const -> std::span<const int>
+{
+    return m_away_players;
+}
+
+auto Session::is_away(const int player) const -> bool
+{
+    return std::find(m_away_players.begin(), m_away_players.end(), player) != m_away_players.end();
 }
 
 void Session::report_view(const Player_view& view) const
@@ -67,6 +83,13 @@ void Session::report_lobby() const
 {
     if (m_lobby_handler) {
         m_lobby_handler(m_lobby);
+    }
+}
+
+void Session::report_away() const
+{
+    if (m_away_handler) {
+        m_away_handler(m_away_players);
     }
 }
 

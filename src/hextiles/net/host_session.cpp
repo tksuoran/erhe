@@ -1,5 +1,6 @@
 #include "host_session.hpp"
 
+#include "definition_hash.hpp"
 #include "session_log.hpp"
 
 #include "erhe_verify/verify.hpp"
@@ -17,7 +18,7 @@ namespace {
 
 constexpr int         local_player         = 0;
 constexpr std::size_t token_word_count     = 8;   // of 32 bits
-constexpr std::size_t max_new_event_count  = 256; // for a player who is away or reads slowly
+constexpr std::size_t max_new_event_count  = 256; // the newest, for a player who is away or reads slowly
 constexpr int         max_messages_in_poll = 2 * max_pending_commands;
 
 // Not from the generator of the game, whose numbers players see as results
@@ -29,6 +30,19 @@ constexpr int         max_messages_in_poll = 2 * max_pending_commands;
         token += fmt::format("{:08x}", static_cast<uint32_t>(random_device()));
     }
     return token;
+}
+
+// Takes the same time wherever the first difference is
+[[nodiscard]] auto is_same_token(const std::string& a, const std::string& b) -> bool
+{
+    if (a.size() != b.size()) {
+        return false;
+    }
+    unsigned int difference = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        difference |= static_cast<unsigned int>(static_cast<unsigned char>(a[i]) ^ static_cast<unsigned char>(b[i]));
+    }
+    return difference == 0;
 }
 
 }
@@ -43,6 +57,9 @@ auto c_str(const Host_result result) -> const char*
         case Host_result::not_in_lobby:     return "The lobby is not open";
         case Host_result::no_map:           return "No map was chosen";
         case Host_result::setup_failed:     return "The game can not be set up";
+        case Host_result::not_playing:      return "The game does not run";
+        case Host_result::player_not_away:  return "The player is not away";
+        case Host_result::player_is_out:    return "The player is out of the game";
         default:                            return "?";
     }
 }
@@ -83,6 +100,9 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     m_seats.clear();
     m_peers.clear();
     m_local_commands.clear();
+    m_resigned_players.clear();
+    m_away_players.clear();
+    m_next_alive = std::chrono::steady_clock::now() + settings.alive_timing.interval;
     if (!m_server.listen(settings.address.c_str(), settings.port)) {
         return Host_result::listen_failed;
     }
@@ -122,21 +142,51 @@ auto Host_session::start_game() -> Host_result
     }
     m_session_state = Session_state::playing;
     for (int player = 0; player < get_player_count(); ++player) {
-        const Game_start_message message{
-            .player       = player,
-            .map_width    = m_state.map.width(),
-            .map_height   = m_state.map.height(),
-            .parameters   = get_public_parameters(m_state.parameters),
-            .player_names = m_lobby.player_names
-        };
-        Seat& seat = m_seats[player];
-        seat.view           = make_empty_view(player, message.map_width, message.map_height, message.parameters, message.player_names);
-        seat.update_pending = true; // sent by poll()
-        if (player != local_player) {
-            send(seat.connection, encode(message));
-        }
+        send_start(player);
     }
     return Host_result::ok;
+}
+
+void Host_session::send_start(const int player)
+{
+    const Game_start_message message{
+        .player       = player,
+        .map_width    = m_state.map.width(),
+        .map_height   = m_state.map.height(),
+        .parameters   = get_public_parameters(m_state.parameters),
+        .player_names = m_lobby.player_names
+    };
+    Seat& seat = m_seats[player];
+    seat.view           = make_empty_view(player, message.map_width, message.map_height, message.parameters, message.player_names);
+    seat.update_pending = true; // sent by poll()
+    if (player != local_player) {
+        send(seat.connection, encode(message));
+    }
+}
+
+auto Host_session::resign_away_player(const int player) -> Host_result
+{
+    if (m_session_state != Session_state::playing) {
+        return Host_result::not_playing;
+    }
+    if (!is_away(player)) {
+        return Host_result::player_not_away;
+    }
+    if ((m_state.winner != no_player) || m_state.players[player].eliminated) {
+        return Host_result::player_is_out;
+    }
+    m_resigned_players.push_back(player);
+    return Host_result::ok;
+}
+
+// Nobody can come back between resign_away_player() and here, since only m_server.poll() lets them in
+void Host_session::run_resignations()
+{
+    for (const int player : m_resigned_players) {
+        const Command_result result = run_command(player, Resign_command{});
+        log_session->info("The host resigned {}: {}", m_seats[player].name, c_str(result));
+    }
+    m_resigned_players.clear();
 }
 
 auto Host_session::get_setup_result() const -> Setup_result
@@ -149,9 +199,11 @@ void Host_session::poll(const int timeout_ms)
     for (Peer& peer : m_peers) {
         peer.message_count = 0;
     }
+    run_resignations();
     run_local_commands();
     m_server.poll(timeout_ms);
     refuse_late_peers();
+    keep_alive();
     if (m_session_state != Session_state::playing) {
         return;
     }
@@ -169,6 +221,7 @@ void Host_session::close()
     }
     m_session_state = Session_state::closed;
     m_local_commands.clear();
+    m_resigned_players.clear();
     m_server.disconnect();
     log_session->info("The host session was closed");
 }
@@ -200,7 +253,8 @@ void Host_session::on_connected(const erhe::net::Connection_id connection, const
     log_session->info("Connection from {}", address);
     Peer& peer = m_peers.emplace_back();
     peer.connection    = connection;
-    peer.join_deadline = std::chrono::steady_clock::now() + m_settings.join_timeout;
+    peer.last_heard    = std::chrono::steady_clock::now();
+    peer.join_deadline = peer.last_heard + m_settings.join_timeout;
     if (waiting_count >= m_settings.waiting_limit) {
         refuse(peer, Refusal_reason::too_many_connections);
     }
@@ -212,6 +266,7 @@ void Host_session::on_message(const erhe::net::Connection_id connection, const s
     if ((peer == nullptr) || peer->is_refused || (m_session_state == Session_state::closed)) {
         return;
     }
+    peer->last_heard = std::chrono::steady_clock::now();
     ++peer->message_count;
     if (peer->message_count > max_messages_in_poll) {
         refuse(*peer, Refusal_reason::too_many_messages);
@@ -240,18 +295,50 @@ void Host_session::on_disconnected(const erhe::net::Connection_id connection, co
         m_seats.erase(m_seats.begin() + player.value());
         send_lobby();
     } else {
-        seat.connection = erhe::net::Connection_id::none;
+        set_connection(player.value(), erhe::net::Connection_id::none);
     }
+}
+
+void Host_session::set_connection(const int player, const erhe::net::Connection_id connection)
+{
+    m_seats[player].connection = connection;
+    std::vector<int> away_players;
+    for (int other = 0; other < get_player_count(); ++other) {
+        if ((other != local_player) && (m_seats[other].connection == erhe::net::Connection_id::none)) {
+            away_players.push_back(other);
+        }
+    }
+    if (away_players == m_away_players) {
+        return;
+    }
+    m_away_players = std::move(away_players);
+    for (int other = 0; other < get_player_count(); ++other) {
+        if ((other != local_player) && (other != player) && !is_away(other)) {
+            send(m_seats[other].connection, encode(Away_message{.away_players = m_away_players}));
+        }
+    }
+    report_away();
+}
+
+auto Host_session::find_refusal(const Peer& peer, const int version, const uint64_t definition_hash) const -> std::optional<Refusal_reason>
+{
+    if (peer.has_joined) {
+        return Refusal_reason::already_joined;
+    }
+    if (version != protocol_version) {
+        return Refusal_reason::wrong_version;
+    }
+    if (definition_hash != get_definition_hash(m_tiles)) {
+        return Refusal_reason::wrong_definitions;
+    }
+    return std::nullopt;
 }
 
 void Host_session::handle(Peer& peer, const Join_message& message)
 {
-    if (peer.has_joined) {
-        refuse(peer, Refusal_reason::already_joined);
-        return;
-    }
-    if (message.version != protocol_version) {
-        refuse(peer, Refusal_reason::wrong_version);
+    const std::optional<Refusal_reason> refusal = find_refusal(peer, message.version, message.definition_hash);
+    if (refusal.has_value()) {
+        refuse(peer, refusal.value());
         return;
     }
     if (m_session_state != Session_state::lobby) {
@@ -283,6 +370,37 @@ void Host_session::handle(Peer& peer, const Join_message& message)
     log_session->info("{} has joined", seat.name);
     send(seat.connection, encode(Welcome_message{.token = seat.token}));
     send_lobby();
+}
+
+void Host_session::handle(Peer& peer, const Rejoin_message& message)
+{
+    const std::optional<Refusal_reason> refusal = find_refusal(peer, message.version, message.definition_hash);
+    if (refusal.has_value()) {
+        refuse(peer, refusal.value());
+        return;
+    }
+    const std::optional<int> player = (m_session_state == Session_state::playing) ? find_seat(message.token) : std::nullopt;
+    if (!player.has_value()) {
+        refuse(peer, Refusal_reason::bad_token);
+        return;
+    }
+    // The old connection can look open long after the player lost it
+    Peer* const old_peer = find_peer(m_seats[player.value()].connection);
+    if (old_peer != nullptr) {
+        refuse(*old_peer, Refusal_reason::replaced);
+    }
+    peer.has_joined = true;
+    log_session->info("{} is back", m_seats[player.value()].name);
+    set_connection(player.value(), peer.connection);
+    send_start(player.value());
+    send(peer.connection, encode(Away_message{.away_players = m_away_players}));
+}
+
+void Host_session::handle(Peer& peer, const Alive_message&)
+{
+    if (!peer.has_joined) {
+        refuse(peer, Refusal_reason::not_joined);
+    }
 }
 
 void Host_session::handle(Peer& peer, const Command_message& message)
@@ -343,7 +461,7 @@ void Host_session::run_local_commands()
     }
 }
 
-void Host_session::execute_command(const int player, const uint32_t request, const Game_command& command)
+auto Host_session::run_command(const int player, const Game_command& command) -> Command_result
 {
     const Command_result result = hide_foreign_unit(execute(m_tiles, m_state, player, command, m_events));
     if (result == Command_result::ok) {
@@ -352,6 +470,12 @@ void Host_session::execute_command(const int player, const uint32_t request, con
             update_view(other);
         }
     }
+    return result;
+}
+
+void Host_session::execute_command(const int player, const uint32_t request, const Game_command& command)
+{
+    const Command_result result = run_command(player, command);
     if (player == local_player) {
         report_result(request, result);
     } else {
@@ -412,6 +536,32 @@ void Host_session::refuse_late_peers()
     }
 }
 
+void Host_session::keep_alive()
+{
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    for (Peer& peer : m_peers) {
+        if (now <= (peer.last_heard + m_settings.alive_timing.silence_limit)) {
+            continue;
+        }
+        if (!peer.is_refused) {
+            log_session->warn("Dropped a connection that was silent for too long");
+            peer.is_refused = true;
+        }
+        m_server.disconnect(peer.connection);
+        m_server.disconnect(peer.connection); // the second call drops what the peer does not read
+    }
+    if (now < m_next_alive) {
+        return;
+    }
+    m_next_alive = now + m_settings.alive_timing.interval;
+    const std::string message = encode(Alive_message{});
+    for (const Peer& peer : m_peers) {
+        if (peer.has_joined && !peer.is_refused) {
+            static_cast<void>(m_server.send(peer.connection, message)); // a full queue is full of other signs of life
+        }
+    }
+}
+
 auto Host_session::find_peer(const erhe::net::Connection_id connection) -> Peer*
 {
     const std::vector<Peer>::iterator i = std::find_if(
@@ -432,9 +582,15 @@ auto Host_session::find_seat(const erhe::net::Connection_id connection) const ->
     return std::nullopt;
 }
 
-auto Host_session::is_away(const int player) const -> bool
+auto Host_session::find_seat(const std::string& token) const -> std::optional<int>
 {
-    return (player != local_player) && (m_seats[player].connection == erhe::net::Connection_id::none);
+    std::optional<int> result;
+    for (int player = 0; player < get_player_count(); ++player) {
+        if ((player != local_player) && is_same_token(m_seats[player].token, token)) {
+            result = player;
+        }
+    }
+    return result;
 }
 
 auto Host_session::get_player_count() const -> int

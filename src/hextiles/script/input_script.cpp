@@ -237,6 +237,9 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     if (name == "min_new_reports") {
         return static_cast<int>(control.get_reports().get_new_count()) >= value.get<int>();
     }
+    if (name == "away_players") {
+        return (session != nullptr) && (static_cast<int>(session->get_away_players().size()) == value.get<int>());
+    }
     if (name == "game_over") {
         return (view != nullptr) && ((view->winner != no_player) == value.get<bool>());
     }

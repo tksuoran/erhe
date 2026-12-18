@@ -27,7 +27,7 @@ public:
     const char*    name;
 };
 
-constexpr std::array<Refusal_name, 12> refusal_names{{
+constexpr std::array<Refusal_name, 15> refusal_names{{
     {Refusal_reason::bad_message,          "bad_message"},
     {Refusal_reason::wrong_version,        "wrong_version"},
     {Refusal_reason::bad_name,             "bad_name"},
@@ -39,7 +39,10 @@ constexpr std::array<Refusal_name, 12> refusal_names{{
     {Refusal_reason::game_not_running,     "game_not_running"},
     {Refusal_reason::too_many_connections, "too_many_connections"},
     {Refusal_reason::too_many_messages,    "too_many_messages"},
-    {Refusal_reason::join_timeout,         "join_timeout"}
+    {Refusal_reason::join_timeout,         "join_timeout"},
+    {Refusal_reason::wrong_definitions,    "wrong_definitions"},
+    {Refusal_reason::bad_token,            "bad_token"},
+    {Refusal_reason::replaced,             "replaced"}
 }};
 
 [[nodiscard]] auto to_text(const Json& json) -> std::string
@@ -133,6 +136,15 @@ public:
         return (value != nullptr) ? static_cast<uint32_t>(to_integer(*value, 0, std::numeric_limits<uint32_t>::max())) : 0u;
     }
 
+    [[nodiscard]] auto get_u64(const char* const key) -> uint64_t
+    {
+        const Json* const value = find(key);
+        if ((value != nullptr) && !value->is_number_unsigned()) {
+            fail();
+        }
+        return m_is_ok ? value->get<uint64_t>() : 0u;
+    }
+
     [[nodiscard]] auto get_boolean(const char* const key) -> bool
     {
         const Json* const value = find(key);
@@ -196,6 +208,19 @@ public:
             ids.push_back(static_cast<unit_id_t>(to_integer(value, 0, std::numeric_limits<unit_id_t>::max())));
         }
         return ids;
+    }
+
+    [[nodiscard]] auto get_players(const char* const key) -> std::vector<int>
+    {
+        const Json&      array = get_array(key);
+        std::vector<int> players;
+        if (array.size() > static_cast<std::size_t>(max_player_count)) {
+            fail();
+        }
+        for (std::size_t i = 0; m_is_ok && (i < array.size()); ++i) {
+            players.push_back(static_cast<int>(to_integer(array[i], 0, max_player_count - 1)));
+        }
+        return players;
     }
 
     [[nodiscard]] auto to_coordinate(const Json& x, const Json& y) -> Tile_coordinate
@@ -385,7 +410,7 @@ private:
 {
     Known_event event{
         .type         = static_cast<Event_type >(reader.get_integer("type",  0, static_cast<int>(Event_type::game_won))),
-        .cause        = static_cast<Event_cause>(reader.get_integer("cause", 0, static_cast<int>(Event_cause::city_undefended))),
+        .cause        = static_cast<Event_cause>(reader.get_integer("cause", 0, static_cast<int>(Event_cause::resigned))),
         .player       = reader.get_integer("player"),
         .other_player = reader.get_integer("other_player"),
         .unit         = reader.get_u32("unit"),
@@ -443,9 +468,11 @@ template <typename T>
                 return Json{{"name", "rename_city"}, {"city", concrete_command.city}, {"city_name", concrete_command.name}};
             } else if constexpr (std::is_same_v<Command, Load_command>) {
                 return Json{{"name", "load"}, {"carrier", concrete_command.carrier}, {"unit", concrete_command.unit}};
-            } else {
-                static_assert(std::is_same_v<Command, Unload_command>);
+            } else if constexpr (std::is_same_v<Command, Unload_command>) {
                 return Json{{"name", "unload"}, {"unit", concrete_command.unit}, {"target", to_json(concrete_command.target)}};
+            } else {
+                static_assert(std::is_same_v<Command, Resign_command>);
+                return Json::object({{"name", "resign"}});
             }
         },
         command
@@ -476,6 +503,9 @@ template <typename T>
     if (name == "unload") {
         return Unload_command{.unit = reader.get_u32("unit"), .target = reader.get_coordinate("target")};
     }
+    if (name == "resign") {
+        return Resign_command{};
+    }
     reader.fail();
     return End_round_command{};
 }
@@ -483,14 +513,12 @@ template <typename T>
 [[nodiscard]] auto read_view_update(Reader& reader) -> View_update
 {
     View_update update;
-    update.turn           = reader.get_integer("turn");
-    update.round          = reader.get_integer("round");
-    update.current_player = reader.get_integer("current_player");
-    update.winner         = reader.get_integer("winner");
-    update.technology     = reader.get_integer("technology");
-    for (const Json& player : reader.get_array("eliminated_players")) {
-        update.eliminated_players.push_back(static_cast<int>(reader.to_integer(player, 0, max_player_count - 1)));
-    }
+    update.turn               = reader.get_integer("turn");
+    update.round              = reader.get_integer("round");
+    update.current_player     = reader.get_integer("current_player");
+    update.winner             = reader.get_integer("winner");
+    update.technology         = reader.get_integer("technology");
+    update.eliminated_players = reader.get_players("eliminated_players");
     const Json& terrain = reader.get_groups("terrain", 3);
     for (std::size_t i = 0; reader.is_ok() && (i < terrain.size()); i += 3) {
         update.terrain.push_back(
@@ -528,13 +556,31 @@ auto c_str(const Refusal_reason reason) -> const char*
         case Refusal_reason::too_many_connections: return "Too many others are connecting";
         case Refusal_reason::too_many_messages:    return "Too many messages were sent at once";
         case Refusal_reason::join_timeout:         return "The player did not join in time";
+        case Refusal_reason::wrong_definitions:    return "The host has other unit or terrain definitions";
+        case Refusal_reason::bad_token:            return "The host has no place for you in its game";
+        case Refusal_reason::replaced:             return "You came back to the game from another program";
         default:                                   return "?";
     }
 }
 
 auto encode(const Join_message& message) -> std::string
 {
-    return to_text(Json{{"type", "join"}, {"version", message.version}, {"name", message.name}});
+    return to_text(Json{{"type", "join"}, {"version", message.version}, {"definition_hash", message.definition_hash}, {"name", message.name}});
+}
+
+auto encode(const Rejoin_message& message) -> std::string
+{
+    return to_text(Json{{"type", "rejoin"}, {"version", message.version}, {"definition_hash", message.definition_hash}, {"token", message.token}});
+}
+
+auto encode(const Alive_message&) -> std::string
+{
+    return to_text(Json::object({{"type", "alive"}}));
+}
+
+auto encode(const Away_message& message) -> std::string
+{
+    return to_text(Json{{"type", "away"}, {"away_players", message.away_players}});
 }
 
 auto encode(const Command_message& message) -> std::string
@@ -629,9 +675,21 @@ auto decode_client_message(const std::string_view text) -> std::optional<Client_
     if (type == "join") {
         Join_message message{.version = reader.get_integer("version", 0)};
         if (message.version == protocol_version) {
-            message.name = reader.get_string("name");
+            message.definition_hash = reader.get_u64("definition_hash");
+            message.name            = reader.get_string("name");
         }
         return reader.is_ok() ? std::optional<Client_message>{std::move(message)} : std::nullopt;
+    }
+    if (type == "rejoin") {
+        Rejoin_message message{.version = reader.get_integer("version", 0)};
+        if (message.version == protocol_version) {
+            message.definition_hash = reader.get_u64("definition_hash");
+            message.token           = reader.get_string("token");
+        }
+        return reader.is_ok() ? std::optional<Client_message>{std::move(message)} : std::nullopt;
+    }
+    if (type == "alive") {
+        return Alive_message{};
     }
     if (type == "command") {
         const uint32_t request = reader.get_u32("request");
@@ -676,6 +734,10 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
         message = std::move(start_message);
     } else if (type == "view") {
         message = View_message{.update = read_view_update(reader)};
+    } else if (type == "away") {
+        message = Away_message{.away_players = reader.get_players("away_players")};
+    } else if (type == "alive") {
+        message = Alive_message{};
     } else if (type == "result") {
         message = Result_message{
             .request = reader.get_u32("request"),

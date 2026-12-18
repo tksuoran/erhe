@@ -1,5 +1,7 @@
 #include "session_fixture.hpp"
 
+#include "definition_hash.hpp"
+
 #include "erhe_net/net_os.hpp"
 
 #include <chrono>
@@ -69,6 +71,23 @@ auto Raw_client::get_refusal() const -> std::optional<Refusal_reason>
     return std::get<Refusal_message>(message.value()).reason;
 }
 
+auto make_join(const std::string& name) -> Join_message
+{
+    return Join_message{.definition_hash = get_definition_hash(get_tiles()), .name = name};
+}
+
+auto make_rejoin(const std::string& token) -> Rejoin_message
+{
+    return Rejoin_message{.definition_hash = get_definition_hash(get_tiles()), .token = token};
+}
+
+auto Session_fixture::make_client() const -> std::unique_ptr<Client_session>
+{
+    std::unique_ptr<Client_session> client = std::make_unique<Client_session>(get_tiles());
+    client->set_alive_timing(alive_timing);
+    return client;
+}
+
 void Session_fixture::SetUp()
 {
     open(Host_settings{});
@@ -76,17 +95,25 @@ void Session_fixture::SetUp()
 
 void Session_fixture::open(Host_settings settings)
 {
-    port                 = find_free_port();
-    settings.address     = c_address;
-    settings.port        = port;
-    settings.player_name = "Host";
+    port                  = find_free_port();
+    settings.address      = c_address;
+    settings.port         = port;
+    settings.player_name  = "Host";
+    settings.alive_timing = alive_timing;
     ASSERT_EQ(host.open(settings), Host_result::ok);
 }
 
 auto Session_fixture::add_client(const std::string& name) -> Client_session&
 {
-    clients.push_back(std::make_unique<Client_session>(get_tiles()));
+    clients.push_back(make_client());
     EXPECT_TRUE(clients.back()->connect(c_address, port, name));
+    return *clients.back();
+}
+
+auto Session_fixture::add_rejoin(const std::string& token) -> Client_session&
+{
+    clients.push_back(make_client());
+    EXPECT_TRUE(clients.back()->rejoin(c_address, port, token));
     return *clients.back();
 }
 

@@ -9,6 +9,7 @@ add_executable(${_target}
     test_cargo.cpp
     test_combat.cpp
     test_commands.cpp
+    test_definition_hash.cpp
     test_elimination.cpp
     test_game_setup.cpp
     test_map.cpp
@@ -17,6 +18,7 @@ add_executable(${_target}
     test_production.cpp
     test_random.cpp
     test_random_game.cpp
+    test_resign.cpp
     test_round_start.cpp
     test_turn_order.cpp
     test_view_update.cpp

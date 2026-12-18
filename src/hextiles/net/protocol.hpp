@@ -17,7 +17,7 @@
 
 namespace hextiles {
 
-constexpr int         protocol_version        = 1;
+constexpr int         protocol_version        = 2;
 constexpr std::size_t max_client_message_size = 4 * 1024; // the host takes nothing larger
 constexpr int         max_message_depth       = 8;
 constexpr int         max_pending_commands    = 32;       // commands of one client without a result
@@ -36,7 +36,10 @@ enum class Refusal_reason : unsigned int {
     game_not_running,
     too_many_connections,
     too_many_messages,
-    join_timeout
+    join_timeout,
+    wrong_definitions, // get_definition_hash() differs
+    bad_token,         // no player has it, or the game does not run
+    replaced           // the player came back with another connection
 };
 
 [[nodiscard]] auto c_str(Refusal_reason reason) -> const char*;
@@ -59,8 +62,18 @@ public:
 class Join_message
 {
 public:
-    int         version{protocol_version};
-    std::string name; // not read from a message of another version
+    int         version        {protocol_version};
+    uint64_t    definition_hash{0}; // this and the rest are not read from a message of another version
+    std::string name;
+};
+
+// Instead of a join, to come back to a running game
+class Rejoin_message
+{
+public:
+    int         version        {protocol_version};
+    uint64_t    definition_hash{0}; // this and the rest are not read from a message of another version
+    std::string token;
 };
 
 class Command_message
@@ -70,14 +83,19 @@ public:
     Game_command command;
 };
 
-using Client_message = std::variant<Join_message, Command_message>;
+// Both ways: nothing but a sign of life (Alive_timing)
+class Alive_message
+{
+};
+
+using Client_message = std::variant<Join_message, Rejoin_message, Command_message, Alive_message>;
 
 // Host to client
 
 class Welcome_message
 {
 public:
-    std::string token; // a secret between the host and this player
+    std::string token; // a secret between the host and this player; never log it
 };
 
 class Lobby_message
@@ -87,7 +105,7 @@ public:
     Lobby_state lobby;
 };
 
-// Makes the empty view that the next View_message updates
+// Makes the empty view that the next View_message updates; also the answer to a rejoin
 class Game_start_message
 {
 public:
@@ -104,6 +122,13 @@ public:
     View_update update;
 };
 
+// Follows each change, and a rejoin
+class Away_message
+{
+public:
+    std::vector<int> away_players; // all of them, in order
+};
+
 class Result_message
 {
 public:
@@ -117,15 +142,27 @@ public:
     Refusal_reason reason{Refusal_reason::unknown};
 };
 
-using Host_message = std::variant<Welcome_message, Lobby_message, Game_start_message, View_message, Result_message, Refusal_message>;
+using Host_message = std::variant<
+    Welcome_message,
+    Lobby_message,
+    Game_start_message,
+    View_message,
+    Away_message,
+    Result_message,
+    Refusal_message,
+    Alive_message
+>;
 
 // The text of a message. Never throws: bytes that are not UTF-8 are replaced.
 [[nodiscard]] auto encode(const Join_message&       message) -> std::string;
+[[nodiscard]] auto encode(const Rejoin_message&     message) -> std::string;
 [[nodiscard]] auto encode(const Command_message&    message) -> std::string;
+[[nodiscard]] auto encode(const Alive_message&      message) -> std::string;
 [[nodiscard]] auto encode(const Welcome_message&    message) -> std::string;
 [[nodiscard]] auto encode(const Lobby_message&      message) -> std::string;
 [[nodiscard]] auto encode(const Game_start_message& message) -> std::string;
 [[nodiscard]] auto encode(const View_update&        update ) -> std::string;
+[[nodiscard]] auto encode(const Away_message&       message) -> std::string;
 [[nodiscard]] auto encode(const Result_message&     message) -> std::string;
 [[nodiscard]] auto encode(const Refusal_message&    message) -> std::string;
 

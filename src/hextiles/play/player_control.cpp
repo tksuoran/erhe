@@ -32,6 +32,7 @@ void Player_control::set_session(Session* const session)
     m_waiting_count   = 0;
     m_pending_request = no_request;
     m_stepping_unit   = no_unit_id;
+    m_wants_to_resign = false;
     m_current_player  = no_player;
     m_turn            = 0;
     m_round           = 0;
@@ -65,9 +66,16 @@ auto Player_control::is_own_turn() const -> bool
     return (view != nullptr) && (view->winner == no_player) && (view->current_player == view->player);
 }
 
+auto Player_control::is_playing() const -> bool
+{
+    const Player_view* const view = get_view();
+    return (view != nullptr) && (view->winner == no_player) && !view->players[view->player].eliminated;
+}
+
 auto Player_control::is_busy() const -> bool
 {
-    return m_pending_request != no_request;
+    // A lost connection brings no result
+    return (m_pending_request != no_request) && (m_session->get_session_state() != Session_state::closed);
 }
 
 auto Player_control::can_command() const -> bool
@@ -182,6 +190,10 @@ void Player_control::on_result(const uint32_t request, const Command_result resu
         }
     }
     m_stepping_unit = no_unit_id;
+    if (m_wants_to_resign) {
+        resign();
+        return;
+    }
     take_steps();
 }
 
@@ -202,9 +214,13 @@ void Player_control::take_steps()
 
 void Player_control::send(const Game_command& command)
 {
-    if (!can_command()) {
-        return;
+    if (can_command()) {
+        send_now(command);
     }
+}
+
+void Player_control::send_now(const Game_command& command)
+{
     m_message.clear();
     m_pending_request = m_session->send_command(command);
     if (!is_busy()) {
@@ -429,6 +445,14 @@ void Player_control::end_round()
     if (can_command()) {
         m_reports.mark_all_read();
         send(End_round_command{});
+    }
+}
+
+void Player_control::resign()
+{
+    m_wants_to_resign = is_playing() && is_busy();
+    if (is_playing() && !is_busy()) {
+        send_now(Resign_command{});
     }
 }
 

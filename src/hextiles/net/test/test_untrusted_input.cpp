@@ -12,7 +12,7 @@ namespace {
 
 [[nodiscard]] auto join_text(const std::string& name) -> std::string
 {
-    return encode(Join_message{.name = name});
+    return encode(make_join(name));
 }
 
 [[nodiscard]] auto end_round_text() -> std::string
@@ -251,7 +251,9 @@ TEST_F(Untrusted_input, a_client_refuses_a_host_that_sends_something_else)
         {encode(Welcome_message{.token = "x"}), start_text},              // without a lobby
         {encode(Welcome_message{.token = "x"}), lobby, encode(View_update{})},
         {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(View_update{.shown = {Tile_coordinate{4, 0}}})},
-        {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(Result_message{.request = 5})}
+        {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(Result_message{.request = 5})},
+        {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(Away_message{.away_players = {2}})}, // has two players
+        {encode(Welcome_message{.token = "x"}), lobby, encode(Away_message{.away_players = {1}})}
     };
     for (const std::vector<std::string>& messages : cases) {
         host.close();

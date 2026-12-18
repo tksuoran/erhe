@@ -35,7 +35,8 @@ TEST(Protocol, every_command_comes_back_from_its_text)
         Capture_command       {.unit = 4294967295u, .name = "A \"city\" \\ \n"},
         Rename_city_command   {.city = 8, .name = "\xc3\x84iti"},
         Load_command          {.carrier = 9, .unit = 10},
-        Unload_command        {.unit = 11, .target = Tile_coordinate{32767, -32768}}
+        Unload_command        {.unit = 11, .target = Tile_coordinate{32767, -32768}},
+        Resign_command        {}
     };
     for (const Game_command& command : commands) {
         const std::string                   text    = encode(Command_message{.request = 17, .command = command});
@@ -108,7 +109,7 @@ TEST(Protocol, the_other_host_messages_come_back_from_their_text)
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(std::get<Result_message>(result.value()).result, Command_result::game_over);
 
-    for (int reason = 0; reason <= static_cast<int>(Refusal_reason::join_timeout); ++reason) {
+    for (int reason = 0; reason <= static_cast<int>(Refusal_reason::replaced); ++reason) {
         const Refusal_message             refusal{.reason = static_cast<Refusal_reason>(reason)};
         const std::optional<Host_message> message = decode_host_message(encode(refusal));
         ASSERT_TRUE(message.has_value());
@@ -118,11 +119,33 @@ TEST(Protocol, the_other_host_messages_come_back_from_their_text)
     EXPECT_TRUE(decode_host_message(R"({"type":"refusal","reason":"of a later version"})").has_value());
 }
 
+TEST(Protocol, joining_rejoining_and_who_is_away_come_back_from_their_text)
+{
+    const std::optional<Client_message> join = decode_client_message(encode(Join_message{.definition_hash = 18446744073709551615u, .name = "A"}));
+    ASSERT_TRUE(join.has_value());
+    EXPECT_EQ(std::get<Join_message>(join.value()).definition_hash, 18446744073709551615u);
+    const std::optional<Client_message> rejoin = decode_client_message(encode(Rejoin_message{.definition_hash = 7, .token = "secret"}));
+    ASSERT_TRUE(rejoin.has_value());
+    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).definition_hash, 7u);
+    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).token,           "secret");
+    const std::optional<Host_message> away = decode_host_message(encode(Away_message{.away_players = {1, 3}}));
+    ASSERT_TRUE(away.has_value());
+    EXPECT_EQ(std::get<Away_message>(away.value()).away_players, (std::vector<int>{1, 3}));
+    EXPECT_TRUE(std::holds_alternative<Alive_message>(decode_client_message(encode(Alive_message{})).value()));
+    EXPECT_TRUE(std::holds_alternative<Alive_message>(decode_host_message  (encode(Alive_message{})).value()));
+    for (const std::string& players : {"1", "[4]", "[-1]", "[\"1\"]", "[0,1,2,3,0]", "null"}) {
+        EXPECT_FALSE(decode_host_message("{\"type\":\"away\",\"away_players\":" + players + "}").has_value()) << players;
+    }
+}
+
 TEST(Protocol, a_join_of_another_version_is_read_whatever_else_it_has)
 {
-    const std::optional<Client_message> message = decode_client_message(R"({"type":"join","version":2,"nickname":[]})");
+    const std::optional<Client_message> message = decode_client_message(R"({"type":"join","version":1,"nickname":[]})");
     ASSERT_TRUE(message.has_value());
-    EXPECT_EQ(std::get<Join_message>(message.value()).version, 2);
+    EXPECT_EQ(std::get<Join_message>(message.value()).version, 1);
+    const std::optional<Client_message> rejoin = decode_client_message(R"({"type":"rejoin","version":3,"token":[]})");
+    ASSERT_TRUE(rejoin.has_value());
+    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).version, 3);
 }
 
 TEST(Protocol, bad_client_messages_are_refused)
@@ -141,21 +164,33 @@ TEST(Protocol, bad_client_messages_are_refused)
         "{'type':'join'}",
         std::string("\0\0\0", 3),
         "\xff\xfe",
-        "{\"type\":\"join\",\"version\":1,\"name\":\"\xff\"}",
-        R"({"type":"join","version":1,"name":"\ud800"})",
+        "{\"type\":\"join\",\"version\":2,\"definition_hash\":5,\"name\":\"\xff\"}",
+        R"({"type":"join","version":2,"definition_hash":5,"name":"\ud800"})",
         R"({"type":"welcome","token":"x"})",
         R"({"type":1})",
         R"({"type":["join"]})",
         R"({"type":"join"})",
-        R"({"type":"join","version":1})",
+        R"({"type":"join","version":2})",
+        R"({"type":"join","version":2,"name":"A"})",
+        R"({"type":"join","version":2,"definition_hash":-5,"name":"A"})",
+        R"({"type":"join","version":2,"definition_hash":"5","name":"A"})",
+        R"({"type":"join","version":2,"definition_hash":18446744073709551616,"name":"A"})",
+        R"({"type":"rejoin"})",
+        R"({"type":"rejoin","version":2})",
+        R"({"type":"rejoin","version":2,"definition_hash":5})",
+        R"({"type":"rejoin","version":2,"token":"x"})",
+        R"({"type":"rejoin","version":2,"definition_hash":5,"token":5})",
+        R"({"type":"rejoin","version":2,"definition_hash":5,"token":null})",
+        R"({"type":"rejoin","version":2,"definition_hash":5.0,"token":"x"})",
+        R"({"type":"away","away_players":[1]})",
         R"({"type":"join","version":"1","name":"A"})",
-        R"({"type":"join","version":1.0,"name":"A"})",
+        R"({"type":"join","version":2.0,"name":"A"})",
         R"({"type":"join","version":-1,"name":"A"})",
         R"({"type":"join","version":1e999,"name":"A"})",
         R"({"type":"join","version":18446744073709551615,"name":"A"})",
         R"({"type":"join","version":99999999999999999999999999,"name":"A"})",
-        R"({"type":"join","version":1,"name":{"a":1}})",
-        R"({"type":"join","version":1,"name":null})",
+        R"({"type":"join","version":2,"definition_hash":5,"name":{"a":1}})",
+        R"({"type":"join","version":2,"definition_hash":5,"name":null})",
         R"({"type":"command"})",
         R"({"type":"command","request":1})",
         R"({"type":"command","request":-1,"command":{"name":"end_round"}})",

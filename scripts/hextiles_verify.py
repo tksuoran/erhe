@@ -2,9 +2,13 @@
 
 Starts two headless hextiles on a free port, one hosts and one joins, and drives both with --script
 (doc/hextiles.md "Script"). Each player gets a list of steps and answers with the view of its player, so what is done
-next can depend on the game. The steps, the views and the screenshots are in <cwd>/logs/hextiles_verify/ of each.
+next can depend on the game. The steps, the views and the screenshots are in <cwd>/logs/hextiles_verify*/ of each.
 
-    python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>]
+    python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>] [--only-game] [--only-rejoin]
+
+Groups; without an --only-* option all of them run:
+  --only-game    the windows, the beginning of a game, a whole short game
+  --only-rejoin  a client that is killed and comes back as a new process, resigning, a host that is gone
 
 The two processes need a working directory each, since both write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -73,9 +77,11 @@ def find_free_port():
 
 
 class Player:
-    def __init__(self, name, executable, working_directory):
+    def __init__(self, name, executable, working_directory, log_directory="hextiles_verify"):
         self.name = name
-        self.directory = os.path.join(working_directory, "logs", "hextiles_verify")
+        self.executable = executable
+        self.working_directory = working_directory
+        self.directory = os.path.join(working_directory, "logs", log_directory)
         shutil.rmtree(self.directory, ignore_errors=True)
         os.makedirs(self.directory)
         self.request_count = 0
@@ -383,13 +389,19 @@ def attack(player, target):
     return has_struck
 
 
-def play_short_game(host, client):
-    """The host takes the only city of the client, so that both see the end of a game."""
+def start_short_game(host, client):
+    """Returns the port."""
     port = find_free_port()
     host.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
     client.play({"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
     host.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
     client.play({"wait": {"own_turn": False}})
+    return port
+
+
+def play_short_game(host, client):
+    """The host takes the only city of the client, so that both see the end of a game."""
+    start_short_game(host, client)
     check(host.view["turn"] == 1 and len(cities(host.view)) == 1, "a second game starts in the same processes")
     target = cities(client.view)[0]["location"]
     set_production(host, cities(host.view)[0], "H. Panzer")
@@ -419,30 +431,135 @@ def play_short_game(host, client):
     check(host.quit() == 0, "the host quits in the game")
 
 
+def known_units(view):
+    """What the host tells of the own units, without the orders, which only the process knows."""
+    return [{key: value for key, value in unit.items() if key not in ("is_waiting", "is_on_sentry", "move_to")} for unit in view["own_units"]]
+
+
+def rejoin_tickets(client):
+    """The places in games that the programs in the working directory of the client can come back to."""
+    directory = os.path.join(client.working_directory, "state", "hextiles", "rejoin")
+    tickets = []
+    for name in os.listdir(directory) if os.path.isdir(directory) else []:
+        with open(os.path.join(directory, name), encoding="utf-8") as file:
+            tickets.append(json.load(file))
+    return tickets
+
+
+def kill_client(host, client):
+    client.stop()
+    return host.play({"wait": {"away_players": 1}})
+
+
+def rejoin(client):
+    """The newest game is the first in the list."""
+    return client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Rejoin"}}}, {"screenshot": client._path("20_rejoin_list.png")},
+                       click("Rejoin", "Join Game"), {"wait": {"state": "playing", "away_players": 0}}, {"wait": {"min_turn": 1}})
+
+
+def play_rejoin_games(host, client, players):
+    port = start_short_game(host, client)
+    finish_turn(host, client)
+    set_production(client, cities(client.view)[0], "Infantry")
+    before = client.view
+    tokens = [ticket["token"] for ticket in rejoin_tickets(client) if ticket["port"] == port]
+    check(len(tokens) == 1, "the client has stored its place in the game")
+
+    view = kill_client(host, client)
+    check(view["away_players"] == [1] and view["current_player"] == 1, "the host sees that Bob is away, and waits")
+    host.screenshot("20_bob_is_away")
+    view = host.play(click_hex(cities(host.view)[0]["location"]), {"key": "keypad 8"})
+    check(view["turn"] == before["turn"] and view["current_player"] == 1, "the game does not go on without Bob")
+
+    client = Player("second client", client.executable, client.working_directory, "hextiles_verify_rejoin_2")
+    players.append(client)
+    view = rejoin(client)
+    check(view["is_own_turn"] and view["player"] == 1, "a new process comes back to its own turn")
+    check(known_units(view) == known_units(before), "with the units, and the production it had chosen")
+    check(all(view[key] == before[key] for key in ("turn", "round", "technology", "known_hex_count", "visible_hex_count", "free_cities")),
+          "and the same turn and map")
+    check(host.play({"wait": {"away_players": 0}})["away_players"] == [], "the host sees that Bob is back")
+    client.screenshot("21_back")
+    finish_turn(client, host)
+    finish_turn(host, client)
+    check(client.view["turn"] == before["turn"] + 1, "the game goes on")
+
+    client.play(click("Leave Game", "Game"), {"screenshot": client._path("22_leave.png")}, click("Leave"), {"wait": {"item": {"item": "Host Game"}}})
+    host.play({"wait": {"away_players": 1}})
+    view = rejoin(client)
+    check(view["is_own_turn"], "a player who left comes back through the menu")
+
+    host.play({"wait": {"away_players": 0}})
+    kill_client(host, client)
+    view = host.play(click("Resign Bob", "Game"), {"screenshot": host._path("23_resign_bob.png")}, click("Resign Player"), {"wait": {"game_over": True}})
+    check(view["winner"] == 0 and view["players"][1]["eliminated"], "the host resigns the player who is away and has won")
+    client = Player("third client", client.executable, client.working_directory, "hextiles_verify_rejoin_3")
+    players.append(client)
+    view = client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Rejoin"}}}, click("Rejoin", "Join Game"), {"wait": {"game_over": True}})
+    check(view["winner"] == 0 and view["own_units"] == [], "Bob comes back and sees that the game is over")
+    check(not any(ticket["port"] == port for ticket in rejoin_tickets(client)), "the place in a finished game is forgotten")
+    logs = ""
+    for player in players:
+        with open(player.log, encoding="utf-8", errors="replace") as file:
+            logs += file.read()
+    check(not any(token in logs for token in tokens), "no log has the token")
+    host.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
+    client.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
+
+    start_short_game(host, client)
+    view = client.play(click("Resign", "Game"), {"screenshot": client._path("24_resign.png")}, click("Give Up"), {"wait": {"game_over": True}})
+    check(view["winner"] == 0 and view["own_units"] == [], "a player resigns on the turn of another")
+    view = host.play({"wait": {"game_over": True}}, click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
+    client.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
+
+    start_short_game(host, client)
+    host.stop()
+    client.play({"wait": {"state": "closed", "item": {"item": "Rejoin", "window": "Disconnected"}}})
+    client.screenshot("25_disconnected")
+    view = client.play(click("Rejoin", "Disconnected"), {"wait": {"state": "closed", "item": {"item": "Rejoin", "window": "Join Game"}}})
+    check(view["end"] == "The host was not found", f"Rejoin without a host says: {view['end']}")
+    client.screenshot("26_no_host")
+    check(client.quit() == 0, "the client quits")
+
+
+def play_games(host, client, players):
+    run(host, client)
+    leave(host, client)
+    play_short_game(host, client)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--hextiles", default=default_hextiles(), help="executable (repository-root relative or absolute)")
     parser.add_argument("--cwd", help="working directory of the host (default: a new temporary one)")
     parser.add_argument("--client-cwd", help="working directory of the client (default: <cwd>_client)")
+    parser.add_argument("--only-game", action="store_true", help="run this group")
+    parser.add_argument("--only-rejoin", action="store_true", help="run this group")
     args = parser.parse_args()
+    runs_all = not (args.only_game or args.only_rejoin)
+    groups = []
+    if runs_all or args.only_game:
+        groups.append(("hextiles_verify", play_games))
+    if runs_all or args.only_rejoin:
+        groups.append(("hextiles_verify_rejoin", play_rejoin_games))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")
     host_directory = os.path.abspath(args.cwd) if args.cwd else os.path.join(tempfile.mkdtemp(prefix="hextiles_verify_"), "host")
     client_directory = os.path.abspath(args.client_cwd) if args.client_cwd else host_directory + "_client"
-    players = []
-    try:
-        for name, directory in (("host", host_directory), ("client", client_directory)):
-            make_working_directory(directory)
-            players.append(Player(name, executable, directory))
-        run(*players)
-        leave(*players)
-        play_short_game(*players)
-    except (RuntimeError, subprocess.TimeoutExpired) as error:
-        check(False, str(error))
-    finally:
-        for player in players:
-            player.stop()
+    for log_directory, play_group in groups:
+        print(f"== {log_directory}", flush=True)
+        players = []
+        try:
+            for name, directory in (("host", host_directory), ("client", client_directory)):
+                make_working_directory(directory)
+                players.append(Player(name, executable, directory, log_directory))
+            play_group(*players, players)
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            check(False, str(error))
+        finally:
+            for player in players:
+                player.stop()
     print(f"{check_count - len(failures)} of {check_count} checks passed")
     return 1 if failures else 0
 

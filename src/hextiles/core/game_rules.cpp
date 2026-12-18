@@ -7,6 +7,7 @@
 #include "tiles.hpp"
 
 #include <algorithm>
+#include <variant>
 #include <vector>
 
 namespace hextiles {
@@ -126,6 +127,20 @@ auto execute_command(Rule_context& context, const int player, const Rename_city_
     return Command_result::ok;
 }
 
+// Rule R14. The units go one by one, so that everyone who saw one has its event; execute() does the rest by R13.
+auto execute_command(Rule_context& context, const int player, const Resign_command&) -> Command_result
+{
+    const std::vector<Unit>& units    = context.state.units;
+    const auto               is_owned = [player](const Unit& unit) -> bool { return (unit.player == player) && (unit.carrier == no_unit_id); };
+    for (;;) {
+        const std::vector<Unit>::const_iterator i = std::find_if(units.begin(), units.end(), is_owned);
+        if (i == units.end()) {
+            return Command_result::ok;
+        }
+        destroy_unit(context, i->id, Event_cause::resigned, no_player); // with its cargo
+    }
+}
+
 void add_player_event(Rule_context& context, const Event_type type, const int player)
 {
     context.events.push_back(Game_event{.type = type, .player = player, .seen_by = ~uint32_t{0}});
@@ -225,6 +240,7 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::loading_limit_reached:  return "The carrier can not load or unload more in this round";
         case Command_result::carrier_not_in_city:    return "The carrier can do that only in a city";
         case Command_result::unit_not_carried:       return "The unit is not carried";
+        case Command_result::player_is_out:          return "The player is out of the game";
         case Command_result::game_over:              return "The game is over";
         default:                                  return "?";
     }
@@ -242,7 +258,11 @@ auto execute(
     if (state.winner != no_player) {
         return Command_result::game_over;
     }
-    if (state.players.empty() || (player != state.current_player)) {
+    if (std::holds_alternative<Resign_command>(command) && (player >= 0) && (player < state.get_player_count())) {
+        if (state.players[player].eliminated) {
+            return Command_result::player_is_out;
+        }
+    } else if (state.players.empty() || (player != state.current_player)) {
         return Command_result::not_current_player;
     }
     Rule_context         context{.tiles = tiles, .state = state, .events = out_events};

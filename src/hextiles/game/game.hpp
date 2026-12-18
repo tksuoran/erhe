@@ -11,6 +11,7 @@
 #include "coordinate.hpp"
 #include "host_session.hpp"
 #include "player_control.hpp"
+#include "rejoin_store.hpp"
 #include "types.hpp"
 
 #include "erhe_commands/command.hpp"
@@ -71,12 +72,15 @@ public:
     // Sessions; a new one replaces the old one
     [[nodiscard]] auto host(const Host_settings& settings) -> Host_result;
     [[nodiscard]] auto join(const std::string& address, int port, const std::string& player_name) -> bool;
+    void rejoin(Rejoin_ticket ticket); // shows the join window, which tells how it goes
     void leave(); // closes the session and hides the windows of the game
 
     [[nodiscard]] auto get_session       () -> Session*;        // nullptr before the first one
     [[nodiscard]] auto get_host_session  () -> Host_session*;   // nullptr when this computer does not host
     [[nodiscard]] auto get_client_session() -> Client_session*;
     [[nodiscard]] auto get_control       () -> Player_control&;
+    [[nodiscard]] auto get_rejoin_store  () -> Rejoin_store&;
+    [[nodiscard]] auto get_rejoin_ticket () const -> const Rejoin_ticket*; // nullptr when the last game can not be rejoined
     [[nodiscard]] auto get_host_window   () -> Host_window&;
     [[nodiscard]] auto get_join_window   () -> Join_window&;
 
@@ -87,6 +91,10 @@ private:
     void on_change  (Control_change change);
     void start_play ();
     void set_session(std::unique_ptr<Session> session);
+    void drop_ticket();
+
+    [[nodiscard]] auto make_client_session() -> Client_session&;
+
     void add_key    (std::string_view name, std::span<const erhe::window::Keycode> keys, std::function<void()> action);
 
     erhe::commands::Commands& m_commands;
@@ -97,6 +105,8 @@ private:
     Host_session*             m_host_session  {nullptr};
     Client_session*           m_client_session{nullptr};
     Player_control            m_control;      // after the session, which it uses
+    Rejoin_store              m_rejoin_store;
+    std::optional<Rejoin_ticket> m_ticket;         // of the client session; stored when the game has started
     bool                      m_is_playing{false}; // the map window shows the view
     std::optional<Tile_coordinate> m_shown_hex;    // the selected hex the map has followed
 

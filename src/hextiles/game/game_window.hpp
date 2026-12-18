@@ -34,12 +34,17 @@ private:
     void commands_imgui();
     void players_imgui (const Player_view& view);
     void leave_imgui   ();
+    void resign_imgui  ();
+    void resign_away_player_imgui(const Player_view& view);
     void outcome_imgui (const Player_view* view);
+
+    [[nodiscard]] auto rejoin_button() -> bool;
 
     Game&          m_game;
     Menu_window&   m_menu_window;
     Tile_renderer& m_tile_renderer;
     bool           m_has_shown_outcome{false};
+    int            m_resigning_player {0}; // whom the host is asked about
 };
 
 } // namespace hextiles

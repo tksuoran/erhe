@@ -45,6 +45,34 @@ unit, when the way is blocked, and before an aircraft uses its last fuel. Giving
 
 Reports marked New came during the turns of the others; End Round marks them as read.
 
+### Away players
+
+A player whose connection is lost is away, and the Game window shows it to all. The others can finish their turns; on the
+turn of the player who is away the game waits. The player comes back with Rejoin: in the Game window, or after a
+restart of the program in the Join Game window, which lists the last four games. A player who leaves with Leave Game
+can come back too. When the host leaves, the game ends.
+
+The player gets the whole view again and what happened in the meantime as New reports, at most the latest 256. Reports,
+move-to orders and sentries from before are gone. A command without an answer was executed or not, which the view shows;
+it is never sent again. Events that were on their way when the connection broke are lost, their effects are in the view.
+
+Resign gives up the game: the units and cities of the player are removed. The host has a button to resign a player who
+is away and does not come back.
+
+## Connections
+
+TCP alone does not tell that a computer vanished (a pulled cable, a laptop asleep). Both ends therefore send a sign of
+life every 5 seconds and give up a connection that was silent for 30 (`Alive_timing`).
+
+`Welcome_message` gives each player a random token, its place in the game. `Rejoin_message` with this token replaces
+the connection of the player, also when the host still takes the old one for open; every token that gives no place in a
+running game gets the same refusal. The token is a secret and is in no log. The program keeps it with the address, the port
+and the name in `state/hextiles/rejoin/` of its working directory (`Rejoin_store`), also with `--headless`: one file for
+each address, port and name, readable only by the user, removed when the game is over.
+
+Joining and rejoining send `get_definition_hash()`, a hash of the fields of all unit and terrain types. The host refuses a
+player whose definitions differ from its own.
+
 ## Script
 
 `hextiles --script <file>` plays a JSON list of steps and exits, with 0 when all succeed. With `--headless` it needs no
@@ -56,7 +84,7 @@ step has another value). The log names each step and the reason when one fails.
 | --- | --- |
 | `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed` too |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
-| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `game_over`, `item` (as in `click`) |
+| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `away_players` (how many), `game_over`, `item` (as in `click`) |
 | `{"click": {"item", "window", "index"}}`, `{"click": "<item>"}` | Left click on an ImGui item by the label it shows |
 | `{"enter": {"item", "window", "index", "text"}}` | Replaces the text of a field |
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |
@@ -67,4 +95,5 @@ step has another value). The log names each step and the reason when one fails.
 | `{"quit": true}` | Ends the script |
 
 With `view` and `run` another program plays step by step: `scripts/hextiles_verify.py` hosts and joins with two
-processes and plays the beginning of a game and a short whole one.
+processes and plays the beginning of a game and a short whole one (`--only-game`), and kills a client that comes back as a
+new process (`--only-rejoin`).

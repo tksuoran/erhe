@@ -63,6 +63,11 @@ public:
     Tile_coordinate target;
 };
 
+// Rule R14; the only command that is valid outside the own turn
+class Resign_command
+{
+};
+
 using Game_command = std::variant<
     Move_command,
     End_round_command,
@@ -70,7 +75,8 @@ using Game_command = std::variant<
     Capture_command,
     Rename_city_command,
     Load_command,
-    Unload_command
+    Unload_command,
+    Resign_command
 >;
 
 enum class Command_result : unsigned int {
@@ -102,6 +108,7 @@ enum class Command_result : unsigned int {
     loading_limit_reached,
     carrier_not_in_city,
     unit_not_carried,
+    player_is_out, // can not resign
     game_over
 };
 

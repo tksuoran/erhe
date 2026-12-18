@@ -31,6 +31,7 @@ public:
     int                       player_limit    {max_player_count};
     int                       waiting_limit   {8};          // connections that have not joined
     std::chrono::milliseconds join_timeout    {std::chrono::seconds{10}};
+    Alive_timing              alive_timing;
 };
 
 enum class Host_result : unsigned int {
@@ -40,7 +41,10 @@ enum class Host_result : unsigned int {
     listen_failed,
     not_in_lobby,
     no_map,
-    setup_failed // get_setup_result() tells why
+    setup_failed, // get_setup_result() tells why
+    not_playing,
+    player_not_away,
+    player_is_out
 };
 
 [[nodiscard]] auto c_str(Host_result result) -> const char*;
@@ -64,6 +68,9 @@ public:
 
     [[nodiscard]] auto get_setup_result() const -> Setup_result; // of the last start_game()
 
+    // For a player who does not come back (rule R14); the next poll() does it
+    [[nodiscard]] auto resign_away_player(int player) -> Host_result;
+
     // Implements Session
     void poll (int timeout_ms) override;
     void close() override;
@@ -79,7 +86,7 @@ private:
         erhe::net::Connection_id connection    {erhe::net::Connection_id::none}; // none: the host, or a player who is away
         std::string              token;                                          // to come back with; empty for the host
         Player_view              view;                                           // what the player has now
-        std::vector<Known_event> new_events;                                     // not yet in the view
+        std::vector<Known_event> new_events;                                     // not yet in the view, at most max_new_event_count
         bool                     update_pending{false};
     };
 
@@ -89,6 +96,7 @@ private:
     public:
         erhe::net::Connection_id              connection   {erhe::net::Connection_id::none};
         std::chrono::steady_clock::time_point join_deadline;
+        std::chrono::steady_clock::time_point last_heard;
         int                                   message_count{0}; // in this poll
         bool                                  has_joined   {false};
         bool                                  is_refused   {false};
@@ -99,20 +107,29 @@ private:
     void on_disconnected(erhe::net::Connection_id connection, erhe::net::Disconnect_reason reason);
 
     void handle(Peer& peer, const Join_message&    message);
+    void handle(Peer& peer, const Rejoin_message&  message);
     void handle(Peer& peer, const Command_message& message);
+    void handle(Peer& peer, const Alive_message&   message);
 
     void refuse            (Peer& peer, Refusal_reason reason);
     void send              (erhe::net::Connection_id connection, std::string_view message);
     void send_lobby        ();
+    void send_start        (int player); // the next update_view() sends the whole view
+    void set_connection    (int player, erhe::net::Connection_id connection);
     void execute_command   (int player, uint32_t request, const Game_command& command);
     void add_events        ();
     void update_view       (int player);
     void run_local_commands();
+    void run_resignations  ();
     void refuse_late_peers ();
+    void keep_alive        ();
 
+    // Checks what joining and rejoining have in common
+    [[nodiscard]] auto find_refusal    (const Peer& peer, int version, uint64_t definition_hash) const -> std::optional<Refusal_reason>;
+    [[nodiscard]] auto find_seat       (const std::string& token) const -> std::optional<int>;
+    [[nodiscard]] auto run_command     (int player, const Game_command& command) -> Command_result;
     [[nodiscard]] auto find_peer       (erhe::net::Connection_id connection) -> Peer*;
     [[nodiscard]] auto find_seat       (erhe::net::Connection_id connection) const -> std::optional<int>;
-    [[nodiscard]] auto is_away         (int player) const -> bool;
     [[nodiscard]] auto get_player_count() const -> int;
 
     const Tiles&                m_tiles;
@@ -125,6 +142,8 @@ private:
     std::vector<Seat>           m_seats;
     std::vector<Peer>           m_peers;
     std::deque<Command_message> m_local_commands; // of the host's player, executed by poll()
+    std::vector<int>            m_resigned_players; // by resign_away_player(), executed by poll()
+    std::chrono::steady_clock::time_point m_next_alive;
     std::vector<Game_event>     m_events;         // of the last command
     Player_view                 m_next_view;      // scratch of update_view()
     View_update                 m_update;         // scratch of update_view()

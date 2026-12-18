@@ -15,7 +15,8 @@ namespace hextiles {
 
 namespace {
 
-constexpr float game_start_zoom = 3.0f;
+constexpr float       game_start_zoom    = 3.0f;
+constexpr const char* c_rejoin_directory = "state/hextiles/rejoin";
 
 }
 
@@ -45,6 +46,7 @@ Game::Game(
     , m_map_window      {map_window}
     , m_tiles           {tiles}
     , m_control         {tiles}
+    , m_rejoin_store    {c_rejoin_directory}
     , m_map_presenter   {map_window, m_control, tile_renderer, tiles}
     , m_game_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
     , m_host_window     {imgui_renderer, imgui_windows, *this, map_editor, menu_window, tile_renderer, tiles}
@@ -126,6 +128,7 @@ void Game::set_session(std::unique_ptr<Session> session)
     m_host_session   = nullptr;
     m_client_session = nullptr;
     m_session        = std::move(session);
+    m_ticket.reset();
 }
 
 auto Game::host(const Host_settings& settings) -> Host_result
@@ -141,12 +144,43 @@ auto Game::host(const Host_settings& settings) -> Host_result
 
 auto Game::join(const std::string& address, const int port, const std::string& player_name) -> bool
 {
+    Client_session& client = make_client_session();
+    m_ticket = Rejoin_ticket{.address = address, .port = port, .player_name = player_name}; // the host gives the token
+    return client.connect(address, port, player_name);
+}
+
+void Game::rejoin(Rejoin_ticket ticket)
+{
+    Client_session& client = make_client_session();
+    m_ticket = std::move(ticket);
+    m_join_window.set_address(m_ticket.value().address, m_ticket.value().port, m_ticket.value().player_name);
+    m_join_window.show_window();
+    static_cast<void>(client.rejoin(m_ticket.value().address, m_ticket.value().port, m_ticket.value().token)); // the session has the reason when it fails
+}
+
+auto Game::make_client_session() -> Client_session&
+{
     std::unique_ptr<Client_session> session = std::make_unique<Client_session>(m_tiles);
     Client_session* const           client  = session.get();
     set_session(std::move(session));
     m_client_session = client;
+    m_client_session->set_end_handler(
+        [this](const Session_end end) -> void {
+            if ((end == Session_end::refused) && (m_client_session->get_refusal() == Refusal_reason::bad_token)) {
+                drop_ticket();
+            }
+        }
+    );
     m_control.set_session(m_session.get());
-    return client->connect(address, port, player_name);
+    return *client;
+}
+
+void Game::drop_ticket()
+{
+    if (m_ticket.has_value()) {
+        m_rejoin_store.remove(m_ticket.value());
+        m_ticket.reset();
+    }
 }
 
 // The closed session stays, and polling it sends what is queued
@@ -201,6 +235,10 @@ void Game::hide_windows()
 void Game::start_play()
 {
     m_is_playing = true;
+    if ((m_client_session != nullptr) && m_ticket.has_value()) {
+        m_ticket.value().token = m_client_session->get_token();
+        m_rejoin_store.save(m_ticket.value());
+    }
     m_shown_hex.reset();
     m_map_presenter.start();
     m_map_window.set_zoom(game_start_zoom);
@@ -220,6 +258,9 @@ void Game::on_change(const Control_change change)
         if (!own_units.empty()) {
             m_map_window.scroll_to(own_units.front().location);
         }
+    }
+    if (m_control.get_view()->winner != no_player) {
+        drop_ticket();
     }
     const std::optional<Tile_coordinate> selected_hex = m_control.get_selected_hex();
     if (change == Control_change::view) {
@@ -254,6 +295,17 @@ auto Game::get_client_session() -> Client_session*
 auto Game::get_control() -> Player_control&
 {
     return m_control;
+}
+
+auto Game::get_rejoin_store() -> Rejoin_store&
+{
+    return m_rejoin_store;
+}
+
+auto Game::get_rejoin_ticket() const -> const Rejoin_ticket*
+{
+    const bool is_lost = (m_client_session != nullptr) && (m_client_session->get_session_state() == Session_state::closed);
+    return (is_lost && m_ticket.has_value() && !m_ticket.value().token.empty()) ? &m_ticket.value() : nullptr;
 }
 
 auto Game::get_host_window() -> Host_window&

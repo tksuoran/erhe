@@ -4,7 +4,10 @@
 
 #include "erhe_net/client.hpp"
 
+#include <chrono>
 #include <cstddef>
+#include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -29,11 +32,22 @@ enum class Session_end : unsigned int {
 class Client_session : public Session
 {
 public:
+    using End_handler = std::function<void(Session_end end)>;
+
     explicit Client_session(const Tiles& tiles);
     ~Client_session() noexcept override;
 
     // Connects and joins as soon as poll() has connected; false when the name can not be used or the address is not found
     [[nodiscard]] auto connect(const std::string& address, int port, const std::string& player_name) -> bool;
+
+    // The same, to come back to a running game with the token of get_token(). Commands sent before have no result:
+    // the view tells what they did.
+    [[nodiscard]] auto rejoin(const std::string& address, int port, const std::string& token) -> bool;
+
+    // Not called for close()
+    void set_end_handler(End_handler handler);
+
+    void set_alive_timing(const Alive_timing& timing);
 
     // Implements Session
     void poll (int timeout_ms) override;
@@ -45,17 +59,30 @@ public:
     [[nodiscard]] auto get_end    () const -> Session_end;
     [[nodiscard]] auto get_refusal() const -> Refusal_reason;
 
+    // Gives the place in the game to anyone who has it; empty before the host let the player in
+    [[nodiscard]] auto get_token  () const -> const std::string&;
+
 private:
+    enum class Entry : unsigned int {
+        join = 0,
+        rejoin
+    };
+
+    [[nodiscard]] auto open(const std::string& address, int port, Entry entry) -> bool;
+
     void on_connected   ();
     void on_message     (std::span<const std::byte> message);
     void on_disconnected(erhe::net::Disconnect_reason reason);
     void end            (Session_end end);
+    void keep_alive     ();
 
     // These return false when the message is not valid now
     [[nodiscard]] auto handle(const Welcome_message&    message) -> bool;
     [[nodiscard]] auto handle(const Lobby_message&      message) -> bool;
     [[nodiscard]] auto handle(const Game_start_message& message) -> bool;
     [[nodiscard]] auto handle(const View_message&       message) -> bool;
+    [[nodiscard]] auto handle(const Away_message&       message) -> bool;
+    [[nodiscard]] auto handle(const Alive_message&      message) -> bool;
     [[nodiscard]] auto handle(const Result_message&     message) -> bool;
     [[nodiscard]] auto handle(const Refusal_message&    message) -> bool;
 
@@ -65,8 +92,14 @@ private:
     std::string           m_token;
     Player_view           m_view;
     std::vector<uint32_t> m_pending_requests;
+    Entry                 m_entry  {Entry::join};
     Session_end           m_end    {Session_end::none};
     Refusal_reason        m_refusal{Refusal_reason::unknown};
+    End_handler           m_end_handler;
+    Alive_timing          m_alive_timing;
+
+    std::optional<std::chrono::steady_clock::time_point> m_last_heard; // empty until connected
+    std::chrono::steady_clock::time_point                m_next_alive;
 };
 
 } // namespace hextiles

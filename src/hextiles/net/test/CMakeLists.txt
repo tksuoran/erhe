@@ -5,11 +5,14 @@ add_executable(${_target}
     ../../core/test/random_game.cpp
     ../../core/test/random_game.hpp
     main.cpp
+    network_game_fixture.cpp
+    network_game_fixture.hpp
     session_fixture.cpp
     session_fixture.hpp
     test_lobby.cpp
     test_network_game.cpp
     test_protocol.cpp
+    test_rejoin.cpp
     test_untrusted_input.cpp
 )
 

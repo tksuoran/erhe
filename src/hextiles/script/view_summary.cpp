@@ -110,6 +110,12 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     summary["lobby"]       = (session != nullptr) ? nlohmann::json(session->get_lobby().player_names) : nlohmann::json::array();
     summary["is_own_turn"] = control.is_own_turn();
     summary["message"]     = control.get_message();
+    summary["away_players"] = nlohmann::json::array();
+    if (session != nullptr) {
+        for (const int player : session->get_away_players()) {
+            summary["away_players"].push_back(player);
+        }
+    }
     if (game.get_client_session() != nullptr) {
         summary["end"]     = c_str(game.get_client_session()->get_end());
         summary["refusal"] = c_str(game.get_client_session()->get_refusal());

@@ -1,5 +1,6 @@
 #include "client_session.hpp"
 
+#include "definition_hash.hpp"
 #include "session_log.hpp"
 
 #include <algorithm>
@@ -35,19 +36,33 @@ auto Client_session::connect(const std::string& address, const int port, const s
     if (!is_valid_player_name(player_name)) {
         return false;
     }
+    m_player_name = player_name;
+    m_token.clear();
+    return open(address, port, Entry::join);
+}
+
+auto Client_session::rejoin(const std::string& address, const int port, const std::string& token) -> bool
+{
+    m_token = token;
+    return open(address, port, Entry::rejoin);
+}
+
+auto Client_session::open(const std::string& address, const int port, const Entry entry) -> bool
+{
     // A new client, so that no event of an earlier connection arrives in this one
     m_client = erhe::net::Client{};
     m_client.set_connected_handler   ([this]() -> void { on_connected(); });
     m_client.set_receive_handler     ([this](const std::span<const std::byte> message) -> void { on_message(message); });
     m_client.set_disconnected_handler([this](const erhe::net::Disconnect_reason reason) -> void { on_disconnected(reason); });
-    m_player_name   = player_name;
+    m_entry         = entry;
     m_player        = no_player;
     m_lobby         = Lobby_state{};
     m_end           = Session_end::none;
     m_refusal       = Refusal_reason::unknown;
     m_session_state = Session_state::connecting;
-    m_token.clear();
     m_pending_requests.clear();
+    m_away_players.clear();
+    m_last_heard.reset();
     if (!m_client.connect(address.c_str(), port)) {
         end(Session_end::connect_failed);
         return false;
@@ -58,6 +73,25 @@ auto Client_session::connect(const std::string& address, const int port, const s
 void Client_session::poll(const int timeout_ms)
 {
     m_client.poll(timeout_ms);
+    keep_alive();
+}
+
+void Client_session::keep_alive()
+{
+    if ((m_session_state == Session_state::closed) || !m_last_heard.has_value()) {
+        return;
+    }
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    if (now > (m_last_heard.value() + m_alive_timing.silence_limit)) {
+        log_session->warn("The host was silent for too long");
+        end(Session_end::connection_lost);
+        m_client.disconnect(); // the second call drops what can not be sent
+        return;
+    }
+    if (now >= m_next_alive) {
+        m_next_alive = now + m_alive_timing.interval;
+        static_cast<void>(m_client.send(encode(Alive_message{}))); // a full queue is full of other signs of life
+    }
 }
 
 void Client_session::close()
@@ -94,13 +128,36 @@ auto Client_session::get_refusal() const -> Refusal_reason
     return m_refusal;
 }
 
+auto Client_session::get_token() const -> const std::string&
+{
+    return m_token;
+}
+
+void Client_session::set_end_handler(End_handler handler)
+{
+    m_end_handler = std::move(handler);
+}
+
+void Client_session::set_alive_timing(const Alive_timing& timing)
+{
+    m_alive_timing = timing;
+}
+
 void Client_session::on_connected()
 {
-    m_client.send(encode(Join_message{.name = m_player_name}));
+    const uint64_t definition_hash = get_definition_hash(m_tiles);
+    m_last_heard = std::chrono::steady_clock::now();
+    m_next_alive = m_last_heard.value() + m_alive_timing.interval;
+    m_client.send(
+        (m_entry == Entry::rejoin)
+            ? encode(Rejoin_message{.definition_hash = definition_hash, .token = m_token})
+            : encode(Join_message  {.definition_hash = definition_hash, .name  = m_player_name})
+    );
 }
 
 void Client_session::on_message(const std::span<const std::byte> message)
 {
+    m_last_heard = std::chrono::steady_clock::now();
     const std::optional<Host_message> host_message = decode_host_message(erhe::net::to_string_view(message));
     const bool is_ok = host_message.has_value() && std::visit(
         [this](const auto& concrete_message) -> bool { return handle(concrete_message); },
@@ -134,11 +191,14 @@ void Client_session::end(const Session_end end)
     m_pending_requests.clear();
     m_client.disconnect();
     log_session->info("{}", (end == Session_end::refused) ? c_str(m_refusal) : c_str(end));
+    if (m_end_handler && (end != Session_end::closed_by_user)) {
+        m_end_handler(end);
+    }
 }
 
 auto Client_session::handle(const Welcome_message& message) -> bool
 {
-    if ((m_session_state != Session_state::connecting) || message.token.empty()) {
+    if ((m_session_state != Session_state::connecting) || (m_entry != Entry::join) || message.token.empty()) {
         return false;
     }
     m_token = message.token;
@@ -147,7 +207,7 @@ auto Client_session::handle(const Welcome_message& message) -> bool
 
 auto Client_session::handle(const Lobby_message& message) -> bool
 {
-    const bool is_welcome = (m_session_state == Session_state::connecting) && !m_token.empty();
+    const bool is_welcome = (m_session_state == Session_state::connecting) && (m_entry == Entry::join) && !m_token.empty();
     if (!is_welcome && (m_session_state != Session_state::lobby)) {
         return false;
     }
@@ -160,7 +220,8 @@ auto Client_session::handle(const Lobby_message& message) -> bool
 
 auto Client_session::handle(const Game_start_message& message) -> bool
 {
-    if (m_session_state != Session_state::lobby) {
+    const bool is_back = (m_session_state == Session_state::connecting) && (m_entry == Entry::rejoin);
+    if (!is_back && (m_session_state != Session_state::lobby)) {
         return false;
     }
     m_view          = make_empty_view(message.player, message.map_width, message.map_height, message.parameters, message.player_names);
@@ -175,6 +236,26 @@ auto Client_session::handle(const View_message& message) -> bool
         return false;
     }
     report_view(m_view);
+    return true;
+}
+
+auto Client_session::handle(const Away_message& message) -> bool
+{
+    const bool are_players = std::all_of(
+        message.away_players.begin(),
+        message.away_players.end(),
+        [this](const int player) -> bool { return player < static_cast<int>(m_view.players.size()); }
+    );
+    if ((m_session_state != Session_state::playing) || !are_players) {
+        return false;
+    }
+    m_away_players = message.away_players;
+    report_away();
+    return true;
+}
+
+auto Client_session::handle(const Alive_message&) -> bool
+{
     return true;
 }
 

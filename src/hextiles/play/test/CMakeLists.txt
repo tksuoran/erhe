@@ -10,6 +10,7 @@ add_executable(${_target}
     test_known_state.cpp
     test_path_search.cpp
     test_player_control.cpp
+    test_rejoin_store.cpp
     test_report.cpp
     test_unit_orders.cpp
 )

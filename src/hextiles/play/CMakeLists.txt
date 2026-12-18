@@ -9,6 +9,8 @@ erhe_target_sources_grouped(
     path_search.hpp
     player_control.cpp
     player_control.hpp
+    rejoin_store.cpp
+    rejoin_store.hpp
     report.cpp
     report.hpp
     unit_orders.cpp
@@ -22,7 +24,10 @@ target_link_libraries(${_target}
         hextiles_core
         hextiles_net
     PRIVATE
+        erhe::file
+        erhe::log
         fmt::fmt
+        nlohmann_json::nlohmann_json
 )
 
 erhe_target_settings(${_target} "erhe-executables")

@@ -24,7 +24,8 @@ enum class Event_cause : unsigned int {
     terrain,
     out_of_fuel,
     carrier_destroyed,
-    city_undefended // the last other unit left a city without hit points
+    city_undefended, // the last other unit left a city without hit points
+    resigned
 };
 
 // Something a command caused. unit_type and the locations stay valid after the unit is gone.

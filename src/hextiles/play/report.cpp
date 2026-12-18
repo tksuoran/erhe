@@ -98,6 +98,7 @@ private:
         case Event_cause::out_of_fuel:       return fmt::format("{}{} ran out of fuel and crashed.", unit, place);
         case Event_cause::carrier_destroyed: return fmt::format("{}{} was lost with its carrier.", unit, place);
         case Event_cause::city_undefended:   return fmt::format("{}{} fell when its last defender left.", unit, place);
+        case Event_cause::resigned:          return fmt::format("{}{} was given up.", unit, place);
         default:                             return fmt::format("{}{} was lost.", unit, place);
     }
 }

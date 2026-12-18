@@ -10,12 +10,11 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 ## An agent can close
 
 - The steps of `doc/plans/hextiles_mvp.md`, in order; a step that is done is removed from the plan.
-- For the Fable review after step 7: the retry of a view update after a full send queue has no test
-  (`Host_session::update_view()`).
 - Unit ids are one global sequence, so gaps in a player's own ids hint at how many units others made. Accepted
   for the MVP.
-
-- UI, with step 7: remember the player name and the last address, show the addresses of the host's computer in the
+- Events sent into a connection that was already dead (up to 30 s) are lost as reports; the view has their effects.
+  Keeping them needs acknowledgements. Reports that arrive with a rejoin show the current turn, not their own.
+- UI: remember the player name and the last address, show the addresses of the host's computer in the
   lobby, give the cities of a player different names at the start, keep Space, F and X from the game while a
   popup is open, keep Selection and Reports filled after a lost connection.
 - The shipped map has room for 32 of the 40 default land cities at distance 7.
@@ -25,7 +24,8 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - Try the UI in a window: typing, right drag, wheel, the close button of the window, 3 - 4 players. Only headless
   runs with injected input were made.
 
-- Play a game on two computers, after the last step.
+- Play a game on two computers, after the last step; pull the cable of one and let it rejoin (the tests only use
+  peers that stay connected and silent).
 
 ## How a step is checked
 

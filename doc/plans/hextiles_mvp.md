@@ -104,13 +104,16 @@ Terrain stays known after it was seen. An enemy unit is seen when one of these u
 
 R13. A player without units and cities is out, and a turn it was playing ends at once. The last player left wins.
 
+R14. A living player can resign, also outside its own turn; the host can do it for a player who is away. Its units and
+cities are removed with their cargo, the cities leave city terrain that nobody owns, and R13 does the rest.
+
 ## Design
 
 D1. `hextiles_core` is a static library with the state, the rules and the player views; `hextiles_net` adds the
 protocol and the sessions on `erhe::net`. Neither links a graphics, window or ImGui library, and each has its tests.
 
-D2. The state changes only through commands (move, set production, capture, load, unload, rename city, end round).
-A command is checked completely before it changes anything, and a refused command returns its reason.
+D2. The state changes only through commands (move, set production, capture, load, unload, rename city, end
+round, resign). A command is checked completely before it changes anything, and a refused command returns its reason.
 
 D3. Units have ids that are never used again. Randomness comes from one seeded generator in the state, with its
 own integer mapping, so a seed and a command list give the same game on every platform.
@@ -123,9 +126,7 @@ as untrusted input.
 
 ## Steps
 
-7. Disconnect: the game waits, and the player rejoins with its token. A player can resign, and the host can
-   resign a player who does not come back: its units and cities are removed. Both
-   ends compare a hash of the unit and terrain definitions when a player joins. (opus) Review by Fable.
+7. The UI items of `doc/plans/open_items/hextiles.md` (opus), then the review of steps 5 - 7 by Fable.
 8. Final pass: a scripted full game between separate processes, all tests, `doc/hextiles.md` brought up to date. The user then plays
    it on two computers.
 

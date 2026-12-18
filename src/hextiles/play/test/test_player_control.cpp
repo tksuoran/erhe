@@ -170,4 +170,34 @@ TEST_F(Player_control_test, the_turn_goes_around)
     EXPECT_EQ(std::count(host_changes.begin(), host_changes.end(), Control_change::turn_started), 2);
 }
 
+TEST_F(Player_control_test, resigning_waits_for_the_command_on_its_way)
+{
+    EXPECT_TRUE(host_control.is_playing());
+    host_control.end_round();
+    ASSERT_TRUE(host_control.is_busy());
+    host_control.resign();
+    ASSERT_TRUE(poll_until([this]() -> bool { return (client_control.get_view()->winner == 1) && !host_control.is_playing(); }));
+    EXPECT_FALSE(client_control.is_playing()); // the game is over
+    EXPECT_TRUE(host_control.get_view()->own_units.empty());
+    EXPECT_TRUE(host_control.get_message().empty());
+}
+
+TEST_F(Player_control_test, resigning_outside_the_own_turn)
+{
+    ASSERT_FALSE(client_control.is_own_turn());
+    client_control.resign();
+    ASSERT_TRUE(poll_until([this]() -> bool { return host_control.get_view()->winner == 0; }));
+    finish_command(client_control);
+    client_control.resign(); // nothing to give up
+    EXPECT_FALSE(client_control.is_busy());
+}
+
+TEST_F(Player_control_test, a_lost_connection_leaves_no_command_on_its_way)
+{
+    client_control.resign();
+    ASSERT_TRUE(client_control.is_busy());
+    clients[0]->close();
+    EXPECT_FALSE(client_control.is_busy());
+}
+
 } // namespace hextiles::test

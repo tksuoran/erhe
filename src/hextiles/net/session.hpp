@@ -4,8 +4,11 @@
 #include "player_view.hpp"
 #include "protocol.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
+#include <span>
+#include <vector>
 
 namespace hextiles {
 
@@ -20,6 +23,15 @@ enum class Session_state : unsigned int {
 
 constexpr uint32_t no_request = 0;
 
+// TCP does not tell that a peer vanished without closing, so both ends send something in each interval
+// and give up a connection that was silent for the limit
+class Alive_timing
+{
+public:
+    std::chrono::milliseconds interval     {std::chrono::seconds{5}};
+    std::chrono::milliseconds silence_limit{std::chrono::seconds{30}};
+};
+
 // One player in a network game: Host_session on the computer of the host, Client_session on the others.
 // Handlers run inside poll() only. They may send commands, but not call poll(), open, close or destroy the session.
 class Session
@@ -29,6 +41,7 @@ public:
     using Result_handler = std::function<void(uint32_t request, Command_result result)>;
 
     using Lobby_handler  = std::function<void(const Lobby_state& lobby)>;
+    using Away_handler   = std::function<void(std::span<const int> away_players)>;
 
     virtual ~Session() noexcept;
 
@@ -53,9 +66,14 @@ public:
     // Called for each change of the lobby, also inside open() and set_game() of a host
     void set_lobby_handler (Lobby_handler  handler);
 
+    // Called when a player lost its connection or came back; on the turn of one who is away the game waits
+    void set_away_handler  (Away_handler   handler);
+
     [[nodiscard]] auto get_session_state() const -> Session_state;
     [[nodiscard]] auto get_lobby        () const -> const Lobby_state&;
     [[nodiscard]] auto get_player       () const -> int; // the player of this session; can change in the lobby
+    [[nodiscard]] auto get_away_players () const -> std::span<const int>; // in order; also those who are out of the game
+    [[nodiscard]] auto is_away          (int player) const -> bool;
 
 protected:
     Session();
@@ -63,16 +81,19 @@ protected:
     void report_view  (const Player_view& view) const;
     void report_result(uint32_t request, Command_result result) const;
     void report_lobby () const;
+    void report_away  () const;
 
-    Session_state m_session_state{Session_state::closed};
-    Lobby_state   m_lobby;
-    int           m_player      {no_player};
-    uint32_t      m_last_request{no_request};
+    Session_state    m_session_state{Session_state::closed};
+    Lobby_state      m_lobby;
+    int              m_player       {no_player};
+    std::vector<int> m_away_players;
+    uint32_t         m_last_request {no_request};
 
 private:
     View_handler   m_view_handler;
     Result_handler m_result_handler;
     Lobby_handler  m_lobby_handler;
+    Away_handler   m_away_handler;
 };
 
 } // namespace hextiles

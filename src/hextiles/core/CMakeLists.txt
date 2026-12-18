@@ -10,6 +10,8 @@ erhe_target_sources_grouped(
     coordinate.hpp
     core_log.cpp
     core_log.hpp
+    definition_hash.cpp
+    definition_hash.hpp
     file_util.cpp
     file_util.hpp
     game_event.cpp
