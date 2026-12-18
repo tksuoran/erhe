@@ -1,7 +1,10 @@
 #include "map.hpp"
 
-#include "hextiles.hpp"
-#include "tiles.hpp"
+#include "erhe_verify/verify.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <limits>
 
 namespace hextiles {
 
@@ -26,7 +29,7 @@ void Map::reset(const int width, const int height)
     std::fill(
         std::begin(m_map),
         std::end(m_map),
-        Map_cell{}
+        terrain_tile_t{0u}
     );
 }
 
@@ -38,24 +41,31 @@ void Map::read(File_read_stream& stream)
     ERHE_VERIFY(m_height > 0);
     m_map.resize(static_cast<size_t>(m_width) * static_cast<size_t>(m_height));
     //m_map.shrink_to_fit();
-    for (auto& cell : m_map) {
-        stream.op(cell.terrain_tile);
-        stream.op(cell.unit_tile);
-        /// XXX TODO FIXME
-        if (cell.terrain_tile > 55) {
-            ++cell.terrain_tile;
-        }
+    for (terrain_tile_t& terrain_tile : m_map) {
+        unit_tile_t unused_unit_tile{0u}; // the file format has a unit tile in each cell
+        stream.op(terrain_tile);
+        stream.op(unused_unit_tile);
     }
 }
 
 void Map::write(File_write_stream& stream)
 {
+    const unit_tile_t unused_unit_tile{0u};
     stream.op(m_width);
     stream.op(m_height);
-    for (auto& cell : m_map) {
-        stream.op(cell.terrain_tile);
-        stream.op(cell.unit_tile);
+    for (const terrain_tile_t& terrain_tile : m_map) {
+        stream.op(terrain_tile);
+        stream.op(unused_unit_tile);
     }
+}
+
+auto Map::contains(const Tile_coordinate tile_coordinate) const -> bool
+{
+    return
+        (tile_coordinate.x >= coordinate_t{0}) &&
+        (tile_coordinate.y >= coordinate_t{0}) &&
+        (tile_coordinate.x < m_width) &&
+        (tile_coordinate.y < m_height);
 }
 
 auto Map::get_terrain_tile(Tile_coordinate tile_coordinate) const -> terrain_tile_t
@@ -67,7 +77,7 @@ auto Map::get_terrain_tile(Tile_coordinate tile_coordinate) const -> terrain_til
     const size_t index =
         static_cast<size_t>(tile_coordinate.x) +
         static_cast<size_t>(tile_coordinate.y) * static_cast<size_t>(m_width);
-    return m_map[index].terrain_tile;
+    return m_map[index];
 }
 
 void Map::set_terrain_tile(Tile_coordinate tile_coordinate, terrain_tile_t terrain_tile)
@@ -79,45 +89,7 @@ void Map::set_terrain_tile(Tile_coordinate tile_coordinate, terrain_tile_t terra
     const size_t index =
         static_cast<size_t>(tile_coordinate.x) +
         static_cast<size_t>(tile_coordinate.y) * static_cast<size_t>(m_width);
-    m_map[index].terrain_tile = terrain_tile;
-}
-
-auto Map::get_unit_tile(Tile_coordinate tile_coordinate) const -> unit_tile_t
-{
-    ERHE_VERIFY(tile_coordinate.x >= coordinate_t{0});
-    ERHE_VERIFY(tile_coordinate.y >= coordinate_t{0});
-    ERHE_VERIFY(tile_coordinate.x < m_width);
-    ERHE_VERIFY(tile_coordinate.y < m_height);
-    const size_t index =
-        static_cast<size_t>(tile_coordinate.x) +
-        static_cast<size_t>(tile_coordinate.y) * static_cast<size_t>(m_width);
-    return m_map[index].unit_tile;
-}
-
-void Map::set_unit_tile(Tile_coordinate tile_coordinate, unit_tile_t unit_tile)
-{
-    ERHE_VERIFY(tile_coordinate.x >= coordinate_t{0});
-    ERHE_VERIFY(tile_coordinate.y >= coordinate_t{0});
-    ERHE_VERIFY(tile_coordinate.x < m_width);
-    ERHE_VERIFY(tile_coordinate.y < m_height);
-    const size_t index =
-        static_cast<size_t>(tile_coordinate.x) +
-        static_cast<size_t>(tile_coordinate.y) * static_cast<size_t>(m_width);
-    m_map[index].unit_tile = unit_tile;
-}
-
-void Map::set(Tile_coordinate tile_coordinate, terrain_tile_t terrain_tile, unit_tile_t unit_tile)
-{
-    ERHE_VERIFY(tile_coordinate.x >= coordinate_t{0});
-    ERHE_VERIFY(tile_coordinate.y >= coordinate_t{0});
-    ERHE_VERIFY(tile_coordinate.x < m_width);
-    ERHE_VERIFY(tile_coordinate.y < m_height);
-    const size_t index =
-        static_cast<size_t>(tile_coordinate.x) +
-        static_cast<size_t>(tile_coordinate.y) * static_cast<size_t>(m_width);
-    auto& map_cell = m_map[index];
-    map_cell.terrain_tile = terrain_tile;
-    map_cell.unit_tile    = unit_tile;
+    m_map[index] = terrain_tile;
 }
 
 auto Map::wrap(Tile_coordinate in) const -> Tile_coordinate
@@ -169,7 +141,7 @@ auto Map::neighbor(
     return wrap(position.neighbor(direction));
 }
 
-void Map::for_each_tile(const std::function<void(Tile_coordinate position)>& op)
+void Map::for_each_tile(const std::function<void(Tile_coordinate position)>& op) const
 {
     for (coordinate_t ty = 0; ty < m_height; ++ty) {
         for (coordinate_t tx = 0; tx < m_width; ++tx) {
@@ -184,7 +156,7 @@ void Map::hex_circle(
     int                                                        r0,
     const int                                                  r1,
     const std::function<void(const Tile_coordinate position)>& op
-)
+) const
 {
     ERHE_VERIFY(r0 >= 0);
     ERHE_VERIFY(r1 >= r0);
@@ -213,21 +185,20 @@ void Map::hex_circle(
 auto Map::distance(
     const Tile_coordinate& lhs,
     const Tile_coordinate& rhs
-) -> int
+) const -> int
 {
-    const auto d = wrap_center(lhs - rhs);
+    const Tile_coordinate d = wrap_center(rhs - lhs);
 
-    int yl = lhs.is_odd() ? 2 : 0;
+    // Odd columns are half a hex lower than even columns, so y is counted in half hexes
+    int offset = 0;
+    if (d.is_odd()) {
+        offset = lhs.is_odd() ? 1 : -1;
+    }
+    const int dx        = std::abs(d.x);
+    const int direct_dy = std::abs((2 * d.y) + offset);
+    const int dy        = std::min(direct_dy, (2 * m_height) - direct_dy);
 
-    int dy = d.is_odd()
-        ? std::abs(2 * d.y - 1 + yl) / 2
-        : std::abs(2 * d.y) / 2;
-
-    int dx = std::abs(d.x);
-
-    return dx > dy * 2
-        ? dx
-        : dy + dx / 2;
+    return (dx > dy) ? dx : ((dx + dy) / 2);
 }
 
 } // namespace hextiles

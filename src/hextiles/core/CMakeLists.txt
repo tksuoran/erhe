@@ -1,0 +1,48 @@
+# Game state and rules; links no graphics, window or ImGui library
+set(_target "hextiles_core")
+add_library(${_target} STATIC)
+erhe_target_sources_grouped(
+    ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    coordinate.hpp
+    core_log.cpp
+    core_log.hpp
+    file_util.cpp
+    file_util.hpp
+    game_rules.cpp
+    game_rules.hpp
+    game_setup.cpp
+    game_setup.hpp
+    game_state.cpp
+    game_state.hpp
+    map.cpp
+    map.hpp
+    random.cpp
+    random.hpp
+    stream.cpp
+    stream.hpp
+    terrain_type.cpp
+    terrain_type.hpp
+    tile_shape.hpp
+    tiles.cpp
+    tiles.hpp
+    types.hpp
+    unit_type.cpp
+    unit_type.hpp
+)
+
+target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+target_link_libraries(${_target}
+    PUBLIC
+        erhe::log
+        erhe::verify
+        etl::etl
+    PRIVATE
+        nlohmann_json::nlohmann_json
+)
+
+erhe_target_settings(${_target} "erhe-executables")
+
+if (${ERHE_BUILD_TESTS} STREQUAL "ON")
+    add_subdirectory(test)
+endif ()

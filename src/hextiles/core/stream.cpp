@@ -1,5 +1,5 @@
 #include "stream.hpp"
-#include "hextiles_log.hpp"
+#include "core_log.hpp"
 
 namespace hextiles
 {

@@ -1,7 +1,6 @@
 #include "tiles.hpp"
 
-#include "hextiles.hpp"
-#include "hextiles_log.hpp"
+#include "core_log.hpp"
 #include "file_util.hpp"
 #include "map.hpp"
 #include "tile_shape.hpp"
@@ -9,6 +8,7 @@
 
 #include "erhe_verify/verify.hpp"
 
+#include <algorithm>
 #include <nlohmann/json.hpp>
 
 #include <cassert>
@@ -16,13 +16,19 @@
 
 namespace hextiles {
 
-Tiles::Tiles()
+Tiles::Tiles(const std::filesystem::path& definitions_directory)
+    : m_definitions_directory{definitions_directory}
 {
     // Multishape groups
     load_terrain_defs();
     load_terrain_group_defs();
     load_terrain_replacement_rule_defs();
     load_unit_defs();
+}
+
+auto Tiles::definition_path(const char* file_name) const -> std::string
+{
+    return (m_definitions_directory / file_name).string();
 }
 
 using json = nlohmann::json;
@@ -204,12 +210,12 @@ void Tiles::save_terrain_defs_v5()
     j["terrain_types"] = json_terrain_types;
 
     std::string json_string = j.dump();
-    write_file("res/hextiles/terrain_types_v5.json", json_string);
+    write_file(definition_path("terrain_types_v5.json").c_str(), json_string);
 }
 
 void Tiles::load_terrain_defs_v5()
 {
-    const std::string def_data = read_file_string("res/hextiles/terrain_types_v5.json");
+    const std::string def_data = read_file_string(definition_path("terrain_types_v5.json").c_str());
     if (def_data.empty()) {
         return;
     }
@@ -377,7 +383,7 @@ void Tiles::save_terrain_group_defs()
 
 void Tiles::load_terrain_group_defs_v1()
 {
-    const std::string def_data = read_file_string("res/hextiles/terrain_groups_v1.json");
+    const std::string def_data = read_file_string(definition_path("terrain_groups_v1.json").c_str());
     if (def_data.empty()) {
         return;
     }
@@ -428,7 +434,7 @@ void Tiles::save_terrain_group_defs_v1()
     j["terrain_groups"] = json_terrain_groups;
 
     std::string json_string = j.dump();
-    write_file("res/hextiles/terrain_groups_v1.json", json_string);
+    write_file(definition_path("terrain_groups_v1.json").c_str(), json_string);
 }
 #pragma endregion Terrain group IO
 #pragma region Terrain replacement rule IO
@@ -569,7 +575,7 @@ void Tiles::save_terrain_replacement_rule_defs()
 
 void Tiles::load_terrain_replacement_rule_defs_v1()
 {
-    const std::string def_data = read_file_string("res/hextiles/terrain_replacement_rules_v1.json");
+    const std::string def_data = read_file_string(definition_path("terrain_replacement_rules_v1.json").c_str());
     if (def_data.empty()) {
         return;
     }
@@ -583,8 +589,8 @@ void Tiles::load_terrain_replacement_rule_defs_v1()
         rule.primary     = json_rule["primary"   ];
 
         std::vector<terrain_t> secondary = json_rule["secondary" ].get<std::vector<terrain_t>>();
-        rule.secondary.clear();
-        std::copy(secondary.begin(), secondary.end(), rule.secondary.begin());
+        secondary.resize(std::min(secondary.size(), rule.secondary.max_size()));
+        rule.secondary.assign(secondary.begin(), secondary.end());
 
         rule.replacement = json_rule["replacement"];
         m_terrain_replacement_rules.push_back(rule);
@@ -607,7 +613,7 @@ void Tiles::save_terrain_replacement_rule_defs_v1()
     j["terrain_replacement_rules"] = json_rules;
 
     std::string json_string = j.dump();
-    write_file("res/hextiles/terrain_replacement_rules_v1.json", json_string);
+    write_file(definition_path("terrain_replacement_rules_v1.json").c_str(), json_string);
 }
 #pragma endregion Terrain replacement rule IO
 #pragma region Unit type IO
@@ -641,7 +647,7 @@ void Tiles::save_unit_defs()
 
 void Tiles::load_unit_defs_v1()
 {
-    const std::string def_data = read_file_string("res/hextiles/unit_types_v1.json");
+    const std::string def_data = read_file_string(definition_path("unit_types_v1.json").c_str());
     if (def_data.empty()) {
         return;
     }
@@ -806,12 +812,12 @@ void Tiles::save_unit_defs_v2()
     j["unit_types"] = json_unit_types;
 
     std::string json_string = j.dump();
-    write_file("res/hextiles/unit_types_v2.json", json_string);
+    write_file(definition_path("unit_types_v2.json").c_str(), json_string);
 }
 
 void Tiles::load_unit_defs_v2()
 {
-    const std::string def_data = read_file_string("res/hextiles/unit_types_v2.json");
+    const std::string def_data = read_file_string(definition_path("unit_types_v2.json").c_str());
     if (def_data.empty())
 {
         return;
@@ -911,6 +917,11 @@ void Tiles::add_terrain_replacement_rule()
     rule.secondary.push_back(terrain_t{0});
     rule.secondary.push_back(terrain_t{0});
     m_terrain_replacement_rules.push_back(rule);
+}
+
+auto get_terrain_type_at(const Tiles& tiles, const Map& map, const Tile_coordinate position) -> const Terrain_type&
+{
+    return tiles.get_terrain_type(tiles.get_terrain_from_tile(map.get_terrain_tile(position)));
 }
 
 void update_group_terrain(

@@ -50,7 +50,7 @@ void Menu_window::imgui()
 
     if (ImGui::Button("New Game", button_size)) {
         hide_window();
-        m_new_game_window.show_window();
+        m_new_game_window.open();
     }
     //if (ImGui::Button("Load Game")) {
     //    hide();

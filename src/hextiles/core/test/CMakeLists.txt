@@ -1,0 +1,26 @@
+set(_target "hextiles_core_tests")
+add_executable(${_target}
+    game_fixture.cpp
+    game_fixture.hpp
+    main.cpp
+    test_commands.cpp
+    test_game_setup.cpp
+    test_map.cpp
+    test_random.cpp
+    test_turn_order.cpp
+)
+
+target_link_libraries(${_target}
+    PRIVATE
+        erhe::file
+        erhe::log
+        hextiles_core
+        GTest::gtest
+)
+
+target_compile_definitions(${_target} PRIVATE HEXTILES_TEST_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/res/hextiles")
+
+erhe_target_settings(${_target} "erhe/tests")
+
+erhe_add_test(${_target})
+add_dependencies(erhe_tests ${_target})

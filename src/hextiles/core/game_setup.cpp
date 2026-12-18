@@ -1,0 +1,282 @@
+#include "game_setup.hpp"
+
+#include "core_log.hpp"
+#include "game_rules.hpp"
+#include "map.hpp"
+#include "random.hpp"
+#include "tiles.hpp"
+
+#include "erhe_verify/verify.hpp"
+
+#include <algorithm>
+#include <limits>
+
+namespace hextiles {
+
+namespace {
+
+constexpr int start_city_attempt_count = 1000;
+constexpr int field_radius             = 4;
+
+auto check_parameters(const Map& map, const Game_parameters& parameters, const int player_count) -> Setup_result
+{
+    if ((player_count < 2) || (player_count > max_player_count)) {
+        return Setup_result::bad_player_count;
+    }
+    if (
+        (parameters.coastal_city_count    < 0) || (parameters.coastal_city_count > max_city_count) ||
+        (parameters.land_city_count       < 0) || (parameters.land_city_count    > max_city_count) ||
+        ((parameters.coastal_city_count + parameters.land_city_count) > max_city_count) ||
+        (parameters.minimum_city_distance < 1) ||
+        (parameters.starting_city_count   < 1) || (parameters.starting_city_count > max_city_count) ||
+        (parameters.protection_turn_count < 0) || (parameters.protection_turn_count > 100) ||
+        (parameters.starting_technology   < 0) || (parameters.starting_technology   > 100) ||
+        (parameters.technology_factor     < 1) || (parameters.technology_factor     > 100) ||
+        (parameters.production_factor     < 1) || (parameters.production_factor     > 100)
+    ) {
+        return Setup_result::bad_parameters;
+    }
+    // Columns alternate, so they match over the edge only when their number is even
+    if ((map.width() % 2) != 0) {
+        return Setup_result::odd_map_width;
+    }
+    return Setup_result::ok;
+}
+
+auto is_too_close_to_city(
+    const Map&                          map,
+    const std::vector<Tile_coordinate>& cities,
+    const Tile_coordinate               position,
+    const int                           minimum_distance
+) -> bool
+{
+    return std::any_of(
+        cities.begin(),
+        cities.end(),
+        [&map, position, minimum_distance](const Tile_coordinate city) -> bool {
+            return map.distance(city, position) < minimum_distance;
+        }
+    );
+}
+
+// Returns how many cities were placed
+auto place_cities(
+    const Tiles&                  tiles,
+    const Map&                    map,
+    const uint32_t                terrain_flag_bit,
+    const int                     count,
+    const int                     minimum_distance,
+    Random&                       random,
+    std::vector<Tile_coordinate>& cities
+) -> int
+{
+    std::vector<Tile_coordinate> candidates;
+    map.for_each_tile(
+        [&tiles, &map, terrain_flag_bit, &candidates](const Tile_coordinate position) -> void {
+            const Terrain_type& terrain_type = get_terrain_type_at(tiles, map, position);
+            if ((terrain_type.flags & (1u << terrain_flag_bit)) != 0u) {
+                candidates.push_back(position);
+            }
+        }
+    );
+
+    int placed_count = 0;
+    while ((placed_count < count) && !candidates.empty()) {
+        const std::size_t     index    = static_cast<std::size_t>(random.uniform(static_cast<int>(candidates.size())));
+        const Tile_coordinate position = candidates[index];
+        candidates[index] = candidates.back();
+        candidates.pop_back();
+        if (!is_too_close_to_city(map, cities, position, minimum_distance)) {
+            cities.push_back(position);
+            ++placed_count;
+        }
+    }
+    return placed_count;
+}
+
+// Keeps the attempt that has the start cities farthest from each other
+void select_start_cities(const Map& map, const int player_count, Random& random, City_layout& layout)
+{
+    const int                city_count = static_cast<int>(layout.cities.size());
+    std::vector<std::size_t> attempt;
+    for (int i = 0; i < start_city_attempt_count; ++i) {
+        attempt.clear();
+        int minimum_distance = std::numeric_limits<int>::max();
+        for (int player = 0; player < player_count; ++player) {
+            const std::size_t city = static_cast<std::size_t>(random.uniform(city_count));
+            for (const std::size_t other_city : attempt) {
+                minimum_distance = std::min(minimum_distance, map.distance(layout.cities[city], layout.cities[other_city]));
+            }
+            attempt.push_back(city);
+        }
+        if (minimum_distance > layout.minimum_start_city_distance) {
+            layout.minimum_start_city_distance = minimum_distance;
+            layout.start_cities                = attempt;
+        }
+    }
+}
+
+auto make_city_layout(
+    const Tiles&           tiles,
+    const Map&             map,
+    const Game_parameters& parameters,
+    const int              player_count,
+    Random&                random,
+    City_layout&           layout
+) -> Setup_result
+{
+    layout = City_layout{};
+    const Setup_result parameter_check = check_parameters(map, parameters, player_count);
+    if (parameter_check != Setup_result::ok) {
+        return parameter_check;
+    }
+
+    const int minimum_distance = parameters.minimum_city_distance;
+    layout.coastal_city_count = place_cities(
+        tiles, map, Terrain_flags::bit_can_place_coastal_city, parameters.coastal_city_count, minimum_distance, random, layout.cities
+    );
+    layout.land_city_count = place_cities(
+        tiles, map, Terrain_flags::bit_can_place_land_city, parameters.land_city_count, minimum_distance, random, layout.cities
+    );
+    if (static_cast<int>(layout.cities.size()) < (player_count * parameters.starting_city_count)) {
+        return Setup_result::too_few_cities;
+    }
+    select_start_cities(map, player_count, random, layout);
+    return layout.start_cities.empty() ? Setup_result::too_few_cities : Setup_result::ok;
+}
+
+void add_city_terrains(const Tiles& tiles, Random& random, const std::vector<Tile_coordinate>& cities, Map& map)
+{
+    std::vector<terrain_t> city_terrains;
+    const terrain_t terrain_count = static_cast<terrain_t>(tiles.get_terrain_type_count());
+    for (terrain_t terrain = 0; terrain < terrain_count; ++terrain) {
+        if (tiles.get_terrain_type(terrain).city_size > 0) {
+            city_terrains.push_back(terrain);
+        }
+    }
+    ERHE_VERIFY(!city_terrains.empty());
+
+    for (const Tile_coordinate city : cities) {
+        const terrain_t city_terrain = city_terrains[random.uniform(static_cast<int>(city_terrains.size()))];
+        map.set_terrain_tile(city, tiles.get_terrain_tile_from_terrain(city_terrain));
+
+        // A bigger city has more fields around it
+        int field_count = tiles.get_terrain_type(city_terrain).city_size;
+        map.hex_circle(
+            city,
+            1,
+            field_radius,
+            [&tiles, &map, &field_count](const Tile_coordinate position) -> void {
+                if (field_count == 0) {
+                    return;
+                }
+                const Terrain_type& terrain_type = get_terrain_type_at(tiles, map, position);
+                if ((terrain_type.flags & (1u << Terrain_flags::bit_can_place_field)) != 0u) {
+                    map.set_terrain_tile(position, tiles.get_terrain_tile_from_terrain(Terrain_field));
+                    --field_count;
+                }
+            }
+        );
+    }
+}
+
+void add_start_units(const Tiles& tiles, const int player, const Tile_coordinate location, Game_state& state)
+{
+    const int       city_size = get_terrain_type_at(tiles, state.map, location).city_size;
+    const unit_id_t city_id   = state.add_unit(tiles, player, tiles.get_city_unit_type(city_size), location);
+    state.find_unit(city_id)->name = state.players[player].name;
+    state.add_unit(tiles, player, Unit_settler, location);
+}
+
+// Every start city is taken first, so that no player gets the start city of another
+void share_cities(const Tiles& tiles, const City_layout& layout, Game_state& state)
+{
+    std::vector<Tile_coordinate> free_cities;
+    for (std::size_t i = 0; i < layout.cities.size(); ++i) {
+        if (std::find(layout.start_cities.begin(), layout.start_cities.end(), i) == layout.start_cities.end()) {
+            free_cities.push_back(layout.cities[i]);
+        }
+    }
+
+    for (int player = 0; player < state.get_player_count(); ++player) {
+        const Tile_coordinate start_city = layout.cities[layout.start_cities[player]];
+        add_start_units(tiles, player, start_city, state);
+        for (int i = 1; i < state.parameters.starting_city_count; ++i) {
+            const std::vector<Tile_coordinate>::iterator nearest = std::min_element(
+                free_cities.begin(),
+                free_cities.end(),
+                [&state, start_city](const Tile_coordinate lhs, const Tile_coordinate rhs) -> bool {
+                    return state.map.distance(start_city, lhs) < state.map.distance(start_city, rhs);
+                }
+            );
+            ERHE_VERIFY(nearest != free_cities.end());
+            add_start_units(tiles, player, *nearest, state);
+            free_cities.erase(nearest);
+        }
+    }
+}
+
+}
+
+auto c_str(const Setup_result result) -> const char*
+{
+    switch (result) {
+        case Setup_result::ok:               return "OK";
+        case Setup_result::bad_player_count: return "The number of players is not supported";
+        case Setup_result::bad_parameters:   return "A parameter is out of its range";
+        case Setup_result::odd_map_width:    return "The width of the map is odd";
+        case Setup_result::too_few_cities:   return "The map has too few cities for the players";
+        default:                             return "?";
+    }
+}
+
+auto make_city_layout(
+    const Tiles&           tiles,
+    const Map&             map,
+    const Game_parameters& parameters,
+    const int              player_count,
+    City_layout&           out_layout
+) -> Setup_result
+{
+    Random random{parameters.seed};
+    return make_city_layout(tiles, map, parameters, player_count, random, out_layout);
+}
+
+auto create_game(
+    const Tiles&                       tiles,
+    const Map&                         map,
+    const Game_parameters&             parameters,
+    const std::span<const std::string> player_names,
+    Game_state&                        out_state
+) -> Setup_result
+{
+    Random             random{parameters.seed};
+    City_layout        layout;
+    const Setup_result result = make_city_layout(tiles, map, parameters, static_cast<int>(player_names.size()), random, layout);
+    if (result != Setup_result::ok) {
+        log_game->warn("Cannot create a game: {}", c_str(result));
+        return result;
+    }
+
+    Game_state state;
+    state.parameters = parameters;
+    state.map        = map;
+    for (const std::string& name : player_names) {
+        state.players.push_back(
+            Player{
+                .name       = name,
+                .technology = parameters.starting_technology
+            }
+        );
+    }
+    add_city_terrains(tiles, random, layout.cities, state.map);
+    share_cities(tiles, layout, state);
+    state.random = random;
+    begin_round(state);
+
+    out_state = std::move(state);
+    log_game->info("New game: seed {}, {} cities, {} players", parameters.seed, layout.cities.size(), player_names.size());
+    return Setup_result::ok;
+}
+
+} // namespace hextiles

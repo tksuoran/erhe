@@ -1,5 +1,6 @@
 #include "hextiles.hpp"
 #include "erhe_graphics/surface.hpp"
+#include "core_log.hpp"
 #include "hextiles_log.hpp"
 #include "hextiles_settings.hpp"
 
@@ -526,6 +527,7 @@ void run_hextiles(const Run_options& options)
     erhe::rendergraph::initialize_logging();
     erhe::window::initialize_logging();
     erhe::ui::initialize_logging();
+    hextiles::initialize_core_logging();
     hextiles::initialize_logging();
 
     std::unique_ptr<Hextiles> hextiles = std::make_unique<Hextiles>(options);

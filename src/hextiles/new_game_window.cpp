@@ -1,7 +1,6 @@
 #include "menu_window.hpp"
 
 #include "new_game_window.hpp"
-#include "hextiles_log.hpp"
 #include "map.hpp"
 #include "map_window.hpp"
 #include "tiles.hpp"
@@ -10,10 +9,11 @@
 #include "map_editor/map_editor.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
-#include "erhe_verify/verify.hpp"
 
 #include <imgui/imgui.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
+
+#include <random>
 
 namespace hextiles {
 
@@ -35,154 +35,40 @@ New_game_window::New_game_window(
     , m_tile_renderer{tile_renderer}
     , m_tiles        {tiles}
 {
-    m_player_names.clear();
     m_player_names.push_back("Player 1");
     m_player_names.push_back("Player 2");
     hide_window();
 }
 
-namespace {
-
-auto random_coordinate(coordinate_t w, coordinate_t h) -> Tile_coordinate
+void New_game_window::open()
 {
-    const coordinate_t x = rand() % w;
-    const coordinate_t y = rand() % h;
-    return Tile_coordinate{x, y};
+    std::random_device random_device;
+    m_parameters.seed = random_device();
+    update_layout();
+    show_window();
 }
 
-}
-
-auto New_game_window::is_too_close_to_city(Tile_coordinate location) const -> bool
+void New_game_window::update_layout()
 {
-    Map* map = m_map_editor.get_map();
-    for (auto& city : m_cities) {
-        auto distance = map->distance(city, location);
-        if (distance < m_create_parameters.minimum_city_distance) {
-            return true;
-        }
-    }
-    return false;
-}
-
-auto New_game_window::try_create_city(const uint32_t flags_match) -> bool
-{
-    Map* map = m_map_editor.get_map();
-
-    const auto w = static_cast<coordinate_t>(map->width());
-    const auto h = static_cast<coordinate_t>(map->height());
-
-    const Tile_coordinate position     = random_coordinate(w, h);
-    const terrain_tile_t  terrain_tile = map->get_terrain_tile(position);
-    const terrain_t       terrain      = m_tiles.get_terrain_from_tile(terrain_tile);
-    const Terrain_type    terrain_type = m_tiles.get_terrain_type(terrain);
-
-    //if (terrain.city_size == terrain_city_size_match) {
-    //    log_new_game.info("{}, {} {}: {}\n", position.x, position.y, terrain.name, terrain.city_size);
-    //}
-
-    if ((terrain_type.flags & flags_match) != flags_match) {
-        return false;
-    }
-
-    if (is_too_close_to_city(position)) {
-        return false;
-    }
-
-    m_cities.push_back(position);
-    return true;
-}
-
-void New_game_window::select_player_start_cities()
-{
-    if (m_cities.empty()) {
-        return;
-    }
-
     // TODO for now, map editor is used to select the map
-    Map* map = m_map_editor.get_map();
-
-    etl::vector<size_t, max_player_count> player_start_cities;
-    int minimum_distance = 99999999;
-    for (size_t player = 0; player < m_player_names.size(); ++player) {
-        size_t city_id = rand() % m_cities.size();
-        player_start_cities.push_back(city_id);
-    }
-    for (size_t player_a = 0; player_a < m_player_names.size() - 1; ++player_a) {
-        const auto& player_a_city = m_cities[player_start_cities[player_a]];
-        for (size_t player_b = player_a + 1; player_b < m_player_names.size(); ++player_b) {
-            const auto& player_b_city = m_cities[player_start_cities[player_b]];
-            int distance = map->distance(player_a_city, player_b_city);
-            minimum_distance = std::min(minimum_distance, distance);
-        }
-    }
-    if (minimum_distance > m_minimum_player_start_city_distance) {
-        m_minimum_player_start_city_distance = minimum_distance;
-        m_player_start_cities = player_start_cities;
-    }
-}
-
-void New_game_window::create()
-{
-    Map* map = m_map_editor.get_map();
-
-    place_cities();
-
-    m_game.new_game(
-        Game_create_parameters{
-            .map                    = map,
-            .player_names           = m_player_names,
-            .player_starting_cities = m_player_start_cities,
-            .city_positions         = m_cities
-        }
+    m_layout_result = make_city_layout(
+        m_tiles,
+        *m_map_editor.get_map(),
+        m_parameters,
+        static_cast<int>(m_player_names.size()),
+        m_layout
     );
 }
 
-void New_game_window::place_cities()
+void New_game_window::start()
 {
-    Map* map = m_map_editor.get_map();
-
-    std::vector<terrain_tile_t> city_tiles;
-
-    const auto end = m_tiles.get_terrain_type_count();
-    for (terrain_t i = 0; i < end; ++i) {
-        const auto& terrain = m_tiles.get_terrain_type(i);
-        if (terrain.city_size > 0) {
-            const terrain_tile_t city_terrain_tile = m_tiles.get_terrain_tile_from_terrain(i);
-            city_tiles.push_back(city_terrain_tile);
-        }
+    m_layout_result = m_game.new_game(*m_map_editor.get_map(), m_parameters, m_player_names);
+    if (m_layout_result != Setup_result::ok) {
+        return;
     }
-
-    ERHE_VERIFY(!city_tiles.empty());
-
-    for (auto& city_location : m_cities) {
-        int city_tile = rand() % city_tiles.size();
-        map->set_terrain_tile(city_location, city_tiles.at(city_tile));
-
-        const terrain_tile_t terrain_tile = map->get_terrain_tile(city_location);
-        const terrain_t      terrain      = m_tiles.get_terrain_from_tile(terrain_tile);
-        const Terrain_type&  terrain_type = m_tiles.get_terrain_type(terrain);
-
-        int field_count = terrain_type.city_size;
-        map->hex_circle(
-            city_location,
-            0,
-            4,
-            [this ,&map, &field_count](const Tile_coordinate position)
-            {
-                if (field_count == 0) {
-                    return;
-                }
-
-                const terrain_tile_t terrain_tile = map->get_terrain_tile(position);
-                const terrain_t      terrain      = m_tiles.get_terrain_from_tile(terrain_tile);
-                const Terrain_type&  terrain_type = m_tiles.get_terrain_type(terrain);
-                if ((terrain_type.flags & (1u << Terrain_flags::bit_can_place_field)) != 0u) {
-                    map->set_terrain_tile(position, m_tiles.get_terrain_tile_from_terrain(Terrain_field));
-                    --field_count;
-                }
-            }
-        );
-    }
+    hide_window();
+    m_map_window.show_window();
+    m_game.show_window();
 }
 
 namespace {
@@ -198,6 +84,7 @@ void New_game_window::imgui()
 {
     constexpr ImVec2 button_size{110.0f, 0.0f};
 
+    bool changed         = false;
     int player_number    = 1;
     int player_to_remove = 0;
     for (auto& player_name : m_player_names) {
@@ -218,14 +105,12 @@ void New_game_window::imgui()
     }
     if (player_to_remove > 0) {
         m_player_names.erase(m_player_names.begin() + player_to_remove - 1);
-        m_player_start_cities.clear();
-        m_minimum_player_start_city_distance = 0;
+        changed = true;
     }
     if (m_player_names.size() < max_player_count) {
         if (ImGui::SmallButton("Add Player")) {
             m_player_names.push_back("Mr. Smith");
-            m_player_start_cities.clear();
-            m_minimum_player_start_city_distance = 0;
+            changed = true;
         }
     }
 
@@ -237,74 +122,44 @@ void New_game_window::imgui()
 
     constexpr float drag_speed = 0.2f;
 
-    ImGui::DragInt("Number of Coastal Cities",  &m_create_parameters.number_of_coastal_cities,  drag_speed, 1);
-    ImGui::DragInt("Number of Land Cities",     &m_create_parameters.number_of_land_cities,     drag_speed, 1);
-    ImGui::DragInt("Minimum City Distance",     &m_create_parameters.minimum_city_distance,     drag_speed, 1);
-    ImGui::DragInt("Number of Starting Cities", &m_create_parameters.number_of_starting_cities, drag_speed, 1);
-    ImGui::DragInt("Protection Turn Count",     &m_create_parameters.protection_turn_count,     drag_speed, 0);
-    ImGui::DragInt("Starting Technology Level", &m_create_parameters.starting_technology_level, drag_speed, 1);
-    ImGui::Checkbox("Reveal Map", &m_create_parameters.reveal_map);
+    constexpr int city_limit = max_city_count / 2;
+    Game_parameters& p = m_parameters;
+    changed |= ImGui::InputScalar("Seed", ImGuiDataType_U64, &p.seed);
+    changed |= ImGui::DragInt("Number of Coastal Cities",  &p.coastal_city_count,    drag_speed, 0, city_limit);
+    changed |= ImGui::DragInt("Number of Land Cities",     &p.land_city_count,       drag_speed, 0, city_limit);
+    changed |= ImGui::DragInt("Minimum City Distance",     &p.minimum_city_distance, drag_speed, 1, 15);
+    changed |= ImGui::DragInt("Number of Starting Cities", &p.starting_city_count,   drag_speed, 1, 10);
+    changed |= ImGui::DragInt("Protection Turn Count",     &p.protection_turn_count, drag_speed, 0, 20);
+    changed |= ImGui::DragInt("Starting Technology Level", &p.starting_technology,   drag_speed, 0, 66);
+    changed |= ImGui::DragInt("Technology Factor",         &p.technology_factor,     drag_speed, 5, 20);
+    changed |= ImGui::DragInt("Production Factor",         &p.production_factor,     drag_speed, 5, 20);
+    ImGui::Checkbox("Reveal Map", &m_reveal_map);
 
-    if (
-        (m_number_of_coastal_cities > m_create_parameters.number_of_coastal_cities) ||
-        (m_number_of_land_cities > m_create_parameters.number_of_land_cities)
-    ) {
-        m_cities.clear();
-        m_number_of_coastal_cities = 0;
-        m_number_of_land_cities = 0;
-        m_player_start_cities.clear();
-        m_minimum_player_start_city_distance = 0;
-    }
-
-    if (m_number_of_coastal_cities < m_create_parameters.number_of_coastal_cities) {
-        for (
-            int i = 0;
-            (m_number_of_coastal_cities < m_create_parameters.number_of_coastal_cities) && (i < 1000);
-            ++i
-        ) {
-            if (try_create_city(1u << Terrain_flags::bit_can_place_coastal_city)) {
-                ++m_number_of_coastal_cities;
-            }
-        }
-    }
-
-    if (m_number_of_land_cities < m_create_parameters.number_of_land_cities) {
-        for (
-            int i = 0;
-            (m_number_of_land_cities < m_create_parameters.number_of_land_cities) && (i < 1000);
-            ++i
-        ) {
-            if (try_create_city(1u << Terrain_flags::bit_can_place_land_city)) {
-                ++m_number_of_land_cities;
-            }
-        }
-    }
-
-    for (int i = 0; i < 1000; ++i) {
-        select_player_start_cities();
+    if (changed) {
+        update_layout();
     }
 
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();
 
-    readonly_int("Generated coastal cities",           m_number_of_coastal_cities);
-    readonly_int("Generated land cities",              m_number_of_land_cities);
-    readonly_int("Minimum player start city distance", m_minimum_player_start_city_distance);
+    readonly_int("Generated coastal cities",           m_layout.coastal_city_count);
+    readonly_int("Generated land cities",              m_layout.land_city_count);
+    readonly_int("Minimum player start city distance", m_layout.minimum_start_city_distance);
 
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();
 
-    const bool can_start = (m_player_start_cities.size() == m_player_names.size());
+    const bool can_start = (m_layout_result == Setup_result::ok);
     ImGui::BeginDisabled(!can_start);
     const bool start_pressed = ImGui::Button("Start", button_size);
     ImGui::EndDisabled();
+    if (!can_start) {
+        ImGui::TextUnformatted(c_str(m_layout_result));
+    }
     if (start_pressed) {
-        create();
-        hide_window();
-        m_map_window.show_window();
-        m_game.show_window();
+        start();
     }
 
     if (ImGui::Button("Back to Menu", button_size)) {

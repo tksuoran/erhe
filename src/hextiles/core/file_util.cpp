@@ -1,6 +1,6 @@
 #include "file_util.hpp"
 
-#include "hextiles_log.hpp"
+#include "core_log.hpp"
 
 namespace hextiles {
 

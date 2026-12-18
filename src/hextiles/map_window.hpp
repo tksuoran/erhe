@@ -29,6 +29,7 @@ namespace hextiles {
 class Map;
 class Map_window;
 class Tile_renderer;
+class Unit_tile_layer;
 
 class Map_scroll_command final : public erhe::commands::Command
 {
@@ -115,7 +116,7 @@ public:
     [[nodiscard]] auto want_mouse_events   () const -> bool       override;
 
     // Public API
-    void set_map(Map* map);
+    void set_map(const Map* map, const Unit_tile_layer* unit_tiles = nullptr);
 
     // Commands
     [[nodiscard]] auto mouse_scroll_try_ready() const -> bool;
@@ -162,7 +163,8 @@ private:
     Map_zoom_command              m_zoom_out_command;
     Map_grid_cycle_command        m_grid_cycle_command;
 
-    Map*                          m_map         {nullptr};
+    const Map*                    m_map         {nullptr};
+    const Unit_tile_layer*        m_unit_tiles  {nullptr}; // null: no units are drawn
     Pixel_lookup                  m_pixel_lookup;
     int                           m_grid        {0}; // 2
     float                         m_zoom        {1.0f};

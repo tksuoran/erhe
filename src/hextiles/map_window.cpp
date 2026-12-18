@@ -4,6 +4,7 @@
 #include "map.hpp"
 #include "pixel_lookup.hpp"
 #include "tile_renderer.hpp"
+#include "unit_tile_layer.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_commands/commands.hpp"
@@ -373,9 +374,10 @@ auto Map_window::tile_image(terrain_tile_t terrain_tile, const int scale) -> boo
     );
 }
 
-void Map_window::set_map(Map* map)
+void Map_window::set_map(const Map* map, const Unit_tile_layer* unit_tiles)
 {
-    m_map = map;
+    m_map        = map;
+    m_unit_tiles = unit_tiles;
 }
 
 auto Map_window::tile_position(const Tile_coordinate absolute_tile) const -> glm::vec2
@@ -471,7 +473,7 @@ void Map_window::render(erhe::graphics::Command_buffer& command_buffer)
             const uint32_t       color        = 0xffffffffu; //get_color((absolute_tile.x & 1) == 1, (absolute_tile.y & 1) == 0);
             const terrain_tile_t terrain_tile = m_map->get_terrain_tile(absolute_tile);
             //const tile_t    terrain_tile = m_tile_renderer->get_terrain_tile(terrain_id);
-            const unit_tile_t    unit_tile    = m_map->get_unit_tile(absolute_tile);
+            const unit_tile_t    unit_tile    = (m_unit_tiles != nullptr) ? m_unit_tiles->get_unit_tile(absolute_tile) : unit_tile_t{0};
             //if (terrain >= terrain_shapes.size())
             //{
             //    terrain = 0;

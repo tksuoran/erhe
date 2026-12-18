@@ -7,6 +7,9 @@
 
 namespace hextiles {
 
+constexpr unit_t Unit_none    = 0;
+constexpr unit_t Unit_settler = 1; // For game setup
+
 constexpr int Category_air    = 1;
 constexpr int Category_ground = 2;
 constexpr int Category_sea    = 3;

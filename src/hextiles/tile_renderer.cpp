@@ -1,6 +1,7 @@
 #include "tile_renderer.hpp"
 
 #include "tiles.hpp"
+#include "core_log.hpp"
 #include "hextiles_log.hpp"
 
 #include "erhe_dataformat/vertex_format.hpp"

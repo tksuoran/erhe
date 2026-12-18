@@ -1,12 +1,12 @@
 #pragma once
 
-#include "coordinate.hpp"
+#include "game_setup.hpp"
+#include "game_state.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
 
-#include "etl/vector.h"
-
 #include <string>
+#include <vector>
 
 namespace erhe::imgui {
     class Imgui_windows;
@@ -38,12 +38,12 @@ public:
     // Implements Imgui_window
     void imgui() override;
 
+    // Shows the window with a new seed
+    void open();
+
 private:
-    auto is_too_close_to_city      (Tile_coordinate location) const -> bool;
-    auto try_create_city           (uint32_t flags_match) -> bool;
-    void place_cities              ();
-    void select_player_start_cities();
-    void create                    ();
+    void update_layout();
+    void start        ();
 
     Game&          m_game;
     Map_editor&    m_map_editor;
@@ -52,26 +52,13 @@ private:
     Tile_renderer& m_tile_renderer;
     Tiles&         m_tiles;
 
-    etl::vector<std::string, max_player_count> m_player_names;
-    etl::vector<size_t, max_city_count>        m_start_cities;
+    std::vector<std::string> m_player_names;
+    Game_parameters          m_parameters;
+    bool                     m_reveal_map{false};
 
-    struct Create_parameters {
-        int  number_of_coastal_cities {10};
-        int  number_of_land_cities    {10};
-        int  minimum_city_distance    {10};
-        int  number_of_starting_cities{1};
-        int  protection_turn_count    {2};
-        int  starting_technology_level{1};
-        bool reveal_map{false};
-    };
-
-    Create_parameters                            m_create_parameters;
-    etl::vector<Tile_coordinate, max_city_count> m_cities;
-    int                                          m_number_of_coastal_cities{0};
-    int                                          m_number_of_land_cities   {0};
-
-    etl::vector<size_t, max_player_count> m_player_start_cities;
-    int                                   m_minimum_player_start_city_distance{0};
+    // What the seed and the other parameters give on the map of the map editor
+    City_layout  m_layout;
+    Setup_result m_layout_result{Setup_result::too_few_cities};
 };
 
 } // namespace hextiles

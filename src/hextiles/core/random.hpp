@@ -1,0 +1,23 @@
+#pragma once
+
+#include <cstdint>
+
+namespace hextiles {
+
+// SplitMix64: the same seed gives the same numbers on every platform
+class Random
+{
+public:
+    Random() = default;
+    explicit Random(uint64_t seed);
+
+    [[nodiscard]] auto next   () -> uint64_t;
+    [[nodiscard]] auto uniform(int count) -> int; // in [0, count), count > 0
+
+    auto operator==(const Random& other) const -> bool = default;
+
+private:
+    uint64_t m_state{0};
+};
+
+} // namespace hextiles

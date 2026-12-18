@@ -26,7 +26,8 @@ Names in `code` are fields of `Unit_type` and `Terrain_type`. Division truncates
 
 R1. Map: a torus (`Map::wrap()`). Distance is `Map::distance()`.
 
-R2. Setup: each player gets the N cities nearest to its start city (default 1) and a Settler in each. A new unit
+R2. Setup: each player gets the N cities nearest to its start city (default 1) and a Settler in each. The terrain of
+these cities becomes the largest city size, so the starts are equal. A new unit
 has experience 10, full `hit_points`, `fuel`, `terrain_defense`. Cities nobody owns are terrain only. Defaults:
 protection 4 turns, technology 33, technology factor 10, production factor 10.
 
@@ -34,7 +35,7 @@ R3. A city is a unit: its type follows the city size of the terrain (`Tiles::get
 moves, and it defends.
 
 R4. Turn order: player after player; the turn number increases after the last. A player's turn is a number of
-rounds: `(4 - turn) * 4` while `turn < 3`, otherwise 1, with 4 the protection turn count. Each round begins with
+rounds: `(protection - turn) * 4` while `turn < protection - 1`, otherwise 1. Each round begins with
 R5 and ends when the player ends it; technology then increases by 1. Eliminated players are skipped.
 
 R5. Start of a round, for each unit of the player:
@@ -64,7 +65,7 @@ city with own units; an aircraft at 0 is destroyed, a ship is stuck. If it is no
 terrain is above its current terrain defense, damage is a uniform integer in [0, threat - defense); when it is
 above 0, hit points drop by it and the terrain defense by 1. At 0 hit points the unit is destroyed.
 
-R8. Attack: refused while `turn <= 4` (protection). It costs the move points of the move, and the attacker stays
+R8. Attack: refused while `turn <= protection`. It costs the move points of the move, and the attacker stays
 in its hex. Up to 6 rounds; in each, every unit in the attacker's hex strikes every unit in the target hex, then
 the reverse, until one side is gone. Carried units do not fight. A unit without the `city_defense` flag does not
 strike while it stands in a city, but can be struck. One strike:
@@ -117,8 +118,6 @@ as untrusted input.
 
 ## Steps
 
-2. Split out `hextiles_core` (D1 - D3) with the state, the command interface and the fixture of the tests; the
-   existing windows use it. (opus)
 3. Movement, stacking, production, technology, fuel, repair, terrain damage, capture: R2 - R7, R10, R12. (sonnet)
 4. Attack, experience, destruction, elimination, victory, cargo: R8, R9, R11, R13. (opus) Review by Fable.
 5. Protocol, host and client session, per-player views; loopback tests with malformed, illegal and out-of-turn

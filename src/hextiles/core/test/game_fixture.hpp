@@ -1,0 +1,39 @@
+#pragma once
+
+#include "game_rules.hpp"
+#include "game_setup.hpp"
+#include "game_state.hpp"
+#include "tiles.hpp"
+
+#include <gtest/gtest.h>
+
+#include <string>
+#include <vector>
+
+namespace hextiles::test {
+
+constexpr unit_t infantry_unit_type = 2;
+
+[[nodiscard]] auto get_tiles        () -> const Tiles&; // the types of res/hextiles
+[[nodiscard]] auto make_map         (int width, int height, terrain_t terrain) -> Map;
+[[nodiscard]] auto find_city_terrain(int city_size) -> terrain_t;
+
+// Plain 20 x 16 map, two players, turn 1. Each player has one city and one infantry in it.
+class Game_fixture : public testing::Test
+{
+protected:
+    void SetUp() override;
+
+    void make_game(int player_count);
+
+    // Sends the command and expects that a refusal changes nothing
+    [[nodiscard]] auto send(int player, const Game_command& command) -> Command_result;
+
+    [[nodiscard]] auto get_city_location(int player) const -> Tile_coordinate;
+
+    Game_state             state;
+    std::vector<unit_id_t> cities;   // for each player
+    std::vector<unit_id_t> infantry; // for each player
+};
+
+} // namespace hextiles::test

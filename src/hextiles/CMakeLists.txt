@@ -1,4 +1,6 @@
 message(STATUS "Configuring executable 'hextiles'.")
+add_subdirectory(core)
+
 set(_target "hextiles")
 add_executable(${_target})
 
@@ -23,22 +25,13 @@ erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     hextiles.cpp
     hextiles.hpp
-    coordinate.cpp
-    coordinate.hpp
-    file_util.cpp
-    file_util.hpp
     hextiles_log.cpp
     hextiles_log.hpp
     hextiles_settings.cpp
     hextiles_settings.hpp
     game/game.cpp
     game/game.hpp
-    game/player.cpp
-    game/player.hpp
-    game/unit.hpp
     main.cpp
-    map.cpp
-    map.hpp
     map_window.cpp
     map_window.hpp
     menu_window.cpp
@@ -47,22 +40,12 @@ erhe_target_sources_grouped(
     new_game_window.hpp
     pixel_lookup.cpp
     pixel_lookup.hpp
-    stream.cpp
-    stream.hpp
-    terrain_type.cpp
-    terrain_type.hpp
     texture_util.cpp
     texture_util.hpp
     tile_renderer.cpp
     tile_renderer.hpp
-    tile_shape.cpp
-    tile_shape.hpp
-    tiles.cpp
-    tiles.hpp
-    unit_type.cpp
-    unit_type.hpp
-    types.cpp
-    types.hpp
+    unit_tile_layer.cpp
+    unit_tile_layer.hpp
     rendering.cpp
     rendering.hpp
     map_editor/map_editor.cpp
@@ -137,8 +120,8 @@ target_link_libraries(
         erhe::utility
         erhe::verify
         erhe::window
+        hextiles_core
         imgui
-        nlohmann_json::nlohmann_json
 )
 
 if (${ERHE_SVG_LIBRARY} STREQUAL "plutosvg")

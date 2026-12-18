@@ -2,15 +2,19 @@
 
 #include "coordinate.hpp"
 #include "types.hpp"
-#include "game/player.hpp"
+#include "game_rules.hpp"
+#include "game_setup.hpp"
+#include "game_state.hpp"
+#include "map.hpp"
+#include "unit_tile_layer.hpp"
 
 #include "erhe_commands/command.hpp"
 #include "erhe_imgui/imgui_window.hpp"
 
-#include "etl/vector.h"
-
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace erhe::imgui {
     class Imgui_windows;
@@ -19,19 +23,18 @@ namespace erhe::imgui {
 namespace hextiles {
 
 class Game;
-class Map;
 class Map_window;
 class Menu_window;
 class Tile_renderer;
 class Tiles;
-class Unit;
 
-struct Game_create_parameters
+// What one player knows about the map, as it is drawn
+class Player_view
 {
-    Map* map{nullptr};
-    etl::vector<std::string, max_player_count>     player_names;
-    etl::vector<size_t,          max_player_count> player_starting_cities;
-    etl::vector<Tile_coordinate, max_city_count>   city_positions;
+public:
+    Map             map; // terrain the player has seen
+    Unit_tile_layer unit_tiles;
+    unit_id_t       selected_unit{no_unit_id};
 };
 
 class Move_unit_command final : public erhe::commands::Command
@@ -93,40 +96,33 @@ public:
         Tiles&                       tiles
     );
 
-    void imgui                  () override;
-    void player_imgui           ();
-    void city_imgui             ();
-    void unit_imgui             ();
-    void animate_current_unit   ();
-    void update_player          ();
-    void move_player_unit       (direction_t direction);
-    void select_player_unit     (int direction);
-    void apply_player_fog_of_war();
-    void update_player_units    ();
-    void update_player_cities   ();
-
+    void imgui() override;
     auto flags() -> ImGuiWindowFlags override;
 
-    // Implements IUpdate_once_per_frame
-    //void update_once_per_frame(const Time_context&) override;
-
     // Public API
-    [[nodiscard]] auto make_unit         (unit_t unit_type, Tile_coordinate location) -> Unit;
-    [[nodiscard]] auto get_current_player() -> Player&;
-    [[nodiscard]] auto get_unit_tile     (Tile_coordinate position, const Unit* ignore = nullptr) -> unit_tile_t;
-    [[nodiscard]] auto get_time_now      () const -> float;
-    void new_game (const Game_create_parameters& parameters);
-    void next_turn();
+    [[nodiscard]] auto new_game(const Map& map, const Game_parameters& parameters, std::span<const std::string> player_names) -> Setup_result;
 
     // Commands
     auto move_unit           (direction_t direction) -> bool;
     auto select_unit         (int direction) -> bool;
-    void update_map_unit_tile(Tile_coordinate position);
-    void reveal              (Map& target_map, Tile_coordinate position, int radius) const;
 
 private:
-    void add_player           (const std::string& name, Tile_coordinate start_city);
-    void update_current_player();
+    void player_imgui();
+    void city_imgui  (const Unit& city);
+    void unit_imgui  (const Unit& unit);
+
+    void end_round               ();
+    void execute_command         (const Game_command& command);
+    void show_current_player_view();
+    void update_view             ();
+    void update_selection_blink  ();
+    void draw_selected_unit      ();
+    void select_player_unit      (int direction);
+    void reveal                  (Player_view& view, Tile_coordinate position, int radius) const;
+
+    [[nodiscard]] auto get_view         () -> Player_view&;
+    [[nodiscard]] auto get_selected_unit() -> const Unit*;
+    [[nodiscard]] auto get_unit_tile    (Tile_coordinate position, unit_id_t ignore = no_unit_id) const -> unit_tile_t;
 
     Map_window&    m_map_window;
     Menu_window&   m_menu_window;
@@ -143,12 +139,10 @@ private:
     Select_unit_command m_select_previous_unit_command;
     Select_unit_command m_select_next_unit_command;
 
-    Map*                                         m_map           {nullptr};
-    int                                          m_turn          {0};
-    size_t                                       m_current_player{0};
-    double                                       m_frame_time    {0.0};
-    etl::vector<Tile_coordinate, max_city_count> m_cities;
-    etl::vector<Player, max_player_count>        m_players;
+    Game_state               m_state;
+    std::vector<Player_view> m_views; // for each player
+    Command_result           m_last_result        {Command_result::ok};
+    bool                     m_show_selected_unit {true}; // blink phase of the selected unit
 };
 
 } // namespace hextiles

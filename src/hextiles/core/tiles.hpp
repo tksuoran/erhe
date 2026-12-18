@@ -1,12 +1,12 @@
 #pragma once
 
-#include "hextiles.hpp"
 #include "coordinate.hpp"
 #include "terrain_type.hpp"
 #include "unit_type.hpp"
 #include "types.hpp"
 
-#include <memory>
+#include <filesystem>
+#include <string>
 #include <vector>
 
 namespace hextiles {
@@ -14,7 +14,7 @@ namespace hextiles {
 class Tiles
 {
 public:
-    Tiles();
+    explicit Tiles(const std::filesystem::path& definitions_directory = "res/hextiles");
 
     // Public API
     auto get_terrain_from_tile             (terrain_tile_t terrain_tile) const -> terrain_t;
@@ -55,6 +55,8 @@ public:
     //void make_terrain_type_combo(const char* label, terrain_t& value);
 
 private:
+    auto definition_path(const char* file_name) const -> std::string;
+
     void load_terrain_defs_v4();
     void load_terrain_defs_v5();
     void save_terrain_defs_v5();
@@ -69,6 +71,7 @@ private:
     void load_terrain_replacement_rule_defs_v1();
     void save_terrain_replacement_rule_defs_v1();
 
+    std::filesystem::path                 m_definitions_directory;
     std::vector<Terrain_type>             m_terrain_types;
     std::vector<Terrain_group>            m_terrain_groups;
     std::vector<Terrain_replacement_rule> m_terrain_replacement_rules;
@@ -76,6 +79,8 @@ private:
 };
 
 class Map;
+
+auto get_terrain_type_at(const Tiles& tiles, const Map& map, Tile_coordinate position) -> const Terrain_type&;
 
 void update_group_terrain(
     Tiles&          tiles,

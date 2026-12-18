@@ -1,0 +1,184 @@
+#include "game_fixture.hpp"
+
+#include <algorithm>
+#include <array>
+#include <set>
+
+namespace hextiles::test {
+
+namespace {
+
+const std::array<std::string, 3> player_names{"Ann", "Ben", "Cas"};
+
+constexpr terrain_t coast_terrain = 6;
+
+// West half plain, east half coast
+auto make_setup_map() -> Map
+{
+    Map map = make_map(40, 40, Terrain_default);
+    map.for_each_tile(
+        [&map](const Tile_coordinate position) -> void {
+            if (position.x >= 20) {
+                map.set_terrain_tile(position, coast_terrain);
+            }
+        }
+    );
+    return map;
+}
+
+auto make_parameters() -> Game_parameters
+{
+    Game_parameters parameters;
+    parameters.coastal_city_count    = 5;
+    parameters.land_city_count       = 6;
+    parameters.minimum_city_distance = 7;
+    return parameters;
+}
+
+}
+
+TEST(Game_setup, same_seed_same_game)
+{
+    const Map       map        = make_setup_map();
+    Game_parameters parameters = make_parameters();
+    Game_state      first;
+    Game_state      second;
+    ASSERT_EQ(create_game(get_tiles(), map, parameters, player_names, first ), Setup_result::ok);
+    ASSERT_EQ(create_game(get_tiles(), map, parameters, player_names, second), Setup_result::ok);
+    EXPECT_TRUE(first == second);
+
+    ++parameters.seed;
+    ASSERT_EQ(create_game(get_tiles(), map, parameters, player_names, second), Setup_result::ok);
+    EXPECT_FALSE(first.map == second.map);
+}
+
+TEST(Game_setup, city_layout)
+{
+    const Map             map        = make_setup_map();
+    const Game_parameters parameters = make_parameters();
+    City_layout           layout;
+    ASSERT_EQ(make_city_layout(get_tiles(), map, parameters, 3, layout), Setup_result::ok);
+    EXPECT_EQ(layout.coastal_city_count, 5);
+    EXPECT_EQ(layout.land_city_count,    6);
+    ASSERT_EQ(layout.cities.size(), 11u);
+    for (std::size_t i = 0; i < layout.cities.size(); ++i) {
+        const uint32_t flag_bit = (i < 5) ? Terrain_flags::bit_can_place_coastal_city : Terrain_flags::bit_can_place_land_city;
+        EXPECT_NE(get_terrain_type_at(get_tiles(), map, layout.cities[i]).flags & (1u << flag_bit), 0u);
+        for (std::size_t j = 0; j < i; ++j) {
+            EXPECT_GE(map.distance(layout.cities[i], layout.cities[j]), parameters.minimum_city_distance);
+        }
+    }
+    ASSERT_EQ(layout.start_cities.size(), 3u);
+    EXPECT_GE(layout.minimum_start_city_distance, parameters.minimum_city_distance);
+}
+
+TEST(Game_setup, start_state)
+{
+    const Tiles&          tiles      = get_tiles();
+    const Map             map        = make_setup_map();
+    const Game_parameters parameters = make_parameters();
+    City_layout           layout;
+    Game_state            state;
+    ASSERT_EQ(make_city_layout(tiles, map, parameters, 3, layout), Setup_result::ok);
+    ASSERT_EQ(create_game(tiles, map, parameters, player_names, state), Setup_result::ok);
+
+    EXPECT_EQ(state.turn,           1);
+    EXPECT_EQ(state.round,          1);
+    EXPECT_EQ(state.current_player, 0);
+    EXPECT_TRUE(state.parameters == parameters);
+    for (const Tile_coordinate city : layout.cities) {
+        EXPECT_GT(get_terrain_type_at(tiles, state.map, city).city_size, 0);
+    }
+
+    ASSERT_EQ(state.players.size(), 3u);
+    ASSERT_EQ(state.units.size(),   6u); // cities nobody owns are terrain only
+    std::set<unit_id_t> ids;
+    for (int player = 0; player < 3; ++player) {
+        EXPECT_EQ(state.players[player].name,       player_names[player]);
+        EXPECT_EQ(state.players[player].technology, 33);
+
+        const Unit&           city     = state.units[2 * player];
+        const Unit&           settler  = state.units[(2 * player) + 1];
+        const Tile_coordinate location = layout.cities[layout.start_cities[player]];
+        EXPECT_TRUE(is_city(tiles, city));
+        EXPECT_EQ(tiles.get_unit_type(city.type).city_size, get_terrain_type_at(tiles, state.map, location).city_size);
+        EXPECT_EQ(tiles.get_unit_type(settler.type).name, "Settler");
+        for (const Unit* unit : { &city, &settler }) {
+            const Unit_type& unit_type = tiles.get_unit_type(unit->type);
+            EXPECT_EQ  (unit->player, player);
+            EXPECT_TRUE(unit->location == location);
+            EXPECT_EQ  (unit->experience,      10);
+            EXPECT_EQ  (unit->hit_points,      unit_type.hit_points);
+            EXPECT_EQ  (unit->fuel,            unit_type.fuel);
+            EXPECT_EQ  (unit->terrain_defense, unit_type.terrain_defense);
+            EXPECT_NE  (unit->id,              no_unit_id);
+            EXPECT_TRUE(ids.insert(unit->id).second);
+        }
+    }
+}
+
+TEST(Game_setup, more_start_cities_are_the_nearest_free_ones)
+{
+    const Map       map        = make_setup_map();
+    Game_parameters parameters = make_parameters();
+    parameters.starting_city_count = 3;
+    City_layout layout;
+    Game_state  state;
+    ASSERT_EQ(make_city_layout(get_tiles(), map, parameters, 2, layout), Setup_result::ok);
+    ASSERT_EQ(create_game(get_tiles(), map, parameters, std::span{player_names}.first(2), state), Setup_result::ok);
+    EXPECT_EQ(state.get_unit_count(0), 6);
+    EXPECT_EQ(state.get_unit_count(1), 6);
+
+    std::set<Tile_coordinate> taken;
+    for (const Unit& unit : state.units) {
+        if (is_city(get_tiles(), unit)) {
+            EXPECT_TRUE(taken.insert(unit.location).second);
+        }
+    }
+    const Tile_coordinate other_start_city = layout.cities[layout.start_cities[1]];
+    const Tile_coordinate start_city       = layout.cities[layout.start_cities[0]];
+    int                   farthest_own     = 0;
+    for (const Unit& unit : state.units) {
+        if (unit.player == 0) {
+            farthest_own = std::max(farthest_own, map.distance(start_city, unit.location));
+        }
+    }
+    for (const Tile_coordinate city : layout.cities) {
+        const bool is_own = std::any_of(
+            state.units.begin(),
+            state.units.end(),
+            [city](const Unit& unit) -> bool { return (unit.player == 0) && (unit.location == city); }
+        );
+        if (!is_own && (city != other_start_city)) {
+            EXPECT_GE(map.distance(start_city, city), farthest_own);
+        }
+    }
+}
+
+TEST(Game_setup, refusals)
+{
+    const Tiles&     tiles = get_tiles();
+    const Map        map   = make_setup_map();
+    Game_state       state;
+    const Game_state before;
+
+    Game_parameters parameters = make_parameters();
+    EXPECT_EQ(create_game(tiles, map, parameters, std::span{player_names}.first(1), state), Setup_result::bad_player_count);
+
+    const Map odd_map = make_map(21, 20, Terrain_default);
+    EXPECT_EQ(create_game(tiles, odd_map, parameters, player_names, state), Setup_result::odd_map_width);
+
+    const Map water_map = make_map(20, 20, terrain_t{1});
+    EXPECT_EQ(create_game(tiles, water_map, parameters, player_names, state), Setup_result::too_few_cities);
+
+    parameters.starting_city_count = 4;
+    EXPECT_EQ(create_game(tiles, map, parameters, player_names, state), Setup_result::too_few_cities);
+
+    parameters = make_parameters();
+    parameters.land_city_count = max_city_count;
+    EXPECT_EQ(create_game(tiles, map, parameters, player_names, state), Setup_result::bad_parameters);
+
+    EXPECT_TRUE(state == before);
+}
+
+} // namespace hextiles::test
