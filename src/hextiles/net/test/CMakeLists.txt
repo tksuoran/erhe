@@ -1,0 +1,33 @@
+set(_target "hextiles_net_tests")
+add_executable(${_target}
+    ../../core/test/game_fixture.cpp
+    ../../core/test/game_fixture.hpp
+    ../../core/test/random_game.cpp
+    ../../core/test/random_game.hpp
+    main.cpp
+    session_fixture.cpp
+    session_fixture.hpp
+    test_lobby.cpp
+    test_network_game.cpp
+    test_protocol.cpp
+    test_untrusted_input.cpp
+)
+
+target_link_libraries(${_target}
+    PRIVATE
+        erhe::file
+        erhe::log
+        erhe::net
+        hextiles_core
+        hextiles_net
+        nlohmann_json::nlohmann_json
+        GTest::gtest
+)
+
+target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../core/test)
+target_compile_definitions(${_target} PRIVATE HEXTILES_TEST_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/res/hextiles")
+
+erhe_target_settings(${_target} "erhe/tests")
+
+erhe_add_test(${_target})
+add_dependencies(erhe_tests ${_target})

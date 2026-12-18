@@ -1,0 +1,248 @@
+#include "protocol.hpp"
+
+#include <gtest/gtest.h>
+
+#include <limits>
+#include <string>
+#include <vector>
+
+namespace hextiles::test {
+
+namespace {
+
+// Decodes the text of a message and writes it again
+[[nodiscard]] auto recode_client(const std::string& text) -> std::string
+{
+    const std::optional<Client_message> message = decode_client_message(text);
+    return message.has_value()
+        ? std::visit([](const auto& concrete_message) -> std::string { return encode(concrete_message); }, message.value())
+        : std::string{"refused"};
+}
+
+[[nodiscard]] auto command_text(const std::string& command) -> std::string
+{
+    return R"({"type":"command","request":1,"command":)" + command + "}";
+}
+
+}
+
+TEST(Protocol, every_command_comes_back_from_its_text)
+{
+    const std::vector<Game_command> commands{
+        Move_command          {.unit = 5, .target = Tile_coordinate{3, -4}},
+        End_round_command     {},
+        Set_production_command{.city = 7, .type = 12},
+        Capture_command       {.unit = 4294967295u, .name = "A \"city\" \\ \n"},
+        Rename_city_command   {.city = 8, .name = "\xc3\x84iti"},
+        Load_command          {.carrier = 9, .unit = 10},
+        Unload_command        {.unit = 11, .target = Tile_coordinate{32767, -32768}}
+    };
+    for (const Game_command& command : commands) {
+        const std::string                   text    = encode(Command_message{.request = 17, .command = command});
+        const std::optional<Client_message> message = decode_client_message(text);
+        ASSERT_TRUE(message.has_value()) << text;
+        const Command_message& command_message = std::get<Command_message>(message.value());
+        EXPECT_EQ(command_message.request, 17u);
+        EXPECT_EQ(command_message.command.index(), command.index());
+        EXPECT_EQ(encode(command_message), text);
+    }
+    const std::optional<Client_message> capture = decode_client_message(encode(Command_message{.command = commands[3]}));
+    EXPECT_EQ(std::get<Capture_command>(std::get<Command_message>(capture.value()).command).name, "A \"city\" \\ \n");
+}
+
+TEST(Protocol, a_full_view_update_comes_back_from_its_text)
+{
+    const View_update update{
+        .turn                = 4,
+        .round               = 2,
+        .current_player      = 1,
+        .winner              = no_player,
+        .technology          = 33,
+        .eliminated_players  = {2},
+        .terrain             = {Terrain_change{.position = Tile_coordinate{1, 2}, .terrain_tile = 65535}},
+        .shown               = {Tile_coordinate{3, 4}, Tile_coordinate{5, 6}},
+        .hidden              = {Tile_coordinate{7, 8}},
+        .own_units           = {
+            Unit{
+                .id = 1, .player = 2, .type = 3, .location = Tile_coordinate{4, 5}, .experience = 6, .hit_points = 7, .terrain_defense = 8,
+                .fuel = 9, .move_points = 10, .moved = true, .carrier = 11, .cargo_used = 12, .loading_count = 13, .production = 14,
+                .production_progress = 15, .name = "City"
+            }
+        },
+        .removed_own_units   = {16},
+        .enemy_units         = {Enemy_unit{.id = 17, .player = 1, .type = 18, .location = Tile_coordinate{19, 20}}},
+        .removed_enemy_units = {21, 22},
+        .events              = {
+            Known_event{
+                .type = Event_type::unit_destroyed, .cause = Event_cause::terrain, .player = 1, .other_player = 0, .unit = 23, .unit_type = 24,
+                .location = Tile_coordinate{25, 26}, .amount = 27
+            },
+            Known_event{.other_location = Tile_coordinate{28, 29}}
+        }
+    };
+    const std::optional<Host_message> message = decode_host_message(encode(update));
+    ASSERT_TRUE(message.has_value());
+    EXPECT_TRUE(std::get<View_message>(message.value()).update == update);
+}
+
+TEST(Protocol, the_other_host_messages_come_back_from_their_text)
+{
+    const Public_parameters parameters{1, 2, 3, 4, 5, 6, 7, 8};
+    const std::vector<std::string> names{"A", "B"};
+
+    const std::optional<Host_message> lobby = decode_host_message(
+        encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = names, .max_player_count = 3, .map_width = 20, .map_height = 16, .parameters = parameters}})
+    );
+    ASSERT_TRUE(lobby.has_value());
+    EXPECT_EQ(std::get<Lobby_message>(lobby.value()).player, 1);
+    EXPECT_TRUE(std::get<Lobby_message>(lobby.value()).lobby == (Lobby_state{names, 3, 20, 16, parameters}));
+
+    const std::optional<Host_message> start = decode_host_message(
+        encode(Game_start_message{.player = 1, .map_width = 160, .map_height = 160, .parameters = parameters, .player_names = names})
+    );
+    ASSERT_TRUE(start.has_value());
+    EXPECT_TRUE(std::get<Game_start_message>(start.value()).parameters == parameters);
+    EXPECT_EQ  (std::get<Game_start_message>(start.value()).player_names, names);
+
+    const std::optional<Host_message> result = decode_host_message(encode(Result_message{.request = 9, .result = Command_result::game_over}));
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(std::get<Result_message>(result.value()).result, Command_result::game_over);
+
+    for (int reason = 0; reason <= static_cast<int>(Refusal_reason::join_timeout); ++reason) {
+        const Refusal_message             refusal{.reason = static_cast<Refusal_reason>(reason)};
+        const std::optional<Host_message> message = decode_host_message(encode(refusal));
+        ASSERT_TRUE(message.has_value());
+        EXPECT_EQ(std::get<Refusal_message>(message.value()).reason, refusal.reason);
+        EXPECT_STRNE(c_str(refusal.reason), "?");
+    }
+    EXPECT_TRUE(decode_host_message(R"({"type":"refusal","reason":"of a later version"})").has_value());
+}
+
+TEST(Protocol, a_join_of_another_version_is_read_whatever_else_it_has)
+{
+    const std::optional<Client_message> message = decode_client_message(R"({"type":"join","version":2,"nickname":[]})");
+    ASSERT_TRUE(message.has_value());
+    EXPECT_EQ(std::get<Join_message>(message.value()).version, 2);
+}
+
+TEST(Protocol, bad_client_messages_are_refused)
+{
+    const std::string deep_array  = std::string(2000, '[') + std::string(2000, ']');
+    const std::string open_array  = std::string(4000, '[');
+    const std::vector<std::string> texts{
+        "",
+        " ",
+        "null",
+        "1",
+        "[]",
+        "{}",
+        "\"join\"",
+        "{\"type\":\"join\"",
+        "{'type':'join'}",
+        std::string("\0\0\0", 3),
+        "\xff\xfe",
+        "{\"type\":\"join\",\"version\":1,\"name\":\"\xff\"}",
+        R"({"type":"join","version":1,"name":"\ud800"})",
+        R"({"type":"welcome","token":"x"})",
+        R"({"type":1})",
+        R"({"type":["join"]})",
+        R"({"type":"join"})",
+        R"({"type":"join","version":1})",
+        R"({"type":"join","version":"1","name":"A"})",
+        R"({"type":"join","version":1.0,"name":"A"})",
+        R"({"type":"join","version":-1,"name":"A"})",
+        R"({"type":"join","version":1e999,"name":"A"})",
+        R"({"type":"join","version":18446744073709551615,"name":"A"})",
+        R"({"type":"join","version":99999999999999999999999999,"name":"A"})",
+        R"({"type":"join","version":1,"name":{"a":1}})",
+        R"({"type":"join","version":1,"name":null})",
+        R"({"type":"command"})",
+        R"({"type":"command","request":1})",
+        R"({"type":"command","request":-1,"command":{"name":"end_round"}})",
+        R"({"type":"command","request":4294967296,"command":{"name":"end_round"}})",
+        command_text("null"),
+        command_text("[]"),
+        command_text("{}"),
+        command_text(R"({"name":"surrender"})"),
+        command_text(R"({"name":"move"})"),
+        command_text(R"({"name":"move","unit":1})"),
+        command_text(R"({"name":"move","unit":"1","target":[1,1]})"),
+        command_text(R"({"name":"move","unit":true,"target":[1,1]})"),
+        command_text(R"({"name":"move","unit":1,"target":1})"),
+        command_text(R"({"name":"move","unit":1,"target":[1]})"),
+        command_text(R"({"name":"move","unit":1,"target":[1,1,1]})"),
+        command_text(R"({"name":"move","unit":1,"target":[1,"1"]})"),
+        command_text(R"({"name":"move","unit":1,"target":[32768,0]})"),
+        command_text(R"({"name":"move","unit":1,"target":[0,-9223372036854775808]})"),
+        command_text(R"({"name":"set_production","city":1,"unit_type":2147483648})"),
+        command_text(R"({"name":"capture","unit":1})"),
+        command_text(R"({"name":"capture","unit":1,"city_name":5})"),
+        command_text(R"({"name":"load","carrier":1})"),
+        deep_array,
+        open_array,
+        command_text(deep_array)
+    };
+    for (const std::string& text : texts) {
+        EXPECT_FALSE(decode_client_message(text).has_value()) << text;
+    }
+    EXPECT_EQ(recode_client(command_text(R"({"name":"end_round","more":["[[[[[[[[[["]})")), encode(Command_message{.request = 1, .command = End_round_command{}}));
+}
+
+TEST(Protocol, every_message_with_one_bad_field_is_refused)
+{
+    const std::string start = encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .player_names = {"A"}});
+    const std::string view  = encode(
+        View_update{
+            .own_units   = {Unit{.id = 1}},
+            .enemy_units = {Enemy_unit{.id = 2}},
+            .events      = {Known_event{.location = Tile_coordinate{1, 1}}}
+        }
+    );
+    for (const std::string& text : {start, view}) {
+        ASSERT_TRUE(decode_host_message(text).has_value());
+        // Each value in turn becomes one of another type
+        int change_count = 0;
+        for (std::size_t colon = text.find("\":"); colon != std::string::npos; colon = text.find("\":", colon + 1)) {
+            std::string changed = text;
+            changed.insert(colon + 2, "{\"x\":");
+            std::size_t depth = 0;
+            std::size_t end   = colon + 7;
+            bool        in_string = false;
+            for (; end < changed.size(); ++end) {
+                const char c = changed[end];
+                if (c == '"') {
+                    in_string = !in_string;
+                } else if (!in_string && ((c == '[') || (c == '{'))) {
+                    ++depth;
+                } else if (!in_string && (depth > 0) && ((c == ']') || (c == '}'))) {
+                    --depth;
+                } else if (!in_string && (depth == 0) && ((c == ',') || (c == '}') || (c == ']'))) {
+                    break;
+                }
+            }
+            changed.insert(end, "}");
+            EXPECT_FALSE(decode_host_message(changed).has_value()) << changed;
+            ++change_count;
+        }
+        EXPECT_GT(change_count, 10);
+    }
+    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 161, .map_height = 160, .player_names = {"A"}})).has_value());
+    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 1, .map_width = 2,   .map_height = 2,   .player_names = {"A"}})).has_value());
+    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 0,   .map_height = 2,   .player_names = {"A"}})).has_value());
+}
+
+TEST(Protocol, player_names)
+{
+    EXPECT_TRUE (is_valid_player_name("A"));
+    EXPECT_TRUE (is_valid_player_name("J\xc3\xa4nis \"the\" \\ 2"));
+    EXPECT_TRUE (is_valid_player_name(std::string(32, 'x')));
+    EXPECT_FALSE(is_valid_player_name(std::string(33, 'x')));
+    EXPECT_FALSE(is_valid_player_name(""));
+    EXPECT_FALSE(is_valid_player_name(" A"));
+    EXPECT_FALSE(is_valid_player_name("A "));
+    EXPECT_FALSE(is_valid_player_name("A\nB"));
+    EXPECT_FALSE(is_valid_player_name("A\x7f"));
+    EXPECT_FALSE(is_valid_player_name("\xc3"));
+}
+
+} // namespace hextiles::test

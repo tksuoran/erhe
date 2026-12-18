@@ -3,6 +3,8 @@ add_executable(${_target}
     game_fixture.cpp
     game_fixture.hpp
     main.cpp
+    random_game.cpp
+    random_game.hpp
     test_capture.cpp
     test_cargo.cpp
     test_combat.cpp
@@ -11,11 +13,13 @@ add_executable(${_target}
     test_game_setup.cpp
     test_map.cpp
     test_movement.cpp
+    test_player_view.cpp
     test_production.cpp
     test_random.cpp
     test_random_game.cpp
     test_round_start.cpp
     test_turn_order.cpp
+    test_view_update.cpp
     test_vision.cpp
 )
 

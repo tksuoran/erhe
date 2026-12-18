@@ -242,7 +242,7 @@ void Game::cargo_imgui(const Unit& unit)
 
 void Game::events_imgui()
 {
-    const Player_view& view = get_view();
+    const Map_view& view = get_view();
     if (view.event_lines.empty()) {
         return;
     }
@@ -299,8 +299,8 @@ auto Game::new_game(
     }
 
     const unit_tile_t fog_of_war = m_tile_renderer.get_special_unit_tile(Special_unit_tiles::fog_of_war);
-    m_views.assign(m_state.players.size(), Player_view{});
-    for (Player_view& view : m_views) {
+    m_views.assign(m_state.players.size(), Map_view{});
+    for (Map_view& view : m_views) {
         view.unit_tiles.reset(map.width(), map.height(), fog_of_war);
     }
     m_last_result = Command_result::ok;
@@ -330,7 +330,7 @@ void Game::execute_command(const Game_command& command)
 
 void Game::show_current_player_view()
 {
-    Player_view& view = get_view();
+    Map_view& view = get_view();
     if (get_selected_unit() == nullptr) {
         select_player_unit(1);
     }
@@ -344,7 +344,7 @@ void Game::show_current_player_view()
 
 void Game::update_view()
 {
-    Player_view& view = get_view();
+    Map_view& view = get_view();
 
     compute_vision(m_tiles, m_state, m_state.current_player, m_vision);
     const Known_terrain& known_terrain = m_state.known_terrain.at(m_state.current_player);
@@ -479,7 +479,7 @@ auto Game::get_unit_tile(const Tile_coordinate position, const unit_id_t ignore)
     return m_tile_renderer.get_multi_unit_tile(battle_type_players);
 }
 
-auto Game::get_view() -> Player_view&
+auto Game::get_view() -> Map_view&
 {
     return m_views.at(m_state.current_player);
 }

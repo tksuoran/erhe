@@ -1,0 +1,172 @@
+#include "player_view.hpp"
+
+#include "tiles.hpp"
+#include "vision.hpp"
+
+#include <algorithm>
+
+namespace hextiles {
+
+auto get_public_parameters(const Game_parameters& parameters) -> Public_parameters
+{
+    return Public_parameters{
+        .coastal_city_count    = parameters.coastal_city_count,
+        .land_city_count       = parameters.land_city_count,
+        .minimum_city_distance = parameters.minimum_city_distance,
+        .starting_city_count   = parameters.starting_city_count,
+        .protection_turn_count = parameters.protection_turn_count,
+        .starting_technology   = parameters.starting_technology,
+        .technology_factor     = parameters.technology_factor,
+        .production_factor     = parameters.production_factor
+    };
+}
+
+auto Player_view::get_tile_index(const Tile_coordinate position) const -> std::size_t
+{
+    return
+        static_cast<std::size_t>(position.x) +
+        (static_cast<std::size_t>(position.y) * static_cast<std::size_t>(known_terrain.terrain.width()));
+}
+
+auto Player_view::is_visible(const Tile_coordinate position) const -> bool
+{
+    return known_terrain.terrain.contains(position) && visible[get_tile_index(position)];
+}
+
+auto Player_view::find_own_unit(const unit_id_t id) const -> const Unit*
+{
+    const std::vector<Unit>::const_iterator i = std::find_if(
+        own_units.begin(),
+        own_units.end(),
+        [id](const Unit& unit) -> bool { return unit.id == id; }
+    );
+    return (i != own_units.end()) ? &*i : nullptr;
+}
+
+auto Player_view::find_enemy_unit(const unit_id_t id) const -> const Enemy_unit*
+{
+    const std::vector<Enemy_unit>::const_iterator i = std::find_if(
+        enemy_units.begin(),
+        enemy_units.end(),
+        [id](const Enemy_unit& unit) -> bool { return unit.id == id; }
+    );
+    return (i != enemy_units.end()) ? &*i : nullptr;
+}
+
+auto make_empty_view(
+    const int                          player,
+    const int                          width,
+    const int                          height,
+    const Public_parameters&           parameters,
+    const std::span<const std::string> player_names
+) -> Player_view
+{
+    Player_view view;
+    view.player     = player;
+    view.parameters = parameters;
+    for (const std::string& name : player_names) {
+        view.players.push_back(Public_player{.name = name});
+    }
+    view.known_terrain.reset(width, height);
+    view.visible.assign(view.known_terrain.known.size(), false);
+    return view;
+}
+
+auto reduce_event(const Game_event& event, const int player) -> std::optional<Known_event>
+{
+    Known_event known{.type = event.type, .cause = event.cause, .player = event.player};
+    if ((event.type == Event_type::player_eliminated) || (event.type == Event_type::game_won)) {
+        return known;
+    }
+
+    const bool is_owner    = (event.player == player);
+    const bool is_opponent = (event.other_player == player);
+    const bool sees_unit   = is_owner || ((event.seen_by & (1u << static_cast<uint32_t>(player))) != 0u);
+    if (sees_unit) {
+        known.unit      = event.unit;
+        known.unit_type = event.unit_type;
+        known.location  = event.location;
+    }
+    if (is_owner || is_opponent) {
+        known.other_player = event.other_player;
+        known.amount       = event.amount;
+    }
+
+    switch (event.type) {
+        case Event_type::attack: {
+            // The attacked player learns who and where, but not what it can not see
+            if (is_owner || is_opponent) {
+                known.other_location = event.other_location;
+                return known;
+            }
+            break;
+        }
+        case Event_type::unit_damaged: {
+            // The state of an enemy unit is told only to the one who damaged it
+            return (is_owner || (is_opponent && sees_unit)) ? std::optional<Known_event>{known} : std::nullopt;
+        }
+        default: {
+            break;
+        }
+    }
+    return sees_unit ? std::optional<Known_event>{known} : std::nullopt;
+}
+
+void make_player_view(
+    const Tiles&                      tiles,
+    const Game_state&                 state,
+    const int                         player,
+    const std::span<const Game_event> events,
+    Player_view&                      out_view
+)
+{
+    Player_vision vision;
+    compute_vision(tiles, state, player, vision);
+
+    out_view.player     = player;
+    out_view.parameters = get_public_parameters(state.parameters);
+    out_view.players.resize(state.players.size());
+    for (std::size_t i = 0; i < state.players.size(); ++i) {
+        out_view.players[i].name       = state.players[i].name;
+        out_view.players[i].eliminated = state.players[i].eliminated;
+    }
+    out_view.turn           = state.turn;
+    out_view.round          = state.round;
+    out_view.current_player = state.current_player;
+    out_view.winner         = state.winner;
+    out_view.technology     = state.players[player].technology;
+    out_view.known_terrain  = state.known_terrain.at(player);
+    out_view.visible        = vision.visible;
+
+    out_view.own_units.clear();
+    out_view.enemy_units.clear();
+    for (const Unit& unit : state.units) {
+        if (unit.player == player) {
+            out_view.own_units.push_back(unit);
+        } else if (vision.is_enemy_visible(unit.id)) {
+            out_view.enemy_units.push_back(
+                Enemy_unit{
+                    .id       = unit.id,
+                    .player   = unit.player,
+                    .type     = unit.type,
+                    .location = unit.location
+                }
+            );
+        }
+    }
+
+    out_view.events.clear();
+    for (const Game_event& event : events) {
+        const std::optional<Known_event> known_event = reduce_event(event, player);
+        if (known_event.has_value()) {
+            out_view.events.push_back(known_event.value());
+        }
+    }
+}
+
+auto hide_foreign_unit(const Command_result result) -> Command_result
+{
+    return (result == Command_result::not_own_unit) ? Command_result::no_such_unit : result;
+}
+
+} // namespace hextiles

@@ -24,6 +24,8 @@ erhe_target_sources_grouped(
     map.hpp
     movement.cpp
     movement.hpp
+    player_view.cpp
+    player_view.hpp
     random.cpp
     random.hpp
     rule_helpers.cpp
@@ -38,6 +40,8 @@ erhe_target_sources_grouped(
     types.hpp
     unit_type.cpp
     unit_type.hpp
+    view_update.cpp
+    view_update.hpp
     vision.cpp
     vision.hpp
 )

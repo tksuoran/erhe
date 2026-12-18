@@ -1,0 +1,61 @@
+#include "session.hpp"
+
+#include <utility>
+
+namespace hextiles {
+
+auto c_str(const Session_state state) -> const char*
+{
+    switch (state) {
+        case Session_state::closed:     return "closed";
+        case Session_state::connecting: return "connecting";
+        case Session_state::lobby:      return "lobby";
+        case Session_state::playing:    return "playing";
+        default:                        return "?";
+    }
+}
+
+Session::Session() = default;
+
+Session::~Session() noexcept = default;
+
+void Session::set_view_handler(View_handler handler)
+{
+    m_view_handler = std::move(handler);
+}
+
+void Session::set_result_handler(Result_handler handler)
+{
+    m_result_handler = std::move(handler);
+}
+
+auto Session::get_session_state() const -> Session_state
+{
+    return m_session_state;
+}
+
+auto Session::get_lobby() const -> const Lobby_state&
+{
+    return m_lobby;
+}
+
+auto Session::get_player() const -> int
+{
+    return m_player;
+}
+
+void Session::report_view(const Player_view& view) const
+{
+    if (m_view_handler) {
+        m_view_handler(view);
+    }
+}
+
+void Session::report_result(const uint32_t request, const Command_result result) const
+{
+    if (m_result_handler) {
+        m_result_handler(request, result);
+    }
+}
+
+} // namespace hextiles

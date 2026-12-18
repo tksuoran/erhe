@@ -1,0 +1,64 @@
+#pragma once
+
+#include "client_session.hpp"
+#include "game_fixture.hpp"
+#include "host_session.hpp"
+#include "protocol.hpp"
+#include "random_game.hpp"
+
+#include "erhe_net/client.hpp"
+
+#include <gtest/gtest.h>
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace hextiles::test {
+
+// A client that sends any text and keeps the text of every message it gets
+class Raw_client
+{
+public:
+    explicit Raw_client(int port);
+
+    void send(std::string_view message);
+    void poll();
+    void disconnect();
+
+    [[nodiscard]] auto is_connected() const -> bool;
+    [[nodiscard]] auto is_closed   () const -> bool;
+    [[nodiscard]] auto get_refusal () const -> std::optional<Refusal_reason>; // from the last message
+
+    std::vector<std::string> received;
+
+private:
+    erhe::net::Client m_client;
+};
+
+// A host with an open lobby at 127.0.0.1; everything runs in the thread of the test
+class Session_fixture : public testing::Test
+{
+protected:
+    void SetUp() override;
+
+    void open(Host_settings settings); // fills in the address, the port and the name
+
+    auto add_client(const std::string& name) -> Client_session&; // does not wait
+    auto add_raw   () -> Raw_client&;                            // waits until it is connected
+    void join      (const std::string& name);                    // waits until it is in the lobby
+    void start     (const Map& map, const Game_parameters& parameters);
+
+    // Polls every end until the condition holds; false when it does not in 20 seconds
+    [[nodiscard]] auto poll_until(const std::function<bool()>& condition) -> bool;
+
+    Host_session                                 host{get_tiles()};
+    int                                          port{0};
+    std::vector<std::unique_ptr<Client_session>> clients;
+    std::vector<std::unique_ptr<Raw_client>>     raw_clients;
+};
+
+} // namespace hextiles::test

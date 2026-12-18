@@ -30,8 +30,8 @@ class Menu_window;
 class Tile_renderer;
 class Tiles;
 
-// How one player sees the map; the terrain it knows is in Game_state::known_terrain
-class Player_view
+// What the map window shows of the view of one player; the terrain it knows is in Game_state::known_terrain
+class Map_view
 {
 public:
     Unit_tile_layer unit_tiles;
@@ -125,7 +125,7 @@ private:
     void select_player_unit      (int direction);
     void set_production          (const Unit& city, unit_t type);
 
-    [[nodiscard]] auto get_view         () -> Player_view&;
+    [[nodiscard]] auto get_view         () -> Map_view&;
     [[nodiscard]] auto get_selected_unit() -> const Unit*;
     [[nodiscard]] auto describe         (const Game_event& event) const -> std::string;
     [[nodiscard]] auto get_unit_tile    (Tile_coordinate position, unit_id_t ignore = no_unit_id) const -> unit_tile_t;
@@ -146,7 +146,7 @@ private:
     Select_unit_command m_select_next_unit_command;
 
     Game_state               m_state;
-    std::vector<Player_view> m_views; // for each player
+    std::vector<Map_view>    m_views; // for each player
     std::vector<Game_event>  m_events;     // of the last command
     Player_vision            m_vision;     // of the current player
     Command_result           m_last_result        {Command_result::ok};

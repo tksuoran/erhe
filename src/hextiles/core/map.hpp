@@ -14,6 +14,8 @@ namespace hextiles {
 class Map
 {
 public:
+    static constexpr int max_tile_count = 160 * 160;
+
     void reset           (int width, int height);
     void read            (File_read_stream& stream);
     void write           (File_write_stream& stream);
@@ -37,9 +39,9 @@ public:
     auto operator==(const Map& other) const -> bool = default;
 
 private:
-    uint16_t                               m_width {0u};
-    uint16_t                               m_height{0u};
-    etl::vector<terrain_tile_t, 160 * 160> m_map; // ~50 kB
+    uint16_t                                    m_width {0u};
+    uint16_t                                    m_height{0u};
+    etl::vector<terrain_tile_t, max_tile_count> m_map; // ~50 kB
 };
 
 } // namespace hextiles

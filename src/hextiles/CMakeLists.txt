@@ -1,5 +1,6 @@
 message(STATUS "Configuring executable 'hextiles'.")
 add_subdirectory(core)
+add_subdirectory(net)
 
 set(_target "hextiles")
 add_executable(${_target})
@@ -112,7 +113,6 @@ target_link_libraries(
         erhe::graphics
         erhe::imgui
         erhe::log
-        erhe::net
         erhe::profile
         erhe::renderer
         erhe::rendergraph
@@ -121,6 +121,7 @@ target_link_libraries(
         erhe::verify
         erhe::window
         hextiles_core
+        hextiles_net
         imgui
 )
 

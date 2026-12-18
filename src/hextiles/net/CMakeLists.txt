@@ -1,0 +1,34 @@
+# The protocol and the sessions of a network game; hextiles_core stays free of erhe::net
+set(_target "hextiles_net")
+add_library(${_target} STATIC)
+erhe_target_sources_grouped(
+    ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    client_session.cpp
+    client_session.hpp
+    host_session.cpp
+    host_session.hpp
+    protocol.cpp
+    protocol.hpp
+    session.cpp
+    session.hpp
+    session_log.cpp
+    session_log.hpp
+)
+
+target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+target_link_libraries(${_target}
+    PUBLIC
+        erhe::net
+        hextiles_core
+    PRIVATE
+        erhe::log
+        erhe::verify
+        nlohmann_json::nlohmann_json
+)
+
+erhe_target_settings(${_target} "erhe-executables")
+
+if (${ERHE_BUILD_TESTS} STREQUAL "ON")
+    add_subdirectory(test)
+endif ()
