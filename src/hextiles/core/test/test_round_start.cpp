@@ -139,18 +139,18 @@ TEST_F(Round_start, only_the_units_of_the_player_whose_round_starts_change)
 
 TEST_F(Round_start, a_wounded_unit_gets_one_hit_point_with_probability_one_half)
 {
-    // Outside a city 3/4 of 5 hit points is 3.75: 3 is under it, 4 is not
+    // Outside a city 3/4 of 5 hit points is 3 in integers: 2 is under it, 3 is not
     int healed     = 0;
     int not_healed = 0;
     for (uint64_t seed = 1; seed <= 40; ++seed) {
         make_game(2);
         const unit_id_t unit = add(0, infantry_unit_type, outside());
-        state.find_unit(unit)->hit_points = 3;
+        state.find_unit(unit)->hit_points = 2;
         state.random = Random{seed};
         Random expected_random{seed};
         const bool heals = expected_random.uniform(2) == 0;
         next_round();
-        EXPECT_EQ(state.find_unit(unit)->hit_points, heals ? 4 : 3);
+        EXPECT_EQ(state.find_unit(unit)->hit_points, heals ? 3 : 2);
         EXPECT_TRUE(state.random == expected_random);
         (heals ? healed : not_healed) += 1;
     }
@@ -161,10 +161,10 @@ TEST_F(Round_start, a_wounded_unit_gets_one_hit_point_with_probability_one_half)
 TEST_F(Round_start, a_unit_at_three_quarters_is_not_wounded)
 {
     const unit_id_t unit = add(0, infantry_unit_type, outside());
-    state.find_unit(unit)->hit_points = 4;
+    state.find_unit(unit)->hit_points = 3;
     const Random before = state.random;
     next_round();
-    EXPECT_EQ(state.find_unit(unit)->hit_points, 4);
+    EXPECT_EQ(state.find_unit(unit)->hit_points, 3);
     EXPECT_TRUE(state.random == before);
 }
 

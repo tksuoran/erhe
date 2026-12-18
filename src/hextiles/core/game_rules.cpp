@@ -340,7 +340,7 @@ void update_units_of_current_player(Rule_context& context)
         unit->move_points   = unit_type.move_points[0];
         unit->loading_count = 0;
         unit->moved         = false;
-        if (((unit->hit_points * 4) < (unit_type.hit_points * 3)) && (state.random.uniform(2) == 0)) {
+        if ((unit->hit_points < ((unit_type.hit_points * 3) / 4)) && (state.random.uniform(2) == 0)) {
             ++unit->hit_points;
         }
 

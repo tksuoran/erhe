@@ -7,6 +7,20 @@
 
 namespace hextiles {
 
+namespace {
+
+// One observer must be near enough by its own vision and by the range the unit is visible from
+auto can_see(const Tiles& tiles, const Map& map, const Unit& observer, const Unit& unit) -> bool
+{
+    const int range = std::min(
+        tiles.get_unit_type(observer.type).vision_range[0],
+        tiles.get_unit_type(unit.type).visible_from_range[0]
+    );
+    return (observer.carrier == no_unit_id) && (map.distance(observer.location, unit.location) <= range);
+}
+
+}
+
 auto Player_vision::is_visible(const Tile_coordinate position) const -> bool
 {
     if ((position.x < 0) || (position.y < 0) || (position.x >= width) || (position.y >= height)) {
@@ -47,18 +61,14 @@ void compute_vision(const Tiles& tiles, const Game_state& state, const int playe
         if ((enemy.player == player) || (enemy.carrier != no_unit_id) || !out_vision.is_visible(enemy.location)) {
             continue;
         }
-        const int visible_from_range = tiles.get_unit_type(enemy.type).visible_from_range[0];
-        const bool is_close = std::any_of(
+        const bool is_seen = std::any_of(
             state.units.begin(),
             state.units.end(),
-            [&state, player, &enemy, visible_from_range](const Unit& own) -> bool {
-                return
-                    (own.player == player) &&
-                    (own.carrier == no_unit_id) &&
-                    (state.map.distance(own.location, enemy.location) <= visible_from_range);
+            [&tiles, &state, player, &enemy](const Unit& own) -> bool {
+                return (own.player == player) && can_see(tiles, state.map, own, enemy);
             }
         );
-        if (is_close) {
+        if (is_seen) {
             out_vision.enemy_units.push_back(enemy.id);
         }
     }
@@ -70,23 +80,13 @@ auto get_witness_mask(const Tiles& tiles, const Game_state& state, const Unit& u
     if (unit.carrier != no_unit_id) {
         return owner_bit;
     }
-    const int visible_from_range = tiles.get_unit_type(unit.type).visible_from_range[0];
-    uint32_t  hex_visible        = 0;
-    uint32_t  is_close           = 0;
+    uint32_t mask = owner_bit;
     for (const Unit& observer : state.units) {
-        if (observer.carrier != no_unit_id) {
-            continue;
-        }
-        const int      distance     = state.map.distance(observer.location, unit.location);
-        const uint32_t observer_bit = 1u << static_cast<uint32_t>(observer.player);
-        if (distance <= tiles.get_unit_type(observer.type).vision_range[0]) {
-            hex_visible |= observer_bit;
-        }
-        if (distance <= visible_from_range) {
-            is_close |= observer_bit;
+        if (can_see(tiles, state.map, observer, unit)) {
+            mask |= 1u << static_cast<uint32_t>(observer.player);
         }
     }
-    return owner_bit | (hex_visible & is_close);
+    return mask;
 }
 
 } // namespace hextiles

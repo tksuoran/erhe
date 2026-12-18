@@ -19,6 +19,10 @@ step 7 (protocol, sessions, UI).
 - Turns are sequential, as in PowerBattle.
 - Network: plain text on a trusted LAN. TLS and play over the internet come later.
 - A rejoin token replaces the per-turn password.
+- Ships load anywhere, also from a neighbor hex on the shore (user, 2026-12-18). The data of PowerBattle
+  limits every carrier to cities, its manual only the air transport; aircraft keep the limit.
+- Parachutes are in the MVP (user, 2026-12-18): R11.
+- A city gets no terrain bonus in combat, as in the code of 0.8037. Balance is tuned later with simulations.
 
 ## Rules
 
@@ -44,10 +48,10 @@ R5. Start of a round, for each unit of the player:
   + `refuel_per_turn` and hit points + `repair_per_turn`, both up to the maximum.
 - Otherwise, an aircraft (movement type air or advanced air) that did not move in the last round loses 1 fuel and
   is destroyed at 0.
-- Move points and the loading count are reset. A unit under 3/4 of its hit points gets +1 with probability 1/2.
+- Move points and the loading count are reset. A unit with hit points below `hit_points * 3 / 4` gets +1 with probability 1/2.
 - A city that produces adds 1 to its progress. At `production_time * 10 / S * factor / 10`, with
   `S = 8 + 2 * city_size` (the original stored 10, 12, 14, 16), the product appears in the city and the progress
-  is reduced by that time. With the stack (R7) or the player's unit list (200) full, it waits.
+  is reduced by that time. With the stack (R7) or the player's unit list (240) full, it waits.
 
 R6. Production choice: a unit type with `production_time > 0` that is not a city, with
 `tech_level <= technology * factor / 10`.
@@ -75,7 +79,7 @@ strike while it stands in a city, but can be struck. One strike:
   experience / 10`; a city counts as ground.
 - Target movement type is light ground: `A * city_light_ground_modifier / 10`.
 - Target stands on city terrain: `A * city_attack_modifier / 10`.
-- Target is no aircraft: `D * defence_bonus / 10` of the terrain of the target.
+- Target is a ground or sea unit, not an aircraft and not a city: `D * defence_bonus / 10` of the terrain of the target.
 - Each side rolls uniformly between 1/4 of its value and its value. Damage is the integer part of A's roll minus
   the integer part of D's, when positive. A and D keep their fractions until the roll.
 
@@ -91,19 +95,19 @@ R11. Cargo: a carrier takes a unit of the same player in its hex or a neighbor h
 movement type of the unit, the cargo used plus `hit_points / 4` of the unit's type fits in `cargo_space`, and
 fewer than `cargo_load_count_per_turn` units were loaded or unloaded this round. A carrier with the `city_load`
 flag loads only on city terrain. Unloading is a move (R7, without attack) of the carried unit from the hex of the
-carrier; an aircraft unloads only on city terrain. Carried units move with the carrier and are not in the hex for
-R7 and R8.
+carrier; an aircraft that is not on city terrain unloads only units with the `has_parachute` flag. Carried units
+move with the carrier and are not in the hex for R7 and R8.
 
 R12. Vision: a player sees the hexes within `vision_range[0]` of its units and cities that are not carried.
-Terrain stays known after it was seen. An enemy unit is seen in a visible hex when one of the player's units is
-also within `visible_from_range[0]` of it.
+Terrain stays known after it was seen. An enemy unit is seen when one of these units has it within both its own
+`vision_range[0]` and the `visible_from_range[0]` of the enemy.
 
 R13. A player without units and cities is out, and a turn it was playing ends at once. The last player left wins.
 
 ## Design
 
-D1. `hextiles_core` is a static library with the state, the rules, the protocol and the sessions. It links no
-graphics, window or ImGui library; `hextiles_core_tests` tests it without a device.
+D1. `hextiles_core` is a static library with the state, the rules and the player views; `hextiles_net` adds the
+protocol and the sessions on `erhe::net`. Neither links a graphics, window or ImGui library, and each has its tests.
 
 D2. The state changes only through commands (move, set production, capture, load, unload, rename city, end round).
 A command is checked completely before it changes anything, and a refused command returns its reason.
@@ -119,15 +123,18 @@ as untrusted input.
 
 ## Steps
 
-5. Protocol, host and client session, per-player views; loopback tests with malformed, illegal and out-of-turn
-   messages. (opus)
-6. UI: host, join, lobby, waiting for the other player, click to select and move, city production, combat
+6. Defaults of a new game from the PowerBattle manual: 30 coastal and 40 land cities, 5 starting cities; the
+   seed is drawn at random.
+   UI: host, join, lobby, waiting for the other player, click to select and move, city production, combat
    reports; a way to drive the UI headless. (opus)
-7. Disconnect: the game waits, and the player rejoins with its token. (opus) Review by Fable.
+7. Disconnect: the game waits, and the player rejoins with its token. A player can resign, and the host can
+   resign a player who does not come back: its units and cities are removed. Both
+   ends compare a hash of the unit and terrain definitions when a player joins. (opus) Review by Fable.
 8. Final pass: a scripted full game between separate processes, all tests, a document of the game under `doc/`. The user then plays
    it on two computers.
 
 ## After the MVP
 
-Ranged attack, submerged and hidden mode, parachutes, building (roads, bridges, fields, fortresses), messages
-between players, saved games, computer players, sound, TLS.
+Ranged attack, submerged and hidden mode, building (roads, bridges, fields, fortresses), messages
+between players, saved games, computer players, sound, TLS. Simulations of many
+games to find a good balance of units and rules; `hextiles_core` plays a game without a device or a network.

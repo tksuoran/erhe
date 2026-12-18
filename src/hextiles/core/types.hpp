@@ -22,7 +22,7 @@ constexpr int       no_player  = -1;
 
 constexpr int max_name_length  =  32;
 constexpr int max_city_count   = 100;
-constexpr int max_unit_count   = 200;
+constexpr int max_unit_count   = 240;
 constexpr int max_player_count = 4;
 constexpr int max_biome_count  = 32;
 

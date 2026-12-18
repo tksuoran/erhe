@@ -103,7 +103,7 @@ TEST_F(Combat, city_attack_modifier_and_terrain_bonus)
     expect_values(infantry_unit_type, infantry_unit_type, 6000, 750); // 5 * 12 / 10, 5 * 15 / 10
     expect_values(fighter_type,       infantry_unit_type, 1250, 750); // 5 * 5 / 10 * 5 / 10
     // The city is on city terrain and counts as ground
-    expect_values(infantry_unit_type, get_tiles().get_city_unit_type(4), 6000, 2250); // 15 * 15 / 10
+    expect_values(infantry_unit_type, get_tiles().get_city_unit_type(4), 6000, 1500); // a city gets no terrain bonus
 }
 
 TEST_F(Combat, a_city_strikes_as_ground)

@@ -142,7 +142,7 @@ TEST_F(Cargo, unloading_follows_the_rules_of_a_move)
     EXPECT_EQ(send_unload(infantry[0], south),   Command_result::not_enough_move_points);
 }
 
-TEST_F(Cargo, an_aircraft_unloads_only_in_a_city)
+TEST_F(Cargo, an_aircraft_unloads_others_only_in_a_city)
 {
     const unit_id_t transport = add(0, air_transport_type, outside);
     load(transport, infantry[0]);
@@ -150,6 +150,16 @@ TEST_F(Cargo, an_aircraft_unloads_only_in_a_city)
     EXPECT_EQ(send_unload(infantry[0], target), Command_result::carrier_not_in_city);
     set_terrain(outside, find_city_terrain(1));
     EXPECT_EQ(send_unload(infantry[0], target), Command_result::ok);
+}
+
+TEST_F(Cargo, an_aircraft_drops_parachuted_units_anywhere)
+{
+    constexpr unit_t parachute_type = 3;
+    const unit_id_t transport = add(0, air_transport_type, outside);
+    const unit_id_t soldier   = add(0, parachute_type,     city);
+    load(transport, soldier);
+    EXPECT_EQ(send_unload(soldier, state.map.neighbor(outside, direction_north)), Command_result::ok);
+    EXPECT_EQ(state.find_unit(soldier)->carrier, no_unit_id);
 }
 
 TEST_F(Cargo, a_ship_unloads_anywhere)

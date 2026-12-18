@@ -54,6 +54,25 @@ TEST_F(Vision, an_enemy_is_seen_when_it_is_within_its_visible_from_range_of_an_o
     EXPECT_FALSE(seen.is_enemy_visible(far_enemy));
 }
 
+TEST_F(Vision, one_unit_must_both_see_far_enough_and_be_close_enough)
+{
+    // A submarine is visible from 2. The buggy is at 2 but sees 1, the fighter sees 4 but is at 4.
+    constexpr unit_t buggy_type     = 9;
+    constexpr unit_t fighter_type   = 10;
+    constexpr unit_t submarine_type = 22;
+    const Tile_coordinate position{10, 8};
+    const unit_id_t submarine = add(1, submarine_type, position);
+    const unit_id_t buggy     = add(0, buggy_type,     Tile_coordinate{10, 10});
+    add(0, fighter_type, Tile_coordinate{10, 4});
+    EXPECT_TRUE (see().is_visible(position));
+    EXPECT_FALSE(see().is_enemy_visible(submarine));
+    EXPECT_EQ(get_witness_mask(get_tiles(), state, *state.find_unit(submarine)), 2u);
+
+    state.find_unit(buggy)->location = Tile_coordinate{10, 9};
+    EXPECT_TRUE(see().is_enemy_visible(submarine));
+    EXPECT_EQ(get_witness_mask(get_tiles(), state, *state.find_unit(submarine)), 3u);
+}
+
 TEST_F(Vision, a_settler_is_visible_from_four_hexes)
 {
     const unit_id_t settler = add(1, Unit_settler, Tile_coordinate{4, 4});

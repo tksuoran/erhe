@@ -97,14 +97,15 @@ void add_damage_events(Rule_context& context, const std::vector<Fighter>& fighte
 
 auto get_strike_values(const Tiles& tiles, const Map& map, const Unit& striker, const Unit& target) -> Strike_values
 {
-    const Unit_type&    striker_type    = tiles.get_unit_type(striker.type);
-    const Unit_type&    target_type     = tiles.get_unit_type(target.type);
-    const Terrain_type& target_terrain  = get_terrain_type_at(tiles, map, target.location);
-    const bool          is_light_ground = (target_type.move_type_bits & (1u << Movement_type::bit_light_ground)) != 0u;
+    const Unit_type&    striker_type      = tiles.get_unit_type(striker.type);
+    const Unit_type&    target_type       = tiles.get_unit_type(target.type);
+    const Terrain_type& target_terrain    = get_terrain_type_at(tiles, map, target.location);
+    const bool          is_light_ground   = (target_type.move_type_bits & (1u << Movement_type::bit_light_ground)) != 0u;
+    const bool          has_terrain_bonus = !is_aircraft(target_type) && (target_type.city_size == 0);
 
     const int light_ground_modifier = is_light_ground                ? striker_type.city_light_ground_modifier : 10;
     const int city_modifier         = (target_terrain.city_size > 0) ? striker_type.city_attack_modifier       : 10;
-    const int terrain_modifier      = is_aircraft(target_type)       ? 10 : target_terrain.defence_bonus;
+    const int terrain_modifier      = has_terrain_bonus              ? target_terrain.defence_bonus             : 10;
     return Strike_values{
         .attack_numerator  = striker_type.attack[get_attack_index(target_type)] * striker.experience * light_ground_modifier * city_modifier,
         .defense_numerator = target_type.defense[get_attack_index(striker_type)] * target.experience * terrain_modifier
