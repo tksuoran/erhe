@@ -25,6 +25,7 @@
 #include "erhe_graphics/generated/graphics_config_serialization.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/graphics_log.hpp"
+#include "erhe_graphics/image_writer.hpp"
 #include "erhe_graphics/swapchain.hpp"
 #include "erhe_imgui/imgui_log.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
@@ -55,13 +56,15 @@ namespace hextiles {
 class Hextiles : public erhe::window::Input_event_handler
 {
 public:
-    Hextiles()
-        : m_graphics_config{
+    explicit Hextiles(const Run_options& options)
+        : m_options{options}
+        , m_graphics_config{
             erhe::codegen::load_config<Graphics_config>("config/hextiles/erhe_graphics.json")
         }
         // TODO m_window_config etc.
         , m_window{
             erhe::window::Window_configuration{
+                .mode                     = options.window_mode,
                 .size                     = glm::ivec2{1920, 1080},
                 .title                    = "erhe HexTiles by Timo Suoranta",
                 .initialize_frame_capture = m_graphics_config.renderdoc_capture_support
@@ -215,6 +218,29 @@ public:
             double dt_s = static_cast<double>(delta_time) / 1'000'000'000.0f;
             tick(static_cast<float>(dt_s), timestamp_ns);
             timestamp_ns = new_timestamp_ns;
+            ++m_frame_number;
+            if ((m_options.frame_count > 0) && (m_frame_number >= m_options.frame_count)) {
+                m_close_requested = true;
+            }
+        }
+    }
+
+    void write_screenshot()
+    {
+        int                      width {0};
+        int                      height{0};
+        erhe::dataformat::Format format{erhe::dataformat::Format::format_8_vec4_srgb};
+        std::vector<std::byte>   pixels;
+        if (!m_graphics_device.capture_last_frame(width, height, format, pixels)) {
+            log_startup->error("Screenshot is not available, it needs --headless");
+            return;
+        }
+        for (std::size_t i = 3, end = pixels.size(); i < end; i += 4) {
+            pixels[i] = std::byte{0xff};
+        }
+        const std::unique_ptr<erhe::graphics::Image_writer> writer = erhe::graphics::Image_writer::create();
+        if (!writer->write_png(std::filesystem::path{m_options.screenshot_path}, width, height, width * 4, format, pixels)) {
+            log_startup->error("Cannot write screenshot {}", m_options.screenshot_path);
         }
     }
 
@@ -436,6 +462,8 @@ public:
         return true;
     }
 
+    Run_options                      m_options;
+    int                              m_frame_number{0};
     Graphics_config                  m_graphics_config;
     erhe::window::Context_window     m_window;
     Hextiles_settings                m_settings;
@@ -473,7 +501,7 @@ public:
     Imgui_builtin_windows m_imgui_builtin_windows;
 };
 
-void run_hextiles()
+void run_hextiles(const Run_options& options)
 {
     // Workaround for
     // https://intellij-support.jetbrains.com/hc/en-us/community/posts/27792220824466-CMake-C-git-project-How-to-share-working-directory-in-git
@@ -500,8 +528,11 @@ void run_hextiles()
     erhe::ui::initialize_logging();
     hextiles::initialize_logging();
 
-    std::unique_ptr<Hextiles> hextiles = std::make_unique<Hextiles>();
+    std::unique_ptr<Hextiles> hextiles = std::make_unique<Hextiles>(options);
     hextiles->run();
+    if (!options.screenshot_path.empty()) {
+        hextiles->write_screenshot();
+    }
 }
 
 

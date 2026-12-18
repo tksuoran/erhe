@@ -120,6 +120,7 @@ endif ()
 target_link_libraries(
     ${_target}
     PRIVATE
+        cxxopts
         etl::etl
         erhe::codegen
         erhe::commands

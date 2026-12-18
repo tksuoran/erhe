@@ -110,6 +110,7 @@ struct Unit_type
     int         attack [4] = { 0, 0, 0, 0};
     int         defense[4] = { 0, 0, 0, 0};
     int         city_light_ground_modifier{0};
+    int         city_attack_modifier      {0};
     unit_t      stealth_version           {0};
     int         stealth_attack            {0};
     int         stealth_defense           {0};

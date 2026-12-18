@@ -1,0 +1,135 @@
+# Hextiles MVP: PowerBattle over the network
+
+Status: in progress
+
+`src/hextiles` is a re-implementation of PowerBattle 0.8037 (Amiga, 1995; `8037.txt` in
+<https://github.com/tksuoran/PowerBattle>). PowerBattle is played in turns on one computer. The MVP lets 2 - 4
+players, each on their own computer, play a full game by its rules: produce, move, fight, capture cities, win.
+
+## Harness
+
+`doc/agents/orchestration_harness.md`. The session orchestrates on Opus; one coder at a time; the model of each
+step is named in "Steps". Reviews: Fable at medium effort after step 4 (the rules against `8037.txt`) and after
+step 7 (protocol, sessions, UI).
+
+## Rulings
+
+- Scope: fuel, repair and cargo are in the MVP (sea maps need transports). Ranged attack is not, so artillery
+  fights as any other unit.
+- Turns are sequential, as in PowerBattle.
+- Network: plain text on a trusted LAN. TLS and play over the internet come later.
+- A rejoin token replaces the per-turn password.
+
+## Rules
+
+Names in `code` are fields of `Unit_type` and `Terrain_type`. Division truncates unless stated otherwise.
+
+R1. Map: a torus (`Map::wrap()`). Distance is `Map::distance()`.
+
+R2. Setup: each player gets the N cities nearest to its start city (default 1) and a Settler in each. A new unit
+has experience 10, full `hit_points`, `fuel`, `terrain_defense`. Cities nobody owns are terrain only. Defaults:
+protection 4 turns, technology 33, technology factor 10, production factor 10.
+
+R3. A city is a unit: its type follows the city size of the terrain (`Tiles::get_city_unit_type()`). It never
+moves, and it defends.
+
+R4. Turn order: player after player; the turn number increases after the last. A player's turn is a number of
+rounds: `(4 - turn) * 4` while `turn < 3`, otherwise 1, with 4 the protection turn count. Each round begins with
+R5 and ends when the player ends it; technology then increases by 1. Eliminated players are skipped.
+
+R5. Start of a round, for each unit of the player:
+
+- In its own city, carried by a unit, or a city that does not produce: terrain defense +2 up to the maximum, fuel
+  + `refuel_per_turn` and hit points + `repair_per_turn`, both up to the maximum.
+- Otherwise, an aircraft (movement type air or advanced air) that did not move in the last round loses 1 fuel and
+  is destroyed at 0.
+- Move points and the loading count are reset. A unit under 3/4 of its hit points gets +1 with probability 1/2.
+- A city that produces adds 1 to its progress. At `production_time * 10 / S * factor / 10`, with
+  `S = 8 + 2 * city_size` (the original stored 10, 12, 14, 16), the product appears in the city and the progress
+  is reduced by that time. With the stack (R7) or the player's unit list (200) full, it waits.
+
+R6. Production choice: a unit type with `production_time > 0` that is not a city, with
+`tech_level <= technology * factor / 10`.
+
+R7. A move goes to a neighbor hex. All of these hold:
+
+- `move_type_allow_mask` of the terrain and `move_type_bits` of the unit have a common bit.
+- The unit has at least `move_cost` move points; an aircraft needs 1. A unit type with a fuel tank has fuel left.
+- Stacking: outside a city owned by the player, the hex holds no unit of the same battle type. In such a city it
+  holds fewer than 14 units.
+- An enemy in the hex makes the move an attack (R8), also when the player did not see it.
+
+Effects: the move points drop by `move_cost` (aircraft: 1). A unit type with a tank uses 1 fuel, except into a
+city with own units; an aircraft at 0 is destroyed, a ship is stuck. If it is no aircraft and the `threat` of the
+terrain is above its current terrain defense, damage is a uniform integer in [0, threat - defense); when it is
+above 0, hit points drop by it and the terrain defense by 1. At 0 hit points the unit is destroyed.
+
+R8. Attack: refused while `turn <= 4` (protection). It costs the move points of the move, and the attacker stays
+in its hex. Up to 6 rounds; in each, every unit in the attacker's hex strikes every unit in the target hex, then
+the reverse, until one side is gone. Carried units do not fight. A unit without the `city_defense` flag does not
+strike while it stands in a city, but can be struck. One strike:
+
+- `A = attack[battle type of the target] * experience / 10`, `D = defense[battle type of the striker] *
+  experience / 10`; a city counts as ground.
+- Target movement type is light ground: `A * city_light_ground_modifier / 10`.
+- Target stands on city terrain: `A * city_attack_modifier / 10`.
+- Target is no aircraft: `D * defence_bonus / 10` of the terrain of the target.
+- Each side rolls uniformly between 1/4 of its value and its value. Damage is the integer part of A's roll minus
+  the integer part of D's, when positive. A and D keep their fractions until the roll.
+
+A striker that destroys a unit whose `hit_points` maximum is not below its own gains 1 experience, up to 15.
+
+R9. Destruction: cargo is destroyed with its carrier. A city is destroyed only when no other unit of its owner is
+left in the hex; until then it stays. A destroyed city leaves city terrain that nobody owns.
+
+R10. Capture: a unit with `city_attack_modifier > 0`, on city terrain without a city unit, becomes the city: hit
+points 8, terrain defense 0, no move points, same experience. The player can name the city.
+
+R11. Cargo: a carrier takes a unit of the same player in its hex or a neighbor hex when `cargo_types` has the
+movement type of the unit, the cargo used plus `hit_points / 4` of the unit's type fits in `cargo_space`, and
+fewer than `cargo_load_count_per_turn` units were loaded or unloaded this round. A carrier with the `city_load`
+flag loads only on city terrain. Unloading is a move (R7, without attack) of the carried unit from the hex of the
+carrier; an aircraft unloads only on city terrain. Carried units move with the carrier and are not in the hex for
+R7 and R8.
+
+R12. Vision: a player sees the hexes within `vision_range[0]` of its units and cities that are not carried.
+Terrain stays known after it was seen. An enemy unit is seen in a visible hex when one of the player's units is
+also within `visible_from_range[0]` of it.
+
+R13. A player without units and cities is out. The last player left wins.
+
+## Design
+
+D1. `hextiles_core` is a static library with the state, the rules, the protocol and the sessions. It links no
+graphics, window or ImGui library; `hextiles_core_tests` tests it without a device.
+
+D2. The state changes only through commands (move, set production, capture, load, unload, rename city, end round).
+A command is checked completely before it changes anything, and a refused command returns its reason.
+
+D3. Units have ids that are never used again. Randomness comes from one seeded generator in the state, with its
+own integer mapping, so a seed and a command list give the same game on every platform.
+
+D4. The host holds the only full state. A client holds the view of its player: known terrain, visible units, own
+units in full, events it may know. The host's own player uses the same view and the same commands.
+
+D5. Messages are JSON over `erhe::net`, with a protocol version in the first one. The host treats every message
+as untrusted input.
+
+## Steps
+
+2. Split out `hextiles_core` (D1 - D3) with the state, the command interface and the fixture of the tests; the
+   existing windows use it. (opus)
+3. Movement, stacking, production, technology, fuel, repair, terrain damage, capture: R2 - R7, R10, R12. (sonnet)
+4. Attack, experience, destruction, elimination, victory, cargo: R8, R9, R11, R13. (opus) Review by Fable.
+5. Protocol, host and client session, per-player views; loopback tests with malformed, illegal and out-of-turn
+   messages. (opus)
+6. UI: host, join, lobby, waiting for the other player, click to select and move, city production, combat
+   reports; a way to drive the UI headless. (opus)
+7. Disconnect: the game waits, and the player rejoins with its token. (opus) Review by Fable.
+8. Final pass: a scripted full game between separate processes, all tests, a document of the game under `doc/`. The user then plays
+   it on two computers.
+
+## After the MVP
+
+Ranged attack, submerged and hidden mode, parachutes, building (roads, bridges, fields, fortresses), messages
+between players, saved games, computer players, sound, TLS.

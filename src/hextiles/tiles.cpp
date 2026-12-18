@@ -724,6 +724,7 @@ void Tiles::load_unit_defs_v1()
         unit_type.defense[2]                   = json_unit_type["Defence"  ][2];
         unit_type.defense[3]                   = json_unit_type["Defence"  ][3];
         unit_type.city_light_ground_modifier   = json_unit_type["LgtGndMod"];
+        unit_type.city_attack_modifier         = json_unit_type["CAttack"  ];
         unit_type.stealth_version              = json_unit_type["LUI"    ];
         unit_type.stealth_attack               = json_unit_type["LAtt"   ];
         unit_type.stealth_defense              = json_unit_type["LDef"   ];
@@ -784,6 +785,9 @@ void Tiles::save_unit_defs_v2()
         json_unit_type["defense"                     ][2] = unit_type.defense[2];
         json_unit_type["defense"                     ][3] = unit_type.defense[3];
         json_unit_type["city_light_ground_modifier"  ]    = unit_type.city_light_ground_modifier;
+        json_unit_type["city_attack_modifier"        ]    = unit_type.city_attack_modifier;
+        json_unit_type["stealth_attack"              ]    = unit_type.stealth_attack;
+        json_unit_type["stealth_defense"             ]    = unit_type.stealth_defense;
         json_unit_type["stealth_version"             ]    = unit_type.stealth_version;
         json_unit_type["vision_range"                ][0] = unit_type.vision_range[0];
         json_unit_type["vision_range"                ][1] = unit_type.vision_range[1];
@@ -844,6 +848,9 @@ void Tiles::load_unit_defs_v2()
         unit_type.defense[2]                   = json_unit_type["defense"                     ][2];
         unit_type.defense[3]                   = json_unit_type["defense"                     ][3];
         unit_type.city_light_ground_modifier   = json_unit_type["city_light_ground_modifier"  ];
+        unit_type.city_attack_modifier         = json_unit_type["city_attack_modifier"        ];
+        unit_type.stealth_attack               = json_unit_type["stealth_attack"              ];
+        unit_type.stealth_defense              = json_unit_type["stealth_defense"             ];
         unit_type.stealth_version              = json_unit_type["stealth_version"             ];
         unit_type.vision_range[0]              = json_unit_type["vision_range"                ][0];
         unit_type.vision_range[1]              = json_unit_type["vision_range"                ][1];

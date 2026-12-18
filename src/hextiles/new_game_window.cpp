@@ -176,7 +176,7 @@ void New_game_window::place_cities()
                 const terrain_tile_t terrain_tile = map->get_terrain_tile(position);
                 const terrain_t      terrain      = m_tiles.get_terrain_from_tile(terrain_tile);
                 const Terrain_type&  terrain_type = m_tiles.get_terrain_type(terrain);
-                if ((terrain_type.flags & Terrain_flags::bit_can_place_field) == Terrain_flags::bit_can_place_field) {
+                if ((terrain_type.flags & (1u << Terrain_flags::bit_can_place_field)) != 0u) {
                     map->set_terrain_tile(position, m_tiles.get_terrain_tile_from_terrain(Terrain_field));
                     --field_count;
                 }
@@ -296,7 +296,11 @@ void New_game_window::imgui()
     ImGui::Separator();
     ImGui::Spacing();
 
-    if (ImGui::Button("Start", button_size)) {
+    const bool can_start = (m_player_start_cities.size() == m_player_names.size());
+    ImGui::BeginDisabled(!can_start);
+    const bool start_pressed = ImGui::Button("Start", button_size);
+    ImGui::EndDisabled();
+    if (start_pressed) {
         create();
         hide_window();
         m_map_window.show_window();

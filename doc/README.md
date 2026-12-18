@@ -497,6 +497,7 @@ flowchart TD
 - [plans/graphics_tests.md](plans/graphics_tests.md) (proposed): Graphics tests: outstanding work
 - [plans/graphics_tests_agfx_port.md](plans/graphics_tests_agfx_port.md) (proposed): Port agfx GPU tests to erhe_graphics_gpu_tests: remaining work
 - [plans/hdr_output.md](plans/hdr_output.md) (in progress): HDR and wide-gamut window output: requirements, steps (all built except the OpenXR mirror; Metal EDR run on macOS), verification on an HDR display and on macOS
+- [plans/hextiles_mvp.md](plans/hextiles_mvp.md) (in progress): Hextiles MVP: PowerBattle over the network
 - [plans/id_renderer.md](plans/id_renderer.md) (proposed): ID renderer coverage
 - [plans/init_status_display.md](plans/init_status_display.md) (proposed): Multi-threaded init status reporting
 - [plans/leaf_material.md](plans/leaf_material.md) (proposed): Leaf material remaining work: textures, baked translucency, ray query path, USD
@@ -552,6 +553,7 @@ flowchart TD
 - [plans/open_items/editor_ui.md](plans/open_items/editor_ui.md) (in progress): Open items: Editor windows, input, physics, rigging
 - [plans/open_items/geometry_graph_sdf.md](plans/open_items/geometry_graph_sdf.md) (in progress): Open items: Geometry graph, SDF, mesh editing
 - [plans/open_items/graphics_backends.md](plans/open_items/graphics_backends.md) (in progress): Open items: Graphics backends, frame pacing, libraries
+- [plans/open_items/hextiles.md](plans/open_items/hextiles.md) (in progress): Open items: Hextiles
 - [plans/open_items/level_kit.md](plans/open_items/level_kit.md) (in progress): Open items: Level kit, layouts, curves, foliage
 - [plans/open_items/performance.md](plans/open_items/performance.md) (in progress): Open items: Performance and memory
 - [plans/open_items/quest.md](plans/open_items/quest.md) (in progress): Open items: Quest

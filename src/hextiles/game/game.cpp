@@ -11,6 +11,7 @@
 #include "erhe_verify/verify.hpp"
 
 #include <imgui/imgui.h>
+#include <imgui/misc/cpp/imgui_stdlib.h>
 
 namespace hextiles {
 
@@ -150,7 +151,7 @@ void Game::city_imgui()
     ImGui::SameLine();
     m_tile_renderer.unit_image(unit_tile, 2);
     ImGui::SameLine();
-    ImGui::InputText("##city_name", city.name.data(), city.name.capacity());
+    ImGui::InputText("##city_name", &city.name);
     ImGui::Text("%d, %d", city.location.x, city.location.y);
     m_tile_renderer.make_unit_type_combo("Product", city.production, player.id);
     ImGui::Text("PT: %d/%d", city.production_progress, product.production_time);

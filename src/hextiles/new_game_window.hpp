@@ -71,7 +71,7 @@ private:
     int                                          m_number_of_land_cities   {0};
 
     etl::vector<size_t, max_player_count> m_player_start_cities;
-    int                                   m_minimum_player_start_city_distance{10};
+    int                                   m_minimum_player_start_city_distance{0};
 };
 
 } // namespace hextiles
