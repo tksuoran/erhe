@@ -179,6 +179,8 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("screenshot")) { return run_screenshot(step.at("screenshot")); }
     if (step.contains("view"      )) { return run_view      (step.at("view"      )); }
     if (step.contains("replay_to" )) { return run_replay_to (step.at("replay_to" )); }
+    if (step.contains("open_recording")) { return run_open_recording(step.at("open_recording")); }
+    if (step.contains("drag_timeline" )) { return run_drag_timeline (step.at("drag_timeline" )); }
     if (step.contains("quit"      )) { m_steps.resize(1); return Step_state::done; }
     if (step.contains("run")) {
         return run_run(step.at("run"));
@@ -271,6 +273,21 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     if (name == "min_replay_end") {
         return replay.is_open() && (replay.get_end() >= value.get<std::size_t>());
     }
+    if (name == "min_replay_index") {
+        return replay.is_open() && (replay.get_index_end() >= value.get<std::size_t>());
+    }
+    if (name == "reviewing") {
+        return game.is_reviewing() == value.get<bool>();
+    }
+    if (name == "scrubbing") {
+        return replay.is_scrubbing() == value.get<bool>();
+    }
+    if (name == "min_replays") {
+        return game.get_replays_window().get_row_count() >= value.get<std::size_t>();
+    }
+    if (name == "replays_message") {
+        return game.get_replays_window().get_message().find(value.get<std::string>()) != std::string::npos;
+    }
     if (name == "min_reports") {
         return source.get_reports().get_reports().size() >= value.get<std::size_t>();
     }
@@ -295,7 +312,7 @@ auto Input_script::run_wait(const nlohmann::json& conditions) -> Step_state
     return Step_state::done;
 }
 
-auto Input_script::find_item_now(const nlohmann::json& arguments) const -> std::optional<glm::vec2>
+auto Input_script::find_record_now(const nlohmann::json& arguments) const -> const erhe::imgui::Item_record*
 {
     const bool                              is_label_only = arguments.is_string();
     const std::string                       label         = is_label_only ? arguments.get<std::string>() : arguments.at("item").get<std::string>();
@@ -314,11 +331,20 @@ auto Input_script::find_item_now(const nlohmann::json& arguments) const -> std::
             continue;
         }
         if (index == 0) {
-            return glm::vec2{0.5f * (record.x0 + record.x1), 0.5f * (record.y0 + record.y1)};
+            return &record;
         }
         --index;
     }
-    return std::nullopt;
+    return nullptr;
+}
+
+auto Input_script::find_item_now(const nlohmann::json& arguments) const -> std::optional<glm::vec2>
+{
+    const erhe::imgui::Item_record* const record = find_record_now(arguments);
+    if (record == nullptr) {
+        return std::nullopt;
+    }
+    return glm::vec2{0.5f * (record->x0 + record->x1), 0.5f * (record->y0 + record->y1)};
 }
 
 auto Input_script::list_items() const -> nlohmann::json
@@ -446,6 +472,37 @@ auto Input_script::run_replay_to(const nlohmann::json& arguments) -> Step_state
     }
     replay.pause();
     replay.go_to(position);
+    return Step_state::done;
+}
+
+auto Input_script::run_open_recording(const nlohmann::json& arguments) -> Step_state
+{
+    m_context.menu_window.get_game().request_open_recording(arguments.get<std::string>());
+    return Step_state::done;
+}
+
+// Presses on the timeline at the first position, and releases it at the second
+auto Input_script::run_drag_timeline(const nlohmann::json& arguments) -> Step_state
+{
+    m_status = "the timeline is not shown";
+    const nlohmann::json            item{{"item", "Timeline"}, {"window", "Replay"}};
+    const std::optional<glm::vec2>  center = find_item(item);
+    if (!center.has_value()) {
+        return Step_state::running;
+    }
+    const erhe::imgui::Item_record* const record = find_record_now(item);
+    const Replay_control&                 replay = m_context.menu_window.get_game().get_replay_control();
+    if ((record == nullptr) || !replay.is_open() || (replay.get_end() == 0)) {
+        return Step_state::running;
+    }
+    const auto get_x = [record, &replay](const std::size_t position) -> float {
+        return record->x0 + ((record->x1 - record->x0) * (static_cast<float>(position) / static_cast<float>(replay.get_end())));
+    };
+    m_input.drag(
+        glm::vec2{get_x(arguments.at("from").get<std::size_t>()), center.value().y},
+        glm::vec2{get_x(arguments.at("to").get<std::size_t>()),   center.value().y},
+        erhe::window::Mouse_button_left
+    );
     return Step_state::done;
 }
 

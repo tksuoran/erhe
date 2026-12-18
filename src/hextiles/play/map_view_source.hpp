@@ -10,6 +10,7 @@
 namespace hextiles {
 
 class Player_view;
+class Report;
 class Report_log;
 class Tiles;
 class Unit;
@@ -47,6 +48,7 @@ public:
 
     virtual void select_hex (Tile_coordinate position) = 0; // again: the next unit in the hex
     virtual void select_unit(unit_id_t unit) = 0;
+    virtual void go_to_report(const Report& report); // a replay moves to the report; the game of a player does nothing
 
     [[nodiscard]] virtual auto get_view         () const -> const Player_view* = 0; // nullptr when there is no game
     [[nodiscard]] virtual auto get_selected_hex () const -> std::optional<Tile_coordinate> = 0;

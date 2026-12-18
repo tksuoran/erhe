@@ -1,0 +1,1036 @@
+#include "recording_file.hpp"
+
+#include "definition_hash.hpp"
+#include "game_rules.hpp"
+#include "json_reader.hpp"
+#include "map.hpp"
+#include "protocol.hpp"
+#include "session_log.hpp"
+
+#include <fmt/format.h>
+
+#if defined(_WIN32)
+#   include <windows.h>
+#else
+#   include <cerrno>
+#   include <fcntl.h>
+#   include <sys/file.h>
+#   include <sys/stat.h>
+#   include <unistd.h>
+#endif
+
+#include <algorithm>
+#include <chrono>
+#include <ctime>
+#include <system_error>
+
+namespace hextiles {
+
+namespace {
+
+constexpr std::size_t   summary_tail_size = 192 * 1024; // the list reads this much of the end of a file
+constexpr std::size_t   read_chunk_size   = 64 * 1024;
+constexpr int           max_parameter     = 1000;
+constexpr std::size_t   max_event_count   = 4096;       // of one command
+constexpr std::int64_t  max_started       = 4102444800; // year 2100
+
+enum class Open_result : unsigned int {
+    ok = 0,
+    exists,
+    locked,
+    failed
+};
+
+enum class Lock_kind : unsigned char
+{
+    shared,
+    exclusive
+};
+
+// A file of the operating system with the lock that tells that a game is being written
+class Native_file
+{
+public:
+    Native_file() = default;
+    ~Native_file() noexcept { close(); }
+    Native_file(const Native_file&) = delete;
+    auto operator=(const Native_file&) -> Native_file& = delete;
+
+    // A new file readable by the user only, with an exclusive lock; the lock is gone when the process is
+    [[nodiscard]] auto create_locked(const std::filesystem::path& path, std::string& out_error) -> Open_result
+    {
+#if defined(_WIN32)
+        m_handle = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (m_handle == INVALID_HANDLE_VALUE) {
+            const DWORD error = GetLastError();
+            out_error = std::system_category().message(static_cast<int>(error));
+            return ((error == ERROR_FILE_EXISTS) || (error == ERROR_ALREADY_EXISTS)) ? Open_result::exists : Open_result::failed;
+        }
+        if (!lock(Lock_kind::exclusive)) {
+            out_error = "the new file could not be locked";
+            close();
+            return Open_result::failed;
+        }
+#else
+        m_fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
+        if (m_fd < 0) {
+            const int error = errno;
+            out_error = std::generic_category().message(error);
+            return (error == EEXIST) ? Open_result::exists : Open_result::failed;
+        }
+        if (!lock(Lock_kind::exclusive)) {
+            out_error = "the new file could not be locked";
+            close();
+            return Open_result::failed;
+        }
+#endif
+        return Open_result::ok;
+    }
+
+    // For reading, with a shared lock that a writer's exclusive lock refuses
+    [[nodiscard]] auto open_shared(const std::filesystem::path& path, std::string& out_error) -> Open_result
+    {
+#if defined(_WIN32)
+        m_handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (m_handle == INVALID_HANDLE_VALUE) {
+            out_error = std::system_category().message(static_cast<int>(GetLastError()));
+            return Open_result::failed;
+        }
+#else
+        m_fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        if (m_fd < 0) {
+            out_error = std::generic_category().message(errno);
+            return Open_result::failed;
+        }
+#endif
+        if (!lock(Lock_kind::shared)) {
+            close();
+            return Open_result::locked;
+        }
+        return Open_result::ok;
+    }
+
+    [[nodiscard]] auto write_all(const std::string_view bytes, std::string& out_error) -> bool
+    {
+        std::size_t done = 0;
+        while (done < bytes.size()) {
+#if defined(_WIN32)
+            DWORD written = 0;
+            if (!WriteFile(m_handle, bytes.data() + done, static_cast<DWORD>(std::min<std::size_t>(bytes.size() - done, 1u << 20)), &written, nullptr)) {
+                out_error = std::system_category().message(static_cast<int>(GetLastError()));
+                return false;
+            }
+            done += written;
+#else
+            const ssize_t written = ::write(m_fd, bytes.data() + done, bytes.size() - done);
+            if (written < 0) {
+                if (errno == EINTR) {
+                    continue;
+                }
+                out_error = std::generic_category().message(errno);
+                return false;
+            }
+            done += static_cast<std::size_t>(written);
+#endif
+        }
+        return true;
+    }
+
+    // Up to size bytes; fewer at the end of the file; false when the system fails
+    [[nodiscard]] auto read(char* const buffer, const std::size_t size, std::size_t& out_count) -> bool
+    {
+        out_count = 0;
+        while (out_count < size) {
+#if defined(_WIN32)
+            DWORD count = 0;
+            if (!ReadFile(m_handle, buffer + out_count, static_cast<DWORD>(std::min<std::size_t>(size - out_count, 1u << 20)), &count, nullptr)) {
+                return false;
+            }
+#else
+            const ssize_t count = ::read(m_fd, buffer + out_count, size - out_count);
+            if (count < 0) {
+                if (errno == EINTR) {
+                    continue;
+                }
+                return false;
+            }
+#endif
+            if (count == 0) {
+                break;
+            }
+            out_count += static_cast<std::size_t>(count);
+        }
+        return true;
+    }
+
+    [[nodiscard]] auto get_size() const -> std::uint64_t
+    {
+#if defined(_WIN32)
+        LARGE_INTEGER size{};
+        return GetFileSizeEx(m_handle, &size) ? static_cast<std::uint64_t>(size.QuadPart) : 0u;
+#else
+        struct stat status{};
+        return (::fstat(m_fd, &status) == 0) ? static_cast<std::uint64_t>(status.st_size) : 0u;
+#endif
+    }
+
+    [[nodiscard]] auto seek(const std::uint64_t offset) -> bool
+    {
+#if defined(_WIN32)
+        LARGE_INTEGER position{};
+        position.QuadPart = static_cast<LONGLONG>(offset);
+        return SetFilePointerEx(m_handle, position, nullptr, FILE_BEGIN) != 0;
+#else
+        return ::lseek(m_fd, static_cast<off_t>(offset), SEEK_SET) >= 0;
+#endif
+    }
+
+    void close() noexcept
+    {
+#if defined(_WIN32)
+        if (m_handle != INVALID_HANDLE_VALUE) {
+            CloseHandle(m_handle);
+            m_handle = INVALID_HANDLE_VALUE;
+        }
+#else
+        if (m_fd >= 0) {
+            ::close(m_fd);
+            m_fd = -1;
+        }
+#endif
+    }
+
+private:
+    [[nodiscard]] auto lock(const Lock_kind kind) -> bool
+    {
+        const bool is_exclusive = kind == Lock_kind::exclusive;
+#if defined(_WIN32)
+        OVERLAPPED overlapped{};
+        const DWORD flags = LOCKFILE_FAIL_IMMEDIATELY | (is_exclusive ? LOCKFILE_EXCLUSIVE_LOCK : 0);
+        return LockFileEx(m_handle, flags, 0, MAXDWORD, MAXDWORD, &overlapped) != 0;
+#else
+        return ::flock(m_fd, (is_exclusive ? LOCK_EX : LOCK_SH) | LOCK_NB) == 0;
+#endif
+    }
+
+#if defined(_WIN32)
+    HANDLE m_handle{INVALID_HANDLE_VALUE};
+#else
+    int    m_fd{-1};
+#endif
+};
+
+[[nodiscard]] auto make_result(const Recording_status status, std::string message) -> Recording_result
+{
+    return Recording_result{.recording_status = status, .message = std::move(message)};
+}
+
+[[nodiscard]] auto has_control_character(const std::string_view text) -> bool
+{
+    return std::any_of(text.begin(), text.end(), [](const char c) -> bool { return (static_cast<unsigned char>(c) < 0x20u) || (c == 0x7f); });
+}
+
+// Whether the three numbers of the header are the ones of this program; the refusals name both values
+[[nodiscard]] auto find_version_refusal(const Tiles& tiles, const Json& json) -> std::optional<Recording_result>
+{
+    Json_reader format_reader{json};
+    const int   format = format_reader.get_integer("format");
+    if (!format_reader.is_ok()) {
+        return make_result(Recording_status::bad_header, "The first line has no file format version");
+    }
+    if (format != recording_format_version) {
+        return make_result(
+            Recording_status::format_version,
+            fmt::format("The recording has file format version {}, this program reads version {}", format, recording_format_version)
+        );
+    }
+    Json_reader rules_reader{json};
+    const int   rules = rules_reader.get_integer("rules_version");
+    if (!rules_reader.is_ok()) {
+        return make_result(Recording_status::bad_header, "The first line has no version of the rules");
+    }
+    if (rules != rules_version) {
+        return make_result(
+            Recording_status::rules_version,
+            fmt::format("The recording has version {} of the rules, this program version {}", rules, rules_version)
+        );
+    }
+    Json_reader      hash_reader{json};
+    const uint64_t   hash         = hash_reader.get_u64("definition_hash");
+    if (!hash_reader.is_ok()) {
+        return make_result(Recording_status::bad_header, "The first line has no hash of the definitions");
+    }
+    const uint64_t program_hash = get_definition_hash(tiles);
+    if (hash != program_hash) {
+        return make_result(
+            Recording_status::definitions,
+            fmt::format("The recording has the unit and terrain definitions {:016x}, this program {:016x}", hash, program_hash)
+        );
+    }
+    return std::nullopt;
+}
+
+// Players and start time of a header, which both the whole reader and the list need
+[[nodiscard]] auto read_players(const Json& json, std::vector<Recorded_player>& out_players) -> bool
+{
+    Json_reader reader{json};
+    const Json& array = reader.get_array("players");
+    if (!reader.is_ok() || array.empty() || (array.size() > static_cast<std::size_t>(max_player_count))) {
+        return false;
+    }
+    for (const Json& value : array) {
+        Json_reader player_reader{value};
+        Recorded_player player{
+            .name = player_reader.get_string("name"),
+            .kind = static_cast<Seat_kind>(player_reader.get_integer("kind", 0, static_cast<int>(Seat_kind::bot)))
+        };
+        if (!player_reader.is_ok() || !is_valid_player_name(player.name)) {
+            return false;
+        }
+        out_players.push_back(std::move(player));
+    }
+    return true;
+}
+
+[[nodiscard]] auto read_started(const Json& json, std::int64_t& out_started) -> bool
+{
+    Json_reader reader{json};
+    if (!reader.has("started")) {
+        return false;
+    }
+    out_started = reader.to_integer(json.at("started"), 0, max_started);
+    return reader.is_ok();
+}
+
+[[nodiscard]] auto read_parameters_object(const Json& json, Game_parameters& out_parameters) -> bool
+{
+    Json_reader parent{json};
+    if (!parent.has("parameters")) {
+        return false;
+    }
+    Json_reader reader{json.at("parameters")};
+    out_parameters.seed                  = reader.get_u64("seed");
+    out_parameters.coastal_city_count    = reader.get_integer("coastal_city_count",    0, max_parameter);
+    out_parameters.land_city_count       = reader.get_integer("land_city_count",       0, max_parameter);
+    out_parameters.minimum_city_distance = reader.get_integer("minimum_city_distance", 0, max_parameter);
+    out_parameters.starting_city_count   = reader.get_integer("starting_city_count",   0, max_parameter);
+    out_parameters.protection_turn_count = reader.get_integer("protection_turn_count", 0, max_parameter);
+    out_parameters.starting_technology   = reader.get_integer("starting_technology",   0, max_parameter);
+    out_parameters.technology_factor     = reader.get_integer("technology_factor",     0, max_parameter);
+    out_parameters.production_factor     = reader.get_integer("production_factor",     0, max_parameter);
+    return reader.is_ok();
+}
+
+[[nodiscard]] auto read_map_object(const Json& json, Map& out_map) -> bool
+{
+    Json_reader parent{json};
+    if (!parent.has("map")) {
+        return false;
+    }
+    Json_reader reader{json.at("map")};
+    const int   width  = reader.get_integer("width",  1, Map::max_tile_count);
+    const int   height = reader.get_integer("height", 1, Map::max_tile_count);
+    const Json& tiles  = reader.get_array("tiles");
+    if (!reader.is_ok() || ((static_cast<std::int64_t>(width) * height) > Map::max_tile_count) || (tiles.size() != (static_cast<std::size_t>(width) * static_cast<std::size_t>(height)))) {
+        return false;
+    }
+    out_map.reset(width, height);
+    std::size_t index = 0;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const terrain_tile_t tile = static_cast<terrain_tile_t>(reader.to_integer(tiles[index++], 0, std::numeric_limits<terrain_tile_t>::max()));
+            out_map.set_terrain_tile(Tile_coordinate{static_cast<coordinate_t>(x), static_cast<coordinate_t>(y)}, tile);
+        }
+    }
+    return reader.is_ok();
+}
+
+// The texts of the definition files are only checked; a recording is replayed with the definitions of the program
+[[nodiscard]] auto is_definitions_array(const Json& json) -> bool
+{
+    Json_reader reader{json};
+    const Json& array = reader.get_array("definitions");
+    if (!reader.is_ok() || (array.size() > 16)) {
+        return false;
+    }
+    for (const Json& value : array) {
+        Json_reader entry{value};
+        static_cast<void>(entry.get_string("name"));
+        static_cast<void>(entry.get_string("text"));
+        if (!entry.is_ok()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] auto read_game_event(Json_reader& reader) -> Game_event
+{
+    Game_event event;
+    event.type           = static_cast<Event_type >(reader.get_integer("type",  0, static_cast<int>(Event_type::game_won)));
+    event.cause          = static_cast<Event_cause>(reader.get_integer("cause", 0, static_cast<int>(Event_cause::resigned)));
+    event.player         = reader.get_integer("player",       no_player, max_player_count - 1);
+    event.other_player   = reader.get_integer("other_player", no_player, max_player_count - 1);
+    event.unit           = reader.get_u32("unit");
+    event.unit_type      = reader.get_integer("unit_type", 0, max_parameter);
+    event.location       = reader.get_coordinate("location");
+    event.other_location = reader.get_coordinate("other_location");
+    event.amount         = reader.get_integer("amount");
+    event.seen_by        = reader.get_u32("seen_by"); // all bits for an event that has no place
+    return event;
+}
+
+[[nodiscard]] auto event_to_json(const Game_event& event) -> Json
+{
+    return Json{
+        {"type",           static_cast<unsigned int>(event.type)},
+        {"cause",          static_cast<unsigned int>(event.cause)},
+        {"player",         event.player},
+        {"other_player",   event.other_player},
+        {"unit",           event.unit},
+        {"unit_type",      event.unit_type},
+        {"location",       to_json(event.location)},
+        {"other_location", to_json(event.other_location)},
+        {"amount",         event.amount},
+        {"seen_by",        event.seen_by}
+    };
+}
+
+[[nodiscard]] auto to_line(const Json& json) -> std::string
+{
+    std::string line = json.dump(-1, ' ', false, Json::error_handler_t::replace);
+    line += '\n';
+    return line;
+}
+
+[[nodiscard]] auto is_name_text_ok(const std::string& name) -> bool
+{
+    return (name.size() <= static_cast<std::size_t>(max_name_length)) && !has_control_character(name);
+}
+
+[[nodiscard]] auto are_names_ok(const Game_command& command) -> bool
+{
+    if (const Capture_command* const capture = std::get_if<Capture_command>(&command)) {
+        return is_name_text_ok(capture->name);
+    }
+    if (const Rename_city_command* const rename = std::get_if<Rename_city_command>(&command)) {
+        return is_name_text_ok(rename->name);
+    }
+    return true;
+}
+
+// Reads the lines after the first one; keeps what the lines say that the file as a whole must satisfy
+class Line_reader
+{
+public:
+    Line_reader(const Tiles& tiles, Recording_result& result)
+        : m_tiles {tiles}
+        , m_result{result}
+    {
+    }
+
+    [[nodiscard]] auto read_header(const std::string_view line) -> bool
+    {
+        const Json json = parse(line);
+        if (!json.is_object()) {
+            m_result = make_result(Recording_status::bad_header, "The first line is not a JSON object");
+            return false;
+        }
+        {
+            Json_reader type_reader{json};
+            if (type_reader.get_string("type") != "header") {
+                m_result = make_result(Recording_status::bad_header, "The first line is not the header");
+                return false;
+            }
+        }
+        const std::optional<Recording_result> refusal = find_version_refusal(m_tiles, json);
+        if (refusal.has_value()) {
+            m_result = refusal.value();
+            return false;
+        }
+        Recording_header header;
+        const bool       is_ok =
+            read_players(json, header.players) &&
+            read_parameters_object(json, header.parameters) &&
+            read_map_object(json, header.map) &&
+            is_definitions_array(json) &&
+            read_started(json, m_started);
+        if (!is_ok) {
+            m_result = make_result(Recording_status::bad_header, "The first line has a player, a parameter, the map or the definitions that no game has");
+            return false;
+        }
+        header.definition_hash = get_definition_hash(m_tiles);
+        header.rules_version   = rules_version;
+        m_result.recording     = std::make_shared<Game_recording>();
+        m_result.recording->header = std::move(header);
+        return true;
+    }
+
+    // Empty when it fits
+    [[nodiscard]] auto read_line(const std::string_view line) -> std::optional<std::string>
+    {
+        Game_recording& recording = *m_result.recording;
+        const Json      json      = parse(line);
+        if (!json.is_object()) {
+            return "it is not a JSON object";
+        }
+        Json_reader       reader{json};
+        const std::string type = reader.get_string("type");
+        if (!reader.is_ok()) {
+            return "it has no type";
+        }
+        const int player_count = static_cast<int>(recording.header.players.size());
+        if (type == "command") {
+            if (m_is_finished) {
+                return "a command after the end of the game";
+            }
+            if (recording.commands.size() >= max_recording_command_count) {
+                return "the recording has too many commands";
+            }
+            Recorded_command command;
+            command.player = reader.get_integer("player", 0, player_count - 1);
+            command.issuer = static_cast<Command_issuer>(reader.get_integer("issuer", 0, static_cast<int>(Command_issuer::host)));
+            if (!reader.has("command") || !reader.has("events")) {
+                return "it has no command or no events";
+            }
+            Json_reader command_reader{json.at("command")};
+            command.command = read_command(command_reader);
+            if (!command_reader.is_ok() || !are_names_ok(command.command)) {
+                return "it has a command that no player can give";
+            }
+            const Json& events = reader.get_array("events");
+            if (events.size() > max_event_count) {
+                return "it has too many events";
+            }
+            for (const Json& event_json : events) {
+                Json_reader event_reader{event_json};
+                command.events.push_back(read_game_event(event_reader));
+                if (!event_reader.is_ok()) {
+                    return "it has an event that no game can cause";
+                }
+            }
+            if (reader.has("state_hash")) {
+                command.state_hash = reader.get_u64("state_hash");
+            }
+            if (!reader.is_ok()) {
+                return "a field is missing or has the wrong type or range";
+            }
+            recording.commands.push_back(std::move(command));
+            return std::nullopt;
+        }
+        if (type == "note") {
+            Recorded_note note;
+            note.player   = reader.get_integer("player", 0, player_count - 1);
+            note.position = reader.get_u64("position");
+            note.text     = reader.get_string("text");
+            if (!reader.is_ok() || !is_valid_note(note.text)) {
+                return "it is no valid note";
+            }
+            if (note.position != recording.commands.size()) {
+                return "its position is not the number of commands before it";
+            }
+            if (recording.notes.size() >= static_cast<std::size_t>(max_note_count) * static_cast<std::size_t>(max_player_count)) {
+                return "the recording has too many notes";
+            }
+            recording.notes.push_back(std::move(note));
+            return std::nullopt;
+        }
+        if (type == "turn_end") {
+            return check_turn_end(json, recording);
+        }
+        if (type == "end") {
+            if (m_is_finished) {
+                return "a second end of the game";
+            }
+            static_cast<void>(reader.get_integer("winner", no_player, player_count - 1));
+            const std::uint64_t count = reader.get_u64("commands");
+            static_cast<void>(reader.get_integer("turn", 0, max_parameter * 100));
+            if (!reader.is_ok() || (count != recording.commands.size())) {
+                return "it is no valid end of the game";
+            }
+            m_is_finished = true;
+            return std::nullopt;
+        }
+        return "it has an unknown type";
+    }
+
+    [[nodiscard]] auto is_finished() const -> bool { return m_is_finished; }
+
+private:
+    [[nodiscard]] auto check_turn_end(const Json& json, const Game_recording& recording) -> std::optional<std::string>
+    {
+        Json_reader reader{json};
+        const std::uint64_t position = reader.get_u64("position");
+        static_cast<void>(reader.get_integer("turn", 0, max_parameter * 100));
+        static_cast<void>(reader.get_u64("hash"));
+        const Json& players = reader.get_array("players");
+        if (!reader.is_ok() || (position != recording.commands.size()) || (players.size() > static_cast<std::size_t>(max_player_count))) {
+            return "it is no valid end of a turn";
+        }
+        for (const Json& player_json : players) {
+            Json_reader player_reader{player_json};
+            static_cast<void>(player_reader.get_integer("cities", 0, max_parameter * 1000));
+            const Json& units = player_reader.get_groups("units", 2);
+            for (const Json& value : units) {
+                static_cast<void>(player_reader.to_integer(value, 0, max_parameter * 1000));
+            }
+            if (!player_reader.is_ok()) {
+                return "it is no valid end of a turn";
+            }
+        }
+        return std::nullopt;
+    }
+
+    const Tiles&      m_tiles;
+    Recording_result& m_result;
+    bool              m_is_finished{false};
+    std::int64_t      m_started{0};
+};
+
+// Reads the first line of an open file, to the limit of a header
+[[nodiscard]] auto read_first_line(Native_file& file, std::string& out_line, std::size_t& out_line_end) -> Recording_status
+{
+    out_line.clear();
+    std::string chunk(read_chunk_size, '\0');
+    for (;;) {
+        std::size_t count = 0;
+        if (!file.read(chunk.data(), chunk.size(), count)) {
+            return Recording_status::cannot_open;
+        }
+        const std::size_t line_feed = std::string_view{chunk.data(), count}.find('\n');
+        if (line_feed != std::string_view::npos) {
+            out_line.append(chunk.data(), line_feed);
+            out_line_end = out_line.size() + 1;
+            return (out_line.size() > max_recording_header_size) ? Recording_status::line_too_long : Recording_status::ok;
+        }
+        out_line.append(chunk.data(), count);
+        if (out_line.size() > max_recording_header_size) {
+            return Recording_status::line_too_long;
+        }
+        if (count < chunk.size()) {
+            return Recording_status::empty; // no line feed: the first line is cut
+        }
+    }
+}
+
+[[nodiscard]] auto make_file_text(const std::int64_t started) -> std::string
+{
+    const std::time_t time = static_cast<std::time_t>(started);
+    std::tm           local{};
+#if defined(_WIN32)
+    localtime_s(&local, &time);
+#else
+    localtime_r(&time, &local);
+#endif
+    return fmt::format(
+        "{:04}-{:02}-{:02}_{:02}-{:02}-{:02}",
+        local.tm_year + 1900, local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min, local.tm_sec
+    );
+}
+
+[[nodiscard]] auto make_name_part(const std::string& name) -> std::string
+{
+    constexpr std::size_t max_length = 12;
+    std::string           part;
+    for (const char c : name) {
+        const bool is_plain = ((c >= 'a') && (c <= 'z')) || ((c >= 'A') && (c <= 'Z')) || ((c >= '0') && (c <= '9')) || (c == '-');
+        const char out      = is_plain ? c : '_';
+        if ((out == '_') && (part.empty() || (part.back() == '_'))) {
+            continue; // no run of them, none at the start
+        }
+        part += out;
+        if (part.size() >= max_length) {
+            break;
+        }
+    }
+    while (!part.empty() && (part.back() == '_')) {
+        part.pop_back();
+    }
+    return part.empty() ? std::string{"player"} : part;
+}
+
+} // namespace
+
+auto c_str(const Recording_status status) -> const char*
+{
+    switch (status) {
+        case Recording_status::ok:             return "ok";
+        case Recording_status::cannot_open:    return "cannot_open";
+        case Recording_status::locked:         return "locked";
+        case Recording_status::empty:          return "empty";
+        case Recording_status::too_large:      return "too_large";
+        case Recording_status::line_too_long:  return "line_too_long";
+        case Recording_status::bad_line:       return "bad_line";
+        case Recording_status::bad_header:     return "bad_header";
+        case Recording_status::format_version: return "format_version";
+        case Recording_status::rules_version:  return "rules_version";
+        case Recording_status::definitions:    return "definitions";
+        default:                               return "?";
+    }
+}
+
+auto read_recording_text(const Tiles& tiles, const std::string_view text) -> Recording_result
+{
+    if (text.size() > max_recording_file_size) {
+        return make_result(Recording_status::too_large, fmt::format("The file has {} bytes, the limit is {}", text.size(), max_recording_file_size));
+    }
+    Recording_result result;
+    Line_reader      reader{tiles, result};
+    std::size_t      position    = 0;
+    std::size_t      line_number = 0;
+    while (position < text.size()) {
+        const std::size_t line_feed = text.find('\n', position);
+        if (line_feed == std::string_view::npos) {
+            result.dropped_last_line = true; // cut: a complete line has its line feed
+            break;
+        }
+        ++line_number;
+        const std::string_view line  = text.substr(position, line_feed - position);
+        const std::size_t      limit = (line_number == 1) ? max_recording_header_size : max_recording_line_size;
+        if (line.size() > limit) {
+            return make_result(Recording_status::line_too_long, fmt::format("Line {} has {} bytes, the limit is {}", line_number, line.size(), limit));
+        }
+        if (!is_utf8(line)) {
+            return make_result((line_number == 1) ? Recording_status::bad_header : Recording_status::bad_line, fmt::format("Line {} is not UTF-8 text", line_number));
+        }
+        if (line_number == 1) {
+            if (!reader.read_header(line)) {
+                return result;
+            }
+        } else {
+            const std::optional<std::string> error = reader.read_line(line);
+            if (error.has_value()) {
+                return make_result(Recording_status::bad_line, fmt::format("Line {} is not part of a recording: {}", line_number, error.value()));
+            }
+        }
+        position = line_feed + 1;
+    }
+    if (line_number == 0) {
+        return make_result(Recording_status::empty, "The file has no complete first line");
+    }
+    result.is_finished = reader.is_finished();
+    return result;
+}
+
+auto read_recording_file(const Tiles& tiles, const std::filesystem::path& path) -> Recording_result
+{
+    Native_file file;
+    std::string error;
+    const Open_result opened = file.open_shared(path, error);
+    if (opened == Open_result::locked) {
+        return make_result(Recording_status::locked, "The game is still being played");
+    }
+    if (opened != Open_result::ok) {
+        return make_result(Recording_status::cannot_open, fmt::format("The file can not be opened: {}", error));
+    }
+    const std::uint64_t size = file.get_size();
+    if (size > max_recording_file_size) {
+        return make_result(Recording_status::too_large, fmt::format("The file has {} bytes, the limit is {}", size, max_recording_file_size));
+    }
+    std::string text(static_cast<std::size_t>(size), '\0');
+    std::size_t count = 0;
+    if (!file.read(text.data(), text.size(), count)) {
+        return make_result(Recording_status::cannot_open, "The file can not be read");
+    }
+    text.resize(count);
+    return read_recording_text(tiles, text);
+}
+
+auto read_recording_summary(const Tiles& tiles, const std::filesystem::path& path) -> Recording_summary
+{
+    Recording_summary summary;
+    summary.path = path;
+    const auto fail = [&summary](const Recording_status status, std::string message) -> Recording_summary {
+        summary.recording_status = status;
+        summary.message          = std::move(message);
+        return summary;
+    };
+    Native_file file;
+    std::string error;
+    const Open_result opened = file.open_shared(path, error);
+    if (opened == Open_result::locked) {
+        return fail(Recording_status::locked, "The game is still being played");
+    }
+    if (opened != Open_result::ok) {
+        return fail(Recording_status::cannot_open, fmt::format("The file can not be opened: {}", error));
+    }
+    summary.file_size = file.get_size();
+    std::string first_line;
+    std::size_t header_size = 0;
+    const Recording_status first = read_first_line(file, first_line, header_size);
+    if (first == Recording_status::empty) {
+        return fail(first, "The file has no complete first line");
+    }
+    if (first == Recording_status::line_too_long) {
+        return fail(first, fmt::format("The first line has more than {} bytes", max_recording_header_size));
+    }
+    if (first != Recording_status::ok) {
+        return fail(first, "The file can not be read");
+    }
+    const Json json = parse(first_line);
+    if (!json.is_object()) {
+        return fail(Recording_status::bad_header, "The first line is not a JSON object");
+    }
+    const std::optional<Recording_result> refusal = find_version_refusal(tiles, json);
+    if (refusal.has_value()) {
+        const Recording_status status = refusal.value().recording_status;
+        if ((status == Recording_status::rules_version) || (status == Recording_status::definitions)) {
+            // The format is right, so the list can still say who played and when
+            if (!read_players(json, summary.players) || !read_started(json, summary.started)) {
+                summary.players.clear();
+                summary.started = 0;
+            }
+        }
+        return fail(status, refusal.value().message);
+    }
+    if (!read_players(json, summary.players) || !read_started(json, summary.started)) {
+        return fail(Recording_status::bad_header, "The first line has no players or no start time");
+    }
+    if (summary.file_size <= header_size) {
+        return summary;
+    }
+
+    // The last lines tell how far the game went
+    const std::uint64_t tail_start = std::max<std::uint64_t>(header_size, (summary.file_size > summary_tail_size) ? (summary.file_size - summary_tail_size) : 0u);
+    std::string         tail(static_cast<std::size_t>(summary.file_size - tail_start), '\0');
+    std::size_t         count = 0;
+    if (!file.seek(tail_start) || !file.read(tail.data(), tail.size(), count)) {
+        return fail(Recording_status::cannot_open, "The file can not be read");
+    }
+    tail.resize(count);
+    std::size_t begin = 0;
+    if (tail_start > header_size) {
+        const std::size_t first_line_feed = tail.find('\n');
+        begin = (first_line_feed == std::string::npos) ? tail.size() : (first_line_feed + 1); // the first line is cut
+    }
+    std::size_t end = tail.rfind('\n');
+    end = (end == std::string::npos) ? begin : (end + 1); // the last line is cut when it has no line feed
+    std::string_view lines = std::string_view{tail}.substr(begin, end - begin); // complete lines, each with its line feed
+    while (!lines.empty()) {
+        lines.remove_suffix(1);
+        const std::size_t previous = lines.rfind('\n');
+        const std::string_view line = (previous == std::string_view::npos) ? lines : lines.substr(previous + 1);
+        lines = (previous == std::string_view::npos) ? std::string_view{} : lines.substr(0, previous + 1);
+        const Json  line_json = parse(line);
+        Json_reader reader{line_json};
+        const std::string type = reader.get_string("type");
+        if (!reader.is_ok()) {
+            continue;
+        }
+        if (type == "end") {
+            Json_reader end_reader{line_json};
+            summary.winner      = end_reader.get_integer("winner", no_player, static_cast<int>(summary.players.size()) - 1);
+            summary.turn        = end_reader.get_integer("turn", 0, max_parameter * 100);
+            summary.is_finished = end_reader.is_ok();
+            if (!summary.is_finished) {
+                summary.winner = no_player; // an end line that no game of these players writes
+            }
+            break;
+        }
+        if (type == "turn_end") {
+            Json_reader turn_reader{line_json};
+            summary.turn = turn_reader.get_integer("turn", 0, max_parameter * 100);
+            break;
+        }
+    }
+    return summary;
+}
+
+auto list_recordings(const Tiles& tiles, const std::filesystem::path& directory) -> std::vector<Recording_summary>
+{
+    std::vector<std::filesystem::path> paths;
+    std::error_code                    error;
+    for (std::filesystem::directory_iterator i{directory, error}; !error && (i != std::filesystem::directory_iterator{}); i.increment(error)) {
+        std::error_code status_error;
+        if (i->is_regular_file(status_error) && (i->path().extension() == c_recording_extension)) {
+            paths.push_back(i->path());
+        }
+    }
+    // The names begin with the date, so this is newest first
+    std::sort(paths.begin(), paths.end(), [](const std::filesystem::path& lhs, const std::filesystem::path& rhs) -> bool { return lhs.filename() > rhs.filename(); });
+    std::vector<Recording_summary> summaries;
+    summaries.reserve(paths.size());
+    for (const std::filesystem::path& path : paths) {
+        summaries.push_back(read_recording_summary(tiles, path));
+    }
+    return summaries;
+}
+
+auto make_recording_file_name(const std::int64_t started, const std::span<const Recorded_player> players) -> std::string
+{
+    std::string name = make_file_text(started);
+    for (const Recorded_player& player : players) {
+        name += '_';
+        name += make_name_part(player.name);
+    }
+    return name;
+}
+
+class Recording_writer::File : public Native_file
+{
+};
+
+Recording_writer::Recording_writer() = default;
+
+Recording_writer::~Recording_writer() noexcept = default;
+
+auto Recording_writer::open(
+    const std::filesystem::path&           directory,
+    const Recording_header&                header,
+    const std::span<const Definition_text> definitions,
+    const std::int64_t                     started
+) -> bool
+{
+    std::error_code directory_error;
+    std::filesystem::create_directories(directory, directory_error);
+    if (directory_error) {
+        m_error = fmt::format("The directory {} can not be made: {}", directory.string(), directory_error.message());
+        return false;
+    }
+    const std::string stem = make_recording_file_name(started, header.players);
+    m_file = std::make_unique<File>();
+    bool is_created = false;
+    for (int attempt = 0; (attempt < 1000) && !is_created; ++attempt) {
+        const std::string file_name = (attempt == 0) ? (stem + c_recording_extension) : fmt::format("{}_{}{}", stem, attempt + 1, c_recording_extension);
+        m_path = directory / file_name;
+        std::string      error;
+        const Open_result result = m_file->create_locked(m_path, error);
+        if (result == Open_result::exists) {
+            continue; // a recording is never overwritten
+        }
+        if (result != Open_result::ok) {
+            m_error = fmt::format("The file {} can not be made: {}", m_path.string(), error);
+            return false;
+        }
+        is_created = true;
+    }
+    if (!is_created) {
+        m_error = fmt::format("No new file name was free for {}", stem);
+        return false;
+    }
+
+    Json players = Json::array();
+    for (const Recorded_player& player : header.players) {
+        players.push_back(Json{{"name", player.name}, {"kind", static_cast<unsigned int>(player.kind)}});
+    }
+    Json tiles = Json::array();
+    header.map.for_each_tile(
+        [&header, &tiles](const Tile_coordinate position) -> void { tiles.push_back(header.map.get_terrain_tile(position)); }
+    );
+    Json definition_texts = Json::array();
+    for (const Definition_text& definition : definitions) {
+        definition_texts.push_back(Json{{"name", definition.name}, {"text", definition.text}});
+    }
+    const Game_parameters& parameters = header.parameters;
+    const Json line{
+        {"type",            "header"},
+        {"format",          recording_format_version},
+        {"rules_version",   header.rules_version},
+        {"definition_hash", header.definition_hash},
+        {"started",         started},
+        {"players",         players},
+        {"parameters", Json{
+            {"seed",                  parameters.seed},
+            {"coastal_city_count",    parameters.coastal_city_count},
+            {"land_city_count",       parameters.land_city_count},
+            {"minimum_city_distance", parameters.minimum_city_distance},
+            {"starting_city_count",   parameters.starting_city_count},
+            {"protection_turn_count", parameters.protection_turn_count},
+            {"starting_technology",   parameters.starting_technology},
+            {"technology_factor",     parameters.technology_factor},
+            {"production_factor",     parameters.production_factor}
+        }},
+        {"map", Json{{"width", header.map.width()}, {"height", header.map.height()}, {"tiles", tiles}}},
+        {"definitions",     definition_texts}
+    };
+    write_line(to_line(line), max_recording_header_size);
+    return !has_failed();
+}
+
+void Recording_writer::write_line(const std::string& line, const std::size_t limit)
+{
+    if (!m_error.empty() || !m_file) {
+        return;
+    }
+    if (line.size() > limit) {
+        m_error = fmt::format("A line of {} bytes is longer than the {} that a recording takes", line.size(), limit);
+        return;
+    }
+    std::string error;
+    if (!m_file->write_all(line, error)) {
+        m_error = fmt::format("The file {} can not be written: {}", m_path.string(), error);
+    }
+}
+
+void Recording_writer::write_command(const Tiles& tiles, const Game_state& state, const std::size_t command_count, const Recorded_command& command)
+{
+    Json events = Json::array();
+    for (const Game_event& event : command.events) {
+        events.push_back(event_to_json(event));
+    }
+    Json line{
+        {"type",    "command"},
+        {"player",  command.player},
+        {"issuer",  static_cast<unsigned int>(command.issuer)},
+        {"command", to_json(command.command)},
+        {"events",  events}
+    };
+    if (command.state_hash.has_value()) {
+        line["state_hash"] = command.state_hash.value();
+    }
+    write_line(to_line(line), max_recording_line_size);
+    if (command.state_hash.has_value()) {
+        Json players = Json::array();
+        for (int player = 0; player < static_cast<int>(state.players.size()); ++player) {
+            int                      city_count = 0;
+            std::vector<int>         counts(tiles.get_unit_type_count(), 0);
+            for (const Unit& unit : state.units) {
+                if (unit.player != player) {
+                    continue;
+                }
+                if (is_city(tiles, unit)) {
+                    ++city_count;
+                } else {
+                    ++counts[static_cast<std::size_t>(unit.type)];
+                }
+            }
+            Json units = Json::array();
+            for (std::size_t type = 0; type < counts.size(); ++type) {
+                if (counts[type] > 0) {
+                    units.push_back(type);
+                    units.push_back(counts[type]);
+                }
+            }
+            players.push_back(Json{{"cities", city_count}, {"units", units}});
+        }
+        write_line(
+            to_line(Json{{"type", "turn_end"}, {"position", command_count}, {"turn", state.turn}, {"hash", command.state_hash.value()}, {"players", players}}),
+            max_recording_line_size
+        );
+    }
+    if (state.winner != no_player) {
+        write_line(to_line(Json{{"type", "end"}, {"winner", state.winner}, {"turn", state.turn}, {"commands", command_count}}), max_recording_line_size);
+    }
+}
+
+void Recording_writer::write_note(const Recorded_note& note)
+{
+    write_line(to_line(Json{{"type", "note"}, {"player", note.player}, {"position", note.position}, {"text", note.text}}), max_recording_line_size);
+}
+
+auto Recording_writer::has_failed() const -> bool
+{
+    return !m_error.empty();
+}
+
+auto Recording_writer::get_error() const -> const std::string&
+{
+    return m_error;
+}
+
+auto Recording_writer::get_path() const -> const std::filesystem::path&
+{
+    return m_path;
+}
+
+} // namespace hextiles

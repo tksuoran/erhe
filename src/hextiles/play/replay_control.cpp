@@ -3,7 +3,10 @@
 #include "full_view.hpp"
 #include "game_recording.hpp"
 
+#include <fmt/format.h>
+
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace hextiles {
@@ -11,6 +14,7 @@ namespace hextiles {
 namespace {
 
 constexpr std::size_t max_report_distance = 300; // in commands; after a jump the reports go back this far
+constexpr std::size_t live_index_step     = 256; // commands of a live game that the timeline takes in one update()
 
 [[nodiscard]] auto get_commands_per_second(const Replay_speed speed) -> double
 {
@@ -55,14 +59,20 @@ Replay_control::Replay_control(const Tiles& tiles)
 {
 }
 
-void Replay_control::open(std::shared_ptr<const Game_recording> recording)
+void Replay_control::open(std::shared_ptr<const Game_recording> recording, const Replay_source source)
 {
     close();
     m_recording = std::move(recording);
+    m_source    = source;
     m_replay.emplace(m_tiles, *m_recording);
     if (!m_replay.value().has_game()) {
         return;
     }
+    // Nothing ahead is kept for a jump: it only walks to the end once
+    const Replay_settings index_settings{.keyframe_interval = std::numeric_limits<std::size_t>::max() / 4, .max_keyframe_count = 2};
+    m_index_replay.emplace(m_tiles, *m_recording, index_settings);
+    extend_index((source == Replay_source::file) ? std::numeric_limits<std::size_t>::max() : live_index_step);
+    add_notes_up_to(0);
     m_report_view.players.clear();
     for (const Recorded_player& player : m_recording->header.players) {
         m_report_view.players.push_back(Public_player{.name = player.name});
@@ -73,7 +83,13 @@ void Replay_control::open(std::shared_ptr<const Game_recording> recording)
 void Replay_control::close()
 {
     m_replay.reset();
+    m_index_replay.reset();
+    m_timeline.clear();
     m_recording.reset();
+    m_source            = Replay_source::live;
+    m_is_scrubbing      = false;
+    m_has_stale_reports = false;
+    m_note_cursor       = 0;
     m_speed       = Replay_speed::commands_4;
     m_view_player = no_player;
     m_is_playing  = false;
@@ -84,8 +100,14 @@ void Replay_control::close()
     m_selected_unit = no_unit_id;
 }
 
+// The recording tells nobody that it grew, so a live one is looked at once per frame, which costs a comparison when it did not
 void Replay_control::update(const double time_s)
 {
+    if (!is_open()) {
+        return;
+    }
+    extend_index(live_index_step);
+    add_notes_up_to(get_position());
     if (!m_is_playing) {
         return;
     }
@@ -188,6 +210,61 @@ void Replay_control::step(const Replay_unit unit, const Search_direction directi
     move_to(target);
 }
 
+void Replay_control::jump(const Replay_marker marker, const Search_direction direction)
+{
+    pause();
+    if (!is_open()) {
+        return;
+    }
+    const std::optional<std::size_t> position = m_timeline.find_marker(marker, get_position(), direction);
+    if (position.has_value()) {
+        move_to(position.value());
+    }
+}
+
+void Replay_control::begin_scrub()
+{
+    pause();
+    m_is_scrubbing = is_open();
+}
+
+void Replay_control::scrub_to(const std::size_t position)
+{
+    if (!m_is_scrubbing) {
+        return;
+    }
+    const std::size_t target = std::min(position, get_end());
+    if (target == get_position()) {
+        return;
+    }
+    static_cast<void>(m_replay.value().go_to(target)); // the reports of the span wait for the end of the drag
+    if (!m_has_stale_reports) {
+        m_has_stale_reports = true;
+        m_reports.clear();
+    }
+    update_view();
+}
+
+void Replay_control::end_scrub()
+{
+    if (!m_is_scrubbing) {
+        return;
+    }
+    m_is_scrubbing = false;
+    if (m_has_stale_reports) {
+        rebuild(get_position());
+        update_view();
+    }
+}
+
+void Replay_control::go_to_report(const Report& report)
+{
+    pause();
+    if (report.position.has_value()) {
+        go_to(report.position.value());
+    }
+}
+
 void Replay_control::move_to(const std::size_t position)
 {
     const std::size_t target = std::min(position, get_end());
@@ -212,14 +289,59 @@ void Replay_control::walk_to(const std::size_t position)
             return; // the replay ends here with an error
         }
         add_reports();
+        add_notes_up_to(replay.get_position());
     }
 }
 
 void Replay_control::rebuild(const std::size_t position)
 {
+    ++m_report_build_count;
+    m_has_stale_reports = false;
     m_reports.clear();
-    static_cast<void>(m_replay.value().go_to(position - std::min(position, max_report_distance)));
+    const std::size_t start = position - std::min(position, max_report_distance);
+    static_cast<void>(m_replay.value().go_to(start));
+    const std::vector<Recorded_note>&                 notes = m_recording->notes;
+    const std::vector<Recorded_note>::const_iterator first = std::lower_bound(
+        notes.begin(), notes.end(), start, [](const Recorded_note& note, const std::size_t value) -> bool { return note.position < value; }
+    );
+    m_note_cursor = static_cast<std::size_t>(first - notes.begin());
+    add_notes_up_to(start);
     walk_to(position);
+}
+
+void Replay_control::add_notes_up_to(const std::size_t position)
+{
+    const std::vector<Recorded_note>& notes = m_recording->notes;
+    const Game_state&                 state = m_replay.value().get_state();
+    while ((m_note_cursor < notes.size()) && (notes[m_note_cursor].position <= position)) {
+        const Recorded_note& note = notes[m_note_cursor++];
+        if (m_view_player != no_player) {
+            continue; // a player does not read what the others wrote
+        }
+        m_reports.add(
+            Report{
+                .turn     = state.turn,
+                .round    = state.round,
+                .player   = state.current_player,
+                .tone     = Report_tone::note,
+                .text     = fmt::format("{} wrote: {}", m_recording->header.players[static_cast<std::size_t>(note.player)].name, note.text),
+                .position = note.position
+            }
+        );
+    }
+}
+
+void Replay_control::extend_index(const std::size_t count)
+{
+    if (!m_index_replay.has_value()) {
+        return;
+    }
+    Replay&           replay   = m_index_replay.value();
+    const std::size_t position = replay.get_position();
+    if (position < replay.get_end()) {
+        static_cast<void>(replay.go_to((count > (replay.get_end() - position)) ? replay.get_end() : (position + count)));
+        m_timeline.add(replay.get_index());
+    }
 }
 
 void Replay_control::add_reports()
@@ -244,7 +366,9 @@ void Replay_control::add_reports()
             ? std::optional<Known_event>{make_full_event(event)}
             : reduce_event(event, m_view_player);
         if (known_event.has_value()) {
-            m_reports.add(make_report(m_tiles, m_report_view, known_event.value()));
+            Report report = make_report(m_tiles, m_report_view, known_event.value());
+            report.position = m_replay.value().get_position();
+            m_reports.add(std::move(report));
         }
     }
 }
@@ -352,6 +476,45 @@ auto Replay_control::get_neighbors() const -> std::span<const Neighbor_hex>
 auto Replay_control::get_move_to_path() const -> std::span<const Tile_coordinate>
 {
     return {};
+}
+
+auto Replay_control::is_scrubbing() const -> bool
+{
+    return m_is_scrubbing;
+}
+
+auto Replay_control::get_source() const -> Replay_source
+{
+    return m_source;
+}
+
+auto Replay_control::get_recording() const -> const Game_recording*
+{
+    return m_recording.get();
+}
+
+auto Replay_control::get_timeline() -> Replay_timeline&
+{
+    return m_timeline;
+}
+
+auto Replay_control::get_index_end() const -> std::size_t
+{
+    return m_timeline.get_count();
+}
+
+auto Replay_control::get_index_entry(const std::size_t command) const -> const Replay_index_entry*
+{
+    if (!m_index_replay.has_value()) {
+        return nullptr;
+    }
+    const std::span<const Replay_index_entry> index = m_index_replay.value().get_index();
+    return (command < index.size()) ? &index[command] : nullptr;
+}
+
+auto Replay_control::get_report_build_count() const -> int
+{
+    return m_report_build_count;
 }
 
 auto Replay_control::get_reports() const -> const Report_log&

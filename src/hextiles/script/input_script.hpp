@@ -12,7 +12,7 @@
 #include <optional>
 #include <string>
 
-namespace erhe::imgui  { class Imgui_host; }
+namespace erhe::imgui  { class Imgui_host; class Item_record; }
 namespace erhe::window { class Context_window; }
 
 namespace hextiles {
@@ -73,6 +73,8 @@ private:
     [[nodiscard]] auto point_at_hex  (Tile_coordinate hex) -> std::optional<glm::vec2>; // the center, once the pointer is on the hex
     [[nodiscard]] auto run_key       (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_replay_to (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_open_recording(const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_drag_timeline (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_screenshot(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_view      (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_run       (const nlohmann::json& arguments) -> Step_state;
@@ -83,6 +85,7 @@ private:
     [[nodiscard]] auto find_item      (const nlohmann::json& arguments) -> std::optional<glm::vec2>;
     [[nodiscard]] auto list_items     () const -> nlohmann::json; // the window and the label of each item of the recorded frame
     [[nodiscard]] auto find_item_now  (const nlohmann::json& arguments) const -> std::optional<glm::vec2>;
+    [[nodiscard]] auto find_record_now(const nlohmann::json& arguments) const -> const erhe::imgui::Item_record*;
 
     Context                               m_context;
     Script_input                          m_input;

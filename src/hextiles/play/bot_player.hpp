@@ -28,6 +28,8 @@ public:
     void poll (int timeout_ms);
     void close();
 
+    [[nodiscard]] auto send_note(const std::string& text) -> bool; // as in Client_session
+
     [[nodiscard]] auto get_session() const -> const Client_session&;
 
 private:

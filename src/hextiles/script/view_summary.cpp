@@ -243,7 +243,14 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     summary["reports"]          = nlohmann::json::array();
     summary["new_report_count"] = control.get_reports().get_new_count();
     for (const Report& report : source.get_reports().get_reports()) {
-        summary["reports"].push_back(nlohmann::json{{"turn", report.turn}, {"text", report.text}});
+        summary["reports"].push_back(
+            nlohmann::json{
+                {"turn",     report.turn},
+                {"text",     report.text},
+                {"is_note",  report.tone == Report_tone::note},
+                {"position", report.position.has_value() ? nlohmann::json(report.position.value()) : nlohmann::json{}}
+            }
+        );
     }
     const Replay_control& replay = game.get_replay_control();
     summary["is_observer"] = game.is_observer();
@@ -254,8 +261,36 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
         {"is_finished", replay.is_finished()},
         {"speed",       c_str(replay.get_speed())},
         {"view_player", replay.get_view_player()},
-        {"error",       replay.get_error()}
+        {"error",       replay.get_error()},
+        {"source",      (replay.get_source() == Replay_source::file) ? "file" : "live"},
+        {"index_end",   replay.get_index_end()},
+        {"is_scrubbing", replay.is_scrubbing()},
+        {"report_build_count", replay.get_report_build_count()},
+        {"battles",      game.get_replay_control().get_timeline().get_markers(Replay_marker::battle).size()},
+        {"captures",     game.get_replay_control().get_timeline().get_markers(Replay_marker::capture).size()},
+        {"eliminations", game.get_replay_control().get_timeline().get_markers(Replay_marker::elimination).size()}
     };
+    summary["is_reviewing"] = game.is_reviewing();
+    summary["recording_path"]  = (game.get_host_session() != nullptr) ? game.get_host_session()->get_recording_path().string() : std::string{};
+    summary["recording_error"] = (game.get_host_session() != nullptr) ? game.get_host_session()->get_recording_error() : std::string{};
+    const Replays_window& replays_window = game.get_replays_window();
+    summary["replays"] = nlohmann::json{{"message", replays_window.get_message()}, {"is_visible", replays_window.is_window_visible()}, {"rows", nlohmann::json::array()}};
+    for (const Recording_summary& recording : replays_window.get_summaries()) {
+        nlohmann::json row{
+            {"file",        recording.path.filename().string()},
+            {"status",      c_str(recording.recording_status)},
+            {"message",     recording.message},
+            {"is_finished", recording.is_finished},
+            {"winner",      recording.winner},
+            {"turn",        recording.turn},
+            {"file_size",   recording.file_size},
+            {"players",     nlohmann::json::array()}
+        };
+        for (const Recorded_player& player : recording.players) {
+            row["players"].push_back(nlohmann::json{{"name", player.name}, {"kind", (player.kind == Seat_kind::human) ? "human" : ((player.kind == Seat_kind::agent) ? "agent" : "bot")}});
+        }
+        summary["replays"]["rows"].push_back(std::move(row));
+    }
     if (source.get_view() != nullptr) {
         add_view(tiles, replay.is_open() ? nullptr : &control.get_orders(), *source.get_view(), summary);
     }

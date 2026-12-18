@@ -1,5 +1,6 @@
 #include "protocol.hpp"
 
+#include "json_reader.hpp"
 #include "map.hpp"
 
 #include <nlohmann/json.hpp>
@@ -14,11 +15,6 @@
 namespace hextiles {
 
 namespace {
-
-using Json = nlohmann::json;
-
-constexpr int int_min = std::numeric_limits<int>::min();
-constexpr int int_max = std::numeric_limits<int>::max();
 
 class Refusal_name
 {
@@ -49,298 +45,6 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
 [[nodiscard]] auto to_text(const Json& json) -> std::string
 {
     return json.dump(-1, ' ', false, Json::error_handler_t::replace);
-}
-
-// Counted before parsing, since the parser has no limit
-[[nodiscard]] auto is_too_deep(const std::string_view text) -> bool
-{
-    int  depth     = 0;
-    bool in_string = false;
-    bool escaped   = false;
-    for (const char c : text) {
-        if (in_string) {
-            if (escaped) {
-                escaped = false;
-            } else if (c == '\\') {
-                escaped = true;
-            } else if (c == '"') {
-                in_string = false;
-            }
-        } else if (c == '"') {
-            in_string = true;
-        } else if ((c == '[') || (c == '{')) {
-            ++depth;
-            if (depth > max_message_depth) {
-                return true;
-            }
-        } else if ((c == ']') || (c == '}')) {
-            --depth;
-        }
-    }
-    return false;
-}
-
-// Refuses overlong forms, surrogates and values above U+10FFFF
-[[nodiscard]] auto is_utf8(const std::string_view text) -> bool
-{
-    const auto is_byte_within = [text](const std::size_t index, const unsigned int min, const unsigned int max) -> bool {
-        const unsigned int byte = (index < text.size()) ? static_cast<unsigned char>(text[index]) : 0u;
-        return (byte >= min) && (byte <= max);
-    };
-    for (std::size_t i = 0; i < text.size();) {
-        const unsigned int lead = static_cast<unsigned char>(text[i]);
-        std::size_t        length{1};
-        unsigned int       second_min{0x80u};
-        unsigned int       second_max{0xbfu};
-        if (lead >= 0x80u) {
-            if ((lead < 0xc2u) || (lead > 0xf4u)) {
-                return false;
-            }
-            length = (lead < 0xe0u) ? 2 : ((lead < 0xf0u) ? 3 : 4);
-            switch (lead) {
-                case 0xe0u: second_min = 0xa0u; break; // overlong below
-                case 0xedu: second_max = 0x9fu; break; // surrogates above
-                case 0xf0u: second_min = 0x90u; break; // overlong below
-                case 0xf4u: second_max = 0x8fu; break; // above U+10FFFF
-                default:                        break;
-            }
-            if (!is_byte_within(i + 1, second_min, second_max)) {
-                return false;
-            }
-            for (std::size_t k = 2; k < length; ++k) {
-                if (!is_byte_within(i + k, 0x80u, 0xbfu)) {
-                    return false;
-                }
-            }
-        }
-        i += length;
-    }
-    return true;
-}
-
-[[nodiscard]] auto parse(const std::string_view text) -> Json
-{
-    if (is_too_deep(text)) {
-        return Json(Json::value_t::discarded); // braces would make an array
-    }
-    return Json::parse(text.begin(), text.end(), nullptr, false);
-}
-
-// Reads the fields of an untrusted object. After the first bad field everything reads as 0 or empty.
-class Reader
-{
-public:
-    explicit Reader(const Json& json)
-        : m_json {json}
-        , m_is_ok{json.is_object()}
-    {
-    }
-
-    [[nodiscard]] auto is_ok() const -> bool { return m_is_ok; }
-
-    void fail() { m_is_ok = false; }
-
-    [[nodiscard]] auto has(const char* const key) const -> bool
-    {
-        return m_is_ok && m_json.contains(key);
-    }
-
-    // Any integer type that holds min ... max
-    [[nodiscard]] auto to_integer(const Json& value, const int64_t min, const int64_t max) -> int64_t
-    {
-        if (value.is_number_unsigned()) {
-            const uint64_t number = value.get<uint64_t>();
-            if ((max >= 0) && (number <= static_cast<uint64_t>(max)) && ((min <= 0) || (number >= static_cast<uint64_t>(min)))) {
-                return static_cast<int64_t>(number);
-            }
-        } else if (value.is_number_integer()) {
-            const int64_t number = value.get<int64_t>();
-            if ((number >= min) && (number <= max)) {
-                return number;
-            }
-        }
-        fail();
-        return 0;
-    }
-
-    [[nodiscard]] auto get_integer(const char* const key, const int min = int_min, const int max = int_max) -> int
-    {
-        const Json* const value = find(key);
-        return (value != nullptr) ? static_cast<int>(to_integer(*value, min, max)) : 0;
-    }
-
-    [[nodiscard]] auto get_u32(const char* const key) -> uint32_t
-    {
-        const Json* const value = find(key);
-        return (value != nullptr) ? static_cast<uint32_t>(to_integer(*value, 0, std::numeric_limits<uint32_t>::max())) : 0u;
-    }
-
-    [[nodiscard]] auto get_u64(const char* const key) -> uint64_t
-    {
-        const Json* const value = find(key);
-        if ((value != nullptr) && !value->is_number_unsigned()) {
-            fail();
-        }
-        return m_is_ok ? value->get<uint64_t>() : 0u;
-    }
-
-    [[nodiscard]] auto get_boolean(const char* const key) -> bool
-    {
-        const Json* const value = find(key);
-        if ((value != nullptr) && !value->is_boolean()) {
-            fail();
-        }
-        return m_is_ok && value->get<bool>();
-    }
-
-    [[nodiscard]] auto get_string(const char* const key) -> std::string
-    {
-        const Json* const value = find(key);
-        if ((value != nullptr) && !value->is_string()) {
-            fail();
-        }
-        return m_is_ok ? value->get<std::string>() : std::string{};
-    }
-
-    // An empty array when the field is not one
-    [[nodiscard]] auto get_array(const char* const key) -> const Json&
-    {
-        static const Json empty = Json::array();
-        const Json* const value = find(key);
-        if ((value != nullptr) && !value->is_array()) {
-            fail();
-        }
-        return m_is_ok ? *value : empty;
-    }
-
-    // An array of groups of count integers, without the inner brackets
-    [[nodiscard]] auto get_groups(const char* const key, const std::size_t count) -> const Json&
-    {
-        const Json& array = get_array(key);
-        if ((array.size() % count) != 0) {
-            fail();
-        }
-        return array;
-    }
-
-    [[nodiscard]] auto get_strings(const char* const key, const std::size_t max_count) -> std::vector<std::string>
-    {
-        const Json&              array = get_array(key);
-        std::vector<std::string> strings;
-        if (array.size() > max_count) {
-            fail();
-        }
-        for (const Json& value : array) {
-            if (!m_is_ok || !value.is_string()) {
-                fail();
-                return {};
-            }
-            strings.push_back(value.get<std::string>());
-        }
-        return strings;
-    }
-
-    // 1 to max_player_count names
-    [[nodiscard]] auto get_player_names(const char* const key) -> std::vector<std::string>
-    {
-        std::vector<std::string> names = get_strings(key, max_player_count);
-        if (names.empty() || !std::all_of(names.begin(), names.end(), [](const std::string& name) -> bool { return is_valid_player_name(name); })) {
-            fail();
-        }
-        return names;
-    }
-
-    // One for each player name
-    [[nodiscard]] auto get_player_kinds(const char* const key, const std::size_t count) -> std::vector<Seat_kind>
-    {
-        const Json&            array = get_array(key);
-        std::vector<Seat_kind> kinds;
-        if (array.size() != count) {
-            fail();
-        }
-        for (std::size_t i = 0; m_is_ok && (i < array.size()); ++i) {
-            kinds.push_back(static_cast<Seat_kind>(to_integer(array[i], 0, static_cast<int>(Seat_kind::bot))));
-        }
-        return kinds;
-    }
-
-    [[nodiscard]] auto get_host_role(const char* const key) -> Host_role
-    {
-        return static_cast<Host_role>(get_integer(key, 0, static_cast<int>(Host_role::observer)));
-    }
-
-    [[nodiscard]] auto get_ids(const char* const key) -> std::vector<unit_id_t>
-    {
-        std::vector<unit_id_t> ids;
-        for (const Json& value : get_array(key)) {
-            ids.push_back(static_cast<unit_id_t>(to_integer(value, 0, std::numeric_limits<unit_id_t>::max())));
-        }
-        return ids;
-    }
-
-    [[nodiscard]] auto get_players(const char* const key) -> std::vector<int>
-    {
-        const Json&      array = get_array(key);
-        std::vector<int> players;
-        if (array.size() > static_cast<std::size_t>(max_player_count)) {
-            fail();
-        }
-        for (std::size_t i = 0; m_is_ok && (i < array.size()); ++i) {
-            players.push_back(static_cast<int>(to_integer(array[i], 0, max_player_count - 1)));
-        }
-        return players;
-    }
-
-    [[nodiscard]] auto to_coordinate(const Json& x, const Json& y) -> Tile_coordinate
-    {
-        constexpr int64_t min = std::numeric_limits<coordinate_t>::min();
-        constexpr int64_t max = std::numeric_limits<coordinate_t>::max();
-        return Tile_coordinate{
-            static_cast<coordinate_t>(to_integer(x, min, max)),
-            static_cast<coordinate_t>(to_integer(y, min, max))
-        };
-    }
-
-    [[nodiscard]] auto get_coordinates(const char* const key) -> std::vector<Tile_coordinate>
-    {
-        const Json&                  array = get_groups(key, 2);
-        std::vector<Tile_coordinate> coordinates;
-        for (std::size_t i = 0; m_is_ok && (i < array.size()); i += 2) {
-            coordinates.push_back(to_coordinate(array[i], array[i + 1]));
-        }
-        return coordinates;
-    }
-
-    [[nodiscard]] auto get_coordinate(const char* const key) -> Tile_coordinate
-    {
-        const Json& array = get_array(key);
-        if (array.size() != 2) {
-            fail();
-        }
-        return m_is_ok ? to_coordinate(array[0], array[1]) : Tile_coordinate{};
-    }
-
-private:
-    [[nodiscard]] auto find(const char* const key) -> const Json*
-    {
-        if (!m_is_ok) {
-            return nullptr;
-        }
-        const Json::const_iterator i = m_json.find(key);
-        if (i == m_json.end()) {
-            fail();
-            return nullptr;
-        }
-        return &*i;
-    }
-
-    const Json& m_json;
-    bool        m_is_ok;
-};
-
-[[nodiscard]] auto to_json(const Tile_coordinate position) -> Json
-{
-    return Json::array({position.x, position.y});
 }
 
 [[nodiscard]] auto to_json(const std::vector<Tile_coordinate>& positions) -> Json
@@ -376,13 +80,13 @@ private:
     };
 }
 
-[[nodiscard]] auto read_parameters(Reader& parent, const Json& message) -> Public_parameters
+[[nodiscard]] auto read_parameters(Json_reader& parent, const Json& message) -> Public_parameters
 {
     if (!parent.has("parameters")) {
         parent.fail();
         return {};
     }
-    Reader reader{message["parameters"]};
+    Json_reader reader{message["parameters"]};
     const Public_parameters parameters{
         .coastal_city_count    = reader.get_integer("coastal_city_count"),
         .land_city_count       = reader.get_integer("land_city_count"),
@@ -421,7 +125,7 @@ private:
     };
 }
 
-[[nodiscard]] auto read_unit(Reader& reader) -> Unit
+[[nodiscard]] auto read_unit(Json_reader& reader) -> Unit
 {
     return Unit{
         .id                  = reader.get_u32     ("id"),
@@ -453,7 +157,7 @@ private:
     };
 }
 
-[[nodiscard]] auto read_enemy_unit(Reader& reader) -> Enemy_unit
+[[nodiscard]] auto read_enemy_unit(Json_reader& reader) -> Enemy_unit
 {
     return Enemy_unit{
         .id       = reader.get_u32("id"),
@@ -483,7 +187,7 @@ private:
     return json;
 }
 
-[[nodiscard]] auto read_event(Reader& reader) -> Known_event
+[[nodiscard]] auto read_event(Json_reader& reader) -> Known_event
 {
     Known_event event{
         .type         = static_cast<Event_type >(reader.get_integer("type",  0, static_cast<int>(Event_type::game_won))),
@@ -514,11 +218,11 @@ template <typename T>
 }
 
 template <typename T>
-[[nodiscard]] auto read_list(Reader& parent, const char* const key, T (&read_item)(Reader&)) -> std::vector<T>
+[[nodiscard]] auto read_list(Json_reader& parent, const char* const key, T (&read_item)(Json_reader&)) -> std::vector<T>
 {
     std::vector<T> items;
     for (const Json& json : parent.get_array(key)) {
-        Reader reader{json};
+        Json_reader reader{json};
         items.push_back(read_item(reader));
         if (!reader.is_ok()) {
             parent.fail();
@@ -528,66 +232,8 @@ template <typename T>
     return items;
 }
 
-[[nodiscard]] auto to_json(const Game_command& command) -> Json
-{
-    return std::visit(
-        [](const auto& concrete_command) -> Json {
-            using Command = std::decay_t<decltype(concrete_command)>;
-            if constexpr (std::is_same_v<Command, Move_command>) {
-                return Json{{"name", "move"}, {"unit", concrete_command.unit}, {"target", to_json(concrete_command.target)}};
-            } else if constexpr (std::is_same_v<Command, End_round_command>) {
-                return Json::object({{"name", "end_round"}});
-            } else if constexpr (std::is_same_v<Command, Set_production_command>) {
-                return Json{{"name", "set_production"}, {"city", concrete_command.city}, {"unit_type", concrete_command.type}};
-            } else if constexpr (std::is_same_v<Command, Capture_command>) {
-                return Json{{"name", "capture"}, {"unit", concrete_command.unit}, {"city_name", concrete_command.name}};
-            } else if constexpr (std::is_same_v<Command, Rename_city_command>) {
-                return Json{{"name", "rename_city"}, {"city", concrete_command.city}, {"city_name", concrete_command.name}};
-            } else if constexpr (std::is_same_v<Command, Load_command>) {
-                return Json{{"name", "load"}, {"carrier", concrete_command.carrier}, {"unit", concrete_command.unit}};
-            } else if constexpr (std::is_same_v<Command, Unload_command>) {
-                return Json{{"name", "unload"}, {"unit", concrete_command.unit}, {"target", to_json(concrete_command.target)}};
-            } else {
-                static_assert(std::is_same_v<Command, Resign_command>);
-                return Json::object({{"name", "resign"}});
-            }
-        },
-        command
-    );
-}
 
-[[nodiscard]] auto read_command(Reader& reader) -> Game_command
-{
-    const std::string name = reader.get_string("name");
-    if (name == "move") {
-        return Move_command{.unit = reader.get_u32("unit"), .target = reader.get_coordinate("target")};
-    }
-    if (name == "end_round") {
-        return End_round_command{};
-    }
-    if (name == "set_production") {
-        return Set_production_command{.city = reader.get_u32("city"), .type = reader.get_integer("unit_type")};
-    }
-    if (name == "capture") {
-        return Capture_command{.unit = reader.get_u32("unit"), .name = reader.get_string("city_name")};
-    }
-    if (name == "rename_city") {
-        return Rename_city_command{.city = reader.get_u32("city"), .name = reader.get_string("city_name")};
-    }
-    if (name == "load") {
-        return Load_command{.carrier = reader.get_u32("carrier"), .unit = reader.get_u32("unit")};
-    }
-    if (name == "unload") {
-        return Unload_command{.unit = reader.get_u32("unit"), .target = reader.get_coordinate("target")};
-    }
-    if (name == "resign") {
-        return Resign_command{};
-    }
-    reader.fail();
-    return End_round_command{};
-}
-
-[[nodiscard]] auto read_view_update(Reader& reader) -> View_update
+[[nodiscard]] auto read_view_update(Json_reader& reader) -> View_update
 {
     View_update update;
     update.turn               = reader.get_integer("turn");
@@ -770,7 +416,7 @@ auto encode(const Refusal_message& message) -> std::string
 auto decode_client_message(const std::string_view text) -> std::optional<Client_message>
 {
     const Json        json = parse(text);
-    Reader            reader{json};
+    Json_reader            reader{json};
     const std::string type = reader.get_string("type");
     if (type == "join") {
         Join_message message{.version = reader.get_integer("version", 0)};
@@ -802,7 +448,7 @@ auto decode_client_message(const std::string_view text) -> std::optional<Client_
         if (!reader.has("command")) {
             return std::nullopt;
         }
-        Reader       command_reader{json["command"]};
+        Json_reader       command_reader{json["command"]};
         Game_command command = read_command(command_reader);
         const bool   is_ok   = reader.is_ok() && command_reader.is_ok();
         return is_ok ? std::optional<Client_message>{Command_message{.request = request, .command = std::move(command)}} : std::nullopt;
@@ -813,7 +459,7 @@ auto decode_client_message(const std::string_view text) -> std::optional<Client_
 auto decode_host_message(const std::string_view text) -> std::optional<Host_message>
 {
     const Json        json = parse(text);
-    Reader            reader{json};
+    Json_reader            reader{json};
     const std::string type = reader.get_string("type");
     Host_message      message;
     if (type == "welcome") {

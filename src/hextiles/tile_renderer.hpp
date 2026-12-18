@@ -59,6 +59,7 @@ public:
 
     [[nodiscard]] auto get_multi_unit_tile  (std::array<int, Battle_type::bit_count> battle_type_players) const -> unit_tile_t;
     [[nodiscard]] auto get_single_unit_tile (int player, unit_t unit) const -> unit_tile_t;
+    [[nodiscard]] auto get_player_color     (int player) const -> glm::vec4; // the main color of the units of the player, from the tileset
     [[nodiscard]] auto get_special_unit_tile(int special_unit_tile_index) const -> unit_tile_t;
 
     [[nodiscard]] auto get_terrain_shape (terrain_tile_t terrain) const -> Pixel_coordinate;
@@ -110,7 +111,7 @@ private:
     {
         std::array<glm::vec4, player_color_shade_count> shades;
     };
-    //std::vector<Player_unit_colors> players_colors;
+    std::vector<Player_unit_colors> m_players_colors;
 
     void compose_tileset_texture(erhe::graphics::Command_buffer& command_buffer);
     void compose_multiple_unit_tile

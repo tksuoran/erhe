@@ -2,6 +2,7 @@
 
 #include "game/game.hpp"
 #include "game/ui_style.hpp"
+#include "game_recording.hpp"
 #include "menu_window.hpp"
 #include "tile_renderer.hpp"
 
@@ -66,6 +67,10 @@ void Game_window::start()
 
 void Game_window::imgui()
 {
+    if (m_game.is_reviewing()) {
+        reviewing_imgui();
+        return;
+    }
     const Session* const session = m_game.get_session();
     if (session == nullptr) {
         return;
@@ -84,6 +89,9 @@ void Game_window::imgui()
     if (is_closed) {
         big_text((m_game.get_rejoin_ticket() != nullptr) ? "Disconnected" : "The game has ended", bad_color);
         rejoin_button();
+    }
+    if (m_game.get_host_session() != nullptr) {
+        recording_imgui(*m_game.get_host_session());
     }
     resign_imgui();
     leave_imgui();
@@ -116,7 +124,57 @@ void Game_window::observer_imgui(Host_session& host)
     }
     observer_players_imgui(host);
     ImGui::Spacing();
+    recording_imgui(host);
     leave_imgui();
+}
+
+void Game_window::recording_imgui(const Host_session& host)
+{
+    if (!host.get_recording_error().empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, bad_color);
+        ImGui::TextWrapped("The game is not recorded: %s", host.get_recording_error().c_str());
+        ImGui::PopStyleColor();
+    } else if (!host.get_recording_path().empty()) {
+        ImGui::TextDisabled("Recorded in %s", host.get_recording_path().filename().string().c_str());
+        ImGui::SetItemTooltip("%s", host.get_recording_path().string().c_str());
+    }
+}
+
+void Game_window::reviewing_imgui()
+{
+    const Replay_control&  replay    = m_game.get_replay_control();
+    const Game_recording*  recording = replay.get_recording();
+    const Player_view* const view    = replay.get_view();
+    big_text("Reviewing", good_color);
+    ImGui::TextWrapped("%s", m_game.get_reviewed_path().filename().string().c_str());
+    ImGui::TextWrapped("The Replay window has the timeline, the pace and whose eyes you look through.");
+    if (!replay.get_error().empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, bad_color);
+        ImGui::TextWrapped("%s", replay.get_error().c_str());
+        ImGui::PopStyleColor();
+    }
+    if ((recording != nullptr) && (view != nullptr)) {
+        ImGui::SeparatorText("Players");
+        for (int player = 0; player < static_cast<int>(recording->header.players.size()); ++player) {
+            m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(player, player_icon_unit_type), 2);
+            ImGui::SameLine();
+            const bool    is_out = view->players[static_cast<std::size_t>(player)].eliminated;
+            const ImVec4& color  = ImGui::GetStyle().Colors[(player == view->current_player) ? ImGuiCol_Text : ImGuiCol_TextDisabled];
+            ImGui::TextColored(color, "%s%s%s", recording->header.players[static_cast<std::size_t>(player)].name.c_str(), get_note(recording->header.players[static_cast<std::size_t>(player)].kind), is_out ? " (out of the game)" : "");
+        }
+        if (replay.is_finished() && (view->winner != no_player)) {
+            ImGui::Spacing();
+            ImGui::TextWrapped("%s has won the game", view->players[static_cast<std::size_t>(view->winner)].name.c_str());
+        }
+    }
+    ImGui::Spacing();
+    if (ImGui::Button("Battle Oracle")) {
+        m_menu_window.show_battle_oracle();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Close Recording")) {
+        m_menu_window.show_menu();
+    }
 }
 
 // Who is out is told as of the moment that is shown

@@ -4,6 +4,7 @@
 #include "map_view_source.hpp"
 #include "player_view.hpp"
 #include "replay.hpp"
+#include "replay_timeline.hpp"
 #include "report.hpp"
 #include "types.hpp"
 #include "unit_orders.hpp"
@@ -31,6 +32,12 @@ constexpr int replay_speed_count = 5;
 
 [[nodiscard]] auto c_str(Replay_speed speed) -> const char*;
 
+// Where the recording comes from: a game that goes on, or a file that is complete as far as it goes
+enum class Replay_source : unsigned int {
+    live = 0,
+    file
+};
+
 enum class Replay_unit : unsigned int {
     command = 0,
     round, // of one player
@@ -45,7 +52,8 @@ public:
     explicit Replay_control(const Tiles& tiles);
 
     // Paused at the beginning, with the whole map. Without a game when the recording can not be replayed; get_error() tells why.
-    void open (std::shared_ptr<const Game_recording> recording);
+    // The timeline of a file is made at once, that of a live game follows the recording a few commands in each update().
+    void open (std::shared_ptr<const Game_recording> recording, Replay_source source = Replay_source::live);
     void close();
 
     // Playback follows this time; call it once per frame
@@ -58,6 +66,12 @@ public:
     void go_to          (std::size_t position);
     void go_live        (); // to the end, and plays on
     void step           (Replay_unit unit, Search_direction direction); // pauses
+    void jump           (Replay_marker marker, Search_direction direction); // pauses; does nothing when the timeline knows no such command
+
+    // A drag on the timeline: the view follows, the reports are made again at the end of the drag
+    void begin_scrub();
+    void scrub_to   (std::size_t position);
+    void end_scrub  ();
 
     [[nodiscard]] auto is_open        () const -> bool;
     [[nodiscard]] auto is_playing     () const -> bool;
@@ -67,10 +81,18 @@ public:
     [[nodiscard]] auto get_speed      () const -> Replay_speed;
     [[nodiscard]] auto get_view_player() const -> int;
     [[nodiscard]] auto get_error      () const -> const std::string&; // why the replay ends before the recording, or empty
+    [[nodiscard]] auto is_scrubbing   () const -> bool;
+    [[nodiscard]] auto get_source     () const -> Replay_source;
+    [[nodiscard]] auto get_recording  () const -> const Game_recording*; // nullptr when closed
+    [[nodiscard]] auto get_timeline   () -> Replay_timeline&;
+    [[nodiscard]] auto get_index_end  () const -> std::size_t; // commands the timeline knows
+    [[nodiscard]] auto get_index_entry(std::size_t command) const -> const Replay_index_entry*; // nullptr when the timeline does not know it
+    [[nodiscard]] auto get_report_build_count() const -> int; // how many times the reports were made again from the start of their span
 
     // Implements Map_view_source
     void select_hex (Tile_coordinate position) override;
     void select_unit(unit_id_t unit) override;
+    void go_to_report(const Report& report) override; // pauses
     [[nodiscard]] auto get_view         () const -> const Player_view* override;
     [[nodiscard]] auto get_selected_hex () const -> std::optional<Tile_coordinate> override;
     [[nodiscard]] auto get_selected_unit() const -> const Unit* override;
@@ -83,12 +105,21 @@ private:
     void walk_to      (std::size_t position); // forward, with the reports of each command
     void rebuild      (std::size_t position); // the reports too
     void add_reports  ();
+    void add_notes_up_to(std::size_t position); // the notes that were written before it, for the whole map
+    void extend_index (std::size_t count);
     void update_view  ();
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
 
     const Tiles&                          m_tiles;
     std::shared_ptr<const Game_recording> m_recording; // outlives the replay
     std::optional<Replay>                 m_replay;
+    std::optional<Replay>                 m_index_replay; // runs ahead of m_replay to make the timeline; has no keyframes
+    Replay_timeline                       m_timeline;
+    Replay_source                         m_source     {Replay_source::live};
+    bool                                  m_is_scrubbing{false};
+    bool                                  m_has_stale_reports{false}; // a scrub moved the position without them
+    std::size_t                           m_note_cursor{0};           // the next note that has not been reported
+    int                                   m_report_build_count{0};
     Replay_speed                          m_speed      {Replay_speed::commands_4};
     int                                   m_view_player{no_player};
     bool                                  m_is_playing {false};

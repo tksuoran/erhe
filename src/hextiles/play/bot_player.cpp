@@ -67,6 +67,11 @@ void Bot_player::close()
     m_session.close();
 }
 
+auto Bot_player::send_note(const std::string& text) -> bool
+{
+    return m_session.send_note(text);
+}
+
 auto Bot_player::get_session() const -> const Client_session&
 {
     return m_session;

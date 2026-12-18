@@ -43,6 +43,8 @@ erhe_target_sources_grouped(
     rejoin_store.hpp
     replay_control.cpp
     replay_control.hpp
+    replay_timeline.cpp
+    replay_timeline.hpp
     report.cpp
     report.hpp
     unit_orders.cpp

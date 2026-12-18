@@ -25,6 +25,7 @@ constexpr float       game_start_zoom    = 3.0f;
 constexpr float       observer_zoom      = 2.0f; // the land map of the host window fits
 constexpr const char* c_rejoin_directory = "state/hextiles/rejoin";
 constexpr const char* c_connection_path  = "state/hextiles/connection.json";
+constexpr const char* c_recording_path   = "state/hextiles/recordings"; // every game of this program is written here
 constexpr const char* c_bot_address      = "127.0.0.1"; // bots join the host of this process
 
 }
@@ -63,11 +64,13 @@ Game::Game(
     , m_replay_control  {tiles}
     , m_rejoin_store    {c_rejoin_directory}
     , m_connection_store{c_connection_path}
+    , m_recording_directory{c_recording_path}
     , m_map_presenter   {map_window, m_control, tile_renderer, tiles}
     , m_game_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
     , m_host_window     {imgui_renderer, imgui_windows, *this, map_editor, menu_window, tile_renderer, tiles}
     , m_join_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
-    , m_replay_window   {imgui_renderer, imgui_windows, m_replay_control}
+    , m_replay_window   {imgui_renderer, imgui_windows, m_replay_control, tile_renderer}
+    , m_replays_window  {imgui_renderer, imgui_windows, *this, menu_window, tiles}
     , m_reports_window  {imgui_renderer, imgui_windows, m_control, map_window}
     , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer, tiles}
 {
@@ -164,6 +167,26 @@ auto Game::is_commanding() const -> bool
     return m_is_playing && (m_source == &m_control);
 }
 
+auto Game::is_reviewing() const -> bool
+{
+    return m_is_reviewing;
+}
+
+auto Game::get_reviewed_path() const -> const std::filesystem::path&
+{
+    return m_reviewed_path;
+}
+
+auto Game::get_recording_directory() const -> const std::filesystem::path&
+{
+    return m_recording_directory;
+}
+
+void Game::request_open_recording(const std::filesystem::path& path)
+{
+    m_request = Open_recording_request{.path = path};
+}
+
 auto Game::is_observer() const -> bool
 {
     return (m_host_session != nullptr) && (m_host_session->get_lobby().host_role == Host_role::observer);
@@ -256,16 +279,18 @@ void Game::carry_out(const Host_request& request)
 {
     std::unique_ptr<Host_session> session = std::make_unique<Host_session>(m_tiles);
     Host_session* const           host    = session.get();
+    Host_settings                 settings = request.settings;
+    settings.recording_directory = m_recording_directory;
     set_session(std::move(session));
     m_host_session = host;
     m_session->set_lobby_handler([this](const Lobby_state&) -> void { m_host_window.on_lobby_changed(); });
     m_control.set_session(m_session.get());
-    m_bot_port  = request.settings.port;
+    m_bot_port  = settings.port;
     m_bot_count = 0;
     if (is_valid_player_name(request.settings.player_name)) { // an observer needs none
         m_connection_store.remember_host(request.settings.player_name, request.settings.port);
     }
-    m_host_window.on_lobby_opened(host->open(request.settings));
+    m_host_window.on_lobby_opened(host->open(settings));
 }
 
 void Game::carry_out(const Join_request& request)
@@ -321,6 +346,29 @@ void Game::carry_out(const Observe_request&)
     m_replay_control.play();
 }
 
+void Game::carry_out(const Open_recording_request& request)
+{
+    m_replays_window.set_message({});
+    const Recording_result result = read_recording_file(m_tiles, request.path);
+    if (result.recording_status != Recording_status::ok) {
+        m_replays_window.set_message(fmt::format("{}: {}", request.path.filename().string(), result.message)); // a game that runs goes on
+        return;
+    }
+    leave();
+    m_is_reviewing  = true;
+    m_reviewed_path = request.path;
+    m_game_window.start();
+    show_source(m_replay_control, nullptr);
+    m_replay_control.open(result.recording, Replay_source::file); // calls on_change()
+    if (!m_replay_control.is_open()) {
+        const std::string reason = m_replay_control.get_error();
+        leave();
+        m_replays_window.set_message(fmt::format("{}: {}", request.path.filename().string(), reason));
+        return;
+    }
+    m_replays_window.hide_window();
+}
+
 void Game::show_source(Map_view_source& source, Player_control* const control)
 {
     m_source = &source;
@@ -373,6 +421,8 @@ void Game::leave()
     }
     m_control.set_session(nullptr);
     m_replay_control.close();
+    m_is_reviewing = false;
+    m_reviewed_path.clear();
     show_source(m_control, &m_control); // after both, since the windows read the source at once
     m_replay_window   .stop();
     m_game_window     .hide_window();
@@ -417,6 +467,7 @@ void Game::hide_windows()
     m_host_window     .hide_window();
     m_join_window     .hide_window();
     m_replay_window   .hide_window();
+    m_replays_window  .hide_window();
     m_reports_window  .hide_window();
     m_selection_window.hide_window();
 }
@@ -523,6 +574,11 @@ auto Game::get_host_window() -> Host_window&
 auto Game::get_join_window() -> Join_window&
 {
     return m_join_window;
+}
+
+auto Game::get_replays_window() -> Replays_window&
+{
+    return m_replays_window;
 }
 
 } // namespace hextiles

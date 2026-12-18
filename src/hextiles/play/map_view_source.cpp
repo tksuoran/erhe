@@ -15,6 +15,10 @@ void Map_view_source::set_change_handler(Change_handler handler)
     m_change_handler = std::move(handler);
 }
 
+void Map_view_source::go_to_report(const Report&)
+{
+}
+
 void Map_view_source::notify(const Control_change change) const
 {
     if (m_change_handler) {

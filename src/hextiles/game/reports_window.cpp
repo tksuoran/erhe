@@ -11,6 +11,7 @@
 #include <imgui/imgui.h>
 
 #include <cstddef>
+#include <optional>
 #include <span>
 
 namespace hextiles {
@@ -22,6 +23,7 @@ namespace {
     switch (tone) {
         case Report_tone::good: return good_color;
         case Report_tone::bad:  return bad_color;
+        case Report_tone::note: return waiting_color;
         default:                return ImGui::GetStyle().Colors[ImGuiCol_Text];
     }
 }
@@ -60,6 +62,7 @@ void Reports_window::imgui()
         ImGui::TextDisabled("Nothing to report");
         return;
     }
+    std::optional<Report> clicked;
     for (const Report_log::Round& round : log.get_rounds()) {
         ImGui::PushID(static_cast<int>(round.begin));
         ImGui::TextDisabled("Turn %d, round %d of %s", round.turn, round.round, view->players[round.player].name.c_str());
@@ -70,13 +73,21 @@ void Reports_window::imgui()
                 ImGui::TextColored(new_color, "New");
                 ImGui::SameLine(0.0f, 8.0f);
             }
-            if (wrapped_selectable(report.text.c_str(), get_color(report.tone)) && report.location.has_value()) {
-                m_map_window.scroll_to(report.location.value());
-                m_source->select_hex(report.location.value());
+            if (wrapped_selectable(report.text.c_str(), get_color(report.tone))) {
+                clicked = report; // acted on below, since a replay makes its reports again
             }
             ImGui::PopID();
         }
         ImGui::PopID();
+    }
+    if (clicked.has_value()) {
+        if (clicked.value().position.has_value()) {
+            m_source->go_to_report(clicked.value()); // a replay moves to it, and the view shows the units as they were
+        }
+        if (clicked.value().location.has_value()) {
+            m_map_window.scroll_to(clicked.value().location.value());
+            m_source->select_hex(clicked.value().location.value());
+        }
     }
 }
 

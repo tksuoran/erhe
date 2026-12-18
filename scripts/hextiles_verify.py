@@ -6,7 +6,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
 
     python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>]
                                        [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
-                                       [--only-observe]
+                                       [--only-observe] [--only-replay]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -17,6 +17,10 @@ Groups; without an --only-* option all of them run:
                  hextiles_sim, which has to be beside hextiles, writes for the same definitions
   --only-observe a host in the observer role that watches a game of two bots to its end, one that can not watch because
                  a human plays, and one that plays against a bot and has nothing to observe with
+  --only-replay  recordings: a game of bots that is written as it is played, a host that is killed in the middle of one and a
+                 new process that opens its file up to the last command, the timeline (scrub, drag, jumps, a click on a
+                 report), a complete game opened from the menu without a host, and the file of a game with a human that
+                 can not be opened while it runs
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -1220,6 +1224,233 @@ def observe(host, client, players):
         check(player.quit() == 0, f"{player.name} ends without a failed step")
 
 
+RECORDING_DIRECTORY = os.path.join("state", "hextiles", "recordings")
+UNFINISHED_GAME_COMMANDS = 1500  # the host is killed when its file has this many commands
+EVENT_ATTACK, EVENT_CITY_CAPTURED, EVENT_PLAYER_ELIMINATED = 0, 3, 5
+
+
+def recording_paths(working_directory):
+    directory = os.path.join(working_directory, RECORDING_DIRECTORY)
+    if not os.path.isdir(directory):
+        return []
+    return sorted(os.path.join(directory, name) for name in os.listdir(directory) if name.endswith(".jsonl"))
+
+
+def read_recording(path):
+    """The complete lines of a recording file as objects: the header, the commands and the others."""
+    with open(path, "rb") as file:
+        data = file.read()
+    lines = [json.loads(line) for line in data.split(b"\n")[:-1]]  # the part after the last line feed is cut
+    commands = [line for line in lines if line["type"] == "command"]
+    return lines[0], commands, lines
+
+
+def marker_positions(commands, event_type):
+    """The positions after the commands that have an event of the type, as the timeline marks them."""
+    return [i + 1 for i, command in enumerate(commands) if any(event["type"] == event_type for event in command["events"])]
+
+
+def wait_for_recording_commands(process, directory, count):
+    """Polls the file of the newest game until it has the commands; the host writes each when it is executed."""
+    def has_commands():
+        paths = recording_paths(directory)
+        return bool(paths) and len(read_recording(paths[-1])[1]) >= count
+    editor_build.wait_for_process_condition(process, has_commands, 600, f"{count} commands in the recording")
+
+
+def open_replays(player, row_count):
+    return player.play(click("Replays", "Menu"), {"wait": {"min_replays": row_count}})
+
+
+def check_list_of_the_host(host, winner, count):
+    view = open_replays(host, count)
+    rows = view["replays"]["rows"]
+    check(len(rows) == count and rows[0]["status"] == "ok" and rows[0]["is_finished"], "the game that ended is in the list once the host closed it")
+    check(rows[0]["winner"] == winner and rows[0]["turn"] > 0 and [p["kind"] for p in rows[0]["players"]] == ["bot", "bot"], "with its winner, its turns and the kinds of its players")
+    host.screenshot("00_list_after_the_game")
+    host.play(click("Back to Menu", "Replays"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
+    return rows[0]
+
+
+def record_games(host, client):
+    """Three games of one host; returns the directory of the files, once the host is killed."""
+    shutil.rmtree(os.path.join(host.working_directory, RECORDING_DIRECTORY), ignore_errors=True)
+
+    # A complete game of two bots
+    open_observer_lobby(host, find_free_port())
+    host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 1}}, click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}},
+              click("Start", "Host Game"), {"wait": {"replay": True}})
+    view = host.play(*choose_in_replay("Speed", "As they come"), click("Live", "Replay"), {"wait": {"game_over": True}, "timeout_s": OBSERVED_GAME_TIMEOUT_S})
+    check(view["recording_error"] == "" and view["recording_path"].endswith(".jsonl"), "a game is written to a file without anybody asking")
+    path = os.path.join(host.working_directory, view["recording_path"])
+    winner = view["winner"]
+    host.screenshot("01_game_that_is_recorded")
+    check(len(recording_paths(host.working_directory)) == 1 and os.path.dirname(path) == os.path.join(host.working_directory, RECORDING_DIRECTORY), "in state/hextiles/recordings of the working directory")
+    mode = os.stat(path).st_mode & 0o777
+    check(mode & 0o077 == 0, f"readable by the user only (mode {mode:o})")
+    leave_game(host)
+    row = check_list_of_the_host(host, winner, 1)
+    header, commands, lines = read_recording(path)
+    check(len(commands) > 1000 and lines[-1]["type"] == "end" and lines[-1]["winner"] == winner, f"the file has the end of the game and {len(commands)} commands")
+    check(row["file_size"] == os.path.getsize(path), f"{os.path.getsize(path)} bytes")
+    print(f"     the file of the complete game: {os.path.getsize(path)} bytes, {len(commands)} commands, {path}", flush=True)
+
+    # A game with a human: recorded too, and its file is refused while it runs
+    port = find_free_port()
+    open_observer_lobby(host, port)
+    client.play({"join": {"name": "Cid", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
+    host.play({"wait": {"lobby_players": 1}}, click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}})
+    view = host.play(click("Start", "Host Game"), {"wait": {"item": {"item": "Leave Game", "window": "Game"}}})
+    running_path = os.path.join(host.working_directory, view["recording_path"])
+    check(len(recording_paths(host.working_directory)) == 2 and running_path != path and running_path.endswith(".jsonl"), "a game with a human is recorded too, in a file of its own")
+    client.play({"wait": {"own_turn": True}}, click("End Round", "Game"), {"wait": {"own_turn": True}})
+    view = host.play({"open_recording": running_path}, {"wait": {"replays_message": "still being played"}})
+    check(not view["is_reviewing"] and view["state"] == "playing", "the file of a game that runs is refused, and the game goes on")
+    check("still being played" in view["replays"]["message"], f"with the reason: {view['replays']['message']}")
+    host.screenshot("02_refused_while_it_runs")
+    leave_game(host)
+    client.play({"wait": {"state": "closed"}}, click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
+    view = open_replays(host, 2)
+    check(view["replays"]["rows"][0]["status"] == "ok" and not view["replays"]["rows"][0]["is_finished"] and view["replays"]["rows"][0]["players"][0]["kind"] == "human",
+          "the file of the game with a human opens once the host has closed it")
+    host.screenshot("03_list_with_a_human")
+    host.play(click("Open", "Replays", 0), {"wait": {"reviewing": True, "replay": True}})
+    view = host.play({"wait": {"min_replay_index": 1}})
+    check(view["state"] == "closed" and view["replay"]["source"] == "file" and view["replay"]["error"] == "", "and shows the game with no running session (the closed one of Leave stays)")
+    host.play(click("Close Recording", "Game"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
+
+    # A game that is killed in the middle
+    open_observer_lobby(host, find_free_port(), parameters={"seed": SEED + 1})
+    host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 1}}, click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}},
+              click("Start", "Host Game"), {"wait": {"replay": True}})
+    wait_for_recording_commands(host.process, host.working_directory, UNFINISHED_GAME_COMMANDS)
+    host.process.kill()
+    host.process.wait()
+    print("     the host was killed in the middle of the game", flush=True)
+    return path
+
+
+def check_timeline(viewer, commands):
+    """On the file of a game that was cut: the index of the whole file, a click, a drag and the jumps."""
+    count = len(commands)
+    view = viewer.play({"wait": {"min_replay_index": count}})
+    replay = view["replay"]
+    check(replay["end"] == count and replay["index_end"] == count and replay["error"] == "", f"the whole file is in the timeline: {count} commands")
+    markers = (len(marker_positions(commands, EVENT_ATTACK)), len(marker_positions(commands, EVENT_CITY_CAPTURED)), len(marker_positions(commands, EVENT_PLAYER_ELIMINATED)))
+    check((replay["battles"], replay["captures"], replay["eliminations"]) == markers, f"with the battles, captures and eliminations of the file: {markers}")
+    check(replay["position"] == 0 and not replay["is_playing"] and view["player"] == -1, "it opens at the beginning, paused, with the whole map")
+    viewer.screenshot("11_opened")
+    previous_turn = 0
+    for fraction in (4, 2):
+        view = viewer.play({"replay_to": count // fraction})
+        check(view["replay"]["position"] == count // fraction and view["turn"] >= previous_turn, f"position {count // fraction}: turn {view['turn']}, {len(view['reports'])} reports")
+        previous_turn = view["turn"]
+        viewer.screenshot(f"12_position_{count // fraction}")
+    view = viewer.play({"replay_to": count})
+    check(view["replay"]["position"] == count and view["winner"] == -1 and not view["replay"]["is_finished"], "up to its last command, where nobody has won")
+    viewer.screenshot("13_last_command")
+
+    # A click on the timeline goes to that place, a drag scrubs and makes the reports when it ends
+    view = viewer.play({"replay_to": 0}, click("Timeline", "Replay"), {"wait": {"min_replay_position": 1}})
+    middle = view["replay"]["position"]
+    check(abs(middle - count // 2) <= (count // 25) + 2, f"a click in the middle of the timeline: position {middle} of {count}")
+    builds = view["replay"]["report_build_count"]
+    view = viewer.play({"drag_timeline": {"from": middle, "to": count // 4}}, {"wait": {"scrubbing": False}})
+    check(abs(view["replay"]["position"] - count // 4) <= (count // 25) + 2, f"a drag to a quarter: position {view['replay']['position']}")
+    check(view["replay"]["report_build_count"] == builds + 1, "the reports were made once, when the drag ended")
+    viewer.screenshot("14_after_a_drag")
+
+    # The jumps
+    battles = marker_positions(commands, EVENT_ATTACK)
+    view = viewer.play({"replay_to": 0}, click("Battle >", "Replay"), {"wait": {"min_replay_position": battles[0]}})
+    check(view["replay"]["position"] == battles[0] and not view["replay"]["is_playing"], f"the first battle is at position {battles[0]}")
+    check(any("attacked" in report["text"] for report in view["reports"]), "its report is there")
+    viewer.screenshot("15_first_battle")
+    view = viewer.play(click("Battle >", "Replay"), {"wait": {"min_replay_position": battles[1]}})
+    check(view["replay"]["position"] == battles[1], "the next battle")
+    view = viewer.play(click("< Battle", "Replay"), {"wait": {"replay_position": battles[0]}})
+    check(view["replay"]["position"] == battles[0], "and back to the one before")
+    view = viewer.play({"replay_to": count}, click("< Battle", "Replay"), {"wait": {"replay_position": battles[-1]}})
+    check(view["replay"]["position"] == battles[-1], "from the end to the last battle")
+    return view
+
+
+def check_complete_game(viewer, row_count, winner):
+    """The older file: a game that ended, opened from the menu with no host and no session."""
+    view = open_replays(viewer, row_count)
+    rows = view["replays"]["rows"]
+    complete = next(index for index, row in enumerate(rows) if row["is_finished"])
+    check(rows[0]["status"] == "ok" and not rows[0]["is_finished"] and rows[complete]["winner"] == winner, "the list has the game that was cut, newest first, and the game that ended with its winner")
+    viewer.screenshot("20_list")
+    view = viewer.play(click("Open", "Replays", complete), {"wait": {"reviewing": True, "replay": True}})
+    check(view["state"] == "none" and view["is_reviewing"] and view["replay"]["source"] == "file" and not view["is_observer"], "it opens with no session and no host")
+    view = viewer.play({"wait": {"min_replay_index": view["replay"]["end"]}})
+    end = view["replay"]["end"]
+    _, commands, lines = read_recording(rows_path(viewer, complete))
+    check(end == len(commands), f"the whole game: {end} commands")
+    viewer.screenshot("21_complete_game_opened")
+    view = viewer.play({"replay_to": end})
+    check(view["winner"] == winner and view["replay"]["is_finished"] and view["players"][1 - winner]["eliminated"], "at the end the winner has won")
+    viewer.screenshot("22_complete_game_end")
+
+    eliminations = marker_positions(commands, EVENT_PLAYER_ELIMINATED)
+    captures = marker_positions(commands, EVENT_CITY_CAPTURED)
+    view = viewer.play({"replay_to": 0}, click("Elimination >", "Replay"), {"wait": {"min_replay_position": eliminations[0]}})
+    check(view["replay"]["position"] == eliminations[0], f"the jump to the elimination is at position {eliminations[0]}")
+    view = viewer.play({"replay_to": 0}, click("Capture >", "Replay"), {"wait": {"min_replay_position": captures[0]}})
+    check(view["replay"]["position"] == captures[0] and any("captured" in report["text"] for report in view["reports"]), f"the jump to the first capture is at position {captures[0]}")
+    viewer.screenshot("23_first_capture")
+
+    # A click on a report moves the position to it
+    view = viewer.play({"replay_to": end // 2})
+    report = next(report for report in reversed(view["reports"]) if report["position"] is not None and report["position"] < view["replay"]["position"] - 3 and not report["is_note"])
+    view = viewer.play(click(report["text"], "Reports"), {"wait": {"replay_position": report["position"]}})
+    check(view["replay"]["position"] == report["position"] and not view["replay"]["is_playing"], f"a click on a report goes to its position {report['position']}")
+    viewer.screenshot("24_report_clicked")
+
+    # Playing goes on, the speed and the eyes are those of observing
+    view = viewer.play(*choose_in_replay("Speed", "64 per second"), click("Play", "Replay"), {"wait": {"min_replay_position": report["position"] + 100}}, click("Pause", "Replay"))
+    check(view["replay"]["position"] >= report["position"] + 100, "Play goes on from there")
+    view = viewer.play(*choose_in_replay("View", "What Bot 1 sees"))
+    check(view["player"] == 0 and view["known_hex_count"] <= view["map"][0] * view["map"][1], "and the view of one player")
+    viewer.screenshot("25_one_player_sees")
+    view = viewer.play(click("Close Recording", "Game"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
+    check(not view["is_reviewing"] and view["replay"] is None and view["state"] == "none", "Close Recording goes back to the menu")
+
+
+def rows_path(viewer, index):
+    return os.path.join(viewer.working_directory, RECORDING_DIRECTORY, viewer.view["replays"]["rows"][index]["file"])
+
+
+def replay(host, client, players):
+    complete_path = record_games(host, client)
+    viewer = Player("viewer", host.executable, host.working_directory, "hextiles_verify_replay_view")
+    players.append(viewer)
+    try:
+        paths = recording_paths(host.working_directory)
+        check(len(paths) == 3, "three files, none overwritten")
+        cut_path = paths[-1]
+        header, commands, lines = read_recording(cut_path)
+        check(len(commands) >= UNFINISHED_GAME_COMMANDS and lines[-1]["type"] != "end", f"the file of the killed game has {len(commands)} commands and no end")
+
+        view = open_replays(viewer, 3)
+        rows = view["replays"]["rows"]
+        check([row["status"] for row in rows] == ["ok", "ok", "ok"], "the lock of the killed host is gone, so all three can be opened")
+        check(not rows[0]["is_finished"] and rows[0]["players"][0]["name"] == "Bot 1" and rows[0]["turn"] > 0, f"the killed game is listed as not finished, in turn {rows[0]['turn']}")
+        viewer.screenshot("10_list")
+        view = viewer.play(click("Open", "Replays", 0), {"wait": {"reviewing": True, "replay": True}})
+        check_timeline(viewer, commands)
+        viewer.play(click("Close Recording", "Game"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
+
+        winner = next(line["winner"] for line in read_recording(complete_path)[2] if line["type"] == "end")
+        check_complete_game(viewer, 3, winner)
+        check(viewer.quit() == 0, "the new process ends without a failed step")
+        players.remove(viewer)
+    finally:
+        viewer.stop()
+    check(client.quit() == 0, "the client ends without a failed step")
+
+
 def check_oracle(host, client, players):
     check_oracle_without_game(host)
     check_oracle_in_game(host, client)
@@ -1245,8 +1476,9 @@ def main():
     parser.add_argument("--only-players", action="store_true", help="run this group")
     parser.add_argument("--only-oracle", action="store_true", help="run this group")
     parser.add_argument("--only-observe", action="store_true", help="run this group")
+    parser.add_argument("--only-replay", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe)
+    runs_all = not (args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -1258,6 +1490,8 @@ def main():
         groups.append(("hextiles_verify_oracle", check_oracle, 2))
     if runs_all or args.only_observe:
         groups.append(("hextiles_verify_observe", observe, 2))
+    if runs_all or args.only_replay:
+        groups.append(("hextiles_verify_replay", replay, 2))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")

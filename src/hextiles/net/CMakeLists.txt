@@ -7,7 +7,11 @@ erhe_target_sources_grouped(
     client_session.hpp
     host_session.cpp
     host_session.hpp
+    json_reader.cpp
+    json_reader.hpp
     protocol.cpp
+    recording_file.cpp
+    recording_file.hpp
     protocol.hpp
     session.cpp
     session.hpp

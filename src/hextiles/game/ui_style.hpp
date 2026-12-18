@@ -1,5 +1,7 @@
 #pragma once
 
+#include "types.hpp"
+
 #include <imgui/imgui.h>
 
 namespace hextiles {

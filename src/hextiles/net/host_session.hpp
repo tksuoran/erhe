@@ -4,6 +4,7 @@
 #include "game_setup.hpp"
 #include "game_state.hpp"
 #include "map.hpp"
+#include "recording_file.hpp"
 #include "session.hpp"
 #include "view_update.hpp"
 
@@ -14,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -38,6 +40,7 @@ public:
     std::chrono::milliseconds join_timeout    {std::chrono::seconds{10}};
     Alive_timing              alive_timing;
     std::chrono::seconds      turn_limit      {60};         // per turn for seats that are not human, over all its rounds; 0 is none
+    std::filesystem::path     recording_directory;          // every game is written there as it is played; empty: not written
     std::function<std::chrono::steady_clock::time_point()> clock; // of every timeout of the host; empty is steady_clock::now()
 };
 
@@ -92,6 +95,10 @@ public:
     [[nodiscard]] auto get_live_recording() const -> std::shared_ptr<const Game_recording>;
 
     [[nodiscard]] auto get_public_status() const -> Public_status;
+
+    // Why the recording of the game is not written to a file, or empty; the game goes on
+    [[nodiscard]] auto get_recording_error() const -> const std::string&;
+    [[nodiscard]] auto get_recording_path () const -> const std::filesystem::path&; // of the game that runs or ran last; empty when none
 
     // For a player who does not come back (rule R14); the next poll() does it
     [[nodiscard]] auto resign_away_player(int player) -> Host_result;
@@ -157,6 +164,7 @@ private:
     void keep_alive        ();
     void run_turn_limit    ();
     void on_round_changed  (); // after a command that was accepted
+    void check_recording_writer();
     void send_turn_limit   (int player);
     [[nodiscard]] auto now () const -> std::chrono::steady_clock::time_point;
     [[nodiscard]] auto has_limit(int player) const -> bool;
@@ -178,6 +186,9 @@ private:
     Setup_result                m_setup_result{Setup_result::ok};
     Game_state                  m_state;
     std::shared_ptr<Game_recording> m_recording; // of every game, also when the gate is closed
+    std::unique_ptr<Recording_writer> m_recording_writer; // holds the lock of the file until close()
+    std::string                 m_recording_error;
+    std::filesystem::path       m_recording_path;
     std::vector<Seat>           m_seats;
     std::vector<Peer>           m_peers;
     std::deque<Command_message> m_local_commands; // of the host's player, executed by poll()

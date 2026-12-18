@@ -182,7 +182,7 @@ turn of its seat is executed as that turn's command, since the host can not tell
 | < Turn, < Round, < Command | Back to the beginning of the turn of all players, of the round of one, or by one command; again: the one before it |
 | Command >, Round >, Turn > | Forward, up to what has happened so far. Every step pauses |
 | Play, Pause | The game of the players goes on during a pause |
-| Live | Jumps to what happens now and plays on |
+| Live | Jumps to what happens now and plays on. In an opened recording nothing is live and the button is End, to the last command |
 | 4 per second | The commands shown in a second: 1, 4, 16, 64, or as they come |
 | Whole map | Or what one player sees; the reports are then those of the player |
 
@@ -196,6 +196,42 @@ away and who is out. There is no map, no Replay window and no item for it in the
 long as the `Replay`. `Game::update()` gives it the time. Several commands that are due in one frame make one change of the view, and a paused
 replay does nothing. Reports are made from the recorded events for the chosen view; after a jump or a step back they cover the last 300
 commands. Every time `Replay_control` opens, it starts at the beginning with the whole map.
+
+## Reviewing a game
+
+Every game that a `Host_session` runs is written to `state/hextiles/recordings/` as it is played: no setting, no action, for games
+with humans, bots and AI agents alike, and with no directory (tests, `Host_settings::recording_directory`) nothing is written. The
+file name is the local start time and the names of the players (`2026-12-18_17-52-13_Bot_1_Bot_2.jsonl`); a name is cut to 12 characters
+of letters, digits and `-`, and a game of the same second gets a `_2`, `_3` suffix. A recording is never deleted or overwritten.
+
+Menu > Replays lists the files, newest first: the date, the players with their kinds, the winner or "Not finished", and the turns.
+The list is read when the window opens and on Refresh, and a file costs its first line and the last 192 KiB, so hundreds of
+large files are quick. A file that can not be opened says why instead of Open: the game is still being played (the writer holds
+the lock), the file is not a recording, or its format version, `rules_version` or definitions are not those of this program. Open
+shows the game in the windows of observing (Replay, map, Selection, Reports) with no session and no host; Close Recording in the
+Game window, or Back to Menu, returns to the menu. A game that was observed live is in the list when the host has closed it.
+
+The timeline of the Replay window shows the whole recording: a tick for each turn, a band in the color of the player whose round it
+is, and a lane each for battles, captures and eliminations. A click or a drag on it goes to that position. During a drag the map follows and the
+reports are made once, when the drag ends. The buttons < Battle, Battle >, < Capture, Capture >, < Elimination and
+Elimination > jump to the position after the previous or next such command. A click on a report goes to its position; players' notes
+are reports of their own, shown in the whole map view when the position reaches them. The timeline of a file is whole when it
+opens; that of a running game grows 256 commands per frame behind a second `Replay` that runs ahead of the shown one. The columns
+for the drawing are made again only when the width, the end or the count of the index changes (`play/replay_timeline.hpp`).
+
+The file is JSON Lines, one object per line with a `type`, flushed after each line, in the format `recording_format_version`
+(`net/recording_file.hpp`): `header` (the format version, `rules_version`, the hash of the definitions, the start time, the players,
+the parameters, the map and the text of the definition files), `command` (the player, who issued it, the command, its events),
+`note`, `turn_end` (the number of the command, the turn, the state hash and the counts of cities and units of each player) and `end`
+(the winner, the turn, the number of commands). The file mode is 0600 and the writer holds an exclusive OS lock (`flock`;
+`LockFileEx` on Windows, whose code is not compiled on Linux) for as long as the host session is open; the lock of a killed process
+vanishes, and such a file is opened up to its last complete line. A write error is logged once and shown to the host in the Game
+window; the game goes on.
+
+A file is untrusted input. The reader refuses before it makes objects: a header over 2 MiB, a line over 64 KiB, a file over 128 MiB,
+an unknown type, a number outside its range, a name that is not UTF-8 text, a map that does not fit the size it states. `Replay` checks
+the rest, as for a recording from the network. A cut last line is dropped; a broken line in the middle makes the file refused with its
+number. Each refusal is its own `Recording_status` and names both values, for example the format version of the file and of the program.
 
 ## Observing gate
 
@@ -220,7 +256,7 @@ holds it, so a `Replay` that follows a game stays valid when the host opens the 
 `Game_recording::notes` has what players wrote, each with the player and its position, the count of commands recorded before
 it. `Client_session::send_note()` sends one, during the game and after its end, also from a player who is out. A note is 1 - 1000
 bytes of UTF-8 without control characters other than line feeds; the host ends the connection that sends another one. It sends notes to
-nobody, gives no answer, and drops what a player writes after its 1000th note of the game. A replay does not read them.
+nobody, gives no answer, and drops what a player writes after its 1000th note of the game. A `Replay` does not read them; `Replay_control` shows them as reports.
 
 A `Replay` (`core/replay.hpp`) takes the state to any position, a count of commands, of a recording that can still grow. It
 executes the commands again, from the nearest of its keyframes: at most 256 copies of the state, at first one for every 256
@@ -370,15 +406,17 @@ step has another value). The log names each step and the reason when one fails.
 | --- | --- |
 | `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed` too. Also `role` (`player`, `observer`), `turn_limit` in seconds and `map` (`map_editor`, `one_land_mass`) |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
-| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded) |
+| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `min_replays` (rows of the Replays window), `replays_message` (text in its message) |
 | `{"replay_to": <position>}` | Pauses the replay and goes to the position, a count of commands, once the recording has it |
+| `{"open_recording": "<path>"}` | Opens a recording file as the Open button of the Replays window does; a refusal is the message of that window |
+| `{"drag_timeline": {"from", "to"}}` | Drags on the timeline of the Replay window from one position to another, a count of commands |
 | `{"click": {"item", "window", "index"}}`, `{"click": "<item>"}` | Left click on an ImGui item by the label it shows |
 | `{"enter": {"item", "window", "index", "text"}}` | Replaces the text of a field |
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |
 | `{"point_hex": {"x", "y"}}` | Moves the pointer onto a hex of the map, scrolled into view, without a click |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `replay` the state of the Replay window or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -387,4 +425,6 @@ processes and plays the beginning of a game and a short whole one (`--only-game`
 new process (`--only-rejoin`), and plays a whole game of four processes in which it compares the view of each player
 with the units of the others (`--only-players`). It
 compares the battle oracle window with the matrix of `hextiles_sim` (`--only-oracle`), and watches a game of two bots to its end
-(`--only-observe`).
+(`--only-observe`). `--only-replay` plays a game of bots into a file, kills the host in the middle of another, opens its file in a
+new process (the timeline, scrub, drag, jumps, a click on a report), opens the complete game from the menu without a host, and
+checks that the file of a game with a human is refused while it runs.

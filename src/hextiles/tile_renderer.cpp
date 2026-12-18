@@ -199,6 +199,14 @@ Tile_renderer::Tile_renderer(
 
 static constexpr std::string_view c_text_renderer_initialize_component{"Tile_renderer::initialize_component()"};
 
+auto Tile_renderer::get_player_color(const int player) const -> glm::vec4
+{
+    if ((player < 0) || (static_cast<std::size_t>(player) >= m_players_colors.size())) {
+        return glm::vec4{0.5f, 0.5f, 0.5f, 1.0f};
+    }
+    return m_players_colors[static_cast<std::size_t>(player)].shades[3];
+}
+
 void Tile_renderer::compose_tileset_texture(erhe::graphics::Command_buffer& command_buffer)
 {
     const auto texture_path =
@@ -380,6 +388,8 @@ void Tile_renderer::compose_tileset_texture(erhe::graphics::Command_buffer& comm
             players_colors.push_back(player_colors);
         }
     }
+
+    m_players_colors = players_colors;
 
     // Create per player colored variants of unit tiles
     {

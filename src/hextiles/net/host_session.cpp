@@ -97,6 +97,9 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     m_state         = Game_state{};
     m_player        = (settings.role == Host_role::player) ? host_player : no_player;
     m_recording.reset();
+    m_recording_writer.reset();
+    m_recording_error.clear();
+    m_recording_path.clear();
     m_map.reset();
     m_seats.clear();
     m_peers.clear();
@@ -151,6 +154,20 @@ auto Host_session::start_game() -> Host_result
     }
     m_recording = std::make_shared<Game_recording>();
     m_recording->header = make_recording_header(m_tiles, m_map.value(), m_parameters, recorded_players);
+    m_recording_writer.reset();
+    m_recording_error.clear();
+    m_recording_path.clear();
+    if (!m_settings.recording_directory.empty()) {
+        m_recording_writer = std::make_unique<Recording_writer>();
+        const std::vector<Definition_text> definitions = m_tiles.get_definition_texts();
+        const std::int64_t                 started     = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        if (m_recording_writer->open(m_settings.recording_directory, m_recording->header, definitions, started)) {
+            m_recording_path = m_recording_writer->get_path();
+            log_session->info("Recording the game to {}", m_recording_path.string());
+        } else {
+            check_recording_writer();
+        }
+    }
     m_session_state = Session_state::playing;
     for (int player = 0; player < get_player_count(); ++player) {
         send_start(player);
@@ -184,6 +201,25 @@ auto Host_session::get_live_recording() const -> std::shared_ptr<const Game_reco
     const bool has_human = std::any_of(m_seats.begin(), m_seats.end(), [](const Seat& seat) -> bool { return seat.kind == Seat_kind::human; });
     const bool is_open   = (m_session_state == Session_state::playing) && (m_settings.role == Host_role::observer) && !has_human;
     return is_open ? m_recording : nullptr;
+}
+
+auto Host_session::get_recording_error() const -> const std::string&
+{
+    return m_recording_error;
+}
+
+auto Host_session::get_recording_path() const -> const std::filesystem::path&
+{
+    return m_recording_path;
+}
+
+// A failed write is logged once; the writer then writes nothing more and the game goes on
+void Host_session::check_recording_writer()
+{
+    if (m_recording_writer && m_recording_writer->has_failed() && m_recording_error.empty()) {
+        m_recording_error = m_recording_writer->get_error();
+        log_session->error("The recording is not written: {}", m_recording_error);
+    }
 }
 
 auto Host_session::get_public_status() const -> Public_status
@@ -269,6 +305,7 @@ void Host_session::close()
         }
     }
     m_server.disconnect();
+    m_recording_writer.reset(); // the file can be opened from now on
     log_session->info("The host session was closed");
 }
 
@@ -490,6 +527,10 @@ void Host_session::handle(Peer& peer, const Note_message& message)
         return;
     }
     m_recording->notes.push_back(Recorded_note{.player = player.value(), .position = m_recording->commands.size(), .text = message.text});
+    if (m_recording_writer) {
+        m_recording_writer->write_note(m_recording->notes.back());
+        check_recording_writer();
+    }
     ++seat.note_count;
     if (seat.note_count == max_note_count) {
         log_session->warn("{} has written {} notes; the rest is dropped", seat.name, max_note_count);
@@ -548,6 +589,10 @@ auto Host_session::run_command(const int player, const Command_issuer issuer, co
         execute_and_record(m_tiles, m_state, player, issuer, command, *m_recording, m_events)
     );
     if (result == Command_result::ok) {
+        if (m_recording_writer) {
+            m_recording_writer->write_command(m_tiles, m_state, m_recording->commands.size(), m_recording->commands.back());
+            check_recording_writer();
+        }
         add_events();
         for (int other = 0; other < get_player_count(); ++other) {
             update_view(other);

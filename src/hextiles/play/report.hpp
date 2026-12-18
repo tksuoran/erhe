@@ -16,7 +16,8 @@ class Tiles;
 enum class Report_tone : unsigned int {
     neutral = 0,
     good, // for the player who reads it
-    bad
+    bad,
+    note  // what a player wrote, in a replay of the whole map
 };
 
 // A sentence about one event for the player of a view
@@ -30,6 +31,7 @@ public:
     Report_tone                    tone  {Report_tone::neutral};
     std::string                    text;
     std::optional<Tile_coordinate> location;
+    std::optional<std::size_t>     position; // of a replay: the command it came from has passed
 };
 
 // The view is the one that came with the event

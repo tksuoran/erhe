@@ -56,6 +56,12 @@ void Menu_window::show_join_window()
     m_game.get_join_window().open();
 }
 
+void Menu_window::show_replays_window()
+{
+    hide_window();
+    m_game.get_replays_window().open();
+}
+
 void Menu_window::show_battle_oracle()
 {
     hide_window();
@@ -97,6 +103,10 @@ void Menu_window::imgui()
     if (ImGui::Button("Join Game", button_size)) {
         show_join_window();
     }
+    if (ImGui::Button("Replays", button_size)) {
+        show_replays_window();
+    }
+    ImGui::SetItemTooltip("Watch a game that was recorded");
     if (ImGui::Button("Map Editor", button_size)) {
         hide_window();
         m_map_window.show_window();

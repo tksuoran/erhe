@@ -26,6 +26,18 @@ Tiles::Tiles(const std::filesystem::path& definitions_directory)
     load_unit_defs();
 }
 
+auto Tiles::get_definition_texts() const -> std::vector<Definition_text>
+{
+    std::vector<Definition_text> texts;
+    for (const char* const name : {"terrain_types_v5.json", "terrain_groups_v1.json", "terrain_replacement_rules_v1.json", "unit_types_v2.json"}) {
+        std::string text = read_file_string(definition_path(name).c_str());
+        if (!text.empty()) {
+            texts.push_back(Definition_text{.name = name, .text = std::move(text)});
+        }
+    }
+    return texts;
+}
+
 auto Tiles::definition_path(const char* file_name) const -> std::string
 {
     return (m_definitions_directory / file_name).string();

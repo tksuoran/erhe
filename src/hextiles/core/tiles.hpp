@@ -11,6 +11,14 @@
 
 namespace hextiles {
 
+// A definition file as it is on disk
+class Definition_text
+{
+public:
+    std::string name;
+    std::string text;
+};
+
 class Tiles
 {
 public:
@@ -34,6 +42,9 @@ public:
     auto get_terrain_group                 (size_t group) -> Terrain_group&;
     auto get_terrain_replacement_rule      (size_t replacement_rule) const -> const Terrain_replacement_rule&;
     auto get_terrain_replacement_rule      (size_t replacement_rule) -> Terrain_replacement_rule&;
+
+    // The files the definitions were read from, those that exist
+    [[nodiscard]] auto get_definition_texts() const -> std::vector<Definition_text>;
 
     void update_terrain_groups();
 

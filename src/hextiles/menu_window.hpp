@@ -38,6 +38,7 @@ public:
     void show_menu(); // leaves the game, if there is one
     void show_host_window();
     void show_join_window();
+    void show_replays_window();
     void show_battle_oracle (); // the game goes on
     void show_battle_oracle (const Duel& duel);
     void close_battle_oracle(); // back to the menu when there is no game and no lobby

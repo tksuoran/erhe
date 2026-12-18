@@ -35,6 +35,8 @@ public:
 private:
     void observer_imgui(Host_session& host); // for a host without a seat
     void observer_players_imgui(Host_session& host);
+    void reviewing_imgui(); // a recording from a file, with no session
+    void recording_imgui(const Host_session& host); // where the game is written, or why it is not
     void turn_imgui    (const Player_view& view);
     void commands_imgui();
     void players_imgui (const Player_view& view);

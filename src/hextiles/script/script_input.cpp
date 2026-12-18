@@ -100,6 +100,20 @@ void Script_input::click(const glm::vec2 position, const erhe::window::Mouse_but
     end_gesture();
 }
 
+void Script_input::drag(const glm::vec2 from, const glm::vec2 to, const erhe::window::Mouse_button button)
+{
+    constexpr int step_count = 4;
+    move(from);
+    add_button(button, 0, Press_state::pressed);
+    ++m_end_frame;
+    for (int step = 1; step <= step_count; ++step) {
+        move(from + ((to - from) * (static_cast<float>(step) / static_cast<float>(step_count))));
+    }
+    add_button(button, 0, Press_state::released);
+    ++m_end_frame;
+    end_gesture();
+}
+
 void Script_input::press_key(const erhe::window::Keycode key, const erhe::window::Key_modifier_mask modifier_mask)
 {
     begin_gesture();

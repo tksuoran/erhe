@@ -133,6 +133,61 @@ TEST_F(Observer, four_bots_play_to_a_winner_and_the_recording_replays)
     play_bots(4);
 }
 
+TEST_F(Observer, a_bot_that_lost_its_connection_rejoins_and_the_game_goes_on)
+{
+    for (int i = 0; i < 2; ++i) {
+        bots.push_back(std::make_unique<Bot_player>(get_tiles(), uint64_t{7}));
+        ASSERT_TRUE(bots.back()->connect("127.0.0.1", port, "Bot " + std::to_string(i)));
+        ASSERT_TRUE(poll_bots_until([this]() -> bool { return bots.back()->get_session().get_session_state() == Session_state::lobby; }));
+    }
+    ASSERT_EQ(host.set_game(make_random_game_map(Start::with_city), make_bot_parameters(1, 2)), Host_result::ok);
+    ASSERT_EQ(host.start_game(), Host_result::ok);
+    const std::shared_ptr<const Game_recording> recording = host.get_live_recording();
+    ASSERT_NE(recording, nullptr);
+    ASSERT_TRUE(poll_bots_until([&recording]() -> bool { return recording->commands.size() >= 30; }));
+
+    // The connection is gone as it is when the process stands still for too long; the bot comes back with its token, as Game does
+    const std::string token  = bots[0]->get_session().get_token();
+    const int         player = bots[0]->get_session().get_player();
+    ASSERT_FALSE(token.empty());
+    bots[0]->close();
+    ASSERT_TRUE(poll_bots_until([this, player]() -> bool { return host.is_away(player); }));
+    const std::size_t commands_when_lost = recording->commands.size();
+    ASSERT_TRUE(bots[0]->rejoin("127.0.0.1", port, token));
+    ASSERT_TRUE(
+        poll_bots_until(
+            [this, player]() -> bool {
+                const Player_view* const view = bots[0]->get_session().get_view();
+                return !host.is_away(player) && (bots[0]->get_session().get_session_state() == Session_state::playing) && (view != nullptr) && !view->own_units.empty();
+            }
+        )
+    );
+    EXPECT_EQ(bots[0]->get_session().get_player(), player);
+    ASSERT_TRUE(
+        poll_bots_until(
+            [this]() -> bool {
+                return std::all_of(
+                    bots.begin(), bots.end(),
+                    [](const std::unique_ptr<Bot_player>& bot) -> bool {
+                        const Player_view* const view = bot->get_session().get_view();
+                        return (view != nullptr) && (view->winner != no_player);
+                    }
+                );
+            }
+        )
+    ) << recording->commands.size() << " commands";
+    const bool has_played_again = std::any_of(
+        recording->commands.begin() + static_cast<std::ptrdiff_t>(commands_when_lost), recording->commands.end(),
+        [player](const Recorded_command& command) -> bool { return command.player == player; }
+    );
+    EXPECT_TRUE(has_played_again);
+    for (const Recorded_command& command : recording->commands) {
+        EXPECT_EQ(command.issuer, Command_issuer::player) << "the host did not take its turns";
+    }
+    Replay replay{get_tiles(), *recording};
+    EXPECT_EQ(replay.go_to(recording->commands.size()), recording->commands.size()) << replay.get_error();
+}
+
 TEST_F(Observer, the_host_has_no_player)
 {
     ASSERT_EQ(host.get_player(), no_player);
