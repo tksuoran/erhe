@@ -41,8 +41,8 @@ which builds on the recordings of this plan.
   orchestrator sends no file contents and runs no scout: the scope lists of the steps name the files.
 - The orchestrator reads each diff, runs the check named "Re-run" in the step itself, commits with explicit paths,
   and reduces the step here to nothing: a finished step is removed, its lasting facts go to `doc/hextiles.md`.
-- Reviews by Fable at medium effort, two in all: after step 5 (recording, replay, protocol 4, the observing gate,
-  the observer UI) and after step 9 (the agent tools, seat isolation, the launcher). A reviewer gets the commit range
+- One review by Fable at medium effort, of steps 1 - 9 before the final pass (user, 2026-12-18): recording, replay, bot
+  and oracle, protocol 4, the observing gate, the UI, the agent tools, seat isolation, the launcher. The reviewer gets the commit range
   and the labels of this plan, and none of the orchestrator's conclusions. Its findings are fixed by one `opus`
   coder in one commit, and a finding about behavior is confirmed by a test before it is fixed.
 - A step is checked with its own test cases (`--gtest_filter`) and its own group of `scripts/hextiles_verify.py`;
@@ -261,7 +261,6 @@ the damage it did while it defended.
    at its end, and a host in the player role where no observer control exists. Re-run: `--only-observe`, and the
    orchestrator looks at the screenshots. The user can watch a bot game from here on.
 
-   Review 1 (Fable, medium): steps 1 - 5.
 6. Recording files and the timeline (`sonnet`). A10, the rest of A13: `net/recording_file`, the lock, the Replays
    list, the timeline, the jumps, the reports in step with the position. Checks: net cases (round trip of a
    recording through a file, a cut last line, a locked file, each refusal); `hextiles_verify.py --only-replay`:
@@ -284,7 +283,7 @@ the damage it did while it defended.
    default prompt for an agent, the sections of `doc/hextiles.md` for agents, observing, recordings and replay.
    Checks: the script with `--dry-run` writes the directories and prints the commands; `check_doc_links.py`.
 
-   Review 2 (Fable, medium): steps 7 - 9.
+   Review (Fable, medium): steps 1 - 9, and its fixes, before step 10.
 10. Final pass (orchestrator). All hextiles tests, `hextiles_verify.py` with every group, then one real game: two
     LLM agents on a small map with the defaults of the observer role (A8), started with the launcher, the user or the orchestrator watching. Its token cost is unknown until this
     run measures it; the measured cost per round and per game goes into `doc/hextiles.md`, and a tool whose results
