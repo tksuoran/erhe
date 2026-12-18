@@ -171,7 +171,7 @@ type with the most attack per production time that the technology allows); a uni
 nearest city terrain without own city and captures; other units go to the nearest known enemy and attack it when
 next to it after the protection, or toward the nearest unknown hex; an aircraft turns back to an own city while
 its fuel still covers the way. It uses no cargo. What more it needs for balance work is in `hextiles_balance.md`.
-`Bot_player` is a `Client_session`, a `Player_control` and a `Bot`: the host window's "Add bot" makes one in the
+`Bot_player` is a `Client_session` and a `Bot`: the host window's "Add bot" makes one in the
 host's process that joins through the loopback address like any player, and `hextiles_agent --bot <seed>` is one
 as a process.
 
@@ -215,8 +215,6 @@ Each step is one commit. Targets: `hextiles`, `hextiles_agent`, `hextiles_core_t
 Step 1 (recording and replay in `core/`) is built: `doc/hextiles.md` "Recording and replay". What it means for the
 steps that follow:
 
-- Step 3: `run_command()` uses `execute_and_record()`. A recording outlives every `Replay` on it and is never cleared
-  or replaced while one follows it; a new game gets a new object.
 - Step 5: a full view has `no_player` as its player and the units of all in `own_units`, so colors come from
   `Unit::player`, and `Known_state::update()` must not get one.
 - Step 6: the file keeps the events whole, `seen_by` too. The reader checks the map size, enum values and player names
@@ -232,20 +230,21 @@ follow: a unit in an owned city fights together with the city, so such a hex nee
 only when nobody else is in the two hexes. A city has no production time, so its worth is set by who asks.
 
 Step 2c (the bot uses the oracle) is built: `doc/hextiles.md` "Bot". It wins 78 of 80 games against the bot without the
-oracle. For step 3: `Bot_player` gives the bot each view that arrives, also during the turns of others, or the bot misses
-the damage it did while it defended.
+oracle.
 
 Step 2d (the oracle window) is built: `doc/hextiles.md` "Battle oracle window". Step 2e opens it with
 `Menu_window::show_battle_oracle(duel)`.
 
 Step 2e (attack odds) is built: `doc/hextiles.md` "Attack odds". Step 7 uses `Attack_odds_calculator` for `get_moves`.
 
-3. Protocol 4 and the host (`opus`). A6, A7, A9 in `Host_session`, the note message of A4 (client to host, recorded
-   only), `Bot_player`. Scope: `net/protocol`, `net/host_session`, `net/client_session`, `net/session`,
-   `play/bot_player`, the fixtures of `net/test`. Checks: `hextiles_net_tests` cases: a host in the observer role
-   with two and four bot players runs to a winner and its recording replays to the host's final state; the gate is
-   closed with role `player`, with one human seat and before the start; kinds reach every lobby; a note reaches
-   the recording and no other player; the untrusted-input cases cover the new fields. Re-run: the gate cases.
+Step 3 (protocol 4, the observing host, the gate, notes, `Bot_player`) is built: `doc/hextiles.md` "Connections", "Observing
+gate", "Recording and replay", "Bot". For the steps that follow:
+
+- Step 5: `lobby_players_imgui()` labels player 0 "(host)", which is wrong for an observer host. `Bot_player::poll()` sends at most
+  one command.
+- Step 6: the file also keeps `Game_recording::notes`, each with its position.
+- Step 8: the log of the host has the seed of the game, so the launcher keeps agents from its files too (A3).
+
 4. Turn time limit (`sonnet`). A8, with the clock given to `Host_session` so that a test moves it. Checks: net
    cases for a silent agent seat (turn ended by the host, resigned after three), a slow seat that sends commands and
    stays, a turn of several rounds, a human seat without limit, the host's commands marked in the recording. Re-run: the silent seat case.

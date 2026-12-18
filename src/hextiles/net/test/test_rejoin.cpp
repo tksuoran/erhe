@@ -398,7 +398,7 @@ TEST_F(Rejoin, a_host_that_is_silent_is_lost)
     server.set_connected_handler(
         [&server](const erhe::net::Connection_id connection, const std::string&) -> void {
             server.send(connection, encode(Welcome_message{.token = "x"}));
-            server.send(connection, encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = {"Host", "Bob"}}}));
+            server.send(connection, encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = {"Host", "Bob"}, .player_kinds = {Seat_kind::human, Seat_kind::human}}}));
         }
     );
     server.set_receive_handler(
@@ -452,8 +452,8 @@ TEST_F(Rejoin, the_place_in_the_game_is_known_before_the_first_view)
             player = connection;
             const std::vector<std::string> names{"Host", "Bob"};
             server.send(connection, encode(Welcome_message{.token = "x"}));
-            server.send(connection, encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = names}}));
-            server.send(connection, encode(Game_start_message{.player = 1, .map_width = 4, .map_height = 4, .player_names = names}));
+            server.send(connection, encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = names, .player_kinds = {Seat_kind::human, Seat_kind::human}}}));
+            server.send(connection, encode(Game_start_message{.player = 1, .map_width = 4, .map_height = 4, .player_names = names, .player_kinds = {Seat_kind::human, Seat_kind::human}}));
             server.disconnect(connection); // after what is queued
         }
     );

@@ -6,6 +6,7 @@
 #include "map.hpp"
 #include "types.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -56,12 +57,24 @@ public:
     auto operator==(const Recorded_command& other) const -> bool = default;
 };
 
-// A whole game (doc/hextiles.md "Recording and replay"). Commands are only ever added.
+// What a player wrote during or after the game. It is no part of the game: a replay does not read it.
+class Recorded_note
+{
+public:
+    int         player  {no_player};
+    std::size_t position{0}; // how many commands were recorded before it
+    std::string text;
+
+    auto operator==(const Recorded_note& other) const -> bool = default;
+};
+
+// A whole game (doc/hextiles.md "Recording and replay"). Commands and notes are only ever added.
 class Game_recording
 {
 public:
     Recording_header              header;
     std::vector<Recorded_command> commands;
+    std::vector<Recorded_note>    notes; // in the order of their positions
 
     auto operator==(const Game_recording& other) const -> bool = default;
 };

@@ -17,10 +17,17 @@
 
 namespace hextiles {
 
-constexpr int         protocol_version        = 3;
+constexpr int         protocol_version        = 4;
 constexpr std::size_t max_client_message_size = 4 * 1024; // the host takes nothing larger
 constexpr int         max_message_depth       = 8;
 constexpr int         max_pending_commands    = 32;       // commands of one client without a result
+constexpr std::size_t max_note_length         = 1000;     // bytes
+constexpr int         max_note_count          = 1000;     // of one player in a game; the host drops the rest
+
+enum class Host_role : unsigned int {
+    player = 0, // the host is player 0
+    observer    // the host has no seat and can watch the game (Host_session::get_live_recording())
+};
 
 // Why the host does not serve a connection; it is closed after that
 enum class Refusal_reason : unsigned int {
@@ -49,7 +56,9 @@ enum class Refusal_reason : unsigned int {
 class Lobby_state
 {
 public:
-    std::vector<std::string> player_names;        // the host first
+    std::vector<std::string> player_names;        // the host first when it plays
+    std::vector<Seat_kind>   player_kinds;        // for each name
+    Host_role                host_role{Host_role::player};
     int                      max_player_count{0};
     int                      map_width       {0}; // 0 until the host chose a map
     int                      map_height      {0};
@@ -66,6 +75,7 @@ public:
     int         version        {protocol_version};
     uint64_t    definition_hash{0}; // this and the rest are not read from a message of another version
     std::string name;
+    Seat_kind   kind           {Seat_kind::human};
 };
 
 // Instead of a join, to come back to a running game
@@ -84,12 +94,19 @@ public:
     Game_command command;
 };
 
+// A reason for a move or a comment, for the recording of the host only; has no answer
+class Note_message
+{
+public:
+    std::string text; // see is_valid_note()
+};
+
 // Both ways: nothing but a sign of life (Alive_timing)
 class Alive_message
 {
 };
 
-using Client_message = std::variant<Join_message, Rejoin_message, Command_message, Alive_message>;
+using Client_message = std::variant<Join_message, Rejoin_message, Command_message, Note_message, Alive_message>;
 
 // Host to client
 
@@ -115,6 +132,8 @@ public:
     int                      map_height{0};
     Public_parameters        parameters;
     std::vector<std::string> player_names;
+    std::vector<Seat_kind>   player_kinds; // for each name
+    Host_role                host_role {Host_role::player};
 };
 
 class View_message
@@ -158,6 +177,7 @@ using Host_message = std::variant<
 [[nodiscard]] auto encode(const Join_message&       message) -> std::string;
 [[nodiscard]] auto encode(const Rejoin_message&     message) -> std::string;
 [[nodiscard]] auto encode(const Command_message&    message) -> std::string;
+[[nodiscard]] auto encode(const Note_message&       message) -> std::string;
 [[nodiscard]] auto encode(const Alive_message&      message) -> std::string;
 [[nodiscard]] auto encode(const Welcome_message&    message) -> std::string;
 [[nodiscard]] auto encode(const Lobby_message&      message) -> std::string;
@@ -174,5 +194,8 @@ using Host_message = std::variant<
 
 // 1 to max_name_length bytes of UTF-8 with no control characters and no space at either end
 [[nodiscard]] auto is_valid_player_name(std::string_view name) -> bool;
+
+// 1 to max_note_length bytes of UTF-8 with no control characters but line feeds
+[[nodiscard]] auto is_valid_note(std::string_view text) -> bool;
 
 } // namespace hextiles

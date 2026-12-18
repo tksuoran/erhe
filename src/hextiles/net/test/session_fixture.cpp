@@ -71,9 +71,9 @@ auto Raw_client::get_refusal() const -> std::optional<Refusal_reason>
     return std::get<Refusal_message>(message.value()).reason;
 }
 
-auto make_join(const std::string& name) -> Join_message
+auto make_join(const std::string& name, const Seat_kind kind) -> Join_message
 {
-    return Join_message{.definition_hash = get_definition_hash(get_tiles()), .name = name};
+    return Join_message{.definition_hash = get_definition_hash(get_tiles()), .name = name, .kind = kind};
 }
 
 auto make_rejoin(const std::string& token) -> Rejoin_message
@@ -103,10 +103,10 @@ void Session_fixture::open(Host_settings settings)
     ASSERT_EQ(host.open(settings), Host_result::ok);
 }
 
-auto Session_fixture::add_client(const std::string& name) -> Client_session&
+auto Session_fixture::add_client(const std::string& name, const Seat_kind kind) -> Client_session&
 {
     clients.push_back(make_client());
-    EXPECT_TRUE(clients.back()->connect(c_address, port, name));
+    EXPECT_TRUE(clients.back()->connect(c_address, port, name, kind));
     return *clients.back();
 }
 
@@ -125,9 +125,9 @@ auto Session_fixture::add_raw() -> Raw_client&
     return raw_client;
 }
 
-void Session_fixture::join(const std::string& name)
+void Session_fixture::join(const std::string& name, const Seat_kind kind)
 {
-    Client_session& client = add_client(name);
+    Client_session& client = add_client(name, kind);
     ASSERT_TRUE(poll_until([&client]() -> bool { return client.get_session_state() == Session_state::lobby; }));
 }
 
@@ -144,15 +144,15 @@ void Session_fixture::start(const Map& map, const Game_parameters& parameters)
                         return false;
                     }
                 }
-                return !host.get_view()->own_units.empty();
+                return (host.get_view() == nullptr) || !host.get_view()->own_units.empty(); // a host that observes has none
             }
         )
     );
 }
 
-auto Session_fixture::poll_until(const std::function<bool()>& condition) -> bool
+auto Session_fixture::poll_until(const std::function<bool()>& condition, const std::chrono::seconds timeout) -> bool
 {
-    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + timeout;
     while (!condition()) {
         if (std::chrono::steady_clock::now() > deadline) {
             return false;

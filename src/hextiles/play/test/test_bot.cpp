@@ -57,10 +57,14 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
     }
     std::vector<Game_event> events;
     Player_view             view;
+    Command_result          last_result = Command_result::ok;
     out_game.hashes.push_back(get_state_hash(state));
     while ((state.winner == no_player) && (state.turn <= turn_limit)) {
         const int player = state.current_player;
         make_player_view(get_tiles(), state, player, events, view);
+        if (last_result == Command_result::ok) { // a refused command brings no view
+            bots[static_cast<std::size_t>(player)].on_view(view);
+        }
         const std::chrono::steady_clock::time_point start   = std::chrono::steady_clock::now();
         const Game_command                          command = bots[static_cast<std::size_t>(player)].next_command(view);
         out_game.decide_times[static_cast<std::size_t>(player)]  += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -68,6 +72,7 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
         const std::size_t    count   = out_game.recording.commands.size();
         const Command_result result  = execute_and_record(get_tiles(), state, player, Command_issuer::player, command, out_game.recording, events);
         bots[static_cast<std::size_t>(player)].on_result(result);
+        last_result = result;
         if (result != Command_result::ok) {
             ++out_game.refused_count;
             ASSERT_LT(out_game.refused_count, 100000) << "the bots keep sending refused commands";
@@ -220,6 +225,7 @@ TEST(Bot, a_refused_command_makes_its_unit_done_for_the_round)
     Player_view view;
     std::vector<Game_event> events;
     make_player_view(get_tiles(), state, 0, events, view);
+    bot.on_view(view);
 
     std::map<unit_id_t, int> unit_counts;
     int                      call_count = 0;

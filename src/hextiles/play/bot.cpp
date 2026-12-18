@@ -50,7 +50,6 @@ void Bot::start_round(const Player_view& view)
     ++m_serial;
     m_done_units.clear();
     m_produced_cities.clear();
-    m_enemies.repair(m_tiles, view);
     m_valuation.start_round();
     m_regions.clear();
 }
@@ -127,6 +126,18 @@ auto Bot::end_round() -> Game_command
     return End_round_command{};
 }
 
+void Bot::on_view(const Player_view& view)
+{
+    const bool is_own_round = view.current_player == m_player;
+    if (is_own_round && ((view.turn != m_seen_turn) || (view.round != m_seen_round))) {
+        m_seen_turn  = view.turn;
+        m_seen_round = view.round;
+        m_enemies.repair(m_tiles, view);
+    }
+    m_enemies.add_damage(view);
+    m_enemies.update(view);
+}
+
 auto Bot::next_command(const Player_view& view) -> Game_command
 {
     m_known.update(m_tiles, view);
@@ -135,11 +146,6 @@ auto Bot::next_command(const Player_view& view) -> Game_command
     }
     m_pending_unit = no_unit_id;
     m_pending_end  = false;
-    if (m_has_new_events) {
-        m_enemies.add_damage(view);
-        m_has_new_events = false;
-    }
-    m_enemies.update(view);
     if ((view.current_player != m_player) || (view.winner != no_player) || (m_command_count >= m_command_limit)) {
         return end_round();
     }
@@ -175,7 +181,6 @@ auto Bot::next_command(const Player_view& view) -> Game_command
 
 void Bot::on_result(const Command_result result)
 {
-    m_has_new_events = (result == Command_result::ok);
     if (m_pending_end) {
         m_round_over = (result == Command_result::ok);
     } else if ((result != Command_result::ok) && (m_pending_unit != no_unit_id)) {

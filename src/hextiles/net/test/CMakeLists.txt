@@ -11,6 +11,7 @@ add_executable(${_target}
     session_fixture.hpp
     test_lobby.cpp
     test_network_game.cpp
+    test_observer.cpp
     test_protocol.cpp
     test_rejoin.cpp
     test_untrusted_input.cpp
@@ -23,6 +24,7 @@ target_link_libraries(${_target}
         erhe::net
         hextiles_core
         hextiles_net
+        hextiles_play
         nlohmann_json::nlohmann_json
         GTest::gtest
 )

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game_recording.hpp"
 #include "game_setup.hpp"
 #include "game_state.hpp"
 #include "map.hpp"
@@ -12,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -27,7 +29,8 @@ class Host_settings
 public:
     std::string               address         {"0.0.0.0"};
     int                       port            {0};
-    std::string               player_name;                  // of the host
+    std::string               player_name;                  // of the host; not used when it observes
+    Host_role                 role            {Host_role::player};
     int                       player_limit    {max_player_count};
     int                       waiting_limit   {8};          // connections that have not joined
     std::chrono::milliseconds join_timeout    {std::chrono::seconds{10}};
@@ -50,14 +53,14 @@ enum class Host_result : unsigned int {
 [[nodiscard]] auto c_str(Host_result result) -> const char*;
 
 // Has the only full state of the game, executes the commands of all players and sends each its view.
-// The host's own player is player 0. What a client sends is untrusted.
+// In the player role the host's own player is player 0; in the observer role every player is a connection. What a client sends is untrusted.
 class Host_session : public Session
 {
 public:
     explicit Host_session(const Tiles& tiles);
     ~Host_session() noexcept override;
 
-    // Opens the lobby with the host in it
+    // Opens the lobby, with the host in it when it plays
     [[nodiscard]] auto open(const Host_settings& settings) -> Host_result;
 
     // In the lobby only; everyone there sees the size of the map and the parameters, but not the seed
@@ -67,6 +70,11 @@ public:
     [[nodiscard]] auto start_game() -> Host_result;
 
     [[nodiscard]] auto get_setup_result() const -> Setup_result; // of the last start_game()
+
+    // The observing gate: the recording of the running game, also after its end, when the host observes and no seat is
+    // human; otherwise nullptr. The only way from the state of the game to a screen; it grows in poll().
+    // A new game has a new recording, so the one returned stays as it is for who still holds it.
+    [[nodiscard]] auto get_live_recording() const -> std::shared_ptr<const Game_recording>;
 
     // For a player who does not come back (rule R14); the next poll() does it
     [[nodiscard]] auto resign_away_player(int player) -> Host_result;
@@ -83,11 +91,13 @@ private:
     {
     public:
         std::string              name;
+        Seat_kind                kind          {Seat_kind::human};
         erhe::net::Connection_id connection    {erhe::net::Connection_id::none}; // none: the host, or a player who is away
         std::string              token;                                          // to come back with; empty for the host
         Player_view              view;                                           // what the player has now
         std::vector<Known_event> new_events;                                     // not yet in the view, at most max_new_event_count
         bool                     update_pending{false};
+        int                      note_count{0};
         std::deque<Result_message> waiting_results; // behind the pending update, at most max_pending_commands
     };
 
@@ -110,6 +120,7 @@ private:
     void handle(Peer& peer, const Join_message&    message);
     void handle(Peer& peer, const Rejoin_message&  message);
     void handle(Peer& peer, const Command_message& message);
+    void handle(Peer& peer, const Note_message&    message);
     void handle(Peer& peer, const Alive_message&   message);
 
     void refuse            (Peer& peer, Refusal_reason reason);
@@ -129,10 +140,11 @@ private:
     // Checks what joining and rejoining have in common
     [[nodiscard]] auto find_refusal    (const Peer& peer, int version, uint64_t definition_hash) const -> std::optional<Refusal_reason>;
     [[nodiscard]] auto find_seat       (const std::string& token) const -> std::optional<int>;
-    [[nodiscard]] auto run_command     (int player, const Game_command& command) -> Command_result;
+    [[nodiscard]] auto run_command     (int player, Command_issuer issuer, const Game_command& command) -> Command_result;
     [[nodiscard]] auto find_peer       (erhe::net::Connection_id connection) -> Peer*;
     [[nodiscard]] auto find_seat       (erhe::net::Connection_id connection) const -> std::optional<int>;
     [[nodiscard]] auto get_player_count() const -> int;
+    [[nodiscard]] auto is_local        (int player) const -> bool; // the host's own player
 
     const Tiles&                m_tiles;
     erhe::net::Server           m_server;
@@ -141,6 +153,7 @@ private:
     Game_parameters             m_parameters;
     Setup_result                m_setup_result{Setup_result::ok};
     Game_state                  m_state;
+    std::shared_ptr<Game_recording> m_recording; // of every game, also when the gate is closed
     std::vector<Seat>           m_seats;
     std::vector<Peer>           m_peers;
     std::deque<Command_message> m_local_commands; // of the host's player, executed by poll()

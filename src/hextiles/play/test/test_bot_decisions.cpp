@@ -40,6 +40,7 @@ protected:
         events.clear();
         for (int i = 0; i < 1000; ++i) {
             make_player_view(get_tiles(), state, 0, events, view);
+            bot.on_view(view);
             const Game_command command = bot.next_command(view);
             if (std::holds_alternative<End_round_command>(command)) {
                 return attacks;
@@ -75,6 +76,7 @@ protected:
         Player_view view;
         make_player_view(get_tiles(), state, 0, {}, view);
         EXPECT_GE(view.enemy_units.size(), enemy_types.size());
+        bot.on_view(view);
         const Game_command            command    = bot.next_command(view);
         const Set_production_command* production = std::get_if<Set_production_command>(&command);
         EXPECT_NE(production, nullptr);
@@ -172,6 +174,26 @@ TEST_F(Bot_decision, remembers_the_damage_of_an_enemy)
     view.enemy_units.clear(); // gone from where it was, which is in sight
     memory.update(view);
     EXPECT_TRUE(memory.get_notes().empty());
+}
+
+TEST_F(Bot_decision, uses_the_damage_it_did_in_the_turn_of_the_enemy)
+{
+    const Tile_coordinate target = state.map.neighbor(field, direction_south);
+    const unit_id_t       unit   = add(0, infantry_unit_type, field);
+    const unit_id_t       enemy  = add(1, heavy_panzer, target);
+    Bot                   bot{get_tiles(), 1, 0};
+    Player_view           view;
+    state.current_player = 1;
+    make_player_view(get_tiles(), state, 0, {}, view);
+    bot.on_view(view);
+    const int amount = get_tiles().get_unit_type(heavy_panzer).hit_points - 1;
+    view.events.push_back(Known_event{.type = Event_type::unit_damaged, .player = 1, .unit = enemy, .unit_type = heavy_panzer, .amount = amount});
+    bot.on_view(view);
+    state.find_unit(enemy)->hit_points = 1;
+    state.current_player               = 0;
+    const std::vector<Move_command> attacks = play_round(bot); // refused without the damage, see above
+    ASSERT_FALSE(attacks.empty());
+    EXPECT_EQ(attacks.front(), (Move_command{.unit = unit, .target = target}));
 }
 
 // The damage of one attack is repaired in the city, and that of several in one round adds up

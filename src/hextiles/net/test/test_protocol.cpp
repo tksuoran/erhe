@@ -90,20 +90,23 @@ TEST(Protocol, the_other_host_messages_come_back_from_their_text)
 {
     const Public_parameters parameters{1, 2, 3, 4, 5, 6, 7, 8};
     const std::vector<std::string> names{"A", "B"};
+    const std::vector<Seat_kind>   kinds{Seat_kind::agent, Seat_kind::bot};
 
     const std::optional<Host_message> lobby = decode_host_message(
-        encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = names, .max_player_count = 3, .map_width = 20, .map_height = 16, .parameters = parameters}})
+        encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = names, .player_kinds = kinds, .host_role = Host_role::observer, .max_player_count = 3, .map_width = 20, .map_height = 16, .parameters = parameters}})
     );
     ASSERT_TRUE(lobby.has_value());
     EXPECT_EQ(std::get<Lobby_message>(lobby.value()).player, 1);
-    EXPECT_TRUE(std::get<Lobby_message>(lobby.value()).lobby == (Lobby_state{names, 3, 20, 16, parameters}));
+    EXPECT_TRUE(std::get<Lobby_message>(lobby.value()).lobby == (Lobby_state{names, kinds, Host_role::observer, 3, 20, 16, parameters}));
 
     const std::optional<Host_message> start = decode_host_message(
-        encode(Game_start_message{.player = 1, .map_width = 160, .map_height = 160, .parameters = parameters, .player_names = names})
+        encode(Game_start_message{.player = 1, .map_width = 160, .map_height = 160, .parameters = parameters, .player_names = names, .player_kinds = kinds, .host_role = Host_role::observer})
     );
     ASSERT_TRUE(start.has_value());
     EXPECT_TRUE(std::get<Game_start_message>(start.value()).parameters == parameters);
     EXPECT_EQ  (std::get<Game_start_message>(start.value()).player_names, names);
+    EXPECT_EQ  (std::get<Game_start_message>(start.value()).player_kinds, kinds);
+    EXPECT_EQ  (std::get<Game_start_message>(start.value()).host_role,    Host_role::observer);
 
     const std::optional<Host_message> result = decode_host_message(encode(Result_message{.request = 9, .result = Command_result::game_over}));
     ASSERT_TRUE(result.has_value());
@@ -143,9 +146,9 @@ TEST(Protocol, a_join_of_another_version_is_read_whatever_else_it_has)
     const std::optional<Client_message> message = decode_client_message(R"({"type":"join","version":1,"nickname":[]})");
     ASSERT_TRUE(message.has_value());
     EXPECT_EQ(std::get<Join_message>(message.value()).version, 1);
-    const std::optional<Client_message> rejoin = decode_client_message(R"({"type":"rejoin","version":4,"token":[]})");
+    const std::optional<Client_message> rejoin = decode_client_message(R"({"type":"rejoin","version":5,"token":[]})");
     ASSERT_TRUE(rejoin.has_value());
-    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).version, 4);
+    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).version, 5);
 }
 
 TEST(Protocol, bad_client_messages_are_refused)
@@ -164,33 +167,34 @@ TEST(Protocol, bad_client_messages_are_refused)
         "{'type':'join'}",
         std::string("\0\0\0", 3),
         "\xff\xfe",
-        "{\"type\":\"join\",\"version\":3,\"definition_hash\":5,\"name\":\"\xff\"}",
-        R"({"type":"join","version":3,"definition_hash":5,"name":"\ud800"})",
+        "{\"type\":\"join\",\"version\":4,\"definition_hash\":5,\"name\":\"\xff\",\"kind\":0}",
+        R"({"type":"join","version":4,"definition_hash":5,"name":"\ud800","kind":0})",
         R"({"type":"welcome","token":"x"})",
         R"({"type":1})",
         R"({"type":["join"]})",
         R"({"type":"join"})",
-        R"({"type":"join","version":3})",
-        R"({"type":"join","version":3,"name":"A"})",
-        R"({"type":"join","version":3,"definition_hash":-5,"name":"A"})",
-        R"({"type":"join","version":3,"definition_hash":"5","name":"A"})",
-        R"({"type":"join","version":3,"definition_hash":18446744073709551616,"name":"A"})",
+        R"({"type":"join","version":4})",
+        R"({"type":"join","version":4,"name":"A","kind":0})",
+        R"({"type":"join","version":4,"definition_hash":-5,"name":"A","kind":0})",
+        R"({"type":"join","version":4,"definition_hash":"5","name":"A","kind":0})",
+        R"({"type":"join","version":4,"definition_hash":18446744073709551616,"name":"A","kind":0})",
+        R"({"type":"join","version":4,"definition_hash":5,"name":"A"})",
         R"({"type":"rejoin"})",
-        R"({"type":"rejoin","version":3})",
-        R"({"type":"rejoin","version":3,"definition_hash":5})",
-        R"({"type":"rejoin","version":3,"token":"x"})",
-        R"({"type":"rejoin","version":3,"definition_hash":5,"token":5})",
-        R"({"type":"rejoin","version":3,"definition_hash":5,"token":null})",
-        R"({"type":"rejoin","version":3,"definition_hash":5.0,"token":"x"})",
+        R"({"type":"rejoin","version":4})",
+        R"({"type":"rejoin","version":4,"definition_hash":5})",
+        R"({"type":"rejoin","version":4,"token":"x"})",
+        R"({"type":"rejoin","version":4,"definition_hash":5,"token":5})",
+        R"({"type":"rejoin","version":4,"definition_hash":5,"token":null})",
+        R"({"type":"rejoin","version":4,"definition_hash":5.0,"token":"x"})",
         R"({"type":"away","away_players":[1]})",
         R"({"type":"join","version":"1","name":"A"})",
-        R"({"type":"join","version":3.0,"name":"A"})",
+        R"({"type":"join","version":4.0,"name":"A","kind":0})",
         R"({"type":"join","version":-1,"name":"A"})",
         R"({"type":"join","version":1e999,"name":"A"})",
         R"({"type":"join","version":18446744073709551615,"name":"A"})",
         R"({"type":"join","version":99999999999999999999999999,"name":"A"})",
-        R"({"type":"join","version":3,"definition_hash":5,"name":{"a":1}})",
-        R"({"type":"join","version":3,"definition_hash":5,"name":null})",
+        R"({"type":"join","version":4,"definition_hash":5,"name":{"a":1},"kind":0})",
+        R"({"type":"join","version":4,"definition_hash":5,"name":null,"kind":0})",
         R"({"type":"command"})",
         R"({"type":"command","request":1})",
         R"({"type":"command","request":-1,"command":{"name":"end_round"}})",
@@ -225,7 +229,7 @@ TEST(Protocol, bad_client_messages_are_refused)
 
 TEST(Protocol, every_message_with_one_bad_field_is_refused)
 {
-    const std::string start = encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .player_names = {"A"}});
+    const std::string start = encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .player_names = {"A"}, .player_kinds = {Seat_kind::human}});
     const std::string view  = encode(
         View_update{
             .own_units   = {Unit{.id = 1}},
@@ -261,16 +265,68 @@ TEST(Protocol, every_message_with_one_bad_field_is_refused)
         }
         EXPECT_GT(change_count, 10);
     }
-    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 161, .map_height = 160, .player_names = {"A"}})).has_value());
-    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 1, .map_width = 2,   .map_height = 2,   .player_names = {"A"}})).has_value());
-    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 0,   .map_height = 2,   .player_names = {"A"}})).has_value());
+    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 161, .map_height = 160, .player_names = {"A"}, .player_kinds = {Seat_kind::human}})).has_value());
+    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 1, .map_width = 2,   .map_height = 2,   .player_names = {"A"}, .player_kinds = {Seat_kind::human}})).has_value());
+    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 0,   .map_height = 2,   .player_names = {"A"}, .player_kinds = {Seat_kind::human}})).has_value());
 }
 
 TEST(Protocol, a_host_gives_only_names_that_can_join)
 {
     for (const std::vector<std::string>& names : {std::vector<std::string>{}, {"A", ""}, {"A", "B\n"}, {"A", std::string(33, 'x')}, {"A", "B", "C", "D", "E"}}) {
-        EXPECT_FALSE(decode_host_message(encode(Lobby_message{.player = 0, .lobby = Lobby_state{.player_names = names}})).has_value());
-        EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .player_names = names})).has_value());
+        const std::vector<Seat_kind> kinds(names.size(), Seat_kind::human);
+        EXPECT_FALSE(decode_host_message(encode(Lobby_message{.player = 0, .lobby = Lobby_state{.player_names = names, .player_kinds = kinds}})).has_value());
+        EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .player_names = names, .player_kinds = kinds})).has_value());
+    }
+}
+
+TEST(Protocol, kinds_and_the_role_of_the_host_are_in_range)
+{
+    for (const Seat_kind kind : {Seat_kind::human, Seat_kind::agent, Seat_kind::bot}) {
+        const std::optional<Client_message> join = decode_client_message(encode(Join_message{.name = "A", .kind = kind}));
+        ASSERT_TRUE(join.has_value());
+        EXPECT_EQ(std::get<Join_message>(join.value()).kind, kind);
+    }
+    for (const std::string& kind : {"-1", "3", "\"bot\"", "1.0", "null", "[1]", "18446744073709551615"}) {
+        EXPECT_FALSE(decode_client_message(R"({"type":"join","version":4,"definition_hash":5,"name":"A","kind":)" + kind + "}").has_value()) << kind;
+    }
+    const std::vector<std::string> names{"A", "B"};
+    const auto is_taken = [&names](const std::vector<Seat_kind>& kinds, const Host_role role) -> bool {
+        const bool in_lobby = decode_host_message(
+            encode(Lobby_message{.player = 0, .lobby = Lobby_state{.player_names = names, .player_kinds = kinds, .host_role = role}})
+        ).has_value();
+        const bool at_start = decode_host_message(
+            encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .player_names = names, .player_kinds = kinds, .host_role = role})
+        ).has_value();
+        EXPECT_EQ(in_lobby, at_start);
+        return in_lobby;
+    };
+    EXPECT_TRUE (is_taken({Seat_kind::human, Seat_kind::bot},                 Host_role::player));
+    EXPECT_FALSE(is_taken({Seat_kind::human},                                 Host_role::player));
+    EXPECT_FALSE(is_taken({Seat_kind::human, Seat_kind::bot, Seat_kind::bot}, Host_role::player));
+    EXPECT_FALSE(is_taken({Seat_kind::human, static_cast<Seat_kind>(3)},      Host_role::player));
+    EXPECT_FALSE(is_taken({Seat_kind::human, Seat_kind::bot},                 static_cast<Host_role>(2)));
+}
+
+TEST(Protocol, notes)
+{
+    const std::string longest = std::string(max_note_length - 1, '"') + "\n";
+    EXPECT_LE(encode(Note_message{.text = longest}).size(), max_client_message_size);
+    for (const std::string& text : {std::string{"The panzer wins \"here\"\nand there"}, std::string{"\xc3\x84"}, longest}) {
+        EXPECT_TRUE(is_valid_note(text));
+        const std::optional<Client_message> note = decode_client_message(encode(Note_message{.text = text}));
+        ASSERT_TRUE(note.has_value());
+        EXPECT_EQ(std::get<Note_message>(note.value()).text, text);
+    }
+    const std::vector<std::string> bad_texts{
+        "", std::string(max_note_length + 1, 'x'), "a\tb", "\x1b[2J", "\x7f", std::string("a\0b", 3)
+    };
+    for (const std::string& text : bad_texts) {
+        EXPECT_FALSE(is_valid_note(text));
+        EXPECT_FALSE(decode_client_message(encode(Note_message{.text = text})).has_value());
+    }
+    EXPECT_FALSE(is_valid_note("\xff"));
+    for (const std::string& text : {R"({"type":"note"})", R"({"type":"note","text":5})", R"({"type":"note","text":null})"}) {
+        EXPECT_FALSE(decode_client_message(text).has_value()) << text;
     }
 }
 

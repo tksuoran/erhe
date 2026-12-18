@@ -40,7 +40,7 @@ private:
     erhe::net::Client m_client;
 };
 
-[[nodiscard]] auto make_join  (const std::string& name) -> Join_message;
+[[nodiscard]] auto make_join  (const std::string& name, Seat_kind kind = Seat_kind::human) -> Join_message;
 [[nodiscard]] auto make_rejoin(const std::string& token) -> Rejoin_message;
 
 // A host with an open lobby at 127.0.0.1; everything runs in the thread of the test
@@ -52,15 +52,15 @@ protected:
     void open(Host_settings settings); // fills in the address, the port, the name and the timing
 
     // Neither waits
-    auto add_client(const std::string& name) -> Client_session&;
+    auto add_client(const std::string& name, Seat_kind kind = Seat_kind::human) -> Client_session&;
     auto add_rejoin(const std::string& token) -> Client_session&;
 
     auto add_raw   () -> Raw_client&;                            // waits until it is connected
-    void join      (const std::string& name);                    // waits until it is in the lobby
+    void join      (const std::string& name, Seat_kind kind = Seat_kind::human); // waits until it is in the lobby
     void start     (const Map& map, const Game_parameters& parameters);
 
-    // Polls every end until the condition holds; false when it does not in 20 seconds
-    [[nodiscard]] auto poll_until(const std::function<bool()>& condition) -> bool;
+    // Polls every end until the condition holds; false when it does not in time
+    [[nodiscard]] auto poll_until(const std::function<bool()>& condition, std::chrono::seconds timeout = std::chrono::seconds{20}) -> bool;
 
     [[nodiscard]] auto make_client() const -> std::unique_ptr<Client_session>;
 

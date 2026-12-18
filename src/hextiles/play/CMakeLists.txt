@@ -12,6 +12,8 @@ erhe_target_sources_grouped(
     bot.cpp
     bot.hpp
     bot_attack.cpp
+    bot_player.cpp
+    bot_player.hpp
     bot_settings.hpp
     connection_store.cpp
     connection_store.hpp

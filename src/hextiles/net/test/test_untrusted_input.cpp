@@ -84,7 +84,9 @@ TEST_F(Untrusted_input, a_message_before_joining_that_is_not_a_valid_join_is_ref
         {join_text("a\tb"),                                                              Refusal_reason::bad_name},
         {join_text(std::string(33, 'x')),                                                Refusal_reason::bad_name},
         {join_text("Ann"),                                                               Refusal_reason::name_taken},
-        {end_round_text(),                                                               Refusal_reason::not_joined}
+        {R"({"type":"join","version":4,"definition_hash":5,"name":"Bob","kind":3})",     Refusal_reason::bad_message},
+        {end_round_text(),                                                               Refusal_reason::not_joined},
+        {encode(Note_message{.text = "Hello"}),                                          Refusal_reason::not_joined}
     };
     for (const std::pair<std::string, Refusal_reason>& item : cases) {
         Raw_client& raw_client = add_raw();
@@ -99,6 +101,9 @@ TEST_F(Untrusted_input, what_a_player_may_not_do_in_the_lobby)
     Raw_client& impatient = add_joined_raw("Bob");
     impatient.send(end_round_text());
     expect_refused(impatient, Refusal_reason::game_not_running);
+    Raw_client& talkative = add_joined_raw("Bob");
+    talkative.send(encode(Note_message{.text = "Hello"}));
+    expect_refused(talkative, Refusal_reason::game_not_running);
     Raw_client& forgetful = add_joined_raw("Bob");
     forgetful.send(join_text("Cid"));
     expect_refused(forgetful, Refusal_reason::already_joined);
@@ -162,6 +167,37 @@ TEST_F(Untrusted_input, a_flood_of_messages_ends_the_connection)
         raw_client.send(end_round_text());
     }
     expect_refused(raw_client, Refusal_reason::too_many_messages);
+    expect_ann_is_served();
+}
+
+TEST_F(Untrusted_input, a_note_that_is_too_long_or_no_text_ends_the_connection)
+{
+    const std::vector<std::string> texts{
+        encode(Note_message{.text = ""}),
+        encode(Note_message{.text = std::string(max_note_length + 1, 'x')}),
+        encode(Note_message{.text = "a\x1b[2J"}),
+        "{\"type\":\"note\",\"text\":\"\xff\"}",
+        R"({"type":"note","text":["Hello"]})"
+    };
+    std::vector<Raw_client*> writers;
+    for (std::size_t i = 0; i < 2; ++i) {
+        writers.push_back(&add_joined_raw("Bob " + std::to_string(i)));
+    }
+    start_game();
+    // Each message needs a connection of its own, so the writers come back
+    std::vector<std::string> tokens;
+    for (const Raw_client* const writer : writers) {
+        tokens.push_back(std::get<Welcome_message>(decode_host_message(writer->received.front()).value()).token);
+    }
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+        const std::size_t seat = i % writers.size();
+        writers[seat]->send(texts[i]);
+        ASSERT_NO_FATAL_FAILURE(expect_refused(*writers[seat], Refusal_reason::bad_message)) << texts[i].substr(0, 100);
+        Raw_client& next = add_raw();
+        next.send(encode(make_rejoin(tokens[seat])));
+        ASSERT_TRUE(poll_until([&next]() -> bool { return next.received.size() >= 2; }));
+        writers[seat] = &next;
+    }
     expect_ann_is_served();
 }
 
@@ -243,8 +279,8 @@ TEST_F(Untrusted_input, the_host_waits_for_a_player_who_vanished_and_serves_the_
 
 TEST_F(Untrusted_input, a_client_refuses_a_host_that_sends_something_else)
 {
-    const std::string lobby = encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = {"Host", "Bob"}}});
-    const std::string start_text = encode(Game_start_message{.player = 1, .map_width = 4, .map_height = 4, .player_names = {"Host", "Bob"}});
+    const std::string lobby = encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = {"Host", "Bob"}, .player_kinds = {Seat_kind::human, Seat_kind::human}}});
+    const std::string start_text = encode(Game_start_message{.player = 1, .map_width = 4, .map_height = 4, .player_names = {"Host", "Bob"}, .player_kinds = {Seat_kind::human, Seat_kind::human}});
     const std::vector<std::vector<std::string>> cases{
         {"hello"},
         {lobby},                                                          // without a welcome

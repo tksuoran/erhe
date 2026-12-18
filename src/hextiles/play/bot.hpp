@@ -30,6 +30,9 @@ class Bot
 public:
     Bot(const Tiles& tiles, uint64_t seed, int player, const Bot_settings& settings = Bot_settings{});
 
+    // Once for each view that arrives, also during the turns of the others, before next_command() gets it
+    void on_view(const Player_view& view);
+
     // The next command of the own round; End_round_command when nothing useful is left
     [[nodiscard]] auto next_command(const Player_view& view) -> Game_command;
 
@@ -112,6 +115,10 @@ private:
     Attack_valuation   m_valuation;
     Production_planner m_production;
 
+    // The last own round that on_view() has seen
+    int m_seen_turn {0};
+    int m_seen_round{0};
+
     // Of the round
     int                          m_turn         {0};
     int                          m_round        {0};
@@ -132,7 +139,6 @@ private:
     // Of the command that is on its way
     unit_id_t m_pending_unit{no_unit_id};
     bool      m_pending_end {false};
-    bool      m_has_new_events{true}; // a refused command does not bring new ones
 
     std::vector<Tile_coordinate> m_path;       // scratch
     std::vector<Tile_coordinate> m_candidates; // scratch

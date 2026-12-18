@@ -39,11 +39,20 @@ public:
     ~Client_session() noexcept override;
 
     // Connects and joins as soon as poll() has connected; false when the name can not be used or the address is not found
-    [[nodiscard]] auto connect(const std::string& address, int port, const std::string& player_name) -> bool;
+    [[nodiscard]] auto connect(
+        const std::string& address,
+        int                port,
+        const std::string& player_name,
+        Seat_kind          kind = Seat_kind::human
+    ) -> bool;
 
     // The same, to come back to a running game with the token of get_token(). Commands sent before have no result:
     // the view tells what they did.
     [[nodiscard]] auto rejoin(const std::string& address, int port, const std::string& token) -> bool;
+
+    // For the recording of the host; no player gets it. False when no game runs, when is_valid_note() is false for the
+    // text or when the queue is full. Also after the game is over.
+    [[nodiscard]] auto send_note(const std::string& text) -> bool;
 
     // Called when the game starts or the player is back in it, before the first view; get_token() has the place in it
     void set_start_handler(Start_handler handler);
@@ -94,6 +103,7 @@ private:
     const Tiles&          m_tiles;
     erhe::net::Client     m_client;
     std::string           m_player_name;
+    Seat_kind             m_kind{Seat_kind::human};
     std::string           m_token;
     Player_view           m_view;
     std::vector<uint32_t> m_pending_requests;

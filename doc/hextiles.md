@@ -131,6 +131,22 @@ the rules could not run on the view, such as a carried unit without its carrier,
 Joining and rejoining send `get_definition_hash()`, a hash of the fields of all unit and terrain types. The host refuses a
 player whose definitions differ from its own.
 
+The messages have a version (`protocol_version`, now 4); the host refuses a player with another one. `Join_message` has the
+`Seat_kind` of the player: `human`, `agent` or `bot`. The lobby and the start of the game, also after a rejoin, tell every player the
+kind of each seat and the `Host_role`. A kind is what the client says of itself; the host can not prove it.
+
+`Host_settings::role` is the role of the host. As `player` it is player 0 and human. As `observer` it has no seat, no view and no
+commands, needs no name, and every player is a connection, so player 0 is the first who joined. The windows host as `player` and
+join as `human`.
+
+## Observing gate
+
+`Host_session::get_live_recording()` gives the recording of the running game, also after its end until the host closes it, when the
+host is an observer and no seat is `human`, whether that player is away or out. Otherwise it is nullptr. It is the only way from
+the state of the host to a screen: the other accessors give the view of the host's own player and what the lobby shows. The trust
+is in the person at the host, whose program knows the seed of any game: the gate makes sure that the program holds no seat
+while it observes, and every player sees in the lobby that the host observes.
+
 ## Recording and replay
 
 A `Game_recording` (`core/game_recording.hpp`) is a header (the map, the parameters with the seed, the players with their
@@ -138,6 +154,14 @@ A `Game_recording` (`core/game_recording.hpp`) is a header (the map, the paramet
 whether the player or the host gave it. `execute_and_record()` is `execute()` for a recorded game. The last command of a
 turn and of the game also has `get_state_hash()` of the state after it, which covers every field of `Game_state` with the
 random generator. Every change of the rules increases `rules_version` (`core/game_rules.hpp`).
+
+`Host_session` keeps the recording of every game in memory, behind the gate. Each game has an object of its own, shared with who
+holds it, so a `Replay` that follows a game stays valid when the host opens the next one.
+
+`Game_recording::notes` has what players wrote, each with the player and its position, the count of commands recorded before
+it. `Client_session::send_note()` sends one, during the game and after its end, also from a player who is out. A note is 1 - 1000
+bytes of UTF-8 without control characters other than line feeds; the host ends the connection that sends another one. It sends notes to
+nobody, gives no answer, and drops what a player writes after its 1000th note of the game. A replay does not read them.
 
 A `Replay` (`core/replay.hpp`) takes the state to any position, a count of commands, of a recording that can still grow. It
 executes the commands again, from the nearest of its keyframes: at most 256 copies of the state, at first one for every 256
@@ -153,14 +177,18 @@ from it.
 
 ## Bot
 
-`Bot` (`play/bot.hpp`) plays one seat from its `Player_view` only: `next_command()` gives one command, `on_result()`
+`Bot` (`play/bot.hpp`) plays one seat from its `Player_view` only: `on_view()` takes each view that arrives, also during the turns
+of the others, so that the bot knows the damage it did while it defended; `next_command()` gives one command, `on_result()`
 takes the answer, and a refused command makes its unit done for the round. It checks each command with
 `Known_state::check()` and takes its paths from `find_path()`; its random choices come from its own `Random`, seeded
 from the bot seed and the player. A round ends after at most 8 commands per unit. It uses no cargo, so only aircraft and
 ships leave its island. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
 the worths and distances they use.
 
-What it knows: `Enemy_memory` keeps where each enemy was seen last, and the damage that the events of the view took from
+`Bot_player` (`play/bot_player.hpp`) is a `Client_session` and a `Bot`: it joins as a client with the kind `bot`, in the process of
+the host or in another one, and plays in its `poll()`, at most one command in each. It keeps its bot when it rejoins.
+
+What the bot knows: `Enemy_memory` keeps where each enemy was seen last, and the damage that the events of the view took from
 it, less what a unit in a city can have repaired. Everything else about an enemy is taken to be as in a new unit.
 
 Attacks, with `Attack_policy::oracle`:

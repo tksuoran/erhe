@@ -1,0 +1,46 @@
+#pragma once
+
+#include "bot.hpp"
+#include "bot_settings.hpp"
+#include "client_session.hpp"
+#include "game_rules.hpp"
+#include "player_view.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+
+namespace hextiles {
+
+class Tiles;
+
+// A bot that joins a game as a client, like any player (doc/hextiles.md "Bot"). It plays by itself in poll().
+class Bot_player
+{
+public:
+    Bot_player(const Tiles& tiles, uint64_t seed, const Bot_settings& settings = Bot_settings{});
+
+    // As in Client_session
+    [[nodiscard]] auto connect(const std::string& address, int port, const std::string& player_name) -> bool;
+    [[nodiscard]] auto rejoin (const std::string& address, int port, const std::string& token) -> bool;
+
+    // Sends at most one command
+    void poll (int timeout_ms);
+    void close();
+
+    [[nodiscard]] auto get_session() const -> const Client_session&;
+
+private:
+    void on_start ();
+    void on_view  (const Player_view& view);
+    void on_result(uint32_t request, Command_result result);
+
+    const Tiles&       m_tiles;
+    uint64_t           m_seed;
+    Bot_settings       m_settings;
+    Client_session     m_session;
+    std::optional<Bot> m_bot;                        // from the start of the game; stays when the player comes back
+    uint32_t           m_pending_request{no_request};
+};
+
+} // namespace hextiles

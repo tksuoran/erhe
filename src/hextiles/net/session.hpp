@@ -33,6 +33,7 @@ public:
 };
 
 // One player in a network game: Host_session on the computer of the host, Client_session on the others.
+// A host in the observer role has a session without a player: no view and no commands.
 // Handlers run inside poll() only. They may send commands, but not call poll(), open, close or destroy the session.
 class Session
 {
@@ -56,7 +57,7 @@ public:
     // The view handler gets the effects of the command before the result handler gets the result.
     [[nodiscard]] virtual auto send_command(const Game_command& command) -> uint32_t = 0;
 
-    // nullptr before the game starts; after close() and a lost connection the last one
+    // nullptr before the game starts and for a host that observes; after close() and a lost connection the last one
     [[nodiscard]] virtual auto get_view() const -> const Player_view* = 0;
 
     // Called for each update; Player_view::events has only the news of the update
@@ -70,8 +71,8 @@ public:
     void set_away_handler  (Away_handler   handler);
 
     [[nodiscard]] auto get_session_state() const -> Session_state;
-    [[nodiscard]] auto get_lobby        () const -> const Lobby_state&;
-    [[nodiscard]] auto get_player       () const -> int; // the player of this session; can change in the lobby
+    [[nodiscard]] auto get_lobby        () const -> const Lobby_state&; // after a rejoin only the names, the kinds and the role
+    [[nodiscard]] auto get_player       () const -> int; // the player of this session; can change in the lobby; no_player for a host that observes
     [[nodiscard]] auto get_away_players () const -> std::span<const int>; // in order; also those who are out of the game
     [[nodiscard]] auto is_away          (int player) const -> bool;
 

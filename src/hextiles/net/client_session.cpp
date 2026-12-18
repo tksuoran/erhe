@@ -31,12 +31,13 @@ Client_session::Client_session(const Tiles& tiles)
 
 Client_session::~Client_session() noexcept = default;
 
-auto Client_session::connect(const std::string& address, const int port, const std::string& player_name) -> bool
+auto Client_session::connect(const std::string& address, const int port, const std::string& player_name, const Seat_kind kind) -> bool
 {
     if (!is_valid_player_name(player_name)) {
         return false;
     }
     m_player_name = player_name;
+    m_kind        = kind;
     m_token.clear();
     return open(address, port, Entry::join);
 }
@@ -114,6 +115,14 @@ auto Client_session::send_command(const Game_command& command) -> uint32_t
     return request;
 }
 
+auto Client_session::send_note(const std::string& text) -> bool
+{
+    return
+        (m_session_state == Session_state::playing) &&
+        is_valid_note(text) &&
+        (m_client.send(encode(Note_message{.text = text})) == erhe::net::Send_result::queued);
+}
+
 auto Client_session::get_view() const -> const Player_view*
 {
     return m_view.players.empty() ? nullptr : &m_view;
@@ -162,7 +171,7 @@ void Client_session::on_connected()
     m_client.send(
         (m_entry == Entry::rejoin)
             ? encode(Rejoin_message{.definition_hash = definition_hash, .token = m_token})
-            : encode(Join_message  {.definition_hash = definition_hash, .name  = m_player_name})
+            : encode(Join_message  {.definition_hash = definition_hash, .name = m_player_name, .kind = m_kind})
     );
 }
 
@@ -238,6 +247,9 @@ auto Client_session::handle(const Game_start_message& message) -> bool
     m_view          = make_empty_view(message.player, message.map_width, message.map_height, message.parameters, message.player_names);
     m_player        = message.player;
     m_session_state = Session_state::playing;
+    m_lobby.player_names = message.player_names;
+    m_lobby.player_kinds = message.player_kinds;
+    m_lobby.host_role    = message.host_role;
     if (m_start_handler) {
         m_start_handler();
     }

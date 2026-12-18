@@ -250,6 +250,25 @@ public:
         return names;
     }
 
+    // One for each player name
+    [[nodiscard]] auto get_player_kinds(const char* const key, const std::size_t count) -> std::vector<Seat_kind>
+    {
+        const Json&            array = get_array(key);
+        std::vector<Seat_kind> kinds;
+        if (array.size() != count) {
+            fail();
+        }
+        for (std::size_t i = 0; m_is_ok && (i < array.size()); ++i) {
+            kinds.push_back(static_cast<Seat_kind>(to_integer(array[i], 0, static_cast<int>(Seat_kind::bot))));
+        }
+        return kinds;
+    }
+
+    [[nodiscard]] auto get_host_role(const char* const key) -> Host_role
+    {
+        return static_cast<Host_role>(get_integer(key, 0, static_cast<int>(Host_role::observer)));
+    }
+
     [[nodiscard]] auto get_ids(const char* const key) -> std::vector<unit_id_t>
     {
         std::vector<unit_id_t> ids;
@@ -330,6 +349,15 @@ private:
     for (const Tile_coordinate position : positions) {
         json.push_back(position.x);
         json.push_back(position.y);
+    }
+    return json;
+}
+
+[[nodiscard]] auto to_json(const std::vector<Seat_kind>& kinds) -> Json
+{
+    Json json = Json::array();
+    for (const Seat_kind kind : kinds) {
+        json.push_back(static_cast<unsigned int>(kind));
     }
     return json;
 }
@@ -615,12 +643,25 @@ auto c_str(const Refusal_reason reason) -> const char*
 
 auto encode(const Join_message& message) -> std::string
 {
-    return to_text(Json{{"type", "join"}, {"version", message.version}, {"definition_hash", message.definition_hash}, {"name", message.name}});
+    return to_text(
+        Json{
+            {"type",            "join"},
+            {"version",         message.version},
+            {"definition_hash", message.definition_hash},
+            {"name",            message.name},
+            {"kind",            static_cast<unsigned int>(message.kind)}
+        }
+    );
 }
 
 auto encode(const Rejoin_message& message) -> std::string
 {
     return to_text(Json{{"type", "rejoin"}, {"version", message.version}, {"definition_hash", message.definition_hash}, {"token", message.token}});
+}
+
+auto encode(const Note_message& message) -> std::string
+{
+    return to_text(Json{{"type", "note"}, {"text", message.text}});
 }
 
 auto encode(const Alive_message&) -> std::string
@@ -650,6 +691,8 @@ auto encode(const Lobby_message& message) -> std::string
             {"type",             "lobby"},
             {"player",           message.player},
             {"player_names",     message.lobby.player_names},
+            {"player_kinds",     to_json(message.lobby.player_kinds)},
+            {"host_role",        static_cast<unsigned int>(message.lobby.host_role)},
             {"max_player_count", message.lobby.max_player_count},
             {"map_width",        message.lobby.map_width},
             {"map_height",       message.lobby.map_height},
@@ -665,6 +708,8 @@ auto encode(const Game_start_message& message) -> std::string
             {"type",         "game_start"},
             {"player",       message.player},
             {"player_names", message.player_names},
+            {"player_kinds", to_json(message.player_kinds)},
+            {"host_role",    static_cast<unsigned int>(message.host_role)},
             {"map_width",    message.map_width},
             {"map_height",   message.map_height},
             {"parameters",   to_json(message.parameters)}
@@ -727,6 +772,7 @@ auto decode_client_message(const std::string_view text) -> std::optional<Client_
         if (message.version == protocol_version) {
             message.definition_hash = reader.get_u64("definition_hash");
             message.name            = reader.get_string("name");
+            message.kind            = static_cast<Seat_kind>(reader.get_integer("kind", 0, static_cast<int>(Seat_kind::bot)));
         }
         return reader.is_ok() ? std::optional<Client_message>{std::move(message)} : std::nullopt;
     }
@@ -737,6 +783,11 @@ auto decode_client_message(const std::string_view text) -> std::optional<Client_
             message.token           = reader.get_string("token");
         }
         return reader.is_ok() ? std::optional<Client_message>{std::move(message)} : std::nullopt;
+    }
+    if (type == "note") {
+        Note_message message{.text = reader.get_string("text")};
+        const bool   is_ok = reader.is_ok() && is_valid_note(message.text);
+        return is_ok ? std::optional<Client_message>{std::move(message)} : std::nullopt;
     }
     if (type == "alive") {
         return Alive_message{};
@@ -765,6 +816,8 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
     } else if (type == "lobby") {
         Lobby_message lobby_message;
         lobby_message.lobby.player_names     = reader.get_player_names("player_names");
+        lobby_message.lobby.player_kinds     = reader.get_player_kinds("player_kinds", lobby_message.lobby.player_names.size());
+        lobby_message.lobby.host_role        = reader.get_host_role("host_role");
         lobby_message.lobby.max_player_count = reader.get_integer("max_player_count", 0, max_player_count);
         lobby_message.lobby.map_width        = reader.get_integer("map_width",  0, Map::max_tile_count);
         lobby_message.lobby.map_height       = reader.get_integer("map_height", 0, Map::max_tile_count);
@@ -774,6 +827,8 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
     } else if (type == "game_start") {
         Game_start_message start_message;
         start_message.player_names = reader.get_player_names("player_names");
+        start_message.player_kinds = reader.get_player_kinds("player_kinds", start_message.player_names.size());
+        start_message.host_role    = reader.get_host_role("host_role");
         start_message.map_width    = reader.get_integer("map_width",  1, Map::max_tile_count);
         start_message.map_height   = reader.get_integer("map_height", 1, Map::max_tile_count);
         start_message.parameters   = read_parameters(reader, json);
@@ -819,6 +874,16 @@ auto is_valid_player_name(const std::string_view name) -> bool
         [](const char c) -> bool { return (static_cast<unsigned char>(c) < 0x20u) || (c == 0x7f); }
     );
     return !has_control_character && is_utf8(name);
+}
+
+auto is_valid_note(const std::string_view text) -> bool
+{
+    const bool has_control_character = std::any_of(
+        text.begin(),
+        text.end(),
+        [](const char c) -> bool { return ((static_cast<unsigned char>(c) < 0x20u) && (c != '\n')) || (c == 0x7f); }
+    );
+    return !text.empty() && (text.size() <= max_note_length) && !has_control_character && is_utf8(text);
 }
 
 } // namespace hextiles

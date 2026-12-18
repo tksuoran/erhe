@@ -16,7 +16,7 @@ namespace hextiles {
 
 namespace {
 
-constexpr int         local_player         = 0;
+constexpr int         host_player          = 0;   // in the player role
 constexpr std::size_t token_word_count     = 8;   // of 32 bits
 constexpr std::size_t max_new_event_count  = 256; // the newest, for a player who is away or reads slowly
 constexpr int         max_messages_in_poll = 2 * max_pending_commands;
@@ -73,7 +73,7 @@ Host_session::~Host_session() noexcept = default;
 
 auto Host_session::open(const Host_settings& settings) -> Host_result
 {
-    if (!is_valid_player_name(settings.player_name)) {
+    if ((settings.role == Host_role::player) && !is_valid_player_name(settings.player_name)) {
         return Host_result::bad_player_name;
     }
     if ((settings.player_limit < 2) || (settings.player_limit > max_player_count)) {
@@ -95,7 +95,8 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     m_settings      = settings;
     m_lobby         = Lobby_state{};
     m_state         = Game_state{};
-    m_player        = local_player;
+    m_player        = (settings.role == Host_role::player) ? host_player : no_player;
+    m_recording.reset();
     m_map.reset();
     m_seats.clear();
     m_peers.clear();
@@ -106,9 +107,12 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     if (!m_server.listen(settings.address.c_str(), settings.port)) {
         return Host_result::listen_failed;
     }
-    m_seats.emplace_back().name = settings.player_name;
-    m_lobby.max_player_count    = settings.player_limit;
-    m_session_state             = Session_state::lobby;
+    if (settings.role == Host_role::player) {
+        m_seats.emplace_back().name = settings.player_name;
+    }
+    m_lobby.host_role        = settings.role;
+    m_lobby.max_player_count = settings.player_limit;
+    m_session_state          = Session_state::lobby;
     send_lobby();
     log_session->info("Hosting a game at {} port {}", settings.address, settings.port);
     return Host_result::ok;
@@ -140,6 +144,12 @@ auto Host_session::start_game() -> Host_result
     if (m_setup_result != Setup_result::ok) {
         return Host_result::setup_failed;
     }
+    std::vector<Recorded_player> recorded_players;
+    for (const Seat& seat : m_seats) {
+        recorded_players.push_back(Recorded_player{.name = seat.name, .kind = seat.kind});
+    }
+    m_recording = std::make_shared<Game_recording>();
+    m_recording->header = make_recording_header(m_tiles, m_map.value(), m_parameters, recorded_players);
     m_session_state = Session_state::playing;
     for (int player = 0; player < get_player_count(); ++player) {
         send_start(player);
@@ -154,14 +164,23 @@ void Host_session::send_start(const int player)
         .map_width    = m_state.map.width(),
         .map_height   = m_state.map.height(),
         .parameters   = get_public_parameters(m_state.parameters),
-        .player_names = m_lobby.player_names
+        .player_names = m_lobby.player_names,
+        .player_kinds = m_lobby.player_kinds,
+        .host_role    = m_lobby.host_role
     };
     Seat& seat = m_seats[player];
     seat.view           = make_empty_view(player, message.map_width, message.map_height, message.parameters, message.player_names);
     seat.update_pending = true; // sent by poll()
-    if (player != local_player) {
+    if (!is_local(player)) {
         send(seat.connection, encode(message));
     }
+}
+
+auto Host_session::get_live_recording() const -> std::shared_ptr<const Game_recording>
+{
+    const bool has_human = std::any_of(m_seats.begin(), m_seats.end(), [](const Seat& seat) -> bool { return seat.kind == Seat_kind::human; });
+    const bool is_open   = (m_session_state == Session_state::playing) && (m_settings.role == Host_role::observer) && !has_human;
+    return is_open ? m_recording : nullptr;
 }
 
 auto Host_session::resign_away_player(const int player) -> Host_result
@@ -183,7 +202,7 @@ auto Host_session::resign_away_player(const int player) -> Host_result
 void Host_session::run_resignations()
 {
     for (const int player : m_resigned_players) {
-        const Command_result result = run_command(player, Resign_command{});
+        const Command_result result = run_command(player, Command_issuer::host, Resign_command{});
         log_session->info("The host resigned {}: {}", m_seats[player].name, c_str(result));
     }
     m_resigned_players.clear();
@@ -235,7 +254,7 @@ void Host_session::close()
 
 auto Host_session::send_command(const Game_command& command) -> uint32_t
 {
-    if ((m_session_state != Session_state::playing) || (m_local_commands.size() >= static_cast<std::size_t>(max_pending_commands))) {
+    if ((m_session_state != Session_state::playing) || (m_player == no_player) || (m_local_commands.size() >= static_cast<std::size_t>(max_pending_commands))) {
         return no_request;
     }
     ++m_last_request;
@@ -245,7 +264,7 @@ auto Host_session::send_command(const Game_command& command) -> uint32_t
 
 auto Host_session::get_view() const -> const Player_view*
 {
-    return m_state.players.empty() ? nullptr : &m_seats[local_player].view;
+    return (m_state.players.empty() || (m_player == no_player)) ? nullptr : &m_seats[m_player].view;
 }
 
 void Host_session::on_connected(const erhe::net::Connection_id connection, const std::string& address)
@@ -312,7 +331,7 @@ void Host_session::set_connection(const int player, const erhe::net::Connection_
     m_seats[player].waiting_results.clear();
     std::vector<int> away_players;
     for (int other = 0; other < get_player_count(); ++other) {
-        if ((other != local_player) && (m_seats[other].connection == erhe::net::Connection_id::none)) {
+        if (!is_local(other) && (m_seats[other].connection == erhe::net::Connection_id::none)) {
             away_players.push_back(other);
         }
     }
@@ -321,7 +340,7 @@ void Host_session::set_connection(const int player, const erhe::net::Connection_
     }
     m_away_players = std::move(away_players);
     for (int other = 0; other < get_player_count(); ++other) {
-        if ((other != local_player) && (other != player) && !is_away(other)) {
+        if (!is_local(other) && (other != player) && !is_away(other)) {
             send(m_seats[other].connection, encode(Away_message{.away_players = m_away_players}));
         }
     }
@@ -373,6 +392,7 @@ void Host_session::handle(Peer& peer, const Join_message& message)
     peer.has_joined = true;
     Seat& seat = m_seats.emplace_back();
     seat.name       = message.name;
+    seat.kind       = message.kind;
     seat.connection = peer.connection;
     seat.token      = make_token();
     log_session->info("{} has joined", seat.name);
@@ -429,6 +449,28 @@ void Host_session::handle(Peer& peer, const Command_message& message)
     execute_command(player.value(), message.request, message.command);
 }
 
+void Host_session::handle(Peer& peer, const Note_message& message)
+{
+    const std::optional<int> player = find_seat(peer.connection);
+    if (!player.has_value()) {
+        refuse(peer, Refusal_reason::not_joined);
+        return;
+    }
+    if (m_session_state != Session_state::playing) {
+        refuse(peer, Refusal_reason::game_not_running);
+        return;
+    }
+    Seat& seat = m_seats[player.value()];
+    if (seat.note_count >= max_note_count) {
+        return;
+    }
+    m_recording->notes.push_back(Recorded_note{.player = player.value(), .position = m_recording->commands.size(), .text = message.text});
+    ++seat.note_count;
+    if (seat.note_count == max_note_count) {
+        log_session->warn("{} has written {} notes; the rest is dropped", seat.name, max_note_count);
+    }
+}
+
 void Host_session::refuse(Peer& peer, const Refusal_reason reason)
 {
     log_session->warn("Refused a connection: {}", c_str(reason));
@@ -451,11 +493,13 @@ void Host_session::send(const erhe::net::Connection_id connection, const std::st
 void Host_session::send_lobby()
 {
     m_lobby.player_names.clear();
+    m_lobby.player_kinds.clear();
     for (const Seat& seat : m_seats) {
         m_lobby.player_names.push_back(seat.name);
+        m_lobby.player_kinds.push_back(seat.kind);
     }
     for (int player = 0; player < get_player_count(); ++player) {
-        if (player != local_player) {
+        if (!is_local(player)) {
             send(m_seats[player].connection, encode(Lobby_message{.player = player, .lobby = m_lobby}));
         }
     }
@@ -469,13 +513,15 @@ void Host_session::run_local_commands()
     for (std::size_t i = 0; i < count; ++i) {
         const Command_message message = std::move(m_local_commands.front());
         m_local_commands.pop_front();
-        execute_command(local_player, message.request, message.command);
+        execute_command(m_player, message.request, message.command);
     }
 }
 
-auto Host_session::run_command(const int player, const Game_command& command) -> Command_result
+auto Host_session::run_command(const int player, const Command_issuer issuer, const Game_command& command) -> Command_result
 {
-    const Command_result result = hide_foreign_unit(execute(m_tiles, m_state, player, command, m_events));
+    const Command_result result = hide_foreign_unit(
+        execute_and_record(m_tiles, m_state, player, issuer, command, *m_recording, m_events)
+    );
     if (result == Command_result::ok) {
         add_events();
         for (int other = 0; other < get_player_count(); ++other) {
@@ -487,8 +533,8 @@ auto Host_session::run_command(const int player, const Game_command& command) ->
 
 void Host_session::execute_command(const int player, const uint32_t request, const Game_command& command)
 {
-    const Command_result result = run_command(player, command);
-    if (player == local_player) {
+    const Command_result result = run_command(player, Command_issuer::player, command);
+    if (is_local(player)) {
         report_result(request, result);
     } else {
         m_seats[player].waiting_results.push_back(Result_message{.request = request, .result = result});
@@ -539,14 +585,14 @@ void Host_session::update_view(const int player)
         seat.update_pending = false;
         return;
     }
-    if ((player != local_player) && (m_server.send(seat.connection, encode(m_update)) != erhe::net::Send_result::queued)) {
+    if (!is_local(player) && (m_server.send(seat.connection, encode(m_update)) != erhe::net::Send_result::queued)) {
         return;
     }
     const View_update_result result = apply_view_update(m_tiles, m_update, seat.view);
     ERHE_VERIFY(result == View_update_result::ok);
     seat.update_pending = false;
     seat.new_events.clear();
-    if (player == local_player) {
+    if (is_local(player)) {
         report_view(seat.view);
     }
 }
@@ -600,7 +646,7 @@ auto Host_session::find_peer(const erhe::net::Connection_id connection) -> Peer*
 auto Host_session::find_seat(const erhe::net::Connection_id connection) const -> std::optional<int>
 {
     for (int player = 0; player < get_player_count(); ++player) {
-        if ((player != local_player) && (m_seats[player].connection == connection)) {
+        if (!is_local(player) && (m_seats[player].connection == connection)) {
             return player;
         }
     }
@@ -611,11 +657,16 @@ auto Host_session::find_seat(const std::string& token) const -> std::optional<in
 {
     std::optional<int> result;
     for (int player = 0; player < get_player_count(); ++player) {
-        if ((player != local_player) && is_same_token(m_seats[player].token, token)) {
+        if (!is_local(player) && is_same_token(m_seats[player].token, token)) {
             result = player;
         }
     }
     return result;
+}
+
+auto Host_session::is_local(const int player) const -> bool
+{
+    return player == m_player;
 }
 
 auto Host_session::get_player_count() const -> int
