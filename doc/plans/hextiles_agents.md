@@ -24,6 +24,9 @@ which builds on the recordings of this plan.
 - Observing (user, 2026-12-18): "Include live observations, the observer shall act as server for the players but not
   be player in game". The host in the observer role (A6, A7) is that: the players, also from other computers,
   connect to it, and it watches live.
+- The battle oracle (user, 2026-12-18): "Prepare and run unit type matrix simulations, build oracle that predics
+  result of each unit attacking each unit, and make the bot use to estimate which action is best" (A15, steps 2b
+  and 2c).
 
 ## Harness
 
@@ -172,6 +175,23 @@ its fuel still covers the way. It uses no cargo. What more it needs for balance 
 host's process that joins through the loopback address like any player, and `hextiles_agent --bot <seed>` is one
 as a process.
 
+A15. Battle oracle. `core/battle_oracle` predicts an attack (R8): for both sides the probability that the unit is
+destroyed, the distribution of the hit points it keeps, and the expected loss in production time. One unit against
+one is exact, not sampled: a strike is the difference of two uniform rolls, so its damage has a known distribution,
+and six battle rounds carry the joint distribution of the two hit points forward. It takes the values from
+`get_strike_values()` and the round count and the rounding of `combat.cpp`, so there is one place that knows the
+rule. Its input is the state of the two units (type, hit points, experience) and the two terrains, so it also
+answers for damaged and experienced units. Hexes with several units are estimated by running the rule itself on a
+small state, with a given number of samples and a given `Random`. The simulated matrix (`hextiles_balance.md` B2) is the independent check of
+the oracle. A player does not know everything about an enemy: the caller states what it assumes, and the bot assumes
+only what its view tells and the values of a new unit for the rest.
+
+A16. How the bot uses it. An attack is worth the expected production time it destroys minus the one it loses, with a
+city and the last unit of a player valued above their production time; the bot compares the attacks a unit can make with
+each other and with not attacking, takes the best one above zero, and keeps a badly damaged unit away from enemies
+that would win against it. A city builds the type with the best result per production time against the enemy types
+the bot has seen, or against all types while it has seen none.
+
 ## Steps
 
 Each step is one commit. Targets: `hextiles`, `hextiles_agent`, `hextiles_core_tests`, `hextiles_net_tests`,
@@ -192,6 +212,15 @@ steps that follow:
    and four bots play on a `Game_state` without a network (each gets `make_player_view()`, its commands go to
    `execute()`) to a winner within a turn bound, for several seeds; the same seeds give the same recording; the
    recording is scrubbed as in step 1. Re-run: the winner case.
+2b. Matchup simulation and oracle (`opus`). A15 and B2 of `hextiles_balance.md`: `core/battle_oracle`,
+   `src/hextiles/sim/` with the executable `hextiles_sim --matchups` (no device, no network), which fights every
+   type against every type with `execute()` on each class of terrain and writes the simulated and the exact
+   matrix as JSON and a readable summary to `logs/hextiles_balance/`. Checks: core cases: the oracle against
+   simulation within the sampling error over types, terrains, damage and experience; probabilities sum to 1; a
+   value computed by hand. The orchestrator runs the matrix and reports to the user.
+2c. The bot uses the oracle (`opus`). A16. Checks: play cases: it refuses a losing attack and takes a winning
+   one, picks the better of two targets, builds the counter to what it has seen; the new bot against the bot of
+   step 2 on the same seeds with the seats exchanged, which it must win clearly; games stay deterministic.
 3. Protocol 4 and the host (`opus`). A6, A7, A9 in `Host_session`, the note message of A4 (client to host, recorded
    only), `Bot_player`. Scope: `net/protocol`, `net/host_session`, `net/client_session`, `net/session`,
    `play/bot_player`, the fixtures of `net/test`. Checks: `hextiles_net_tests` cases: a host in the observer role

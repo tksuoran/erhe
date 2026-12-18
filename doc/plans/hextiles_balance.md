@@ -98,9 +98,9 @@ Each step is one commit; checks are the step's own test cases and script runs.
    in `hextiles`. Checks: core cases: the shipped `rules_v1.json` gives the same games as before (the recordings
    of the random games are equal), a variant changes the hash and the outcome of a fight, an unknown type or field
    in a variant is an error that names it. Re-run: the equal recordings case.
-2. `hextiles_sim` (`sonnet`). B2 and B3 with the bot of A14: `src/hextiles/sim/`, linking `hextiles_core`,
-   `hextiles_net` (for `Recording_file`) and `hextiles_play`. Checks: play cases for the matchup of two types
-   against a value computed by hand from R8; 20 games by one command, each file replays (A11) to its end; the same
+2. Games in `hextiles_sim` (`sonnet`). B3; the matchups (B2) and the executable come from step 2b of
+   `hextiles_agents.md`. `src/hextiles/sim/` also links `hextiles_core`,
+   `hextiles_net` (for `Recording_file`) and `hextiles_play`. Checks: 20 games by one command, each file replays (A11) to its end; the same
    seed gives the same file. Re-run: the replay of the 20 games.
 3. Analysis script (`sonnet`). B7. Checks: `scripts/hextiles_balance.py --self-test` on three small recordings
    kept under `scripts/test_data/hextiles_balance/`, with every measure computed by hand in the test; `report`
