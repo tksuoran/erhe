@@ -325,8 +325,23 @@ Step 10a (what the first game showed) is built: `doc/hextiles.md` "Texts for age
 2026-12-18): "Require agents to choose orders for all units"; "Use bigger map for next game"; "It is ok if the game does not end". The map of a
 size is the same at every program start; the seed changes cities, starts and battles only.
 
-10b. The second game (orchestrator), headless, on 128 x 72, with the limits of the first one ($2 and one restart for each agent); the user
-    watches the recording. The measured cost per round and per game goes into `doc/hextiles.md`.
+Step 10b (the second game) was played (2026-12-18, 128 x 72, 40 land and 10 coastal cities, 3 each at the start) and ended by the user in turn 68:
+Ann 21 cities and 141 units, Bob 4 and 26. Measured: 10.5 minutes, about 5 seconds for a turn of a player, about $0.08 for each agent
+without most of its output tokens. Every unit got its order. Bob did not grow: in turn 24 it gave three of its four cities `produce none` and
+skipped them from then on, also after its session was summarized; it found one free city, since a `goto` to an unexplored hex ends at the explored
+edge (554 times in the game, for both players) and the agent has to notice and repeat it. All units of both were infantry.
+
+10c. Cities produce, units keep exploring (`opus`). Ruling (user, 2026-12-18): "Stop the game, fix bob behavior".
+    - A city of an agent that can make something makes something: `produce <city> none` and `skip <city>` are refused with a
+      reason that says what to do, and `end_round` is refused while such a city is idle. A rule of the tools, as in 10a.
+    - A `goto` to an unexplored hex keeps that hex as its target: at the explored edge it goes on by itself to the nearest hex that it can reach
+      now, as long as each one is nearer to the target than the one before, through as many rounds as it needs. It ends when the target is reached,
+      when it can come no nearer, and as other orders do (an enemy next to it, a blocked way), with news that tell which.
+    - The rules text and the prompt of the launcher: never stop production; more units are worth their orders; while no free city is
+      known, send units to far hexes in different directions, settlers with them; build types other than infantry when technology allows.
+    Check: cases in `hextiles_play_tests`, the groups agents and launcher. Re-run: the group agents.
+
+10d. The third game (orchestrator), as 10b, when the user wants it. The measured cost per round and per game goes into `doc/hextiles.md`.
 
 ## Open decisions
 
