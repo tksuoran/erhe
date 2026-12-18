@@ -47,6 +47,115 @@ protected:
         EXPECT_EQ(raw_client.get_refusal().value(), reason) << c_str(raw_client.get_refusal().value());
         EXPECT_EQ(raw_client.received.size(), 1u) << "the host told more than the refusal";
     }
+
+    // Player 2 is out and reads nothing, player 1 and the host play on until no update fits into its queue
+    void fill_the_queue_of_raw()
+    {
+        // The queue holds 4 MiB and the system some more
+        constexpr std::size_t lobby_bytes = 3584 * 1024;
+        constexpr std::size_t all_bytes   = 8704 * 1024;
+
+        const Map       map = make_map(8, 8, Terrain_default);
+        Game_parameters parameters;
+        parameters.coastal_city_count    = 0;
+        parameters.land_city_count       = 3;
+        parameters.minimum_city_distance = 2;
+        parameters.starting_city_count   = 1;
+        parameters.protection_turn_count = 100; // many rounds in a turn
+        ASSERT_NO_FATAL_FAILURE(join("Ann"));
+        raw = &add_raw();
+        raw->send(encode(make_join("Raw")));
+        ASSERT_TRUE(poll_until([this]() -> bool { return raw->received.size() == 2; })); // welcome and lobby
+        const std::size_t lobby_size = raw->received.back().size();
+        raw_token = std::get<Welcome_message>(decode_host_message(raw->received.front()).value()).token;
+        raw->received.clear();
+
+        // Nobody polls the raw client from here on. What the lobby sends fills most of the queue.
+        std::size_t sent_bytes = 0;
+        for (; sent_bytes < lobby_bytes; sent_bytes += lobby_size) {
+            ASSERT_EQ(host.set_game(map, parameters), Host_result::ok);
+            host.poll(0);
+            clients[0]->poll(0);
+        }
+        ASSERT_EQ(host.start_game(), Host_result::ok);
+        raw->send(encode(Command_message{.request = 1, .command = Resign_command{}})); // the others play on, and it gets the updates
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{60};
+        while (!host.get_view()->players[2].eliminated || (clients[0]->get_session_state() != Session_state::playing)) {
+            ASSERT_LT(std::chrono::steady_clock::now(), deadline);
+            host.poll(0);
+            clients[0]->poll(0);
+        }
+
+        const std::size_t update_size  = encode(View_update{}).size(); // the smallest there is
+        std::size_t       sent_count   = 0;
+        std::size_t       answer_count = 0;
+        const auto        count_round  = [this, &answer_count](uint32_t, const Command_result result) -> void {
+            ++answer_count;
+            round_count += (result == Command_result::ok) ? 1 : 0;
+        };
+        host       .set_result_handler(count_round);
+        clients[0]->set_result_handler(count_round);
+        while (((sent_bytes + (round_count * update_size)) < all_bytes) || (answer_count < sent_count)) {
+            ASSERT_LT(std::chrono::steady_clock::now(), deadline);
+            for (Session* const session : {static_cast<Session*>(&host), static_cast<Session*>(clients[0].get())}) {
+                const Player_view& view    = *session->get_view();
+                const bool         goes_on = (sent_bytes + (round_count * update_size)) < all_bytes;
+                while (goes_on && (view.current_player == view.player) && (session->send_command(End_round_command{}) != no_request)) {
+                    ++sent_count;
+                }
+                session->poll(0);
+            }
+        }
+        host       .set_result_handler({});
+        clients[0]->set_result_handler({});
+        ASSERT_FALSE(host.is_away(2));
+    }
+
+    void send_raw_command(const uint32_t request)
+    {
+        raw->send(encode(Command_message{.request = request, .command = End_round_command{}}));
+    }
+
+    // Takes what the raw client has received into raw_view
+    void read_raw()
+    {
+        for (const std::string& text : raw->received) {
+            const std::optional<Host_message> message = decode_host_message(text);
+            const View_message* const         update  = message.has_value() ? std::get_if<View_message>  (&message.value()) : nullptr;
+            const Result_message* const       result  = message.has_value() ? std::get_if<Result_message>(&message.value()) : nullptr;
+            if (update != nullptr) {
+                ++update_count;
+                raw_view.turn           = update->update.turn;
+                raw_view.round          = update->update.round;
+                raw_view.current_player = update->update.current_player;
+            }
+            if (result != nullptr) {
+                raw_results.push_back(Raw_result{.request = result->request, .has_last_view = has_last_view()});
+            }
+        }
+        raw->received.clear();
+    }
+
+    [[nodiscard]] auto has_last_view() const -> bool
+    {
+        return
+            (raw_view.turn           == host.get_view()->turn) &&
+            (raw_view.round          == host.get_view()->round) &&
+            (raw_view.current_player == host.get_view()->current_player);
+    }
+
+    class Raw_result
+    {
+    public:
+        uint32_t request      {no_request};
+        bool     has_last_view{false}; // before the result
+    };
+
+    std::string             raw_token;
+    Player_view             raw_view;     // only the public values
+    std::vector<Raw_result> raw_results;
+    std::size_t             round_count {0};
+    std::size_t             update_count{0};
 };
 
 TEST_F(Rejoin, on_the_own_turn_the_game_waits_and_goes_on)
@@ -317,83 +426,72 @@ TEST_F(Rejoin, a_host_that_is_silent_is_lost)
     EXPECT_GT(sign_count, 0);
 }
 
-TEST_F(Rejoin, a_view_update_waits_for_room_in_the_queue)
+TEST_F(Rejoin, a_host_that_leaves_tells_all_that_the_game_is_over)
 {
-    // The queue holds 4 MiB and the system some more
-    constexpr std::size_t lobby_bytes = 3584 * 1024;
-    constexpr std::size_t all_bytes   = 8704 * 1024;
-
-    const Map       map = make_map(8, 8, Terrain_default);
-    Game_parameters parameters;
-    parameters.coastal_city_count    = 0;
-    parameters.land_city_count       = 3;
-    parameters.minimum_city_distance = 2;
-    parameters.starting_city_count   = 1;
-    parameters.protection_turn_count = 100; // many rounds in a turn
-    ASSERT_NO_FATAL_FAILURE(join("Ann"));
-    raw = &add_raw();
-    raw->send(encode(make_join("Raw")));
-    ASSERT_TRUE(poll_until([this]() -> bool { return raw->received.size() == 2; })); // welcome and lobby
-    const std::size_t lobby_size = raw->received.back().size();
-    raw->received.clear();
-
-    // Nobody polls the raw client from here on. What the lobby sends fills most of the queue.
-    std::size_t sent_bytes = 0;
-    for (; sent_bytes < lobby_bytes; sent_bytes += lobby_size) {
-        ASSERT_EQ(host.set_game(map, parameters), Host_result::ok);
-        host.poll(0);
-        clients[0]->poll(0);
+    ASSERT_NO_FATAL_FAILURE(start_with(2));
+    std::vector<Session_end> ends;
+    for (const std::unique_ptr<Client_session>& client : clients) {
+        client->set_end_handler([&ends](const Session_end end) -> void { ends.push_back(end); });
     }
-    ASSERT_EQ(host.start_game(), Host_result::ok);
-    raw->send(encode(Command_message{.request = 1, .command = Resign_command{}})); // the others play on, and it gets the updates
-    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{60};
-    while (!host.get_view()->players[2].eliminated || (clients[0]->get_session_state() != Session_state::playing)) {
-        ASSERT_LT(std::chrono::steady_clock::now(), deadline);
-        host.poll(0);
-        clients[0]->poll(0);
+    host.close();
+    ASSERT_TRUE(poll_until([&ends]() -> bool { return ends.size() == 2; }));
+    for (const std::unique_ptr<Client_session>& client : clients) {
+        EXPECT_EQ(client->get_end(),     Session_end::refused);
+        EXPECT_EQ(client->get_refusal(), Refusal_reason::game_ended);
+        EXPECT_NE(client->get_view(),    nullptr); // to look at
     }
+}
 
-    const std::size_t update_size = encode(View_update{}).size(); // the smallest there is
-    std::size_t       round_count = 0;
-    const auto        count_round = [&round_count](uint32_t, const Command_result result) -> void { round_count += (result == Command_result::ok) ? 1 : 0; };
-    host       .set_result_handler(count_round);
-    clients[0]->set_result_handler(count_round);
-    while ((sent_bytes + (round_count * update_size)) < all_bytes) {
-        ASSERT_LT(std::chrono::steady_clock::now(), deadline);
-        for (Session* const session : {static_cast<Session*>(&host), static_cast<Session*>(clients[0].get())}) {
-            const Player_view& view = *session->get_view();
-            while ((view.current_player == view.player) && (session->send_command(End_round_command{}) != no_request)) {
-            }
-            session->poll(0);
+TEST_F(Rejoin, the_place_in_the_game_is_known_before_the_first_view)
+{
+    host.close();
+    erhe::net::Server                        server;
+    std::optional<erhe::net::Connection_id> player;
+    server.set_connected_handler(
+        [&server, &player](const erhe::net::Connection_id connection, const std::string&) -> void {
+            player = connection;
+            const std::vector<std::string> names{"Host", "Bob"};
+            server.send(connection, encode(Welcome_message{.token = "x"}));
+            server.send(connection, encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = names}}));
+            server.send(connection, encode(Game_start_message{.player = 1, .map_width = 4, .map_height = 4, .player_names = names}));
+            server.disconnect(connection); // after what is queued
         }
-    }
-    ASSERT_FALSE(host.is_away(2));
-
-    Player_view view; // only the public values
-    std::size_t update_count = 0;
-    const auto  read = [this, &view, &update_count]() -> bool {
-        for (const std::string& text : raw->received) {
-            const std::optional<Host_message> message = decode_host_message(text);
-            const View_message* const         update  = message.has_value() ? std::get_if<View_message>(&message.value()) : nullptr;
-            if (update != nullptr) {
-                ++update_count;
-                view.turn           = update->update.turn;
-                view.round          = update->update.round;
-                view.current_player = update->update.current_player;
-            }
+    );
+    ASSERT_TRUE(server.listen("127.0.0.1", port));
+    Client_session           client{get_tiles()};
+    std::vector<std::string> tokens;
+    int                      view_count = 0;
+    client.set_view_handler ([&view_count](const Player_view&) -> void { ++view_count; });
+    client.set_start_handler(
+        [&client, &tokens]() -> void {
+            EXPECT_EQ(client.get_session_state(), Session_state::playing);
+            tokens.push_back(client.get_token());
         }
-        return
-            !raw->received.empty() &&
-            (view.turn           == host.get_view()->turn) &&
-            (view.round          == host.get_view()->round) &&
-            (view.current_player == host.get_view()->current_player);
-    };
+    );
+    ASSERT_TRUE(client.connect("127.0.0.1", port, "Bob"));
     ASSERT_TRUE(
         poll_until(
-            [this, &read]() -> bool {
-                const bool is_up_to_date = read();
-                raw->received.clear();
-                return is_up_to_date;
+            [&server, &client]() -> bool {
+                server.poll(0);
+                client.poll(0);
+                return client.get_session_state() == Session_state::closed;
+            }
+        )
+    );
+    EXPECT_EQ(client.get_end(), Session_end::closed_by_host); // a connection that ends without a reason
+    EXPECT_EQ(tokens, std::vector<std::string>{"x"});
+    EXPECT_EQ(view_count, 0);
+}
+
+TEST_F(Rejoin, a_view_update_waits_for_room_in_the_queue)
+{
+    ASSERT_NO_FATAL_FAILURE(fill_the_queue_of_raw());
+    ASSERT_TRUE(
+        poll_until(
+            [this]() -> bool {
+                const bool has_received = !raw->received.empty();
+                read_raw();
+                return has_received && has_last_view();
             }
         )
     );
@@ -402,6 +500,74 @@ TEST_F(Rejoin, a_view_update_waits_for_room_in_the_queue)
     EXPECT_LT(update_count, round_count) << "the queue was never full, so nothing was tried again";
     RecordProperty("rounds",  static_cast<int>(round_count));
     RecordProperty("updates", static_cast<int>(update_count));
+}
+
+TEST_F(Rejoin, a_result_waits_for_the_view_update_before_it)
+{
+    ASSERT_NO_FATAL_FAILURE(fill_the_queue_of_raw());
+    constexpr uint32_t first_request = 100;
+    constexpr uint32_t command_count = 16;
+    for (uint32_t i = 0; i < command_count; ++i) {
+        send_raw_command(first_request + i);
+    }
+    host.poll(0); // executes them, and the raw client has read nothing yet
+    ASSERT_TRUE(
+        poll_until(
+            [this]() -> bool {
+                read_raw();
+                return raw->is_closed() || (raw_results.size() >= (command_count + 1)); // the first one is for the resignation
+            }
+        )
+    );
+    ASSERT_FALSE(raw->is_closed());
+    for (uint32_t i = 0; i < command_count; ++i) {
+        EXPECT_EQ(raw_results[i + 1].request, first_request + i);
+        EXPECT_TRUE(raw_results[i + 1].has_last_view) << "result " << i << " came before the view";
+    }
+    EXPECT_FALSE(host.is_away(2));
+}
+
+TEST_F(Rejoin, only_so_many_results_wait)
+{
+    ASSERT_NO_FATAL_FAILURE(fill_the_queue_of_raw());
+    for (uint32_t i = 0; i <= static_cast<uint32_t>(max_pending_commands); ++i) {
+        send_raw_command(100 + i);
+    }
+    host.poll(0);
+    ASSERT_TRUE(
+        poll_until(
+            [this]() -> bool {
+                read_raw();
+                return raw->is_closed() && host.is_away(2);
+            }
+        )
+    );
+    EXPECT_EQ(raw_results.size(), 1u); // the one for the resignation
+}
+
+TEST_F(Rejoin, waiting_results_are_gone_with_their_connection)
+{
+    ASSERT_NO_FATAL_FAILURE(fill_the_queue_of_raw());
+    for (uint32_t i = 0; i < 3; ++i) {
+        send_raw_command(100 + i);
+    }
+    host.poll(0);
+    Client_session&       client = add_rejoin(raw_token);
+    std::vector<uint32_t> answered_requests;
+    client.set_result_handler([&answered_requests](const uint32_t request, const Command_result) -> void { answered_requests.push_back(request); });
+    ASSERT_TRUE(
+        poll_until(
+            [this, &client]() -> bool {
+                return
+                    (client.get_session_state() == Session_state::closed) ||
+                    ((client.get_view() != nullptr) && (client.get_view()->turn == host.get_view()->turn) && (client.get_view()->round == host.get_view()->round));
+            }
+        )
+    );
+    const uint32_t request = client.send_command(End_round_command{});
+    ASSERT_NE(request, no_request);
+    ASSERT_TRUE(poll_until([&client, &answered_requests]() -> bool { return (client.get_session_state() == Session_state::closed) || !answered_requests.empty(); }));
+    EXPECT_EQ(answered_requests, std::vector<uint32_t>{request}); // another result would be one of a bad host
 }
 
 } // namespace hextiles::test

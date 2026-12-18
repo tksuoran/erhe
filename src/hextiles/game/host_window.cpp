@@ -70,6 +70,8 @@ void Host_window::open()
     m_settings.player_name = last.player_name.value_or(m_settings.player_name);
     m_settings.port        = last.host_port  .value_or(m_settings.port);
 
+    check_name();
+
     std::random_device random_device;
     m_parameters.seed = (static_cast<uint64_t>(random_device()) << 32u) | static_cast<uint64_t>(random_device());
     m_host_result     = Host_result::ok;
@@ -82,6 +84,12 @@ void Host_window::set_settings(const std::string& player_name, const int port, c
     m_settings.player_name  = player_name;
     m_settings.port         = port;
     m_settings.player_limit = player_limit;
+    check_name();
+}
+
+void Host_window::check_name()
+{
+    m_is_name_valid = is_valid_player_name(m_settings.player_name);
 }
 
 auto Host_window::get_parameters() const -> const Game_parameters&
@@ -103,7 +111,12 @@ auto Host_window::is_lobby_open() const -> bool
 
 void Host_window::open_lobby()
 {
-    m_host_result = m_game.host(m_settings);
+    m_game.request_host(m_settings);
+}
+
+void Host_window::on_lobby_opened(const Host_result result)
+{
+    m_host_result = result;
     if (m_host_result == Host_result::ok) {
         find_addresses(m_addresses);
     }
@@ -163,7 +176,9 @@ void Host_window::settings_imgui()
 {
     ImGui::BeginDisabled(is_lobby_open());
     ImGui::SetNextItemWidth(220.0f);
-    ImGui::InputText("Your Name", &m_settings.player_name);
+    if (ImGui::InputText("Your Name", &m_settings.player_name)) {
+        check_name();
+    }
     ImGui::InputInt("Port", &m_settings.port, 0, 0);
     ImGui::SliderInt("Player Limit", &m_settings.player_limit, minimum_player_count, max_player_count, "%d", ImGuiSliderFlags_AlwaysClamp);
     ImGui::EndDisabled();
@@ -235,11 +250,10 @@ void Host_window::start_imgui()
         ImGui::EndDisabled();
         ImGui::SameLine();
         if (ImGui::Button("Close Lobby", button_size)) {
-            m_game.leave();
+            m_game.request_leave();
         }
     } else {
-        const bool can_open = is_valid_player_name(m_settings.player_name);
-        ImGui::BeginDisabled(!can_open);
+        ImGui::BeginDisabled(!m_is_name_valid);
         if (ImGui::Button("Open Lobby", button_size)) {
             open_lobby();
         }
@@ -248,7 +262,7 @@ void Host_window::start_imgui()
     ImGui::SameLine();
     const bool back_pressed = ImGui::Button("Back to Menu", button_size);
 
-    if (!is_valid_player_name(m_settings.player_name)) {
+    if (!m_is_name_valid) {
         ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
     } else if (m_layout_result != Setup_result::ok) {
         ImGui::TextColored(bad_color, "%s", c_str(m_layout_result));

@@ -128,6 +128,8 @@ private:
     unit_id_t m_stepping_unit  {no_unit_id}; // the pending command is a step of its move-to order
     bool      m_wants_to_resign{false};
 
+    bool      m_has_view       {false}; // the session has brought its first one
+
     // Of the last view
     int m_current_player{no_player};
     int m_turn          {0};

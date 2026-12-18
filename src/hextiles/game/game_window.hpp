@@ -37,8 +37,7 @@ private:
     void resign_imgui  ();
     void resign_away_player_imgui(const Player_view& view);
     void outcome_imgui (const Player_view* view);
-
-    [[nodiscard]] auto rejoin_button() -> bool;
+    void rejoin_button ();
 
     Game&          m_game;
     Menu_window&   m_menu_window;

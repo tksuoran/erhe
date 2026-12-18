@@ -129,9 +129,19 @@ auto Client_session::get_refusal() const -> Refusal_reason
     return m_refusal;
 }
 
+auto Client_session::get_end_text() const -> const char*
+{
+    return (m_end == Session_end::refused) ? c_str(m_refusal) : c_str(m_end);
+}
+
 auto Client_session::get_token() const -> const std::string&
 {
     return m_token;
+}
+
+void Client_session::set_start_handler(Start_handler handler)
+{
+    m_start_handler = std::move(handler);
 }
 
 void Client_session::set_end_handler(End_handler handler)
@@ -191,7 +201,7 @@ void Client_session::end(const Session_end end)
     m_end           = end;
     m_pending_requests.clear();
     m_client.disconnect();
-    log_session->info("{}", (end == Session_end::refused) ? c_str(m_refusal) : c_str(end));
+    log_session->info("{}", get_end_text());
     if (m_end_handler && (end != Session_end::closed_by_user)) {
         m_end_handler(end);
     }
@@ -228,6 +238,9 @@ auto Client_session::handle(const Game_start_message& message) -> bool
     m_view          = make_empty_view(message.player, message.map_width, message.map_height, message.parameters, message.player_names);
     m_player        = message.player;
     m_session_state = Session_state::playing;
+    if (m_start_handler) {
+        m_start_handler();
+    }
     return true;
 }
 

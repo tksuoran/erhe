@@ -41,6 +41,7 @@ public:
     void set_settings    (const std::string& player_name, int port, int player_limit);
     void set_parameters  (const Game_parameters& parameters);
     void open_lobby      ();
+    void on_lobby_opened (Host_result result); // what open_lobby() led to, also when there is no lobby
 
     [[nodiscard]] auto get_parameters() const -> const Game_parameters&;
 
@@ -52,6 +53,7 @@ private:
     void addresses_imgui ();
     void update_game     (); // after a change of the map or the parameters
     void update_layout   ();
+    void check_name      (); // after a change of the name
 
     [[nodiscard]] auto is_lobby_open() const -> bool;
 
@@ -62,6 +64,7 @@ private:
     const Tiles&   m_tiles;
 
     Host_settings   m_settings;
+    bool            m_is_name_valid{true};
     Game_parameters m_parameters;
     Host_result     m_host_result{Host_result::ok}; // of the last attempt to open the lobby or start the game
 

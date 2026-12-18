@@ -138,6 +138,10 @@ void Input_script::update()
         fail(m_status.empty() ? "out of time" : fmt::format("out of time, {}", m_status));
         return;
     }
+    if (m_context.menu_window.get_game().has_request()) {
+        m_status = "the session is not replaced yet";
+        return;
+    }
     if (m_context.menu_window.get_game().get_control().is_busy()) {
         m_status = "a command has no result";
         return;

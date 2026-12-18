@@ -252,6 +252,8 @@ TEST_F(Untrusted_input, a_client_refuses_a_host_that_sends_something_else)
         {encode(Welcome_message{.token = "x"}), lobby, encode(View_update{})},
         {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(View_update{.shown = {Tile_coordinate{4, 0}}})},
         {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(Result_message{.request = 5})},
+        {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(View_update{.turn = 0})},
+        {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(View_update{.own_units = {Unit{.id = 1, .player = 1, .type = 2, .carrier = 7}}})},
         {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(Away_message{.away_players = {2}})}, // has two players
         {encode(Welcome_message{.token = "x"}), lobby, encode(Away_message{.away_players = {1}})}
     };

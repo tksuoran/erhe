@@ -138,4 +138,23 @@ TEST_F(Vision, a_move_reveals_terrain_and_known_terrain_stays_known)
     EXPECT_FALSE(state.known_terrain[1].is_known(Tile_coordinate{10, 7}));
 }
 
+TEST(Vision_of_the_definitions, every_unit_sees_the_enemies_next_to_it)
+{
+    // check_enter_hex() gives other refusals for a hex with an enemy, also for one the player does not see
+    constexpr const char* reason =
+        ": the refusals of moves and unloads would tell of an enemy the player does not see (rule R12). "
+        "Hide that in check_enter_hex() and execute() before a type like this is allowed.";
+    const Tiles& tiles = get_tiles();
+    for (unit_t type = Unit_none + 1; type < static_cast<unit_t>(tiles.get_unit_type_count()); ++type) {
+        const Unit_type& unit_type   = tiles.get_unit_type(type);
+        const bool       is_in_games = can_be_produced(unit_type) || ((unit_type.city_size > 0) && (tiles.get_city_unit_type(unit_type.city_size) == type));
+        if (!is_in_games) {
+            continue;
+        }
+        EXPECT_GE(unit_type.visible_from_range[0], 1) << unit_type.name << " is not visible from the next hex" << reason;
+        EXPECT_GE(unit_type.vision_range      [0], 1) << unit_type.name << " does not see the next hex"        << reason;
+    }
+    EXPECT_TRUE(can_be_produced(tiles.get_unit_type(Unit_settler))); // the units of the start are among them
+}
+
 } // namespace hextiles::test

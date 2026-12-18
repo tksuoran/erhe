@@ -4,7 +4,9 @@
 #include "player_view.hpp"
 #include "view_update.hpp"
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 namespace hextiles::test {
 
@@ -83,8 +85,94 @@ TEST_F(View_updates, an_update_that_does_not_fit_changes_nothing)
     update.enemy_units = {enemy}; update.enemy_units[0].type   = -1;                      EXPECT_TRUE(is_refused()); update = valid;
     update.events = {Known_event{.player = 7}};                                           EXPECT_TRUE(is_refused()); update = valid;
     update.events = {Known_event{.player = 0, .location = Tile_coordinate{50, 50}}};      EXPECT_TRUE(is_refused()); update = valid;
+    update.turn  = 0;                                                                     EXPECT_TRUE(is_refused()); update = valid;
+    update.round = 0;                                                                     EXPECT_TRUE(is_refused()); update = valid;
+    update.enemy_units = {enemy}; update.enemy_units[0].id       = unit.id;               EXPECT_TRUE(is_refused()); update = valid;
+    update.enemy_units = {enemy}; update.enemy_units[0].location = unit.location;         EXPECT_TRUE(is_refused()); update = valid;
     update.enemy_units = {enemy};
     EXPECT_EQ(apply_view_update(get_tiles(), update, view), View_update_result::ok);
+}
+
+TEST_F(View_updates, values_no_unit_can_have_are_refused)
+{
+    ASSERT_EQ(make_update(), View_change::none);
+    const View_update valid = update;
+    const Unit        unit  = *view.find_own_unit(infantry[0]);
+    const Unit_type&  type  = get_tiles().get_unit_type(unit.type);
+
+    update.own_units = {unit}; update.own_units[0].experience          = -1;                           EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].experience          = 16;                           EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].hit_points          = type.hit_points + 1;          EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].hit_points          = -2147483647 - 1;              EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].terrain_defense     = -2147483647 - 1;              EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].terrain_defense     = type.terrain_defense + 1;     EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].fuel                = type.fuel + 1;                EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].move_points         = type.move_points[0] + 1;      EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].cargo_used          = -1;                           EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].loading_count       = 1;                            EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].production_progress = -1;                           EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].name                = std::string(33, 'x');         EXPECT_TRUE(is_refused()); update = valid;
+    for (int i = 0; i < max_unit_count; ++i) {
+        update.own_units.push_back(unit);
+        update.own_units.back().id = static_cast<unit_id_t>(1000 + i);
+    }
+    EXPECT_TRUE(is_refused()); // one too many with those of the view
+}
+
+TEST_F(View_updates, a_carried_unit_needs_its_carrier)
+{
+    constexpr unit_t      transport_type = 21; // light and heavy ground
+    constexpr unit_t      helichop_type  = 15; // carries heavy ground, is cargo of the carrier
+    constexpr unit_t      carrier_type   = 19;
+    constexpr unit_t      light_aa_type  = 23;
+    const Tile_coordinate sea{10, 10};
+    const unit_id_t       transport = add(0, transport_type,     sea);
+    const unit_id_t       cargo     = add(0, infantry_unit_type, sea);
+    load(transport, cargo);
+    ASSERT_EQ(make_update(), View_change::changed);
+    const View_update valid   = update;
+    const Player_view before  = view;
+    const auto        carried = [this, cargo]() -> Unit& {
+        return *std::find_if(update.own_units.begin(), update.own_units.end(), [cargo](const Unit& unit) -> bool { return unit.id == cargo; });
+    };
+    carried().carrier  = 999;                   EXPECT_TRUE(is_refused()); update = valid;
+    carried().carrier  = cargo;                 EXPECT_TRUE(is_refused()); update = valid;
+    carried().carrier  = infantry[0];           EXPECT_TRUE(is_refused()); update = valid; // takes no cargo
+    carried().carrier  = infantry[1];           EXPECT_TRUE(is_refused()); update = valid; // of the other player
+    carried().location = Tile_coordinate{9, 9}; EXPECT_TRUE(is_refused()); update = valid;
+    ASSERT_EQ(apply_view_update(get_tiles(), update, view), View_update_result::ok);
+
+    // The carrier goes and its cargo stays
+    update = View_update{.turn = view.turn, .round = view.round, .removed_own_units = {transport}};
+    EXPECT_TRUE(is_refused());
+    update.removed_own_units.push_back(cargo);
+    EXPECT_EQ(apply_view_update(get_tiles(), update, view), View_update_result::ok);
+
+    // A carrier with cargo can be cargo itself
+    view = before;
+    const unit_id_t ship     = add(0, carrier_type,  sea);
+    const unit_id_t helichop = add(0, helichop_type, sea);
+    const unit_id_t light_aa = add(0, light_aa_type, sea);
+    load(helichop, light_aa);
+    load(ship, helichop);
+    ASSERT_EQ(make_update(), View_change::changed);
+    EXPECT_EQ(apply_view_update(get_tiles(), update, view), View_update_result::ok);
+}
+
+TEST_F(View_updates, units_that_carry_each_other_are_refused)
+{
+    // Only definitions in which two types carry each other allow a circle
+    constexpr unit_t helichop_type = 15;
+    Tiles            tiles{HEXTILES_TEST_RESOURCE_DIR};
+    tiles.get_unit_type(helichop_type).cargo_types = ~0u;
+    Unit first{.id = 900, .player = 0, .type = helichop_type, .location = Tile_coordinate{10, 10}, .carrier = 901};
+    Unit second = first;
+    second.id      = 901;
+    second.carrier = 900;
+    update.own_units = {first, second};
+    EXPECT_EQ(apply_view_update(tiles, update, view), View_update_result::does_not_fit);
+    update.own_units[1].carrier = no_unit_id;
+    EXPECT_EQ(apply_view_update(tiles, update, view), View_update_result::ok);
 }
 
 TEST(View_updates_of_a_game, the_updates_of_a_random_game_give_the_full_views)

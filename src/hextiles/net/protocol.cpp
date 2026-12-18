@@ -27,7 +27,7 @@ public:
     const char*    name;
 };
 
-constexpr std::array<Refusal_name, 15> refusal_names{{
+constexpr std::array<Refusal_name, 16> refusal_names{{
     {Refusal_reason::bad_message,          "bad_message"},
     {Refusal_reason::wrong_version,        "wrong_version"},
     {Refusal_reason::bad_name,             "bad_name"},
@@ -42,7 +42,8 @@ constexpr std::array<Refusal_name, 15> refusal_names{{
     {Refusal_reason::join_timeout,         "join_timeout"},
     {Refusal_reason::wrong_definitions,    "wrong_definitions"},
     {Refusal_reason::bad_token,            "bad_token"},
-    {Refusal_reason::replaced,             "replaced"}
+    {Refusal_reason::replaced,             "replaced"},
+    {Refusal_reason::game_ended,           "game_ended"}
 }};
 
 [[nodiscard]] auto to_text(const Json& json) -> std::string
@@ -77,6 +78,44 @@ constexpr std::array<Refusal_name, 15> refusal_names{{
         }
     }
     return false;
+}
+
+// Refuses overlong forms, surrogates and values above U+10FFFF
+[[nodiscard]] auto is_utf8(const std::string_view text) -> bool
+{
+    const auto is_byte_within = [text](const std::size_t index, const unsigned int min, const unsigned int max) -> bool {
+        const unsigned int byte = (index < text.size()) ? static_cast<unsigned char>(text[index]) : 0u;
+        return (byte >= min) && (byte <= max);
+    };
+    for (std::size_t i = 0; i < text.size();) {
+        const unsigned int lead = static_cast<unsigned char>(text[i]);
+        std::size_t        length{1};
+        unsigned int       second_min{0x80u};
+        unsigned int       second_max{0xbfu};
+        if (lead >= 0x80u) {
+            if ((lead < 0xc2u) || (lead > 0xf4u)) {
+                return false;
+            }
+            length = (lead < 0xe0u) ? 2 : ((lead < 0xf0u) ? 3 : 4);
+            switch (lead) {
+                case 0xe0u: second_min = 0xa0u; break; // overlong below
+                case 0xedu: second_max = 0x9fu; break; // surrogates above
+                case 0xf0u: second_min = 0x90u; break; // overlong below
+                case 0xf4u: second_max = 0x8fu; break; // above U+10FFFF
+                default:                        break;
+            }
+            if (!is_byte_within(i + 1, second_min, second_max)) {
+                return false;
+            }
+            for (std::size_t k = 2; k < length; ++k) {
+                if (!is_byte_within(i + k, 0x80u, 0xbfu)) {
+                    return false;
+                }
+            }
+        }
+        i += length;
+    }
+    return true;
 }
 
 [[nodiscard]] auto parse(const std::string_view text) -> Json
@@ -199,6 +238,16 @@ public:
             strings.push_back(value.get<std::string>());
         }
         return strings;
+    }
+
+    // 1 to max_player_count names
+    [[nodiscard]] auto get_player_names(const char* const key) -> std::vector<std::string>
+    {
+        std::vector<std::string> names = get_strings(key, max_player_count);
+        if (names.empty() || !std::all_of(names.begin(), names.end(), [](const std::string& name) -> bool { return is_valid_player_name(name); })) {
+            fail();
+        }
+        return names;
     }
 
     [[nodiscard]] auto get_ids(const char* const key) -> std::vector<unit_id_t>
@@ -559,6 +608,7 @@ auto c_str(const Refusal_reason reason) -> const char*
         case Refusal_reason::wrong_definitions:    return "The host has other unit or terrain definitions";
         case Refusal_reason::bad_token:            return "The host has no place for you in its game";
         case Refusal_reason::replaced:             return "You came back to the game from another program";
+        case Refusal_reason::game_ended:           return "The host has closed the game";
         default:                                   return "?";
     }
 }
@@ -714,7 +764,7 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
         message = Welcome_message{.token = reader.get_string("token")};
     } else if (type == "lobby") {
         Lobby_message lobby_message;
-        lobby_message.lobby.player_names     = reader.get_strings("player_names", max_player_count);
+        lobby_message.lobby.player_names     = reader.get_player_names("player_names");
         lobby_message.lobby.max_player_count = reader.get_integer("max_player_count", 0, max_player_count);
         lobby_message.lobby.map_width        = reader.get_integer("map_width",  0, Map::max_tile_count);
         lobby_message.lobby.map_height       = reader.get_integer("map_height", 0, Map::max_tile_count);
@@ -723,7 +773,7 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
         message = std::move(lobby_message);
     } else if (type == "game_start") {
         Game_start_message start_message;
-        start_message.player_names = reader.get_strings("player_names", max_player_count);
+        start_message.player_names = reader.get_player_names("player_names");
         start_message.map_width    = reader.get_integer("map_width",  1, Map::max_tile_count);
         start_message.map_height   = reader.get_integer("map_height", 1, Map::max_tile_count);
         start_message.parameters   = read_parameters(reader, json);
@@ -758,7 +808,7 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
     return reader.is_ok() ? std::optional<Host_message>{std::move(message)} : std::nullopt;
 }
 
-auto is_valid_player_name(const std::string& name) -> bool
+auto is_valid_player_name(const std::string_view name) -> bool
 {
     if (name.empty() || (name.size() > static_cast<std::size_t>(max_name_length)) || (name.front() == ' ') || (name.back() == ' ')) {
         return false;
@@ -768,8 +818,7 @@ auto is_valid_player_name(const std::string& name) -> bool
         name.end(),
         [](const char c) -> bool { return (static_cast<unsigned char>(c) < 0x20u) || (c == 0x7f); }
     );
-    // Only UTF-8 comes back as it was
-    return !has_control_character && (Json::parse(to_text(Json(name))) == Json(name));
+    return !has_control_character && is_utf8(name);
 }
 
 } // namespace hextiles

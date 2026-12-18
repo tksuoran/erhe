@@ -14,7 +14,6 @@ namespace hextiles {
 namespace {
 
 constexpr int battle_round_count = 6;
-constexpr int max_experience     = 15;
 
 class Fighter
 {

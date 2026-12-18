@@ -33,6 +33,7 @@ void Player_control::set_session(Session* const session)
     m_pending_request = no_request;
     m_stepping_unit   = no_unit_id;
     m_wants_to_resign = false;
+    m_has_view        = false;
     m_current_player  = no_player;
     m_turn            = 0;
     m_round           = 0;
@@ -68,7 +69,7 @@ void Player_control::notify(const Control_change change) const
 auto Player_control::get_view() const -> const Player_view*
 {
     // Before the first update the view is an empty one
-    return ((m_session != nullptr) && (m_turn > 0)) ? m_session->get_view() : nullptr;
+    return ((m_session != nullptr) && m_has_view) ? m_session->get_view() : nullptr;
 }
 
 auto Player_control::is_connected() const -> bool
@@ -156,6 +157,7 @@ void Player_control::on_view(const Player_view& view)
     const bool was_mine      = m_current_player == view.player;
     const bool turn_started  = is_mine && (!was_mine || (m_turn != view.turn)) && (view.winner == no_player);
     const bool round_started = turn_started || (is_mine && (m_round != view.round));
+    m_has_view       = true;
     m_current_player = view.current_player;
     m_turn           = view.turn;
     m_round          = view.round;

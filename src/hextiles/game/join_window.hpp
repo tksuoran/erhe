@@ -41,6 +41,7 @@ private:
     void lobby_imgui(const Lobby_state& lobby, int own_player);
     void end_imgui  (const Client_session& client);
     void rejoin_imgui();
+    void check_name  (); // after a change of the name
 
     Game&          m_game;
     Menu_window&   m_menu_window;
@@ -49,6 +50,7 @@ private:
     std::string m_player_name{"Player 2"};
     std::string m_address    {"127.0.0.1"};
     int         m_port       {default_port};
+    bool        m_is_name_valid{true};
 };
 
 } // namespace hextiles

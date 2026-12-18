@@ -109,7 +109,7 @@ TEST(Protocol, the_other_host_messages_come_back_from_their_text)
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(std::get<Result_message>(result.value()).result, Command_result::game_over);
 
-    for (int reason = 0; reason <= static_cast<int>(Refusal_reason::replaced); ++reason) {
+    for (int reason = 0; reason <= static_cast<int>(Refusal_reason::game_ended); ++reason) {
         const Refusal_message             refusal{.reason = static_cast<Refusal_reason>(reason)};
         const std::optional<Host_message> message = decode_host_message(encode(refusal));
         ASSERT_TRUE(message.has_value());
@@ -143,9 +143,9 @@ TEST(Protocol, a_join_of_another_version_is_read_whatever_else_it_has)
     const std::optional<Client_message> message = decode_client_message(R"({"type":"join","version":1,"nickname":[]})");
     ASSERT_TRUE(message.has_value());
     EXPECT_EQ(std::get<Join_message>(message.value()).version, 1);
-    const std::optional<Client_message> rejoin = decode_client_message(R"({"type":"rejoin","version":3,"token":[]})");
+    const std::optional<Client_message> rejoin = decode_client_message(R"({"type":"rejoin","version":4,"token":[]})");
     ASSERT_TRUE(rejoin.has_value());
-    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).version, 3);
+    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).version, 4);
 }
 
 TEST(Protocol, bad_client_messages_are_refused)
@@ -164,33 +164,33 @@ TEST(Protocol, bad_client_messages_are_refused)
         "{'type':'join'}",
         std::string("\0\0\0", 3),
         "\xff\xfe",
-        "{\"type\":\"join\",\"version\":2,\"definition_hash\":5,\"name\":\"\xff\"}",
-        R"({"type":"join","version":2,"definition_hash":5,"name":"\ud800"})",
+        "{\"type\":\"join\",\"version\":3,\"definition_hash\":5,\"name\":\"\xff\"}",
+        R"({"type":"join","version":3,"definition_hash":5,"name":"\ud800"})",
         R"({"type":"welcome","token":"x"})",
         R"({"type":1})",
         R"({"type":["join"]})",
         R"({"type":"join"})",
-        R"({"type":"join","version":2})",
-        R"({"type":"join","version":2,"name":"A"})",
-        R"({"type":"join","version":2,"definition_hash":-5,"name":"A"})",
-        R"({"type":"join","version":2,"definition_hash":"5","name":"A"})",
-        R"({"type":"join","version":2,"definition_hash":18446744073709551616,"name":"A"})",
+        R"({"type":"join","version":3})",
+        R"({"type":"join","version":3,"name":"A"})",
+        R"({"type":"join","version":3,"definition_hash":-5,"name":"A"})",
+        R"({"type":"join","version":3,"definition_hash":"5","name":"A"})",
+        R"({"type":"join","version":3,"definition_hash":18446744073709551616,"name":"A"})",
         R"({"type":"rejoin"})",
-        R"({"type":"rejoin","version":2})",
-        R"({"type":"rejoin","version":2,"definition_hash":5})",
-        R"({"type":"rejoin","version":2,"token":"x"})",
-        R"({"type":"rejoin","version":2,"definition_hash":5,"token":5})",
-        R"({"type":"rejoin","version":2,"definition_hash":5,"token":null})",
-        R"({"type":"rejoin","version":2,"definition_hash":5.0,"token":"x"})",
+        R"({"type":"rejoin","version":3})",
+        R"({"type":"rejoin","version":3,"definition_hash":5})",
+        R"({"type":"rejoin","version":3,"token":"x"})",
+        R"({"type":"rejoin","version":3,"definition_hash":5,"token":5})",
+        R"({"type":"rejoin","version":3,"definition_hash":5,"token":null})",
+        R"({"type":"rejoin","version":3,"definition_hash":5.0,"token":"x"})",
         R"({"type":"away","away_players":[1]})",
         R"({"type":"join","version":"1","name":"A"})",
-        R"({"type":"join","version":2.0,"name":"A"})",
+        R"({"type":"join","version":3.0,"name":"A"})",
         R"({"type":"join","version":-1,"name":"A"})",
         R"({"type":"join","version":1e999,"name":"A"})",
         R"({"type":"join","version":18446744073709551615,"name":"A"})",
         R"({"type":"join","version":99999999999999999999999999,"name":"A"})",
-        R"({"type":"join","version":2,"definition_hash":5,"name":{"a":1}})",
-        R"({"type":"join","version":2,"definition_hash":5,"name":null})",
+        R"({"type":"join","version":3,"definition_hash":5,"name":{"a":1}})",
+        R"({"type":"join","version":3,"definition_hash":5,"name":null})",
         R"({"type":"command"})",
         R"({"type":"command","request":1})",
         R"({"type":"command","request":-1,"command":{"name":"end_round"}})",
@@ -266,6 +266,14 @@ TEST(Protocol, every_message_with_one_bad_field_is_refused)
     EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 0,   .map_height = 2,   .player_names = {"A"}})).has_value());
 }
 
+TEST(Protocol, a_host_gives_only_names_that_can_join)
+{
+    for (const std::vector<std::string>& names : {std::vector<std::string>{}, {"A", ""}, {"A", "B\n"}, {"A", std::string(33, 'x')}, {"A", "B", "C", "D", "E"}}) {
+        EXPECT_FALSE(decode_host_message(encode(Lobby_message{.player = 0, .lobby = Lobby_state{.player_names = names}})).has_value());
+        EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .player_names = names})).has_value());
+    }
+}
+
 TEST(Protocol, player_names)
 {
     EXPECT_TRUE (is_valid_player_name("A"));
@@ -277,7 +285,23 @@ TEST(Protocol, player_names)
     EXPECT_FALSE(is_valid_player_name("A "));
     EXPECT_FALSE(is_valid_player_name("A\nB"));
     EXPECT_FALSE(is_valid_player_name("A\x7f"));
-    EXPECT_FALSE(is_valid_player_name("\xc3"));
+    EXPECT_FALSE(is_valid_player_name(std::string("A\0B", 3)));
+
+    // The first and the last of each length, and around the surrogates
+    for (const char* const name : {"\xc2\x80", "\xdf\xbf", "\xe0\xa0\x80", "\xed\x9f\xbf", "\xee\x80\x80", "\xef\xbf\xbf", "\xf0\x90\x80\x80", "\xf4\x8f\xbf\xbf"}) {
+        EXPECT_TRUE(is_valid_player_name(name));
+        EXPECT_TRUE(is_valid_player_name("A" + std::string{name} + "B"));
+    }
+    const std::vector<std::string> not_utf8{
+        "\x80", "\xbf", "\xc3", "\xc3" "A", "\xc3\xc3", "\xe2\x82", "\xe2\x82" "A", "\xf0\x9f\x98", "\xf0\x9f\x98" "A", "\xfe", "\xff",
+        "\xc0\x80", "\xc1\xbf", "\xe0\x9f\xbf", "\xf0\x8f\xbf\xbf", // overlong
+        "\xed\xa0\x80", "\xed\xbf\xbf",                             // surrogates
+        "\xf4\x90\x80\x80", "\xf5\x80\x80\x80"                      // above U+10FFFF
+    };
+    for (const std::string& name : not_utf8) {
+        EXPECT_FALSE(is_valid_player_name(name))             << testing::PrintToString(name);
+        EXPECT_FALSE(is_valid_player_name("A" + name + "B")) << testing::PrintToString(name);
+    }
 }
 
 } // namespace hextiles::test

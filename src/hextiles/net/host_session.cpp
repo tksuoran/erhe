@@ -211,6 +211,7 @@ void Host_session::poll(const int timeout_ms)
         if (m_seats[player].update_pending) {
             update_view(player);
         }
+        send_results(player);
     }
 }
 
@@ -222,6 +223,12 @@ void Host_session::close()
     m_session_state = Session_state::closed;
     m_local_commands.clear();
     m_resigned_players.clear();
+    const std::string message = encode(Refusal_message{.reason = Refusal_reason::game_ended});
+    for (const Peer& peer : m_peers) {
+        if (!peer.is_refused) {
+            static_cast<void>(m_server.send(peer.connection, message)); // one whose queue is full sees a lost connection
+        }
+    }
     m_server.disconnect();
     log_session->info("The host session was closed");
 }
@@ -302,6 +309,7 @@ void Host_session::on_disconnected(const erhe::net::Connection_id connection, co
 void Host_session::set_connection(const int player, const erhe::net::Connection_id connection)
 {
     m_seats[player].connection = connection;
+    m_seats[player].waiting_results.clear();
     std::vector<int> away_players;
     for (int other = 0; other < get_player_count(); ++other) {
         if ((other != local_player) && (m_seats[other].connection == erhe::net::Connection_id::none)) {
@@ -414,6 +422,10 @@ void Host_session::handle(Peer& peer, const Command_message& message)
         refuse(peer, Refusal_reason::game_not_running);
         return;
     }
+    if (m_seats[player.value()].waiting_results.size() >= static_cast<std::size_t>(max_pending_commands)) {
+        refuse(peer, Refusal_reason::too_many_messages); // a Client_session does not send so many
+        return;
+    }
     execute_command(player.value(), message.request, message.command);
 }
 
@@ -479,7 +491,20 @@ void Host_session::execute_command(const int player, const uint32_t request, con
     if (player == local_player) {
         report_result(request, result);
     } else {
-        send(m_seats[player].connection, encode(Result_message{.request = request, .result = result}));
+        m_seats[player].waiting_results.push_back(Result_message{.request = request, .result = result});
+        send_results(player);
+    }
+}
+
+// When the queue is full, poll() tries again
+void Host_session::send_results(const int player)
+{
+    Seat& seat = m_seats[player];
+    while (!seat.update_pending && !seat.waiting_results.empty()) {
+        if (m_server.send(seat.connection, encode(seat.waiting_results.front())) != erhe::net::Send_result::queued) {
+            return;
+        }
+        seat.waiting_results.pop_front();
     }
 }
 

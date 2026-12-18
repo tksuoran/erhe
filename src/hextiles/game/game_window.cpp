@@ -23,11 +23,6 @@ constexpr const char* resign_popup          = "Resign the game?";
 constexpr const char* resign_other_popup    = "Resign another player?";
 constexpr ImVec2      popup_button_size{150.0f, 0.0f};
 
-[[nodiscard]] auto get_end_text(const Client_session& client) -> const char*
-{
-    return (client.get_end() == Session_end::refused) ? c_str(client.get_refusal()) : c_str(client.get_end());
-}
-
 }
 
 Game_window::Game_window(
@@ -71,9 +66,7 @@ void Game_window::imgui()
     }
     if (is_closed) {
         big_text((m_game.get_rejoin_ticket() != nullptr) ? "Disconnected" : "The game has ended", bad_color);
-        if (rejoin_button()) {
-            return;
-        }
+        rejoin_button();
     }
     resign_imgui();
     leave_imgui();
@@ -82,15 +75,13 @@ void Game_window::imgui()
     }
 }
 
-// Returns whether the player comes back, which ends the session the window shows
-auto Game_window::rejoin_button() -> bool
+void Game_window::rejoin_button()
 {
     const Rejoin_ticket* const ticket = m_game.get_rejoin_ticket();
-    if ((ticket == nullptr) || !ImGui::Button("Rejoin", popup_button_size)) {
-        return false;
+    if ((ticket != nullptr) && ImGui::Button("Rejoin", popup_button_size)) {
+        m_game.request_rejoin(*ticket); // hides this window
+        ImGui::CloseCurrentPopup();     // nothing happens outside the popup
     }
-    m_game.rejoin(*ticket); // hides this window
-    return true;
 }
 
 void Game_window::turn_imgui(const Player_view& view)
@@ -266,7 +257,7 @@ void Game_window::outcome_imgui(const Player_view* const view)
     if ((view == nullptr) || ((view->winner == no_player) && !view->players[view->player].eliminated)) {
         const Client_session* const client = m_game.get_client_session();
         big_text(can_rejoin ? "Disconnected" : "The game has ended", bad_color);
-        ImGui::TextUnformatted((client != nullptr) ? get_end_text(*client) : c_str(Session_end::closed_by_user));
+        ImGui::TextUnformatted((client != nullptr) ? client->get_end_text() : c_str(Session_end::closed_by_user));
         if (can_rejoin) {
             ImGui::TextUnformatted("The host keeps your place in the game while it plays on.");
         }
@@ -282,11 +273,7 @@ void Game_window::outcome_imgui(const Player_view* const view)
         }
     }
     ImGui::Spacing();
-    if (rejoin_button()) {
-        ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-        return;
-    }
+    rejoin_button();
     if (ImGui::Button("Back to Menu", popup_button_size)) {
         ImGui::CloseCurrentPopup();
         m_menu_window.show_menu();

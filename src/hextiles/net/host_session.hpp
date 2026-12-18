@@ -88,6 +88,7 @@ private:
         Player_view              view;                                           // what the player has now
         std::vector<Known_event> new_events;                                     // not yet in the view, at most max_new_event_count
         bool                     update_pending{false};
+        std::deque<Result_message> waiting_results; // behind the pending update, at most max_pending_commands
     };
 
     // Every connection, joined or not
@@ -119,6 +120,7 @@ private:
     void execute_command   (int player, uint32_t request, const Game_command& command);
     void add_events        ();
     void update_view       (int player);
+    void send_results      (int player); // unless its update is pending
     void run_local_commands();
     void run_resignations  ();
     void refuse_late_peers ();

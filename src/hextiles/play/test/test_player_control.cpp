@@ -4,6 +4,7 @@
 #include "tiles.hpp"
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 namespace hextiles::test {
@@ -243,6 +244,46 @@ TEST_F(Player_control_test, a_lost_connection_leaves_everything_to_look_at)
     client_control.set_session(nullptr);
     EXPECT_EQ(client_control.get_view(), nullptr);
     EXPECT_TRUE(client_control.get_reports().get_reports().empty());
+}
+
+namespace {
+
+// Gives a control any view, without a host that checks it
+class View_source : public Session
+{
+public:
+    View_source()
+    {
+        m_session_state = Session_state::playing;
+        view = make_empty_view(0, 4, 4, Public_parameters{}, std::vector<std::string>{"A", "B"});
+    }
+
+    void poll (int) override {}
+    void close() override {}
+    [[nodiscard]] auto send_command(const Game_command&) -> uint32_t override { return no_request; }
+    [[nodiscard]] auto get_view() const -> const Player_view* override { return &view; }
+
+    void report() { report_view(view); }
+
+    Player_view view;
+};
+
+}
+
+TEST(Player_control_view, there_is_no_view_before_the_first_update)
+{
+    View_source    session;
+    Player_control control{get_tiles()};
+    control.set_session(&session);
+    EXPECT_EQ(control.get_view(), nullptr); // the session has an empty one
+    EXPECT_FALSE(control.is_own_turn());
+    session.view.turn = 0; // the number of the turn decides nothing
+    session.report();
+    EXPECT_EQ(control.get_view(), &session.view);
+    EXPECT_TRUE(control.is_own_turn());
+    control.set_session(&session);
+    EXPECT_EQ(control.get_view(), nullptr);
+    control.set_session(nullptr);
 }
 
 } // namespace hextiles::test

@@ -122,6 +122,11 @@ void Game::add_key(const std::string_view name, const std::span<const erhe::wind
 
 void Game::update(const double time_s)
 {
+    if (m_request.has_value()) {
+        const Session_request request = std::move(m_request.value());
+        m_request.reset();
+        std::visit([this](const auto& concrete_request) -> void { carry_out(concrete_request); }, request);
+    }
     if (m_session) {
         m_session->poll(0); // calls on_change()
     }
@@ -139,7 +144,32 @@ void Game::set_session(std::unique_ptr<Session> session)
     m_ticket.reset();
 }
 
-auto Game::host(const Host_settings& settings) -> Host_result
+void Game::request_host(const Host_settings& settings)
+{
+    m_request = Host_request{.settings = settings};
+}
+
+void Game::request_join(const std::string& address, const int port, const std::string& player_name)
+{
+    m_request = Join_request{.address = address, .port = port, .player_name = player_name};
+}
+
+void Game::request_rejoin(const Rejoin_ticket& ticket)
+{
+    m_request = Rejoin_request{.ticket = ticket};
+}
+
+void Game::request_leave()
+{
+    m_request = Leave_request{};
+}
+
+auto Game::has_request() const -> bool
+{
+    return m_request.has_value();
+}
+
+void Game::carry_out(const Host_request& request)
 {
     std::unique_ptr<Host_session> session = std::make_unique<Host_session>(m_tiles);
     Host_session* const           host    = session.get();
@@ -147,25 +177,31 @@ auto Game::host(const Host_settings& settings) -> Host_result
     m_host_session = host;
     m_session->set_lobby_handler([this](const Lobby_state&) -> void { m_host_window.on_lobby_changed(); });
     m_control.set_session(m_session.get());
-    m_connection_store.remember_host(settings.player_name, settings.port);
-    return host->open(settings);
+    m_connection_store.remember_host(request.settings.player_name, request.settings.port);
+    m_host_window.on_lobby_opened(host->open(request.settings));
 }
 
-auto Game::join(const std::string& address, const int port, const std::string& player_name) -> bool
+void Game::carry_out(const Join_request& request)
 {
     Client_session& client = make_client_session();
-    m_connection_store.remember_join(player_name, address, port);
-    m_ticket = Rejoin_ticket{.address = address, .port = port, .player_name = player_name}; // the host gives the token
-    return client.connect(address, port, player_name);
+    m_connection_store.remember_join(request.player_name, request.address, request.port);
+    m_ticket = Rejoin_ticket{.address = request.address, .port = request.port, .player_name = request.player_name}; // the host gives the token
+    static_cast<void>(client.connect(request.address, request.port, request.player_name)); // the session has the reason when it fails
 }
 
-void Game::rejoin(Rejoin_ticket ticket)
+void Game::carry_out(const Rejoin_request& request)
 {
-    Client_session& client = make_client_session();
-    m_ticket = std::move(ticket);
-    m_join_window.set_address(m_ticket.value().address, m_ticket.value().port, m_ticket.value().player_name);
+    const Rejoin_ticket& ticket = request.ticket;
+    Client_session&      client = make_client_session();
+    m_ticket = ticket;
+    m_join_window.set_address(ticket.address, ticket.port, ticket.player_name);
     m_join_window.show_window();
-    static_cast<void>(client.rejoin(m_ticket.value().address, m_ticket.value().port, m_ticket.value().token)); // the session has the reason when it fails
+    static_cast<void>(client.rejoin(ticket.address, ticket.port, ticket.token)); // the session has the reason when it fails
+}
+
+void Game::carry_out(const Leave_request&)
+{
+    leave();
 }
 
 auto Game::make_client_session() -> Client_session&
@@ -174,9 +210,11 @@ auto Game::make_client_session() -> Client_session&
     Client_session* const           client  = session.get();
     set_session(std::move(session));
     m_client_session = client;
+    m_client_session->set_start_handler([this]() -> void { save_ticket(); });
     m_client_session->set_end_handler(
         [this](const Session_end end) -> void {
-            if ((end == Session_end::refused) && (m_client_session->get_refusal() == Refusal_reason::bad_token)) {
+            const Refusal_reason refusal = m_client_session->get_refusal();
+            if ((end == Session_end::refused) && ((refusal == Refusal_reason::bad_token) || (refusal == Refusal_reason::game_ended))) {
                 drop_ticket();
             }
             m_control.on_session_closed();
@@ -184,6 +222,12 @@ auto Game::make_client_session() -> Client_session&
     );
     m_control.set_session(m_session.get());
     return *client;
+}
+
+void Game::save_ticket()
+{
+    m_ticket.value().token = m_client_session->get_token();
+    m_rejoin_store.save(m_ticket.value());
 }
 
 void Game::drop_ticket()
@@ -246,10 +290,6 @@ void Game::hide_windows()
 void Game::start_play()
 {
     m_is_playing = true;
-    if ((m_client_session != nullptr) && m_ticket.has_value()) {
-        m_ticket.value().token = m_client_session->get_token();
-        m_rejoin_store.save(m_ticket.value());
-    }
     m_shown_hex.reset();
     m_map_presenter.start();
     m_map_window.set_zoom(game_start_zoom);

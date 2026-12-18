@@ -32,7 +32,8 @@ enum class Session_end : unsigned int {
 class Client_session : public Session
 {
 public:
-    using End_handler = std::function<void(Session_end end)>;
+    using Start_handler = std::function<void()>;
+    using End_handler   = std::function<void(Session_end end)>;
 
     explicit Client_session(const Tiles& tiles);
     ~Client_session() noexcept override;
@@ -43,6 +44,9 @@ public:
     // The same, to come back to a running game with the token of get_token(). Commands sent before have no result:
     // the view tells what they did.
     [[nodiscard]] auto rejoin(const std::string& address, int port, const std::string& token) -> bool;
+
+    // Called when the game starts or the player is back in it, before the first view; get_token() has the place in it
+    void set_start_handler(Start_handler handler);
 
     // Not called for close()
     void set_end_handler(End_handler handler);
@@ -58,6 +62,7 @@ public:
     // Why the session is closed
     [[nodiscard]] auto get_end    () const -> Session_end;
     [[nodiscard]] auto get_refusal() const -> Refusal_reason;
+    [[nodiscard]] auto get_end_text() const -> const char*; // the one of the two that tells more
 
     // Gives the place in the game to anyone who has it; empty before the host let the player in
     [[nodiscard]] auto get_token  () const -> const std::string&;
@@ -95,6 +100,7 @@ private:
     Entry                 m_entry  {Entry::join};
     Session_end           m_end    {Session_end::none};
     Refusal_reason        m_refusal{Refusal_reason::unknown};
+    Start_handler         m_start_handler;
     End_handler           m_end_handler;
     Alive_timing          m_alive_timing;
 

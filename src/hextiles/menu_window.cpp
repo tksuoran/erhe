@@ -35,7 +35,7 @@ Menu_window::Menu_window(
 
 void Menu_window::show_menu()
 {
-    m_game       .leave();
+    m_game       .request_leave();
     m_game       .hide_windows();
     m_map_editor .hide_windows();
     m_map_window .hide_window();

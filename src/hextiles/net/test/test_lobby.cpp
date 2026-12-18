@@ -98,7 +98,9 @@ TEST_F(Lobby, a_client_is_told_when_the_host_leaves_or_is_not_there)
     join("Ann");
     host.close();
     EXPECT_TRUE(poll_until([this]() -> bool { return clients[0]->get_session_state() == Session_state::closed; }));
-    EXPECT_EQ(clients[0]->get_end(), Session_end::closed_by_host);
+    EXPECT_EQ(clients[0]->get_end(),     Session_end::refused);
+    EXPECT_EQ(clients[0]->get_refusal(), Refusal_reason::game_ended);
+    EXPECT_STREQ(clients[0]->get_end_text(), "The host has closed the game");
 
     Client_session& late = add_client("Bob");
     EXPECT_TRUE(poll_until([&late]() -> bool { return late.get_session_state() == Session_state::closed; }));

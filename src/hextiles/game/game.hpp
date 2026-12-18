@@ -24,6 +24,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace erhe::commands { class Commands; }
@@ -69,14 +70,15 @@ public:
     );
     ~Game() noexcept;
 
-    // Polls the session and draws what changed; once per frame, also while the windows are hidden
+    // Carries out the request, polls the session and draws what changed; once per frame, also while the windows are hidden
     void update(double time_s);
 
-    // Sessions; a new one replaces the old one
-    [[nodiscard]] auto host(const Host_settings& settings) -> Host_result;
-    [[nodiscard]] auto join(const std::string& address, int port, const std::string& player_name) -> bool;
-    void rejoin(Rejoin_ticket ticket); // shows the join window, which tells how it goes
-    void leave(); // closes the session and hides the windows of the game
+    // The next update() does it, since the windows use the session while they draw. The last request counts.
+    void request_host  (const Host_settings& settings); // the host window gets the result
+    void request_join  (const std::string& address, int port, const std::string& player_name);
+    void request_rejoin(const Rejoin_ticket& ticket); // shows the join window, which tells how it goes
+    void request_leave (); // closes the session and hides the windows of the game
+    [[nodiscard]] auto has_request() const -> bool;
 
     [[nodiscard]] auto get_session       () -> Session*;        // nullptr before the first one
     [[nodiscard]] auto get_host_session  () -> Host_session*;   // nullptr when this computer does not host
@@ -92,8 +94,41 @@ public:
     void status_imgui(); // the line at the bottom of the application window
 
 private:
+    class Host_request
+    {
+    public:
+        Host_settings settings;
+    };
+
+    class Join_request
+    {
+    public:
+        std::string address;
+        int         port{0};
+        std::string player_name;
+    };
+
+    class Rejoin_request
+    {
+    public:
+        Rejoin_ticket ticket;
+    };
+
+    class Leave_request
+    {
+    };
+
+    using Session_request = std::variant<Host_request, Join_request, Rejoin_request, Leave_request>;
+
+    void carry_out  (const Host_request&   request);
+    void carry_out  (const Join_request&   request);
+    void carry_out  (const Rejoin_request& request);
+    void carry_out  (const Leave_request&  request);
+
     void on_change  (Control_change change);
     void start_play ();
+    void leave      ();
+    void save_ticket();
     void set_session(std::unique_ptr<Session> session);
     void drop_ticket();
 
@@ -105,13 +140,14 @@ private:
     Map_window&               m_map_window;
     const Tiles&              m_tiles;
 
+    std::optional<Session_request> m_request;
     std::unique_ptr<Session>  m_session;
     Host_session*             m_host_session  {nullptr};
     Client_session*           m_client_session{nullptr};
     Player_control            m_control;      // after the session, which it uses
     Rejoin_store              m_rejoin_store;
     Connection_store          m_connection_store; // the windows fill in what was used last
-    std::optional<Rejoin_ticket> m_ticket;         // of the client session; stored when the game has started
+    std::optional<Rejoin_ticket> m_ticket;         // of the client session; stored when the game starts
     bool                      m_is_playing{false}; // the map window shows the view
     std::optional<Tile_coordinate> m_shown_hex;    // the selected hex the map has followed
 

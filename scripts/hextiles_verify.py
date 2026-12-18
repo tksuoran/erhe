@@ -7,8 +7,8 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
     python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>] [--only-game] [--only-rejoin]
 
 Groups; without an --only-* option all of them run:
-  --only-game    the windows, the beginning of a game, a whole short game
-  --only-rejoin  a client that is killed and comes back as a new process, resigning, a host that is gone
+  --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
+  --only-rejoin  a client that is killed and comes back as a new process, resigning, a host that is killed
 
 The two processes need a working directory each, since both write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -36,6 +36,7 @@ PARAMETERS = {"seed": SEED, "coastal_city_count": 40, "land_city_count": 50, "mi
 SHORT_GAME_PARAMETERS = {"seed": 323, "coastal_city_count": 0, "land_city_count": 2, "minimum_city_distance": 3, "starting_city_count": 1,
                          "protection_turn_count": 0, "starting_technology": 66, "production_factor": 5}
 SHORT_GAME_TURN_LIMIT = 80
+HOST_LEFT = "The host has closed the game"
 ATTACKER_COUNT = 4  # fewer do not take a city that heals
 
 failures = []
@@ -189,7 +190,10 @@ def open_lobby(host, client, port):
     check((view["end"], view["refusal"]) == ("The host refused the connection", "The name is taken") or "name" in view["refusal"].lower(),
           f"a second Ann is refused: {view['refusal']}")
     client.screenshot("01_refused")
-    view = client.play({"enter": {"item": "Your Name", "text": "Bob"}}, click("Connect", "Join Game"), {"wait": {"state": "lobby"}})
+    view = client.play({"enter": {"item": "Your Name", "text": "Bob"}}, {"enter": {"item": "Port", "text": str(find_free_port())}},
+                       click("Connect", "Join Game"), {"wait": {"state": "closed"}})
+    check((view["end"], view["refusal"]) == ("The host was not found", "The host refused the connection"), f"Connect to another port fails: {view['end']}")
+    view = client.play({"enter": {"item": "Port", "text": str(port)}}, click("Connect", "Join Game"), {"wait": {"state": "lobby"}})
     check(view["lobby"] == ["Ann", "Bob"], "Bob joins through the window")
     view = host.play({"wait": {"lobby_players": 2}})
     check(view["lobby"] == ["Ann", "Bob"], "the host sees Bob")
@@ -363,8 +367,22 @@ def finish_turn(player, other):
     return other.play({"wait": {"own_turn": True}})
 
 
-def run(host, client):
-    open_lobby(host, client, find_free_port())
+def close_lobby(host, client):
+    """The host gives up its lobby, which the client is told."""
+    port = find_free_port()
+    host.play({"host": {"name": "Ann", "port": port, "player_limit": 2}}, {"wait": {"state": "lobby"}})
+    client.play({"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
+    view = host.play({"wait": {"lobby_players": 2}}, click("Close Lobby", "Host Game"), {"wait": {"state": "closed", "item": {"item": "Open Lobby"}}})
+    check(view["state"] == "closed", "Close Lobby closes the session and the window stays")
+    view = client.play({"wait": {"state": "closed", "item": {"item": "Connect"}}})
+    check(view["refusal"] == HOST_LEFT, f"the client in the lobby is told: {view['refusal']}")
+    client.screenshot("13_lobby_closed")
+    for player in (host, client):
+        player.play(click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
+
+
+def run(host, client, port):
+    open_lobby(host, client, port)
     check_waiting_player(client)
     set_production(host, cities(host.view)[0], "Infantry")
     move_settler(host)
@@ -391,12 +409,14 @@ def run(host, client):
     host.screenshot("09_turn_2")
 
 
-def leave(host, client):
-    """The host ends the game, which the client is told."""
+def leave(host, client, port):
+    """The host ends the game, which the client is told; nobody can come back."""
+    check(any(ticket["port"] == port for ticket in rejoin_tickets(client)), "the client has a place in the running game")
     host.play(click("Leave Game", "Game"), {"screenshot": host._path("10_leave.png")}, click("Leave"), {"wait": {"item": {"item": "Host Game"}}})
     check(host.view["state"] == "closed", "Leave Game closes the session and shows the menu")
     view = client.play({"wait": {"state": "closed"}}, {"wait": {"item": "Back to Menu"}}, {"screenshot": client._path("10_host_left.png")})
-    check(view["end"] == "The host closed the connection", f"the client is told: {view['end']}")
+    check(view["refusal"] == HOST_LEFT, f"the client is told: {view['refusal']}")
+    check(not any(ticket["port"] == port for ticket in rejoin_tickets(client)), "and has no place to come back to")
     client.play(click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
 
 
@@ -589,8 +609,10 @@ def play_rejoin_games(host, client, players):
 
 
 def play_games(host, client, players):
-    run(host, client)
-    leave(host, client)
+    port = find_free_port()
+    run(host, client, port)
+    leave(host, client, port)
+    close_lobby(host, client)
     play_short_game(host, client)
 
 

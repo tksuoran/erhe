@@ -126,7 +126,6 @@ as untrusted input.
 
 ## Steps
 
-7. The review of steps 5 - 7 (protocol, sessions, UI) by Fable.
 8. Final pass: a scripted full game between separate processes, all tests, `doc/hextiles.md` brought up to date. The user then plays
    it on two computers.
 

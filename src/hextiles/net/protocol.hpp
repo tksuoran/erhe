@@ -17,7 +17,7 @@
 
 namespace hextiles {
 
-constexpr int         protocol_version        = 2;
+constexpr int         protocol_version        = 3;
 constexpr std::size_t max_client_message_size = 4 * 1024; // the host takes nothing larger
 constexpr int         max_message_depth       = 8;
 constexpr int         max_pending_commands    = 32;       // commands of one client without a result
@@ -39,7 +39,8 @@ enum class Refusal_reason : unsigned int {
     join_timeout,
     wrong_definitions, // get_definition_hash() differs
     bad_token,         // no player has it, or the game does not run
-    replaced           // the player came back with another connection
+    replaced,          // the player came back with another connection
+    game_ended         // the host has closed the lobby or the game; nobody can come back
 };
 
 [[nodiscard]] auto c_str(Refusal_reason reason) -> const char*;
@@ -172,6 +173,6 @@ using Host_message = std::variant<
 [[nodiscard]] auto decode_host_message  (std::string_view text) -> std::optional<Host_message>;
 
 // 1 to max_name_length bytes of UTF-8 with no control characters and no space at either end
-[[nodiscard]] auto is_valid_player_name(const std::string& name) -> bool;
+[[nodiscard]] auto is_valid_player_name(std::string_view name) -> bool;
 
 } // namespace hextiles

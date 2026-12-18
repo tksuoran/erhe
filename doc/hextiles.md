@@ -18,7 +18,8 @@ design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md).
 
 The three libraries link no graphics, window or ImGui library and have their tests beside them. The windows read a
 `Player_control`, which knows only the `Player_view` of its session, also on the computer of the host. `Game::update()`
-polls the session once per frame. `Player_control` answers "what can this unit do" with the rules of `core/` on a
+polls the session once per frame. The windows use the session while they draw, so they only request a new one or to
+leave (`Game::request_join()` and the like), and the next `update()` carries the last request out. `Player_control` answers "what can this unit do" with the rules of `core/` on a
 `Known_state`, a game state made of the view.
 
 ## Playing
@@ -59,7 +60,10 @@ Reports marked New came during the turns of the others; End Round marks them as 
 A player whose connection is lost is away, and the Game window shows it to all. The others can finish their turns; on the
 turn of the player who is away the game waits. The player comes back with Rejoin: in the Game window, or after a
 restart of the program in the Join Game window, which lists the last four games. A player who leaves with Leave Game
-can come back too. When the host leaves, the game ends.
+can come back too.
+
+When the host leaves the game or closes the lobby, the others are told so, and there is nothing to come back to. A host
+whose program or computer stops can not tell: the others lose the connection and keep Rejoin, as for any lost connection.
 
 After a lost connection the map, Selection and Reports stay as they were, to look at only, until the player leaves or
 rejoins.
@@ -79,8 +83,16 @@ life every 5 seconds and give up a connection that was silent for 30 (`Alive_tim
 `Welcome_message` gives each player a random token, its place in the game. `Rejoin_message` with this token replaces
 the connection of the player, also when the host still takes the old one for open; every token that gives no place in a
 running game gets the same refusal. The token is a secret and is in no log. The program keeps it with the address, the port
-and the name in `state/hextiles/rejoin/` of its working directory (`Rejoin_store`), also with `--headless`: one file for
-each address, port and name, readable only by the user, removed when the game is over.
+and the name in `state/hextiles/rejoin/` of its working directory (`Rejoin_store`) as soon as the game starts, also with
+`--headless`: one file for each address, port and name, removed when the game is over or the host has ended it. On Linux
+and macOS only the user can read the directory. On Windows the program sets no access rights: the directory has those of
+the one it is in, so anyone who can read the working directory can read the tokens.
+
+A player gets the effects of its command before the result. When its connection takes no more, the host keeps the newest
+view update and up to `max_pending_commands` results behind it; a lost connection drops the results.
+
+The client checks what the host sends as the host checks its clients: `apply_view_update()` refuses an update after which
+the rules could not run on the view, such as a carried unit without its carrier, and the client ends the connection.
 
 Joining and rejoining send `get_definition_hash()`, a hash of the fields of all unit and terrain types. The host refuses a
 player whose definitions differ from its own.

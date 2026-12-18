@@ -59,6 +59,7 @@ void Join_window::open()
     m_player_name = last.player_name.value_or(m_player_name);
     m_address     = last.address    .value_or(m_address);
     m_port        = last.port       .value_or(m_port);
+    check_name();
     m_game.get_rejoin_store().load();
     show_window();
 }
@@ -68,11 +69,17 @@ void Join_window::set_address(const std::string& address, const int port, const 
     m_address     = address;
     m_port        = port;
     m_player_name = player_name;
+    check_name();
+}
+
+void Join_window::check_name()
+{
+    m_is_name_valid = is_valid_player_name(m_player_name);
 }
 
 void Join_window::connect()
 {
-    static_cast<void>(m_game.join(m_address, m_port, m_player_name)); // the session has the reason when it fails
+    m_game.request_join(m_address, m_port, m_player_name);
 }
 
 void Join_window::imgui()
@@ -82,26 +89,27 @@ void Join_window::imgui()
     const Client_session* const client  = m_game.get_client_session();
     const Session_state         state   = (client != nullptr) ? client->get_session_state() : Session_state::closed;
     const bool                  is_open = state != Session_state::closed;
-    const bool                  is_name_valid = is_valid_player_name(m_player_name);
 
     ImGui::PushItemWidth(200.0f);
     ImGui::BeginDisabled(is_open);
-    ImGui::InputText("Your Name", &m_player_name);
+    if (ImGui::InputText("Your Name", &m_player_name)) {
+        check_name();
+    }
     ImGui::InputText("Address of the Host", &m_address);
     ImGui::InputInt("Port", &m_port, 0, 0);
     ImGui::EndDisabled();
     ImGui::PopItemWidth();
-    if (!is_name_valid) {
+    if (!m_is_name_valid) {
         ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
     }
 
     ImGui::Spacing();
     if (is_open) {
         if (ImGui::Button("Cancel", button_size)) {
-            m_game.leave();
+            m_game.request_leave();
         }
     } else {
-        ImGui::BeginDisabled(!is_name_valid || m_address.empty());
+        ImGui::BeginDisabled(!m_is_name_valid || m_address.empty());
         if (ImGui::Button("Connect", button_size)) {
             connect();
         }
@@ -110,7 +118,6 @@ void Join_window::imgui()
     ImGui::SameLine();
     if (ImGui::Button("Back to Menu", button_size)) {
         m_menu_window.show_menu();
-        return;
     }
 
     ImGui::Spacing();
@@ -132,19 +139,15 @@ void Join_window::rejoin_imgui()
     if (tickets.empty()) {
         return;
     }
-    const Rejoin_ticket* pressed = nullptr;
     ImGui::SeparatorText("Games You Can Come Back To");
     for (const Rejoin_ticket& ticket : tickets) {
         ImGui::PushID(&ticket);
         if (ImGui::Button("Rejoin")) {
-            pressed = &ticket;
+            m_game.request_rejoin(ticket);
         }
         ImGui::PopID();
         ImGui::SameLine();
         ImGui::Text("%s at %s port %d", ticket.player_name.c_str(), ticket.address.c_str(), ticket.port);
-    }
-    if (pressed != nullptr) {
-        m_game.rejoin(*pressed);
     }
 }
 
@@ -170,16 +173,11 @@ void Join_window::lobby_imgui(const Lobby_state& lobby, const int own_player)
 
 void Join_window::end_imgui(const Client_session& client)
 {
-    const Session_end end = client.get_end();
-    if ((end == Session_end::none) || (end == Session_end::closed_by_user)) {
+    if ((client.get_end() == Session_end::none) || (client.get_end() == Session_end::closed_by_user)) {
         return;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, bad_color);
-    if (end == Session_end::refused) {
-        ImGui::TextWrapped("%s: %s", c_str(end), c_str(client.get_refusal()));
-    } else {
-        ImGui::TextWrapped("%s", c_str(end));
-    }
+    ImGui::TextWrapped("%s", client.get_end_text());
     ImGui::PopStyleColor();
 }
 

@@ -90,7 +90,7 @@ void Rejoin_store::load()
 void Rejoin_store::save(const Rejoin_ticket& ticket)
 {
     const nlohmann::json json{{"address", ticket.address}, {"port", ticket.port}, {"name", ticket.player_name}, {"token", ticket.token}};
-    // Only the user may read the tokens, so the directory is closed before the first one is in it
+    // Closed to others before the first token is in it; does not restrict access on Windows (doc/hextiles.md)
     std::error_code error;
     std::filesystem::create_directories(m_directory, error);
     if (!error) {

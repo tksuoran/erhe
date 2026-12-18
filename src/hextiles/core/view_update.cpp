@@ -1,13 +1,17 @@
 #include "view_update.hpp"
 
+#include "combat.hpp"
 #include "tile_shape.hpp"
 #include "tiles.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace hextiles {
 
 namespace {
+
+constexpr int open_limit = 1'000'000'000; // for values that the rules do not limit; leaves room to calculate
 
 // Both lists are in the order of the ids
 template <typename T>
@@ -32,14 +36,15 @@ void compare_units(const std::vector<T>& before, const std::vector<T>& after, st
     }
 }
 
-template <typename T>
-[[nodiscard]] auto find_position(std::vector<T>& units, const unit_id_t id) -> typename std::vector<T>::iterator
+template <typename Units>
+[[nodiscard]] auto find_position(Units& units, const unit_id_t id) -> decltype(units.begin())
 {
+    using Unit_class = typename Units::value_type;
     return std::lower_bound(
         units.begin(),
         units.end(),
         id,
-        [](const T& unit, const unit_id_t value) -> bool { return unit.id < value; }
+        [](const Unit_class& unit, const unit_id_t value) -> bool { return unit.id < value; }
     );
 }
 
@@ -94,6 +99,11 @@ public:
         return (group_id < static_cast<std::size_t>(Tile_group::count)) && (group_id < tiles.get_terrain_group_count());
     }
 
+    [[nodiscard]] static auto is_within(const int value, const int min_value, const int max_value) -> bool
+    {
+        return (value >= min_value) && (value <= max_value);
+    }
+
     [[nodiscard]] auto is_valid(const Unit& unit) const -> bool
     {
         return
@@ -101,7 +111,23 @@ public:
             (unit.player == view.player) &&
             is_unit_type(unit.type) &&
             is_unit_type(unit.production) &&
-            is_on_map(unit.location);
+            is_on_map(unit.location) &&
+            (unit.name.size() <= static_cast<std::size_t>(max_name_length)) &&
+            has_valid_condition(unit, tiles.get_unit_type(unit.type));
+    }
+
+    // The client runs the rules on these, and the random draws of a fight or a move take no value out of range
+    [[nodiscard]] static auto has_valid_condition(const Unit& unit, const Unit_type& unit_type) -> bool
+    {
+        return
+            is_within(unit.experience,          0,           max_experience) &&
+            is_within(unit.hit_points,          -open_limit, unit_type.hit_points) && // a defended city can be below 0
+            is_within(unit.terrain_defense,     0,           unit_type.terrain_defense) &&
+            is_within(unit.fuel,                0,           unit_type.fuel) &&
+            is_within(unit.move_points,         0,           unit_type.move_points[0]) &&
+            is_within(unit.cargo_used,          0,           unit_type.cargo_space) &&
+            is_within(unit.loading_count,       0,           unit_type.cargo_load_count_per_turn) &&
+            is_within(unit.production_progress, 0,           open_limit);
     }
 
     [[nodiscard]] auto is_valid(const Enemy_unit& unit) const -> bool
@@ -142,6 +168,67 @@ public:
 
     const Tiles&       tiles;
     const Player_view& view;
+};
+
+// What the units must have in common after an update; each is valid by itself, and the lists are in the order of the ids
+class Unit_list_check
+{
+public:
+    [[nodiscard]] auto is_valid() const -> bool
+    {
+        return
+            (own_units.size() <= static_cast<std::size_t>(max_unit_count)) &&
+            std::all_of(own_units  .begin(), own_units  .end(), [this](const Unit&       unit) -> bool { return has_valid_carrier(unit); }) &&
+            std::all_of(enemy_units.begin(), enemy_units.end(), [this](const Enemy_unit& unit) -> bool { return is_apart(unit); });
+    }
+
+private:
+    [[nodiscard]] auto find_own(const unit_id_t id) const -> const Unit*
+    {
+        const std::vector<Unit>::const_iterator i = find_position(own_units, id);
+        return ((i != own_units.end()) && (i->id == id)) ? &*i : nullptr;
+    }
+
+    [[nodiscard]] auto has_valid_carrier(const Unit& unit) const -> bool
+    {
+        if (unit.carrier == no_unit_id) {
+            return true;
+        }
+        const Unit* const carrier = find_own(unit.carrier);
+        return
+            (carrier != nullptr) &&
+            (carrier->location == unit.location) &&
+            ((tiles.get_unit_type(carrier->type).cargo_types & tiles.get_unit_type(unit.type).move_type_bits) != 0u) &&
+            !is_in_circle(unit);
+    }
+
+    // Whether the carriers of the unit never end; a missing one fails at the unit it carries
+    [[nodiscard]] auto is_in_circle(const Unit& unit) const -> bool
+    {
+        const Unit* carrier = &unit;
+        for (std::size_t i = 0; i <= own_units.size(); ++i) {
+            carrier = find_own(carrier->carrier);
+            if (carrier == nullptr) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // No unit has two owners, and no hex units of the player and of another one
+    [[nodiscard]] auto is_apart(const Enemy_unit& enemy) const -> bool
+    {
+        return std::none_of(
+            own_units.begin(),
+            own_units.end(),
+            [&enemy](const Unit& unit) -> bool { return (unit.id == enemy.id) || (unit.location == enemy.location); }
+        );
+    }
+
+public:
+    const Tiles&                   tiles;
+    const std::vector<Unit>&       own_units;
+    const std::vector<Enemy_unit>& enemy_units;
 };
 
 }
@@ -209,6 +296,8 @@ auto apply_view_update(const Tiles& tiles, const View_update& update, Player_vie
 {
     const Update_check check{.tiles = tiles, .view = view};
     const bool is_valid =
+        Update_check::is_within(update.turn,  1, open_limit) &&
+        Update_check::is_within(update.round, 1, open_limit) &&
         check.is_player(update.current_player) &&
         check.is_player_or_none(update.winner) &&
         std::all_of(
@@ -235,6 +324,14 @@ auto apply_view_update(const Tiles& tiles, const View_update& update, Player_vie
     if (!is_valid) {
         return View_update_result::does_not_fit;
     }
+    std::vector<Unit>       own_units   = view.own_units;
+    std::vector<Enemy_unit> enemy_units = view.enemy_units;
+    change_units(own_units,   update.own_units,   update.removed_own_units);
+    change_units(enemy_units, update.enemy_units, update.removed_enemy_units);
+    const Unit_list_check list_check{.tiles = tiles, .own_units = own_units, .enemy_units = enemy_units};
+    if (!list_check.is_valid()) {
+        return View_update_result::does_not_fit;
+    }
 
     view.turn           = update.turn;
     view.round          = update.round;
@@ -256,9 +353,9 @@ auto apply_view_update(const Tiles& tiles, const View_update& update, Player_vie
     for (const Tile_coordinate position : update.hidden) {
         view.visible[view.get_tile_index(position)] = false;
     }
-    change_units(view.own_units,   update.own_units,   update.removed_own_units);
-    change_units(view.enemy_units, update.enemy_units, update.removed_enemy_units);
-    view.events = update.events;
+    view.own_units   = std::move(own_units);
+    view.enemy_units = std::move(enemy_units);
+    view.events      = update.events;
     return View_update_result::ok;
 }
 

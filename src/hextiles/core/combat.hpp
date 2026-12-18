@@ -5,6 +5,8 @@
 
 namespace hextiles {
 
+constexpr int max_experience = 15;
+
 class Map;
 class Random;
 class Rule_context;
