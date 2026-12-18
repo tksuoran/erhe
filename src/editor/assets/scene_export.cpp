@@ -1136,7 +1136,7 @@ auto Scene_export::Impl::open_dependency_files() -> bool
 {
     ERHE_PROFILE_FUNCTION();
     const bool        status_job = (mode == Scene_export_mode::status) || (mode == Scene_export_mode::key_check);
-    const char* const verb       = status_job ? "Status" : "Export";
+    const char* const verb       = get_scene_export_verb(mode);
     if (!unresolved.empty()) {
         fail(fmt::format("{} of '{}' failed: {}", verb, scene_name, unresolved.front()));
         return false;
@@ -1154,6 +1154,10 @@ auto Scene_export::Impl::open_dependency_files() -> bool
         if (!state.has_value()) {
             fail(fmt::format("{} of '{}' failed: the {} '{}' cannot be read", verb, scene_name, role_text, erhe::file::to_string(file.source_path)));
             return false;
+        }
+        // A world-space bake only writes items to the host scene's editor asset.
+        if (mode == Scene_export_mode::bake_world_meshes) {
+            continue;
         }
         file.editor_asset = editor_asset_registry->get(file.source_path, state->record_path);
         if (!file.editor_asset) {
@@ -2930,6 +2934,9 @@ auto Scene_export::Impl::bake_world_meshes() -> bool
     ERHE_PROFILE_FUNCTION();
     using Clock = std::chrono::steady_clock;
     const Clock::time_point start = Clock::now();
+    if (!open_dependency_files()) {
+        return false;
+    }
     Asset_store& store = editor_asset->get_store();
     {
         erhe::asset_store::Write_transaction transaction{store};

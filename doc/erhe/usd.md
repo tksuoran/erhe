@@ -1257,7 +1257,6 @@ so the samples and the pose the import gives the scene say the same thing:
 
 | prim | attribute | erhe property |
 |---|---|---|
-| a UsdLux light | `inputs:intensity` | `Light.intensity` |
 | a UsdLux light | `inputs:color` | `Light.color` |
 | a material's `UsdPreviewSurface` | `inputs:diffuseColor` | `Material.base_color` |
 | a material's `UsdPreviewSurface` | `inputs:roughness` | `Material.roughness` |
@@ -1268,16 +1267,15 @@ so the samples and the pose the import gives the scene say the same thing:
 | a material's `UsdPreviewSurface` | `inputs:emissiveColor` | `Material.emissive` |
 | a material's `UsdPreviewSurface` | `inputs:ior` | `Material.ior` |
 
-Four erhe values are conversions of USD attributes, each through one function of
-`erhe_usd/usd_conversions.hpp` that the static value and the samples of both
-directions share. A computed channel is keyed at every time any of its source
-attributes is keyed, a source without samples holding its value, and USD
-interpolates each source linearly while erhe interpolates the converted value,
-so the two agree at the keys and differ between them where the conversion is
-not linear.
+The static and sampled paths share the conversions in
+`erhe_usd/usd_conversions.hpp`. A computed channel has a key at each sample
+time of its source attributes. Each source without samples holds its static
+value. USD interpolates the source attributes and erhe interpolates the
+converted value, so a nonlinear conversion can differ between keys.
 
 | USD attributes | erhe channels | conversion |
 |---|---|---|
+| a light's `inputs:intensity` and `inputs:exposure` (stops) | `Light.intensity` | intensity times `exposure_from_stops()`; a save writes the combined value as `inputs:intensity` |
 | a spot light's `inputs:shaping:cone:angle` (degrees) and `inputs:shaping:cone:softness` | `Light.outer_spot_angle`, `Light.inner_spot_angle` (radians) | `spot_angles_from_cone()`: outer = angle, inner = outer * (1 - softness); a save writes both attributes at every key time of either channel, softness = 1 - inner / outer |
 | a camera's `focalLength`, `horizontalAperture`, `verticalAperture` | `Camera.fov_x`, `Camera.fov_y` | `fov_from_aperture()`, 2 atan(aperture / 2 focalLength); a save keeps the fixed focal length and keys the aperture as `aperture_from_fov()` |
 | a camera's `clippingRange` (`float2`, near and far) | the near and far plane of the camera's projection (perspective or orthographic, as the static value) | none; a save writes the pair at every key time of either plane |
@@ -1378,12 +1376,14 @@ parse keeps its default; one warning per sequence counts them.
 #### Ts splines
 
 A `Ts` spline (`<type> <attr>.spline = { ... }`) is a scalar value source, so
-the six plain scalar attributes of the table above carry one: `inputs:intensity`,
+six scalar attributes carry one: `inputs:intensity`,
 `inputs:colorTemperature`, `inputs:roughness`, `inputs:metallic`, `inputs:opacity`
-and `inputs:ior`. The converted attributes (the cone, the lens, the clipping
-range, the camera exposure) carry samples alone. A spline on any
-other attribute is one warning per prim naming it, and the attribute keeps the
-`default` or `timeSamples` it also authors. An attribute authoring both samples
+and `inputs:ior`. Constant light exposure scales an intensity spline's keys
+and tangents. With sampled exposure, the spline is evaluated at the union
+of its knot times and the exposure sample times, and the combined values
+are interpolated linearly. A spline on another attribute produces one
+warning per prim naming it. The attribute keeps its authored `default` or
+`timeSamples`. An attribute authoring both samples
 and a spline keeps its samples, which is the order USD resolves them in, and
 the spline is warned about.
 

@@ -169,6 +169,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
 import verify_jobs  # noqa: E402
 from erhe_mcp import DEFAULT_TIMEOUT_S, McpClient  # noqa: E402
+from mcp_viewport_isolation import isolate_viewport  # noqa: E402
 from verify_window_layout import Window_layout  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -3357,6 +3358,19 @@ def phase_world_space(args, work):
               status.get("baked") and (status.get("admitted_count") == 9) and (status.get("valid_count") == 9) and status.get("available"), json.dumps(status))
         check("world: the bake leaves the node tree as authored", node_tree(editor, scene) == tree_before,
               f"{len(tree_before)} content nodes")
+
+        viewport = isolate_viewport(editor.call, scene_name=scene)["title"]
+        source_combo = {"window": viewport, "label": "Mesh form: Source Meshes"}
+        world_combo = {"window": viewport, "label": "Mesh form: World-Space Meshes"}
+        editor.call("imgui_click", source_combo)
+        editor.call("imgui_click", {"label": "World-Space Meshes"})
+        editor.wait_idle()
+        editor.call("imgui_click", world_combo)
+        editor.call("imgui_click", {"label": "Source Meshes"})
+        editor.wait_idle()
+        restored = editor.call("get_imgui_item_rect", source_combo)
+        check("world: the viewport Mesh form combo switches from Source to World-Space Meshes and back",
+              restored.get("match_count", 0) == 1, str(restored))
         items, _ = read_store(editor_asset)
         world_items = {key: value for key, value in items.items() if value[0] == KIND_WORLD_MESH}
         named = set()
@@ -4185,6 +4199,26 @@ def phase_several_files(args, work):
         editor.close(scene)
     finally:
         editor.stop()
+    editor = Asset_editor(args.editor)
+    try:
+        scene = editor.load(os.path.join(moved, "renamed.glb"))
+        dependency = os.path.join(moved, "prefab_b.glb")
+        os.rename(dependency, dependency + ".away")
+        try:
+            failed = bake_world(editor, scene)
+            error = failed.get("error", "")
+            check("R10.8: Bake World-Space Meshes names a prefab that disappears after scene open",
+                  (failed.get("state") == "failed") and ("Bake World-Space Meshes" in error) and
+                  ("prefab_b.glb" in error) and ("cannot be read" in error), error)
+        finally:
+            os.rename(dependency + ".away", dependency)
+        recovered = bake_world(editor, scene)
+        check("R10.8: Bake World-Space Meshes succeeds once the prefab returns",
+              recovered.get("state") == "done", recovered.get("error", ""))
+        editor.close(scene)
+    finally:
+        editor.stop()
+
     # R10.8: references the open could not resolve fail the Export naming the file (a stub material, an empty carrier).
     for missing, expected in (("materials.gltf", "holds a stub of the material"), ("prefab_b.glb", "could not be read")):
         os.rename(os.path.join(moved, missing), os.path.join(moved, missing + ".away"))

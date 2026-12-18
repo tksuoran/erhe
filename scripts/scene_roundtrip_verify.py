@@ -1894,11 +1894,12 @@ def usd_support_available():
 
 
 def usd_snapshot(scene_name):
-    """The diffable MCP-visible state of a USD-backed scene. Shares the glTF
-    leg's normalization and sorting; the contents are what a USD file
-    carries (no node graphs or animations)."""
+    """The authored prims and resources of a USD-backed scene as reported by MCP."""
     snap = {}
     nodes = call("get_scene_nodes", {"scene_name": scene_name}).get("nodes", [])
+    graph_ids = {node["id"] for node in nodes if node["type"] == "Graph_texture"}
+    # A graph's generated textures can appear as children as soon as its bake finishes.
+    nodes = [node for node in nodes if node["type"] != "Texture" or node.get("parent_id") not in graph_ids]
     snap["nodes"] = sorted(normalize_import_roots(nodes), key=node_sort_key)
 
     materials = call("get_scene_materials", {"scene_name": scene_name}).get("materials", [])
@@ -2599,7 +2600,7 @@ def usd_geometry_graph_leg(S):
     check(S, "geometry graph leg: the graph prim carries the geometry format token",
           'custom token erhe:graph:format = "erhe_geometry_graph"' in text, "marker not written")
     check(S, "geometry graph leg: the node ids are under erhe:geometry:",
-          ('uniform token info:id = "erhe:geometry:box"' in text) and
+          ('uniform token info:id = "erhe:geometry:mesh_box"' in text) and
           ('uniform token info:id = "erhe:geometry:output"' in text), "node info:id not written")
     check(S, "geometry graph leg: the evaluated geometry is the result child",
           'def Mesh "result"' in text, "no result child")

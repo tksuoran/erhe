@@ -114,9 +114,11 @@ export settings or a source file, a USD-backed scene, a prepared run;
 `get_export_refusal()`) and plans the bake whatever
 `bake_static_to_world_space` says.
 
-1. On the worker: the editor asset's source record, the Local-space mesh
-   keys (`compute_mesh_keys()`), the World-space mesh keys and the missing
-   items (above).
+1. On the worker, read the dependency source files
+   (`doc/editor/prepared_assets.md` "Several files"). A failed read names the
+   file and ends the bake before it writes the scene's editor asset. Then
+   write its source record, compute the Local-space and World-space mesh
+   keys, and make the missing World-space items.
 2. The world-space form is loaded from the items: one document naming every
    World-space mesh item (`Gltf_export_arguments::mesh_item_document`,
    `doc/erhe/gltf.md` "Mesh item documents") is parsed with a resolver over

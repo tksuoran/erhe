@@ -311,8 +311,7 @@ order; 6 needs 5; 8 needs 7; 9 needs 8; 10 needs 8.
     change the scene's own editor asset only. The single-file Export is byte
     identical (the small scene's pc, quest and baked Scene keys, its editor
     and prepared asset keys and its prepared glTF). Open: a prefab template's
-    stub material of a missing container is not detected; Bake World-Space
-    Meshes does not read the dependency files first.
+    stub material of a missing container is not detected.
 11. Bistro on Quest, complete (R13.2, R13.4): numbers recorded in
     `doc/reference/quest_bench_runs.md`. Built: the host recipe is
     `scripts/prepared_asset_bistro_verify.py` (`doc/editor/prepared_assets.md`

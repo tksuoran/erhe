@@ -276,6 +276,74 @@ TEST_F(Attribute_samples, a_second_save_is_byte_identical)
     EXPECT_EQ(read_lines(first), read_lines(source_path));
 }
 
+TEST(Usd_light_exposure, folds_intensity_and_exposure_into_one_channel)
+{
+    const std::filesystem::path source = temporary_path("light_exposure.usda");
+    {
+        std::ofstream file{source};
+        file << R"USD(#usda 1.0
+(
+    timeCodesPerSecond = 24
+    startTimeCode = 0
+    endTimeCode = 24
+)
+
+def SphereLight "StaticExposure"
+{
+    float inputs:intensity = 4
+    float inputs:intensity.timeSamples = { 0: 4, 24: 8 }
+    float inputs:exposure = 2
+}
+
+def SphereLight "AnimatedExposure"
+{
+    float inputs:intensity = 4
+    float inputs:exposure = 1
+    float inputs:exposure.timeSamples = { 0: 1, 24: 2 }
+}
+
+def SphereLight "BothAnimated"
+{
+    float inputs:intensity = 4
+    float inputs:intensity.timeSamples = { 0: 4, 24: 8 }
+    float inputs:exposure = 0
+    float inputs:exposure.timeSamples = { 0: 0, 12: 1 }
+}
+)USD";
+    }
+
+    const erhe::usd::Usd_load_result loaded = erhe::usd::load_usd(
+        erhe::usd::Usd_load_arguments{
+            .path = source,
+            .root_node = std::make_shared<erhe::scene::Xform>("import_root"),
+            .mesh_layer_id = 0
+        }
+    );
+    ASSERT_TRUE(loaded.error.empty()) << loaded.error;
+    ASSERT_EQ(loaded.data.animations.size(), 1u);
+    const erhe::scene::Animation& animation = *loaded.data.animations.front();
+    ASSERT_EQ(animation.channels.size(), 3u);
+    const erhe::property::Dependency_property* property = erhe::scene::Light::intensity_property.get_ptr();
+
+    const auto check_light = [&](
+        const char*               name,
+        const std::vector<float>& times,
+        const std::vector<float>& values
+    ) {
+        const erhe::scene::Animation_channel* channel = find_channel(animation, property, name);
+        ASSERT_NE(channel, nullptr);
+        const std::shared_ptr<erhe::scene::Light> light = std::dynamic_pointer_cast<erhe::scene::Light>(channel->target);
+        ASSERT_TRUE(light);
+        EXPECT_FLOAT_EQ(light->get_intensity(), values.front());
+        const erhe::scene::Animation_sampler& sampler = animation.samplers.at(channel->sampler_index);
+        EXPECT_EQ(sampler.timestamps, times);
+        EXPECT_EQ(sampler.data, values);
+    };
+    check_light("StaticExposure",   {0.0f, 1.0f},       {16.0f, 32.0f});
+    check_light("AnimatedExposure", {0.0f, 1.0f},       { 8.0f, 16.0f});
+    check_light("BothAnimated",     {0.0f, 0.5f, 1.0f}, { 4.0f, 12.0f, 16.0f});
+}
+
 // An edited key travels back into the attribute's time samples: the samples
 // are always derived from the clip's keys, no authored record standing in.
 TEST_F(Attribute_samples, an_edited_key_is_written_back)

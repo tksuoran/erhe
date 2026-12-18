@@ -48,6 +48,7 @@ The code is in `src/editor/assets/` (`editor_asset`, `item_keys`,
   Each Export's report names where each editor asset was found
   (`location`: `record`, `default` or `fallback`). An editor asset runs in
   WAL mode: `-wal` / `-shm` files exist beside it while the editor runs.
+  Closing the last connection on a clean exit removes both sidecars.
 - The prepared asset of target `<target>` (`pc` or `quest`, "Targets"
   below) is `<dir>/<stem>.<target>.erhe_prepared` (R2.4), or the `path` MCP
   `prepare_scene` names. Only Copy writes it, anew every Export, as a new
@@ -1426,13 +1427,14 @@ degrees about X, generates the LOD chains for the scene, adds export settings
 (the bake on, `instancing` `duplicate`, the PVS grid of `doc/agents/quest.md`:
 4 m cells over the content bounds in x and z, y 0.6 - 4.6, 2068 cells), bakes
 the world-space meshes and saves an erhe scene, which is the source asset of
-the checks. Its work directory is removed at the end; `--keep-quest <dir>`
+the checks. Image comparisons draw each mesh form at full detail with LOD
+disabled. The script removes its work directory at the end. `--keep-quest <dir>`
 keeps the quest prepared asset and a copy of the source asset beside it for
 the device, the source as the baseline to compare the prepared run with
 ("Prepared assets on the device" in `doc/agents/quest.md`). Headless Release, Linux, NVIDIA (2026-11-07, after
 D8 step 14), all 29 checks pass in 299 s:
 
-- R6.1: the 2781 saved nodes keep their uids and bit-identical world
+- R6.1: the saved nodes keep their uids and bit-identical world
   transforms through the save and the reopen (the editor's default camera is
   session-only and not saved), and the World-space mesh items of the foreign
   scene's bake are the reopened scene's: 3795 keys in common, each with the

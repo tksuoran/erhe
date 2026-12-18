@@ -365,9 +365,8 @@ the worker reads:
   evaluation, lightmap and PVS bake steps (except the PVS bake an Export
   with `pvs_mode` `rebake` runs, doc/editor/prepared_assets.md "PVS"),
   animation playback and transform animations are held;
-- every ImGui window's contents and the main menu are disabled
-  (`erhe::imgui::Imgui_windows::set_window_contents_disabled()`), hover and
-  item-tree hover flags are not written;
+- every ImGui window's contents and the main menu are disabled and their
+  controls are dimmed. The editor holds hover and item-tree hover flags;
 - the saved scene's physics does not step, its viewports find no hover
   (the pointer reaches them, so camera navigation works), the fly camera
   does not move a camera of that scene unless the camera node is

@@ -67,5 +67,5 @@ from a cold start.
 
 Recheck the known failures in `texture_graph_node_verify.py`
 (`doc/plans/open_items/texture_graph.md`), the nine `shadow_verify.py`
-checks with `shadow_cull_mode=cull_front` and the USD texture graph
+checks with `shadow_cull_mode=cull_front` and the USD geometry graph
 round trip (`doc/plans/open_items/assets_io.md`).

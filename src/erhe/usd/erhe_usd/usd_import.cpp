@@ -447,9 +447,10 @@ template <typename T>
 // (doc/erhe/usd.md, "Time samples"): every one of them is an attribute
 // the static conversion already reads one erhe property from, so the samples
 // and the pose the import gives the scene say the same thing.
-constexpr std::array<std::string_view, 17> c_sampled_attribute_names{
+constexpr std::array<std::string_view, 18> c_sampled_attribute_names{
     std::string_view{"visibility"},
     std::string_view{"inputs:intensity"},
+    std::string_view{"inputs:exposure"},
     std::string_view{"inputs:color"},
     std::string_view{"inputs:colorTemperature"},
     std::string_view{"inputs:shaping:cone:angle"},
@@ -1825,8 +1826,66 @@ private:
         }
     }
 
+    void add_light_intensity_channel(
+        std::shared_ptr<erhe::scene::Animation>&  animation,
+        const double                              time_codes_per_second,
+        const std::shared_ptr<erhe::scene::Light>& light,
+        const Tydra_light&                        usd_light
+    )
+    {
+        const std::string& path = usd_light.abs_path;
+        const lightusd::PrimSpec* spec = find_layer_primspec(path);
+        if (spec == nullptr) {
+            return;
+        }
+
+        const erhe::property::Dependency_property* property = erhe::scene::Light::intensity_property.get_ptr();
+        const std::size_t channel_count = animation ? animation->channels.size() : 0;
+        add_attribute_channel(animation, time_codes_per_second, path, "inputs:intensity", light, property, Sampled_attribute_kind::scalar);
+        erhe::scene::Animation_channel* channel =
+            (animation && (animation->channels.size() > channel_count)) ? &animation->channels.back() : nullptr;
+        erhe::scene::Animation_sampler* sampler = channel ? &animation->samplers[channel->sampler_index] : nullptr;
+
+        Attribute_series exposure;
+        const bool readable = read_attribute_series(
+            *spec, path, "inputs:exposure", Sampled_attribute_kind::scalar, time_codes_per_second,
+            glm::vec4{usd_light.exposure, 0.0f, 0.0f, 0.0f}, exposure
+        );
+        if (!readable || !exposure.is_sampled()) {
+            if (sampler != nullptr) {
+                const float multiplier = exposure_from_stops(usd_light.exposure);
+                for (float& value : sampler->data) {
+                    value *= multiplier;
+                }
+            }
+            return;
+        }
+
+        std::vector<float> timestamps{exposure.times.begin(), exposure.times.end()};
+        if (sampler != nullptr) {
+            timestamps.insert(timestamps.end(), sampler->timestamps.begin(), sampler->timestamps.end());
+        }
+        std::sort(timestamps.begin(), timestamps.end());
+        timestamps.erase(std::unique(timestamps.begin(), timestamps.end()), timestamps.end());
+
+        std::vector<float> values;
+        values.reserve(timestamps.size());
+        for (const float time : timestamps) {
+            const float intensity = (sampler != nullptr) ? sampler->evaluate(*channel, time).x : usd_light.intensity;
+            values.push_back(intensity * exposure_from_stops(exposure.evaluate(time).x));
+        }
+        if (sampler != nullptr) {
+            sampler->interpolation_mode = erhe::scene::Animation_interpolation_mode::LINEAR;
+            sampler->set(std::move(timestamps), std::move(values));
+            channel->start_position = 0;
+            channel->value_offset = 0;
+        } else {
+            add_computed_channel(animation, light, property, std::move(timestamps), std::move(values));
+        }
+    }
+
     // The time samples of the attributes beyond the transform, as channels of
-    // the file's animation: a UsdLux light's `inputs:intensity` and
+    // the file's animation: a UsdLux light's combined intensity and
     // `inputs:color`, a UsdPreviewSurface's `inputs:diffuseColor`,
     // `inputs:roughness`, `inputs:metallic` and `inputs:opacity`, and any
     // prim's `visibility`. Each names the erhe property the static conversion
@@ -1847,16 +1906,13 @@ private:
             if (!light) {
                 continue;
             }
-            const std::string& path = m_scene->lights[light_index].abs_path;
-            add_attribute_channel(
-                animation, time_codes_per_second, path, "inputs:intensity",
-                light, erhe::scene::Light::intensity_property.get_ptr(), Sampled_attribute_kind::scalar
-            );
+            const Tydra_light& usd_light = m_scene->lights[light_index];
+            const std::string& path = usd_light.abs_path;
+            add_light_intensity_channel(animation, time_codes_per_second, light, usd_light);
             add_attribute_channel(
                 animation, time_codes_per_second, path, "inputs:color",
                 light, erhe::scene::Light::color_property.get_ptr(), Sampled_attribute_kind::color
             );
-            const Tydra_light& usd_light = m_scene->lights[light_index];
             if (usd_light.enableColorTemperature) {
                 add_attribute_channel(
                     animation, time_codes_per_second, path, "inputs:colorTemperature",
@@ -5210,7 +5266,7 @@ private:
     void convert_dome_light(const Tydra_light& usd_light, const std::string& light_name)
     {
         const glm::vec3 color{usd_light.color[0], usd_light.color[1], usd_light.color[2]};
-        const float     scale     = usd_light.intensity * std::pow(2.0f, usd_light.exposure);
+        const float     scale     = usd_light.intensity * exposure_from_stops(usd_light.exposure);
         const bool      is_first  = m_result.data.dome_lights.empty();
 
         m_result.data.dome_lights.push_back(
@@ -5302,7 +5358,7 @@ private:
             // erhe has no exposure on a light, so the two combine. No unit
             // conversion is applied (see doc/erhe/usd_compatibility.md, Lights).
             if (is_authored(path, "inputs:intensity") || is_authored(path, "inputs:exposure")) {
-                light->set_intensity(usd_light.intensity * std::pow(2.0f, usd_light.exposure));
+                light->set_intensity(usd_light.intensity * exposure_from_stops(usd_light.exposure));
             }
             if (usd_light.enableColorTemperature && is_authored(path, "inputs:colorTemperature")) {
                 light->set_temperature(usd_light.colorTemperature);
