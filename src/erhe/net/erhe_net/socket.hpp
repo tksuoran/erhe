@@ -13,7 +13,8 @@ namespace erhe::net {
 
 using Receive_handler = std::function<void(const uint8_t* data, std::size_t length)>;
 
-class Select_sockets;
+class Poll_events;
+class Poll_sockets;
 
 class Socket
 {
@@ -46,10 +47,11 @@ public:
     void close               ();
     auto has_pending_writes  () -> bool         { return m_send_buffer ? !m_send_buffer->empty() : false; }
 
-    void pre_select           (Select_sockets& select_sockets);
-    auto post_select_send_recv(Select_sockets& select_sockets) -> bool;
-    auto post_select_connect  (Select_sockets& select_sockets) -> bool;
-    auto post_select_listen   (Select_sockets& select_sockets) -> std::optional<Socket>;
+    // Adds one entry, or none when the socket is closed
+    void pre_poll             (Poll_sockets& poll_sockets);
+    auto post_poll_send_recv  (const Poll_events& events) -> bool;
+    auto post_poll_connect    (const Poll_events& events) -> bool;
+    auto post_poll_listen     (const Poll_events& events) -> std::optional<Socket>;
 
     auto connect(const char* address, int port) -> bool; // for client
     auto bind   (const char* address, int port) -> bool; // for server

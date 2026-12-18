@@ -4,19 +4,19 @@ Stability: experimental
 
 ## What it is
 
-A cross-platform (Windows/Linux/macOS) TCP networking layer built on raw BSD sockets with `select()`.
+A cross-platform (Windows/Linux/macOS) TCP networking layer built on raw BSD sockets with `poll()`.
 
 - **`Socket`** - non-blocking TCP socket with ring-buffered send/receive and a custom packet framing protocol (8-byte header: 4-byte magic `"Erhe"` + 4-byte length)
-- **`Server`** - accepts multiple clients, broadcasts, polls via `select()`
+- **`Server`** - accepts multiple clients, broadcasts, polls via `poll()`
 - **`Client`** - connects to a server, sends/receives
 - **`Ring_buffer`** - lock-free (single-producer/single-consumer) ring buffer for buffering I/O
-- **`Select_sockets`** - thin wrapper around `select()`/`fd_set`
+- **`Poll_sockets`** - the `pollfd` array of one `poll()` call (`WSAPoll()` on Windows), kept by `Client` and `Server` between polls
 - Platform-specific error handling for Windows (Winsock) and Unix (errno)
 
 ## Strengths
 
 - **Well-structured**: Clean separation between socket, client, server, platform layer
-- **Non-blocking I/O**: All sockets are non-blocking with `select()`-based polling - fits well into a game loop via `poll(0)`
+- **Non-blocking I/O**: All sockets are non-blocking with `poll()`-based polling - fits well into a game loop via `poll(0)`
 - **Packet framing**: Built-in message framing with magic + length header - no partial-message headaches
 - **Cross-platform**: Proper Windows/Unix abstraction with a shared API surface
 - **4 MB ring buffers**: Generous buffer sizes for message queuing
@@ -24,7 +24,7 @@ A cross-platform (Windows/Linux/macOS) TCP networking layer built on raw BSD soc
 
 ## Socket setup
 
-Every created or accepted socket goes through `prepare_socket()` (`net_os.hpp`): it makes the socket non-blocking (an accepted socket does not inherit this on Linux) and, on Unix, refuses a descriptor that `select()` cannot hold. Writing to a closed connection is an error result and never `SIGPIPE`: `send()` passes `ERHE_NET_SEND_FLAGS`, and macOS sets `SO_NOSIGPIPE` instead. `Socket_option::ReceiveTimeout` and `SendTimeout` are in milliseconds on every platform.
+Every created or accepted socket goes through `prepare_socket()` (`net_os.hpp`): it makes the socket non-blocking (an accepted socket does not inherit this on Linux). Writing to a closed connection is an error result and never `SIGPIPE`: `send()` passes `ERHE_NET_SEND_FLAGS`, and macOS sets `SO_NOSIGPIPE` instead. `Socket_option::ReceiveTimeout` and `SendTimeout` are in milliseconds on every platform.
 
 `erhe_net_tests` covers the options, the ring buffer and a loopback connection with a stalled reader and with a disconnected peer.
 
@@ -41,7 +41,7 @@ Every created or accepted socket goes through `prepare_socket()` (`net_os.hpp`):
 
 4. **IPv4 only** - hardcoded to `AF_INET` / `sockaddr_in`. No IPv6 support.
 
-5. **`select()` scalability** - `FD_SETSIZE` limits (typically 64 on Windows, 1024 on Linux). Fine for a few editor clients, not for many concurrent connections.
+5. **`poll()` scalability** - each poll passes every socket to the kernel, so its cost grows with the number of connections. Fine for a few editor clients; hundreds of mostly idle connections call for `epoll` / `kqueue` behind `Poll_sockets`. Before Windows 10 version 2004 `WSAPoll()` does not report a failed connect, so the client stays in `CLIENT_CONNECTING` there.
 
 6. **Open points in `net_unix.cpp`**:
    - `get_net_hints()` ignores all parameters and hardcodes values
@@ -53,7 +53,7 @@ Every created or accepted socket goes through `prepare_socket()` (`net_os.hpp`):
 
 ## Verdict for MCP Server
 
-Usable as a starting point, but not a direct fit. The core TCP plumbing (non-blocking sockets, ring buffers, packet framing, select-based polling) is solid and well-written. However, MCP expects either stdio or HTTP transports with JSON-RPC 2.0 message framing.
+Usable as a starting point, but not a direct fit. The core TCP plumbing (non-blocking sockets, ring buffers, packet framing, poll-based I/O) is solid and well-written. However, MCP expects either stdio or HTTP transports with JSON-RPC 2.0 message framing.
 
 ### Practical options
 

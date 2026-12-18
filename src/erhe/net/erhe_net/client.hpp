@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_net/poll_sockets.hpp"
 #include "erhe_net/socket.hpp"
 
 namespace erhe::net {
@@ -22,7 +23,8 @@ public:
     auto get_state          () -> Socket::State;
 
 private:
-    Socket m_socket;
+    Socket       m_socket;
+    Poll_sockets m_poll_sockets;
 };
 
 } // namespace erhe::net

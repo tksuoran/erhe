@@ -1,6 +1,5 @@
 #include "erhe_net/server.hpp"
 #include "erhe_net/net_log.hpp"
-#include "erhe_net/select_sockets.hpp"
 
 #include "erhe_verify/verify.hpp"
 
@@ -43,40 +42,32 @@ auto Server::poll(const int timeout_ms) -> bool
         return true; // NOP
     }
 
-    Select_sockets select_sockets;
+    // A failed broadcast() leaves closed sockets; each remaining client adds one entry
+    remove_closed_clients();
 
-    // Collect fds for select
-    m_listen_socket.pre_select(select_sockets);
-    for (auto& client : m_clients) {
-        client.pre_select(select_sockets);
+    m_poll_sockets.clear();
+    m_listen_socket.pre_poll(m_poll_sockets);
+    for (Socket& client : m_clients) {
+        client.pre_poll(m_poll_sockets);
     }
 
-    // Call select() to find out if there is work to do
-    const int select_res = select_sockets.select(timeout_ms);
-    if (select_res == SOCKET_ERROR) {
-        log_net->trace("server select() returned error {}", get_net_last_error_message());
+    const int poll_res = m_poll_sockets.poll(timeout_ms);
+    if (poll_res == SOCKET_ERROR) {
+        log_net->trace("server poll() returned error {}", get_net_last_error_message());
         return false; // TODO
     }
-
-    // Perform send and receive for client sockets, collect closed sockets
-    for (auto& client : m_clients) {
-        client.post_select_send_recv(select_sockets);
+    if (poll_res == 0) {
+        return true; // NOP
     }
 
-    // Remove closed sockets
-    m_clients.erase(
-        std::remove_if(
-            m_clients.begin(),
-            m_clients.end(),
-            [](Socket& client) {
-                return client.get_state() == Socket::State::CLOSED;
-            }
-        ),
-        m_clients.end()
-    );
+    // The listen socket is entry 0, client i is entry i + 1
+    for (std::size_t i = 0; i < m_clients.size(); ++i) {
+        m_clients[i].post_poll_send_recv(m_poll_sockets.get_events(i + 1));
+    }
+    remove_closed_clients();
 
     // Check for new clients
-    auto new_socket = m_listen_socket.post_select_listen(select_sockets);
+    std::optional<Socket> new_socket = m_listen_socket.post_poll_listen(m_poll_sockets.get_events(0));
     if (new_socket.has_value()) {
         log_net->info("new client is connecting to server");
         new_socket.value().set_receive_handler(m_receive_handler);
@@ -84,6 +75,16 @@ auto Server::poll(const int timeout_ms) -> bool
     }
 
     return true;
+}
+
+void Server::remove_closed_clients()
+{
+    std::erase_if(
+        m_clients,
+        [](const Socket& client) {
+            return client.get_state() == Socket::State::CLOSED;
+        }
+    );
 }
 
 auto Server::broadcast(const std::string& message) -> bool

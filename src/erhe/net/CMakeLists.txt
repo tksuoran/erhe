@@ -9,10 +9,10 @@ erhe_target_sources_grouped(
     erhe_net/net_log.hpp
     erhe_net/net_common.cpp
     erhe_net/net_os.hpp
+    erhe_net/poll_sockets.cpp
+    erhe_net/poll_sockets.hpp
     erhe_net/ring_buffer.cpp
     erhe_net/ring_buffer.hpp
-    erhe_net/select_sockets.cpp
-    erhe_net/select_sockets.hpp
     erhe_net/server.cpp
     erhe_net/server.hpp
     erhe_net/socket.cpp

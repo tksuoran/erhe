@@ -857,6 +857,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::net`: `Poll_sockets` (`poll()`, `WSAPoll()` on Windows) replaces `Select_sockets`, and the `pre_poll()` and `post_poll_*()` functions of `Socket` replace `pre_select()` and `post_select_*()`; there is no `FD_SETSIZE` limit (`doc/erhe/net.md`).
+
 - `erhe::sdf`: the twist descriptor is registered as `sdf3d_twist`.
 
 - `erhe::primitive`: the mesh optimizer measures ACMR, overdraw and fetch bytes only while `erhe.primitive.primitive` logs at debug; `Mesh_optimize_statistics::analyzed` and `Mesh_optimize_totals::analyzed_triangle_count` say what was measured (`doc/erhe/meshoptimizer_integration.md` "Statistics").

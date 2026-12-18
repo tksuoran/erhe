@@ -195,11 +195,6 @@ auto is_socket_good(const SOCKET socket) -> bool
 
 auto prepare_socket(const SOCKET socket) -> bool
 {
-    // FD_SET() with a descriptor outside this range writes out of bounds
-    if ((socket < 0) || (socket >= FD_SETSIZE)) {
-        log_net->error("Socket descriptor {} is outside the range of select() (0 .. {})", socket, FD_SETSIZE - 1);
-        return false;
-    }
 #if defined(ERHE_OS_MACOS)
     const int no_sigpipe = 1;
     if (setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe)) == SOCKET_ERROR) {

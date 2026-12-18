@@ -1,7 +1,7 @@
 #include "erhe_net/socket.hpp"
 #include "erhe_net/net_os.hpp"
 #include "erhe_net/net_log.hpp"
-#include "erhe_net/select_sockets.hpp"
+#include "erhe_net/poll_sockets.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
@@ -416,7 +416,7 @@ auto Socket::recv() -> bool
     return true;
 }
 
-void Socket::pre_select(Select_sockets& select_sockets)
+void Socket::pre_poll(Poll_sockets& poll_sockets)
 {
     switch (m_state) {
         case State::CLOSED: {
@@ -424,42 +424,35 @@ void Socket::pre_select(Select_sockets& select_sockets)
         }
 
         case State::CLIENT_CONNECTING: {
-            select_sockets.set_write (m_socket);
-            select_sockets.set_except(m_socket); // For connect errors
+            poll_sockets.add(m_socket, Poll_interest::write);
             return;
         }
 
         case State::SERVER_LISTENING: {
-            select_sockets.set_read(m_socket);
+            poll_sockets.add(m_socket, Poll_interest::read);
             return;
         }
 
         default: {
-            // Check socket writability
-            if (has_pending_writes()) {
-                select_sockets.set_write(m_socket);
-            }
-
-            // Check socket readability
-            select_sockets.set_read(m_socket);
+            poll_sockets.add(m_socket, has_pending_writes() ? Poll_interest::read_and_write : Poll_interest::read);
         }
     }
 }
 
 // returns false in case of error, true if ok
-auto Socket::post_select_send_recv(Select_sockets& select_sockets) -> bool
+auto Socket::post_poll_send_recv(const Poll_events& events) -> bool
 {
-    // A receive handler of another client may have closed this socket after select()
+    // A receive handler of another client may have closed this socket after the poll
     if (m_state != State::CONNECTED) {
         return true;
     }
-    if (select_sockets.has_write(m_socket)) {
+    if (events.writable) {
         const bool send_ok = send_pending();
         if (!send_ok) {
             return false;
         }
     }
-    if (select_sockets.has_read(m_socket)) {
+    if (events.readable) {
         const bool recv_ok = recv();
         if (!recv_ok) {
             return false;
@@ -515,59 +508,38 @@ auto Socket::connect() -> bool
 }
 
 // returns false in case of error, true if ok
-auto Socket::post_select_connect(Select_sockets& select_sockets) -> bool
+auto Socket::post_poll_connect(const Poll_events& events) -> bool
 {
-    if (select_sockets.has_except(m_socket)) {
-        // connection attempt failed. retry
-        connect();
+    if (!events.writable && !events.failed) {
+        return true; // still connecting
+    }
 
-        const int error_code = get_net_last_error();
-        if (error_code == 0) {
-            return true; // no error
-        }
-        if (is_error_busy(error_code)) {
-            return false;
-        }
-        log_socket->error("Client could not connect to server, error {}", get_net_error_message(error_code));
-        // close() ?
+    // SO_ERROR tells whether connect() completed, man connect "EINPROGRESS"
+    const std::optional<int> so_error = get_socket_option(m_socket, Socket_option::Error);
+    if (!so_error.has_value()) {
+        log_socket->error("Client connect finished, getting socket error failed");
+        close();
         return false;
     }
-
-    const bool is_writable = select_sockets.has_write(m_socket);
-    if (is_writable) {
-        // man connect:
-        // > After select(2) indicates writability, use getsockopt(2) to read the SO_ERROR option at
-        // > level SOL_SOCKET to determine whether connect() completed successfully (SO_ERROR is zero)
-        // > or unsuccessfully (SO_ERROR is one of the usual error codes listed here, explaining the
-        // > reason for the failure).
-        const auto error_opt = get_socket_option(m_socket, Socket_option::Error);
-        if (!error_opt.has_value()) {
-            log_socket->error("Client connect select() returned writable socket, getting socket error failed");
-            close();
-            return false;
-        }
-        const int so_error = error_opt.value();
-        if (so_error == 0) {
-            log_socket->info("Client connected to server (fd is writable)");
-            set_state(State::CONNECTED);
-            return true;
-        } else {
-            log_socket->error(
-                "Client connect select() returned writable socket with SO_ERROR {}",
-                get_net_error_message(so_error));
-            close();
-            return false;
-        }
-    } else {
-        connect();
+    if (so_error.value() != 0) {
+        log_socket->error("Client could not connect to server, error {}", get_net_error_message(so_error.value()));
+        close();
+        return false;
     }
+    if (!events.writable) {
+        log_socket->error("Client could not connect to server, connection was hung up");
+        close();
+        return false;
+    }
+    log_socket->info("Client connected to server");
+    set_state(State::CONNECTED);
     return true;
 }
 
-auto Socket::post_select_listen(Select_sockets& select_sockets) -> std::optional<Socket>
+auto Socket::post_poll_listen(const Poll_events& events) -> std::optional<Socket>
 {
-    if (select_sockets.has_read(m_socket)) {
-        log_socket->info("Server post_select_listen() has readable socket");
+    if (events.readable) {
+        log_socket->info("Server post_poll_listen() has readable socket");
 
         sockaddr_in  address{};
         socklen_t    len        = sizeof(address);

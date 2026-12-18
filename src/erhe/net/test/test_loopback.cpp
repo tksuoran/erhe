@@ -1,5 +1,4 @@
 #include "erhe_net/client.hpp"
-#include "erhe_net/select_sockets.hpp"
 #include "erhe_net/server.hpp"
 
 #include <gtest/gtest.h>
@@ -9,6 +8,11 @@
 #include <functional>
 #include <string>
 #include <vector>
+
+#if !defined(ERHE_OS_WINDOWS)
+#   include <sys/resource.h>
+#   include <sys/select.h>
+#endif
 
 using namespace erhe::net;
 
@@ -53,9 +57,9 @@ protected:
                 m_client_received.emplace_back(reinterpret_cast<const char*>(data), length);
             }
         );
-        const int port = find_free_port();
-        ASSERT_TRUE(m_server.listen(c_address, port));
-        ASSERT_TRUE(m_client.connect(c_address, port));
+        m_port = find_free_port();
+        ASSERT_TRUE(m_server.listen(c_address, m_port));
+        ASSERT_TRUE(m_client.connect(c_address, m_port));
     }
 
     // Polls both ends until the condition holds; false when it does not in 20 seconds
@@ -81,6 +85,7 @@ protected:
         );
     }
 
+    int                      m_port{0};
     Server                   m_server;
     Client                   m_client;
     std::vector<std::string> m_server_received;
@@ -98,6 +103,104 @@ TEST_F(Loopback, messages_go_both_ways)
     EXPECT_EQ(m_server_received.front(), "to server");
     EXPECT_EQ(m_client_received.front(), "to client");
 }
+
+TEST_F(Loopback, connecting_to_a_closed_port_closes_the_client)
+{
+    Client client;
+    ASSERT_TRUE(client.connect(c_address, find_free_port()));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    while (client.get_state() != Socket::State::CLOSED) {
+        ASSERT_NE(client.get_state(), Socket::State::CONNECTED);
+        ASSERT_LT(std::chrono::steady_clock::now(), deadline);
+        client.poll(1);
+    }
+}
+
+TEST_F(Loopback, server_serves_several_clients_and_drops_the_one_that_leaves)
+{
+    ASSERT_TRUE(wait_connected());
+    std::vector<Client>      clients(3);
+    std::vector<std::size_t> received(3, 0);
+    for (std::size_t i = 0; i < clients.size(); ++i) {
+        clients[i].set_receive_handler([&received, i](const uint8_t*, std::size_t) { ++received[i]; });
+        ASSERT_TRUE(clients[i].connect(c_address, m_port));
+    }
+    const auto poll_all_until = [&](const std::function<bool()>& condition) {
+        return poll_until(
+            [&]() {
+                for (Client& client : clients) {
+                    client.poll(0);
+                }
+                return condition();
+            }
+        );
+    };
+    ASSERT_TRUE(poll_all_until([&]() { return m_server.get_client_count() == 4; }));
+
+    clients[1].disconnect();
+    ASSERT_TRUE(poll_all_until([&]() { return m_server.get_client_count() == 3; }));
+    ASSERT_TRUE(m_server.broadcast("hello"));
+    ASSERT_TRUE(poll_all_until([&]() { return (received[0] == 1) && (received[2] == 1) && (m_client_received.size() == 1); }));
+    EXPECT_EQ(received[1], 0u);
+
+    ASSERT_TRUE(clients[2].send("from the last"));
+    ASSERT_TRUE(poll_all_until([&]() { return !m_server_received.empty(); }));
+    EXPECT_EQ(m_server_received.front(), "from the last");
+}
+
+#if !defined(ERHE_OS_WINDOWS)
+TEST(Loopback_descriptors, descriptors_above_the_select_limit_work)
+{
+    rlimit limit{};
+    ASSERT_EQ(getrlimit(RLIMIT_NOFILE, &limit), 0);
+    const rlimit  original = limit;
+    const rlim_t  needed   = FD_SETSIZE + 64;
+    if ((limit.rlim_max != RLIM_INFINITY) && (limit.rlim_max < needed)) {
+        GTEST_SKIP() << "the hard descriptor limit is too low";
+    }
+    if ((limit.rlim_cur != RLIM_INFINITY) && (limit.rlim_cur < needed)) {
+        limit.rlim_cur = needed;
+        ASSERT_EQ(setrlimit(RLIMIT_NOFILE, &limit), 0);
+    }
+
+    std::vector<int> fillers;
+    while (fillers.empty() || (fillers.back() < FD_SETSIZE)) {
+        const int filler = dup(STDOUT_FILENO);
+        ASSERT_GE(filler, 0);
+        fillers.push_back(filler);
+    }
+
+    {
+        Server      server;
+        Client      client;
+        std::string received;
+        server.set_receive_handler(
+            [&received](const uint8_t* data, std::size_t length) {
+                received.assign(reinterpret_cast<const char*>(data), length);
+            }
+        );
+        const int port = find_free_port();
+        ASSERT_TRUE(server.listen(c_address, port));
+        ASSERT_TRUE(client.connect(c_address, port));
+        bool       sent     = false;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        while (received.empty()) {
+            ASSERT_LT(std::chrono::steady_clock::now(), deadline);
+            client.poll(1);
+            server.poll(1);
+            if (!sent && (client.get_state() == Socket::State::CONNECTED)) {
+                sent = client.send("high descriptor");
+            }
+        }
+        EXPECT_EQ(received, "high descriptor");
+    }
+
+    for (const int filler : fillers) {
+        close(filler);
+    }
+    setrlimit(RLIMIT_NOFILE, &original);
+}
+#endif
 
 // Both directions: the client socket is a connected one, the server's is an accepted one
 TEST_F(Loopback, sending_to_a_stalled_reader_returns_and_loses_nothing)

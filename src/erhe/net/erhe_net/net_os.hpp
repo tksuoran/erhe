@@ -10,6 +10,10 @@ using Socket_io_result = int; // send() / recv() return type
 
 static constexpr int ERHE_NET_ERROR_CODE_CONNECTED = WSAEISCONN;
 static constexpr int ERHE_NET_SEND_FLAGS           = 0;
+inline auto poll_descriptors(pollfd* const entries, const size_t count, const int timeout_ms) -> int
+{
+    return WSAPoll(entries, static_cast<ULONG>(count), timeout_ms);
+}
 #endif
 
 #if defined(ERHE_OS_LINUX) || defined(ERHE_OS_MACOS) || defined(ERHE_OS_ANDROID)
@@ -18,14 +22,13 @@ static constexpr int ERHE_NET_SEND_FLAGS           = 0;
 #   include <fcntl.h>
 #   include <netdb.h>
 #   include <netinet/tcp.h>
-#   include <sys/select.h>
+#   include <poll.h>
 #   include <sys/socket.h>
 #   include <sys/types.h>
 #   include <unistd.h>
 
 // For now, pretent Windows like API... TODO fix
 using SOCKET = int;          // windows uses unsigned
-using FD_SET = fd_set;
 using PCSTR  = const char*;
 using Socket_io_result = ssize_t; // send() / recv() return type
 static constexpr int    ERHE_NET_ERROR_CODE_CONNECTED = EISCONN;
@@ -38,9 +41,11 @@ static constexpr int    ERHE_NET_SEND_FLAGS = 0; // prepare_socket() sets SO_NOS
 static constexpr int    ERHE_NET_SEND_FLAGS = MSG_NOSIGNAL;
 #   endif
 inline auto closesocket(const SOCKET s) -> int { return close(s); }
+inline auto poll_descriptors(pollfd* const entries, const size_t count, const int timeout_ms) -> int
+{
+    return ::poll(entries, static_cast<nfds_t>(count), timeout_ms);
+}
 #endif
-
-static constexpr int ERHE_NET_TRUE = 1;
 
 #include <optional>
 #include <string>
@@ -57,7 +62,7 @@ auto is_error_fatal              (int error_code) -> bool;
 auto is_error_busy               (int error_code) -> bool;
 auto is_socket_good              (SOCKET socket) -> bool;
 
-// Every created or accepted socket goes through this: non-blocking, usable with select(), no SIGPIPE.
+// Every created or accepted socket goes through this: non-blocking, no SIGPIPE.
 auto prepare_socket              (SOCKET socket) -> bool;
 
 enum class Socket_option : unsigned int {

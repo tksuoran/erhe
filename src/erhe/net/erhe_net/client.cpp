@@ -1,7 +1,6 @@
 #include "erhe_net/client.hpp"
 #include "erhe_net/net_log.hpp"
 #include "erhe_net/net_os.hpp"
-#include "erhe_net/select_sockets.hpp"
 
 namespace erhe::net {
 
@@ -41,27 +40,26 @@ auto Client::poll(const int timeout_ms) -> bool
     if (m_socket.get_state() == Socket::State::CLOSED) {
         return true; // NOP
     }
-    Select_sockets select_sockets;
+    m_poll_sockets.clear();
+    m_socket.pre_poll(m_poll_sockets);
 
-    m_socket.pre_select(select_sockets);
-
-    // Call select() to find out if there is work to do
-    const int select_res = select_sockets.select(timeout_ms);
-    if (select_res == SOCKET_ERROR) {
-        log_client->trace("client select() returned error {}", get_net_last_error_message());
+    const int poll_res = m_poll_sockets.poll(timeout_ms);
+    if (poll_res == SOCKET_ERROR) {
+        log_client->trace("client poll() returned error {}", get_net_last_error_message());
         return false; // TODO
     }
-    if (select_res == 0) {
+    if (poll_res == 0) {
         return true; // NOP
     }
 
+    const Poll_events events = m_poll_sockets.get_events(0);
     switch (m_socket.get_state()) {
         case Socket::State::CLIENT_CONNECTING: {
-            m_socket.post_select_connect(select_sockets);
+            m_socket.post_poll_connect(events);
             break;
         }
         case Socket::State::CONNECTED: {
-            m_socket.post_select_send_recv(select_sockets);
+            m_socket.post_poll_send_recv(events);
             break;
         }
         default: {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_net/poll_sockets.hpp"
 #include "erhe_net/socket.hpp"
 
 namespace erhe::net
@@ -24,9 +25,12 @@ public:
     [[nodiscard]] auto get_client_count   () const -> std::size_t;
 
 private:
+    void remove_closed_clients();
+
     Socket              m_listen_socket;
     Receive_handler     m_receive_handler;
     std::vector<Socket> m_clients;
+    Poll_sockets        m_poll_sockets;
 };
 
 }

@@ -57,11 +57,9 @@ TEST_F(Socket_options, prepare_socket_makes_it_non_blocking)
     EXPECT_TRUE(is_non_blocking());
 }
 
-TEST(Socket_range, prepare_socket_refuses_what_select_cannot_hold)
+TEST(Socket_range, prepare_socket_refuses_an_invalid_socket)
 {
     EXPECT_FALSE(prepare_socket(INVALID_SOCKET));
-    EXPECT_FALSE(prepare_socket(FD_SETSIZE));
-    EXPECT_TRUE (is_socket_good(FD_SETSIZE)); // valid, so close() releases it
 }
 
 #endif
