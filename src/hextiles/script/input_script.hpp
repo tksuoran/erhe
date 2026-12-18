@@ -82,6 +82,7 @@ private:
     [[nodiscard]] auto run_replay_to (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_open_recording(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_drag_timeline (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_presentation_time(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_screenshot(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_view      (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_run       (const nlohmann::json& arguments) -> Step_state;

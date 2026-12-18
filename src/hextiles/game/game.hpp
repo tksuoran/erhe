@@ -18,6 +18,7 @@
 #include "rejoin_store.hpp"
 #include "replay_control.hpp"
 #include "types.hpp"
+#include "view_settings_store.hpp"
 
 #include "erhe_commands/command.hpp"
 #include "erhe_window/window_event_handler.hpp"
@@ -107,6 +108,15 @@ public:
     [[nodiscard]] auto get_host_window   () -> Host_window&;
     [[nodiscard]] auto get_join_window   () -> Join_window&;
     [[nodiscard]] auto get_replays_window() -> Replays_window&;
+    [[nodiscard]] auto get_map_presenter () -> Map_presenter&;
+
+    // Kept for the next start of the program
+    void set_view_settings(const View_settings& settings);
+    [[nodiscard]] auto get_view_settings() const -> const View_settings&;
+
+    // For a script: the time of the animation goes on by this and then stands still, until it runs again
+    void step_presentation_time(double seconds);
+    void run_presentation_time ();
 
     void hide_windows();
     void status_imgui(); // the line at the bottom of the application window
@@ -173,7 +183,14 @@ private:
 
     [[nodiscard]] auto make_client_session() -> Client_session&;
 
-    void add_key    (std::string_view name, std::span<const erhe::window::Keycode> keys, std::function<void()> action);
+    void finish_others(); // all of the animation but the slide of the selected unit
+
+    // What the key does to the animation that still runs: a move joins the slide of the unit that it moves
+    enum class Key_use : unsigned int {
+        move = 0,
+        other
+    };
+    void add_key    (Key_use use, std::string_view name, std::span<const erhe::window::Keycode> keys, std::function<void()> action);
 
     erhe::commands::Commands& m_commands;
     Map_window&               m_map_window;
@@ -189,6 +206,10 @@ private:
     Map_view_source*          m_source       {&m_control};
     int                       m_bot_count    {0}; // joined so far, for their seeds
     int                       m_bot_port     {0}; // of the own host session
+    View_settings_store       m_view_settings_store;
+    double                    m_time_s       {0.0};  // of the last update()
+    double                    m_time_behind_s{0.0};  // of the animation, after it stood still
+    std::optional<double>     m_held_time_s;         // of the animation while it stands still
     Rejoin_store              m_rejoin_store;
     Connection_store          m_connection_store; // the windows fill in what was used last
     std::optional<Rejoin_ticket> m_ticket;         // of the client session; stored when the game starts

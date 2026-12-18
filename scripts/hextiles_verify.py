@@ -6,7 +6,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
 
     python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>]
                                        [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
-                                       [--only-observe] [--only-replay] [--only-zoom]
+                                       [--only-observe] [--only-replay] [--only-zoom] [--only-animation]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -25,6 +25,8 @@ Groups; without an --only-* option all of them run:
                  that of zoom 1 enlarged, at fractional zooms the average of
                  the texels it covers, computed here; a tile drawn over the map at a fractional place; the hex under the
                  pointer near its edges, in a game and in the map editor; the wheel (needs numpy and Pillow)
+  --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
+                 script sets; the options; a map that the window shows more than once (needs numpy and Pillow)
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -1462,6 +1464,165 @@ def check_oracle(host, client, players):
         check(player.quit() == 0, f"{player.name} ends without a failed step")
 
 
+EVENT_UNIT_DESTROYED = 2
+
+
+def pixels_of_hex(image, view, location, copy=(0, 0), reach=(14, 12)):
+    """The pixels around a hex in an image of map_view(1.0, center=location), or around a copy of it, counted in maps."""
+    x, y = map_center(view["map_window"]["size"])
+    x, y = x + copy[0] * view["map"][0] * 11, y + copy[1] * view["map"][1] * 12
+    return image[y - reach[1]:y + reach[1], x - reach[0]:x + reach[0]]
+
+
+def check_animated_player(host):
+    """The time of the animation stands still at the moments that are looked at."""
+    settler = units_of_type(host.view, "Settler")[0]
+    select_unit(host, settler)
+    other = units_of_type(host.view, "Settler")[1]
+    select_unit(host, other)
+    host.play({"presentation_time": 2.0})
+    host.play(click_hex(settler["location"]))
+    select_unit(host, settler)
+    view = host.play(map_view(5.0, center=settler["location"]), {"point_map": {"x": 5, "y": 5}}, {"presentation_time": 0.69})
+    check(view["animation"]["is_on"] and view["animation"]["is_pulse"] and view["animation"]["selection_opacity"] == 1.0, "the selected unit starts with full opacity")
+    full = map_image(host, "40_pulse_full")
+    view = host.play({"presentation_time": 0.16})
+    check(abs(view["animation"]["selection_opacity"] - 1.0 / 3.0) < 0.001, f"its lowest opacity is {view['animation']['selection_opacity']:.3f}")
+    lowest = map_image(host, "41_pulse_lowest")
+    print(f"     {host._path('41_pulse_lowest.png')}", flush=True)
+    check((full != lowest).any(), "which the map shows")
+    view = host.play({"presentation_time": 0.16})
+    check(view["animation"]["selection_opacity"] == 1.0, "and it is full again after a second")
+
+    target = next(n["location"] for n in view["neighbors"] if n["use"] == "move")
+    view = host.play({"presentation_time": 2.0}, click_hex(target, "right"), {"point_map": {"x": 5, "y": 5}})
+    units = [unit for unit in view["animation"]["units"] if unit["is_sliding"]]
+    check([unit["unit"] for unit in units] == [settler["id"]] and units[0]["location"] == settler["location"] and units[0]["offset"] == [0.0, 0.0],
+          "a move starts to slide where the unit was")
+    check(own_unit(view, settler["id"])["location"] == target, "while the game is already further")
+    view = host.play({"presentation_time": 0.06})
+    unit = next(unit for unit in view["animation"]["units"] if unit["is_sliding"])
+    check(abs(abs(unit["offset"][0]) - 5.5) < 0.01 and abs(abs(unit["offset"][1]) - 3.0) < 0.01 or abs(abs(unit["offset"][1]) - 6.0) < 0.01, f"and is in the middle after 0.06 s: {unit['offset']}")
+    check(view["animation"]["selection_opacity"] == 1.0, "with full opacity")
+    host.screenshot("42_slide")
+    view = host.play({"presentation_time": 0.07})
+    check(not view["animation"]["is_running"] and view["animation"]["units"] == [], "after 0.13 s it is there")
+    host.screenshot("43_slide_end")
+
+    # Other input finishes it
+    select_unit(host, own_unit(host.view, settler["id"]))
+    target = next((n["location"] for n in host.view["neighbors"] if n["use"] == "move"), None)
+    if target is None:
+        end_round(host)
+        select_unit(host, own_unit(host.view, settler["id"]))
+        target = next(n["location"] for n in host.view["neighbors"] if n["use"] == "move")
+    view = host.play({"presentation_time": 2.0}, click_hex(target, "right"))
+    check(view["animation"]["is_running"], "a second move")
+    view = host.play({"key": "x"})
+    check(not view["animation"]["is_running"], "a key finishes it")
+
+    # The options
+    for item in ("Animate Moves and Battles", "Pulse Selected Unit"):
+        host.play(click("Options"), {"wait": {"item": item}}, {"screenshot": host._path("44_options_menu.png")}, click(item))
+    view = host.play({"key": "escape"})
+    check(not view["animation"]["is_on"] and not view["animation"]["is_pulse"], "both options are switched off in the Options menu")
+    while not any(n["use"] == "move" for n in host.view["neighbors"]):
+        end_round(host)
+        select_unit(host, own_unit(host.view, settler["id"]))
+    target = next(n["location"] for n in host.view["neighbors"] if n["use"] == "move")
+    before = host.view["animation"]["selection_opacity"]
+    opacities = {before} | {host.play({"presentation_time": 0.2})["animation"]["selection_opacity"] for _ in range(6)}
+    check(opacities == {0.0, 1.0}, "the selected unit blinks")
+    view = host.play({"presentation_time": 2.0}, click_hex(target, "right"))
+    check(own_unit(view, settler["id"])["location"] == target and not view["animation"]["is_running"], "and a move shows its end at once")
+    check(os.path.isfile(os.path.join(host.working_directory, "state", "hextiles", "view.json")), "the options are in a file of state/hextiles/")
+
+
+def check_animated_replay(host):
+    import numpy
+    view = host.play({"presentation_time": "run"}, *choose_in_replay("Speed", "As they come"), {"wait": {"game_over": True}, "timeout_s": OBSERVED_GAME_TIMEOUT_S})
+    _, commands, _ = read_recording(recording_paths(host.working_directory)[-1])
+    destroyed = next(position for position in marker_positions(commands, EVENT_UNIT_DESTROYED) if position in marker_positions(commands, EVENT_ATTACK))
+
+    # A battle, on a map that the window shows more than once
+    view = host.play({"replay_to": destroyed - 1}, {"presentation_time": 2.0})
+    before = {unit["id"]: unit for unit in view["own_units"]}
+    check(not view["animation"]["is_running"], "a jump of the replay is not animated")
+    view = host.play(click("Command >", "Replay"))
+    check(view["animation"]["is_running"] and len(view["animation"]["explosions"]) == 1, "a step forward to a battle is")
+    dead = [unit for unit in before if unit not in {unit["id"] for unit in view["own_units"]}]
+    shown = {unit["unit"] for unit in view["animation"]["units"]}
+    check(bool(dead) and shown.issubset(dead), f"of the destroyed units {dead} the map still shows {shown}")
+    place = view["animation"]["explosions"][0]["location"]
+    for zoom, name in ((1.0, "45_explosion_small_map"), (4.0, "46_explosion")):
+        host.play(map_view(zoom, center=place))
+        view = host.play({"presentation_time": 0.1 if zoom == 1.0 else 0.01})
+        image = map_image(host, name)
+        print(f"     {host._path(name + '.png')}", flush=True)
+        if zoom == 1.0:
+            small = image
+            small_view = view
+    check(view["animation"]["explosions"][0]["location"] == place and view["animation"]["explosions"][0]["frame"] == 2, f"frame {view['animation']['explosions'][0]['frame']} after 0.11 s")
+    view = host.play({"presentation_time": 5.0}, map_view(1.0, center=place))
+    check(not view["animation"]["is_running"] and view["animation"]["explosions"] == [] and view["animation"]["units"] == [], "it ends, and the destroyed unit with it")
+    after = map_image(host, "47_after")
+    width, height = (int(value) for value in view["map_window"]["size"])
+    copies = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if abs(dx) * view["map"][0] * 11 + 14 < width // 2 and abs(dy) * view["map"][1] * 12 + 12 < height // 2]
+    center = pixels_of_hex(small, small_view, place)
+    check(len(copies) > 1 and all((pixels_of_hex(small, small_view, place, copy) == center).all() for copy in copies) and (center != pixels_of_hex(after, view, place)).any(),
+          f"the explosion is at each of the {len(copies)} copies of its hex")
+
+    # The marker under the pointer is at the copy that the pointer is on
+    x, y = map_center(view["map_window"]["size"])
+    x += view["map"][0] * 11 * (1 if any(copy[0] for copy in copies) else 0)
+    view = host.play({"point_map": {"x": x, "y": y}})
+    check(view["map_window"]["hover_tile"] == list(place), "the pointer on another copy finds the same hex")
+    image = map_image(host, "48_pointer_on_a_copy")
+    print(f"     {host._path('48_pointer_on_a_copy.png')}", flush=True)
+    check((image[y - 12:y + 12, x - 14:x + 14] != after[y - 12:y + 12, x - 14:x + 14]).any(), "and its marker is there")
+
+    # A move of a replay, and each speed with the time that runs
+    position = destroyed
+    for position in range(destroyed, destroyed + 60):
+        view = host.play({"replay_to": position}, {"presentation_time": 2.0}, click("Command >", "Replay"))
+        if any(unit["is_sliding"] for unit in view["animation"]["units"]):
+            break
+    unit = next(unit for unit in view["animation"]["units"] if unit["is_sliding"])
+    view = host.play(map_view(4.0, center=unit["location"]), {"presentation_time": 0.12})
+    unit = next(unit for unit in view["animation"]["units"] if unit["is_sliding"])
+    check(abs(abs(unit["offset"][0]) - 5.5) < 0.01 or abs(abs(unit["offset"][1]) - 6.0) < 0.01, f"the move at position {position + 1} is in the middle after 0.12 s: {unit['offset']}")
+    host.screenshot("49_replay_slide")
+    for speed in ("1 per second", "4 per second", "16 per second", "64 per second", "As they come"):
+        view = host.play({"replay_to": destroyed - 1}, {"presentation_time": "run"}, *choose_in_replay("Speed", speed), click("Play", "Replay"), {"wait": {"animating": True}})
+        check(view["replay"]["position"] >= destroyed, f"{speed}: the map moves at position {view['replay']['position']}")
+        host.play(click("Pause", "Replay")) if view["replay"]["is_playing"] else None
+        host.play({"wait": {"animating": False}})
+
+
+def check_animation(host, client, players):
+    port = find_free_port()
+    host.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": PARAMETERS}}, {"wait": {"state": "lobby"}})
+    host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    check_animated_player(host)
+    host.play({"presentation_time": "run"})
+    leave_game(host)
+    check(host.quit() == 0, "the host ends without a failed step")
+
+    watcher = Player("watcher", host.executable, host.working_directory, "hextiles_verify_animation_watch")
+    players.append(watcher)
+    open_observer_lobby(watcher, find_free_port())
+    watcher.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 1}}, click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}})
+    view = watcher.play(click("Start", "Host Game"), {"wait": {"replay": True}})
+    check(not view["animation"]["is_on"] and not view["animation"]["is_pulse"], "a new process has the options of the last one")
+    for item in ("Animate Moves and Battles", "Pulse Selected Unit"):
+        watcher.play(click("Options"), {"wait": {"item": item}}, click(item))
+    view = watcher.play({"key": "escape"})
+    check(view["animation"]["is_on"] and view["animation"]["is_pulse"], "and they can be switched on again")
+    check_animated_replay(watcher)
+    check(watcher.quit() == 0, "the new process ends without a failed step")
+    check(client.quit() == 0, "the client ends without a failed step")
+
+
 def play_games(host, client, players):
     port = find_free_port()
     run(host, client, port)
@@ -1753,6 +1914,11 @@ def check_editor(player):
         check(view["map_window"]["hover_tile"] == start["hover_tile"] and abs(view["map_window"]["zoom"] - start["zoom"]) > 1.0,
               f"{count} steps of the wheel to zoom {view['map_window']['zoom']:.2f} keep the pointer on the hex {start['hover_tile']}")
 
+    # A drag takes the map with it
+    grabbed = player.play(map_view(3.0), {"point_map": {"x": 400, "y": 300}})["map_window"]["hover_tile"]
+    view = player.play({"drag_map": {"from": {"x": 400, "y": 300}, "to": {"x": 640, "y": 190}}})
+    check(view["map_window"]["hover_tile"] == grabbed, f"the hex {grabbed} stays under the pointer during a drag to the right and up")
+
     # The brush paints the hex under the pointer
     view = player.play(map_view(4.83, (3.3, 7.6), PAINT_CENTER))
     (x, y), _ = edge_pixels(view, 4.83, (3.3, 7.6))[0]
@@ -1790,8 +1956,9 @@ def main():
     parser.add_argument("--only-observe", action="store_true", help="run this group")
     parser.add_argument("--only-replay", action="store_true", help="run this group")
     parser.add_argument("--only-zoom", action="store_true", help="run this group")
+    parser.add_argument("--only-animation", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
+    runs_all = not (args.only_animation or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -1807,6 +1974,8 @@ def main():
         groups.append(("hextiles_verify_replay", replay, 2))
     if runs_all or args.only_zoom:
         groups.append(("hextiles_verify_zoom", zoom_map, 2))
+    if runs_all or args.only_animation:
+        groups.append(("hextiles_verify_animation", check_animation, 2))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")

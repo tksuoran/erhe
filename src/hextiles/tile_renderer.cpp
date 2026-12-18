@@ -267,7 +267,7 @@ void Tile_renderer::compose_tileset_texture(erhe::graphics::Command_buffer& comm
     // Explosions
     //const int ty0_explosion = ty_offset;
     for (int ty = 0; ty < Explosion_tiles::height; ++ty) {
-        for (int tx = 0; tx < Base_tiles::width; ++tx) {
+        for (int tx = 0; tx < Explosion_tiles::width; ++tx) {
             m_explosion_shapes.emplace_back(
                 (tx * 2) * Tile_shape::full_width,
                 (ty * 2 + ty_offset) * Tile_shape::height
@@ -520,6 +520,11 @@ auto Tile_renderer::get_single_unit_tile(int player, unit_t unit) const -> unit_
         player * Unit_group::width * Unit_group::height +
         unit
     );
+}
+
+auto Tile_renderer::get_explosion_shape(const int frame) const -> Pixel_coordinate
+{
+    return m_explosion_shapes.at(static_cast<std::size_t>(frame));
 }
 
 auto Tile_renderer::get_special_unit_tile(int special_unit_tile_index) const -> unit_tile_t

@@ -290,13 +290,14 @@ Step 6a (smooth zoom, A21) is built: `doc/hextiles.md` "Drawing the map". It was
 (`texture2DAA()`), which stays open until the work is pushed and the user says so. For step 6b: `Map_window::set_sprites()` draws tiles
 at fractional places; it draws each once, while a map smaller than the window shows its hexes more than once.
 
-6b. Animation and sound (`opus`). A19 and A20 in two commits. First A19 with the inverted drag of the map (user,
-   2026-12-18: "mouse map drag should be inverted, both x and y"), then A20 by a fresh coder. `play/` decides what is shown and played at a given time and is
-   tested without a device; `Map_presenter` draws it and a small class in `game/` owns the miniaudio engine. Checks:
-   `hextiles_play_tests` with a given time: the order, the skipping, the edge of the torus, a move out of sight, the
-   opacity of the selected unit, slides and explosions in a replay at each speed, also "As they come", the pitch of each unit type against `8037.txt`; `hextiles_verify.py --only-animation`: screenshots in the middle
-   of a slide and of an explosion, and the log of the played sounds in a headless run. Re-run: `--only-animation`. Needs the user:
-   how it looks and sounds.
+Step 6b, first commit (A19, animation, the pulse, the inverted drag of the map) is built: `doc/hextiles.md` "Animation".
+
+6b. Sound (`opus`, a fresh coder). A20. `Map_presenter::update_sprites()` reads `Map_animation::get_moments()` (`explosion`, `move_begin`,
+   `move_end`, each with unit, type, player and place) and clears them: the sounds start there. What is played at a given time is decided in
+   `play/` and tested without a device; a small class in `game/` owns the miniaudio engine. Volume and mute go to the Options menu and
+   `View_settings_store`. Checks: `hextiles_play_tests`: the pitch of each unit type against `8037.txt`, the loop of the selected unit and its
+   stop, bursts of explosions in a fast replay (a limit on how many sound at once); `hextiles_verify.py --only-animation` extended with the log of the
+   played sounds in a headless run, and a run without a sound device. Re-run: `--only-animation`. Needs the user: how it sounds.
 
 5b. Ranged attack (`opus`; user, 2026-12-18: "Yes" to adding it after step 5, before the agents and the balance work).
    R15 of `hextiles_mvp.md`; check the modifier and the rounding in `BValueCalc` of `8037.txt` first. A command of its own with
@@ -308,6 +309,8 @@ at fractional places; it draws each once, while a map smaller than the window sh
    strike values, ammunition and repair, replay of random games with ranged attacks; net and play cases; a group of the verify
    script. Re-run: the matchups, whose new findings replace those in `hextiles_balance.md`.
    Recordings from before this step are refused after it, since `rules_version` changes (A10).
+   With the new `rules_version` a battle gets an event for each strike (striker, target, damage), for an explosion per strike (A19): today it
+   has one summed `unit_damaged` for each survivor, so a battle without damage shows nothing.
 7. Agent texts and batches (`opus`). A5 with the formats and the advice table of A4: `play/command_batch`,
    `play/state_text`, `play/rules_text`. Checks: `hextiles_play_tests`: a batch that stops at a refusal, a `goto`
    that goes on in the next round, the delta text against a full text after a sequence of views, an advice entry
@@ -335,6 +338,8 @@ at fractional places; it draws each once, while a map smaller than the window sh
 
 The work goes on with the recommendations until the user rules otherwise.
 
+- O6. "As they come" on a recording file goes to the end in one frame and animates the last 64 commands only. Recommendation: for a file it
+  plays through at about 256 commands per second, since the user wants slides in fast replays too.
 - O1. An MCP endpoint over HTTP as well, for a client that can not start a process: `--mcp-port`, bound to
   127.0.0.1 only, with a bearer token. Recommendation: standard input and output only until such a client exists.
 - O3. A second person who only watches, from another computer than the host. It needs the recording sent as it grows

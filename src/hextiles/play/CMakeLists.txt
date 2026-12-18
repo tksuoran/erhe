@@ -25,6 +25,8 @@ erhe_target_sources_grouped(
     exchange.hpp
     known_state.cpp
     known_state.hpp
+    map_animation.cpp
+    map_animation.hpp
     map_view_source.cpp
     map_view_source.hpp
     matchup_matrix.cpp
@@ -49,6 +51,10 @@ erhe_target_sources_grouped(
     report.hpp
     unit_orders.cpp
     unit_orders.hpp
+    view_settings_store.cpp
+    view_settings_store.hpp
+    view_step.cpp
+    view_step.hpp
 )
 
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

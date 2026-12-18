@@ -14,6 +14,9 @@ class Report;
 class Report_log;
 class Tiles;
 class Unit;
+class View_step;
+
+enum class Step_kind : unsigned int;
 
 enum class Control_change : unsigned int {
     selection = 0,
@@ -41,10 +44,12 @@ class Map_view_source
 {
 public:
     using Change_handler = std::function<void(Control_change change)>;
+    using Step_handler   = std::function<void(const View_step& step, Step_kind kind)>;
 
     virtual ~Map_view_source() noexcept;
 
     void set_change_handler(Change_handler handler);
+    void set_step_handler  (Step_handler handler); // for each command that the view passes, before the change of the view
 
     virtual void select_hex (Tile_coordinate position) = 0; // again: the next unit in the hex
     virtual void select_unit(unit_id_t unit) = 0;
@@ -58,10 +63,13 @@ public:
     [[nodiscard]] virtual auto get_reports      () const -> const Report_log& = 0;
 
 protected:
-    void notify(Control_change change) const;
+    void notify     (Control_change change) const;
+    void notify_step(const View_step& step, Step_kind kind) const;
+    [[nodiscard]] auto has_step_handler() const -> bool;
 
 private:
     Change_handler m_change_handler;
+    Step_handler   m_step_handler;
 };
 
 // Of the uncarried units in Player_view::own_units that stand in the hex: the one after the selected unit, the city first; no_unit_id when none

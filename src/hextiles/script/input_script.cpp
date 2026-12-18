@@ -182,6 +182,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("drag_map"  )) { return run_drag_map  (step.at("drag_map"  )); }
     if (step.contains("wheel"     )) { return run_wheel     (step.at("wheel"     )); }
     if (step.contains("key"       )) { return run_key       (step.at("key"       )); }
+    if (step.contains("presentation_time")) { return run_presentation_time(step.at("presentation_time")); }
     if (step.contains("screenshot")) { return run_screenshot(step.at("screenshot")); }
     if (step.contains("view"      )) { return run_view      (step.at("view"      )); }
     if (step.contains("replay_to" )) { return run_replay_to (step.at("replay_to" )); }
@@ -284,6 +285,10 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     }
     if (name == "reviewing") {
         return game.is_reviewing() == value.get<bool>();
+    }
+    if (name == "animating"           ) { return value.get<bool>() == game.get_map_presenter().get_animation().is_running(); }
+    if (name == "animating") {
+        return game.get_map_presenter().get_animation().is_running() == value.get<bool>();
     }
     if (name == "scrubbing") {
         return replay.is_scrubbing() == value.get<bool>();
@@ -595,6 +600,21 @@ auto Input_script::run_drag_timeline(const nlohmann::json& arguments) -> Step_st
         erhe::window::Mouse_button_left
     );
     return Step_state::done;
+}
+
+auto Input_script::run_presentation_time(const nlohmann::json& arguments) -> Step_state
+{
+    Game& game = m_context.menu_window.get_game();
+    if (arguments.is_number()) {
+        game.step_presentation_time(arguments.get<double>());
+        return Step_state::done;
+    }
+    if (arguments == "run") {
+        game.run_presentation_time();
+        return Step_state::done;
+    }
+    m_status = "a number of seconds or \"run\"";
+    return Step_state::failed;
 }
 
 auto Input_script::run_screenshot(const nlohmann::json& arguments) -> Step_state

@@ -10,6 +10,7 @@
 #include "report.hpp"
 #include "types.hpp"
 #include "unit_orders.hpp"
+#include "view_step.hpp"
 
 #include <array>
 #include <cstdint>
@@ -120,6 +121,7 @@ private:
     bool      m_wants_to_resign{false};
 
     bool      m_has_view       {false}; // the session has brought its first one
+    View_step m_step;                   // of the last view
 
     // Of the last view
     int m_current_player{no_player};

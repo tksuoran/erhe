@@ -11,7 +11,7 @@ design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md).
 | --- | --- |
 | `core/` | `hextiles_core`: the game state, the rules, the view of a player |
 | `net/` | `hextiles_net`: the protocol, `Host_session` and `Client_session` |
-| `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports; how a game is watched (`Replay_control`); the bot; what the battle oracle tells about the unit types |
+| `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports; how a game is watched (`Replay_control`); what moves on the map between two views (`Map_animation`); the bot; what the battle oracle tells about the unit types |
 | `sim/` | `hextiles_sim`: runs the rules without a window to measure them |
 | `game/` | the windows to host, join, play and observe, the battle oracle window, and what the map shows of the view (`Map_presenter`) |
 | `script/` | `--script` |
@@ -79,7 +79,8 @@ told the names of its own cities only.
 | Keypad 7 8 9 1 2 3, or Insert Home Page Up Delete End Page Down | Moves in that direction |
 | Left, Right | Previous and next unit that can act |
 | Space, F | Skip for this round, sentry until it wakes up |
-| Right drag, W A S D | Scrolls the map |
+| Right drag | Moves the map with the pointer: to the right when the mouse goes to the right |
+| W A S D | Scrolls the map |
 | Wheel, comma, period | Zooms |
 | G | Grid |
 
@@ -89,6 +90,11 @@ A move-to goes over explored terrain around other units and never attacks. It st
 unit, when the way is blocked, and before an aircraft uses its last fuel. Giving the unit another command cancels it.
 
 Reports marked New came during the turns of the others; End Round marks them as read.
+
+Units slide from hex to hex, and an explosion plays on each unit that was damaged or destroyed. Nothing waits for that: a click on the
+map or a key of the game ends what still runs, and the next move of a unit joins its slide. The selected unit pulses: full opacity
+for 0.7 seconds, then down to a third and back within 0.3. The Options menu of the menu bar has both: Animate Moves and Battles, and
+Pulse Selected Unit, without which the unit blinks. They are kept in `state/hextiles/view.json` (`View_settings_store`).
 
 A player without units and cities is out and can watch what it knows of the map while the others play on. The last
 player left wins.
@@ -194,7 +200,8 @@ away and who is out. There is no map, no Replay window and no item for it in the
 
 `Replay_control` (`play/replay_control.hpp`) is a `Replay` with a position, a pace, a chosen view and a selection; it holds the recording for as
 long as the `Replay`. `Game::update()` gives it the time. Several commands that are due in one frame make one change of the view, and a paused
-replay does nothing. Reports are made from the recorded events for the chosen view; after a jump or a step back they cover the last 300
+replay does nothing. Playing and the steps forward are animated ("Animation"); a jump, a drag on the timeline, a step back and a
+change of the eyes show the new position at once. Reports are made from the recorded events for the chosen view; after a jump or a step back they cover the last 300
 commands. Every time `Replay_control` opens, it starts at the beginning with the whole map.
 
 ## Reviewing a game
@@ -413,6 +420,36 @@ hex under the pointer (with `Pixel_lookup`), the markers, the sprites, the text 
 from the top left of the window; texels count from the middle of the center tile. The hex under the pointer is the one at the center of the pixel. The wheel
 zooms around the pointer, the keys `.` and `,` around the center of the window.
 
+A map smaller than the window shows its hexes more than once; markers and sprites are drawn at every copy in view
+(`for_each_copy()`), text at the one nearest to the center.
+
+## Animation
+
+`Map_animation` (`play/map_animation.hpp`) tells at a given time which units are between two hexes, which explosions run with which
+of their 7 frames, and the opacity of the selected unit. It has no graphics: `Map_presenter` leaves the units that are sliding and
+the selected unit out of the tiles of the map and draws them as sprites, with the destroyed units, whose sprites stay until
+their explosion ends. Views, commands, bots and the position of a replay are never delayed by it.
+
+It gets a `View_step` for each view: the places of the units on the map, the hexes in sight and the events. `Player_control` makes it from the
+view that arrived, `Replay_control` from the state after each command that it passes, without a view for each; of a way of
+more than 64 commands only the last 64 are given. `Step_kind::jump` comes with the first view, also after a rejoin, and with every
+jump of a replay. All work is done when a step arrives and while something runs; with nothing running and no unit selected a
+frame changes nothing.
+
+- No event tells of a move, so a slide is a unit whose place differs from the step before. One hex away it slides, the short way over
+  the edge of the torus. More than one, when the host put several commands into one update, it slides along a straight line of hexes that
+  are all in sight, and otherwise it appears. A unit without a place in one of the two steps (it came into or went out of sight,
+  was produced, loaded, unloaded) does not slide. A unit that its move destroyed slides to the hex in its event.
+- An explosion is one `unit_damaged` or `unit_destroyed` event, in the order of the events. A battle has one event for each damaged unit
+  with the sum of its damage, not one for each strike, so a unit explodes once in a battle. Cargo has no explosion of its own, and the units of
+  a player who resigns explode together. A third player who sees a battle is told only of the units destroyed in it.
+- A hex takes 0.12 s for an own unit of the player and 0.24 s for others, an explosion 0.28 s. Steps that come faster share the time since the
+  last one, with what is left of the earlier ones, down to 0.1 s for a slide and for an explosion. Below that they overlap, and the moves
+  of one unit join into one path with at least 0.04 s for a hex. Steps that come at the same moment are spread over 1/64 s each, 1 s at most.
+- `get_moments()` has what began or ended in the picture since the last `clear_moments()`: an explosion, a slide that begins, one that
+  ends, each with the unit, its type, its player and its place. `finish()` ends a slide with its moment and drops explosions that
+  have not begun without one.
+
 ## Matchup simulation
 
 `hextiles_sim --matchups`, started in the clone, lets every unit type that can be produced attack every other one and the
@@ -433,7 +470,7 @@ step has another value). The log names each step and the reason when one fails.
 | --- | --- |
 | `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed` too. Also `role` (`player`, `observer`), `turn_limit` in seconds and `map` (`map_editor`, `one_land_mass`) |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
-| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `min_replays` (rows of the Replays window), `replays_message` (text in its message) |
+| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message) |
 | `{"replay_to": <position>}` | Pauses the replay and goes to the position, a count of commands, once the recording has it |
 | `{"open_recording": "<path>"}` | Opens a recording file as the Open button of the Replays window does; a refusal is the message of that window |
 | `{"drag_timeline": {"from", "to"}}` | Drags on the timeline of the Replay window from one position to another, a count of commands |
@@ -446,9 +483,10 @@ step has another value). The log names each step and the reason when one fails.
 | `{"drag_map": {"from": {"x", "y"}, "to": {"x", "y"}}}` | Drags with the right button from one pixel of the map window to another, which scrolls the map |
 | `{"wheel": <steps>}` | Turns the mouse wheel where the pointer is |
 | `{"map_sprites": [{"x", "y", "offset": [x, y], "shape": [x, y], "opacity"}]}` | Replaces the sprites of "Drawing the map": the hex, the offset from it in texels, and the place of the image in the tileset |
+| `{"presentation_time": <seconds>}` | The time of the animation goes on by this and stands still from then on, while the game goes on; `"run"` lets it run again |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -460,4 +498,6 @@ compares the battle oracle window with the matrix of `hextiles_sim` (`--only-ora
 (`--only-observe`). `--only-replay` plays a game of bots into a file, kills the host in the middle of another, opens its file in a
 new process (the timeline, scrub, drag, jumps, a click on a report), opens the complete game from the menu without a host, and
 checks that the file of a game with a human is refused while it runs. `--only-zoom` compares the pixels of the map at whole and fractional
-zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, and the wheel.
+zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, the drag and the wheel. `--only-animation` looks at a
+slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
+too, and at the options.

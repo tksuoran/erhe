@@ -2,6 +2,7 @@
 
 #include "player_view.hpp"
 #include "tiles.hpp"
+#include "view_step.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -13,6 +14,23 @@ Map_view_source::~Map_view_source() noexcept = default;
 void Map_view_source::set_change_handler(Change_handler handler)
 {
     m_change_handler = std::move(handler);
+}
+
+void Map_view_source::set_step_handler(Step_handler handler)
+{
+    m_step_handler = std::move(handler);
+}
+
+void Map_view_source::notify_step(const View_step& step, const Step_kind kind) const
+{
+    if (m_step_handler) {
+        m_step_handler(step, kind);
+    }
+}
+
+auto Map_view_source::has_step_handler() const -> bool
+{
+    return static_cast<bool>(m_step_handler);
 }
 
 void Map_view_source::go_to_report(const Report&)

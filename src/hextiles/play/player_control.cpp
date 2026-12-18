@@ -160,6 +160,10 @@ void Player_control::on_view(const Player_view& view)
     const bool was_mine      = m_current_player == view.player;
     const bool turn_started  = is_mine && (!was_mine || (m_turn != view.turn)) && (view.winner == no_player);
     const bool round_started = turn_started || (is_mine && (m_round != view.round));
+    if (has_step_handler()) {
+        make_view_step(view, m_step);
+        notify_step(m_step, m_has_view ? Step_kind::next : Step_kind::jump); // the first one after a rejoin too
+    }
     m_has_view       = true;
     m_current_player = view.current_player;
     m_turn           = view.turn;

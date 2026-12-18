@@ -70,6 +70,8 @@ public:
     [[nodiscard]] auto get_unit_shapes   () const -> const std::vector<Pixel_coordinate>&;
     [[nodiscard]] auto get_extra_shape   (int extra) const -> Pixel_coordinate;
 
+    [[nodiscard]] auto get_explosion_shape(int frame) const -> Pixel_coordinate; // two tiles wide and high
+
     auto terrain_image(terrain_tile_t terrain_tile, int scale) -> bool;
     auto unit_image   (unit_tile_t    unit_tile,    int scale) -> bool;
     void show_texture ();

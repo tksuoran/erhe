@@ -1,8 +1,10 @@
 #pragma once
 
 #include "coordinate.hpp"
+#include "map_animation.hpp"
 #include "types.hpp"
 #include "unit_tile_layer.hpp"
+#include "view_step.hpp"
 
 #include <glm/glm.hpp>
 
@@ -12,12 +14,14 @@ namespace hextiles {
 
 class Attack_odds;
 class Map_marker;
+class Map_sprite;
 class Map_window;
 class Map_view_source;
 class Tile_renderer;
 class Tiles;
+class Unit;
 
-// Turns the view of the player into the tiles and the markers of the map window, when they change
+// Turns the view of the player into the tiles, the markers and the sprites of the map window, when they change
 class Map_presenter
 {
 public:
@@ -27,27 +31,39 @@ public:
     void start           (); // gives the map of a new view to the map window
     void update_view     ();
     void update_selection();
-    void update_blink    (double time_s);
+
+    void set_time        (double time_s); // once per frame, before the views of the frame
+    void add_step        (const View_step& step, Step_kind kind);
+    void update_sprites  (); // once per frame, after them
+
+    [[nodiscard]] auto get_animation() -> Map_animation&;
 
     // The odds of an attack on the hex under the pointer, beside it; inside the map window
     void odds_imgui(const Attack_odds& odds, glm::vec2 center, float half_height);
 
 private:
-    [[nodiscard]] auto get_unit_tile(Tile_coordinate position, unit_id_t ignored_unit) const -> unit_tile_t;
+    [[nodiscard]] auto get_unit_tile(Tile_coordinate position) const -> unit_tile_t; // of the units that are no sprites
+    [[nodiscard]] auto is_standing  (const Unit& unit) const -> bool; // and its carrier does not slide
 
-    void update_markers     ();
-    void restore_blink      ();
-    void draw_selected_unit ();
+    void update_markers    ();
+    void update_unit_tile  (Tile_coordinate position);
+    void follow_selection  ();
+    void add_unit_sprite   (int player, unit_t type, Tile_coordinate position, glm::vec2 texel_offset, float opacity);
 
-    Map_window&             m_map_window;
-    Map_view_source*        m_source;
-    const Tile_renderer&    m_tile_renderer;
-    const Tiles&            m_tiles;
-    Unit_tile_layer         m_unit_tiles;
-    std::vector<Map_marker> m_markers;
-    Tile_coordinate         m_blink_position{0, 0};
-    bool                    m_is_blinking   {false}; // m_blink_position has a tile of the selected unit
-    bool                    m_shows_unit    {true};  // blink phase
+    Map_window&                    m_map_window;
+    Map_view_source*               m_source;
+    const Tile_renderer&           m_tile_renderer;
+    const Tiles&                   m_tiles;
+    Map_animation                  m_animation;
+    Unit_tile_layer                m_unit_tiles;
+    std::vector<Map_marker>        m_markers;
+    std::vector<Map_sprite>        m_sprites;
+    std::vector<Unit_sprite>       m_unit_sprites;
+    std::vector<Explosion_sprite>  m_explosion_sprites;
+    unit_id_t                      m_selected_unit    {no_unit_id};  // a sprite too, so that its opacity can change
+    Tile_coordinate                m_selected_position{0, 0};
+    float                          m_shown_opacity    {1.0f};        // of the selected unit in m_sprites
+    bool                           m_are_sprites_old  {false};
 };
 
 } // namespace hextiles

@@ -282,6 +282,21 @@ public:
         return true;
     }
 
+    void options_menu()
+    {
+        Game&         game     = m_menu_window.get_game();
+        View_settings settings = game.get_view_settings();
+        if (ImGui::MenuItem("Animate Moves and Battles", nullptr, settings.animation == Animation_mode::on)) {
+            settings.animation = (settings.animation == Animation_mode::on) ? Animation_mode::off : Animation_mode::on;
+            game.set_view_settings(settings);
+        }
+        if (ImGui::MenuItem("Pulse Selected Unit", nullptr, settings.selection == Selection_style::pulse)) {
+            settings.selection = (settings.selection == Selection_style::pulse) ? Selection_style::blink : Selection_style::pulse;
+            game.set_view_settings(settings);
+        }
+        ImGui::SetItemTooltip("Off: the selected unit blinks");
+    }
+
     void viewport_menu()
     {
         erhe::imgui::Imgui_host* imgui_host_ = m_imgui_windows.get_window_imgui_host().get(); // get window hosted viewport
@@ -356,6 +371,11 @@ public:
                         }
                     }
                 }
+            }
+
+            if (ImGui::BeginMenu("Options")) {
+                options_menu();
+                ImGui::EndMenu();
             }
 
             if (ImGui::BeginMenu("Window")) {

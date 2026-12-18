@@ -8,6 +8,8 @@
 #include "report.hpp"
 #include "types.hpp"
 #include "unit_orders.hpp"
+#include "view_step.hpp"
+#include "vision.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -101,13 +103,15 @@ public:
     [[nodiscard]] auto get_reports      () const -> const Report_log& override; // up to the position, for the view
 
 private:
-    void move_to      (std::size_t position);
-    void walk_to      (std::size_t position); // forward, with the reports of each command
-    void rebuild      (std::size_t position); // the reports too
+    // With Step_kind::next the map shows the last commands of the way one by one
+    void move_to      (std::size_t position, Step_kind kind);
+    void walk_to      (std::size_t position, Step_kind kind); // forward, with the reports of each command
+    void rebuild      (std::size_t position, Step_kind kind); // the reports too
+    void show_step    (Step_kind kind);
     void add_reports  ();
     void add_notes_up_to(std::size_t position); // the notes that were written before it, for the whole map
     void extend_index (std::size_t count);
-    void update_view  ();
+    void update_view  (Step_kind kind);
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
 
     const Tiles&                          m_tiles;
@@ -128,6 +132,8 @@ private:
     Player_view                           m_view;
     Player_view                           m_report_view;        // only what make_report() reads
     Report_log                            m_reports;
+    View_step                             m_step;   // of the last command that was shown
+    Player_vision                         m_vision; // scratch
     std::optional<Tile_coordinate>        m_selected_hex;
     unit_id_t                             m_selected_unit{no_unit_id};
 };

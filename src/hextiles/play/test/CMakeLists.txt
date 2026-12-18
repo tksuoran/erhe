@@ -12,6 +12,7 @@ add_executable(${_target}
     test_bot_decisions.cpp
     test_connection_store.cpp
     test_known_state.cpp
+    test_map_animation.cpp
     test_oracle_explorer.cpp
     test_path_search.cpp
     test_player_control.cpp
@@ -19,6 +20,7 @@ add_executable(${_target}
     test_replay_control.cpp
     test_report.cpp
     test_unit_orders.cpp
+    test_view_settings_store.cpp
 )
 
 target_link_libraries(${_target}

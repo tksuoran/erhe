@@ -14,6 +14,7 @@ namespace hextiles {
 namespace {
 
 constexpr std::size_t max_report_distance = 300; // in commands; after a jump the reports go back this far
+constexpr std::size_t max_shown_steps     = 64;  // of a way of many commands the map shows this many one by one
 constexpr std::size_t live_index_step     = 256; // commands of a live game that the timeline takes in one update()
 
 [[nodiscard]] auto get_commands_per_second(const Replay_speed speed) -> double
@@ -77,7 +78,7 @@ void Replay_control::open(std::shared_ptr<const Game_recording> recording, const
     for (const Recorded_player& player : m_recording->header.players) {
         m_report_view.players.push_back(Public_player{.name = player.name});
     }
-    update_view();
+    update_view(Step_kind::jump);
 }
 
 void Replay_control::close()
@@ -125,7 +126,7 @@ void Replay_control::update(const double time_s)
         }
     }
     if (count > 0) {
-        move_to(get_position() + count);
+        move_to(get_position() + count, Step_kind::next);
     }
     if (is_finished()) {
         pause();
@@ -159,14 +160,14 @@ void Replay_control::set_view_player(const int player)
         return;
     }
     m_view_player = player;
-    rebuild(get_position());
-    update_view();
+    rebuild(get_position(), Step_kind::jump);
+    update_view(Step_kind::jump);
 }
 
 void Replay_control::go_to(const std::size_t position)
 {
     if (is_open()) {
-        move_to(position);
+        move_to(position, Step_kind::jump);
     }
 }
 
@@ -188,13 +189,13 @@ void Replay_control::step(const Replay_unit unit, const Search_direction directi
         std::size_t              next  = position;
         while (next < get_end()) {
             ++next;
-            walk_to(next);
+            walk_to(next, Step_kind::next);
             if (!is_in_same(unit, start, get_moment(m_replay.value().get_state()))) {
                 break;
             }
         }
         if (next != position) {
-            update_view();
+            update_view(Step_kind::next);
         }
         return;
     }
@@ -207,7 +208,7 @@ void Replay_control::step(const Replay_unit unit, const Search_direction directi
     while ((target > 0) && is_in_same(unit, index[target - 1], index[target])) {
         --target;
     }
-    move_to(target);
+    move_to(target, Step_kind::jump);
 }
 
 void Replay_control::jump(const Replay_marker marker, const Search_direction direction)
@@ -218,7 +219,7 @@ void Replay_control::jump(const Replay_marker marker, const Search_direction dir
     }
     const std::optional<std::size_t> position = m_timeline.find_marker(marker, get_position(), direction);
     if (position.has_value()) {
-        move_to(position.value());
+        move_to(position.value(), Step_kind::jump);
     }
 }
 
@@ -242,7 +243,7 @@ void Replay_control::scrub_to(const std::size_t position)
         m_has_stale_reports = true;
         m_reports.clear();
     }
-    update_view();
+    update_view(Step_kind::jump);
 }
 
 void Replay_control::end_scrub()
@@ -252,8 +253,8 @@ void Replay_control::end_scrub()
     }
     m_is_scrubbing = false;
     if (m_has_stale_reports) {
-        rebuild(get_position());
-        update_view();
+        rebuild(get_position(), Step_kind::jump);
+        update_view(Step_kind::jump);
     }
 }
 
@@ -265,7 +266,7 @@ void Replay_control::go_to_report(const Report& report)
     }
 }
 
-void Replay_control::move_to(const std::size_t position)
+void Replay_control::move_to(const std::size_t position, const Step_kind kind)
 {
     const std::size_t target = std::min(position, get_end());
     if (target == get_position()) {
@@ -273,14 +274,14 @@ void Replay_control::move_to(const std::size_t position)
     }
     const bool is_near = (target > get_position()) && ((target - get_position()) <= max_report_distance);
     if (is_near) {
-        walk_to(target);
+        walk_to(target, kind);
     } else {
-        rebuild(target);
+        rebuild(target, kind);
     }
-    update_view();
+    update_view(kind);
 }
 
-void Replay_control::walk_to(const std::size_t position)
+void Replay_control::walk_to(const std::size_t position, const Step_kind kind)
 {
     Replay& replay = m_replay.value();
     while (replay.get_position() < position) {
@@ -290,10 +291,23 @@ void Replay_control::walk_to(const std::size_t position)
         }
         add_reports();
         add_notes_up_to(replay.get_position());
+        const std::size_t left_count = position - next;
+        if ((kind == Step_kind::next) && (left_count <= max_shown_steps)) {
+            show_step((left_count == max_shown_steps) ? Step_kind::jump : Step_kind::next);
+        }
     }
 }
 
-void Replay_control::rebuild(const std::size_t position)
+void Replay_control::show_step(const Step_kind kind)
+{
+    if (has_step_handler()) {
+        const Replay& replay = m_replay.value();
+        make_view_step(m_tiles, replay.get_state(), m_view_player, replay.get_events(), m_vision, m_step);
+        notify_step(m_step, kind);
+    }
+}
+
+void Replay_control::rebuild(const std::size_t position, const Step_kind kind)
 {
     ++m_report_build_count;
     m_has_stale_reports = false;
@@ -306,7 +320,7 @@ void Replay_control::rebuild(const std::size_t position)
     );
     m_note_cursor = static_cast<std::size_t>(first - notes.begin());
     add_notes_up_to(start);
-    walk_to(position);
+    walk_to(position, kind);
 }
 
 void Replay_control::add_notes_up_to(const std::size_t position)
@@ -373,8 +387,11 @@ void Replay_control::add_reports()
     }
 }
 
-void Replay_control::update_view()
+void Replay_control::update_view(const Step_kind kind)
 {
+    if (kind == Step_kind::jump) {
+        show_step(kind);
+    }
     const Replay& replay = m_replay.value();
     if (m_view_player == no_player) {
         make_full_view(replay.get_state(), replay.get_events(), m_view);

@@ -7,12 +7,12 @@
 #include "map_window.hpp"
 #include "player_view.hpp"
 #include "tile_renderer.hpp"
+#include "tile_shape.hpp"
 #include "tiles.hpp"
 
 #include <imgui/imgui.h>
 
 #include <array>
-#include <cmath>
 #include <optional>
 #include <span>
 
@@ -20,7 +20,6 @@ namespace hextiles {
 
 namespace {
 
-constexpr double   blinks_per_second = 1.5;
 constexpr int      no_unit_tile      = 7;           // special unit tile
 constexpr uint32_t selection_color   = 0xff00ffffu; // 0xAABBGGRR
 constexpr uint32_t move_color        = 0xff40ff40u;
@@ -34,20 +33,23 @@ Map_presenter::Map_presenter(Map_window& map_window, Map_view_source& source, co
     , m_source       {&source}
     , m_tile_renderer{tile_renderer}
     , m_tiles        {tiles}
+    , m_animation    {tiles}
 {
 }
 
 void Map_presenter::set_source(Map_view_source& source)
 {
-    m_source      = &source;
-    m_is_blinking = false;
+    m_source        = &source;
+    m_selected_unit = no_unit_id;
+    m_animation.clear();
 }
 
 void Map_presenter::start()
 {
     const Map& terrain = m_source->get_view()->known_terrain.terrain;
     m_unit_tiles.reset(terrain.width(), terrain.height(), m_tile_renderer.get_special_unit_tile(Special_unit_tiles::fog_of_war));
-    m_is_blinking = false;
+    m_selected_unit   = no_unit_id;
+    m_are_sprites_old = true;
     m_map_window.set_map(&terrain, &m_unit_tiles);
 }
 
@@ -63,30 +65,125 @@ void Map_presenter::update_view()
             m_unit_tiles.set_unit_tile(position, view.is_visible(position) ? no_unit : (is_known ? half_fog : fog));
         }
     );
+    follow_selection();
     for (const Unit& unit : view.own_units) {
-        m_unit_tiles.set_unit_tile(unit.location, get_unit_tile(unit.location, no_unit_id));
+        m_unit_tiles.set_unit_tile(unit.location, get_unit_tile(unit.location));
     }
     for (const Enemy_unit& unit : view.enemy_units) {
-        m_unit_tiles.set_unit_tile(unit.location, get_unit_tile(unit.location, no_unit_id));
+        m_unit_tiles.set_unit_tile(unit.location, get_unit_tile(unit.location));
     }
-    m_is_blinking = false;
-    update_selection();
+    update_markers();
 }
 
 void Map_presenter::update_selection()
 {
-    restore_blink();
-    draw_selected_unit();
+    const unit_id_t       old_unit     = m_selected_unit;
+    const Tile_coordinate old_position = m_selected_position;
+    follow_selection();
+    if (old_unit != no_unit_id) {
+        update_unit_tile(old_position);
+    }
+    if (m_selected_unit != no_unit_id) {
+        update_unit_tile(m_selected_position);
+    }
     update_markers();
 }
 
-void Map_presenter::update_blink(const double time_s)
+void Map_presenter::follow_selection()
 {
-    const bool shows_unit = std::fmod(time_s * blinks_per_second, 1.0) < 0.6;
-    if (shows_unit != m_shows_unit) {
-        m_shows_unit = shows_unit;
-        draw_selected_unit();
+    const Unit* const unit = m_source->get_selected_unit();
+    m_selected_unit     = (unit != nullptr) ? unit->id : no_unit_id;
+    m_selected_position = (unit != nullptr) ? unit->location : Tile_coordinate{0, 0};
+    m_animation.select(m_selected_unit);
+    m_are_sprites_old = true;
+}
+
+void Map_presenter::update_unit_tile(const Tile_coordinate position)
+{
+    if (m_source->get_view()->is_visible(position)) {
+        m_unit_tiles.set_unit_tile(position, get_unit_tile(position));
     }
+}
+
+void Map_presenter::set_time(const double time_s)
+{
+    m_animation.set_time(time_s);
+}
+
+void Map_presenter::add_step(const View_step& step, const Step_kind kind)
+{
+    m_animation.add_step(step, kind);
+}
+
+auto Map_presenter::get_animation() -> Map_animation&
+{
+    return m_animation;
+}
+
+void Map_presenter::update_sprites()
+{
+    // A unit that has come to its hex is a tile again
+    for (const Animation_moment& moment : m_animation.get_moments()) {
+        if (moment.kind == Moment_kind::move_end) {
+            update_unit_tile(moment.position);
+        }
+        m_are_sprites_old = true;
+    }
+    m_animation.clear_moments();
+
+    const Unit* const unit        = m_source->get_selected_unit();
+    const bool        has_sprite  = (unit != nullptr) && is_standing(*unit);
+    const float       opacity     = has_sprite ? m_animation.get_selection_opacity() : 1.0f;
+    const bool        is_changing = m_animation.is_running() || (opacity != m_shown_opacity);
+    if (!is_changing && !m_are_sprites_old) {
+        return;
+    }
+    m_are_sprites_old = m_animation.is_running(); // once more after the last one ended
+    m_shown_opacity   = opacity;
+
+    m_sprites.clear();
+    if (has_sprite && (opacity > 0.0f)) {
+        add_unit_sprite(unit->player, unit->type, unit->location, glm::vec2{0.0f, 0.0f}, opacity);
+    }
+    m_animation.get_sprites(m_unit_sprites, m_explosion_sprites);
+    for (const Unit_sprite& sprite : m_unit_sprites) {
+        add_unit_sprite(sprite.player, sprite.type, sprite.position, sprite.texel_offset, 1.0f);
+    }
+    constexpr glm::ivec2 explosion_size{2 * Tile_shape::full_width, 2 * Tile_shape::height};
+    for (const Explosion_sprite& sprite : m_explosion_sprites) {
+        m_sprites.push_back(
+            Map_sprite{
+                .position     = sprite.position,
+                .texel_offset = -0.25f * glm::vec2{explosion_size}, // its center is that of the hex
+                .shape        = m_tile_renderer.get_explosion_shape(sprite.frame),
+                .size         = explosion_size
+            }
+        );
+    }
+    m_map_window.set_sprites(m_sprites);
+}
+
+void Map_presenter::add_unit_sprite(const int player, const unit_t type, const Tile_coordinate position, const glm::vec2 texel_offset, const float opacity)
+{
+    m_sprites.push_back(
+        Map_sprite{
+            .position     = position,
+            .texel_offset = texel_offset,
+            .shape        = m_tile_renderer.get_unit_shape(m_tile_renderer.get_single_unit_tile(player, type)),
+            .opacity      = opacity
+        }
+    );
+}
+
+auto Map_presenter::is_standing(const Unit& unit) const -> bool
+{
+    const Player_view& view = *m_source->get_view();
+    for (const Unit* i = &unit; i != nullptr; i = view.find_own_unit(i->carrier)) {
+        if (m_animation.is_sliding(i->id)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void Map_presenter::odds_imgui(const Attack_odds& odds, const glm::vec2 center, const float half_height)
@@ -109,28 +206,6 @@ void Map_presenter::odds_imgui(const Attack_odds& odds, const glm::vec2 center, 
         }
         ImGui::EndTooltip();
     }
-}
-
-void Map_presenter::restore_blink()
-{
-    if (m_is_blinking) {
-        m_unit_tiles.set_unit_tile(m_blink_position, get_unit_tile(m_blink_position, no_unit_id));
-        m_is_blinking = false;
-    }
-}
-
-void Map_presenter::draw_selected_unit()
-{
-    const Unit* const unit = m_source->get_selected_unit();
-    if (unit == nullptr) {
-        return;
-    }
-    m_unit_tiles.set_unit_tile(
-        unit->location,
-        m_shows_unit ? m_tile_renderer.get_single_unit_tile(unit->player, unit->type) : get_unit_tile(unit->location, unit->id)
-    );
-    m_blink_position = unit->location;
-    m_is_blinking    = true;
 }
 
 void Map_presenter::update_markers()
@@ -156,7 +231,7 @@ void Map_presenter::update_markers()
 }
 
 // The city when there is one, the unit when it is alone, and otherwise what kinds of units are there
-auto Map_presenter::get_unit_tile(const Tile_coordinate position, const unit_id_t ignored_unit) const -> unit_tile_t
+auto Map_presenter::get_unit_tile(const Tile_coordinate position) const -> unit_tile_t
 {
     const Player_view&                      view = *m_source->get_view();
     int                                     unit_count  {0};
@@ -178,12 +253,12 @@ auto Map_presenter::get_unit_tile(const Tile_coordinate position, const unit_id_
         ++unit_count;
     };
     for (const Unit& unit : view.own_units) {
-        if ((unit.location == position) && (unit.id != ignored_unit) && (unit.carrier == no_unit_id)) {
+        if ((unit.location == position) && (unit.carrier == no_unit_id) && (unit.id != m_selected_unit) && !m_animation.is_sliding(unit.id)) {
             visit(unit.player, unit.type);
         }
     }
     for (const Enemy_unit& unit : view.enemy_units) {
-        if (unit.location == position) {
+        if ((unit.location == position) && !m_animation.is_sliding(unit.id)) {
             visit(unit.player, unit.type);
         }
     }

@@ -1,6 +1,7 @@
 #include "script/view_summary.hpp"
 
 #include "game/game.hpp"
+#include "map_animation.hpp"
 #include "map_window.hpp"
 #include "oracle_explorer.hpp"
 #include "player_control.hpp"
@@ -12,6 +13,7 @@
 
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace hextiles {
 
@@ -252,6 +254,32 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
                 {"position", report.position.has_value() ? nlohmann::json(report.position.value()) : nlohmann::json{}}
             }
         );
+    }
+    Map_animation&                animation = game.get_map_presenter().get_animation();
+    std::vector<Unit_sprite>      units;
+    std::vector<Explosion_sprite> explosions;
+    animation.get_sprites(units, explosions);
+    nlohmann::json& animation_summary = summary["animation"];
+    animation_summary = nlohmann::json{
+        {"is_on",             game.get_view_settings().animation == Animation_mode::on},
+        {"is_pulse",          game.get_view_settings().selection == Selection_style::pulse},
+        {"is_running",        animation.is_running()},
+        {"selection_opacity", animation.get_selection_opacity()},
+        {"units",             nlohmann::json::array()},
+        {"explosions",        nlohmann::json::array()}
+    };
+    for (const Unit_sprite& unit : units) {
+        animation_summary["units"].push_back(
+            nlohmann::json{
+                {"unit",       unit.unit},
+                {"location",   to_json(unit.position)},
+                {"offset",     nlohmann::json::array({unit.texel_offset.x, unit.texel_offset.y})},
+                {"is_sliding", animation.is_sliding(unit.unit)}
+            }
+        );
+    }
+    for (const Explosion_sprite& explosion : explosions) {
+        animation_summary["explosions"].push_back(nlohmann::json{{"location", to_json(explosion.position)}, {"frame", explosion.frame}});
     }
     const Replay_control& replay = game.get_replay_control();
     summary["is_observer"] = game.is_observer();

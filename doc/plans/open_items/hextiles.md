@@ -30,6 +30,9 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 
 - The key `.` halves the zoom and `,` doubles it, while their commands are named zoom_in and zoom_out: swap them?
 
+- Look at the animations in motion: slides, explosions, the pulse, the dragged map, a replay at each speed. The lengths are constants of
+  `play/map_animation.hpp` (0.12 s per hex for own units, 0.24 s for others, 0.28 s for an explosion).
+
 - Try the UI in a window: typing, right drag, wheel, the close button of the window, 3 - 4 players. Only headless
   runs with injected input were made.
 

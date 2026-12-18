@@ -25,6 +25,7 @@ constexpr float       game_start_zoom    = 3.0f;
 constexpr float       observer_zoom      = 2.0f; // the land map of the host window fits
 constexpr const char* c_rejoin_directory = "state/hextiles/rejoin";
 constexpr const char* c_connection_path  = "state/hextiles/connection.json";
+constexpr const char* c_view_path        = "state/hextiles/view.json";
 constexpr const char* c_recording_path   = "state/hextiles/recordings"; // every game of this program is written here
 constexpr const char* c_bot_address      = "127.0.0.1"; // bots join the host of this process
 
@@ -62,6 +63,7 @@ Game::Game(
     , m_tiles           {tiles}
     , m_control         {tiles}
     , m_replay_control  {tiles}
+    , m_view_settings_store{c_view_path}
     , m_rejoin_store    {c_rejoin_directory}
     , m_connection_store{c_connection_path}
     , m_recording_directory{c_recording_path}
@@ -76,14 +78,19 @@ Game::Game(
 {
     m_control       .set_change_handler([this](const Control_change change) -> void { on_change(change); });
     m_replay_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
+    m_control       .set_step_handler([this](const View_step& step, const Step_kind kind) -> void { m_map_presenter.add_step(step, kind); });
+    m_replay_control.set_step_handler([this](const View_step& step, const Step_kind kind) -> void { m_map_presenter.add_step(step, kind); });
+    m_map_presenter.get_animation().set_settings(m_view_settings_store.get());
     m_map_window.set_click_handler(
         [this](const Tile_coordinate position, const erhe::window::Mouse_button button) -> void {
             if (!m_is_playing) {
                 return;
             }
             if (button == erhe::window::Mouse_button_left) {
+                m_map_presenter.get_animation().finish();
                 m_source->select_hex(position);
             } else if (m_source == &m_control) {
+                finish_others();
                 m_control.order_selected(position);
             }
         }
@@ -103,7 +110,7 @@ Game::Game(
 
     using namespace erhe::window;
     const auto add_move = [this](const std::string_view name, const Keycode key, const Keycode keypad_key, const direction_t direction) -> void {
-        add_key(name, std::array{key, keypad_key}, [this, direction]() -> void { m_control.move_selected(direction); });
+        add_key(Key_use::move, name, std::array{key, keypad_key}, [this, direction]() -> void { m_control.move_selected(direction); });
     };
     add_move("Game.move_unit_n",  Key_home,      Key_kp_8, direction_north);
     add_move("Game.move_unit_ne", Key_page_up,   Key_kp_9, direction_north_east);
@@ -111,11 +118,11 @@ Game::Game(
     add_move("Game.move_unit_s",  Key_end,       Key_kp_2, direction_south);
     add_move("Game.move_unit_sw", Key_delete,    Key_kp_1, direction_south_west);
     add_move("Game.move_unit_nw", Key_insert,    Key_kp_7, direction_north_west);
-    add_key("Game.select_previous_unit", std::array{Key_left},  [this]() -> void { m_control.select_next(Search_direction::previous); });
-    add_key("Game.select_next_unit",     std::array{Key_right}, [this]() -> void { m_control.select_next(Search_direction::next); });
-    add_key("Game.skip_unit",            std::array{Key_space}, [this]() -> void { m_control.skip_selected(); });
-    add_key("Game.sentry",               std::array{Key_f},     [this]() -> void { m_control.toggle_sentry_selected(); });
-    add_key("Game.cancel_orders",        std::array{Key_x},     [this]() -> void { m_control.cancel_selected_orders(); });
+    add_key(Key_use::other, "Game.select_previous_unit", std::array{Key_left},  [this]() -> void { m_control.select_next(Search_direction::previous); });
+    add_key(Key_use::other, "Game.select_next_unit",     std::array{Key_right}, [this]() -> void { m_control.select_next(Search_direction::next); });
+    add_key(Key_use::other, "Game.skip_unit",            std::array{Key_space}, [this]() -> void { m_control.skip_selected(); });
+    add_key(Key_use::other, "Game.sentry",               std::array{Key_f},     [this]() -> void { m_control.toggle_sentry_selected(); });
+    add_key(Key_use::other, "Game.cancel_orders",        std::array{Key_x},     [this]() -> void { m_control.cancel_selected_orders(); });
 }
 
 Game::~Game() noexcept
@@ -126,14 +133,25 @@ Game::~Game() noexcept
     }
 }
 
-void Game::add_key(const std::string_view name, const std::span<const erhe::window::Keycode> keys, std::function<void()> action)
+void Game::finish_others()
+{
+    const Unit* const unit = m_control.get_selected_unit();
+    m_map_presenter.get_animation().finish((unit != nullptr) ? unit->id : no_unit_id);
+}
+
+void Game::add_key(const Key_use use, const std::string_view name, const std::span<const erhe::window::Keycode> keys, std::function<void()> action)
 {
     Game_key_command* const command = m_key_commands.emplace_back(
         std::make_unique<Game_key_command>(
             m_commands,
             name,
-            [this, action = std::move(action)]() -> void {
+            [this, use, action = std::move(action)]() -> void {
                 if (is_commanding()) {
+                    if (use == Key_use::move) {
+                        finish_others();
+                    } else {
+                        m_map_presenter.get_animation().finish();
+                    }
                     action();
                 }
             }
@@ -147,6 +165,8 @@ void Game::add_key(const std::string_view name, const std::span<const erhe::wind
 
 void Game::update(const double time_s)
 {
+    m_time_s = time_s;
+    m_map_presenter.set_time(m_held_time_s.value_or(time_s - m_time_behind_s));
     if (m_request.has_value()) {
         const Session_request request = std::move(m_request.value());
         m_request.reset();
@@ -158,7 +178,7 @@ void Game::update(const double time_s)
     }
     m_replay_control.update(time_s); // calls on_change()
     if (m_is_playing) {
-        m_map_presenter.update_blink(time_s);
+        m_map_presenter.update_sprites();
     }
 }
 
@@ -574,6 +594,35 @@ auto Game::get_host_window() -> Host_window&
 auto Game::get_join_window() -> Join_window&
 {
     return m_join_window;
+}
+
+auto Game::get_map_presenter() -> Map_presenter&
+{
+    return m_map_presenter;
+}
+
+void Game::set_view_settings(const View_settings& settings)
+{
+    m_view_settings_store.set(settings);
+    m_map_presenter.get_animation().set_settings(settings);
+}
+
+auto Game::get_view_settings() const -> const View_settings&
+{
+    return m_view_settings_store.get();
+}
+
+void Game::step_presentation_time(const double seconds)
+{
+    m_held_time_s = m_held_time_s.value_or(m_time_s - m_time_behind_s) + seconds;
+}
+
+void Game::run_presentation_time()
+{
+    if (m_held_time_s.has_value()) {
+        m_time_behind_s = m_time_s - m_held_time_s.value();
+        m_held_time_s.reset();
+    }
 }
 
 auto Game::get_replays_window() -> Replays_window&

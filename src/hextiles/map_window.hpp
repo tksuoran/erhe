@@ -179,7 +179,7 @@ public:
     [[nodiscard]] auto get_tile_center(Tile_coordinate tile) const -> std::optional<glm::vec2>;
     void hover        (glm::vec2 window_position);
     void render       (erhe::graphics::Command_buffer& command_buffer);
-    void blit         (Pixel_coordinate shape, Tile_coordinate tile_location, uint32_t color = 0xffffffff) const;
+    void blit         (Pixel_coordinate shape, Tile_coordinate tile_location, uint32_t color = 0xffffffff) const; // at every copy
     void print        (std::string_view text, Tile_coordinate tile_location, uint32_t color = 0xffffffff) const;
 
     [[nodiscard]] auto wrap         (Tile_coordinate in) const -> Tile_coordinate;
@@ -202,7 +202,12 @@ public:
     [[nodiscard]] auto get_content_size         () const -> glm::vec2 { return glm::vec2{m_content_rect_width, m_content_rect_height}; }
 
 private:
-    [[nodiscard]] auto get_tile_corner (Tile_coordinate tile) const -> glm::ivec2; // in texels of m_projection
+    [[nodiscard]] auto get_tile_corner (Tile_coordinate tile) const -> glm::ivec2; // in texels of m_projection; the copy in the center
+
+    // Calls f with the texels of the corner of each copy of a tile in view: a map smaller than the window shows its hexes more than once
+    template <typename F> void for_each_copy(Tile_coordinate tile, int margin_in_tiles, const F& f) const;
+    [[nodiscard]] auto get_max_copy_count() const -> std::size_t; // of a tile, without a margin
+
     [[nodiscard]] auto find_tile_center(Tile_coordinate tile) const -> glm::vec2;  // in the content, from its top left
 
     void handle_mouse();
@@ -218,6 +223,7 @@ private:
 
     std::optional<glm::vec2>       m_hover_window_position;
     std::optional<Tile_coordinate> m_hover_tile_position;
+    glm::vec2                      m_hover_tile_center{0.0f, 0.0f}; // in the content, of the copy under the pointer
 
     Map_free_zoom_command         m_free_zoom_command;
     Map_mouse_scroll_command      m_mouse_scroll_command;

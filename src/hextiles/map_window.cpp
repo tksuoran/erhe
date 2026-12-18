@@ -22,6 +22,7 @@
 #include <imgui/imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace hextiles {
@@ -63,7 +64,7 @@ auto Map_mouse_scroll_command::try_call_with_input(erhe::commands::Input_argumen
     //m_map_window.hover(
     //    window_position
     //);
-    m_map_window.scroll(input.variant.vector2.relative_value);
+    m_map_window.scroll(-input.variant.vector2.relative_value); // the map goes with the pointer
     return true;
 }
 
@@ -235,10 +236,7 @@ void Map_window::handle_mouse()
     }
     hover(io.MousePos);
     if (m_tooltip_handler && m_hover_tile_position.has_value() && !ImGui::IsAnyMouseDown()) {
-        const std::optional<glm::vec2> center = get_tile_center(m_hover_tile_position.value());
-        if (center.has_value()) {
-            m_tooltip_handler(m_hover_tile_position.value(), center.value(), Tile_shape::center_y * m_projection.get_zoom());
-        }
+        m_tooltip_handler(m_hover_tile_position.value(), m_hover_tile_center + get_content_position(), Tile_shape::center_y * m_projection.get_zoom());
     }
     if (!m_click_handler || !m_hover_tile_position.has_value()) {
         return;
@@ -519,6 +517,30 @@ auto Map_window::get_tile_corner(const Tile_coordinate tile) const -> glm::ivec2
     return Map_projection::get_tile_corner(wrap_center(tile - m_projection.get_center_tile()));
 }
 
+template <typename F>
+void Map_window::for_each_copy(const Tile_coordinate tile, const int margin_in_tiles, const F& f) const
+{
+    const Tile_range      tiles = m_projection.get_tiles_in_view();
+    const Tile_coordinate first{
+        static_cast<coordinate_t>(tiles.first.x - margin_in_tiles),
+        static_cast<coordinate_t>(tiles.first.y - margin_in_tiles)
+    };
+    const Tile_coordinate from_first = wrap(tile - m_projection.get_center_tile() - first);
+    for (int x = first.x + from_first.x; x <= tiles.last.x + margin_in_tiles; x += m_map->width()) {
+        for (int y = first.y + from_first.y; y <= tiles.last.y + margin_in_tiles; y += m_map->height()) {
+            f(Map_projection::get_tile_corner(Tile_coordinate{static_cast<coordinate_t>(x), static_cast<coordinate_t>(y)}));
+        }
+    }
+}
+
+auto Map_window::get_max_copy_count() const -> std::size_t
+{
+    const Tile_range tiles = m_projection.get_tiles_in_view();
+    return
+        static_cast<std::size_t>(((tiles.last.x - tiles.first.x) / m_map->width ()) + 1) *
+        static_cast<std::size_t>(((tiles.last.y - tiles.first.y) / m_map->height()) + 1);
+}
+
 auto Map_window::tile_position(const Tile_coordinate absolute_tile) const -> glm::vec2
 {
     return m_projection.texel_to_window(glm::vec2{get_tile_corner(absolute_tile)});
@@ -550,7 +572,7 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
     constexpr uint32_t                   grid_color     = 0x44444444u;
     ERHE_VERIFY((texels.size.x <= m_texel_texture->get_width()) && (texels.size.y <= m_texel_texture->get_height()));
 
-    m_tile_renderer.begin((layer_count * tile_count) + m_markers.size() + 1); // and the hover marker
+    m_tile_renderer.begin((layer_count * tile_count) + ((m_markers.size() + 1) * get_max_copy_count())); // and the hover marker
     for (int x = tiles.first.x; x <= tiles.last.x; ++x) {
         for (int y = tiles.first.y; y <= tiles.last.y; ++y) {
             const Tile_coordinate relative_tile{static_cast<coordinate_t>(x), static_cast<coordinate_t>(y)};
@@ -588,12 +610,22 @@ void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
 
     m_sprite_quads.clear();
     for (const Map_sprite& sprite : m_sprites) {
-        m_sprite_quads.push_back(
-            Zoom_quad{
-                .window_position = m_projection.texel_to_window(glm::vec2{get_tile_corner(sprite.position)} + sprite.texel_offset),
-                .source_position = glm::ivec2{sprite.shape.x, sprite.shape.y},
-                .source_size     = sprite.size,
-                .opacity         = sprite.opacity
+        const int margin_in_tiles = 2 + static_cast<int>(std::max(
+            std::abs(sprite.texel_offset.x) / static_cast<float>(Tile_shape::interleave_width),
+            std::abs(sprite.texel_offset.y) / static_cast<float>(Tile_shape::height)
+        ));
+        for_each_copy(
+            sprite.position,
+            margin_in_tiles,
+            [this, &sprite](const glm::ivec2 corner) -> void {
+                m_sprite_quads.push_back(
+                    Zoom_quad{
+                        .window_position = m_projection.texel_to_window(glm::vec2{corner} + sprite.texel_offset),
+                        .source_position = glm::ivec2{sprite.shape.x, sprite.shape.y},
+                        .source_size     = sprite.size,
+                        .opacity         = sprite.opacity
+                    }
+                );
             }
         );
     }
@@ -632,7 +664,8 @@ void Map_window::blit_texels(const Pixel_coordinate shape, const glm::ivec2 posi
 
 void Map_window::blit(const Pixel_coordinate shape, const Tile_coordinate tile_location, const uint32_t color) const
 {
-    blit_texels(shape, get_tile_corner(tile_location) - m_projection.get_texels_in_view().position, color);
+    const glm::ivec2 origin = m_projection.get_texels_in_view().position;
+    for_each_copy(tile_location, 0, [this, shape, origin, color](const glm::ivec2 corner) -> void { blit_texels(shape, corner - origin, color); });
 }
 
 void Map_window::print(const std::string_view text, const Tile_coordinate tile_location, const uint32_t color) const
@@ -661,7 +694,10 @@ void Map_window::hover(glm::vec2 position_in_root)
         static_cast<pixel_t>(window_position.y)
     };
 
-    set_hover_tile(pixel_to_tile(hover_pixel_position));
+    const Tile_coordinate tile   = m_projection.pixel_to_tile(m_pixel_lookup, hover_pixel_position);
+    const glm::ivec2      corner = Map_projection::get_tile_corner(tile - m_projection.get_center_tile());
+    m_hover_tile_center = m_projection.texel_to_window(glm::vec2{corner + glm::ivec2{Tile_shape::center_x, Tile_shape::center_y}});
+    set_hover_tile(wrap(tile));
 }
 
 // The pointer is polled by the window system, so the change is found here
