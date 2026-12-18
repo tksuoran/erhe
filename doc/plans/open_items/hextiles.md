@@ -28,7 +28,7 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - Rule on the open decisions of `hextiles_agents.md` (MCP over HTTP, a second person who watches from another
   computer) and `hextiles_balance.md` (target numbers); the work uses the recommendations.
 
-- Zoom with the wheel and scroll on the map: how it feels, also in the map editor.
+- The key `.` halves the zoom and `,` doubles it, while their commands are named zoom_in and zoom_out: swap them?
 
 - Try the UI in a window: typing, right drag, wheel, the close button of the window, 3 - 4 players. Only headless
   runs with injected input were made.

@@ -285,10 +285,13 @@ Step 5 (the observer UI) is built: `doc/hextiles.md` "Observing a game", "Bots".
 Step 6 (recording files, the Replays window, the timeline) is built: `doc/hextiles.md` "Recording files". The program of Windows has
 its own file and lock code, which was not compiled yet.
 
-Step 6a (smooth zoom, A21) is built: `doc/hextiles.md`. It was run on Vulkan only. For step 6b: `Map_window::set_sprites()` draws tiles
+Step 6a (smooth zoom, A21) is built: `doc/hextiles.md` "Drawing the map". It was run on Vulkan only. The user tried it: "Looks ok"
+(2026-12-18); whole zooms are sharp, and the softness between 1 and 2 is accepted. Its filter is the one of issue 171
+(`texture2DAA()`), which stays open until the work is pushed and the user says so. For step 6b: `Map_window::set_sprites()` draws tiles
 at fractional places; it draws each once, while a map smaller than the window shows its hexes more than once.
 
-6b. Animation and sound (`opus`). A19 and A20 in two commits. `play/` decides what is shown and played at a given time and is
+6b. Animation and sound (`opus`). A19 and A20 in two commits. First A19 with the inverted drag of the map (user,
+   2026-12-18: "mouse map drag should be inverted, both x and y"), then A20 by a fresh coder. `play/` decides what is shown and played at a given time and is
    tested without a device; `Map_presenter` draws it and a small class in `game/` owns the miniaudio engine. Checks:
    `hextiles_play_tests` with a given time: the order, the skipping, the edge of the torus, a move out of sight, the
    opacity of the selected unit, slides and explosions in a replay at each speed, also "As they come", the pitch of each unit type against `8037.txt`; `hextiles_verify.py --only-animation`: screenshots in the middle
