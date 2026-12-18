@@ -7,10 +7,6 @@ One topic of `doc/plans/open_items.md`, which states the rules of the list.
 Read first: `doc/erhe/net.md`; for the dependency `doc/cmake_conventions.md`
 "vcpkg".
 
-## An agent can close
-
-- The `hextiles` executable links `erhe::net` and uses nothing of it: drop the link.
-
 ## Needs another platform or hardware
 
 - Build `editor` and `erhe_net_tests` on Windows and macOS, and run the tests,
