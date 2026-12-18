@@ -24,6 +24,10 @@ which builds on the recordings of this plan.
 - Observing (user, 2026-12-18): "Include live observations, the observer shall act as server for the players but not
   be player in game". The host in the observer role (A6, A7) is that: the players, also from other computers,
   connect to it, and it watches live.
+- Recordings (user, 2026-12-18): "After Step 5 we also want to be able to open game recordings to be reviewed later after
+  game is complete. From now on, store recordings of games played by bots/AI agents for later potential review by user".
+  So step 6 comes directly after step 5, before 5b; the host stores every game without being asked, and the program
+  never deletes a recording.
 - The battle oracle (user, 2026-12-18): "Prepare and run unit type matrix simulations, build oracle that predics
   result of each unit attacking each unit, and make the bot use to estimate which action is best" (A15, steps 2b,
   2c and 2d), and "The oracle should also have UI for user exploration" (user, 2026-12-18; A17).
@@ -257,6 +261,15 @@ Step 4 (turn time limit) is built: `doc/hextiles.md` "Turn time limit". Step 8 t
    at its end, and a host in the player role where no observer control exists. Re-run: `--only-observe`, and the
    orchestrator looks at the screenshots. The user can watch a bot game from here on.
 
+6. Recording files and the timeline (`sonnet`). A10, the rest of A13: `net/recording_file`, the lock, the Replays
+   list, the timeline, the jumps, the reports in step with the position. Checks: net cases (round trip of a
+   recording through a file, a cut last line, a locked file, each refusal); `hextiles_verify.py --only-replay`:
+   a bot game whose host is killed in the middle, the file opened by a new process up to its last command, scrub
+   to several positions with a screenshot each, a jump to the first battle, a game with a human seat whose file
+   is refused while it runs. Re-run: `--only-replay`.
+   Storing needs no setting and no action of the user; the Replays list shows date, players, winner and turns of each file, and
+   says of a file that does not open why. A game that is complete opens from the menu without a host.
+
 5b. Ranged attack (`opus`; user, 2026-12-18: "Yes" to adding it after step 5, before the agents and the balance work).
    R15 of `hextiles_mvp.md`; check the modifier and the rounding in `BValueCalc` of `8037.txt` first. A command of its own with
    `rules_version` and the protocol version increased, ammunition and shots in `Unit`, events, what a player knows of
@@ -266,12 +279,7 @@ Step 4 (turn time limit) is built: `doc/hextiles.md` "Turn time limit". Step 8 t
    two commits: the rule with network and tests, then UI, oracle and bot. Checks: core cases for every refusal, the
    strike values, ammunition and repair, replay of random games with ranged attacks; net and play cases; a group of the verify
    script. Re-run: the matchups, whose new findings replace those in `hextiles_balance.md`.
-6. Recording files and the timeline (`sonnet`). A10, the rest of A13: `net/recording_file`, the lock, the Replays
-   list, the timeline, the jumps, the reports in step with the position. Checks: net cases (round trip of a
-   recording through a file, a cut last line, a locked file, each refusal); `hextiles_verify.py --only-replay`:
-   a bot game whose host is killed in the middle, the file opened by a new process up to its last command, scrub
-   to several positions with a screenshot each, a jump to the first battle, a game with a human seat whose file
-   is refused while it runs. Re-run: `--only-replay`.
+   Recordings from before this step are refused after it, since `rules_version` changes (A10).
 7. Agent texts and batches (`opus`). A5 with the formats and the advice table of A4: `play/command_batch`,
    `play/state_text`, `play/rules_text`. Checks: `hextiles_play_tests`: a batch that stops at a refusal, a `goto`
    that goes on in the next round, the delta text against a full text after a sequence of views, an advice entry
