@@ -12,12 +12,13 @@ design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md).
 | `core/` | `hextiles_core`: the game state, the rules, the view of a player |
 | `net/` | `hextiles_net`: the protocol, `Host_session` and `Client_session` |
 | `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports; how a game is watched (`Replay_control`); what moves on the map between two views (`Map_animation`) and what is heard (`Map_sounds`); the tools of an AI agent as text (`Agent_tools`); the bot; what the battle oracle tells about the unit types |
+| `agent/` | `hextiles_agent`: one seat of a game as an MCP server on standard input and output, for an AI agent; `hextiles_agent_lib` has its parts |
 | `sim/` | `hextiles_sim`: runs the rules without a window to measure them |
 | `game/` | the windows to host, join, play and observe, the battle oracle window, what the map shows of the view (`Map_presenter`), and the sound device (`Sound_player`) |
 | `script/` | `--script` |
 | `map_editor/`, `map_generator/`, `type_editors/` | the editors |
 
-The three libraries and `hextiles_sim` link no graphics, window or ImGui library; the libraries have their tests beside them. The map, Selection
+The three libraries, `hextiles_agent` and `hextiles_sim` link no graphics, window or ImGui library; the libraries have their tests beside them. The map, Selection
 and Reports read a `Map_view_source` (`play/map_view_source.hpp`): the view, the selection and the reports, and nothing that commands. It is the
 `Player_control`, which knows only the `Player_view` of its session, also on the computer of the host, or the `Replay_control` of an observer
 ("Observing a game"). `Game::show_source()` chooses; only with a `Player_control` do the windows have commands and attack odds. `Game::update()`
@@ -386,6 +387,66 @@ ended the turn keeps the order.
 With the shipped definitions `get_rules` has 9.3 KB. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
 0.3 KB on average up to turn 20 and 0.7 KB up to turn 45, `get_moves` 0.5 to 0.9 KB and `look` 0.4 KB (radius 3) to 2.1 KB (radius 8).
 
+## Agent program
+
+`hextiles_agent` (`agent/`) is one seat of a network game for an AI agent: an MCP server on its standard input and output (JSON-RPC 2.0, one
+message per line) over `Agent_tools` ("Texts for agents"). The MCP client starts the process, so there is no port and no listening
+socket, and it has the `Player_view` of its seat only. It links no graphics, window or ImGui library.
+
+| Argument | Meaning |
+| --- | --- |
+| `--address`, `--port`, `--name` | The host, and the name of the player (`--port` and `--name` are needed; the address is 127.0.0.1 unless given) |
+| `--state <dir>` | Where the rejoin ticket is (`Rejoin_store`); `state/hextiles/agents/<name>/` of the working directory, with the name made safe for a path |
+| `--bot <seed>` | A `Bot_player` as a process, with no MCP: it joins as `bot`, rejoins after a lost connection, and the process ends 0 when the game is over or the host refuses it for good |
+| `--definitions <dir>` | The unit and terrain types; `res/hextiles` of the working directory or one above it, then of the executable's directories |
+
+Add one agent by hand with `claude mcp add hextiles -- <path>/hextiles_agent --address 127.0.0.1 --port 34567 --name Ann`.
+
+The log is `logs/agent_<path name>.txt` of the working directory (`ERHE_LOG_FILE` names another file); logging levels come from
+`config/hextiles/logging.json` when it is there. Standard output holds the protocol and nothing else: the process moves what the libraries
+print there to the null device. A line is at most 64 KiB; a longer one is dropped with an error.
+
+The envelope (`mcp_envelope.hpp`) answers `initialize` with the protocol version of the client when it is `2025-06-18`, `2025-03-26` or
+`2024-11-05`, else with the newest, and `ping`, `tools/list` and `tools/call`; a notification gets no answer. Errors are lines and the
+process lives on: -32700 for a line that is not JSON, -32600 for what is not a request (a batch, a bad id, a line that is too long), -32601 for an unknown method,
+-32602 for an unknown tool or a `params` that is not an object. A call with a wrong argument (a type, a size, an unknown name, a value out of range) is a result with `isError`
+and `bad_argument` in its text. A tool error is a result with `isError: true` and the text of `Tool_result`.
+
+| Tool | Arguments | `Agent_tools` |
+| --- | --- | --- |
+| `get_rules` | | `get_rules()` |
+| `get_state` | `full` (boolean) | `get_state()`; the first text is full |
+| `get_moves` | `unit` ("u7") | `get_moves()` |
+| `look` | `center` ("x,y"), `radius` (1 to 8, default 3) | `look()` |
+| `command` | `commands` (list of strings, at most 100) | `start_commands()`; the result comes when the batch is over |
+| `wait` | `timeout_s` (0 to 50, default 45) | returns at `is_wait_over()` or the timeout, with `get_state(State_detail::changes)` and, at the timeout, "not your turn yet, call wait again" |
+| `note` | `text` (1 to 1000 bytes) | `Client_session::send_note()`; also after the game |
+
+The texts are in "Texts for agents". Before the first view, after the host has ended the game and after a refusal every tool answers with
+the state of the connection: `get_state` and `wait` as a result, the others as an error with the same text. `wait` returns at once when
+nothing more will come (the connection is `ended`) and goes on while the connection is lost and the process rejoins.
+
+Calls run one at a time in the order they came, and one thread does it all: a reader thread puts the input lines in a queue and the main
+thread polls the session every 10 ms or when a line comes, calls `update()` and answers. A call that comes while `wait` or `command` is on its
+way waits behind it (at most 16; the next gets a `busy` error at once); `ping`, `initialize` and `tools/list` are answered at once. With `notifications/cancelled` a call
+that has not begun is dropped without an answer, and so is a pending `wait`; a `command` that has begun runs to its end and its answer is dropped. At the end of the
+input the process closes the session and ends 0. The reader thread is detached and holds its own state, so a read that blocks at another
+end of the process is harmless.
+
+Joining and rejoining (`Agent_connection`): the process joins as `Seat_kind::agent`, or rejoins first when its state directory has a ticket for
+this address, port and name; a refused ticket (`bad_token`, `game_ended`) is dropped and the process joins as new. A host that is not there yet
+is tried again, the time between tries growing from 0.5 to 10 seconds. A lost connection (also a host that stopped) is rejoined with
+the ticket in the same way. The tools keep the last session while a new one connects, so they answer from the last view ("NOT CONNECTED") and
+`Agent_tools::set_session()` takes the new one when its game starts; its news say that the `goto` orders are gone. A refusal that a new try would not change (full,
+another version or definitions, name taken, game running, replaced) and a game that the host has ended ends the tries; the tools tell why. The ticket is removed when
+the game is over. The token is in no tool result and no log.
+
+`hextiles_agent_tests` has the envelope, the line reader, the decisions after an end of the session and an `Agent_server` against a host that observes.
+`scripts/hextiles_verify.py --only-agents` runs the processes: the envelope and the tools before a host exists, two agents through standard
+input and output that play a game from the lobby to a winner (production, goto, ranged and close attacks, the loss of one connection through a
+proxy, one process that is killed and started again), a game in which a settler captures a free city, a refused third agent, and an agent beside
+a `--bot` process. It compares every unit that a result names with the views of that player at all positions of the host's replay.
+
 ## Battle oracle
 
 `Battle_oracle` (`core/battle_oracle.hpp`) predicts an attack (rule R8). `predict()` is exact for one unit against one
@@ -606,5 +667,5 @@ checks that the file of a game with a human is refused while it runs. `--only-zo
 zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, the drag and the wheel. `--only-animation` looks at a
 slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
-`--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
+`--only-agents` plays the agent programs against a host that observes ("Agent program"). `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
 the explosion, the refusal, and what a player is told who does not see the gun.

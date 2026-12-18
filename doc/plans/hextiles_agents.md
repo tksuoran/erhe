@@ -304,12 +304,9 @@ oracle", "Bot". For step 7: `check_fire()` and `find_fire_targets()` (`play/unit
 Step 7 (agent texts and batches) is built: `doc/hextiles.md` "Texts for agents". Step 8 serves `Agent_tools` (`play/agent_tools.hpp`). No
 language model has read the texts before step 10; `Agent_samples.DISABLED_write_all_texts` writes them all.
 
-8. `hextiles_agent` (`sonnet`). A1, A3 without the launcher, the tools of A4 over step 7; `src/hextiles/agent/`.
-   Checks: `hextiles_verify.py --only-agents`: a headless observer host and two agent processes driven by the
-   script through their standard input, which play a short game to a winner with `wait`, `get_moves` and
-   `command`; `wait` returns at the turn and at its timeout; an agent killed and started again rejoins; no result
-   of one agent names a unit that the replay of the recording does not show in that player's view at that position;
-   a malformed line and an unknown tool get errors. Re-run: `--only-agents`.
+Step 8 (`hextiles_agent`) is built: `doc/hextiles.md` "Agent program". For the review: the check that no result names a unit the player does
+not see compares with the views at all positions of the replay together, not at the position of the result.
+
 9. Launcher and documents (`sonnet`). `scripts/hextiles_agents.py` (A3; the flags of the Claude command line are
    taken from its `--help`, and the script reports the token use and cost that each session prints at its end), the
    default prompt for an agent, the sections of `doc/hextiles.md` for agents, observing, recordings and replay.

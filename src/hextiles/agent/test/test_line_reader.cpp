@@ -1,0 +1,134 @@
+#include "line_reader.hpp"
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <string>
+#include <vector>
+
+#if !defined(_WIN32)
+#   include <unistd.h>
+
+namespace hextiles::test {
+
+namespace {
+
+constexpr std::chrono::seconds time_limit{20};
+
+class Pipe
+{
+public:
+    Pipe() { EXPECT_EQ(pipe(m_descriptors), 0); }
+    ~Pipe() { close_write(); close(m_descriptors[0]); }
+
+    void write_text(const std::string& text)
+    {
+        std::size_t done = 0;
+        while (done < text.size()) {
+            const long long count = write(m_descriptors[1], text.data() + done, text.size() - done);
+            ASSERT_GT(count, 0);
+            done += static_cast<std::size_t>(count);
+        }
+    }
+
+    void close_write()
+    {
+        if (m_descriptors[1] >= 0) {
+            close(m_descriptors[1]);
+            m_descriptors[1] = -1;
+        }
+    }
+
+    [[nodiscard]] auto get_read() const -> int { return m_descriptors[0]; }
+
+private:
+    int m_descriptors[2]{-1, -1};
+};
+
+// Takes lines until there are count of them or the input ended
+[[nodiscard]] auto take(Line_reader& reader, const std::size_t count) -> std::vector<Input_line>
+{
+    std::vector<Input_line>               lines;
+    const std::chrono::steady_clock::time_point limit = std::chrono::steady_clock::now() + time_limit;
+    while ((lines.size() < count) && !reader.is_at_end() && (std::chrono::steady_clock::now() < limit)) {
+        reader.take_lines(lines, std::chrono::milliseconds{50});
+    }
+    return lines;
+}
+
+}
+
+TEST(Line_reader, lines_come_in_order_and_the_end_is_told)
+{
+    Pipe        pipe;
+    Line_reader reader{pipe.get_read()};
+    reader.start();
+    pipe.write_text("one\ntw");
+    pipe.write_text("o\n\nlast without a line end");
+    pipe.close_write();
+    std::vector<Input_line> lines = take(reader, 4);
+    ASSERT_EQ(lines.size(), 4u);
+    EXPECT_EQ(lines[0].text, "one");
+    EXPECT_EQ(lines[1].text, "two");
+    EXPECT_EQ(lines[2].text, "");
+    EXPECT_EQ(lines[3].text, "last without a line end");
+    while (!reader.is_at_end()) {
+        reader.take_lines(lines, std::chrono::milliseconds{10});
+    }
+    EXPECT_EQ(lines.size(), 4u);
+}
+
+TEST(Line_reader, a_line_over_the_limit_is_dropped_and_the_next_one_is_read)
+{
+    Pipe        pipe;
+    Line_reader reader{pipe.get_read()};
+    reader.start();
+    pipe.write_text(std::string(max_line_bytes, 'a') + "\n");     // exactly the limit
+    pipe.write_text(std::string(max_line_bytes + 1, 'b') + "\n"); // over it
+    pipe.write_text(std::string(5 * max_line_bytes, 'c') + "\nafter\n");
+    pipe.close_write();
+    std::vector<Input_line> lines = take(reader, 4);
+    ASSERT_EQ(lines.size(), 4u);
+    EXPECT_FALSE(lines[0].is_too_long);
+    EXPECT_EQ(lines[0].text.size(), max_line_bytes);
+    EXPECT_TRUE(lines[1].is_too_long);
+    EXPECT_TRUE(lines[1].text.empty());
+    EXPECT_TRUE(lines[2].is_too_long);
+    EXPECT_EQ(lines[3].text, "after");
+}
+
+TEST(Line_reader, more_lines_than_the_queue_holds_all_arrive)
+{
+    Pipe        pipe;
+    Line_reader reader{pipe.get_read()};
+    reader.start();
+    const std::size_t count = 3 * Line_reader::queue_limit;
+    std::string       text;
+    for (std::size_t i = 0; i < count; ++i) {
+        text += std::to_string(i) + "\n";
+    }
+    pipe.write_text(text);
+    pipe.close_write();
+    const std::vector<Input_line> lines = take(reader, count);
+    ASSERT_EQ(lines.size(), count);
+    EXPECT_EQ(lines.back().text, std::to_string(count - 1));
+}
+
+TEST(Line_reader, a_reader_that_goes_while_the_thread_is_blocked_in_read_is_harmless)
+{
+    Pipe pipe; // nothing is written, and the write end stays open
+    {
+        Line_reader reader{pipe.get_read()};
+        reader.start();
+        std::vector<Input_line> lines;
+        reader.take_lines(lines, std::chrono::milliseconds{20});
+        EXPECT_TRUE(lines.empty());
+        EXPECT_FALSE(reader.is_at_end());
+    }
+    pipe.write_text("late\n"); // the thread wakes up, finds the state of the gone reader and ends by itself
+    pipe.close_write();
+}
+
+} // namespace hextiles::test
+
+#endif

@@ -7,7 +7,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
     python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>]
                                        [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
                                        [--only-observe] [--only-replay] [--only-zoom] [--only-animation]
-                                       [--only-ranged]
+                                       [--only-ranged] [--only-agents]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -32,6 +32,9 @@ Groups; without an --only-* option all of them run:
   --only-ranged  ranged attacks: the oracle window in its ranged mode against the values of hextiles_sim, and a game in which
                  a gun fires from the map: the range, the odds before the shot, the explosion, the shot that is refused, and
                  what the other player is told
+  --only-agents  hextiles_agent processes, which have to be beside hextiles, driven through standard input and output against a host that
+                 observes: the protocol and the tools before the game, a game of two agents to a winner with a lost connection and a process
+                 that is killed and started again, a capture, a refused agent, a bot process; what the results name is compared with the replay
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -40,11 +43,15 @@ config/ of the last commit and links to res/, src/ and the shader caches. ERHE_H
 import argparse
 import json
 import os
+import queue
+import re
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 import editor_build
 
@@ -170,6 +177,116 @@ class Player:
         if self.process.poll() is None:
             self.process.kill()
             self.process.wait()
+
+
+AGENT_LINE_TIMEOUT_S = 30
+
+
+class Agent:
+    """One hextiles_agent process, driven through its standard input and output (doc/hextiles.md "Agent program")."""
+
+    def __init__(self, name, executable, working_directory, port, *arguments):
+        make_working_directory(working_directory)
+        self.name = name
+        self.working_directory = working_directory
+        self.state_directory = os.path.join(working_directory, "agent_state")
+        self.stdout_lines = []  # every line the process wrote, for the check that it wrote nothing but the protocol
+        self.violations = []
+        self.stash = {}  # answers that came while another was awaited, by id
+        self.texts = []  # the text of every result of a tool
+        self.last_id = 0
+        self._lines = queue.Queue()
+        self.process = subprocess.Popen(
+            [executable, "--port", str(port), "--name", name, "--state", self.state_directory, *arguments],
+            cwd=working_directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+        threading.Thread(target=self._read_output, daemon=True).start()
+
+    def _read_output(self):
+        for line in self.process.stdout:
+            self._lines.put(line)
+        self._lines.put(None)
+
+    def write(self, text):
+        self.process.stdin.write(text.encode("utf-8") + b"\n")
+        self.process.stdin.flush()
+
+    def send(self, method, params=None, *, notification=False):
+        """Writes a request and returns its id."""
+        message = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            message["params"] = params
+        if not notification:
+            self.last_id += 1
+            message["id"] = self.last_id
+        self.write(json.dumps(message))
+        return None if notification else self.last_id
+
+    def read(self, timeout=AGENT_LINE_TIMEOUT_S):
+        """The next message of the process, or None at the end of its output; TimeoutError when there is none in time."""
+        try:
+            line = self._lines.get(timeout=timeout)
+        except queue.Empty:
+            raise TimeoutError(f"{self.name} wrote nothing in {timeout} s")
+        if line is None:
+            self._lines.put(None)
+            return None
+        text = line.decode("utf-8", errors="replace")
+        self.stdout_lines.append(text)
+        try:
+            message = json.loads(text)
+        except ValueError:
+            message = None
+        if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not text.endswith("\n"):
+            self.violations.append(text)
+            return self.read(timeout)
+        return message
+
+    def answer(self, request_id, timeout=AGENT_LINE_TIMEOUT_S):
+        """The answer with this id; the others that arrive first are kept."""
+        deadline = time.monotonic() + timeout
+        while request_id not in self.stash:
+            message = self.read(max(0.01, deadline - time.monotonic()))
+            if message is None:
+                raise RuntimeError(f"{self.name} ended its output while its answer {request_id} was awaited")
+            self.stash[message.get("id")] = message
+        return self.stash.pop(request_id)
+
+    def request(self, method, params=None, timeout=AGENT_LINE_TIMEOUT_S):
+        return self.answer(self.send(method, params), timeout)
+
+    def send_call(self, tool, arguments=None):
+        return self.send("tools/call", {"name": tool, "arguments": arguments or {}})
+
+    def result(self, request_id, timeout=AGENT_LINE_TIMEOUT_S):
+        """(is_error, text) of the answer to a call."""
+        message = self.answer(request_id, timeout)
+        if "result" not in message:
+            return True, f"protocol error {message['error']}"
+        text = "".join(part["text"] for part in message["result"]["content"])
+        self.texts.append(text)
+        return message["result"]["isError"], text
+
+    def call(self, tool, arguments=None, timeout=AGENT_LINE_TIMEOUT_S):
+        return self.result(self.send_call(tool, arguments), timeout)
+
+    def is_running(self):
+        return self.process.poll() is None
+
+    def end_input(self):
+        self.process.stdin.close()
+        return self.process.wait(timeout=30)
+
+    def stop(self):
+        """Only the process that this object started."""
+        if self.process.poll() is None:
+            self.process.kill()
+        self.process.wait()
+        if not self.process.stdin.closed:
+            try:
+                self.process.stdin.close()
+            except OSError:
+                pass
 
 
 def click(item, window=None, index=0):
@@ -2130,6 +2247,507 @@ def zoom_map(host, client, players):
         check(player.quit() == 0, f"{player.name} ends without a failed step")
 
 
+# ---- --only-agents: hextiles_agent processes against a host that observes ----
+
+AGENT_NAMES = ("Ann", "Bob")
+AGENT_TURN_LIMIT = 70
+AGENT_ATTACKER_COUNT = 5
+CAPTURE_PARAMETERS = dict(SHORT_GAME_PARAMETERS, seed=15, land_city_count=3)  # a free city three hexes from one of the players
+AGENT_STATE_SECTIONS = {"PLAYERS": "players", "YOUR CITIES": "cities", "YOUR UNITS": "units", "ENEMIES IN SIGHT": "enemies", "CITIES TO TAKE": "takes"}
+
+
+class Tcp_proxy:
+    """Between an agent and the host, to break the connection of the agent and to refuse its next ones."""
+
+    def __init__(self, target_port):
+        self.target_port = target_port
+        self.is_blocked = False
+        self.connections = []
+        self.lock = threading.Lock()
+        self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.server.bind(("127.0.0.1", 0))
+        self.server.listen()
+        self.port = self.server.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while True:
+            try:
+                client, _ = self.server.accept()
+            except OSError:
+                return
+            with self.lock:
+                is_blocked = self.is_blocked
+            try:
+                if is_blocked:
+                    raise OSError("blocked")
+                upstream = socket.create_connection(("127.0.0.1", self.target_port))
+            except OSError:
+                client.close()
+                continue
+            with self.lock:
+                self.connections.append((client, upstream))
+            threading.Thread(target=self._pump, args=(client, upstream), daemon=True).start()
+            threading.Thread(target=self._pump, args=(upstream, client), daemon=True).start()
+
+    @staticmethod
+    def _pump(source, destination):
+        try:
+            while True:
+                data = source.recv(4096)
+                if not data:
+                    break
+                destination.sendall(data)
+        except OSError:
+            pass
+        for connection in (source, destination):
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def break_connections(self, block):
+        with self.lock:
+            self.is_blocked = block
+            connections, self.connections = self.connections, []
+        for pair in connections:
+            for connection in pair:
+                try:
+                    connection.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                connection.close()
+
+    def unblock(self):
+        with self.lock:
+            self.is_blocked = False
+
+    def close(self):
+        self.break_connections(True)
+        self.server.close()
+
+
+def parse_agent_state(text):
+    """The rows of the sections of a full text of get_state."""
+    state = {key: [] for key in AGENT_STATE_SECTIONS.values()}
+    state["is_own_turn"] = "YOUR TURN" in text.split("\n")[0]
+    state["is_over"] = "GAME OVER" in text
+    section = None
+    for line in text.split("\n"):
+        for header, key in AGENT_STATE_SECTIONS.items():
+            if line.startswith(header):
+                section = key
+                break
+        else:
+            if section is not None and line.strip():
+                state[section].append(line)
+    return state
+
+
+def mentioned_units(texts):
+    return {int(number) for text in texts for number in re.findall(r"\bu(\d+)\b", text)}
+
+
+def agent_executable(host):
+    return os.path.join(os.path.dirname(host.executable), "hextiles_agent" + os.path.splitext(host.executable)[1])
+
+
+def start_agent(host, name, port, tag, *arguments):
+    """The working directory and the state of an agent are its own, so that two games do not meet."""
+    directory = f"{host.working_directory}_{tag}_{name}"
+    shutil.rmtree(os.path.join(directory, "agent_state"), ignore_errors=True)
+    return Agent(name, agent_executable(host), directory, port, *arguments)
+
+
+def wait_for_text(agent, part, tool="get_state", tries=40):
+    """Calls wait until the text has the part; the wait is the pause."""
+    text = ""
+    for _ in range(tries):
+        text = agent.call("wait", {"timeout_s": 2})[1]
+        if part in text:
+            return text
+    return text
+
+
+def check_agent_protocol(agent, port, host):
+    """An agent with no host yet: the envelope, the tools before the game, errors that leave the process alive."""
+    initialize = agent.request("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "verify", "version": "1"}})
+    check(initialize["result"]["protocolVersion"] == "2024-11-05" and "tools" in initialize["result"]["capabilities"], "initialize answers the version of the client")
+    check(agent.request("initialize", {"protocolVersion": "1999-01-01"})["result"]["protocolVersion"] == "2025-06-18", "and the newest one for a version it does not know")
+    agent.send("notifications/initialized", notification=True)
+    check(agent.request("ping")["result"] == {}, "ping is answered, and the notification before it was not")
+    listing = agent.request("tools/list")
+    names = [tool["name"] for tool in listing["result"]["tools"]]
+    check(names == ["get_rules", "get_state", "get_moves", "look", "command", "wait", "note"], "tools/list names the seven tools")
+    print(f"     tools/list answer: {len(json.dumps(listing, separators=(',', ':')))} bytes", flush=True)
+
+    is_error, text = agent.call("get_state")
+    check(not is_error and "has not started" in text and ("Connecting" in text or "No host answers" in text), "get_state before the game says that the host is not there")
+    for tool, arguments in (("get_rules", {}), ("get_moves", {"unit": "u1"}), ("look", {"center": "1,1"}), ("command", {"commands": ["end_round"]}), ("note", {"text": "x"})):
+        is_error, text = agent.call(tool, arguments)
+        check(is_error and "has not started" in text, f"{tool} before the game is an error with the reason")
+    is_error, text = agent.call("wait", {"timeout_s": 0.3})
+    check(not is_error and "Call wait" in text, "wait before the game returns at its timeout with the state of the connection")
+
+    # What is wrong with a line, and what is not
+    agent.write("{oops")
+    check(agent.read()["error"]["code"] == -32700, "a line that is not JSON is a parse error")
+    agent.write("[1,2]")
+    check(agent.read()["error"]["code"] == -32600, "a batch is an invalid request")
+    agent.write(json.dumps({"jsonrpc": "2.0", "id": 77, "method": "no/such"}))
+    reply = agent.read()
+    check(reply["error"]["code"] == -32601 and reply["id"] == 77, "an unknown method is method not found")
+    agent.write(json.dumps({"jsonrpc": "2.0", "id": 78, "method": "tools/call", "params": {"name": "no_such_tool", "arguments": {}}}))
+    reply = agent.read()
+    check(reply["error"]["code"] == -32602 and reply["id"] == 78, "an unknown tool is an error")
+    is_error, text = agent.call("look", {"center": "1,1", "radius": "big"})
+    check(is_error and text.startswith("bad_argument"), "a wrong type of an argument is an error of the tool")
+    is_error, text = agent.call("wait", {"timeout_s": 99})
+    check(is_error and text.startswith("bad_argument"), "and a number out of range")
+    agent.write("x" * 70000)
+    check(agent.read()["error"]["code"] == -32600, "a line over 64 KiB is dropped with an error")
+    check(agent.request("ping")["result"] == {} and agent.is_running(), "the process lives on after all of them")
+
+    # Calls that come while another one is pending
+    pending = agent.send_call("wait", {"timeout_s": 3})
+    check(agent.request("ping")["result"] == {}, "ping is answered while a wait is pending")
+    second = agent.send_call("get_state")
+    first_text = agent.result(pending)[1]
+    second_text = agent.result(second)[1]
+    check("Call wait" in first_text and "has not started" in second_text, "a second call is answered after the pending one")
+    pending = agent.send_call("wait", {"timeout_s": 30})
+    behind = agent.send_call("get_state")
+    agent.send("notifications/cancelled", {"requestId": pending, "reason": "test"}, notification=True)
+    check("has not started" in agent.result(behind)[1] and pending not in agent.stash, "a cancelled wait is not answered and the call behind it is")
+    agent.write("[]")
+    check(agent.read()["error"]["code"] == -32600, "and nothing of the cancelled wait comes later")
+
+    log_path = os.path.join(agent.working_directory, "logs", f"agent_{agent.name}.txt")
+    with open(log_path, encoding="utf-8", errors="replace") as file:
+        log = file.read()
+    check("Joining 127.0.0.1" in log, "the process logs to logs/agent_<name>.txt")
+    check(agent.violations == [], "and writes nothing to standard output but the protocol")
+
+
+def agent_turn_commands(agent, state, role):
+    """The commands of one round, from the texts only."""
+    commands = []
+    free_city = next((row for row in state["takes"] if " free" in row), None)
+    fighters = [row for row in state["units"] if row.split()[1] != "Settler"]
+    agent.is_attacking = agent.is_attacking or len(fighters) >= AGENT_ATTACKER_COUNT  # a few at a time are healed by the city
+    for row in state["cities"]:
+        unit = row.split()[0]
+        if "makes nothing" in row:
+            commands.append(f"produce {unit} " + ("H_Panzer" if role == "attacker" else "Infantry"))
+    for row in state["units"]:
+        unit, kind, hex_text = row.split()[:3]
+        if kind == "Settler":
+            if role == "capturer" and free_city is not None:
+                target = free_city.split()[0]
+                commands.append(f"capture {unit}" if target == hex_text else f"goto {unit} {target}")
+            continue
+        if role != "attacker" or not state["enemies"] or not agent.is_attacking:
+            continue
+        moves = agent.call("get_moves", {"unit": unit})[1]
+        fire = next((re.match(r"fire (u\d+ \d+,\d+) ", line) for line in moves.split("\n") if line.startswith("fire ")), None)
+        attack = next((re.match(r"(N|NE|SE|S|SW|NW) \d+,\d+ .*?: attack", line) for line in moves.split("\n") if ": attack" in line), None)
+        way = re.search(r"ENEMIES in sight.*?: goto (\d+,\d+)", moves, re.S)
+        if fire and agent.fired_count < 4:
+            commands.append("fire " + fire.group(1))
+            agent.fired_count += 1
+        elif attack:
+            commands.append(f"move {unit} {attack.group(1)}")
+        elif way:
+            commands.append(f"goto {unit} {way.group(1)}")
+    return commands
+
+
+def play_agent_turn(agent, role, notes):
+    """wait, get_state, get_moves for the units, one command with the round's commands ending with end_round."""
+    is_error, text = agent.call("wait", {"timeout_s": 50})
+    if "GAME OVER" in text or "you are out" in text:
+        return text
+    if "YOUR TURN" not in text:
+        notes.append(f"{agent.name}: wait returned without the turn: {text[:200]!r}")
+        return text
+    state = parse_agent_state(agent.call("get_state", {"full": True})[1])
+    commands = agent_turn_commands(agent, state, role) + ["end_round"]
+    is_error, text = agent.call("command", {"commands": commands})
+    notes.append(f"{agent.name} {commands} -> {text!r}")
+    agent.command_texts.append(text)
+    return text
+
+
+def play_agents(host, agents, roles, turn_limit, is_done=lambda: False, hooks=None, notes=None):
+    """Both agents play their turns in turn order until the game is over, is_done() or the turn limit. Returns the agents in turn order
+    (an agent that was started again takes its place) and the turn."""
+    notes = notes if notes is not None else []
+    for agent in agents:
+        agent.fired_count = 0
+        agent.is_attacking = False
+        agent.command_texts = []
+    first_texts = [agent.call("wait", {"timeout_s": 10})[1] for agent in agents]
+    order = [agent for agent, text in zip(agents, first_texts) if "You are P1" in text] + [agent for agent, text in zip(agents, first_texts) if "You are P2" in text]
+    check(len(order) == 2, "the two agents are P1 and P2")
+    is_over = False
+    turn = 0
+    while not is_over and not is_done() and turn < turn_limit:
+        turn += 1
+        pending = None
+        if turn == 1:
+            is_error, text = order[1].call("wait", {"timeout_s": 0.3})
+            check(not is_error and "not your turn yet, call wait again" in text and "P1 plays" in text, "wait in the turn of the other returns at its timeout")
+        if turn == 2:
+            pending = order[1].send_call("wait", {"timeout_s": 50})
+            check(order[1].request("ping")["result"] == {}, "ping is answered while a wait for the turn is pending")
+        for index in range(2):
+            text = play_agent_turn(order[index], roles[order[index].name], notes)
+            if pending is not None and index == 0:
+                is_error, pending_text = order[1].result(pending)
+                check("YOUR TURN" in pending_text and "not your turn yet" not in pending_text, "a pending wait returns when the round of the player begins")
+                pending = None
+            if "GAME OVER" in text:
+                is_over = True
+                break
+            hook = (hooks or {}).get((turn, index))
+            if hook:
+                replacement = hook(order[index], order)
+                if replacement is not None:
+                    order[order.index(replacement[0])] = replacement[1]
+                    agents[agents.index(replacement[0])] = replacement[1]
+                    replacement[1].fired_count = replacement[0].fired_count
+                    replacement[1].is_attacking = replacement[0].is_attacking
+                    replacement[1].command_texts = replacement[0].command_texts
+    return order, turn, is_over
+
+
+def end_game_by_resignation(order, roles, notes):
+    """A game that takes too long: the one that does not attack resigns."""
+    loser = next((agent for agent in order if roles[agent.name] != "attacker"), order[1])
+    text = loser.call("wait", {"timeout_s": 50})[1]
+    is_error, text = loser.call("command", {"commands": ["resign"]})
+    notes.append(f"{loser.name} resigns: {text!r}")
+    return loser
+
+
+def check_leaks(host, agents):
+    """No result names a unit that the replay of the recording does not show in the view of that player at some position."""
+    view = host.play(*choose_in_replay("Speed", "As they come"), {"wait": {"game_over": True}, "timeout_s": 120})
+    end = view["replay"]["end"]
+    directory = os.path.join(host.directory, "leaks")
+    shutil.rmtree(directory, ignore_errors=True)
+    os.makedirs(directory)
+    for name in sorted({agent.name for agent in agents}):
+        host.play(*choose_in_replay("View", f"What {name} sees"))
+        steps = []
+        for position in range(0, end + 1):
+            steps += [{"replay_to": position}, {"view": os.path.join(directory, f"{name}_{position}.json")}]
+        host.play(*steps)
+        seen = set()
+        for position in range(0, end + 1):
+            with open(os.path.join(directory, f"{name}_{position}.json"), encoding="utf-8") as file:
+                position_view = json.load(file)
+            seen |= {unit["id"] for unit in position_view["own_units"]} | {unit["id"] for unit in position_view["enemy_units"]}
+        named = mentioned_units([text for agent in agents if agent.name == name for text in agent.texts])
+        check(len(named) > 0 and named <= seen, f"{name} names {len(named)} units, all in its view of the replay at some of the {end + 1} positions" + ("" if named <= seen else f": not seen {sorted(named - seen)}"))
+    host.play(*choose_in_replay("View", "Whole map"))
+    return end
+
+
+def check_after_the_game(agents, winner_name):
+    for agent in agents:
+        is_error, text = agent.call("wait", {"timeout_s": 5})
+        check("GAME OVER" in text, f"wait of {agent.name} after the game returns the end of it")
+        is_error, text = agent.call("get_state")
+        check(not is_error and "GAME OVER" in text, f"get_state of {agent.name} after the game works")
+        is_error, text = agent.call("command", {"commands": ["end_round"]})
+        check(is_error or "REFUSED" in text, f"command of {agent.name} after the game is refused")
+        is_error, text = agent.call("note", {"text": "The ranged attack was worth it."})
+        check(not is_error and text.startswith("noted"), f"{agent.name} can write a note after the game")
+        check(not agent.call("get_rules")[0] and not agent.call("get_moves", {"unit": "u1"})[1].startswith("Traceback"), f"get_rules and get_moves of {agent.name} after the game work")
+    winner = next(agent for agent in agents if agent.name == winner_name)
+    check("you won" in winner.call("get_state")[1], f"{winner_name} is told that it has won")
+    for agent in agents:
+        check(agent.end_input() == 0, f"{agent.name} ends with 0 at the end of its input")
+        check(agent.violations == [], f"{agent.name} wrote nothing to standard output but the protocol")
+
+
+def agent_ticket_count(agent):
+    return len([name for name in os.listdir(agent.state_directory) if name.endswith(".json")]) if os.path.isdir(agent.state_directory) else 0
+
+
+def make_lose_connection_hook(proxy, host):
+    def hook(agent, order):
+        """Bob's connection breaks and the proxy refuses the next ones: the tools say so; then it rejoins by itself."""
+        bob = next(a for a in order if a.name == "Bob")
+        proxy.break_connections(block=True)
+        host.play({"wait": {"away_players": 1}})
+        is_error, text = bob.call("get_state")
+        check(not is_error and "connection to" in text and "is lost" in text and "NOT CONNECTED" in text, "after a lost connection get_state tells so and gives the last view")
+        check("YOUR CITIES" in text and "The game has not started" not in text, "with the units and cities as they were")
+        is_error, text = bob.call("command", {"commands": ["end_round"]})
+        check(is_error and "not_connected" in text, "a command is refused as not connected")
+        is_error, text = bob.call("note", {"text": "no connection"})
+        check(is_error and "not_connected" in text, "so is a note")
+        check(not bob.call("get_rules")[0] and not bob.call("look", {"center": "63,6", "radius": 2})[0], "get_rules and look work from the last view")
+        is_error, text = bob.call("wait", {"timeout_s": 1})
+        check(not is_error and "is lost" in text and "call wait again" in text, "wait during the loss returns at its timeout")
+        proxy.unblock()
+        text = wait_for_text(bob, "YOUR TURN", tries=60)
+        check("YOUR TURN" in text and "back in the game" in text, "the agent rejoins by itself and wait returns the turn, with the news that it is back")
+        view = host.play({"wait": {"away_players": 0}})
+        check(view["away_players"] == [], "the host has it back")
+        return None
+    return hook
+
+
+def make_restart_hook(host, port):
+    def hook(agent, order):
+        """Ann's process is killed and started again with the same state directory."""
+        ann = next(a for a in order if a.name == "Ann")
+        check(agent_ticket_count(ann) == 1, "an agent in a game has a ticket in its state directory")
+        ann.stop()
+        host.play({"wait": {"away_players": 1}})
+        again = Agent("Ann", agent_executable(host), ann.working_directory, port)
+        again.texts = ann.texts  # the same player, for the check of what it named
+        text = again.call("wait", {"timeout_s": 50})[1]
+        check("You are P1" in text or "You are P2" in text, "an agent that was killed and started again rejoins")
+        state = again.call("get_state", {"full": True})[1]
+        check("YOUR CITIES" in state and '"Ann" you' in state, "and has its seat, its cities and units")
+        view = host.play({"wait": {"away_players": 0}})
+        check(view["away_players"] == [], "the host has it back")
+        again.rejoin_count = 1
+        return ann, again
+    return hook
+
+
+def play_agent_games(host, players):
+    port = find_free_port()
+    proxy = Tcp_proxy(port)
+    agents = []
+    try:
+        # The host is not there yet
+        ann = start_agent(host, "Ann", port, "g1")
+        agents.append(ann)
+        check_agent_protocol(ann, port, host)
+        bob = start_agent(host, "Bob", proxy.port, "g1")  # through a proxy that can break its connection
+        agents.append(bob)
+        host.play({"host": {"port": port, "role": "observer", "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+        for agent in agents:
+            check("You are in the lobby of" in wait_for_text(agent, "lobby of"), f"{agent.name} joins the lobby by itself")
+        view = host.play({"wait": {"lobby_players": 2}})
+        check(sorted(view["lobby_kinds"]) == ["agent", "agent"], "the lobby has two seats of kind agent")
+        text = ann.call("wait", {"timeout_s": 0.3})[1]
+        check('"Ann"' in text and '"Bob"' in text and "Call wait" in text, "the lobby text names both players")
+        host.play(click("Start", "Host Game"), {"wait": {"replay": True}})
+
+        roles = {"Ann": "attacker", "Bob": "idle"}
+        hooks = {(3, 0): make_lose_connection_hook(proxy, host), (6, 1): make_restart_hook(host, port)}
+        notes = []
+        order, turn, is_over = play_agents(host, agents, roles, AGENT_TURN_LIMIT, hooks=hooks, notes=notes)
+        if not is_over:
+            end_game_by_resignation(order, roles, notes)
+        with open(os.path.join(host.directory, "agent_notes.txt"), "w", encoding="utf-8") as file:
+            file.write("\n".join(notes))
+        commands = "\n".join(text for agent in order for text in agent.command_texts)
+        check(is_over, f"the game is played to the end by the commands, in turn {turn}" if is_over else f"the game was not over in {turn} turns, one resigned")
+        check(re.search(r"ok: attacked", commands) is not None, "units have attacked")
+        check(any("fire u" in note for note in notes), "a unit has fired")
+        check(re.search(r"\bat \d+,\d+, \d+ hexes to go", commands) is not None, "units have moved by goto")
+        check(re.search(r"City\d H_Panzer t\d+", "".join(order[0].texts) + "".join(order[1].texts)) is not None, "a city has been told to make units and has made them")
+        check_leaks(host, [*agents, *order])
+        check_after_the_game(order, "Ann")
+        check(agent_ticket_count(order[0]) == 0 and agent_ticket_count(order[1]) == 0, "the tickets are removed when the game is over")
+        leave_game(host)
+    finally:
+        for agent in agents:
+            agent.stop()
+        proxy.close()
+    play_capture_game(host)
+    play_bot_game(host)
+
+
+def start_agent_game(host, tag, parameters, names, extra=None, with_full_lobby=None):
+    """A lobby of a host that observes, and an agent for each name; returns the agents when the game has started."""
+    port = find_free_port()
+    host.play({"host": {"port": port, "role": "observer", "player_limit": len(names), "parameters": parameters}}, {"wait": {"state": "lobby"}})
+    agents = [start_agent(host, name, port, tag, *((extra or {}).get(name, ()))) for name in names]
+    for agent in agents:
+        if agent.name != "Bot":
+            wait_for_text(agent, "lobby of")
+    view = host.play({"wait": {"lobby_players": len(names)}})
+    if with_full_lobby is not None:
+        with_full_lobby(host, port)
+    host.play(click("Start", "Host Game"), {"wait": {"replay": True}})
+    return agents, view
+
+
+def play_capture_game(host):
+    """A settler takes a free city, which then makes units; the other one resigns."""
+    agents, _ = start_agent_game(host, "g2", CAPTURE_PARAMETERS, AGENT_NAMES)
+    try:
+        roles = {name: "capturer" for name in AGENT_NAMES}
+        notes = []
+        order, turn, is_over = play_agents(host, agents, roles, 12, is_done=lambda: any("captured" in text for agent in agents for text in agent.command_texts), notes=notes)
+        captor = next((agent for agent in order if any("captured" in text for text in agent.command_texts)), None)
+        check(captor is not None, f"a settler has taken a free city in turn {turn}")
+        if captor is None:
+            print("\n".join(note[:300] for note in notes[-6:]))
+            return
+        captured_text = next(text for text in captor.command_texts if "captured" in text)
+        check(re.match(r"\d+ ok\n\d+ ok\n", captured_text) is not None and "YOUR CITIES new or changed" in captured_text, "the capture is ok and the new city is in the changes of the result")
+        loser = next(agent for agent in order if agent is not captor)
+        is_error, text = loser.call("command", {"commands": ["resign"]})
+        check("REFUSED" not in text, "the other one resigns")
+        text = captor.call("wait", {"timeout_s": 20})[1]
+        check("GAME OVER" in text and "you won" in text, "and the one that captured wins")
+        check_leaks(host, order)
+        check_after_the_game(order, captor.name)
+        leave_game(host)
+    finally:
+        for agent in agents:
+            agent.stop()
+
+
+def check_refusal(host, port):
+    """A third agent at a full lobby is told so, and does not try again."""
+    cid = start_agent(host, "Cid", port, "g3")
+    try:
+        is_error, text = cid.call("wait", {"timeout_s": 30})
+        check("NO CONNECTION" in text and "no free place" in text, f"an agent that the host refuses is told why by wait: {text.strip()[:80]}")
+        is_error, text = cid.call("get_state")
+        check(not is_error and "NO CONNECTION" in text, "and by get_state")
+        check(not cid.call("note", {"text": "x"})[0] is False, "and its other tools still answer")
+        check(cid.call("wait", {"timeout_s": 30})[1].startswith("NO CONNECTION"), "wait returns at once, and the process makes no more tries")
+        with open(os.path.join(cid.working_directory, "logs", "agent_Cid.txt"), encoding="utf-8", errors="replace") as file:
+            check(file.read().count("Joining ") == 1, "the log has one try")
+        check(cid.end_input() == 0, "it ends with 0 at the end of its input")
+    finally:
+        cid.stop()
+
+
+def play_bot_game(host):
+    """One agent and one bot as a process: the bot plays by itself, and its process ends with the game."""
+    agents, view = start_agent_game(host, "g3", SHORT_GAME_PARAMETERS, ("Ann", "Bot"), {"Bot": ("--bot", "5")}, check_refusal)
+    try:
+        ann, bot = agents
+        check(sorted(view["lobby_kinds"]) == ["agent", "bot"], "the lobby has an agent and a bot")
+        for _ in range(3):
+            is_error, text = ann.call("wait", {"timeout_s": 50})
+            check("YOUR TURN" in text, "the agent has its turn beside a bot process")
+            ann.call("command", {"commands": ["end_round"]})
+        view = host.play({"wait": {"min_turn": 3}})
+        check(view["turn"] >= 3 and bot.is_running(), "the bot process plays its turns")
+        ann.call("wait", {"timeout_s": 50})
+        ann.call("command", {"commands": ["resign"]})
+        check(bot.process.wait(timeout=60) == 0, "the bot process ends with 0 when the game is over")
+        check(ann.end_input() == 0, "and the agent at the end of its input")
+        check(bot.stdout_lines == [], "the bot process writes nothing to standard output")
+    finally:
+        for agent in agents:
+            agent.stop()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--hextiles", default=default_hextiles(), help="executable (repository-root relative or absolute)")
@@ -2144,8 +2762,9 @@ def main():
     parser.add_argument("--only-zoom", action="store_true", help="run this group")
     parser.add_argument("--only-animation", action="store_true", help="run this group")
     parser.add_argument("--only-ranged", action="store_true", help="run this group")
+    parser.add_argument("--only-agents", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_animation or args.only_ranged or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
+    runs_all = not (args.only_animation or args.only_ranged or args.only_agents or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -2165,6 +2784,8 @@ def main():
         groups.append(("hextiles_verify_animation", check_animation, 2))
     if runs_all or args.only_ranged:
         groups.append(("hextiles_verify_ranged", check_ranged, 2))
+    if runs_all or args.only_agents:
+        groups.append(("hextiles_verify_agents", play_agent_games, 1))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")

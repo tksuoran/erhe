@@ -2,6 +2,7 @@ message(STATUS "Configuring executable 'hextiles'.")
 add_subdirectory(core)
 add_subdirectory(net)
 add_subdirectory(play)
+add_subdirectory(agent)
 add_subdirectory(sim)
 
 set(_target "hextiles")

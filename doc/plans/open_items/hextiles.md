@@ -18,7 +18,7 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - `get_local_addresses()` of `erhe::net` is not compiled on Windows, macOS and Android yet.
 - The map of hextiles (`zoom_renderer.cpp`, `zoom.frag`) has not run on OpenGL and Metal since it is drawn in two passes.
 - The file and lock code for Windows in `src/hextiles/net/recording_file.cpp` is not compiled yet.
-- The sound of hextiles is not compiled on Windows and macOS yet.
+- The sound of hextiles and `hextiles_agent` are not compiled on Windows and macOS yet.
 - The shipped map has room for 32 of the 40 default land cities at distance 7.
 
 ## Needs the user
