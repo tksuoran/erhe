@@ -1,0 +1,7 @@
+{
+    "name": "erhe",
+    "version-string": "1.0",
+    "dependencies": [
+        "openssl"
+    ]
+}

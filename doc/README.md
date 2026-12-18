@@ -269,7 +269,7 @@ flowchart TD
 - [erhe/metal4_backend.md](erhe/metal4_backend.md) (experimental): Metal 4 graphics backend beside Metal 3, ported subsystem by subsystem
 - [erhe/metal_headless.md](erhe/metal_headless.md) (experimental): Metal backend in headless runs (`--headless`) through an emulated swapchain
 - [erhe/multiview.md](erhe/multiview.md) (stable): Single-pass stereo (Vulkan multiview) for OpenXR on Quest 3
-- [erhe/net.md](erhe/net.md) (experimental): TCP messages between a server and its clients, over BSD sockets and `poll()`
+- [erhe/net.md](erhe/net.md) (experimental): TCP messages between a server and its clients, over IPv4 or IPv6 and optionally encrypted with TLS
 - [erhe/pch.md](erhe/pch.md) (stable): Precompiled header (PCH) target for the erhe project
 - [erhe/physics.md](erhe/physics.md) (stable): Thin abstraction layer over physics engines (Jolt Physics and Box3D, plus a null backend)
 - [erhe/point_light_shadows.md](erhe/point_light_shadows.md) (stable): Cube-map point-light shadows and the resolved face-flip defect
@@ -316,7 +316,7 @@ flowchart TD
 ### Editor (`editor/`)
 
 - [editor/active_item.md](editor/active_item.md) (stable): The one explicit active item in Selection: rules, message, undo, MCP
-- [editor/asset_fetch.md](editor/asset_fetch.md) (experimental): Fetch Bistro / Intel Sponza / Khronos Sponza Scene buttons: HTTPS download (httplib + Mbed TLS), zip extraction (miniz) or loose glTF files into res/editor/assets
+- [editor/asset_fetch.md](editor/asset_fetch.md) (experimental): Fetch Bistro / Intel Sponza / Khronos Sponza Scene buttons: HTTPS download (httplib + OpenSSL), zip extraction (miniz) or loose glTF files into res/editor/assets
 - [editor/asset_browser_scan.md](editor/asset_browser_scan.md) (stable): Two-phase asset browser scan: worker directory walk, main-thread tree build
 - [editor/asset_manager.md](editor/asset_manager.md) (mostly stable): Single-loader asset manager: identity, ownership, usership, workflow verbs
 - [editor/async_asset_loading.md](editor/async_asset_loading.md) (mostly stable): Asynchronous glTF / asset loading pipeline: tasks, threads, budgets

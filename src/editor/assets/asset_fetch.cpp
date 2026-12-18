@@ -16,6 +16,7 @@
 #include <miniz.h>
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <fstream>
 #include <functional>
 #include <limits>
@@ -43,15 +44,34 @@ constexpr const char* c_sponza_base_entry_prefix = "main_sponza";
 constexpr const char* c_sponza_base_gltf         = "NewSponza_Main_glTF_003.gltf";
 constexpr const char* c_sponza_base_license      = "credits_license.txt";
 
+// httplib reads the certificate store of Windows and the keychain of macOS. Elsewhere it would
+// take the directory compiled into OpenSSL, which is not the system's.
 #if defined(__ANDROID__)
-// httplib's CA search covers desktop Linux paths; Android keeps its own.
-auto get_android_ca_directory() -> std::string
+auto get_ca_directory() -> std::string
 {
     std::error_code error_code;
     if (std::filesystem::is_directory("/apex/com.android.conscrypt/cacerts", error_code)) {
         return "/apex/com.android.conscrypt/cacerts";
     }
     return "/system/etc/security/cacerts";
+}
+#elif defined(__linux__)
+auto get_ca_file() -> std::string
+{
+    constexpr std::array<const char*, 5> candidates{
+        "/etc/ssl/certs/ca-certificates.crt", // Debian, Ubuntu, Arch
+        "/etc/pki/tls/certs/ca-bundle.crt",   // Fedora, RHEL
+        "/etc/ssl/ca-bundle.pem",             // openSUSE
+        "/etc/pki/tls/cacert.pem",
+        "/etc/ssl/cert.pem"                   // Alpine
+    };
+    for (const char* const candidate : candidates) {
+        std::error_code error_code;
+        if (std::filesystem::is_regular_file(candidate, error_code)) {
+            return candidate;
+        }
+    }
+    return {};
 }
 #endif
 
@@ -93,7 +113,9 @@ void configure_client(httplib::Client& client)
     client.set_read_timeout(120, 0);
     client.set_payload_max_length((std::numeric_limits<std::size_t>::max)());
 #if defined(__ANDROID__)
-    client.set_ca_cert_path(std::string{}, get_android_ca_directory());
+    client.set_ca_cert_path(std::string{}, get_ca_directory());
+#elif defined(__linux__)
+    client.set_ca_cert_path(get_ca_file());
 #endif
 }
 

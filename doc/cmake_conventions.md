@@ -44,7 +44,7 @@ dependencies. The configure options themselves are tabulated in
 ## Dependencies
 
 - External dependencies are fetched at configure time via CPM
-  (`cmake/CPM.cmake`).
+  (`cmake/CPM.cmake`); OpenSSL comes from vcpkg ("vcpkg" below).
 - **Dependency version pins are not sacred.** A `GIT_TAG` / `VERSION` pin
   exists only to prevent uncontrolled upstream changes from breaking the build
   while nothing in erhe changes - it is not a statement that the pinned
@@ -78,6 +78,26 @@ dependencies. The configure options themselves are tabulated in
   `.git`; the build then fails with C1083 on `nl.h` or with unresolved
   `nl*` symbols. Run `git -C <cache dir> submodule update --init --force
   <paths>` and configure again (the sources are needed before configure).
+
+### vcpkg
+
+OpenSSL generates its sources with Perl and has no CMake build, so it comes
+from [vcpkg](https://github.com/microsoft/vcpkg), as the only dependency that
+does: every other one is a CPM package.
+
+- `vcpkg.json` lists the packages. `cmake/vcpkg.cmake` pins a vcpkg commit,
+  which fixes their versions, installs them at configure time into
+  `<build>/vcpkg_installed/` and defines the targets `OpenSSL::SSL` and
+  `OpenSSL::Crypto`. vcpkg is not the toolchain file of the build.
+- To take a security release, set `_vcpkg_commit` to a vcpkg commit that has
+  it and `_vcpkg_sha256` to the hash of that commit's archive.
+- `cmake/triplets/` says how the packages are built per platform: static
+  libraries, release only (on Windows also debug, for the C runtime). A new
+  platform needs a triplet.
+- vcpkg itself and the built packages are in `<CPM source cache>/vcpkg/`, so
+  only the first configure on a machine builds OpenSSL, in under a minute.
+- The first configure needs network access, and on Linux and macOS Perl, make,
+  curl, zip, unzip and tar. On Windows vcpkg fetches what it needs.
 
 ## Code generation
 

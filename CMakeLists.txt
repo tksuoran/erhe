@@ -773,21 +773,8 @@ CPMAddPackage(
     GITHUB_REPOSITORY nlohmann/json
 )
 
-# TLS for httplib's HTTPS client (the editor's asset fetch,
-# doc/editor/asset_fetch.md). Mbed TLS builds the same on every erhe
-# platform; the 3.6 LTS release archive carries its generated sources, so
-# no Python step runs at configure time.
-CPMAddPackage(
-    NAME              mbedtls
-    VERSION           3.6.7
-    URL               https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2
-    OPTIONS
-        "ENABLE_PROGRAMS OFF"
-        "ENABLE_TESTING OFF"
-        "MBEDTLS_FATAL_WARNINGS OFF"
-        "USE_SHARED_MBEDTLS_LIBRARY OFF"
-        "USE_STATIC_MBEDTLS_LIBRARY ON"
-)
+# OpenSSL: TLS for erhe::net and for httplib's HTTPS client (the editor's asset fetch)
+include(vcpkg)
 
 CPMAddPackage(
     NAME              httplib
@@ -806,19 +793,18 @@ CPMAddPackage(
         # feature set does not depend on incidentally-present vendored targets.
         "HTTPLIB_USE_ZSTD_IF_AVAILABLE OFF"
         "HTTPLIB_USE_BROTLI_IF_AVAILABLE OFF"
-        # One TLS backend on every platform: Mbed TLS, attached below. A system
-        # OpenSSL found by chance would add a second, conflicting backend.
+        # It calls find_package(OpenSSL), which does not see the targets
+        # of cmake/vcpkg.cmake; the header-only target takes them directly, below.
         "HTTPLIB_USE_OPENSSL_IF_AVAILABLE OFF"
-        # Its install export would have to name the Mbed TLS target too.
+        # Its install export would have to name the OpenSSL targets too.
         "HTTPLIB_INSTALL OFF"
 )
-# httplib's own MbedTLS switch calls find_package(MbedTLS), which does not
-# see the CPM build-tree target; the header-only target takes it directly.
-target_link_libraries(httplib INTERFACE MbedTLS::mbedtls)
-target_compile_definitions(httplib INTERFACE CPPHTTPLIB_MBEDTLS_SUPPORT)
+target_link_libraries(httplib INTERFACE OpenSSL::SSL)
+target_compile_definitions(httplib INTERFACE CPPHTTPLIB_OPENSSL_SUPPORT)
 if (APPLE)
     # Root certificates come from the macOS keychain.
     target_link_libraries(httplib INTERFACE "-framework CoreFoundation" "-framework Security")
+    target_compile_definitions(httplib INTERFACE CPPHTTPLIB_USE_CERTS_FROM_MACOSX_KEYCHAIN)
 endif ()
 
 # Zip archive extraction for the editor's asset fetch.

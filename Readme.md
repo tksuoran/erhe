@@ -236,6 +236,7 @@ erhe stands on many excellent open-source projects. Most are fetched at configur
 | [nlohmann/json](https://github.com/nlohmann/json) | JSON (MCP server, serialization) | MIT |
 | [RapidJSON](https://github.com/Tencent/rapidjson) | JSON (in-tree copy) | MIT |
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | HTTP transport of the MCP server | MIT |
+| [OpenSSL](https://github.com/openssl/openssl) | TLS for `erhe::net` and HTTPS downloads | Apache-2.0 |
 | [Wuffs](https://github.com/google/wuffs) | PNG and JPEG decoding | Apache-2.0 OR MIT |
 | [fpng](https://github.com/richgel999/fpng) | PNG encoding | Public domain (Unlicense) |
 | [dds_image](https://github.com/spnda/dds_image) | DDS texture loading | MIT |

@@ -114,11 +114,12 @@ joins a running fetch before the commit queue is cleared.
 
 ## Dependencies
 
-- HTTPS: cpp-httplib's client with Mbed TLS 3.6 (LTS) as its TLS backend on
-  every platform, fetched by CPM. Root certificates come from the OS: the
-  Windows certificate store, the macOS keychain, the Linux CA bundle paths
-  httplib searches, and on Android the conscrypt APEX directory (or
-  `/system/etc/security/cacerts`), passed explicitly.
+- HTTPS: cpp-httplib's client with OpenSSL as its TLS backend on every
+  platform (`doc/cmake_conventions.md` "vcpkg"). Root certificates come from
+  the OS: httplib reads the Windows certificate store and the macOS keychain;
+  the Linux CA bundle and the Android conscrypt APEX directory (or
+  `/system/etc/security/cacerts`) are passed explicitly, since OpenSSL would
+  look in the directory compiled into it.
 - Zip: miniz, fetched by CPM, built with `MINIZ_NO_ZLIB_COMPATIBLE_NAMES`
   (only the `mz_` API is used; the zlib-named aliases collide with zlib
   headers httplib includes on Linux).

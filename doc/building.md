@@ -19,6 +19,8 @@ Exceptionally, a few dependencies are directly included in `src/`.
 ### Linux
 
 -   CMake (recent version; https://apt.kitware.com/ may help on Ubuntu)
+-   Perl, make, curl, zip, unzip and tar, to build OpenSSL with vcpkg in the
+    first configure (`doc/cmake_conventions.md` "vcpkg")
 -   C++ compiler: clang or GCC (not older than a couple of years)
 -   Python 3
 -   Packages:
