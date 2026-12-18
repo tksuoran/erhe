@@ -107,6 +107,13 @@ R13. A player without units and cities is out, and a turn it was playing ends at
 R14. A living player can resign, also outside its own turn; the host can do it for a player who is away. Its units and
 cities are removed with their cargo, the cities leave city terrain that nobody owns, and R13 does the rest.
 
+R15. Ranged attack (after the MVP: step 5b of `hextiles_agents.md`; from `_RangedAttack` and `BatRut` of `8037.txt`). A unit
+fires at a hex at a distance above 1 and up to its `range[0]`. It is refused under protection (R8), without a shot left in the
+round (`ranged_attack_count_per_turn`), or without ammunition when the type has any (`ranged_attack_ammo`); a shot costs one of
+each and no move points. The unit alone strikes once at every unit in the target hex, with A of R8 multiplied by
+`ranged_attack_modifier / 10`; nobody strikes back. A unit without the `city_defense` flag does not fire from a city. Ammunition is
+filled up where R5 repairs; the shots come back each round. Damage to the terrain is left out.
+
 ## Design
 
 D1. `hextiles_core` is a static library with the state, the rules and the player views; `hextiles_net` adds the
@@ -131,6 +138,6 @@ All steps are built and checked. What is left is the user's game on two computer
 
 ## After the MVP
 
-Ranged attack, submerged and hidden mode, building (roads, bridges, fields, fortresses), messages
+Submerged and hidden mode, building (roads, bridges, fields, fortresses), messages
 between players, saved games, computer players, sound, TLS. Simulations of many
 games to find a good balance of units and rules; `hextiles_core` plays a game without a device or a network.

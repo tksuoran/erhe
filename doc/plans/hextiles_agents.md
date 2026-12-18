@@ -260,6 +260,15 @@ Step 2d (the oracle window) is built: `doc/hextiles.md` "Battle oracle window". 
    at its end, and a host in the player role where no observer control exists. Re-run: `--only-observe`, and the
    orchestrator looks at the screenshots. The user can watch a bot game from here on.
 
+5b. Ranged attack (`opus`; user, 2026-12-18: "Yes" to adding it after step 5, before the agents and the balance work).
+   R15 of `hextiles_mvp.md`; check the modifier and the rounding in `BValueCalc` of `8037.txt` first. A command of its own with
+   `rules_version` and the protocol version increased, ammunition and shots in `Unit`, events, what a player knows of
+   who fired (a target sees the damage, and the firing unit only when it sees that hex), firing from the map with the range
+   shown, the odds (A18), the oracle and its window, `hextiles_sim --matchups` with a ranged part, the bot (fire when it
+   pays, keep the distance). Firing at a hex where nothing is seen: an open decision, recommendation: refused. Split it into
+   two commits: the rule with network and tests, then UI, oracle and bot. Checks: core cases for every refusal, the
+   strike values, ammunition and repair, replay of random games with ranged attacks; net and play cases; a group of the verify
+   script. Re-run: the matchups, whose new findings replace those in `hextiles_balance.md`.
 6. Recording files and the timeline (`sonnet`). A10, the rest of A13: `net/recording_file`, the lock, the Replays
    list, the timeline, the jumps, the reports in step with the position. Checks: net cases (round trip of a
    recording through a file, a cut last line, a locked file, each refusal); `hextiles_verify.py --only-replay`:

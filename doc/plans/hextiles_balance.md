@@ -100,7 +100,9 @@ From the first bot games (2026-12-18), to be confirmed by B2 and B3 before a pro
 - Production by attack per production time gives armies of one type (AntiTank, later bombers).
 - The shipped map is islands, so a player without transports, ships or aircraft meets nobody.
 
-From the matchup matrix (`hextiles_sim --matchups`, 2026-12-18; single fights of new units, per production time):
+From the matchup matrix (`hextiles_sim --matchups`, 2026-12-18; single fights of new units, per production time). It was made
+without ranged attack (step 5b of `hextiles_agents.md`), so what it says about the AA guns, Artillery, the guns, the Submarine and
+the ships does not hold after that step:
 
 - The cycle exists: Infantry beats AntiTank beats Panzer beats Infantry, from technology 22. Mech Inf, available from
   the start and cheap (9), beats all three and breaks it.
@@ -156,6 +158,6 @@ Each step is one commit; checks are the step's own test cases and script runs.
 
 ## After
 
-Ranged attack and the other parts of PowerBattle that the MVP leaves out change the matchups: each gets its
+The other parts of PowerBattle that the MVP leaves out change the matchups: each gets its
 baseline report before it ships. New unit and terrain types, maps made for balance, and a rating of agents and
 bots by their games.
