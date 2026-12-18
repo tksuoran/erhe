@@ -4,6 +4,7 @@
 #include "map.hpp"
 #include "pixel_lookup.hpp"
 #include "tile_renderer.hpp"
+#include "texture_util.hpp"
 #include "tile_shape.hpp"
 #include "unit_tile_layer.hpp"
 
@@ -12,6 +13,7 @@
 #include "erhe_commands/input_arguments.hpp"
 #include "erhe_graphics/render_command_encoder.hpp"
 #include "erhe_graphics/device.hpp"
+#include "erhe_graphics/render_pass.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_renderer/text_renderer.hpp"
 #include "erhe_graphics/texture.hpp"
@@ -37,7 +39,7 @@ auto Map_free_zoom_command::try_call_with_input(erhe::commands::Input_arguments&
     const float v = wheel.x + wheel.y;
     const float k = 0.1f;
 
-    m_map_window.scale_zoom(1.0f + v * k);
+    m_map_window.zoom_pointer(1.0f + v * k);
     return true;
 }
 
@@ -148,6 +150,8 @@ Map_window::Map_window(
     , m_zoom_in_command     {commands, *this, "Map.zoom_in",  0.5f}
     , m_zoom_out_command    {commands, *this, "Map.zoom_out", 2.0f}
     , m_grid_cycle_command  {commands, *this}
+    , m_pixel_lookup        {load_tile_mask()}
+    , m_zoom_renderer       {graphics_device, *tile_renderer.tileset_texture()}
 {
     commands.register_command(&m_free_zoom_command);
     commands.register_command(&m_mouse_scroll_command);
@@ -171,6 +175,47 @@ Map_window::Map_window(
     hide_window();
 }
 
+void Map_window::update_render_pass()
+{
+    Framebuffer_window::update_render_pass();
+    if (!m_texture) {
+        return;
+    }
+    const glm::ivec2 window_size{m_texture->get_width(), m_texture->get_height()};
+    if (m_texel_texture && (window_size == m_projection.get_window_size())) {
+        return;
+    }
+    m_projection.set_window_size(window_size);
+
+    using erhe::graphics::Image_usage_flag_bit_mask;
+    const glm::ivec2 size = window_size + Map_projection::max_extra_texels;
+    m_texel_render_pass.reset();
+    m_texel_texture = std::make_shared<erhe::graphics::Texture>(
+        m_graphics_device,
+        erhe::graphics::Texture_create_info{
+            .device      = m_graphics_device,
+            .usage_mask  = Image_usage_flag_bit_mask::color_attachment | Image_usage_flag_bit_mask::sampled,
+            .type        = erhe::graphics::Texture_type::texture_2d,
+            .pixelformat = m_texture->get_pixelformat(), // sRGB: what is sampled is linear
+            .width       = size.x,
+            .height      = size.y,
+            .debug_label = erhe::utility::Debug_label{"map texels"}
+        }
+    );
+    erhe::graphics::Render_pass_descriptor descriptor{};
+    descriptor.color_attachments[0].texture       = m_texel_texture.get();
+    descriptor.color_attachments[0].load_action   = erhe::graphics::Load_action::Clear;
+    descriptor.color_attachments[0].store_action  = erhe::graphics::Store_action::Store;
+    descriptor.color_attachments[0].usage_before  = Image_usage_flag_bit_mask::sampled;
+    descriptor.color_attachments[0].layout_before = erhe::graphics::Image_layout::shader_read_only_optimal;
+    descriptor.color_attachments[0].usage_after   = Image_usage_flag_bit_mask::sampled;
+    descriptor.color_attachments[0].layout_after  = erhe::graphics::Image_layout::shader_read_only_optimal;
+    descriptor.render_target_width                = size.x;
+    descriptor.render_target_height               = size.y;
+    descriptor.debug_label                        = erhe::utility::Debug_label{"map texels"};
+    m_texel_render_pass = std::make_unique<erhe::graphics::Render_pass>(m_graphics_device, descriptor);
+}
+
 void Map_window::imgui()
 {
     update_render_pass();
@@ -192,7 +237,7 @@ void Map_window::handle_mouse()
     if (m_tooltip_handler && m_hover_tile_position.has_value() && !ImGui::IsAnyMouseDown()) {
         const std::optional<glm::vec2> center = get_tile_center(m_hover_tile_position.value());
         if (center.has_value()) {
-            m_tooltip_handler(m_hover_tile_position.value(), center.value(), Tile_shape::center_y * m_zoom);
+            m_tooltip_handler(m_hover_tile_position.value(), center.value(), Tile_shape::center_y * m_projection.get_zoom());
         }
     }
     if (!m_click_handler || !m_hover_tile_position.has_value()) {
@@ -258,40 +303,14 @@ auto Map_window::mouse_scroll_try_ready() const -> bool
     return m_is_hovered;
 }
 
-void Map_window::scroll(glm::vec2 delta)
+void Map_window::scroll(const glm::vec2 delta)
 {
-    m_pixel_offset.x += delta.x; //* m_zoom;
-    m_pixel_offset.y += delta.y; //* m_zoom;
-
-    while (m_pixel_offset.x < 0.0f) {
-        m_pixel_offset.x += Tile_shape::interleave_width * 2.0f * m_zoom;
-        m_center_tile.x -= 2;
-    }
-
-    while (m_pixel_offset.y < 0.0f) {
-        m_pixel_offset.y += Tile_shape::height * m_zoom;
-        --m_center_tile.y;
-    }
-
-    while (m_pixel_offset.x >= Tile_shape::interleave_width * 2.0f * m_zoom) {
-        m_pixel_offset.x -= Tile_shape::interleave_width * 2.0f * m_zoom;
-        m_center_tile.x += 2;
-    }
-
-    while (m_pixel_offset.y >= Tile_shape::height * m_zoom) {
-        m_pixel_offset.y -= Tile_shape::height * m_zoom;
-        ++m_center_tile.y;
-    }
+    m_projection.scroll(delta);
 }
 
 void Map_window::scroll_tiles(glm::vec2 delta)
 {
-    scroll(
-        glm::vec2{
-            delta.x * Tile_shape::interleave_width * m_zoom,
-            delta.y * Tile_shape::height * m_zoom
-        }
-    );
+    scroll(m_projection.get_zoom() * delta * glm::vec2{Tile_shape::interleave_width, Tile_shape::height});
 }
 
 void Map_window::grid_cycle()
@@ -301,15 +320,10 @@ void Map_window::grid_cycle()
         m_grid = 0;
     }
 }
+
 void Map_window::scroll_to(const Tile_coordinate center_tile)
 {
-    // The center column stays even: pixel_to_tile() counts the columns from it
-    const bool is_odd_column = center_tile.is_odd();
-    m_center_tile  = is_odd_column ? Tile_coordinate{static_cast<coordinate_t>(center_tile.x - 1), center_tile.y} : center_tile;
-    m_pixel_offset = glm::vec2{0.0f, 0.0f};
-    if (is_odd_column) {
-        scroll(m_zoom * glm::vec2{Tile_shape::interleave_width, Tile_shape::odd_y_offset});
-    }
+    m_projection.scroll_to(center_tile);
 }
 
 void Map_window::show_tile(const Tile_coordinate tile)
@@ -319,7 +333,7 @@ void Map_window::show_tile(const Tile_coordinate tile)
         return;
     }
     constexpr float margin_in_tiles = 2.0f;
-    const glm::vec2 margin = margin_in_tiles * m_zoom * glm::vec2{Tile_shape::full_width, Tile_shape::height};
+    const glm::vec2 margin = margin_in_tiles * m_projection.get_zoom() * glm::vec2{Tile_shape::full_width, Tile_shape::height};
     const glm::vec2 center = find_tile_center(tile);
     const bool      is_in_view =
         (center.x >= margin.x) && (center.x < (static_cast<float>(m_texture->get_width ()) - margin.x)) &&
@@ -329,14 +343,9 @@ void Map_window::show_tile(const Tile_coordinate tile)
     }
 }
 
-// tile_position() has y up
 auto Map_window::find_tile_center(const Tile_coordinate tile) const -> glm::vec2
 {
-    const glm::vec2 corner = tile_position(tile);
-    return glm::vec2{
-        corner.x + (Tile_shape::center_x * m_zoom),
-        static_cast<float>(m_texture->get_height()) - (corner.y - (Tile_shape::center_y * m_zoom))
-    };
+    return tile_position(tile) + (m_projection.get_zoom() * glm::vec2{Tile_shape::center_x, Tile_shape::center_y});
 }
 
 auto Map_window::get_tile_center(const Tile_coordinate tile) const -> std::optional<glm::vec2>
@@ -357,6 +366,11 @@ auto Map_window::get_tile_center(const Tile_coordinate tile) const -> std::optio
 void Map_window::set_markers(const std::span<const Map_marker> markers)
 {
     m_markers.assign(markers.begin(), markers.end());
+}
+
+void Map_window::set_sprites(const std::span<const Map_sprite> sprites)
+{
+    m_sprites.assign(sprites.begin(), sprites.end());
 }
 
 void Map_window::set_click_handler(Click_handler handler)
@@ -413,58 +427,43 @@ auto Map_window::hit_tile(Tile_coordinate tile_coordinate) const -> bool
         (tile_coordinate.y < m_map->height());
 }
 
-pixel_t pixel_round(float a)
-{
-    return static_cast<pixel_t>(std::floor(a));
-}
-
-auto Map_window::normalize(Pixel_coordinate pixel_coordinate) const -> Pixel_coordinate
-{
-    if (!m_texture) {
-        return {};
-    }
-    const float extent_x       = static_cast<float>(m_texture->get_width ());
-    const float extent_y       = static_cast<float>(m_texture->get_height());
-    const float center_pixel_x = std::floor(extent_x / 2.0f);
-    const float center_pixel_y = extent_y - std::floor(extent_y / 2.0f); // tile_position() has y up
-    const float normalized_x   = pixel_coordinate.x - center_pixel_x + m_pixel_offset.x;
-    const float normalized_y   = pixel_coordinate.y - center_pixel_y + m_pixel_offset.y;
-
-    return Pixel_coordinate{
-        pixel_round(normalized_x / m_zoom),
-        pixel_round(normalized_y / m_zoom)
-    };
-}
-
 auto Map_window::pixel_to_tile(Pixel_coordinate pixel_coordinate) const -> Tile_coordinate
 {
     if (m_map == nullptr) {
         return Tile_coordinate{0, 0};
     }
 
-    const auto normalized         = normalize(pixel_coordinate);
-    const auto view_relative_tile = m_pixel_lookup.pixel_to_tile(normalized);
-    return wrap(view_relative_tile + m_center_tile);
+    return wrap(m_projection.pixel_to_tile(m_pixel_lookup, pixel_coordinate));
 }
 
-void Map_window::scale_zoom(float scale)
+void Map_window::scale_zoom(const float scale)
 {
-    m_pixel_offset /= m_zoom;
-    m_zoom *= scale;
-    if (m_zoom < 1.0f) {
-        m_zoom = 1.0f;
-    }
-    m_pixel_offset *= m_zoom;
-
-    log_map_window->trace("scale_zoom(scale = {}) final zoom = {}", scale, m_zoom);
+    m_projection.zoom_at(scale, m_projection.get_window_center());
 }
 
-void Map_window::set_zoom(float scale)
+void Map_window::zoom_pointer(const float scale)
 {
-    m_zoom = scale;
-    if (m_zoom < 1.0f) {
-        m_zoom = 1.0f;
+    m_projection.zoom_at(scale, m_hover_window_position.value_or(m_projection.get_window_center()));
+}
+
+void Map_window::set_zoom(const float zoom)
+{
+    m_projection.set_zoom(zoom);
+}
+
+void Map_window::set_view(const Tile_coordinate center_tile, const float zoom, const glm::vec2 pixel_offset)
+{
+    set_zoom(zoom);
+    scroll_to(center_tile);
+    scroll(pixel_offset);
+}
+
+auto Map_window::get_hover_terrain_tile() const -> std::optional<terrain_tile_t>
+{
+    if ((m_map == nullptr) || !m_hover_tile_position.has_value()) {
+        return std::nullopt;
     }
+    return m_map->get_terrain_tile(m_hover_tile_position.value());
 }
 
 // static constexpr const char* c_grid_mode_strings[] = {
@@ -510,226 +509,142 @@ void Map_window::set_map(const Map* map, const Unit_tile_layer* unit_tiles)
     m_map        = map;
     m_unit_tiles = unit_tiles;
     m_markers.clear();
+    m_sprites.clear();
     m_hover_window_position.reset();
     set_hover_tile(std::nullopt);
 }
 
+auto Map_window::get_tile_corner(const Tile_coordinate tile) const -> glm::ivec2
+{
+    return Map_projection::get_tile_corner(wrap_center(tile - m_projection.get_center_tile()));
+}
+
 auto Map_window::tile_position(const Tile_coordinate absolute_tile) const -> glm::vec2
 {
-    ERHE_VERIFY(m_texture);
-
-    const float extent_x       = static_cast<float>(m_texture->get_width ());
-    const float extent_y       = static_cast<float>(m_texture->get_height());
-    const float center_pixel_x = std::floor(extent_x / 2.0f);
-    const float center_pixel_y = std::floor(extent_y / 2.0f);
-
-    const auto  center_relative_tile = wrap_center(absolute_tile - m_center_tile);
-    const bool  x_odd                = absolute_tile.is_odd();
-    const float y_offset             = x_odd ? Tile_shape::odd_y_offset * m_zoom : 0.0f;
-
-    const float x0 =
-        center_pixel_x
-        - m_pixel_offset.x
-        - (Tile_shape::center_x * m_zoom)
-        + (center_relative_tile.x * Tile_shape::interleave_width * m_zoom);
-
-    const float y0 =
-        center_pixel_y
-        + m_pixel_offset.y
-        + (Tile_shape::center_y * m_zoom)
-        - (center_relative_tile.y * Tile_shape::height * m_zoom)
-        - y_offset;
-
-    return glm::vec2{x0, y0};
+    return m_projection.texel_to_window(glm::vec2{get_tile_corner(absolute_tile)});
 }
 
 void Map_window::render(erhe::graphics::Command_buffer& command_buffer)
 {
-    if (!m_texture) {
+    if (!m_texture || !m_texel_texture) {
         return;
     }
-
-    const float extent_x = static_cast<float>(m_texture->get_width ());
-    const float extent_y = static_cast<float>(m_texture->get_height());
-
-    if ((extent_x < 1.0f) || (extent_y < 1.0f)) {
-        return;
+    if (m_map != nullptr) {
+        render_texels(command_buffer);
     }
+    render_zoomed(command_buffer);
+}
 
-    const float center_pixel_x = std::floor(extent_x / 2.0f);
-    const float center_pixel_y = std::floor(extent_y / 2.0f);
+void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
+{
+    const Pixel_coordinate               grid_shape     = m_tile_renderer.get_extra_shape(Extra_tiles::grid_offset + std::max(0, m_grid - 1));
+    const std::vector<Pixel_coordinate>& terrain_shapes = m_tile_renderer.get_terrain_shapes();
+    const std::vector<Pixel_coordinate>& unit_shapes    = m_tile_renderer.get_unit_shapes();
+    const Tile_range                     tiles          = m_projection.get_tiles_in_view();
+    const Texel_rectangle                texels         = m_projection.get_texels_in_view();
+    const std::size_t                    tile_count     =
+        static_cast<std::size_t>((tiles.last.x - tiles.first.x) + 1) *
+        static_cast<std::size_t>((tiles.last.y - tiles.first.y) + 1);
+    const std::size_t                    layer_count    = (m_grid > 0) ? 3 : 2; // terrain, unit, grid
+    constexpr uint32_t                   white          = 0xffffffffu;
+    constexpr uint32_t                   grid_color     = 0x44444444u;
+    ERHE_VERIFY((texels.size.x <= m_texel_texture->get_width()) && (texels.size.y <= m_texel_texture->get_height()));
 
-    const auto  grid_shape     = m_tile_renderer.get_extra_shape(Extra_tiles::grid_offset + std::max(0, m_grid - 1));
-    const auto& terrain_shapes = m_tile_renderer.get_terrain_shapes();
-    const auto& unit_shapes    = m_tile_renderer.get_unit_shapes();
+    m_tile_renderer.begin((layer_count * tile_count) + m_markers.size() + 1); // and the hover marker
+    for (int x = tiles.first.x; x <= tiles.last.x; ++x) {
+        for (int y = tiles.first.y; y <= tiles.last.y; ++y) {
+            const Tile_coordinate relative_tile{static_cast<coordinate_t>(x), static_cast<coordinate_t>(y)};
+            const Tile_coordinate absolute_tile = wrap(m_projection.get_center_tile() + relative_tile);
+            const glm::ivec2      position      = Map_projection::get_tile_corner(relative_tile) - texels.position;
+            const unit_tile_t     unit_tile     = (m_unit_tiles != nullptr) ? m_unit_tiles->get_unit_tile(absolute_tile) : unit_tile_t{0};
+            blit_texels(terrain_shapes[m_map->get_terrain_tile(absolute_tile)], position, white);
+            if (unit_tile != 0) {
+                blit_texels(unit_shapes[unit_tile], position, white);
+            }
+            if (m_grid > 0) {
+                blit_texels(grid_shape, position, grid_color);
+            }
+        }
+    }
+    draw_markers();
+    m_tile_renderer.end();
 
     erhe::graphics::Render_command_encoder encoder = m_graphics_device.make_render_command_encoder(command_buffer);
-    erhe::graphics::Scoped_render_pass scoped_render_pass{*m_render_pass.get(), command_buffer};
+    erhe::graphics::Scoped_render_pass     scoped_render_pass{*m_texel_render_pass.get(), command_buffer};
+    m_tile_renderer.render(
+        encoder,
+        *m_texel_render_pass.get(),
+        erhe::math::Viewport{0, 0, m_texel_texture->get_width(), m_texel_texture->get_height()}
+    );
+}
+
+void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
+{
+    erhe::graphics::Render_command_encoder encoder = m_graphics_device.make_render_command_encoder(command_buffer);
+    erhe::graphics::Scoped_render_pass     scoped_render_pass{*m_render_pass.get(), command_buffer};
     if (m_map == nullptr) {
         return; // the render pass has cleared the window
     }
 
-    std::size_t width_in_tiles  = static_cast<size_t>(std::ceil(extent_x / (Tile_shape::interleave_width * m_zoom)));
-    std::size_t height_in_tiles = static_cast<size_t>(std::ceil(extent_y / (Tile_shape::height           * m_zoom)));
-
-    coordinate_t half_width_in_tiles  = static_cast<coordinate_t>(2 + (width_in_tiles / 2));
-    coordinate_t half_height_in_tiles = static_cast<coordinate_t>(2 + (height_in_tiles / 2));
-    std::size_t  tile_count           = (half_width_in_tiles * 2) * (half_height_in_tiles * 2);
-
-    // TODO units should have fixed max count <1000
-    if (m_grid) {
-        tile_count = 3 * tile_count; // add unit and grid
-    } else {
-        tile_count = 2 * tile_count; // add unit
+    m_sprite_quads.clear();
+    for (const Map_sprite& sprite : m_sprites) {
+        m_sprite_quads.push_back(
+            Zoom_quad{
+                .window_position = m_projection.texel_to_window(glm::vec2{get_tile_corner(sprite.position)} + sprite.texel_offset),
+                .source_position = glm::ivec2{sprite.shape.x, sprite.shape.y},
+                .source_size     = sprite.size,
+                .opacity         = sprite.opacity
+            }
+        );
     }
-
-    m_tile_renderer.begin(tile_count + m_markers.size() + 1); // and the hover marker
-    for (coordinate_t vx = -half_width_in_tiles; vx < half_width_in_tiles; ++vx) {
-        for (coordinate_t vy = -half_height_in_tiles; vy < half_height_in_tiles; ++vy) {
-            const auto  absolute_tile        = wrap(m_center_tile + Tile_coordinate{vx, vy});
-            const auto  center_relative_tile = Tile_coordinate{vx, vy};
-            const bool  x_odd                = absolute_tile.is_odd();
-            const float y_offset             = x_odd ? Tile_shape::odd_y_offset * m_zoom : 0.0f;
-
-            const float x0 =
-                center_pixel_x
-                - m_pixel_offset.x
-                - (Tile_shape::center_x * m_zoom)
-                + (center_relative_tile.x * Tile_shape::interleave_width * m_zoom);
-
-            const float y0 =
-                center_pixel_y
-                + m_pixel_offset.y
-                + (Tile_shape::center_y * m_zoom)
-                - (center_relative_tile.y * Tile_shape::height * m_zoom)
-                - y_offset;
-
-            const float x1 = x0 + Tile_shape::full_width * m_zoom;
-            const float y1 = y0 - Tile_shape::height * m_zoom;
-
-            const uint32_t       color        = 0xffffffffu; //get_color((absolute_tile.x & 1) == 1, (absolute_tile.y & 1) == 0);
-            const terrain_tile_t terrain_tile = m_map->get_terrain_tile(absolute_tile);
-            //const tile_t    terrain_tile = m_tile_renderer->get_terrain_tile(terrain_id);
-            const unit_tile_t    unit_tile    = (m_unit_tiles != nullptr) ? m_unit_tiles->get_unit_tile(absolute_tile) : unit_tile_t{0};
-            //if (terrain >= terrain_shapes.size())
-            //{
-            //    terrain = 0;
-            //}
-
-            const Pixel_coordinate& terrain_shape = terrain_shapes[terrain_tile];
-            m_tile_renderer.blit(
-                terrain_shape.x,
-                terrain_shape.y,
-                Tile_shape::full_width,
-                Tile_shape::height,
-                x0,
-                y0,
-                x1,
-                y1,
-                color
-            );
-
-            if (unit_tile != 0) {
-                const Pixel_coordinate& unit_shape = unit_shapes[unit_tile];
-                //int player = unit_id / (Unit_group::width * Unit_group::height);
-                m_tile_renderer.blit(
-                    unit_shape.x,
-                    unit_shape.y, // + player * Unit_group::height * Tile_shape::height,
-                    Tile_shape::full_width,
-                    Tile_shape::height,
-                    x0,
-                    y0,
-                    x1,
-                    y1,
-                    color
-                );
-            }
-
-            if (m_grid > 0) {
-                m_tile_renderer.blit(
-                    grid_shape.x,
-                    grid_shape.y,
-                    Tile_shape::full_width,
-                    Tile_shape::height,
-                    x0,
-                    y0,
-                    x1,
-                    y1,
-                    //0x88888888u
-                    0x44444444u
-                );
-            }
-
-#if 0
-            if (
-                (vx > -5) &&
-                (vx <  5) &&
-                (vy > -5) &&
-                (vy <  5)
-            ) {
-                std::string text = fmt::format("{}, {}", absolute_tile.x, absolute_tile.y);
-                static const float z = -0.5f;
-                const auto bounds = m_text_renderer->measure(text);
-                m_text_renderer->print(
-                    glm::vec3{
-                        x0 + Tile_shape::center_x * m_zoom - bounds.half_size().x,
-                        y0 - Tile_shape::center_y * m_zoom - bounds.half_size().y,
-                        z
-                    },
-                    0xffffffffu,
-                    text
-                );
-            }
-#endif
-        }
-    }
-
-    draw_markers();
-    m_tile_renderer.end();
-    int width  = static_cast<int>(extent_x);
-    int height = static_cast<int>(extent_y);
-    m_tile_renderer.render(encoder, *m_render_pass.get(), erhe::math::Viewport{0, 0, width, height});
-    m_text_renderer.render(encoder, *m_render_pass.get(), erhe::math::Viewport{0, 0, width, height}, false, 0, 1.0f);
+    const Texel_rectangle      texels = m_projection.get_texels_in_view();
+    const erhe::math::Viewport viewport{0, 0, m_texture->get_width(), m_texture->get_height()};
+    m_zoom_renderer.render(
+        encoder,
+        *m_render_pass.get(),
+        viewport,
+        m_projection.get_zoom(),
+        *m_texel_texture,
+        Zoom_quad{
+            .window_position = m_projection.texel_to_window(glm::vec2{texels.position}),
+            .source_position = glm::ivec2{0, 0},
+            .source_size     = texels.size
+        },
+        m_sprite_quads
+    );
+    m_text_renderer.render(encoder, *m_render_pass.get(), viewport, false, 0, 1.0f);
 }
 
-void Map_window::blit(
-    const Pixel_coordinate shape,
-    const Tile_coordinate  tile_location,
-    const uint32_t         color
-) const
+void Map_window::blit_texels(const Pixel_coordinate shape, const glm::ivec2 position, const uint32_t color) const
 {
-    const auto pixel_position = tile_position(tile_location);
     m_tile_renderer.blit(
         shape.x,
         shape.y,
         Tile_shape::full_width,
         Tile_shape::height,
-        pixel_position.x,
-        pixel_position.y,
-        pixel_position.x + Tile_shape::full_width * m_zoom,
-        pixel_position.y - Tile_shape::height     * m_zoom,
+        static_cast<float>(position.x),
+        static_cast<float>(position.y),
+        static_cast<float>(position.x + Tile_shape::full_width),
+        static_cast<float>(position.y + Tile_shape::height),
         color
     );
 }
 
-void Map_window::print(
-    const std::string_view text,
-    const Tile_coordinate  tile_location,
-    const uint32_t         color
-) const
+void Map_window::blit(const Pixel_coordinate shape, const Tile_coordinate tile_location, const uint32_t color) const
 {
-    const auto pixel_position = tile_position(tile_location);
-    static const float z = -0.5f;
-    const auto bounds = m_text_renderer.measure(text);
-    m_text_renderer.print(
-        glm::vec3{
-            pixel_position.x + Tile_shape::center_x * m_zoom - bounds.half_size().x,
-            pixel_position.y - Tile_shape::center_y * m_zoom - bounds.half_size().y,
-            z
-        },
-        color,
-        text
-    );
+    blit_texels(shape, get_tile_corner(tile_location) - m_projection.get_texels_in_view().position, color);
+}
+
+void Map_window::print(const std::string_view text, const Tile_coordinate tile_location, const uint32_t color) const
+{
+    constexpr float z = -0.5f;
+
+    // The y of the text renderer goes the way of the framebuffer
+    const glm::vec2 center = find_tile_center(tile_location);
+    const bool      is_y_down =
+        m_graphics_device.get_info().coordinate_conventions.framebuffer_origin == erhe::math::Framebuffer_origin::top_left;
+    const glm::vec2 text_center{center.x, is_y_down ? center.y : (static_cast<float>(m_projection.get_window_size().y) - center.y)};
+    m_text_renderer.print(glm::vec3{text_center - m_text_renderer.measure(text).half_size(), z}, color, text);
 }
 
 void Map_window::hover(glm::vec2 position_in_root)

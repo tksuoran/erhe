@@ -1,5 +1,7 @@
 #pragma once
 
+#include "pixel_lookup.hpp"
+
 #include "erhe_graphics/image_loader.hpp"
 
 #include <glm/glm.hpp>
@@ -18,6 +20,7 @@ public:
     std::vector<std::uint8_t>  data;
 };
 
-auto load_png    (const std::filesystem::path& path) -> Image;
+auto load_png      (const std::filesystem::path& path) -> Image;
+auto load_tile_mask() -> Tile_mask;
 
 }

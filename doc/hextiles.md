@@ -386,6 +386,28 @@ An enemy that is not next to the unit gets the odds as from the terrain the unit
 now (protection, no move points, the turn of another player) still shows its odds, with "Not now:" and the reason that
 `Player_control::check()` gives. Agents use the same class for `get_moves`.
 
+## Drawing the map
+
+`Map_window` draws the map in two passes, at any zoom from 1 and any offset, both fractional:
+
+1. `render_texels()` draws what is in view (terrain, units, fog, grid, markers) with one pixel for each texel, at whole
+   positions, into a texture of its own. Tiles join there as in the tileset. The texture is as large as the window and
+   `Map_projection::max_extra_texels`, which is what zoom 1 needs, and a larger zoom uses a part of it. So only a new
+   size of the window makes it again.
+2. `Zoom_renderer` enlarges that texture into the texture of the window. Each pixel gets the average of the texels it covers,
+   weighted by area: at a whole zoom with a whole offset one texel, otherwise at most two on each axis. One bilinear sample
+   does it, at a coordinate that has the weights of the average (`get_texel_sample()`, and the same in `zoom.frag`). Both textures and the
+   tileset are sRGB, so the sampler blends linear light.
+
+Over the map the second pass draws the sprites (`Map_window::set_sprites()`): images of the tileset at a fractional place with an
+opacity. They have the same filter, the area outside of the image counts as transparent, and the sample stays inside the image, so
+nothing of the neighbors in the tileset gets into the edges. Text comes last, at the resolution of the window.
+
+`Map_projection` (`core/map_projection.hpp`) is the only mapping between pixels of the window and texels of the map. The drawing, the
+hex under the pointer (with `Pixel_lookup`), the markers, the sprites, the text and the odds tooltip use it. Positions have y down and count
+from the top left of the window; texels count from the middle of the center tile. The hex under the pointer is the one at the center of the pixel. The wheel
+zooms around the pointer, the keys `.` and `,` around the center of the window.
+
 ## Matchup simulation
 
 `hextiles_sim --matchups`, started in the clone, lets every unit type that can be produced attack every other one and the
@@ -414,9 +436,13 @@ step has another value). The log names each step and the reason when one fails.
 | `{"enter": {"item", "window", "index", "text"}}` | Replaces the text of a field |
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |
 | `{"point_hex": {"x", "y"}}` | Moves the pointer onto a hex of the map, scrolled into view, without a click |
+| `{"map_view": {"x", "y", "zoom", "offset": [x, y]}}` | Puts the hex into the center of the map window, then scrolls by the offset in pixels |
+| `{"point_map": {"x", "y"}}`, `{"click_map": {"x", "y"}}` | Moves the pointer to a pixel of the map window, counted from its top left; the second one clicks there |
+| `{"wheel": <steps>}` | Turns the mouse wheel where the pointer is |
+| `{"map_sprites": [{"x", "y", "offset": [x, y], "shape": [x, y], "opacity"}]}` | Replaces the sprites of "Drawing the map": the hex, the offset from it in texels, and the place of the image in the tileset |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -427,4 +453,5 @@ with the units of the others (`--only-players`). It
 compares the battle oracle window with the matrix of `hextiles_sim` (`--only-oracle`), and watches a game of two bots to its end
 (`--only-observe`). `--only-replay` plays a game of bots into a file, kills the host in the middle of another, opens its file in a
 new process (the timeline, scrub, drag, jumps, a click on a report), opens the complete game from the menu without a host, and
-checks that the file of a game with a human is refused while it runs.
+checks that the file of a game with a human is refused while it runs. `--only-zoom` compares the pixels of the map at whole and fractional
+zooms with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, and the wheel.

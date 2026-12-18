@@ -33,6 +33,7 @@ namespace erhe::graphics{
     class Shader_resource;
     class Shader_stages;
     class Texture;
+    class Texture_heap;
 }
 namespace erhe::imgui {
     class Imgui_renderer;
@@ -52,6 +53,7 @@ public:
         erhe::imgui::Imgui_renderer&    imgui_renderer,
         Tiles&                          tiles
     );
+    ~Tile_renderer() noexcept;
 
     // Public API
     [[nodiscard]] auto tileset_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&;
@@ -138,6 +140,7 @@ private:
     erhe::graphics::Shader_stages             m_shader_stages;
     std::shared_ptr<erhe::graphics::Texture>  m_tileset_texture;
     Image                                     m_tileset_image;
+    std::unique_ptr<erhe::graphics::Texture_heap> m_texture_heap; // has only the tileset
 
     erhe::graphics::Ring_buffer_client        m_vertex_buffer;
     erhe::graphics::Ring_buffer_client        m_projection_buffer;

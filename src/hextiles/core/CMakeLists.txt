@@ -32,8 +32,12 @@ erhe_target_sources_grouped(
     game_state.hpp
     map.cpp
     map.hpp
+    map_projection.cpp
+    map_projection.hpp
     movement.cpp
     movement.hpp
+    pixel_lookup.cpp
+    pixel_lookup.hpp
     player_view.cpp
     player_view.hpp
     random.cpp
@@ -67,6 +71,7 @@ target_link_libraries(${_target}
         erhe::log
         erhe::verify
         etl::etl
+        glm::glm-header-only
     PRIVATE
         fmt::fmt
         nlohmann_json::nlohmann_json

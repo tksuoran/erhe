@@ -46,7 +46,13 @@ auto Map_primary_brush_command::try_call() -> bool
 
 auto Map_primary_brush_command::try_call_with_input(erhe::commands::Input_arguments& input) -> bool
 {
-    map_editor.hover(input.variant.vector2.absolute_value);
+    // Only a motion has a position: the press and the calls while the button is held do not
+    const bool is_motion =
+        (get_command_state() == erhe::commands::State::Active) &&
+        (input.variant.vector2.relative_value != glm::vec2{0.0f, 0.0f});
+    if (is_motion) {
+        map_editor.hover(input.variant.vector2.absolute_value);
+    }
     return try_call();
 }
 

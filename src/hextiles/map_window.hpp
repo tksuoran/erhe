@@ -2,8 +2,11 @@
 
 #include "hextiles.hpp"
 #include "coordinate.hpp"
+#include "map_projection.hpp"
 #include "pixel_lookup.hpp"
+#include "tile_shape.hpp"
 #include "types.hpp"
+#include "zoom_renderer.hpp"
 
 #include "erhe_commands/command.hpp"
 #include "erhe_commands/input_arguments.hpp"
@@ -11,6 +14,7 @@
 #include "erhe_window/window_event_handler.hpp"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
@@ -112,6 +116,17 @@ public:
     uint32_t         color{0xffffffffu}; // 0xAABBGGRR
 };
 
+// An image of the tileset over the map, at a fractional place and with an opacity
+class Map_sprite
+{
+public:
+    Tile_coordinate  position;
+    glm::vec2        texel_offset{0.0f, 0.0f}; // from the place of a tile at the position
+    Pixel_coordinate shape;                    // in the tileset
+    glm::ivec2       size        {Tile_shape::full_width, Tile_shape::height};
+    float            opacity     {1.0f};
+};
+
 class Map_window : public erhe::imgui::Framebuffer_window
 {
 public:
@@ -132,6 +147,8 @@ public:
     // Implements Framebuffer_window
     [[nodiscard]] auto get_size(glm::vec2 available_size) const -> glm::vec2 override;
 
+    void update_render_pass() override;
+
     // Implements Imgui_window
     void imgui               ()                     override; // overrides Framebuffer_window
     auto flags               () -> ImGuiWindowFlags override;
@@ -144,6 +161,7 @@ public:
     // Public API
     void set_map          (const Map* map, const Unit_tile_layer* unit_tiles = nullptr); // without a map the window is empty
     void set_markers      (std::span<const Map_marker> markers);
+    void set_sprites      (std::span<const Map_sprite> sprites);
     void set_click_handler  (Click_handler handler);
     void set_hover_handler  (Hover_handler handler);
     void set_tooltip_handler(Tooltip_handler handler); // called inside the window while the pointer is on a hex
@@ -168,22 +186,31 @@ public:
     [[nodiscard]] auto wrap_center  (Tile_coordinate in) const -> Tile_coordinate;
     [[nodiscard]] bool hit_tile     (Tile_coordinate tile_coordinate) const;
     [[nodiscard]] auto pixel_to_tile(Pixel_coordinate pixel_coordinate) const -> Tile_coordinate;
-    void scale_zoom   (float scale);
-    void set_zoom     (float scale);
+    void scale_zoom   (float scale); // keeps the center of the window in place
+    void zoom_pointer (float scale); // keeps what is under the pointer in place
+    void set_zoom     (float zoom);
+    void set_view     (Tile_coordinate center_tile, float zoom, glm::vec2 pixel_offset); // for a script
 
     auto tile_image   (terrain_tile_t terrain, int scale = 1) -> bool;
-    [[nodiscard]] auto tile_position(Tile_coordinate coordinate) const -> glm::vec2;
+    [[nodiscard]] auto tile_position(Tile_coordinate coordinate) const -> glm::vec2; // the top left of its image in the content, y down
 
     [[nodiscard]] auto get_hover_window_position() const -> std::optional<glm::vec2>       { return m_hover_window_position; }
     [[nodiscard]] auto get_hover_tile_position  () const -> std::optional<Tile_coordinate> { return m_hover_tile_position; }
+    [[nodiscard]] auto get_hover_terrain_tile   () const -> std::optional<terrain_tile_t>;
+    [[nodiscard]] auto get_zoom                 () const -> float     { return m_projection.get_zoom(); }
+    [[nodiscard]] auto get_content_position     () const -> glm::vec2 { return glm::vec2{m_content_rect_x, m_content_rect_y}; }
+    [[nodiscard]] auto get_content_size         () const -> glm::vec2 { return glm::vec2{m_content_rect_width, m_content_rect_height}; }
 
 private:
-    [[nodiscard]] auto normalize       (Pixel_coordinate pixel_coordinate) const -> Pixel_coordinate;
-    [[nodiscard]] auto find_tile_center(Tile_coordinate tile) const -> glm::vec2; // in the content, from its top left
+    [[nodiscard]] auto get_tile_corner (Tile_coordinate tile) const -> glm::ivec2; // in texels of m_projection
+    [[nodiscard]] auto find_tile_center(Tile_coordinate tile) const -> glm::vec2;  // in the content, from its top left
 
     void handle_mouse();
     void set_hover_tile(std::optional<Tile_coordinate> position);
     void draw_markers();
+    void blit_texels  (Pixel_coordinate shape, glm::ivec2 position, uint32_t color) const; // position in m_texel_texture
+    void render_texels(erhe::graphics::Command_buffer& command_buffer);
+    void render_zoomed(erhe::graphics::Command_buffer& command_buffer);
 
     // Commands
     erhe::renderer::Text_renderer& m_text_renderer;
@@ -206,11 +233,16 @@ private:
     const Unit_tile_layer*        m_unit_tiles  {nullptr}; // null: no units are drawn
     Pixel_lookup                  m_pixel_lookup;
     int                           m_grid        {0}; // 2
-    float                         m_zoom        {1.0f};
-    glm::vec2                     m_pixel_offset{0.0f, 0.0f};
-    Tile_coordinate               m_center_tile {0, 0};
+    Map_projection                m_projection;
+
+    // The map in view with one pixel for each texel; has the size for the smallest zoom, so a zoom step does not remake it
+    std::shared_ptr<erhe::graphics::Texture>     m_texel_texture;
+    std::unique_ptr<erhe::graphics::Render_pass> m_texel_render_pass;
+    Zoom_renderer                 m_zoom_renderer;
+    std::vector<Zoom_quad>        m_sprite_quads; // of one frame
 
     std::vector<Map_marker>       m_markers;
+    std::vector<Map_sprite>       m_sprites;
     Click_handler                 m_click_handler;
     Hover_handler                 m_hover_handler;
     Tooltip_handler               m_tooltip_handler;

@@ -1,6 +1,7 @@
 #include "script/view_summary.hpp"
 
 #include "game/game.hpp"
+#include "map_window.hpp"
 #include "oracle_explorer.hpp"
 #include "player_control.hpp"
 #include "replay_control.hpp"
@@ -295,6 +296,24 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
         add_view(tiles, replay.is_open() ? nullptr : &control.get_orders(), *source.get_view(), summary);
     }
     return summary;
+}
+
+auto make_map_window_summary(const Map_window& map_window) -> nlohmann::json
+{
+    if (!map_window.is_window_visible()) {
+        return nlohmann::json{};
+    }
+    const glm::vec2                      position      = map_window.get_content_position();
+    const glm::vec2                      size          = map_window.get_content_size();
+    const std::optional<Tile_coordinate> hover_tile    = map_window.get_hover_tile_position();
+    const std::optional<terrain_tile_t>  hover_terrain = map_window.get_hover_terrain_tile();
+    return nlohmann::json{
+        {"position",      nlohmann::json::array({position.x, position.y})},
+        {"size",          nlohmann::json::array({size.x, size.y})},
+        {"zoom",          map_window.get_zoom()},
+        {"hover_tile",    hover_tile.has_value()    ? to_json(hover_tile.value())           : nlohmann::json{}},
+        {"hover_terrain", hover_terrain.has_value() ? nlohmann::json(hover_terrain.value()) : nlohmann::json{}}
+    };
 }
 
 } // namespace hextiles

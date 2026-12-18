@@ -70,6 +70,12 @@ private:
     [[nodiscard]] auto run_enter     (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_click_hex (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_point_hex (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_map_view  (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_map_sprites(const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_point_map (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_click_map (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_wheel     (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto point_at_map  (const nlohmann::json& arguments) -> std::optional<glm::vec2>; // once the map has the pointer there
     [[nodiscard]] auto point_at_hex  (Tile_coordinate hex) -> std::optional<glm::vec2>; // the center, once the pointer is on the hex
     [[nodiscard]] auto run_key       (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_replay_to (const nlohmann::json& arguments) -> Step_state;

@@ -1,52 +1,18 @@
 #include "pixel_lookup.hpp"
 
-#include "texture_util.hpp"
-#include "hextiles_log.hpp"
-#include "tiles.hpp"
+#include "core_log.hpp"
 
-#include "erhe_verify/verify.hpp"
+#include <fmt/format.h>
 
-#include <bitset>
+#include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <map>
+#include <sstream>
 
 namespace hextiles {
 
-using tile_mask_t = std::bitset<Tile_shape::full_size>;
-
-//tile_mask_t get_mask_bits();
-
-auto get_mask_bits() -> tile_mask_t
-{
-    const auto mask = load_png("res/hextiles/mask.png");
-
-    tile_mask_t res;
-    const std::uint8_t* const mask_pixels = mask.data.data();
-    if (mask.data.empty()) {
-#if defined(ERHE_PNG_LIBRARY_NONE)
-        log_pixel_lookup->error("Unable to load image due to ERHE_PNG_LIBRARY_NONE build configuration. Exiting program.");
-#elif !defined(ERHE_PNG_LIBRARY_MANGO)
-        log_pixel_lookup->error("Unable to load image, check ERHE_PNG_LIBRARY build configuration. Exiting program.");
-#else
-        log_pixel_lookup->error("Unable to load image, check program working directory. Exiting program.");
-#endif
-        std::abort();
-    }
-    if (mask.data.size() != Tile_shape::full_width * Tile_shape::height * 4) {
-        ERHE_FATAL("mask.png size mismatch");
-    }
-    for (size_t y = 0; y < Tile_shape::height; ++y) {
-        for (size_t x = 0; x < Tile_shape::full_width; ++x) {
-            const std::uint8_t r         = mask_pixels[y * mask.info.row_stride + x * 4];
-            const size_t       bit_index = x + y * Tile_shape::full_width;
-            res.set(bit_index, r != std::uint8_t{0u});
-        }
-    }
-
-    return res;
-}
-
-Pixel_lookup::Pixel_lookup()
+Pixel_lookup::Pixel_lookup(const Tile_mask& mask_bits)
 {
     constexpr static coordinate_t unset_coordinate = std::numeric_limits<coordinate_t>::max();
 
@@ -60,7 +26,6 @@ Pixel_lookup::Pixel_lookup()
         }
     }
 
-    const tile_mask_t mask_bits = get_mask_bits();
     for (coordinate_t tx = -1; tx < 2; ++tx) {
         const pixel_t x0       = static_cast<pixel_t>(tx * Tile_shape::interleave_width);
         const pixel_t y_offset = is_odd(tx) ? Tile_shape::odd_y_offset : 0;

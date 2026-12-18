@@ -73,6 +73,26 @@ auto load_png(const std::filesystem::path& path) -> Image
     return image;
 }
 
+auto load_tile_mask() -> Tile_mask
+{
+    const Image mask = load_png("res/hextiles/mask.png");
+    if (mask.data.empty()) {
+        log_image->error("The shape of the hexes can not be loaded: check the working directory and ERHE_PNG_LIBRARY");
+        std::abort();
+    }
+    if ((mask.info.width != Tile_shape::full_width) || (mask.info.height != Tile_shape::height)) {
+        ERHE_FATAL("mask.png size mismatch");
+    }
+    Tile_mask tile_mask;
+    for (std::size_t y = 0; y < Tile_shape::height; ++y) {
+        for (std::size_t x = 0; x < Tile_shape::full_width; ++x) {
+            const std::uint8_t red = mask.data[(y * mask.info.row_stride) + (x * 4)];
+            tile_mask.set(x + (y * Tile_shape::full_width), red != 0);
+        }
+    }
+    return tile_mask;
+}
+
 #if 0
 void mask_tile(
     const int          tile_x,

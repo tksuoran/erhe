@@ -15,6 +15,7 @@ add_executable(${_target}
     test_full_view.cpp
     test_game_setup.cpp
     test_map.cpp
+    test_map_projection.cpp
     test_movement.cpp
     test_player_view.cpp
     test_production.cpp

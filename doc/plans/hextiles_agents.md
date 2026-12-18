@@ -285,11 +285,9 @@ Step 5 (the observer UI) is built: `doc/hextiles.md` "Observing a game", "Bots".
 Step 6 (recording files, the Replays window, the timeline) is built: `doc/hextiles.md` "Recording files". The program of Windows has
 its own file and lock code, which was not compiled yet.
 
-6a. Smooth zoom without seams (`opus`). A21. Checks: the positions and the filter weights as functions without a window, tested at
-   several zooms and offsets; `hextiles_verify.py --only-zoom`: first a screenshot of the present errors at a zoom such as 4.83,
-   then at whole zooms with a whole offset the terrain equal in every pixel to zoom 1 enlarged, and at fractional zooms equal,
-   within rounding, to the exact area average of zoom 1 enlarged, computed by the script. Re-run: `--only-zoom`, and the orchestrator looks at
-   the screenshots. Needs the user: how zooming and scrolling feel.
+Step 6a (smooth zoom, A21) is built: `doc/hextiles.md`. It was run on Vulkan only. For step 6b: `Map_window::set_sprites()` draws tiles
+at fractional places; it draws each once, while a map smaller than the window shows its hexes more than once.
+
 6b. Animation and sound (`opus`). A19 and A20 in two commits. `play/` decides what is shown and played at a given time and is
    tested without a device; `Map_presenter` draws it and a small class in `game/` owns the miniaudio engine. Checks:
    `hextiles_play_tests` with a given time: the order, the skipping, the edge of the torus, a move out of sight, the

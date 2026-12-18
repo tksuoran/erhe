@@ -114,6 +114,16 @@ void Script_input::drag(const glm::vec2 from, const glm::vec2 to, const erhe::wi
     end_gesture();
 }
 
+void Script_input::wheel(const float steps)
+{
+    begin_gesture();
+    erhe::window::Input_event event = make_event(erhe::window::Input_event_type::mouse_wheel_event);
+    event.u.mouse_wheel_event = erhe::window::Mouse_wheel_event{.x = 0.0f, .y = steps, .modifier_mask = 0};
+    add(event);
+    ++m_end_frame;
+    end_gesture();
+}
+
 void Script_input::press_key(const erhe::window::Keycode key, const erhe::window::Key_modifier_mask modifier_mask)
 {
     begin_gesture();

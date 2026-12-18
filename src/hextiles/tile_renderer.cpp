@@ -195,7 +195,10 @@ Tile_renderer::Tile_renderer(
     }
 
     compose_tileset_texture(init_command_buffer);
+    m_texture_heap = std::make_unique<erhe::graphics::Texture_heap>(m_graphics_device, *m_tileset_texture, m_nearest_sampler, &m_bind_group_layout, 1);
 }
+
+Tile_renderer::~Tile_renderer() noexcept = default;
 
 static constexpr std::string_view c_text_renderer_initialize_component{"Tile_renderer::initialize_component()"};
 
@@ -734,13 +737,8 @@ void Tile_renderer::render(erhe::graphics::Render_command_encoder& render_encode
         return;
     }
 
-    erhe::graphics::Texture_heap texture_heap{
-        m_graphics_device,
-        *m_tileset_texture.get(),
-        m_nearest_sampler,
-        &m_bind_group_layout
-    };
-    const uint64_t handle = texture_heap.allocate(m_tileset_texture.get(), &m_nearest_sampler);
+    m_texture_heap->reset_heap(render_encoder.get_command_buffer());
+    const uint64_t handle = m_texture_heap->allocate(m_tileset_texture.get(), &m_nearest_sampler);
 
     erhe::graphics::Ring_buffer_range& vertex_buffer_range     = m_vertex_buffer_range.value();
     erhe::graphics::Ring_buffer_range  projection_buffer_range = m_projection_buffer.acquire(erhe::graphics::Ring_buffer_usage::CPU_write, m_projection_block.get_size_bytes());
@@ -754,7 +752,7 @@ void Tile_renderer::render(erhe::graphics::Render_command_encoder& render_encode
 
     const glm::mat4 clip_from_window = erhe::math::create_orthographic(
         static_cast<float>(viewport.x), static_cast<float>(viewport.width),
-        static_cast<float>(viewport.y), static_cast<float>(viewport.height),
+        static_cast<float>(viewport.height), static_cast<float>(viewport.y), // y goes down
         0.0f,
         1.0f
     );
@@ -790,7 +788,7 @@ void Tile_renderer::render(erhe::graphics::Render_command_encoder& render_encode
 
     m_projection_buffer.bind(render_encoder, projection_buffer_range);
 
-    texture_heap.bind(render_encoder);
+    m_texture_heap->bind(render_encoder);
 
     render_encoder.draw_indexed_primitives(
         m_pipeline.data.input_assembly.primitive_topology,
@@ -802,7 +800,7 @@ void Tile_renderer::render(erhe::graphics::Render_command_encoder& render_encode
     projection_buffer_range.release();
     vertex_buffer_range.release();
 
-    texture_heap.unbind(render_encoder.get_command_buffer());
+    m_texture_heap->unbind(render_encoder.get_command_buffer());
 
     m_vertex_buffer_range.reset();
 }

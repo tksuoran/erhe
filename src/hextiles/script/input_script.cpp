@@ -175,6 +175,11 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("enter"     )) { return run_enter     (step.at("enter"     )); }
     if (step.contains("click_hex" )) { return run_click_hex (step.at("click_hex" )); }
     if (step.contains("point_hex" )) { return run_point_hex (step.at("point_hex" )); }
+    if (step.contains("map_view"  )) { return run_map_view  (step.at("map_view"  )); }
+    if (step.contains("map_sprites")) { return run_map_sprites(step.at("map_sprites")); }
+    if (step.contains("point_map" )) { return run_point_map (step.at("point_map" )); }
+    if (step.contains("click_map" )) { return run_click_map (step.at("click_map" )); }
+    if (step.contains("wheel"     )) { return run_wheel     (step.at("wheel"     )); }
     if (step.contains("key"       )) { return run_key       (step.at("key"       )); }
     if (step.contains("screenshot")) { return run_screenshot(step.at("screenshot")); }
     if (step.contains("view"      )) { return run_view      (step.at("view"      )); }
@@ -451,6 +456,76 @@ auto Input_script::run_point_hex(const nlohmann::json& arguments) -> Step_state
     return point_at_hex(hex).has_value() ? Step_state::done : Step_state::running;
 }
 
+auto Input_script::run_map_view(const nlohmann::json& arguments) -> Step_state
+{
+    const std::vector<float> offset = arguments.value("offset", std::vector<float>{0.0f, 0.0f});
+    if (offset.size() != 2) {
+        m_status = "the offset has two numbers";
+        return Step_state::failed;
+    }
+    m_context.map_window.set_view(
+        Tile_coordinate{arguments.at("x").get<coordinate_t>(), arguments.at("y").get<coordinate_t>()},
+        arguments.at("zoom").get<float>(),
+        glm::vec2{offset[0], offset[1]}
+    );
+    return Step_state::done;
+}
+
+auto Input_script::run_map_sprites(const nlohmann::json& arguments) -> Step_state
+{
+    std::vector<Map_sprite> sprites;
+    for (const nlohmann::json& sprite : arguments) {
+        sprites.push_back(
+            Map_sprite{
+                .position     = Tile_coordinate{sprite.at("x").get<coordinate_t>(), sprite.at("y").get<coordinate_t>()},
+                .texel_offset = glm::vec2{sprite.at("offset").at(0).get<float>(), sprite.at("offset").at(1).get<float>()},
+                .shape        = Pixel_coordinate{sprite.at("shape").at(0).get<pixel_t>(), sprite.at("shape").at(1).get<pixel_t>()},
+                .opacity      = sprite.value("opacity", 1.0f)
+            }
+        );
+    }
+    m_context.map_window.set_sprites(sprites);
+    return Step_state::done;
+}
+
+auto Input_script::point_at_map(const nlohmann::json& arguments) -> std::optional<glm::vec2>
+{
+    const glm::vec2 position_in_map{arguments.at("x").get<float>(), arguments.at("y").get<float>()};
+    const glm::vec2 position = m_context.map_window.get_content_position() + position_in_map;
+    if (m_phase == 0) {
+        m_input.move(position);
+        m_phase = 1;
+        return std::nullopt;
+    }
+    if (m_context.map_window.get_hover_window_position() != position_in_map) {
+        m_status = "the map is not under the pointer";
+        m_phase  = 0;
+        return std::nullopt;
+    }
+    return position;
+}
+
+auto Input_script::run_point_map(const nlohmann::json& arguments) -> Step_state
+{
+    return point_at_map(arguments).has_value() ? Step_state::done : Step_state::running;
+}
+
+auto Input_script::run_click_map(const nlohmann::json& arguments) -> Step_state
+{
+    const std::optional<glm::vec2> position = point_at_map(arguments);
+    if (!position.has_value()) {
+        return Step_state::running;
+    }
+    m_input.click(position.value(), erhe::window::Mouse_button_left);
+    return Step_state::done;
+}
+
+auto Input_script::run_wheel(const nlohmann::json& arguments) -> Step_state
+{
+    m_input.wheel(arguments.get<float>());
+    return Step_state::done;
+}
+
 auto Input_script::run_key(const nlohmann::json& arguments) -> Step_state
 {
     const erhe::window::Keycode key = erhe::window::keycode_from_string(arguments.get<std::string>());
@@ -529,6 +604,7 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     partial_path += ".partial";
     nlohmann::json       summary       = make_view_summary(m_context.tiles, m_context.menu_window.get_game());
     summary["items"] = list_items();
+    summary["map_window"] = make_map_window_summary(m_context.map_window);
     const Oracle_window& oracle_window = m_context.menu_window.get_oracle_window();
     summary["oracle"] = oracle_window.is_window_visible() ? make_oracle_summary(m_context.tiles, oracle_window.get_explorer()) : nlohmann::json{};
     {

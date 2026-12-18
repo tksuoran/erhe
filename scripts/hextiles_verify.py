@@ -6,7 +6,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
 
     python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>]
                                        [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
-                                       [--only-observe] [--only-replay]
+                                       [--only-observe] [--only-replay] [--only-zoom]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -21,6 +21,9 @@ Groups; without an --only-* option all of them run:
                  new process that opens its file up to the last command, the timeline (scrub, drag, jumps, a click on a
                  report), a complete game opened from the menu without a host, and the file of a game with a human that
                  can not be opened while it runs
+  --only-zoom    the map drawing: at whole zooms every pixel is that of zoom 1 enlarged, at fractional zooms the average of
+                 the texels it covers, computed here; a tile drawn over the map at a fractional place; the hex under the
+                 pointer near its edges, in a game and in the map editor; the wheel (needs numpy and Pillow)
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -1466,6 +1469,224 @@ def play_games(host, client, players):
     play_short_game(host, client)
 
 
+# A coast with mountains on the map of the map editor
+ZOOM_CENTER = (56, 40)
+ZOOM_SHOWN = (4.83, (0.0, 0.0))
+# What a device may do to the exact average. Its result becomes a level of 8 bits: half a level for the rounding and a part
+# of a level for how exactly it converts linear light to sRGB (0.8 in all with exact weights). The weights of a bilinear
+# sample have steps of 1/256 on a desktop device, and those of the four texels are products of them, rounded again: 1.1 steps
+# for each axis were seen, times the contrast of the texels in linear light
+LEVEL_ERROR = 0.85
+WEIGHT_ERROR = 1.25 / 256.0
+FLOAT_ERROR = 2.0e-5
+PAINT_CENTER = (40, 40)  # sea, the brush has plain
+
+
+def to_linear(levels):
+    import numpy
+    c = numpy.asarray(levels, dtype=numpy.float64) / 255.0
+    return numpy.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def to_levels(linear):
+    import numpy
+    c = numpy.clip(linear, 0.0, 1.0)
+    return 255.0 * numpy.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1.0 / 2.4) - 0.055)
+
+
+def map_view(zoom, offset=(0.0, 0.0), center=ZOOM_CENTER):
+    return {"map_view": {"x": center[0], "y": center[1], "zoom": zoom, "offset": list(offset)}}
+
+
+def map_center(size):
+    """The pixel corner of the window that the middle of the center hex is at, without an offset."""
+    return int(size[0]) // 2, (int(size[1]) + 1) // 2
+
+
+def map_image(player, name, *steps):
+    """The levels of the pixels of the map window."""
+    import numpy
+    from PIL import Image
+    path = player._path(name + ".png")
+    view = player.play(*steps, {"screenshot": path})
+    x, y = (int(value) for value in view["map_window"]["position"])
+    width, height = (int(value) for value in view["map_window"]["size"])
+    return numpy.array(Image.open(path).convert("RGB"))[y:y + height, x:x + width]
+
+
+def texel_spans(pixel_count, center, zoom, offset):
+    """For each pixel the two texels it can cover, from the middle of the center hex, and its share of the second one."""
+    import numpy
+    zoom = float(numpy.float32(zoom))
+    begin = (numpy.arange(pixel_count) - center + float(numpy.float32(offset))) / zoom
+    first = numpy.floor(begin + 1.0e-6).astype(int)
+    second_share = numpy.clip((begin + 1.0 / zoom - (first + 1)) * zoom, 0.0, 1.0)
+    return first, second_share
+
+
+def average(image, x_spans, y_spans):
+    """The area average of the texels of an image under each pixel, and how far the weights of a sampler can be off."""
+    import numpy
+    (x, wx), (y, wy) = x_spans, y_spans
+    wx, wy = wx[None, :, None], wy[:, None, None]
+    a, b, c, d = image[numpy.ix_(y, x)], image[numpy.ix_(y, x + 1)], image[numpy.ix_(y + 1, x)], image[numpy.ix_(y + 1, x + 1)]
+    result = (a * (1 - wx) + b * wx) * (1 - wy) + (c * (1 - wx) + d * wx) * wy
+    contrast_x = numpy.maximum(abs(b - a), abs(d - c))
+    contrast_y = numpy.maximum(abs(c - a), abs(d - b))
+    return result, WEIGHT_ERROR * (contrast_x + contrast_y) + FLOAT_ERROR
+
+
+def check_average(image, expected, tolerance, text, inner):
+    """A pixel is right when a value within the tolerance, in linear light, can become its level."""
+    import numpy
+    levels = image[inner].astype(numpy.float64)
+    low, high = to_linear(numpy.maximum(levels - LEVEL_ERROR, 0.0)), to_linear(numpy.minimum(levels + LEVEL_ERROR, 255.0))
+    outside = numpy.maximum(numpy.maximum(low - expected[inner], expected[inner] - high), 0.0)
+    level_difference = abs(levels - to_levels(expected[inner]))
+    check(bool((outside <= tolerance[inner]).all()),
+          f"{text}: largest difference {level_difference.max():.2f} levels of 255, mean {level_difference.mean():.3f}; "
+          f"{outside.max():.5f} of linear light beyond {LEVEL_ERROR} levels, {(outside / tolerance[inner]).max():.2f} of the limit")
+
+
+def check_drawing(player):
+    import numpy
+    from PIL import Image
+    player.play(click("Map Editor", "Menu"), {"key": "g"}, click("Elevation", "Map Generator"))  # the pointer leaves the map
+    reference = map_image(player, "30_zoom_1", map_view(1.0))
+    linear = to_linear(reference)
+    height, width = reference.shape[:2]
+    center = map_center((width, height))
+    inner = (slice(1, height - 1), slice(1, width - 1))  # the border of the window is drawn over the map
+
+    for zoom, offset in ((2, (6, 4)), (3, (5, 7)), (5, (0, 0)), (5, (7, 3)), (8, (1, 90)), (21, (40, 10))):
+        image = map_image(player, f"31_zoom_{zoom}_{offset[0]}_{offset[1]}", map_view(zoom, offset))
+        x = (numpy.arange(width) - center[0] + offset[0]) // zoom + center[0]
+        y = (numpy.arange(height) - center[1] + offset[1]) // zoom + center[1]
+        difference = abs(image.astype(int) - reference[numpy.ix_(y, x)].astype(int))[inner]
+        check(difference.max() == 0, f"zoom {zoom} offset {offset}: every pixel is that of zoom 1 enlarged, {(difference.max(axis=2) > 0).sum()} differ")
+
+    print(f"     {player._path('32_zoom_4.83_0.png')}", flush=True)
+    for index, (zoom, offset) in enumerate((ZOOM_SHOWN, (4.83, (3.3, 7.6)), (1.1, (0.0, 0.0)), (1.37, (3.3, 7.6)), (2.5, (0.5, 0.25)), (3.0, (1.5, 2.25)), (11.3, (100.7, 60.1)))):
+        image = map_image(player, f"32_zoom_{zoom}_{index}", map_view(zoom, offset))
+        (x, wx), (y, wy) = texel_spans(width, center[0], zoom, offset[0]), texel_spans(height, center[1], zoom, offset[1])
+        expected, tolerance = average(linear, (x + center[0], wx), (y + center[1], wy))
+        check_average(image, expected, tolerance, f"zoom {zoom} offset {offset}", inner)
+
+    # Tiles over the map. These two have tiles of other colors on all sides in the tileset
+    tileset = numpy.array(Image.open(os.path.join(REPO_ROOT, "res", "hextiles", "hextiles.png")).convert("RGBA"))
+    sprites = [{"x": 56, "y": 40, "offset": [3.37, -2.81], "shape": [42, 0], "opacity": 1.0}, {"x": 59, "y": 41, "offset": [0.5, 4.2], "shape": [84, 36], "opacity": 0.4}]
+    for zoom, offset in ((4.83, (3.3, 7.6)), (1.37, (0.0, 0.0)), (5.0, (0.0, 0.0))):
+        background = to_linear(map_image(player, f"33_background_{zoom}", map_view(zoom, offset), {"map_sprites": []}))
+        image = map_image(player, f"33_sprites_{zoom}", {"map_sprites": sprites})
+        expected, tolerance = background.copy(), numpy.full(background.shape, FLOAT_ERROR)
+        for sprite in sprites:
+            column, row = sprite["x"] - 56, sprite["y"] - 40
+            corner = (column * 11 - 7 + sprite["offset"][0], row * 12 - 6 - (6 if column % 2 else 0) + sprite["offset"][1])
+            left, top = sprite["shape"]
+            tile = numpy.zeros((18, 20, 4))  # transparent all around
+            source = tileset[top:top + 12, left:left + 14]
+            tile[3:15, 3:17, :3] = to_linear(source[..., :3]) * (source[..., 3:] == 255)
+            tile[3:15, 3:17, 3] = source[..., 3] / 255.0
+            spans = []
+            for axis, (count, size) in enumerate(((width, 14), (height, 12))):
+                first, share = texel_spans(count, center[axis] + corner[axis] * float(numpy.float32(zoom)), zoom, offset[axis])
+                spans.append((numpy.clip(first + 3, 0, size + 4), share))
+            color, color_tolerance = average(tile, *spans)
+            opacity = sprite["opacity"]
+            # Half a level of the background is lost in its screenshot
+            tolerance += color_tolerance[..., :3] + color_tolerance[..., 3:] + (color[..., 3:] > 0) * (to_linear(to_levels(expected) + 0.5) - expected)
+            expected = expected * (1.0 - opacity * color[..., 3:]) + opacity * color[..., :3]
+        check_average(image, expected, tolerance, f"two tiles over the map at zoom {zoom}, one with opacity 0.4, nothing of their neighbors in the tileset", inner)
+        check(bool((image != to_levels(background).round().astype(int)).any()), "and they are there")
+    print(f"     {player._path('33_sprites_4.83.png')}", flush=True)
+    player.play({"map_sprites": []})
+
+
+def edge_pixels(view, zoom, offset):
+    """Pixels of the map window just inside and just outside of the hex in the center, with the hex that each belongs to."""
+    import numpy
+    from PIL import Image
+    mask = numpy.array(Image.open(os.path.join(REPO_ROOT, "res", "hextiles", "mask.png")).convert("RGB"))[..., 0] > 0
+    center = map_center(view["map_window"]["size"])
+    size = (14, 12)
+
+    def pixel(texel, side):
+        """The first or the last pixel with its center in the texel."""
+        result = []
+        for axis in (0, 1):
+            begin = (texel[axis] - size[axis] // 2) * zoom - offset[axis] + center[axis]
+            first, last = int(numpy.ceil(begin - 0.5)), int(numpy.ceil(begin + zoom - 0.5)) - 1
+            result.append(first if side[axis] < 0 else last)
+        return result
+
+    pixels = []
+    for y in (0, 2, 5, 6, 9, 11):
+        inside = numpy.flatnonzero(mask[y])
+        vertical = -1 if y < 6 else 1
+        for x, side in ((int(inside[0]), -1), (int(inside[-1]), 1)):
+            pixels.append((pixel((x, y), (side, vertical)), (0, 0)))
+            # The columns beside an even one are half a hex higher
+            pixels.append((pixel((x + side, y), (-side, vertical)), (side, 0 if y < 6 else 1)))
+    for x in (4, 9):
+        pixels.append((pixel((x, -1), (1, 1)), (0, -1)))
+        pixels.append((pixel((x, 12), (1, -1)), (0, 1)))
+    return pixels
+
+
+def check_edges(player, zoom, offset, click_step, get_hex, text):
+    """The pointer goes to pixels on both sides of the edges of ZOOM_CENTER; its column is even."""
+    view = player.play(map_view(zoom, offset))
+    wrong = []
+    pixels = edge_pixels(view, zoom, offset)
+    for (x, y), (column, row) in pixels:
+        view = player.play(map_view(zoom, offset), {click_step: {"x": x, "y": y}})
+        expected = [ZOOM_CENTER[0] + column, ZOOM_CENTER[1] + row]
+        if get_hex(view) != expected:
+            wrong.append((x, y, get_hex(view), expected))
+    check(not wrong, f"{text}: {len(pixels)} pixels at the edges of a hex {wrong[:4]}")
+
+
+def check_editor(player):
+    check_edges(player, 4.83, (3.3, 7.6), "point_map", lambda view: view["map_window"]["hover_tile"], "the pointer finds the hex at zoom 4.83")
+    check_edges(player, 1.37, (3.3, 7.6), "point_map", lambda view: view["map_window"]["hover_tile"], "the pointer finds the hex at zoom 1.37")
+
+    # The wheel keeps the place under the pointer, here a pixel inside the edge of a hex
+    view = player.play(map_view(4.83, (3.3, 7.6)))
+    (x, y), _ = edge_pixels(view, 4.83, (3.3, 7.6))[4]
+    view = player.play({"point_map": {"x": x, "y": y}})
+    start = view["map_window"]
+    for steps, count in ((1, 8), (-1, 14)):
+        for _ in range(count):
+            view = player.play({"wheel": steps})
+            if view["map_window"]["hover_tile"] != start["hover_tile"]:
+                break
+        check(view["map_window"]["hover_tile"] == start["hover_tile"] and abs(view["map_window"]["zoom"] - start["zoom"]) > 1.0,
+              f"{count} steps of the wheel to zoom {view['map_window']['zoom']:.2f} keep the pointer on the hex {start['hover_tile']}")
+
+    # The brush paints the hex under the pointer
+    view = player.play(map_view(4.83, (3.3, 7.6), PAINT_CENTER))
+    (x, y), _ = edge_pixels(view, 4.83, (3.3, 7.6))[0]
+    before = player.play({"point_map": {"x": x, "y": y}})["map_window"]["hover_terrain"]
+    view = player.play({"click_map": {"x": x, "y": y}})
+    after = view["map_window"]["hover_terrain"]
+    check(view["map_window"]["hover_tile"] == list(PAINT_CENTER) and after != before, f"a click near the edge paints this hex: terrain tile {before} becomes {after}")
+    player.screenshot("35_painted")
+
+
+def zoom_map(host, client, players):
+    check_drawing(host)
+    check_editor(host)
+    host.play(click("Back to Menu", "Map Tool"), {"wait": {"item": {"item": "Host Game"}}})
+    start_short_game(host, client)
+    check_edges(host, 4.83, (3.3, 7.6), "click_map", lambda view: view["selected_hex"], "a click selects the hex at zoom 4.83")
+    city = cities(host.view)[0]
+    host.play(map_view(4.83, (3.3, 7.6), city["location"]), click_hex(city["location"]))
+    check(host.view["selected_unit"] == city["id"], "and the city by its center")
+    host.screenshot("36_game")
+    for player in players:
+        check(player.quit() == 0, f"{player.name} ends without a failed step")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--hextiles", default=default_hextiles(), help="executable (repository-root relative or absolute)")
@@ -1477,8 +1698,9 @@ def main():
     parser.add_argument("--only-oracle", action="store_true", help="run this group")
     parser.add_argument("--only-observe", action="store_true", help="run this group")
     parser.add_argument("--only-replay", action="store_true", help="run this group")
+    parser.add_argument("--only-zoom", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay)
+    runs_all = not (args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -1492,6 +1714,8 @@ def main():
         groups.append(("hextiles_verify_observe", observe, 2))
     if runs_all or args.only_replay:
         groups.append(("hextiles_verify_replay", replay, 2))
+    if runs_all or args.only_zoom:
+        groups.append(("hextiles_verify_zoom", zoom_map, 2))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")

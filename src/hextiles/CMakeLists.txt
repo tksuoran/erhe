@@ -22,6 +22,8 @@ erhe_target_sources_grouped(
     res/hextiles/shaders/textured.frag
     res/hextiles/shaders/tile.vert
     res/hextiles/shaders/tile.frag
+    res/hextiles/shaders/zoom.vert
+    res/hextiles/shaders/zoom.frag
 )
 
 erhe_target_sources_grouped(
@@ -59,8 +61,6 @@ erhe_target_sources_grouped(
     map_window.hpp
     menu_window.cpp
     menu_window.hpp
-    pixel_lookup.cpp
-    pixel_lookup.hpp
     texture_util.cpp
     texture_util.hpp
     tile_renderer.cpp
@@ -69,6 +69,8 @@ erhe_target_sources_grouped(
     unit_tile_layer.hpp
     rendering.cpp
     rendering.hpp
+    zoom_renderer.cpp
+    zoom_renderer.hpp
     map_editor/map_editor.cpp
     map_editor/map_editor.hpp
     map_editor/map_tool_window.cpp

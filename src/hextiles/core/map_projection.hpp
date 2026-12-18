@@ -1,0 +1,80 @@
+#pragma once
+
+#include "coordinate.hpp"
+
+#include <glm/glm.hpp>
+
+namespace hextiles {
+
+class Pixel_lookup;
+
+// How one window pixel sees the texels of the map along one axis (doc/hextiles.md "Drawing the map")
+class Texel_sample
+{
+public:
+    int   first_texel  {0};
+    float second_weight{0.0f}; // of the texel after the first one; the first one has the rest
+    float coordinate   {0.0f}; // where a bilinear sample has these two weights
+};
+
+// For the center of a pixel at a place in texels; res/hextiles/shaders/zoom.frag does the same
+[[nodiscard]] auto get_texel_sample(float texel, float zoom) -> Texel_sample;
+
+// The share of the pixel that is inside an image of the given size in texels
+[[nodiscard]] auto get_texel_coverage(float texel, float zoom, float size) -> float;
+
+class Texel_rectangle
+{
+public:
+    glm::ivec2 position{0, 0};
+    glm::ivec2 size    {0, 0};
+};
+
+// Both corners are included
+class Tile_range
+{
+public:
+    Tile_coordinate first;
+    Tile_coordinate last;
+};
+
+// The one mapping between the pixels of the map window and the texels of the map. Pixels count from the top left of the
+// window, texels from the middle of the center tile; y goes down in both. Tiles are relative to the center tile here.
+class Map_projection
+{
+public:
+    static constexpr float min_zoom = 1.0f;
+
+    // How much larger than the window the part of the map in view can be, in texels, at any zoom
+    static constexpr int max_extra_texels = 4;
+
+    void set_window_size(glm::ivec2 size);
+    void set_zoom       (float zoom);
+    void zoom_at        (float scale, glm::vec2 window_position); // what is at the position stays there
+    void scroll         (glm::vec2 window_delta);
+    void scroll_to      (Tile_coordinate center_tile);
+
+    [[nodiscard]] auto get_zoom         () const -> float;
+    [[nodiscard]] auto get_center_tile  () const -> Tile_coordinate;
+    [[nodiscard]] auto get_window_size  () const -> glm::ivec2;
+    [[nodiscard]] auto get_window_center() const -> glm::vec2;
+
+    [[nodiscard]] auto window_to_texel(glm::vec2 window_position) const -> glm::vec2;
+    [[nodiscard]] auto texel_to_window(glm::vec2 texel) const -> glm::vec2;
+
+    [[nodiscard]] static auto get_tile_corner(Tile_coordinate relative_tile) -> glm::ivec2; // the top left texel of its image
+
+    // The tile at the center of a pixel; neither wrapped nor relative
+    [[nodiscard]] auto pixel_to_tile(const Pixel_lookup& pixel_lookup, Pixel_coordinate pixel) const -> Tile_coordinate;
+
+    [[nodiscard]] auto get_texels_in_view() const -> Texel_rectangle; // with a margin of a texel
+    [[nodiscard]] auto get_tiles_in_view () const -> Tile_range;      // all that have a texel there
+
+private:
+    glm::ivec2      m_window_size {0, 0};
+    float           m_zoom        {1.0f};
+    glm::vec2       m_pixel_offset{0.0f, 0.0f}; // of the center of the window from the middle of the center tile
+    Tile_coordinate m_center_tile {0, 0};       // its column is even: Pixel_lookup counts the columns from it
+};
+
+} // namespace hextiles
