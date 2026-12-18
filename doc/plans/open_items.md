@@ -51,6 +51,7 @@ work.
 | `editor_ui.md` | | |
 | `graphics_backends.md` | | 5, 6, 11, 39, 49 |
 | `quest.md` | | 1, 7, 8, 19 |
+| `network.md` | | |
 
 The topics are in the order to work them when the user names none (user,
 2026-12-14: "pick items you can work on without user interactive testing").
