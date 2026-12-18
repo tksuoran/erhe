@@ -2,7 +2,7 @@ from erhe_codegen import *
 
 struct("Network_config",
     reflect=True,
-    version=1,
+    version=2,
     short_desc="",
     long_desc="",
     developer=True,
@@ -44,6 +44,36 @@ struct("Network_config",
             default="34567",
             short_desc="",
             long_desc="",
+            visible=True,
+            developer=False
+        ),
+        field(
+            "upstream_trusted_certificates_file",
+            String,
+            added_in=2,
+            default='""',
+            short_desc="",
+            long_desc="PEM file of the certificates the client trusts; empty: the connection is not encrypted.",
+            visible=True,
+            developer=False
+        ),
+        field(
+            "downstream_certificate_file",
+            String,
+            added_in=2,
+            default='""',
+            short_desc="",
+            long_desc="PEM file of the server's certificate; empty: connections are not encrypted.",
+            visible=True,
+            developer=False
+        ),
+        field(
+            "downstream_private_key_file",
+            String,
+            added_in=2,
+            default='""',
+            short_desc="",
+            long_desc="PEM file of the private key of the server's certificate.",
             visible=True,
             developer=False
         ),

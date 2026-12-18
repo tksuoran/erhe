@@ -55,7 +55,7 @@ editor.
 | `hud` | Hud_config | VR HUD panel | Global |
 | `id_renderer` | Id_renderer_config | ID-buffer picking renderer | Global |
 | `inventory` | Inventory_config | VR inventory grid | Global |
-| `network` | Network_config | up/downstream address+port | Global |
+| `network` | Network_config | up/downstream address+port, TLS certificate files | Global |
 | `physics` | Physics_config | debug draw, the wind on rigid bodies | Scene |
 | `scene` | Scene_config | defaults for CREATING new scenes (physics world, instance count/gap, brush sets) | Global |
 | `shadow_frustum_fit` | Shadow_frustum_fit_config | shadow frustum fit toggles + quantize step | Scene |

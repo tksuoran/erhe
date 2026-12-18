@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_net/connection.hpp"
+#include "erhe_net/tls.hpp"
 
 #include <functional>
 #include <memory>
@@ -29,8 +30,14 @@ public:
     void set_connected_handler   (Connected_handler    handler);
     void set_disconnected_handler(Disconnected_handler handler);
 
+    // For each address of the server, and again for the TLS handshake; 10 seconds by default
+    void set_connect_timeout(int timeout_ms);
+
     // Starts connecting, and closes the current connection; false when it could not start
     auto connect   (const char* address, int port) -> bool;
+
+    // Encrypted; connects only to a server whose certificate the configuration trusts
+    auto connect   (const char* address, int port, const Tls_client_config& tls) -> bool;
     void disconnect();
     auto send      (std::span<const std::byte> message) -> Send_result;
     auto send      (std::string_view message) -> Send_result;

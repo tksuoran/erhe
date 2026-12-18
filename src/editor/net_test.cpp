@@ -17,7 +17,9 @@
 
 #include <cstdio>
 #include <algorithm>
+#include <fstream>
 #include <memory>
+#include <sstream>
 
 class Peer
 {
@@ -403,12 +405,15 @@ public:
         options.add_options("Client configuration")
             ("client",          "Enable net test client", cxxopts::value<bool>()->default_value(str(run_client)))
             ("connect-address", "Address where client connects to", cxxopts::value<std::string>()->default_value("127.0.0.1"), "<address>")
-            ("connect-port",    "Port where client connects to", cxxopts::value<int>()->default_value("34567"), "<port>");
+            ("connect-port",    "Port where client connects to", cxxopts::value<int>()->default_value("34567"), "<port>")
+            ("trusted-certificates", "PEM file of the certificates the client trusts; encrypts the connection", cxxopts::value<std::string>()->default_value(""), "<file>");
 
         options.add_options("Server configuration")
             ("server",          "Enable net test server", cxxopts::value<bool>()->default_value(str(run_server)))
             ("listen-address",  "Address where server listen for client connections", cxxopts::value<std::string>()->default_value("127.0.0.1"), "<address>")
-            ("listen-port",     "Port where server listen for client connections", cxxopts::value<int>()->default_value("34567"), "<port>");
+            ("listen-port",     "Port where server listen for client connections", cxxopts::value<int>()->default_value("34567"), "<port>")
+            ("certificate",     "PEM file of the server's certificate; encrypts the connections", cxxopts::value<std::string>()->default_value(""), "<file>")
+            ("private-key",     "PEM file of the private key of the certificate", cxxopts::value<std::string>()->default_value(""), "<file>");
 
         options.add_options("Terminal configuration")
             ("terminal",        "Enable terminal", cxxopts::value<bool>()->default_value(str(terminal)));
@@ -423,6 +428,9 @@ public:
             run_server      = arguments["server"         ].as<bool>();
             listen_address  = arguments["listen-address" ].as<std::string>();
             listen_port     = arguments["listen-port"    ].as<int>();
+            trusted_certificates = arguments["trusted-certificates"].as<std::string>();
+            certificate          = arguments["certificate"         ].as<std::string>();
+            private_key          = arguments["private-key"         ].as<std::string>();
         } catch (const std::exception& e) {
             fmt::print(
                 "Error parsing command line argumenst: {}",
@@ -438,7 +446,43 @@ public:
     bool        run_server{false};
     std::string listen_address;
     int         listen_port;
+    std::string trusted_certificates;
+    std::string certificate;
+    std::string private_key;
 };
+
+// Empty when the file cannot be read, which no certificate is: the connection then fails
+auto read_text_file(const std::string& path) -> std::string
+{
+    std::ifstream     file{path, std::ios::binary};
+    std::stringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+
+auto connect(erhe::net::Client& client, const Options& options) -> bool
+{
+    if (options.trusted_certificates.empty()) {
+        return client.connect(options.connect_address.c_str(), options.connect_port);
+    }
+    return client.connect(
+        options.connect_address.c_str(),
+        options.connect_port,
+        erhe::net::Tls_client_config{.trusted_certificates = read_text_file(options.trusted_certificates), .server_name = {}}
+    );
+}
+
+auto listen(erhe::net::Server& server, const Options& options) -> bool
+{
+    if (options.certificate.empty() && options.private_key.empty()) {
+        return server.listen(options.listen_address.c_str(), options.listen_port);
+    }
+    return server.listen(
+        options.listen_address.c_str(),
+        options.listen_port,
+        erhe::net::Tls_certificate{.certificate = read_text_file(options.certificate), .private_key = read_text_file(options.private_key)}
+    );
+}
 
 auto main(int argc, char** argv) -> int
 {
@@ -476,7 +520,7 @@ auto main(int argc, char** argv) -> int
     erhe::net::Server server;
 
     if (options.run_server) {
-        server.listen(options.listen_address.c_str(), options.listen_port);
+        listen(server, options);
         server_peer = std::make_unique<Server_peer>(&server);
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
         if (terminal) {
@@ -511,7 +555,7 @@ auto main(int argc, char** argv) -> int
     }
 
     if (options.run_client) {
-        client.connect(options.connect_address.c_str(), options.connect_port);
+        connect(client, options);
         client_peer = std::make_unique<Client_peer>(&client);
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
         if (terminal) {
@@ -555,7 +599,7 @@ auto main(int argc, char** argv) -> int
                 client.poll(10);
             } else {
                 // Connection was lost - reconnect
-                client.connect(options.connect_address.c_str(), options.connect_port);
+                connect(client, options);
             }
         }
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)

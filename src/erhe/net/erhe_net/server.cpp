@@ -18,14 +18,17 @@ public:
     public:
         Connection_id id{Connection_id::none};
         Socket        socket;
+        std::string   address;
+        bool          is_reported{false}; // as connected
     };
 
-    auto listen(const char* const address, const int port) -> bool
+    auto listen(const char* const address, const int port, const std::shared_ptr<Tls_context>& tls_context) -> bool
     {
+        m_listen_socket.close(Disconnect_reason::local_request);
         for (Connection& connection : m_connections) {
             connection.socket.close(Disconnect_reason::local_request);
         }
-        return m_listen_socket.bind(address, port);
+        return m_listen_socket.bind(address, port, tls_context);
     }
 
     void disconnect()
@@ -60,6 +63,9 @@ public:
     // Only poll() adds and removes connections, so handlers may call everything else
     auto poll(const int timeout_ms) -> bool
     {
+        for (Connection& connection : m_connections) {
+            connection.socket.check_connect_timeout();
+        }
         report_and_remove_closed();
 
         // After disconnect() the remaining clients are sending their queued messages
@@ -91,7 +97,15 @@ public:
         }
 
         for (std::size_t i = 0; i < m_connections.size(); ++i) {
-            m_connections[i].socket.post_poll_send_recv(m_poll_sockets.get_events(first_connection + i));
+            Connection&       connection = m_connections[i];
+            const Poll_events events     = m_poll_sockets.get_events(first_connection + i);
+            if (connection.socket.get_state() == Connection_state::connecting) {
+                connection.socket.post_poll_connect(events);
+                report_connected(connection);
+                connection.socket.recv();
+            } else {
+                connection.socket.post_poll_send_recv(events);
+            }
         }
         report_and_remove_closed();
 
@@ -130,6 +144,7 @@ public:
         );
     }
 
+    Socket               m_listen_socket;
     Receive_handler      m_receive_handler;
     Connected_handler    m_connected_handler;
     Disconnected_handler m_disconnected_handler;
@@ -150,9 +165,17 @@ private:
             }
         );
         const std::string address = socket.value().get_address_string();
-        m_connections.push_back(Connection{.id = id, .socket = std::move(socket.value())});
-        if (m_connected_handler) {
-            m_connected_handler(id, address);
+        m_connections.push_back(Connection{.id = id, .socket = std::move(socket.value()), .address = address});
+        report_connected(m_connections.back());
+    }
+
+    void report_connected(Connection& connection)
+    {
+        if (!connection.is_reported && (connection.socket.get_state() == Connection_state::connected)) {
+            connection.is_reported = true;
+            if (m_connected_handler) {
+                m_connected_handler(connection.id, connection.address);
+            }
         }
     }
 
@@ -160,7 +183,8 @@ private:
     {
         for (Connection& connection : m_connections) {
             const std::optional<Disconnect_reason> reason = connection.socket.take_disconnect_reason();
-            if (reason.has_value() && m_disconnected_handler) {
+            // A client that failed the TLS handshake was never reported
+            if (reason.has_value() && connection.is_reported && m_disconnected_handler) {
                 m_disconnected_handler(connection.id, reason.value());
             }
         }
@@ -175,7 +199,6 @@ private:
         );
     }
 
-    Socket                  m_listen_socket;
     std::vector<Connection> m_connections;
     Poll_sockets            m_poll_sockets;
     uint64_t                m_last_id{0};
@@ -209,7 +232,18 @@ void Server::set_disconnected_handler(Disconnected_handler handler)
 
 auto Server::listen(const char* address, const int port) -> bool
 {
-    return m_impl->listen(address, port);
+    return m_impl->listen(address, port, {});
+}
+
+auto Server::listen(const char* address, const int port, const Tls_certificate& certificate) -> bool
+{
+    const std::shared_ptr<Tls_context> tls_context = Tls_context::make_server(certificate);
+    return tls_context && m_impl->listen(address, port, tls_context);
+}
+
+void Server::set_connect_timeout(const int timeout_ms)
+{
+    m_impl->m_listen_socket.set_connect_timeout(timeout_ms);
 }
 
 auto Server::send(const Connection_id client, const std::span<const std::byte> message) -> Send_result

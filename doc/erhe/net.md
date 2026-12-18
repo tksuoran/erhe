@@ -2,8 +2,9 @@
 
 Stability: experimental
 
-TCP messages between a server and its clients, over BSD sockets and `poll()`
-on Windows, Linux, macOS and Android. The editor's Network window
+TCP messages between a server and its clients, over IPv4 or IPv6 and optionally
+encrypted with TLS, using BSD sockets and `poll()` on Windows, Linux, macOS and
+Android. The editor's Network window
 (`src/editor/experiments/network_window.cpp`) and the `net-test` executable
 use it. The editor's MCP server is HTTP and uses `cpp-httplib` instead.
 
@@ -15,9 +16,12 @@ use it. The editor's MCP server is HTTP and uses `cpp-httplib` instead.
   used again.
 - `connection.hpp`: `Connection_state`, `Connection_id`, `Send_result`,
   `Disconnect_reason`, and `to_bytes()` / `to_string_view()` for text.
+- `tls.hpp`: `Tls_certificate`, `Tls_client_config` and
+  `make_self_signed_certificate()`.
 
-These headers include no platform header. `Socket`, `Poll_sockets`,
-`Ring_buffer` and `net_os.hpp` are the implementation.
+These headers include no platform or OpenSSL header. `Socket`,
+`Tls_connection`, `Poll_sockets`, `Ring_buffer` and `net_os.hpp` are the
+implementation.
 
 Call `initialize_logging()` (`net_log.hpp`) and `initialize_net()`
 (`connection.hpp`, starts Winsock) once before use.
@@ -42,6 +46,41 @@ Call `initialize_logging()` (`net_log.hpp`) and `initialize_net()`
 - A packet with a wrong magic or a length over the limit closes the
   connection it came from (`protocol_error`).
 
+## Addresses
+
+- `connect()` tries the addresses of a name one after the other, in the order
+  of the system, until one connects. Each gets the connect timeout (10
+  seconds, `set_connect_timeout()`).
+- `listen("::")` takes IPv6 and IPv4 clients, `listen("0.0.0.0")` IPv4 clients
+  only. A name with several addresses listens at the first usable one only.
+- The address of an IPv4 client is reported as IPv4 (`127.0.0.1`), also by a
+  server that listens at `::`.
+
+## Encryption
+
+`listen()` with a `Tls_certificate` and `connect()` with a `Tls_client_config`
+make a TLS 1.3 connection (OpenSSL). Without them the connection is plain
+text; neither end falls back from one to the other.
+
+- The client connects only to a server whose certificate chains to
+  `trusted_certificates` and names `server_name`, or the address given to
+  `connect()`. There is no way to skip the check, and the certificates of the
+  system are not used.
+- `make_self_signed_certificate()` makes a certificate for servers without a
+  certificate authority. Its `certificate` part is what clients get as
+  `trusted_certificates`; `private_key` stays with the server.
+- The server does not ask clients for a certificate: anyone who reaches the
+  port can connect, encrypted.
+- The connected event comes after the handshake, which has the connect timeout
+  too. A failed handshake is `connect_failed` for the client and no event for
+  the server; the log says why.
+- A connection that ends without the closing message of TLS was cut on the way
+  or dropped by its peer: `connection_lost` instead of `peer_closed`.
+
+The Network window is encrypted when its certificate files are set
+(`Network_config`), and creates a self-signed pair. `net-test` takes
+`--certificate`, `--private-key` and `--trusted-certificates`.
+
 ## Protocol and queues
 
 A packet is an 8-byte header, the magic `0x45726865` and the message length as
@@ -64,19 +103,19 @@ platform.
 
 ## Limits
 
-- IPv4 only, and `connect()` tries the first address of a name only. The name
-  lookup blocks the caller.
-- No connect timeout other than the system's.
-- No encryption and no authentication: listen on `127.0.0.1` unless the
-  network is trusted.
+- The name lookup blocks the caller.
+- Clients are not authenticated: listen on `127.0.0.1` unless everyone on the
+  network may connect.
 - Each poll passes every socket to the kernel, which is fine for tens of
   connections. Hundreds of mostly idle ones call for `epoll` / `kqueue`
   behind `Poll_sockets`.
 - Before Windows 10 version 2004 `WSAPoll()` does not report a failed connect,
-  so the client stays in `connecting` there.
+  so the client waits for the connect timeout there.
 
 ## Tests
 
 `erhe_net_tests` (`src/erhe/net/test/`) covers the socket options, the ring
-buffer, and loopback connections: stalled readers, peers that leave or send
-bad input, handlers that disconnect, and the events.
+buffer, the TLS layer in memory, and loopback connections over IPv4 and IPv6,
+plain and encrypted: stalled readers, peers that leave or send bad input,
+handlers that disconnect, the events, and the certificates and peers TLS
+refuses.

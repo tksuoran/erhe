@@ -149,6 +149,11 @@ auto get_net_error_message_string(const int error_code) -> std::string
     return error_message;
 }
 
+auto get_address_error_message(const int error_code) -> std::string
+{
+    return get_net_error_message(error_code); // getaddrinfo() returns Winsock errors
+}
+
 auto is_error_fatal(const int error_code) -> bool
 {
     switch (error_code) {

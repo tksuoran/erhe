@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_net/connection.hpp"
+#include "erhe_net/tls.hpp"
 
 #include <cstddef>
 #include <functional>
@@ -31,7 +32,14 @@ public:
     void set_connected_handler   (Connected_handler    handler);
     void set_disconnected_handler(Disconnected_handler handler);
 
+    // For the TLS handshake of a client; 10 seconds by default, set it before listen()
+    void set_connect_timeout(int timeout_ms);
+
+    // "::" takes IPv6 and IPv4 clients, "0.0.0.0" IPv4 clients only
     auto listen    (const char* address, int port) -> bool;
+
+    // Encrypted; a client must trust the certificate
+    auto listen    (const char* address, int port, const Tls_certificate& certificate) -> bool;
     auto send      (Connection_id client, std::span<const std::byte> message) -> Send_result;
     auto send      (Connection_id client, std::string_view message) -> Send_result;
 

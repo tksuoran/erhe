@@ -3,13 +3,14 @@
 #include "erhe_net/connection.hpp"
 #include "erhe_net/ring_buffer.hpp"
 #include "erhe_net/net_os.hpp"
+#include "erhe_net/tls_connection.hpp"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
-#include <vector>
 
 namespace erhe::net {
 
@@ -22,7 +23,9 @@ class Socket
 {
 public:
     Socket();
-    Socket(const SOCKET& socket, const sockaddr_in& address_in);
+
+    // For a client that a server accepted; with a tls_context the handshake follows, in the connecting state
+    Socket(SOCKET socket, const std::string& address, const std::shared_ptr<Tls_context>& tls_context, int connect_timeout_ms);
     ~Socket() noexcept;
     Socket(const Socket&) = delete;
     void operator=(const Socket&) = delete;
@@ -31,14 +34,15 @@ public:
 
     [[nodiscard]] auto get_state           () const -> Connection_state      { return m_state; }
     void set_receive_handler (Socket_receive_handler receive_handler) { m_receive_handler = std::move(receive_handler); }
-    [[nodiscard]] auto get_socket          () const -> SOCKET                { return m_socket; }
-    [[nodiscard]] auto get_sockaddr_in     () const -> const sockaddr_in&    { return m_address_in; }
     [[nodiscard]] auto get_address_string  () const -> const std::string&    { return m_address; }
-    [[nodiscard]] auto get_send_buffer_size() const -> size_t                { return m_send_buffer ? m_send_buffer->size() : 0; }
 
     auto send                (std::span<const std::byte> message) -> Send_result;
     auto send_pending        () -> bool;
     auto recv                () -> bool;
+
+    // For each address of the server, and for the TLS handshake
+    void set_connect_timeout (int timeout_ms)  { m_connect_timeout_ms = timeout_ms; }
+    void check_connect_timeout();
 
     // Closes once the queued data is sent, which takes further polls; a second call closes at once
     void disconnect          ();
@@ -48,7 +52,7 @@ public:
 
     [[nodiscard]] auto has_disconnect_reason () const -> bool { return m_disconnect_reason.has_value(); }
     [[nodiscard]] auto take_disconnect_reason() -> std::optional<Disconnect_reason>;
-    auto has_pending_writes  () -> bool         { return m_send_buffer ? !m_send_buffer->empty() : false; }
+    [[nodiscard]] auto has_pending_writes    () const -> bool;
 
     // Adds one entry, or none when the socket is closed
     void pre_poll             (Poll_sockets& poll_sockets);
@@ -56,24 +60,37 @@ public:
     auto post_poll_connect    (const Poll_events& events) -> bool;
     auto post_poll_listen     (const Poll_events& events) -> std::optional<Socket>;
 
-    auto connect(const char* address, int port) -> bool; // for client
-    auto bind   (const char* address, int port) -> bool; // for server
+    // A null tls_context means an unencrypted connection
+    auto connect(const char* address, int port, const std::shared_ptr<Tls_context>& tls_context) -> bool; // for client
+    auto bind   (const char* address, int port, const std::shared_ptr<Tls_context>& tls_context) -> bool; // for server
 
 private:
-    auto connect              () -> bool;
+    auto connect_next_address () -> bool;
+    auto start_session        () -> bool;
+    auto continue_handshake   () -> bool;
+    auto post_poll_handshake  (const Poll_events& events) -> bool;
+    void restart_timeout      ();
+    void close_descriptor     ();
+    void queue_tls_output     ();
+    auto read_decrypted       () -> bool;
     void set_state            (Connection_state state);
     void on_state_changed     (Connection_state old_state, Connection_state new_state);
     auto process_received     () -> bool;
     auto discard_received     () -> bool;
 
     SOCKET                       m_socket    {INVALID_SOCKET};
-    sockaddr_in                  m_address_in{};
     addrinfo*                    m_addr_info {nullptr};
+    addrinfo*                    m_next_address{nullptr}; // in m_addr_info, to try when the current one fails
     std::string                  m_address;
     Connection_state             m_state     {Connection_state::closed};
     std::unique_ptr<Ring_buffer> m_send_buffer;
     std::unique_ptr<Ring_buffer> m_receive_buffer;
     Socket_receive_handler       m_receive_handler;
+    std::shared_ptr<Tls_context>    m_tls_context;
+    std::unique_ptr<Tls_connection> m_tls;
+    bool                            m_is_handshaking    {false};
+    int                             m_connect_timeout_ms{10'000};
+    std::chrono::steady_clock::time_point m_connect_deadline;
 
     // Set when a connection or a connection attempt ends
     std::optional<Disconnect_reason> m_disconnect_reason;

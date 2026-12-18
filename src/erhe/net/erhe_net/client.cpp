@@ -12,17 +12,18 @@ namespace erhe::net {
 class Client::Impl
 {
 public:
-    auto connect(const char* const address, const int port) -> bool
+    auto connect(const char* const address, const int port, const std::shared_ptr<Tls_context>& tls_context) -> bool
     {
         // Keep the end of the previous connection for its disconnected event
         m_socket.close(Disconnect_reason::local_request);
         collect_disconnect();
         m_is_connected_reported = false;
-        return m_socket.connect(address, port);
+        return m_socket.connect(address, port, tls_context);
     }
 
     auto poll(const int timeout_ms) -> bool
     {
+        m_socket.check_connect_timeout();
         report_events();
         if (m_socket.get_state() == Connection_state::closed) {
             return true; // NOP
@@ -42,6 +43,8 @@ public:
         const Poll_events events = m_poll_sockets.get_events(0);
         if (m_socket.get_state() == Connection_state::connecting) {
             m_socket.post_poll_connect(events);
+            report_events(); // connected comes before the first message
+            m_socket.recv();
         } else {
             m_socket.post_poll_send_recv(events);
         }
@@ -113,7 +116,18 @@ void Client::set_disconnected_handler(Disconnected_handler handler)
 
 auto Client::connect(const char* address, const int port) -> bool
 {
-    return m_impl->connect(address, port);
+    return m_impl->connect(address, port, {});
+}
+
+auto Client::connect(const char* address, const int port, const Tls_client_config& tls) -> bool
+{
+    const std::shared_ptr<Tls_context> tls_context = Tls_context::make_client(tls, (address != nullptr) ? address : "");
+    return tls_context && m_impl->connect(address, port, tls_context);
+}
+
+void Client::set_connect_timeout(const int timeout_ms)
+{
+    m_impl->m_socket.set_connect_timeout(timeout_ms);
 }
 
 void Client::disconnect()

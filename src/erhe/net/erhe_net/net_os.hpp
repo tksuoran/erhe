@@ -21,6 +21,7 @@ inline auto poll_descriptors(pollfd* const entries, const size_t count, const in
 #   include <errno.h>
 #   include <fcntl.h>
 #   include <netdb.h>
+#   include <netinet/in.h>
 #   include <netinet/tcp.h>
 #   include <poll.h>
 #   include <sys/socket.h>
@@ -57,6 +58,7 @@ auto get_net_error_code_string   (const int error_code) -> std::string;
 auto get_net_error_message_string(const int error_code) -> std::string;
 auto get_net_error_message       (const int error_code) -> std::string;
 auto get_net_last_error_message  () -> std::string;
+auto get_address_error_message   (int error_code) -> std::string; // of getaddrinfo()
 auto get_net_hints               (int flags, int family, int socktype, int protocol) -> addrinfo;
 auto is_error_fatal              (int error_code) -> bool;
 auto is_error_busy               (int error_code) -> bool;

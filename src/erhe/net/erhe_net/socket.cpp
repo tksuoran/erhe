@@ -7,6 +7,7 @@
 #include <fmt/format.h>
 
 #include <array>
+#include <cstring>
 #include <utility>
 
 namespace erhe::net {
@@ -14,7 +15,10 @@ namespace erhe::net {
 //                                            E  r  h  e
 constexpr uint32_t    erhe_header_magic_u32  = 0x45'72'68'65u;
 constexpr std::size_t initial_queue_capacity = 64 * 1024;
-constexpr std::size_t max_queue_capacity     = 4 * 1024 * 1024;
+constexpr std::size_t max_packet_byte_count  = 4 * 1024 * 1024;
+constexpr std::size_t max_receive_capacity   = max_packet_byte_count;
+constexpr std::size_t max_send_capacity      = max_packet_byte_count + (64 * 1024); // room for the TLS overhead
+constexpr std::size_t max_unsent_tls_output  = 64 * 1024;
 constexpr std::size_t max_receive_per_poll   = 4 * 1024 * 1024; // one fast sender must not hold the caller
 
 class Packet_header
@@ -27,7 +31,7 @@ public:
     uint32_t length{0};
 };
 
-constexpr std::size_t max_message_byte_count = max_queue_capacity - sizeof(Packet_header);
+constexpr std::size_t max_message_byte_count = max_packet_byte_count - sizeof(Packet_header);
 
 Packet_header::Packet_header() = default;
 
@@ -42,25 +46,50 @@ Socket::Socket()
     log_socket->trace("Socket default constructor");
 }
 
-Socket::Socket(const SOCKET& socket, const sockaddr_in& address_in)
-    : m_socket    {socket}
-    , m_address_in{address_in}
+namespace {
+
+[[nodiscard]] auto to_address_string(const sockaddr* const address, const socklen_t length) -> std::string
 {
-    log_socket->trace("Socket (for client in server) constructor");
-    set_state(Connection_state::connected);
-    char ipv4_address_string[INET_ADDRSTRLEN]{0};
-    PCSTR res = inet_ntop(
-        AF_INET,
-        (const void*)(&address_in.sin_addr),
-        ipv4_address_string,
-        INET_ADDRSTRLEN
-    );
-    if (res == nullptr) {
-        log_socket->warn("inet_ntop() failed to get address");
-        return;
+    std::array<char, NI_MAXHOST> host{};
+    if (getnameinfo(address, length, host.data(), static_cast<socklen_t>(host.size()), nullptr, 0, NI_NUMERICHOST) != 0) {
+        return "unknown address";
     }
-    m_address = std::string{ipv4_address_string};
-    log_socket->info("socket address: {}", m_address);
+    // A socket that listens to both families reports an IPv4 client as ::ffff:127.0.0.1
+    const std::string     result{host.data()};
+    constexpr const char* mapped_prefix = "::ffff:";
+    return (result.starts_with(mapped_prefix) && (result.find('.') != std::string::npos))
+        ? result.substr(std::strlen(mapped_prefix))
+        : result;
+}
+
+[[nodiscard]] auto resolve(const char* const address, const int port, const int flags) -> addrinfo*
+{
+    const addrinfo    hints       = get_net_hints(flags, AF_UNSPEC, SOCK_STREAM, IPPROTO_TCP);
+    const std::string port_string = fmt::format("{}", port);
+    addrinfo*         result      = nullptr;
+    const int         error_code  = getaddrinfo(address, port_string.c_str(), &hints, &result);
+    if (error_code != 0) {
+        log_socket->error("Address '{}' port {} was not found: {}", address, port, get_address_error_message(error_code));
+        return nullptr;
+    }
+    return result;
+}
+
+}
+
+Socket::Socket(
+    const SOCKET                        socket,
+    const std::string&                  address,
+    const std::shared_ptr<Tls_context>& tls_context,
+    const int                           connect_timeout_ms
+)
+    : m_socket            {socket}
+    , m_address           {address}
+    , m_tls_context       {tls_context}
+    , m_connect_timeout_ms{connect_timeout_ms}
+{
+    set_state(Connection_state::connecting);
+    start_session();
 }
 
 Socket::~Socket() noexcept
@@ -71,14 +100,19 @@ Socket::~Socket() noexcept
 
 Socket::Socket(Socket&& other) noexcept
     : m_socket         {other.m_socket}
-    , m_address_in     {other.m_address_in}
     , m_addr_info      {other.m_addr_info}
+    , m_next_address   {other.m_next_address}
     , m_address        {std::move(other.m_address)}
     , m_state          {other.m_state}
     , m_send_buffer    {std::move(other.m_send_buffer)}
     , m_receive_buffer {std::move(other.m_receive_buffer)}
     , m_receive_handler{std::move(other.m_receive_handler)}
-    , m_disconnect_reason{other.m_disconnect_reason}
+    , m_tls_context    {std::move(other.m_tls_context)}
+    , m_tls            {std::move(other.m_tls)}
+    , m_is_handshaking    {other.m_is_handshaking}
+    , m_connect_timeout_ms{other.m_connect_timeout_ms}
+    , m_connect_deadline  {other.m_connect_deadline}
+    , m_disconnect_reason {other.m_disconnect_reason}
 {
     log_socket->trace("Socket move constructor");
     other.m_socket    = INVALID_SOCKET;
@@ -94,14 +128,19 @@ auto Socket::operator=(Socket&& other) noexcept -> Socket&
     }
     close(Disconnect_reason::local_request);
     m_socket          = other.m_socket;
-    m_address_in      = other.m_address_in;
     m_addr_info       = other.m_addr_info;
+    m_next_address    = other.m_next_address;
     m_address         = std::move(other.m_address);
     m_state           = other.m_state;
     m_send_buffer     = std::move(other.m_send_buffer);
     m_receive_buffer  = std::move(other.m_receive_buffer);
     m_receive_handler = std::move(other.m_receive_handler);
-    m_disconnect_reason = other.m_disconnect_reason;
+    m_tls_context     = std::move(other.m_tls_context);
+    m_tls             = std::move(other.m_tls);
+    m_is_handshaking     = other.m_is_handshaking;
+    m_connect_timeout_ms = other.m_connect_timeout_ms;
+    m_connect_deadline   = other.m_connect_deadline;
+    m_disconnect_reason  = other.m_disconnect_reason;
     other.m_socket    = INVALID_SOCKET;
     other.m_state     = Connection_state::closed;
     other.m_addr_info = nullptr;
@@ -116,15 +155,25 @@ auto Socket::take_disconnect_reason() -> std::optional<Disconnect_reason>
 void Socket::close(const Disconnect_reason reason)
 {
     if (m_state != Connection_state::closed) {
-        m_disconnect_reason = reason;
+        // Whatever ended an attempt, it did not become a connection
+        const bool is_failed_attempt = (m_state == Connection_state::connecting) && (reason != Disconnect_reason::local_request);
+        m_disconnect_reason = is_failed_attempt ? Disconnect_reason::connect_failed : reason;
     }
     set_state(Connection_state::closed);
     if (m_addr_info != nullptr) {
         freeaddrinfo(m_addr_info);
         m_addr_info = nullptr;
     }
+    m_next_address   = nullptr;
+    m_is_handshaking = false;
+    m_tls.reset();
     m_send_buffer.reset();
     m_receive_buffer.reset();
+    close_descriptor();
+}
+
+void Socket::close_descriptor()
+{
     if (is_socket_good(m_socket)) {
         log_socket->info("Closing socket");
         shutdown   (m_socket, SD_BOTH);
@@ -136,6 +185,9 @@ void Socket::close(const Disconnect_reason reason)
 void Socket::disconnect()
 {
     if (m_state == Connection_state::connected) {
+        if (m_tls) {
+            m_tls->shutdown(); // tells the peer that nothing is missing
+        }
         if (!send_pending()) {
             return;
         }
@@ -151,126 +203,190 @@ void Socket::disconnect()
     close(Disconnect_reason::local_request);
 }
 
-// Initiate client connecting to server
-// Returns false in case of error, true in case of ok
-auto Socket::connect(const char* const address, const int port) -> bool
+// Starts connecting. Returns false when the address is not found.
+auto Socket::connect(const char* const address, const int port, const std::shared_ptr<Tls_context>& tls_context) -> bool
 {
     close(Disconnect_reason::local_request);
-
-    const addrinfo    hints       = get_net_hints(0, AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    const std::string port_string = fmt::format("{}", port);
-    if (m_addr_info != nullptr) {
-        freeaddrinfo(m_addr_info);
-    }
-    m_addr_info = nullptr;
-    const int getaddrinfo_res = getaddrinfo(address, port_string.c_str(), &hints, &m_addr_info);
-    if (getaddrinfo_res != 0) {
-        log_socket->error(
-            "getaddrinfo('{}', '{}') failed with error {}",
-            address,
-            port_string,
-            get_net_last_error_message()
-        );
+    if (address == nullptr) {
+        log_socket->error("nullptr address is rejected");
         return false;
     }
+    m_addr_info = resolve(address, port, 0);
     if (m_addr_info == nullptr) {
-        log_socket->error("getaddrinfo('{}', '{}') returned nullptr", address, port_string);
         return false;
     }
-
-    // Create a SOCKET for connecting to server
-    m_socket = socket(hints.ai_family, hints.ai_socktype, hints.ai_protocol);
-    if (!is_socket_good(m_socket)) {
-        log_socket->error("socket() failed with error {}", get_net_last_error_message());
-        return false;
-    }
-
-    if (!prepare_socket(m_socket)) {
-        close(Disconnect_reason::connect_failed);
-        return false;
-    }
-
-    log_socket->info("Connecting to {} port {}", address, port);
+    m_next_address = m_addr_info;
+    m_tls_context  = tls_context;
     set_state(Connection_state::connecting);
-    static_cast<void>(connect());
+    connect_next_address();
     return true;
 }
 
-// Initiate server to start listening
-// Returns false in case of error, true in case of ok
-auto Socket::bind(const char* const address, const int port) -> bool
+// Tries the addresses in the order of the system until one starts to connect.
+// Closes the socket and returns false when none is left.
+auto Socket::connect_next_address() -> bool
+{
+    while (m_next_address != nullptr) {
+        const addrinfo& info = *m_next_address;
+        m_next_address = info.ai_next;
+        close_descriptor();
+        m_address = to_address_string(info.ai_addr, static_cast<socklen_t>(info.ai_addrlen));
+        m_socket  = socket(info.ai_family, info.ai_socktype, info.ai_protocol);
+        if (!is_socket_good(m_socket)) {
+            log_socket->warn("socket() for {} failed with error {}", m_address, get_net_last_error_message());
+            continue;
+        }
+        if (!prepare_socket(m_socket)) {
+            continue;
+        }
+        log_socket->info("Connecting to {}", m_address);
+        restart_timeout();
+        if (::connect(m_socket, info.ai_addr, static_cast<socklen_t>(info.ai_addrlen)) != SOCKET_ERROR) {
+            return start_session();
+        }
+        const int error_code = get_net_last_error();
+        if (is_error_busy(error_code)) {
+            return true;
+        }
+        log_socket->warn("Could not connect to {}, error {}", m_address, get_net_error_message(error_code));
+    }
+    close(Disconnect_reason::connect_failed);
+    return false;
+}
+
+void Socket::restart_timeout()
+{
+    m_connect_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{m_connect_timeout_ms};
+}
+
+void Socket::check_connect_timeout()
+{
+    if ((m_state != Connection_state::connecting) || (std::chrono::steady_clock::now() < m_connect_deadline)) {
+        return;
+    }
+    if (m_is_handshaking) {
+        log_socket->warn("TLS handshake with {} timed out", m_address);
+        close(Disconnect_reason::connect_failed);
+    } else {
+        log_socket->warn("Connecting to {} timed out", m_address);
+        connect_next_address();
+    }
+}
+
+// The TCP connection is made: it is the connection, or the TLS handshake starts.
+// Returns false when the connection ended.
+auto Socket::start_session() -> bool
+{
+    m_send_buffer    = std::make_unique<Ring_buffer>(initial_queue_capacity, max_send_capacity);
+    m_receive_buffer = std::make_unique<Ring_buffer>(initial_queue_capacity, max_receive_capacity);
+    if (!m_tls_context) {
+        set_state(Connection_state::connected);
+        return true;
+    }
+    m_tls            = std::make_unique<Tls_connection>(m_tls_context);
+    m_is_handshaking = true;
+    restart_timeout();
+    return continue_handshake();
+}
+
+auto Socket::continue_handshake() -> bool
+{
+    const Tls_result result = m_tls->handshake();
+    // After a failure this sends the alert that tells the peer why
+    if (!send_pending()) {
+        return false;
+    }
+    if (result == Tls_result::want_input) {
+        return true;
+    }
+    if (result != Tls_result::ok) {
+        log_socket->warn("TLS handshake with {} failed", m_address);
+        close(Disconnect_reason::connect_failed);
+        return false;
+    }
+    m_is_handshaking = false;
+    set_state(Connection_state::connected);
+    return true;
+}
+
+// Starts listening at the first address of the name that can be used.
+// "::" takes IPv6 and IPv4 clients, "0.0.0.0" IPv4 clients only.
+auto Socket::bind(const char* const address, const int port, const std::shared_ptr<Tls_context>& tls_context) -> bool
 {
     ERHE_VERIFY(m_state == Connection_state::closed);
     if (address == nullptr) {
         log_socket->error("nullptr address is rejected");
         return false;
     }
+    m_addr_info = resolve(address, port, AI_PASSIVE);
+    for (const addrinfo* info = m_addr_info; info != nullptr; info = info->ai_next) {
+        close_descriptor();
+        m_address = to_address_string(info->ai_addr, static_cast<socklen_t>(info->ai_addrlen));
+        m_socket  = socket(info->ai_family, info->ai_socktype, info->ai_protocol);
+        if (!is_socket_good(m_socket)) {
+            log_socket->warn("socket() for {} failed with error {}", m_address, get_net_last_error_message());
+            continue;
+        }
 
-    const addrinfo    hints       = get_net_hints(AI_PASSIVE, AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    const std::string port_string = fmt::format("{}", port);
-    if (m_addr_info != nullptr)
-    {
-        freeaddrinfo(m_addr_info);
-    }
-    m_addr_info = nullptr;
-    const int getaddrinfo_res = getaddrinfo(address, port_string.c_str(), &hints, &m_addr_info);
-    if (getaddrinfo_res != 0) {
-        log_socket->error(
-            "getaddrinfo('{}', '{}') failed with error {}",
-            address,
-            port_string,
-            get_net_last_error_message()
-        );
-        return false;
-    }
+        const int   enable       = 1;
+        const int   ipv6_only    = 0; // the default depends on the system
+        const int   backlog      = 8;
+        const char* failed_call  = nullptr;
+        if (setsockopt(m_socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&enable), sizeof(enable)) == SOCKET_ERROR) {
+            failed_call = "setsockopt(SO_REUSEADDR)";
+        } else if (
+            (info->ai_family == AF_INET6) &&
+            (setsockopt(m_socket, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char*>(&ipv6_only), sizeof(ipv6_only)) == SOCKET_ERROR)
+        ) {
+            failed_call = "setsockopt(IPV6_V6ONLY)";
+        } else if (::bind(m_socket, info->ai_addr, static_cast<socklen_t>(info->ai_addrlen)) == SOCKET_ERROR) {
+            failed_call = "bind()";
+        } else if (!prepare_socket(m_socket)) {
+            continue;
+        } else if (listen(m_socket, backlog) == SOCKET_ERROR) {
+            failed_call = "listen()";
+        }
+        if (failed_call != nullptr) {
+            log_socket->error("{} for {} port {} failed with error {}", failed_call, m_address, port, get_net_last_error_message());
+            continue;
+        }
 
-    m_socket = socket(m_addr_info->ai_family, m_addr_info->ai_socktype, m_addr_info->ai_protocol);
-    if (!is_socket_good(m_socket)) {
-        log_socket->error("socket() failed with error {}", get_net_last_error_message());
-        return false;
+        log_socket->info("Listening at {} port {}{}", m_address, port, tls_context ? " with TLS" : "");
+        m_tls_context = tls_context;
+        set_state(Connection_state::listening);
+        return true;
     }
+    close(Disconnect_reason::connect_failed);
+    return false;
+}
 
-    const int enable = 1;
-    const int reuse_res = setsockopt(m_socket, SOL_SOCKET, SO_REUSEADDR, (char*)&enable, sizeof(enable));
-    if (reuse_res == SOCKET_ERROR) {
-        log_socket->error("setsockopt(SO_REUSEADDR) failed with error {}", get_net_last_error_message());
-        close(Disconnect_reason::connect_failed);
-        return false;
+auto Socket::has_pending_writes() const -> bool
+{
+    return (m_send_buffer && !m_send_buffer->empty()) || (m_tls && (m_tls->get_output_size() > 0));
+}
+
+// Moves encrypted bytes to the send queue, as far as they fit
+void Socket::queue_tls_output()
+{
+    while (m_tls && (m_tls->get_output_size() > 0) && m_send_buffer->reserve(1)) {
+        std::size_t    byte_count_before_wrap{0};
+        std::size_t    byte_count_after_wrap {0};
+        uint8_t* const write_pointer = m_send_buffer->begin_produce(byte_count_before_wrap, byte_count_after_wrap);
+        m_send_buffer->end_produce(m_tls->take_output({write_pointer, byte_count_before_wrap}));
     }
-
-    const int bind_res = ::bind(m_socket, m_addr_info->ai_addr, static_cast<int>(m_addr_info->ai_addrlen));
-    if (bind_res == SOCKET_ERROR) {
-        log_socket->error("bind() failed with error {}", get_net_last_error_message());
-        close(Disconnect_reason::connect_failed);
-        return false;
-    }
-
-    if (!prepare_socket(m_socket)) {
-        close(Disconnect_reason::connect_failed);
-        return false;
-    }
-
-    const int backlog = 8;
-    const int listen_res = listen(m_socket, backlog);
-    if (listen_res == SOCKET_ERROR) {
-        log_socket->error("listen() failed with error {}", get_net_last_error_message());
-        close(Disconnect_reason::connect_failed);
-        return false;
-    }
-
-    log_socket->info("Listening at {} port {}", address, port);
-    set_state(Connection_state::listening);
-    return true;
 }
 
 // Sends queued data until the queue is empty or the socket takes no more.
 // Returns false when the connection is lost.
 auto Socket::send_pending() -> bool
 {
-    ERHE_VERIFY((m_state == Connection_state::connected) || (m_state == Connection_state::closing));
     ERHE_VERIFY(m_send_buffer);
 
-    while (!m_send_buffer->empty()) {
+    for (;;) {
+        queue_tls_output();
+        if (m_send_buffer->empty()) {
+            return true;
+        }
         std::size_t            byte_count_before_wrap{0};
         std::size_t            byte_count_after_wrap {0};
         const uint8_t* const   read_pointer = m_send_buffer->begin_consume(byte_count_before_wrap, byte_count_after_wrap);
@@ -291,7 +407,6 @@ auto Socket::send_pending() -> bool
         }
         m_send_buffer->end_consume(static_cast<std::size_t>(send_result));
     }
-    return true;
 }
 
 auto Socket::send(const std::span<const std::byte> message) -> Send_result
@@ -305,16 +420,26 @@ auto Socket::send(const std::span<const std::byte> message) -> Send_result
 
     const std::size_t payload_byte_count = message.size();
     const std::size_t packet_byte_count  = sizeof(Packet_header) + payload_byte_count;
-    if (m_send_buffer->size_available_for_write() < packet_byte_count) {
+    const std::size_t queue_byte_count   = m_tls
+        ? Tls_connection::get_encrypted_size_bound(packet_byte_count) + m_tls->get_output_size()
+        : packet_byte_count;
+    if (m_send_buffer->size_available_for_write() < queue_byte_count) {
         if (!send_pending()) {
             return Send_result::connection_lost;
         }
-        if (!m_send_buffer->reserve(packet_byte_count)) {
+        if (!m_send_buffer->reserve(queue_byte_count)) {
             return Send_result::queue_full;
         }
     }
 
     const Packet_header header{static_cast<uint32_t>(payload_byte_count)};
+    if (m_tls) {
+        if (!m_tls->write(std::as_bytes(std::span{&header, 1})) || !m_tls->write(message)) {
+            close(Disconnect_reason::connection_lost);
+            return Send_result::connection_lost;
+        }
+        return send_pending() ? Send_result::queued : Send_result::connection_lost;
+    }
     const std::size_t   header_write_count  = m_send_buffer->write(reinterpret_cast<const uint8_t*>(&header), sizeof(Packet_header));
     const std::size_t   payload_write_count = m_send_buffer->write(reinterpret_cast<const uint8_t*>(message.data()), payload_byte_count);
     ERHE_VERIFY(header_write_count  == sizeof(Packet_header));
@@ -366,13 +491,97 @@ auto Socket::process_received() -> bool
     }
 }
 
+// Passes on the messages in the encrypted input. Returns false when the connection ended.
+auto Socket::read_decrypted() -> bool
+{
+    for (;;) {
+        const bool has_room = m_receive_buffer->reserve(1); // as in recv()
+        ERHE_VERIFY(has_room);
+
+        std::size_t      byte_count_before_wrap{0};
+        std::size_t      byte_count_after_wrap {0};
+        std::size_t      read_byte_count       {0};
+        uint8_t* const   write_pointer = m_receive_buffer->begin_produce(byte_count_before_wrap, byte_count_after_wrap);
+        const Tls_result result        = m_tls->read({write_pointer, byte_count_before_wrap}, read_byte_count);
+        switch (result) {
+            case Tls_result::ok: {
+                m_receive_buffer->end_produce(read_byte_count);
+                if (!process_received()) {
+                    return false;
+                }
+                break;
+            }
+            case Tls_result::want_input: {
+                // Reading can produce output too, such as the answer to a key update
+                if (!send_pending()) {
+                    return false;
+                }
+                if (m_tls->get_output_size() > max_unsent_tls_output) {
+                    log_socket->warn("{} does not read what it asks for, closing connection", m_address);
+                    close(Disconnect_reason::connection_lost);
+                    return false;
+                }
+                return true;
+            }
+            case Tls_result::closed: {
+                log_socket->info("connection close detected");
+                close(Disconnect_reason::peer_closed);
+                return false;
+            }
+            default: {
+                send_pending(); // the alert
+                close(Disconnect_reason::protocol_error);
+                return false;
+            }
+        }
+    }
+}
+
 // returns false when the connection ended
 auto Socket::recv() -> bool
 {
-    ERHE_VERIFY(m_state == Connection_state::connected);
+    if (m_state != Connection_state::connected) {
+        return false;
+    }
     ERHE_VERIFY(m_receive_buffer);
 
     std::size_t total_byte_count = 0;
+    if (m_tls) {
+        // The end of the handshake may have brought messages along
+        if (!read_decrypted()) {
+            return false;
+        }
+        std::array<uint8_t, 16 * 1024> input;
+        while (total_byte_count < max_receive_per_poll) {
+            const Socket_io_result recv_result = ::recv(m_socket, reinterpret_cast<char*>(input.data()), static_cast<int>(input.size()), 0);
+            if (recv_result < 0) {
+                const int error_code = get_net_last_error();
+                if (is_error_fatal(error_code)) {
+                    log_socket->error("recv() failed with error {}", get_net_error_message(error_code));
+                    close(Disconnect_reason::connection_lost);
+                    return false;
+                }
+                return true;
+            }
+            if (recv_result == 0) {
+                // An orderly end is announced inside TLS: anyone on the way can cut the connection
+                log_socket->warn("connection to {} was cut", m_address);
+                close(Disconnect_reason::connection_lost);
+                return false;
+            }
+            const std::size_t received_byte_count = static_cast<std::size_t>(recv_result);
+            total_byte_count += received_byte_count;
+            if (!m_tls->add_input({input.data(), received_byte_count})) {
+                close(Disconnect_reason::connection_lost);
+                return false;
+            }
+            if (!read_decrypted()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     while (total_byte_count < max_receive_per_poll) {
         // A full buffer holds the start of one message that is within the limit
         const bool has_room = m_receive_buffer->reserve(1);
@@ -440,6 +649,9 @@ void Socket::pre_poll(Poll_sockets& poll_sockets)
         }
 
         case Connection_state::connecting: {
+            if (m_is_handshaking) {
+                break;
+            }
             poll_sockets.add(m_socket, Poll_interest::write);
             return;
         }
@@ -450,9 +662,10 @@ void Socket::pre_poll(Poll_sockets& poll_sockets)
         }
 
         default: {
-            poll_sockets.add(m_socket, has_pending_writes() ? Poll_interest::read_and_write : Poll_interest::read);
+            break;
         }
     }
+    poll_sockets.add(m_socket, has_pending_writes() ? Poll_interest::read_and_write : Poll_interest::read);
 }
 
 // returns false in case of error, true if ok
@@ -496,94 +709,77 @@ void Socket::set_state(const Connection_state new_state)
 void Socket::on_state_changed(const Connection_state old_state, const Connection_state new_state)
 {
     log_socket->info("Socket state changed {} -> {}", c_str(old_state), c_str(new_state));
-    if (new_state == Connection_state::connected) {
-        m_send_buffer    = std::make_unique<Ring_buffer>(initial_queue_capacity, max_queue_capacity);
-        m_receive_buffer = std::make_unique<Ring_buffer>(initial_queue_capacity, max_queue_capacity);
-    }
 }
 
-auto Socket::connect() -> bool
-{
-    log_socket->info("Client calling connect()");
-    const int connect_res = ::connect(m_socket, m_addr_info->ai_addr, static_cast<int>(m_addr_info->ai_addrlen));
-    if (connect_res == SOCKET_ERROR) {
-        const int error_code = get_net_last_error();
-        if (error_code == ERHE_NET_ERROR_CODE_CONNECTED) {
-            log_socket->info("Client connected ({})", get_net_error_message(error_code));
-            set_state(Connection_state::connected);
-        } else if (is_error_busy(error_code)) {
-            log_socket->trace("Client connect - busy / connect in progress ({})", get_net_error_message(error_code));
-            return true;
-        } else if (is_error_fatal(error_code)) {
-            log_socket->error("Client could not connect, error {}", get_net_error_message(error_code));
-            close(Disconnect_reason::connect_failed);
-            return false;
-        } else {
-            log_socket->warn("Client could not connect, error {}", get_net_error_message(error_code));
-            return false;
-        }
-    } else if (connect_res == 0) {
-        log_socket->info("Client connected (connect() returned 0)");
-        set_state(Connection_state::connected);
-    }
-    return true;
-}
-
-// returns false in case of error, true if ok
+// Returns false when the attempt ended
 auto Socket::post_poll_connect(const Poll_events& events) -> bool
 {
+    if (m_state != Connection_state::connecting) {
+        return true;
+    }
+    if (m_is_handshaking) {
+        return post_poll_handshake(events);
+    }
     if (!events.writable && !events.failed) {
         return true; // still connecting
     }
 
     // SO_ERROR tells whether connect() completed, man connect "EINPROGRESS"
     const std::optional<int> so_error = get_socket_option(m_socket, Socket_option::Error);
-    if (!so_error.has_value()) {
-        log_socket->error("Client connect finished, getting socket error failed");
+    if (!so_error.has_value() || (so_error.value() != 0) || !events.writable) {
+        log_socket->warn(
+            "Could not connect to {}, error {}",
+            m_address,
+            (so_error.value_or(0) != 0) ? get_net_error_message(so_error.value()) : "connection was hung up"
+        );
+        return connect_next_address();
+    }
+    return start_session();
+}
+
+auto Socket::post_poll_handshake(const Poll_events& events) -> bool
+{
+    if (events.writable && !send_pending()) {
+        return false;
+    }
+    if (!events.readable) {
+        return true;
+    }
+    std::array<uint8_t, 16 * 1024> input;
+    const Socket_io_result recv_result = ::recv(m_socket, reinterpret_cast<char*>(input.data()), static_cast<int>(input.size()), 0);
+    if ((recv_result < 0) && !is_error_fatal(get_net_last_error())) {
+        return true;
+    }
+    if ((recv_result <= 0) || !m_tls->add_input({input.data(), static_cast<std::size_t>(recv_result)})) {
+        log_socket->warn("{} ended the connection during the TLS handshake", m_address);
         close(Disconnect_reason::connect_failed);
         return false;
     }
-    if (so_error.value() != 0) {
-        log_socket->error("Client could not connect to server, error {}", get_net_error_message(so_error.value()));
-        close(Disconnect_reason::connect_failed);
-        return false;
-    }
-    if (!events.writable) {
-        log_socket->error("Client could not connect to server, connection was hung up");
-        close(Disconnect_reason::connect_failed);
-        return false;
-    }
-    log_socket->info("Client connected to server");
-    set_state(Connection_state::connected);
-    return true;
+    return continue_handshake();
 }
 
 auto Socket::post_poll_listen(const Poll_events& events) -> std::optional<Socket>
 {
-    if (events.readable) {
-        log_socket->info("Server post_poll_listen() has readable socket");
-
-        sockaddr_in  address{};
-        socklen_t    len        = sizeof(address);
-        const SOCKET accept_res = ::accept(m_socket, reinterpret_cast<sockaddr*>(&address), &len);
-        if (!is_socket_good(accept_res)) {
-            const int error_code = get_net_last_error();
-            if (!is_error_busy(error_code)) {
-                log_socket->warn("Server accept() failed with error {}", get_net_error_message(error_code));
-                return {};
-            }
-        } else {
-            if (!prepare_socket(accept_res)) {
-                closesocket(accept_res);
-                return {};
-            }
-            // TODO check if already added
-            // TODO set buffer sizes
-            log_socket->info("Server accept(): new connection");
-            return Socket{accept_res, address};
-        }
+    if (!events.readable) {
+        return {};
     }
-    return {};
+    sockaddr_storage address{};
+    socklen_t        length     = sizeof(address);
+    const SOCKET     accept_res = ::accept(m_socket, reinterpret_cast<sockaddr*>(&address), &length);
+    if (!is_socket_good(accept_res)) {
+        const int error_code = get_net_last_error();
+        if (!is_error_busy(error_code)) {
+            log_socket->warn("Server accept() failed with error {}", get_net_error_message(error_code));
+        }
+        return {};
+    }
+    if (!prepare_socket(accept_res)) {
+        closesocket(accept_res);
+        return {};
+    }
+    const std::string address_string = to_address_string(reinterpret_cast<const sockaddr*>(&address), length);
+    log_socket->info("Accepted a connection from {}", address_string);
+    return std::make_optional<Socket>(accept_res, address_string, m_tls_context, m_connect_timeout_ms);
 }
 
 } // namespace erhe::net

@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -61,6 +62,13 @@ public:
     }
     ~Raw_peer() { closesocket(m_socket); }
 
+    auto is_closed_by_server() -> bool
+    {
+        EXPECT_TRUE(prepare_socket(m_socket));
+        char byte{0};
+        return ::recv(m_socket, &byte, 1, 0) == 0;
+    }
+
     void send(const void* data, const std::size_t size)
     {
         EXPECT_EQ(::send(m_socket, static_cast<const char*>(data), static_cast<int>(size), ERHE_NET_SEND_FLAGS), static_cast<Socket_io_result>(size));
@@ -70,11 +78,48 @@ private:
     SOCKET m_socket;
 };
 
-class Loopback : public testing::Test
+enum class Transport : unsigned int {
+    ipv4     = 0,
+    ipv6     = 1,
+    ipv4_tls = 2,
+    ipv6_tls = 3
+};
+
+[[nodiscard]] auto is_ipv6(const Transport transport) -> bool
+{
+    return (transport == Transport::ipv6) || (transport == Transport::ipv6_tls);
+}
+
+[[nodiscard]] auto is_tls(const Transport transport) -> bool
+{
+    return (transport == Transport::ipv4_tls) || (transport == Transport::ipv6_tls);
+}
+
+[[nodiscard]] auto has_ipv6() -> bool
+{
+    Server server;
+    return server.listen("::1", 0);
+}
+
+// Every test shares one, made for both loopback addresses
+[[nodiscard]] auto get_certificate() -> const Tls_certificate&
+{
+    static const Tls_certificate certificate = []() {
+        const std::array<std::string, 3> names{"127.0.0.1", "::1", "erhe.test"};
+        return make_self_signed_certificate(names, 1).value_or(Tls_certificate{});
+    }();
+    return certificate;
+}
+
+class Loopback : public testing::TestWithParam<Transport>
 {
 protected:
     void SetUp() override
     {
+        if (is_ipv6(GetParam()) && !has_ipv6()) {
+            GTEST_SKIP() << "no IPv6 on this machine";
+        }
+        m_address = is_ipv6(GetParam()) ? "::1" : "127.0.0.1";
         m_server.set_receive_handler(
             [this](Connection_id, std::span<const std::byte> message) {
                 m_server_received.emplace_back(to_string_view(message));
@@ -86,8 +131,25 @@ protected:
             }
         );
         m_port = find_free_port();
-        ASSERT_TRUE(m_server.listen(c_address, m_port));
-        ASSERT_TRUE(m_client.connect(c_address, m_port));
+        ASSERT_TRUE(listen(m_server, m_port));
+        ASSERT_TRUE(connect(m_client));
+    }
+
+    auto listen(Server& server, const int port) -> bool
+    {
+        return is_tls(GetParam()) ? server.listen(m_address, port, get_certificate()) : server.listen(m_address, port);
+    }
+
+    auto connect_to(Client& client, const int port) -> bool
+    {
+        return is_tls(GetParam())
+            ? client.connect(m_address, port, Tls_client_config{.trusted_certificates = get_certificate().certificate, .server_name = {}})
+            : client.connect(m_address, port);
+    }
+
+    auto connect(Client& client) -> bool
+    {
+        return connect_to(client, m_port);
     }
 
     // Polls both ends until the condition holds; false when it does not in 20 seconds
@@ -113,6 +175,7 @@ protected:
         );
     }
 
+    const char*              m_address{nullptr};
     int                      m_port{0};
     Server                   m_server;
     Client                   m_client;
@@ -122,7 +185,7 @@ protected:
 
 }
 
-TEST_F(Loopback, messages_go_both_ways)
+TEST_P(Loopback, messages_go_both_ways)
 {
     ASSERT_TRUE(wait_connected());
     ASSERT_EQ(m_client.send("to server"), Send_result::queued);
@@ -132,10 +195,10 @@ TEST_F(Loopback, messages_go_both_ways)
     EXPECT_EQ(m_client_received.front(), "to client");
 }
 
-TEST_F(Loopback, connecting_to_a_closed_port_closes_the_client)
+TEST_P(Loopback, connecting_to_a_closed_port_closes_the_client)
 {
     Client client;
-    ASSERT_TRUE(client.connect(c_address, find_free_port()));
+    ASSERT_TRUE(connect_to(client, find_free_port()));
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
     while (client.get_state() != Connection_state::closed) {
         ASSERT_NE(client.get_state(), Connection_state::connected);
@@ -144,14 +207,14 @@ TEST_F(Loopback, connecting_to_a_closed_port_closes_the_client)
     }
 }
 
-TEST_F(Loopback, server_serves_several_clients_and_drops_the_one_that_leaves)
+TEST_P(Loopback, server_serves_several_clients_and_drops_the_one_that_leaves)
 {
     ASSERT_TRUE(wait_connected());
     std::vector<Client>      clients(3);
     std::vector<std::size_t> received(3, 0);
     for (std::size_t i = 0; i < clients.size(); ++i) {
         clients[i].set_receive_handler([&received, i](std::span<const std::byte>) { ++received[i]; });
-        ASSERT_TRUE(clients[i].connect(c_address, m_port));
+        ASSERT_TRUE(connect(clients[i]));
     }
     const auto poll_all_until = [&](const std::function<bool()>& condition) {
         return poll_until(
@@ -230,8 +293,11 @@ TEST(Loopback_descriptors, descriptors_above_the_select_limit_work)
 }
 #endif
 
-TEST_F(Loopback, bad_input_closes_only_the_connection_it_came_from)
+TEST_P(Loopback, bad_input_closes_only_the_connection_it_came_from)
 {
+    if (GetParam() != Transport::ipv4) {
+        GTEST_SKIP() << "Raw_peer speaks plain IPv4";
+    }
     ASSERT_TRUE(wait_connected());
     const std::string               text = "GET / HTTP/1.1\r\n\r\n";
     const std::array<uint32_t, 2>   oversized{0x45726865u, 0xffffffffu};
@@ -246,7 +312,7 @@ TEST_F(Loopback, bad_input_closes_only_the_connection_it_came_from)
     EXPECT_EQ(m_server_received, std::vector<std::string>{"still here"});
 }
 
-TEST_F(Loopback, empty_and_largest_messages_arrive)
+TEST_P(Loopback, empty_and_largest_messages_arrive)
 {
     ASSERT_TRUE(wait_connected());
     const std::string largest = make_message(0, (4 * 1024 * 1024) - 8);
@@ -261,7 +327,7 @@ TEST_F(Loopback, empty_and_largest_messages_arrive)
     EXPECT_EQ  (m_server_received[2], "after");
 }
 
-TEST_F(Loopback, handlers_may_disconnect)
+TEST_P(Loopback, handlers_may_disconnect)
 {
     ASSERT_TRUE(wait_connected());
     std::string seen_after_disconnect;
@@ -277,19 +343,19 @@ TEST_F(Loopback, handlers_may_disconnect)
     EXPECT_EQ(seen_after_disconnect, "one");
 }
 
-TEST_F(Loopback, server_handler_may_disconnect_the_server)
+TEST_P(Loopback, server_handler_may_disconnect_the_server)
 {
     m_server.set_receive_handler([this](Connection_id, std::span<const std::byte>) { m_server.disconnect(); });
     ASSERT_TRUE(wait_connected());
     Client other;
-    ASSERT_TRUE(other.connect(c_address, m_port));
+    ASSERT_TRUE(connect(other));
     ASSERT_TRUE(poll_until([&]() { other.poll(0); return m_server.get_client_count() == 2; }));
     ASSERT_EQ(m_client.send("stop"), Send_result::queued);
     ASSERT_TRUE(poll_until([this]() { return m_server.get_state() == Connection_state::closed; }));
     EXPECT_EQ(m_server.get_client_count(), 0u);
 }
 
-TEST_F(Loopback, sending_without_a_connection_fails)
+TEST_P(Loopback, sending_without_a_connection_fails)
 {
     Client client;
     EXPECT_EQ(client.send("nobody"), Send_result::not_connected);
@@ -298,7 +364,7 @@ TEST_F(Loopback, sending_without_a_connection_fails)
     EXPECT_EQ(m_client.send("too late"), Send_result::not_connected);
 }
 
-TEST_F(Loopback, disconnect_sends_what_is_queued)
+TEST_P(Loopback, disconnect_sends_what_is_queued)
 {
     ASSERT_TRUE(wait_connected());
     const std::string message = make_message(0, 1'000'000);
@@ -311,7 +377,7 @@ TEST_F(Loopback, disconnect_sends_what_is_queued)
     ASSERT_TRUE(poll_until([&]() { return (m_server_received.size() == sent) && (m_client.get_state() == Connection_state::closed); }));
 
     // The same from the server, which stops listening meanwhile
-    ASSERT_TRUE(m_client.connect(c_address, m_port));
+    ASSERT_TRUE(connect(m_client));
     ASSERT_TRUE(wait_connected());
     sent = 0;
     while (m_server.broadcast(message) == 1) {
@@ -322,7 +388,7 @@ TEST_F(Loopback, disconnect_sends_what_is_queued)
     ASSERT_TRUE(poll_until([&]() { return (m_client_received.size() == sent) && (m_server.get_state() == Connection_state::closed); }));
 }
 
-TEST_F(Loopback, a_second_disconnect_closes_at_once)
+TEST_P(Loopback, a_second_disconnect_closes_at_once)
 {
     ASSERT_TRUE(wait_connected());
     while (m_client.send(make_message(0, 1'000'000)) == Send_result::queued) {}
@@ -333,18 +399,18 @@ TEST_F(Loopback, a_second_disconnect_closes_at_once)
 }
 
 // A free descriptor number is the lowest one, so it tells whether any was leaked
-TEST_F(Loopback, failed_listen_and_move_assignment_release_their_sockets)
+TEST_P(Loopback, failed_listen_and_move_assignment_release_their_sockets)
 {
     const SOCKET before = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     closesocket(before);
     {
         Server second;
         for (int i = 0; i < 10; ++i) {
-            EXPECT_FALSE(second.listen(c_address, m_port));
+            EXPECT_FALSE(listen(second, m_port));
         }
-        ASSERT_TRUE(second.listen(c_address, find_free_port()));
+        ASSERT_TRUE(listen(second, find_free_port()));
         Server third;
-        ASSERT_TRUE(third.listen(c_address, find_free_port()));
+        ASSERT_TRUE(listen(third, find_free_port()));
         second = std::move(third);
     }
     const SOCKET after = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -354,7 +420,7 @@ TEST_F(Loopback, failed_listen_and_move_assignment_release_their_sockets)
 #endif
 }
 
-TEST_F(Loopback, server_answers_the_client_that_asked)
+TEST_P(Loopback, server_answers_the_client_that_asked)
 {
     m_server.set_receive_handler(
         [this](Connection_id client, std::span<const std::byte> message) {
@@ -365,7 +431,7 @@ TEST_F(Loopback, server_answers_the_client_that_asked)
     std::string other_received;
     other.set_receive_handler([&](std::span<const std::byte> message) { other_received = to_string_view(message); });
     ASSERT_TRUE(wait_connected());
-    ASSERT_TRUE(other.connect(c_address, m_port));
+    ASSERT_TRUE(connect(other));
     ASSERT_TRUE(poll_until([&]() { other.poll(0); return other.get_state() == Connection_state::connected; }));
     ASSERT_EQ(other.send("question"), Send_result::queued);
     ASSERT_TRUE(poll_until([&]() { other.poll(0); return !other_received.empty(); }));
@@ -374,13 +440,16 @@ TEST_F(Loopback, server_answers_the_client_that_asked)
     EXPECT_EQ(m_server.send(Connection_id::none, "x"), Send_result::not_connected);
 }
 
-TEST_F(Loopback, server_reports_each_client_once_with_the_reason)
+TEST_P(Loopback, server_reports_each_client_once_with_the_reason)
 {
+    if (GetParam() != Transport::ipv4) {
+        GTEST_SKIP() << "Raw_peer speaks plain IPv4";
+    }
     std::vector<Connection_id>                                 connected;
     std::vector<std::pair<Connection_id, Disconnect_reason>>   disconnected;
     m_server.set_connected_handler(
         [&](Connection_id client, const std::string& address) {
-            EXPECT_EQ(address, c_address);
+            EXPECT_EQ(address, m_address);
             connected.push_back(client);
         }
     );
@@ -395,7 +464,7 @@ TEST_F(Loopback, server_reports_each_client_once_with_the_reason)
     ASSERT_TRUE(poll_until([&]() { return disconnected.size() == 1; }));
     m_client.disconnect();
     ASSERT_TRUE(poll_until([&]() { return disconnected.size() == 2; }));
-    ASSERT_TRUE(m_client.connect(c_address, m_port));
+    ASSERT_TRUE(connect(m_client));
     ASSERT_TRUE(poll_until([&]() { return connected.size() == 3; }));
     m_server.disconnect(connected[2]);
     ASSERT_TRUE(poll_until([&]() { return disconnected.size() == 3; }));
@@ -406,8 +475,11 @@ TEST_F(Loopback, server_reports_each_client_once_with_the_reason)
     EXPECT_EQ(disconnected[2], std::make_pair(connected[2], Disconnect_reason::local_request));
 }
 
-TEST_F(Loopback, disconnected_handlers_may_close_other_clients)
+TEST_P(Loopback, disconnected_handlers_may_close_other_clients)
 {
+    if (GetParam() != Transport::ipv4) {
+        GTEST_SKIP() << "Raw_peer speaks plain IPv4";
+    }
     std::vector<Connection_id> connected;
     std::size_t                disconnected_count = 0;
     m_server.set_connected_handler([&](Connection_id client, const std::string&) { connected.push_back(client); });
@@ -429,7 +501,7 @@ TEST_F(Loopback, disconnected_handlers_may_close_other_clients)
     EXPECT_EQ(m_server.get_state(), Connection_state::listening);
 }
 
-TEST_F(Loopback, client_reports_its_connections)
+TEST_P(Loopback, client_reports_its_connections)
 {
     std::vector<std::string> events;
     m_client.set_connected_handler   ([&]() { events.emplace_back("connected"); });
@@ -437,25 +509,25 @@ TEST_F(Loopback, client_reports_its_connections)
         [&](Disconnect_reason reason) {
             events.emplace_back(c_str(reason));
             if (reason == Disconnect_reason::peer_closed) {
-                EXPECT_TRUE(m_client.connect(c_address, m_port)); // reconnect from the handler
+                EXPECT_TRUE(connect(m_client)); // reconnect from the handler
             }
         }
     );
     ASSERT_TRUE(wait_connected());
     m_server.disconnect();
     ASSERT_TRUE(poll_until([&]() { return m_server.get_state() == Connection_state::closed; }));
-    ASSERT_TRUE(m_server.listen(c_address, m_port));
+    ASSERT_TRUE(listen(m_server, m_port));
     ASSERT_TRUE(wait_connected());
     m_client.disconnect();
     ASSERT_TRUE(poll_until([&]() { return events.size() == 4; }));
     m_server.disconnect();
-    ASSERT_TRUE(m_client.connect(c_address, m_port));
+    ASSERT_TRUE(connect(m_client));
     ASSERT_TRUE(poll_until([&]() { return events.size() == 5; }));
     EXPECT_EQ(events, (std::vector<std::string>{"connected", "peer closed", "connected", "local request", "connect failed"}));
 }
 
 // Both directions: the client socket is a connected one, the server's is an accepted one
-TEST_F(Loopback, sending_to_a_stalled_reader_returns_and_loses_nothing)
+TEST_P(Loopback, sending_to_a_stalled_reader_returns_and_loses_nothing)
 {
     ASSERT_TRUE(wait_connected());
 
@@ -490,7 +562,7 @@ TEST_F(Loopback, sending_to_a_stalled_reader_returns_and_loses_nothing)
     }
 }
 
-TEST_F(Loopback, sending_to_a_disconnected_peer_fails_without_a_signal)
+TEST_P(Loopback, sending_to_a_disconnected_peer_fails_without_a_signal)
 {
     ASSERT_TRUE(wait_connected());
     m_client.disconnect();
@@ -504,4 +576,193 @@ TEST_F(Loopback, sending_to_a_disconnected_peer_fails_without_a_signal)
     // The closed client is still listed until the next poll()
     EXPECT_EQ(m_server.broadcast("nobody left"), 0u);
     ASSERT_TRUE(poll_until([this]() { return m_server.get_client_count() == 0; }));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Transports,
+    Loopback,
+    testing::Values(Transport::ipv4, Transport::ipv6, Transport::ipv4_tls, Transport::ipv6_tls),
+    [](const testing::TestParamInfo<Transport>& info) -> std::string {
+        return std::string{is_ipv6(info.param) ? "ipv6" : "ipv4"} + (is_tls(info.param) ? "_tls" : "");
+    }
+);
+
+namespace {
+
+// One server and one client that connect in different ways, with the events of both
+class Connect_test : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        m_port = find_free_port();
+        m_server.set_connected_handler   ([this](Connection_id, const std::string& address) { m_server_events.push_back(address); });
+        m_server.set_disconnected_handler([this](Connection_id, Disconnect_reason reason)   { m_server_events.emplace_back(c_str(reason)); });
+        m_client.set_connected_handler   ([this]()                         { m_client_events.emplace_back("connected"); });
+        m_client.set_disconnected_handler([this](Disconnect_reason reason) { m_client_events.emplace_back(c_str(reason)); });
+    }
+
+    // False when neither end has an event in 20 seconds
+    auto poll_until_client_event() -> bool
+    {
+        return poll_until([this]() { return !m_client_events.empty(); });
+    }
+
+    auto poll_until(const std::function<bool()>& condition) -> bool
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        while (!condition()) {
+            if (std::chrono::steady_clock::now() > deadline) {
+                return false;
+            }
+            m_client.poll(1);
+            m_server.poll(1);
+        }
+        return true;
+    }
+
+    // Polls on, so that events that should not come would show
+    void poll_some_more()
+    {
+        for (int i = 0; i < 20; ++i) {
+            m_client.poll(1);
+            m_server.poll(1);
+        }
+    }
+
+    using Events = std::vector<std::string>;
+
+    int    m_port{0};
+    Server m_server;
+    Client m_client;
+    Events m_server_events;
+    Events m_client_events;
+};
+
+}
+
+TEST_F(Connect_test, one_server_takes_both_address_families)
+{
+    if (!has_ipv6()) {
+        GTEST_SKIP() << "no IPv6 on this machine";
+    }
+    ASSERT_TRUE(m_server.listen("::", m_port));
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port));
+    ASSERT_TRUE(poll_until([this]() { return m_server_events.size() == 1; }));
+    ASSERT_TRUE(m_client.connect("::1", m_port));
+    ASSERT_TRUE(poll_until([this]() { return m_server_events.size() == 3; }));
+    EXPECT_EQ(m_server_events[0], "127.0.0.1");
+    EXPECT_NE(std::find(m_server_events.begin(), m_server_events.end(), "::1"), m_server_events.end());
+}
+
+TEST_F(Connect_test, a_name_is_tried_with_each_of_its_addresses)
+{
+    // localhost is ::1 and 127.0.0.1 on most machines, and the server is at the second only
+    ASSERT_TRUE(m_server.listen("127.0.0.1", m_port));
+    ASSERT_TRUE(m_client.connect("localhost", m_port));
+    ASSERT_TRUE(poll_until_client_event());
+    EXPECT_EQ(m_client_events, Events{"connected"});
+}
+
+TEST_F(Connect_test, tls_refuses_an_untrusted_certificate)
+{
+    const std::array<std::string, 1>     names{"127.0.0.1"};
+    const std::optional<Tls_certificate> other = make_self_signed_certificate(names, 1);
+    ASSERT_TRUE(other.has_value());
+    ASSERT_TRUE(m_server.listen("127.0.0.1", m_port, get_certificate()));
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, Tls_client_config{.trusted_certificates = other->certificate, .server_name = {}}));
+    ASSERT_TRUE(poll_until_client_event());
+    poll_some_more();
+    EXPECT_EQ(m_client_events, Events{"connect failed"});
+    EXPECT_EQ(m_server.get_client_count(), 0u);
+}
+
+TEST_F(Connect_test, tls_checks_the_name_of_the_server)
+{
+    const std::array<std::string, 1>     names{"erhe.test"};
+    const std::optional<Tls_certificate> certificate = make_self_signed_certificate(names, 1);
+    ASSERT_TRUE(certificate.has_value());
+    ASSERT_TRUE(m_server.listen("127.0.0.1", m_port, certificate.value()));
+    Tls_client_config config{.trusted_certificates = certificate->certificate, .server_name = {}};
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, config));
+    ASSERT_TRUE(poll_until_client_event());
+    EXPECT_EQ(m_client_events, Events{"connect failed"});
+
+    m_client_events.clear();
+    config.server_name = "other.test";
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, config));
+    ASSERT_TRUE(poll_until_client_event());
+    EXPECT_EQ(m_client_events, Events{"connect failed"});
+
+    m_client_events.clear();
+    config.server_name = "erhe.test";
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, config));
+    ASSERT_TRUE(poll_until_client_event());
+    EXPECT_EQ(m_client_events, Events{"connected"});
+}
+
+TEST_F(Connect_test, tls_needs_usable_certificates)
+{
+    Tls_certificate mixed = get_certificate();
+    const std::array<std::string, 1> names{"127.0.0.1"};
+    mixed.private_key = make_self_signed_certificate(names, 1).value_or(Tls_certificate{}).private_key;
+    EXPECT_FALSE(m_server.listen("127.0.0.1", m_port, Tls_certificate{}));
+    EXPECT_FALSE(m_server.listen("127.0.0.1", m_port, mixed));
+    EXPECT_EQ   (m_server.get_state(), Connection_state::closed);
+    EXPECT_FALSE(m_client.connect("127.0.0.1", m_port, Tls_client_config{}));
+    EXPECT_EQ   (m_client.get_state(), Connection_state::closed);
+    EXPECT_FALSE(make_self_signed_certificate({}, 1).has_value());
+}
+
+TEST_F(Connect_test, a_tls_server_refuses_a_plain_client)
+{
+    ASSERT_TRUE(m_server.listen("127.0.0.1", m_port, get_certificate()));
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port));
+    ASSERT_TRUE(poll_until_client_event());
+    m_client.send("in the clear");
+    ASSERT_TRUE(poll_until([this]() { return m_client_events.size() == 2; }));
+    EXPECT_EQ(m_server_events, Events{});
+}
+
+TEST_F(Connect_test, a_tls_client_refuses_a_plain_server)
+{
+    ASSERT_TRUE(m_server.listen("127.0.0.1", m_port));
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, Tls_client_config{.trusted_certificates = get_certificate().certificate, .server_name = {}}));
+    ASSERT_TRUE(poll_until_client_event());
+    EXPECT_EQ(m_client_events, Events{"connect failed"});
+}
+
+TEST_F(Connect_test, a_silent_peer_does_not_hold_a_tls_handshake)
+{
+    // The system accepts the connection, and this server is never polled
+    Server silent;
+    ASSERT_TRUE(silent.listen("127.0.0.1", m_port));
+    m_client.set_connect_timeout(50);
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, Tls_client_config{.trusted_certificates = get_certificate().certificate, .server_name = {}}));
+    ASSERT_TRUE(poll_until_client_event());
+    EXPECT_EQ(m_client_events, Events{"connect failed"});
+
+    const int port = find_free_port();
+    m_server.set_connect_timeout(50);
+    ASSERT_TRUE(m_server.listen("127.0.0.1", port, get_certificate()));
+    Raw_peer peer{port};
+    ASSERT_TRUE(poll_until([&]() { return peer.is_closed_by_server(); }));
+    EXPECT_EQ(m_server_events, Events{});
+}
+
+TEST_F(Connect_test, tls_tells_a_cut_connection_from_an_orderly_end)
+{
+    const Tls_client_config config{.trusted_certificates = get_certificate().certificate, .server_name = {}};
+    ASSERT_TRUE(m_server.listen("127.0.0.1", m_port, get_certificate()));
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, config));
+    ASSERT_TRUE(poll_until([this]() { return m_server_events.size() == 1; }));
+    m_client.disconnect();
+    ASSERT_TRUE(poll_until([this]() { return m_server_events.size() == 2; }));
+    {
+        Client cut;
+        ASSERT_TRUE(cut.connect("127.0.0.1", m_port, config));
+        ASSERT_TRUE(poll_until([&]() { cut.poll(1); return m_server_events.size() == 3; }));
+    }
+    ASSERT_TRUE(poll_until([this]() { return m_server_events.size() == 4; }));
+    EXPECT_EQ(m_server_events, (Events{"127.0.0.1", "peer closed", "127.0.0.1", "connection lost"}));
 }

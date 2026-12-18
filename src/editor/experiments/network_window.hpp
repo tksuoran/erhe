@@ -31,6 +31,9 @@ public:
     void update_network();
 
 private:
+    void connect           ();
+    void listen            ();
+    void create_certificate();
 
     App_context&             m_context;
     erhe::net::Client        m_client;
@@ -39,11 +42,15 @@ private:
     // Network client
     std::string              m_upstream_address;
     int                      m_upstream_port{0};
+    std::string              m_upstream_trusted_certificates_file;
     std::vector<std::string> m_upstream_messages;
 
     // Network server
     std::string              m_downstream_address;
     int                      m_downstream_port{0};
+    std::string              m_downstream_certificate_file;
+    std::string              m_downstream_private_key_file;
+    std::string              m_certificate_names{"localhost, 127.0.0.1, ::1"};
     std::vector<std::string> m_downstream_messages;
 };
 

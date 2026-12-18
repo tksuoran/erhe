@@ -164,6 +164,11 @@ auto get_net_error_message_string(const int error_code) -> std::string
     return fmt::format("Error {}: {}", error_code, description);
 }
 
+auto get_address_error_message(const int error_code) -> std::string
+{
+    return (error_code == EAI_SYSTEM) ? get_net_last_error_message() : std::string{gai_strerror(error_code)};
+}
+
 auto is_error_fatal(const int error_code) -> bool
 {
     if (is_error_busy(error_code)) {

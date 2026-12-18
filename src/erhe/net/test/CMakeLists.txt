@@ -4,6 +4,7 @@ add_executable(${_target}
     test_loopback.cpp
     test_ring_buffer.cpp
     test_socket_options.cpp
+    test_tls_connection.cpp
 )
 
 target_link_libraries(${_target}

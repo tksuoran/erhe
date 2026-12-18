@@ -19,6 +19,9 @@ erhe_target_sources_grouped(
     erhe_net/server.hpp
     erhe_net/socket.cpp
     erhe_net/socket.hpp
+    erhe_net/tls.hpp
+    erhe_net/tls_connection.cpp
+    erhe_net/tls_connection.hpp
 )
 
 if (ERHE_TARGET_OS_WINDOWS)
@@ -43,6 +46,8 @@ target_link_libraries(${_target}
         erhe::log
         erhe::verify
         fmt::fmt
+    PRIVATE
+        OpenSSL::SSL
 )
 
 erhe_target_settings(${_target} "erhe")
