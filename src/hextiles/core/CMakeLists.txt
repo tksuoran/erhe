@@ -28,6 +28,8 @@ erhe_target_sources_grouped(
     types.hpp
     unit_type.cpp
     unit_type.hpp
+    vision.cpp
+    vision.hpp
 )
 
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

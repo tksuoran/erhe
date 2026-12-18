@@ -64,6 +64,20 @@ public:
     auto operator==(const Player& other) const -> bool = default;
 };
 
+// Terrain a player has seen, as it was when seen
+class Known_terrain
+{
+public:
+    void reset   (int width, int height);
+    void learn   (Tile_coordinate position, terrain_tile_t terrain_tile);
+    [[nodiscard]] auto is_known(Tile_coordinate position) const -> bool;
+
+    auto operator==(const Known_terrain& other) const -> bool = default;
+
+    Map               terrain;
+    std::vector<bool> known;
+};
+
 // The full truth of one game. After setup only execute() changes it (game_rules.hpp).
 class Game_state
 {
@@ -73,8 +87,11 @@ public:
     [[nodiscard]] auto get_unit_count  (int player) const -> int; // cities included
     [[nodiscard]] auto get_player_count() const -> int;
 
-    // The new unit has full hit points, fuel, terrain defense and move points
+    // The new unit has full hit points, fuel, terrain defense and move points. The player learns the terrain it sees.
     auto add_unit(const Tiles& tiles, int player, unit_t type, Tile_coordinate location) -> unit_id_t;
+
+    // Removes the unit and the units it carries
+    void remove_unit(unit_id_t id);
 
     auto operator==(const Game_state& other) const -> bool = default;
 
@@ -82,6 +99,7 @@ public:
     Map                 map;
     std::vector<Player> players;
     std::vector<Unit>   units;             // in the order of their ids
+    std::vector<Known_terrain> known_terrain; // for each player, sized when its first unit appears
     unit_id_t           next_unit_id  {1};
     int                 turn          {1};
     int                 round         {1}; // in the turn of the current player
@@ -90,5 +108,8 @@ public:
 };
 
 [[nodiscard]] auto is_city(const Tiles& tiles, const Unit& unit) -> bool;
+
+// The player of the unit learns the terrain within the vision range of the unit; a carried unit sees nothing
+void reveal_terrain(const Tiles& tiles, Game_state& state, const Unit& unit);
 
 } // namespace hextiles

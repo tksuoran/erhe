@@ -1,0 +1,182 @@
+#include "game_fixture.hpp"
+
+namespace hextiles::test {
+
+namespace {
+
+constexpr unit_t fighter_type   = 10; // tech level 38
+constexpr unit_t anti_tank_type = 4;  // tech level 22
+constexpr unit_t missile_type   = 28; // production time 0
+constexpr unit_t city_4_type    = 32;
+
+}
+
+class Production : public Game_fixture
+{
+protected:
+    auto add(const int player, const unit_t type, const Tile_coordinate position) -> unit_id_t
+    {
+        return state.add_unit(get_tiles(), player, type, position);
+    }
+
+    // The next round of player 0 starts
+    void next_round()
+    {
+        ASSERT_EQ(send(0, End_round_command{}), Command_result::ok);
+        ASSERT_EQ(state.current_player, 0);
+    }
+
+    [[nodiscard]] auto production(const unit_t type, const int player = 0) -> Command_result
+    {
+        return send(player, Set_production_command{.city = cities[player], .type = type});
+    }
+
+    [[nodiscard]] auto count_type(const unit_t type) const -> int
+    {
+        int count = 0;
+        for (const Unit& unit : state.units) {
+            count += ((unit.player == 0) && (unit.type == type)) ? 1 : 0;
+        }
+        return count;
+    }
+};
+
+TEST_F(Production, choose_a_unit_type_or_none)
+{
+    EXPECT_EQ(production(infantry_unit_type), Command_result::ok);
+    EXPECT_EQ(state.find_unit(cities[0])->production, infantry_unit_type);
+    EXPECT_EQ(production(Unit_none), Command_result::ok);
+    EXPECT_EQ(state.find_unit(cities[0])->production, Unit_none);
+}
+
+TEST_F(Production, the_type_needs_a_production_time_and_is_no_city)
+{
+    EXPECT_EQ(production(missile_type), Command_result::production_not_allowed); // time 0
+    EXPECT_EQ(production(city_4_type),  Command_result::production_not_allowed);
+    EXPECT_EQ(production(-1),           Command_result::bad_unit_type);
+    EXPECT_EQ(production(static_cast<unit_t>(get_tiles().get_unit_type_count())), Command_result::bad_unit_type);
+}
+
+TEST_F(Production, the_tech_level_is_compared_to_technology_times_factor_over_ten)
+{
+    // Technology 33 and factor 10 give 33: tech level 22 is allowed, 38 is not
+    EXPECT_EQ(production(anti_tank_type), Command_result::ok);
+    EXPECT_EQ(production(fighter_type),   Command_result::technology_too_low);
+
+    state.players[0].technology = 38;
+    EXPECT_EQ(production(fighter_type), Command_result::ok);
+
+    // 33 * 11 / 10 = 36 (truncated), 33 * 12 / 10 = 39
+    state.players[0].technology            = 33;
+    state.parameters.technology_factor     = 11;
+    EXPECT_EQ(production(fighter_type), Command_result::technology_too_low);
+    state.parameters.technology_factor     = 12;
+    EXPECT_EQ(production(fighter_type), Command_result::ok);
+}
+
+TEST_F(Production, only_the_own_city_can_be_set)
+{
+    EXPECT_EQ(send(0, Set_production_command{.city = infantry[0],      .type = infantry_unit_type}), Command_result::not_a_city);
+    EXPECT_EQ(send(0, Set_production_command{.city = cities[1],        .type = infantry_unit_type}), Command_result::not_own_unit);
+    EXPECT_EQ(send(0, Set_production_command{.city = 12345,            .type = infantry_unit_type}), Command_result::no_such_unit);
+    EXPECT_EQ(send(1, Set_production_command{.city = cities[1],        .type = infantry_unit_type}), Command_result::not_current_player);
+}
+
+TEST_F(Production, a_producing_city_adds_one_to_its_progress_each_round)
+{
+    state.find_unit(cities[0])->production = fighter_type;
+    next_round();
+    EXPECT_EQ(state.find_unit(cities[0])->production_progress, 1);
+    next_round();
+    EXPECT_EQ(state.find_unit(cities[0])->production_progress, 2);
+
+    state.find_unit(cities[0])->production = Unit_none;
+    next_round();
+    EXPECT_EQ(state.find_unit(cities[0])->production_progress, 2);
+}
+
+TEST_F(Production, the_product_appears_when_the_progress_reaches_the_time)
+{
+    // Infantry time 6, city size 4: S = 16. 6 * 10 / 16 = 3, 3 * 10 / 10 = 3 rounds
+    state.find_unit(cities[0])->production = infantry_unit_type;
+    next_round();
+    next_round();
+    EXPECT_EQ(count_type(infantry_unit_type), 1);
+    next_round();
+    ASSERT_EQ(count_type(infantry_unit_type), 2);
+
+    const Unit& product = state.units.back();
+    EXPECT_EQ(product.type, infantry_unit_type);
+    EXPECT_EQ(product.player, 0);
+    EXPECT_TRUE(product.location == get_city_location(0));
+    EXPECT_EQ(product.hit_points,      5);
+    EXPECT_EQ(product.experience,      10);
+    EXPECT_EQ(product.terrain_defense, 14);
+    EXPECT_EQ(product.move_points,     30);
+    EXPECT_EQ(state.find_unit(cities[0])->production_progress, 0);
+
+    next_round();
+    EXPECT_EQ(state.find_unit(cities[0])->production_progress, 1);
+}
+
+TEST_F(Production, the_time_is_divided_before_the_production_factor)
+{
+    // 6 * 10 / 16 = 3, then 3 * 15 / 10 = 4. Multiplying first would give 90 / 16 = 5.
+    state.parameters.production_factor     = 15;
+    state.find_unit(cities[0])->production = infantry_unit_type;
+    for (int i = 0; i < 3; ++i) {
+        next_round();
+    }
+    EXPECT_EQ(count_type(infantry_unit_type), 1);
+    next_round();
+    EXPECT_EQ(count_type(infantry_unit_type), 2);
+    EXPECT_EQ(state.find_unit(cities[0])->production_progress, 0);
+}
+
+TEST_F(Production, a_smaller_city_is_slower)
+{
+    // Size 2: S = 12, 60 / 12 = 5 rounds
+    state.find_unit(cities[0])->type = get_tiles().get_city_unit_type(2);
+    state.find_unit(cities[0])->production = infantry_unit_type;
+    for (int i = 0; i < 4; ++i) {
+        next_round();
+    }
+    EXPECT_EQ(count_type(infantry_unit_type), 1);
+    next_round();
+    EXPECT_EQ(count_type(infantry_unit_type), 2);
+}
+
+TEST_F(Production, a_full_stack_makes_the_product_wait)
+{
+    for (int i = 0; i < 12; ++i) { // the city, infantry[0] and these make 14
+        add(0, infantry_unit_type, get_city_location(0));
+    }
+    state.find_unit(cities[0])->production = infantry_unit_type;
+    const int infantry_count = count_type(infantry_unit_type);
+    for (int i = 0; i < 4; ++i) {
+        next_round();
+    }
+    EXPECT_EQ(count_type(infantry_unit_type), infantry_count);
+    EXPECT_EQ(state.find_unit(cities[0])->production_progress, 4); // keeps counting
+
+    state.remove_unit(infantry[0]);
+    next_round();
+    EXPECT_EQ(count_type(infantry_unit_type), infantry_count); // one removed, one made
+    EXPECT_EQ(state.find_unit(cities[0])->production_progress, 2); // 5 - 3
+}
+
+TEST_F(Production, a_full_unit_list_makes_the_product_wait)
+{
+    const Tile_coordinate far_away{10, 10};
+    while (state.get_unit_count(0) < max_unit_count) {
+        add(0, infantry_unit_type, far_away);
+    }
+    state.find_unit(cities[0])->production = infantry_unit_type;
+    for (int i = 0; i < 3; ++i) {
+        next_round();
+    }
+    EXPECT_EQ(state.get_unit_count(0), max_unit_count);
+    EXPECT_EQ(state.find_unit(cities[0])->production_progress, 3);
+}
+
+} // namespace hextiles::test

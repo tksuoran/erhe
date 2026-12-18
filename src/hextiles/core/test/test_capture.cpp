@@ -1,0 +1,131 @@
+#include "game_fixture.hpp"
+
+#include <string>
+
+namespace hextiles::test {
+
+namespace {
+
+constexpr unit_t missile_type = 28; // city attack modifier 0
+
+}
+
+class Capture : public Game_fixture
+{
+protected:
+    void SetUp() override
+    {
+        Game_fixture::SetUp();
+        free_city = state.map.neighbor(get_city_location(0), direction_north);
+        state.map.set_terrain_tile(free_city, get_tiles().get_terrain_tile_from_terrain(find_city_terrain(3)));
+    }
+
+    auto add(const int player, const unit_t type, const Tile_coordinate position) -> unit_id_t
+    {
+        return state.add_unit(get_tiles(), player, type, position);
+    }
+
+    Tile_coordinate free_city; // city terrain of size 3 without a city unit
+};
+
+TEST_F(Capture, the_unit_becomes_the_city)
+{
+    ASSERT_EQ(send(0, Move_command{.unit = infantry[0], .target = free_city}), Command_result::ok);
+    Unit* unit = state.find_unit(infantry[0]);
+    unit->experience = 13;
+    const int unit_count = state.get_unit_count(0);
+
+    EXPECT_EQ(send(0, Capture_command{.unit = infantry[0], .name = "Oulu"}), Command_result::ok);
+    EXPECT_EQ(unit->id,              infantry[0]);
+    EXPECT_EQ(unit->type,            get_tiles().get_city_unit_type(3));
+    EXPECT_TRUE(is_city(get_tiles(), *unit));
+    EXPECT_EQ(unit->player,          0);
+    EXPECT_TRUE(unit->location == free_city);
+    EXPECT_EQ(unit->hit_points,      8);
+    EXPECT_EQ(unit->terrain_defense, 0);
+    EXPECT_EQ(unit->move_points,     0);
+    EXPECT_EQ(unit->experience,      13);
+    EXPECT_EQ(unit->production,      Unit_none);
+    EXPECT_EQ(unit->name,            "Oulu");
+    EXPECT_EQ(state.get_unit_count(0), unit_count);
+}
+
+TEST_F(Capture, the_city_sees_further_than_the_unit)
+{
+    ASSERT_EQ(send(0, Move_command{.unit = infantry[0], .target = free_city}), Command_result::ok);
+    // A city of size 3 has vision 3, infantry 2: this hex is at distance 3 from the free city only
+    Tile_coordinate far_hex = free_city;
+    for (int i = 0; i < 3; ++i) {
+        far_hex = state.map.neighbor(far_hex, direction_south_east);
+    }
+    state.known_terrain[0].known.assign(state.known_terrain[0].known.size(), false); // forget everything
+    ASSERT_EQ(state.map.distance(free_city, far_hex), 3);
+    ASSERT_FALSE(state.known_terrain[0].is_known(far_hex));
+    EXPECT_EQ(send(0, Capture_command{.unit = infantry[0]}), Command_result::ok);
+    EXPECT_TRUE(state.known_terrain[0].is_known(far_hex));
+}
+
+TEST_F(Capture, a_name_is_optional)
+{
+    ASSERT_EQ(send(0, Move_command{.unit = infantry[0], .target = free_city}), Command_result::ok);
+    EXPECT_EQ(send(0, Capture_command{.unit = infantry[0]}), Command_result::ok);
+    EXPECT_TRUE(state.find_unit(infantry[0])->name.empty());
+}
+
+TEST_F(Capture, refusals)
+{
+    ASSERT_EQ(send(0, Move_command{.unit = infantry[0], .target = free_city}), Command_result::ok);
+
+    EXPECT_EQ(send(0, Capture_command{.unit = no_unit_id}),   Command_result::no_such_unit);
+    EXPECT_EQ(send(0, Capture_command{.unit = infantry[1]}),  Command_result::not_own_unit);
+    EXPECT_EQ(send(1, Capture_command{.unit = infantry[1]}),  Command_result::not_current_player);
+
+    const std::string long_name(max_name_length + 1, 'a');
+    EXPECT_EQ(send(0, Capture_command{.unit = infantry[0], .name = long_name}), Command_result::name_too_long);
+
+    const unit_id_t missile = add(0, missile_type, free_city);
+    EXPECT_EQ(send(0, Capture_command{.unit = missile}), Command_result::unit_can_not_capture);
+
+    const unit_id_t carried = add(0, infantry_unit_type, free_city);
+    state.find_unit(carried)->carrier = infantry[0];
+    EXPECT_EQ(send(0, Capture_command{.unit = carried}), Command_result::unit_is_carried);
+}
+
+TEST_F(Capture, refused_on_plain_terrain_and_where_a_city_exists)
+{
+    const unit_id_t on_plain = add(0, infantry_unit_type, Tile_coordinate{10, 10});
+    EXPECT_EQ(send(0, Capture_command{.unit = on_plain}), Command_result::not_on_city_terrain);
+
+    // The own city, and a city of the enemy
+    EXPECT_EQ(send(0, Capture_command{.unit = infantry[0]}), Command_result::city_already_here);
+    const unit_id_t in_enemy_city = add(0, infantry_unit_type, get_city_location(1));
+    EXPECT_EQ(send(0, Capture_command{.unit = in_enemy_city}), Command_result::city_already_here);
+}
+
+TEST_F(Capture, a_name_of_the_longest_length_is_allowed)
+{
+    ASSERT_EQ(send(0, Move_command{.unit = infantry[0], .target = free_city}), Command_result::ok);
+    const std::string name(max_name_length, 'a');
+    EXPECT_EQ(send(0, Capture_command{.unit = infantry[0], .name = name}), Command_result::ok);
+    EXPECT_EQ(state.find_unit(infantry[0])->name, name);
+}
+
+TEST_F(Capture, rename_a_city)
+{
+    EXPECT_EQ(send(0, Rename_city_command{.city = cities[0], .name = "Kemi"}), Command_result::ok);
+    EXPECT_EQ(state.find_unit(cities[0])->name, "Kemi");
+    const std::string longest(max_name_length, 'b');
+    EXPECT_EQ(send(0, Rename_city_command{.city = cities[0], .name = longest}), Command_result::ok);
+}
+
+TEST_F(Capture, rename_refusals)
+{
+    const std::string long_name(max_name_length + 1, 'b');
+    EXPECT_EQ(send(0, Rename_city_command{.city = cities[0],   .name = long_name}), Command_result::name_too_long);
+    EXPECT_EQ(send(0, Rename_city_command{.city = infantry[0], .name = "x"}),       Command_result::not_a_city);
+    EXPECT_EQ(send(0, Rename_city_command{.city = cities[1],   .name = "x"}),       Command_result::not_own_unit);
+    EXPECT_EQ(send(0, Rename_city_command{.city = 999,         .name = "x"}),       Command_result::no_such_unit);
+    EXPECT_EQ(send(1, Rename_city_command{.city = cities[1],   .name = "x"}),       Command_result::not_current_player);
+}
+
+} // namespace hextiles::test

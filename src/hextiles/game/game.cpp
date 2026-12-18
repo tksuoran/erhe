@@ -136,13 +136,12 @@ void Game::player_imgui()
     }
 
     const Unit* unit = get_selected_unit();
-    if (unit == nullptr) {
-        return;
-    }
-    if (is_city(m_tiles, *unit)) {
-        city_imgui(*unit);
-    } else {
-        unit_imgui(*unit);
+    if (unit != nullptr) {
+        if (is_city(m_tiles, *unit)) {
+            city_imgui(*unit);
+        } else {
+            unit_imgui(*unit);
+        }
     }
     if (m_last_result != Command_result::ok) {
         ImGui::TextUnformatted(c_str(m_last_result));
@@ -162,6 +161,29 @@ void Game::city_imgui(const Unit& city)
     ImGui::Text("%d, %d", city.location.x, city.location.y);
     ImGui::Text("Product: %s", product.name.c_str());
     ImGui::Text("PT: %d/%d", city.production_progress, product.production_time);
+
+    // Rule R6 of doc/plans/hextiles_mvp.md decides the choices; the rules refuse the rest
+    const Player& player     = m_state.players[city.player];
+    const int     technology = (player.technology * m_state.parameters.technology_factor) / 10;
+    if (ImGui::BeginCombo("Production", product.name.c_str())) {
+        for (unit_t type = 0; type < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++type) {
+            const Unit_type& unit_type = m_tiles.get_unit_type(type);
+            const bool       allowed   = (type == Unit_none) || ((unit_type.production_time > 0) && (unit_type.city_size == 0) && (unit_type.tech_level <= technology));
+            if (!allowed) {
+                continue;
+            }
+            const char* label = (type == Unit_none) ? "None" : unit_type.name.c_str();
+            if (ImGui::Selectable(label, type == city.production)) {
+                set_production(city, type);
+            }
+        }
+        ImGui::EndCombo();
+    }
+}
+
+void Game::set_production(const Unit& city, const unit_t type)
+{
+    execute_command(Set_production_command{.city = city.id, .type = type});
 }
 
 void Game::unit_imgui(const Unit& unit)
@@ -178,6 +200,9 @@ void Game::unit_imgui(const Unit& unit)
     ImGui::Text("Hit Points: %d / %d", unit.hit_points, unit_type.hit_points);
     ImGui::Text("Move Points: %d / %d", unit.move_points, unit_type.move_points[0]);
     ImGui::Text("Fuel: %d / %d", unit.fuel, unit_type.fuel);
+    if (ImGui::Button("Capture", ImVec2{110.0f, 0.0f})) {
+        execute_command(Capture_command{.unit = unit.id});
+    }
 }
 
 auto Game::new_game(
@@ -194,7 +219,6 @@ auto Game::new_game(
     const unit_tile_t fog_of_war = m_tile_renderer.get_special_unit_tile(Special_unit_tiles::fog_of_war);
     m_views.assign(m_state.players.size(), Player_view{});
     for (Player_view& view : m_views) {
-        view.map.reset(map.width(), map.height());
         view.unit_tiles.reset(map.width(), map.height(), fog_of_war);
     }
     m_last_result = Command_result::ok;
@@ -226,7 +250,7 @@ void Game::show_current_player_view()
         select_player_unit(1);
     }
     update_view();
-    m_map_window.set_map(&view.map, &view.unit_tiles);
+    m_map_window.set_map(&m_state.known_terrain.at(m_state.current_player).terrain, &view.unit_tiles);
     const Unit* unit = get_selected_unit();
     if (unit != nullptr) {
         m_map_window.scroll_to(unit->location);
@@ -237,23 +261,21 @@ void Game::update_view()
 {
     Player_view& view = get_view();
 
-    // Step 1: Half-hide explored map cells
-    const unit_tile_t fog_of_war = m_tile_renderer.get_special_unit_tile(Special_unit_tiles::fog_of_war);
-    const unit_tile_t half_fog   = m_tile_renderer.get_special_unit_tile(Special_unit_tiles::half_fog_of_war);
-    view.map.for_each_tile(
-        [&view, fog_of_war, half_fog](const Tile_coordinate position) -> void {
-            if (view.unit_tiles.get_unit_tile(position) != fog_of_war) {
-                view.unit_tiles.set_unit_tile(position, half_fog);
+    compute_vision(m_tiles, m_state, m_state.current_player, m_vision);
+    const Known_terrain& known_terrain = m_state.known_terrain.at(m_state.current_player);
+    const unit_tile_t    fog_of_war    = m_tile_renderer.get_special_unit_tile(Special_unit_tiles::fog_of_war);
+    const unit_tile_t    half_fog      = m_tile_renderer.get_special_unit_tile(Special_unit_tiles::half_fog_of_war);
+    m_state.map.for_each_tile(
+        [this, &view, &known_terrain, fog_of_war, half_fog](const Tile_coordinate position) -> void {
+            unit_tile_t unit_tile = fog_of_war;
+            if (m_vision.is_visible(position)) {
+                unit_tile = get_unit_tile(position);
+            } else if (known_terrain.is_known(position)) {
+                unit_tile = half_fog;
             }
+            view.unit_tiles.set_unit_tile(position, unit_tile);
         }
     );
-
-    // Step 2: Reveal map cells that can be seen
-    for (const Unit& unit : m_state.units) {
-        if (unit.player == m_state.current_player) {
-            reveal(view, unit.location, m_tiles.get_unit_type(unit.type).vision_range[0]);
-        }
-    }
     draw_selected_unit();
 }
 
@@ -276,19 +298,6 @@ void Game::draw_selected_unit()
         ? m_tile_renderer.get_single_unit_tile(unit->player, unit->type)
         : get_unit_tile(unit->location, unit->id);
     get_view().unit_tiles.set_unit_tile(unit->location, unit_tile);
-}
-
-void Game::reveal(Player_view& view, const Tile_coordinate position, const int radius) const
-{
-    m_state.map.hex_circle(
-        position,
-        0,
-        radius,
-        [this, &view](const Tile_coordinate position) -> void {
-            view.map.set_terrain_tile(position, m_state.map.get_terrain_tile(position));
-            view.unit_tiles.set_unit_tile(position, get_unit_tile(position));
-        }
-    );
 }
 
 auto Game::move_unit(const direction_t direction) -> bool
@@ -361,6 +370,9 @@ auto Game::get_unit_tile(const Tile_coordinate position, const unit_id_t ignore)
 
     for (const Unit& unit : m_state.units) {
         if ((unit.location != position) || (unit.id == ignore) || (unit.carrier != no_unit_id)) {
+            continue;
+        }
+        if ((unit.player != m_state.current_player) && !m_vision.is_enemy_visible(unit.id)) {
             continue;
         }
         if (is_city(m_tiles, unit)) {

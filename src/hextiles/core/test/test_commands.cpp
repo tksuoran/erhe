@@ -8,6 +8,7 @@ TEST_F(Commands, move_to_every_neighbor_and_over_the_edge)
 {
     const unit_id_t unit = infantry[0]; // in column 0
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        state.find_unit(unit)->move_points = 30;
         const Tile_coordinate target = state.map.neighbor(state.find_unit(unit)->location, direction);
         EXPECT_EQ(send(0, Move_command{.unit = unit, .target = target}), Command_result::ok);
         EXPECT_TRUE(state.find_unit(unit)->location == target);
@@ -18,6 +19,7 @@ TEST_F(Commands, move_to_every_neighbor_and_over_the_edge)
 
     const Tile_coordinate west = state.map.neighbor(get_city_location(0), direction_north_west);
     EXPECT_EQ(west.x, state.map.width() - 1);
+    state.find_unit(unit)->move_points = 30;
     EXPECT_EQ(send(0, Move_command{.unit = unit, .target = west}), Command_result::ok);
 }
 

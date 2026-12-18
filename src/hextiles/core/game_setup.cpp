@@ -145,7 +145,14 @@ auto make_city_layout(
     return layout.start_cities.empty() ? Setup_result::too_few_cities : Setup_result::ok;
 }
 
-void add_city_terrains(const Tiles& tiles, Random& random, const std::vector<Tile_coordinate>& cities, Map& map)
+// The start cities of the players get the largest city size, so the starts are equal
+void add_city_terrains(
+    const Tiles&                        tiles,
+    Random&                             random,
+    const std::vector<Tile_coordinate>& cities,
+    const std::vector<Tile_coordinate>& player_cities,
+    Map&                                map
+)
 {
     std::vector<terrain_t> city_terrains;
     const terrain_t terrain_count = static_cast<terrain_t>(tiles.get_terrain_type_count());
@@ -155,9 +162,18 @@ void add_city_terrains(const Tiles& tiles, Random& random, const std::vector<Til
         }
     }
     ERHE_VERIFY(!city_terrains.empty());
+    const terrain_t largest_city_terrain = *std::max_element(
+        city_terrains.begin(),
+        city_terrains.end(),
+        [&tiles](const terrain_t lhs, const terrain_t rhs) -> bool {
+            return tiles.get_terrain_type(lhs).city_size < tiles.get_terrain_type(rhs).city_size;
+        }
+    );
 
     for (const Tile_coordinate city : cities) {
-        const terrain_t city_terrain = city_terrains[random.uniform(static_cast<int>(city_terrains.size()))];
+        const terrain_t random_terrain = city_terrains[random.uniform(static_cast<int>(city_terrains.size()))];
+        const bool      is_player_city = std::find(player_cities.begin(), player_cities.end(), city) != player_cities.end();
+        const terrain_t city_terrain   = is_player_city ? largest_city_terrain : random_terrain;
         map.set_terrain_tile(city, tiles.get_terrain_tile_from_terrain(city_terrain));
 
         // A bigger city has more fields around it
@@ -188,8 +204,9 @@ void add_start_units(const Tiles& tiles, const int player, const Tile_coordinate
     state.add_unit(tiles, player, Unit_settler, location);
 }
 
-// Every start city is taken first, so that no player gets the start city of another
-void share_cities(const Tiles& tiles, const City_layout& layout, Game_state& state)
+// The start city of each player and then the nearest free cities. Every start city is taken first,
+// so that no player gets the start city of another.
+auto choose_player_cities(const Map& map, const City_layout& layout, const Game_parameters& parameters) -> std::vector<std::vector<Tile_coordinate>>
 {
     std::vector<Tile_coordinate> free_cities;
     for (std::size_t i = 0; i < layout.cities.size(); ++i) {
@@ -198,20 +215,31 @@ void share_cities(const Tiles& tiles, const City_layout& layout, Game_state& sta
         }
     }
 
-    for (int player = 0; player < state.get_player_count(); ++player) {
-        const Tile_coordinate start_city = layout.cities[layout.start_cities[player]];
-        add_start_units(tiles, player, start_city, state);
-        for (int i = 1; i < state.parameters.starting_city_count; ++i) {
+    std::vector<std::vector<Tile_coordinate>> player_cities;
+    for (const std::size_t start_index : layout.start_cities) {
+        const Tile_coordinate start_city = layout.cities[start_index];
+        player_cities.push_back({start_city});
+        for (int i = 1; i < parameters.starting_city_count; ++i) {
             const std::vector<Tile_coordinate>::iterator nearest = std::min_element(
                 free_cities.begin(),
                 free_cities.end(),
-                [&state, start_city](const Tile_coordinate lhs, const Tile_coordinate rhs) -> bool {
-                    return state.map.distance(start_city, lhs) < state.map.distance(start_city, rhs);
+                [&map, start_city](const Tile_coordinate lhs, const Tile_coordinate rhs) -> bool {
+                    return map.distance(start_city, lhs) < map.distance(start_city, rhs);
                 }
             );
             ERHE_VERIFY(nearest != free_cities.end());
-            add_start_units(tiles, player, *nearest, state);
+            player_cities.back().push_back(*nearest);
             free_cities.erase(nearest);
+        }
+    }
+    return player_cities;
+}
+
+void share_cities(const Tiles& tiles, const std::vector<std::vector<Tile_coordinate>>& player_cities, Game_state& state)
+{
+    for (int player = 0; player < state.get_player_count(); ++player) {
+        for (const Tile_coordinate city : player_cities[player]) {
+            add_start_units(tiles, player, city, state);
         }
     }
 }
@@ -269,10 +297,15 @@ auto create_game(
             }
         );
     }
-    add_city_terrains(tiles, random, layout.cities, state.map);
-    share_cities(tiles, layout, state);
+    const std::vector<std::vector<Tile_coordinate>> player_cities = choose_player_cities(state.map, layout, parameters);
+    std::vector<Tile_coordinate>                    all_player_cities;
+    for (const std::vector<Tile_coordinate>& cities : player_cities) {
+        all_player_cities.insert(all_player_cities.end(), cities.begin(), cities.end());
+    }
+    add_city_terrains(tiles, random, layout.cities, all_player_cities, state.map);
+    share_cities(tiles, player_cities, state);
     state.random = random;
-    begin_round(state);
+    begin_round(tiles, state);
 
     out_state = std::move(state);
     log_game->info("New game: seed {}, {} cities, {} players", parameters.seed, layout.cities.size(), player_names.size());

@@ -103,6 +103,9 @@ TEST(Game_setup, start_state)
         EXPECT_TRUE(is_city(tiles, city));
         EXPECT_EQ(tiles.get_unit_type(city.type).city_size, get_terrain_type_at(tiles, state.map, location).city_size);
         EXPECT_EQ(tiles.get_unit_type(settler.type).name, "Settler");
+        EXPECT_EQ(get_terrain_type_at(tiles, state.map, location).city_size, 4); // the largest, so the starts are equal
+        EXPECT_EQ(tiles.get_unit_type(city.type).city_size, 4);
+        EXPECT_TRUE(state.known_terrain.at(player).is_known(location));
         for (const Unit* unit : { &city, &settler }) {
             const Unit_type& unit_type = tiles.get_unit_type(unit->type);
             EXPECT_EQ  (unit->player, player);
@@ -115,6 +118,25 @@ TEST(Game_setup, start_state)
             EXPECT_TRUE(ids.insert(unit->id).second);
         }
     }
+}
+
+TEST(Game_setup, other_cities_may_be_smaller)
+{
+    // With 11 cities and 3 players, 8 cities are nobody's; some seed gives one of them a smaller size
+    const Map       map        = make_setup_map();
+    Game_parameters parameters = make_parameters();
+    bool            found      = false;
+    for (uint64_t seed = 1; (seed <= 30) && !found; ++seed) {
+        parameters.seed = seed;
+        City_layout layout;
+        Game_state  state;
+        ASSERT_EQ(make_city_layout(get_tiles(), map, parameters, 3, layout), Setup_result::ok);
+        ASSERT_EQ(create_game(get_tiles(), map, parameters, player_names, state), Setup_result::ok);
+        for (const Tile_coordinate city : layout.cities) {
+            found = found || (get_terrain_type_at(get_tiles(), state.map, city).city_size < 4);
+        }
+    }
+    EXPECT_TRUE(found);
 }
 
 TEST(Game_setup, more_start_cities_are_the_nearest_free_ones)
@@ -133,6 +155,7 @@ TEST(Game_setup, more_start_cities_are_the_nearest_free_ones)
     for (const Unit& unit : state.units) {
         if (is_city(get_tiles(), unit)) {
             EXPECT_TRUE(taken.insert(unit.location).second);
+            EXPECT_EQ(get_tiles().get_unit_type(unit.type).city_size, 4);
         }
     }
     const Tile_coordinate other_start_city = layout.cities[layout.start_cities[1]];

@@ -3,11 +3,16 @@ add_executable(${_target}
     game_fixture.cpp
     game_fixture.hpp
     main.cpp
+    test_capture.cpp
     test_commands.cpp
     test_game_setup.cpp
     test_map.cpp
+    test_movement.cpp
+    test_production.cpp
     test_random.cpp
+    test_round_start.cpp
     test_turn_order.cpp
+    test_vision.cpp
 )
 
 target_link_libraries(${_target}

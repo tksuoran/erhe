@@ -7,6 +7,7 @@
 #include "game_state.hpp"
 #include "map.hpp"
 #include "unit_tile_layer.hpp"
+#include "vision.hpp"
 
 #include "erhe_commands/command.hpp"
 #include "erhe_imgui/imgui_window.hpp"
@@ -28,11 +29,10 @@ class Menu_window;
 class Tile_renderer;
 class Tiles;
 
-// What one player knows about the map, as it is drawn
+// How one player sees the map; the terrain it knows is in Game_state::known_terrain
 class Player_view
 {
 public:
-    Map             map; // terrain the player has seen
     Unit_tile_layer unit_tiles;
     unit_id_t       selected_unit{no_unit_id};
 };
@@ -118,7 +118,7 @@ private:
     void update_selection_blink  ();
     void draw_selected_unit      ();
     void select_player_unit      (int direction);
-    void reveal                  (Player_view& view, Tile_coordinate position, int radius) const;
+    void set_production          (const Unit& city, unit_t type);
 
     [[nodiscard]] auto get_view         () -> Player_view&;
     [[nodiscard]] auto get_selected_unit() -> const Unit*;
@@ -141,6 +141,7 @@ private:
 
     Game_state               m_state;
     std::vector<Player_view> m_views; // for each player
+    Player_vision            m_vision;     // of the current player
     Command_result           m_last_result        {Command_result::ok};
     bool                     m_show_selected_unit {true}; // blink phase of the selected unit
 };

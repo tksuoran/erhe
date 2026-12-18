@@ -14,6 +14,24 @@ constexpr int initial_experience = 10;
 
 }
 
+void Known_terrain::reset(const int width, const int height)
+{
+    terrain.reset(width, height);
+    known.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), false);
+}
+
+void Known_terrain::learn(const Tile_coordinate position, const terrain_tile_t terrain_tile)
+{
+    terrain.set_terrain_tile(position, terrain_tile);
+    known[static_cast<std::size_t>(position.x) + static_cast<std::size_t>(position.y) * static_cast<std::size_t>(terrain.width())] = true;
+}
+
+auto Known_terrain::is_known(const Tile_coordinate position) const -> bool
+{
+    return terrain.contains(position) &&
+        known[static_cast<std::size_t>(position.x) + static_cast<std::size_t>(position.y) * static_cast<std::size_t>(terrain.width())];
+}
+
 auto Game_state::find_unit(const unit_id_t id) const -> const Unit*
 {
     const std::vector<Unit>::const_iterator i = std::find_if(
@@ -71,12 +89,43 @@ auto Game_state::add_unit(
             .move_points     = unit_type.move_points[0]
         }
     );
+    reveal_terrain(tiles, *this, units.back());
     return id;
+}
+
+void Game_state::remove_unit(const unit_id_t id)
+{
+    std::erase_if(
+        units,
+        [id](const Unit& unit) -> bool { return (unit.id == id) || (unit.carrier == id); }
+    );
 }
 
 auto is_city(const Tiles& tiles, const Unit& unit) -> bool
 {
     return tiles.get_unit_type(unit.type).city_size > 0;
+}
+
+void reveal_terrain(const Tiles& tiles, Game_state& state, const Unit& unit)
+{
+    if (unit.carrier != no_unit_id) {
+        return;
+    }
+    // Sized here since a state is built by adding players and units
+    while (state.known_terrain.size() < state.players.size()) {
+        state.known_terrain.emplace_back();
+        state.known_terrain.back().reset(state.map.width(), state.map.height());
+    }
+    Known_terrain& known_terrain = state.known_terrain[unit.player];
+    const Map&     map           = state.map;
+    map.hex_circle(
+        unit.location,
+        0,
+        tiles.get_unit_type(unit.type).vision_range[0],
+        [&known_terrain, &map](const Tile_coordinate position) -> void {
+            known_terrain.learn(position, map.get_terrain_tile(position));
+        }
+    );
 }
 
 } // namespace hextiles

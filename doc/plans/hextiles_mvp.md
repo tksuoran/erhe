@@ -40,7 +40,7 @@ R5 and ends when the player ends it; technology then increases by 1. Eliminated 
 
 R5. Start of a round, for each unit of the player:
 
-- In its own city, carried by a unit, or a city that does not produce: terrain defense +2 up to the maximum, fuel
+- In a city of the player, carried by a unit, or itself a city that does not produce: terrain defense +2 up to the maximum, fuel
   + `refuel_per_turn` and hit points + `repair_per_turn`, both up to the maximum.
 - Otherwise, an aircraft (movement type air or advanced air) that did not move in the last round loses 1 fuel and
   is destroyed at 0.
@@ -63,7 +63,7 @@ R7. A move goes to a neighbor hex. All of these hold:
 Effects: the move points drop by `move_cost` (aircraft: 1). A unit type with a tank uses 1 fuel, except into a
 city with own units; an aircraft at 0 is destroyed, a ship is stuck. If it is no aircraft and the `threat` of the
 terrain is above its current terrain defense, damage is a uniform integer in [0, threat - defense); when it is
-above 0, hit points drop by it and the terrain defense by 1. At 0 hit points the unit is destroyed.
+above 0, hit points drop by it and the terrain defense by 1, not below 0. At 0 hit points the unit is destroyed.
 
 R8. Attack: refused while `turn <= protection`. It costs the move points of the move, and the attacker stays
 in its hex. Up to 6 rounds; in each, every unit in the attacker's hex strikes every unit in the target hex, then
@@ -84,7 +84,7 @@ R9. Destruction: cargo is destroyed with its carrier. A city is destroyed only w
 left in the hex; until then it stays. A destroyed city leaves city terrain that nobody owns.
 
 R10. Capture: a unit with `city_attack_modifier > 0`, on city terrain without a city unit, becomes the city: hit
-points 8, terrain defense 0, no move points, same experience. The player can name the city.
+points 8, terrain defense 0, no move points, same experience. Its cargo is set down in the city. The player can name the city.
 
 R11. Cargo: a carrier takes a unit of the same player in its hex or a neighbor hex when `cargo_types` has the
 movement type of the unit, the cargo used plus `hit_points / 4` of the unit's type fits in `cargo_space`, and
@@ -118,7 +118,6 @@ as untrusted input.
 
 ## Steps
 
-3. Movement, stacking, production, technology, fuel, repair, terrain damage, capture: R2 - R7, R10, R12. (sonnet)
 4. Attack, experience, destruction, elimination, victory, cargo: R8, R9, R11, R13. (opus) Review by Fable.
 5. Protocol, host and client session, per-player views; loopback tests with malformed, illegal and out-of-turn
    messages. (opus)
