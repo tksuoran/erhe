@@ -219,8 +219,11 @@ short way over the edge of the torus, and an explosion (7 frames of the explosio
 `Tile_renderer::m_explosion_shapes`) plays on a unit that takes damage or is destroyed; one that is destroyed stays visible
 until its explosion ends. It is made from the events of the view, so it shows nothing that the view does not tell: a move
 slides only between hexes the player sees. It is presentation only: no command, no bot and no replay position waits for it. Animations
-queue in the order of the events; a queue that falls behind, a jump, a step back and a fast replay show the end state at once,
-and a key or click of the player finishes what runs. The time comes from `Game::update()`. It can be switched off.
+queue in the order of the events, and a key or click of the player finishes what runs. A replay slides at every speed (user,
+2026-12-18: "we want (fast(er)) slides in replays as well"): the faster the commands come, the shorter the slide, down to a
+shortest time in which the eye still follows it (about 0.1 s). Below that slides of different units run at the same time, and
+moves of one unit that follow each other join into one path; explosions get shorter and overlap in the same way. The same holds when a player gets the moves of
+bots in a burst. Only a jump, a drag on the timeline and a step back show the end state at once. The time comes from `Game::update()`. It can be switched off.
 The events stay as they are in this step, since a change of them makes stored recordings unreadable; if a battle needs an
 event for each strike, that comes with the new `rules_version` of step 5b.
 
@@ -286,8 +289,7 @@ Step 5 (the observer UI) is built: `doc/hextiles.md` "Observing a game", "Bots".
 
 6b. Animation and sound (`opus`). A19 and A20 in two commits. `play/` decides what is shown and played at a given time and is
    tested without a device; `Map_presenter` draws it and a small class in `game/` owns the miniaudio engine. Checks:
-   `hextiles_play_tests` with a given time: the order, the skipping, the edge of the torus, a move out of sight, a replay at each
-   speed, the pitch of each unit type against `8037.txt`; `hextiles_verify.py --only-animation`: screenshots in the middle
+   `hextiles_play_tests` with a given time: the order, the skipping, the edge of the torus, a move out of sight, slides and explosions in a replay at each speed, also "As they come", the pitch of each unit type against `8037.txt`; `hextiles_verify.py --only-animation`: screenshots in the middle
    of a slide and of an explosion, and the log of the played sounds in a headless run. Re-run: `--only-animation`. Needs the user:
    how it looks and sounds.
 
