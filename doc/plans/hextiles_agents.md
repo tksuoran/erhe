@@ -314,17 +314,34 @@ The review (Fable) of steps 1 - 9 is done and its findings are fixed. Not covere
 window, the map renderer, the timing of animation and sound, code for Windows only. The bot now takes the production progress as kept; that was
 compared without ranged attacks only, so step 10 also runs `Bot_comparison.DISABLED_the_new_bot_beats_the_old_one` once (78 of 80 before).
 
-10. Final pass (orchestrator). All hextiles tests, `hextiles_verify.py` with every group, then one real game: two
-    LLM agents on a small map with the defaults of the observer role (A8), started with the launcher, the user or the orchestrator watching. Its token cost is unknown until this
-    run measures it; the measured cost per round and per game goes into `doc/hextiles.md`, and a tool whose results
-    dominate the cost is made smaller before a second game. The run also measures the time per turn and how many
-    turns the limit cut off; the limit, the prompt and the tools are then tuned toward a minute or less per turn.
-    Rulings for the first game (user, 2026-12-18): "Run without window, I'll watch recording later". So a headless observer host, two agents
-    on `claude-haiku-5-5`, `--max-budget-usd 2 --max-restarts 1` (the limits the user was told). Afterwards the user gets the name of the
-    recording for Menu > Replays, who won, the time per turn and the cost; the recording has to be in `state/hextiles/recordings/` of the
-    repository root, where the user's program looks.
-    The first real session is checked before the rest of the game: the init message has the seven tools and no other, no plugin, skill or
-    memory, and the result has the fields that the table of the launcher reads.
+Step 10 (final pass): the hextiles tests and every group of the verify script pass, the new bot wins 76 of 80 games with ranged attacks. The
+first game of two LLM agents was played (2026-12-18; `claude-haiku-5-5`, 64 x 36, 10 land cities, 2 each at the start) and ended by the user in
+turn 108 without a winner; the isolation holds. Measured: 11 minutes, 3 seconds for a turn of a player, about 360 calls of the model, about
+$0.25 for each agent without its output tokens. Seen: 94 refused orders dropped 236 orders behind them; Bob had 40 idle units and seldom
+attacked; 62 of 312 `command` calls were only `end_round`; `goto` to unexplored hexes was refused 14 times; the table of the
+launcher shows zeros for a session that it stopped; prompts over 100000 tokens cost five times as much per token.
+
+10a. What the first game showed (`opus`). Rulings (user, 2026-12-18): "Require agents to choose orders for all units"; "Use bigger map for next
+    game"; and "It is ok if the game does not end".
+    - `end_round` of an agent is refused while a unit that can act, or a city that makes nothing, has no order in this round; the refusal lists
+      them. An order is any command that was carried out this round, a `goto` that runs, or one of the new commands `skip <units>` (this
+      round) and `sentry <units>`, each with several ids. A sentry of an agent wakes, with news, when an enemy comes into sight near it, when it is
+      damaged, and after 5 rounds, so that no unit is forgotten. It is a rule of the tools, not of the game: the host, bots and
+      humans do not change, and the turn limit still ends a turn.
+    - A refused command does not end the batch: the others are carried out, each with its line. `end_round` behind a refused command is
+      carried out only when every unit has its order by then.
+    - `goto` to an unexplored hex goes to the explored hex nearest to it that the unit can reach, and the line says so.
+    - The rules text, the advice table and the prompt of the launcher follow: every unit gets an order in each turn, attack with
+      superior numbers, take cities; "be quick" goes, since a turn took 3 of its 60 seconds.
+    - The size of One Land Mass can be chosen in the Host Game window (64 x 36, 96 x 54, 128 x 72) and in the script step `host` (`map_size`).
+    - The launcher takes the tokens of a session without a result from its messages and marks the cost as an estimate or unknown, and its default
+      for `--autocompact` is 100000.
+    - `scripts/hextiles_agents.py --host` (or a small script beside it) starts the headless observer host of a game with a map size, city counts
+      and a seed, prints the turns as they end, and puts the recording into `state/hextiles/recordings/` of the repository.
+    Check: cases in `hextiles_play_tests` and `hextiles_agent_tests`, the groups agents and launcher. Re-run: the group agents.
+
+10b. The second game (orchestrator), headless, on 128 x 72, with the limits of the first one ($2 and one restart for each agent); the user
+    watches the recording. The measured cost per round and per game goes into `doc/hextiles.md`.
 
 ## Open decisions
 
