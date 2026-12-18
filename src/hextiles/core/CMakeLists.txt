@@ -16,8 +16,12 @@ erhe_target_sources_grouped(
     definition_hash.hpp
     file_util.cpp
     file_util.hpp
+    full_view.cpp
+    full_view.hpp
     game_event.cpp
     game_event.hpp
+    game_recording.cpp
+    game_recording.hpp
     game_rules.cpp
     game_rules.hpp
     game_setup.cpp
@@ -32,8 +36,12 @@ erhe_target_sources_grouped(
     player_view.hpp
     random.cpp
     random.hpp
+    replay.cpp
+    replay.hpp
     rule_helpers.cpp
     rule_helpers.hpp
+    state_hash.cpp
+    state_hash.hpp
     stream.cpp
     stream.hpp
     terrain_type.cpp
@@ -58,6 +66,7 @@ target_link_libraries(${_target}
         erhe::verify
         etl::etl
     PRIVATE
+        fmt::fmt
         nlohmann_json::nlohmann_json
 )
 

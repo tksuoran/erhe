@@ -1,5 +1,7 @@
 #include "map.hpp"
 
+#include "definition_hash.hpp"
+
 #include "erhe_verify/verify.hpp"
 
 #include <algorithm>
@@ -199,6 +201,16 @@ auto Map::distance(
     const int dy        = std::min(direct_dy, (2 * m_height) - direct_dy);
 
     return (dx > dy) ? dx : ((dx + dy) / 2);
+}
+
+void Map::add_to_hash(Content_hash& hash) const
+{
+    const auto& [width, height, terrain_tiles] = *this; // a new member does not compile until it is added here
+    hash.add(width);
+    hash.add(height);
+    for (const terrain_tile_t terrain_tile : terrain_tiles) {
+        hash.add(terrain_tile);
+    }
 }
 
 } // namespace hextiles

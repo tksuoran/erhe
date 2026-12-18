@@ -1,0 +1,136 @@
+#include "state_hash.hpp"
+
+#include "definition_hash.hpp"
+#include "game_state.hpp"
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace hextiles {
+
+namespace {
+
+void add_value(Content_hash& hash, const uint64_t value)
+{
+    hash.add(value);
+}
+
+void add_value(Content_hash& hash, const uint32_t value)
+{
+    hash.add(value);
+}
+
+void add_value(Content_hash& hash, const int value)
+{
+    hash.add(value);
+}
+
+void add_value(Content_hash& hash, const bool value)
+{
+    hash.add(value ? 1 : 0);
+}
+
+void add_value(Content_hash& hash, const std::string& value)
+{
+    hash.add(value);
+}
+
+void add_value(Content_hash& hash, const Tile_coordinate& value)
+{
+    const auto& [x, y] = value;
+    hash.add(x);
+    hash.add(y);
+}
+
+void add_value(Content_hash& hash, const Map& value)
+{
+    value.add_to_hash(hash);
+}
+
+void add_value(Content_hash& hash, const Random& value)
+{
+    value.add_to_hash(hash);
+}
+
+void add_value(Content_hash& hash, const std::vector<bool>& values)
+{
+    hash.add(static_cast<uint32_t>(values.size()));
+    for (const bool value : values) {
+        add_value(hash, value);
+    }
+}
+
+// Declared before they are used, since a list finds them only here
+void add_value(Content_hash& hash, const Game_parameters& parameters);
+void add_value(Content_hash& hash, const Unit&            unit);
+void add_value(Content_hash& hash, const Player&          player);
+void add_value(Content_hash& hash, const Known_terrain&   known_terrain);
+
+template <typename T>
+void add_value(Content_hash& hash, const std::vector<T>& values)
+{
+    hash.add(static_cast<uint32_t>(values.size()));
+    for (const T& value : values) {
+        add_value(hash, value);
+    }
+}
+
+template <typename... T>
+void add_all(Content_hash& hash, const T&... values)
+{
+    (add_value(hash, values), ...);
+}
+
+// The bindings name every field, so a new field does not compile until it is added here
+void add_value(Content_hash& hash, const Game_parameters& parameters)
+{
+    const auto& [
+        seed, coastal_city_count, land_city_count, minimum_city_distance, starting_city_count, protection_turn_count,
+        starting_technology, technology_factor, production_factor
+    ] = parameters;
+    add_all(
+        hash,
+        seed, coastal_city_count, land_city_count, minimum_city_distance, starting_city_count, protection_turn_count,
+        starting_technology, technology_factor, production_factor
+    );
+}
+
+void add_value(Content_hash& hash, const Unit& unit)
+{
+    const auto& [
+        id, player, type, location, experience, hit_points, terrain_defense, fuel, move_points, moved, carrier, cargo_used,
+        loading_count, production, production_progress, name
+    ] = unit;
+    add_all(
+        hash,
+        id, player, type, location, experience, hit_points, terrain_defense, fuel, move_points, moved, carrier, cargo_used,
+        loading_count, production, production_progress, name
+    );
+}
+
+void add_value(Content_hash& hash, const Player& player)
+{
+    const auto& [name, technology, eliminated] = player;
+    add_all(hash, name, technology, eliminated);
+}
+
+void add_value(Content_hash& hash, const Known_terrain& known_terrain)
+{
+    const auto& [terrain, known] = known_terrain;
+    add_all(hash, terrain, known);
+}
+
+}
+
+auto get_state_hash(const Game_state& state) -> uint64_t
+{
+    const auto& [
+        parameters, map, players, units, known_terrain, next_unit_id, turn, round, current_player, winner, random
+    ] = state;
+    Content_hash hash;
+    add_all(hash, parameters, map, players, units, known_terrain, next_unit_id, turn, round, current_player, winner, random);
+    return hash.get();
+}
+
+} // namespace hextiles

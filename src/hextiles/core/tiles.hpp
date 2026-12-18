@@ -18,6 +18,7 @@ public:
 
     // Public API
     auto get_terrain_from_tile             (terrain_tile_t terrain_tile) const -> terrain_t;
+    auto is_terrain_tile                   (terrain_tile_t terrain_tile) const -> bool; // whether get_terrain_from_tile() takes it
     auto get_terrain_tile_from_terrain     (terrain_t terrain) const -> terrain_tile_t;
     auto get_terrain_type                  (terrain_t terrain) const -> const Terrain_type&;
     auto get_terrain_type                  (terrain_t terrain) -> Terrain_type&;

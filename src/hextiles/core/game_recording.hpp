@@ -1,0 +1,87 @@
+#pragma once
+
+#include "game_event.hpp"
+#include "game_rules.hpp"
+#include "game_state.hpp"
+#include "map.hpp"
+#include "types.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace hextiles {
+
+class Tiles;
+
+class Recorded_player
+{
+public:
+    std::string name;
+    Seat_kind   kind{Seat_kind::human};
+
+    auto operator==(const Recorded_player& other) const -> bool = default;
+};
+
+// What create_game() made the game from, and what it was played with. Secret while the game runs: it has the seed.
+class Recording_header
+{
+public:
+    Map                          map; // without the cities that create_game() places
+    Game_parameters              parameters;
+    std::vector<Recorded_player> players;
+    uint64_t                     definition_hash{0};
+    int                          rules_version  {0};
+
+    auto operator==(const Recording_header& other) const -> bool = default;
+};
+
+enum class Command_issuer : unsigned int {
+    player = 0,
+    host // in place of the player
+};
+
+// A command that execute() accepted
+class Recorded_command
+{
+public:
+    int                     player{no_player};
+    Command_issuer          issuer{Command_issuer::player};
+    Game_command            command;
+    std::vector<Game_event> events;
+    std::optional<uint64_t> state_hash; // of the state after it, when it ended a turn or the game
+
+    auto operator==(const Recorded_command& other) const -> bool = default;
+};
+
+// A whole game (doc/hextiles.md "Recording and replay"). Commands are only ever added.
+class Game_recording
+{
+public:
+    Recording_header              header;
+    std::vector<Recorded_command> commands;
+
+    auto operator==(const Game_recording& other) const -> bool = default;
+};
+
+[[nodiscard]] auto make_recording_header(
+    const Tiles&                     tiles,
+    const Map&                       map,
+    const Game_parameters&           parameters,
+    std::span<const Recorded_player> players
+) -> Recording_header;
+
+// execute() for a game that is recorded: an accepted command is added to the recording, a refused one is not
+[[nodiscard]] auto execute_and_record(
+    const Tiles&             tiles,
+    Game_state&              state,
+    int                      player,
+    Command_issuer           issuer,
+    const Game_command&      command,
+    Game_recording&          recording,
+    std::vector<Game_event>& out_events
+) -> Command_result;
+
+} // namespace hextiles

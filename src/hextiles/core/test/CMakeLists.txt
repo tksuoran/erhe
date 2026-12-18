@@ -11,6 +11,7 @@ add_executable(${_target}
     test_commands.cpp
     test_definition_hash.cpp
     test_elimination.cpp
+    test_full_view.cpp
     test_game_setup.cpp
     test_map.cpp
     test_movement.cpp
@@ -18,8 +19,10 @@ add_executable(${_target}
     test_production.cpp
     test_random.cpp
     test_random_game.cpp
+    test_replay.cpp
     test_resign.cpp
     test_round_start.cpp
+    test_state_hash.cpp
     test_turn_order.cpp
     test_view_update.cpp
     test_vision.cpp

@@ -177,12 +177,17 @@ as a process.
 Each step is one commit. Targets: `hextiles`, `hextiles_agent`, `hextiles_core_tests`, `hextiles_net_tests`,
 `hextiles_play_tests`; the verify script runs from a scratch `--cwd`.
 
-1. Recording and replay in `core/` (`opus`). A9 and A11: `game_recording.{hpp,cpp}`, `replay.{hpp,cpp}`,
-   `make_full_view()` in `player_view`, the state hash, `rules_version`. Checks: `hextiles_core_tests` cases that
-   record the random games of `core/test/random_game.hpp`, replay them and compare the `Game_state` with the
-   original after every command; seek to positions in a shuffled order and compare with the sequential state;
-   a recording with one changed command ends the replay at that command; the full view against the state.
-   Re-run: the state equality case.
+Step 1 (recording and replay in `core/`) is built: `doc/hextiles.md` "Recording and replay". What it means for the
+steps that follow:
+
+- Step 3: `run_command()` uses `execute_and_record()`. A recording outlives every `Replay` on it and is never cleared
+  or replaced while one follows it; a new game gets a new object.
+- Step 5: a full view has `no_player` as its player and the units of all in `own_units`, so colors come from
+  `Unit::player`, and `Known_state::update()` must not get one.
+- Step 6: the file keeps the events whole, `seen_by` too. The reader checks the map size, enum values and player names
+  before it makes the objects; `Replay` checks the rest. The state hash is on the last command of a turn. The index
+  covers the commands passed, so an opened file needs one `go_to(get_end())` for the whole timeline.
+
 2. Bot (`sonnet`). A14 without `Bot_player`: `play/bot.{hpp,cpp}`. Checks: `hextiles_play_tests` cases where two
    and four bots play on a `Game_state` without a network (each gets `make_player_view()`, its commands go to
    `execute()`) to a winner within a turn bound, for several seeds; the same seeds give the same recording; the

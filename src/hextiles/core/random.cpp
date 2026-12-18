@@ -1,5 +1,7 @@
 #include "random.hpp"
 
+#include "definition_hash.hpp"
+
 #include "erhe_verify/verify.hpp"
 
 namespace hextiles {
@@ -31,6 +33,12 @@ auto Random::uniform(const int count) -> int
             return static_cast<int>(product >> 32u);
         }
     }
+}
+
+void Random::add_to_hash(Content_hash& hash) const
+{
+    const auto& [state] = *this; // a new member does not compile until it is added here
+    hash.add(state);
 }
 
 } // namespace hextiles

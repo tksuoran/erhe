@@ -77,6 +77,12 @@ void Content_hash::add(const uint32_t value)
     }
 }
 
+void Content_hash::add(const uint64_t value)
+{
+    add(static_cast<uint32_t>(value & 0xffffffffu));
+    add(static_cast<uint32_t>(value >> 32u));
+}
+
 void Content_hash::add(const int value)
 {
     add(static_cast<uint32_t>(value));

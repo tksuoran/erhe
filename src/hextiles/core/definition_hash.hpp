@@ -12,6 +12,7 @@ class Content_hash
 {
 public:
     void add(uint32_t value);
+    void add(uint64_t value);
     void add(int value);
     void add(float value);
     void add(const std::string& value);

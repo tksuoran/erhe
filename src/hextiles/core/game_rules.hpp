@@ -15,16 +15,23 @@ class Game_state;
 class Tiles;
 struct Unit_type;
 
+// Increased by every change of the rules, after which older recordings do not replay (game_recording.hpp)
+constexpr int rules_version = 1;
+
 // An attack when an enemy is in the target
 class Move_command
 {
 public:
     unit_id_t       unit{no_unit_id};
     Tile_coordinate target;
+
+    auto operator==(const Move_command& other) const -> bool = default;
 };
 
 class End_round_command
 {
+public:
+    auto operator==(const End_round_command& other) const -> bool = default;
 };
 
 class Set_production_command
@@ -32,6 +39,8 @@ class Set_production_command
 public:
     unit_id_t city{no_unit_id};
     unit_t    type{0}; // 0 is none
+
+    auto operator==(const Set_production_command& other) const -> bool = default;
 };
 
 class Capture_command
@@ -39,6 +48,8 @@ class Capture_command
 public:
     unit_id_t   unit{no_unit_id};
     std::string name; // empty: the city has no name
+
+    auto operator==(const Capture_command& other) const -> bool = default;
 };
 
 class Rename_city_command
@@ -46,6 +57,8 @@ class Rename_city_command
 public:
     unit_id_t   city{no_unit_id};
     std::string name;
+
+    auto operator==(const Rename_city_command& other) const -> bool = default;
 };
 
 class Load_command
@@ -53,6 +66,8 @@ class Load_command
 public:
     unit_id_t carrier{no_unit_id};
     unit_id_t unit   {no_unit_id};
+
+    auto operator==(const Load_command& other) const -> bool = default;
 };
 
 // A move of a carried unit out of its carrier
@@ -61,11 +76,15 @@ class Unload_command
 public:
     unit_id_t       unit{no_unit_id};
     Tile_coordinate target;
+
+    auto operator==(const Unload_command& other) const -> bool = default;
 };
 
 // Rule R14; the only command that is valid outside the own turn
 class Resign_command
 {
+public:
+    auto operator==(const Resign_command& other) const -> bool = default;
 };
 
 using Game_command = std::variant<

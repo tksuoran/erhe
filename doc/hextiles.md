@@ -129,6 +129,26 @@ the rules could not run on the view, such as a carried unit without its carrier,
 Joining and rejoining send `get_definition_hash()`, a hash of the fields of all unit and terrain types. The host refuses a
 player whose definitions differ from its own.
 
+## Recording and replay
+
+A `Game_recording` (`core/game_recording.hpp`) is a header (the map, the parameters with the seed, the players with their
+`Seat_kind`, the hash of the definitions, `rules_version`) and the accepted commands in order, each with its events and
+whether the player or the host gave it. `execute_and_record()` is `execute()` for a recorded game. The last command of a
+turn and of the game also has `get_state_hash()` of the state after it, which covers every field of `Game_state` with the
+random generator. Every change of the rules increases `rules_version` (`core/game_rules.hpp`).
+
+A `Replay` (`core/replay.hpp`) takes the state to any position, a count of commands, of a recording that can still grow. It
+executes the commands again, from the nearest of its keyframes: at most 256 copies of the state, at first one for every 256
+commands, and for twice as many each time the limit is reached. A recording is untrusted. A header that does not fit this
+program gives a replay without a game, and the replay ends before a command that the rules refuse, that causes other
+events than the recorded ones, or after which the state hash differs; `get_error()` tells why. A changed command that
+causes no event can show only in the hash at the end of its turn. The index of a replay has the turn, the round, the current
+player and the kinds of events of each command passed so far.
+
+`make_player_view()` makes the view of one player of a replayed state. `make_full_view()` (`core/full_view.hpp`) makes a view
+of everything, with the units of all players in `own_units` and `no_player` as its player; nothing that a player gets is made
+from it.
+
 ## Script
 
 `hextiles --script <file>` plays a JSON list of steps and exits, with 0 when all succeed. With `--headless` it needs no

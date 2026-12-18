@@ -132,6 +132,15 @@ auto Tiles::get_terrain_from_tile(terrain_tile_t terrain_tile) const -> terrain_
     return terrain_group.base_terrain_type;
 }
 
+auto Tiles::is_terrain_tile(const terrain_tile_t terrain_tile) const -> bool
+{
+    if (terrain_tile < Base_tiles::count) {
+        return static_cast<std::size_t>(terrain_tile) < m_terrain_types.size();
+    }
+    const std::size_t group_id = static_cast<std::size_t>((terrain_tile - Base_tiles::count) / (Tile_group::width * Tile_group::height));
+    return (group_id < static_cast<std::size_t>(Tile_group::count)) && (group_id < m_terrain_groups.size());
+}
+
 auto Tiles::get_terrain_tile_from_terrain(terrain_t terrain) const -> terrain_tile_t
 {
     return static_cast<terrain_tile_t>(terrain);

@@ -10,6 +10,8 @@
 
 namespace hextiles {
 
+class Content_hash;
+
 // Terrain only; units are in Game_state
 class Map
 {
@@ -35,6 +37,7 @@ public:
     auto width               () const -> int;
     auto height              () const -> int;
     auto distance            (const Tile_coordinate& lhs, const Tile_coordinate& rhs) const -> int;
+    void add_to_hash         (Content_hash& hash) const;
 
     auto operator==(const Map& other) const -> bool = default;
 

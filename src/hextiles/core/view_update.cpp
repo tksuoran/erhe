@@ -90,15 +90,6 @@ public:
         return (type >= 0) && (type < static_cast<unit_t>(tiles.get_unit_type_count()));
     }
 
-    [[nodiscard]] auto is_terrain_tile(const terrain_tile_t terrain_tile) const -> bool
-    {
-        if (terrain_tile < Base_tiles::count) {
-            return static_cast<std::size_t>(terrain_tile) < tiles.get_terrain_type_count();
-        }
-        const std::size_t group_id = static_cast<std::size_t>((terrain_tile - Base_tiles::count) / (Tile_group::width * Tile_group::height));
-        return (group_id < static_cast<std::size_t>(Tile_group::count)) && (group_id < tiles.get_terrain_group_count());
-    }
-
     [[nodiscard]] static auto is_within(const int value, const int min_value, const int max_value) -> bool
     {
         return (value >= min_value) && (value <= max_value);
@@ -152,7 +143,7 @@ public:
 
     [[nodiscard]] auto is_valid(const Terrain_change& change) const -> bool
     {
-        return is_on_map(change.position) && is_terrain_tile(change.terrain_tile);
+        return is_on_map(change.position) && tiles.is_terrain_tile(change.terrain_tile);
     }
 
     [[nodiscard]] auto is_valid(const Tile_coordinate position) const -> bool
