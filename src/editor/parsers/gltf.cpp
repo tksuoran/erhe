@@ -1418,9 +1418,28 @@ auto make_import_gltf_operation(
         root_node->set_parent({});
     }
 
-    // The objects the import adds take uids derived from the file name (doc/editor/scene_serialization.md "Unique IDs").
+    erhe::scene::Scene* const scene = scene_root->get_hosted_scene();
+    std::unordered_set<std::string> node_uids;
+    scene->for_each_node([&node_uids](const std::shared_ptr<erhe::scene::Node>& node) {
+        node_uids.insert(node->get_gltf_uid());
+        return true;
+    });
+    root_node->for_each_child_const<erhe::scene::Node>([&node_uids](const erhe::scene::Node& node) {
+        node_uids.insert(node.get_gltf_uid());
+        return true;
+    });
+
+    // A previous save can already carry a wrapper derived from this file name.
     const std::string uid_seed = erhe::file::to_string(path.filename());
-    root_node->set_gltf_uid(erhe::gltf::make_derived_gltf_uid(fmt::format("{}|import_root", uid_seed)));
+    const auto derive_node_uid = [&node_uids, &uid_seed](const std::string_view kind) -> std::string {
+        const std::string seed = fmt::format("{}|{}", uid_seed, kind);
+        std::string uid = erhe::gltf::make_derived_gltf_uid(seed);
+        for (std::size_t attempt = 1; !node_uids.insert(uid).second; ++attempt) {
+            uid = erhe::gltf::make_derived_gltf_uid(fmt::format("{}#{}", seed, attempt));
+        }
+        return uid;
+    };
+    root_node->set_gltf_uid(derive_node_uid("import_root"));
 
     // ERHE_asset_reference proxies (R6): substitute manager-acquired
     // objects for reference stubs before anything consumes the materials;
@@ -1533,7 +1552,6 @@ auto make_import_gltf_operation(
         }
     }
 
-    erhe::scene::Scene* scene = scene_root->get_hosted_scene();
     const std::shared_ptr<erhe::scene::Node> scene_root_node = scene->get_root_node();
 
     if (!scene->get_cameras().empty()) {
@@ -1606,7 +1624,7 @@ auto make_import_gltf_operation(
     if (add_default_light) {
         // A Light is a prim (C5): it carries its own transform.
         std::shared_ptr<erhe::scene::Light> key_light = std::make_shared<erhe::scene::Light>("Key Light");
-        key_light->set_gltf_uid(erhe::gltf::make_derived_gltf_uid(fmt::format("{}|default_key_light", uid_seed)));
+        key_light->set_gltf_uid(derive_node_uid("default_key_light"));
         default_key_light_node = key_light;
         key_light->set_light_type(erhe::scene::Light::Type::directional);
         key_light->set_color(glm::vec3{1.0f, 1.0f, 1.0});
@@ -1617,7 +1635,7 @@ auto make_import_gltf_operation(
         default_key_light_node->set_parent_from_node(glm::mat4{key_quat});
 
         std::shared_ptr<erhe::scene::Light> fill_light = std::make_shared<erhe::scene::Light>("Fill Light");
-        fill_light->set_gltf_uid(erhe::gltf::make_derived_gltf_uid(fmt::format("{}|default_fill_light", uid_seed)));
+        fill_light->set_gltf_uid(derive_node_uid("default_fill_light"));
         default_fill_light_node = fill_light;
         fill_light->set_light_type(erhe::scene::Light::Type::directional);
         fill_light->set_color(glm::vec3{1.0f, 1.0f, 1.0});

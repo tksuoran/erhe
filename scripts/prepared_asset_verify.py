@@ -2992,6 +2992,23 @@ def phase_identities(args, work):
               (not differences) and (root in reopened) and (not reopened[root].get("import_root", True)),
               "; ".join(differences[:4]) or f"{len(reopened)} nodes")
         editor.close(scene)
+
+        collision_dir = os.path.join(work, "identities_collision")
+        os.makedirs(collision_dir)
+        collision_path = write_small_scene(collision_dir)
+        with open(collision_path, encoding="utf-8") as handle:
+            collision_doc = json.load(handle)
+        authored_node = collision_doc["nodes"][0]
+        authored_uid = first[root]["gltf_uid"]
+        authored_node["uid"] = authored_uid
+        with open(collision_path, "w", encoding="utf-8") as handle:
+            json.dump(collision_doc, handle)
+        scene = editor.open_foreign(collision_path)
+        imported = scene_identities(editor, scene)
+        check("identities: a generated wrapper keeps the authored node's UID unique",
+              imported[authored_node["name"]]["gltf_uid"] == authored_uid and
+              len({node["gltf_uid"] for node in imported.values()}) == len(imported))
+        editor.close(scene)
     finally:
         editor.stop()
 

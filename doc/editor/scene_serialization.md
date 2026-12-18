@@ -119,7 +119,8 @@ content (`doc/plans/prepared_assets.md` R6.2; the library rules are in
 - the objects an import of a glTF adds take derived ones too, seeded with
   the file name: the `import_root` node (`<file name>|import_root`) and the
   default key and fill lights (`<file name>|default_key_light`,
-  `<file name>|default_fill_light`);
+  `<file name>|default_fill_light`). A generated node retries with a
+  numbered seed when its uid is already used by an incoming or scene node;
 - a node inside a prefab instance takes one derived from the `uid` of the
   instance's carrier node and the `uid` of its template node
   (`<carrier uid>|<template uid>`, `link_instance_to_template()` in
