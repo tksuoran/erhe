@@ -245,9 +245,9 @@ gate", "Recording and replay", "Bot". For the steps that follow:
 - Step 6: the file also keeps `Game_recording::notes`, each with its position.
 - Step 8: the log of the host has the seed of the game, so the launcher keeps agents from its files too (A3).
 
-4. Turn time limit (`sonnet`). A8, with the clock given to `Host_session` so that a test moves it. Checks: net
-   cases for a silent agent seat (turn ended by the host, resigned after three), a slow seat that sends commands and
-   stays, a turn of several rounds, a human seat without limit, the host's commands marked in the recording. Re-run: the silent seat case.
+Step 4 (turn time limit) is built: `doc/hextiles.md` "Turn time limit". Step 8 takes the seconds left for `wait` from
+`Client_session::get_turn_seconds_left()`.
+
 5. Observer UI (`opus`). A12 and A13 without the timeline: `Map_view_source`, `play/replay_control`, a
    `Replay_window` with pause, step, speed, Live and the view mode; the host window gets the role and "Add bot";
    the lobby shows kinds and that the host observes; script steps for the new items and

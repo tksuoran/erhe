@@ -62,11 +62,15 @@ protected:
     // Polls every end until the condition holds; false when it does not in time
     [[nodiscard]] auto poll_until(const std::function<bool()>& condition, std::chrono::seconds timeout = std::chrono::seconds{20}) -> bool;
 
+    // Moves the clock of the host, which every timeout of the host reads, without waiting
+    void advance_clock(std::chrono::seconds time);
+
     [[nodiscard]] auto make_client() const -> std::unique_ptr<Client_session>;
 
     // For open() and make_client(): no signs of life, which would disturb tests that count messages
     Alive_timing                                 alive_timing{.interval = std::chrono::hours{1}, .silence_limit = std::chrono::hours{1}};
     Host_session                                 host{get_tiles()};
+    std::chrono::steady_clock::duration          clock_offset{};
     int                                          port{0};
     std::vector<std::unique_ptr<Client_session>> clients;
     std::vector<std::unique_ptr<Raw_client>>     raw_clients;

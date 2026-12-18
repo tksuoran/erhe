@@ -59,6 +59,7 @@ auto Client_session::open(const std::string& address, const int port, const Entr
     m_player        = no_player;
     m_lobby         = Lobby_state{};
     m_view          = Player_view{};
+    m_turn_seconds_left = no_turn_limit;
     m_end           = Session_end::none;
     m_refusal       = Refusal_reason::unknown;
     m_session_state = Session_state::connecting;
@@ -246,6 +247,7 @@ auto Client_session::handle(const Game_start_message& message) -> bool
     }
     m_view          = make_empty_view(message.player, message.map_width, message.map_height, message.parameters, message.player_names);
     m_player        = message.player;
+    m_turn_seconds_left = no_turn_limit;
     m_session_state = Session_state::playing;
     m_lobby.player_names = message.player_names;
     m_lobby.player_kinds = message.player_kinds;
@@ -283,6 +285,26 @@ auto Client_session::handle(const Away_message& message) -> bool
 auto Client_session::handle(const Alive_message&) -> bool
 {
     return true;
+}
+
+auto Client_session::handle(const Turn_limit_message& message) -> bool
+{
+    if (m_session_state != Session_state::playing) {
+        return false;
+    }
+    m_turn_seconds_left = message.seconds_left;
+    m_turn_limit_told   = std::chrono::steady_clock::now();
+    return true;
+}
+
+auto Client_session::get_turn_seconds_left() const -> std::optional<int>
+{
+    const bool is_my_turn = (m_session_state == Session_state::playing) && (m_view.winner == no_player) && (m_view.current_player == m_player);
+    if (!is_my_turn || (m_turn_seconds_left == no_turn_limit)) {
+        return std::nullopt;
+    }
+    const std::chrono::seconds passed = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - m_turn_limit_told);
+    return std::max(0, m_turn_seconds_left - static_cast<int>(passed.count()));
 }
 
 auto Client_session::handle(const Result_message& message) -> bool

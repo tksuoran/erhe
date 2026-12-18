@@ -674,6 +674,11 @@ auto encode(const Away_message& message) -> std::string
     return to_text(Json{{"type", "away"}, {"away_players", message.away_players}});
 }
 
+auto encode(const Turn_limit_message& message) -> std::string
+{
+    return to_text(Json{{"type", "turn_limit"}, {"seconds_left", message.seconds_left}});
+}
+
 auto encode(const Command_message& message) -> std::string
 {
     return to_text(Json{{"type", "command"}, {"request", message.request}, {"command", to_json(message.command)}});
@@ -841,6 +846,8 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
         message = View_message{.update = read_view_update(reader)};
     } else if (type == "away") {
         message = Away_message{.away_players = reader.get_players("away_players")};
+    } else if (type == "turn_limit") {
+        message = Turn_limit_message{.seconds_left = reader.get_integer("seconds_left", no_turn_limit, max_turn_limit_seconds)};
     } else if (type == "alive") {
         message = Alive_message{};
     } else if (type == "result") {

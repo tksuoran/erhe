@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -35,6 +36,8 @@ public:
     int                       waiting_limit   {8};          // connections that have not joined
     std::chrono::milliseconds join_timeout    {std::chrono::seconds{10}};
     Alive_timing              alive_timing;
+    std::chrono::seconds      turn_limit      {60};         // per turn for seats that are not human, over all its rounds; 0 is none
+    std::function<std::chrono::steady_clock::time_point()> clock; // of every timeout of the host; empty is steady_clock::now()
 };
 
 enum class Host_result : unsigned int {
@@ -98,6 +101,8 @@ private:
         std::vector<Known_event> new_events;                                     // not yet in the view, at most max_new_event_count
         bool                     update_pending{false};
         int                      note_count{0};
+        bool                     sent_command{false};  // in its current turn, also a refused one
+        int                      silent_cutoff_count{0}; // turns in a row that the host ended and in which it sent nothing
         std::deque<Result_message> waiting_results; // behind the pending update, at most max_pending_commands
     };
 
@@ -136,6 +141,11 @@ private:
     void run_resignations  ();
     void refuse_late_peers ();
     void keep_alive        ();
+    void run_turn_limit    ();
+    void on_round_changed  (); // after a command that was accepted
+    void send_turn_limit   (int player);
+    [[nodiscard]] auto now () const -> std::chrono::steady_clock::time_point;
+    [[nodiscard]] auto has_limit(int player) const -> bool;
 
     // Checks what joining and rejoining have in common
     [[nodiscard]] auto find_refusal    (const Peer& peer, int version, uint64_t definition_hash) const -> std::optional<Refusal_reason>;
@@ -159,6 +169,10 @@ private:
     std::deque<Command_message> m_local_commands; // of the host's player, executed by poll()
     std::vector<int>            m_resigned_players; // by resign_away_player(), executed by poll()
     std::chrono::steady_clock::time_point m_next_alive;
+    int                                   m_clock_turn  {0};  // the turn and the player whose turn the clock counts
+    int                                   m_clock_player{no_player};
+    int                                   m_clock_round {0};
+    std::chrono::steady_clock::time_point m_turn_began;
     std::vector<Game_event>     m_events;         // of the last command
     Player_view                 m_next_view;      // scratch of update_view()
     View_update                 m_update;         // scratch of update_view()

@@ -23,6 +23,8 @@ constexpr int         max_message_depth       = 8;
 constexpr int         max_pending_commands    = 32;       // commands of one client without a result
 constexpr std::size_t max_note_length         = 1000;     // bytes
 constexpr int         max_note_count          = 1000;     // of one player in a game; the host drops the rest
+constexpr int         max_turn_limit_seconds  = 24 * 60 * 60;
+constexpr int         no_turn_limit           = -1;       // Turn_limit_message::seconds_left of a seat without a limit
 
 enum class Host_role : unsigned int {
     player = 0, // the host is player 0
@@ -149,6 +151,13 @@ public:
     std::vector<int> away_players; // all of them, in order
 };
 
+// To the player whose round begins: what is left of its turn, over all its rounds
+class Turn_limit_message
+{
+public:
+    int seconds_left{no_turn_limit}; // no_turn_limit or 0 to max_turn_limit_seconds
+};
+
 class Result_message
 {
 public:
@@ -168,6 +177,7 @@ using Host_message = std::variant<
     Game_start_message,
     View_message,
     Away_message,
+    Turn_limit_message,
     Result_message,
     Refusal_message,
     Alive_message
@@ -184,6 +194,7 @@ using Host_message = std::variant<
 [[nodiscard]] auto encode(const Game_start_message& message) -> std::string;
 [[nodiscard]] auto encode(const View_update&        update ) -> std::string;
 [[nodiscard]] auto encode(const Away_message&       message) -> std::string;
+[[nodiscard]] auto encode(const Turn_limit_message& message) -> std::string;
 [[nodiscard]] auto encode(const Result_message&     message) -> std::string;
 [[nodiscard]] auto encode(const Refusal_message&    message) -> std::string;
 

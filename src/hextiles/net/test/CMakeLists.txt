@@ -14,6 +14,7 @@ add_executable(${_target}
     test_observer.cpp
     test_protocol.cpp
     test_rejoin.cpp
+    test_turn_limit.cpp
     test_untrusted_input.cpp
 )
 

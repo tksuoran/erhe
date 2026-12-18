@@ -291,7 +291,10 @@ TEST_F(Untrusted_input, a_client_refuses_a_host_that_sends_something_else)
         {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(View_update{.turn = 0})},
         {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(View_update{.own_units = {Unit{.id = 1, .player = 1, .type = 2, .carrier = 7}}})},
         {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(Away_message{.away_players = {2}})}, // has two players
-        {encode(Welcome_message{.token = "x"}), lobby, encode(Away_message{.away_players = {1}})}
+        {encode(Welcome_message{.token = "x"}), lobby, encode(Away_message{.away_players = {1}})},
+        {encode(Welcome_message{.token = "x"}), lobby, encode(Turn_limit_message{.seconds_left = 5})},              // not playing
+        {encode(Welcome_message{.token = "x"}), lobby, start_text, R"({"type":"turn_limit","seconds_left":-2})"},
+        {encode(Welcome_message{.token = "x"}), lobby, start_text, R"({"type":"turn_limit","seconds_left":86401})"}
     };
     for (const std::vector<std::string>& messages : cases) {
         host.close();

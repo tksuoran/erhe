@@ -100,7 +100,13 @@ void Session_fixture::open(Host_settings settings)
     settings.port         = port;
     settings.player_name  = "Host";
     settings.alive_timing = alive_timing;
+    settings.clock        = [this]() -> std::chrono::steady_clock::time_point { return std::chrono::steady_clock::now() + clock_offset; };
     ASSERT_EQ(host.open(settings), Host_result::ok);
+}
+
+void Session_fixture::advance_clock(const std::chrono::seconds time)
+{
+    clock_offset += time;
 }
 
 auto Session_fixture::add_client(const std::string& name, const Seat_kind kind) -> Client_session&

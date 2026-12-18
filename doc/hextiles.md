@@ -139,6 +139,24 @@ kind of each seat and the `Host_role`. A kind is what the client says of itself;
 commands, needs no name, and every player is a connection, so player 0 is the first who joined. The windows host as `player` and
 join as `human`.
 
+## Turn time limit
+
+`Host_settings::turn_limit` is the time of one turn for a seat whose kind is not `human`: 60 seconds, 0 is none. It covers all
+the rounds of the turn (rule R4) together and counts from the first round. When it has run out, `poll()` ends the current round
+and every later round of that turn at once, each with `End_round_command` issued as `Command_issuer::host`, so the recording
+marks them. A seat that sent no command message in three such turns in a row is resigned with `Resign_command` issued by the
+host. Any command message is a sign, also a refused one, and it starts the count again; a seat that is only slow plays on. A seat
+that is away is under the same rule. A `human` seat never has a limit, in either host role, and nothing runs after the game has
+a winner. A command that arrives after the host ended the turn is refused as `not_current_player`; one that arrives in the next
+turn of its seat is executed as that turn's command, since the host can not tell it from a new one.
+
+`Host_settings::clock` gives the time to every timeout of the host (join, alive signs and this limit); empty is
+`steady_clock::now()`, and a test sets it to move time without waiting.
+
+`Turn_limit_message` goes to the player whose round begins, also after a rejoin: the seconds left of its turn, or `no_turn_limit`
+(-1) for a seat without a limit. The client checks the range 0 to `max_turn_limit_seconds`.
+`Client_session::get_turn_seconds_left()` counts down from it, and is empty when it is not the player's turn or the seat has no limit.
+
 ## Observing gate
 
 `Host_session::get_live_recording()` gives the recording of the running game, also after its end until the host closes it, when the

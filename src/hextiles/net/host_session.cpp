@@ -103,7 +103,8 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     m_local_commands.clear();
     m_resigned_players.clear();
     m_away_players.clear();
-    m_next_alive = std::chrono::steady_clock::now() + settings.alive_timing.interval;
+    m_clock_player = no_player;
+    m_next_alive = now() + settings.alive_timing.interval;
     if (!m_server.listen(settings.address.c_str(), settings.port)) {
         return Host_result::listen_failed;
     }
@@ -154,6 +155,8 @@ auto Host_session::start_game() -> Host_result
     for (int player = 0; player < get_player_count(); ++player) {
         send_start(player);
     }
+    m_clock_player = no_player;
+    on_round_changed();
     return Host_result::ok;
 }
 
@@ -226,6 +229,7 @@ void Host_session::poll(const int timeout_ms)
     if (m_session_state != Session_state::playing) {
         return;
     }
+    run_turn_limit();
     for (int player = 0; player < get_player_count(); ++player) {
         if (m_seats[player].update_pending) {
             update_view(player);
@@ -279,7 +283,7 @@ void Host_session::on_connected(const erhe::net::Connection_id connection, const
     log_session->info("Connection from {}", address);
     Peer& peer = m_peers.emplace_back();
     peer.connection    = connection;
-    peer.last_heard    = std::chrono::steady_clock::now();
+    peer.last_heard    = now();
     peer.join_deadline = peer.last_heard + m_settings.join_timeout;
     if (waiting_count >= m_settings.waiting_limit) {
         refuse(peer, Refusal_reason::too_many_connections);
@@ -292,7 +296,7 @@ void Host_session::on_message(const erhe::net::Connection_id connection, const s
     if ((peer == nullptr) || peer->is_refused || (m_session_state == Session_state::closed)) {
         return;
     }
-    peer->last_heard = std::chrono::steady_clock::now();
+    peer->last_heard = now();
     ++peer->message_count;
     if (peer->message_count > max_messages_in_poll) {
         refuse(*peer, Refusal_reason::too_many_messages);
@@ -422,6 +426,9 @@ void Host_session::handle(Peer& peer, const Rejoin_message& message)
     set_connection(player.value(), peer.connection);
     send_start(player.value());
     send(peer.connection, encode(Away_message{.away_players = m_away_players}));
+    if (m_state.current_player == player.value()) {
+        send_turn_limit(player.value());
+    }
 }
 
 void Host_session::handle(Peer& peer, const Alive_message&)
@@ -446,6 +453,8 @@ void Host_session::handle(Peer& peer, const Command_message& message)
         refuse(peer, Refusal_reason::too_many_messages); // a Client_session does not send so many
         return;
     }
+    m_seats[player.value()].sent_command        = true; // also a refused one is a sign
+    m_seats[player.value()].silent_cutoff_count = 0;
     execute_command(player.value(), message.request, message.command);
 }
 
@@ -527,8 +536,76 @@ auto Host_session::run_command(const int player, const Command_issuer issuer, co
         for (int other = 0; other < get_player_count(); ++other) {
             update_view(other);
         }
+        on_round_changed();
     }
     return result;
+}
+
+auto Host_session::now() const -> std::chrono::steady_clock::time_point
+{
+    return m_settings.clock ? m_settings.clock() : std::chrono::steady_clock::now();
+}
+
+auto Host_session::has_limit(const int player) const -> bool
+{
+    return (m_seats[player].kind != Seat_kind::human) && (m_settings.turn_limit.count() > 0);
+}
+
+// The limit covers the rounds of a turn together, which follow each other, so it counts from the first round
+void Host_session::on_round_changed()
+{
+    const Game_state& state = m_state;
+    if ((state.winner != no_player) || ((state.turn == m_clock_turn) && (state.current_player == m_clock_player) && (state.round == m_clock_round))) {
+        return;
+    }
+    if ((state.turn != m_clock_turn) || (state.current_player != m_clock_player)) {
+        m_turn_began = now();
+        m_seats[state.current_player].sent_command = false;
+    }
+    m_clock_turn   = state.turn;
+    m_clock_player = state.current_player;
+    m_clock_round  = state.round;
+    send_turn_limit(state.current_player);
+}
+
+void Host_session::send_turn_limit(const int player)
+{
+    if (is_local(player) || (m_seats[player].connection == erhe::net::Connection_id::none)) {
+        return;
+    }
+    int seconds_left = no_turn_limit;
+    if (has_limit(player)) {
+        const std::chrono::seconds left = std::chrono::duration_cast<std::chrono::seconds>(m_settings.turn_limit - (now() - m_turn_began));
+        seconds_left = std::clamp(static_cast<int>(left.count()), 0, max_turn_limit_seconds);
+    }
+    send(m_seats[player].connection, encode(Turn_limit_message{.seconds_left = seconds_left}));
+}
+
+// Ends the rest of the turn of a seat that used its time, and resigns one that stays silent turn after turn
+void Host_session::run_turn_limit()
+{
+    constexpr int silent_cutoff_limit = 3;
+    if ((m_state.winner != no_player) || (m_state.players.empty())) {
+        return;
+    }
+    const int turn   = m_state.turn;
+    const int player = m_state.current_player;
+    if (!has_limit(player) || ((now() - m_turn_began) < m_settings.turn_limit)) {
+        return;
+    }
+    Seat&      seat        = m_seats[player];
+    const bool had_command = seat.sent_command;
+    log_session->info("{} used the time of turn {}; the host ends it", seat.name, turn);
+    while ((m_state.winner == no_player) && (m_state.turn == turn) && (m_state.current_player == player)) {
+        if (run_command(player, Command_issuer::host, End_round_command{}) != Command_result::ok) {
+            return;
+        }
+    }
+    seat.silent_cutoff_count = had_command ? 0 : (seat.silent_cutoff_count + 1);
+    if ((seat.silent_cutoff_count >= silent_cutoff_limit) && (m_state.winner == no_player) && !m_state.players[player].eliminated) {
+        const Command_result result = run_command(player, Command_issuer::host, Resign_command{});
+        log_session->info("The host resigned {} after {} silent turns: {}", seat.name, silent_cutoff_limit, c_str(result));
+    }
 }
 
 void Host_session::execute_command(const int player, const uint32_t request, const Game_command& command)
@@ -599,9 +676,9 @@ void Host_session::update_view(const int player)
 
 void Host_session::refuse_late_peers()
 {
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point current = now();
     for (Peer& peer : m_peers) {
-        if (!peer.has_joined && !peer.is_refused && (now > peer.join_deadline)) {
+        if (!peer.has_joined && !peer.is_refused && (current > peer.join_deadline)) {
             refuse(peer, Refusal_reason::join_timeout);
         }
     }
@@ -609,9 +686,9 @@ void Host_session::refuse_late_peers()
 
 void Host_session::keep_alive()
 {
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point current = now();
     for (Peer& peer : m_peers) {
-        if (now <= (peer.last_heard + m_settings.alive_timing.silence_limit)) {
+        if (current <= (peer.last_heard + m_settings.alive_timing.silence_limit)) {
             continue;
         }
         if (!peer.is_refused) {
@@ -621,10 +698,10 @@ void Host_session::keep_alive()
         m_server.disconnect(peer.connection);
         m_server.disconnect(peer.connection); // the second call drops what the peer does not read
     }
-    if (now < m_next_alive) {
+    if (current < m_next_alive) {
         return;
     }
-    m_next_alive = now + m_settings.alive_timing.interval;
+    m_next_alive = current + m_settings.alive_timing.interval;
     const std::string message = encode(Alive_message{});
     for (const Peer& peer : m_peers) {
         if (peer.has_joined && !peer.is_refused) {

@@ -120,6 +120,16 @@ TEST(Protocol, the_other_host_messages_come_back_from_their_text)
         EXPECT_STRNE(c_str(refusal.reason), "?");
     }
     EXPECT_TRUE(decode_host_message(R"({"type":"refusal","reason":"of a later version"})").has_value());
+
+    for (const int seconds : {no_turn_limit, 0, 1, 60, max_turn_limit_seconds}) {
+        const std::optional<Host_message> limit = decode_host_message(encode(Turn_limit_message{.seconds_left = seconds}));
+        ASSERT_TRUE(limit.has_value()) << seconds;
+        EXPECT_EQ(std::get<Turn_limit_message>(limit.value()).seconds_left, seconds);
+    }
+    for (const std::string& seconds : {"-2", "86401", "\"5\"", "1.5", "null", "[1]", "18446744073709551615"}) {
+        EXPECT_FALSE(decode_host_message(R"({"type":"turn_limit","seconds_left":)" + seconds + "}").has_value()) << seconds;
+    }
+    EXPECT_FALSE(decode_host_message(R"({"type":"turn_limit"})").has_value());
 }
 
 TEST(Protocol, joining_rejoining_and_who_is_away_come_back_from_their_text)

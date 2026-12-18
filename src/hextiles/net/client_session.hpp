@@ -73,6 +73,10 @@ public:
     [[nodiscard]] auto get_refusal() const -> Refusal_reason;
     [[nodiscard]] auto get_end_text() const -> const char*; // the one of the two that tells more
 
+    // Seconds left of the turn of this player, counted down from what the host told when the round began; empty when it is
+    // not the player's turn, when the seat has no limit or before the host told
+    [[nodiscard]] auto get_turn_seconds_left() const -> std::optional<int>;
+
     // Gives the place in the game to anyone who has it; empty before the host let the player in
     [[nodiscard]] auto get_token  () const -> const std::string&;
 
@@ -97,6 +101,7 @@ private:
     [[nodiscard]] auto handle(const View_message&       message) -> bool;
     [[nodiscard]] auto handle(const Away_message&       message) -> bool;
     [[nodiscard]] auto handle(const Alive_message&      message) -> bool;
+    [[nodiscard]] auto handle(const Turn_limit_message& message) -> bool;
     [[nodiscard]] auto handle(const Result_message&     message) -> bool;
     [[nodiscard]] auto handle(const Refusal_message&    message) -> bool;
 
@@ -113,6 +118,9 @@ private:
     Start_handler         m_start_handler;
     End_handler           m_end_handler;
     Alive_timing          m_alive_timing;
+
+    int                                   m_turn_seconds_left{no_turn_limit}; // as told at m_turn_limit_told
+    std::chrono::steady_clock::time_point m_turn_limit_told;
 
     std::optional<std::chrono::steady_clock::time_point> m_last_heard; // empty until connected
     std::chrono::steady_clock::time_point                m_next_alive;
