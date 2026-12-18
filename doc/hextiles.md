@@ -12,11 +12,12 @@ design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md).
 | `core/` | `hextiles_core`: the game state, the rules, the view of a player |
 | `net/` | `hextiles_net`: the protocol, `Host_session` and `Client_session` |
 | `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports |
+| `sim/` | `hextiles_sim`: runs the rules without a window to measure them |
 | `game/` | the windows to host, join and play, and what the map shows of the view (`Map_presenter`) |
 | `script/` | `--script` |
 | `map_editor/`, `map_generator/`, `type_editors/` | the editors |
 
-The three libraries link no graphics, window or ImGui library and have their tests beside them. The windows read a
+The three libraries and `hextiles_sim` link no graphics, window or ImGui library; the libraries have their tests beside them. The windows read a
 `Player_control`, which knows only the `Player_view` of its session, also on the computer of the host. `Game::update()`
 polls the session once per frame. The windows use the session while they draw, so they only request a new one or to
 leave (`Game::request_join()` and the like), and the next `update()` carries the last request out. `Player_control` answers "what can this unit do" with the rules of `core/` on a
@@ -162,6 +163,35 @@ then every unit attacks the nearest enemy it can hurt, otherwise goes to where a
 unexplored hex, or, when all is explored, to a known city that is not its own. A unit with a fuel tank turns back to
 an own city while the fuel covers the way. It uses no cargo, so it does not leave its island, and it does not mass
 units (rule R7 keeps same-type units apart outside cities).
+
+## Battle oracle
+
+`Battle_oracle` (`core/battle_oracle.hpp`) predicts an attack (rule R8). `predict()` is exact for one unit against one
+(`Duel`: type, experience and hit points of both, and their terrains): for each side the probability of each number of hit
+points after each battle round, where 0 is destroyed, the strike values with every modifier, the distribution of the damage
+of one strike, and the expected loss. It takes the values, the battle rounds and the counts of the equally likely rolls from
+`core/combat.hpp`, where the rule itself has them. While both units live, the damage to one is independent of the damage to
+the other, so the probability of a pair of hit points is the product of two distributions, and one pass over the hit points
+for each strike gives the result. This holds as long as nothing that a strike changes, beside the hit points, enters into
+the next one.
+
+The loss (`Production_loss`) is in production time: all of it for a destroyed unit, also when it was damaged before, and for
+a survivor the share of its type's hit points that it lost in this battle. Cities have no production time; what they are
+worth is for the caller to say.
+
+A duel is only right when nobody else is in the two hexes: a unit in a city that has an owner fights together with the
+city. `estimate()` is for these: it runs the rule on a small state of its own, with a given number of samples and its own
+copy of the given `Random`. An oracle and its results keep their memory: a `predict()` that uses them again allocates
+nothing once the largest units were seen.
+
+## Matchup simulation
+
+`hextiles_sim --matchups`, started in the clone, lets every unit type that can be produced attack every other one and the
+cities on open land, defensive land, city terrain and open water, 2000 times each (`--fights`, `--seed`) with `execute()`,
+and compares that with the oracle. It picks the terrains by their values among those that generated maps have. It writes
+`matchups.json`, the simulated and the exact values of each matchup, and `matchups.txt`, what they mean for target T1 of
+[plans/hextiles_balance.md](plans/hextiles_balance.md), to `logs/hextiles_balance/` (`--output`). A matchup that the rules
+refuse for too few move points, or where the defender can not stand on the terrain, is fought anyway and marked.
 
 ## Script
 

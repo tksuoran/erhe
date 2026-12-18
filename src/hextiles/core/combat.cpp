@@ -13,8 +13,6 @@ namespace hextiles {
 
 namespace {
 
-constexpr int battle_round_count = 6;
-
 class Fighter
 {
 public:
@@ -37,12 +35,15 @@ void collect_fighters(const Game_state& state, const Tile_coordinate position, s
     }
 }
 
-auto can_strike(const Rule_context& context, const Unit& unit) -> bool
+auto to_battle_unit(const Unit& unit) -> Battle_unit
 {
-    const uint32_t flags = context.tiles.get_unit_type(unit.type).flags;
-    return
-        ((flags & (1u << Unit_flags::bit_city_defense)) != 0u) ||
-        !is_city_terrain(context.tiles, context.state.map, unit.location);
+    return Battle_unit{.type = unit.type, .experience = unit.experience, .hit_points = unit.hit_points};
+}
+
+// roll() is the integer part of x / divisor for x uniform in [numerator, 4 * numerator): equal steps over [v / 4, v)
+auto get_roll_divisor(const int denominator) -> int
+{
+    return 4 * denominator;
 }
 
 void destroy_in_combat(Rule_context& context, const unit_id_t striker_id, const unit_id_t target_id)
@@ -94,21 +95,47 @@ void add_damage_events(Rule_context& context, const std::vector<Fighter>& fighte
 
 }
 
+auto get_strike_factors(
+    const Tiles&        tiles,
+    const Battle_unit&  striker,
+    const Battle_unit&  target,
+    const Terrain_type& target_terrain
+) -> Strike_factors
+{
+    const Unit_type& striker_type      = tiles.get_unit_type(striker.type);
+    const Unit_type& target_type       = tiles.get_unit_type(target.type);
+    const bool       is_light_ground   = (target_type.move_type_bits & (1u << Movement_type::bit_light_ground)) != 0u;
+    const bool       has_terrain_bonus = !is_aircraft(target_type) && (target_type.city_size == 0);
+    constexpr int    neutral           = Strike_factors::neutral_modifier;
+    return Strike_factors{
+        .attack                = striker_type.attack[get_attack_index(target_type)],
+        .attack_experience     = striker.experience,
+        .light_ground_modifier = is_light_ground                ? striker_type.city_light_ground_modifier : neutral,
+        .city_modifier         = (target_terrain.city_size > 0) ? striker_type.city_attack_modifier       : neutral,
+        .defense               = target_type.defense[get_attack_index(striker_type)],
+        .defense_experience    = target.experience,
+        .terrain_modifier      = has_terrain_bonus              ? target_terrain.defence_bonus            : neutral
+    };
+}
+
+auto get_strike_values(const Strike_factors& factors) -> Strike_values
+{
+    return Strike_values{
+        .attack_numerator  = factors.attack * factors.attack_experience * factors.light_ground_modifier * factors.city_modifier,
+        .defense_numerator = factors.defense * factors.defense_experience * factors.terrain_modifier
+    };
+}
+
 auto get_strike_values(const Tiles& tiles, const Map& map, const Unit& striker, const Unit& target) -> Strike_values
 {
-    const Unit_type&    striker_type      = tiles.get_unit_type(striker.type);
-    const Unit_type&    target_type       = tiles.get_unit_type(target.type);
-    const Terrain_type& target_terrain    = get_terrain_type_at(tiles, map, target.location);
-    const bool          is_light_ground   = (target_type.move_type_bits & (1u << Movement_type::bit_light_ground)) != 0u;
-    const bool          has_terrain_bonus = !is_aircraft(target_type) && (target_type.city_size == 0);
+    return get_strike_values(
+        get_strike_factors(tiles, to_battle_unit(striker), to_battle_unit(target), get_terrain_type_at(tiles, map, target.location))
+    );
+}
 
-    const int light_ground_modifier = is_light_ground                ? striker_type.city_light_ground_modifier : 10;
-    const int city_modifier         = (target_terrain.city_size > 0) ? striker_type.city_attack_modifier       : 10;
-    const int terrain_modifier      = has_terrain_bonus              ? target_terrain.defence_bonus             : 10;
-    return Strike_values{
-        .attack_numerator  = striker_type.attack[get_attack_index(target_type)] * striker.experience * light_ground_modifier * city_modifier,
-        .defense_numerator = target_type.defense[get_attack_index(striker_type)] * target.experience * terrain_modifier
-    };
+auto can_strike(const Unit_type& striker_type, const Terrain_type& striker_terrain) -> bool
+{
+    return ((striker_type.flags & (1u << Unit_flags::bit_city_defense)) != 0u) || (striker_terrain.city_size <= 0);
 }
 
 auto roll(Random& random, const int numerator, const int denominator) -> int
@@ -116,8 +143,23 @@ auto roll(Random& random, const int numerator, const int denominator) -> int
     if (numerator <= 0) {
         return 0;
     }
-    // n / 4d + r / 4d with r uniform in [0, 3n) covers [v / 4, v) in equal steps
-    return (numerator + random.uniform(3 * numerator)) / (4 * denominator);
+    return (numerator + random.uniform(3 * numerator)) / get_roll_divisor(denominator);
+}
+
+void count_rolls(const int numerator, const int denominator, std::vector<int64_t>& out_counts)
+{
+    if (numerator <= 0) {
+        out_counts.assign(1, 1);
+        return;
+    }
+    const int divisor   = get_roll_divisor(denominator);
+    const int draws_end = 4 * numerator;
+    out_counts.assign(static_cast<std::size_t>((draws_end - 1) / divisor) + 1, 0);
+    for (std::size_t result = 0; result < out_counts.size(); ++result) {
+        const int first = std::max(numerator, static_cast<int>(result) * divisor);
+        const int end   = std::min(draws_end, (static_cast<int>(result) + 1) * divisor);
+        out_counts[result] = std::max(0, end - first);
+    }
 }
 
 void attack(Rule_context& context, const unit_id_t unit_id, const Tile_coordinate target)
@@ -139,7 +181,8 @@ void attack(Rule_context& context, const unit_id_t unit_id, const Tile_coordinat
         for (std::size_t side = 0; side < 2; ++side) {
             std::vector<Fighter>& targets = sides[1 - side];
             for (const Fighter& striker : sides[side]) {
-                if (!can_strike(context, *state.find_unit(striker.id))) {
+                const Unit& unit_to_strike = *state.find_unit(striker.id);
+                if (!can_strike(context.tiles.get_unit_type(unit_to_strike.type), get_terrain_type_at(context.tiles, state.map, unit_to_strike.location))) {
                     continue;
                 }
                 for (const Fighter& struck : targets) {

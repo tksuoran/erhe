@@ -3,15 +3,47 @@
 #include "coordinate.hpp"
 #include "types.hpp"
 
+#include <cstdint>
+#include <vector>
+
 namespace hextiles {
 
-constexpr int max_experience = 15;
+constexpr int max_experience     = 15;
+constexpr int battle_round_count = 6;
 
 class Map;
 class Random;
 class Rule_context;
 class Tiles;
 class Unit;
+struct Terrain_type;
+struct Unit_type;
+
+// What a battle needs to know of a unit
+class Battle_unit
+{
+public:
+    unit_t type      {0};
+    int    experience{0};
+    int    hit_points{0};
+
+    auto operator==(const Battle_unit& other) const -> bool = default;
+};
+
+// Everything that makes A and D of one strike (rule R8); modifiers and experience are in tenths
+class Strike_factors
+{
+public:
+    static constexpr int neutral_modifier = 10;
+
+    int attack               {0};
+    int attack_experience    {0};
+    int light_ground_modifier{neutral_modifier};
+    int city_modifier        {neutral_modifier};
+    int defense              {0};
+    int defense_experience   {0};
+    int terrain_modifier     {neutral_modifier};
+};
 
 // The exact values A and D of one strike (rule R8) as fractions
 class Strike_values
@@ -24,10 +56,23 @@ public:
     int defense_numerator{0};
 };
 
+[[nodiscard]] auto get_strike_factors(
+    const Tiles&        tiles,
+    const Battle_unit&  striker,
+    const Battle_unit&  target,
+    const Terrain_type& target_terrain
+) -> Strike_factors;
+[[nodiscard]] auto get_strike_values(const Strike_factors& factors) -> Strike_values;
 [[nodiscard]] auto get_strike_values(const Tiles& tiles, const Map& map, const Unit& striker, const Unit& target) -> Strike_values;
+
+// A unit without city defense does not strike while it stands in a city
+[[nodiscard]] auto can_strike(const Unit_type& striker_type, const Terrain_type& striker_terrain) -> bool;
 
 // The integer part of a uniform draw from [1/4 v, v), v = numerator / denominator. A zero value draws nothing.
 [[nodiscard]] auto roll(Random& random, int numerator, int denominator) -> int;
+
+// How many of the equally likely draws of roll() give each result; clears and fills out_counts
+void count_rolls(int numerator, int denominator, std::vector<int64_t>& out_counts);
 
 // Everyone in the hex of the unit fights everyone in the target hex; the caller has checked that the unit may attack
 void attack(Rule_context& context, unit_id_t unit, Tile_coordinate target);

@@ -100,6 +100,18 @@ From the first bot games (2026-12-18), to be confirmed by B2 and B3 before a pro
 - Production by attack per production time gives armies of one type (AntiTank, later bombers).
 - The shipped map is islands, so a player without transports, ships or aircraft meets nobody.
 
+From the matchup matrix (`hextiles_sim --matchups`, 2026-12-18; single fights of new units, per production time):
+
+- The cycle exists: Infantry beats AntiTank beats Panzer beats Infantry, from technology 22. Mech Inf, available from
+  the start and cheap (9), beats all three and breaks it.
+- Ground has no answer to aircraft: no ground type beats a combat aircraft, and Light AA loses to all of them. The AA
+  guns attack air with 4 and 5 against defenses of 9 to 13.
+- Large ships (Cruiser, then BattleShip, then Carrier) beat everything they can reach; without ships AtFighter beats all.
+- 12 of 27 types are nobody's best counter: Settler, Parachute, Engineers, Fighter, AtBomber, Air Transport, Transport,
+  Submarine, Light AA, Artillery, Heavy Gun, Coast Gun. Some have another use (capture, cargo), the guns and the
+  Submarine have none in the MVP, which has no ranged attack and no submerged mode.
+- Forest lowers the chance to destroy Infantry from 40 to 24 %.
+
 ## Steps
 
 Each step is one commit; checks are the step's own test cases and script runs.

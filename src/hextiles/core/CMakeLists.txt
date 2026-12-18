@@ -3,6 +3,8 @@ set(_target "hextiles_core")
 add_library(${_target} STATIC)
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    battle_oracle.cpp
+    battle_oracle.hpp
     cargo.cpp
     cargo.hpp
     city_names.cpp

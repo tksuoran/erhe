@@ -13,6 +13,8 @@ namespace hextiles {
 
 class Tiles;
 
+constexpr int initial_experience = 10; // of a new unit
+
 // The choices made for a new game
 class Game_parameters
 {

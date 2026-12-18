@@ -8,12 +8,6 @@
 
 namespace hextiles {
 
-namespace {
-
-constexpr int initial_experience = 10;
-
-}
-
 void Known_terrain::reset(const int width, const int height)
 {
     terrain.reset(width, height);

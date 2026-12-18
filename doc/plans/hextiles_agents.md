@@ -227,12 +227,10 @@ Step 2 (the bot) is built: `doc/hextiles.md` "Bot". It uses no cargo, and the sh
 meet. Until the bot crosses water, a bot game is played on a map with one land mass; step 5 offers such a map
 for games without humans.
 
-2b. Matchup simulation and oracle (`opus`). A15 and B2 of `hextiles_balance.md`: `core/battle_oracle`,
-   `src/hextiles/sim/` with the executable `hextiles_sim --matchups` (no device, no network), which fights every
-   type against every type with `execute()` on each class of terrain and writes the simulated and the exact
-   matrix as JSON and a readable summary to `logs/hextiles_balance/`. Checks: core cases: the oracle against
-   simulation within the sampling error over types, terrains, damage and experience; probabilities sum to 1; a
-   value computed by hand. The orchestrator runs the matrix and reports to the user.
+Step 2b (oracle and matchups) is built: `doc/hextiles.md` "Battle oracle", "Matchup simulation". For the steps that
+follow: a unit in an owned city fights together with the city, so such a hex needs `estimate()`; `predict()` is right
+only when nobody else is in the two hexes. A city has no production time, so its worth is set by who asks.
+
 2c. The bot uses the oracle (`opus`). A16. Checks: play cases: it refuses a losing attack and takes a winning
    one, picks the better of two targets, builds the counter to what it has seen; the new bot against the bot of
    step 2 on the same seeds with the seats exchanged, which it must win clearly; games stay deterministic.
