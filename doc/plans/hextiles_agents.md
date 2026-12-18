@@ -334,9 +334,25 @@ edge (554 times in the game, for both players) and the agent has to notice and r
 Step 10c (cities of an agent always produce, a `goto` to an unexplored hex keeps its target) is built: `doc/hextiles.md` "Texts for agents".
 Ruling behind it (user, 2026-12-18): "Stop the game, fix bob behavior".
 
-10d. The third game (orchestrator), headless, on 128 x 72. Rulings (user, 2026-12-18): "Also switch to better model" (`claude-sonnet-5-5`, now the
-    default of the launcher), "Raise to 3" ($3 for each session, one restart), "Also start with 4 cities each player". The measured cost per
-    round and per game goes into `doc/hextiles.md`.
+Step 10d (the third game) was played (2026-12-18, `claude-sonnet-5-5`, 128 x 72, 40 land and 10 coastal cities, 4 each at the start) and is the
+first with a winner: Bob in turn 228, because the budget of Ann's two sessions was used up and the host resigned the seat. Rulings for it (user):
+"Also switch to better model" (now the default of the launcher), "Raise to 3" ($3 for each session), "Also start with 4 cities each player".
+What it showed:
+
+- Both expanded: 22 and 16 cities in turn 100. Eight cities were lost to attacks, four of them on the same hex, 107,24.
+- From turn 130 to 150 on both stood at 240, the limit of units and cities of a player (`max_unit_count`), and the front stood still. No text
+  of the tools tells the limit, and a city waits for a place without saying so.
+- 118 of 356 units were lost to terrain on the way of a `goto`, as many as a third. All four notes of the agents name it.
+- The notes also name: the long lists of `skip` in a late game, since every sentry wakes after 5 rounds; a `goto` that ends because a hex has room
+  for one unit of each battle type only; Mech Inf and H. Panzer far stronger than Infantry.
+- An agent near its budget ends its session by itself, so the launcher starts it again with a new budget: the limit of a player is
+  `--max-budget-usd` times (1 + `--max-restarts`).
+
+10e. What the third game showed (`opus`); the recommendations wait for the user.
+    - The rules text and the status line tell the limit and the count ("219 units + 21 cities of 240"); at the limit the cities that wait are told.
+    - `goto` takes terrain damage into account: it goes around damaging terrain when a way exists, and stops before a step that could destroy the unit.
+    - Sentries of an agent wake for an enemy or damage only, without the 5 rounds; the status tells how many are on sentry. It loosens
+      "Require agents to choose orders for all units", so the user rules on it.
 
 ## Open decisions
 

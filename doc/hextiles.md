@@ -529,6 +529,13 @@ the recording, also that of a game without an end, to where Replays lists it.
 `scripts/hextiles_agents.py --host` runs it as a child and takes the arguments of the table but `--cwd` and `--screenshot`; `hextiles` is the one beside `hextiles_agent` unless given. The child has the launcher at its standard input and
 stops when that ends (`--stop-at-end-of-input`), so it goes with the launcher, also with one that is killed. A game of this host can not be taken up again.
 
+### Cost and time of a game
+
+Measured with two agents on 128 x 72 with 4 cities each at the start and the default model `claude-sonnet-5-5`: 228 turns took 49 minutes and $11.60 for both
+players together, $0.025 for a turn of a player, half of it for writing the prompt cache. A turn of a player took 6 seconds on average, and no turn of a
+running session was cut off by the limit of 60 seconds. `claude-haiku-5-5` cost about a twentieth of that for a turn. A session that comes near its budget ends by itself and is
+started again with a new one, so a player can cost `--max-budget-usd` times one more than `--max-restarts`.
+
 ### The launcher
 
 `scripts/hextiles_agents.py --port <p> --agents <count>` takes these arguments; the rest is in its `--help`.
