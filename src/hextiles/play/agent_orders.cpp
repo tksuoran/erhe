@@ -154,12 +154,9 @@ auto Agent_orders::can_make_something() const -> bool
 
 auto Agent_orders::needs_order(const Unit& unit) const -> bool
 {
-    if (contains(m_ordered, unit.id)) {
-        return false;
-    }
     return is_city(m_tiles, unit)
         ? ((unit.production == Unit_none) && can_make_something())
-        : m_control.get_orders().is_waiting(unit.id);
+        : (!contains(m_ordered, unit.id) && m_control.get_orders().is_waiting(unit.id));
 }
 
 } // namespace hextiles

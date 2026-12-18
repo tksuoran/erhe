@@ -479,7 +479,7 @@ auto Moves_text::make(const Player_control& control, const std::span<const City_
     }
     const std::optional<Tile_coordinate> order = control.get_orders().get_move_to(unit.id);
     if (order.has_value()) {
-        text += fmt::format(", goto {}", to_text(order.value()));
+        text += fmt::format(", goto {}{}", to_text(order.value()), is_explored(order.value()) ? "" : "?");
     }
     if (unit.carrier != no_unit_id) {
         text += fmt::format(", in {}", to_unit_text(unit.carrier));

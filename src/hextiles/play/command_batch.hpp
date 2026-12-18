@@ -60,7 +60,6 @@ private:
     public:
         unit_id_t       unit{no_unit_id};
         Tile_coordinate target;
-        std::string     remark{}; // when the agent named another hex
     };
 
     enum class Pause_kind : unsigned int {

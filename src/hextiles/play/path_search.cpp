@@ -42,6 +42,21 @@ void collect_path(const std::vector<std::size_t>& previous, const std::size_t wi
     std::reverse(out_path.begin(), out_path.end());
 }
 
+// 0 when the unit can not enter the terrain
+[[nodiscard]] auto get_step_cost(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate position) -> uint64_t
+{
+    if (!state.known_terrain[unit.player].is_known(position)) {
+        return 0;
+    }
+    const Unit_type&    unit_type = tiles.get_unit_type(unit.type);
+    const Terrain_type& terrain   = get_terrain_type_at(tiles, state.map, position);
+    if ((terrain.move_type_allow_mask & unit_type.move_type_bits) == 0u) {
+        return 0;
+    }
+    const int move_cost = is_aircraft(unit_type) ? 1 : terrain.move_cost;
+    return (move_cost <= unit_type.move_points[0]) ? ((static_cast<uint64_t>(move_cost) * step_base) + 1) : 0;
+}
+
 class Path_search
 {
 public:
@@ -74,20 +89,6 @@ public:
 
     [[nodiscard]] auto is_blocked(const std::size_t index) const -> bool { return m_blocked[index]; }
 
-    // 0 when the unit can not enter the terrain
-    [[nodiscard]] auto get_cost(const Tile_coordinate position) const -> uint64_t
-    {
-        if (!m_state.known_terrain[m_unit.player].is_known(position)) {
-            return 0;
-        }
-        const Terrain_type& terrain = get_terrain_type_at(m_tiles, m_state.map, position);
-        if ((terrain.move_type_allow_mask & m_unit_type.move_type_bits) == 0u) {
-            return 0;
-        }
-        const int move_cost = is_aircraft(m_unit_type) ? 1 : terrain.move_cost;
-        return (move_cost <= m_unit_type.move_points[0]) ? ((static_cast<uint64_t>(move_cost) * step_base) + 1) : 0;
-    }
-
     // Until the target is reached, or everything when there is none. A blocked hex can be entered and not left, since
     // another unit of the player can leave the target before the unit arrives.
     void run(const std::optional<Tile_coordinate> target, std::vector<uint64_t>& out_costs, std::vector<std::size_t>& out_previous) const
@@ -115,7 +116,7 @@ public:
             for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
                 const Tile_coordinate neighbor = m_state.map.neighbor(position, direction);
                 const std::size_t     index    = get_index(neighbor);
-                const uint64_t        cost     = get_cost(neighbor);
+                const uint64_t        cost     = get_step_cost(m_tiles, m_state, m_unit, neighbor);
                 if ((cost == 0) || ((entry.first + cost) >= out_costs[index])) {
                     continue;
                 }
@@ -180,6 +181,11 @@ auto find_path(
     }
     collect_path(previous, static_cast<std::size_t>(state.map.width()), search.get_index(unit.location), search.get_index(target), out_path);
     return Path_result::ok;
+}
+
+auto can_enter_terrain(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate position) -> bool
+{
+    return get_step_cost(tiles, state, unit, position) != 0;
 }
 
 auto find_nearest_reachable(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate target) -> Tile_coordinate

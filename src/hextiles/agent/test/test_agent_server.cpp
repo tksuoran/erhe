@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -98,20 +99,27 @@ protected:
 
     [[nodiscard]] auto has_reply(const std::string& id) const -> bool { return !find(id).is_null(); }
 
-    // With a skip for everyone who needs an order
+    // With a skip for the units and a product for the cities that need an order
     void send_end_round(const std::string& id)
     {
         send("90", "get_state");
         const std::string text = text_of(find("90"));
-        std::string       ids;
-        for (const std::string title : {"units that need an order:", "cities that make nothing and need an order:"}) {
+        const auto        get_ids = [&text](const std::string& title) -> std::string {
             const std::size_t begin = text.find(title);
-            if (begin != std::string::npos) {
-                ids += text.substr(begin + title.size(), text.find('\n', begin) - begin - title.size());
-            }
+            return (begin != std::string::npos) ? text.substr(begin + title.size(), text.find('\n', begin) - begin - title.size()) : std::string{};
+        };
+        const std::string  units = get_ids("units that need an order:");
+        std::istringstream cities{get_ids("cities that make nothing and need produce:")};
+        json               commands = json::array();
+        if (!units.empty()) {
+            commands.push_back("skip" + units);
         }
+        for (std::string city; cities >> city;) {
+            commands.push_back("produce " + city + " Infantry");
+        }
+        commands.push_back("end_round");
         replies.clear();
-        send(id, "command", ids.empty() ? R"({"commands":["end_round"]})" : R"({"commands":["skip)" + ids + R"(","end_round"]})");
+        send(id, "command", json{{"commands", commands}}.dump());
     }
 
     std::filesystem::path          directory;

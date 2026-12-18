@@ -91,12 +91,13 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::enemy_in_hex,      "enemy_in_hex",      "goto never attacks: go next to it, then move into its hex."},
     Advice<Tool_error>{Tool_error::no_way,            "no_way",            "No explored way leads there for this unit: explore, take another target or use a carrier."},
     Advice<Tool_error>{Tool_error::already_there,     "already_there",     "Give it something else to do, for example capture."},
-    Advice<Tool_error>{Tool_error::unknown_type,      "unknown_type",      "Take a type of the table in get_rules, or none."},
+    Advice<Tool_error>{Tool_error::unknown_type,      "unknown_type",      "Take a type of the table in get_rules."},
     Advice<Tool_error>{Tool_error::ambiguous_type,    "ambiguous_type",    "Several types begin so: give the whole name."},
     Advice<Tool_error>{Tool_error::bad_name,          "bad_name",          "A name has 1 to 32 bytes of UTF-8 without line breaks and no blank at its ends."},
     Advice<Tool_error>{Tool_error::bad_radius,        "bad_radius",        "Give a whole number from 1 to 8."},
-    Advice<Tool_error>{Tool_error::orders_missing,    "orders_missing",    "They need an order in each round: command them, or give them to skip or sentry by their ids, then end_round."},
-    Advice<Tool_error>{Tool_error::not_for_city,      "not_for_city",      "A city makes something or gets skip."},
+    Advice<Tool_error>{Tool_error::orders_missing,    "orders_missing",    "Command the units, or give them to skip or sentry by their ids; give each city produce <city> <type>; then end_round."},
+    Advice<Tool_error>{Tool_error::not_for_city,      "not_for_city",      "Only units can be on sentry; a city makes something: produce <city> <type>."},
+    Advice<Tool_error>{Tool_error::city_must_produce, "city_must_produce", "A city always makes something: produce <city> <type>; get_moves <city> lists what it can make. One that does needs no other order."},
     Advice<Tool_error>{Tool_error::not_sent,          "not_sent",          "The command did not go out and nothing happened: send it again."}
 };
 

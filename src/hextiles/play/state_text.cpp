@@ -271,7 +271,7 @@ auto State_text::make_status(const Player_control& control, const Agent_orders& 
         text += fmt::format("units that need an order:{}{}\n", units, (unit_count > max_unit_rows) ? fmt::format(" and {} more", unit_count - max_unit_rows) : "");
     }
     if (!cities.empty()) {
-        text += fmt::format("cities that make nothing and need an order:{}\n", cities);
+        text += fmt::format("cities that make nothing and need produce:{}\n", cities);
     }
     if ((unit_count == 0) && cities.empty()) {
         text += "all have an order: end_round\n";
@@ -349,7 +349,7 @@ void State_text::collect_units(const Player_control& control, const Agent_orders
             text += fmt::format(" cargo{}/{}", unit.cargo_used, type.cargo_space);
         }
         if (target.has_value()) {
-            text += fmt::format(" goto {}", to_text(target.value()));
+            text += fmt::format(" goto {}{}", to_text(target.value()), view.known_terrain.is_known(target.value()) ? "" : "?");
         }
         Row row{.key = to_unit_text(unit.id), .text = std::move(text), .round_text = {}, .remark = orders.is_on_sentry(unit.id) ? "sentry" : ""};
         add_value(row.round_text, "mp", unit.move_points, type.move_points[0]);

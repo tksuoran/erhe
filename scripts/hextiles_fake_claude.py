@@ -1,7 +1,7 @@
 """A stand-in for `claude -p` for the checks of scripts/hextiles_agents.py (hextiles_verify.py --only-launcher); it costs nothing.
 
 It reads the arguments of a session as claude does, starts the MCP server of --mcp-config in the working directory, plays by
-wait and command with a skip for every unit and city that needs an order, and prints stream-json in the format of claude: an init message with the tools, one
+wait and command with a skip for every unit and a product for every city that needs an order, and prints stream-json in the format of claude: an init message with the tools, one
 two assistant messages with one id for each tool call (as claude does for a message of two blocks) and a result with the usage, the cost, the turns and the duration. The arguments of the
 session are written to fake_claude_arguments_<n>.json, the pids of the stand-in and of its server to fake_claude_pids.txt.
 
@@ -86,9 +86,12 @@ def say_call(statistics, tool):
         say({"type": "assistant", "message": {**message, "content": [block]}})
 
 
-def make_skips(text):
+def make_orders(text):
     """Orders for all that the status of the text lists: end_round is refused without them."""
-    return [f"skip {ids}" for ids in re.findall(r"^(?:units that|cities that make nothing and) need an order: ([u\d ]+)$", text, re.M)]
+    orders = [f"skip {ids}" for ids in re.findall(r"^units that need an order: ([u\d ]+)$", text, re.M)]
+    for ids in re.findall(r"^cities that make nothing and need produce: ([u\d ]+)$", text, re.M):
+        orders += [f"produce {city} Infantry" for city in ids.split()]
+    return orders
 
 
 def count_lines(path):
@@ -118,9 +121,9 @@ def play(server, name, session_number, directory, statistics):
         if (resigns and (turns_done >= TURNS_BEFORE_RESIGNING)) or os.path.exists(os.path.join(directory, "resign")):
             server.call("command", {"commands": ["resign"]})
             continue
-        text = server.call("command", {"commands": [*make_skips(text), "end_round"]})
+        text = server.call("command", {"commands": [*make_orders(text), "end_round"]})
         if "orders_missing" in text:
-            raise RuntimeError(f"the skips were not enough: {text}")
+            raise RuntimeError(f"the orders were not enough: {text}")
         statistics["turns"] += 1
         with open(turns_path, "a", encoding="utf-8") as file:
             file.write("turn\n")

@@ -85,11 +85,11 @@ constexpr Command_form c_forms[]{
     {Keyword::move,      "move",      3, any_count, "move <unit> <direction> [more directions]"},
     {Keyword::go_to,     "goto",      3, 3,         "goto <unit> <x,y>"},
     {Keyword::capture,   "capture",   2, any_count, "capture <unit> [name]"},
-    {Keyword::produce,   "produce",   3, any_count, "produce <city> <type or none>"},
+    {Keyword::produce,   "produce",   3, any_count, "produce <city> <type>"},
     {Keyword::fire,      "fire",      3, 3,         "fire <unit> <x,y>"},
     {Keyword::load,      "load",      3, 3,         "load <carrier> <unit>"},
     {Keyword::unload,    "unload",    3, any_count, "unload <unit> <direction> [more directions]"},
-    {Keyword::skip,      "skip",      2, any_count, "skip <unit or city> [more of them]"},
+    {Keyword::skip,      "skip",      2, any_count, "skip <unit> [more units]"},
     {Keyword::sentry,    "sentry",    2, any_count, "sentry <unit> [more units]"},
     {Keyword::rename,    "rename",    3, any_count, "rename <city> <name>"},
     {Keyword::cancel,    "cancel",    2, 2,         "cancel <unit>"},
@@ -122,18 +122,19 @@ auto Command_batch::get_command_formats() -> std::string
     return fmt::format(
         "move u7 N NE: steps to neighbor hexes. A step into a hex with an enemy, also an unseen one, attacks; the attacker stays where it is\n"
         "goto u7 34,12: walks there around other units and never attacks; goes on by itself at the start of your next rounds. "
-            "It stops when an enemy comes next to it or the way is blocked. For a hex that is not explored it goes to the nearest explored one\n"
+            "It stops when an enemy comes next to it or the way is blocked, and the news tell it. The hex can be far away and not explored: the unit explores on its way there, "
+            "in as many rounds as it takes, and stops when it can come no nearer\n"
         "capture u7 [name]: u7 stands on city terrain without a city, becomes the city and is gone as a unit\n"
-        "produce u3 Panzer: the city builds this type again and again; produce u3 none stops it\n"
+        "produce u3 Panzer: the city builds this type again and again; another type replaces it\n"
         "fire u7 34,12: one ranged shot at a hex with a seen enemy\n"
         "load u9 u7: carrier u9 takes u7 from its hex or a neighbor hex\n"
         "unload u7 SE: u7 leaves its carrier; further directions are moves\n"
-        "skip u7 u9 u12: these do nothing more in this round; also for cities\n"
+        "skip u7 u9 u12: these units do nothing more in this round; not for cities\n"
         "sentry u7 u9: these stay where they are, also in the next rounds, until one wakes: when an enemy comes into sight within "
             "{} hexes, when it is damaged, or after {} rounds. The news tell it, and it needs an order again\n"
         "cancel u7: forgets its goto or sentry; it needs an order again\n"
         "rename u3 Rome\n"
-        "end_round: ends your round, and your turn when it was the last round; refused while a unit or a city needs an order\n"
+        "end_round: ends your round, and your turn when it was the last round; refused while a unit needs an order or a city makes nothing\n"
         "resign: gives up the game, also outside your turn\n",
         sentry_wake_distance, sentry_round_count
     );
@@ -281,16 +282,7 @@ auto Command_batch::begin() -> Progress
 auto Command_batch::begin_goto(const Goto_order& order) -> Progress
 {
     m_goto = order;
-    Path_result result = m_control.order_move_to(order.unit, order.target);
-    if (result == Path_result::target_not_known) {
-        const Unit&           unit    = *m_control.get_view()->find_own_unit(order.unit);
-        const Tile_coordinate nearest = find_nearest_reachable(m_tiles, m_control.get_known_state(), unit, order.target);
-        if (nearest != unit.location) {
-            m_goto->target = nearest;
-            m_goto->remark = fmt::format("{} is not explored, so it goes to {}: ", to_text(order.target), to_text(nearest));
-            result = m_control.order_move_to(order.unit, nearest);
-        }
-    }
+    const Path_result result = m_control.order_move_toward(order.unit, order.target);
     if (result != Path_result::ok) {
         m_goto.reset();
         refuse(describe_error(get_error(result), fmt::format("{} to {}", to_unit_text(order.unit), to_text(order.target))));
@@ -315,7 +307,7 @@ auto Command_batch::find_missing_orders() const -> std::string
     return text;
 }
 
-// A city that was just captured has no order yet, and a name is none
+// Cities have none: they make something or not
 void Command_batch::add_orders(const Game_command& command)
 {
     std::visit(
@@ -326,10 +318,6 @@ void Command_batch::add_orders(const Game_command& command)
             } else if constexpr (std::is_same_v<Command, Load_command>) {
                 m_agent_orders.add_order(concrete_command.carrier);
                 m_agent_orders.add_order(concrete_command.unit);
-            } else if constexpr (std::is_same_v<Command, Set_production_command>) {
-                m_agent_orders.add_order(concrete_command.city);
-            } else if constexpr (std::is_same_v<Command, Capture_command>) {
-                m_agent_orders.remove_order(concrete_command.unit);
             }
         },
         command
@@ -398,21 +386,25 @@ void Command_batch::finish_goto(const Goto_order& order)
     m_agent_orders.add_order(order.unit);
     const Unit* const unit = m_control.get_view()->find_own_unit(order.unit);
     if (unit == nullptr) {
-        succeed(order.remark + fmt::format("{} is lost", to_unit_text(order.unit)));
+        succeed(fmt::format("{} is lost", to_unit_text(order.unit)));
         return;
     }
     if (unit->location == order.target) {
-        succeed(order.remark + "arrived");
+        succeed("arrived");
         return;
     }
     if (!m_control.get_orders().get_move_to(order.unit).has_value()) {
-        succeed(order.remark + fmt::format("stopped at {}, see news", to_text(unit->location)));
+        succeed(fmt::format("stopped at {}, see news", to_text(unit->location)));
         return;
     }
-    const Game_state&            state = m_control.get_known_state();
+    const Game_state& state = m_control.get_known_state();
+    if (!state.known_terrain[unit->player].is_known(order.target)) {
+        succeed(fmt::format("at {}, goes on to {}, {} hexes away and not explored", to_text(unit->location), to_text(order.target), state.map.distance(unit->location, order.target)));
+        return;
+    }
     std::vector<Tile_coordinate> path;
     static_cast<void>(find_path(m_tiles, state, *unit, order.target, path)); // an order without a way has ended
-    succeed(order.remark + fmt::format("at {}, {} hexes to go, {} more rounds", to_text(unit->location), path.size(), std::max(1, count_rounds(m_tiles, state.map, *unit, path) - 1)));
+    succeed(fmt::format("at {}, {} hexes to go, {} more rounds", to_text(unit->location), path.size(), std::max(1, count_rounds(m_tiles, state.map, *unit, path) - 1)));
 }
 
 void Command_batch::add_line(const std::string& text)
@@ -525,6 +517,9 @@ auto Command_batch::parse_production(const std::vector<std::string_view>& words,
         return unit_error.value();
     }
     if (rest == "none") {
+        if (is_city(m_tiles, *m_control.get_view()->find_own_unit(command.city)) && m_agent_orders.can_make_something()) {
+            return Parse_error{.error = Tool_error::city_must_produce, .values = to_unit_text(command.city)};
+        }
         return Game_command{command};
     }
     switch (m_names.find_product(m_tiles, rest, command.type)) {
@@ -542,8 +537,12 @@ auto Command_batch::parse_pause(const std::vector<std::string_view>& words, cons
     for (std::size_t i = 1; i < words.size(); ++i) {
         unit_id_t                  unit  = no_unit_id;
         std::optional<Parse_error> error = find_unit(words[i], unit);
-        if (!error.has_value() && (kind == Pause_kind::sentry) && is_city(m_tiles, *m_control.get_view()->find_own_unit(unit))) {
-            error = Parse_error{.error = Tool_error::not_for_city, .values = to_unit_text(unit)};
+        if (!error.has_value() && is_city(m_tiles, *m_control.get_view()->find_own_unit(unit))) {
+            if (kind == Pause_kind::sentry) {
+                error = Parse_error{.error = Tool_error::not_for_city, .values = to_unit_text(unit)};
+            } else if (m_agent_orders.can_make_something()) {
+                error = Parse_error{.error = Tool_error::city_must_produce, .values = to_unit_text(unit)};
+            }
         }
         if (!error.has_value()) {
             order.units.push_back(unit);

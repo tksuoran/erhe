@@ -331,17 +331,12 @@ without most of its output tokens. Every unit got its order. Bob did not grow: i
 skipped them from then on, also after its session was summarized; it found one free city, since a `goto` to an unexplored hex ends at the explored
 edge (554 times in the game, for both players) and the agent has to notice and repeat it. All units of both were infantry.
 
-10c. Cities produce, units keep exploring (`opus`). Ruling (user, 2026-12-18): "Stop the game, fix bob behavior".
-    - A city of an agent that can make something makes something: `produce <city> none` and `skip <city>` are refused with a
-      reason that says what to do, and `end_round` is refused while such a city is idle. A rule of the tools, as in 10a.
-    - A `goto` to an unexplored hex keeps that hex as its target: at the explored edge it goes on by itself to the nearest hex that it can reach
-      now, as long as each one is nearer to the target than the one before, through as many rounds as it needs. It ends when the target is reached,
-      when it can come no nearer, and as other orders do (an enemy next to it, a blocked way), with news that tell which.
-    - The rules text and the prompt of the launcher: never stop production; more units are worth their orders; while no free city is
-      known, send units to far hexes in different directions, settlers with them; build types other than infantry when technology allows.
-    Check: cases in `hextiles_play_tests`, the groups agents and launcher. Re-run: the group agents.
+Step 10c (cities of an agent always produce, a `goto` to an unexplored hex keeps its target) is built: `doc/hextiles.md` "Texts for agents".
+Ruling behind it (user, 2026-12-18): "Stop the game, fix bob behavior".
 
-10d. The third game (orchestrator), as 10b, when the user wants it. The measured cost per round and per game goes into `doc/hextiles.md`.
+10d. The third game (orchestrator), headless, on 128 x 72. Rulings (user, 2026-12-18): "Also switch to better model" (`claude-sonnet-5-5`, now the
+    default of the launcher), "Raise to 3" ($3 for each session, one restart), "Also start with 4 cities each player". The measured cost per
+    round and per game goes into `doc/hextiles.md`.
 
 ## Open decisions
 

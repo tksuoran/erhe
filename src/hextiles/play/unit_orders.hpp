@@ -2,6 +2,7 @@
 
 #include "coordinate.hpp"
 #include "game_rules.hpp"
+#include "path_search.hpp"
 #include "types.hpp"
 
 #include <optional>
@@ -46,6 +47,10 @@ public:
     void toggle_sentry (unit_id_t unit);
     void wake          (unit_id_t unit); // no longer skipped or on sentry
     void set_move_to   (const Game_state& state, unit_id_t unit, Tile_coordinate target);
+
+    // For a target that is not explored: by way of the stage, an explored hex nearer to it, and then of the next ones
+    void set_move_toward(const Game_state& state, unit_id_t unit, Tile_coordinate target, Tile_coordinate stage);
+
     void cancel_move_to(unit_id_t unit);
     void stop_move_to  (unit_id_t unit, const std::string& reason); // as cancel_move_to(), with an Order_end
 
@@ -73,6 +78,10 @@ private:
         unit_id_t              unit{no_unit_id};
         Tile_coordinate        target;
         std::vector<unit_id_t> near_enemies; // already known to be next to the unit
+
+        // Only when the target was not explored at first
+        std::optional<Tile_coordinate> stage;                  // where it goes until the target is explored
+        int                            waiting_move_points{0}; // with these or fewer no step was possible
     };
 
     enum class Step : unsigned int {
@@ -81,6 +90,8 @@ private:
         stop
     };
 
+    [[nodiscard]] auto find_next_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) const -> bool; // false when none is nearer
+    [[nodiscard]] auto can_follow_path(const Tiles& tiles, const Game_state& state, const Unit& unit, Path_result path_result) const -> bool;
     [[nodiscard]] auto plan_step(const Tiles& tiles, const Game_state& state, Move_to& order, Tile_coordinate& out_target, std::string& out_stop_reason) -> Step;
 
     std::vector<unit_id_t>       m_skipped;

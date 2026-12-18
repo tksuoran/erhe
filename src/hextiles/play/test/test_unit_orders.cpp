@@ -1,5 +1,6 @@
 #include "game_fixture.hpp"
 
+#include "path_search.hpp"
 #include "unit_orders.hpp"
 
 #include <optional>
@@ -125,6 +126,113 @@ TEST_F(Unit_orders_test, a_move_to_never_takes_the_last_fuel_of_an_aircraft)
     ASSERT_NE(state.find_unit(fighter), nullptr);
     EXPECT_EQ(state.find_unit(fighter)->fuel, 1);
     EXPECT_NE(reason.find("out of fuel"), std::string::npos) << reason;
+}
+
+// The player knows only what the infantry has seen; the steps reveal the rest
+class Unexplored_test : public Unit_orders_test
+{
+protected:
+    void SetUp() override
+    {
+        Game_fixture::SetUp();
+        update();
+    }
+
+    void order(const Tile_coordinate target)
+    {
+        const Unit&           unit  = *state.find_unit(infantry[0]);
+        const Tile_coordinate stage = find_nearest_reachable(get_tiles(), state, unit, target);
+        ASSERT_FALSE(state.known_terrain[0].is_known(target));
+        ASSERT_NE(stage, unit.location);
+        orders.set_move_toward(state, infantry[0], target, stage);
+    }
+
+    // Until the order has ended; each stop is nearer to the target than the one before
+    void play(const Tile_coordinate target)
+    {
+        for (int round = 0; (round < 20) && orders.get_move_to(infantry[0]).has_value(); ++round) {
+            EXPECT_EQ(orders.get_move_to(infantry[0]), target);
+            static_cast<void>(take_all_steps());
+            if (orders.get_move_to(infantry[0]).has_value()) {
+                ASSERT_NO_FATAL_FAILURE(end_round());
+            }
+        }
+        EXPECT_FALSE(orders.get_move_to(infantry[0]).has_value());
+        orders.take_ends(ends);
+    }
+
+    // Water around the hex, at the given distance
+    void set_water_ring(const Tile_coordinate center, const int distance)
+    {
+        state.map.hex_circle(center, distance, distance, [this](const Tile_coordinate position) -> void { set_terrain(position, 1); });
+    }
+
+    std::vector<Order_end> ends;
+};
+
+TEST_F(Unexplored_test, a_move_toward_an_unexplored_hex_goes_on_until_it_arrives)
+{
+    const Tile_coordinate target{0, 12};
+    ASSERT_NO_FATAL_FAILURE(order(target));
+    ASSERT_NO_FATAL_FAILURE(play(target));
+    EXPECT_EQ(state.find_unit(infantry[0])->location, target);
+    ASSERT_EQ(ends.size(), 1u);
+    EXPECT_TRUE(ends[0].reason.empty()) << ends[0].reason;
+}
+
+TEST_F(Unexplored_test, it_ends_where_it_can_come_no_nearer)
+{
+    const Tile_coordinate target{0, 12};
+    set_water_ring(target, 4); // farther from the target than the unit sees
+    ASSERT_NO_FATAL_FAILURE(order(target));
+    ASSERT_NO_FATAL_FAILURE(play(target));
+    ASSERT_EQ(ends.size(), 1u);
+    EXPECT_EQ(ends[0].target, target);
+    EXPECT_EQ(state.map.distance(state.find_unit(infantry[0])->location, target), 5);
+    EXPECT_NE(ends[0].reason.find("it can come no nearer"), std::string::npos) << ends[0].reason;
+}
+
+TEST_F(Unexplored_test, it_ends_when_the_hex_turns_out_to_be_impassable)
+{
+    const Tile_coordinate target{0, 12};
+    set_terrain(target, 1);
+    ASSERT_NO_FATAL_FAILURE(order(target));
+    ASSERT_NO_FATAL_FAILURE(play(target));
+    ASSERT_EQ(ends.size(), 1u);
+    EXPECT_NE(ends[0].reason.find("explored now, and the unit can not enter"), std::string::npos) << ends[0].reason;
+}
+
+TEST_F(Unexplored_test, it_ends_when_the_hex_turns_out_to_be_behind_water)
+{
+    const Tile_coordinate target{0, 12};
+    set_water_ring(target, 1);
+    ASSERT_NO_FATAL_FAILURE(order(target));
+    ASSERT_NO_FATAL_FAILURE(play(target));
+    ASSERT_EQ(ends.size(), 1u);
+    EXPECT_NE(ends[0].reason.find("no explored way leads there"), std::string::npos) << ends[0].reason;
+}
+
+TEST_F(Unexplored_test, a_stage_that_another_unit_took_is_replaced_by_a_nearer_one_only)
+{
+    const Tile_coordinate target{0, 12};
+    const Tile_coordinate stage = find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), target);
+    ASSERT_NO_FATAL_FAILURE(order(target));
+    static_cast<void>(add(0, infantry_unit_type, stage));
+    ASSERT_NO_FATAL_FAILURE(play(target));
+    ASSERT_EQ(ends.size(), 1u);
+    EXPECT_TRUE(ends[0].reason.empty()) << ends[0].reason; // the way there has shown nearer ones
+}
+
+TEST_F(Unexplored_test, it_ends_when_its_stage_is_taken_and_none_is_nearer)
+{
+    const Tile_coordinate target{0, 12};
+    const Tile_coordinate stage = find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), target);
+    set_water_ring(target, state.map.distance(stage, target) - 1);
+    ASSERT_NO_FATAL_FAILURE(order(target));
+    static_cast<void>(add(0, infantry_unit_type, stage));
+    ASSERT_NO_FATAL_FAILURE(play(target));
+    ASSERT_EQ(ends.size(), 1u);
+    EXPECT_NE(ends[0].reason.find("its way is blocked"), std::string::npos) << ends[0].reason;
 }
 
 TEST_F(Unit_orders_test, orders_end_with_the_unit)

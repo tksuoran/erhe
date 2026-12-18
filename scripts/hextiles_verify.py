@@ -2517,19 +2517,25 @@ def play_agent_turn(agent, role, notes):
     return text
 
 
+def make_missing_orders(unit_ids, city_ids):
+    """A skip for the units and a product for each city; the arguments are texts with ids."""
+    units = re.findall(r"u\d+", unit_ids)
+    return ([f"skip {' '.join(units)}"] if units else []) + [f"produce {city} Infantry" for city in re.findall(r"u\d+", city_ids)]
+
+
 def command_and_end_round(agent, commands, notes):
-    """The commands, and a skip for those that the refused end_round lists."""
+    """The commands, and for those that the refused end_round lists a skip for the units and a product for the cities."""
     is_error, text = agent.call("command", {"commands": [*commands, "end_round"]})
     notes.append(f"{agent.name} {commands} -> {text!r}")
     missing = re.search(r"orders_missing: ([^.]*)\.", text)
     if missing is None:
         return text
-    skip = "skip " + " ".join(re.findall(r"u\d+", missing.group(1)))
-    is_error, last_text = agent.call("command", {"commands": [skip, "end_round"]})
-    notes.append(f"{agent.name} {skip} -> {last_text!r}")
+    orders = make_missing_orders(*missing.group(1).partition("cities that make nothing")[::2])
+    is_error, last_text = agent.call("command", {"commands": [*orders, "end_round"]})
+    notes.append(f"{agent.name} {orders} -> {last_text!r}")
     agent.skip_count += 1
-    if not last_text.startswith("1 ok\n2 ok\n"):
-        check("GAME OVER" in last_text, f"the ids of a refused end_round are enough for a skip: {last_text[:200]!r}")
+    if not last_text.startswith("".join(f"{i + 1} ok\n" for i in range(len(orders) + 1))):
+        check("GAME OVER" in last_text, f"the ids of a refused end_round are enough for the missing orders: {last_text[:200]!r}")
     return text + last_text
 
 
@@ -2730,7 +2736,7 @@ def play_agent_games(host, players):
         commands = "\n".join(text for agent in order for text in agent.command_texts)
         check(is_over, f"the game is played to the end by the commands, in turn {turn}" if is_over else f"the game was not over in {turn} turns, one resigned")
         check(re.search(r"ok: attacked", commands) is not None, "units have attacked")
-        check(sum(agent.skip_count for agent in order) > 0, "an end_round without an order for everyone was refused, and its list was skipped")
+        check(sum(agent.skip_count for agent in order) > 0, "an end_round without an order for everyone was refused, and its list was enough to give the missing ones")
         check(any("fire u" in note for note in notes), "a unit has fired")
         check(re.search(r"\bat \d+,\d+, \d+ hexes to go", commands) is not None, "units have moved by goto")
         check(re.search(r"City\d H_Panzer t\d+", "".join(order[0].texts) + "".join(order[1].texts)) is not None, "a city has been told to make units and has made them")
@@ -2823,7 +2829,14 @@ def play_bot_game(host):
         for _ in range(3):
             is_error, text = ann.call("wait", {"timeout_s": 50})
             check("YOUR TURN" in text, "the agent has its turn beside a bot process")
-            ann.call("command", {"commands": [*(f"skip {ids}" for ids in re.findall(r"need an order: ([u\d ]+)", text)), "end_round"]})
+            units, cities = (re.search(title + r": ([u\d ]+)", text) for title in ("need an order", "need produce"))
+            orders = make_missing_orders(units.group(1) if units else "", cities.group(1) if cities else "")
+            text = ann.call("command", {"commands": [*orders, "end_round"]})[1]
+            check("REFUSED" not in text, "a skip for its units and a product for its cities end its round")
+        ann.call("wait", {"timeout_s": 50})
+        city = next(row.split()[0] for row in parse_agent_state(ann.call("get_state", {"full": True})[1])["cities"])
+        text = ann.call("command", {"commands": [f"skip {city}", f"produce {city} none"]})[1]
+        check(text.count(" city_must_produce: ") == 2, "a city can not be skipped and not told to make nothing")
         view = host.play({"wait": {"min_turn": 3}})
         check(view["turn"] >= 3 and bot.is_running(), "the bot process plays its turns")
         ann.call("wait", {"timeout_s": 50})
@@ -2933,7 +2946,7 @@ def check_dry_run(host, directory):
               f"the configuration of {name} names hextiles_agent, its name and the port")
         check(all(os.path.isabs(arguments[arguments.index(flag) + 1]) for flag in ("--state", "--definitions")), "with absolute paths")
     command = commands[0]
-    for flag in ("--strict-mcp-config", "--tools ''", "--restricted", "--permission-mode dontAsk", "--allowedTools mcp__hextiles__get_rules", "--model claude-haiku-5-5",
+    for flag in ("--strict-mcp-config", "--tools ''", "--restricted", "--permission-mode dontAsk", "--allowedTools mcp__hextiles__get_rules", "--model claude-sonnet-5-5",
                  "--no-session-persistence", "--output-format stream-json", "--max-budget-usd 5", "--autocompact 100000"):
         check(flag in command, f"the command has {flag}")
     check("dangerously" not in text and "bypass" not in text, "and no flag that bypasses permissions")

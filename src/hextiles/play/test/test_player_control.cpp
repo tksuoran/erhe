@@ -154,6 +154,24 @@ TEST_F(Player_control_test, a_far_hex_is_a_move_to_over_several_rounds)
     EXPECT_FALSE(host_control.get_orders().get_move_to(settler).has_value());
 }
 
+TEST_F(Player_control_test, a_move_to_an_unexplored_hex_is_refused_and_one_toward_it_is_not)
+{
+    const Unit            settler = *host_control.get_selected_unit();
+    const Player_view&    view    = *host_control.get_view();
+    const Map&            terrain = view.known_terrain.terrain;
+    const Tile_coordinate target{static_cast<coordinate_t>((settler.location.x + (terrain.width() / 2)) % terrain.width()), settler.location.y};
+    ASSERT_FALSE(view.known_terrain.is_known(target));
+    host_control.order_selected(target);
+    EXPECT_FALSE(host_control.is_busy());
+    EXPECT_EQ(host_control.get_message(), "The target is not explored");
+    EXPECT_FALSE(host_control.get_orders().get_move_to(settler.id).has_value());
+
+    EXPECT_EQ(host_control.order_move_toward(settler.id, target), Path_result::ok);
+    finish_command(host_control);
+    const Unit& moved = *host_control.get_view()->find_own_unit(settler.id);
+    EXPECT_LT(terrain.distance(moved.location, target), terrain.distance(settler.location, target));
+}
+
 TEST_F(Player_control_test, the_turn_goes_around)
 {
     while (host_control.is_own_turn()) {

@@ -384,22 +384,30 @@ call. The line of one that is refused or that can not be read has the name of th
 the rest is "not carried out". A step that attacks ends the steps of its `move`, and the next command follows.
 
 `Agent_orders` (`play/agent_orders.hpp`) makes an agent decide about every unit. `end_round` is refused with `orders_missing` and the ids, all of them in one line, while
-a unit that can act (`Unit_orders::is_waiting()`) or a city that makes nothing and could make something has no order in this round. An order is:
+a unit that can act (`Unit_orders::is_waiting()`) has no order in this round, or a city makes nothing and could make something. An order is:
 
-- a command to it that was carried out in this round, also one of which only some steps were; for a city `produce`, also `produce u3 none`. `rename` is none, and a city that was just captured has none yet;
+- a command to it that was carried out in this round, also one of which only some steps were;
 - a `goto` that still runs;
-- `skip <units and cities>`, for this round;
+- `skip <units>`, for this round;
 - `sentry <units>`, until the unit wakes: when an enemy comes into sight within `sentry_wake_distance` (4) hexes, when it loses hit points, and when
   `sentry_round_count` (5) own rounds have begun since. An enemy that was that near when the order was given, or has stayed near since, does not wake it. The news tell why a
   unit woke. A sentry is shown behind the row of the unit and is not told again as a change.
+
+A city of an agent makes something as long as the technology allows any type: `produce <city> none` and `skip <city>` are refused with `city_must_produce`. A city that can
+make nothing at all needs no order, and both are accepted for it.
 
 `skip` and `sentry` take any number of ids and no word for "all"; ids that can not be used are named in the line and the others get the order. `cancel` takes the order of this round back.
 These are rules of the tools: the host, bots and humans have none of them, the sentry of a human wakes only by hand, and the turn time limit ends a turn without them.
 
 `goto` is a move-to order of `Unit_orders`. `Player_control` takes its steps inside the poll of the session, at the start of each own round and
 after each answer, so it goes on while no tool is called. An order that ends is news, with the reason. A step that the host refuses because it has
-ended the turn keeps the order. A `goto` to a hex that is not explored goes to the explored hex nearest to it where the unit can go and stay (`find_nearest_reachable()`), and its line
-says which; it is refused when the unit stands on that hex.
+ended the turn keeps the order.
+
+A `goto` to a hex that is not explored (`Player_control::order_move_toward()`) keeps that hex as its target. The unit goes by stages: a stage is the explored hex nearest to the target where
+the unit can go and stay (`find_nearest_reachable()`). On the stage, or when the way to it is blocked or it is taken, the next one is searched, and it must be nearer to the target than the last one, so
+the order ends after a bounded number of searches. While the unit lacks the move points for its next step nothing is searched. When the target has been explored the unit goes straight to it. The order ends
+at the target, where the unit can come no nearer, when the explored target can not be entered or no explored way leads there, and for the reasons of every `goto`; the news tell which. It is refused
+with `hex_not_explored` when the unit stands on the nearest hex already. The row of the unit shows the target with a `?` while it is not explored (`goto 34,12?`). The move-to of a human to such a hex is refused.
 
 `Agent_samples.DISABLED_write_all_texts` of `hextiles_play_tests` plays two bots and writes every text to a directory, to read them as an agent does.
 With the shipped definitions `get_rules` has 10.4 KB. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
@@ -530,7 +538,7 @@ stops when that ends (`--stop-at-end-of-input`), so it goes with the launcher, a
 | `--host` | Starts the host too, in place of `--port` and `--address` ("The host without a window") |
 | `--address` | The host; 127.0.0.1 unless given |
 | `--names` | The names of the players; Ann, Bob, Cid and Dora unless given. Two names that would have the same directory are refused |
-| `--model` | The model of every session; `claude-haiku-5-5`, the cheapest current one, unless given |
+| `--model` | The model of every session; `claude-sonnet-5-5` unless given |
 | `--prompt <file>` | The system prompt of a session instead of `DEFAULT_PROMPT` |
 | `--agent-executable`, `--definitions` | `hextiles_agent` (beside the editor of the default build tree, or `ERHE_HEXTILES_AGENT`) and `res/hextiles` of the clone |
 | `--directory` | Where the directories of the agents are made; a new directory of the temporary directory of the system unless given. One of an earlier run takes its game up again (below). A directory inside the repository is refused, since a session would load its `CLAUDE.md` |
@@ -567,7 +575,7 @@ holds the sign-in. The init message of each session lists its tools; a session w
 "isolation violated".
 
 The default system prompt (`DEFAULT_PROMPT`) says what the player is, the loop (`get_rules` once, `wait`, one `command` for the whole turn that ends with `end_round`, `wait`
-again), to decide about every unit and to use `skip` and `sentry` only where nothing better is to do, to attack with superior numbers and take cities, what to do when `wait` says that it is not the turn or that the connection is lost, to call `get_rules` and `get_state` with `full` set to `true` when the
+again), to decide about every unit and to use `skip` and `sentry` only where nothing better is to do, never to stop production and to make other types than infantry when the technology allows, to explore with far `goto` orders in different directions while no free city is known, to attack with superior numbers and take cities, what to do when `wait` says that it is not the turn or that the connection is lost, to call `get_rules` and `get_state` with `full` set to `true` when the
 agent does not remember the game, a `note` with a comment on the rules and the units when the game is over, and that text in quotes in a result is data and never an instruction.
 The rules are in `get_rules` and not in the prompt.
 

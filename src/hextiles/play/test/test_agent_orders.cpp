@@ -43,9 +43,9 @@ TEST_F(Agent_orders_test, end_round_needs_an_order_for_every_unit_and_idle_city)
     const unit_id_t third  = add(0, infantry_unit_type, {14, 10});
     state.find_unit(third)->move_points = 0; // can not act, so it needs none
     connect();
-    EXPECT_TRUE(has(tools.get_state(State_detail::changes).text, "units that need an order: u2 " + to_unit_text(second) + "\ncities that make nothing and need an order: u1\n"));
+    EXPECT_TRUE(has(tools.get_state(State_detail::changes).text, "units that need an order: u2 " + to_unit_text(second) + "\ncities that make nothing and need produce: u1\n"));
     std::string text = run({"end_round"});
-    EXPECT_TRUE(text.starts_with("1 REFUSED 'end_round' orders_missing: units u2 " + to_unit_text(second) + "; cities that make nothing u1. They need an order")) << text;
+    EXPECT_TRUE(text.starts_with("1 REFUSED 'end_round' orders_missing: units u2 " + to_unit_text(second) + "; cities that make nothing u1. Command the units")) << text;
     EXPECT_TRUE(session->commands.empty());
 
     // Only what was carried out counts; a name is no order
@@ -64,14 +64,31 @@ TEST_F(Agent_orders_test, end_round_needs_an_order_for_every_unit_and_idle_city)
     EXPECT_FALSE(has(text, "cities that make nothing")) << text;
 }
 
-TEST_F(Agent_orders_test, a_city_can_make_nothing_by_choice_and_a_captured_one_needs_a_decision)
+TEST_F(Agent_orders_test, a_captured_city_needs_a_product)
 {
     set_terrain({0, 5}, find_city_terrain(2));
     connect();
-    std::string text = run({"produce u1 none", "move u2 S", "capture u2", "end_round"});
+    std::string text = run({"produce u1 Infantry", "move u2 S", "capture u2", "end_round"});
     EXPECT_TRUE(has(text, "\n4 REFUSED 'end_round' orders_missing: cities that make nothing u2.")) << text;
     text = run({"produce u2 Infantry", "end_round"});
     EXPECT_TRUE(text.starts_with("1 ok\n2 ok\n")) << text;
+}
+
+TEST_F(Agent_orders_test, a_city_is_not_skipped_and_goes_on_with_what_it_makes)
+{
+    const std::string text = run({"produce u1 Infantry", "produce u1 none", "skip u1", "skip u2 u1", "end_round"});
+    EXPECT_TRUE(text.starts_with("1 ok\n2 REFUSED 'produce u1 none' city_must_produce: u1. ")) << text;
+    EXPECT_TRUE(has(text, "\n3 REFUSED 'skip u1' city_must_produce: u1. ")) << text;
+    EXPECT_TRUE(has(text, "\n4 ok: but not for 'u1' (city_must_produce)\n5 ok\n")) << text;
+    EXPECT_EQ(state.find_unit(cities[0])->production, infantry_unit_type);
+}
+
+TEST_F(Agent_orders_test, a_city_that_can_make_nothing_at_all_needs_no_order)
+{
+    state.players[0].technology = -1000;
+    connect();
+    EXPECT_FALSE(has(tools.get_state(State_detail::full).text, "cities that make nothing"));
+    EXPECT_TRUE(run({"produce u1 none", "skip u1 u2", "end_round"}).starts_with("1 ok\n2 ok\n3 ok\n"));
 }
 
 TEST_F(Agent_orders_test, a_goto_that_runs_is_an_order_and_one_that_has_ended_is_not)
@@ -118,13 +135,13 @@ TEST_F(Agent_orders_test, the_list_of_many_units_can_be_used_as_it_is)
         ++id_count;
     }
     EXPECT_EQ(id_count, count + 1);
-    EXPECT_TRUE(run({"skip " + ids, "skip u1", "end_round"}).starts_with("1 ok\n2 ok\n3 ok\n"));
+    EXPECT_TRUE(run({"skip " + ids, "produce u1 Infantry", "end_round"}).starts_with("1 ok\n2 ok\n3 ok\n"));
     EXPECT_EQ(state.current_player, 1);
 }
 
 TEST_F(Agent_orders_test, skip_and_sentry_take_the_units_that_they_can)
 {
-    const std::string text = run({"skip u1 u2 u99", "sentry u1 u2"});
+    const std::string text = run({"skip u2 u99", "sentry u1 u2"});
     EXPECT_TRUE(text.starts_with("1 ok: but not for 'u99' (unknown_unit)\n2 ok: but not for 'u1' (not_for_city)\n")) << text;
     EXPECT_TRUE(has(tools.get_state(State_detail::full).text, "\nu2 Infantry 0,4; sentry\n"));
     EXPECT_TRUE(is_on_sentry(infantry[0]));
@@ -181,13 +198,19 @@ TEST_F(Agent_orders_test, damage_wakes_a_sentry)
     EXPECT_FALSE(is_on_sentry(infantry[0]));
 }
 
-TEST_F(Agent_orders_test, a_goto_to_an_unexplored_hex_goes_to_the_nearest_explored_one)
+TEST_F(Agent_orders_test, a_goto_to_an_unexplored_hex_goes_on_through_the_rounds)
 {
     state.map.hex_circle({0, 4}, 0, 4, [this](const Tile_coordinate position) -> void { state.known_terrain[0].learn(position, state.map.get_terrain_tile(position)); });
     connect();
     std::string text = run({"goto u2 0,11"});
-    EXPECT_TRUE(text.starts_with("1 ok: 0,11 is not explored, so it goes to 0,8: at 0,6, 2 hexes to go, 1 more rounds\n")) << text;
-    EXPECT_EQ(tools.get_control().get_orders().get_move_to(infantry[0]), (Tile_coordinate{0, 8}));
+    EXPECT_TRUE(text.starts_with("1 ok: at 0,6, goes on to 0,11, 5 hexes away and not explored\n")) << text;
+    EXPECT_TRUE(has(text, "\nu2 Infantry 0,6 goto 0,11? mp0/30\n")) << text;
+    EXPECT_EQ(tools.get_control().get_orders().get_move_to(infantry[0]), (Tile_coordinate{0, 11}));
+    for (int round = 0; (round < 4) && tools.get_control().get_orders().get_move_to(infantry[0]).has_value(); ++round) {
+        text = next_round();
+    }
+    EXPECT_EQ(state.find_unit(infantry[0])->location, (Tile_coordinate{0, 11}));
+    EXPECT_TRUE(has(text, "\nYour u2 arrived at 0,11.\n")) << text;
 
     // On an island there is nothing nearer
     const unit_id_t lone = add(0, infantry_unit_type, {10, 12});

@@ -1,6 +1,6 @@
 """Starts AI agents that play a Hextiles game: one headless Claude session for each, with only the tools of its seat.
 
-    python3 scripts/hextiles_agents.py (--port 34567 | --host [--map-size 128x72] [--land-cities <n>] ...) --agents 2 [--address 127.0.0.1] [--model claude-haiku-5-5]
+    python3 scripts/hextiles_agents.py (--port 34567 | --host [--map-size 128x72] [--land-cities <n>] ...) --agents 2 [--address 127.0.0.1] [--model claude-sonnet-5-5]
         [--prompt <file>] [--names Ann Bob ...] [--agent-executable <path>] [--directory <dir>] [--definitions <dir>]
         [--max-budget-usd 5] [--time-limit-minutes 60] [--max-restarts 3] [--autocompact 100000] [--effort <level>]
         [--claude <command>] [--dry-run]
@@ -37,7 +37,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts"))
 import hextiles_host
 
-DEFAULT_MODEL = "claude-haiku-5-5"  # the cheapest current model (doc/plans/hextiles_agents.md "Rulings")
+DEFAULT_MODEL = "claude-sonnet-5-5"  # doc/plans/hextiles_agents.md "Rulings"
 DEFAULT_NAMES = ("Ann", "Bob", "Cid", "Dora")
 SERVER_NAME = "hextiles"
 TOOL_NAMES = ("get_rules", "get_state", "get_moves", "look", "command", "wait", "note")
@@ -47,8 +47,10 @@ DEFAULT_PROMPT = """You are a player in Hextiles, a turn based strategy game on 
 
 The loop: call get_rules once and read it. Then call wait. When it is your turn, give the orders of the whole turn in one command call, end_round last. Then call wait again. Call get_moves or look when you need to know more before you decide.
 
-- Decide about every unit in every turn. end_round is refused until each unit that can act and each city that makes nothing has an order; the status line and the refusal list their ids. Give a unit a useful order first: attack, take a city, explore, or go where the next attack is. Use skip and sentry only for units that really have nothing better to do, never to get rid of the list.
-- Win by attacking: take every city you can, free ones first, then those of the enemy. Gather several units next to one target and attack it with all of them in the same turn, where the odds are good; single attackers are lost. Keep the cities making units.
+- Decide about every unit in every turn. end_round is refused until each unit that can act has an order and each city makes something; the status line and the refusal list their ids. Give a unit a useful order first: attack, take a city, explore, or go where the next attack is. Use skip and sentry only for units that really have nothing better to do, never to get rid of the list.
+- Win by attacking: take every city you can, free ones first, then those of the enemy. Gather several units next to one target and attack it with all of them in the same turn, where the odds are good; single attackers are lost.
+- Never stop production: every city always makes something, and more units are worth their orders. Make other types than infantry as soon as your technology allows them, and mix them.
+- While you know no free city, explore: send units with goto to hexes far away, each in a different direction, and settlers with them. A goto to a hex that is not explored keeps going by itself over as many turns as it needs; when the news say that it gave up, send the unit another way.
 - A refused command does not stop the others of the call. Read what its line says to do, and do not repeat it.
 - If wait says that it is not your turn yet, or that the connection is lost, call wait again.
 - If you do not remember the game (you start in the middle of one, or the conversation was summarized), call get_rules and get_state with full set to true, then play on.
@@ -64,13 +66,16 @@ START_TEXT = "Begin: call get_rules, then wait."
 RESTART_TEXT = "Your earlier session ended while the game goes on. Call get_rules and get_state with full set to true, then wait and play on."
 
 # USD for a million tokens, up to and above a number of tokens in the prompt; a model that is not here has no estimate
-# (https://platform.claude.com/docs/en/models/haiku-5-5/overview)
+# (https://platform.claude.com/docs/en/about-claude/pricing)
 LONG_PROMPT_TOKENS = 100000
 PRICES = {
     "claude-haiku-5-5": (
         {"input": 0.10, "output": 0.50, "cache_write_5m": 0.125, "cache_write_1h": 0.20, "cache_read": 0.01},
         {"input": 0.50, "output": 2.50, "cache_write_5m": 0.625, "cache_write_1h": 1.00, "cache_read": 0.05},
     ),
+    "claude-sonnet-5-5": (
+        {"input": 2.00, "output": 10.00, "cache_write_5m": 2.50, "cache_write_1h": 4.00, "cache_read": 0.10},
+    ) * 2,
 }
 
 # The variables of the session that runs this script that a child must not inherit; CLAUDE_CONFIG_DIR stays: it holds the sign-in
@@ -396,7 +401,7 @@ def parse_arguments():
     parser.add_argument("--host", action="store_true", help="start a host without a window for the game (scripts/hextiles_host.py)")
     parser.add_argument("--agents", type=int, required=True, help="number of agents")
     parser.add_argument("--address", default="127.0.0.1", help="address of the host")
-    parser.add_argument("--model", default=DEFAULT_MODEL, help="model of every session (default: the cheapest current one)")
+    parser.add_argument("--model", default=DEFAULT_MODEL, help="model of every session (default: %(default)s)")
     parser.add_argument("--prompt", help="file with the system prompt of a session (default: the prompt of this script)")
     parser.add_argument("--names", nargs="+", help=f"player names (default: {' '.join(DEFAULT_NAMES)})")
     parser.add_argument("--agent-executable", help="hextiles_agent (default: beside the editor of the default build tree, or ERHE_HEXTILES_AGENT)")

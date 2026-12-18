@@ -75,6 +75,7 @@ public:
     // A unit that is told to move, unload or fire forgets its orders.
     auto send_command (const Game_command& command) -> uint32_t;
     auto order_move_to(unit_id_t unit, Tile_coordinate target) -> Path_result; // on the own turn, for a unit on the map that can move
+    auto order_move_toward(unit_id_t unit, Tile_coordinate target) -> Path_result; // the same, and a target that is not explored is refused only when the unit can come no nearer
     void cancel_orders(unit_id_t unit);
     void skip_unit    (unit_id_t unit); // on the own turn; not for a city, as the next one
     void set_sentry   (unit_id_t unit);

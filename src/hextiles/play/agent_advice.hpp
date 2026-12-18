@@ -42,6 +42,7 @@ enum class Tool_error : unsigned int {
     bad_radius,
     orders_missing,
     not_for_city,
+    city_must_produce,
     not_sent             // the last one
 };
 

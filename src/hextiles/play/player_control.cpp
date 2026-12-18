@@ -498,6 +498,23 @@ auto Player_control::order_move_to(const unit_id_t unit, const Tile_coordinate t
     return result;
 }
 
+auto Player_control::order_move_toward(const unit_id_t unit, const Tile_coordinate target) -> Path_result
+{
+    const Game_state& state    = m_known.get_state();
+    const Unit&       own_unit = *state.find_unit(unit);
+    if (!state.known_terrain[own_unit.player].is_known(target)) {
+        const Tile_coordinate stage = find_nearest_reachable(m_tiles, state, own_unit, target);
+        if (stage != own_unit.location) {
+            m_message.clear();
+            m_orders.wake(unit);
+            m_orders.set_move_toward(state, unit, target, stage);
+            take_steps();
+            return Path_result::ok;
+        }
+    }
+    return order_move_to(unit, target);
+}
+
 void Player_control::take_order_ends(std::vector<Order_end>& out_ends)
 {
     m_orders.take_ends(out_ends);
