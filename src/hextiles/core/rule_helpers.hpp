@@ -17,7 +17,7 @@ class Tiles;
 class Unit;
 struct Unit_type;
 
-constexpr int own_city_stack_limit = 14;
+constexpr int own_city_stack_limit = max_stack_size;
 
 class Rule_context
 {

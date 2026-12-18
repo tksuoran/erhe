@@ -124,7 +124,8 @@ TEST_F(Network_game, commands_out_of_turn_and_for_units_of_others)
             Rename_city_command   {.city = id, .name = "Mine"},
             Load_command          {.carrier = id, .unit = own},
             Load_command          {.carrier = own, .unit = id},
-            Unload_command        {.unit = id}
+            Unload_command        {.unit = id},
+            Ranged_attack_command {.unit = id}
         };
         for (const Game_command& command : commands) {
             ASSERT_NO_FATAL_FAILURE(play(command));
@@ -144,11 +145,14 @@ TEST_F(Network_game, what_a_client_is_sent_never_tells_of_units_it_can_not_see)
 
     std::set<unit_id_t> seen_ids; // the enemies the player saw at any time
     std::set<unit_id_t> enemy_ids;
+    std::set<unit_id_t> own_ids;
     Player_vision       vision;
     std::size_t         checked_count      = 0;
     int                 view_message_count = 0;
     int                 enemy_count        = 0;
     int                 event_count        = 0;
+    int                 seen_shot_count    = 0;
+    int                 unseen_shot_count  = 0;
 
     Player_view known;  // what the player must have
     Player_view after;
@@ -160,15 +164,18 @@ TEST_F(Network_game, what_a_client_is_sent_never_tells_of_units_it_can_not_see)
         compute_vision(get_tiles(), truth, raw_player, vision);
         seen_ids.insert(vision.enemy_units.begin(), vision.enemy_units.end());
         for (const Unit& unit : truth.units) {
-            if (unit.player != raw_player) {
-                enemy_ids.insert(unit.id);
-            }
+            (unit.player == raw_player ? own_ids : enemy_ids).insert(unit.id);
         }
         for (const Game_event& event : events) {
             if (event.player == raw_player) {
                 continue;
             }
             enemy_ids.insert(event.unit);
+            for (const Battle_participant& participant : event.participants) {
+                if ((participant.seen_by & (1u << static_cast<uint32_t>(raw_player))) != 0u) {
+                    seen_ids.insert(participant.unit);
+                }
+            }
             if ((event.seen_by & (1u << static_cast<uint32_t>(raw_player))) != 0u) {
                 seen_ids.insert(event.unit);
             }
@@ -207,6 +214,17 @@ TEST_F(Network_game, what_a_client_is_sent_never_tells_of_units_it_can_not_see)
             for (const Json& event : message["events"]) {
                 const unit_id_t id = event["unit"].get<unit_id_t>();
                 ++event_count;
+                if (event.contains("participants")) {
+                    const Json& values = event["participants"]; // unit, type, side, seen_by
+                    for (std::size_t i = 0; i < values.size(); i += 4) {
+                        ASSERT_TRUE(own_ids.contains(values[i].get<unit_id_t>()) || seen_ids.contains(values[i].get<unit_id_t>())) << text;
+                        ASSERT_EQ(values[i + 3], 0) << text;
+                    }
+                }
+                if (event["type"] == static_cast<int>(Event_type::ranged_attack)) {
+                    ++(event["player"] == no_player ? unseen_shot_count : seen_shot_count);
+                    ASSERT_EQ(event["player"] == no_player, id == no_unit_id) << text;
+                }
                 if (id == no_unit_id) {
                     ASSERT_FALSE(event.contains("location")) << text;
                 } else {
@@ -252,6 +270,8 @@ TEST_F(Network_game, what_a_client_is_sent_never_tells_of_units_it_can_not_see)
     EXPECT_GT(never_seen.size(), 0u);
     EXPECT_GT(enemy_count, 0);
     EXPECT_GT(event_count, 0);
+    EXPECT_GT(seen_shot_count, 0);
+    EXPECT_GT(unseen_shot_count, 0);
     EXPECT_GT(command_count, view_message_count);
 }
 

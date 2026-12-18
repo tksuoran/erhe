@@ -4,6 +4,7 @@
 #include "vision.hpp"
 
 #include <algorithm>
+#include <array>
 
 namespace hextiles {
 
@@ -72,8 +73,80 @@ auto make_empty_view(
     return view;
 }
 
+namespace {
+
+[[nodiscard]] auto has_player(const uint32_t mask, const int player) -> bool
+{
+    return (mask & (1u << static_cast<uint32_t>(player))) != 0u;
+}
+
+// A player learns of each of the two hexes only what it sees there or owns there
+[[nodiscard]] auto reduce_battle(const Game_event& event, const int player) -> std::optional<Known_event>
+{
+    const bool is_owner    = event.player == player;
+    const bool is_opponent = event.other_player == player;
+    const bool sees_unit   = is_owner || has_player(event.seen_by, player);
+    const auto sees_side   = [&event, player](const Battle_side_index side) -> bool {
+        return std::any_of(
+            event.participants.begin(),
+            event.participants.end(),
+            [side, player](const Battle_participant& participant) -> bool { return (participant.side == side) && has_player(participant.seen_by, player); }
+        );
+    };
+    const bool knows_attacker = sees_unit || sees_side(Battle_side_index::attacker);
+    const bool knows_defender = is_owner || is_opponent || sees_side(Battle_side_index::defender);
+    if (!knows_attacker && !knows_defender) {
+        return std::nullopt;
+    }
+
+    Known_event known{.type = event.type, .cause = event.cause};
+    if (sees_unit) {
+        known.unit      = event.unit;
+        known.unit_type = event.unit_type;
+    }
+    if (knows_attacker) {
+        known.location = event.location;
+    }
+    // Who fires from out of sight stays unknown; who comes next to a unit to attack it does not
+    if (knows_attacker || (is_opponent && (event.type == Event_type::attack))) {
+        known.player = event.player;
+    }
+    if (knows_defender) {
+        known.other_player   = event.other_player;
+        known.other_location = event.other_location;
+    }
+
+    std::array<int, max_battle_participant_count> known_index{};
+    for (std::size_t i = 0; i < event.participants.size(); ++i) {
+        const Battle_participant& participant = event.participants[i];
+        const bool                is_seen     = has_player(participant.seen_by, player);
+        known_index.at(i) = is_seen ? static_cast<int>(known.participants.size()) : unseen_participant;
+        if (is_seen) {
+            known.participants.push_back(Battle_participant{.unit = participant.unit, .unit_type = participant.unit_type, .side = participant.side});
+        }
+    }
+    for (const Strike& strike : event.strikes) {
+        const int target = known_index.at(static_cast<std::size_t>(strike.target));
+        if (target != unseen_participant) {
+            known.strikes.push_back(
+                Strike{
+                    .striker = known_index.at(static_cast<std::size_t>(strike.striker)),
+                    .target  = target,
+                    .damage  = (is_owner || is_opponent) ? strike.damage : unknown_damage
+                }
+            );
+        }
+    }
+    return known;
+}
+
+}
+
 auto reduce_event(const Game_event& event, const int player) -> std::optional<Known_event>
 {
+    if (is_battle(event.type)) {
+        return reduce_battle(event, player);
+    }
     Known_event known{.type = event.type, .cause = event.cause, .player = event.player};
     if ((event.type == Event_type::player_eliminated) || (event.type == Event_type::game_won)) {
         return known;
@@ -81,33 +154,20 @@ auto reduce_event(const Game_event& event, const int player) -> std::optional<Kn
 
     const bool is_owner    = (event.player == player);
     const bool is_opponent = (event.other_player == player);
-    const bool sees_unit   = is_owner || ((event.seen_by & (1u << static_cast<uint32_t>(player))) != 0u);
+    const bool sees_unit   = is_owner || has_player(event.seen_by, player);
     if (sees_unit) {
         known.unit      = event.unit;
         known.unit_type = event.unit_type;
         known.location  = event.location;
     }
     if (is_owner || is_opponent) {
-        known.other_player = event.other_player;
+        const bool is_opponent_hidden = (event.cause == Event_cause::ranged_attack) && !has_player(event.other_seen_by, player);
+        known.other_player = is_opponent_hidden ? no_player : event.other_player;
         known.amount       = event.amount;
     }
-
-    switch (event.type) {
-        case Event_type::attack: {
-            // The attacked player learns who and where, but not what it can not see
-            if (is_owner || is_opponent) {
-                known.other_location = event.other_location;
-                return known;
-            }
-            break;
-        }
-        case Event_type::unit_damaged: {
-            // The state of an enemy unit is told only to the one who damaged it
-            return (is_owner || (is_opponent && sees_unit)) ? std::optional<Known_event>{known} : std::nullopt;
-        }
-        default: {
-            break;
-        }
+    if (event.type == Event_type::unit_damaged) {
+        // The state of an enemy unit is told only to the one who damaged it
+        return (is_owner || (is_opponent && sees_unit)) ? std::optional<Known_event>{known} : std::nullopt;
     }
     return sees_unit ? std::optional<Known_event>{known} : std::nullopt;
 }

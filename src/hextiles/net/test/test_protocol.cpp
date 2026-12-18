@@ -36,7 +36,8 @@ TEST(Protocol, every_command_comes_back_from_its_text)
         Rename_city_command   {.city = 8, .name = "\xc3\x84iti"},
         Load_command          {.carrier = 9, .unit = 10},
         Unload_command        {.unit = 11, .target = Tile_coordinate{32767, -32768}},
-        Resign_command        {}
+        Resign_command        {},
+        Ranged_attack_command {.unit = 12, .target = Tile_coordinate{5, 6}}
     };
     for (const Game_command& command : commands) {
         const std::string                   text    = encode(Command_message{.request = 17, .command = command});
@@ -66,7 +67,7 @@ TEST(Protocol, a_full_view_update_comes_back_from_its_text)
         .own_units           = {
             Unit{
                 .id = 1, .player = 2, .type = 3, .location = Tile_coordinate{4, 5}, .experience = 6, .hit_points = 7, .terrain_defense = 8,
-                .fuel = 9, .move_points = 10, .moved = true, .carrier = 11, .cargo_used = 12, .loading_count = 13, .production = 14,
+                .fuel = 9, .move_points = 10, .moved = true, .ammunition = 30, .shots_fired = 31, .carrier = 11, .cargo_used = 12, .loading_count = 13, .production = 14,
                 .production_progress = 15, .name = "City"
             }
         },
@@ -78,7 +79,17 @@ TEST(Protocol, a_full_view_update_comes_back_from_its_text)
                 .type = Event_type::unit_destroyed, .cause = Event_cause::terrain, .player = 1, .other_player = 0, .unit = 23, .unit_type = 24,
                 .location = Tile_coordinate{25, 26}, .amount = 27
             },
-            Known_event{.other_location = Tile_coordinate{28, 29}}
+            Known_event{.other_location = Tile_coordinate{28, 29}},
+            Known_event{
+                .type = Event_type::ranged_attack, .player = 1, .other_player = 0, .unit = 30, .unit_type = 25,
+                .location = Tile_coordinate{25, 26}, .other_location = Tile_coordinate{28, 29},
+                .participants = {
+                    Battle_participant{.unit = 30,          .unit_type = 25},
+                    Battle_participant{.unit = 4294967295u, .unit_type = 2, .side = Battle_side_index::defender}
+                },
+                .strikes = {Strike{.striker = 0, .target = 1, .damage = 7}, Strike{.striker = unseen_participant, .target = 1, .damage = unknown_damage}}
+            },
+            Known_event{.type = Event_type::unit_destroyed, .cause = Event_cause::ranged_attack}
         }
     };
     const std::optional<Host_message> message = decode_host_message(encode(update));
@@ -156,9 +167,9 @@ TEST(Protocol, a_join_of_another_version_is_read_whatever_else_it_has)
     const std::optional<Client_message> message = decode_client_message(R"({"type":"join","version":1,"nickname":[]})");
     ASSERT_TRUE(message.has_value());
     EXPECT_EQ(std::get<Join_message>(message.value()).version, 1);
-    const std::optional<Client_message> rejoin = decode_client_message(R"({"type":"rejoin","version":5,"token":[]})");
+    const std::optional<Client_message> rejoin = decode_client_message(R"({"type":"rejoin","version":6,"token":[]})");
     ASSERT_TRUE(rejoin.has_value());
-    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).version, 5);
+    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).version, 6);
 }
 
 TEST(Protocol, bad_client_messages_are_refused)
@@ -177,34 +188,34 @@ TEST(Protocol, bad_client_messages_are_refused)
         "{'type':'join'}",
         std::string("\0\0\0", 3),
         "\xff\xfe",
-        "{\"type\":\"join\",\"version\":4,\"definition_hash\":5,\"name\":\"\xff\",\"kind\":0}",
-        R"({"type":"join","version":4,"definition_hash":5,"name":"\ud800","kind":0})",
+        "{\"type\":\"join\",\"version\":5,\"definition_hash\":5,\"name\":\"\xff\",\"kind\":0}",
+        R"({"type":"join","version":5,"definition_hash":5,"name":"\ud800","kind":0})",
         R"({"type":"welcome","token":"x"})",
         R"({"type":1})",
         R"({"type":["join"]})",
         R"({"type":"join"})",
-        R"({"type":"join","version":4})",
-        R"({"type":"join","version":4,"name":"A","kind":0})",
-        R"({"type":"join","version":4,"definition_hash":-5,"name":"A","kind":0})",
-        R"({"type":"join","version":4,"definition_hash":"5","name":"A","kind":0})",
-        R"({"type":"join","version":4,"definition_hash":18446744073709551616,"name":"A","kind":0})",
-        R"({"type":"join","version":4,"definition_hash":5,"name":"A"})",
+        R"({"type":"join","version":5})",
+        R"({"type":"join","version":5,"name":"A","kind":0})",
+        R"({"type":"join","version":5,"definition_hash":-5,"name":"A","kind":0})",
+        R"({"type":"join","version":5,"definition_hash":"5","name":"A","kind":0})",
+        R"({"type":"join","version":5,"definition_hash":18446744073709551616,"name":"A","kind":0})",
+        R"({"type":"join","version":5,"definition_hash":5,"name":"A"})",
         R"({"type":"rejoin"})",
-        R"({"type":"rejoin","version":4})",
-        R"({"type":"rejoin","version":4,"definition_hash":5})",
-        R"({"type":"rejoin","version":4,"token":"x"})",
-        R"({"type":"rejoin","version":4,"definition_hash":5,"token":5})",
-        R"({"type":"rejoin","version":4,"definition_hash":5,"token":null})",
-        R"({"type":"rejoin","version":4,"definition_hash":5.0,"token":"x"})",
+        R"({"type":"rejoin","version":5})",
+        R"({"type":"rejoin","version":5,"definition_hash":5})",
+        R"({"type":"rejoin","version":5,"token":"x"})",
+        R"({"type":"rejoin","version":5,"definition_hash":5,"token":5})",
+        R"({"type":"rejoin","version":5,"definition_hash":5,"token":null})",
+        R"({"type":"rejoin","version":5,"definition_hash":5.0,"token":"x"})",
         R"({"type":"away","away_players":[1]})",
         R"({"type":"join","version":"1","name":"A"})",
-        R"({"type":"join","version":4.0,"name":"A","kind":0})",
+        R"({"type":"join","version":5.0,"name":"A","kind":0})",
         R"({"type":"join","version":-1,"name":"A"})",
         R"({"type":"join","version":1e999,"name":"A"})",
         R"({"type":"join","version":18446744073709551615,"name":"A"})",
         R"({"type":"join","version":99999999999999999999999999,"name":"A"})",
-        R"({"type":"join","version":4,"definition_hash":5,"name":{"a":1},"kind":0})",
-        R"({"type":"join","version":4,"definition_hash":5,"name":null,"kind":0})",
+        R"({"type":"join","version":5,"definition_hash":5,"name":{"a":1},"kind":0})",
+        R"({"type":"join","version":5,"definition_hash":5,"name":null,"kind":0})",
         R"({"type":"command"})",
         R"({"type":"command","request":1})",
         R"({"type":"command","request":-1,"command":{"name":"end_round"}})",
@@ -227,6 +238,10 @@ TEST(Protocol, bad_client_messages_are_refused)
         command_text(R"({"name":"capture","unit":1})"),
         command_text(R"({"name":"capture","unit":1,"city_name":5})"),
         command_text(R"({"name":"load","carrier":1})"),
+        command_text(R"({"name":"ranged_attack"})"),
+        command_text(R"({"name":"ranged_attack","unit":1})"),
+        command_text(R"({"name":"ranged_attack","unit":-1,"target":[1,1]})"),
+        command_text(R"({"name":"ranged_attack","unit":1,"target":[1,32768]})"),
         deep_array,
         open_array,
         command_text(deep_array)
@@ -244,7 +259,7 @@ TEST(Protocol, every_message_with_one_bad_field_is_refused)
         View_update{
             .own_units   = {Unit{.id = 1}},
             .enemy_units = {Enemy_unit{.id = 2}},
-            .events      = {Known_event{.location = Tile_coordinate{1, 1}}}
+            .events      = {Known_event{.location = Tile_coordinate{1, 1}, .participants = {Battle_participant{.unit = 1}}, .strikes = {Strike{}}}}
         }
     );
     for (const std::string& text : {start, view}) {
@@ -297,7 +312,7 @@ TEST(Protocol, kinds_and_the_role_of_the_host_are_in_range)
         EXPECT_EQ(std::get<Join_message>(join.value()).kind, kind);
     }
     for (const std::string& kind : {"-1", "3", "\"bot\"", "1.0", "null", "[1]", "18446744073709551615"}) {
-        EXPECT_FALSE(decode_client_message(R"({"type":"join","version":4,"definition_hash":5,"name":"A","kind":)" + kind + "}").has_value()) << kind;
+        EXPECT_FALSE(decode_client_message(R"({"type":"join","version":5,"definition_hash":5,"name":"A","kind":)" + kind + "}").has_value()) << kind;
     }
     const std::vector<std::string> names{"A", "B"};
     const auto is_taken = [&names](const std::vector<Seat_kind>& kinds, const Host_role role) -> bool {
@@ -368,6 +383,46 @@ TEST(Protocol, player_names)
         EXPECT_FALSE(is_valid_player_name(name))             << testing::PrintToString(name);
         EXPECT_FALSE(is_valid_player_name("A" + name + "B")) << testing::PrintToString(name);
     }
+}
+
+TEST(Protocol, the_strikes_of_an_event_are_in_range)
+{
+    const std::string text = encode(
+        View_update{
+            .events = {
+                Known_event{
+                    .participants = {Battle_participant{.unit = 11}, Battle_participant{.unit = 12, .side = Battle_side_index::defender}},
+                    .strikes      = {Strike{.striker = 0, .target = 1, .damage = 3}}
+                }
+            }
+        }
+    );
+    const std::string participants = R"("participants":[11,0,0,0,12,0,1,0])";
+    const std::string strikes      = R"("strikes":[0,1,3])";
+    const auto change = [&text](const std::string& from, const std::string& to) -> std::string {
+        const std::size_t at = text.find(from);
+        EXPECT_NE(at, std::string::npos) << text;
+        return (at != std::string::npos) ? std::string{text}.replace(at, from.size(), to) : text;
+    };
+    const auto make_list = [](const std::string& key, const std::string& values, const int count) -> std::string {
+        std::string list = "\"" + key + "\":[";
+        for (int i = 0; i < count; ++i) {
+            list += (i == 0) ? values : ("," + values);
+        }
+        return list + "]";
+    };
+    ASSERT_TRUE(decode_host_message(text).has_value());
+    EXPECT_TRUE (decode_host_message(change(strikes,      make_list("strikes",      "0,1,3",    max_strike_count)))                .has_value());
+    EXPECT_FALSE(decode_host_message(change(strikes,      make_list("strikes",      "0,1,3",    max_strike_count + 1)))            .has_value());
+    EXPECT_TRUE (decode_host_message(change(participants, make_list("participants", "11,0,0,0", max_battle_participant_count)))    .has_value());
+    EXPECT_FALSE(decode_host_message(change(participants, make_list("participants", "11,0,0,0", max_battle_participant_count + 1))).has_value());
+    for (const std::string& values : {"[0,1]", "[0,1,3,0]", "[0,2,3]", "[2,1,3]", "[-2,1,3]", "[0,-1,3]", "[0,1,-2]", "[0,1,\"3\"]", "[[0,1,3]]", "{}", "null", "[0,1,2147483648]"}) {
+        EXPECT_FALSE(decode_host_message(change(strikes, "\"strikes\":" + values)).has_value()) << values;
+    }
+    for (const std::string& values : {"[]", "[11,0,0]", "[11,0,2,0,12,0,1,0]", "[-1,0,0,0,12,0,1,0]", "[11,-1,0,0,12,0,1,0]", "[11,0,0,-1,12,0,1,0]", "7"}) {
+        EXPECT_FALSE(decode_host_message(change(participants, "\"participants\":" + values)).has_value()) << values;
+    }
+    EXPECT_FALSE(decode_host_message(change(strikes, "\"x\":0")).has_value()); // one without the other
 }
 
 } // namespace hextiles::test

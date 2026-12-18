@@ -173,25 +173,69 @@ void Map_animation::try_slide(const View_step& step, const Unit_place& unit)
     }
 }
 
+auto Map_animation::make_explosion(const Unit_place& unit) const -> Explosion
+{
+    const bool is_city = m_tiles.get_unit_type(unit.type).city_size > 0;
+    return Explosion{.unit = unit, .is_covered = !is_city && has_city(unit.location, unit.id)};
+}
+
+auto Map_animation::find_last_strike(const unit_id_t unit) -> Explosion*
+{
+    const std::vector<Explosion>::reverse_iterator i = std::find_if(
+        m_new_explosions.rbegin(),
+        m_new_explosions.rend(),
+        [unit](const Explosion& explosion) -> bool { return explosion.unit.id == unit; }
+    );
+    return (i != m_new_explosions.rend()) ? &*i : nullptr;
+}
+
+// Each strike is an explosion on the unit that it strikes
+void Map_animation::find_strikes(const Known_event& event)
+{
+    const double share = std::min(1.0, longest_battle_s / (explosion_s * static_cast<double>(std::max<std::size_t>(1, event.strikes.size()))));
+    for (const Strike& strike : event.strikes) {
+        const Battle_participant& target      = event.participants[static_cast<std::size_t>(strike.target)];
+        const bool                is_attacker = target.side == Battle_side_index::attacker;
+        Explosion explosion = make_explosion(
+            Unit_place{
+                .id       = target.unit,
+                .player   = is_attacker ? event.player : event.other_player,
+                .type     = target.unit_type,
+                .location = (is_attacker ? event.location : event.other_location).value()
+            }
+        );
+        explosion.share = share;
+        m_new_explosions.push_back(explosion);
+    }
+}
+
 void Map_animation::find_explosions(const View_step& step)
 {
     bool is_after_resignation = false;
     for (const Known_event& event : step.events) {
+        if (is_battle(event.type)) {
+            find_strikes(event);
+            continue;
+        }
         const bool is_destroyed = event.type == Event_type::unit_destroyed;
         const bool is_damaged   = event.type == Event_type::unit_damaged;
         if ((!is_destroyed && !is_damaged) || (event.cause == Event_cause::carrier_destroyed) || !event.location.has_value()) {
             continue;
         }
+        // The strikes of the battle have exploded already; the last one takes the unit with it
+        const bool       is_by_strikes = (event.cause == Event_cause::combat) || (event.cause == Event_cause::ranged_attack);
+        Explosion* const last_strike   = is_by_strikes ? find_last_strike(event.unit) : nullptr;
+        if (last_strike != nullptr) {
+            last_strike->is_destroyed = is_destroyed;
+            continue;
+        }
         const bool is_resignation = event.cause == Event_cause::resigned;
-        const bool is_city        = m_tiles.get_unit_type(event.unit_type).city_size > 0;
-        m_new_explosions.push_back(
-            Explosion{
-                .unit         = Unit_place{.id = event.unit, .player = event.player, .type = event.unit_type, .location = event.location.value()},
-                .is_destroyed = is_destroyed,
-                .is_covered   = !is_city && has_city(event.location.value(), event.unit),
-                .is_with_last = is_resignation && is_after_resignation
-            }
+        Explosion  explosion      = make_explosion(
+            Unit_place{.id = event.unit, .player = event.player, .type = event.unit_type, .location = event.location.value()}
         );
+        explosion.is_destroyed = is_destroyed;
+        explosion.is_with_last = is_resignation && is_after_resignation;
+        m_new_explosions.push_back(explosion);
         is_after_resignation = is_resignation;
     }
 }
@@ -231,9 +275,10 @@ void Map_animation::schedule()
         hop_count      = std::max(hop_count, path.hop_count);
         slide_length_s = std::max(slide_length_s, hop_s * static_cast<double>(path.hop_count));
     }
-    const double place_count = static_cast<double>(
-        std::count_if(m_new_explosions.begin(), m_new_explosions.end(), [](const Explosion& explosion) -> bool { return !explosion.is_with_last; })
-    );
+    double place_count = 0.0;
+    for (const Explosion& explosion : m_new_explosions) {
+        place_count += explosion.is_with_last ? 0.0 : explosion.share;
+    }
 
     double last_end_s = arrival_s;
     for (const Slide&     slide     : m_slides    ) { last_end_s = std::max(last_end_s, slide    .span.end_s); }
@@ -254,10 +299,13 @@ void Map_animation::schedule()
         start_slide(path, start_s, slides_s);
     }
     const double length_s   = (place_count > 0.0) ? std::max(shortest_s, explosions_s / place_count) : 0.0;
-    const double distance_s = (place_count > 1.0) ? ((explosions_s - length_s) / (place_count - 1.0)) : 0.0;
-    double       place_s    = start_s + slides_s - distance_s;
+    const double last_share = m_new_explosions.empty() ? 0.0 : m_new_explosions.back().share; // nothing follows it
+    const double distance_s = (m_new_explosions.size() > 1) ? ((explosions_s - length_s) / std::max(1.0e-6, place_count - last_share)) : 0.0;
+    double       place_s    = start_s + slides_s;
+    double       share      = 0.0;
     for (Explosion& explosion : m_new_explosions) {
-        place_s += explosion.is_with_last ? 0.0 : distance_s;
+        place_s += explosion.is_with_last ? 0.0 : (distance_s * share);
+        share    = explosion.share;
         const Slide* const slide   = find_slide(explosion.unit.id); // the unit is there first
         const double       begin_s = (slide != nullptr) ? std::max(place_s, slide->span.end_s) : place_s;
         explosion.span = Span{.start_s = begin_s, .end_s = begin_s + length_s, .min_end_s = begin_s + shortest_s};
@@ -404,7 +452,10 @@ void Map_animation::get_sprites(std::vector<Unit_sprite>& out_units, std::vector
     for (const Explosion& explosion : m_explosions) {
         if (explosion.span.has_begun) {
             const int frame = static_cast<int>(explosion.span.get_done(m_time_s, 1.0) * static_cast<double>(explosion_frame_count));
-            out_explosions.push_back(Explosion_sprite{.position = explosion.unit.location, .frame = std::min(frame, explosion_frame_count - 1)});
+            const Explosion_sprite sprite{.position = explosion.unit.location, .frame = std::min(frame, explosion_frame_count - 1)};
+            if (std::find(out_explosions.begin(), out_explosions.end(), sprite) == out_explosions.end()) { // a large battle has many at once
+                out_explosions.push_back(sprite);
+            }
         }
     }
 }

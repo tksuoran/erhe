@@ -68,6 +68,10 @@ public:
     std::optional<Tile_coordinate> other_location;
     int                            amount      {0};
 
+    // As in Game_event, without the participants the player does not see; unknown_damage to a stranger
+    std::vector<Battle_participant> participants;
+    std::vector<Strike>             strikes;
+
     auto operator==(const Known_event& other) const -> bool = default;
 };
 

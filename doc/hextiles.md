@@ -144,13 +144,18 @@ the one it is in, so anyone who can read the working directory can read the toke
 A player gets the effects of its command before the result. When its connection takes no more, the host keeps the newest
 view update and up to `max_pending_commands` results behind it; a lost connection drops the results.
 
+What a player learns of an attack is what it sees of the two hexes (`reduce_event()`): the units and the strikes there. Who is struck by a
+ranged attack learns the damage, and who fired only when one of its units sees the unit that fired (rule R12); otherwise the events have no
+id, type, place or owner of it. That it was fired at is told also when the shot does no damage. Whose turn it is stays public. A third
+player gets the strikes on units it sees without their damage.
+
 The client checks what the host sends as the host checks its clients: `apply_view_update()` refuses an update after which
 the rules could not run on the view, such as a carried unit without its carrier, and the client ends the connection.
 
 Joining and rejoining send `get_definition_hash()`, a hash of the fields of all unit and terrain types. The host refuses a
 player whose definitions differ from its own.
 
-The messages have a version (`protocol_version`, now 4); the host refuses a player with another one. `Join_message` has the
+The messages have a version (`protocol_version`, now 5); the host refuses a player with another one. `Join_message` has the
 `Seat_kind` of the player: `human`, `agent` or `bot`. The lobby and the start of the game, also after a rejoin, tell every player the
 kind of each seat and the `Host_role`. A kind is what the client says of itself; the host can not prove it.
 
@@ -219,7 +224,7 @@ shows the game in the windows of observing (Replay, map, Selection, Reports) wit
 Game window, or Back to Menu, returns to the menu. A game that was observed live is in the list when the host has closed it.
 
 The timeline of the Replay window shows the whole recording: a tick for each turn, a band in the color of the player whose round it
-is, and a lane each for battles, captures and eliminations. A click or a drag on it goes to that position. During a drag the map follows and the
+is, and a lane each for battles (ranged attacks too), captures and eliminations. A click or a drag on it goes to that position. During a drag the map follows and the
 reports are made once, when the drag ends. The buttons < Battle, Battle >, < Capture, Capture >, < Elimination and
 Elimination > jump to the position after the previous or next such command. A click on a report goes to its position; players' notes
 are reports of their own, shown in the whole map view when the position reaches them. The timeline of a file is whole when it
@@ -253,7 +258,10 @@ while it observes, and every player sees in the lobby that the host observes.
 
 A `Game_recording` (`core/game_recording.hpp`) is a header (the map, the parameters with the seed, the players with their
 `Seat_kind`, the hash of the definitions, `rules_version`) and the accepted commands in order, each with its events and
-whether the player or the host gave it. `execute_and_record()` is `execute()` for a recorded game. The last command of a
+whether the player or the host gave it. The event of an attack or a ranged attack has every strike of it (`Strike`: who, whom, the damage, also 0)
+beside the `unit_damaged` events, which have the sum for each survivor. The largest battle, two cities with 14 units each, has 2352
+strikes; they are stored as plain numbers, so its line has less than 64 KiB with all cargo that can be lost in it. A player who is away
+or reads slowly gets the newest strikes only, as many as one battle can have; the older events come without. `execute_and_record()` is `execute()` for a recorded game. The last command of a
 turn and of the game also has `get_state_hash()` of the state after it, which covers every field of `Game_state` with the
 random generator. Every change of the rules increases `rules_version` (`core/game_rules.hpp`).
 
@@ -440,9 +448,10 @@ frame changes nothing.
   the edge of the torus. More than one, when the host put several commands into one update, it slides along a straight line of hexes that
   are all in sight, and otherwise it appears. A unit without a place in one of the two steps (it came into or went out of sight,
   was produced, loaded, unloaded) does not slide. A unit that its move destroyed slides to the hex in its event.
-- An explosion is one `unit_damaged` or `unit_destroyed` event, in the order of the events. A battle has one event for each damaged unit
-  with the sum of its damage, not one for each strike, so a unit explodes once in a battle. Cargo has no explosion of its own, and the units of
-  a player who resigns explode together. A third player who sees a battle is told only of the units destroyed in it.
+- Each strike of an attack or a ranged attack is an explosion on the unit that is struck, in order, also when it does no damage. A unit that
+  is destroyed stays until the last strike on it has exploded. The `unit_damaged` and `unit_destroyed` events of such a unit make no explosion
+  of their own; those of the terrain, the fuel and the like do. Cargo has none, and the units of a player who resigns explode together.
+- The explosions of one attack take 2 s at most: the more strikes, the more they overlap. Those that look the same at a time are drawn once.
 - A hex takes 0.12 s for an own unit of the player and 0.24 s for others, an explosion 0.28 s. Steps that come faster share the time since the
   last one, with what is left of the earlier ones, down to 0.1 s for a slide and for an explosion. Below that they overlap, and the moves
   of one unit join into one path with at least 0.04 s for a hex. Steps that come at the same moment are spread over 1/64 s each, 1 s at most.
@@ -459,7 +468,7 @@ selection and the moments of "Animation"; `Sound_player` (`game/sound_player.hpp
   It is silent while an explosion is shown. The moves of others make no sound for a player.
 - An observer hears the unit that began to move last, until 0.1 s after its slide, so that the moves of one unit join.
 - Each explosion plays `xpl4` to its end, 1.6 s, at most four at once: the oldest gives way. One that begins less than 0.05 s after the
-  last one is not heard. With Animate Moves and Battles off the explosions are heard and the moves of a replay are not.
+  last one is not heard, which only a battle of more than 40 strikes has at the usual pace. With Animate Moves and Battles off the explosions are heard and the moves of a replay are not.
 - `audio_loop` of `Unit_type` is the number of the effect (`sound_effects`). The pitch is that of the Amiga: 3546895 samples per second
   divided by the period, which is 125 + 20 * `audio_frequency`, and 1000 for an explosion. The sample rate in a WAV file is not
   used. `Sample_reader` (`play/sample_reader.hpp`) holds each sample until the next one, as the Amiga does, and repeats a loop without a gap.

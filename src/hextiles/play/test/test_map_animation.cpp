@@ -77,6 +77,24 @@ protected:
         }
     }
 
+    // Of unit_a, participant 0, on unit_b, participant 1
+    void add_attack(const std::vector<Strike>& strikes)
+    {
+        const Unit_place a = *find(unit_a);
+        const Unit_place b = *find(unit_b);
+        step.events.push_back(
+            Known_event{
+                .type = Event_type::attack, .player = a.player, .other_player = b.player, .unit = a.id, .unit_type = a.type,
+                .location     = a.location, .other_location = b.location,
+                .participants = {
+                    Battle_participant{.unit = a.id, .unit_type = a.type},
+                    Battle_participant{.unit = b.id, .unit_type = b.type, .side = Battle_side_index::defender}
+                },
+                .strikes = strikes
+            }
+        );
+    }
+
     [[nodiscard]] auto get_sprite(const unit_id_t id) -> std::optional<Unit_sprite>
     {
         animation.get_sprites(units, explosions);
@@ -251,6 +269,101 @@ TEST_F(Map_animation_test, battle_explodes_one_after_another_and_the_dead_stay)
     wait(Map_animation::explosion_s);
     EXPECT_FALSE(animation.is_running());
     EXPECT_EQ(std::count_if(animation.get_moments().begin(), animation.get_moments().end(), [](const Animation_moment& moment) -> bool { return moment.kind == Moment_kind::explosion; }), 2);
+}
+
+TEST_F(Map_animation_test, each_strike_explodes_and_the_damage_is_not_shown_again)
+{
+    add(unit_a, 0, Tile_coordinate{5, 5});
+    add(unit_b, 1, Tile_coordinate{5, 6});
+    for (const bool is_fatal : {false, true}) {
+        jump();
+        wait(2.0);
+        animation.clear_moments();
+        add_attack({{0, 1, 0}, {1, 0, 2}, {0, 1, 3}});
+        add_event(is_fatal ? Event_type::unit_destroyed : Event_type::unit_damaged, unit_b);
+        add_event(Event_type::unit_damaged, unit_a);
+        next();
+        const double      start = now;
+        std::vector<bool> is_shown;
+        while (animation.is_running()) {
+            is_shown.push_back(get_sprite(unit_b).has_value());
+            wait(0.01);
+        }
+        EXPECT_NEAR(now - start, 3.0 * Map_animation::explosion_s, 0.03);
+        EXPECT_EQ(std::count(is_shown.begin(), is_shown.end(), is_fatal), static_cast<std::ptrdiff_t>(is_shown.size())); // until the last explosion
+        std::vector<unit_id_t> exploded;
+        for (const Animation_moment& moment : animation.get_moments()) {
+            EXPECT_EQ(moment.kind, Moment_kind::explosion);
+            exploded.push_back(moment.unit);
+        }
+        EXPECT_EQ(exploded, (std::vector<unit_id_t>{unit_b, unit_a, unit_b}));
+    }
+}
+
+TEST_F(Map_animation_test, a_battle_without_damage_shows_its_strikes)
+{
+    add(unit_a, 0, Tile_coordinate{5, 5});
+    add(unit_b, 1, Tile_coordinate{5, 6});
+    jump();
+    wait(2.0);
+    add_attack(std::vector<Strike>(12, Strike{.striker = 0, .target = 1, .damage = 0}));
+    next();
+    EXPECT_EQ(get_explosions().size(), 1u);
+    EXPECT_NEAR(get_length(), Map_animation::longest_battle_s, 0.01);
+    EXPECT_EQ(animation.get_moments().size(), 12u);
+}
+
+TEST_F(Map_animation_test, the_largest_battle_is_not_longer)
+{
+    add(unit_a, 0, Tile_coordinate{5, 5});
+    add(unit_b, 1, Tile_coordinate{5, 6});
+    jump();
+    wait(2.0);
+    std::vector<Strike> strikes;
+    for (int i = 0; i < max_strike_count; ++i) {
+        strikes.push_back(Strike{.striker = i % 2, .target = 1 - (i % 2), .damage = 1});
+    }
+    add_attack(strikes);
+    next();
+    std::size_t  most  = 0;
+    const double start = now;
+    while (animation.is_running()) {
+        EXPECT_TRUE(animation.is_exploding());
+        most = std::max(most, get_explosions().size());
+        wait(0.01);
+    }
+    EXPECT_NEAR(now - start, Map_animation::longest_battle_s, 0.02);
+    EXPECT_LE(most, 2u * static_cast<std::size_t>(Map_animation::explosion_frame_count)); // those that look the same are drawn once
+    EXPECT_EQ(animation.get_moments().size(), static_cast<std::size_t>(max_strike_count));
+}
+
+TEST_F(Map_animation_test, a_shot_from_out_of_sight_shows_only_the_target)
+{
+    add(unit_b, 0, Tile_coordinate{5, 6});
+    jump();
+    wait(2.0);
+    step.events.push_back(
+        Known_event{
+            .type = Event_type::ranged_attack, .other_player = 0, .other_location = Tile_coordinate{5, 6},
+            .participants = {Battle_participant{.unit = unit_b, .unit_type = infantry_unit_type, .side = Battle_side_index::defender}},
+            .strikes      = {Strike{.target = 0, .damage = 1}}
+        }
+    );
+    add_event(Event_type::unit_damaged, unit_b, Event_cause::ranged_attack);
+    // And one where the player sees only who fires
+    step.events.push_back(
+        Known_event{
+            .type = Event_type::ranged_attack, .player = 1, .unit = unit_c, .unit_type = 25, .location = Tile_coordinate{9, 9},
+            .participants = {Battle_participant{.unit = unit_c, .unit_type = 25}}
+        }
+    );
+    next();
+    ASSERT_EQ(animation.get_moments().size(), 1u);
+    EXPECT_EQ(animation.get_moments()[0].unit,     unit_b);
+    EXPECT_EQ(animation.get_moments()[0].player,   0);
+    EXPECT_EQ(animation.get_moments()[0].position, (Tile_coordinate{5, 6}));
+    EXPECT_NEAR(get_length(), Map_animation::explosion_s, 0.003);
+    EXPECT_EQ(animation.get_moments().size(), 1u);
 }
 
 TEST_F(Map_animation_test, terrain_damage_comes_after_the_slide)

@@ -110,6 +110,9 @@ TEST_F(View_updates, values_no_unit_can_have_are_refused)
     update.own_units = {unit}; update.own_units[0].move_points         = type.move_points[0] + 1;      EXPECT_TRUE(is_refused()); update = valid;
     update.own_units = {unit}; update.own_units[0].cargo_used          = -1;                           EXPECT_TRUE(is_refused()); update = valid;
     update.own_units = {unit}; update.own_units[0].loading_count       = 1;                            EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].ammunition          = -1;                           EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].ammunition          = 1;                            EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].shots_fired         = 1;                            EXPECT_TRUE(is_refused()); update = valid;
     update.own_units = {unit}; update.own_units[0].production_progress = -1;                           EXPECT_TRUE(is_refused()); update = valid;
     update.own_units = {unit}; update.own_units[0].name                = std::string(33, 'x');         EXPECT_TRUE(is_refused()); update = valid;
     for (int i = 0; i < max_unit_count; ++i) {
@@ -117,6 +120,52 @@ TEST_F(View_updates, values_no_unit_can_have_are_refused)
         update.own_units.back().id = static_cast<unit_id_t>(1000 + i);
     }
     EXPECT_TRUE(is_refused()); // one too many with those of the view
+}
+
+TEST_F(View_updates, an_attack_that_can_not_be_shown_is_refused)
+{
+    ASSERT_EQ(make_update(), View_change::none);
+    const Known_event valid{
+        .type           = Event_type::ranged_attack,
+        .player         = 1,
+        .other_player   = 0,
+        .unit           = 50,
+        .unit_type      = 25,
+        .location       = Tile_coordinate{5, 5},
+        .other_location = Tile_coordinate{5, 8},
+        .participants   = {Battle_participant{.unit = 50, .unit_type = 25}, Battle_participant{.unit = 60, .unit_type = 2, .side = Battle_side_index::defender}},
+        .strikes        = {Strike{.striker = 0, .target = 1, .damage = 3}}
+    };
+    update.events = {valid};
+    Known_event& event = update.events[0];
+    EXPECT_EQ(apply_view_update(get_tiles(), update, view), View_update_result::ok);
+    event.player = no_player;                         EXPECT_TRUE(is_refused()); event = valid; // it names the unit
+    event.other_player = no_player;                   EXPECT_TRUE(is_refused()); event = valid;
+    event.location.reset();                           EXPECT_TRUE(is_refused()); event = valid;
+    event.other_location.reset();                     EXPECT_TRUE(is_refused()); event = valid;
+    event.type = Event_type::unit_damaged;            EXPECT_TRUE(is_refused()); event = valid;
+    event.participants[1].unit      = no_unit_id;     EXPECT_TRUE(is_refused()); event = valid;
+    event.participants[1].unit_type = 1000;           EXPECT_TRUE(is_refused()); event = valid;
+    event.strikes[0].target         = 2;              EXPECT_TRUE(is_refused()); event = valid;
+    event.strikes[0].target         = -1;             EXPECT_TRUE(is_refused()); event = valid;
+    event.strikes[0].target         = 0;              EXPECT_TRUE(is_refused()); event = valid; // itself
+    event.strikes[0].striker        = 2;              EXPECT_TRUE(is_refused()); event = valid;
+    event.strikes[0].striker        = -2;             EXPECT_TRUE(is_refused()); event = valid;
+    event.strikes[0].damage         = -2;             EXPECT_TRUE(is_refused()); event = valid;
+    event.strikes.resize(max_strike_count + 1);       EXPECT_TRUE(is_refused()); event = valid;
+
+    // Fired from out of sight
+    event.participants.erase(event.participants.begin());
+    event.strikes   = {Strike{.striker = unseen_participant, .target = 0, .damage = 3}};
+    event.player    = no_player;
+    event.unit      = no_unit_id;
+    event.unit_type = Unit_none;
+    event.location.reset();
+    EXPECT_EQ(apply_view_update(get_tiles(), update, view), View_update_result::ok);
+    event.type = Event_type::unit_destroyed;
+    event.participants.clear();
+    event.strikes     .clear();
+    EXPECT_TRUE(is_refused()); // only an attack has an unknown player
 }
 
 TEST_F(View_updates, a_carried_unit_needs_its_carrier)

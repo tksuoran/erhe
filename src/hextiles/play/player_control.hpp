@@ -49,6 +49,7 @@ public:
     // Commands to the selected unit; nothing happens when the player can not command
     void move_selected         (direction_t direction); // or attack, or unload
     void order_selected        (Tile_coordinate target); // the same for a neighbor hex, a move-to for others
+    void fire_selected         (Tile_coordinate target); // rule R15; a refusal is the message
     void capture_with_selected (const std::string& name);
     void skip_selected         ();
     void toggle_sentry_selected();

@@ -20,8 +20,8 @@ public:
     int                unloads {0};
     int                nested  {0};
     int                fallen_cities{0}; // times one was seen standing
-    std::array<int, 7> events  {};       // for each Event_type
-    std::array<int, 6> causes  {};       // for each Event_cause
+    std::array<int, event_type_count> events  {};       // for each Event_type
+    std::array<int, event_cause_count> causes  {};       // for each Event_cause
 };
 
 void check_units(const Game_state& state, Coverage& coverage)
@@ -36,6 +36,9 @@ void check_units(const Game_state& state, Coverage& coverage)
         ASSERT_TRUE(state.map.contains(unit.location));
         ASSERT_GE(unit.move_points, 0);
         ASSERT_GE(unit.fuel, 0);
+        ASSERT_GE(unit.ammunition, 0);
+        ASSERT_LE(unit.ammunition,  unit_type.ranged_attack_ammo);
+        ASSERT_LE(unit.shots_fired, unit_type.ranged_attack_count_per_turn);
         ASSERT_LE(unit.hit_points, unit_type.hit_points);
         ASSERT_LE(unit.experience, 15);
         ASSERT_FALSE(state.players[unit.player].eliminated);
@@ -122,6 +125,7 @@ void check_events(const Game_state& state, const std::vector<Game_event>& events
             ASSERT_EQ(state.find_unit(event.unit), nullptr);
             ASSERT_NE(event.cause, Event_cause::none);
         }
+        ASSERT_EQ(is_battle(event.type), !event.participants.empty());
         if (event.type == Event_type::unit_damaged) {
             ASSERT_GT(event.amount, 0);
         }
@@ -198,8 +202,10 @@ TEST(Random_game, the_state_stays_consistent)
     for (const int count : coverage.events) {
         EXPECT_GT(count, 0);
     }
-    for (const int count : coverage.causes) {
-        EXPECT_GT(count, 0);
+    for (std::size_t i = 0; i < coverage.causes.size(); ++i) {
+        if (static_cast<Event_cause>(i) != Event_cause::resigned) { // no random command
+            EXPECT_GT(coverage.causes[i], 0) << i;
+        }
     }
 }
 

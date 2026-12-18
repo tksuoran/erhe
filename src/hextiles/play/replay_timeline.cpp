@@ -6,7 +6,15 @@ namespace hextiles {
 
 namespace {
 
-constexpr Event_type marker_events[replay_marker_count] = {Event_type::attack, Event_type::city_captured, Event_type::player_eliminated};
+[[nodiscard]] auto has_marker(const Replay_index_entry& entry, const Replay_marker marker) -> bool
+{
+    switch (marker) {
+        case Replay_marker::battle:      return entry.has_event(Event_type::attack) || entry.has_event(Event_type::ranged_attack);
+        case Replay_marker::capture:     return entry.has_event(Event_type::city_captured);
+        case Replay_marker::elimination: return entry.has_event(Event_type::player_eliminated);
+        default:                         return false;
+    }
+}
 
 }
 
@@ -48,7 +56,7 @@ void Replay_timeline::add(const std::span<const Replay_index_entry> index)
             m_turn_starts.push_back(i);
         }
         for (int marker = 0; marker < replay_marker_count; ++marker) {
-            if (entry.has_event(marker_events[marker])) {
+            if (has_marker(entry, static_cast<Replay_marker>(marker))) {
                 m_markers[marker].push_back(i);
             }
         }

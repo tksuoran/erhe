@@ -37,6 +37,9 @@ public:
     [[nodiscard]] auto unit() const -> std::string
     {
         if (event.unit_type == Unit_none) {
+            if (event.player == no_player) {
+                return "An unseen unit";
+            }
             return is_own() ? "Your unit" : fmt::format("An unseen unit of {}", get_name(event.player));
         }
         const Unit_type&  unit_type = tiles.get_unit_type(event.unit_type);
@@ -70,6 +73,12 @@ public:
         return (event.other_player == no_player) ? " in combat" : fmt::format(" in combat with {}", player_object(event.other_player));
     }
 
+    // The owner of a unit that fired from out of sight is not known
+    [[nodiscard]] auto fire() const -> std::string
+    {
+        return (event.other_player == no_player) ? "a ranged attack" : fmt::format("a ranged attack by {}", player_object(event.other_player));
+    }
+
     const Tiles&       tiles;
     const Player_view& view;
     const Known_event& event;
@@ -84,7 +93,9 @@ private:
 [[nodiscard]] auto describe_damage(const Sentence_parts& parts) -> std::string
 {
     const Known_event& event = parts.event;
-    const std::string  cause = (event.cause == Event_cause::terrain) ? " to the terrain" : parts.combat();
+    const std::string  cause =
+        (event.cause == Event_cause::terrain)       ? " to the terrain" :
+        (event.cause == Event_cause::ranged_attack) ? " to " + parts.fire() : parts.combat();
     return fmt::format("{}{} lost {} hit point{}{}.", parts.unit(), parts.place(event.location), event.amount, (event.amount == 1) ? "" : "s", cause);
 }
 
@@ -99,6 +110,7 @@ private:
         case Event_cause::carrier_destroyed: return fmt::format("{}{} was lost with its carrier.", unit, place);
         case Event_cause::city_undefended:   return fmt::format("{}{} fell when its last defender left.", unit, place);
         case Event_cause::resigned:          return fmt::format("{}{} was given up.", unit, place);
+        case Event_cause::ranged_attack:     return fmt::format("{}{} was destroyed by {}.", unit, place, parts.fire());
         default:                             return fmt::format("{}{} was lost.", unit, place);
     }
 }
@@ -116,10 +128,12 @@ auto make_report(const Tiles& tiles, const Player_view& view, const Known_event&
         .location = event.location.has_value() ? event.location : event.other_location
     };
     switch (event.type) {
-        case Event_type::attack: {
-            // The opponent is known only to the two who fight
+        case Event_type::attack:
+        case Event_type::ranged_attack: {
+            // A third player can see only one of the two hexes
+            const char* const verb   = (event.type == Event_type::attack) ? "attacked" : "fired at";
             const std::string target = (event.other_player == no_player) ? std::string{"another player"} : parts.player_object(event.other_player);
-            report.text = fmt::format("{}{} attacked {}{}.", parts.unit(), parts.place(event.location), target, parts.place(event.other_location));
+            report.text = fmt::format("{}{} {} {}{}.", parts.unit(), parts.place(event.location), verb, target, parts.place(event.other_location));
             report.tone = (event.other_player == view.player) ? Report_tone::bad : Report_tone::neutral;
             if (event.other_location.has_value()) {
                 report.location = event.other_location;

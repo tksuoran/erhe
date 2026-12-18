@@ -692,6 +692,19 @@ void Host_session::send_results(const int player)
     }
 }
 
+// The newest events keep their strikes, as many as one battle can have; the reports do not need them
+void Host_session::drop_old_strikes(std::vector<Known_event>& events)
+{
+    std::size_t strike_count = 0;
+    for (std::vector<Known_event>::reverse_iterator event = events.rbegin(); event != events.rend(); ++event) {
+        strike_count += event->strikes.size();
+        if (strike_count > static_cast<std::size_t>(max_strike_count)) {
+            event->participants.clear();
+            event->strikes     .clear();
+        }
+    }
+}
+
 void Host_session::add_events()
 {
     for (int player = 0; player < get_player_count(); ++player) {
@@ -705,6 +718,7 @@ void Host_session::add_events()
         if (new_events.size() > max_new_event_count) {
             new_events.erase(new_events.begin(), new_events.end() - static_cast<std::ptrdiff_t>(max_new_event_count));
         }
+        drop_old_strikes(new_events);
     }
 }
 

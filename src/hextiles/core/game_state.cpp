@@ -80,7 +80,8 @@ auto Game_state::add_unit(
             .hit_points      = unit_type.hit_points,
             .terrain_defense = unit_type.terrain_defense,
             .fuel            = unit_type.fuel,
-            .move_points     = unit_type.move_points[0]
+            .move_points     = unit_type.move_points[0],
+            .ammunition      = unit_type.ranged_attack_ammo
         }
     );
     reveal_terrain(tiles, *this, units.back());

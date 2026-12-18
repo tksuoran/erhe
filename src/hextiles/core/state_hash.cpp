@@ -99,13 +99,13 @@ void add_value(Content_hash& hash, const Game_parameters& parameters)
 void add_value(Content_hash& hash, const Unit& unit)
 {
     const auto& [
-        id, player, type, location, experience, hit_points, terrain_defense, fuel, move_points, moved, carrier, cargo_used,
-        loading_count, production, production_progress, name
+        id, player, type, location, experience, hit_points, terrain_defense, fuel, move_points, moved, ammunition, shots_fired,
+        carrier, cargo_used, loading_count, production, production_progress, name
     ] = unit;
     add_all(
         hash,
-        id, player, type, location, experience, hit_points, terrain_defense, fuel, move_points, moved, carrier, cargo_used,
-        loading_count, production, production_progress, name
+        id, player, type, location, experience, hit_points, terrain_defense, fuel, move_points, moved, ammunition, shots_fired,
+        carrier, cargo_used, loading_count, production, production_progress, name
     );
 }
 

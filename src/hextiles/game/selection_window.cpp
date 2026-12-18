@@ -371,6 +371,12 @@ void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
         if (unit_type.fuel > 0) {
             value_row("Fuel", unit.fuel, unit_type.fuel);
         }
+        if (unit_type.ranged_attack_count_per_turn > 0) {
+            value_row("Shots", unit_type.ranged_attack_count_per_turn - unit.shots_fired, unit_type.ranged_attack_count_per_turn);
+        }
+        if (unit_type.ranged_attack_ammo > 0) {
+            value_row("Ammunition", unit.ammunition, unit_type.ranged_attack_ammo);
+        }
         ImGui::TableNextColumn();
         ImGui::TextDisabled("Experience");
         ImGui::TableNextColumn();

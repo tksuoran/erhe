@@ -1,5 +1,6 @@
 #include "game_fixture.hpp"
 
+#include "enemy_memory.hpp"
 #include "known_state.hpp"
 #include "player_view.hpp"
 
@@ -72,6 +73,52 @@ TEST_F(Known_state_test, checks_a_command_that_can_cost_the_last_unit)
     ASSERT_EQ(known.get_state().units.size(), 1u);
     EXPECT_EQ(known.check(get_tiles(), Move_command{.unit = infantry[0], .target = swamp}), Command_result::ok);
     EXPECT_EQ(known.check(get_tiles(), End_round_command{}), Command_result::ok);
+}
+
+TEST_F(Known_state_test, answers_for_a_ranged_attack_as_far_as_the_player_sees)
+{
+    constexpr unit_t      artillery_type = 25;
+    constexpr unit_t      submarine_type = 22; // visible from 2
+    const Tile_coordinate home     {10, 13};
+    const Tile_coordinate target   {10,  9};
+    const Tile_coordinate submerged{10,  7};
+    state.turn = 5;
+    const unit_id_t artillery = add(0, artillery_type,     home);
+    const unit_id_t spotter   = add(0, infantry_unit_type, Tile_coordinate{9, 10});
+    const unit_id_t enemy     = add(1, infantry_unit_type, target);
+    add(1, submarine_type, submerged);
+    update();
+    const auto check = [this](const unit_id_t unit, const Tile_coordinate position) -> Command_result {
+        const Ranged_attack_command command{.unit = unit, .target = position};
+        Game_state                  copy = state;
+        EXPECT_EQ(known.check(get_tiles(), command), hide_foreign_unit(execute(get_tiles(), copy, 0, command, events)));
+        return known.check(get_tiles(), command);
+    };
+    EXPECT_EQ(check(artillery, target),    Command_result::ok);
+    EXPECT_EQ(check(artillery, submerged), Command_result::no_enemy_seen);
+    EXPECT_EQ(check(artillery, home),      Command_result::target_not_in_range);
+    EXPECT_EQ(check(spotter,   target),    Command_result::no_ranged_attack);
+    EXPECT_EQ(known.get_state().find_unit(artillery)->shots_fired, 0);
+    state.find_unit(artillery)->shots_fired = 3;
+    update();
+    EXPECT_EQ(check(artillery, target), Command_result::no_shot_left);
+
+    // What the shot did is in the memory once, though the attack has the damage too
+    state.find_unit(artillery)->shots_fired = 0;
+    state.find_unit(enemy)    ->hit_points  = 100;
+    update();
+    Enemy_memory memory;
+    memory.update(view);
+    int damage = 0;
+    for (int shot = 0; shot < 3; ++shot) {
+        ASSERT_EQ(send(0, Ranged_attack_command{.unit = artillery, .target = target}), Command_result::ok);
+        make_player_view(get_tiles(), state, 0, events, view);
+        memory.add_damage(view);
+        memory.update(view);
+        damage += events[0].strikes[0].damage;
+    }
+    EXPECT_GT(damage, 0);
+    EXPECT_EQ(memory.get_notes().at(enemy).damage, damage);
 }
 
 } // namespace hextiles::test

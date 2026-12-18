@@ -24,6 +24,18 @@ auto find_near_unit(const Game_state& state, const Unit& unit, Random& random) -
     return units[random.uniform(static_cast<int>(units.size()))];
 }
 
+// Often out of range or out of sight
+auto find_near_enemy_hex(const Game_state& state, const Unit& unit, const int max_distance, Random& random) -> Tile_coordinate
+{
+    std::vector<Tile_coordinate> hexes;
+    for (const Unit& other : state.units) {
+        if ((other.player != unit.player) && (state.map.distance(other.location, unit.location) <= max_distance)) {
+            hexes.push_back(other.location);
+        }
+    }
+    return hexes.empty() ? unit.location : hexes[random.uniform(static_cast<int>(hexes.size()))];
+}
+
 auto find_neighbor_toward_enemy(const Game_state& state, const Unit& unit) -> Tile_coordinate
 {
     Tile_coordinate enemy_location = unit.location;
@@ -132,6 +144,10 @@ auto make_random_command(const Game_state& state, const Start start, Random& ran
     }
     if ((get_tiles().get_unit_type(unit.type).cargo_space > 0) && (random.uniform(4) != 0)) {
         return Load_command{.carrier = unit.id, .unit = find_near_unit(state, unit, random)};
+    }
+    const int range = get_tiles().get_unit_type(unit.type).range[0];
+    if ((range > 0) && (random.uniform(3) == 0)) {
+        return Ranged_attack_command{.unit = unit.id, .target = find_near_enemy_hex(state, unit, range + 1, random)};
     }
     if ((start == Start::with_city) && (random.uniform(6) == 0)) {
         return Capture_command{.unit = unit.id, .name = "City"};

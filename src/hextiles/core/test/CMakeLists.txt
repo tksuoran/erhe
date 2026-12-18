@@ -21,6 +21,7 @@ add_executable(${_target}
     test_production.cpp
     test_random.cpp
     test_random_game.cpp
+    test_ranged_attack.cpp
     test_replay.cpp
     test_resign.cpp
     test_round_start.cpp

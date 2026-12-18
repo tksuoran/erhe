@@ -116,6 +116,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         {"fuel",                unit.fuel},
         {"move_points",         unit.move_points},
         {"moved",               unit.moved},
+        {"ammunition",          unit.ammunition},
+        {"shots_fired",         unit.shots_fired},
         {"carrier",             unit.carrier},
         {"cargo_used",          unit.cargo_used},
         {"loading_count",       unit.loading_count},
@@ -138,6 +140,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         .fuel                = reader.get_integer ("fuel"),
         .move_points         = reader.get_integer ("move_points"),
         .moved               = reader.get_boolean ("moved"),
+        .ammunition          = reader.get_integer ("ammunition"),
+        .shots_fired         = reader.get_integer ("shots_fired"),
         .carrier             = reader.get_u32     ("carrier"),
         .cargo_used          = reader.get_integer ("cargo_used"),
         .loading_count       = reader.get_integer ("loading_count"),
@@ -184,14 +188,15 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
     if (event.other_location.has_value()) {
         json["other_location"] = to_json(event.other_location.value());
     }
+    add_battle(json, event.participants, event.strikes);
     return json;
 }
 
 [[nodiscard]] auto read_event(Json_reader& reader) -> Known_event
 {
     Known_event event{
-        .type         = static_cast<Event_type >(reader.get_integer("type",  0, static_cast<int>(Event_type::game_won))),
-        .cause        = static_cast<Event_cause>(reader.get_integer("cause", 0, static_cast<int>(Event_cause::resigned))),
+        .type         = static_cast<Event_type >(reader.get_integer("type",  0, event_type_count - 1)),
+        .cause        = static_cast<Event_cause>(reader.get_integer("cause", 0, event_cause_count - 1)),
         .player       = reader.get_integer("player"),
         .other_player = reader.get_integer("other_player"),
         .unit         = reader.get_u32("unit"),
@@ -204,6 +209,7 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
     if (reader.has("other_location")) {
         event.other_location = reader.get_coordinate("other_location");
     }
+    read_battle(reader, event.participants, event.strikes);
     return event;
 }
 

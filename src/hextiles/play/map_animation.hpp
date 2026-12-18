@@ -46,6 +46,8 @@ public:
 class Explosion_sprite
 {
 public:
+    auto operator==(const Explosion_sprite& other) const -> bool = default;
+
     Tile_coordinate position{0, 0};
     int             frame   {0};
 };
@@ -58,6 +60,7 @@ public:
     static constexpr double own_slide_s           = 0.12; // for a hex; 8037.txt: 4 pixels in 1/50 s, which is 0.06
     static constexpr double other_slide_s         = 0.24; // for a hex; 8037.txt: 1 pixel in 1/50 s for what the others did
     static constexpr double explosion_s           = 0.28; // 8037.txt: at least 1/50 s for each of the 7 frames
+    static constexpr double longest_battle_s      = 2.0;  // for the strikes of one attack, which overlap when there are many
     static constexpr double shortest_s            = 0.1;  // of a slide and of an explosion, however fast the steps come
     static constexpr double shortest_hop_s        = 0.04; // of each hex in a path of several moves
     static constexpr double step_distance_s       = 1.0 / 64.0; // steps that come at once are spread over this
@@ -140,10 +143,14 @@ private:
         bool       is_destroyed{false};
         bool       is_covered  {false}; // by a city
         bool       is_with_last{false}; // at the same time as the one before it
+        double     share       {1.0};   // of the time of an explosion, until the next one begins
     };
 
     void find_slides    (const View_step& step);
     void find_explosions(const View_step& step);
+    void find_strikes   (const Known_event& event);
+    [[nodiscard]] auto make_explosion   (const Unit_place& unit) const -> Explosion;
+    [[nodiscard]] auto find_last_strike (unit_id_t unit) -> Explosion*; // of the step
     void drop_slides    (const View_step& step); // of units that are elsewhere now
     void try_slide      (const View_step& step, const Unit_place& unit);
     void schedule       ();

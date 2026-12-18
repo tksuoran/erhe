@@ -116,6 +116,8 @@ public:
             is_within(unit.terrain_defense,     0,           unit_type.terrain_defense) &&
             is_within(unit.fuel,                0,           unit_type.fuel) &&
             is_within(unit.move_points,         0,           unit_type.move_points[0]) &&
+            is_within(unit.ammunition,          0,           unit_type.ranged_attack_ammo) &&
+            is_within(unit.shots_fired,         0,           unit_type.ranged_attack_count_per_turn) &&
             is_within(unit.cargo_used,          0,           unit_type.cargo_space) &&
             is_within(unit.loading_count,       0,           unit_type.cargo_load_count_per_turn) &&
             is_within(unit.production_progress, 0,           open_limit);
@@ -133,12 +135,46 @@ public:
 
     [[nodiscard]] auto is_valid(const Known_event& event) const -> bool
     {
+        // Only who attacks can be unknown, and then its unit and its place are too
+        const bool is_unseen_attack = is_battle(event.type) && (event.player == no_player) && (event.unit == no_unit_id) && !event.location.has_value();
         return
-            is_player(event.player) &&
+            (is_player(event.player) || is_unseen_attack) &&
             is_player_or_none(event.other_player) &&
             is_unit_type(event.unit_type) &&
             (!event.location.has_value() || is_on_map(event.location.value())) &&
-            (!event.other_location.has_value() || is_on_map(event.other_location.value()));
+            (!event.other_location.has_value() || is_on_map(event.other_location.value())) &&
+            has_valid_battle(event);
+    }
+
+    [[nodiscard]] auto has_valid_battle(const Known_event& event) const -> bool
+    {
+        if (!is_battle(event.type)) {
+            return event.participants.empty() && event.strikes.empty();
+        }
+        const int  participant_count    = static_cast<int>(event.participants.size());
+        const auto is_valid_participant = [this, &event](const Battle_participant& participant) -> bool {
+            const bool is_attacker = participant.side == Battle_side_index::attacker;
+            return
+                (participant.unit != no_unit_id) &&
+                is_unit_type(participant.unit_type) &&
+                is_player(is_attacker ? event.player : event.other_player) &&
+                (is_attacker ? event.location : event.other_location).has_value();
+        };
+        const auto is_valid_strike = [&event, participant_count](const Strike& strike) -> bool {
+            if (
+                !is_within(strike.target,  0,                  participant_count - 1) ||
+                !is_within(strike.striker, unseen_participant, participant_count - 1) ||
+                !is_within(strike.damage,  unknown_damage,     open_limit)
+            ) {
+                return false;
+            }
+            return (strike.striker == unseen_participant) || (event.participants[strike.striker].side != event.participants[strike.target].side);
+        };
+        return
+            (participant_count <= max_battle_participant_count) &&
+            (event.strikes.size() <= static_cast<std::size_t>(max_strike_count)) &&
+            std::all_of(event.participants.begin(), event.participants.end(), is_valid_participant) &&
+            std::all_of(event.strikes     .begin(), event.strikes     .end(), is_valid_strike);
     }
 
     [[nodiscard]] auto is_valid(const Terrain_change& change) const -> bool

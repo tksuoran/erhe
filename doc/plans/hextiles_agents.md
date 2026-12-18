@@ -295,18 +295,14 @@ Step 6b, first commit (A19, animation, the pulse, the inverted drag of the map) 
 Step 6b, second commit (A20, sound) is built: `doc/hextiles.md` "Sound". It was run without audible output only; how it sounds needs the
 user.
 
-5b. Ranged attack (`opus`; user, 2026-12-18: "Yes" to adding it after step 5, before the agents and the balance work).
-   R15 of `hextiles_mvp.md`; check the modifier and the rounding in `BValueCalc` of `8037.txt` first. A command of its own with
-   `rules_version` and the protocol version increased, ammunition and shots in `Unit`, events, what a player knows of
-   who fired (a target sees the damage, and the firing unit only when it sees that hex), firing from the map with the range
-   shown, the odds (A18), the explosions (A19), the oracle and its window, `hextiles_sim --matchups` with a ranged part, the bot (fire when it
-   pays, keep the distance). Firing at a hex where nothing is seen: an open decision, recommendation: refused. Split it into
-   two commits: the rule with network and tests, then UI, oracle and bot. Checks: core cases for every refusal, the
-   strike values, ammunition and repair, replay of random games with ranged attacks; net and play cases; a group of the verify
-   script. Re-run: the matchups, whose new findings replace those in `hextiles_balance.md`.
-   Recordings from before this step are refused after it, since `rules_version` changes (A10).
-   With the new `rules_version` a battle gets an event for each strike (striker, target, damage), for an explosion per strike (A19): today it
-   has one summed `unit_damaged` for each survivor, so a battle without damage shows nothing.
+Step 5b, first commit (the rule R15 of `hextiles_mvp.md` with network and tests, every strike in the events) is built: `doc/hextiles.md`
+"Connections", "Recording and replay", "Animation". A player fires only at a hex where it sees an enemy (O7).
+
+5b. Ranged attack, second commit (`opus`): firing from the map with the range shown, the odds (A18), the oracle and its window,
+   `hextiles_sim --matchups` with a ranged part, the bot (fire when it pays, keep the distance), a group `--only-ranged` of the verify
+   script. Entry points: `Player_control::fire_selected()` and `check(Ranged_attack_command)`, `get_strike_factors(..., Attack_kind::ranged)`.
+   A right click on a seen enemy at a distance above 1 and within the range fires; a refusal is the message, and the unit does not
+   walk there. Re-run: the matchups, whose new findings replace those in `hextiles_balance.md`.
 7. Agent texts and batches (`opus`). A5 with the formats and the advice table of A4: `play/command_batch`,
    `play/state_text`, `play/rules_text`. Checks: `hextiles_play_tests`: a batch that stops at a refusal, a `goto`
    that goes on in the next round, the delta text against a full text after a sequence of views, an advice entry
@@ -336,6 +332,7 @@ The work goes on with the recommendations until the user rules otherwise.
 
 - O6. "As they come" on a recording file goes to the end in one frame and animates the last 64 commands only. Recommendation: for a file it
   plays through at about 256 commands per second, since the user wants slides in fast replays too.
+- O7. Firing at a hex where nothing is seen. Recommendation, and built: refused, with the same answer for an empty hex and a hidden enemy.
 - O1. An MCP endpoint over HTTP as well, for a client that can not start a process: `--mcp-port`, bound to
   127.0.0.1 only, with a bearer token. Recommendation: standard input and output only until such a client exists.
 - O3. A second person who only watches, from another computer than the host. It needs the recording sent as it grows

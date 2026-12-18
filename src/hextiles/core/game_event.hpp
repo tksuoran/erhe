@@ -4,6 +4,7 @@
 #include "types.hpp"
 
 #include <cstdint>
+#include <vector>
 
 namespace hextiles {
 
@@ -14,8 +15,11 @@ enum class Event_type : unsigned int {
     city_captured,       // unit is the new city
     production_finished, // unit is the product
     player_eliminated,
-    game_won
+    game_won,
+    ranged_attack        // unit at location fires at other_location
 };
+
+constexpr int event_type_count = 8;
 
 // Why a unit was damaged or destroyed
 enum class Event_cause : unsigned int {
@@ -25,8 +29,46 @@ enum class Event_cause : unsigned int {
     out_of_fuel,
     carrier_destroyed,
     city_undefended, // the last other unit left a city without hit points
-    resigned
+    resigned,
+    ranged_attack
 };
+
+constexpr int event_cause_count = 8;
+
+enum class Battle_side_index : unsigned int {
+    attacker = 0, // in the hex of the unit that attacks
+    defender      // in the target hex
+};
+
+// A unit that strikes or can be struck in an attack, as it was when the attack began
+class Battle_participant
+{
+public:
+    unit_id_t         unit     {no_unit_id};
+    unit_t            unit_type{0};
+    Battle_side_index side     {Battle_side_index::attacker};
+    uint32_t          seen_by  {0}; // as in Game_event; 0 in what a player is told
+
+    auto operator==(const Battle_participant& other) const -> bool = default;
+};
+
+constexpr int unseen_participant = -1;
+constexpr int unknown_damage     = -1;
+
+// One unit strikes another one; both are indices into the participants of the event
+class Strike
+{
+public:
+    int striker{unseen_participant};
+    int target {0};
+    int damage {0}; // 0 for a strike without effect
+
+    auto operator==(const Strike& other) const -> bool = default;
+};
+
+constexpr int max_stack_size               = 14; // units in one hex
+constexpr int max_battle_participant_count = 2 * max_stack_size;
+constexpr int max_strike_count             = 6 * 2 * max_stack_size * max_stack_size; // battle rounds, sides
 
 // Something a command caused. unit_type and the locations stay valid after the unit is gone.
 class Game_event
@@ -42,13 +84,21 @@ public:
     Tile_coordinate other_location{0, 0};
     int             amount        {0};
     uint32_t        seen_by       {0};          // a bit for each player who saw the unit at the moment of the event
+    uint32_t        other_seen_by {0};          // the same for the opponent, when the cause is a ranged attack
+
+    // Of an attack and a ranged attack only: who took part, and every strike in order
+    std::vector<Battle_participant> participants;
+    std::vector<Strike>             strikes;
 
     auto operator==(const Game_event& other) const -> bool = default;
 };
 
+// An attack of either kind: the events that have strikes
+[[nodiscard]] auto is_battle(Event_type type) -> bool;
+
 [[nodiscard]] auto c_str(Event_cause cause) -> const char*;
 
-// The player takes part in the event or saw it
+// The player takes part in the event or saw its unit
 [[nodiscard]] auto is_known_to(const Game_event& event, int player) -> bool;
 
 } // namespace hextiles

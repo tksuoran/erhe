@@ -1,6 +1,7 @@
 #include "json_reader.hpp"
 
 #include <type_traits>
+#include <utility>
 
 namespace hextiles {
 
@@ -103,6 +104,8 @@ auto to_json(const Game_command& command) -> Json
                 return Json{{"name", "load"}, {"carrier", concrete_command.carrier}, {"unit", concrete_command.unit}};
             } else if constexpr (std::is_same_v<Command, Unload_command>) {
                 return Json{{"name", "unload"}, {"unit", concrete_command.unit}, {"target", to_json(concrete_command.target)}};
+            } else if constexpr (std::is_same_v<Command, Ranged_attack_command>) {
+                return Json{{"name", "ranged_attack"}, {"unit", concrete_command.unit}, {"target", to_json(concrete_command.target)}};
             } else {
                 static_assert(std::is_same_v<Command, Resign_command>);
                 return Json::object({{"name", "resign"}});
@@ -136,11 +139,78 @@ auto read_command(Json_reader& reader) -> Game_command
     if (name == "unload") {
         return Unload_command{.unit = reader.get_u32("unit"), .target = reader.get_coordinate("target")};
     }
+    if (name == "ranged_attack") {
+        return Ranged_attack_command{.unit = reader.get_u32("unit"), .target = reader.get_coordinate("target")};
+    }
     if (name == "resign") {
         return Resign_command{};
     }
     reader.fail();
     return End_round_command{};
+}
+
+namespace {
+
+constexpr std::size_t participant_value_count = 4;
+constexpr std::size_t strike_value_count      = 3;
+
+}
+
+void add_battle(Json& json, const std::vector<Battle_participant>& participants, const std::vector<Strike>& strikes)
+{
+    if (participants.empty()) {
+        return;
+    }
+    Json participant_values = Json::array();
+    for (const Battle_participant& participant : participants) {
+        participant_values.push_back(participant.unit);
+        participant_values.push_back(participant.unit_type);
+        participant_values.push_back(static_cast<unsigned int>(participant.side));
+        participant_values.push_back(participant.seen_by);
+    }
+    Json strike_values = Json::array();
+    for (const Strike& strike : strikes) {
+        strike_values.push_back(strike.striker);
+        strike_values.push_back(strike.target);
+        strike_values.push_back(strike.damage);
+    }
+    json["participants"] = std::move(participant_values);
+    json["strikes"]      = std::move(strike_values);
+}
+
+void read_battle(Json_reader& reader, std::vector<Battle_participant>& out_participants, std::vector<Strike>& out_strikes)
+{
+    if (!reader.has("participants") && !reader.has("strikes")) {
+        return;
+    }
+    const Json& participant_values = reader.get_groups("participants", participant_value_count);
+    const Json& strike_values      = reader.get_groups("strikes",      strike_value_count);
+    if (
+        (participant_values.size() > (participant_value_count * static_cast<std::size_t>(max_battle_participant_count))) ||
+        (strike_values     .size() > (strike_value_count      * static_cast<std::size_t>(max_strike_count)))
+    ) {
+        reader.fail();
+    }
+    for (std::size_t i = 0; reader.is_ok() && (i < participant_values.size()); i += participant_value_count) {
+        out_participants.push_back(
+            Battle_participant{
+                .unit      = static_cast<unit_id_t>(reader.to_integer(participant_values[i], 0, std::numeric_limits<unit_id_t>::max())),
+                .unit_type = static_cast<unit_t>(reader.to_integer(participant_values[i + 1], 0, int_max)),
+                .side      = static_cast<Battle_side_index>(reader.to_integer(participant_values[i + 2], 0, static_cast<int>(Battle_side_index::defender))),
+                .seen_by   = static_cast<uint32_t>(reader.to_integer(participant_values[i + 3], 0, std::numeric_limits<uint32_t>::max()))
+            }
+        );
+    }
+    const int last_participant = static_cast<int>(out_participants.size()) - 1;
+    for (std::size_t i = 0; reader.is_ok() && (i < strike_values.size()); i += strike_value_count) {
+        out_strikes.push_back(
+            Strike{
+                .striker = static_cast<int>(reader.to_integer(strike_values[i],     unseen_participant, last_participant)),
+                .target  = static_cast<int>(reader.to_integer(strike_values[i + 1], 0,                  last_participant)),
+                .damage  = static_cast<int>(reader.to_integer(strike_values[i + 2], unknown_damage,     int_max))
+            }
+        );
+    }
 }
 
 } // namespace hextiles

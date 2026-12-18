@@ -155,7 +155,7 @@ protected:
 TEST_F(Battle_oracle_test, roll_counts_are_those_of_all_draws)
 {
     std::vector<int64_t> counts;
-    for (const int denominator : {Strike_values::attack_denominator, Strike_values::defense_denominator}) {
+    for (const int denominator : {Strike_values::close_denominator, Strike_values::defense_denominator}) {
         for (const int numerator : {0, 1, 99, 100, 133, 399, 400, 401, 1000, 1250, 3999, 4000, 5000, 7777, 37500}) {
             std::vector<int64_t> expected;
             for (int draw = 0; draw < std::max(1, 3 * numerator); ++draw) {

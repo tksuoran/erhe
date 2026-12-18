@@ -299,4 +299,20 @@ TEST_F(Player_control_test, pointing_at_a_hex_without_a_visible_enemy_shows_no_o
     EXPECT_EQ(host_control.get_pointed_odds(), nullptr);
 }
 
+TEST_F(Player_control_test, a_shot_needs_an_own_turn_and_tells_why_it_is_refused)
+{
+    const Unit settler = *find_unit(host_control, Unit_settler);
+    host_control.select_unit(settler.id);
+    const Ranged_attack_command command{.unit = settler.id, .target = settler.location};
+    EXPECT_EQ(host_control.check(command), Command_result::no_ranged_attack);
+    host_control.fire_selected(settler.location);
+    EXPECT_TRUE(host_control.is_busy());
+    ASSERT_NO_FATAL_FAILURE(finish_command(host_control));
+    EXPECT_EQ(host_control.get_message(), c_str(Command_result::no_ranged_attack));
+
+    client_control.select_unit(find_unit(client_control, Unit_settler)->id);
+    client_control.fire_selected(settler.location);
+    EXPECT_FALSE(client_control.is_busy());
+}
+
 } // namespace hextiles::test

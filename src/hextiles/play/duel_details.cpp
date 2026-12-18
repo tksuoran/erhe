@@ -137,7 +137,7 @@ auto explain_strike(
         explanation.entries[static_cast<std::size_t>(Strike_row::terrain)].reason = "does not help aircraft";
     }
 
-    const double attack_value  = static_cast<double>(strike.values.attack_numerator ) / Strike_values::attack_denominator;
+    const double attack_value  = static_cast<double>(strike.values.attack_numerator ) / strike.values.attack_denominator;
     const double defense_value = static_cast<double>(strike.values.defense_numerator) / Strike_values::defense_denominator;
     double       average       = 0.0;
     for (std::size_t damage = 0; damage < strike.damage.size(); ++damage) {

@@ -663,4 +663,51 @@ TEST_F(Recording_file_test, a_write_that_fails_in_the_middle_stops_the_writer_an
     EXPECT_EQ(game.writer->get_error(), error);
 }
 
+// 14 units against 14, each with the most digits that a game can give, and all the cargo a player can lose with them
+TEST_F(Recording_file_test, the_largest_battle_fits_a_line)
+{
+    Written_game game{directory, 5};
+    Game_event   attack{
+        .type = Event_type::attack, .player = 0, .other_player = 1, .unit = 999999, .unit_type = 27,
+        .location = Tile_coordinate{159, 159}, .other_location = Tile_coordinate{159, 158}, .seen_by = 15
+    };
+    for (int i = 0; i < max_battle_participant_count; ++i) {
+        attack.participants.push_back(
+            Battle_participant{
+                .unit      = static_cast<unit_id_t>(999900 + i),
+                .unit_type = 27,
+                .side      = (i < max_stack_size) ? Battle_side_index::attacker : Battle_side_index::defender,
+                .seen_by   = 15
+            }
+        );
+    }
+    for (int i = 0; i < max_strike_count; ++i) {
+        attack.strikes.push_back(Strike{.striker = 10 + (i % 4), .target = 24 + (i % 4), .damage = 99});
+    }
+    Recorded_command command{.player = 0, .command = Move_command{.unit = 999999, .target = attack.other_location}, .events = {attack}};
+    for (int i = 0; i < max_unit_count; ++i) {
+        command.events.push_back(
+            Game_event{
+                .type = Event_type::unit_destroyed, .cause = Event_cause::carrier_destroyed, .player = 1, .unit = static_cast<unit_id_t>(999000 + i),
+                .unit_type = 27, .location = Tile_coordinate{159, 158}, .seen_by = 2
+            }
+        );
+    }
+    const Game_state state = make_random_game_state(1, 2, Start::with_city);
+    game.writer->write_command(get_tiles(), state, game.recording.commands.size() + 1, command);
+    EXPECT_FALSE(game.writer->has_failed()) << game.writer->get_error();
+    game.close();
+    const std::vector<std::string> lines = split_lines(read_text(game.path));
+    std::size_t                    size  = 0;
+    for (std::size_t i = 1; i < lines.size(); ++i) {
+        size = std::max(size, lines[i].size());
+    }
+    RecordProperty("bytes", static_cast<int>(size));
+    EXPECT_GT(size, 40000u);
+    EXPECT_LT(size, max_recording_line_size);
+    const Recording_result result = read_recording_file(get_tiles(), game.path);
+    ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
+    EXPECT_TRUE(result.recording->commands.back().events == command.events);
+}
+
 } // namespace hextiles::test

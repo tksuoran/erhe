@@ -156,6 +156,7 @@ private:
     void set_connection    (int player, erhe::net::Connection_id connection);
     void execute_command   (int player, uint32_t request, const Game_command& command);
     void add_events        ();
+    static void drop_old_strikes(std::vector<Known_event>& events);
     void update_view       (int player);
     void send_results      (int player); // unless its update is pending
     void run_local_commands();

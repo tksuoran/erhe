@@ -16,7 +16,7 @@ class Tiles;
 struct Unit_type;
 
 // Increased by every change of the rules, after which older recordings do not replay (game_recording.hpp)
-constexpr int rules_version = 1;
+constexpr int rules_version = 2;
 
 // An attack when an enemy is in the target
 class Move_command
@@ -80,6 +80,16 @@ public:
     auto operator==(const Unload_command& other) const -> bool = default;
 };
 
+// Rule R15: one shot of the unit at a hex with an enemy that the player sees
+class Ranged_attack_command
+{
+public:
+    unit_id_t       unit{no_unit_id};
+    Tile_coordinate target;
+
+    auto operator==(const Ranged_attack_command& other) const -> bool = default;
+};
+
 // Rule R14; the only command that is valid outside the own turn
 class Resign_command
 {
@@ -95,7 +105,8 @@ using Game_command = std::variant<
     Rename_city_command,
     Load_command,
     Unload_command,
-    Resign_command
+    Resign_command,
+    Ranged_attack_command
 >;
 
 enum class Command_result : unsigned int {
@@ -127,6 +138,12 @@ enum class Command_result : unsigned int {
     loading_limit_reached,
     carrier_not_in_city,
     unit_not_carried,
+    no_ranged_attack,  // of the unit type
+    target_not_in_range,
+    no_shot_left,
+    out_of_ammunition,
+    no_fire_from_city,
+    no_enemy_seen,     // in the target
     player_is_out, // can not resign
     game_over
 };

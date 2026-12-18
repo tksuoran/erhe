@@ -1,6 +1,7 @@
 #pragma once
 
 #include "coordinate.hpp"
+#include "game_rules.hpp"
 #include "types.hpp"
 
 #include <cstdint>
@@ -30,7 +31,12 @@ public:
     auto operator==(const Battle_unit& other) const -> bool = default;
 };
 
-// Everything that makes A and D of one strike (rule R8); modifiers and experience are in tenths
+enum class Attack_kind : unsigned int {
+    close = 0, // rule R8
+    ranged     // rule R15
+};
+
+// Everything that makes A and D of one strike (rules R8 and R15); modifiers and experience are in tenths
 class Strike_factors
 {
 public:
@@ -40,6 +46,7 @@ public:
     int attack_experience    {0};
     int light_ground_modifier{neutral_modifier};
     int city_modifier        {neutral_modifier};
+    int ranged_modifier      {neutral_modifier};
     int defense              {0};
     int defense_experience   {0};
     int terrain_modifier     {neutral_modifier};
@@ -49,21 +56,30 @@ public:
 class Strike_values
 {
 public:
-    static constexpr int attack_denominator  = 10 * 10 * 10; // experience and two modifiers
-    static constexpr int defense_denominator = 10 * 10;      // experience and the terrain
+    static constexpr int close_denominator   = 10 * 10 * 10;           // experience and two modifiers
+    static constexpr int ranged_denominator  = 10 * close_denominator; // and the ranged modifier, unless it is neutral
+    static constexpr int defense_denominator = 10 * 10;                // experience and the terrain
 
-    int attack_numerator {0};
-    int defense_numerator{0};
+    int attack_numerator  {0};
+    int attack_denominator{close_denominator};
+    int defense_numerator {0};
 };
 
 [[nodiscard]] auto get_strike_factors(
     const Tiles&        tiles,
     const Battle_unit&  striker,
     const Battle_unit&  target,
-    const Terrain_type& target_terrain
+    const Terrain_type& target_terrain,
+    Attack_kind         kind = Attack_kind::close
 ) -> Strike_factors;
 [[nodiscard]] auto get_strike_values(const Strike_factors& factors) -> Strike_values;
-[[nodiscard]] auto get_strike_values(const Tiles& tiles, const Map& map, const Unit& striker, const Unit& target) -> Strike_values;
+[[nodiscard]] auto get_strike_values(
+    const Tiles& tiles,
+    const Map&   map,
+    const Unit&  striker,
+    const Unit&  target,
+    Attack_kind  kind = Attack_kind::close
+) -> Strike_values;
 
 // A unit without city defense does not strike while it stands in a city
 [[nodiscard]] auto can_strike(const Unit_type& striker_type, const Terrain_type& striker_terrain) -> bool;
@@ -76,5 +92,8 @@ void count_rolls(int numerator, int denominator, std::vector<int64_t>& out_count
 
 // Everyone in the hex of the unit fights everyone in the target hex; the caller has checked that the unit may attack
 void attack(Rule_context& context, unit_id_t unit, Tile_coordinate target);
+
+// Rule R15: the unit alone strikes everyone in the target hex once
+[[nodiscard]] auto execute_command(Rule_context& context, int player, const Ranged_attack_command& command) -> Command_result;
 
 } // namespace hextiles

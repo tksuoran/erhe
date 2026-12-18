@@ -16,8 +16,13 @@ auto make_full_event(const Game_event& event) -> Known_event
     known.unit_type    = event.unit_type;
     known.location     = event.location;
     known.amount       = event.amount;
-    if (event.type == Event_type::attack) {
+    if (is_battle(event.type)) {
         known.other_location = event.other_location;
+        known.participants   = event.participants;
+        known.strikes        = event.strikes;
+        for (Battle_participant& participant : known.participants) {
+            participant.seen_by = 0;
+        }
     }
     return known;
 }

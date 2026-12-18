@@ -2,6 +2,7 @@
 
 // Reading and writing the JSON of the protocol and of recording files
 
+#include "game_event.hpp"
 #include "game_rules.hpp"
 #include "protocol.hpp"
 #include "types.hpp"
@@ -247,5 +248,9 @@ private:
 [[nodiscard]] auto to_json(Tile_coordinate position) -> Json;
 [[nodiscard]] auto to_json(const Game_command& command) -> Json;
 [[nodiscard]] auto read_command(Json_reader& reader) -> Game_command;
+
+// The participants and the strikes of an event as plain numbers, since a battle can have thousands; nothing when there are none
+void add_battle (Json& json, const std::vector<Battle_participant>& participants, const std::vector<Strike>& strikes);
+void read_battle(Json_reader& reader, std::vector<Battle_participant>& out_participants, std::vector<Strike>& out_strikes);
 
 } // namespace hextiles

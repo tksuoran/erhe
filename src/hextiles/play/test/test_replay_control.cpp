@@ -374,7 +374,13 @@ TEST_F(Replay_control_test, jumps_go_to_the_next_and_the_previous_battle_capture
         {Replay_marker::elimination, Event_type::player_eliminated}
     };
     for (const Kind& kind : kinds) {
-        const std::vector<std::size_t> positions = find_event_positions(*recording, kind.event, recording->commands.size());
+        std::vector<std::size_t> positions = find_event_positions(*recording, kind.event, recording->commands.size());
+        if (kind.marker == Replay_marker::battle) {
+            const std::vector<std::size_t> shots = find_event_positions(*recording, Event_type::ranged_attack, recording->commands.size());
+            EXPECT_FALSE(shots.empty());
+            positions.insert(positions.end(), shots.begin(), shots.end());
+            std::sort(positions.begin(), positions.end());
+        }
         EXPECT_EQ(control.get_timeline().get_markers(kind.marker).size(), positions.size()) << c_str(kind.marker);
         control.go_to(0);
         control.play();

@@ -202,7 +202,7 @@ void Battle_oracle::predict_strike(
     out.can_strike = can_strike(m_tiles.get_unit_type(striker.type), m_tiles.get_terrain_type(striker_terrain));
     out.factors    = get_strike_factors(m_tiles, striker, target, m_tiles.get_terrain_type(target_terrain));
     out.values     = get_strike_values(out.factors);
-    count_rolls(out.values.attack_numerator,  Strike_values::attack_denominator,  m_attack_counts);
+    count_rolls(out.values.attack_numerator,  out.values.attack_denominator,  m_attack_counts);
     count_rolls(out.values.defense_numerator, Strike_values::defense_denominator, m_defense_counts);
 
     int64_t attack_draws  = 0;

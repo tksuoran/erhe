@@ -1,6 +1,7 @@
 #include "game_rules.hpp"
 
 #include "cargo.hpp"
+#include "combat.hpp"
 #include "game_state.hpp"
 #include "movement.hpp"
 #include "rule_helpers.hpp"
@@ -93,6 +94,8 @@ auto execute_command(Rule_context& context, const int player, const Capture_comm
     unit->terrain_defense     = 0;
     unit->move_points         = 0;
     unit->fuel                = city_info.fuel;
+    unit->ammunition          = city_info.ranged_attack_ammo;
+    unit->shots_fired         = city_info.ranged_attack_count_per_turn;
     unit->cargo_used          = 0;
     unit->loading_count       = 0;
     unit->production          = Unit_none;
@@ -240,6 +243,12 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::loading_limit_reached:  return "The carrier can not load or unload more in this round";
         case Command_result::carrier_not_in_city:    return "The carrier can do that only in a city";
         case Command_result::unit_not_carried:       return "The unit is not carried";
+        case Command_result::no_ranged_attack:       return "The unit can not fire at a distance";
+        case Command_result::target_not_in_range:    return "The target is not in the range of the unit";
+        case Command_result::no_shot_left:           return "The unit can not fire again in this round";
+        case Command_result::out_of_ammunition:      return "The unit is out of ammunition";
+        case Command_result::no_fire_from_city:      return "The unit can not fire from a city";
+        case Command_result::no_enemy_seen:          return "No enemy is seen in the target";
         case Command_result::player_is_out:          return "The player is out of the game";
         case Command_result::game_over:              return "The game is over";
         default:                                  return "?";
@@ -395,6 +404,7 @@ void update_units_of_current_player(Rule_context& context)
             unit->terrain_defense = std::min(unit_type.terrain_defense, unit->terrain_defense + 2);
             unit->fuel            = std::min(unit_type.fuel,            unit->fuel + unit_type.refuel_per_turn);
             unit->hit_points      = std::min(unit_type.hit_points,      unit->hit_points + unit_type.repair_per_turn);
+            unit->ammunition      = unit_type.ranged_attack_ammo;
         } else if (is_aircraft(unit_type) && !unit->moved) {
             --unit->fuel;
             if (unit->fuel <= 0) {
@@ -405,6 +415,7 @@ void update_units_of_current_player(Rule_context& context)
 
         unit->move_points   = unit_type.move_points[0];
         unit->loading_count = 0;
+        unit->shots_fired   = 0;
         unit->moved         = false;
         if ((unit->hit_points < ((unit_type.hit_points * 3) / 4)) && (state.random.uniform(2) == 0)) {
             ++unit->hit_points;

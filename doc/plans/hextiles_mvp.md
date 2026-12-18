@@ -32,7 +32,7 @@ R1. Map: a torus (`Map::wrap()`). Distance is `Map::distance()`.
 
 R2. Setup: each player gets the N cities nearest to its start city (default 1) and a Settler in each. The terrain of
 these cities becomes the largest city size, so the starts are equal. A new unit
-has experience 10, full `hit_points`, `fuel`, `terrain_defense`. Cities nobody owns are terrain only. Defaults:
+has experience 10, full `hit_points`, `fuel`, `terrain_defense`, `ranged_attack_ammo`. Cities nobody owns are terrain only. Defaults:
 protection 4 turns, technology 33, technology factor 10, production factor 10.
 
 R3. A city is a unit: its type follows the city size of the terrain (`Tiles::get_city_unit_type()`). It never
@@ -45,10 +45,10 @@ R5 and ends when the player ends it; technology then increases by 1. Eliminated 
 R5. Start of a round, for each unit of the player:
 
 - In a city of the player, carried by a unit, or itself a city that does not produce: terrain defense +2 up to the maximum, fuel
-  + `refuel_per_turn` and hit points + `repair_per_turn`, both up to the maximum.
+  + `refuel_per_turn` and hit points + `repair_per_turn`, both up to the maximum; the ammunition (R15) is full again.
 - Otherwise, an aircraft (movement type air or advanced air) that did not move in the last round loses 1 fuel and
   is destroyed at 0.
-- Move points and the loading count are reset. A unit with hit points below `hit_points * 3 / 4` gets +1 with probability 1/2.
+- Move points, the loading count and the shots (R15) are reset. A unit with hit points below `hit_points * 3 / 4` gets +1 with probability 1/2.
 - A city that produces adds 1 to its progress. At `production_time * 10 / S * factor / 10`, with
   `S = 8 + 2 * city_size` (the original stored 10, 12, 14, 16), the product appears in the city and the progress
   is reduced by that time. With the stack (R7) or the player's unit list (240) full, it waits.
@@ -107,12 +107,15 @@ R13. A player without units and cities is out, and a turn it was playing ends at
 R14. A living player can resign, also outside its own turn; the host can do it for a player who is away. Its units and
 cities are removed with their cargo, the cities leave city terrain that nobody owns, and R13 does the rest.
 
-R15. Ranged attack (after the MVP: step 5b of `hextiles_agents.md`; from `_RangedAttack` and `BatRut` of `8037.txt`). A unit
-fires at a hex at a distance above 1 and up to its `range[0]`. It is refused under protection (R8), without a shot left in the
-round (`ranged_attack_count_per_turn`), or without ammunition when the type has any (`ranged_attack_ammo`); a shot costs one of
-each and no move points. The unit alone strikes once at every unit in the target hex, with A of R8 multiplied by
-`ranged_attack_modifier / 10`; nobody strikes back. A unit without the `city_defense` flag does not fire from a city. Ammunition is
-filled up where R5 repairs; the shots come back each round. Damage to the terrain is left out.
+R15. Ranged attack (from `_RangedAttack`, `BatRut` and `BValueCalc` of `8037.txt`). A unit fires at a hex at a distance above 1 and up to its
+`range[0]` (`range[1]` is for the submerged mode). It is refused for a carried unit, under protection (R8), without a shot left in the round
+(`ranged_attack_count_per_turn`), without ammunition when the type has any (`ranged_attack_ammo`), and at a hex where the player sees no
+enemy, also when a hidden one is there. A shot costs one of each and no move points, so an aircraft that only fired loses fuel as one that
+did not move (R5). The unit alone strikes once at every unit in the target hex, cities and hidden units too, with A of R8 multiplied by
+`ranged_attack_modifier / 10` as the last factor before the roll; nobody strikes back. Destruction, experience and the last defender of a
+city are as in R8 and R9. A unit without the `city_defense` flag does not fire from a city. Ammunition is filled up where R5 repairs; the
+shots come back each round. The original differs: it takes a shot and ammunition also when the protection stops the shot or when a unit
+without `city_defense` fires from a city, and a shot at a hex without units damages the terrain, which is left out.
 
 ## Design
 

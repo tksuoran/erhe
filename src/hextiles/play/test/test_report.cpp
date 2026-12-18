@@ -44,6 +44,41 @@ TEST_F(Report_test, attacks)
     EXPECT_EQ(get_text(event), "An unseen unit of Bob attacked you in Rome.");
 }
 
+TEST_F(Report_test, ranged_attacks)
+{
+    Known_event event{
+        .type = Event_type::ranged_attack, .player = 0, .other_player = 1, .unit = 5, .unit_type = 25,
+        .location = Tile_coordinate{1, 2}, .other_location = Tile_coordinate{1, 6}
+    };
+    EXPECT_EQ(get_text(event), "Your Artillery at (1, 2) fired at Bob at (1, 6).");
+    event.player         = 1;
+    event.other_player   = 0;
+    event.other_location = get_city_location(0);
+    EXPECT_EQ(get_text(event), "Bob's Artillery at (1, 2) fired at you in Rome.");
+    event.player    = no_player;
+    event.unit      = no_unit_id;
+    event.unit_type = Unit_none;
+    event.location.reset();
+    EXPECT_EQ(get_text(event), "An unseen unit fired at you in Rome.");
+    EXPECT_EQ(make_report(get_tiles(), view, event).tone,     Report_tone::bad);
+    EXPECT_EQ(make_report(get_tiles(), view, event).location, get_city_location(0));
+
+    // A third player who sees only the unit that fires
+    event = Known_event{.type = Event_type::ranged_attack, .player = 1, .unit = 5, .unit_type = 25, .location = Tile_coordinate{1, 2}};
+    EXPECT_EQ(get_text(event), "Bob's Artillery at (1, 2) fired at another player.");
+
+    event = Known_event{
+        .type = Event_type::unit_damaged, .cause = Event_cause::ranged_attack, .player = 0, .unit = 5, .unit_type = 2, .location = Tile_coordinate{1, 2}, .amount = 2
+    };
+    EXPECT_EQ(get_text(event), "Your Infantry at (1, 2) lost 2 hit points to a ranged attack.");
+    event.other_player = 1;
+    EXPECT_EQ(get_text(event), "Your Infantry at (1, 2) lost 2 hit points to a ranged attack by Bob.");
+    event.type         = Event_type::unit_destroyed;
+    EXPECT_EQ(get_text(event), "Your Infantry at (1, 2) was destroyed by a ranged attack by Bob.");
+    event.other_player = no_player;
+    EXPECT_EQ(get_text(event), "Your Infantry at (1, 2) was destroyed by a ranged attack.");
+}
+
 TEST_F(Report_test, damage_and_losses)
 {
     Known_event event{.type = Event_type::unit_damaged, .cause = Event_cause::terrain, .player = 0, .unit = 5, .unit_type = 2, .location = Tile_coordinate{1, 2}, .amount = 1};

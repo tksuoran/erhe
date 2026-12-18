@@ -419,6 +419,17 @@ void Player_control::order_selected(const Tile_coordinate target)
     take_steps();
 }
 
+void Player_control::fire_selected(const Tile_coordinate target)
+{
+    const Unit* const unit = get_selected_unit();
+    if (!can_command() || (unit == nullptr)) {
+        return;
+    }
+    m_orders.cancel_move_to(unit->id);
+    m_orders.wake(unit->id);
+    send(Ranged_attack_command{.unit = unit->id, .target = target});
+}
+
 void Player_control::capture_with_selected(const std::string& name)
 {
     const Unit* const unit = get_selected_unit();

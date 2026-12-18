@@ -46,6 +46,8 @@ public:
     int             fuel               {0};
     int             move_points        {0};
     bool            moved              {false};      // or attacked, in this round
+    int             ammunition         {0};          // for ranged attacks; 0 also when the type needs none
+    int             shots_fired        {0};          // ranged attacks in this round
     unit_id_t       carrier            {no_unit_id};
     int             cargo_used         {0};          // carriers only
     int             loading_count      {0};          // carriers only, in this round
