@@ -50,13 +50,12 @@ Carries the erhe Item state of a node that core glTF cannot express:
   (`doc/editor/style_library.md` D4), one of the scene's `ERHE_scene` `styles`;
   emitted only when the node has a style. Assigned on load once the
   styles exist; an unknown name is logged and assigns nothing.
-- `prim_class` (optional): the erhe prim class of the node
-  (`doc/erhe/usd_compatibility_design.md` C5), `"Scope"` or `"Typed"` - the two
-  classes that carry no transform. A node without the field is an `Xform`,
-  the class every glTF node has. The reader creates the named class and
-  reads no transform for it; the writer gives such a node the identity
-  transform and composes the transform that reached the prim into its
-  children.
+- `prim_class` (optional): the erhe prim class of a node without a glTF
+  payload that implies its type (`doc/erhe/usd_compatibility_design.md` C5).
+  A `"Scope"` or `"Typed"` carries no transform. The writer gives it the
+  identity transform and composes the transform that reached it into its
+  children. A `"Mesh"` keeps its transform and children, and loads with
+  empty geometry for the bound graph to populate.
 - `prim_type_name` (optional): the USD `typeName` token a `Typed` prim
   carries, empty for a typeless `def`. Written for `"prim_class":
   "Typed"` only - a `Scope` names its own token.

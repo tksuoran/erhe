@@ -72,6 +72,8 @@ public:
     void prepare_for_evaluation() override;
     void capture_evaluation_state(const Geometry_graph_node& live_node) override;
     [[nodiscard]] auto append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool override;
+    [[nodiscard]] auto get_graph_mesh_producer() const -> std::shared_ptr<Graph_mesh>;
+    void on_graph_mesh_published(const Graph_mesh& graph);
 
     // Binds the mesh and captures its primitives' geometries (main thread).
     // The geometry is the mesh's local-space shape; the scene node's
@@ -100,6 +102,7 @@ private:
     Asset_reference                                        m_mesh_reference;
     std::vector<std::shared_ptr<erhe::geometry::Geometry>> m_source_geometries;
     int                                                    m_primitive_index{0}; // fallback when the "primitive" pin is unlinked
+    bool                                                   m_producer_input_ready{true};
 };
 
 }

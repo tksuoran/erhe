@@ -120,25 +120,25 @@ void Geometry_graph_mesh_system::on_values_changed(
     // once: a rebind target may never publish a bake, and a stale mesh must
     // not linger.
     const std::unordered_map<erhe::scene::Node*, Geometry_graph_mesh_entry>::iterator i = m_entries.find(&node);
-    if ((i != m_entries.end()) || carries_geometry_graph_mesh(node)) {
+    const std::optional<Geometry_graph_mesh_data> binding = read_geometry_graph_mesh(node);
+    if ((i != m_entries.end()) || binding.has_value()) {
         report_binding_changed();
     }
     if (i != m_entries.end()) {
         release_rigid_body(&node, i->second);
         release(i->second);
-        if (!carries_geometry_graph_mesh(node)) {
+        if (!binding.has_value()) {
             m_entries.erase(i);
-            return;
         }
-        apply(node, i->second);
+    }
+    if (!binding.has_value()) {
         return;
     }
-    if (!carries_geometry_graph_mesh(node)) {
-        return;
+    Geometry_graph_mesh_entry& entry = (i == m_entries.end()) ? m_entries.try_emplace(&node).first->second : i->second;
+    apply(node, entry);
+    if (binding->graph_mesh && (binding->graph_mesh->get_baked_revision() > 0)) {
+        binding->graph_mesh->request_node_push(); // refreshes scene-mesh consumers of the newly bound mesh
     }
-    const std::pair<std::unordered_map<erhe::scene::Node*, Geometry_graph_mesh_entry>::iterator, bool> inserted =
-        m_entries.emplace(&node, Geometry_graph_mesh_entry{});
-    apply(node, inserted.first->second);
 }
 
 void Geometry_graph_mesh_system::on_node_active_changed(erhe::scene::Node& node)

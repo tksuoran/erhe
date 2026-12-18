@@ -193,6 +193,10 @@ evaluation. External inputs include transforms, curves, brush and scene-mesh
 geometry, and the same group-file bytes the worker parsed. A failed or
 superseded evaluation supplies no key. Live SDF publications, graphs with
 multiple mesh outputs and unresolved inputs use normal graph evaluation.
+Scene-mesh sources wait for known producers, including a named generated
+child on load. A producer publication refreshes its consumers. Cyclic
+references use ordinary evaluation without a cache key or cascading
+publications along the cycle.
 
 Save Scene writes the current publication to the glTF scene's editor asset
 when the resolved inputs still match. The item holds the main and ghost
@@ -211,17 +215,17 @@ described in `doc/editor/prepared_assets.md` "Cache database".
 
 - `scripts/geometry_nodes_smoke_test.py` covers asset create / select / edit,
   bind, re-evaluate and unbind, the save and reload round trip, and a
-  shared-asset check with two nodes bound to one asset. Its scratch-graph
-  sections are the regression net for the unchanged legacy path.
+  shared-asset check with two nodes bound to one asset. The bake sections
+  exercise captured input identity, producer ordering, editing a released
+  graph through an external driver, and closing a scene during lookup.
 - `scripts/scene_roundtrip_verify.py`'s geometry-graph leg round-trips a bound
   prim through USD, and its build-scene / reload-diff sections do the same
   through glTF.
 - `scripts/prepared_asset_verify.py --only-graph-meshes` covers an editor
   sidecar restore in a fresh process, Save As, released scalar restoration,
   a damaged item and cold and warm prepared starts.
-- Headless verification runs over the in-editor MCP server on the headless
-  Vulkan build, with the stale-editor hygiene protocol (kill editors, assert
-  pid and build through `get_server_info`) before every run.
+- Headless verification uses the Vulkan editor and in-editor MCP server
+  (`doc/agents/editor_runs.md`).
 
 ## Future work
 

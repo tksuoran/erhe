@@ -145,7 +145,7 @@ Checks (one PASS / FAIL line each):
 
 Usage: python3 scripts/prepared_asset_verify.py --editor <headless editor>
        [--cwd DIR] [--jobs N]
-       [--mesh-count N] [--keep] [--negative-control image|items|drop|multi] [--skip-kill] [--only-world] [--mothballed] [--only-pvs] [--only-pvs-bodies] [--only-encoding] [--only-multi] [--only-navigation] [--only-graph-textures] [--only-status]
+       [--mesh-count N] [--keep] [--negative-control image|items|drop|multi] [--skip-kill] [--only-world] [--mothballed] [--only-pvs] [--only-pvs-bodies] [--only-encoding] [--only-multi] [--only-navigation] [--only-graph-textures] [--only-graph-meshes] [--only-status]
 Exit code 0 = every check passed.
 """
 
@@ -1038,7 +1038,7 @@ def phase_export(args, work):
     try:
         name = editor.open_foreign(foreign)
         # Export settings (doc/editor/prepared_assets.md "Export settings"): an imported scene has none.
-        check("an imported scene has no export settings", "export_settings" not in editor.scene_settings(name),
+        check("an imported scene has no export settings", editor.scene_settings(name).get("export_settings") is None,
               json.dumps(editor.scene_settings(name).get("export_settings")))
         refusal = editor.refusal("prepare_scene", {"scene_name": name, "target": "pc"})
         check("Export of a scene without export settings is refused, saying to add them",
@@ -2397,6 +2397,8 @@ def phase_graph_meshes(args, work):
     os.makedirs(run_dir)
     source = os.path.join(source_dir, "graphs.glb")
     save_as = os.path.join(source_dir, "graphs_copy.glb")
+    export_path = os.path.join(source_dir, "graphs.pc.erhe_prepared")
+    legacy = os.path.join(run_dir, "legacy_meshes.pc.erhe_prepared")
     group = os.path.join(source_dir, "box.json")
     with open(group, "w", encoding="utf-8") as handle:
         json.dump({
@@ -2444,12 +2446,17 @@ def phase_graph_meshes(args, work):
     fallback = "File Mesh Graph"
     carrier = "Portable Carrier"
     fallback_carrier = "File Carrier"
+    material = "Portable Graph Material"
     writer = Asset_editor(args.editor)
     try:
         scene = writer.scene_names()[0]
         writer.set_export_settings(scene, {**NO_BAKE, "pvs_mode": "off"})
+        writer.call("create_material", {"scene_name": scene, "name": material})
         for name, binding in ((graph_name, carrier), (fallback, fallback_carrier)):
-            writer.call("create_node", {"name": binding, "scene_name": scene})
+            if name == graph_name:
+                writer.call("create_shape", {"shape": "box", "name": binding, "scene_name": scene})
+            else:
+                writer.call("create_node", {"name": binding, "scene_name": scene})
             writer.call("create_graph_mesh", {"name": name, "scene_name": scene})
             if name == graph_name:
                 scalar = add(writer, "float", {"value": 1.5})
@@ -2457,7 +2464,8 @@ def phase_graph_meshes(args, work):
                 connect(writer, scalar, geometry)
             else:
                 geometry = add(writer, "group", {"path": group})
-            connect(writer, geometry, add(writer, "output"))
+            output_parameters = {"material": material, "physics": True} if name == graph_name else None
+            connect(writer, geometry, add(writer, "output", output_parameters))
             writer.call("set_node_graph_mesh", {"scene_name": scene, "node_name": binding, "graph_mesh": name})
             publication(writer, scene, name)
         writer.wait_idle()
@@ -2473,6 +2481,12 @@ def phase_graph_meshes(args, work):
         scene = exporter.load(source)
         publication(exporter, scene, graph_name)
         publication(exporter, scene, fallback)
+        sidecar_status = status_kind(exporter.status(scene), "graph_mesh_bake")
+        check("mesh bakes: status counts the two sidecar items", sidecar_status.get("present") == 2, str(sidecar_status))
+        exporter.set_export_settings(scene, {"pvs_mode": "reuse"})
+        exporter.export(scene, "pc")
+        os.replace(export_path, legacy)
+        exporter.set_export_settings(scene, {"pvs_mode": "off"})
         status = exporter.export(scene, "pc")
         check("mesh bakes: prepared export succeeds", status.get("state") == "done", counts_text(status))
         exporter.save(scene, save_as)
@@ -2493,7 +2507,11 @@ def phase_graph_meshes(args, work):
         memory = next(entry for entry in reader.call("get_geometry_graph_memory")["graphs"]
                       if entry["scene"] == reopened and entry["graph_mesh"] == graph_name)
         check("mesh bakes: installed nodes begin released", memory["payload_count"] == 0 and not memory["evaluation_pending"], str(memory))
-        check("mesh bakes: the sidecar restores the same bound geometry", read_bound_mesh(reader, reopened, carrier) == authored_meshes[0])
+        check("mesh bakes: the sidecar restores the same geometry directly on the bound mesh prim",
+              read_bound_mesh(reader, reopened, carrier) == authored_meshes[0] and details(reader, reopened, carrier).get("mesh") is not None)
+        restored_carrier = details(reader, reopened, carrier)
+        check("mesh bakes: a sidecar hit restores the output material and physics",
+              restored_carrier.get("mesh", {}).get("materials") == [material] and restored_carrier.get("physics") is not None)
 
         reader.call("set_geometry_graph_target", {"graph_mesh": graph_name, "scene_name": reopened})
         graph = reader.call("get_geometry_graph")
@@ -2513,11 +2531,19 @@ def phase_graph_meshes(args, work):
         cold = publication(reader, reopened, graph_name)
         check("mesh bakes: a damaged sidecar item falls back to evaluation",
               not cold["restored_from_bake"] and cold["baked_input_key"] == key, str(cold))
+        reader.close(reopened)
+
+        relocated = os.path.join(run_dir, "relocated.glb")
+        shutil.copyfile(save_as, relocated)
+        relocated_scene = reader.load(relocated)
+        cold = publication(reader, relocated_scene, graph_name)
+        check("mesh bakes: a scene moved without its sidecar evaluates",
+              not cold["restored_from_bake"] and cold["baked_input_key"] == key, str(cold))
     finally:
         reader.stop()
 
     prepared = os.path.join(run_dir, "graphs.pc.erhe_prepared")
-    os.replace(os.path.join(source_dir, "graphs.pc.erhe_prepared"), prepared)
+    os.replace(export_path, prepared)
     items, records = read_store(prepared)
     document = scene_item_document(items[records["prepared.scene_key"]][4])
     graphs = document.get("extensions", {}).get("ERHE_node_graphs", {}).get("graph_meshes", [])
@@ -2529,6 +2555,15 @@ def phase_graph_meshes(args, work):
     workdir = make_workdir(work, "mesh_cache_workdir")
     cache = os.path.join(workdir, "cache", "derived_data.erhe_cache")
     prepared_hash = sha256_of(prepared)
+    editor = Asset_editor(args.editor, workdir)
+    try:
+        scene = editor.load(legacy)
+        check("mesh bakes: a mesh-only prepared Scene opens with baked geometry and no graph bakes",
+              editor.call("get_graph_meshes", {"scene_name": scene})["graph_meshes"] == [] and
+              read_bound_mesh(editor, scene, carrier)[2] == authored_meshes[0][2] and
+              read_bound_mesh(editor, scene, fallback_carrier)[2] == authored_meshes[1][2] and not os.path.exists(cache))
+    finally:
+        editor.stop()
     for label, warm in (("cold", False), ("warm", True)):
         editor = Asset_editor(args.editor, workdir)
         try:
@@ -2542,8 +2577,12 @@ def phase_graph_meshes(args, work):
             check(f"mesh bakes: {label} prepared start loads the graph binding and fallback triangles",
                   meshes[0] == authored_meshes[0] and meshes[1][0] == authored_meshes[1][0] and
                   meshes[1][2] == authored_meshes[1][2] and
+                  details(editor, scene, carrier).get("mesh") is not None and
                   details(editor, scene, carrier).get("geometry_graph_mesh", {}).get("graph_mesh") == graph_name,
                   str(meshes))
+            restored_carrier = details(editor, scene, carrier)
+            check(f"mesh bakes: {label} prepared start installs the same material and physics",
+                  restored_carrier.get("mesh", {}).get("materials") == [material] and restored_carrier.get("physics") is not None)
             if warm:
                 # An unused texture bake competes for the same limit as the live mesh bake.
                 with contextlib.closing(sqlite3.connect(cache)) as database:
@@ -4299,6 +4338,7 @@ def phase_navigation(args, work):
         stack_before = undo_stack()
 
         off = editor.export(scene)
+        off_kept_undo = undo_stack() == stack_before
         off_key = off.get("export", {}).get("scene_key")
         off_items, _ = read_store(prepared)
         check("navigation: an Export with mode off reports no navigation mesh and builds none",
@@ -4309,11 +4349,16 @@ def phase_navigation(args, work):
         # pvs_mode rebake without a region: the Export's own refusal comes before the navigation stage.
         set_mode(scene, "build")
         editor.set_export_settings(scene, {"pvs_mode": "rebake", "bake_static_to_world_space": True})
+        editor.wait_idle()
+        stack_before = undo_stack()
         refused = editor.export(scene)
+        refused_kept_undo = undo_stack() == stack_before
         check("navigation: an Export the service refuses (pvs_mode rebake without a region) builds no navigation mesh",
               (refused.get("state") == "failed") and ("refused" in refused.get("error", "")) and not navigation_status(scene).get("available"),
               refused.get("error", json.dumps(refused))[:200])
         editor.set_export_settings(scene, {"pvs_mode": "off", "bake_static_to_world_space": False})
+        editor.wait_idle()
+        stack_before = undo_stack()
 
         job_id = editor.begin_export(scene)
         stages = set()
@@ -4361,7 +4406,7 @@ def phase_navigation(args, work):
               status.get("matches") and (navigation_status(scene).get("build_count") == 1), status_text(status))
 
         check("navigation: the Exports leave the source binding and the undo stack as they were",
-              (source_binding(scene) == binding_before) and (undo_stack() == stack_before))
+              source_binding(scene) == binding_before and off_kept_undo and refused_kept_undo and undo_stack() == stack_before)
 
         # A moved mesh makes the mesh stale: the next Export builds it again.
         editor.call("set_node_transform", {"scene_name": scene, "node_name": "crate", "space": "local", "translation": [-3.0, 0.5, 3.0]})

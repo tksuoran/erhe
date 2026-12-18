@@ -9,9 +9,11 @@
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
 #include "geometry_graph/geometry_graph_mesh.hpp"
+#include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "scene/scene_root.hpp"
+#include "items.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_primitive/primitive.hpp"
@@ -25,6 +27,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <string_view>
+#include <unordered_set>
 
 namespace editor {
 
@@ -280,23 +284,132 @@ void Scene_mesh_geometry_node::resolve_reference()
     }
 }
 
+namespace {
+
+auto producer_of_mesh(erhe::scene::Mesh& mesh) -> std::shared_ptr<Graph_mesh>
+{
+    const std::optional<Geometry_graph_mesh_data> own_binding = read_geometry_graph_mesh(mesh);
+    if (own_binding.has_value()) {
+        return own_binding->graph_mesh;
+    }
+    const std::shared_ptr<Scene_root> scene = get_hosting_scene_root(&mesh);
+    const std::shared_ptr<erhe::scene::Node> parent = mesh.get_parent_node();
+    if (!scene || !parent) {
+        return {};
+    }
+    const Geometry_graph_mesh_entry* entry = scene->get_geometry_graph_mesh_system().find_entry(*parent);
+    if ((entry == nullptr) || ((entry->mesh.get() != &mesh) && (entry->ghost_mesh.get() != &mesh))) {
+        return {};
+    }
+    const std::optional<Geometry_graph_mesh_data> binding = read_geometry_graph_mesh(*parent);
+    return binding.has_value() ? binding->graph_mesh : nullptr;
+}
+
+}
+
+auto Scene_mesh_geometry_node::get_graph_mesh_producer() const -> std::shared_ptr<Graph_mesh>
+{
+    const std::shared_ptr<erhe::scene::Mesh> mesh = m_mesh_reference.get_as<erhe::scene::Mesh>();
+    if (mesh) {
+        return producer_of_mesh(*mesh);
+    }
+    const std::shared_ptr<Scene_root> scene = get_owning_scene_root();
+    const std::string_view mesh_name = m_mesh_reference.get_key().name;
+    if (!scene || mesh_name.empty()) {
+        return {};
+    }
+    // On scene load, generated children appear only after their graph publishes.
+    erhe::scene::Mesh*            named_mesh = nullptr;
+    std::shared_ptr<Graph_mesh> producer;
+    bool                        ambiguous = false;
+    scene->get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) {
+        const std::string_view name = node->get_name();
+        if (mesh_name == name) {
+            named_mesh = dynamic_cast<erhe::scene::Mesh*>(node.get());
+            if (named_mesh != nullptr) {
+                return false;
+            }
+        }
+        if (!mesh_name.starts_with(name)) {
+            return true;
+        }
+        const std::string_view suffix = mesh_name.substr(name.size());
+        if ((suffix != " Mesh") && (suffix != " Ghost Mesh")) {
+            return true;
+        }
+        const std::optional<Geometry_graph_mesh_data> binding = read_geometry_graph_mesh(*node);
+        if (binding.has_value() && binding->graph_mesh) {
+            ambiguous = ambiguous || (producer && (producer != binding->graph_mesh));
+            producer = binding->graph_mesh;
+        }
+        return true;
+    });
+    if (named_mesh != nullptr) {
+        return producer_of_mesh(*named_mesh);
+    }
+    return ambiguous ? nullptr : producer;
+}
+
+namespace {
+
+auto reaches_graph(const Graph_mesh& graph, const Graph_mesh& target, std::unordered_set<const Graph_mesh*>& seen) -> bool
+{
+    if (&graph == &target) {
+        return true;
+    }
+    if (!seen.insert(&graph).second) {
+        return false;
+    }
+    for (const std::shared_ptr<Geometry_graph_node>& node : graph.nodes()) {
+        const Scene_mesh_geometry_node* source = dynamic_cast<const Scene_mesh_geometry_node*>(node.get());
+        const std::shared_ptr<Graph_mesh> producer = (source != nullptr) ? source->get_graph_mesh_producer() : nullptr;
+        if (producer && reaches_graph(*producer, target, seen)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+auto creates_producer_cycle(const Scene_mesh_geometry_node& source, const Graph_mesh& producer) -> bool
+{
+    const std::shared_ptr<Graph_mesh> consumer = source.get_owning_graph_mesh();
+    if (!consumer) {
+        return false;
+    }
+    std::unordered_set<const Graph_mesh*> seen;
+    return reaches_graph(producer, *consumer, seen);
+}
+
+}
+
 void Scene_mesh_geometry_node::prepare_for_evaluation()
 {
     resolve_reference();
+    const std::shared_ptr<Graph_mesh> producer = get_graph_mesh_producer();
+    m_producer_input_ready = !producer || ((producer->get_baked_revision() > 0) && !creates_producer_cycle(*this, *producer));
+    if (producer && m_mesh_reference.get()) {
+        std::vector<std::shared_ptr<erhe::geometry::Geometry>> previous = std::move(m_source_geometries);
+        capture_source_geometry();
+        if (previous != m_source_geometries) {
+            mark_dirty();
+        }
+    }
     if (!m_mesh_reference.get() && !m_mesh_reference.get_key().name.empty()) {
         log_graph_editor->warn("Scene_mesh_geometry_node: mesh '{}' not found (unresolved asset reference)", m_mesh_reference.get_key().name);
+    }
+}
+
+void Scene_mesh_geometry_node::on_graph_mesh_published(const Graph_mesh& graph)
+{
+    if ((get_graph_mesh_producer().get() == &graph) && !creates_producer_cycle(*this, graph)) {
+        prepare_for_evaluation();
     }
 }
 
 auto Scene_mesh_geometry_node::append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool
 {
     const std::shared_ptr<erhe::scene::Mesh> mesh = m_mesh_reference.get_as<erhe::scene::Mesh>();
-    if (!mesh && !m_mesh_reference.get_key().name.empty()) {
-        return false;
-    }
-    // A prepared load must order graph-produced sources after their producers.
-    const std::shared_ptr<erhe::scene::Node> parent = mesh ? mesh->get_parent_node() : nullptr;
-    if (mesh && (carries_geometry_graph_mesh(*mesh) || (parent && carries_geometry_graph_mesh(*parent)))) {
+    if ((!mesh && !m_mesh_reference.get_key().name.empty()) || !m_producer_input_ready) {
         return false;
     }
     inputs.fields().add_uint_setting("primitive_count", m_source_geometries.size());

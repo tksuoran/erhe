@@ -12,6 +12,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::asset_store`: `Item_kind::graph_mesh_bake` identifies geometry graph output meshes.
 - `erhe::geometry`: `Geometry::restore_edge_connectivity()` rebuilds edge lookups from the existing edges and preserves their indices and attributes.
 - `erhe::gltf`: `Gltf_export_arguments::excluded_mesh_data` keeps a mesh node and its children in the export while omitting its mesh data.
+- `erhe::gltf`: `ERHE_node.prim_class` supports a Mesh prim whose graph supplies its geometry on load.
 
 - `erhe::scene`: `Animation::start_time_property` and `Animation::end_time_property` define editable preview bounds in seconds, separately from the keyed range. Authored bounds round-trip through the glTF `ERHE_animation` extension.
 

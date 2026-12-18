@@ -6774,7 +6774,8 @@ private:
         log_gltf->trace("Node: node index = {}, name = {}", node_index, node.name);
 
         const std::map<std::size_t, Gltf_node_prim_class>::const_iterator prim_class = m_node_prim_classes.find(node_index);
-        if (prim_class != m_node_prim_classes.end()) {
+        const bool declares_mesh = (prim_class != m_node_prim_classes.end()) && (prim_class->second.prim_class == "Mesh");
+        if ((prim_class != m_node_prim_classes.end()) && !declares_mesh) {
             parse_prim_node(node_index, node, node_name, prim_class->second, parent);
             return;
         }
@@ -6813,7 +6814,7 @@ private:
         // node carrying two of the three is the prim of the first in the
         // order mesh > camera > light, and the others become its child prims
         // with identity transforms (doc/editor/scene_serialization.md).
-        const bool node_is_mesh   = node.meshIndex.has_value() && instances.empty();
+        const bool node_is_mesh   = (node.meshIndex.has_value() || declares_mesh) && instances.empty();
         const bool node_is_camera = !node_is_mesh && node.cameraIndex.has_value();
         const bool node_is_light  = !node_is_mesh && !node_is_camera && node.lightIndex.has_value();
         // A node carrying ERHE_curve is a Curve prim (doc/gltf_extensions/ERHE_curve.md); the
@@ -6828,9 +6829,17 @@ private:
             curve->set_path(curve_path->second);
             return curve;
         };
+        const auto make_mesh = [&]() -> std::shared_ptr<erhe::scene::Mesh> {
+            if (node.meshIndex.has_value()) {
+                return clone_mesh(node_name);
+            }
+            const std::shared_ptr<erhe::scene::Mesh> mesh = std::make_shared<erhe::scene::Mesh>(node_name);
+            mesh->layer_id = m_arguments.mesh_layer_id;
+            return mesh;
+        };
         std::shared_ptr<erhe::scene::Xformable> erhe_node =
             node_is_mesh
-                ? std::static_pointer_cast<erhe::scene::Xformable>(clone_mesh(node_name))
+                ? std::static_pointer_cast<erhe::scene::Xformable>(make_mesh())
                 : node_is_camera
                     ? std::static_pointer_cast<erhe::scene::Xformable>(instantiate_camera(node.cameraIndex.value(), node_name))
                     : node_is_light
@@ -14050,7 +14059,8 @@ private:
         std::shared_ptr<erhe::scene::Mesh> erhe_mesh = std::dynamic_pointer_cast<erhe::scene::Mesh>(
             const_cast<erhe::scene::Node&>(erhe_node).shared_from_this()
         );
-        if (erhe_mesh && (m_arguments.excluded_meshes.contains(erhe_mesh.get()) || m_arguments.excluded_mesh_data.contains(erhe_mesh.get()))) {
+        const bool omit_mesh_payload = erhe_mesh && m_arguments.excluded_mesh_data.contains(erhe_mesh.get());
+        if (erhe_mesh && (m_arguments.excluded_meshes.contains(erhe_mesh.get()) || omit_mesh_payload)) {
             erhe_mesh.reset();
         }
         if (erhe_mesh && ((erhe_mesh->get_flag_bits() & m_arguments.excluded_item_flag_bits) != 0)) {
@@ -14098,7 +14108,9 @@ private:
         const uint64_t baked_flag_bits = (bake_role == Node_bake_role::world_space_mesh)
             ? erhe::Item_flags::lock_channel_mask
             : uint64_t{0};
-        record_node_extensions(erhe_node, gltf_node_index, erhe_mesh, erhe_light, {}, baked_flag_bits);
+        record_node_extensions(
+            erhe_node, gltf_node_index, erhe_mesh, erhe_light, omit_mesh_payload ? ",\"prim_class\":\"Mesh\"" : "", baked_flag_bits
+        );
         if (erhe_mesh && erhe_mesh->skin) {
             // node.skinIndex is resolved by process_skins() after the node
             // pass - joint nodes may come later in traversal order.

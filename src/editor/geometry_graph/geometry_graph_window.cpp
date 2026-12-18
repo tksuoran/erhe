@@ -64,6 +64,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <unordered_set>
 
 namespace editor {
 
@@ -77,6 +78,22 @@ void mark_sink_node_dirty(erhe::graph::Pin* sink_pin)
     if (sink_node != nullptr) {
         sink_node->mark_dirty();
     }
+}
+
+auto next_dirty_producer(
+    const std::shared_ptr<Graph_mesh>& graph,
+    std::unordered_set<const Graph_mesh*>& seen
+) -> std::shared_ptr<Graph_mesh>
+{
+    seen.insert(graph.get());
+    for (const std::shared_ptr<Geometry_graph_node>& node : graph->nodes()) {
+        const Scene_mesh_geometry_node* source = dynamic_cast<const Scene_mesh_geometry_node*>(node.get());
+        const std::shared_ptr<Graph_mesh> producer = (source != nullptr) ? source->get_graph_mesh_producer() : nullptr;
+        if (producer && producer->graph().is_evaluation_needed() && !seen.contains(producer.get())) {
+            return next_dirty_producer(producer, seen);
+        }
+    }
+    return graph;
 }
 
 }
@@ -709,12 +726,16 @@ auto Geometry_graph_window::is_run_needed(Graph_mesh& graph_mesh) -> bool
 
 auto Geometry_graph_window::next_graph_needing_evaluation() -> std::shared_ptr<Graph_mesh>
 {
+    const auto order_after_producers = [](const std::shared_ptr<Graph_mesh>& graph) {
+        std::unordered_set<const Graph_mesh*> seen;
+        return next_dirty_producer(graph, seen);
+    };
     // The currently edited graph may be an orphan (asset removed from its
     // library by undo/delete while still selected); it is not reachable
     // through the content libraries below, but edits to it must still
     // evaluate or the get_geometry_graph barrier returns stale payloads.
     if (m_graph_mesh && is_run_needed(*m_graph_mesh)) {
-        return m_graph_mesh;
+        return order_after_producers(m_graph_mesh);
     }
     if (m_app_context.app_scenes != nullptr) {
         for (const std::shared_ptr<Scene_root>& scene_root : m_app_context.app_scenes->get_scene_roots()) {
@@ -724,7 +745,7 @@ auto Geometry_graph_window::next_graph_needing_evaluation() -> std::shared_ptr<G
             }
             for (const std::shared_ptr<Graph_mesh>& graph_mesh : content_library->get_all<Graph_mesh>()) {
                 if (is_run_needed(*graph_mesh)) {
-                    return graph_mesh;
+                    return order_after_producers(graph_mesh);
                 }
             }
         }
@@ -860,6 +881,7 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
             }
             if (run->lookup_store && run->input_key.has_value()) {
                 try {
+                    log_graph_editor->trace("Geometry_graph: looking up mesh bake {}", run->input_key->to_hex());
                     const std::optional<Graph_mesh_bake_geometry> cached = read_graph_mesh_bake(*run->lookup_store, *run->input_key);
                     if (cached.has_value()) {
                         for (std::size_t i = 0; i < run->shadow_nodes.size(); ++i) {
@@ -921,6 +943,7 @@ void Geometry_graph_window::finish_evaluation()
     }
     if (run->cached_output_index.has_value()) {
         if (!m_app_context.app_scenes->is_host_registered(run->target->get_item_host())) {
+            log_graph_editor->trace("Geometry_graph: discarded restored mesh bake for closed graph '{}'", run->target->get_name());
             return;
         }
         if (superseded) {
@@ -1023,6 +1046,20 @@ void Geometry_graph_window::apply_baked_products_to_bound_nodes(const std::share
     }
     for (const std::shared_ptr<Scene_root>& scene_root : m_app_context.app_scenes->get_scene_roots()) {
         scene_root->get_geometry_graph_mesh_system().apply_for_graph(graph_mesh);
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : m_app_context.app_scenes->get_scene_roots()) {
+        const std::shared_ptr<Content_library> library = scene_root->get_content_library();
+        if (!library) {
+            continue;
+        }
+        for (const std::shared_ptr<Graph_mesh>& consumer : library->get_all<Graph_mesh>()) {
+            for (const std::shared_ptr<Geometry_graph_node>& node : consumer->nodes()) {
+                Scene_mesh_geometry_node* source = dynamic_cast<Scene_mesh_geometry_node*>(node.get());
+                if (source != nullptr) {
+                    source->on_graph_mesh_published(*graph_mesh);
+                }
+            }
+        }
     }
 }
 

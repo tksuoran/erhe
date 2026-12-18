@@ -9,8 +9,6 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- **45.** Implement the geometry graph output mesh cache in
-  `doc/plans/geometry_graph/mesh_cache.md`.
 - Mesh editing: no weld after an in-place edit; per-facet texcoords with
   seams keep no LOD chain; a reparent that changes only the carrier is not
   re-resolved.

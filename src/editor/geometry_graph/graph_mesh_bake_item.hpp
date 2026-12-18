@@ -35,7 +35,7 @@ public:
     std::vector<std::byte> payload;
 };
 
-// The native mesh bake item (doc/plans/geometry_graph/mesh_cache.md D2).
+// The native mesh bake item (doc/editor/geometry_graph_mesh.md "Stored mesh bakes").
 [[nodiscard]] auto encode_graph_mesh_bake(const Graph_mesh_bake_geometry& bake) -> std::optional<Graph_mesh_bake_item>;
 [[nodiscard]] auto decode_graph_mesh_bake(std::string_view meta, std::span<const std::byte> payload) -> std::optional<Graph_mesh_bake_geometry>;
 

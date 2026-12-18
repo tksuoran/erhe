@@ -39,7 +39,7 @@ private:
 
 [[nodiscard]] auto is_self_contained_graph_mesh_node(const Geometry_graph_node& node) -> bool;
 
-// Main thread after preparing live input captures (doc/plans/geometry_graph/mesh_cache.md).
+// Main thread after preparing live input captures (doc/editor/geometry_graph_mesh.md).
 [[nodiscard]] auto capture_graph_mesh_bake_inputs(
     Graph_mesh& graph_mesh,
     std::span<const std::shared_ptr<Geometry_graph_node>> shadow_nodes = {}

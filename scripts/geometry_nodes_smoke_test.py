@@ -1296,10 +1296,13 @@ def section_bake_transform_inputs():
         fresh_graph()
         parent_name = f"Key Parent {type_name}"
         driver_name = f"Key Driver {type_name}"
-        box = add_node("mesh_box")["id"]
+        shape = add_node("mesh_sphere")["id"]
+        radius = add_node("float")["id"]
+        set_param(radius, {"value": 1.5})
+        connect(radius, 0, shape, 0)
         transform = add_node(type_name)["id"]
         output = add_node("output")["id"]
-        connect(box, 0, transform, 0)
+        connect(shape, 0, transform, 0)
         connect(transform, 0, output, 0)
 
         set_param(transform, {"transform_node": driver_name})
@@ -1332,6 +1335,40 @@ def section_bake_transform_inputs():
             moved_world_key = current_graph_publication()["baked_input_key"]
             check(S, "the world driver key changes when its parent moves",
                   bool(world_key) and bool(moved_world_key) and moved_world_key != world_key)
+            carrier = "Smoke Driven Mesh"
+            mutate("create_node", {"name": carrier, "scene_name": scene_name})
+            mutate("set_node_graph_mesh", {"node_name": carrier, "graph_mesh": _current_graph_name, "scene_name": scene_name})
+            with tempfile.TemporaryDirectory(prefix="erhe_bake_driver_") as temporary_dir:
+                path = str(pathlib.Path(temporary_dir) / "driver_mesh_bake.glb")
+                wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": path}))
+                reopened = mutate("load_scene", {"path": path})["scene_name"]
+                wait_for_scene(reopened)
+
+                def publication_at_revision(revision):
+                    for _ in range(3000):
+                        entries = call("get_graph_meshes", {"scene_name": reopened})["graph_meshes"]
+                        entry = next((graph for graph in entries if graph["name"] == _current_graph_name), {})
+                        if entry.get("baked_revision", 0) >= revision:
+                            return entry
+                        wait_frames(1)
+                    raise RuntimeError(f"driver graph did not publish revision {revision}")
+
+                restored = publication_at_revision(1)
+                memory = next(entry for entry in call("get_geometry_graph_memory")["graphs"]
+                              if entry["scene"] == reopened and entry["graph_mesh"] == _current_graph_name)
+                check(S, "the world driver graph initially restores with the radius payload released",
+                      restored["restored_from_bake"] and restored["baked_input_key"] == moved_world_key and memory["payload_count"] == 0,
+                      str(restored))
+                before = controlled_mesh(reopened, carrier)["world_aabb"]
+                mutate("set_node_transform", {"node_name": parent_name, "scene_name": reopened, "translation": [6, 0, 0]})
+                edited = publication_at_revision(2)
+                after = controlled_mesh(reopened, carrier)["world_aabb"]
+                check(S, "an external edit restores the unevaluated radius and republishes the translated sphere",
+                      not edited["restored_from_bake"] and bool(edited["baked_input_key"]) and edited["baked_input_key"] != moved_world_key and
+                      all(after[bound] == [before[bound][0] + 2.0, *before[bound][1:]] for bound in ("min", "max")),
+                      f"{before} -> {after}")
+                mutate("close_scene", {"scene_name": reopened})
+            mutate("set_node_graph_mesh", {"node_name": carrier, "graph_mesh": "", "scene_name": scene_name})
 
 
 def section_bake_geometry_inputs():
@@ -1494,6 +1531,137 @@ def section_bake_input_key():
 
     add_node("output")
     check(S, "a second mesh output makes the graph ineligible", current_graph_publication()["baked_input_key"] is None)
+
+
+def section_bake_producer_inputs():
+    S = "bake-producer-inputs"
+    scene = scene_name_of_test()
+    producer, consumer = "Smoke Mesh Producer", "Smoke Mesh Consumer"
+    source_carrier, sink_carrier = "Smoke Producer Carrier", "Smoke Consumer Carrier"
+
+    def create_asset(name, binding):
+        mutate("create_node", {"name": binding, "scene_name": scene})
+        mutate("create_graph_mesh", {"name": name, "scene_name": scene})
+        mutate("set_node_graph_mesh", {"scene_name": scene, "node_name": binding, "graph_mesh": name})
+
+    def publications(in_scene):
+        return {entry["name"]: entry for entry in call("get_graph_meshes", {"scene_name": in_scene})["graph_meshes"]}
+
+    create_asset(consumer, sink_carrier)
+    source = add_node("scene_mesh")["id"]
+    set_param(source, {"mesh": source_carrier + " Mesh"})
+    output = add_node("output")["id"]
+    connect(source, 0, output, 0)
+    get_graph()
+    check(S, "the unresolved source has no key", publications(scene)[consumer]["baked_input_key"] is None)
+
+    mutate("create_node", {"name": source_carrier, "scene_name": scene})
+    mutate("create_graph_mesh", {"name": producer, "scene_name": scene})
+    box = add_node("mesh_box")["id"]
+    producer_output = add_node("output")["id"]
+    connect(box, 0, producer_output, 0)
+    get_graph()
+    mutate("set_node_graph_mesh", {"scene_name": scene, "node_name": source_carrier, "graph_mesh": producer})
+    get_graph()
+    first = publications(scene)[consumer]
+    check(S, "binding an already published producer resolves and re-evaluates the consumer",
+          bool(first["baked_input_key"]) and controlled_mesh_facets(scene, sink_carrier) == 24, str(first))
+
+    set_param(box, {"subdivisions": [2, 2, 2]})
+    get_graph()
+    second = publications(scene)[consumer]
+    facets = controlled_mesh_facets(scene, sink_carrier)
+    check(S, "producer edits refresh the consumed geometry and the consumer key",
+          bool(second["baked_input_key"]) and second["baked_input_key"] != first["baked_input_key"] and facets > 24, str(second))
+
+    direct_carrier = "Smoke Producer Direct Mesh"
+    mutate("create_shape", {"shape": "box", "name": direct_carrier, "scene_name": scene})
+    mutate("set_node_graph_mesh", {"scene_name": scene, "node_name": direct_carrier, "graph_mesh": producer})
+    mutate("set_geometry_graph_target", {"graph_mesh": consumer, "scene_name": scene})
+    direct_source = add_node("scene_mesh")["id"]
+    set_param(direct_source, {"mesh": direct_carrier})
+    join = add_node("join")["id"]
+    connect(direct_source, 0, join, 0)
+    connect(source, 0, join, 0)
+    connect(join, 0, output, 0)
+    get_graph()
+    before_save = publications(scene)[consumer]["baked_input_key"]
+    with tempfile.TemporaryDirectory(prefix="erhe_bake_producer_") as temporary_dir:
+        path = str(pathlib.Path(temporary_dir) / "producer_order.glb")
+        wait_for_save(call, mutate("save_scene", {"scene_name": scene, "path": path}))
+        loaded = mutate("load_scene", {"path": path})["scene_name"]
+        check(S, "the scene with produced inputs opens", wait_for_scene(loaded))
+        get_graph()
+        copies = publications(loaded)
+        check(S, "the producer and consumer both restore on their first publication",
+              all(copies[name]["restored_from_bake"] and copies[name]["baked_revision"] == 1 for name in (producer, consumer)) and
+              bool(before_save) and copies[consumer]["baked_input_key"] == before_save and
+              controlled_mesh_facets(loaded, sink_carrier) == facets * 2 and node_details(loaded, direct_carrier).get("mesh") is not None,
+              str(copies.get(consumer)))
+        mutate("close_scene", {"scene_name": loaded})
+
+    mutate("set_geometry_graph_target", {"graph_mesh": producer, "scene_name": scene})
+    feedback = add_node("scene_mesh")["id"]
+    set_param(feedback, {"mesh": sink_carrier + " Mesh"})
+    disconnect(box, 0, producer_output, 0)
+    connect(feedback, 0, producer_output, 0)
+    get_graph()
+    cycle = publications(scene)
+    wait_frames(5)
+    settled = publications(scene)
+    check(S, "a cyclic source runs without keying or repeatedly publishing",
+          cycle[producer]["baked_input_key"] is None and
+          all(cycle[name]["baked_revision"] == settled[name]["baked_revision"] for name in (producer, consumer)),
+          str(cycle[producer]))
+    mutate("set_node_graph_mesh", {"scene_name": scene, "node_name": source_carrier, "graph_mesh": ""})
+    mutate("set_node_graph_mesh", {"scene_name": scene, "node_name": direct_carrier, "graph_mesh": ""})
+    mutate("set_node_graph_mesh", {"scene_name": scene, "node_name": sink_carrier, "graph_mesh": ""})
+
+
+def section_bake_lookup_close():
+    S = "bake-lookup-close"
+    original_scenes = {entry["name"] for entry in call("list_scenes")["scenes"]}
+    mutate("create_scene")
+    scene = None
+    for _ in range(3000):
+        created = {entry["name"] for entry in call("list_scenes")["scenes"]} - original_scenes
+        if created:
+            scene = created.pop()
+            break
+        wait_frames(1)
+    if scene is None:
+        raise RuntimeError("empty scene was not created")
+    name = "Smoke Close During Mesh Lookup"
+    mutate("create_graph_mesh", {"scene_name": scene, "name": name})
+    box = add_node("mesh_box")["id"]
+    subdivide = add_node("subdivide")["id"]
+    set_param(subdivide, {"iterations": 6})
+    connect(box, 0, subdivide, 0)
+    connect(subdivide, 0, add_node("output")["id"], 0)
+    get_graph()
+    key = call("get_graph_meshes", {"scene_name": scene})["graph_meshes"][0]["baked_input_key"]
+    with tempfile.TemporaryDirectory(prefix="erhe_close_mesh_lookup_") as temporary_dir:
+        path = str(pathlib.Path(temporary_dir) / "close_mesh_lookup.glb")
+        wait_for_save(call, mutate("save_scene", {"scene_name": scene, "path": path}))
+        mutate("close_scene", {"scene_name": scene})
+        call("set_log_levels", {"loggers": {"editor.graph_editor": "trace"}})
+        try:
+            mark = log_size()
+            reopened = mutate("load_scene", {"path": path})["scene_name"]
+            if not wait_for_scene(reopened):
+                raise RuntimeError(f"scene {reopened} did not open")
+            mutate("close_scene", {"scene_name": reopened})
+            for _ in range(3000):
+                scenes = {entry["name"] for entry in call("list_scenes")["scenes"]}
+                if reopened not in scenes and call("get_async_status").get("idle"):
+                    break
+                wait_frames(1)
+            trace = log_tail(mark)
+            check(S, "closing the scene discards its in-flight mesh bake",
+                  reopened not in scenes and bool(key) and f"looking up mesh bake {key}" in trace and
+                  f"discarded restored mesh bake for closed graph '{name}'" in trace)
+        finally:
+            call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
 
 
 def section_graph_mesh_asset():
@@ -1767,6 +1935,8 @@ def main():
         section_bake_geometry_inputs,
         section_bake_group_inputs,
         section_bake_input_key_in_flight,
+        section_bake_producer_inputs,
+        section_bake_lookup_close,
         section_graph_mesh_asset,
         section_residency,
         section_stress,

@@ -485,10 +485,8 @@ brushes and scene-mesh primitives the worker reads. The worker hashes the
 geometry's topology and attribute bytes in primitive order, and uses the
 same group file bytes for parsing and key construction. The group tree is
 keyed in nesting order. Eligible groups contain self-contained nodes. `get_graph_meshes` reports the key as `baked_input_key`.
-The gates are `geometry_nodes_smoke_test.py --only
-bake_input_key,bake_transform_inputs,bake_geometry_inputs,bake_group_inputs,graph_mesh_asset` and
-`sdf_function_verify.py --only-curves`. The storage design is in
-`doc/plans/geometry_graph/mesh_cache.md`.
+See `doc/editor/geometry_graph_mesh.md` "Stored mesh bakes" for publication
+and loading.
 
 `save_graph()` / `load_graph()` / `clear_graph()`, JSON version 1:
 
@@ -805,8 +803,6 @@ of `erhe::graph`, unrelated to this feature despite the similar shape.
 
 ## Future work
 
-- [plans/geometry_graph/mesh_cache.md](../plans/geometry_graph/mesh_cache.md) -
-  reuse published meshes on load.
 - [plans/geometry_graph/geometry_nodes.md](../plans/geometry_graph/geometry_nodes.md) -
   the field system, further node types and curve geometry.
 - [plans/geometry_graph/attribute_projection.md](../plans/geometry_graph/attribute_projection.md) -

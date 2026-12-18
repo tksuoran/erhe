@@ -919,6 +919,8 @@ texture graphs (`graph_bake` items, `doc/editor/graph_texture.md` "Stored
 bakes") are asked for under the keys of the graphs as they are: those of an
 earlier edit are unreferenced. They too are left out of the prepared asset
 comparison, and `all` drops them.
+The current mesh graph publications' `graph_mesh_bake` items follow the same
+status and drop rules as texture graph bakes and have no target.
 
 Item drops remove in one write transaction and then `VACUUM`
 (`drop_store_items()`); the next Export makes the dropped items again. The
