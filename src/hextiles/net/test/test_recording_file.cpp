@@ -564,6 +564,23 @@ TEST_F(Recording_file_test, a_winner_that_is_not_among_the_players_does_not_end_
     EXPECT_NE(read_recording_file(get_tiles(), path).recording_status, Recording_status::locked);
 }
 
+TEST_F(Recording_file_test, notes_after_the_end_of_the_game_do_not_hide_it_from_the_list)
+{
+    Written_game game{directory, 20, 1'750'000'000};
+    const std::filesystem::path path = game.path;
+    game.close();
+    std::string text = read_text(path) + "{\"commands\":20,\"turn\":3,\"type\":\"end\",\"winner\":1}\n";
+    for (int i = 0; i < max_note_count; ++i) {
+        text += "{\"player\":1,\"position\":20,\"text\":\"" + std::string(max_note_length, 'x') + "\",\"type\":\"note\"}\n";
+    }
+    write_text(path, text);
+    EXPECT_TRUE(read_recording_file(get_tiles(), path).is_finished);
+    const Recording_summary summary = read_recording_summary(get_tiles(), path);
+    EXPECT_TRUE(summary.is_finished);
+    EXPECT_EQ(summary.winner, 1);
+    EXPECT_EQ(summary.turn, 3);
+}
+
 TEST_F(Recorded_host, every_game_is_written_as_it_is_played_and_the_file_is_the_recording)
 {
     ASSERT_NO_FATAL_FAILURE(open_host(directory));
@@ -621,6 +638,28 @@ TEST_F(Recorded_host, names_of_players_do_not_decide_where_the_file_goes)
     ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
     EXPECT_EQ(result.recording->header.players[0].name, "../../outside") << "the names are in the file, as text";
     EXPECT_EQ(result.recording->header.players[1].name, "a/b\\c:d");
+}
+
+TEST_F(Recorded_host, a_client_can_not_make_the_recording_unreadable_with_the_name_of_a_city)
+{
+    ASSERT_NO_FATAL_FAILURE(open_host(directory));
+    ASSERT_NO_FATAL_FAILURE(join("Ann", Seat_kind::agent));
+    ASSERT_NO_FATAL_FAILURE(join("Bob", Seat_kind::agent));
+    ASSERT_NO_FATAL_FAILURE(start(make_random_game_map(Start::with_city), make_random_game_parameters(1, Start::with_city)));
+    const std::filesystem::path path = host.get_recording_path();
+    const std::vector<Unit>&    units = clients[0]->get_view()->own_units;
+    const std::vector<Unit>::const_iterator city = std::find_if(units.begin(), units.end(), [](const Unit& unit) -> bool { return is_city(get_tiles(), unit); });
+    ASSERT_NE(city, units.end());
+    std::vector<Command_result> results;
+    clients[0]->set_result_handler([&results](const uint32_t, const Command_result result) -> void { results.push_back(result); });
+    ASSERT_NE(clients[0]->send_command(Rename_city_command{.city = city->id, .name = "a\x01" "b"}), no_request);
+    ASSERT_NE(clients[0]->send_command(Rename_city_command{.city = city->id, .name = "Oulu"}), no_request);
+    ASSERT_TRUE(poll_until([&results]() -> bool { return results.size() == 2; }));
+    EXPECT_NE(results[0], Command_result::ok);
+    EXPECT_EQ(results[1], Command_result::ok);
+    host.close();
+    const Recording_result result = read_recording_file(get_tiles(), path);
+    EXPECT_EQ(result.recording_status, Recording_status::ok) << result.message;
 }
 
 TEST_F(Recorded_host, a_host_without_a_directory_writes_nothing)

@@ -7,6 +7,7 @@ session are written to fake_claude_arguments_<n>.json, the pids of the stand-in 
 
 Environment: FAKE_CLAUDE_MODE=hang waits for a signal after the init message; FAKE_CLAUDE_EARLY_NAME=<name> makes the first
 session of that player end after two turns while the game goes on; FAKE_CLAUDE_RESIGN_NAME=<name> resigns after four turns.
+A file "resign" in the working directory makes the stand-in resign in its next turn. One whose player is out ends its session.
 """
 
 import json
@@ -21,7 +22,7 @@ TURNS_BEFORE_EARLY_END = 2
 TURNS_BEFORE_RESIGNING = 4
 USAGE = {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 300, "cache_creation_input_tokens": 4000}
 COST_USD = 0.25
-MAX_WAITS = 400
+MAX_WAITS = 4000
 
 
 def read_arguments(argv):
@@ -93,13 +94,13 @@ def play(server, name, session_number, directory, statistics):
         text = server.call("wait", {"timeout_s": 5})
         statistics["turns"] += 1
         say({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "mcp__hextiles__wait"}]}})
-        if "GAME OVER" in text or "NO CONNECTION" in text:
+        if "GAME OVER" in text or "NO CONNECTION" in text or "you are out of the game" in text:
             server.call("note", {"text": f"{name}: the rules read well."})
             return
         if "YOUR TURN" not in text:
             continue
         turns_done = count_lines(turns_path)
-        if resigns and (turns_done >= TURNS_BEFORE_RESIGNING):
+        if (resigns and (turns_done >= TURNS_BEFORE_RESIGNING)) or os.path.exists(os.path.join(directory, "resign")):
             server.call("command", {"commands": ["resign"]})
             continue
         server.call("command", {"commands": ["end_round"]})

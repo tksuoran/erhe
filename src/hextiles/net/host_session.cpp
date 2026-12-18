@@ -203,6 +203,11 @@ auto Host_session::get_live_recording() const -> std::shared_ptr<const Game_reco
     return is_open ? m_recording : nullptr;
 }
 
+void Host_session::set_recording_handler(std::function<void()> handler)
+{
+    m_recording_handler = std::move(handler);
+}
+
 auto Host_session::get_recording_error() const -> const std::string&
 {
     return m_recording_error;
@@ -531,6 +536,9 @@ void Host_session::handle(Peer& peer, const Note_message& message)
         m_recording_writer->write_note(m_recording->notes.back());
         check_recording_writer();
     }
+    if (m_recording_handler) {
+        m_recording_handler();
+    }
     ++seat.note_count;
     if (seat.note_count == max_note_count) {
         log_session->warn("{} has written {} notes; the rest is dropped", seat.name, max_note_count);
@@ -592,6 +600,9 @@ auto Host_session::run_command(const int player, const Command_issuer issuer, co
         if (m_recording_writer) {
             m_recording_writer->write_command(m_tiles, m_state, m_recording->commands.size(), m_recording->commands.back());
             check_recording_writer();
+        }
+        if (m_recording_handler) {
+            m_recording_handler();
         }
         add_events();
         for (int other = 0; other < get_player_count(); ++other) {

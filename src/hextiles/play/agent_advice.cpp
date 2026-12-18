@@ -48,7 +48,7 @@ constexpr std::array c_command_advice{
     Advice<Command_result>{Command_result::bad_unit_type,          "bad_unit_type",          "Take a type of the table in get_rules."},
     Advice<Command_result>{Command_result::production_not_allowed, "production_not_allowed", "Take a type of the table in get_rules."},
     Advice<Command_result>{Command_result::technology_too_low,     "technology_too_low",     "Build something else now; technology grows with every round you end."},
-    Advice<Command_result>{Command_result::name_too_long,          "name_too_long",          "Take a shorter name."},
+    Advice<Command_result>{Command_result::name_not_valid,         "name_not_valid",         "Take a name of at most 32 bytes without control characters."},
     Advice<Command_result>{Command_result::unit_can_not_capture,   "unit_can_not_capture",   "Send a unit of a type that can capture: see get_rules."},
     Advice<Command_result>{Command_result::not_on_city_terrain,    "not_on_city_terrain",    "Go onto a hex of get_state 'cities to take' first."},
     Advice<Command_result>{Command_result::city_already_here,      "city_already_here",      "It is a city already; give the unit something else to do."},

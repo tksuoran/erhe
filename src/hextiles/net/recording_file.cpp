@@ -4,6 +4,7 @@
 #include "game_rules.hpp"
 #include "json_reader.hpp"
 #include "map.hpp"
+#include "name_text.hpp"
 #include "protocol.hpp"
 #include "session_log.hpp"
 
@@ -28,7 +29,8 @@ namespace hextiles {
 
 namespace {
 
-constexpr std::size_t   summary_tail_size = 192 * 1024; // the list reads this much of the end of a file
+constexpr std::size_t   summary_tail_size = 192 * 1024; // the list reads this much of the end of a file, and more while it has notes only
+constexpr std::uint64_t max_notes_size    = 32 * 1024 * 1024; // of all players, with the escaped characters of JSON
 constexpr std::size_t   read_chunk_size   = 64 * 1024;
 constexpr int           max_parameter     = 1000;
 constexpr std::size_t   max_event_count   = 4096;       // of one command
@@ -225,11 +227,6 @@ private:
     return Recording_result{.recording_status = status, .message = std::move(message)};
 }
 
-[[nodiscard]] auto has_control_character(const std::string_view text) -> bool
-{
-    return std::any_of(text.begin(), text.end(), [](const char c) -> bool { return (static_cast<unsigned char>(c) < 0x20u) || (c == 0x7f); });
-}
-
 // Whether the three numbers of the header are the ones of this program; the refusals name both values
 [[nodiscard]] auto find_version_refusal(const Tiles& tiles, const Json& json) -> std::optional<Recording_result>
 {
@@ -412,18 +409,13 @@ private:
     return line;
 }
 
-[[nodiscard]] auto is_name_text_ok(const std::string& name) -> bool
-{
-    return (name.size() <= static_cast<std::size_t>(max_name_length)) && !has_control_character(name);
-}
-
 [[nodiscard]] auto are_names_ok(const Game_command& command) -> bool
 {
     if (const Capture_command* const capture = std::get_if<Capture_command>(&command)) {
-        return is_name_text_ok(capture->name);
+        return is_valid_city_name(capture->name);
     }
     if (const Rename_city_command* const rename = std::get_if<Rename_city_command>(&command)) {
-        return is_name_text_ok(rename->name);
+        return is_valid_city_name(rename->name);
     }
     return true;
 }
@@ -622,6 +614,49 @@ private:
     }
 }
 
+enum class Tail_content : unsigned int {
+    notes_only = 0, // the end of the game can be before them
+    other
+};
+
+// Takes the winner and the turn from the last lines of a file, which are complete
+[[nodiscard]] auto read_last_lines(std::string_view lines, Recording_summary& summary) -> Tail_content
+{
+    Tail_content content = Tail_content::notes_only;
+    while (!lines.empty()) {
+        lines.remove_suffix(1);
+        const std::size_t previous = lines.rfind('\n');
+        const std::string_view line = (previous == std::string_view::npos) ? lines : lines.substr(previous + 1);
+        lines = (previous == std::string_view::npos) ? std::string_view{} : lines.substr(0, previous + 1);
+        const Json        line_json = parse(line);
+        Json_reader       reader{line_json};
+        const std::string type = reader.get_string("type");
+        if (reader.is_ok() && (type == "note")) {
+            continue;
+        }
+        content = Tail_content::other;
+        if (!reader.is_ok()) {
+            continue;
+        }
+        if (type == "end") {
+            Json_reader end_reader{line_json};
+            summary.winner      = end_reader.get_integer("winner", no_player, static_cast<int>(summary.players.size()) - 1);
+            summary.turn        = end_reader.get_integer("turn", 0, max_parameter * 100);
+            summary.is_finished = end_reader.is_ok();
+            if (!summary.is_finished) {
+                summary.winner = no_player; // an end line that no game of these players writes
+            }
+            break;
+        }
+        if (type == "turn_end") {
+            Json_reader turn_reader{line_json};
+            summary.turn = turn_reader.get_integer("turn", 0, max_parameter * 100);
+            break;
+        }
+    }
+    return content;
+}
+
 [[nodiscard]] auto make_file_text(const std::int64_t started) -> std::string
 {
     const std::time_t time = static_cast<std::time_t>(started);
@@ -799,46 +834,27 @@ auto read_recording_summary(const Tiles& tiles, const std::filesystem::path& pat
         return summary;
     }
 
-    // The last lines tell how far the game went
-    const std::uint64_t tail_start = std::max<std::uint64_t>(header_size, (summary.file_size > summary_tail_size) ? (summary.file_size - summary_tail_size) : 0u);
-    std::string         tail(static_cast<std::size_t>(summary.file_size - tail_start), '\0');
-    std::size_t         count = 0;
-    if (!file.seek(tail_start) || !file.read(tail.data(), tail.size(), count)) {
-        return fail(Recording_status::cannot_open, "The file can not be read");
-    }
-    tail.resize(count);
-    std::size_t begin = 0;
-    if (tail_start > header_size) {
-        const std::size_t first_line_feed = tail.find('\n');
-        begin = (first_line_feed == std::string::npos) ? tail.size() : (first_line_feed + 1); // the first line is cut
-    }
-    std::size_t end = tail.rfind('\n');
-    end = (end == std::string::npos) ? begin : (end + 1); // the last line is cut when it has no line feed
-    std::string_view lines = std::string_view{tail}.substr(begin, end - begin); // complete lines, each with its line feed
-    while (!lines.empty()) {
-        lines.remove_suffix(1);
-        const std::size_t previous = lines.rfind('\n');
-        const std::string_view line = (previous == std::string_view::npos) ? lines : lines.substr(previous + 1);
-        lines = (previous == std::string_view::npos) ? std::string_view{} : lines.substr(0, previous + 1);
-        const Json  line_json = parse(line);
-        Json_reader reader{line_json};
-        const std::string type = reader.get_string("type");
-        if (!reader.is_ok()) {
-            continue;
+    // The last lines tell how far the game went. Only notes follow the end of a game, so a tail of notes is read again longer.
+    std::string tail;
+    for (std::uint64_t tail_size = summary_tail_size;; tail_size *= 4) {
+        const std::uint64_t tail_start = std::max<std::uint64_t>(header_size, (summary.file_size > tail_size) ? (summary.file_size - tail_size) : 0u);
+        std::size_t         count      = 0;
+        tail.resize(static_cast<std::size_t>(summary.file_size - tail_start));
+        if (!file.seek(tail_start) || !file.read(tail.data(), tail.size(), count)) {
+            return fail(Recording_status::cannot_open, "The file can not be read");
         }
-        if (type == "end") {
-            Json_reader end_reader{line_json};
-            summary.winner      = end_reader.get_integer("winner", no_player, static_cast<int>(summary.players.size()) - 1);
-            summary.turn        = end_reader.get_integer("turn", 0, max_parameter * 100);
-            summary.is_finished = end_reader.is_ok();
-            if (!summary.is_finished) {
-                summary.winner = no_player; // an end line that no game of these players writes
-            }
-            break;
+        tail.resize(count);
+        std::size_t begin = 0;
+        if (tail_start > header_size) {
+            const std::size_t first_line_feed = tail.find('\n');
+            begin = (first_line_feed == std::string::npos) ? tail.size() : (first_line_feed + 1); // the first line is cut
         }
-        if (type == "turn_end") {
-            Json_reader turn_reader{line_json};
-            summary.turn = turn_reader.get_integer("turn", 0, max_parameter * 100);
+        std::size_t end = tail.rfind('\n');
+        end = (end == std::string::npos) ? begin : (end + 1); // the last line is cut when it has no line feed
+        const std::string_view lines      = std::string_view{tail}.substr(begin, end - begin);
+        const bool             has_lines  = !lines.empty(); // none: a line longer than any that a game writes
+        const bool             is_at_limit = (tail_start == header_size) || (tail_size >= max_notes_size);
+        if ((read_last_lines(lines, summary) == Tail_content::other) || !has_lines || is_at_limit) {
             break;
         }
     }

@@ -2,6 +2,7 @@
 
 #include "json_reader.hpp"
 #include "map.hpp"
+#include "name_text.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -527,22 +528,17 @@ auto is_valid_player_name(const std::string_view name) -> bool
     if (name.empty() || (name.size() > static_cast<std::size_t>(max_name_length)) || (name.front() == ' ') || (name.back() == ' ')) {
         return false;
     }
-    const bool has_control_character = std::any_of(
-        name.begin(),
-        name.end(),
-        [](const char c) -> bool { return (static_cast<unsigned char>(c) < 0x20u) || (c == 0x7f); }
-    );
-    return !has_control_character && is_utf8(name);
+    return !has_control_character(name) && is_utf8(name);
 }
 
 auto is_valid_note(const std::string_view text) -> bool
 {
-    const bool has_control_character = std::any_of(
+    const bool has_other_control_character = std::any_of(
         text.begin(),
         text.end(),
         [](const char c) -> bool { return ((static_cast<unsigned char>(c) < 0x20u) && (c != '\n')) || (c == 0x7f); }
     );
-    return !text.empty() && (text.size() <= max_note_length) && !has_control_character && is_utf8(text);
+    return !text.empty() && (text.size() <= max_note_length) && !has_other_control_character && is_utf8(text);
 }
 
 } // namespace hextiles

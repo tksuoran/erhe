@@ -747,4 +747,35 @@ TEST_F(Replay_animation_test, only_steps_forward_are_animated)
     EXPECT_TRUE(animation.is_running());
 }
 
+// A step over a long round or turn is one way of many commands, like a jump of the pace
+TEST_F(Replay_animation_test, a_step_over_many_commands_shows_the_last_ones)
+{
+    const std::vector<std::string>     names{"Ann", "Bob"};
+    const std::vector<Recorded_player> players{{.name = "Ann", .kind = Seat_kind::bot}, {.name = "Bob", .kind = Seat_kind::bot}};
+    const Map                          map        = make_random_game_map(Start::with_city);
+    const Game_parameters              parameters = make_random_game_parameters(1, Start::with_city);
+    Game_state                         state;
+    std::vector<Game_event>            events;
+    std::shared_ptr<Game_recording>    long_round = std::make_shared<Game_recording>();
+    long_round->header = make_recording_header(get_tiles(), map, parameters, players);
+    ASSERT_EQ(create_game(get_tiles(), map, parameters, names, state), Setup_result::ok);
+    const std::vector<Unit>::const_iterator city = std::find_if(
+        state.units.begin(), state.units.end(), [](const Unit& unit) -> bool { return (unit.player == 0) && is_city(get_tiles(), unit); }
+    );
+    ASSERT_NE(city, state.units.end());
+    const unit_id_t city_id = city->id;
+    for (int i = 0; i < 600; ++i) {
+        const Game_command command = (i < 500) ? Game_command{Rename_city_command{.city = city_id, .name = std::to_string(i)}} : Game_command{End_round_command{}};
+        ASSERT_EQ(execute_and_record(get_tiles(), state, state.current_player, Command_issuer::player, command, *long_round, events), Command_result::ok);
+    }
+    for (const Replay_source source : {Replay_source::file, Replay_source::live}) {
+        control.open(long_round, source);
+        next_count = jump_count = 0;
+        control.step(Replay_unit::round, Search_direction::next);
+        EXPECT_EQ(control.get_position(), 501u);
+        EXPECT_EQ(next_count, 64);
+        EXPECT_EQ(jump_count, 1); // to where these begin
+    }
+}
+
 } // namespace hextiles::test

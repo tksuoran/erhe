@@ -2,6 +2,8 @@
 
 #include "agent_settings.hpp"
 #include "client_session.hpp"
+#include "host_silence.hpp"
+#include "outcome_file.hpp"
 #include "rejoin_store.hpp"
 
 #include <chrono>
@@ -22,7 +24,19 @@ enum class Connection_state : unsigned int {
     ended           // nothing more is tried; get_status_text() says why
 };
 
-// How a session of the agent ended, and what to do next
+enum class Entry_kind : unsigned int {
+    join = 0, // as a new player
+    rejoin    // with the ticket
+};
+
+// How far the game was in a session that ended
+enum class Game_phase : unsigned int {
+    not_started = 0,
+    running,
+    over
+};
+
+// What to do after the end of a session
 enum class Next_step : unsigned int {
     retry_same = 0, // the same entry again, after a delay
     rejoin,         // with the ticket
@@ -31,9 +45,8 @@ enum class Next_step : unsigned int {
 };
 
 [[nodiscard]] auto decide_next_step(
-    bool           was_in_game,
-    bool           was_rejoin,
-    bool           is_game_over,
+    Game_phase     phase,
+    Entry_kind     entry,
     Session_end    end,
     Refusal_reason refusal
 ) -> Next_step;
@@ -62,11 +75,14 @@ public:
 private:
     class Slot;
 
-    void begin_attempt(bool is_rejoin);
+    void begin_attempt(Entry_kind entry);
     void on_session_start(Slot& slot);
     void on_session_end  (Slot& slot, Session_end end);
     void decide(Slot& slot);
-    void schedule_retry(bool is_rejoin);
+    void schedule_retry(Entry_kind entry);
+    void follow_game(const Player_view& view);
+    void stop(const std::string& reason);
+    [[nodiscard]] auto is_host_there() const -> bool;
     void drop_ticket();
     [[nodiscard]] auto make_slot() -> std::unique_ptr<Slot>;
 
@@ -74,12 +90,14 @@ private:
     Agent_tools&   m_tools;
     Agent_settings m_settings;
     Rejoin_store   m_store;
+    Outcome_file   m_outcome;
+    Host_silence   m_silence;
 
     std::optional<Rejoin_ticket> m_ticket;
     std::unique_ptr<Slot>        m_active;  // the session of the tools
     std::unique_ptr<Slot>        m_pending; // a session that has not started a game yet
 
-    std::optional<bool>                                  m_retry_is_rejoin; // a try is waiting for its time
+    std::optional<Entry_kind>                            m_retry; // a try is waiting for its time
     std::chrono::steady_clock::time_point                m_retry_at;
     int                                                  m_attempt_count{0}; // tries since the last connection
     std::optional<std::string>                           m_ended_text;

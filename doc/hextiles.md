@@ -214,8 +214,9 @@ away and who is out. There is no map, no Replay window and no item for it in the
 
 `Replay_control` (`play/replay_control.hpp`) is a `Replay` with a position, a pace, a chosen view and a selection; it holds the recording for as
 long as the `Replay`. `Game::update()` gives it the time. Several commands that are due in one frame make one change of the view, and a paused
-replay does nothing. Playing and the steps forward are animated ("Animation"); a jump, a drag on the timeline, a step back and a
-change of the eyes show the new position at once. Reports are made from the recorded events for the chosen view; after a jump or a step back they cover the last 300
+replay does nothing. The host tells it of each new command and note (`Host_session::set_recording_handler()`, `on_recording_grew()`); it
+does not look for them itself. Playing and the steps forward are animated ("Animation"); a jump, a drag on the timeline, a step back and a
+change of the eyes show the new position at once. A step forward by round or turn is one way, of which the last 64 commands are animated. Reports are made from the recorded events for the chosen view; after a jump or a step back they cover the last 300
 commands. Every time `Replay_control` opens, it starts at the beginning with the whole map.
 
 ## Reviewing a game
@@ -227,7 +228,7 @@ of letters, digits and `-`, and a game of the same second gets a `_2`, `_3` suff
 
 Menu > Replays lists the files, newest first: the date, the players with their kinds, the winner or "Not finished", and the turns.
 The list is read when the window opens and on Refresh, and a file costs its first line and the last 192 KiB, so hundreds of
-large files are quick. A file that can not be opened says why instead of Open: the game is still being played (the writer holds
+large files are quick. Only where these are all notes, written after the end of the game, more of the end is read. A file that can not be opened says why instead of Open: the game is still being played (the writer holds
 the lock), the file is not a recording, or its format version, `rules_version` or definitions are not those of this program. Open
 shows the game in the windows of observing (Replay, map, Selection, Reports) with no session and no host; Close Recording in the
 Game window, or Back to Menu, returns to the menu. A game that was observed live is in the list when the host has closed it.
@@ -252,7 +253,7 @@ window; the game goes on.
 A file is untrusted input. The reader refuses before it makes objects: a header over 2 MiB, a line over 64 KiB, a file over 128 MiB,
 an unknown type, a number outside its range, a name that is not UTF-8 text, a map that does not fit the size it states. `Replay` checks
 the rest, as for a recording from the network. A cut last line is dropped; a broken line in the middle makes the file refused with its
-number. Each refusal is its own `Recording_status` and names both values, for example the format version of the file and of the program.
+number. The rules refuse a name of a city that the reader would refuse (`is_valid_city_name()`), so no player can make a recording unreadable. Each refusal is its own `Recording_status` and names both values, for example the format version of the file and of the program.
 
 ## Observing gate
 
@@ -335,8 +336,9 @@ without the oracle, below, when no type helps). Among these
 the best has the highest sum over the enemy types seen: what it destroys for its production time in single fights of
 new units, weighted by the production time of the enemies of the type that it can come next to, and less when own units
 answer that type already. A type that can fire is also valued by the shots of a round, with half of the attacks on it, and the
-better of the two counts. While no enemy was seen, all types count the same. A change of production loses the
-progress, so the type in production has an advantage.
+better of the two counts. While no enemy was seen, all types count the same. The progress of a city
+pays for any type and what is left over stays (rule R5), so neither the type in production nor the one that would be ready first
+has an advantage.
 
 `make_nearest_attack_settings()` is the bot without the oracle: every unit attacks the nearest enemy it can hurt, and a
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
@@ -398,8 +400,9 @@ socket, and it has the `Player_view` of its seat only. It links no graphics, win
 | Argument | Meaning |
 | --- | --- |
 | `--address`, `--port`, `--name` | The host, and the name of the player (`--port` and `--name` are needed; the address is 127.0.0.1 unless given) |
-| `--state <dir>` | Where the rejoin ticket is (`Rejoin_store`); `state/hextiles/agents/<name>/` of the working directory, with the name made safe for a path |
-| `--bot <seed>` | A `Bot_player` as a process, with no MCP: it joins as `bot`, rejoins after a lost connection, and the process ends 0 when the game is over or the host refuses it for good |
+| `--state <dir>` | Where the rejoin ticket (`Rejoin_store`) and `outcome.txt` are; `state/hextiles/agents/<name>/` of the working directory, with the name made safe for a path |
+| `--give-up-after <seconds>` | How long the host may give no answer before the process makes no more tries; 600 unless given. A lobby that waits is an answer, however long it takes |
+| `--bot <seed>` | A `Bot_player` as a process, with no MCP: it joins as `bot`, rejoins after a lost connection, and the process ends with 0 when the game is over, or with 1 when the host refuses it for good or gives no answer for too long (the reason is in the log) |
 | `--definitions <dir>` | The unit and terrain types; `res/hextiles` of the working directory or one above it, then of the executable's directories |
 
 Add one agent by hand with `claude mcp add hextiles -- <path>/hextiles_agent --address 127.0.0.1 --port 34567 --name Ann`.
@@ -440,14 +443,26 @@ this address, port and name; a refused ticket (`bad_token`, `game_ended`) is dro
 is tried again, the time between tries growing from 0.5 to 10 seconds. A lost connection (also a host that stopped) is rejoined with
 the ticket in the same way. The tools keep the last session while a new one connects, so they answer from the last view ("NOT CONNECTED") and
 `Agent_tools::set_session()` takes the new one when its game starts; its news say that the `goto` orders are gone. A refusal that a new try would not change (full,
-another version or definitions, name taken, game running, replaced) and a game that the host has ended ends the tries; the tools tell why. The ticket is removed when
-the game is over. The token is in no tool result and no log.
+another version or definitions, name taken, game running, replaced), a game that the host has ended and a host without an answer for `--give-up-after` end the tries; the tools tell why. The ticket is removed when
+the game is over. The token is in no tool result, in no log and not in `outcome.txt`.
+
+`outcome.txt` (`Outcome_file`) tells the program that started the agent how the game goes for it. The first line is one of these, the second one a detail for people:
+
+| Outcome | Meaning |
+| --- | --- |
+| `waiting` | No game has started |
+| `in_game` | The game runs, also while the connection is lost, and at the start of a process that has a ticket |
+| `out` | The player is out and the game goes on |
+| `game_over` | The game has a winner, who is the detail |
+| `ended` | The process makes no more tries and the game was not over; the detail has the reason |
 
 `hextiles_agent_tests` has the envelope, the line reader, the decisions after an end of the session and an `Agent_server` against a host that observes.
 `scripts/hextiles_verify.py --only-agents` runs the processes (`--only-launcher` the launcher, "Running a game of AI agents"): the envelope and the tools before a host exists, two agents through standard
 input and output that play a game from the lobby to a winner (production, goto, ranged and close attacks, the loss of one connection through a
 proxy, one process that is killed and started again), a game in which a settler captures a free city, a refused third agent, and an agent beside
-a `--bot` process. It compares every unit that a result names with the views of that player at all positions of the host's replay.
+a `--bot` process. It compares the units that each result names with the views of that player in the host's replay, up to the position that the recording file
+had when the result arrived: the host writes a command before it sends what the player sees of it, so a result never knows more. Units seen earlier are legal; what the host did
+while the result was on its way is the slack of the check.
 
 ## Running a game of AI agents
 
@@ -474,11 +489,11 @@ as follows:
 | Argument | Meaning |
 | --- | --- |
 | `--address` | The host; 127.0.0.1 unless given |
-| `--names` | The names of the players; Ann, Bob, Cid and Dora unless given |
+| `--names` | The names of the players; Ann, Bob, Cid and Dora unless given. Two names that would have the same directory are refused |
 | `--model` | The model of every session; `claude-haiku-5-5`, the cheapest current one, unless given |
 | `--prompt <file>` | The system prompt of a session instead of `DEFAULT_PROMPT` |
 | `--agent-executable`, `--definitions` | `hextiles_agent` (beside the editor of the default build tree, or `ERHE_HEXTILES_AGENT`) and `res/hextiles` of the clone |
-| `--directory` | Where the directories of the agents are made; a new directory of the temporary directory of the system unless given. A directory inside the repository is refused, since a session would load its `CLAUDE.md` |
+| `--directory` | Where the directories of the agents are made; a new directory of the temporary directory of the system unless given. One of an earlier run takes its game up again (below). A directory inside the repository is refused, since a session would load its `CLAUDE.md` |
 | `--max-budget-usd` | The limit of one session, 5 unless given (`claude --max-budget-usd`) |
 | `--time-limit-minutes` | The limit of the whole run, 60 unless given |
 | `--max-restarts` | How often a session that ends while the game runs is started again, 3 unless given |
@@ -489,7 +504,7 @@ as follows:
 
 The directory of an agent, `<directory>/<name>/`, is the working directory of its session and holds `mcp.json` (the MCP configuration: the
 server is `hextiles_agent` with the address, the port, the name and absolute paths of its state directory and the definitions), `state/` (the
-rejoin ticket of this seat: its address, port, name and token), `logs/agent_<name>.txt` (the log of `hextiles_agent`: the tries to join and the start
+rejoin ticket of this seat: its address, port, name and token; and `outcome.txt`), `logs/agent_<name>.txt` (the log of `hextiles_agent`: the tries to join and the start
 of the game, no seed and no token), and `session_<n>.jsonl` and `.err`, the output and the errors of each session. The files of the
 host, with the seed of the game and the recording, are named nowhere in it.
 
@@ -505,7 +520,6 @@ the command line:
 | `--disable-slash-commands` | No skills and commands |
 | `--no-session-persistence`, `--no-chrome` | Nothing is saved for a resume; no browser |
 | `--system-prompt` | The prompt of the launcher replaces the default system prompt of Claude Code |
-| `--exclude-dynamic-system-prompt-sections` | The working directory, the environment and the git status are not in the system prompt |
 
 The working directory is outside of the repository, so no `CLAUDE.md` of it or above is read. The launcher gives the session the environment of its own process
 without the `CLAUDE_CODE_*` variables and the like of a Claude session that started the launcher, with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`; `CLAUDE_CONFIG_DIR` stays, since it
@@ -520,14 +534,18 @@ The rules are in `get_rules` and not in the prompt.
 A long game does not fit the context of one session: `claude -p` compacts its conversation into a summary by itself when it fills (the window is `--autocompact`), and the
 prompt tells the agent to catch up with `get_state` and `full` after it. The launcher also tells a session that is started again that the game goes on.
 
-The launcher knows that the game still runs for an agent without reading anything of the host: the ticket in the state directory of the agent. `hextiles_agent` writes
-it when its game has started and removes it as soon as its view has a winner. A session that ends while the ticket is there is started again (a new session, the agent process rejoins from the
-ticket), up to `--max-restarts` times and not after the budget of a session is used up; a session that ends with no ticket is the end of that agent. A player that is out has its ticket
-until the game is over, so a session that stops when its player is out is started again until the restarts are used up.
+The launcher knows how the game goes for an agent from its `outcome.txt` ("Agent program"), without reading anything of the host. A session that ends while it says `in_game` is
+started again (a new session, the agent process rejoins from the ticket), up to `--max-restarts` times and not after the budget of a session is used up. With any other outcome
+the end of a session is the end of that agent: a player who is out gets no new session.
+
+The same `--directory` with the same address, port and names takes a game up again after Ctrl+C or the time limit: the tickets stay and the sessions are numbered on.
+The launcher refuses a directory of another game, one whose game has ended for every agent, and one that another launcher runs at the time (`launcher.lock`, a lock of the
+operating system that goes with its process).
 
 Each session writes `stream-json` (`--output-format stream-json --verbose`), one JSON object per line: the init message, each message of the model and a last `result`
 message, from which the launcher takes `usage` (input, output, cache read and cache write tokens), `total_cost_usd`, `num_turns` and the duration. The last column of the table is how the agent ended:
-`game over`, `stopped` (Ctrl+C or the time limit; the launcher then ends with 1), `budget used up`, `restarts used up` or `isolation violated`. On Ctrl+C and at the time limit the launcher
+`game over`, `out`, `stopped` (Ctrl+C, SIGTERM or the time limit), `budget used up`, `restarts used up`, `isolation violated`, `never played`, `the session did not start`, or `ended` with the reason of the
+agent program, such as a full lobby. The launcher ends with 0 when every agent has `game over` or `out`, else with 1. On Ctrl+C, on SIGTERM and at the time limit it
 sends SIGTERM to the sessions that it started, by pid, and SIGKILL to one that has not ended after 15 seconds; it never stops another process.
 
 ## Battle oracle
@@ -547,7 +565,8 @@ worth is for the caller to say.
 
 With `Attack_kind::ranged` a `Duel` is a number of shots of the attacker (rule R15), with the state of the defender after each, and the
 ranged modifier among the strike values. `predict_shot()` is for one shot at a hex with any units: exact too, with the
-experience that the attacker gains from one unit to the next, and with a city that falls only after everyone else.
+experience that the attacker gains from one unit to the next, and with a city that falls only after everyone else: one without hit points falls with its last defender, also when the
+shot does nothing to the city.
 
 A duel is only right when nobody else is in the two hexes: a unit in a city that has an owner fights together with the city.
 `estimate()` is for these: it runs the rule on a small state of its own, with a given number of samples and its own copy of
@@ -751,5 +770,5 @@ zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by th
 slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
 `--only-agents` plays the agent programs against a host that observes ("Agent program"). `--only-launcher` runs `scripts/hextiles_agents.py` with the stand-in `scripts/hextiles_fake_claude.py`
-in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its session early and is started again, the table, the isolation flags and a stop at the time limit. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
+in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its session early and is started again, the table, the isolation flags, the refusals, a game of three with a player who is out that is stopped and taken up again, and a stop at the time limit. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
 the explosion, the refusal, and what a player is told who does not see the gun.

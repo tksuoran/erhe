@@ -94,6 +94,9 @@ public:
     // A new game has a new recording, so the one returned stays as it is for who still holds it.
     [[nodiscard]] auto get_live_recording() const -> std::shared_ptr<const Game_recording>;
 
+    // Called in poll() for each command and note that the recording of the running game gets, also while the gate is closed
+    void set_recording_handler(std::function<void()> handler);
+
     [[nodiscard]] auto get_public_status() const -> Public_status;
 
     // Why the recording of the game is not written to a file, or empty; the game goes on
@@ -188,6 +191,7 @@ private:
     Game_state                  m_state;
     std::shared_ptr<Game_recording> m_recording; // of every game, also when the gate is closed
     std::unique_ptr<Recording_writer> m_recording_writer; // holds the lock of the file until close()
+    std::function<void()>       m_recording_handler;
     std::string                 m_recording_error;
     std::filesystem::path       m_recording_path;
     std::vector<Seat>           m_seats;

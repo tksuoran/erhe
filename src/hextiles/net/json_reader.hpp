@@ -28,7 +28,6 @@ constexpr int int_max = std::numeric_limits<int>::max();
 [[nodiscard]] auto is_too_deep(std::string_view text) -> bool;
 
 // Refuses overlong forms, surrogates and values above U+10FFFF
-[[nodiscard]] auto is_utf8(std::string_view text) -> bool;
 
 // A discarded value for text that is too deep or not JSON
 [[nodiscard]] auto parse(std::string_view text) -> Json;

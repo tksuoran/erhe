@@ -36,6 +36,8 @@ erhe_target_sources_grouped(
     map_projection.hpp
     movement.cpp
     movement.hpp
+    name_text.cpp
+    name_text.hpp
     pixel_lookup.cpp
     pixel_lookup.hpp
     player_view.cpp

@@ -112,7 +112,12 @@ private:
     void collect_enemies(const Player_control& control, const Player_view& view);
     void collect_sites  (const Player_view& view);
 
-    void write_section(Section& section, State_detail detail, bool is_new_round, std::string& out_text) const;
+    enum class Round_news : unsigned int {
+        none = 0,
+        own_round_began // the agent can tell from the status that its units have all points and shots
+    };
+
+    void write_section(Section& section, State_detail detail, Round_news round_news, std::string& out_text) const;
     void write_news   (std::string& out_text);
 
     const Tiles&            m_tiles;

@@ -14,10 +14,14 @@ erhe_target_sources_grouped(
     agent_settings.hpp
     bot_process.cpp
     bot_process.hpp
+    host_silence.cpp
+    host_silence.hpp
     line_reader.cpp
     line_reader.hpp
     mcp_envelope.cpp
     mcp_envelope.hpp
+    outcome_file.cpp
+    outcome_file.hpp
 )
 
 target_include_directories(${_library} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

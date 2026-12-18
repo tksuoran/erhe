@@ -18,7 +18,6 @@ constexpr double fight_rounds        = 3.0;  // how long a unit is expected to f
 constexpr int    typical_move_cost   = 15;
 constexpr double exposed_share       = 0.5;  // of the fights of a unit that keeps its distance, the ones in which it is attacked
 constexpr double smallest_loss       = 0.01;
-constexpr double change_advantage    = 1.25; // how much better another type must be than the one in production
 
 }
 
@@ -234,12 +233,7 @@ auto Production_planner::choose(
                 score += (reach > 0.0) ? (reach * opponent.weight * get_return(type_id, opponent, need)) : 0.0;
             }
         }
-        // The progress made is lost when the production changes
-        if (type_id == city.production) {
-            score *= change_advantage;
-            const int time = get_production_time(m_tiles, city.type, type_id, state.parameters.production_factor);
-            score *= static_cast<double>(time) / static_cast<double>(std::max(1, time - city.production_progress));
-        }
+        // The progress of the city pays for any type and the rest of it stays (rule R5), so it favors none
         if (score > best_score) {
             best       = type_id;
             best_score = score;

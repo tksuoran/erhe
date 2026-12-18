@@ -32,6 +32,7 @@ protected:
     {
         ASSERT_EQ(execute_and_record(get_tiles(), state, player, Command_issuer::player, command, *recording, events), Command_result::ok);
         states.push_back(state);
+        control.on_recording_grew();
     }
 
     void grow(const std::size_t count)
@@ -50,6 +51,7 @@ protected:
             }
         }
         ASSERT_EQ(recording->commands.size(), end);
+        control.on_recording_grew();
     }
 
     void end_rounds(const int count)
@@ -356,6 +358,9 @@ TEST_F(Replay_control_test, the_timeline_of_a_file_is_whole_at_once_and_that_of_
     // What the recording gets later is followed too
     ASSERT_NO_FATAL_FAILURE(grow(50));
     live.update(20.0);
+    EXPECT_EQ(live.get_index_end(), 1000u) << "nobody told it, and it does not look by itself";
+    live.on_recording_grew();
+    live.update(21.0);
     EXPECT_EQ(live.get_index_end(), 1050u);
 }
 
@@ -513,6 +518,7 @@ TEST_F(Replay_control_test, notes_appear_in_the_reports_of_the_whole_map_in_step
     EXPECT_EQ(count_notes().back(), "Ann wrote: Late");
     const std::size_t before = count_notes().size();
     recording->notes.push_back(Recorded_note{.player = 1, .position = 120, .text = "Good game"});
+    control.on_recording_grew();
     control.update(3.0);
     ASSERT_EQ(count_notes().size(), before + 1);
     EXPECT_EQ(count_notes().back(), "Bob wrote: Good game");

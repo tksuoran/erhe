@@ -306,6 +306,7 @@ void Game::carry_out(const Host_request& request)
     set_session(std::move(session));
     m_host_session = host;
     m_session->set_lobby_handler([this](const Lobby_state&) -> void { m_host_window.on_lobby_changed(); });
+    host->set_recording_handler([this]() -> void { m_replay_control.on_recording_grew(); });
     m_control.set_session(m_session.get());
     m_bot_port  = settings.port;
     m_bot_count = 0;

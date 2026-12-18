@@ -1,5 +1,8 @@
 #include "game_fixture.hpp"
 
+#include "player_view.hpp"
+#include "view_update.hpp"
+
 #include <string>
 
 namespace hextiles::test {
@@ -76,7 +79,7 @@ TEST_F(Capture, refusals)
     EXPECT_EQ(send(1, Capture_command{.unit = infantry[1]}),  Command_result::not_current_player);
 
     const std::string long_name(max_name_length + 1, 'a');
-    EXPECT_EQ(send(0, Capture_command{.unit = infantry[0], .name = long_name}), Command_result::name_too_long);
+    EXPECT_EQ(send(0, Capture_command{.unit = infantry[0], .name = long_name}), Command_result::name_not_valid);
 
     const unit_id_t missile = add(0, missile_type, free_city);
     EXPECT_EQ(send(0, Capture_command{.unit = missile}), Command_result::unit_can_not_capture);
@@ -105,6 +108,37 @@ TEST_F(Capture, a_name_of_the_longest_length_is_allowed)
     EXPECT_EQ(state.find_unit(infantry[0])->name, name);
 }
 
+// What a recording can not hold is refused, so that every game that was played can be read again
+TEST_F(Capture, a_name_is_text_without_control_characters)
+{
+    ASSERT_EQ(send(0, Move_command{.unit = infantry[0], .target = free_city}), Command_result::ok);
+    for (const std::string& name : {std::string{"a\x01" "b"}, std::string{"a\nb"}, std::string{"\x7f"}, std::string{"a\0b", 3}, std::string{"\xff"}, std::string{"a\xc3"}}) {
+        EXPECT_EQ(send(0, Capture_command{.unit = infantry[0], .name = name}), Command_result::name_not_valid) << testing::PrintToString(name);
+        EXPECT_EQ(send(0, Rename_city_command{.city = cities[0], .name = name}), Command_result::name_not_valid) << testing::PrintToString(name);
+    }
+    for (const char* const name : {"", " ", "J\xc3\xa4ms\xc3\xa4 \"2\""}) {
+        EXPECT_EQ(send(0, Rename_city_command{.city = cities[0], .name = name}), Command_result::ok) << name;
+    }
+}
+
+// The type editor can give a city fewer hit points than a captured one has
+TEST_F(Capture, the_city_has_at_most_the_hit_points_of_its_type)
+{
+    Tiles tiles{HEXTILES_TEST_RESOURCE_DIR};
+    ASSERT_EQ(send(0, Move_command{.unit = infantry[0], .target = free_city}), Command_result::ok);
+    const unit_t city_type = tiles.get_city_unit_type(3);
+    tiles.get_unit_type(city_type).hit_points = 5;
+    Player_view before;
+    Player_view after;
+    make_player_view(tiles, state, 0, {}, before);
+    ASSERT_EQ(execute(tiles, state, 0, Capture_command{.unit = infantry[0]}, events), Command_result::ok);
+    EXPECT_EQ(state.find_unit(infantry[0])->hit_points, 5);
+    make_player_view(tiles, state, 0, events, after);
+    View_update update;
+    ASSERT_EQ(make_view_update(before, after, update), View_change::changed);
+    EXPECT_EQ(apply_view_update(tiles, update, before), View_update_result::ok);
+}
+
 TEST_F(Capture, rename_a_city)
 {
     EXPECT_EQ(send(0, Rename_city_command{.city = cities[0], .name = "Kemi"}), Command_result::ok);
@@ -116,7 +150,7 @@ TEST_F(Capture, rename_a_city)
 TEST_F(Capture, rename_refusals)
 {
     const std::string long_name(max_name_length + 1, 'b');
-    EXPECT_EQ(send(0, Rename_city_command{.city = cities[0],   .name = long_name}), Command_result::name_too_long);
+    EXPECT_EQ(send(0, Rename_city_command{.city = cities[0],   .name = long_name}), Command_result::name_not_valid);
     EXPECT_EQ(send(0, Rename_city_command{.city = infantry[0], .name = "x"}),       Command_result::not_a_city);
     EXPECT_EQ(send(0, Rename_city_command{.city = cities[1],   .name = "x"}),       Command_result::not_own_unit);
     EXPECT_EQ(send(0, Rename_city_command{.city = 999,         .name = "x"}),       Command_result::no_such_unit);

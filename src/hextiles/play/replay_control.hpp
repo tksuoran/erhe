@@ -58,6 +58,9 @@ public:
     void open (std::shared_ptr<const Game_recording> recording, Replay_source source = Replay_source::live);
     void close();
 
+    // Call it when the recording has a new command or note: nothing looks at it without that
+    void on_recording_grew();
+
     // Playback follows this time; call it once per frame
     void update(double time_s);
 
@@ -112,6 +115,7 @@ private:
     void add_reports  ();
     void add_notes_up_to(std::size_t position); // the notes that were written before it, for the whole map
     void extend_index (std::size_t count);
+    [[nodiscard]] auto find_next_start(Replay_unit unit) -> std::size_t;
     void update_view  (Step_kind kind);
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
 
@@ -119,6 +123,7 @@ private:
     std::shared_ptr<const Game_recording> m_recording; // outlives the replay
     std::optional<Replay>                 m_replay;
     std::optional<Replay>                 m_index_replay; // runs ahead of m_replay to make the timeline; has no keyframes
+    bool                                  m_is_index_behind{false}; // commands wait for extend_index()
     Replay_timeline                       m_timeline;
     Replay_source                         m_source     {Replay_source::live};
     bool                                  m_is_scrubbing{false};

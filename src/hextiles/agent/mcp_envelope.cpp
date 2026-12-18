@@ -22,7 +22,7 @@ using json = nlohmann::json;
 constexpr std::size_t max_unit_text_length    = 24;
 constexpr std::size_t max_center_text_length  = 32;
 constexpr std::size_t max_command_length      = 512;
-constexpr std::size_t max_command_count       = 4 * max_batch_size;
+constexpr std::size_t max_command_count       = 4 * max_batch_size; // up to here the tool itself tells how many are too many
 constexpr std::size_t max_name_text_length    = 64;
 
 constexpr std::array<const char*, 3> c_supported_versions = {"2025-06-18", "2025-03-26", "2024-11-05"};
@@ -210,7 +210,7 @@ private:
             }
             const json& commands = arguments.at("commands");
             if (!commands.is_array() || (commands.size() > max_command_count)) {
-                check.set_error(make_tool_error_text("commands is not a list of at most 400 strings", "send a list of strings"));
+                check.set_error(make_tool_error_text(fmt::format("commands is not a list of at most {} strings", max_batch_size), "send a list of strings"));
                 return false;
             }
             for (const json& command : commands) {

@@ -310,9 +310,9 @@ not see compares with the views at all positions of the replay together, not at 
 Step 9 (the launcher, `scripts/hextiles_agents.py`) is built: `doc/hextiles.md` "Running a game of AI agents". It ran with a stand-in for
 `claude` only: step 10 checks the isolation in the init message of a real session and the fields of its result.
 
-The review (Fable) of steps 1 - 9 is done. Its fixes are one commit, "hextiles: fixes from the review of steps 1 - 9"; when `git log` has no
-such commit, they are not finished. Not covered by the review: the bot beyond production, the oracle window, the map renderer, the timing
-of animation and sound, code for Windows only.
+The review (Fable) of steps 1 - 9 is done and its findings are fixed. Not covered by the review: the bot beyond production, the oracle
+window, the map renderer, the timing of animation and sound, code for Windows only. The bot now takes the production progress as kept; that was
+compared without ranged attacks only, so step 10 also runs `Bot_comparison.DISABLED_the_new_bot_beats_the_old_one` once (78 of 80 before).
 
 10. Final pass (orchestrator). All hextiles tests, `hextiles_verify.py` with every group, then one real game: two
     LLM agents on a small map with the defaults of the observer role (A8), started with the launcher, the user or the orchestrator watching. Its token cost is unknown until this

@@ -34,44 +34,6 @@ auto is_too_deep(const std::string_view text) -> bool
     return false;
 }
 
-// Refuses overlong forms, surrogates and values above U+10FFFF
-auto is_utf8(const std::string_view text) -> bool
-{
-    const auto is_byte_within = [text](const std::size_t index, const unsigned int min, const unsigned int max) -> bool {
-        const unsigned int byte = (index < text.size()) ? static_cast<unsigned char>(text[index]) : 0u;
-        return (byte >= min) && (byte <= max);
-    };
-    for (std::size_t i = 0; i < text.size();) {
-        const unsigned int lead = static_cast<unsigned char>(text[i]);
-        std::size_t        length{1};
-        unsigned int       second_min{0x80u};
-        unsigned int       second_max{0xbfu};
-        if (lead >= 0x80u) {
-            if ((lead < 0xc2u) || (lead > 0xf4u)) {
-                return false;
-            }
-            length = (lead < 0xe0u) ? 2 : ((lead < 0xf0u) ? 3 : 4);
-            switch (lead) {
-                case 0xe0u: second_min = 0xa0u; break; // overlong below
-                case 0xedu: second_max = 0x9fu; break; // surrogates above
-                case 0xf0u: second_min = 0x90u; break; // overlong below
-                case 0xf4u: second_max = 0x8fu; break; // above U+10FFFF
-                default:                        break;
-            }
-            if (!is_byte_within(i + 1, second_min, second_max)) {
-                return false;
-            }
-            for (std::size_t k = 2; k < length; ++k) {
-                if (!is_byte_within(i + k, 0x80u, 0xbfu)) {
-                    return false;
-                }
-            }
-        }
-        i += length;
-    }
-    return true;
-}
-
 auto parse(const std::string_view text) -> Json
 {
     if (is_too_deep(text)) {

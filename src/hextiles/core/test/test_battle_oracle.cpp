@@ -409,6 +409,42 @@ TEST_F(Battle_oracle_test, an_estimate_of_one_against_one_agrees_with_the_exact_
 class Ranged_oracle_test : public Battle_oracle_test
 {
 protected:
+    // One shot at the units on city terrain, simulated and predicted; the exact result is returned in out_exact
+    void expect_shots_agree(const Battle_unit& attacker, const std::span<const Battle_unit> units, Battle_side_estimate& out_exact)
+    {
+        const Battle_side side{.units = units, .terrain = find_city_terrain(4)};
+        oracle.predict_shot(attacker, Terrain_default, side, out_exact);
+
+        constexpr int       shot_count = 20000;
+        std::vector<int>    destroyed (units.size(), 0);
+        std::vector<double> hit_points(units.size(), 0.0);
+        int                 empty_count = 0;
+        for (int i = 0; i < shot_count; ++i) {
+            fire(attacker, Terrain_default, side, 1);
+            ASSERT_FALSE(HasFatalFailure());
+            bool is_empty = true;
+            for (std::size_t unit_index = 0; unit_index < units.size(); ++unit_index) {
+                const Unit* const unit = state.find_unit(defender_ids[unit_index]);
+                is_empty = is_empty && (unit == nullptr);
+                destroyed [unit_index] += (unit == nullptr) ? 1 : 0;
+                hit_points[unit_index] += (unit == nullptr) ? 0.0 : static_cast<double>(std::max(0, unit->hit_points));
+            }
+            empty_count += is_empty ? 1 : 0;
+        }
+        const auto expect_share = [](const double probability, const int count) -> void {
+            ASSERT_GT(probability, 0.001);
+            EXPECT_NEAR(count, probability * shot_count, 4.5 * std::sqrt(probability * (1.0 - probability) * shot_count));
+        };
+        for (std::size_t unit_index = 0; unit_index < units.size(); ++unit_index) {
+            expect_share(out_exact.units[unit_index].destroyed, destroyed[unit_index]);
+            EXPECT_NEAR(hit_points[unit_index] / shot_count, out_exact.units[unit_index].expected_hit_points, 0.06) << "unit " << unit_index;
+            if (get_tiles().get_unit_type(units[unit_index].type).city_size > 0) {
+                EXPECT_EQ(out_exact.units[unit_index].destroyed, out_exact.destroyed);
+            }
+        }
+        expect_share(out_exact.destroyed, empty_count);
+    }
+
     // Two hexes away, with a unit of the same player that sees the target
     void fire(const Battle_unit& attacker, const terrain_t attacker_terrain, const Battle_side& defender, const int shots)
     {
@@ -472,46 +508,33 @@ TEST_F(Ranged_oracle_test, a_shot_at_one_unit_is_the_first_shot_of_the_pair)
 // The attacker gains experience from what it destroys, and the city falls only with the last unit
 TEST_F(Ranged_oracle_test, a_shot_at_a_stack_agrees_with_the_rule)
 {
-    const std::array<Battle_unit, 4> defenders{
-        make_unit(heavy_aa_type),
+    const std::array<Battle_unit, 4> weak{
+        Battle_unit{.type = heavy_aa_type, .experience = 10, .hit_points = 4},
         Battle_unit{.type = get_tiles().get_city_unit_type(4), .experience = 10, .hit_points = 4},
         Battle_unit{.type = panzer_type, .experience = 10, .hit_points = 3},
         Battle_unit{.type = panzer_type, .experience = 10, .hit_points = 3}
     };
-    std::array<Battle_unit, 4> weak = defenders;
-    weak[0].hit_points = 4;
-    const Battle_unit    attacker = make_unit(heavy_gun_type);
-    const Battle_side    side{.units = weak, .terrain = find_city_terrain(4)};
     Battle_side_estimate exact;
-    oracle.predict_shot(attacker, Terrain_default, side, exact);
-
-    constexpr int         shot_count = 20000;
-    std::array<int, 4>    destroyed{};
-    std::array<double, 4> hit_points{};
-    int                   empty_count = 0;
-    for (int i = 0; i < shot_count; ++i) {
-        fire(attacker, Terrain_default, side, 1);
-        ASSERT_FALSE(HasFatalFailure());
-        bool is_empty = true;
-        for (std::size_t unit_index = 0; unit_index < weak.size(); ++unit_index) {
-            const Unit* const unit = state.find_unit(defender_ids[unit_index]);
-            is_empty = is_empty && (unit == nullptr);
-            destroyed [unit_index] += (unit == nullptr) ? 1 : 0;
-            hit_points[unit_index] += (unit == nullptr) ? 0.0 : static_cast<double>(std::max(0, unit->hit_points));
-        }
-        empty_count += is_empty ? 1 : 0;
-    }
-    const auto expect_share = [](const double probability, const int count) -> void {
-        ASSERT_GT(probability, 0.001);
-        EXPECT_NEAR(count, probability * shot_count, 4.5 * std::sqrt(probability * (1.0 - probability) * shot_count));
-    };
-    for (std::size_t unit_index = 0; unit_index < weak.size(); ++unit_index) {
-        expect_share(exact.units[unit_index].destroyed, destroyed[unit_index]);
-        EXPECT_NEAR(hit_points[unit_index] / shot_count, exact.units[unit_index].expected_hit_points, 0.06);
-    }
+    expect_shots_agree(make_unit(heavy_gun_type), weak, exact);
     EXPECT_GT(exact.units[3].destroyed, exact.units[2].destroyed); // by the experience from the one before
-    expect_share(exact.destroyed, empty_count);
-    EXPECT_EQ(exact.units[1].destroyed, exact.destroyed);
+}
+
+// A defended city goes below 0 hit points and falls with its last defender, whatever the shot does to the city
+TEST_F(Ranged_oracle_test, a_city_without_hit_points_falls_with_its_last_defender)
+{
+    const unit_t city_type = get_tiles().get_city_unit_type(4);
+    for (const int hit_points : {0, -3}) {
+        const Battle_unit                city    {.type = city_type,   .experience = max_experience, .hit_points = hit_points};
+        const Battle_unit                defender{.type = panzer_type, .experience = 10,             .hit_points = 2};
+        const std::array<Battle_unit, 2> city_first{city, defender};
+        const std::array<Battle_unit, 2> city_last {defender, city};
+        for (const std::span<const Battle_unit> units : {std::span<const Battle_unit>{city_first}, std::span<const Battle_unit>{city_last}}) {
+            Battle_side_estimate exact;
+            expect_shots_agree(make_unit(artillery_type), units, exact);
+        }
+        Battle_side_estimate alone;
+        expect_shots_agree(make_unit(artillery_type), {&city, 1}, alone);
+    }
 }
 
 TEST_F(Ranged_oracle_test, who_can_not_fire_does_nothing)

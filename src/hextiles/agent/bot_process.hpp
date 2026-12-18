@@ -1,7 +1,9 @@
 #pragma once
 
+#include "agent_connection.hpp"
 #include "agent_settings.hpp"
 #include "bot_player.hpp"
+#include "host_silence.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -12,8 +14,8 @@ namespace hextiles {
 
 class Tiles;
 
-// `hextiles_agent --bot <seed>`: a Bot_player as a process. It rejoins after a lost connection, and is finished when the game is over
-// or the host refuses it for good.
+// `hextiles_agent --bot <seed>`: a Bot_player as a process. It rejoins after a lost connection, and is finished when the game is over,
+// the host refuses it for good or gives no answer for too long.
 class Bot_process
 {
 public:
@@ -23,19 +25,23 @@ public:
     void poll (int timeout_ms);
     void close();
 
-    [[nodiscard]] auto is_finished() const -> bool;
+    [[nodiscard]] auto is_finished   () const -> bool;
+    [[nodiscard]] auto get_error     () const -> const std::string&; // why it finished without the end of the game, or empty
 
 private:
-    void attempt(bool is_rejoin);
+    void attempt(Entry_kind entry);
     void decide();
+    void fail(const std::string& reason);
 
     Agent_settings                                       m_settings;
     Bot_player                                           m_bot;
     std::string                                          m_token;
-    bool                                                 m_is_rejoin  {false};
+    Host_silence                                         m_silence;
+    std::string                                          m_error;
+    Entry_kind                                           m_entry      {Entry_kind::join};
     bool                                                 m_is_finished{false};
     int                                                  m_attempt_count{0};
-    std::optional<bool>                                  m_retry_is_rejoin;
+    std::optional<Entry_kind>                            m_retry;
     std::chrono::steady_clock::time_point                m_retry_at;
 };
 

@@ -85,6 +85,7 @@ void Replay_control::close()
 {
     m_replay.reset();
     m_index_replay.reset();
+    m_is_index_behind = false;
     m_timeline.clear();
     m_recording.reset();
     m_source            = Replay_source::live;
@@ -101,14 +102,19 @@ void Replay_control::close()
     m_selected_unit = no_unit_id;
 }
 
-// The recording tells nobody that it grew, so a live one is looked at once per frame, which costs a comparison when it did not
+void Replay_control::on_recording_grew()
+{
+    if (is_open()) {
+        m_is_index_behind = true;
+        add_notes_up_to(get_position());
+    }
+}
+
 void Replay_control::update(const double time_s)
 {
-    if (!is_open()) {
-        return;
+    if (m_is_index_behind) {
+        extend_index(live_index_step);
     }
-    extend_index(live_index_step);
-    add_notes_up_to(get_position());
     if (!m_is_playing) {
         return;
     }
@@ -185,16 +191,9 @@ void Replay_control::step(const Replay_unit unit, const Search_direction directi
     }
     const std::size_t position = get_position();
     if (direction == Search_direction::next) {
-        const Replay_index_entry start = get_moment(m_replay.value().get_state());
-        std::size_t              next  = position;
-        while (next < get_end()) {
-            ++next;
-            walk_to(next, Step_kind::next);
-            if (!is_in_same(unit, start, get_moment(m_replay.value().get_state()))) {
-                break;
-            }
-        }
-        if (next != position) {
+        const std::size_t target = find_next_start(unit);
+        if (target != position) {
+            walk_to(target, Step_kind::next);
             update_view(Step_kind::next);
         }
         return;
@@ -209,6 +208,26 @@ void Replay_control::step(const Replay_unit unit, const Search_direction directi
         --target;
     }
     move_to(target, Step_kind::jump);
+}
+
+// Where the next command, round or turn begins, or the end
+auto Replay_control::find_next_start(const Replay_unit unit) -> std::size_t
+{
+    const std::size_t end = get_end();
+    if (get_position() == end) {
+        return end;
+    }
+    const Replay_index_entry start = get_moment(m_replay.value().get_state());
+    for (std::size_t next = get_position() + 1; next < end; ++next) {
+        while ((get_index_end() <= next) && m_is_index_behind) {
+            extend_index(live_index_step);
+        }
+        const Replay_index_entry* const entry = get_index_entry(next);
+        if ((entry == nullptr) || !is_in_same(unit, start, *entry)) {
+            return next; // nullptr: the recording ends there with an error
+        }
+    }
+    return end;
 }
 
 void Replay_control::jump(const Replay_marker marker, const Search_direction direction)
@@ -356,6 +375,7 @@ void Replay_control::extend_index(const std::size_t count)
         static_cast<void>(replay.go_to((count > (replay.get_end() - position)) ? replay.get_end() : (position + count)));
         m_timeline.add(replay.get_index());
     }
+    m_is_index_behind = replay.get_position() < replay.get_end();
 }
 
 void Replay_control::add_reports()

@@ -1,6 +1,7 @@
 #include "agent_server.hpp"
 
 #include "bot_player.hpp"
+#include "bot_process.hpp"
 #include "rejoin_store.hpp"
 #include "session_fixture.hpp"
 
@@ -9,6 +10,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -38,6 +40,16 @@ protected:
     {
         server.reset();
         std::filesystem::remove_all(directory);
+    }
+
+    [[nodiscard]] auto read_outcome(const std::filesystem::path& state_directory) const -> std::vector<std::string>
+    {
+        std::ifstream            file{state_directory / "outcome.txt"};
+        std::vector<std::string> lines;
+        for (std::string line; std::getline(file, line);) {
+            lines.push_back(line);
+        }
+        return lines;
     }
 
     [[nodiscard]] auto run_until(const std::function<bool()>& condition) -> bool
@@ -213,6 +225,80 @@ TEST_F(Agent_server_test, after_the_host_has_closed_the_game_every_tool_still_an
     EXPECT_TRUE(find("5")["result"]["isError"].get<bool>());
     EXPECT_FALSE(find("6")["result"]["isError"].get<bool>());
     EXPECT_TRUE(Rejoin_store{directory}.get_tickets().empty()); // nothing to come back to
+}
+
+TEST_F(Agent_server_test, the_outcome_file_tells_how_the_game_goes_for_the_agent)
+{
+    ASSERT_TRUE(run_until([this]() -> bool { return server->get_connection().get_state() == Connection_state::lobby; }));
+    EXPECT_EQ(read_outcome(directory).at(0), "waiting");
+    ASSERT_NO_FATAL_FAILURE(join("Cid"));
+    ASSERT_NO_FATAL_FAILURE(join_bot_and_start());
+    EXPECT_EQ(read_outcome(directory).at(0), "in_game");
+    send("1", "command", R"({"commands":["resign"]})");
+    ASSERT_TRUE(run_until([this]() -> bool { return read_outcome(directory).at(0) != "in_game"; }));
+    EXPECT_EQ(read_outcome(directory).at(0), "out");
+    ASSERT_NE(clients[0]->send_command(Resign_command{}), no_request);
+    ASSERT_TRUE(run_until([this]() -> bool { return read_outcome(directory).at(0) != "out"; }));
+    EXPECT_EQ(read_outcome(directory), (std::vector<std::string>{"game_over", "Bot has won"}));
+    host.close();
+    ASSERT_TRUE(run_until([this]() -> bool { return server->get_connection().get_state() == Connection_state::ended; }));
+    EXPECT_EQ(read_outcome(directory).at(0), "game_over");
+}
+
+TEST_F(Agent_server_test, a_game_that_the_host_ends_without_a_winner_is_not_over)
+{
+    ASSERT_NO_FATAL_FAILURE(join_bot_and_start());
+    host.close();
+    ASSERT_TRUE(run_until([this]() -> bool { return server->get_connection().get_state() == Connection_state::ended; }));
+    EXPECT_EQ(read_outcome(directory), (std::vector<std::string>{"ended", c_str(Refusal_reason::game_ended)}));
+}
+
+TEST_F(Agent_server_test, a_refused_agent_and_one_with_a_bad_name_have_ended)
+{
+    ASSERT_TRUE(run_until([this]() -> bool { return server->get_connection().get_state() == Connection_state::lobby; }));
+    for (const char* const name : {"Ann", " Bob"}) { // taken, and not valid
+        const std::filesystem::path other_directory = directory / "other";
+        Agent_server other{get_tiles(), Agent_settings{.port = port, .name = name, .state_directory = other_directory}, [](const std::string&) -> bool { return true; }};
+        other.start();
+        ASSERT_TRUE(run_until([&other]() -> bool { other.update(); return other.get_connection().get_state() == Connection_state::ended; }));
+        EXPECT_EQ(read_outcome(other_directory).at(0), "ended");
+        EXPECT_GT(read_outcome(other_directory).at(1).size(), 10u);
+    }
+}
+
+TEST_F(Agent_server_test, a_host_that_never_answers_is_given_up_and_a_lobby_that_waits_is_not)
+{
+    const std::chrono::milliseconds limit{300};
+    const std::filesystem::path     other_directory = directory / "other";
+    const auto                      ignore          = [](const std::string&) -> bool { return true; };
+    Agent_server waiting{get_tiles(), Agent_settings{.port = port, .name = "Dora", .state_directory = other_directory, .host_silence_limit = limit}, ignore};
+    waiting.start();
+    const std::chrono::steady_clock::time_point later = std::chrono::steady_clock::now() + (4 * limit);
+    ASSERT_TRUE(run_until([&waiting, later]() -> bool { waiting.update(); return std::chrono::steady_clock::now() > later; }));
+    EXPECT_EQ(waiting.get_connection().get_state(), Connection_state::lobby);
+    waiting.close();
+
+    server.reset();
+    host.close(); // the port has no listener now
+    host.poll(0);
+    const Agent_settings settings{.port = port, .name = "Eve", .state_directory = directory / "eve", .host_silence_limit = limit};
+    Agent_server         agent{get_tiles(), settings, ignore};
+    agent.start();
+    const std::chrono::steady_clock::time_point too_late = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    while ((agent.get_connection().get_state() != Connection_state::ended) && (std::chrono::steady_clock::now() < too_late)) {
+        agent.update();
+    }
+    ASSERT_EQ(agent.get_connection().get_state(), Connection_state::ended);
+    EXPECT_NE(agent.get_connection().get_status_text().find("gave no answer"), std::string::npos) << agent.get_connection().get_status_text();
+    EXPECT_EQ(read_outcome(directory / "eve").at(0), "ended");
+
+    Bot_process process{get_tiles(), settings, 1};
+    process.start();
+    while (!process.is_finished() && (std::chrono::steady_clock::now() < too_late)) {
+        process.poll(0);
+    }
+    EXPECT_TRUE(process.is_finished());
+    EXPECT_NE(process.get_error().find("gave no answer"), std::string::npos) << process.get_error();
 }
 
 } // namespace hextiles::test

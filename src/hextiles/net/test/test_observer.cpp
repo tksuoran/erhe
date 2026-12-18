@@ -337,6 +337,13 @@ TEST_F(Observer, a_note_reaches_the_recording_and_no_player)
     ASSERT_NO_FATAL_FAILURE(start_small());
     const std::shared_ptr<const Game_recording> recording = host.get_live_recording();
     ASSERT_NE(recording, nullptr);
+    std::size_t told_count = 0;
+    host.set_recording_handler(
+        [&told_count, &recording]() -> void {
+            ++told_count;
+            EXPECT_EQ(told_count, recording->commands.size() + recording->notes.size());
+        }
+    );
 
     EXPECT_FALSE(clients[0]->send_note(""));
     EXPECT_FALSE(clients[0]->send_note(std::string(max_note_length + 1, 'x')));
@@ -355,6 +362,7 @@ TEST_F(Observer, a_note_reaches_the_recording_and_no_player)
     EXPECT_EQ(recording->notes[2], (Recorded_note{.player = 1, .position = 2, .text = "The fighters are too strong"}));
     ASSERT_TRUE(clients[0]->send_note("Well played"));
     ASSERT_TRUE(poll_until([&recording]() -> bool { return recording->notes.size() == 4; }));
+    EXPECT_EQ(told_count, recording->commands.size() + 4) << "once for each command and note";
 
     // Bob has the result of its command, so everything from before it as well
     ASSERT_TRUE(

@@ -395,7 +395,7 @@ void State_text::collect_sites(const Player_view& view)
     }
 }
 
-void State_text::write_section(Section& section, const State_detail detail, const bool is_new_round, std::string& out_text) const
+void State_text::write_section(Section& section, const State_detail detail, const Round_news round_news, std::string& out_text) const
 {
     if (detail == State_detail::full) {
         section.given.clear();
@@ -407,7 +407,7 @@ void State_text::write_section(Section& section, const State_detail detail, cons
     for (const Row& row : section.rows) {
         const std::map<std::string, Given_row>::const_iterator i        = section.given.find(row.key);
         const bool                                             is_known =
-            (i != section.given.end()) && (i->second.text == row.text) && ((is_new_round ? std::string{} : i->second.round_text) == row.round_text);
+            (i != section.given.end()) && (i->second.text == row.text) && (((round_news == Round_news::own_round_began) ? std::string{} : i->second.round_text) == row.round_text);
         if (is_known) {
             section.given[row.key].round_text = row.round_text;
             continue;
@@ -479,7 +479,7 @@ auto State_text::make(const Player_control& control, const Session& session, con
     const Player_view& view         = *control.get_view();
     const State_detail written      = m_is_first ? State_detail::full : detail;
     const bool         is_own_turn  = view.current_player == view.player;
-    const bool         is_new_round = is_own_turn && (m_round_count != m_given_round_count); // the agent can tell from the status
+    const Round_news   round_news   = (is_own_turn && (m_round_count != m_given_round_count)) ? Round_news::own_round_began : Round_news::none;
     std::string        text         = make_status(control, session);
     write_news(text);
 
@@ -490,7 +490,7 @@ auto State_text::make(const Player_control& control, const Session& session, con
     collect_sites  (view);
     const std::size_t status_size = text.size();
     for (Section* const section : {&m_players, &m_cities, &m_units, &m_enemies, &m_open_sites}) {
-        write_section(*section, written, is_new_round, text);
+        write_section(*section, written, round_news, text);
     }
     if (text.size() == status_size) {
         text += "nothing else has changed\n";

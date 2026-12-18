@@ -207,4 +207,15 @@ TEST(Mcp_envelope, a_result_is_text_in_one_line)
     EXPECT_FALSE(json::parse(invalid, nullptr, false).is_discarded()); // an invalid byte does not break the line
 }
 
+TEST(Mcp_envelope, the_limit_of_a_batch_is_the_same_in_every_text)
+{
+    std::string commands;
+    for (int i = 0; i < 1000; ++i) {
+        commands += (i == 0) ? "\"end_round\"" : ",\"end_round\"";
+    }
+    const Envelope_input input = Mcp_envelope{}.read_line(call_text("1", "command", "{\"commands\":[" + commands + "]}"));
+    EXPECT_FALSE(input.call.has_value());
+    EXPECT_NE(input.reply.find("at most 100 strings"), std::string::npos) << input.reply;
+}
+
 } // namespace hextiles::test

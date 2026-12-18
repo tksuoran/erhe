@@ -4,6 +4,7 @@
 #include "combat.hpp"
 #include "game_state.hpp"
 #include "movement.hpp"
+#include "name_text.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
 
@@ -19,7 +20,7 @@ constexpr int capture_hit_points = 8;
 
 auto check_name(const std::string& name) -> Command_result
 {
-    return (static_cast<int>(name.size()) > max_name_length) ? Command_result::name_too_long : Command_result::ok;
+    return is_valid_city_name(name) ? Command_result::ok : Command_result::name_not_valid;
 }
 
 auto execute_command(Rule_context& context, const int player, const Set_production_command& command) -> Command_result
@@ -90,7 +91,7 @@ auto execute_command(Rule_context& context, const int player, const Capture_comm
     const unit_t     city_type = tiles.get_city_unit_type(city_size);
     const Unit_type& city_info = tiles.get_unit_type(city_type);
     unit->type                = city_type;
-    unit->hit_points          = capture_hit_points;
+    unit->hit_points          = std::min(capture_hit_points, city_info.hit_points);
     unit->terrain_defense     = 0;
     unit->move_points         = 0;
     unit->fuel                = city_info.fuel;
@@ -233,7 +234,7 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::bad_unit_type:          return "There is no such unit type";
         case Command_result::production_not_allowed: return "That unit type can not be produced";
         case Command_result::technology_too_low:     return "The technology is too low for that unit type";
-        case Command_result::name_too_long:          return "The name is too long";
+        case Command_result::name_not_valid:         return "The name is too long or is not plain text";
         case Command_result::unit_can_not_capture:   return "The unit can not capture a city";
         case Command_result::not_on_city_terrain:    return "There is no city here";
         case Command_result::city_already_here:      return "The city has an owner already";

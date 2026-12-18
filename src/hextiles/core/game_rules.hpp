@@ -129,7 +129,7 @@ enum class Command_result : unsigned int {
     bad_unit_type,
     production_not_allowed,
     technology_too_low,
-    name_too_long,
+    name_not_valid, // see is_valid_city_name()
     unit_can_not_capture,
     not_on_city_terrain,
     city_already_here,

@@ -134,6 +134,7 @@ auto main(int argc, char** argv) -> int
         ("port",        "Port of the host", cxxopts::value<int>())
         ("name",        "Player name", cxxopts::value<std::string>())
         ("state",       "Directory of the rejoin ticket (default state/hextiles/agents/<name>/)", cxxopts::value<std::string>())
+        ("give-up-after", "Seconds without any answer of the host after which no more tries are made", cxxopts::value<int>()->default_value("600"))
         ("bot",         "Play as a bot with this seed, without MCP", cxxopts::value<uint64_t>())
         ("definitions", "Directory of the unit and terrain types (default: res/hextiles of this directory or one above)", cxxopts::value<std::string>())
         ("h,help",      "Print usage");
@@ -154,6 +155,7 @@ auto main(int argc, char** argv) -> int
         settings.port    = arguments["port"].as<int>();
         settings.name    = arguments["name"].as<std::string>();
         settings.state_directory = (arguments.count("state") != 0) ? std::filesystem::path{arguments["state"].as<std::string>()} : hextiles::make_default_state_directory(settings.name);
+        settings.host_silence_limit = std::chrono::seconds{arguments["give-up-after"].as<int>()};
         if (arguments.count("bot") != 0) {
             bot_seed = arguments["bot"].as<uint64_t>();
         }
@@ -170,6 +172,10 @@ auto main(int argc, char** argv) -> int
     }
     if ((settings.port < 1) || (settings.port > 65535)) {
         std::cerr << "The port is 1 to 65535\n";
+        return EXIT_FAILURE;
+    }
+    if (settings.host_silence_limit < std::chrono::seconds{1}) {
+        std::cerr << "--give-up-after is at least 1\n";
         return EXIT_FAILURE;
     }
 
@@ -197,7 +203,7 @@ auto main(int argc, char** argv) -> int
                 bot.poll(10);
             }
             bot.close();
-            return EXIT_SUCCESS;
+            return bot.get_error().empty() ? EXIT_SUCCESS : EXIT_FAILURE;
         }
 
         hextiles::Agent_server server{tiles, settings, [&output](const std::string& line) -> bool { return output.write_line(line); }};

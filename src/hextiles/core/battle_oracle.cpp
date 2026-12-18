@@ -299,7 +299,13 @@ void Battle_oracle::predict_shot(
     start_estimate(target, out_estimate);
     const int            attacker_hit_points = m_tiles.get_unit_type(attacker.type).hit_points;
     Battle_unit_estimate* city               = nullptr;
-    m_shot_states.assign(1, Shot_state{.experience = attacker.experience, .probability = 1.0});
+    // A defended city without hit points falls with its last defender, also when the shot does nothing to the city
+    const bool is_city_down = (target.units.size() > 1) && std::any_of(
+        target.units.begin(),
+        target.units.end(),
+        [this](const Battle_unit& unit) -> bool { return (unit.hit_points <= 0) && (m_tiles.get_unit_type(unit.type).city_size > 0); }
+    );
+    m_shot_states.assign(1, Shot_state{.experience = attacker.experience, .is_city_down = is_city_down, .probability = 1.0});
     for (std::size_t i = 0; i < target.units.size(); ++i) {
         const Battle_unit&    unit       = target.units[i];
         const Unit_type&      unit_type  = m_tiles.get_unit_type(unit.type);
@@ -308,6 +314,9 @@ void Battle_oracle::predict_shot(
         Battle_unit_estimate& estimate   = out_estimate.units[i];
         if (is_city) {
             city = &estimate;
+            if (is_city_down) {
+                continue; // no hit points to lose
+            }
         }
         double lost_hit_points = 0.0;
         m_next_shot_states.clear();
@@ -324,7 +333,7 @@ void Battle_oracle::predict_shot(
                 }
             }
             estimate.destroyed           += state.probability * destroyed;
-            estimate.expected_hit_points += state.probability * (1.0 - destroyed) * static_cast<double>(hit_points);
+            estimate.expected_hit_points += state.probability * (1.0 - destroyed) * static_cast<double>(std::max(0, unit.hit_points));
             Shot_state hit  = state;
             Shot_state miss = state;
             hit .probability *= destroyed;

@@ -145,6 +145,31 @@ TEST_F(Bot_decision, builds_the_counter_to_what_it_has_seen)
     EXPECT_TRUE((against_anti_tank == infantry_unit_type) || (against_anti_tank == mech_inf)) << get_tiles().get_unit_type(against_anti_tank).name;
 }
 
+// The progress of a city counts for every type (rule R5), so what it builds now makes no difference to what is best
+TEST_F(Bot_decision, the_type_in_production_does_not_change_what_is_best_to_build)
+{
+    coordinate_t y = 2;
+    for (const unit_t type : {panzer, infantry_unit_type, mech_inf}) {
+        static_cast<void>(add(1, type, Tile_coordinate{2, y++}));
+    }
+    for (const int progress : {0, 1, 2, 4, 8}) {
+        std::vector<unit_t> wanted;
+        for (const unit_t running : {Unit_none, infantry_unit_type, anti_tank, mech_inf, panzer}) {
+            Unit& city = *state.find_unit(cities[0]);
+            city.production          = running;
+            city.production_progress = progress;
+            Bot         bot{get_tiles(), 1, 0};
+            Player_view view;
+            make_player_view(get_tiles(), state, 0, {}, view);
+            bot.on_view(view);
+            const Game_command                  command    = bot.next_command(view);
+            const Set_production_command* const production = std::get_if<Set_production_command>(&command);
+            wanted.push_back((production != nullptr) ? production->type : running);
+        }
+        EXPECT_EQ(wanted, std::vector<unit_t>(wanted.size(), wanted.front())) << "progress " << progress;
+    }
+}
+
 TEST_F(Bot_decision, a_badly_damaged_unit_goes_home_and_stays_until_it_is_repaired)
 {
     const Tile_coordinate city     = get_city_location(0);

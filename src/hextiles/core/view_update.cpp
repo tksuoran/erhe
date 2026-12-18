@@ -1,6 +1,7 @@
 #include "view_update.hpp"
 
 #include "combat.hpp"
+#include "name_text.hpp"
 #include "tile_shape.hpp"
 #include "tiles.hpp"
 
@@ -103,7 +104,7 @@ public:
             is_unit_type(unit.type) &&
             is_unit_type(unit.production) &&
             is_on_map(unit.location) &&
-            (unit.name.size() <= static_cast<std::size_t>(max_name_length)) &&
+            is_valid_city_name(unit.name) &&
             has_valid_condition(unit, tiles.get_unit_type(unit.type));
     }
 
