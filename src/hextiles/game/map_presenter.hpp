@@ -4,6 +4,8 @@
 #include "types.hpp"
 #include "unit_tile_layer.hpp"
 
+#include <glm/glm.hpp>
+
 #include <vector>
 
 namespace hextiles {
@@ -24,6 +26,9 @@ public:
     void update_view     ();
     void update_selection();
     void update_blink    (double time_s);
+
+    // The odds of an attack on the visible enemy under the pointer, beside the hex; inside the map window
+    void tooltip_imgui(Tile_coordinate position, glm::vec2 center, float half_height);
 
 private:
     [[nodiscard]] auto get_unit_tile(Tile_coordinate position, unit_id_t ignored_unit) const -> unit_tile_t;

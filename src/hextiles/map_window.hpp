@@ -116,7 +116,9 @@ class Map_window : public erhe::imgui::Framebuffer_window
 {
 public:
     // For a click of the left or the right button on a hex; a drag is no click
-    using Click_handler = std::function<void(Tile_coordinate position, erhe::window::Mouse_button button)>;
+    using Click_handler   = std::function<void(Tile_coordinate position, erhe::window::Mouse_button button)>;
+    using Hover_handler   = std::function<void(std::optional<Tile_coordinate> position)>;  // when the hex under the pointer changes
+    using Tooltip_handler = std::function<void(Tile_coordinate position, glm::vec2 center, float half_height)>; // in the window of the application
 
     Map_window(
         erhe::commands::Commands&      commands,
@@ -142,7 +144,9 @@ public:
     // Public API
     void set_map          (const Map* map, const Unit_tile_layer* unit_tiles = nullptr); // without a map the window is empty
     void set_markers      (std::span<const Map_marker> markers);
-    void set_click_handler(Click_handler handler);
+    void set_click_handler  (Click_handler handler);
+    void set_hover_handler  (Hover_handler handler);
+    void set_tooltip_handler(Tooltip_handler handler); // called inside the window while the pointer is on a hex
 
     // Commands
     [[nodiscard]] auto mouse_scroll_try_ready() const -> bool;
@@ -178,6 +182,7 @@ private:
     [[nodiscard]] auto find_tile_center(Tile_coordinate tile) const -> glm::vec2; // in the content, from its top left
 
     void handle_mouse();
+    void set_hover_tile(std::optional<Tile_coordinate> position);
     void draw_markers();
 
     // Commands
@@ -207,6 +212,8 @@ private:
 
     std::vector<Map_marker>       m_markers;
     Click_handler                 m_click_handler;
+    Hover_handler                 m_hover_handler;
+    Tooltip_handler               m_tooltip_handler;
 
     bool                          m_is_hovered    {false};
     bool                          m_is_popup_open {false};

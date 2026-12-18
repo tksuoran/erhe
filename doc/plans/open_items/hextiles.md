@@ -17,6 +17,9 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
   Keeping them needs acknowledgements. Reports that arrive with a rejoin show the current turn, not their own.
 - `get_local_addresses()` of `erhe::net` is not compiled on Windows, macOS and Android yet.
 - The shipped map has room for 32 of the 40 default land cities at distance 7.
+- Attack odds in the Selection window: an attack that does nothing to either side (0 % and 0 %) is colored as a good one;
+  it is neutral. For a stack the text tells of one enemy only; the expected loss of both sides would say more. With
+  step 5b.
 
 ## Needs the user
 

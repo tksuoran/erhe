@@ -243,6 +243,26 @@ editors write into the types directly and tell nobody, so the window compares `g
 view, and with the button Read Types Again. `Menu_window::show_battle_oracle(duel)` opens it with a given pair; the caller
 decides what it assumes of a unit that it does not know.
 
+## Attack odds
+
+With an own unit selected, the pointer on a hex with a visible enemy shows what an attack of the unit would do. A tooltip beside
+the hex (above it in the lower half of the window, so that it never covers the hex, and without taking clicks or keys) and the
+Selection window show the chance to destroy and to be destroyed, the hit points left of the unit and of the strongest enemy
+(highest production time, then hit points), what is assumed of the enemy, and notes. The Selection window keeps the odds of the
+last pointed enemy while it stays visible, and its button Open in Oracle opens the pair of the unit and the strongest enemy.
+
+`Attack_odds_calculator` (`play/attack_odds.hpp`) makes the numbers from the known state of the player and an `Enemy_memory`,
+which `Player_control` keeps like the bot does, so that damage seen in the own reports counts and the odds improve after an
+attack; the rest of an enemy is assumed as a new unit, and the text says so. Every uncarried own unit in the hex of the unit
+fights, and every visible enemy in the target (rule R8). One against one is `predict()`; a stack is `estimate()` with 500 samples
+and a `Random` of its own with a fixed seed, so the numbers do not flicker and the game is untouched, and a note says that it is an
+estimate. A city and a carried unit have no odds. `Player_control` computes them when the pointed hex (`set_pointed_hex()`,
+which `Map_window` reports when the hex under the pointer changes), the selection or the view changes.
+
+An enemy that is not next to the unit gets the odds as from the terrain the unit stands on now, with a note. An attack that is refused
+now (protection, no move points, the turn of another player) still shows its odds, with "Not now:" and the reason that
+`Player_control::check()` gives. Agents use the same class for `get_moves`.
+
 ## Matchup simulation
 
 `hextiles_sim --matchups`, started in the clone, lets every unit type that can be produced attack every other one and the
@@ -267,9 +287,10 @@ step has another value). The log names each step and the reason when one fails.
 | `{"click": {"item", "window", "index"}}`, `{"click": "<item>"}` | Left click on an ImGui item by the label it shows |
 | `{"enter": {"item", "window", "index", "text"}}` | Replaces the text of a field |
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |
+| `{"point_hex": {"x", "y"}}` | Moves the pointer onto a hex of the map, scrolled into view, without a click |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 

@@ -174,6 +174,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("click"     )) { return run_click     (step.at("click"     )); }
     if (step.contains("enter"     )) { return run_enter     (step.at("enter"     )); }
     if (step.contains("click_hex" )) { return run_click_hex (step.at("click_hex" )); }
+    if (step.contains("point_hex" )) { return run_point_hex (step.at("point_hex" )); }
     if (step.contains("key"       )) { return run_key       (step.at("key"       )); }
     if (step.contains("screenshot")) { return run_screenshot(step.at("screenshot")); }
     if (step.contains("view"      )) { return run_view      (step.at("view"      )); }
@@ -341,28 +342,44 @@ auto Input_script::run_enter(const nlohmann::json& arguments) -> Step_state
     return Step_state::done;
 }
 
-auto Input_script::run_click_hex(const nlohmann::json& arguments) -> Step_state
+// Scrolls the hex into view and moves the pointer onto it; empty until the map has found the hex under the pointer
+auto Input_script::point_at_hex(const Tile_coordinate hex) -> std::optional<glm::vec2>
 {
-    const Tile_coordinate          hex{arguments.at("x").get<coordinate_t>(), arguments.at("y").get<coordinate_t>()};
     const std::optional<glm::vec2> position = m_context.map_window.get_tile_center(hex);
     if (!position.has_value()) {
         m_status = "the hex is not in view";
         m_context.map_window.scroll_to(hex);
-        return Step_state::running;
+        return std::nullopt;
     }
     if (m_phase == 0) {
         m_input.move(position.value());
         m_phase = 1;
-        return Step_state::running;
+        return std::nullopt;
     }
     if (m_context.map_window.get_hover_tile_position() != hex) {
         m_status = "the map is not under the pointer, or finds another hex there";
         m_phase  = 0;
+        return std::nullopt;
+    }
+    return position;
+}
+
+auto Input_script::run_click_hex(const nlohmann::json& arguments) -> Step_state
+{
+    const Tile_coordinate          hex{arguments.at("x").get<coordinate_t>(), arguments.at("y").get<coordinate_t>()};
+    const std::optional<glm::vec2> position = point_at_hex(hex);
+    if (!position.has_value()) {
         return Step_state::running;
     }
     const std::string button_name = arguments.value("button", "left");
     m_input.click(position.value(), (button_name == "right") ? erhe::window::Mouse_button_right : erhe::window::Mouse_button_left);
     return Step_state::done;
+}
+
+auto Input_script::run_point_hex(const nlohmann::json& arguments) -> Step_state
+{
+    const Tile_coordinate hex{arguments.at("x").get<coordinate_t>(), arguments.at("y").get<coordinate_t>()};
+    return point_at_hex(hex).has_value() ? Step_state::done : Step_state::running;
 }
 
 auto Input_script::run_key(const nlohmann::json& arguments) -> Step_state

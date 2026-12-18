@@ -11,7 +11,8 @@
 namespace hextiles {
 
 Player_control::Player_control(const Tiles& tiles)
-    : m_tiles{tiles}
+    : m_tiles          {tiles}
+    , m_odds_calculator{tiles}
 {
 }
 
@@ -27,6 +28,10 @@ void Player_control::set_session(Session* const session)
     m_message.clear();
     m_path   .clear();
     m_selected_hex.reset();
+    m_enemies         = Enemy_memory{};
+    m_has_odds        = false;
+    m_pointed_hex.reset();
+    m_odds_target.reset();
     m_selected_unit   = no_unit_id;
     m_neighbor_count  = 0;
     m_waiting_count   = 0;
@@ -146,6 +151,16 @@ auto Player_control::get_known_state() const -> const Game_state&
     return m_known.get_state();
 }
 
+auto Player_control::get_attack_odds() const -> const Attack_odds*
+{
+    return m_has_odds ? &m_odds : nullptr;
+}
+
+auto Player_control::get_pointed_odds() const -> const Attack_odds*
+{
+    return (m_has_odds && (m_pointed_hex == m_odds.target)) ? &m_odds : nullptr;
+}
+
 auto Player_control::check(const Game_command& command) -> Command_result
 {
     return is_connected() ? m_known.check(m_tiles, command) : Command_result::not_current_player;
@@ -163,6 +178,11 @@ void Player_control::on_view(const Player_view& view)
     m_round          = view.round;
 
     m_known.update(m_tiles, view);
+    if (round_started) {
+        m_enemies.repair(m_tiles, view);
+    }
+    m_enemies.add_damage(view);
+    m_enemies.update(view);
     for (const Known_event& event : view.events) {
         Report report = make_report(m_tiles, view, event);
         report.is_new = !was_mine;
@@ -255,11 +275,46 @@ void Player_control::set_selection(const std::optional<Tile_coordinate> position
     notify(Control_change::selection);
 }
 
+void Player_control::set_pointed_hex(const std::optional<Tile_coordinate> position)
+{
+    m_pointed_hex = position;
+    update_odds();
+}
+
+auto Player_control::has_visible_enemy(const Tile_coordinate position) const -> bool
+{
+    const Player_view* const view = get_view();
+    return (view != nullptr) && std::any_of(
+        view->enemy_units.begin(),
+        view->enemy_units.end(),
+        [position](const Enemy_unit& enemy) -> bool { return enemy.location == position; }
+    );
+}
+
+void Player_control::update_odds()
+{
+    m_has_odds = false;
+    if (m_pointed_hex.has_value() && has_visible_enemy(m_pointed_hex.value())) {
+        m_odds_target = m_pointed_hex;
+    }
+    if (m_odds_target.has_value() && !has_visible_enemy(m_odds_target.value())) {
+        m_odds_target.reset();
+    }
+    const Unit* const unit = get_selected_unit();
+    if (!is_connected() || !m_odds_target.has_value() || (unit == nullptr)) {
+        return;
+    }
+    const Tile_coordinate target = m_odds_target.value();
+    const Command_result  now    = check(Move_command{.unit = unit->id, .target = target});
+    m_has_odds = m_odds_calculator.calculate(m_known.get_state(), m_enemies, *unit, target, now, m_odds);
+}
+
 void Player_control::update_hints()
 {
     m_neighbor_count = 0;
     m_path.clear();
     m_waiting_count = m_orders.get_waiting_count();
+    update_odds();
 
     const Unit* const unit = get_selected_unit();
     if ((unit == nullptr) || is_city(m_tiles, *unit)) {

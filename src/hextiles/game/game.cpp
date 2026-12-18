@@ -60,7 +60,7 @@ Game::Game(
     , m_host_window     {imgui_renderer, imgui_windows, *this, map_editor, menu_window, tile_renderer, tiles}
     , m_join_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
     , m_reports_window  {imgui_renderer, imgui_windows, m_control, map_window}
-    , m_selection_window{imgui_renderer, imgui_windows, m_control, tile_renderer, tiles}
+    , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer, tiles}
 {
     m_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
     m_map_window.set_click_handler(
@@ -72,6 +72,17 @@ Game::Game(
                 m_control.select_hex(position);
             } else {
                 m_control.order_selected(position);
+            }
+        }
+    );
+
+    m_map_window.set_hover_handler(
+        [this](const std::optional<Tile_coordinate> position) -> void { m_control.set_pointed_hex(m_is_playing ? position : std::nullopt); }
+    );
+    m_map_window.set_tooltip_handler(
+        [this](const Tile_coordinate position, const glm::vec2 center, const float half_height) -> void {
+            if (m_is_playing) {
+                m_map_presenter.tooltip_imgui(position, center, half_height);
             }
         }
     );

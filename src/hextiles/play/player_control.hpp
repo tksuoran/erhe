@@ -1,6 +1,8 @@
 #pragma once
 
+#include "attack_odds.hpp"
 #include "coordinate.hpp"
+#include "enemy_memory.hpp"
 #include "game_rules.hpp"
 #include "known_state.hpp"
 #include "player_view.hpp"
@@ -64,6 +66,9 @@ public:
     void select_unit(unit_id_t unit);
     void select_next(Search_direction direction);
 
+    // The hex under the pointer of the player; empty when none. The odds of an attack on a visible enemy there follow.
+    void set_pointed_hex(std::optional<Tile_coordinate> position);
+
     // Commands to the selected unit; nothing happens when the player can not command
     void move_selected         (direction_t direction); // or attack, or unload
     void order_selected        (Tile_coordinate target); // the same for a neighbor hex, a move-to for others
@@ -95,6 +100,10 @@ public:
     [[nodiscard]] auto get_message        () const -> const std::string&; // why something did not happen, or empty
     [[nodiscard]] auto get_known_state    () const -> const Game_state&;
 
+    // The odds of the selected unit against the enemies of the last pointed hex that had one, while they are visible; nullptr when none
+    [[nodiscard]] auto get_attack_odds    () const -> const Attack_odds*;
+    [[nodiscard]] auto get_pointed_odds   () const -> const Attack_odds*; // the same, when the pointer is on that hex
+
     // What the rules say to a command now; without a connection nobody has the turn
     [[nodiscard]] auto check(const Game_command& command) -> Command_result;
 
@@ -107,6 +116,8 @@ private:
     void take_steps   ();
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
     void update_hints (); // what depends on the selection, the view and the orders
+    void update_odds  (); // when the pointed hex, the selection or the view changes
+    [[nodiscard]] auto has_visible_enemy(Tile_coordinate position) const -> bool;
     void notify       (Control_change change) const;
 
     const Tiles&   m_tiles;
@@ -114,6 +125,12 @@ private:
     Change_handler m_change_handler;
 
     Known_state                            m_known;
+    Enemy_memory                           m_enemies;
+    Attack_odds_calculator                 m_odds_calculator;
+    Attack_odds                            m_odds;
+    bool                                   m_has_odds{false};
+    std::optional<Tile_coordinate>         m_pointed_hex;
+    std::optional<Tile_coordinate>         m_odds_target; // the last pointed hex with a visible enemy
     Unit_orders                            m_orders;
     Report_log                             m_reports;
     std::string                            m_message;

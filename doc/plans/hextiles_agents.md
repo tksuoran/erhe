@@ -238,10 +238,8 @@ the damage it did while it defended.
 Step 2d (the oracle window) is built: `doc/hextiles.md` "Battle oracle window". Step 2e opens it with
 `Menu_window::show_battle_oracle(duel)`.
 
-2e. Attack odds during play (`sonnet`). A18: the odds in `Player_control` as a function of the pointed hex, shown by the map
-   and the selection window. Checks: play cases: the odds equal the oracle for known values, nothing is shown that the
-   view does not hold, no odds for a hex without a visible enemy or without a connection; a check in
-   `hextiles_verify.py --only-game` before the first attack, with a screenshot.
+Step 2e (attack odds) is built: `doc/hextiles.md` "Attack odds". Step 7 uses `Attack_odds_calculator` for `get_moves`.
+
 3. Protocol 4 and the host (`opus`). A6, A7, A9 in `Host_session`, the note message of A4 (client to host, recorded
    only), `Bot_player`. Scope: `net/protocol`, `net/host_session`, `net/client_session`, `net/session`,
    `play/bot_player`, the fixtures of `net/test`. Checks: `hextiles_net_tests` cases: a host in the observer role

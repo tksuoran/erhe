@@ -286,4 +286,17 @@ TEST(Player_control_view, there_is_no_view_before_the_first_update)
     control.set_session(nullptr);
 }
 
+TEST_F(Player_control_test, pointing_at_a_hex_without_a_visible_enemy_shows_no_odds)
+{
+    ASSERT_NE(host_control.get_selected_unit(), nullptr);
+    EXPECT_EQ(host_control.get_attack_odds(), nullptr);
+    host_control.set_pointed_hex(host_control.get_neighbors().front().position);
+    EXPECT_EQ(host_control.get_attack_odds(), nullptr);
+    EXPECT_EQ(host_control.get_pointed_odds(), nullptr);
+    host_control.set_pointed_hex(host_control.get_selected_unit()->location);
+    EXPECT_EQ(host_control.get_attack_odds(), nullptr);
+    host_control.set_pointed_hex(std::nullopt);
+    EXPECT_EQ(host_control.get_pointed_odds(), nullptr);
+}
+
 } // namespace hextiles::test

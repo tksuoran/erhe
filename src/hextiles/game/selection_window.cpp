@@ -2,6 +2,7 @@
 
 #include "game/ui_style.hpp"
 #include "game_state.hpp"
+#include "menu_window.hpp"
 #include "player_control.hpp"
 #include "rule_helpers.hpp"
 #include "tile_renderer.hpp"
@@ -45,11 +46,13 @@ Selection_window::Selection_window(
     erhe::imgui::Imgui_renderer& imgui_renderer,
     erhe::imgui::Imgui_windows&  imgui_windows,
     Player_control&              control,
+    Menu_window&                 menu_window,
     Tile_renderer&               tile_renderer,
     const Tiles&                 tiles
 )
     : Imgui_window   {imgui_renderer, imgui_windows, "Selection", "selection"}
     , m_control      {control}
+    , m_menu_window  {menu_window}
     , m_tile_renderer{tile_renderer}
     , m_tiles        {tiles}
 {
@@ -308,6 +311,7 @@ void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
     const Unit_type& unit_type = m_tiles.get_unit_type(unit.type);
     ImGui::SeparatorText(unit_type.name.c_str());
     orders_imgui(unit);
+    odds_imgui(unit);
     capture_imgui(unit);
     cargo_imgui(view, unit);
     ImGui::SeparatorText("Condition");
@@ -325,6 +329,30 @@ void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
         ImGui::EndTable();
     }
     strength_imgui(unit);
+}
+
+void Selection_window::odds_imgui(const Unit& unit)
+{
+    const Attack_odds* const odds = m_control.get_attack_odds();
+    if ((odds == nullptr) || (odds->unit != unit.id)) {
+        return;
+    }
+    ImGui::SeparatorText("Attack odds");
+    ImGui::Text("On the enemy at (%d, %d)", odds->target.x, odds->target.y);
+    ImGui::TextColored((odds->defender_destroyed >= odds->attacker_destroyed) ? good_color : bad_color, "%s", odds->chance_text.c_str());
+    ImGui::TextWrapped("%s", odds->left_text.c_str());
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%s", odds->assumption_text.c_str());
+    ImGui::PopStyleColor();
+    ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
+    for (const std::string& note : odds->notes) {
+        ImGui::TextWrapped("%s", note.c_str());
+    }
+    ImGui::PopStyleColor();
+    if (ImGui::Button("Open in Oracle")) {
+        m_menu_window.show_battle_oracle(odds->duel);
+    }
+    ImGui::SetItemTooltip("The attacker and the strongest enemy of the hex, with what is assumed of it");
 }
 
 void Selection_window::strength_imgui(const Unit& unit)

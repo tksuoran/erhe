@@ -13,6 +13,7 @@ namespace erhe::imgui { class Imgui_windows; }
 
 namespace hextiles {
 
+class Menu_window;
 class Player_control;
 class Player_view;
 class Tile_renderer;
@@ -27,6 +28,7 @@ public:
         erhe::imgui::Imgui_renderer& imgui_renderer,
         erhe::imgui::Imgui_windows&  imgui_windows,
         Player_control&              control,
+        Menu_window&                 menu_window,
         Tile_renderer&               tile_renderer,
         const Tiles&                 tiles
     );
@@ -55,6 +57,7 @@ private:
     void unit_imgui      (const Player_view& view, const Unit& unit);
     void strength_imgui  (const Unit& unit);
     void orders_imgui    (const Unit& unit);
+    void odds_imgui      (const Unit& unit);
     void capture_imgui   (const Unit& unit);
     void cargo_imgui     (const Player_view& view, const Unit& unit);
 
@@ -62,6 +65,7 @@ private:
     void update_load_options(const Player_view& view, const Unit* carrier);
 
     Player_control& m_control;
+    Menu_window&    m_menu_window;
     Tile_renderer&  m_tile_renderer;
     const Tiles&    m_tiles;
 

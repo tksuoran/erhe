@@ -4,6 +4,7 @@
 #include "map.hpp"
 #include "pixel_lookup.hpp"
 #include "tile_renderer.hpp"
+#include "tile_shape.hpp"
 #include "unit_tile_layer.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
@@ -184,10 +185,16 @@ void Map_window::handle_mouse()
     const ImGuiIO& io = ImGui::GetIO();
     if ((m_map == nullptr) || !ImGui::IsItemHovered()) {
         m_hover_window_position.reset();
-        m_hover_tile_position.reset();
+        set_hover_tile(std::nullopt);
         return;
     }
     hover(io.MousePos);
+    if (m_tooltip_handler && m_hover_tile_position.has_value() && !ImGui::IsAnyMouseDown()) {
+        const std::optional<glm::vec2> center = get_tile_center(m_hover_tile_position.value());
+        if (center.has_value()) {
+            m_tooltip_handler(m_hover_tile_position.value(), center.value(), Tile_shape::center_y * m_zoom);
+        }
+    }
     if (!m_click_handler || !m_hover_tile_position.has_value()) {
         return;
     }
@@ -233,7 +240,7 @@ void Map_window::hidden()
     m_is_hovered = false;
     m_owns_mouse = false;
     m_hover_window_position.reset();
-    m_hover_tile_position.reset();
+    set_hover_tile(std::nullopt);
 }
 
 auto Map_window::want_keyboard_events() const -> bool
@@ -355,6 +362,16 @@ void Map_window::set_markers(const std::span<const Map_marker> markers)
 void Map_window::set_click_handler(Click_handler handler)
 {
     m_click_handler = std::move(handler);
+}
+
+void Map_window::set_hover_handler(Hover_handler handler)
+{
+    m_hover_handler = std::move(handler);
+}
+
+void Map_window::set_tooltip_handler(Tooltip_handler handler)
+{
+    m_tooltip_handler = std::move(handler);
 }
 
 void Map_window::draw_markers()
@@ -494,7 +511,7 @@ void Map_window::set_map(const Map* map, const Unit_tile_layer* unit_tiles)
     m_unit_tiles = unit_tiles;
     m_markers.clear();
     m_hover_window_position.reset();
-    m_hover_tile_position.reset();
+    set_hover_tile(std::nullopt);
 }
 
 auto Map_window::tile_position(const Tile_coordinate absolute_tile) const -> glm::vec2
@@ -729,7 +746,19 @@ void Map_window::hover(glm::vec2 position_in_root)
         static_cast<pixel_t>(window_position.y)
     };
 
-    m_hover_tile_position = pixel_to_tile(hover_pixel_position);
+    set_hover_tile(pixel_to_tile(hover_pixel_position));
+}
+
+// The pointer is polled by the window system, so the change is found here
+void Map_window::set_hover_tile(const std::optional<Tile_coordinate> position)
+{
+    if (position == m_hover_tile_position) {
+        return;
+    }
+    m_hover_tile_position = position;
+    if (m_hover_handler) {
+        m_hover_handler(position);
+    }
 }
 
 } // namespace hextiles

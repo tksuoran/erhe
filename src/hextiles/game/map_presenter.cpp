@@ -1,10 +1,13 @@
 #include "game/map_presenter.hpp"
 
+#include "game/ui_style.hpp"
 #include "game_state.hpp"
 #include "map_window.hpp"
 #include "player_control.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+
+#include <imgui/imgui.h>
 
 #include <array>
 #include <cmath>
@@ -75,6 +78,32 @@ void Map_presenter::update_blink(const double time_s)
     if (shows_unit != m_shows_unit) {
         m_shows_unit = shows_unit;
         draw_selected_unit();
+    }
+}
+
+void Map_presenter::tooltip_imgui(const Tile_coordinate, const glm::vec2 center, const float half_height)
+{
+    constexpr float gap = 6.0f;
+
+    const Attack_odds* const odds = m_control.get_pointed_odds();
+    if (odds == nullptr) {
+        return;
+    }
+    // Beside the hex, on the side with more room
+    const bool is_above = center.y > (0.5f * ImGui::GetIO().DisplaySize.y);
+    ImGui::SetNextWindowPos(
+        ImVec2{center.x, is_above ? (center.y - half_height - gap) : (center.y + half_height + gap)},
+        ImGuiCond_Always,
+        ImVec2{0.5f, is_above ? 1.0f : 0.0f}
+    );
+    if (ImGui::BeginTooltip()) {
+        ImGui::TextUnformatted(odds->chance_text.c_str());
+        ImGui::TextUnformatted(odds->left_text.c_str());
+        ImGui::TextDisabled("%s", odds->assumption_text.c_str());
+        if (!odds->notes.empty()) {
+            ImGui::TextColored(warning_color, "%s", odds->notes.front().c_str());
+        }
+        ImGui::EndTooltip();
     }
 }
 

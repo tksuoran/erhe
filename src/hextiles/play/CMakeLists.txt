@@ -3,6 +3,8 @@ set(_target "hextiles_play")
 add_library(${_target} STATIC)
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    attack_odds.cpp
+    attack_odds.hpp
     attack_valuation.cpp
     attack_valuation.hpp
     battle_terrain.cpp

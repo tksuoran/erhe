@@ -436,7 +436,38 @@ def leave(host, client, port):
     client.play(click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
 
 
-def attack(player, target):
+def point_hex(location):
+    return {"point_hex": {"x": location[0], "y": location[1]}}
+
+
+def check_attack_odds(player, unit, strike):
+    """Before the first attack: the pointer on the enemy shows the odds of the attack, in the tooltip and in the Selection window."""
+    view = player.play(point_hex(strike), {"screenshot": player._path("11_attack_odds.png")})
+    odds = view["attack_odds"]
+    check(odds is not None and odds["target"] == list(strike) and odds["unit"] == unit["id"], "pointing at an enemy next to the unit shows the odds")
+    if odds is None:
+        return
+    print(f"     {player._path('11_attack_odds.png')}", flush=True)
+    check(view["odds_on_map"], "the tooltip is on the map while the pointer is on the enemy")
+    check(odds["is_adjacent"] and odds["now"] == "OK", "an adjacent enemy that can be attacked now has no reason against it")
+    check(odds["is_estimate"] == (odds["attacker_count"] > 1 or odds["defender_count"] > 1)
+          and (not odds["is_estimate"] or any(note.startswith("Estimate") for note in odds["notes"])), "a stack is an estimate and says so")
+    check(0.0 <= odds["defender_destroyed"] <= 1.0 and 0.0 <= odds["attacker_destroyed"] <= 1.0, f"the chances are probabilities: {odds['chance_text']}")
+    check(odds["attacker"] == unit["type"] and 0.0 < odds["attacker_left"] <= 40.0, f"the hit points left are told: {odds['left_text']}")
+    check(odds["assumption_text"].startswith("Assumed"), f"what is assumed of the enemy is told: {odds['assumption_text']}")
+    enemies = [enemy["type"] for enemy in view["enemy_units"] if enemy["location"] == list(strike)]
+    check(odds["defender"] in enemies and odds["defender_count"] == len(enemies), f"the enemies of the odds are the visible ones: {enemies}")
+    view = player.play(point_hex(unit["location"]))
+    check(view["attack_odds"] is not None and not view["odds_on_map"], "the odds stay in the Selection window when the pointer leaves the enemy")
+    view = player.play(click("Open in Oracle", "Selection"), {"wait": {"item": {"item": "Close", "window": "Battle Oracle"}}})
+    pair = (view["oracle"] or {}).get("attack")
+    print(f"     oracle pair: {pair}", flush=True)
+    check(pair is not None and pair["defender_hit_points"] == odds["defender_hit_points"], "the button opens the pair of the attack in the oracle window")
+    check(pair is not None and (odds["is_estimate"] or abs(pair["defender_destroyed"] - odds["defender_destroyed"]) < 1e-9), "an exact attack has the chances of the pair")
+    player.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "End Round", "window": "Game"}}})
+
+
+def attack(player, target, odds_pending=False):
     """The panzers go to the hexes around the target and strike until they have no move points left. Returns whether one struck."""
     has_struck = False
     for panzer in units_of_type(player.view, "H. Panzer"):
@@ -450,6 +481,10 @@ def attack(player, target):
             neighbors = player.view["neighbors"]
             strike = next((n["location"] for n in neighbors if n["use"] == "attack"), None)
             if strike is not None:
+                if odds_pending:
+                    odds_pending = False
+                    check_attack_odds(player, unit, strike)
+                    select_unit(player, unit)
                 player.play(click_hex(strike, "right"))
                 has_struck = True
                 continue
@@ -484,7 +519,7 @@ def play_short_game(host, client):
     has_attacked = False
     while host.view["winner"] == -1 and host.view["turn"] < SHORT_GAME_TURN_LIMIT:
         is_ready = has_attacked or len(units_of_type(host.view, "H. Panzer")) >= ATTACKER_COUNT
-        if is_ready and attack(host, target) and not has_attacked:
+        if is_ready and attack(host, target, odds_pending=not has_attacked) and not has_attacked:
             has_attacked = True
             host.screenshot("11_attack")
             client.play({"wait": {"min_new_reports": 1}})

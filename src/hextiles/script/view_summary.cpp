@@ -207,6 +207,28 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     for (const Neighbor_hex& neighbor : control.get_neighbors()) {
         summary["neighbors"].push_back(nlohmann::json{{"location", to_json(neighbor.position)}, {"use", c_str(neighbor.use)}});
     }
+    const Attack_odds* const odds = control.get_attack_odds();
+    summary["attack_odds"] = (odds == nullptr) ? nlohmann::json{} : nlohmann::json{
+        {"unit",               odds->unit},
+        {"target",             to_json(odds->target)},
+        {"attacker",           tiles.get_unit_type(odds->duel.attacker.type).name},
+        {"defender",           tiles.get_unit_type(odds->duel.defender.type).name},
+        {"defender_hit_points", odds->duel.defender.hit_points},
+        {"attacker_count",     odds->attacker_count},
+        {"defender_count",     odds->defender_count},
+        {"is_estimate",        odds->is_estimate},
+        {"is_adjacent",        odds->is_adjacent},
+        {"now",                c_str(odds->now)},
+        {"attacker_destroyed", odds->attacker_destroyed},
+        {"defender_destroyed", odds->defender_destroyed},
+        {"attacker_left",      odds->attacker_left},
+        {"defender_left",      odds->defender_left},
+        {"chance_text",        odds->chance_text},
+        {"left_text",          odds->left_text},
+        {"assumption_text",    odds->assumption_text},
+        {"notes",              odds->notes}
+    };
+    summary["odds_on_map"] = control.get_pointed_odds() != nullptr;
     summary["reports"]          = nlohmann::json::array();
     summary["new_report_count"] = control.get_reports().get_new_count();
     for (const Report& report : control.get_reports().get_reports()) {
