@@ -22,6 +22,12 @@ A cross-platform (Windows/Linux/macOS) TCP networking layer built on raw BSD soc
 - **4 MB ring buffers**: Generous buffer sizes for message queuing
 - **Already integrated**: `Network_window` in the editor provides a working test harness
 
+## Socket setup
+
+Every created or accepted socket goes through `prepare_socket()` (`net_os.hpp`): it makes the socket non-blocking (an accepted socket does not inherit this on Linux) and, on Unix, refuses a descriptor that `select()` cannot hold. Writing to a closed connection is an error result and never `SIGPIPE`: `send()` passes `ERHE_NET_SEND_FLAGS`, and macOS sets `SO_NOSIGPIPE` instead. `Socket_option::ReceiveTimeout` and `SendTimeout` are in milliseconds on every platform.
+
+`erhe_net_tests` covers the options, the ring buffer and a loopback connection with a stalled reader and with a disconnected peer.
+
 ## Issues & Gaps
 
 1. **No threading** - everything is poll-based on the caller's thread. For an MCP server you'd need to either poll from the main loop (which is already done in `Network_window::update_network()`) or run a dedicated thread. Polling at 0ms timeout is fine for the editor's frame loop.
@@ -37,10 +43,9 @@ A cross-platform (Windows/Linux/macOS) TCP networking layer built on raw BSD soc
 
 5. **`select()` scalability** - `FD_SETSIZE` limits (typically 64 on Windows, 1024 on Linux). Fine for a few editor clients, not for many concurrent connections.
 
-6. **Linux `net_unix.cpp` bugs**:
-   - `get_net_hints()` ignores all parameters and hardcodes values (line 293-309)
-   - `set_socket_option` for `NonBlocking` has inverted logic: `value != 0` clears `O_NONBLOCK` instead of setting it (line 216)
-   - `ReceiveTimeout` incorrectly uses `SO_REUSEADDR`, `SendTimeout` uses `SO_RCVBUF` (lines 233, 239)
+6. **Open points in `net_unix.cpp`**:
+   - `get_net_hints()` ignores all parameters and hardcodes values
+   - `is_error_fatal()` counts `EINTR` as fatal, so an interrupted `send()` or `recv()` closes the connection
 
 7. **No per-client send** on `Server` - only `broadcast()`. For MCP you'd need to send responses to specific clients.
 
@@ -58,4 +63,4 @@ Usable as a starting point, but not a direct fit. The core TCP plumbing (non-blo
 
 - **Option C: HTTP transport** - Add a lightweight HTTP server (e.g., cpp-httplib, Boost.Beast) for proper MCP SSE/streamable HTTP support. `erhe::net` isn't the right layer for this.
 
-The library is a good low-level networking foundation. For "expose editor commands via MCP protocol," Option B (stdio) is the simplest path, Option C (HTTP library) is the most standards-compliant. Using `erhe::net` directly works for a proprietary TCP protocol between editor instances, but needs the Linux bugs fixed first.
+The library is a good low-level networking foundation. For "expose editor commands via MCP protocol," Option B (stdio) is the simplest path, Option C (HTTP library) is the most standards-compliant. Using `erhe::net` directly works for a proprietary TCP protocol between editor instances.

@@ -158,8 +158,8 @@ auto Socket::connect(const char* const address, const int port) -> bool
         return false;
     }
 
-    const bool non_block_ok = set_socket_option(m_socket, Socket_option::NonBlocking, true);
-    if (!non_block_ok) {
+    if (!prepare_socket(m_socket)) {
+        close();
         return false;
     }
 
@@ -216,8 +216,8 @@ auto Socket::bind(const char* const address, const int port) -> bool
         return false;
     }
 
-    const bool non_block_ok = set_socket_option(m_socket, Socket_option::NonBlocking, true);
-    if (!non_block_ok) {
+    if (!prepare_socket(m_socket)) {
+        close();
         return false;
     }
 
@@ -253,7 +253,7 @@ auto Socket::send_pending() -> bool
         std::size_t          can_send_byte_count_before_wrap{0};
         std::size_t          can_send_byte_count_after_wrap {0};
         const uint8_t* const read_pointer    = m_send_buffer->begin_consume(can_send_byte_count_before_wrap, can_send_byte_count_after_wrap);
-        const Socket_io_result send_result     = ::send(m_socket, reinterpret_cast<const char*>(read_pointer), static_cast<int>(can_send_byte_count_before_wrap), 0);
+        const Socket_io_result send_result     = ::send(m_socket, reinterpret_cast<const char*>(read_pointer), static_cast<int>(can_send_byte_count_before_wrap), ERHE_NET_SEND_FLAGS);
         const int              sent_byte_count = static_cast<int>((std::max)(Socket_io_result{0}, send_result));
         if (can_send_byte_count_after_wrap > 0) {
             log_socket->info("send() before wrap {} bytes, after wrap {} bytes", can_send_byte_count_before_wrap, can_send_byte_count_after_wrap);
@@ -449,6 +449,10 @@ void Socket::pre_select(Select_sockets& select_sockets)
 // returns false in case of error, true if ok
 auto Socket::post_select_send_recv(Select_sockets& select_sockets) -> bool
 {
+    // A receive handler of another client may have closed this socket after select()
+    if (m_state != State::CONNECTED) {
+        return true;
+    }
     if (select_sockets.has_write(m_socket)) {
         const bool send_ok = send_pending();
         if (!send_ok) {
@@ -575,6 +579,10 @@ auto Socket::post_select_listen(Select_sockets& select_sockets) -> std::optional
                 return {};
             }
         } else {
+            if (!prepare_socket(accept_res)) {
+                closesocket(accept_res);
+                return {};
+            }
             // TODO check if already added
             // TODO set buffer sizes
             log_socket->info("Server accept(): new connection");

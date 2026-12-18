@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::net`: `prepare_socket()` sets up a created or accepted socket, and `ERHE_NET_SEND_FLAGS` holds the flags for `send()` (`doc/erhe/net.md` "Socket setup").
 - `erhe::usd`: `Usd_node_graph_node::display_name`, the `erhe:ui:name` attribute: a graph node's own name when the prim name spells another (`doc/erhe/usd_node_graphs.md`); `save_usda()` writes through a temporary file.
 - `erhe::asset_store`: `Item_kind::graph_mesh_bake` identifies geometry graph output meshes.
 - `erhe::geometry`: `Geometry::restore_edge_connectivity()` rebuilds edge lookups from the existing edges and preserves their indices and attributes.
@@ -711,6 +712,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::graphics`: `Mip_filter::lanczos` resamples the levels with LANCIR (avaneev/avir), a Lanczos a = 3 resizer, from a padded copy of the level that carries the per-axis `Mip_edge` (`doc/erhe/graphics.md` "Image reduction").
 
 ### Fixed
+
+- `erhe::net`: on Unix, `Socket_option::NonBlocking` makes a socket non-blocking, `ReceiveTimeout` and `SendTimeout` set the timeouts in milliseconds, and `is_socket_good()` accepts every valid descriptor. `Ring_buffer` keeps its state when zero bytes are produced or consumed, and `rotate()` moves the offsets with the content.
 
 - `erhe::raytrace`: Embree intersections include triangle hits at `Ray::t_near`, including hits at the ray origin.
 

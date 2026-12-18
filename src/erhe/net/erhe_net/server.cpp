@@ -90,6 +90,10 @@ auto Server::broadcast(const std::string& message) -> bool
 {
     std::size_t error_count = 0;
     for (auto& client : m_clients) {
+        // A failed send() closes the socket, the next poll() removes it
+        if (client.get_state() != Socket::State::CONNECTED) {
+            continue;
+        }
         if (!client.send(message.data(), static_cast<int>(message.length()))) {
             ++error_count;
         }

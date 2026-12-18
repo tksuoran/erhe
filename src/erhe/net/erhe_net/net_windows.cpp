@@ -188,6 +188,11 @@ auto is_socket_good(const SOCKET socket) -> bool
     return socket != INVALID_SOCKET;
 }
 
+auto prepare_socket(const SOCKET socket) -> bool
+{
+    return set_socket_option(socket, Socket_option::NonBlocking, 1);
+}
+
 auto set_socket_option(const SOCKET socket, const Socket_option option, int value) -> bool
 {
     int         result = SOCKET_ERROR;

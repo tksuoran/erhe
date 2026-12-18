@@ -91,6 +91,10 @@ void Ring_buffer::rotate(std::size_t rotate_amount)
         ++count;
         ++offset;
     }
+
+    const std::size_t offset_change = m_max_size - (rotate_amount % m_max_size);
+    m_read_offset  = (m_read_offset  + offset_change) % m_max_size;
+    m_write_offset = (m_write_offset + offset_change) % m_max_size;
 }
 
 auto Ring_buffer::size_available_for_write() const -> std::size_t
@@ -125,6 +129,10 @@ auto Ring_buffer::begin_produce(
 
 void Ring_buffer::end_produce(const std::size_t write_byte_count)
 {
+    // Equal offsets mean full only after a write
+    if (write_byte_count == 0) {
+        return;
+    }
     m_write_offset = (m_write_offset + write_byte_count) % m_max_size;
     m_full = (m_write_offset == m_read_offset);
 }
@@ -170,6 +178,9 @@ auto Ring_buffer::begin_consume(
 
 void Ring_buffer::end_consume(std::size_t byte_count)
 {
+    if (byte_count == 0) {
+        return;
+    }
     m_read_offset = (m_read_offset + byte_count) % m_max_size;
     m_full        = false;
 }

@@ -9,6 +9,7 @@ using socklen_t = int;
 using Socket_io_result = int; // send() / recv() return type
 
 static constexpr int ERHE_NET_ERROR_CODE_CONNECTED = WSAEISCONN;
+static constexpr int ERHE_NET_SEND_FLAGS           = 0;
 #endif
 
 #if defined(ERHE_OS_LINUX) || defined(ERHE_OS_MACOS) || defined(ERHE_OS_ANDROID)
@@ -31,6 +32,11 @@ static constexpr int    ERHE_NET_ERROR_CODE_CONNECTED = EISCONN;
 static constexpr SOCKET INVALID_SOCKET = -1;
 static constexpr int    SOCKET_ERROR   = -1;
 static constexpr int    SD_BOTH        = SHUT_RDWR;
+#   if defined(ERHE_OS_MACOS)
+static constexpr int    ERHE_NET_SEND_FLAGS = 0; // prepare_socket() sets SO_NOSIGPIPE
+#   else
+static constexpr int    ERHE_NET_SEND_FLAGS = MSG_NOSIGNAL;
+#   endif
 inline auto closesocket(const SOCKET s) -> int { return close(s); }
 #endif
 
@@ -51,14 +57,17 @@ auto is_error_fatal              (int error_code) -> bool;
 auto is_error_busy               (int error_code) -> bool;
 auto is_socket_good              (SOCKET socket) -> bool;
 
+// Every created or accepted socket goes through this: non-blocking, usable with select(), no SIGPIPE.
+auto prepare_socket              (SOCKET socket) -> bool;
+
 enum class Socket_option : unsigned int {
     Error             = 0,
     NonBlocking       = 1,
     ReceiveBufferSize = 2,
     SendBufferSize    = 3,
     ReuseAddress      = 4,
-    ReceiveTimeout    = 5,
-    SendTimeout       = 6,
+    ReceiveTimeout    = 5, // milliseconds
+    SendTimeout       = 6, // milliseconds
     NoDelay           = 8
 };
 

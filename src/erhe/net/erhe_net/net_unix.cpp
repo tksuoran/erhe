@@ -1,6 +1,7 @@
 #include "erhe_net/net_os.hpp"
 #include "erhe_net/net_log.hpp"
 #include <string.h>
+#include <sys/time.h>
 
 #include <fmt/format.h>
  
@@ -189,7 +190,32 @@ auto is_error_busy(const int error_code) -> bool
 
 auto is_socket_good(const SOCKET socket) -> bool
 {
-    return (socket >= 0) && (socket <= FD_SETSIZE);
+    return socket >= 0;
+}
+
+auto prepare_socket(const SOCKET socket) -> bool
+{
+    // FD_SET() with a descriptor outside this range writes out of bounds
+    if ((socket < 0) || (socket >= FD_SETSIZE)) {
+        log_net->error("Socket descriptor {} is outside the range of select() (0 .. {})", socket, FD_SETSIZE - 1);
+        return false;
+    }
+#if defined(ERHE_OS_MACOS)
+    const int no_sigpipe = 1;
+    if (setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe, sizeof(no_sigpipe)) == SOCKET_ERROR) {
+        log_net->error("setsockopt(SO_NOSIGPIPE) failed with error {}", get_net_last_error_message());
+        return false;
+    }
+#endif
+    return set_socket_option(socket, Socket_option::NonBlocking, 1);
+}
+
+static auto set_socket_timeout(const SOCKET socket, const int option_name, const int timeout_ms) -> int
+{
+    timeval timeout{};
+    timeout.tv_sec  = timeout_ms / 1000;
+    timeout.tv_usec = (timeout_ms % 1000) * 1000;
+    return setsockopt(socket, SOL_SOCKET, option_name, &timeout, sizeof(timeout));
 }
 
 auto set_socket_option(
@@ -213,7 +239,7 @@ auto set_socket_option(
             if (flags == -1) {
                 return false;
             }
-            flags = (value != 0) ? (flags & ~O_NONBLOCK) : (flags | O_NONBLOCK);
+            flags = (value != 0) ? (flags | O_NONBLOCK) : (flags & ~O_NONBLOCK);
             result = fcntl(socket, F_SETFL, flags);
             break;
         }
@@ -230,11 +256,11 @@ auto set_socket_option(
             break;
         }
         case Socket_option::ReceiveTimeout: {
-            result = setsockopt(socket, SOL_SOCKET, SO_REUSEADDR, optval, optlen);
+            result = set_socket_timeout(socket, SO_RCVTIMEO, value);
             break;
         }
         case Socket_option::SendTimeout: {
-            result = setsockopt(socket, SOL_SOCKET, SO_RCVBUF, optval, optlen);
+            result = set_socket_timeout(socket, SO_SNDTIMEO, value);
             break;
         }
         case Socket_option::NoDelay: {
