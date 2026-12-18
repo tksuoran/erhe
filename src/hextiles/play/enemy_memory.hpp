@@ -1,0 +1,42 @@
+#pragma once
+
+#include "coordinate.hpp"
+#include "types.hpp"
+
+#include <map>
+
+namespace hextiles {
+
+class Player_view;
+class Tiles;
+
+class Enemy_note
+{
+public:
+    Tile_coordinate location;
+    unit_t          type  {0};
+    int             player{no_player};
+    int             damage{0}; // hit points that events of the view took from it, less what it can have repaired
+};
+
+// What a bot remembers of the enemy units its views have shown
+class Enemy_memory
+{
+public:
+    // At the start of an own round
+    void repair(const Tiles& tiles, const Player_view& view);
+
+    // Where each enemy was seen last; an enemy that is no longer where it was seen is forgotten
+    void update(const Player_view& view);
+
+    // For the events of an update that was not given before
+    void add_damage(const Player_view& view);
+
+    [[nodiscard]] auto get_notes     () const -> const std::map<unit_id_t, Enemy_note>&;
+    [[nodiscard]] auto get_hit_points(const Tiles& tiles, unit_id_t id, unit_t type) const -> int; // those of a new unit less the damage
+
+private:
+    std::map<unit_id_t, Enemy_note> m_notes;
+};
+
+} // namespace hextiles

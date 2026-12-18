@@ -26,18 +26,16 @@ constexpr int command_reserve      = 8;
     return static_cast<std::size_t>((unit_type.battle_type == Battle_type::bit_city) ? Battle_type::bit_ground : unit_type.battle_type);
 }
 
-// Land units that take cities, as opposed to ships and aircraft
-[[nodiscard]] auto is_capturer(const Unit_type& unit_type) -> bool
-{
-    return (unit_type.battle_type == Battle_type::bit_ground) && (unit_type.fuel == 0) && (unit_type.city_attack_modifier > 0);
 }
 
-}
-
-Bot::Bot(const Tiles& tiles, const uint64_t seed, const int player)
-    : m_tiles {tiles}
-    , m_player{player}
-    , m_random{seed + (static_cast<uint64_t>(player + 1) * 0x9e3779b97f4a7c15ull)}
+Bot::Bot(const Tiles& tiles, const uint64_t seed, const int player, const Bot_settings& settings)
+    : m_tiles     {tiles}
+    , m_player    {player}
+    , m_settings  {settings}
+    , m_random    {seed + (static_cast<uint64_t>(player + 1) * 0x9e3779b97f4a7c15ull)}
+    , m_regions   {tiles}
+    , m_valuation {tiles, settings, Random{seed ^ static_cast<uint64_t>(player + 1)}}
+    , m_production{tiles, settings}
 {
 }
 
@@ -52,20 +50,9 @@ void Bot::start_round(const Player_view& view)
     ++m_serial;
     m_done_units.clear();
     m_produced_cities.clear();
-}
-
-void Bot::remember_enemies(const Player_view& view)
-{
-    for (const Enemy_unit& enemy : view.enemy_units) {
-        m_enemy_memory.insert_or_assign(enemy.id, Enemy_note{.location = enemy.location, .type = enemy.type});
-    }
-    for (std::map<unit_id_t, Enemy_note>::iterator i = m_enemy_memory.begin(); i != m_enemy_memory.end();) {
-        if (view.is_visible(i->second.location) && (view.find_enemy_unit(i->first) == nullptr)) {
-            i = m_enemy_memory.erase(i);
-        } else {
-            ++i;
-        }
-    }
+    m_enemies.repair(m_tiles, view);
+    m_valuation.start_round();
+    m_regions.clear();
 }
 
 void Bot::scan_map()
@@ -148,7 +135,11 @@ auto Bot::next_command(const Player_view& view) -> Game_command
     }
     m_pending_unit = no_unit_id;
     m_pending_end  = false;
-    remember_enemies(view);
+    if (m_has_new_events) {
+        m_enemies.add_damage(view);
+        m_has_new_events = false;
+    }
+    m_enemies.update(view);
     if ((view.current_player != m_player) || (view.winner != no_player) || (m_command_count >= m_command_limit)) {
         return end_round();
     }
@@ -157,6 +148,14 @@ auto Bot::next_command(const Player_view& view) -> Game_command
     if (production.has_value()) {
         ++m_command_count;
         return production.value();
+    }
+    if (m_settings.attack == Attack_policy::oracle) {
+        const std::optional<Move_command> attack = next_attack();
+        if (attack.has_value()) {
+            m_pending_unit = attack->unit;
+            ++m_command_count;
+            return attack.value();
+        }
     }
     const Game_state& state = m_known.get_state();
     for (const Unit& unit : state.units) {
@@ -176,6 +175,7 @@ auto Bot::next_command(const Player_view& view) -> Game_command
 
 void Bot::on_result(const Command_result result)
 {
+    m_has_new_events = (result == Command_result::ok);
     if (m_pending_end) {
         m_round_over = (result == Command_result::ok);
     } else if ((result != Command_result::ok) && (m_pending_unit != no_unit_id)) {
@@ -204,10 +204,10 @@ auto Bot::choose_production(const Unit& city, const Production_goal goal) -> uni
         }
         // What the attack against a city has left over the defense of the enemies known, per time of production
         int defense_sum = 0;
-        for (const std::pair<const unit_id_t, Enemy_note>& entry : m_enemy_memory) {
+        for (const std::pair<const unit_id_t, Enemy_note>& entry : m_enemies.get_notes()) {
             defense_sum += m_tiles.get_unit_type(entry.second.type).defense[get_battle_index(type)];
         }
-        const int defense = m_enemy_memory.empty() ? 0 : (defense_sum / static_cast<int>(m_enemy_memory.size()));
+        const int defense = m_enemies.get_notes().empty() ? 0 : (defense_sum / static_cast<int>(m_enemies.get_notes().size()));
         const int score   = (((attack * std::max(type.city_attack_modifier, 10)) / 10) - defense) * 1000 / type.production_time;
         if (can_leave && (score > best_score)) {
             best       = type_id;
@@ -215,6 +215,37 @@ auto Bot::choose_production(const Unit& city, const Production_goal goal) -> uni
         }
     }
     return best;
+}
+
+auto Bot::choose_by_need(const Unit& city) -> unit_t
+{
+    const Game_state& state = m_known.get_state();
+    const bool has_defender = std::any_of(
+        state.units.begin(),
+        state.units.end(),
+        [this, &city](const Unit& unit) -> bool {
+            return (unit.player == m_player) && (unit.location == city.location) && (unit.carrier == no_unit_id) &&
+                is_city_defender(m_tiles.get_unit_type(unit.type));
+        }
+    );
+    unit_t wanted = Unit_none;
+    if (!has_defender && has_enemy_within(city.location, m_settings.threat_distance)) {
+        wanted = m_production.choose(state, m_player, city, m_enemies, m_regions, Production_need::defender);
+    }
+    if (wanted == Unit_none) {
+        // Those that other cities are building count too
+        const std::ptrdiff_t capturer_count = std::count_if(
+            state.units.begin(),
+            state.units.end(),
+            [this, &city](const Unit& unit) -> bool {
+                const unit_t type = is_city(m_tiles, unit) ? unit.production : unit.type;
+                return (unit.player == m_player) && (unit.id != city.id) && is_capturer(m_tiles.get_unit_type(type));
+            }
+        );
+        const Production_need need = (count_capture_targets() > capturer_count) ? Production_need::capturer : Production_need::counter;
+        wanted = m_production.choose(state, m_player, city, m_enemies, m_regions, need);
+    }
+    return wanted;
 }
 
 auto Bot::next_production() -> std::optional<Game_command>
@@ -231,8 +262,8 @@ auto Bot::next_production() -> std::optional<Game_command>
                 [this](const Unit& unit) -> bool { return (unit.player == m_player) && is_capturer(m_tiles.get_unit_type(unit.type)); }
             )
         );
-        unit_t wanted = Unit_none;
-        if (count_capture_targets() > capturer_count) {
+        unit_t wanted = (m_settings.production == Production_policy::counters) ? choose_by_need(city) : Unit_none;
+        if ((wanted == Unit_none) && (count_capture_targets() > capturer_count)) {
             wanted = choose_production(city, Production_goal::capture);
         }
         if (wanted == Unit_none) {
@@ -268,13 +299,16 @@ auto Bot::decide(const Unit& unit) -> std::optional<Game_command>
             return step_home(unit);
         }
     }
+    if (m_settings.attack == Attack_policy::oracle) {
+        return decide_by_value(unit, type);
+    }
     if (capturer) {
         const std::optional<Move_command> capture_step = plan_goal_step(unit, Goal_kind::capture, Goal_kind::capture);
         if (capture_step.has_value()) {
             return capture_step;
         }
     }
-    const std::optional<Move_command> attack = plan_attack(unit, type);
+    const std::optional<Move_command> attack = attack_nearest(unit, type);
     if (attack.has_value()) {
         return attack;
     }
@@ -332,7 +366,7 @@ auto Bot::step_along(const Unit& unit, const Tile_coordinate target, const Fuel_
     return Move_command{.unit = unit.id, .target = next};
 }
 
-auto Bot::plan_attack(const Unit& unit, const Unit_type& type) -> std::optional<Move_command>
+auto Bot::attack_nearest(const Unit& unit, const Unit_type& type) -> std::optional<Move_command>
 {
     const Game_state& state = m_known.get_state();
     const Unit*       enemy = nullptr;
@@ -350,10 +384,17 @@ auto Bot::plan_attack(const Unit& unit, const Unit_type& type) -> std::optional<
     if (enemy_distance <= 1) {
         return Move_command{.unit = unit.id, .target = enemy->location};
     }
-    // Next to the enemy, the nearest hex first
+    return step_next_to(unit, enemy->location);
+}
+
+// The nearest hex first
+auto Bot::step_next_to(const Unit& unit, const Tile_coordinate enemy_location) -> std::optional<Move_command>
+{
+    const Game_state& state = m_known.get_state();
+    const Unit_type&  type  = m_tiles.get_unit_type(unit.type);
     m_candidates.clear();
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
-        const Tile_coordinate next_to_enemy = state.map.neighbor(enemy->location, direction);
+        const Tile_coordinate next_to_enemy = state.map.neighbor(enemy_location, direction);
         if (can_enter_terrain(type, next_to_enemy) && !has_enemy_at(next_to_enemy)) {
             m_candidates.push_back(next_to_enemy);
         }
@@ -405,7 +446,10 @@ void Bot::gather(const Unit& unit, const Goal_kind kind, std::vector<Tile_coordi
     const Unit_type&  type  = m_tiles.get_unit_type(unit.type);
     out_hexes.clear();
     const auto add = [&](const Tile_coordinate position) -> void {
-        if ((position != unit.location) && can_enter_terrain(type, position) && !is_blacklisted(unit.id, position)) {
+        // Without the regions the units of Attack_policy::nearest find out by searching a way
+        const bool can_connect = (m_settings.attack == Attack_policy::nearest) ||
+            m_regions.can_connect(state, m_player, type.move_type_bits, unit.location, position);
+        if ((position != unit.location) && can_enter_terrain(type, position) && can_connect && !is_blacklisted(unit.id, position)) {
             out_hexes.push_back(position);
         }
     };
@@ -419,7 +463,7 @@ void Bot::gather(const Unit& unit, const Goal_kind kind, std::vector<Tile_coordi
             break;
         }
         case Goal_kind::enemy: {
-            for (const std::pair<const unit_id_t, Enemy_note>& entry : m_enemy_memory) {
+            for (const std::pair<const unit_id_t, Enemy_note>& entry : m_enemies.get_notes()) {
                 if (!has_enemy_at(entry.second.location)) {
                     add(entry.second.location);
                 }
@@ -482,8 +526,8 @@ auto Bot::is_goal_valid(const Unit& unit, const Goal& goal) const -> bool
         case Goal_kind::capture: return is_capture_target(goal.target) && !has_enemy_at(goal.target);
         case Goal_kind::enemy: {
             return std::any_of(
-                m_enemy_memory.begin(),
-                m_enemy_memory.end(),
+                m_enemies.get_notes().begin(),
+                m_enemies.get_notes().end(),
                 [&goal](const std::pair<const unit_id_t, Enemy_note>& entry) -> bool { return entry.second.location == goal.target; }
             );
         }

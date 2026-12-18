@@ -246,15 +246,10 @@ auto c_str(const Command_result result) -> const char*
     }
 }
 
-auto execute(
-    const Tiles&             tiles,
-    Game_state&              state,
-    const int                player,
-    const Game_command&      command,
-    std::vector<Game_event>& out_events
-) -> Command_result
+namespace {
+
+auto check_player(const Game_state& state, const int player, const Game_command& command) -> Command_result
 {
-    out_events.clear();
     if (state.winner != no_player) {
         return Command_result::game_over;
     }
@@ -265,13 +260,36 @@ auto execute(
     } else if (state.players.empty() || (player != state.current_player)) {
         return Command_result::not_current_player;
     }
-    Rule_context         context{.tiles = tiles, .state = state, .events = out_events};
-    const Command_result result = std::visit(
+    return Command_result::ok;
+}
+
+auto apply_command(Rule_context& context, const int player, const Game_command& command) -> Command_result
+{
+    const Command_result player_check = check_player(context.state, player, command);
+    if (player_check != Command_result::ok) {
+        return player_check;
+    }
+    return std::visit(
         [&context, player](const auto& concrete_command) -> Command_result {
             return execute_command(context, player, concrete_command);
         },
         command
     );
+}
+
+}
+
+auto execute(
+    const Tiles&             tiles,
+    Game_state&              state,
+    const int                player,
+    const Game_command&      command,
+    std::vector<Game_event>& out_events
+) -> Command_result
+{
+    out_events.clear();
+    Rule_context         context{.tiles = tiles, .state = state, .events = out_events};
+    const Command_result result = apply_command(context, player, command);
     if (result != Command_result::ok) {
         return result;
     }
@@ -282,6 +300,22 @@ auto execute(
         begin_round(tiles, state, out_events);
     }
     return result;
+}
+
+auto try_command(
+    const Tiles&             tiles,
+    Game_state&              state,
+    const int                player,
+    const Game_command&      command,
+    std::vector<Game_event>& out_events
+) -> Command_result
+{
+    out_events.clear();
+    Rule_context context{.tiles = tiles, .state = state, .events = out_events};
+    if (std::holds_alternative<End_round_command>(command)) {
+        return check_player(state, player, command);
+    }
+    return apply_command(context, player, command);
 }
 
 auto get_usable_technology(const int technology, const int technology_factor) -> int

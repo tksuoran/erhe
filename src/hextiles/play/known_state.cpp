@@ -74,7 +74,7 @@ auto Known_state::get_state() const -> const Game_state&
 auto Known_state::check(const Tiles& tiles, const Game_command& command) -> Command_result
 {
     m_scratch = m_state;
-    return execute(tiles, m_scratch, m_player, command, m_events);
+    return try_command(tiles, m_scratch, m_player, command, m_events);
 }
 
 } // namespace hextiles

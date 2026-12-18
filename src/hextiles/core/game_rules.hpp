@@ -143,6 +143,16 @@ enum class Command_result : unsigned int {
     std::vector<Game_event>& out_events
 ) -> Command_result;
 
+// The answer of execute() for a state in which units are missing, so that nobody is eliminated and the turn does not
+// go on. The command itself is executed, except for the end of a round.
+[[nodiscard]] auto try_command(
+    const Tiles&             tiles,
+    Game_state&              state,
+    int                      player,
+    const Game_command&      command,
+    std::vector<Game_event>& out_events
+) -> Command_result;
+
 // How many rounds each player has in the turn
 [[nodiscard]] auto get_round_count(const Game_parameters& parameters, int turn) -> int;
 

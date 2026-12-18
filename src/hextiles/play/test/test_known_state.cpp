@@ -56,4 +56,22 @@ TEST_F(Known_state_test, knows_of_enemies_only_what_is_seen)
     EXPECT_EQ(known.check(get_tiles(), Move_command{.unit = infantry[0], .target = next_to_city}), Command_result::protection_in_force);
 }
 
+// With three players and no enemy in sight nobody is left in the known state, and that must not go through the turns
+TEST_F(Known_state_test, checks_a_command_that_can_cost_the_last_unit)
+{
+    make_game(3);
+    state.remove_unit(cities[0]);
+    Unit* const unit = state.find_unit(infantry[0]);
+    unit->location        = Tile_coordinate{10, 13};
+    unit->hit_points      = 1;
+    unit->terrain_defense = 0;
+    const Tile_coordinate swamp = state.map.neighbor(unit->location, direction_south);
+    set_terrain(swamp, 8);
+    reveal_terrain(get_tiles(), state, *unit);
+    update();
+    ASSERT_EQ(known.get_state().units.size(), 1u);
+    EXPECT_EQ(known.check(get_tiles(), Move_command{.unit = infantry[0], .target = swamp}), Command_result::ok);
+    EXPECT_EQ(known.check(get_tiles(), End_round_command{}), Command_result::ok);
+}
+
 } // namespace hextiles::test

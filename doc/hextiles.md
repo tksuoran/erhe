@@ -155,14 +155,40 @@ from it.
 `Bot` (`play/bot.hpp`) plays one seat from its `Player_view` only: `next_command()` gives one command, `on_result()`
 takes the answer, and a refused command makes its unit done for the round. It checks each command with
 `Known_state::check()` and takes its paths from `find_path()`; its random choices come from its own `Random`, seeded
-from the bot seed and the player. A round ends after at most 8 commands per unit. Cities produce the type with the
-most attack against a city per production time, less the defense of the enemies seen so far, among the types the
-technology allows and the city can send out; while unowned city terrain is known and the capturers are fewer, only
-land types that can capture. A land unit captures the city terrain it stands on, otherwise walks to the nearest one;
-then every unit attacks the nearest enemy it can hurt, otherwise goes to where an enemy was last seen, to the nearest
-unexplored hex, or, when all is explored, to a known city that is not its own. A unit with a fuel tank turns back to
-an own city while the fuel covers the way. It uses no cargo, so it does not leave its island, and it does not mass
-units (rule R7 keeps same-type units apart outside cities).
+from the bot seed and the player. A round ends after at most 8 commands per unit. It uses no cargo, so only aircraft and
+ships leave its island. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
+the worths and distances they use.
+
+What it knows: `Enemy_memory` keeps where each enemy was seen last, and the damage that the events of the view took from
+it, less what a unit in a city can have repaired. Everything else about an enemy is taken to be as in a new unit.
+
+Attacks, with `Attack_policy::oracle`:
+
+- `Attack_valuation` gives what an attack is worth: the expected production time destroyed less the one lost, with the
+  battle oracle for everyone in both hexes (exact for one against one, 24 samples otherwise; results are kept for the
+  round). A city counts 40, and the last unit of a player 40 more than its production time. Damage on a survivor counts
+  as its share of the hit points; damage on a unit in its own city only beyond what it repairs in a round (rule R5).
+- The units next to a target are valued as a group that attacks one after another, the best first. So two attacks that
+  do nothing alone can pay together. Before each command the bot makes the first attack of the best group that promises
+  more than 0.5, and values again with what happened.
+- A unit with no attack to make, in this order: in an own city it stays until it is repaired while an enemy within 6 hexes
+  would win against it; with less than half of its hit points and such an enemy it goes home; the only defender of a city
+  stays while an enemy is within 6 hexes; a land unit goes to capture; it goes next to the enemy that pays best for its
+  distance, counting on the own units within 4 hexes of it; it explores; it gathers 3 hexes from the nearest enemy.
+
+Production, with `Production_policy::counters` (`Production_planner`): a city without a defender and with an enemy within 6
+hexes builds the best defender; while more unowned city terrain is known than there are capturers, also those in
+production, it builds a type that can capture; otherwise any type without cargo space that the technology allows (the rule
+without the oracle, below, when no type helps). Among these
+the best has the highest sum over the enemy types seen: what it destroys for its production time in single fights of
+new units, weighted by the production time of the enemies of the type that it can come next to, and less when own units
+answer that type already. While no enemy was seen, all types count the same. A change of production loses the
+progress, so the type in production has an advantage.
+
+`make_nearest_attack_settings()` is the bot without the oracle: every unit attacks the nearest enemy it can hurt, and a
+city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
+disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other and log the wins, what was
+built and the time per command.
 
 ## Battle oracle
 

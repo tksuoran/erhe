@@ -231,9 +231,10 @@ Step 2b (oracle and matchups) is built: `doc/hextiles.md` "Battle oracle", "Matc
 follow: a unit in an owned city fights together with the city, so such a hex needs `estimate()`; `predict()` is right
 only when nobody else is in the two hexes. A city has no production time, so its worth is set by who asks.
 
-2c. The bot uses the oracle (`opus`). A16. Checks: play cases: it refuses a losing attack and takes a winning
-   one, picks the better of two targets, builds the counter to what it has seen; the new bot against the bot of
-   step 2 on the same seeds with the seats exchanged, which it must win clearly; games stay deterministic.
+Step 2c (the bot uses the oracle) is built: `doc/hextiles.md` "Bot". It wins 78 of 80 games against the bot without the
+oracle. For step 3: `Bot_player` gives the bot each view that arrives, also during the turns of others, or the bot misses
+the damage it did while it defended.
+
 2d. Oracle window (`opus`). A17: `game/oracle_window`, script steps as needed, `doc/hextiles.md`. What the window
    shows comes from functions in `play/` that have unit tests (sorting, filters, counters, the modifiers). Checks: those cases;
    `hextiles_verify.py --only-oracle`: opened from the menu, a terrain and a pair chosen, screenshots the

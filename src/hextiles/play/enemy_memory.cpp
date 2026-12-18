@@ -1,0 +1,68 @@
+#include "enemy_memory.hpp"
+
+#include "player_view.hpp"
+#include "rule_helpers.hpp"
+#include "tiles.hpp"
+
+#include <algorithm>
+
+namespace hextiles {
+
+// Rule R5. A city repairs only while it produces nothing, so its damage is taken to stay.
+void Enemy_memory::repair(const Tiles& tiles, const Player_view& view)
+{
+    for (std::pair<const unit_id_t, Enemy_note>& entry : m_notes) {
+        Enemy_note&      note = entry.second;
+        const Unit_type& type = tiles.get_unit_type(note.type);
+        if ((type.city_size == 0) && is_city_terrain(tiles, view.known_terrain.terrain, note.location)) {
+            note.damage = std::max(0, note.damage - type.repair_per_turn);
+        }
+    }
+}
+
+void Enemy_memory::update(const Player_view& view)
+{
+    for (const Enemy_unit& enemy : view.enemy_units) {
+        Enemy_note& note = m_notes[enemy.id];
+        if (note.type != enemy.type) {
+            note.damage = 0; // it has become a city
+        }
+        note.location = enemy.location;
+        note.type     = enemy.type;
+        note.player   = enemy.player;
+    }
+    std::erase_if(
+        m_notes,
+        [&view](const std::pair<const unit_id_t, Enemy_note>& entry) -> bool {
+            return view.players[static_cast<std::size_t>(entry.second.player)].eliminated ||
+                (view.is_visible(entry.second.location) && (view.find_enemy_unit(entry.first) == nullptr));
+        }
+    );
+}
+
+void Enemy_memory::add_damage(const Player_view& view)
+{
+    for (const Known_event& event : view.events) {
+        if (event.type != Event_type::unit_damaged) {
+            continue;
+        }
+        const std::map<unit_id_t, Enemy_note>::iterator i = m_notes.find(event.unit);
+        if (i != m_notes.end()) {
+            i->second.damage += event.amount;
+        }
+    }
+}
+
+auto Enemy_memory::get_notes() const -> const std::map<unit_id_t, Enemy_note>&
+{
+    return m_notes;
+}
+
+auto Enemy_memory::get_hit_points(const Tiles& tiles, const unit_id_t id, const unit_t type) const -> int
+{
+    const std::map<unit_id_t, Enemy_note>::const_iterator i      = m_notes.find(id);
+    const int                                             damage = (i != m_notes.end()) ? i->second.damage : 0;
+    return std::max(1, tiles.get_unit_type(type).hit_points - damage);
+}
+
+} // namespace hextiles

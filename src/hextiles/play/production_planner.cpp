@@ -1,0 +1,215 @@
+#include "production_planner.hpp"
+
+#include "enemy_memory.hpp"
+#include "game_rules.hpp"
+#include "game_state.hpp"
+#include "region_map.hpp"
+#include "rule_helpers.hpp"
+#include "tiles.hpp"
+
+#include <algorithm>
+
+namespace hextiles {
+
+namespace {
+
+constexpr double fight_rounds        = 3.0;  // how long a unit is expected to find fights, in rounds
+constexpr int    typical_move_cost   = 15;
+constexpr double smallest_loss       = 0.01;
+constexpr double change_advantage    = 1.25; // how much better another type must be than the one in production
+
+}
+
+auto is_capturer(const Unit_type& unit_type) -> bool
+{
+    return (unit_type.battle_type == Battle_type::bit_ground) && (unit_type.fuel == 0) && (unit_type.city_attack_modifier > 0) && (unit_type.city_size == 0);
+}
+
+auto is_city_defender(const Unit_type& unit_type) -> bool
+{
+    return (unit_type.city_size == 0) && ((unit_type.flags & (1u << Unit_flags::bit_city_defense)) != 0u);
+}
+
+Production_planner::Production_planner(const Tiles& tiles, const Bot_settings& settings)
+    : m_tiles   {tiles}
+    , m_settings{settings}
+    , m_oracle  {tiles}
+{
+}
+
+auto Production_planner::get_worth(const Unit_type& type) const -> double
+{
+    return (type.city_size > 0) ? m_settings.city_worth : static_cast<double>(type.production_time);
+}
+
+auto Production_planner::get_loss(const Duel_side_state& side, const Unit_type& type) const -> double
+{
+    const double kept = side.expected_hit_points / static_cast<double>(type.hit_points);
+    return get_worth(type) * std::max(0.0, 1.0 - kept);
+}
+
+auto Production_planner::get_exchange(const unit_t type, const unit_t enemy_type, const terrain_t enemy_terrain, const Production_need need) -> const Exchange&
+{
+    const std::tuple<unit_t, unit_t, terrain_t, Production_need> key{type, enemy_type, enemy_terrain, need};
+    const std::map<std::tuple<unit_t, unit_t, terrain_t, Production_need>, Exchange>::const_iterator i = m_exchanges.find(key);
+    if (i != m_exchanges.end()) {
+        return i->second;
+    }
+    Exchange&         exchange   = m_exchanges[key];
+    const Unit_type&  own_info   = m_tiles.get_unit_type(type);
+    const Unit_type&  enemy_info = m_tiles.get_unit_type(enemy_type);
+    const Battle_unit own        = make_new_battle_unit(m_tiles, type);
+    const Battle_unit enemy      = make_new_battle_unit(m_tiles, enemy_type);
+    if (need != Production_need::defender) {
+        m_oracle.predict(Duel{.attacker = own, .defender = enemy, .attacker_terrain = Terrain_default, .defender_terrain = enemy_terrain}, m_prediction);
+        exchange.destroyed += get_loss(m_prediction.get_result().defender, enemy_info);
+        exchange.lost      += get_loss(m_prediction.get_result().attacker, own_info);
+    }
+    if (enemy_info.city_size == 0) {
+        const terrain_t own_terrain = (need == Production_need::defender) ? enemy_terrain : Terrain_default;
+        m_oracle.predict(Duel{.attacker = enemy, .defender = own, .attacker_terrain = Terrain_default, .defender_terrain = own_terrain}, m_prediction);
+        exchange.destroyed += get_loss(m_prediction.get_result().attacker, enemy_info);
+        exchange.lost      += get_loss(m_prediction.get_result().defender, own_info);
+    }
+    return exchange;
+}
+
+// What a unit destroys for its production time until it is lost, or until it finds no more fights
+auto Production_planner::get_return(const unit_t type_id, const Opponent& opponent, const Production_need need) -> double
+{
+    const Unit_type& type     = m_tiles.get_unit_type(type_id);
+    const Exchange&  exchange = get_exchange(type_id, opponent.type, opponent.terrain, need);
+    const double     attacks  = static_cast<double>(is_aircraft(type) ? type.move_points[0] : std::max(1, type.move_points[0] / typical_move_cost));
+    const double     fights   = fight_rounds * attacks;
+    return std::min(
+        fights * exchange.destroyed / static_cast<double>(type.production_time),
+        exchange.destroyed / std::max(exchange.lost, smallest_loss)
+    );
+}
+
+void Production_planner::gather_opponents(const Game_state& state, const int player, const Enemy_memory& enemies)
+{
+    m_opponents.clear();
+    for (const std::pair<const unit_id_t, Enemy_note>& entry : enemies.get_notes()) {
+        const Enemy_note& note    = entry.second;
+        const terrain_t   terrain = is_city_terrain(m_tiles, state.map, note.location)
+            ? m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(note.location))
+            : Terrain_default;
+        std::vector<Opponent>::iterator i = std::find_if(
+            m_opponents.begin(),
+            m_opponents.end(),
+            [&note, terrain](const Opponent& opponent) -> bool { return (opponent.type == note.type) && (opponent.terrain == terrain); }
+        );
+        if (i == m_opponents.end()) {
+            m_opponents.push_back(Opponent{.type = note.type, .terrain = terrain});
+            i = m_opponents.end() - 1;
+        }
+        i->weight += get_worth(m_tiles.get_unit_type(note.type));
+        i->locations.push_back(note.location);
+    }
+    if (!m_opponents.empty()) {
+        return;
+    }
+    const int technology = get_usable_technology(state.players[player].technology, state.parameters.technology_factor);
+    for (unit_t type_id = 1; type_id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++type_id) {
+        const Unit_type& type = m_tiles.get_unit_type(type_id);
+        if (can_be_produced(type) && (type.tech_level <= technology) && (type.hit_points > 0)) {
+            m_opponents.push_back(Opponent{.type = type_id, .terrain = Terrain_default, .weight = 10.0});
+        }
+    }
+}
+
+// The own units answer a part of the enemies already, so that an army does not become one of a single type
+void Production_planner::weigh_opponents(const Game_state& state, const int player)
+{
+    for (Opponent& opponent : m_opponents) {
+        double answered = 0.0;
+        for (const Unit& unit : state.units) {
+            const Unit_type& type = m_tiles.get_unit_type(unit.type);
+            if ((unit.player == player) && (type.city_size == 0)) {
+                const double result = get_return(unit.type, opponent, Production_need::counter);
+                answered += (result > 1.0) ? static_cast<double>(type.production_time) : 0.0;
+            }
+        }
+        opponent.weight *= opponent.weight / (opponent.weight + answered);
+    }
+}
+
+// The share of the opponents that the type can come next to from the city, or of the map while none was seen
+auto Production_planner::get_reach(
+    const Game_state& state,
+    const int         player,
+    const Unit&       city,
+    const Unit_type&  type,
+    const Opponent&   opponent,
+    Region_map&       regions
+) const -> double
+{
+    const std::optional<int> region = regions.find_region(state, player, type.move_type_bits, city.location);
+    if (!region.has_value()) {
+        return 0.0;
+    }
+    if (opponent.locations.empty()) {
+        return regions.get_share(state, player, type.move_type_bits, region.value());
+    }
+    const std::ptrdiff_t reached_count = std::count_if(
+        opponent.locations.begin(),
+        opponent.locations.end(),
+        [&](const Tile_coordinate location) -> bool {
+            const bool is_too_far = is_aircraft(type) && ((2 * state.map.distance(city.location, location)) > type.fuel);
+            return !is_too_far && regions.can_come_next_to(state, player, type.move_type_bits, city.location, location);
+        }
+    );
+    return static_cast<double>(reached_count) / static_cast<double>(opponent.locations.size());
+}
+
+auto Production_planner::choose(
+    const Game_state&     state,
+    const int             player,
+    const Unit&           city,
+    const Enemy_memory&   enemies,
+    Region_map&           regions,
+    const Production_need need
+) -> unit_t
+{
+    gather_opponents(state, player, enemies);
+    weigh_opponents(state, player);
+    const int       technology   = get_usable_technology(state.players[player].technology, state.parameters.technology_factor);
+    const terrain_t city_terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(city.location));
+    unit_t          best         = Unit_none;
+    double          best_score   = 0.0;
+    for (unit_t type_id = 1; type_id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++type_id) {
+        const Unit_type& type = m_tiles.get_unit_type(type_id);
+        if (!can_be_produced(type) || (type.hit_points <= 0) || (type.tech_level > technology) || (type.cargo_space > 0)) {
+            continue;
+        }
+        if (((need == Production_need::capturer) && !is_capturer(type)) || ((need == Production_need::defender) && !is_city_defender(type))) {
+            continue;
+        }
+        double score = 0.0;
+        for (const Opponent& opponent : m_opponents) {
+            if (need == Production_need::defender) {
+                const bool is_city_opponent = m_tiles.get_unit_type(opponent.type).city_size > 0;
+                if (!is_city_opponent) {
+                    score += opponent.weight * get_return(type_id, Opponent{.type = opponent.type, .terrain = city_terrain}, need);
+                }
+            } else {
+                const double reach = get_reach(state, player, city, type, opponent, regions);
+                score += (reach > 0.0) ? (reach * opponent.weight * get_return(type_id, opponent, need)) : 0.0;
+            }
+        }
+        // The progress made is lost when the production changes
+        if (type_id == city.production) {
+            score *= change_advantage;
+            const int time = get_production_time(m_tiles, city.type, type_id, state.parameters.production_factor);
+            score *= static_cast<double>(time) / static_cast<double>(std::max(1, time - city.production_progress));
+        }
+        if (score > best_score) {
+            best       = type_id;
+            best_score = score;
+        }
+    }
+    return best;
+}
+
+} // namespace hextiles

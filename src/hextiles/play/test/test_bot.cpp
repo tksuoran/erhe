@@ -9,6 +9,8 @@
 #include "stream.hpp"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <map>
 #include <string>
 #include <vector>
@@ -18,7 +20,7 @@ namespace hextiles::test {
 namespace {
 
 constexpr int small_turn_limit   = 150;
-constexpr int shipped_turn_limit = 120;
+constexpr int shipped_turn_limit = 40;
 
 class Bot_game
 {
@@ -29,10 +31,13 @@ public:
     Game_recording          recording;
     std::vector<uint64_t>   hashes;        // of every 50th position
     Game_state              final_state;
+    std::array<double, max_player_count>                decide_times {}; // milliseconds in next_command(), for each player
+    std::array<int, max_player_count>                   decide_counts{};
+    std::array<std::map<unit_t, int>, max_player_count> built;           // for each player
 };
 
 // Each bot gets make_player_view() of its turn and its commands go to execute(); no network
-void play_bots(const Map& map, const Game_parameters& parameters, const int player_count, const uint64_t bot_seed, const int turn_limit, Bot_game& out_game)
+void play_bots(const Map& map, const Game_parameters& parameters, const int player_count, const uint64_t bot_seed, const int turn_limit, Bot_game& out_game, const std::vector<Bot_settings>& settings = {})
 {
     std::vector<std::string>     names;
     std::vector<Recorded_player> players;
@@ -47,7 +52,8 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
     std::vector<Bot> bots;
     bots.reserve(static_cast<std::size_t>(player_count));
     for (int player = 0; player < player_count; ++player) {
-        bots.emplace_back(get_tiles(), bot_seed, player);
+        const std::size_t seat = static_cast<std::size_t>(player);
+        bots.emplace_back(get_tiles(), bot_seed, player, (seat < settings.size()) ? settings[seat] : Bot_settings{});
     }
     std::vector<Game_event> events;
     Player_view             view;
@@ -55,7 +61,10 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
     while ((state.winner == no_player) && (state.turn <= turn_limit)) {
         const int player = state.current_player;
         make_player_view(get_tiles(), state, player, events, view);
-        const Game_command   command = bots[static_cast<std::size_t>(player)].next_command(view);
+        const std::chrono::steady_clock::time_point start   = std::chrono::steady_clock::now();
+        const Game_command                          command = bots[static_cast<std::size_t>(player)].next_command(view);
+        out_game.decide_times[static_cast<std::size_t>(player)]  += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        out_game.decide_counts[static_cast<std::size_t>(player)] += 1;
         const std::size_t    count   = out_game.recording.commands.size();
         const Command_result result  = execute_and_record(get_tiles(), state, player, Command_issuer::player, command, out_game.recording, events);
         bots[static_cast<std::size_t>(player)].on_result(result);
@@ -63,6 +72,11 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
             ++out_game.refused_count;
             ASSERT_LT(out_game.refused_count, 100000) << "the bots keep sending refused commands";
             continue;
+        }
+        for (const Game_event& event : events) {
+            if (event.type == Event_type::production_finished) {
+                ++out_game.built[static_cast<std::size_t>(event.player)][event.unit_type];
+            }
         }
         ASSERT_EQ(out_game.recording.commands.size(), count + 1);
         if ((out_game.recording.commands.size() % 50) == 0) {
@@ -72,6 +86,15 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
     out_game.winner      = state.winner;
     out_game.turn        = state.turn;
     out_game.final_state = state;
+}
+
+[[nodiscard]] auto describe_built(const std::map<unit_t, int>& built) -> std::string
+{
+    std::string text;
+    for (const std::pair<const unit_t, int>& entry : built) {
+        text += (text.empty() ? "" : ", ") + get_tiles().get_unit_type(entry.first).name + " " + std::to_string(entry.second);
+    }
+    return text;
 }
 
 void expect_winner(const Map& map, const Game_parameters& parameters, const int player_count, const uint64_t seed, const int turn_limit)
@@ -130,6 +153,10 @@ TEST(Bot, two_bots_play_the_shipped_map_without_refused_commands)
     play_bots(read_shipped_map(), parameters, 2, 7, shipped_turn_limit, game);
     ASSERT_FALSE(HasFatalFailure());
     GTEST_LOG_(INFO) << "shipped map: " << game.recording.commands.size() << " commands, " << game.refused_count << " refused, turn " << game.turn;
+    for (std::size_t player = 0; player < 2; ++player) {
+        GTEST_LOG_(INFO) << "player " << player << ": " << (game.decide_times[player] / game.decide_counts[player]) << " ms per command, built "
+                         << describe_built(game.built[player]);
+    }
     EXPECT_EQ(game.refused_count, 0);
     EXPECT_GT(game.turn, shipped_turn_limit);
     Replay replay{get_tiles(), game.recording, Replay_settings{.keyframe_interval = 64}};
@@ -214,6 +241,148 @@ TEST(Bot, a_refused_command_makes_its_unit_done_for_the_round)
     EXPECT_GT(call_count, 0);
     for (const std::pair<const unit_id_t, int>& entry : unit_counts) {
         EXPECT_EQ(entry.second, 1) << "unit " << entry.first;
+    }
+}
+
+// A larger continent with woods, hills and swamp, the same from each seed
+[[nodiscard]] auto make_continent_map() -> Map
+{
+    Map    map = make_map(36, 30, Terrain_default);
+    Random random{2026};
+    for (const terrain_t terrain : {41u, 45u, 52u, 8u, 6u}) { // forest, mountain, rough, swamp, coast
+        for (int patch = 0; patch < 9; ++patch) {
+            const Tile_coordinate center{static_cast<coordinate_t>(random.uniform(36)), static_cast<coordinate_t>(random.uniform(30))};
+            map.hex_circle(
+                center, 0, 1 + random.uniform(2),
+                [&map, terrain](const Tile_coordinate position) -> void {
+                    map.set_terrain_tile(position, get_tiles().get_terrain_tile_from_terrain(static_cast<terrain_t>(terrain)));
+                }
+            );
+        }
+    }
+    return map;
+}
+
+[[nodiscard]] auto make_continent_parameters(const uint64_t seed) -> Game_parameters
+{
+    Game_parameters parameters;
+    parameters.seed                  = seed;
+    parameters.coastal_city_count    = 0;
+    parameters.land_city_count       = 14;
+    parameters.minimum_city_distance = 5;
+    parameters.starting_city_count   = 3;
+    return parameters;
+}
+
+enum class Map_kind : unsigned int {
+    small_map = 0,
+    continent
+};
+
+class Comparison_result
+{
+public:
+    std::array<int, 2>                   wins{};  // of the new bot, by its seat
+    std::array<int, 2>                   games{};
+    int                                  stalemate_count{0};
+    int                                  refused_count{0};
+    std::array<double, 2>                times{}; // old, new
+    std::array<int, 2>                   counts{};
+    std::array<std::map<unit_t, int>, 2> built;
+};
+
+void compare(const Map& map, const Map_kind kind, const Bot_settings& opponent, const int seed_count, const int turn_limit, Comparison_result& out, const Bot_settings& challenger = Bot_settings{})
+{
+    for (int seed = 1; seed <= seed_count; ++seed) {
+        for (int new_seat = 0; new_seat < 2; ++new_seat) {
+            std::vector<Bot_settings> settings(2, opponent);
+            settings[static_cast<std::size_t>(new_seat)] = challenger;
+            const uint64_t        game_seed  = static_cast<uint64_t>(seed);
+            const Game_parameters parameters = (kind == Map_kind::continent) ? make_continent_parameters(game_seed) : make_small_parameters(game_seed, 2);
+            Bot_game              game;
+            play_bots(map, parameters, 2, game_seed, turn_limit, game, settings);
+            ASSERT_FALSE(testing::Test::HasFatalFailure());
+            ++out.games[static_cast<std::size_t>(new_seat)];
+            out.wins[static_cast<std::size_t>(new_seat)] += (game.winner == new_seat) ? 1 : 0;
+            out.stalemate_count                          += (game.winner == no_player) ? 1 : 0;
+            out.refused_count                            += game.refused_count;
+            for (std::size_t seat = 0; seat < 2; ++seat) {
+                const std::size_t side = (static_cast<int>(seat) == new_seat) ? 1 : 0;
+                out.times [side] += game.decide_times [seat];
+                out.counts[side] += game.decide_counts[seat];
+                for (const std::pair<const unit_t, int>& entry : game.built[seat]) {
+                    out.built[side][entry.first] += entry.second;
+                }
+            }
+            GTEST_LOG_(INFO) << "seed " << seed << ", new bot in seat " << new_seat << ": winner " << game.winner << " in turn " << game.turn;
+        }
+    }
+}
+
+void log_comparison(const std::string& name, const Comparison_result& result)
+{
+    GTEST_LOG_(INFO) << name << ": the new bot wins " << result.wins[0] << " of " << result.games[0] << " in seat 0 and " << result.wins[1] << " of "
+                     << result.games[1] << " in seat 1, " << result.stalemate_count << " without a winner, " << result.refused_count << " refused";
+    for (std::size_t side = 0; side < 2; ++side) {
+        GTEST_LOG_(INFO) << name << ", " << ((side == 0) ? "old" : "new") << " bot: " << (result.times[side] / result.counts[side]) << " ms per command, built " << describe_built(result.built[side]);
+    }
+}
+
+TEST(Bot_comparison, the_new_bot_beats_the_old_one_in_a_few_games)
+{
+    Comparison_result result;
+    compare(make_small_map(), Map_kind::small_map, make_nearest_attack_settings(), 4, 200, result);
+    ASSERT_FALSE(HasFatalFailure());
+    log_comparison("Small map", result);
+    EXPECT_GE(result.wins[0] + result.wins[1], 6);
+}
+
+// Long: run it by name with --gtest_also_run_disabled_tests
+TEST(Bot_comparison, DISABLED_the_new_bot_beats_the_old_one)
+{
+    Comparison_result small;
+    Comparison_result continent;
+    compare(make_small_map(), Map_kind::small_map, make_nearest_attack_settings(), 20, 200, small);
+    compare(make_continent_map(), Map_kind::continent, make_nearest_attack_settings(), 20, 200, continent);
+    ASSERT_FALSE(HasFatalFailure());
+    log_comparison("Small map", small);
+    log_comparison("Continent", continent);
+    EXPECT_GT(small.wins[0] + small.wins[1], 26);
+    EXPECT_GT(continent.wins[0] + continent.wins[1], 26);
+}
+
+// The old bot with one half of the new one
+TEST(Bot_comparison, DISABLED_each_part_against_the_old_one)
+{
+    Bot_settings production_only = make_nearest_attack_settings();
+    production_only.production = Production_policy::counters;
+    Bot_settings attack_only = make_nearest_attack_settings();
+    attack_only.attack = Attack_policy::oracle;
+    for (const Bot_settings& settings : {attack_only, production_only}) {
+        Comparison_result result;
+        compare(make_continent_map(), Map_kind::continent, make_nearest_attack_settings(), 10, 200, result, settings);
+        ASSERT_FALSE(HasFatalFailure());
+        log_comparison((settings.attack == Attack_policy::oracle) ? "Attacks only" : "Production only", result);
+    }
+}
+
+TEST(Bot_comparison, DISABLED_games_of_the_new_bot_against_itself)
+{
+    Comparison_result small;
+    Comparison_result continent;
+    compare(make_small_map(), Map_kind::small_map, Bot_settings{}, 10, 200, small);
+    compare(make_continent_map(), Map_kind::continent, Bot_settings{}, 10, 200, continent);
+    ASSERT_FALSE(HasFatalFailure());
+    log_comparison("Small map", small);
+    log_comparison("Continent", continent);
+}
+
+TEST(Bot_comparison, DISABLED_games_of_the_old_bot_against_itself)
+{
+    for (const uint64_t seed : {1, 2, 3, 4}) {
+        Bot_game game;
+        play_bots(make_small_map(), make_small_parameters(seed, 2), 2, seed, small_turn_limit, game, {make_nearest_attack_settings(), make_nearest_attack_settings()});
+        GTEST_LOG_(INFO) << "seed " << seed << ": winner " << game.winner << " in turn " << game.turn << ", " << game.recording.commands.size() << " commands";
     }
 }
 

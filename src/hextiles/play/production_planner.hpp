@@ -1,0 +1,88 @@
+#pragma once
+
+#include "battle_oracle.hpp"
+#include "bot_settings.hpp"
+#include "coordinate.hpp"
+#include "types.hpp"
+
+#include <map>
+#include <tuple>
+#include <vector>
+
+namespace hextiles {
+
+class Enemy_memory;
+class Game_state;
+class Region_map;
+class Tiles;
+class Unit;
+struct Unit_type;
+
+enum class Production_need : unsigned int {
+    capturer = 0, // types that can take a city
+    defender,     // types that strike from inside a city
+    counter       // any type
+};
+
+// Chooses what a city builds from single fights of new units by the battle oracle (doc/hextiles.md "Bot")
+class Production_planner
+{
+public:
+    Production_planner(const Tiles& tiles, const Bot_settings& settings);
+
+    // Unit_none when no type serves the need. The state is that of a Known_state.
+    [[nodiscard]] auto choose(
+        const Game_state&   state,
+        int                 player,
+        const Unit&         city,
+        const Enemy_memory& enemies,
+        Region_map&         regions,
+        Production_need     need
+    ) -> unit_t;
+
+private:
+    // Expected production time lost in fights of two new units
+    class Exchange
+    {
+    public:
+        double destroyed{0.0}; // of the enemy
+        double lost     {0.0};
+    };
+
+    // An enemy type to build against
+    class Opponent
+    {
+    public:
+        unit_t                       type   {0};
+        terrain_t                    terrain{0}; // city terrain, or open land for every other
+        double                       weight {0.0}; // production time of the enemies of the kind
+        std::vector<Tile_coordinate> locations;    // empty while none was seen
+    };
+
+    void gather_opponents(const Game_state& state, int player, const Enemy_memory& enemies);
+    void weigh_opponents (const Game_state& state, int player);
+
+    [[nodiscard]] auto get_worth   (const Unit_type& type) const -> double;
+    [[nodiscard]] auto get_loss    (const Duel_side_state& side, const Unit_type& type) const -> double;
+    [[nodiscard]] auto get_exchange(unit_t type, unit_t enemy_type, terrain_t enemy_terrain, Production_need need) -> const Exchange&;
+    [[nodiscard]] auto get_return  (unit_t type, const Opponent& opponent, Production_need need) -> double;
+    [[nodiscard]] auto get_reach   (const Game_state& state, int player, const Unit& city, const Unit_type& type, const Opponent& opponent, Region_map& regions) const -> double;
+
+    const Tiles&  m_tiles;
+    Bot_settings  m_settings;
+    Battle_oracle m_oracle;
+
+    std::map<std::tuple<unit_t, unit_t, terrain_t, Production_need>, Exchange> m_exchanges; // of the game
+
+    // Scratch
+    Duel_prediction       m_prediction;
+    std::vector<Opponent> m_opponents;
+};
+
+// Land units that take cities, as opposed to ships and aircraft
+[[nodiscard]] auto is_capturer(const Unit_type& unit_type) -> bool;
+
+// Strikes from inside a city, and is no city itself
+[[nodiscard]] auto is_city_defender(const Unit_type& unit_type) -> bool;
+
+} // namespace hextiles

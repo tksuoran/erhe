@@ -112,6 +112,13 @@ From the matchup matrix (`hextiles_sim --matchups`, 2026-12-18; single fights of
   Submarine have none in the MVP, which has no ranged attack and no submerged mode.
 - Forest lowers the chance to destroy Infantry from 40 to 24 %.
 
+From games of the bot with the oracle (2026-12-18; 80 games against the simple bot on two land maps, 20 against itself):
+
+- No game ended in a stalemate, so a stacked city falls to attacks that are massed and to aircraft.
+- Mech Inf and AntiTank carry the ground war, AtBomber and AtFighter the late game. Panzer was not built in any of the games, and
+  Settler, Parachute, Light AA and the guns never.
+- The second player won most games of the bot against itself (8 of 10 on the small map, 4 of 10 on the continent): too few to tell.
+
 ## Steps
 
 Each step is one commit; checks are the step's own test cases and script runs.

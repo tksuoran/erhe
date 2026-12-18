@@ -1,9 +1,14 @@
 #pragma once
 
+#include "attack_valuation.hpp"
+#include "bot_settings.hpp"
 #include "coordinate.hpp"
+#include "enemy_memory.hpp"
 #include "game_rules.hpp"
 #include "known_state.hpp"
+#include "production_planner.hpp"
 #include "random.hpp"
+#include "region_map.hpp"
 #include "types.hpp"
 #include "unit_type.hpp"
 
@@ -23,7 +28,7 @@ class Tiles;
 class Bot
 {
 public:
-    Bot(const Tiles& tiles, uint64_t seed, int player);
+    Bot(const Tiles& tiles, uint64_t seed, int player, const Bot_settings& settings = Bot_settings{});
 
     // The next command of the own round; End_round_command when nothing useful is left
     [[nodiscard]] auto next_command(const Player_view& view) -> Game_command;
@@ -47,13 +52,6 @@ private:
         int             serial{0};
     };
 
-    class Enemy_note
-    {
-    public:
-        Tile_coordinate location;
-        unit_t          type{0};
-    };
-
     enum class Production_goal : unsigned int {
         capture = 0, // types that can take a city
         any
@@ -65,12 +63,12 @@ private:
     };
 
     void start_round        (const Player_view& view);
-    void remember_enemies   (const Player_view& view);
     void scan_map           ();
     auto end_round          () -> Game_command;
     auto next_production    () -> std::optional<Game_command>;
     auto decide             (const Unit& unit) -> std::optional<Game_command>;
-    auto plan_attack        (const Unit& unit, const Unit_type& type) -> std::optional<Move_command>;
+    auto attack_nearest     (const Unit& unit, const Unit_type& type) -> std::optional<Move_command>;
+    auto step_next_to       (const Unit& unit, Tile_coordinate enemy_location) -> std::optional<Move_command>;
     auto plan_goal_step     (const Unit& unit, Goal_kind first, Goal_kind last) -> std::optional<Move_command>;
     auto step_along         (const Unit& unit, Tile_coordinate target, Fuel_check fuel_check) -> std::optional<Move_command>;
     auto step_home          (const Unit& unit) -> std::optional<Move_command>;
@@ -79,6 +77,20 @@ private:
     void gather             (const Unit& unit, Goal_kind kind, std::vector<Tile_coordinate>& out_hexes);
     auto pick               (const Unit& unit, Goal_kind kind) -> Tile_coordinate; // from m_candidates
     auto choose_production  (const Unit& city, Production_goal goal) -> unit_t;
+    auto choose_by_need     (const Unit& city) -> unit_t;
+
+    // With Attack_policy::oracle (bot_attack.cpp)
+    auto next_attack        () -> std::optional<Move_command>;
+    auto decide_by_value    (const Unit& unit, const Unit_type& type) -> std::optional<Game_command>;
+    auto plan_approach      (const Unit& unit) -> std::optional<Tile_coordinate>; // the target worth going to
+    auto can_come_next_to   (const Unit& unit, Tile_coordinate target) -> bool;
+    auto is_threatened      (const Unit& unit) -> bool;                           // an enemy near would win against it
+    auto is_needed_in_city  (const Unit& unit) const -> bool;
+    auto has_enemy_within   (Tile_coordinate position, int distance) const -> bool; // cities not counted
+    auto can_attack_now     (const Unit& unit, Tile_coordinate target) const -> bool;
+    auto get_worth          (const Unit& unit) const -> double;
+    void add_remembered     (Tile_coordinate location, Force& out_force) const;
+    void add_own            (Tile_coordinate location, Force& out_force) const;
     auto find_home          (const Unit& unit) const -> std::optional<Tile_coordinate>;
     auto is_goal_valid      (const Unit& unit, const Goal& goal) const -> bool;
     auto is_blacklisted     (unit_id_t unit, Tile_coordinate target) -> bool;
@@ -91,8 +103,14 @@ private:
 
     const Tiles& m_tiles;
     int          m_player;
+    Bot_settings m_settings;
     Random       m_random;
     Known_state  m_known;
+    Enemy_memory m_enemies;
+
+    Region_map         m_regions;    // as at the start of the round
+    Attack_valuation   m_valuation;
+    Production_planner m_production;
 
     // Of the round
     int                          m_turn         {0};
@@ -108,16 +126,21 @@ private:
     std::vector<Tile_coordinate> m_city_hexes;
 
     // Of the game
-    std::map<unit_id_t, Enemy_note>                     m_enemy_memory; // where each enemy was seen last
     std::map<unit_id_t, Goal>                           m_goals;
     std::map<std::pair<unit_id_t, Tile_coordinate>, int> m_blacklist;   // goals with no way, and the turn
 
     // Of the command that is on its way
     unit_id_t m_pending_unit{no_unit_id};
     bool      m_pending_end {false};
+    bool      m_has_new_events{true}; // a refused command does not bring new ones
 
     std::vector<Tile_coordinate> m_path;       // scratch
     std::vector<Tile_coordinate> m_candidates; // scratch
+    std::vector<Tile_coordinate> m_targets;    // scratch
+    std::vector<Force>           m_forces;     // scratch
+    std::vector<Attacker>        m_attackers;  // scratch
+    std::vector<unit_id_t>       m_attacker_ids; // scratch, of m_attackers
+    Force                        m_target;     // scratch
 };
 
 } // namespace hextiles

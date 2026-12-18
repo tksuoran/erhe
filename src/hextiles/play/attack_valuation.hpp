@@ -1,0 +1,129 @@
+#pragma once
+
+#include "battle_oracle.hpp"
+#include "bot_settings.hpp"
+#include "combat.hpp"
+#include "random.hpp"
+#include "types.hpp"
+
+#include <map>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace hextiles {
+
+class Tiles;
+
+// Damage on a unit in a city of its owner is repaired each round (rule R5)
+enum class Repair : unsigned int {
+    none = 0,
+    in_own_city
+};
+
+class Valued_unit
+{
+public:
+    Battle_unit unit;
+    double      worth{0.0}; // what losing it costs, in production time
+};
+
+// Everyone of one side in one hex
+class Force
+{
+public:
+    std::vector<Valued_unit> units;
+    terrain_t                terrain{0};
+    Repair                   repair {Repair::none};
+};
+
+// A unit of one of the forces that can attack the target
+class Attacker
+{
+public:
+    std::size_t force       {0};
+    std::size_t unit        {0}; // in the force
+    int         attack_count{1}; // as many as its move points allow
+};
+
+class Group_value
+{
+public:
+    double      value       {0.0}; // production time destroyed less lost, with the best number of attacks
+    std::size_t first       {0};   // the attacker to begin with
+    int         attack_count{0};   // 0: not attacking is best
+};
+
+// What attacks are worth, by the battle oracle. Keeps the results of a round (doc/hextiles.md "Bot").
+class Attack_valuation
+{
+public:
+    Attack_valuation(const Tiles& tiles, const Bot_settings& settings, Random random);
+
+    void start_round();
+
+    // The attackers one after another, the best first, against a target that keeps its damage until the end of the
+    // round; a single attack is a group of one.
+    [[nodiscard]] auto evaluate(std::span<const Force> forces, std::span<const Attacker> attackers, const Force& target) -> Group_value;
+
+private:
+    class Outcome
+    {
+    public:
+        double destroyed      {0.0}; // probability
+        double lost_hit_points{0.0}; // the expected ones of a survivor
+    };
+
+    class Battle_outcome
+    {
+    public:
+        std::vector<Outcome> attackers;
+        std::vector<Outcome> defenders;
+    };
+
+    // A unit while a group is played through
+    class State
+    {
+    public:
+        Valued_unit valued;
+        double      damage{0.0}; // by this group
+        double      lost  {0.0}; // production time, of the chance that it is destroyed
+        bool        alive {true};
+    };
+
+    class Force_state
+    {
+    public:
+        std::vector<State> units;
+        terrain_t          terrain{0};
+        Repair             repair {Repair::none};
+    };
+
+    [[nodiscard]] auto get_outcome  (const Force_state& attacker, const Force_state& defender) -> const Battle_outcome&;
+    [[nodiscard]] auto get_loss     (const Force_state& force) const -> double;
+    static void        start        (const Force& force, Force_state& out_state);
+    static void        apply        (std::span<const Outcome> outcomes, Force_state& force);
+    static auto        has_survivors(const Force_state& force) -> bool;
+    static void        add_to_key   (const Force_state& force, std::vector<int>& key);
+    static void        get_alive    (const Force_state& force, std::vector<Battle_unit>& out_units);
+
+    const Tiles&  m_tiles;
+    Bot_settings  m_settings;
+    Random        m_random;
+    Battle_oracle m_oracle;
+
+    std::map<std::vector<int>, Battle_outcome> m_outcomes; // of this round, by everything that a battle depends on
+
+    // Scratch
+    std::vector<int>            m_key;
+    Duel_prediction             m_prediction;
+    Battle_estimate             m_estimate;
+    std::vector<Battle_unit>    m_attacker_units;
+    std::vector<Battle_unit>    m_defender_units;
+    std::vector<Force_state>    m_forces;
+    Force_state                 m_target;
+    Force_state                 m_first_attack;
+    std::vector<std::pair<double, std::size_t>> m_order;
+};
+
+} // namespace hextiles

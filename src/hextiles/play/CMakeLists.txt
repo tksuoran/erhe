@@ -3,16 +3,26 @@ set(_target "hextiles_play")
 add_library(${_target} STATIC)
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    attack_valuation.cpp
+    attack_valuation.hpp
     bot.cpp
     bot.hpp
+    bot_attack.cpp
+    bot_settings.hpp
     connection_store.cpp
     connection_store.hpp
+    enemy_memory.cpp
+    enemy_memory.hpp
     known_state.cpp
     known_state.hpp
     path_search.cpp
     path_search.hpp
     player_control.cpp
     player_control.hpp
+    production_planner.cpp
+    production_planner.hpp
+    region_map.cpp
+    region_map.hpp
     rejoin_store.cpp
     rejoin_store.hpp
     report.cpp

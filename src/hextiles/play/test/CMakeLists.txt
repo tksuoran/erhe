@@ -8,6 +8,7 @@ add_executable(${_target}
     ../../net/test/session_fixture.cpp
     ../../net/test/session_fixture.hpp
     test_bot.cpp
+    test_bot_decisions.cpp
     test_connection_store.cpp
     test_known_state.cpp
     test_path_search.cpp
