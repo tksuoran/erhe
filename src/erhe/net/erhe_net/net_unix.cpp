@@ -177,6 +177,7 @@ auto is_error_fatal(const int error_code) -> bool
 auto is_error_busy(const int error_code) -> bool
 {
     switch (error_code) {
+        case EINTR: // the next poll() repeats the call
         case EWOULDBLOCK:
         case EINPROGRESS:
         case EALREADY: {
@@ -202,7 +203,9 @@ auto prepare_socket(const SOCKET socket) -> bool
         return false;
     }
 #endif
-    return set_socket_option(socket, Socket_option::NonBlocking, 1);
+    return
+        set_socket_option(socket, Socket_option::NonBlocking, 1) &&
+        set_socket_option(socket, Socket_option::NoDelay,     1);
 }
 
 static auto set_socket_timeout(const SOCKET socket, const int option_name, const int timeout_ms) -> int
@@ -313,18 +316,15 @@ auto get_socket_option(
 
 auto get_net_hints(const int flags, const int family, const int socktype, const int protocol) -> addrinfo
 {
-    static_cast<void>(flags);
-    static_cast<void>(family);
-    static_cast<void>(socktype);
-    static_cast<void>(protocol);
     // No designated initializer: POSIX leaves the addrinfo member order
     // unspecified and glibc (ai_addr before ai_canonname) disagrees with
     // bionic (ai_canonname before ai_addr), so any fixed designator order
     // draws -Wreorder-init-list on one of the two platforms.
     addrinfo info{};
-    info.ai_family   = AF_INET;
-    info.ai_socktype = SOCK_STREAM;
-    info.ai_protocol = IPPROTO_TCP;
+    info.ai_flags    = flags;
+    info.ai_family   = family;
+    info.ai_socktype = socktype;
+    info.ai_protocol = protocol;
     return info;
 }
 

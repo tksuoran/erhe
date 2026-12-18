@@ -8,7 +8,7 @@ namespace erhe::net {
 class Ring_buffer
 {
 public:
-    explicit Ring_buffer(std::size_t capacity);
+    Ring_buffer(std::size_t initial_capacity, std::size_t max_capacity);
 
     Ring_buffer   (const Ring_buffer&) = delete;
     void operator=(const Ring_buffer&) = delete;
@@ -44,14 +44,18 @@ public:
 
     auto discard                 (std::size_t byte_count) -> std::size_t;
 
-    void rotate                  ();
-    void rotate                  (std::size_t amount);
+    // Grows the buffer until byte_count more bytes fit; false when max_capacity is too small for them
+    [[nodiscard]] auto reserve   (std::size_t byte_count) -> bool;
+
+    // Moves the content so that it does not wrap
+    void make_contiguous         ();
 
 private:
     std::vector<uint8_t> m_buffer;
     std::size_t          m_read_offset {0};
     std::size_t          m_write_offset{0};
-    std::size_t          m_max_size    {0};
+    std::size_t          m_max_size    {0}; // current capacity
+    std::size_t          m_max_capacity{0};
     bool                 m_full        {false};
 };
 

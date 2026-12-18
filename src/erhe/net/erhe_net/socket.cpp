@@ -6,12 +6,15 @@
 
 #include <fmt/format.h>
 
+#include <array>
+
 namespace erhe::net {
 
 //                                            E  r  h  e
-constexpr uint32_t erhe_header_magic_u32 = 0x45'72'68'65u;
-constexpr int      u32_byte_count        = sizeof(uint32_t);
-constexpr int      header_byte_count     = 2 * u32_byte_count;
+constexpr uint32_t    erhe_header_magic_u32  = 0x45'72'68'65u;
+constexpr std::size_t initial_queue_capacity = 64 * 1024;
+constexpr std::size_t max_queue_capacity     = 4 * 1024 * 1024;
+constexpr std::size_t max_receive_per_poll   = 4 * 1024 * 1024; // one fast sender must not hold the caller
 
 class Packet_header
 {
@@ -23,6 +26,8 @@ public:
     uint32_t length{0};
 };
 
+constexpr std::size_t max_message_byte_count = max_queue_capacity - sizeof(Packet_header);
+
 auto c_str(const Socket::State state) -> const char*
 {
     switch (state) {
@@ -30,6 +35,7 @@ auto c_str(const Socket::State state) -> const char*
         case Socket::State::SERVER_LISTENING : return "SERVER_LISTENING";
         case Socket::State::CLIENT_CONNECTING: return "CLIENT_CONNECTING";
         case Socket::State::CONNECTED        : return "CONNECTED";
+        case Socket::State::CLOSING          : return "CLOSING";
         default:                               return "?";
     };
 }
@@ -93,6 +99,10 @@ Socket::Socket(Socket&& other) noexcept
 auto Socket::operator=(Socket&& other) noexcept -> Socket&
 {
     log_socket->trace("Socket move assignment");
+    if (this == &other) {
+        return *this;
+    }
+    close();
     m_socket          = other.m_socket;
     m_address_in      = other.m_address_in;
     m_addr_info       = other.m_addr_info;
@@ -124,11 +134,30 @@ void Socket::close()
     }
 }
 
+void Socket::disconnect()
+{
+    if (m_state == State::CONNECTED) {
+        if (!send_pending()) {
+            return;
+        }
+        // Closing with unread input resets the connection, which drops data the peer has not read
+        if (!discard_received()) {
+            return;
+        }
+        if (has_pending_writes()) {
+            set_state(State::CLOSING);
+            return;
+        }
+    }
+    close();
+}
+
 // Initiate client connecting to server
 // Returns false in case of error, true in case of ok
 auto Socket::connect(const char* const address, const int port) -> bool
 {
-    ERHE_VERIFY((m_state == State::CLOSED) || (m_state == State::CLIENT_CONNECTING));
+    ERHE_VERIFY(m_state != State::CONNECTED);
+    close();
 
     const addrinfo    hints       = get_net_hints(0, AF_INET, SOCK_STREAM, IPPROTO_TCP);
     const std::string port_string = fmt::format("{}", port);
@@ -207,12 +236,14 @@ auto Socket::bind(const char* const address, const int port) -> bool
     const int reuse_res = setsockopt(m_socket, SOL_SOCKET, SO_REUSEADDR, (char*)&enable, sizeof(enable));
     if (reuse_res == SOCKET_ERROR) {
         log_socket->error("setsockopt(SO_REUSEADDR) failed with error {}", get_net_last_error_message());
+        close();
         return false;
     }
 
     const int bind_res = ::bind(m_socket, m_addr_info->ai_addr, static_cast<int>(m_addr_info->ai_addrlen));
     if (bind_res == SOCKET_ERROR) {
         log_socket->error("bind() failed with error {}", get_net_last_error_message());
+        close();
         return false;
     }
 
@@ -225,193 +256,178 @@ auto Socket::bind(const char* const address, const int port) -> bool
     const int listen_res = listen(m_socket, backlog);
     if (listen_res == SOCKET_ERROR) {
         log_socket->error("listen() failed with error {}", get_net_last_error_message());
+        close();
         return false;
     }
-
-    m_send_buffer    = std::make_unique<Ring_buffer>(4 * 1024 * 1024);
-    m_receive_buffer = std::make_unique<Ring_buffer>(4 * 1024 * 1024);
 
     log_socket->info("Listening at {} port {}", address, port);
     set_state(State::SERVER_LISTENING);
     return true;
 }
 
-// Attempts to send some or all of the data queued in send buffer.
-// Returns true if no error, returns false in case of error.
+// Sends queued data until the queue is empty or the socket takes no more.
+// Returns false when the connection is lost.
 auto Socket::send_pending() -> bool
 {
-    ERHE_VERIFY(m_state == State::CONNECTED);
+    ERHE_VERIFY((m_state == State::CONNECTED) || (m_state == State::CLOSING));
     ERHE_VERIFY(m_send_buffer);
 
-    // Loop (at most) twice, for the case where the ring buffer
-    // wraps around, in which case two send() calls are needed.
-    for (;;) {
-        if (m_send_buffer->empty()) {
-            return true;
-        }
-
-        std::size_t          can_send_byte_count_before_wrap{0};
-        std::size_t          can_send_byte_count_after_wrap {0};
-        const uint8_t* const read_pointer    = m_send_buffer->begin_consume(can_send_byte_count_before_wrap, can_send_byte_count_after_wrap);
-        const Socket_io_result send_result     = ::send(m_socket, reinterpret_cast<const char*>(read_pointer), static_cast<int>(can_send_byte_count_before_wrap), ERHE_NET_SEND_FLAGS);
-        const int              sent_byte_count = static_cast<int>((std::max)(Socket_io_result{0}, send_result));
-        if (can_send_byte_count_after_wrap > 0) {
-            log_socket->info("send() before wrap {} bytes, after wrap {} bytes", can_send_byte_count_before_wrap, can_send_byte_count_after_wrap);
-        }
+    while (!m_send_buffer->empty()) {
+        std::size_t            byte_count_before_wrap{0};
+        std::size_t            byte_count_after_wrap {0};
+        const uint8_t* const   read_pointer = m_send_buffer->begin_consume(byte_count_before_wrap, byte_count_after_wrap);
+        const Socket_io_result send_result  = ::send(
+            m_socket,
+            reinterpret_cast<const char*>(read_pointer),
+            static_cast<int>(byte_count_before_wrap),
+            ERHE_NET_SEND_FLAGS
+        );
         if (send_result < 0) {
-            m_send_buffer->end_consume(0);
             const int error_code = get_net_last_error();
-            if (is_error_fatal(error_code))
-            {
-                log_socket->error(
-                    "send({} bytes) failed with error {}",
-                    can_send_byte_count_before_wrap,
-                    get_net_error_message(error_code)
-                );
+            if (is_error_fatal(error_code)) {
+                log_socket->error("send({} bytes) failed with error {}", byte_count_before_wrap, get_net_error_message(error_code));
                 close();
                 return false;
             }
             return true;
         }
-        m_send_buffer->end_consume(sent_byte_count);
-        if (
-            (sent_byte_count < can_send_byte_count_before_wrap) ||
-            (can_send_byte_count_after_wrap == 0)
-        ) {
-            break;
-        }
+        m_send_buffer->end_consume(static_cast<std::size_t>(send_result));
     }
     return true;
 }
 
-// Sends a packet. Returns true if there was no error, false if there was an error.
 auto Socket::send(const char* const data, const int length) -> bool
 {
-    ERHE_VERIFY(m_state == State::CONNECTED);
+    if (m_state != State::CONNECTED) {
+        return false;
+    }
+    if ((length < 0) || (static_cast<std::size_t>(length) > max_message_byte_count)) {
+        log_socket->warn("message ({} bytes) is larger than the limit ({} bytes)", length, max_message_byte_count);
+        return false;
+    }
 
-    // Check if new message fits to send buffer
-    std::size_t can_write_count = m_send_buffer->size_available_for_write();
-    if (can_write_count < sizeof(Packet_header) + length) {
-        // Does not fit? Try to flush queued data
-        const auto send_pending_result = send_pending();
-        if (!send_pending_result) {
+    const std::size_t payload_byte_count = static_cast<std::size_t>(length);
+    const std::size_t packet_byte_count  = sizeof(Packet_header) + payload_byte_count;
+    if (m_send_buffer->size_available_for_write() < packet_byte_count) {
+        if (!send_pending()) {
             return false;
         }
-        // Check again how much fits
-        can_write_count = m_send_buffer->size_available_for_write();
-        if (can_write_count < sizeof(Packet_header) + length) {
-            m_send_buffer->end_produce(0);
-            log_socket->warn("message ({} bytes) does not fit to send queue ({} bytes free)", length, can_write_count);
+        if (!m_send_buffer->reserve(packet_byte_count)) {
+            log_socket->warn("message ({} bytes) does not fit to send queue ({} bytes queued)", length, m_send_buffer->size());
             return false;
         }
     }
 
-    // Write header to send buffer
     const Packet_header header{static_cast<uint32_t>(length)};
-    const auto header_byte_write_count = m_send_buffer->write(reinterpret_cast<const uint8_t*>(&header), sizeof(Packet_header));
-    ERHE_VERIFY(header_byte_write_count == sizeof(Packet_header));
+    const std::size_t   header_write_count  = m_send_buffer->write(reinterpret_cast<const uint8_t*>(&header), sizeof(Packet_header));
+    const std::size_t   payload_write_count = m_send_buffer->write(reinterpret_cast<const uint8_t*>(data), payload_byte_count);
+    ERHE_VERIFY(header_write_count  == sizeof(Packet_header));
+    ERHE_VERIFY(payload_write_count == payload_byte_count);
 
-    // Write payload to send buffer
-    const auto payload_byte_write_count = m_send_buffer->write(reinterpret_cast<const uint8_t*>(data), static_cast<size_t>(length));
-    ERHE_VERIFY(payload_byte_write_count == length);
-
-    // Try to send some or all of the queued send buffer
     return send_pending();
 }
 
-auto Socket::receive_packet_length() -> uint32_t
+// Passes every complete message to the receive handler.
+// Returns false when the connection ended, by bad input or by the handler.
+auto Socket::process_received() -> bool
 {
-    ERHE_VERIFY(m_state == State::CONNECTED);
+    for (;;) {
+        Packet_header header;
+        if (m_receive_buffer->peek(reinterpret_cast<uint8_t*>(&header), sizeof(Packet_header)) < sizeof(Packet_header)) {
+            return true;
+        }
+        if ((header.magic != erhe_header_magic_u32) || (header.length > max_message_byte_count)) {
+            log_socket->warn("Invalid packet header from {} (magic {:08x}, length {}), closing connection", m_address, header.magic, header.length);
+            close();
+            return false;
+        }
+        const std::size_t packet_byte_count = sizeof(Packet_header) + header.length;
+        if (m_receive_buffer->size() < packet_byte_count) {
+            return true;
+        }
 
-    Packet_header header;
-    const std::size_t read_byte_count = m_receive_buffer->peek(
-        reinterpret_cast<uint8_t*>(&header),
-        sizeof(Packet_header)
-    );
-    if (read_byte_count < sizeof(Packet_header)) {
-        return 0;
+        std::size_t    byte_count_before_wrap{0};
+        std::size_t    byte_count_after_wrap {0};
+        const uint8_t* read_pointer = m_receive_buffer->begin_consume(byte_count_before_wrap, byte_count_after_wrap);
+        if (byte_count_before_wrap < packet_byte_count) {
+            m_receive_buffer->make_contiguous();
+            read_pointer = m_receive_buffer->begin_consume(byte_count_before_wrap, byte_count_after_wrap);
+        }
+        ERHE_VERIFY(byte_count_before_wrap >= packet_byte_count);
+
+        // The handler may close or reconnect this socket: keep the message alive until it returns
+        std::unique_ptr<Ring_buffer> buffer = std::move(m_receive_buffer);
+        if (m_receive_handler) {
+            m_receive_handler(read_pointer + sizeof(Packet_header), header.length);
+        } else {
+            log_socket->warn("no receive handler set, message discarded");
+        }
+        if ((m_state != State::CONNECTED) || m_receive_buffer) {
+            return false;
+        }
+        buffer->end_consume(packet_byte_count);
+        m_receive_buffer = std::move(buffer);
     }
-    ERHE_VERIFY(header.magic == erhe_header_magic_u32);
-    return header.length;
 }
 
-// returns false in case of error, true if ok
+// returns false when the connection ended
 auto Socket::recv() -> bool
 {
     ERHE_VERIFY(m_state == State::CONNECTED);
     ERHE_VERIFY(m_receive_buffer);
 
-    for (;;) {
-        if (m_receive_buffer->full()) {
-            log_socket->warn("receive buffer is full, unable to call recv()");
-            return false;
-        }
+    std::size_t total_byte_count = 0;
+    while (total_byte_count < max_receive_per_poll) {
+        // A full buffer holds the start of one message that is within the limit
+        const bool has_room = m_receive_buffer->reserve(1);
+        ERHE_VERIFY(has_room);
 
-        // See how much space we have in the receive buffer
-        std::size_t    can_receive_byte_count_before_wrap{0};
-        std::size_t    can_receive_byte_count_after_wrap {0};
-        uint8_t* const write_pointer       = m_receive_buffer->begin_produce(can_receive_byte_count_before_wrap, can_receive_byte_count_after_wrap);
-        const Socket_io_result recv_result         = ::recv(m_socket, reinterpret_cast<char*>(write_pointer), static_cast<int>(can_receive_byte_count_before_wrap), 0);
-        const int              received_byte_count = static_cast<int>((std::max)(Socket_io_result{0}, recv_result));
+        std::size_t            byte_count_before_wrap{0};
+        std::size_t            byte_count_after_wrap {0};
+        uint8_t* const         write_pointer = m_receive_buffer->begin_produce(byte_count_before_wrap, byte_count_after_wrap);
+        const Socket_io_result recv_result   = ::recv(m_socket, reinterpret_cast<char*>(write_pointer), static_cast<int>(byte_count_before_wrap), 0);
         if (recv_result < 0) {
-            m_receive_buffer->end_produce(0);
             const int error_code = get_net_last_error();
             if (is_error_fatal(error_code)) {
                 log_socket->error("recv() failed with error {}", get_net_error_message(error_code));
                 close();
                 return false;
             }
-            return true; // non-fatal error
+            return true;
         }
-        m_receive_buffer->end_produce(received_byte_count);
         if (recv_result == 0) {
             log_socket->info("connection close detected");
             close();
-            return true;
+            return false;
         }
-
-        // Process received packets
-        for (;;) {
-            const uint32_t next_packet_length = receive_packet_length();
-            if (next_packet_length == 0) {
-                break; // Header not received
-            }
-            std::size_t    readable_byte_count_before_wrap{0};
-            std::size_t    readable_byte_count_after_wrap {0};
-            const uint8_t* read_pointer = m_receive_buffer->begin_consume(readable_byte_count_before_wrap, readable_byte_count_after_wrap);
-            std::size_t    readable_byte_count_total = readable_byte_count_before_wrap + readable_byte_count_after_wrap;
-            if (readable_byte_count_total < sizeof(Packet_header) + next_packet_length) {
-                m_receive_buffer->end_consume(0); // Packet not fully received
-                break;
-            }
-
-            log_socket->trace("received message, length = {} bytes", next_packet_length);
-
-            // Ring buffer would wrap? Rotate so that it won't
-            if (readable_byte_count_before_wrap < sizeof(Packet_header) + next_packet_length) {
-                log_socket->trace("message ring buffer wrap - rotating ring buffer");
-                m_receive_buffer->end_consume(0);
-                m_receive_buffer->rotate();
-                readable_byte_count_before_wrap = 0;
-                readable_byte_count_after_wrap  = 0;
-                read_pointer = m_receive_buffer->begin_consume(readable_byte_count_before_wrap, readable_byte_count_after_wrap);
-            }
-            ERHE_VERIFY(readable_byte_count_before_wrap >= sizeof(Packet_header) + next_packet_length);
-            if (m_receive_handler) {
-                log_socket->info("calling receive handler");
-                m_receive_handler(read_pointer + header_byte_count, next_packet_length);
-            } else {
-                log_socket->warn("no receive handler set, message discarded");
-            }
-            m_receive_buffer->end_consume(header_byte_count + next_packet_length);
+        const std::size_t received_byte_count = static_cast<std::size_t>(recv_result);
+        m_receive_buffer->end_produce(received_byte_count);
+        total_byte_count += received_byte_count;
+        if (!process_received()) {
+            return false;
         }
-
-        if (
-            (received_byte_count < can_receive_byte_count_before_wrap) ||
-            (can_receive_byte_count_after_wrap == 0)
-        ) {
+        if (received_byte_count < byte_count_before_wrap) {
             break;
         }
+    }
+    return true;
+}
+
+// Reads and drops input. Returns false when the connection ended.
+auto Socket::discard_received() -> bool
+{
+    std::array<char, 16 * 1024> buffer;
+    std::size_t                 total_byte_count = 0;
+    while (total_byte_count < max_receive_per_poll) {
+        const Socket_io_result recv_result = ::recv(m_socket, buffer.data(), static_cast<int>(buffer.size()), 0);
+        if ((recv_result == 0) || ((recv_result < 0) && is_error_fatal(get_net_last_error()))) {
+            close();
+            return false;
+        }
+        if (recv_result < 0) {
+            break;
+        }
+        total_byte_count += static_cast<std::size_t>(recv_result);
     }
     return true;
 }
@@ -443,7 +459,7 @@ void Socket::pre_poll(Poll_sockets& poll_sockets)
 auto Socket::post_poll_send_recv(const Poll_events& events) -> bool
 {
     // A receive handler of another client may have closed this socket after the poll
-    if (m_state != State::CONNECTED) {
+    if ((m_state != State::CONNECTED) && (m_state != State::CLOSING)) {
         return true;
     }
     if (events.writable) {
@@ -451,6 +467,12 @@ auto Socket::post_poll_send_recv(const Poll_events& events) -> bool
         if (!send_ok) {
             return false;
         }
+    }
+    if (m_state == State::CLOSING) {
+        if ((!events.readable || discard_received()) && !has_pending_writes()) {
+            close();
+        }
+        return true;
     }
     if (events.readable) {
         const bool recv_ok = recv();
@@ -475,8 +497,8 @@ void Socket::on_state_changed(const State old_state, const State new_state)
 {
     log_socket->info("Socket state changed {} -> {}", c_str(old_state), c_str(new_state));
     if (new_state == State::CONNECTED) {
-        m_send_buffer    = std::make_unique<Ring_buffer>(4 * 1024 * 1024);
-        m_receive_buffer = std::make_unique<Ring_buffer>(4 * 1024 * 1024);
+        m_send_buffer    = std::make_unique<Ring_buffer>(initial_queue_capacity, max_queue_capacity);
+        m_receive_buffer = std::make_unique<Ring_buffer>(initial_queue_capacity, max_queue_capacity);
     }
 }
 

@@ -9,7 +9,7 @@ A cross-platform (Windows/Linux/macOS) TCP networking layer built on raw BSD soc
 - **`Socket`** - non-blocking TCP socket with ring-buffered send/receive and a custom packet framing protocol (8-byte header: 4-byte magic `"Erhe"` + 4-byte length)
 - **`Server`** - accepts multiple clients, broadcasts, polls via `poll()`
 - **`Client`** - connects to a server, sends/receives
-- **`Ring_buffer`** - lock-free (single-producer/single-consumer) ring buffer for buffering I/O
+- **`Ring_buffer`** - ring buffer that grows up to a limit, for buffering I/O; single-threaded
 - **`Poll_sockets`** - the `pollfd` array of one `poll()` call (`WSAPoll()` on Windows), kept by `Client` and `Server` between polls
 - Platform-specific error handling for Windows (Winsock) and Unix (errno)
 
@@ -19,14 +19,21 @@ A cross-platform (Windows/Linux/macOS) TCP networking layer built on raw BSD soc
 - **Non-blocking I/O**: All sockets are non-blocking with `poll()`-based polling - fits well into a game loop via `poll(0)`
 - **Packet framing**: Built-in message framing with magic + length header - no partial-message headaches
 - **Cross-platform**: Proper Windows/Unix abstraction with a shared API surface
-- **4 MB ring buffers**: Generous buffer sizes for message queuing
+- **Bounded queues**: the send and receive queue of a connection start at 64 KiB and grow up to 4 MiB, which also limits a message (header included)
 - **Already integrated**: `Network_window` in the editor provides a working test harness
 
 ## Socket setup
 
-Every created or accepted socket goes through `prepare_socket()` (`net_os.hpp`): it makes the socket non-blocking (an accepted socket does not inherit this on Linux). Writing to a closed connection is an error result and never `SIGPIPE`: `send()` passes `ERHE_NET_SEND_FLAGS`, and macOS sets `SO_NOSIGPIPE` instead. `Socket_option::ReceiveTimeout` and `SendTimeout` are in milliseconds on every platform.
+Every created or accepted socket goes through `prepare_socket()` (`net_os.hpp`): it turns off the send delay (`TCP_NODELAY`) and makes the socket non-blocking (an accepted socket does not inherit this on Linux). Writing to a closed connection is an error result and never `SIGPIPE`: `send()` passes `ERHE_NET_SEND_FLAGS`, and macOS sets `SO_NOSIGPIPE` instead. `Socket_option::ReceiveTimeout` and `SendTimeout` are in milliseconds on every platform.
 
 `erhe_net_tests` covers the options, the ring buffer and a loopback connection with a stalled reader and with a disconnected peer.
+
+## Connection rules
+
+- A packet with a wrong magic or a length over the limit closes the connection it came from, with a warning in the log. An empty message is a message.
+- `send()` returns false when there is no connection, when the message is over the limit, when the queue has no room for it, or when the connection is lost.
+- `disconnect()` sends the queued messages first: the state is `CLOSING` while further polls send them. A second `disconnect()`, a new `connect()` or `listen()`, or destroying the object closes at once and drops them.
+- A receive handler may send, disconnect and reconnect. It must not call `poll()` or destroy the `Client` or `Server` that called it.
 
 ## Issues & Gaps
 
@@ -43,13 +50,9 @@ Every created or accepted socket goes through `prepare_socket()` (`net_os.hpp`):
 
 5. **`poll()` scalability** - each poll passes every socket to the kernel, so its cost grows with the number of connections. Fine for a few editor clients; hundreds of mostly idle connections call for `epoll` / `kqueue` behind `Poll_sockets`. Before Windows 10 version 2004 `WSAPoll()` does not report a failed connect, so the client stays in `CLIENT_CONNECTING` there.
 
-6. **Open points in `net_unix.cpp`**:
-   - `get_net_hints()` ignores all parameters and hardcodes values
-   - `is_error_fatal()` counts `EINTR` as fatal, so an interrupted `send()` or `recv()` closes the connection
+6. **No per-client send** on `Server` - only `broadcast()`. For MCP you'd need to send responses to specific clients.
 
-7. **No per-client send** on `Server` - only `broadcast()`. For MCP you'd need to send responses to specific clients.
-
-8. **No message routing/dispatch** - the receive handler gives raw bytes. JSON-RPC parsing/dispatch would need to be built on top for MCP.
+7. **No message routing/dispatch** - the receive handler gives raw bytes. JSON-RPC parsing/dispatch would need to be built on top for MCP.
 
 ## Verdict for MCP Server
 

@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -41,6 +42,30 @@ auto make_message(const std::size_t index, const std::size_t size) -> std::strin
     }
     return message;
 }
+
+// A peer that does not follow the packet protocol
+class Raw_peer
+{
+public:
+    explicit Raw_peer(const int port)
+        : m_socket{socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)}
+    {
+        sockaddr_in address{};
+        address.sin_family      = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address.sin_port        = htons(static_cast<uint16_t>(port));
+        EXPECT_EQ(::connect(m_socket, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
+    }
+    ~Raw_peer() { closesocket(m_socket); }
+
+    void send(const void* data, const std::size_t size)
+    {
+        EXPECT_EQ(::send(m_socket, static_cast<const char*>(data), static_cast<int>(size), ERHE_NET_SEND_FLAGS), static_cast<Socket_io_result>(size));
+    }
+
+private:
+    SOCKET m_socket;
+};
 
 class Loopback : public testing::Test
 {
@@ -201,6 +226,130 @@ TEST(Loopback_descriptors, descriptors_above_the_select_limit_work)
     setrlimit(RLIMIT_NOFILE, &original);
 }
 #endif
+
+TEST_F(Loopback, bad_input_closes_only_the_connection_it_came_from)
+{
+    ASSERT_TRUE(wait_connected());
+    const std::string               text = "GET / HTTP/1.1\r\n\r\n";
+    const std::array<uint32_t, 2>   oversized{0x45726865u, 0xffffffffu};
+    Raw_peer                        web_browser{m_port};
+    Raw_peer                        liar       {m_port};
+    ASSERT_TRUE(poll_until([this]() { return m_server.get_client_count() == 3; }));
+    web_browser.send(text.data(), text.size());
+    liar       .send(oversized.data(), sizeof(oversized));
+    ASSERT_TRUE(poll_until([this]() { return m_server.get_client_count() == 1; }));
+    ASSERT_TRUE(m_client.send("still here"));
+    ASSERT_TRUE(poll_until([this]() { return !m_server_received.empty(); }));
+    EXPECT_EQ(m_server_received, std::vector<std::string>{"still here"});
+}
+
+TEST_F(Loopback, empty_and_largest_messages_arrive)
+{
+    ASSERT_TRUE(wait_connected());
+    const std::string largest = make_message(0, (4 * 1024 * 1024) - 8);
+    ASSERT_TRUE (m_client.send(""));
+    ASSERT_FALSE(m_client.send(largest + "x"));
+    ASSERT_TRUE (m_client.send(largest));
+    ASSERT_TRUE (poll_until([this]() { return m_server_received.size() == 2; }));
+    ASSERT_TRUE (m_client.send("after"));
+    ASSERT_TRUE (poll_until([this]() { return m_server_received.size() == 3; }));
+    EXPECT_EQ  (m_server_received[0], "");
+    EXPECT_TRUE(m_server_received[1] == largest);
+    EXPECT_EQ  (m_server_received[2], "after");
+}
+
+TEST_F(Loopback, handlers_may_disconnect)
+{
+    ASSERT_TRUE(wait_connected());
+    std::string seen_after_disconnect;
+    m_client.set_receive_handler(
+        [&](const uint8_t* data, std::size_t length) {
+            m_client.disconnect();
+            seen_after_disconnect.assign(reinterpret_cast<const char*>(data), length);
+        }
+    );
+    ASSERT_TRUE(m_server.broadcast("one"));
+    ASSERT_TRUE(m_server.broadcast("two"));
+    ASSERT_TRUE(poll_until([this]() { return m_client.get_state() == Socket::State::CLOSED; }));
+    EXPECT_EQ(seen_after_disconnect, "one");
+}
+
+TEST_F(Loopback, server_handler_may_disconnect_the_server)
+{
+    m_server.set_receive_handler([this](const uint8_t*, std::size_t) { m_server.disconnect(); });
+    ASSERT_TRUE(wait_connected());
+    Client other;
+    ASSERT_TRUE(other.connect(c_address, m_port));
+    ASSERT_TRUE(poll_until([&]() { other.poll(0); return m_server.get_client_count() == 2; }));
+    ASSERT_TRUE(m_client.send("stop"));
+    ASSERT_TRUE(poll_until([this]() { return m_server.get_state() == Socket::State::CLOSED; }));
+    EXPECT_EQ(m_server.get_client_count(), 0u);
+}
+
+TEST_F(Loopback, sending_without_a_connection_fails)
+{
+    Client client;
+    EXPECT_FALSE(client.send("nobody"));
+    ASSERT_TRUE(wait_connected());
+    m_client.disconnect();
+    EXPECT_FALSE(m_client.send("too late"));
+}
+
+TEST_F(Loopback, disconnect_sends_what_is_queued)
+{
+    ASSERT_TRUE(wait_connected());
+    const std::string message = make_message(0, 1'000'000);
+    std::size_t       sent    = 0;
+    while (m_client.send(message)) {
+        ++sent;
+    }
+    m_client.disconnect();
+    EXPECT_EQ(m_client.get_state(), Socket::State::CLOSING);
+    ASSERT_TRUE(poll_until([&]() { return (m_server_received.size() == sent) && (m_client.get_state() == Socket::State::CLOSED); }));
+
+    // The same from the server, which stops listening meanwhile
+    ASSERT_TRUE(m_client.connect(c_address, m_port));
+    ASSERT_TRUE(wait_connected());
+    sent = 0;
+    while (m_server.broadcast(message)) {
+        ++sent;
+    }
+    m_server.disconnect();
+    EXPECT_EQ(m_server.get_state(), Socket::State::CLOSING);
+    ASSERT_TRUE(poll_until([&]() { return (m_client_received.size() == sent) && (m_server.get_state() == Socket::State::CLOSED); }));
+}
+
+TEST_F(Loopback, a_second_disconnect_closes_at_once)
+{
+    ASSERT_TRUE(wait_connected());
+    while (m_client.send(make_message(0, 1'000'000))) {}
+    m_client.disconnect();
+    ASSERT_EQ(m_client.get_state(), Socket::State::CLOSING);
+    m_client.disconnect();
+    EXPECT_EQ(m_client.get_state(), Socket::State::CLOSED);
+}
+
+// A free descriptor number is the lowest one, so it tells whether any was leaked
+TEST_F(Loopback, failed_listen_and_move_assignment_release_their_sockets)
+{
+    const SOCKET before = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    closesocket(before);
+    {
+        Server second;
+        for (int i = 0; i < 10; ++i) {
+            EXPECT_FALSE(second.listen(c_address, m_port));
+        }
+        ASSERT_TRUE(second.listen(c_address, find_free_port()));
+        Server third;
+        ASSERT_TRUE(third.listen(c_address, find_free_port()));
+        second = std::move(third);
+    }
+    const SOCKET after = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    closesocket(after);
+#if !defined(ERHE_OS_WINDOWS)
+    EXPECT_EQ(before, after);
+#endif
+}
 
 // Both directions: the client socket is a connected one, the server's is an accepted one
 TEST_F(Loopback, sending_to_a_stalled_reader_returns_and_loses_nothing)

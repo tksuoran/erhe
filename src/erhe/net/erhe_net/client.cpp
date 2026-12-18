@@ -31,8 +31,7 @@ auto Client::connect(const char* address, const int port) -> bool
 
 void Client::disconnect()
 {
-    log_socket->trace("Socket move assignment");
-    m_socket.close();
+    m_socket.disconnect();
 }
 
 auto Client::poll(const int timeout_ms) -> bool
@@ -58,6 +57,7 @@ auto Client::poll(const int timeout_ms) -> bool
             m_socket.post_poll_connect(events);
             break;
         }
+        case Socket::State::CLOSING:
         case Socket::State::CONNECTED: {
             m_socket.post_poll_send_recv(events);
             break;

@@ -190,7 +190,9 @@ auto is_socket_good(const SOCKET socket) -> bool
 
 auto prepare_socket(const SOCKET socket) -> bool
 {
-    return set_socket_option(socket, Socket_option::NonBlocking, 1);
+    return
+        set_socket_option(socket, Socket_option::NonBlocking, 1) &&
+        set_socket_option(socket, Socket_option::NoDelay,     1);
 }
 
 auto set_socket_option(const SOCKET socket, const Socket_option option, int value) -> bool

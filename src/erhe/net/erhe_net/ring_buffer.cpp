@@ -6,10 +6,11 @@
 
 namespace erhe::net {
 
-Ring_buffer::Ring_buffer(const std::size_t capacity)
+Ring_buffer::Ring_buffer(const std::size_t initial_capacity, const std::size_t max_capacity)
+    : m_max_capacity{max_capacity}
 {
-    m_buffer.resize(capacity);
-    m_max_size = capacity;
+    m_buffer.resize(initial_capacity);
+    m_max_size = initial_capacity;
     reset();
 }
 
@@ -18,6 +19,7 @@ Ring_buffer::Ring_buffer(Ring_buffer&& other) noexcept
     , m_read_offset {other.m_read_offset}
     , m_write_offset{other.m_write_offset}
     , m_max_size    {other.m_max_size}
+    , m_max_capacity{other.m_max_capacity}
     , m_full        {other.m_full}
 {
 }
@@ -28,6 +30,7 @@ auto Ring_buffer::operator=(Ring_buffer&& other) noexcept -> Ring_buffer&
     m_read_offset  = other.m_read_offset;
     m_write_offset = other.m_write_offset;
     m_max_size     = other.m_max_size;
+    m_max_capacity = other.m_max_capacity;
     m_full         = other.m_full;
     return *this;
 }
@@ -65,36 +68,43 @@ auto Ring_buffer::size() const -> std::size_t
     return m_max_size + m_write_offset - m_read_offset;
 }
 
-void Ring_buffer::rotate()
+auto Ring_buffer::reserve(const std::size_t byte_count) -> bool
 {
-    rotate(m_read_offset);
+    const std::size_t content_size = size();
+    if (byte_count <= m_max_size - content_size) {
+        return true;
+    }
+    if ((content_size > m_max_capacity) || (byte_count > m_max_capacity - content_size)) {
+        return false;
+    }
+    const std::size_t    new_capacity = std::min(std::max(content_size + byte_count, 2 * m_max_size), m_max_capacity);
+    std::vector<uint8_t> new_buffer(new_capacity);
+    peek(new_buffer.data(), content_size);
+    m_buffer       = std::move(new_buffer);
+    m_max_size     = new_capacity;
+    m_read_offset  = 0;
+    m_write_offset = content_size % new_capacity;
+    m_full         = (content_size == new_capacity);
+    return true;
 }
 
-void Ring_buffer::rotate(std::size_t rotate_amount)
+void Ring_buffer::make_contiguous()
 {
-    size_t count  = 0;
-    size_t offset = 0;
-
-    while (count < m_max_size) {
-        size_t  to_index   = offset;
-        uint8_t tmp        = m_buffer[to_index];
-        size_t  from_index = (to_index + rotate_amount) % m_max_size;
-
-        while (from_index != offset) {
-            m_buffer[to_index] = m_buffer[from_index];
-            to_index   = from_index;
-            from_index = (to_index + rotate_amount) % m_max_size;
-            ++count;
-        }
-
-        m_buffer[to_index] = tmp;
-        ++count;
-        ++offset;
+    const std::size_t content_size      = size();
+    const std::size_t count_before_wrap = std::min(content_size, m_max_size - m_read_offset);
+    const std::size_t count_after_wrap  = content_size - count_before_wrap;
+    if (count_after_wrap == 0) {
+        return;
     }
-
-    const std::size_t offset_change = m_max_size - (rotate_amount % m_max_size);
-    m_read_offset  = (m_read_offset  + offset_change) % m_max_size;
-    m_write_offset = (m_write_offset + offset_change) % m_max_size;
+    if (content_size <= m_read_offset) {
+        // The free space has room for the part before the wrap: move the content only
+        memmove(&m_buffer[count_before_wrap], &m_buffer[0], count_after_wrap);
+        memcpy (&m_buffer[0], &m_buffer[m_read_offset], count_before_wrap);
+    } else {
+        std::rotate(m_buffer.begin(), m_buffer.begin() + static_cast<std::ptrdiff_t>(m_read_offset), m_buffer.end());
+    }
+    m_read_offset  = 0;
+    m_write_offset = content_size % m_max_size;
 }
 
 auto Ring_buffer::size_available_for_write() const -> std::size_t

@@ -23,7 +23,8 @@ public:
         CLOSED            = 0,
         SERVER_LISTENING  = 1,
         CLIENT_CONNECTING = 2,
-        CONNECTED         = 3
+        CONNECTED         = 3,
+        CLOSING           = 4  // disconnect() was called, queued data is still being sent
     };
 
     Socket();
@@ -40,10 +41,16 @@ public:
     [[nodiscard]] auto get_sockaddr_in     () const -> const sockaddr_in&    { return m_address_in; }
     [[nodiscard]] auto get_address_string  () const -> const std::string&    { return m_address; }
     [[nodiscard]] auto get_send_buffer_size() const -> size_t                { return m_send_buffer ? m_send_buffer->size() : 0; }
+
+    // Queues a message; false when not connected, the message does not fit, or the connection is lost
     auto send                (const char* data, int length) -> bool;
     auto send_pending        () -> bool;
     auto recv                () -> bool;
-    auto get_receive_buffer  () -> Ring_buffer* { return m_receive_buffer.get(); }
+
+    // Closes once the queued data is sent, which takes further polls; a second call closes at once
+    void disconnect          ();
+
+    // Closes at once and drops queued data
     void close               ();
     auto has_pending_writes  () -> bool         { return m_send_buffer ? !m_send_buffer->empty() : false; }
 
@@ -60,7 +67,8 @@ private:
     auto connect              () -> bool;
     void set_state            (State state);
     void on_state_changed     (State old_state, State new_state);
-    auto receive_packet_length() -> uint32_t;
+    auto process_received     () -> bool;
+    auto discard_received     () -> bool;
 
     SOCKET                       m_socket    {INVALID_SOCKET};
     sockaddr_in                  m_address_in{};

@@ -62,7 +62,7 @@ auto is_error_fatal              (int error_code) -> bool;
 auto is_error_busy               (int error_code) -> bool;
 auto is_socket_good              (SOCKET socket) -> bool;
 
-// Every created or accepted socket goes through this: non-blocking, no SIGPIPE.
+// Every created or accepted socket goes through this: non-blocking, no send delay, no SIGPIPE.
 auto prepare_socket              (SOCKET socket) -> bool;
 
 enum class Socket_option : unsigned int {

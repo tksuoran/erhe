@@ -5,6 +5,8 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
+
 namespace erhe::net {
 
 Server::Server() = default;
@@ -33,17 +35,22 @@ auto Server::operator=(Server&& other) noexcept -> Server&
 
 auto Server::listen(const char* address, const int port) -> bool
 {
+    for (Socket& client : m_clients) {
+        client.close();
+    }
     return m_listen_socket.bind(address, port);
 }
 
 auto Server::poll(const int timeout_ms) -> bool
 {
-    if (m_listen_socket.get_state() == Socket::State::CLOSED) {
+    // Only poll() removes clients, so receive handlers may close any of them
+    remove_closed_clients();
+
+    // After disconnect() the remaining clients are sending their queued data
+    const bool is_listening = (m_listen_socket.get_state() != Socket::State::CLOSED);
+    if (!is_listening && m_clients.empty()) {
         return true; // NOP
     }
-
-    // A failed broadcast() leaves closed sockets; each remaining client adds one entry
-    remove_closed_clients();
 
     m_poll_sockets.clear();
     m_listen_socket.pre_poll(m_poll_sockets);
@@ -60,11 +67,17 @@ auto Server::poll(const int timeout_ms) -> bool
         return true; // NOP
     }
 
-    // The listen socket is entry 0, client i is entry i + 1
+    // The listen socket is entry 0 when it is open, the clients follow in order
+    const std::size_t first_client = is_listening ? 1 : 0;
     for (std::size_t i = 0; i < m_clients.size(); ++i) {
-        m_clients[i].post_poll_send_recv(m_poll_sockets.get_events(i + 1));
+        m_clients[i].post_poll_send_recv(m_poll_sockets.get_events(first_client + i));
     }
     remove_closed_clients();
+
+    // A receive handler may have called disconnect()
+    if (!is_listening || (m_listen_socket.get_state() == Socket::State::CLOSED)) {
+        return true;
+    }
 
     // Check for new clients
     std::optional<Socket> new_socket = m_listen_socket.post_poll_listen(m_poll_sockets.get_events(0));
@@ -91,7 +104,7 @@ auto Server::broadcast(const std::string& message) -> bool
 {
     std::size_t error_count = 0;
     for (auto& client : m_clients) {
-        // A failed send() closes the socket, the next poll() removes it
+        // Closed and closing sockets stay in the list until poll() removes them
         if (client.get_state() != Socket::State::CONNECTED) {
             continue;
         }
@@ -110,17 +123,37 @@ void Server::set_receive_handler(Receive_handler receive_handler)
 void Server::disconnect()
 {
     m_listen_socket.close();
-    m_clients.clear();
+    for (Socket& client : m_clients) {
+        client.disconnect();
+    }
 }
 
 auto Server::get_state() const -> Socket::State
 {
-    return m_listen_socket.get_state();
+    if (m_listen_socket.get_state() != Socket::State::CLOSED) {
+        return m_listen_socket.get_state();
+    }
+    const bool is_closing = std::any_of(
+        m_clients.begin(),
+        m_clients.end(),
+        [](const Socket& client) {
+            return client.get_state() != Socket::State::CLOSED;
+        }
+    );
+    return is_closing ? Socket::State::CLOSING : Socket::State::CLOSED;
 }
 
 auto Server::get_client_count() const -> std::size_t
 {
-    return m_clients.size();
+    return static_cast<std::size_t>(
+        std::count_if(
+            m_clients.begin(),
+            m_clients.end(),
+            [](const Socket& client) {
+                return client.get_state() == Socket::State::CONNECTED;
+            }
+        )
+    );
 }
 
 } // namespace erhe::net

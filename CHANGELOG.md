@@ -713,6 +713,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::net`: an invalid packet closes its connection instead of aborting the process, empty messages arrive, receive handlers may disconnect, and failed or replaced sockets are released (`doc/erhe/net.md` "Connection rules").
+
 - `erhe::net`: on Unix, `Socket_option::NonBlocking` makes a socket non-blocking, `ReceiveTimeout` and `SendTimeout` set the timeouts in milliseconds, and `is_socket_good()` accepts every valid descriptor. `Ring_buffer` keeps its state when zero bytes are produced or consumed, and `rotate()` moves the offsets with the content.
 
 - `erhe::raytrace`: Embree intersections include triangle hits at `Ray::t_near`, including hits at the ray origin.
@@ -856,6 +858,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `ERHE_PRIMITIVE_INDEX` (doc/erhe/graphics.md "Draw records").
 
 ### Changed
+
+- `erhe::net`: `disconnect()` of `Client` and `Server` sends the queued messages first, in the new `Socket::State::CLOSING`; `Client::send()` without a connection returns false; `Ring_buffer` takes an initial and a maximum capacity, `reserve()` grows it and `make_contiguous()` replaces `rotate()`; `Socket::get_receive_buffer()` is gone (`doc/erhe/net.md` "Connection rules").
 
 - `erhe::net`: `Poll_sockets` (`poll()`, `WSAPoll()` on Windows) replaces `Select_sockets`, and the `pre_poll()` and `post_poll_*()` functions of `Socket` replace `pre_select()` and `post_select_*()`; there is no `FD_SETSIZE` limit (`doc/erhe/net.md`).
 
