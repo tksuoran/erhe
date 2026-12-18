@@ -542,7 +542,10 @@ TEST_F(Rejoin, only_so_many_results_wait)
             }
         )
     );
-    EXPECT_EQ(raw_results.size(), 1u); // the one for the resignation
+    // The result of the resignation arrives only when the system took it before the queue was dropped
+    for (const Raw_result& result : raw_results) {
+        EXPECT_EQ(result.request, 1u) << "a waiting result was sent";
+    }
 }
 
 TEST_F(Rejoin, waiting_results_are_gone_with_their_connection)

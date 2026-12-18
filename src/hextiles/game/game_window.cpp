@@ -22,6 +22,17 @@ constexpr const char* disconnected_popup    = "Disconnected###outcome";
 constexpr const char* resign_popup          = "Resign the game?";
 constexpr const char* resign_other_popup    = "Resign another player?";
 constexpr ImVec2      popup_button_size{150.0f, 0.0f};
+constexpr float       column_spacing = 16.0f; // between two texts in one line
+
+// Keeps the next text or button in the line when it fits into the window
+void same_line_if_fits(const char* const label)
+{
+    const float width = ImGui::CalcTextSize(label).x + (2.0f * ImGui::GetStyle().FramePadding.x);
+    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    if ((ImGui::GetItemRectMax().x + column_spacing + width) <= right) {
+        ImGui::SameLine(0.0f, column_spacing);
+    }
+}
 
 }
 
@@ -87,7 +98,11 @@ void Game_window::rejoin_button()
 void Game_window::turn_imgui(const Player_view& view)
 {
     if (view.winner != no_player) {
-        big_text((view.winner == view.player) ? "You have won!" : "You have lost", (view.winner == view.player) ? good_color : bad_color);
+        const bool has_won = view.winner == view.player;
+        big_text(has_won ? "You have won!" : "You have lost", has_won ? good_color : bad_color);
+        if (!has_won) {
+            ImGui::TextWrapped("%s has won the game", view.players[view.winner].name.c_str());
+        }
     } else if (view.current_player == view.player) {
         big_text("Your turn", good_color);
     } else {
@@ -100,10 +115,10 @@ void Game_window::turn_imgui(const Player_view& view)
     Game_parameters parameters;
     parameters.protection_turn_count = view.parameters.protection_turn_count;
     ImGui::Text("Turn %d, round %d of %d", view.turn, view.round, get_round_count(parameters, view.turn));
+    ImGui::SameLine(0.0f, column_spacing);
     ImGui::Text("Technology %d", view.technology);
     if (view.turn <= view.parameters.protection_turn_count) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("  No attacks until turn %d", view.parameters.protection_turn_count + 1);
+        ImGui::TextDisabled("No attacks until turn %d", view.parameters.protection_turn_count + 1);
     }
 }
 
@@ -127,14 +142,18 @@ void Game_window::commands_imgui()
         control.end_round();
     }
     ImGui::EndDisabled();
-    if (control.is_own_turn() && (waiting_count > 0)) {
+    const int  new_count        = control.get_reports().get_new_count();
+    const bool has_waiting_unit = control.is_own_turn() && (waiting_count > 0);
+    if (has_waiting_unit) {
         ImGui::TextDisabled("%d unit%s can still move", waiting_count, (waiting_count == 1) ? "" : "s");
-    } else {
-        ImGui::TextDisabled(" ");
     }
-    const int new_count = control.get_reports().get_new_count();
     if (new_count > 0) {
+        if (has_waiting_unit) {
+            ImGui::SameLine(0.0f, column_spacing);
+        }
         ImGui::TextColored(new_color, "%d new report%s", new_count, (new_count == 1) ? "" : "s");
+    } else if (!has_waiting_unit) {
+        ImGui::TextDisabled(" "); // what is below stays in its place
     }
     if (!control.get_message().empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
@@ -152,18 +171,21 @@ void Game_window::players_imgui(const Player_view& view)
         m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(player, player_icon_unit_type), 2);
         ImGui::SameLine();
         const bool        is_away = !public_player.eliminated && m_game.get_session()->is_away(player);
-        const char* const note    = public_player.eliminated ? " (out of the game)" : ((player == view.player) ? " (you)" : "");
+        const bool        is_own  = player == view.player;
+        const char* const note    = public_player.eliminated ? (is_own ? " (you, out of the game)" : " (out of the game)") : (is_own ? " (you)" : "");
         if (player == view.current_player) {
             ImGui::Text("%s%s", public_player.name.c_str(), note);
         } else {
             ImGui::TextDisabled("%s%s", public_player.name.c_str(), note);
         }
         if (is_away) {
-            ImGui::SameLine();
+            same_line_if_fits("away");
             ImGui::TextColored(warning_color, "away");
             if ((m_game.get_host_session() != nullptr) && (view.winner == no_player)) {
+                const std::string label = fmt::format("Resign {}", public_player.name);
+                same_line_if_fits(label.c_str());
                 ImGui::PushID(player);
-                if (ImGui::Button(fmt::format("Resign {}", public_player.name).c_str())) {
+                if (ImGui::Button(label.c_str())) {
                     m_resigning_player = player;
                     opens_resign_popup = true;
                 }
@@ -270,6 +292,9 @@ void Game_window::outcome_imgui(const Player_view* const view)
             ImGui::Text("%s has won the game.", view->players[view->winner].name.c_str());
         } else {
             ImGui::TextUnformatted("You have lost your last unit and city. The others play on.");
+            if (m_game.get_host_session() != nullptr) {
+                ImGui::TextColored(warning_color, "Back to Menu ends the game for all players.");
+            }
         }
     }
     ImGui::Spacing();

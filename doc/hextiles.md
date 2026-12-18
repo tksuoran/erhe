@@ -22,12 +22,41 @@ polls the session once per frame. The windows use the session while they draw, s
 leave (`Game::request_join()` and the like), and the next `update()` carries the last request out. `Player_control` answers "what can this unit do" with the rules of `core/` on a
 `Known_state`, a game state made of the view.
 
+## Playing on two or more computers
+
+1. Build the target `hextiles` from the same commit on each computer ([building.md](building.md)); operating systems and
+   graphics APIs can differ. Start `hextiles` in the clone: it looks for `config/hextiles/` and `res/` in its working
+   directory and the ones above it.
+2. The computer of the host lets others in at TCP port 34567. Windows asks for this when the first lobby opens: allow
+   private networks. On Linux open the port in the firewall when one is on, for example `sudo ufw allow 34567/tcp`. The
+   others need no open port.
+3. The host chooses Host Game, sets Player Limit to 2 - 4 and opens the lobby, which shows the addresses of the
+   computer.
+4. The others choose Join Game, enter one of these addresses and the port, and connect.
+5. The host starts the game when all are there. Nobody can join a running game, only come back to it.
+
+The connection is not encrypted: play in a network you trust. When Connect says that the host was not found, the
+address, the port or the firewall of the host is wrong. The computer of the host carries the game: it ends for all
+when the host leaves, so a host who is out of the game stays until it is over.
+
+| Window | For |
+| --- | --- |
+| Menu | Host Game, Join Game, the editors |
+| Host Game | Name, port, number of players, parameters and map of the game; the lobby |
+| Join Game | Name, address and port; the lobby; the games to come back to |
+| Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
+| Game | Whose turn it is, End Round, who is away or out, Resign, Leave Game |
+| Selection | The selected hex and its units; production and name of a city; capturing a city, loading and unloading |
+| Reports | What happened; a click shows the place |
+
+The Window menu brings back a window that was closed with its X.
+
 ## Playing
 
-Host Game opens a lobby at a port (34567 unless changed); the others use Join Game with the address of that computer.
-The host chooses the parameters and the map, which is the map of the map editor, and starts the game when two or more
-players are there. The seed stays on the computer of the host. The lobby shows up to four IPv4 addresses of this computer
-(`erhe::net::get_local_addresses()`, asked when the lobby opens); which one is right depends on the network of the others.
+The host chooses the parameters and the map, which is the map of the map editor; Generate Map makes another one. The
+seed stays on the computer of the host. The lobby shows up to four IPv4 addresses of this computer
+(`erhe::net::get_local_addresses()`, asked when the lobby opens); which one is right depends on the network of the
+others. A player who leaves the lobby frees the place, and the players behind move up.
 
 Open Lobby and Connect store the name of the player, the address and the port for the next start of the program, in
 `state/hextiles/connection.json` of its working directory (`Connection_store`).
@@ -54,6 +83,9 @@ A move-to goes over explored terrain around other units and never attacks. It st
 unit, when the way is blocked, and before an aircraft uses its last fuel. Giving the unit another command cancels it.
 
 Reports marked New came during the turns of the others; End Round marks them as read.
+
+A player without units and cities is out and can watch what it knows of the map while the others play on. The last
+player left wins.
 
 ### Away players
 
@@ -108,7 +140,7 @@ step has another value). The log names each step and the reason when one fails.
 | --- | --- |
 | `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed` too |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
-| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `away_players` (how many), `game_over`, `item` (as in `click`) |
+| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `away_players` (how many), `game_over`, `item` (as in `click`) |
 | `{"click": {"item", "window", "index"}}`, `{"click": "<item>"}` | Left click on an ImGui item by the label it shows |
 | `{"enter": {"item", "window", "index", "text"}}` | Replaces the text of a field |
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |
@@ -119,5 +151,6 @@ step has another value). The log names each step and the reason when one fails.
 | `{"quit": true}` | Ends the script |
 
 With `view` and `run` another program plays step by step: `scripts/hextiles_verify.py` hosts and joins with two
-processes and plays the beginning of a game and a short whole one (`--only-game`), and kills a client that comes back as a
-new process (`--only-rejoin`).
+processes and plays the beginning of a game and a short whole one (`--only-game`), kills a client that comes back as a
+new process (`--only-rejoin`), and plays a whole game of four processes in which it compares the view of each player
+with the units of the others (`--only-players`).

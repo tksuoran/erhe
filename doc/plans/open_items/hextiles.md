@@ -9,9 +9,8 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 
 ## An agent can close
 
-- The steps of `doc/plans/hextiles_mvp.md`, in order; a step that is done is removed from the plan.
-- Then the steps of `doc/plans/hextiles_agents.md` (LLM agents as players, observing, recording, replay), and from
-  its step 6 on `doc/plans/hextiles_balance.md` (what the games teach about rules and definitions).
+- The steps of `doc/plans/hextiles_agents.md` (LLM agents as players, observing, recording, replay), in order; a step that is
+  done is removed from the plan. From its step 6 on `doc/plans/hextiles_balance.md` (what the games teach about rules and definitions).
 - Unit ids are one global sequence, so gaps in a player's own ids hint at how many units others made. Accepted
   for the MVP.
 - Events sent into a connection that was already dead (up to 30 s) are lost as reports; the view has their effects.
@@ -33,8 +32,8 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 ## How a step is checked
 
 - Targets `hextiles`, `hextiles_core_tests`, `hextiles_net_tests`, `hextiles_play_tests`; the tests run in seconds.
-- `scripts/hextiles_verify.py --hextiles <executable>` plays two games between two headless processes and saves
-  screenshots.
+- `scripts/hextiles_verify.py --hextiles <executable>` plays games of two and of four headless processes and saves
+  screenshots; `--only-<group>` runs one group.
 - A rule question is settled by `8037.txt`, then by the manual of the Amiga release (`QuickManual`). The unit and
   terrain definitions of both are identical.
 - The random game tests need every event type to occur and a winner: after a rule change they may need another seed.

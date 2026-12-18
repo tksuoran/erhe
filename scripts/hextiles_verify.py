@@ -1,16 +1,19 @@
-"""Plays the beginning of a hextiles network game and a short whole one between two processes, through the user interface.
+"""Plays hextiles network games between two and between four processes, through the user interface.
 
-Starts two headless hextiles on a free port, one hosts and one joins, and drives both with --script
+Starts headless hextiles on a free port, one hosts and the others join, and drives all with --script
 (doc/hextiles.md "Script"). Each player gets a list of steps and answers with the view of its player, so what is done
 next can depend on the game. The steps, the views and the screenshots are in <cwd>/logs/hextiles_verify*/ of each.
 
-    python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>] [--only-game] [--only-rejoin]
+    python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>]
+                                       [--only-game] [--only-rejoin] [--only-players]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
   --only-rejoin  a client that is killed and comes back as a new process, resigning, a host that is killed
+  --only-players a game of four from the lobby to the winner: one leaves the lobby, one is defeated, one resigns, one is
+                 away for a while; every view is compared with the units of the others and the vision rule (R12)
 
-The two processes need a working directory each, since both write logs/. A directory that does not exist is made, with
+The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
 """
 
@@ -36,6 +39,10 @@ PARAMETERS = {"seed": SEED, "coastal_city_count": 40, "land_city_count": 50, "mi
 SHORT_GAME_PARAMETERS = {"seed": 323, "coastal_city_count": 0, "land_city_count": 2, "minimum_city_distance": 3, "starting_city_count": 1,
                          "protection_turn_count": 0, "starting_technology": 66, "production_factor": 5}
 SHORT_GAME_TURN_LIMIT = 80
+
+# Four land cities on the map the program starts with: Dora is 5 hexes from Ann and 6 from Eve, Cid 8 or more from all
+FOUR_PLAYERS_PARAMETERS = dict(SHORT_GAME_PARAMETERS, seed=4369238, land_city_count=4)
+FOUR_PLAYERS_TURN_LIMIT = 150
 HOST_LEFT = "The host has closed the game"
 ATTACKER_COUNT = 4  # fewer do not take a city that heals
 
@@ -228,7 +235,7 @@ def set_production(player, city, type_name):
         view = player.play(click_hex(city["location"]))
     check(view["selected_unit"] == city["id"], f"a click on the hex selects the city {city['id']}")
     view = player.play(click("Product", "Selection"), {"wait": {"item": type_name}}, {"screenshot": player._path("04_product_combo.png")}, click(type_name))
-    check(own_unit(view, city["id"])["production"] == type_name, f"the city produces {type_name}")
+    check(own_unit(view, city["id"])["production"] == ("" if type_name == "None" else type_name), f"the city produces {type_name}")
 
 
 def select_unit(player, unit):
@@ -247,9 +254,14 @@ def move_settler(player):
     view = player.play(click_hex(target, "right"))
     moved = own_unit(view, settler["id"])
     check(moved["location"] == target and moved["move_points"] < settler["move_points"], "a right click on a neighbor hex moves the settler")
+
+
+def skip_unit(player):
+    view = player.view
+    skipped = view["selected_unit"]
     waiting = view["waiting_count"]
     view = player.play({"key": "space"})
-    check(view["selected_unit"] != settler["id"] and view["waiting_count"] <= waiting, "space skips the unit and selects the next one")
+    check(view["selected_unit"] != skipped and view["waiting_count"] <= waiting, "space skips the unit and selects the next one")
 
 
 def is_round_over(before, after):
@@ -386,6 +398,7 @@ def run(host, client, port):
     check_waiting_player(client)
     set_production(host, cities(host.view)[0], "Infantry")
     move_settler(host)
+    skip_unit(host)
     end_round(host)
     check_keys_of_the_windows(host)
     capture_city(host)
@@ -397,6 +410,7 @@ def run(host, client, port):
     client.screenshot("08_client_turn")
     set_production(client, cities(client.view)[0], "T.Boat")
     move_settler(client)
+    skip_unit(client)
     use_transport(client)
     view = finish_turn(client, host)
     check((view["turn"], view["current_player"]) == (2, 0), "turn 2 begins with the host")
@@ -608,6 +622,286 @@ def play_rejoin_games(host, client, players):
     check(client.quit() == 0, "the client quits")
 
 
+def all_play(players, *steps):
+    """Lets the processes work at the same time."""
+    for player in players:
+        player.send(*steps)
+    for player in players:
+        player.receive()
+
+
+def all_screenshot(players, name):
+    for player in players:
+        player.send({"screenshot": player._path(name + ".png")})
+    for player in players:
+        player.receive()
+
+
+def read_ranges():
+    """The vision range and the range it is visible from, for each unit type."""
+    with open(os.path.join(REPO_ROOT, "res", "hextiles", "unit_types_v2.json"), encoding="utf-8") as file:
+        return {unit_type["name"]: (unit_type["vision_range"][0], unit_type["visible_from"][0]) for unit_type in json.load(file)["unit_types"]}
+
+
+def find_view_error(viewer, others, ranges):
+    """Compares the view of a player with the own units of the others, which must be of the same moment."""
+    view = viewer.view
+    observers = [unit for unit in view["own_units"] if unit["carrier"] == 0]
+    expected = []
+    for other in others:
+        for unit in other.view["own_units"]:
+            is_seen = any(distance(view, own["location"], unit["location"]) <= min(ranges[own["type"]][0], ranges[unit["type"]][1]) for own in observers)
+            if is_seen and unit["carrier"] == 0:
+                expected.append({"id": unit["id"], "player": other.view["player"], "type": unit["type"], "location": unit["location"]})
+    def by_id(unit):
+        return unit["id"]
+    if sorted(view["enemy_units"], key=by_id) != sorted(expected, key=by_id):
+        return f"{viewer.name} sees {view['enemy_units']} and should see {expected}"
+    text = json.dumps(view)
+    for other in others:
+        for city in cities(other.view):
+            if city["name"] and city["name"] in text:
+                return f"{viewer.name} knows the name {city['name']} of a city of {other.name}"
+    if not view["own_units"] and view["visible_hex_count"] != 0:
+        return f"{viewer.name} is out and sees {view['visible_hex_count']} hexes"
+    return None
+
+
+class Table:
+    """The players of one game in the order of their turns."""
+    def __init__(self, players):
+        self.players = players
+        self.away = []
+        self.ranges = read_ranges()
+        self.view_count = 0
+        self.seen_count = 0  # enemies, so that the comparison is known to have had something to compare
+        self.errors = []
+
+    def connected(self):
+        return [player for player in self.players if player not in self.away]
+
+    def current(self):
+        return self.players[self.connected()[0].view["current_player"]]
+
+    def update(self, leader):
+        """All see what the leader sees of the turn, and their views are compared."""
+        view = leader.view
+        others = [player for player in self.connected() if player is not leader]
+        if view["winner"] != -1:
+            all_play(others, {"wait": {"game_over": True}})
+        else:
+            all_play(others, {"wait": {"current_player": view["current_player"], "min_turn": view["turn"]}})
+        for player in self.connected():
+            if any(player.view[key] != view[key] for key in ("turn", "round", "current_player", "winner", "players")):
+                self.errors.append(f"{player.name} and {leader.name} do not see the same turn")
+            # A player who is away has the units of its last view: nothing else changes them in this game
+            error = find_view_error(player, [other for other in self.players if other is not player], self.ranges)
+            if error is not None:
+                self.errors.append(f"turn {view['turn']}: {error}")
+            self.view_count += 1
+            self.seen_count += len(player.view["enemy_units"])
+
+    def end_turn(self):
+        player = self.current()
+        while player.view["is_own_turn"]:
+            before = player.view
+            player.play(click("End Round", "Game"))
+            if not is_round_over(before, player.view):
+                raise RuntimeError(f"the round of {player.name} does not end: {player.view['message']}")
+        self.update(player)
+
+    def end_turns_until(self, player):
+        while self.current() is not player:
+            self.end_turn()
+
+
+def reports_with(player, text):
+    return [report["text"] for report in player.view["reports"] if text in report["text"]]
+
+
+def meet_in_lobby(host, bob, cid, dora, eve):
+    """Returns the port. Bob leaves and Eve takes the place, so that Cid and Dora move up."""
+    port = find_free_port()
+    host.play({"host": {"name": "Ann", "port": port, "player_limit": 4, "parameters": FOUR_PLAYERS_PARAMETERS}}, {"wait": {"state": "lobby"}})
+    names = ["Ann"]
+    for player in (bob, cid, dora):
+        player.play({"join": {"name": player.name, "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
+        names.append(player.name)
+    all_play((host, bob, cid, dora), {"wait": {"lobby_players": 4}})
+    check(all(player.view["lobby"] == names for player in (host, bob, cid, dora)), f"all four see the lobby {names}")
+    host.screenshot("01_host_lobby")
+    dora.screenshot("01_join_lobby")
+    view = eve.play({"join": {"name": "Eve", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "closed"}})
+    check(view["refusal"] == "The game has no free place", f"a fifth player is refused: {view['refusal']}")
+
+    view = bob.play(click("Cancel", "Join Game"), {"wait": {"state": "closed", "item": {"item": "Connect"}}})
+    check(view["state"] == "closed", "Bob leaves the lobby")
+    all_play((host, cid, dora), {"wait": {"lobby_players": 3}})
+    check(all(player.view["lobby"] == ["Ann", "Cid", "Dora"] for player in (host, cid, dora)), "the others see that Bob is gone and move up")
+    host.screenshot("02_bob_has_left")
+    eve.play(click("Connect", "Join Game"), {"wait": {"state": "lobby"}})
+    names = ["Ann", "Cid", "Dora", "Eve"]
+    all_play((host, cid, dora, eve), {"wait": {"lobby_players": 4}})
+    check(all(player.view["lobby"] == names for player in (host, cid, dora, eve)), "Eve takes the free place")
+
+    host.play(click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    all_play((cid, dora, eve), {"wait": {"own_turn": False}})
+    players = (host, cid, dora, eve)
+    check([player.view["player"] for player in players] == [0, 1, 2, 3], "each has the place the lobby showed")
+    check(all([p["name"] for p in player.view["players"]] == names for player in players), "all see the same names in the game")
+    view = bob.play(click("Connect", "Join Game"), {"wait": {"state": "closed"}})
+    check(view["refusal"] == "The game has started already", f"Bob is too late: {view['refusal']}")
+    check(bob.quit() == 0, "Bob quits")
+    return port
+
+
+def strike(player, victim_index, city):
+    """The panzers go to the nearest unit of the victim they see, or else to its city, and strike while they can. Returns how often."""
+    strike_count = 0
+    for panzer in units_of_type(player.view, "H. Panzer"):
+        visited = []
+        while player.view["winner"] == -1 and not player.view["players"][victim_index]["eliminated"]:
+            unit = own_unit(player.view, panzer["id"])
+            if unit is None or not unit["is_waiting"]:
+                break
+            select_unit(player, unit)
+            visited.append(unit["location"])
+            enemies = [enemy["location"] for enemy in player.view["enemy_units"] if enemy["player"] == victim_index]
+            target = min(enemies, key=lambda location: distance(player.view, unit["location"], location), default=city)
+            uses = {tuple(n["location"]): n["use"] for n in player.view["neighbors"]}
+            if uses.get(tuple(target)) == "attack":
+                player.play(click_hex(target, "right"))
+                strike_count += 1
+                continue
+            here = distance(player.view, unit["location"], target)
+            steps = [list(location) for location, use in uses.items()
+                     if use == "move" and list(location) not in visited and distance(player.view, location, target) <= here]
+            if here <= 1 or not steps:
+                break
+            player.play(click_hex(min(steps, key=lambda location: distance(player.view, location, target)), "right"))
+    return strike_count
+
+
+def defeat(table, player, victim, city, name):
+    """The player gathers panzers and strikes, turn after turn, until the victim has lost its last unit."""
+    victim_index = victim.view["player"]
+    has_gathered = False
+    strike_count = 0
+    while player.view["winner"] == -1 and not player.view["players"][victim_index]["eliminated"]:
+        if player.view["turn"] >= FOUR_PLAYERS_TURN_LIMIT:
+            raise RuntimeError(f"{victim.name} is not defeated in {FOUR_PLAYERS_TURN_LIMIT} turns")
+        table.end_turns_until(player)
+        has_gathered = has_gathered or len(units_of_type(player.view, "H. Panzer")) >= ATTACKER_COUNT
+        is_first_strike = strike_count == 0
+        if has_gathered:
+            strike_count += strike(player, victim_index, city)
+        is_first_strike = is_first_strike and strike_count > 0
+        if is_first_strike:
+            player.screenshot(f"{name}_attack")
+        if player.view["winner"] == -1:
+            table.end_turn()
+        else:
+            table.update(player)
+        if is_first_strike:
+            victim.screenshot(f"{name}_attacked")
+    check(player.view["players"][victim_index]["eliminated"], f"{victim.name} is out in turn {player.view['turn']}")
+    check(reports_with(victim, "attacked you") != [], f"{victim.name} had reports of {strike_count} attacks")
+
+
+def capture(table, player, city):
+    """The settler of the player goes to a free city with one far right click and becomes the city."""
+    table.end_turns_until(player)
+    settler = units_of_type(player.view, "Settler")[0]["id"]
+    check(city in player.view["free_cities"], f"{player.name} sees that the city has no owner")
+    while own_unit(player.view, settler)["location"] != city:
+        if player.view["turn"] >= FOUR_PLAYERS_TURN_LIMIT:
+            raise RuntimeError("the settler does not reach the city")
+        if own_unit(player.view, settler)["move_to"] is None:
+            select_unit(player, own_unit(player.view, settler))
+            player.play(click_hex(city, "right"))
+        if own_unit(player.view, settler)["location"] != city:
+            table.end_turn()
+            table.end_turns_until(player)
+    select_unit(player, own_unit(player.view, settler))
+    player.play({"enter": {"item": "City Name", "window": "Selection", "text": "New Rome"}}, click("Capture City", "Selection"))
+    check(own_unit(player.view, settler)["is_city"] and own_unit(player.view, settler)["name"] == "New Rome", f"{player.name} captures the city")
+
+
+def play_four_players(host, bob, cid, dora, eve, players):
+    for player, name in ((host, "Ann"), (bob, "Bob"), (cid, "Cid"), (dora, "Dora"), (eve, "Eve")):
+        player.name = name
+    port = meet_in_lobby(host, bob, cid, dora, eve)
+    table = Table([host, cid, dora, eve])
+    table.update(host)
+    homes = {player.name: cities(player.view)[0]["location"] for player in table.players}
+
+    for player in table.players:
+        check(table.current() is player and player.view["is_own_turn"], f"it is the turn of {player.name}")
+        set_production(player, cities(player.view)[0], "H. Panzer" if player is dora else "Infantry")
+        if player is cid:
+            move_settler(cid)
+        if player is dora:
+            all_screenshot(table.players, "03_turn_of_dora")
+        table.end_turn()
+    check(host.view["turn"] == 2 and host.view["is_own_turn"], "turn 2 begins with the host after all four")
+
+    # One defender each; more would make the game longer
+    for player in (host, cid, eve):
+        table.end_turns_until(player)
+        while not units_of_type(player.view, "Infantry"):
+            table.end_turn()
+            table.end_turns_until(player)
+        set_production(player, cities(player.view)[0], "None")
+
+    defeat(table, dora, host, homes["Ann"], "04_ann")
+    check(not host.view["own_units"] and host.view["state"] == "playing" and host.view["winner"] == -1, "the host is out and the others play on")
+    check(not any(reports_with(player, "attacked") for player in (cid, eve)), "who could not see the fight is told nothing of it")
+    check(all(reports_with(player, "Ann is out of the game") for player in (cid, dora, eve)), "all are told that Ann is out")
+    host.play({"wait": {"item": "Look at the Map"}})
+    host.screenshot("05_host_is_out")
+    host.play(click("Look at the Map"))
+    table.end_turns_until(cid)
+    check(cid.view["is_own_turn"] and cid.view["turn"] > 2, "the turns skip Ann")
+
+    table.end_turns_until(dora)
+    eve.stop()
+    table.away.append(eve)
+    all_play(table.connected(), {"wait": {"away_players": 1}})
+    check(all(player.view["away_players"] == [3] for player in table.connected()), "all see that Eve is away, on the turn of Dora")
+    view = cid.play(click("Resign", "Game"), click("Give Up"), {"wait": {"item": "Look at the Map"}}, click("Look at the Map"))
+    check(view["players"][1]["eliminated"] and not view["own_units"] and view["winner"] == -1, "Cid resigns on the turn of Dora, and two are left")
+    table.end_turn()
+    check(all(player.view["current_player"] == 3 and player.view["away_players"] == [3] for player in table.connected()), "the game waits for Eve")
+    all_screenshot(table.connected(), "06_waiting_for_eve")
+
+    eve = Player("Eve", eve.executable, eve.working_directory, "hextiles_verify_players_eve_2")
+    players.append(eve)
+    table.players[3] = eve
+    table.away.clear()
+    view = rejoin(eve)
+    check(view["is_own_turn"] and view["player"] == 3, "Eve comes back to her turn, in a game whose host is out")
+    check(reports_with(eve, "Cid is out of the game") != [] and view["new_report_count"] > 0, "and is told what happened")
+    eve.screenshot("07_eve_is_back")
+    all_play((host, cid, dora), {"wait": {"away_players": 0}})
+    table.update(eve)
+
+    capture(table, dora, homes["Ann"])
+    table.end_turn()
+    check(all(any("captured the city" in report["text"] for report in player.view["reports"]) == (player is dora) for player in table.players),
+          "only Dora knows of the capture")
+    defeat(table, dora, eve, homes["Eve"], "08_eve")
+    check(all(player.view["winner"] == 2 for player in table.players), "all four see that Dora has won")
+    all_play((dora, eve), {"wait": {"item": "Look at the Map"}})
+    all_screenshot(table.players, "09_end")
+    check(not any(ticket["port"] == port for player in (cid, dora, eve) for ticket in rejoin_tickets(player)), "nobody has a place to come back to")
+    check(not table.errors, f"{table.view_count} views show the {table.seen_count} units in sight and no other" if not table.errors else table.errors[0])
+    check(table.seen_count > 0, "and there were units in sight")
+    for player in (dora, eve, cid, host):
+        leaves = [click("Back to Menu", "Game Over")] if player in (dora, eve) else [click("Leave Game", "Game"), click("Leave")]
+        player.play(*leaves, {"wait": {"item": {"item": "Host Game"}}})
+        check(player.quit() == 0, f"{player.name} quits")
+
+
 def play_games(host, client, players):
     port = find_free_port()
     run(host, client, port)
@@ -623,23 +917,27 @@ def main():
     parser.add_argument("--client-cwd", help="working directory of the client (default: <cwd>_client)")
     parser.add_argument("--only-game", action="store_true", help="run this group")
     parser.add_argument("--only-rejoin", action="store_true", help="run this group")
+    parser.add_argument("--only-players", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_game or args.only_rejoin)
+    runs_all = not (args.only_game or args.only_rejoin or args.only_players)
     groups = []
     if runs_all or args.only_game:
-        groups.append(("hextiles_verify", play_games))
+        groups.append(("hextiles_verify", play_games, 2))
     if runs_all or args.only_rejoin:
-        groups.append(("hextiles_verify_rejoin", play_rejoin_games))
+        groups.append(("hextiles_verify_rejoin", play_rejoin_games, 2))
+    if runs_all or args.only_players:
+        groups.append(("hextiles_verify_players", play_four_players, 5))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")
     host_directory = os.path.abspath(args.cwd) if args.cwd else os.path.join(tempfile.mkdtemp(prefix="hextiles_verify_"), "host")
     client_directory = os.path.abspath(args.client_cwd) if args.client_cwd else host_directory + "_client"
-    for log_directory, play_group in groups:
+    processes = [("host", host_directory), ("client", client_directory), *[(f"client {n}", f"{client_directory}_{n}") for n in (2, 3, 4)]]
+    for log_directory, play_group, process_count in groups:
         print(f"== {log_directory}", flush=True)
         players = []
         try:
-            for name, directory in (("host", host_directory), ("client", client_directory)):
+            for name, directory in processes[:process_count]:
                 make_working_directory(directory)
                 players.append(Player(name, executable, directory, log_directory))
             play_group(*players, players)

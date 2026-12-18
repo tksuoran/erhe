@@ -226,6 +226,9 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     if (name == "own_turn") {
         return (view != nullptr) && (control.is_own_turn() == value.get<bool>());
     }
+    if (name == "current_player") {
+        return (view != nullptr) && (view->current_player == value.get<int>());
+    }
     if (name == "min_turn") {
         return (view != nullptr) && (view->turn >= value.get<int>());
     }

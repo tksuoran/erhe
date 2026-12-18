@@ -25,12 +25,6 @@ which builds on the recordings of this plan.
   be player in game". The host in the observer role (A6, A7) is that: the players, also from other computers,
   connect to it, and it watches live.
 
-## Before this work
-
-The fixes of the review of MVP steps 5 - 7 are committed, and MVP step 8 (final pass) has run: this plan changes the
-protocol and `Host_session`, and a verified state before it makes a regression traceable to a step of this plan. The
-user's game on two computers runs beside this work; its findings go to `doc/plans/open_items/hextiles.md`.
-
 ## Harness
 
 `doc/agents/orchestration_harness.md`. The session orchestrates on Opus at medium effort.

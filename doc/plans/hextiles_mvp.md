@@ -126,8 +126,8 @@ as untrusted input.
 
 ## Steps
 
-8. Final pass: a scripted full game between separate processes, all tests, `doc/hextiles.md` brought up to date. The user then plays
-   it on two computers.
+All steps are built and checked. What is left is the user's game on two computers
+(`doc/plans/open_items/hextiles.md`).
 
 ## After the MVP
 
