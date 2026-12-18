@@ -25,8 +25,8 @@ which builds on the recordings of this plan.
   be player in game". The host in the observer role (A6, A7) is that: the players, also from other computers,
   connect to it, and it watches live.
 - The battle oracle (user, 2026-12-18): "Prepare and run unit type matrix simulations, build oracle that predics
-  result of each unit attacking each unit, and make the bot use to estimate which action is best" (A15, steps 2b
-  and 2c).
+  result of each unit attacking each unit, and make the bot use to estimate which action is best" (A15, steps 2b,
+  2c and 2d), and "The oracle should also have UI for user exploration" (user, 2026-12-18; A17).
 
 ## Harness
 
@@ -192,6 +192,14 @@ each other and with not attacking, takes the best one above zero, and keeps a ba
 that would win against it. A city builds the type with the best result per production time against the enemy types
 the bot has seen, or against all types while it has seen none.
 
+A17. Oracle window, opened from the menu without a game ("Battle Oracle") and as a window during one. The matrix: attackers
+as rows, defenders as columns, with the unit images, a cell colored by the chosen measure (chance to destroy, chance
+to be destroyed, production time destroyed minus lost, per cost), sorted and filtered by battle type and technology; the
+terrain, the experience and the hit points of both sides are chosen above it. A click on a cell opens the pair: both
+ways round, the distribution of the hit points each side keeps as bars, the outcome after each battle round, and the
+strike values with every modifier that makes them, so that a person sees why. For one type it lists what it beats, what beats it and the best
+counters per cost. The matrix is computed when an input changes, not every frame.
+
 ## Steps
 
 Each step is one commit. Targets: `hextiles`, `hextiles_agent`, `hextiles_core_tests`, `hextiles_net_tests`,
@@ -221,6 +229,10 @@ steps that follow:
 2c. The bot uses the oracle (`opus`). A16. Checks: play cases: it refuses a losing attack and takes a winning
    one, picks the better of two targets, builds the counter to what it has seen; the new bot against the bot of
    step 2 on the same seeds with the seats exchanged, which it must win clearly; games stay deterministic.
+2d. Oracle window (`opus`). A17: `game/oracle_window`, script steps as needed, `doc/hextiles.md`. What the window
+   shows comes from functions in `play/` that have unit tests (sorting, filters, counters, the modifiers). Checks: those cases;
+   `hextiles_verify.py --only-oracle`: opened from the menu, a terrain and a pair chosen, screenshots the
+   orchestrator looks at; the values of one pair equal those of the `hextiles_sim` matrix.
 3. Protocol 4 and the host (`opus`). A6, A7, A9 in `Host_session`, the note message of A4 (client to host, recorded
    only), `Bot_player`. Scope: `net/protocol`, `net/host_session`, `net/client_session`, `net/session`,
    `play/bot_player`, the fixtures of `net/test`. Checks: `hextiles_net_tests` cases: a host in the observer role
