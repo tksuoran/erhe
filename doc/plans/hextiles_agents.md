@@ -307,14 +307,13 @@ language model has read the texts before step 10; `Agent_samples.DISABLED_write_
 Step 8 (`hextiles_agent`) is built: `doc/hextiles.md` "Agent program". For the review: the check that no result names a unit the player does
 not see compares with the views at all positions of the replay together, not at the position of the result.
 
-9. Launcher and documents (`sonnet`). `scripts/hextiles_agents.py` (A3; the flags of the Claude command line are
-   taken from its `--help`, and the script reports the token use and cost that each session prints at its end), the
-   default prompt for an agent, the sections of `doc/hextiles.md` for agents, observing, recordings and replay.
-   Checks: the script with `--dry-run` writes the directories and prints the commands; `check_doc_links.py`.
+Step 9 (the launcher, `scripts/hextiles_agents.py`) is built: `doc/hextiles.md` "Running a game of AI agents". It ran with a stand-in for
+`claude` only: step 10 checks the isolation in the init message of a real session and the fields of its result.
 
    Review (Fable, medium): steps 1 - 9, and its fixes, before step 10.
    Known before it: a change of production keeps the progress (`game_rules.cpp`), but `Production_planner` and `doc/hextiles.md` "Bot" take
-   it for lost. Check `8037.txt`, then correct the planner and the document, or the rule.
+   it for lost. Check `8037.txt`, then correct the planner and the document, or the rule. The launcher calls a session
+   that failed before its game began "game over", since there is no ticket, and starts the session of a player who is out again.
 10. Final pass (orchestrator). All hextiles tests, `hextiles_verify.py` with every group, then one real game: two
     LLM agents on a small map with the defaults of the observer role (A8), started with the launcher, the user or the orchestrator watching. Its token cost is unknown until this
     run measures it; the measured cost per round and per game goes into `doc/hextiles.md`, and a tool whose results

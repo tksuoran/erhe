@@ -7,7 +7,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
     python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>]
                                        [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
                                        [--only-observe] [--only-replay] [--only-zoom] [--only-animation]
-                                       [--only-ranged] [--only-agents]
+                                       [--only-ranged] [--only-agents] [--only-launcher]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -35,6 +35,9 @@ Groups; without an --only-* option all of them run:
   --only-agents  hextiles_agent processes, which have to be beside hextiles, driven through standard input and output against a host that
                  observes: the protocol and the tools before the game, a game of two agents to a winner with a lost connection and a process
                  that is killed and started again, a capture, a refused agent, a bot process; what the results name is compared with the replay
+  --only-launcher scripts/hextiles_agents.py with scripts/hextiles_fake_claude.py in place of claude, against a host that observes: the
+                 directories and commands of --dry-run, a game of two stand-ins of which one ends its session early and is started
+                 again, the table at the end, the isolation flags, a stop at the time limit; no process is left
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -45,7 +48,9 @@ import json
 import os
 import queue
 import re
+import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -2748,6 +2753,184 @@ def play_bot_game(host):
             agent.stop()
 
 
+# ---- --only-launcher: scripts/hextiles_agents.py with a stand-in for claude ----
+
+LAUNCHER = os.path.join(REPO_ROOT, "scripts", "hextiles_agents.py")
+FAKE_CLAUDE = os.path.join(REPO_ROOT, "scripts", "hextiles_fake_claude.py")
+LAUNCHER_TIMEOUT_S = 300
+FAKE_USAGE = {"input": 10, "output": 20, "cache read": 300, "cache write": 4000}  # of one session of the stand-in
+FAKE_COST = 0.25
+
+
+def run_launcher(host, directory, port, *arguments, environment=None, timeout=LAUNCHER_TIMEOUT_S):
+    """The launcher with the stand-in; returns (exit code, output text) after the launcher has ended."""
+    shutil.rmtree(directory, ignore_errors=True)
+    command = [sys.executable, LAUNCHER, "--port", str(port), "--directory", directory, "--agent-executable", agent_executable(host),
+               "--claude", f"{shlex.quote(sys.executable)} {shlex.quote(FAKE_CLAUDE)}", *arguments]
+    output_path = directory + ".out"
+    with open(output_path, "w", encoding="utf-8") as output:
+        process = subprocess.Popen(command, env=dict(os.environ, **(environment or {})), stdout=output, stderr=subprocess.STDOUT)
+    return process, output_path
+
+
+def finish_launcher(process, output_path, timeout=LAUNCHER_TIMEOUT_S):
+    try:
+        code = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.send_signal(signal.SIGINT)  # only the process that this script started
+        code = process.wait(timeout=60)
+        check(False, f"the launcher did not end in {timeout} s")
+    with open(output_path, encoding="utf-8") as file:
+        return code, file.read()
+
+
+def parse_launcher_table(text):
+    """{agent name: its row as a dict of columns} of the table at the end of the output."""
+    lines = text.rstrip("\n").split("\n")
+    start = next((i for i, line in enumerate(lines) if line.startswith("agent  ")), None)
+    if start is None:
+        return {}
+    header = re.split(r"\s{2,}", lines[start].strip())
+    table = {}
+    for line in lines[start + 1:]:
+        cells = re.split(r"\s{2,}", line.strip())
+        if len(cells) >= len(header) - 1:
+            table[cells[0]] = dict(zip(header, cells))
+    return table
+
+
+def to_number(text):
+    return float(text.replace(" ", ""))
+
+
+def read_fake_pids(directory):
+    pids = []
+    for name in os.listdir(directory):
+        path = os.path.join(directory, name, "fake_claude_pids.txt")
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as file:
+                pids += [int(word) for word in file.read().split()]
+    return pids
+
+
+def wait_for_no_process(pids, timeout_s=30):
+    """The pids were started by the launcher; nothing is signalled, only looked at."""
+    deadline = time.monotonic() + timeout_s
+    alive = list(pids)
+    while alive and time.monotonic() < deadline:
+        alive = [pid for pid in alive if os.path.exists(f"/proc/{pid}") and not is_zombie(pid)]
+        if alive:
+            threading.Event().wait(0.1)
+    return alive
+
+
+def is_zombie(pid):
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as file:
+            return file.read().rsplit(")", 1)[1].split()[0] == "Z"
+    except OSError:
+        return True
+
+
+def check_dry_run(host, directory):
+    port = find_free_port()
+    process, output_path = run_launcher(host, directory, port, "--agents", "2", "--dry-run", environment={"FAKE_CLAUDE_MODE": "hang"})
+    code, text = finish_launcher(process, output_path, 60)
+    check(code == 0, "--dry-run ends with 0")
+    commands = [line for line in text.split("\n") if "hextiles_fake_claude.py" in line and " -p " in line]
+    check(len(commands) == 2, "it prints the command of each agent")
+    for name in ("Ann", "Bob"):
+        config_path = os.path.join(directory, name, "mcp.json")
+        check(os.path.isfile(config_path) and os.path.isdir(os.path.join(directory, name, "state")), f"it makes the directory of {name}")
+        with open(config_path, encoding="utf-8") as file:
+            server = json.load(file)["mcpServers"]["hextiles"]
+        arguments = server["args"]
+        check(server["command"] == agent_executable(host) and arguments[arguments.index("--name") + 1] == name and arguments[arguments.index("--port") + 1] == str(port),
+              f"the configuration of {name} names hextiles_agent, its name and the port")
+        check(all(os.path.isabs(arguments[arguments.index(flag) + 1]) for flag in ("--state", "--definitions")), "with absolute paths")
+    command = commands[0]
+    for flag in ("--strict-mcp-config", "--tools ''", "--restricted", "--permission-mode dontAsk", "--allowedTools mcp__hextiles__get_rules", "--model claude-haiku-5-5",
+                 "--no-session-persistence", "--output-format stream-json", "--max-budget-usd 5"):
+        check(flag in command, f"the command has {flag}")
+    check("dangerously" not in text and "bypass" not in text, "and no flag that bypasses permissions")
+    check(not os.path.exists(os.path.join(directory, "Ann", "fake_claude_arguments_1.json")), "nothing was started")
+    check(os.path.isfile(os.path.join(directory, "prompt.txt")), "the prompt is a file of the directory")
+    with open(os.path.join(directory, "prompt.txt"), encoding="utf-8") as file:
+        prompt = file.read()
+    check(prompt.isascii() and "get_rules" in prompt and "note" in prompt, "the default prompt is ASCII and names the tools")
+
+
+def check_launcher_game(host, directory):
+    port = find_free_port()
+    names = ("Ann", "Bob")
+    environment = {"FAKE_CLAUDE_EARLY_NAME": "Bob", "FAKE_CLAUDE_RESIGN_NAME": "Bob"}
+    process, output_path = run_launcher(host, directory, port, "--agents", "2", "--names", *names, "--time-limit-minutes", "5", "--max-restarts", "2", environment=environment)
+    try:
+        host.play({"host": {"port": port, "role": "observer", "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+        view = host.play({"wait": {"lobby_players": 2}})
+        check(sorted(view["lobby_kinds"]) == ["agent", "agent"], "the stand-ins join the lobby through hextiles_agent as agents")
+        host.play(click("Start", "Host Game"), {"wait": {"replay": True}})
+        code, text = finish_launcher(process, output_path)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+    print(text, flush=True)
+    check(code == 0, "the launcher ends with 0 when the game is over")
+    view = host.play({"wait": {"game_over": True}, "timeout_s": 60})
+    check(view["winner"] >= 0 and view["players"][1 - view["winner"]]["eliminated"], "the game was played to the end: one has resigned")
+    table = parse_launcher_table(text)
+    check(sorted(table) == ["Ann", "Bob", "total"], "the table has a row for each agent and the total")
+    check(table["Ann"]["sessions"] == "1" and table["Bob"]["sessions"] == "2", "Bob's session that ended early was started again, Ann's was not")
+    check("session 2 started" in text and "Bob: session 1 ended: success" in text, "the output tells so")
+    check(table["Ann"]["ended"] == "game over" and table["Bob"]["ended"] == "game over", "both agents ended with the game, not by a limit")
+    for column, value in FAKE_USAGE.items():
+        check(to_number(table["Ann"][column]) == value and to_number(table["Bob"][column]) == 2 * value and to_number(table["total"][column]) == 3 * value,
+              f"the {column} tokens are the sums of the sessions")
+    check(abs(to_number(table["total"]["cost USD"]) - 3 * FAKE_COST) < 1e-6 and table["total"]["turns"] != "0", "and the cost and the turns")
+
+    for name in names:
+        agent_directory = os.path.join(directory, name)
+        with open(os.path.join(agent_directory, "fake_claude_arguments_1.json"), encoding="utf-8") as file:
+            seen = json.load(file)
+        flags = seen["flags"]
+        check(flags["--strict-mcp-config"] == [] and flags["--tools"] == [""] and "--restricted" in flags and flags["--permission-mode"] == ["dontAsk"],
+              f"the session of {name} got the isolation flags")
+        check(not any("dangerously" in flag or "bypass" in flag.lower() for flag in flags), "no flag that bypasses permissions")
+        check(not any(key.startswith("CLAUDE_CODE_") and key != "CLAUDE_CODE_DISABLE_AUTO_MEMORY" for key in seen["environment"]), "and no variable of the session that started the launcher")
+        check(os.path.isfile(os.path.join(agent_directory, "session_1.jsonl")) and os.path.isfile(os.path.join(agent_directory, "logs", f"agent_{name}.txt")),
+              "the output of the session and the log of the agent are in its directory")
+        check(glob_tickets(agent_directory) == 0, "no ticket is left")
+    check(os.path.isfile(os.path.join(directory, "Bob", "fake_claude_arguments_2.json")) and not os.path.isfile(os.path.join(directory, "Ann", "fake_claude_arguments_2.json")),
+          "Bob has two sessions, Ann one")
+    check(wait_for_no_process(read_fake_pids(directory)) == [], "no stand-in and no hextiles_agent process is left")
+    leave_game(host)
+
+
+def glob_tickets(agent_directory):
+    return len([name for name in os.listdir(os.path.join(agent_directory, "state")) if name.endswith(".json")])
+
+
+def check_launcher_time_limit(host, directory):
+    """Sessions that never end: the time limit stops them, by pid, and the launcher says so."""
+    port = find_free_port()
+    process, output_path = run_launcher(host, directory, port, "--agents", "2", "--time-limit-minutes", "0.1", environment={"FAKE_CLAUDE_MODE": "hang"})
+    code, text = finish_launcher(process, output_path, 120)
+    print(text, flush=True)
+    check(code == 1 and "stopping the sessions: the time limit" in text, "at the time limit the launcher stops the sessions and ends with 1")
+    table = parse_launcher_table(text)
+    check(table.get("Ann", {}).get("ended") == "stopped" and table.get("Bob", {}).get("ended") == "stopped", "the table says that both were stopped")
+    pids = read_fake_pids(directory)
+    check(len(pids) == 2 and wait_for_no_process(pids) == [], "and no process of theirs is left")
+
+
+def play_launcher_games(host, players):
+    base = host.working_directory + "_launcher"
+    check_dry_run(host, base + "_dry")
+    check_launcher_game(host, base + "_game")
+    check_launcher_time_limit(host, base + "_limit")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--hextiles", default=default_hextiles(), help="executable (repository-root relative or absolute)")
@@ -2763,8 +2946,9 @@ def main():
     parser.add_argument("--only-animation", action="store_true", help="run this group")
     parser.add_argument("--only-ranged", action="store_true", help="run this group")
     parser.add_argument("--only-agents", action="store_true", help="run this group")
+    parser.add_argument("--only-launcher", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_animation or args.only_ranged or args.only_agents or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
+    runs_all = not (args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -2786,6 +2970,8 @@ def main():
         groups.append(("hextiles_verify_ranged", check_ranged, 2))
     if runs_all or args.only_agents:
         groups.append(("hextiles_verify_agents", play_agent_games, 1))
+    if runs_all or args.only_launcher:
+        groups.append(("hextiles_verify_launcher", play_launcher_games, 1))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")

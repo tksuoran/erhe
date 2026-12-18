@@ -1,0 +1,150 @@
+"""A stand-in for `claude -p` for the checks of scripts/hextiles_agents.py (hextiles_verify.py --only-launcher); it costs nothing.
+
+It reads the arguments of a session as claude does, starts the MCP server of --mcp-config in the working directory, plays by
+wait and command with fixed orders, and prints stream-json in the format of claude: an init message with the tools, one
+assistant message for each tool call and a result with the usage, the cost, the turns and the duration. The arguments of the
+session are written to fake_claude_arguments_<n>.json, the pids of the stand-in and of its server to fake_claude_pids.txt.
+
+Environment: FAKE_CLAUDE_MODE=hang waits for a signal after the init message; FAKE_CLAUDE_EARLY_NAME=<name> makes the first
+session of that player end after two turns while the game goes on; FAKE_CLAUDE_RESIGN_NAME=<name> resigns after four turns.
+"""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+TURNS_BEFORE_EARLY_END = 2
+TURNS_BEFORE_RESIGNING = 4
+USAGE = {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 300, "cache_creation_input_tokens": 4000}
+COST_USD = 0.25
+MAX_WAITS = 400
+
+
+def read_arguments(argv):
+    """The flags of a session; a flag that takes several values ends at the next flag."""
+    values = {}
+    flag = None
+    for part in argv:
+        if part.startswith("--"):
+            flag = part
+            values[flag] = []
+        elif flag is not None:
+            values[flag].append(part)
+    return values
+
+
+class Server:
+    def __init__(self, config, directory):
+        entry = config["mcpServers"]["hextiles"]
+        environment = dict(os.environ, **entry.get("env", {}))
+        self.process = subprocess.Popen([entry["command"], *entry["args"]], cwd=directory, env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.last_id = 0
+
+    def request(self, method, params=None):
+        self.last_id += 1
+        message = {"jsonrpc": "2.0", "id": self.last_id, "method": method}
+        if params is not None:
+            message["params"] = params
+        self.process.stdin.write(json.dumps(message).encode("utf-8") + b"\n")
+        self.process.stdin.flush()
+        while True:
+            line = self.process.stdout.readline()
+            if not line:
+                raise RuntimeError("the server ended")
+            answer = json.loads(line)
+            if answer.get("id") == self.last_id:
+                return answer
+
+    def call(self, tool, arguments=None):
+        answer = self.request("tools/call", {"name": tool, "arguments": arguments or {}})
+        return "".join(part["text"] for part in answer["result"]["content"])
+
+    def close(self):
+        try:
+            self.process.stdin.close()
+        except OSError:
+            pass
+        self.process.wait(timeout=30)
+
+
+def say(message):
+    print(json.dumps(message), flush=True)
+
+
+def count_lines(path):
+    if not os.path.isfile(path):
+        return 0
+    with open(path, encoding="utf-8") as file:
+        return len(file.read().split())
+
+
+def play(server, name, session_number, directory, statistics):
+    is_early = (os.environ.get("FAKE_CLAUDE_EARLY_NAME") == name) and (session_number == 1)
+    resigns = os.environ.get("FAKE_CLAUDE_RESIGN_NAME") == name
+    turns_path = os.path.join(directory, "turns.txt")
+    server.request("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "fake_claude", "version": "1"}})
+    server.call("get_rules")
+    statistics["turns"] += 1
+    for _ in range(MAX_WAITS):
+        text = server.call("wait", {"timeout_s": 5})
+        statistics["turns"] += 1
+        say({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "mcp__hextiles__wait"}]}})
+        if "GAME OVER" in text or "NO CONNECTION" in text:
+            server.call("note", {"text": f"{name}: the rules read well."})
+            return
+        if "YOUR TURN" not in text:
+            continue
+        turns_done = count_lines(turns_path)
+        if resigns and (turns_done >= TURNS_BEFORE_RESIGNING):
+            server.call("command", {"commands": ["resign"]})
+            continue
+        server.call("command", {"commands": ["end_round"]})
+        statistics["turns"] += 1
+        with open(turns_path, "a", encoding="utf-8") as file:
+            file.write("turn\n")
+        if is_early and (turns_done + 1 >= TURNS_BEFORE_EARLY_END):
+            return
+
+
+def main():
+    started = time.monotonic()
+    arguments = read_arguments(sys.argv[1:])
+    directory = os.getcwd()
+    session_number = len([name for name in os.listdir(directory) if name.startswith("fake_claude_arguments_")]) + 1
+    with open(os.path.join(directory, f"fake_claude_arguments_{session_number}.json"), "w", encoding="utf-8") as file:
+        json.dump({"argv": sys.argv[1:], "flags": arguments, "environment": sorted(os.environ)}, file, indent=1)
+    with open(arguments["--mcp-config"][0], encoding="utf-8") as file:
+        config = json.load(file)
+    name = config["mcpServers"]["hextiles"]["args"][config["mcpServers"]["hextiles"]["args"].index("--name") + 1]
+    tools = ",".join(arguments.get("--allowedTools", [])).split(",")
+    say({"type": "system", "subtype": "init", "tools": tools, "mcp_servers": [{"name": "hextiles", "status": "connected"}], "plugins": [], "model": arguments["--model"][0]})
+
+    if os.environ.get("FAKE_CLAUDE_MODE") == "hang":
+        with open(os.path.join(directory, "fake_claude_pids.txt"), "a", encoding="utf-8") as file:
+            file.write(f"{os.getpid()}\n")
+        threading.Event().wait()  # until a signal ends the process
+
+    server = Server(config, directory)
+    with open(os.path.join(directory, "fake_claude_pids.txt"), "a", encoding="utf-8") as file:
+        file.write(f"{os.getpid()}\n{server.process.pid}\n")
+    statistics = {"turns": 0}
+    try:
+        play(server, name, session_number, directory, statistics)
+    finally:
+        server.close()
+    say({"type": "result", "subtype": "success", "is_error": False, "duration_ms": int((time.monotonic() - started) * 1000), "num_turns": statistics["turns"],
+         "total_cost_usd": COST_USD, "usage": USAGE})
+    return 0
+
+
+def raise_exit(number, frame):
+    raise SystemExit(143)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, raise_exit)
+    sys.exit(main())

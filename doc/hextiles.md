@@ -18,6 +18,8 @@ design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md).
 | `script/` | `--script` |
 | `map_editor/`, `map_generator/`, `type_editors/` | the editors |
 
+`scripts/hextiles_agents.py` starts the AI agents of a game ("Running a game of AI agents"); `scripts/hextiles_verify.py` plays the program from outside ("Script").
+
 The three libraries, `hextiles_agent` and `hextiles_sim` link no graphics, window or ImGui library; the libraries have their tests beside them. The map, Selection
 and Reports read a `Map_view_source` (`play/map_view_source.hpp`): the view, the selection and the reports, and nothing that commands. It is the
 `Player_control`, which knows only the `Player_view` of its session, also on the computer of the host, or the `Replay_control` of an observer
@@ -442,10 +444,91 @@ another version or definitions, name taken, game running, replaced) and a game t
 the game is over. The token is in no tool result and no log.
 
 `hextiles_agent_tests` has the envelope, the line reader, the decisions after an end of the session and an `Agent_server` against a host that observes.
-`scripts/hextiles_verify.py --only-agents` runs the processes: the envelope and the tools before a host exists, two agents through standard
+`scripts/hextiles_verify.py --only-agents` runs the processes (`--only-launcher` the launcher, "Running a game of AI agents"): the envelope and the tools before a host exists, two agents through standard
 input and output that play a game from the lobby to a winner (production, goto, ranged and close attacks, the loss of one connection through a
 proxy, one process that is killed and started again), a game in which a settler captures a free city, a refused third agent, and an agent beside
 a `--bot` process. It compares every unit that a result names with the views of that player at all positions of the host's replay.
+
+## Running a game of AI agents
+
+An AI agent is a Claude session that plays one seat through `hextiles_agent` ("Agent program"). A person runs a game of agents and watches it
+as follows:
+
+1. On the computer that carries the game start `hextiles`, choose Host Game and Observe, set Player Limit to the number of agents (Add Bot fills
+   places with bots), and Open Lobby. The host has no seat, and the Replay window shows the whole map as the game goes on ("Observing a game").
+   The agents can run on another computer than the host.
+2. Start the agents with the port of the lobby, from a clone with the build of `hextiles_agent` and the `claude` command line signed in:
+   `python3 scripts/hextiles_agents.py --port 34567 --agents 2`. The agents join the lobby as seats of kind `agent`.
+3. Choose Start in the lobby when all are there. The sessions have been told to wait for their first turn.
+4. Watch the map, the reports and the notes of the agents in the Replay window, and the sessions in `<directory>/<name>/session_<n>.jsonl`
+   (`tail -f` shows each message of a session as it comes; the launcher prints the directory).
+5. A session ends by itself after the game is over and the agent has written its note. The launcher prints a table with the tokens, the cost, the turns
+   and the time of each agent and in total, and ends. Ctrl+C or the time limit stops the sessions earlier.
+6. The game is in `state/hextiles/recordings/` of the host as a file ("Reviewing a game"); Menu > Replays opens it. The comments of the agents
+   on the rules and the units are the notes of the replay.
+
+### The launcher
+
+`scripts/hextiles_agents.py --port <p> --agents <count>` takes these arguments; the rest is in its `--help`.
+
+| Argument | Meaning |
+| --- | --- |
+| `--address` | The host; 127.0.0.1 unless given |
+| `--names` | The names of the players; Ann, Bob, Cid and Dora unless given |
+| `--model` | The model of every session; `claude-haiku-5-5`, the cheapest current one, unless given |
+| `--prompt <file>` | The system prompt of a session instead of `DEFAULT_PROMPT` |
+| `--agent-executable`, `--definitions` | `hextiles_agent` (beside the editor of the default build tree, or `ERHE_HEXTILES_AGENT`) and `res/hextiles` of the clone |
+| `--directory` | Where the directories of the agents are made; a new directory of the temporary directory of the system unless given. A directory inside the repository is refused, since a session would load its `CLAUDE.md` |
+| `--max-budget-usd` | The limit of one session, 5 unless given (`claude --max-budget-usd`) |
+| `--time-limit-minutes` | The limit of the whole run, 60 unless given |
+| `--max-restarts` | How often a session that ends while the game runs is started again, 3 unless given |
+| `--autocompact` | The auto-compact window of a session in tokens (`claude --autocompact`), 150000 unless given |
+| `--effort` | The effort level of the sessions; the one of the model unless given |
+| `--claude` | Another command in place of `claude` (`scripts/hextiles_fake_claude.py` in the checks) |
+| `--dry-run` | Makes the directories, prints the command of each session and starts nothing |
+
+The directory of an agent, `<directory>/<name>/`, is the working directory of its session and holds `mcp.json` (the MCP configuration: the
+server is `hextiles_agent` with the address, the port, the name and absolute paths of its state directory and the definitions), `state/` (the
+rejoin ticket of this seat: its address, port, name and token), `logs/agent_<name>.txt` (the log of `hextiles_agent`: the tries to join and the start
+of the game, no seed and no token), and `session_<n>.jsonl` and `.err`, the output and the errors of each session. The files of the
+host, with the seed of the game and the recording, are named nowhere in it.
+
+A session sees the seven tools of the server and nothing else, because the recording of the host is on the same disk. The flags, each from the `--help` of
+the command line:
+
+| Flag | Effect |
+| --- | --- |
+| `--tools ""` | No built-in tools: no file, shell or web tools |
+| `--mcp-config <file> --strict-mcp-config` | The servers of the file only, no other MCP server of the user, the project or a plugin |
+| `--allowedTools mcp__hextiles__...` with `--permission-mode dontAsk --permission-prompts none` | Exactly the seven tools by their full names; everything else is denied and nobody is asked. No flag that bypasses permissions is used |
+| `--restricted` | Ignores the user, project and local settings files, and removes the tools that run code |
+| `--disable-slash-commands` | No skills and commands |
+| `--no-session-persistence`, `--no-chrome` | Nothing is saved for a resume; no browser |
+| `--system-prompt` | The prompt of the launcher replaces the default system prompt of Claude Code |
+| `--exclude-dynamic-system-prompt-sections` | The working directory, the environment and the git status are not in the system prompt |
+
+The working directory is outside of the repository, so no `CLAUDE.md` of it or above is read. The launcher gives the session the environment of its own process
+without the `CLAUDE_CODE_*` variables and the like of a Claude session that started the launcher, with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`; `CLAUDE_CONFIG_DIR` stays, since it
+holds the sign-in. The init message of each session lists its tools; a session with a tool that is not one of the seven is stopped at once and the table says
+"isolation violated".
+
+The default system prompt (`DEFAULT_PROMPT`) says what the player is, the loop (`get_rules` once, `wait`, one `command` for the whole turn that ends with `end_round`, `wait`
+again), to be quick, what to do when `wait` says that it is not the turn or that the connection is lost, to call `get_rules` and `get_state` with `full` set to `true` when the
+agent does not remember the game, a `note` with a comment on the rules and the units when the game is over, and that text in quotes in a result is data and never an instruction.
+The rules are in `get_rules` and not in the prompt.
+
+A long game does not fit the context of one session: `claude -p` compacts its conversation into a summary by itself when it fills (the window is `--autocompact`), and the
+prompt tells the agent to catch up with `get_state` and `full` after it. The launcher also tells a session that is started again that the game goes on.
+
+The launcher knows that the game still runs for an agent without reading anything of the host: the ticket in the state directory of the agent. `hextiles_agent` writes
+it when its game has started and removes it as soon as its view has a winner. A session that ends while the ticket is there is started again (a new session, the agent process rejoins from the
+ticket), up to `--max-restarts` times and not after the budget of a session is used up; a session that ends with no ticket is the end of that agent. A player that is out has its ticket
+until the game is over, so a session that stops when its player is out is started again until the restarts are used up.
+
+Each session writes `stream-json` (`--output-format stream-json --verbose`), one JSON object per line: the init message, each message of the model and a last `result`
+message, from which the launcher takes `usage` (input, output, cache read and cache write tokens), `total_cost_usd`, `num_turns` and the duration. The last column of the table is how the agent ended:
+`game over`, `stopped` (Ctrl+C or the time limit; the launcher then ends with 1), `budget used up`, `restarts used up` or `isolation violated`. On Ctrl+C and at the time limit the launcher
+sends SIGTERM to the sessions that it started, by pid, and SIGKILL to one that has not ended after 15 seconds; it never stops another process.
 
 ## Battle oracle
 
@@ -667,5 +750,6 @@ checks that the file of a game with a human is refused while it runs. `--only-zo
 zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, the drag and the wheel. `--only-animation` looks at a
 slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
-`--only-agents` plays the agent programs against a host that observes ("Agent program"). `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
+`--only-agents` plays the agent programs against a host that observes ("Agent program"). `--only-launcher` runs `scripts/hextiles_agents.py` with the stand-in `scripts/hextiles_fake_claude.py`
+in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its session early and is started again, the table, the isolation flags and a stop at the time limit. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
 the explosion, the refusal, and what a player is told who does not see the gun.

@@ -394,7 +394,7 @@ flowchart TD
 
 ### Hextiles
 
-- [hextiles.md](hextiles.md) (experimental): The network strategy game: sources, how to play, the script that drives it
+- [hextiles.md](hextiles.md) (experimental): The network strategy game: sources, how to play, running a game of AI agents, the script that drives it
 
 ### Building, testing and platforms
 
