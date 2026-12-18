@@ -162,6 +162,23 @@ TEST_F(Cargo, a_ship_unloads_anywhere)
     EXPECT_EQ(send_unload(infantry[0], coast), Command_result::ok);
 }
 
+TEST_F(Cargo, a_ship_at_sea_loads_from_the_shore_and_unloads_in_a_later_round)
+{
+    const Tile_coordinate shore = state.map.neighbor(outside, direction_north);
+    set_terrain(outside, 5);
+    const unit_id_t transport = add(0, transport_type,     outside);
+    const unit_id_t soldier   = add(0, infantry_unit_type, shore);
+    EXPECT_EQ(send_load(transport, soldier), Command_result::ok);
+    EXPECT_EQ(state.find_unit(soldier)->carrier, transport);
+    EXPECT_TRUE(state.find_unit(soldier)->location == outside);
+
+    EXPECT_EQ(send(0, End_round_command{}), Command_result::ok);
+    EXPECT_EQ(send(1, End_round_command{}), Command_result::ok);
+    EXPECT_EQ(send_unload(soldier, shore), Command_result::ok);
+    EXPECT_EQ(state.find_unit(soldier)->carrier, no_unit_id);
+    EXPECT_TRUE(state.find_unit(soldier)->location == shore);
+}
+
 TEST_F(Cargo, cargo_moves_with_its_carrier_also_when_nested)
 {
     set_terrain(outside, deep_water);
