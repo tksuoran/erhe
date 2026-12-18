@@ -226,8 +226,7 @@ moves of one unit that follow each other join into one path; explosions get shor
 bots in a burst. Only a jump, a drag on the timeline and a step back show the end state at once. The time comes from `Game::update()`. It can be switched off.
 The selected unit pulses instead of blinking (user, 2026-12-18: "Add option (default on) to use alpha blend opacity animation
 instead"): opacity 1 for 0.7 s, then linear to 1/3 and back to 1 within 0.3 s together (0.15 s each way), a loop of 1 s that starts
-at full opacity with each selection. With the option off it blinks as in PowerBattle. A unit that slides has full opacity
-and stands on whole pixels.
+at full opacity with each selection. With the option off it blinks as in PowerBattle. A unit that slides has full opacity.
 The events stay as they are in this step, since a change of them makes stored recordings unreadable; if a battle needs an
 event for each strike, that comes with the new `rules_version` of step 5b.
 
@@ -239,6 +238,17 @@ explosion, and the sample rate is 3546895 (PAL) / period, whatever the WAV heade
 player has a volume and a mute that are kept. The files move out of `store/` to a place for resources in use. miniaudio
 (`src/miniaudio`) is linked to hextiles always; `ERHE_AUDIO_LIBRARY`, default `none`, stays the switch of the editor. A
 computer without a sound device and `--headless` play nothing and report no error; tests read what would be played.
+
+A21. Map drawing (user, 2026-12-18: "adjust zoom level smoothly and have tiles join perfectly, with smooth antialiasing instead of
+blurry upsampling"; the design below confirmed with "Yes"). The wheel multiplies the zoom by 1.1 or 0.9, and each hex is drawn as a
+quad at a fractional position, so texels get different widths and hexes that overlap can disagree by a texel at their edge.
+Instead the visible part of the map is drawn at one texel per pixel, at whole positions, into a texture of the size of the window
+divided by the zoom plus a margin; a second pass enlarges that texture to the window. Its shader gives each pixel the average of the
+texels it covers: for a zoom of 1 and more that is one bilinear sample whose coordinate is moved so that the blend between two texels is
+one pixel wide. The blend is in linear light. Zoom and offset stay fractional; the smallest zoom stays 1. Names, odds and markers made of text are drawn
+after it at the resolution of the window. A unit that slides (A19) is drawn after it too, with the same filter on
+its own tile and with nothing of the neighbor tiles of the tileset in its edge, so that it moves smoothly and not in whole texels.
+The hex under the pointer comes from the same numbers as the drawing.
 
 ## Steps
 
@@ -291,14 +301,11 @@ Step 5 (the observer UI) is built: `doc/hextiles.md` "Observing a game", "Bots".
    Storing needs no setting and no action of the user; the Replays list shows date, players, winner and turns of each file, and
    says of a file that does not open why. A game that is complete opens from the menu without a host.
 
-6a. Map without pixel errors (`sonnet`; user, 2026-12-18: "The map drawing has off by one pixel/texel issues on some zoom
-   levels"). The wheel multiplies the zoom by 1.1 or 0.9, so it is 3.3, 3.63, 3.993 and never whole again: texels get different widths (4
-   and 5 pixels at 4.4), and two hexes that overlap can disagree by a texel at their common edge, since each quad rounds for itself. A
-   calculation shows both; reproduce them in a screenshot first. The zoom becomes a whole number that the wheel changes by
-   one step (a fine wheel adds up to a step), the keys and `set_zoom()` too, and the offset, the corners of the quads and the odd column are whole pixels
-   at every zoom, also after a zoom and for a window of odd size. The hex under the pointer, the text and the markers use
-   the same numbers. Checks: the positions as a function without a window, tested for each zoom; a comparison of a screenshot at several zooms
-   and offsets with the same view at zoom 1 enlarged, which must be equal in every pixel of the terrain. Re-run: the comparison.
+6a. Smooth zoom without seams (`opus`). A21. Checks: the positions and the filter weights as functions without a window, tested at
+   several zooms and offsets; `hextiles_verify.py --only-zoom`: first a screenshot of the present errors at a zoom such as 4.83,
+   then at whole zooms with a whole offset the terrain equal in every pixel to zoom 1 enlarged, and at fractional zooms equal,
+   within rounding, to the exact area average of zoom 1 enlarged, computed by the script. Re-run: `--only-zoom`, and the orchestrator looks at
+   the screenshots. Needs the user: how zooming and scrolling feel.
 6b. Animation and sound (`opus`). A19 and A20 in two commits. `play/` decides what is shown and played at a given time and is
    tested without a device; `Map_presenter` draws it and a small class in `game/` owns the miniaudio engine. Checks:
    `hextiles_play_tests` with a given time: the order, the skipping, the edge of the torus, a move out of sight, the
