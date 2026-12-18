@@ -25,7 +25,14 @@ polls the session once per frame. `Player_control` answers "what can this unit d
 
 Host Game opens a lobby at a port (34567 unless changed); the others use Join Game with the address of that computer.
 The host chooses the parameters and the map, which is the map of the map editor, and starts the game when two or more
-players are there. The seed stays on the computer of the host.
+players are there. The seed stays on the computer of the host. The lobby shows up to four IPv4 addresses of this computer
+(`erhe::net::get_local_addresses()`, asked when the lobby opens); which one is right depends on the network of the others.
+
+Open Lobby and Connect store the name of the player, the address and the port for the next start of the program, in
+`state/hextiles/connection.json` of its working directory (`Connection_store`).
+
+The cities of a new game have different names, drawn with the seed from the list in `core/city_names.cpp`. A player is
+told the names of its own cities only.
 
 | Input | Does |
 | --- | --- |
@@ -40,6 +47,8 @@ players are there. The seed stays on the computer of the host.
 | Wheel, comma, period | Zooms |
 | G | Grid |
 
+A key acts on the game when it is pressed and released while no popup is open and no text field is edited.
+
 A move-to goes over explored terrain around other units and never attacks. It stops when an enemy comes next to the
 unit, when the way is blocked, and before an aircraft uses its last fuel. Giving the unit another command cancels it.
 
@@ -51,6 +60,9 @@ A player whose connection is lost is away, and the Game window shows it to all. 
 turn of the player who is away the game waits. The player comes back with Rejoin: in the Game window, or after a
 restart of the program in the Join Game window, which lists the last four games. A player who leaves with Leave Game
 can come back too. When the host leaves, the game ends.
+
+After a lost connection the map, Selection and Reports stay as they were, to look at only, until the player leaves or
+rejoins.
 
 The player gets the whole view again and what happened in the meantime as New reports, at most the latest 256. Reports,
 move-to orders and sentries from before are gone. A command without an answer was executed or not, which the view shows;

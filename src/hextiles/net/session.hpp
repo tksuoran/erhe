@@ -56,7 +56,7 @@ public:
     // The view handler gets the effects of the command before the result handler gets the result.
     [[nodiscard]] virtual auto send_command(const Game_command& command) -> uint32_t = 0;
 
-    // nullptr before the game starts
+    // nullptr before the game starts; after close() and a lost connection the last one
     [[nodiscard]] virtual auto get_view() const -> const Player_view* = 0;
 
     // Called for each update; Player_view::events has only the news of the update

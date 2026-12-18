@@ -202,6 +202,9 @@ def open_lobby(host, client, port):
     check((other["turn"], other["player"], other["is_own_turn"]) == (1, 1, False), "the other player waits")
     check(len(cities(view)) == 3 and len(units_of_type(view, "Settler")) == 3, "three cities and three settlers")
     check("seed" not in json.dumps(other), "the view of the client does not have the seed")
+    names = [city["name"] for city in cities(view) + cities(other)]
+    check(all(names) and len(set(names)) == 6, "the cities of both players have different names")
+    check(not any(city["name"] in json.dumps(other) for city in cities(view)), "the client is not told the names of the host's cities")
     host.screenshot("03_first_turn")
     client.screenshot("03_waiting")
 
@@ -296,6 +299,38 @@ def capture_city(player):
     return False
 
 
+def orders(view):
+    """What the keys change."""
+    return [(unit["id"], unit["location"], unit["is_waiting"], unit["is_on_sentry"]) for unit in view["own_units"]] + [view["selected_unit"], view["round"]]
+
+
+def check_keys_of_the_windows(player):
+    """A popup and a text field keep the keys of the game, and the game has them back afterwards."""
+    city = cities(player.view)[0]
+    settler = next(unit for unit in units_of_type(player.view, "Settler") if unit["is_waiting"])
+    select_unit(player, settler)
+    game_keys = [{"key": name} for name in ("f", "x", "right", "keypad 8", "end", "space")]
+    before = orders(player.view)
+    view = player.play(click("Leave Game", "Game"), {"wait": {"item": "Stay"}}, *game_keys[:-1], {"wait": {"item": "Stay"}}, click("Stay"))
+    check(orders(view) == before, "the keys do nothing while the question to leave is open")
+    view = player.play(click("Leave Game", "Game"), {"wait": {"item": "Stay"}}, {"key": "right"}, {"key": "space"})
+    check(view["state"] == "playing" and orders(view) == before, "space answers the question and does not skip the unit")
+
+    select_unit(player, city)
+    before = orders(player.view)
+    view = player.play(click("Product", "Selection"), {"wait": {"item": "Infantry"}}, {"key": "right"}, {"key": "f"}, {"wait": {"item": "Infantry"}},
+                       {"key": "escape"})
+    check(orders(view) == before, "the keys do nothing while the list of products is open")
+    view = player.play(click("Name", "Selection"), {"key": "right"}, {"key": "space"}, {"key": "f"}, {"key": "home"}, {"key": "enter"})
+    check(orders(view) == before, "the keys do nothing while the name of a city is edited")
+    select_unit(player, settler)
+    view = player.play({"key": "f"})
+    check(own_unit(view, settler["id"])["is_on_sentry"], "F is a key of the game again")
+    select_unit(player, settler)
+    view = player.play({"key": "f"})
+    check(not own_unit(view, settler["id"])["is_on_sentry"], "and wakes the unit up")
+
+
 def use_transport(player):
     """A transport in a city takes the settler that is there and sets it down on a neighbor hex."""
     city = cities(player.view)[1]
@@ -334,6 +369,7 @@ def run(host, client):
     set_production(host, cities(host.view)[0], "Infantry")
     move_settler(host)
     end_round(host)
+    check_keys_of_the_windows(host)
     capture_city(host)
     while host.view["is_own_turn"] and not units_of_type(host.view, "Infantry"):
         host.play(click("End Round", "Game"))
@@ -392,11 +428,15 @@ def attack(player, target):
 def start_short_game(host, client):
     """Returns the port."""
     port = find_free_port()
+    start_short_game_at(host, port, client, {"join": {"name": "Bob", "address": "127.0.0.1", "port": port}})
+    return port
+
+
+def start_short_game_at(host, port, client, *join_steps):
     host.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
-    client.play({"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
+    client.play(*join_steps, {"wait": {"state": "lobby"}})
     host.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
     client.play({"wait": {"own_turn": False}})
-    return port
 
 
 def play_short_game(host, client):
@@ -444,6 +484,12 @@ def rejoin_tickets(client):
         with open(os.path.join(directory, name), encoding="utf-8") as file:
             tickets.append(json.load(file))
     return tickets
+
+
+def last_connection(player):
+    """What the program fills in the next time."""
+    with open(os.path.join(player.working_directory, "state", "hextiles", "connection.json"), encoding="utf-8") as file:
+        return json.load(file)
 
 
 def kill_client(host, client):
@@ -498,6 +544,8 @@ def play_rejoin_games(host, client, players):
     view = client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Rejoin"}}}, click("Rejoin", "Join Game"), {"wait": {"game_over": True}})
     check(view["winner"] == 0 and view["own_units"] == [], "Bob comes back and sees that the game is over")
     check(not any(ticket["port"] == port for ticket in rejoin_tickets(client)), "the place in a finished game is forgotten")
+    stored = last_connection(host)
+    check((stored["name"], stored["host_port"]) == ("Ann", port), "the name and the port of the host are stored")
     logs = ""
     for player in players:
         with open(player.log, encoding="utf-8", errors="replace") as file:
@@ -506,17 +554,35 @@ def play_rejoin_games(host, client, players):
     host.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
     client.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
 
-    start_short_game(host, client)
+    start_short_game_at(host, port, client, click("Join Game", "Menu"), {"wait": {"item": {"item": "Connect"}}},
+                        {"screenshot": client._path("24_remembered.png")}, click("Connect", "Join Game"))
+    check(client.view["lobby"] == ["Ann", "Bob"], "a new process joins with the name, the address and the port of the last time")
     view = client.play(click("Resign", "Game"), {"screenshot": client._path("24_resign.png")}, click("Give Up"), {"wait": {"game_over": True}})
     check(view["winner"] == 0 and view["own_units"] == [], "a player resigns on the turn of another")
     view = host.play({"wait": {"game_over": True}}, click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
     client.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
 
     start_short_game(host, client)
+    finish_turn(host, client)
+    set_production(client, cities(client.view)[0], "Infantry")
+    while not client.view["reports"] and client.view["turn"] < SHORT_GAME_TURN_LIMIT:
+        finish_turn(client, host)
+        finish_turn(host, client)
+    settler = units_of_type(client.view, "Settler")[0]
+    select_unit(client, settler)
+    before = client.view
     host.stop()
-    client.play({"wait": {"state": "closed", "item": {"item": "Rejoin", "window": "Disconnected"}}})
+    view = client.play({"wait": {"state": "closed", "item": {"item": "Rejoin", "window": "Disconnected"}}})
     client.screenshot("25_disconnected")
-    view = client.play(click("Rejoin", "Disconnected"), {"wait": {"state": "closed", "item": {"item": "Rejoin", "window": "Join Game"}}})
+    kept = ("own_units", "enemy_units", "reports", "selected_unit", "selected_hex", "turn")
+    check(len(view["reports"]) > 0 and all(view[key] == before[key] for key in kept), "the units, the selection and the reports stay after the host is gone")
+    view = client.play(click("Look at the Map"), {"key": "f"}, {"key": "space"}, {"key": "end"})
+    check(all(view[key] == before[key] for key in kept) and not view["is_own_turn"], "and can only be looked at")
+    client.screenshot("25_look_at_the_map")
+    view = client.play(click_hex(cities(view)[0]["location"]))
+    check(view["selected_unit"] not in (0, before["selected_unit"]), "a click still selects the next unit of the hex")
+    view = client.play(click("Rejoin", "Game"), {"wait": {"state": "closed", "item": {"item": "Rejoin", "window": "Join Game"}}})
+    check("own_units" not in view and view["reports"] == [], "Rejoin clears them")
     check(view["end"] == "The host was not found", f"Rejoin without a host says: {view['end']}")
     client.screenshot("26_no_host")
     check(client.quit() == 0, "the client quits")

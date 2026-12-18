@@ -7,6 +7,8 @@ erhe_target_sources_grouped(
     erhe_net/client.hpp
     erhe_net/connection.cpp
     erhe_net/connection.hpp
+    erhe_net/local_address.cpp
+    erhe_net/local_address.hpp
     erhe_net/net_log.cpp
     erhe_net/net_log.hpp
     erhe_net/net_common.cpp
@@ -25,7 +27,7 @@ erhe_target_sources_grouped(
 )
 
 if (ERHE_TARGET_OS_WINDOWS)
-    target_link_libraries(${_target} PUBLIC ws2_32.lib)
+    target_link_libraries(${_target} PUBLIC ws2_32.lib iphlpapi.lib)
     erhe_target_sources_grouped(
         ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
         erhe_net/net_windows.cpp

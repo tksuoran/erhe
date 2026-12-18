@@ -8,6 +8,7 @@
 #include "game/selection_window.hpp"
 
 #include "client_session.hpp"
+#include "connection_store.hpp"
 #include "coordinate.hpp"
 #include "host_session.hpp"
 #include "player_control.hpp"
@@ -39,15 +40,17 @@ class Menu_window;
 class Tile_renderer;
 class Tiles;
 
+// Runs when a key is released that was pressed for the game: a press that closed a popup was not
 class Game_key_command final : public erhe::commands::Command
 {
 public:
     Game_key_command(erhe::commands::Commands& commands, std::string_view name, std::function<void()> action);
 
-    auto try_call() -> bool override;
+    auto try_call_with_input(erhe::commands::Input_arguments& input) -> bool override;
 
 private:
     std::function<void()> m_action;
+    bool                  m_is_pressed{false};
 };
 
 // Owns the session of a network game and the windows to host, join and play it
@@ -80,6 +83,7 @@ public:
     [[nodiscard]] auto get_client_session() -> Client_session*;
     [[nodiscard]] auto get_control       () -> Player_control&;
     [[nodiscard]] auto get_rejoin_store  () -> Rejoin_store&;
+    [[nodiscard]] auto get_connection_store() const -> const Connection_store&;
     [[nodiscard]] auto get_rejoin_ticket () const -> const Rejoin_ticket*; // nullptr when the last game can not be rejoined
     [[nodiscard]] auto get_host_window   () -> Host_window&;
     [[nodiscard]] auto get_join_window   () -> Join_window&;
@@ -106,6 +110,7 @@ private:
     Client_session*           m_client_session{nullptr};
     Player_control            m_control;      // after the session, which it uses
     Rejoin_store              m_rejoin_store;
+    Connection_store          m_connection_store; // the windows fill in what was used last
     std::optional<Rejoin_ticket> m_ticket;         // of the client session; stored when the game has started
     bool                      m_is_playing{false}; // the map window shows the view
     std::optional<Tile_coordinate> m_shown_hex;    // the selected hex the map has followed

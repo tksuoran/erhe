@@ -56,6 +56,9 @@ public:
     void set_session       (Session* session);
     void set_change_handler(Change_handler handler);
 
+    // For a lost connection: the view, the selection and the reports stay, and nothing can be commanded
+    void on_session_closed();
+
     // Selection
     void select_hex (Tile_coordinate position); // again: the next own unit in the hex
     void select_unit(unit_id_t unit);
@@ -77,6 +80,7 @@ public:
     void resign        (); // also outside the own turn; after the command that is on its way
 
     [[nodiscard]] auto get_view           () const -> const Player_view*; // nullptr when there is no game
+    [[nodiscard]] auto is_connected       () const -> bool; // the session is not closed
     [[nodiscard]] auto is_own_turn        () const -> bool;
     [[nodiscard]] auto can_command        () const -> bool; // on the own turn, when no command is on its way
     [[nodiscard]] auto is_playing         () const -> bool; // in the game, and it is not over
@@ -91,7 +95,7 @@ public:
     [[nodiscard]] auto get_message        () const -> const std::string&; // why something did not happen, or empty
     [[nodiscard]] auto get_known_state    () const -> const Game_state&;
 
-    // What the rules say to a command now
+    // What the rules say to a command now; without a connection nobody has the turn
     [[nodiscard]] auto check(const Game_command& command) -> Command_result;
 
 private:

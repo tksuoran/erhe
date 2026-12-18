@@ -4,6 +4,7 @@
 #include "tiles.hpp"
 
 #include "erhe_commands/commands.hpp"
+#include "erhe_commands/input_arguments.hpp"
 
 #include <imgui/imgui.h>
 
@@ -17,6 +18,7 @@ namespace {
 
 constexpr float       game_start_zoom    = 3.0f;
 constexpr const char* c_rejoin_directory = "state/hextiles/rejoin";
+constexpr const char* c_connection_path  = "state/hextiles/connection.json";
 
 }
 
@@ -26,8 +28,13 @@ Game_key_command::Game_key_command(erhe::commands::Commands& commands, const std
 {
 }
 
-auto Game_key_command::try_call() -> bool
+auto Game_key_command::try_call_with_input(erhe::commands::Input_arguments& input) -> bool
 {
+    const bool was_pressed = m_is_pressed;
+    m_is_pressed = input.variant.button_pressed;
+    if (!was_pressed || m_is_pressed) {
+        return false;
+    }
     m_action();
     return true;
 }
@@ -47,6 +54,7 @@ Game::Game(
     , m_tiles           {tiles}
     , m_control         {tiles}
     , m_rejoin_store    {c_rejoin_directory}
+    , m_connection_store{c_connection_path}
     , m_map_presenter   {map_window, m_control, tile_renderer, tiles}
     , m_game_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
     , m_host_window     {imgui_renderer, imgui_windows, *this, map_editor, menu_window, tile_renderer, tiles}
@@ -108,7 +116,7 @@ void Game::add_key(const std::string_view name, const std::span<const erhe::wind
     ).get();
     m_commands.register_command(command);
     for (const erhe::window::Keycode key : keys) {
-        m_commands.bind_command_to_key(command, key, erhe::commands::Button_trigger::Button_released);
+        m_commands.bind_command_to_key(command, key, erhe::commands::Button_trigger::Any);
     }
 }
 
@@ -139,12 +147,14 @@ auto Game::host(const Host_settings& settings) -> Host_result
     m_host_session = host;
     m_session->set_lobby_handler([this](const Lobby_state&) -> void { m_host_window.on_lobby_changed(); });
     m_control.set_session(m_session.get());
+    m_connection_store.remember_host(settings.player_name, settings.port);
     return host->open(settings);
 }
 
 auto Game::join(const std::string& address, const int port, const std::string& player_name) -> bool
 {
     Client_session& client = make_client_session();
+    m_connection_store.remember_join(player_name, address, port);
     m_ticket = Rejoin_ticket{.address = address, .port = port, .player_name = player_name}; // the host gives the token
     return client.connect(address, port, player_name);
 }
@@ -169,6 +179,7 @@ auto Game::make_client_session() -> Client_session&
             if ((end == Session_end::refused) && (m_client_session->get_refusal() == Refusal_reason::bad_token)) {
                 drop_ticket();
             }
+            m_control.on_session_closed();
         }
     );
     m_control.set_session(m_session.get());
@@ -300,6 +311,11 @@ auto Game::get_control() -> Player_control&
 auto Game::get_rejoin_store() -> Rejoin_store&
 {
     return m_rejoin_store;
+}
+
+auto Game::get_connection_store() const -> const Connection_store&
+{
+    return m_connection_store;
 }
 
 auto Game::get_rejoin_ticket() const -> const Rejoin_ticket*

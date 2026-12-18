@@ -1,0 +1,69 @@
+#include "connection_store.hpp"
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+namespace hextiles::test {
+
+class Connection_store_test : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        // The name has the time, so that two test runs at once do not meet
+        const long long time = std::chrono::steady_clock::now().time_since_epoch().count();
+        directory = std::filesystem::path{testing::TempDir()} / ("hextiles_connection_" + std::to_string(time));
+        path      = directory / "state" / "connection.json";
+    }
+
+    void TearDown() override
+    {
+        std::filesystem::remove_all(directory);
+    }
+
+    std::filesystem::path directory;
+    std::filesystem::path path;
+};
+
+TEST_F(Connection_store_test, remembers_what_was_used_last)
+{
+    Connection_store store{path};
+    EXPECT_TRUE(store.get_settings() == Connection_settings{});
+    EXPECT_FALSE(std::filesystem::exists(path)); // written on use only
+
+    store.remember_host("J\xc3\xb6rg \"J\"", 1000);
+    const Connection_settings hosted{.player_name = "J\xc3\xb6rg \"J\"", .host_port = 1000};
+    EXPECT_TRUE(store.get_settings() == hosted);
+    EXPECT_TRUE(Connection_store{path}.get_settings() == hosted);
+
+    store.remember_join("Ann", "example.org", 2000);
+    const Connection_settings joined{.player_name = "Ann", .address = "example.org", .port = 2000, .host_port = 1000};
+    EXPECT_TRUE(Connection_store{path}.get_settings() == joined);
+}
+
+TEST_F(Connection_store_test, two_programs_keep_what_the_other_has_stored)
+{
+    Connection_store first {path};
+    Connection_store second{path};
+    first .remember_host("Ann", 1000);
+    second.remember_join("Bob", "127.0.0.1", 2000);
+    const Connection_settings both{.player_name = "Bob", .address = "127.0.0.1", .port = 2000, .host_port = 1000};
+    EXPECT_TRUE(Connection_store{path}.get_settings() == both);
+}
+
+TEST_F(Connection_store_test, what_can_not_be_used_is_ignored)
+{
+    std::filesystem::create_directories(path.parent_path());
+    for (const std::string& text : {"", "{", "[]", "{\"name\":1,\"address\":[],\"port\":\"1\",\"host_port\":1.5}", "{\"name\":\" Ann\",\"address\":\"\",\"port\":0,\"host_port\":65536}"}) {
+        std::ofstream{path} << text;
+        EXPECT_TRUE(Connection_store{path}.get_settings() == Connection_settings{}) << text;
+    }
+    std::ofstream{path} << "{\"name\":\"Ann\",\"port\":99999999999}";
+    EXPECT_TRUE(Connection_store{path}.get_settings() == Connection_settings{.player_name = "Ann"});
+}
+
+} // namespace hextiles::test

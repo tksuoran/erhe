@@ -84,9 +84,9 @@ TEST_F(Report_test, cities_and_the_end)
     EXPECT_EQ(get_text(Known_event{.type = Event_type::game_won,          .player = 1}), "Bob has won the game!");
 }
 
-TEST_F(Report_test, a_city_named_after_its_player_is_told_by_its_place)
+TEST_F(Report_test, a_city_without_a_name_is_told_by_its_place)
 {
-    state.find_unit(cities[0])->name = "Ann"; // as in a new game
+    state.find_unit(cities[0])->name.clear();
     make_player_view(get_tiles(), state, 0, {}, view);
     EXPECT_EQ(
         get_text(Known_event{.type = Event_type::production_finished, .player = 0, .unit = 5, .unit_type = 1, .location = get_city_location(0)}),

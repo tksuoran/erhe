@@ -57,6 +57,7 @@ auto Client_session::open(const std::string& address, const int port, const Entr
     m_entry         = entry;
     m_player        = no_player;
     m_lobby         = Lobby_state{};
+    m_view          = Player_view{};
     m_end           = Session_end::none;
     m_refusal       = Refusal_reason::unknown;
     m_session_state = Session_state::connecting;
@@ -115,7 +116,7 @@ auto Client_session::send_command(const Game_command& command) -> uint32_t
 
 auto Client_session::get_view() const -> const Player_view*
 {
-    return (m_session_state == Session_state::playing) ? &m_view : nullptr;
+    return m_view.players.empty() ? nullptr : &m_view;
 }
 
 auto Client_session::get_end() const -> Session_end

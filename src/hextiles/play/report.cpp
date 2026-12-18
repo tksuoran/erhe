@@ -54,11 +54,11 @@ public:
         return city_name.empty() ? fmt::format(" at ({}, {})", location.value().x, location.value().y) : fmt::format(" in {}", city_name);
     }
 
-    // Empty when the player has no city there or has not named it: a new game names all cities of a player after the player
+    // Empty when the player has no city there or it has no name
     [[nodiscard]] auto find_city_name(const Tile_coordinate location) const -> std::string
     {
         for (const Unit& own_unit : view.own_units) {
-            if ((own_unit.location == location) && !own_unit.name.empty() && (own_unit.name != get_name(view.player))) {
+            if ((own_unit.location == location) && !own_unit.name.empty()) {
                 return own_unit.name;
             }
         }

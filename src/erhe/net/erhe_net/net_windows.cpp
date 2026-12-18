@@ -2,9 +2,13 @@
 #include "erhe_net/net_os.hpp"
 #include "erhe_net/net_log.hpp"
 
+#include <iphlpapi.h>
+
 #include <fmt/format.h>
 
+#include <cstddef>
 #include <cstdio>
+#include <vector>
 
 namespace erhe::net {
 
@@ -199,6 +203,37 @@ auto prepare_socket(const SOCKET socket) -> bool
     return
         set_socket_option(socket, Socket_option::NonBlocking, 1) &&
         set_socket_option(socket, Socket_option::NoDelay,     1);
+}
+
+void for_each_interface_address(const std::function<void(const sockaddr& address)>& callback)
+{
+    constexpr ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_SKIP_FRIENDLY_NAME;
+
+    // The list can grow between two calls, then the next call needs a larger buffer
+    std::vector<IP_ADAPTER_ADDRESSES> buffer(64);
+    ULONG                             result = ERROR_BUFFER_OVERFLOW;
+    for (int attempt = 0; (attempt < 4) && (result == ERROR_BUFFER_OVERFLOW); ++attempt) {
+        ULONG size = static_cast<ULONG>(buffer.size() * sizeof(IP_ADAPTER_ADDRESSES));
+        result = GetAdaptersAddresses(AF_UNSPEC, flags, nullptr, buffer.data(), &size);
+        if (result == ERROR_BUFFER_OVERFLOW) {
+            buffer.resize((static_cast<std::size_t>(size) / sizeof(IP_ADAPTER_ADDRESSES)) + 1);
+        }
+    }
+    if (result == ERROR_NO_DATA) {
+        return; // there is no network
+    }
+    if (result != NO_ERROR) {
+        log_net->error("GetAdaptersAddresses() failed with error {}", get_net_error_message(static_cast<int>(result)));
+        return;
+    }
+    for (const IP_ADAPTER_ADDRESSES* adapter = buffer.data(); adapter != nullptr; adapter = adapter->Next) {
+        if (adapter->OperStatus != IfOperStatusUp) {
+            continue;
+        }
+        for (const IP_ADAPTER_UNICAST_ADDRESS* entry = adapter->FirstUnicastAddress; entry != nullptr; entry = entry->Next) {
+            callback(*entry->Address.lpSockaddr);
+        }
+    }
 }
 
 auto set_socket_option(const SOCKET socket, const Socket_option option, int value) -> bool

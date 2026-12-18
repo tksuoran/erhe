@@ -238,7 +238,7 @@ auto Host_session::send_command(const Game_command& command) -> uint32_t
 
 auto Host_session::get_view() const -> const Player_view*
 {
-    return (m_session_state == Session_state::playing) ? &m_seats[local_player].view : nullptr;
+    return m_state.players.empty() ? nullptr : &m_seats[local_player].view;
 }
 
 void Host_session::on_connected(const erhe::net::Connection_id connection, const std::string& address)

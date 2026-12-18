@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::net`: `get_local_addresses()` (`local_address.hpp`) lists the addresses of this computer that others can connect to (`doc/erhe/net.md` "Addresses").
 - `erhe::net`: IPv6, and TLS 1.3 connections: `Server::listen()` with a `Tls_certificate`, `Client::connect()` with a `Tls_client_config`, and `make_self_signed_certificate()` (`tls.hpp`); `set_connect_timeout()` of `Client` and `Server` (`doc/erhe/net.md` "Addresses", "Encryption").
 - `erhe::net`: `Server::send()` and `disconnect()` for one client, named by its `Connection_id`; connected and disconnected handlers of `Client` and `Server`, with a `Disconnect_reason` (`doc/erhe/net.md`).
 - `erhe::net`: `prepare_socket()` sets up a created or accepted socket, and `ERHE_NET_SEND_FLAGS` holds the flags for `send()` (`doc/erhe/net.md` "Socket setup").

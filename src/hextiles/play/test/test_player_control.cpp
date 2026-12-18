@@ -200,4 +200,49 @@ TEST_F(Player_control_test, a_lost_connection_leaves_no_command_on_its_way)
     EXPECT_FALSE(client_control.is_busy());
 }
 
+TEST_F(Player_control_test, a_lost_connection_leaves_everything_to_look_at)
+{
+    while (host_control.is_own_turn()) {
+        host_control.end_round();
+        finish_command(host_control);
+    }
+    ASSERT_TRUE(poll_until([this]() -> bool { return client_control.is_own_turn(); }));
+    client_control.set_production(find_city(client_control)->id, infantry_unit_type);
+    finish_command(client_control);
+    while (client_control.get_reports().get_reports().empty() && client_control.is_own_turn()) {
+        client_control.end_round();
+        finish_command(client_control);
+    }
+    ASSERT_TRUE(client_control.is_own_turn());
+    client_control.select_unit(find_unit(client_control, Unit_settler)->id);
+    ASSERT_FALSE(client_control.get_neighbors().empty());
+    const unit_id_t   settler      = client_control.get_selected_unit()->id;
+    const std::size_t report_count = client_control.get_reports().get_reports().size();
+    const Player_view before       = *client_control.get_view();
+
+    clients[0]->close();
+    client_control.on_session_closed();
+    ASSERT_NE(client_control.get_view(), nullptr);
+    EXPECT_TRUE(*client_control.get_view() == before);
+    ASSERT_NE(client_control.get_selected_unit(), nullptr);
+    EXPECT_EQ(client_control.get_selected_unit()->id, settler);
+    EXPECT_EQ(client_control.get_reports().get_reports().size(), report_count);
+    EXPECT_TRUE(client_control.get_neighbors().empty());
+    EXPECT_FALSE(client_control.is_own_turn());
+    EXPECT_FALSE(client_control.is_playing());
+    EXPECT_EQ(client_control.check(End_round_command{}), Command_result::not_current_player);
+
+    client_control.toggle_sentry_selected();
+    client_control.move_selected(direction_south);
+    client_control.resign();
+    EXPECT_FALSE(client_control.get_orders().is_on_sentry(settler));
+    EXPECT_FALSE(client_control.is_busy());
+    client_control.select_hex(find_city(client_control)->location);
+    EXPECT_TRUE(client_control.get_selected_hex().has_value());
+
+    client_control.set_session(nullptr);
+    EXPECT_EQ(client_control.get_view(), nullptr);
+    EXPECT_TRUE(client_control.get_reports().get_reports().empty());
+}
+
 } // namespace hextiles::test

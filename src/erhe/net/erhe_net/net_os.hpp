@@ -48,10 +48,13 @@ inline auto poll_descriptors(pollfd* const entries, const size_t count, const in
 }
 #endif
 
+#include <functional>
 #include <optional>
 #include <string>
 
 namespace erhe::net {
+
+class Local_address;
 
 auto get_net_last_error          () -> int;
 auto get_net_error_code_string   (const int error_code) -> std::string;
@@ -66,6 +69,12 @@ auto is_socket_good              (SOCKET socket) -> bool;
 
 // Every created or accepted socket goes through this: non-blocking, no send delay, no SIGPIPE.
 auto prepare_socket              (SOCKET socket) -> bool;
+
+// Every address of the interfaces that are up, loopback included
+void for_each_interface_address  (const std::function<void(const sockaddr& address)>& callback);
+
+// Empty when other computers can not use the address: loopback, link-local, or neither IPv4 nor IPv6
+auto get_reachable_address       (const sockaddr& address) -> std::optional<Local_address>;
 
 enum class Socket_option : unsigned int {
     Error             = 0,

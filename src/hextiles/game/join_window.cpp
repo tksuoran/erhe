@@ -1,6 +1,7 @@
 #include "game/join_window.hpp"
 
 #include "client_session.hpp"
+#include "connection_store.hpp"
 #include "game/game.hpp"
 #include "game/ui_style.hpp"
 #include "menu_window.hpp"
@@ -54,6 +55,10 @@ Join_window::Join_window(
 
 void Join_window::open()
 {
+    const Connection_settings& last = m_game.get_connection_store().get_settings();
+    m_player_name = last.player_name.value_or(m_player_name);
+    m_address     = last.address    .value_or(m_address);
+    m_port        = last.port       .value_or(m_port);
     m_game.get_rejoin_store().load();
     show_window();
 }

@@ -1,6 +1,7 @@
 set(_target "erhe_net_tests")
 add_executable(${_target}
     main.cpp
+    test_local_address.cpp
     test_loopback.cpp
     test_ring_buffer.cpp
     test_socket_options.cpp

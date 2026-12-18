@@ -209,6 +209,7 @@ private:
     Click_handler                 m_click_handler;
 
     bool                          m_is_hovered    {false};
+    bool                          m_is_popup_open {false};
     bool                          m_owns_mouse    {false}; // a button went down over the map and is still down
 };
 

@@ -1,5 +1,6 @@
 #include "game_setup.hpp"
 
+#include "city_names.hpp"
 #include "core_log.hpp"
 #include "game_rules.hpp"
 #include "map.hpp"
@@ -196,11 +197,11 @@ void add_city_terrains(
     }
 }
 
-void add_start_units(const Tiles& tiles, const int player, const Tile_coordinate location, Game_state& state)
+void add_start_units(const Tiles& tiles, const int player, const Tile_coordinate location, const std::string& city_name, Game_state& state)
 {
     const int       city_size = get_terrain_type_at(tiles, state.map, location).city_size;
     const unit_id_t city_id   = state.add_unit(tiles, player, tiles.get_city_unit_type(city_size), location);
-    state.find_unit(city_id)->name = state.players[player].name;
+    state.find_unit(city_id)->name = city_name;
     state.add_unit(tiles, player, Unit_settler, location);
 }
 
@@ -235,11 +236,18 @@ auto choose_player_cities(const Map& map, const City_layout& layout, const Game_
     return player_cities;
 }
 
-void share_cities(const Tiles& tiles, const std::vector<std::vector<Tile_coordinate>>& player_cities, Game_state& state)
+void share_cities(
+    const Tiles&                                     tiles,
+    const std::vector<std::vector<Tile_coordinate>>& player_cities,
+    const std::vector<std::string>&                  city_names,
+    Game_state&                                      state
+)
 {
+    std::size_t city_index = 0;
     for (int player = 0; player < state.get_player_count(); ++player) {
         for (const Tile_coordinate city : player_cities[player]) {
-            add_start_units(tiles, player, city, state);
+            add_start_units(tiles, player, city, city_names[city_index], state);
+            ++city_index;
         }
     }
 }
@@ -303,7 +311,8 @@ auto create_game(
         all_player_cities.insert(all_player_cities.end(), cities.begin(), cities.end());
     }
     add_city_terrains(tiles, random, layout.cities, all_player_cities, state.map);
-    share_cities(tiles, player_cities, state);
+    const std::vector<std::string> city_names = draw_city_names(random, static_cast<int>(all_player_cities.size()));
+    share_cities(tiles, player_cities, city_names, state);
     state.random = random;
     std::vector<Game_event> events; // nothing happens to the new units
     begin_round(tiles, state, events);

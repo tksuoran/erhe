@@ -11,19 +11,33 @@
 #include "tiles.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
+#include "erhe_net/local_address.hpp"
 
 #include <imgui/imgui.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <random>
 
 namespace hextiles {
 
 namespace {
 
-constexpr ImVec2 button_size{140.0f, 0.0f};
-constexpr int    minimum_player_count = 2;
+constexpr ImVec2      button_size{140.0f, 0.0f};
+constexpr int         minimum_player_count = 2;
+constexpr std::size_t max_shown_addresses  = 4;
+
+// The lobby listens to IPv4 only (Host_settings::address)
+void find_addresses(std::vector<std::string>& out_addresses)
+{
+    out_addresses.clear();
+    for (const erhe::net::Local_address& address : erhe::net::get_local_addresses()) {
+        if ((address.family == erhe::net::Address_family::ipv4) && (out_addresses.size() < max_shown_addresses)) {
+            out_addresses.push_back(address.address);
+        }
+    }
+}
 
 }
 
@@ -46,12 +60,16 @@ Host_window::Host_window(
     m_settings.player_name  = "Player 1";
     m_settings.port         = default_port;
     m_settings.player_limit = minimum_player_count;
-    set_initial_placement("", 0.36f, 0.64f);
+    set_initial_placement("", 0.36f, 0.74f);
     hide_window();
 }
 
 void Host_window::open()
 {
+    const Connection_settings& last = m_game.get_connection_store().get_settings();
+    m_settings.player_name = last.player_name.value_or(m_settings.player_name);
+    m_settings.port        = last.host_port  .value_or(m_settings.port);
+
     std::random_device random_device;
     m_parameters.seed = (static_cast<uint64_t>(random_device()) << 32u) | static_cast<uint64_t>(random_device());
     m_host_result     = Host_result::ok;
@@ -86,6 +104,9 @@ auto Host_window::is_lobby_open() const -> bool
 void Host_window::open_lobby()
 {
     m_host_result = m_game.host(m_settings);
+    if (m_host_result == Host_result::ok) {
+        find_addresses(m_addresses);
+    }
     update_game();
 }
 
@@ -116,12 +137,26 @@ void Host_window::imgui()
     parameters_imgui();
     layout_imgui();
     if (is_lobby_open()) {
+        addresses_imgui();
         ImGui::SeparatorText("Players");
         lobby_players_imgui(m_tile_renderer, m_game.get_host_session()->get_lobby(), 0);
     }
     ImGui::Spacing();
     start_imgui();
     ImGui::PopItemWidth();
+}
+
+void Host_window::addresses_imgui()
+{
+    ImGui::SeparatorText("What the Others Enter in Join Game");
+    for (const std::string& address : m_addresses) {
+        ImGui::Text("Address %s   Port %d", address.c_str(), m_settings.port);
+    }
+    if (m_addresses.empty()) {
+        ImGui::TextColored(warning_color, "This computer has no network address");
+    } else if (m_addresses.size() > 1) {
+        ImGui::TextDisabled("One of them is right for the network of the others");
+    }
 }
 
 void Host_window::settings_imgui()
@@ -221,8 +256,8 @@ void Host_window::start_imgui()
         ImGui::TextColored(bad_color, "%s", c_str(m_game.get_host_session()->get_setup_result()));
     } else if (m_host_result != Host_result::ok) {
         ImGui::TextColored(bad_color, "%s", c_str(m_host_result));
-    } else if (is_open) {
-        ImGui::TextColored(waiting_color, "Others join with the address of this computer and port %d", m_settings.port);
+    } else if (is_open && (m_game.get_host_session()->get_lobby().player_names.size() < static_cast<std::size_t>(minimum_player_count))) {
+        ImGui::TextColored(waiting_color, "Waiting for the others");
     } else {
         ImGui::TextUnformatted("");
     }

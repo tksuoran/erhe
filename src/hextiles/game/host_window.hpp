@@ -7,6 +7,7 @@
 #include "erhe_imgui/imgui_window.hpp"
 
 #include <string>
+#include <vector>
 
 namespace erhe::imgui { class Imgui_windows; }
 
@@ -48,6 +49,7 @@ private:
     void parameters_imgui();
     void layout_imgui    ();
     void start_imgui     ();
+    void addresses_imgui ();
     void update_game     (); // after a change of the map or the parameters
     void update_layout   ();
 
@@ -62,6 +64,8 @@ private:
     Host_settings   m_settings;
     Game_parameters m_parameters;
     Host_result     m_host_result{Host_result::ok}; // of the last attempt to open the lobby or start the game
+
+    std::vector<std::string> m_addresses; // of this computer, when the lobby was opened
 
     // What the seed and the other parameters give on the map of the map editor
     City_layout  m_layout;

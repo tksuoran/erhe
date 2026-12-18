@@ -62,8 +62,8 @@ void Game_window::imgui()
     if (session == nullptr) {
         return;
     }
-    const Player_view* const view      = m_game.get_control().get_view();
     const bool               is_closed = session->get_session_state() == Session_state::closed;
+    const Player_view* const view      = is_closed ? nullptr : m_game.get_control().get_view(); // the last one tells nothing of the game now
     if (view != nullptr) {
         turn_imgui(*view);
         commands_imgui();

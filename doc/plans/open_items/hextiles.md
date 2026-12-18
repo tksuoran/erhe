@@ -14,9 +14,7 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
   for the MVP.
 - Events sent into a connection that was already dead (up to 30 s) are lost as reports; the view has their effects.
   Keeping them needs acknowledgements. Reports that arrive with a rejoin show the current turn, not their own.
-- UI: remember the player name and the last address, show the addresses of the host's computer in the
-  lobby, give the cities of a player different names at the start, keep Space, F and X from the game while a
-  popup is open, keep Selection and Reports filled after a lost connection.
+- `get_local_addresses()` of `erhe::net` is not compiled on Windows, macOS and Android yet.
 - The shipped map has room for 32 of the 40 default land cities at distance 7.
 
 ## Needs the user

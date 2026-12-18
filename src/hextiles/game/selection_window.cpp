@@ -362,9 +362,11 @@ void Selection_window::orders_imgui(const Unit& unit)
     if (target.has_value()) {
         ImGui::TextColored(waiting_color, "On its way to (%d, %d)", target.value().x, target.value().y);
         ImGui::SameLine();
+        ImGui::BeginDisabled(!m_control.is_connected());
         if (ImGui::SmallButton("Cancel")) {
             m_control.cancel_selected_orders();
         }
+        ImGui::EndDisabled();
     }
     ImGui::BeginDisabled(!m_control.is_own_turn());
     if (ImGui::Button("Skip", button_size)) {

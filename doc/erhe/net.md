@@ -16,6 +16,7 @@ use it. The editor's MCP server is HTTP and uses `cpp-httplib` instead.
   used again.
 - `connection.hpp`: `Connection_state`, `Connection_id`, `Send_result`,
   `Disconnect_reason`, and `to_bytes()` / `to_string_view()` for text.
+- `local_address.hpp`: `get_local_addresses()`.
 - `tls.hpp`: `Tls_certificate`, `Tls_client_config` and
   `make_self_signed_certificate()`.
 
@@ -55,6 +56,11 @@ Call `initialize_logging()` (`net_log.hpp`) and `initialize_net()`
   only. A name with several addresses listens at the first usable one only.
 - The address of an IPv4 client is reported as IPv4 (`127.0.0.1`), also by a
   server that listens at `::`.
+- `get_local_addresses()` lists what another computer can give to `connect()`:
+  the addresses of the interfaces that are up, without loopback and
+  link-local ones, IPv4 first. It asks the system at each call, so call it when
+  the list is needed and not per frame. A firewall or a router can still be in
+  the way, and the addresses of virtual networks are in the list too.
 
 ## Encryption
 
@@ -115,7 +121,7 @@ platform.
 ## Tests
 
 `erhe_net_tests` (`src/erhe/net/test/`) covers the socket options, the ring
-buffer, the TLS layer in memory, and loopback connections over IPv4 and IPv6,
+buffer, the local addresses, the TLS layer in memory, and loopback connections over IPv4 and IPv6,
 plain and encrypted: stalled readers, peers that leave or send bad input,
 handlers that disconnect, the events, and the certificates and peers TLS
 refuses.

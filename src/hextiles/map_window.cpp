@@ -222,6 +222,10 @@ void Map_window::on_end()
     if (!ImGui::IsAnyMouseDown()) {
         m_owns_mouse = false;
     }
+    m_is_popup_open = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+    if (m_is_popup_open) {
+        ImGui::SetNextFrameWantCaptureKeyboard(true); // ImGui itself asks for the keys for modal popups only
+    }
 }
 
 void Map_window::hidden()
@@ -234,7 +238,7 @@ void Map_window::hidden()
 
 auto Map_window::want_keyboard_events() const -> bool
 {
-    return true;
+    return !m_is_popup_open;
 }
 
 auto Map_window::want_mouse_events() const -> bool

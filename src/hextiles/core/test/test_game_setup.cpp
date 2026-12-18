@@ -1,8 +1,11 @@
+#include "city_names.hpp"
 #include "game_fixture.hpp"
 
 #include <algorithm>
 #include <array>
 #include <set>
+#include <string>
+#include <vector>
 
 namespace hextiles::test {
 
@@ -177,6 +180,48 @@ TEST(Game_setup, more_start_cities_are_the_nearest_free_ones)
             EXPECT_GE(map.distance(start_city, city), farthest_own);
         }
     }
+}
+
+// All names of the cities, in the order of the units
+[[nodiscard]] static auto get_city_names(const Game_state& state) -> std::vector<std::string>
+{
+    std::vector<std::string> names;
+    for (const Unit& unit : state.units) {
+        if (is_city(get_tiles(), unit)) {
+            names.push_back(unit.name);
+        }
+    }
+    return names;
+}
+
+TEST(Game_setup, the_cities_have_different_names)
+{
+    const Map       map        = make_setup_map();
+    Game_parameters parameters = make_parameters();
+    parameters.starting_city_count = 3;
+    Game_state state;
+    ASSERT_EQ(create_game(get_tiles(), map, parameters, player_names, state), Setup_result::ok);
+    const std::vector<std::string> names = get_city_names(state);
+    ASSERT_EQ(names.size(), 9u);
+    EXPECT_EQ(std::set<std::string>(names.begin(), names.end()).size(), 9u);
+    for (const Unit& unit : state.units) {
+        EXPECT_EQ(unit.name.empty(), !is_city(get_tiles(), unit));
+        EXPECT_LE(unit.name.size(), static_cast<std::size_t>(max_name_length));
+    }
+
+    Game_state same;
+    ASSERT_EQ(create_game(get_tiles(), map, parameters, player_names, same), Setup_result::ok);
+    EXPECT_EQ(get_city_names(same), names);
+    ++parameters.seed;
+    ASSERT_EQ(create_game(get_tiles(), map, parameters, player_names, same), Setup_result::ok);
+    EXPECT_NE(get_city_names(same), names);
+}
+
+TEST(Game_setup, there_are_names_for_all_cities_of_a_game)
+{
+    Random                         random{1};
+    const std::vector<std::string> names = draw_city_names(random, max_city_count);
+    EXPECT_EQ(std::set<std::string>(names.begin(), names.end()).size(), static_cast<std::size_t>(max_city_count));
 }
 
 TEST(Game_setup, refusals)

@@ -47,6 +47,17 @@ void Player_control::set_change_handler(Change_handler handler)
     m_change_handler = std::move(handler);
 }
 
+void Player_control::on_session_closed()
+{
+    m_pending_request = no_request;
+    m_stepping_unit   = no_unit_id;
+    m_wants_to_resign = false;
+    if (get_view() != nullptr) {
+        update_hints();
+        notify(Control_change::selection);
+    }
+}
+
 void Player_control::notify(const Control_change change) const
 {
     if (m_change_handler) {
@@ -60,22 +71,27 @@ auto Player_control::get_view() const -> const Player_view*
     return ((m_session != nullptr) && (m_turn > 0)) ? m_session->get_view() : nullptr;
 }
 
+auto Player_control::is_connected() const -> bool
+{
+    return (m_session != nullptr) && (m_session->get_session_state() != Session_state::closed);
+}
+
 auto Player_control::is_own_turn() const -> bool
 {
     const Player_view* const view = get_view();
-    return (view != nullptr) && (view->winner == no_player) && (view->current_player == view->player);
+    return is_connected() && (view != nullptr) && (view->winner == no_player) && (view->current_player == view->player);
 }
 
 auto Player_control::is_playing() const -> bool
 {
     const Player_view* const view = get_view();
-    return (view != nullptr) && (view->winner == no_player) && !view->players[view->player].eliminated;
+    return is_connected() && (view != nullptr) && (view->winner == no_player) && !view->players[view->player].eliminated;
 }
 
 auto Player_control::is_busy() const -> bool
 {
     // A lost connection brings no result
-    return (m_pending_request != no_request) && (m_session->get_session_state() != Session_state::closed);
+    return (m_pending_request != no_request) && is_connected();
 }
 
 auto Player_control::can_command() const -> bool
@@ -131,7 +147,7 @@ auto Player_control::get_known_state() const -> const Game_state&
 
 auto Player_control::check(const Game_command& command) -> Command_result
 {
-    return m_known.check(m_tiles, command);
+    return is_connected() ? m_known.check(m_tiles, command) : Command_result::not_current_player;
 }
 
 void Player_control::on_view(const Player_view& view)
@@ -404,7 +420,7 @@ void Player_control::skip_selected()
 void Player_control::toggle_sentry_selected()
 {
     const Unit* const unit = get_selected_unit();
-    if ((unit == nullptr) || is_city(m_tiles, *unit)) {
+    if (!is_connected() || (unit == nullptr) || is_city(m_tiles, *unit)) {
         return;
     }
     m_orders.toggle_sentry(unit->id);
@@ -416,7 +432,7 @@ void Player_control::toggle_sentry_selected()
 
 void Player_control::cancel_selected_orders()
 {
-    if (get_view() == nullptr) {
+    if (!is_connected() || (get_view() == nullptr)) {
         return;
     }
     m_orders.cancel_move_to(m_selected_unit);

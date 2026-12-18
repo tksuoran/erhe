@@ -1,6 +1,8 @@
 #include "erhe_net/connection.hpp"
 #include "erhe_net/net_os.hpp"
 #include "erhe_net/net_log.hpp"
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <string.h>
 #include <sys/time.h>
 
@@ -212,6 +214,22 @@ auto prepare_socket(const SOCKET socket) -> bool
     return
         set_socket_option(socket, Socket_option::NonBlocking, 1) &&
         set_socket_option(socket, Socket_option::NoDelay,     1);
+}
+
+void for_each_interface_address(const std::function<void(const sockaddr& address)>& callback)
+{
+    ifaddrs* interfaces = nullptr;
+    if (getifaddrs(&interfaces) != 0) {
+        log_net->error("getifaddrs() failed with error {}", get_net_last_error_message());
+        return;
+    }
+    constexpr unsigned int required_flags = IFF_UP | IFF_RUNNING;
+    for (const ifaddrs* entry = interfaces; entry != nullptr; entry = entry->ifa_next) {
+        if ((entry->ifa_addr != nullptr) && ((entry->ifa_flags & required_flags) == required_flags)) {
+            callback(*entry->ifa_addr);
+        }
+    }
+    freeifaddrs(interfaces);
 }
 
 static auto set_socket_timeout(const SOCKET socket, const int option_name, const int timeout_ms) -> int
