@@ -346,7 +346,7 @@ auto Mcp_server::action_navigation_build(const json& args) -> std::string
         }
     }
     const std::uint64_t job_id = job["job_id"].get<std::uint64_t>();
-    request_navigation_build(
+    const std::uint64_t request_id = request_navigation_build(
         m_context, scene_root,
         [this, job_id]() {
             update_save_job(job_id, json{{"state", "running"}});
@@ -367,7 +367,7 @@ auto Mcp_server::action_navigation_build(const json& args) -> std::string
                 }
             }
             if (!result.saved) {
-                update_save_job(job_id, json{{"state", "failed"}, {"save_ms", result.save_ms}, {"error", result.error}});
+                update_save_job(job_id, json{{"state", "failed"}, {"cancelled", result.cancelled}, {"save_ms", result.save_ms}, {"error", result.error}});
                 log_mcp->warn("MCP server: navigation_build job {} failed: {}", job_id, result.error);
                 return;
             }
@@ -380,6 +380,7 @@ auto Mcp_server::action_navigation_build(const json& args) -> std::string
             log_mcp->info("MCP server: navigation_build job {} done in {:.1f} ms", job_id, result.save_ms);
         }
     );
+    set_save_request_id(job_id, request_id);
     log_mcp->info("MCP server: navigation_build job {} queued for '{}'", job_id, scene_root->get_name());
     job["message"] = "queued - poll get_save_status {job_id} until state is done or failed";
     return make_json_content(job).dump();

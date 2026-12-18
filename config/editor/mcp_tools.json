@@ -7376,6 +7376,22 @@
     "name": "get_save_status"
   },
   {
+    "description": "Cancel a job queued by save_scene, prepare_scene, save_scene_for_quest, save_container, drop_prepared_items, bake_world_space_meshes or navigation_build. A job that has not started ends at once; a running Export, bake or navigation build ends before its next item: the items it stored stay in the editor assets and the prepared asset file is unchanged. A running scene file save or status job is refused: it runs to its end. Poll get_save_status {job_id}: a cancelled job ends with state 'failed' and cancelled true; a job that was done before it saw the cancel ends 'done'.",
+    "inputSchema": {
+      "properties": {
+        "job_id": {
+          "description": "Job id returned by the tool that queued the job",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "type": "object"
+    },
+    "name": "cancel_save"
+  },
+  {
     "description": "Status of a scene's editor asset and prepared asset (doc/editor/prepared_assets.md \"Status\"), computed on request: every edit the keys depend on (a mesh edit, a move of a mesh the world-space bake admits, a mesh added or removed, an export settings edit, a prefab reload, a store written by Export, a bake or a drop) marks it stale, update (or refresh) asks for the keys to be computed again in the background, and this tool reports the last result at once: {scene_name, target, pending (true while a requested update is not finished - poll until false), stale (an edit came after prepared_status was computed; pass update to compute it again - while a scene plays the update waits for the stop and refresh is refused), error (why there is no status: a refusal, no editor asset yet), prepared_status{files[{source, editor_asset, role, depth, location, editor_asset_bytes}] (each source file's editor asset; prefab sources and material containers have their own), scene_name, target, editor_asset, editor_asset_bytes, prepared_asset, prepared_asset_exists, prepared_asset_bytes, prepared_item_count, scene_key ('' when an item it names is in neither store), prepared_scene_key, matches (the prepared asset holds exactly the items Export would leave in it), mismatch (why not), kinds{local_mesh|world_mesh|raytrace_bvh|texture|basis_texture|scene|pvs: {present, missing, stored_count, stored_bytes, unreferenced_count, unreferenced_bytes}}, inline_primitive_count, asked_key_count, computed_hash_count, drop, dropped_count, bytes_before_drop, compute_ms} (absent while pending)}. present / missing count the unique keys the scene asks for against the editor asset; unreferenced items are editor asset items it does not ask for. A target or path other than the last one switches the status to them. Refused for a scene without export settings, a scene without a source file, a USD-backed scene and a prepared run.",
     "inputSchema": {
       "properties": {

@@ -2,8 +2,10 @@
 
 #include "assets/scene_export.hpp"
 #include "parsers/gltf.hpp"
+#include "scene/job_cancel.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <deque>
 #include <filesystem>
 #include <functional>
@@ -40,6 +42,7 @@ class Scene_save_result
 {
 public:
     bool                   saved{false};
+    bool                   cancelled{false}; // not saved: the job was cancelled, as error says
     std::string            error;
     double                 save_ms{0.0};
     std::uintmax_t         file_bytes{0};
@@ -65,6 +68,8 @@ public:
     Prepare_target                  target        {Prepare_target::pc};
     Scene_export_mode               export_mode   {Scene_export_mode::export_items};
     Prepared_drop                   drop          {Prepared_drop::none};
+    // Set by Scene_save_service::request().
+    std::uint64_t                        id            {0};
     // Queued by Prepared_keys, not by a user or a client.
     bool                                 automatic     {false};
     // Main thread, when the save starts running (with the running store job, null
@@ -91,30 +96,38 @@ public:
     [[nodiscard]] virtual auto get_progress() const -> Scene_export_progress_state = 0;
     // The status line before the stage, e.g. "Building navigation mesh of '<scene>'".
     [[nodiscard]] virtual auto get_status_title() const -> const std::string& = 0;
+
+    // Main thread: run() returns false before its next item.
+    void request_cancel() { m_cancel.request(); }
+
+protected:
+    Job_cancel m_cancel;
 };
 
+// Each request function returns the request's id (Scene_save_service::cancel()).
+
 // Queues Bake World-Space Meshes (R8.7) for the scene; the world-space form is installed when it ends. Main thread.
-void request_world_space_bake(
+auto request_world_space_bake(
     App_context&                                                    context,
     const std::shared_ptr<Scene_root>&                              scene_root,
     std::function<void(const std::shared_ptr<const Scene_export>&)> on_started,
     std::function<void(const Scene_save_result&)>                   on_finished
-);
+) -> std::uint64_t;
 
 #if defined(ERHE_USE_RECAST)
 // Queues Build Navigation Mesh for the scene (doc/editor/navigation.md "Job"); the
 // refusals are checked when it starts. Main thread.
-void request_navigation_build(
+auto request_navigation_build(
     App_context&                                  context,
     const std::shared_ptr<Scene_root>&            scene_root,
     std::function<void()>                         on_started,
     std::function<void(const Scene_save_result&)> on_finished
-);
+) -> std::uint64_t;
 #endif
 
 // Queues a status job of the store container for the scene (and a drop of
 // R8.13); its report is kept on the Scene_root when the job ends. Main thread.
-void request_prepared_status(
+auto request_prepared_status(
     App_context&                                                    context,
     const std::shared_ptr<Scene_root>&                              scene_root,
     Prepare_target                                                  target,
@@ -123,7 +136,7 @@ void request_prepared_status(
     std::function<void(const std::shared_ptr<const Scene_export>&)> on_started,
     std::function<void(const Scene_save_result&)>                   on_finished,
     bool                                                            automatic = false
-);
+) -> std::uint64_t;
 
 // R10.6: the change site of a reload of the prefab instances of the scene
 // (a Save of a prefab source, MCP reload_prefab): the scene's status is
@@ -147,7 +160,12 @@ public:
     Scene_save_service(const Scene_save_service&) = delete;
     auto operator=(const Scene_save_service&) -> Scene_save_service& = delete;
 
-    void request (Scene_save_request&& request);
+    // Returns the request's id.
+    auto request (Scene_save_request&& request) -> std::uint64_t;
+    // Main thread (doc/editor/scene_serialization.md "Cancelling"): a queued request finishes as cancelled, a running Export,
+    // bake or navigation build ends before its next item. Why not, when refused; empty when the cancel is on its way.
+    auto cancel        (std::uint64_t request_id) -> std::string;
+    auto cancel_running() -> std::string;
     // Main thread, M2, before Operation_stack::update(): the queued saves, then
     // the scenes' Prepared_keys (doc/editor/prepared_assets.md "Status").
     void update  ();
@@ -175,7 +193,7 @@ public:
     [[nodiscard]] auto get_busy_reason   (Open_value_edit open_value_edit = Open_value_edit::busy) const -> const char*;
 
     // Status line: a running save's scene, stage and progress; false when idle.
-    [[nodiscard]] auto imgui_status() const -> bool;
+    [[nodiscard]] auto imgui_status() -> bool;
 
     // Every scene's status reads the stores a finished job or a load wrote.
     void notify_stores_changed();
@@ -190,6 +208,8 @@ private:
     };
 
     [[nodiscard]] auto can_start() const -> bool;
+    // An Export, a bake or a navigation build; not a scene file save or a status, which are short.
+    [[nodiscard]] auto is_running_job_cancellable() const -> bool;
     void update_requests();
     // Fails every queued request but the status jobs while a scene plays (doc/editor/operations.md "While a scene plays").
     void refuse_requests_during_play();
@@ -230,6 +250,8 @@ private:
     std::chrono::steady_clock::time_point      m_running_start_time;
     Export_navigation_report                   m_running_navigation;
     std::string                                m_running_error; // a failure no job object reports
+    bool                                       m_cancel_requested{false};
+    std::uint64_t                              m_next_request_id{1};
     std::thread                                m_worker;
     bool                                       m_active{false};
     bool                                       m_pvs_bake_stage{false};

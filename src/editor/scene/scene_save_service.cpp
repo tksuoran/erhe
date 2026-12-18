@@ -81,15 +81,15 @@ auto get_export_action(const Scene_export_mode mode) -> const char*
 
 Scene_service_job::~Scene_service_job() noexcept = default;
 
-void request_world_space_bake(
+auto request_world_space_bake(
     App_context&                                                    context,
     const std::shared_ptr<Scene_root>&                              scene_root,
     std::function<void(const std::shared_ptr<const Scene_export>&)> on_started,
     std::function<void(const Scene_save_result&)>                   on_finished
-)
+) -> std::uint64_t
 {
     ERHE_VERIFY(context.scene_save_service != nullptr);
-    context.scene_save_service->request(
+    return context.scene_save_service->request(
         Scene_save_request{
             .scene_root  = scene_root,
             .path        = {},
@@ -103,15 +103,15 @@ void request_world_space_bake(
 }
 
 #if defined(ERHE_USE_RECAST)
-void request_navigation_build(
+auto request_navigation_build(
     App_context&                                  context,
     const std::shared_ptr<Scene_root>&            scene_root,
     std::function<void()>                         on_started,
     std::function<void(const Scene_save_result&)> on_finished
-)
+) -> std::uint64_t
 {
     ERHE_VERIFY(context.scene_save_service != nullptr);
-    context.scene_save_service->request(
+    return context.scene_save_service->request(
         Scene_save_request{
             .scene_root  = scene_root,
             .path        = {},
@@ -129,7 +129,7 @@ void request_navigation_build(
 }
 #endif
 
-void request_prepared_status(
+auto request_prepared_status(
     App_context&                                                    context,
     const std::shared_ptr<Scene_root>&                              scene_root,
     const Prepare_target                                            target,
@@ -138,11 +138,11 @@ void request_prepared_status(
     std::function<void(const std::shared_ptr<const Scene_export>&)> on_started,
     std::function<void(const Scene_save_result&)>                   on_finished,
     const bool                                                      automatic
-)
+) -> std::uint64_t
 {
     ERHE_VERIFY(context.scene_save_service != nullptr);
     scene_root->mark_prepared_status_pending();
-    context.scene_save_service->request(
+    return context.scene_save_service->request(
         Scene_save_request{
             .scene_root      = scene_root,
             .path            = prepared_asset_path,
@@ -185,8 +185,10 @@ Scene_save_service::~Scene_save_service() noexcept
     shutdown();
 }
 
-void Scene_save_service::request(Scene_save_request&& request)
+auto Scene_save_service::request(Scene_save_request&& request) -> std::uint64_t
 {
+    const std::uint64_t id = m_next_request_id++;
+    request.id = id;
     const std::shared_ptr<Scene_root> scene_root = request.scene_root.lock();
     log_operations->info(
         "Scene save queued: '{}' -> '{}'",
@@ -195,6 +197,57 @@ void Scene_save_service::request(Scene_save_request&& request)
         request.path.empty() ? std::string{"<default prepared asset>"} : erhe::file::to_string(request.path)
     );
     m_requests.push_back(std::move(request));
+    return id;
+}
+
+auto Scene_save_service::cancel(const std::uint64_t request_id) -> std::string
+{
+    if (m_active && (m_running_request.id == request_id)) {
+        return cancel_running();
+    }
+    const std::deque<Scene_save_request>::iterator i = std::find_if(
+        m_requests.begin(), m_requests.end(),
+        [request_id](const Scene_save_request& request) -> bool { return request.id == request_id; }
+    );
+    if (i == m_requests.end()) {
+        return "the job is neither queued nor running";
+    }
+    const Scene_save_request request = std::move(*i);
+    m_requests.erase(i);
+    Scene_save_result result = make_failed_result("cancelled before it started");
+    result.cancelled = true;
+    log_operations->info("Scene save of '{}' cancelled before it started", erhe::file::to_string(request.path));
+    if (request.on_finished) {
+        request.on_finished(result);
+    }
+    return {};
+}
+
+auto Scene_save_service::is_running_job_cancellable() const -> bool
+{
+    return m_active && (m_running_request.job == Scene_save_job::store) && (m_running_request.export_mode != Scene_export_mode::status);
+}
+
+auto Scene_save_service::cancel_running() -> std::string
+{
+    if (!is_running_job_cancellable()) {
+        return m_active ? "a scene file save and a status job run to their end" : "no job is running";
+    }
+    if (m_cancel_requested) {
+        return {};
+    }
+    m_cancel_requested = true;
+    log_operations->info("Cancel of {} of '{}' requested", get_export_action(m_running_request.export_mode), m_running_scene_root->get_name());
+    if (m_running_service_job) {
+        m_running_service_job->request_cancel();
+    }
+    if (m_running_export) {
+        request_scene_export_cancel(*m_running_export);
+    }
+    if (m_pvs_bake_stage) {
+        m_context.pvs_baker->cancel();
+    }
+    return {};
 }
 
 auto Scene_save_service::can_start() const -> bool
@@ -321,6 +374,15 @@ void Scene_save_service::update_requests()
         }
         if (m_running_export && !is_scene_export_ready(m_context, *m_running_export)) {
             return;
+        }
+        // A stage that was done before it saw the cancel: the next one does not start.
+        const bool next_stage =
+            (m_running_service_job && (m_running_request.export_mode == Scene_export_mode::export_items)) ||
+            (m_running_export && (get_scene_export_continuation(*m_running_export) != Scene_export_continuation::done));
+        if (ok && m_cancel_requested && next_stage) {
+            ok = false;
+            std::lock_guard<std::mutex> lock{m_worker_mutex};
+            m_worker_ok = false;
         }
         if (ok && m_running_service_job && (m_running_request.job == Scene_save_job::store) && (m_running_request.export_mode == Scene_export_mode::export_items)) {
             m_worker.join();
@@ -675,13 +737,19 @@ void Scene_save_service::finish_running()
     } else {
         result.error = "save failed: " + get_running_path().string() + " (details in logs/log.txt)";
     }
+    if (!ok && m_cancel_requested) {
+        result.cancelled = true;
+        result.error     = fmt::format("{} of '{}' cancelled", get_export_action(m_running_request.export_mode), m_running_scene_root->get_name());
+    }
+    m_cancel_requested = false;
+    const char* const outcome = ok ? "done" : result.cancelled ? "cancelled" : "failed";
     result.save_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_running_start_time).count();
     if (m_running_service_job) {
-        log_operations->info("{} {} in {:.1f} s", m_running_service_job->get_status_title(), ok ? "done" : "failed", result.save_ms / 1000.0);
+        log_operations->info("{} {} in {:.1f} s", m_running_service_job->get_status_title(), outcome, result.save_ms / 1000.0);
     } else {
         log_operations->info(
             "Scene save {}: '{}' -> '{}' in {:.1f} s",
-            ok ? "done" : "failed",
+            outcome,
             m_running_scene_root->get_name(),
             erhe::file::to_string(get_running_path()),
             result.save_ms / 1000.0
@@ -811,7 +879,7 @@ auto Scene_save_service::get_pending_count() const -> std::size_t
     return m_requests.size() + (m_active ? 1u : 0u);
 }
 
-auto Scene_save_service::imgui_status() const -> bool
+auto Scene_save_service::imgui_status() -> bool
 {
     if (!m_active) {
         if (!m_requests.empty()) {
@@ -852,6 +920,14 @@ auto Scene_save_service::imgui_status() const -> bool
         const fmt::format_to_n_result<char*> end = fmt::format_to_n(overlay, sizeof(overlay) - 1, "{} / {}", done, total);
         *end.out = '\0';
         ImGui::ProgressBar(fraction, ImVec2{160.0f, 0.0f}, overlay);
+    }
+    if (is_running_job_cancellable()) {
+        ImGui::SameLine();
+        if (m_cancel_requested) {
+            ImGui::TextUnformatted("Cancelling");
+        } else if (ImGui::SmallButton("Cancel##scene_save")) {
+            static_cast<void>(cancel_running());
+        }
     }
     return true;
 }

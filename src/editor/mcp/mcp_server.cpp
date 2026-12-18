@@ -475,7 +475,8 @@ namespace {
 
 [[nodiscard]] auto is_allowed_during_scene_save(const std::string& tool_name) -> bool
 {
-    static constexpr std::array<std::string_view, 15> allowed{
+    static constexpr std::array<std::string_view, 16> allowed{
+        "cancel_save",
         "get_async_status",
         "wait_frames",
         "get_navigation_status",
@@ -1367,6 +1368,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "get_inventory_slots",            &Mcp_server::query_inventory_slots                },
         { "activate_inventory_slot",        &Mcp_server::action_activate_inventory_slot       },
         { "save_container",                 &Mcp_server::action_save_container                },
+        { "cancel_save",                    &Mcp_server::action_cancel_save                   },
         { "load_asset_file",                &Mcp_server::action_load_asset_file               },
         { "reference_asset_into_scene",     &Mcp_server::action_reference_asset_into_scene    },
         { "make_asset_external",            &Mcp_server::action_make_asset_external           },

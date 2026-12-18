@@ -308,6 +308,9 @@ auto Navigation_build_job::read_triangles() -> bool
     ERHE_PROFILE_FUNCTION();
     begin_stage(Scene_export_stage::navigation_triangles, m_shapes.size());
     run_parallel(m_executor, m_shapes.size(), [this](const std::size_t i) {
+        if (m_cancel.is_requested()) {
+            return;
+        }
         Input_shape& input_shape = m_shapes[i];
         std::shared_ptr<erhe::primitive::Triangle_soup> soup;
         if (input_shape.shape->has_triangle_soup()) {
@@ -353,8 +356,13 @@ auto Navigation_build_job::read_triangles() -> bool
     });
     const std::chrono::steady_clock::time_point terrain_start = std::chrono::steady_clock::now();
     run_parallel(m_executor, m_terrains.size(), [this](const std::size_t i) {
-        make_terrain_triangles(m_terrains[i]);
+        if (!m_cancel.is_requested()) {
+            make_terrain_triangles(m_terrains[i]);
+        }
     });
+    if (m_cancel.is_requested()) {
+        return fail("the build was cancelled");
+    }
     if (!m_terrains.empty()) {
         log_navigation->info(
             "Build Navigation Mesh of '{}': the navigation triangles of {} terrains in {:.1f} ms",
@@ -452,6 +460,7 @@ auto Navigation_build_job::read_triangles() -> bool
         [this](const std::size_t tiles_done, const std::size_t tiles_total) {
             set_progress(tiles_done, tiles_total);
         },
+        [this]() -> bool { return m_cancel.is_requested(); },
         error
     );
     if (!mesh) {

@@ -101,6 +101,7 @@ public:
             last_done  = done;
             last_total = total;
         },
+        {},
         error
     );
     EXPECT_TRUE(mesh) << error;
@@ -511,7 +512,7 @@ TEST(Navigation, empty_bounds_return_null_with_reason)
     settings.region_max = glm::vec3{5.0f, 1.0f, 8.0f};
     tf::Executor executor{2};
     std::string  error;
-    std::unique_ptr<Navigation_mesh> mesh = editor::build_navigation_mesh(geometry.make_input(), settings, executor, {}, error);
+    std::unique_ptr<Navigation_mesh> mesh = editor::build_navigation_mesh(geometry.make_input(), settings, executor, {}, {}, error);
     EXPECT_FALSE(mesh);
     EXPECT_NE(error.find("empty"), std::string::npos) << error;
 }

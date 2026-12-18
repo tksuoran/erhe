@@ -209,6 +209,9 @@ public:
 [[nodiscard]] auto run_scene_export(Scene_export& scene_export) -> bool;
 [[nodiscard]] auto get_scene_export_progress(const Scene_export& scene_export) -> Scene_export_progress_state;
 [[nodiscard]] auto get_scene_export_mode    (const Scene_export& scene_export) -> Scene_export_mode;
+// Main thread: the worker run ends failed before its next item. The items it stored stay in the editor assets (R9.7);
+// the prepared asset is replaced whole or not at all.
+void request_scene_export_cancel(Scene_export& scene_export);
 // Main thread: the worker's result can be finished (the uploads of the world-space form are done).
 [[nodiscard]] auto is_scene_export_ready(const App_context& context, const Scene_export& scene_export) -> bool;
 // Main thread, after run_scene_export() of an Export or a bake succeeded.

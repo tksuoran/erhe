@@ -37,17 +37,20 @@ public:
 
 // Called from executor workers, serialized by the build.
 using Navigation_build_progress = std::function<void(std::size_t tiles_done, std::size_t tiles_total)>;
+// Asked before each tile from executor workers; true fails the build. May be empty.
+using Navigation_build_cancelled = std::function<bool()>;
 
 // Meters to Recast cell units; bmin / bmax / width / height stay for the per-tile setup.
 [[nodiscard]] auto make_recast_config(const Navigation_build_settings& settings) -> rcConfig;
 
 // Tiled build, one executor task per tile; null with out_error set (and logged) on failure (N5).
 [[nodiscard]] auto build_navigation_mesh(
-    const Navigation_input&          input,
-    const Navigation_build_settings& settings,
-    tf::Executor&                    executor,
-    const Navigation_build_progress& progress,
-    std::string&                     out_error
+    const Navigation_input&           input,
+    const Navigation_build_settings&  settings,
+    tf::Executor&                     executor,
+    const Navigation_build_progress&  progress,
+    const Navigation_build_cancelled& is_cancelled,
+    std::string&                      out_error
 ) -> std::unique_ptr<Navigation_mesh>;
 
 } // namespace editor

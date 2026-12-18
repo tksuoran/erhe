@@ -517,6 +517,7 @@ private:
     auto read_kit_item_json     (const nlohmann::json& object, const std::string& scene_name, Kit_item& out_item) -> std::string;
     [[nodiscard]] auto kit_item_json(const Kit_item& item) const -> nlohmann::json;
     auto action_save_container  (const nlohmann::json& args) -> std::string;
+    auto action_cancel_save     (const nlohmann::json& args) -> std::string;
     // R7 asset workflow verbs
     auto action_load_asset_file           (const nlohmann::json& args) -> std::string;
     auto action_reference_asset_into_scene(const nlohmann::json& args) -> std::string;
@@ -1178,6 +1179,7 @@ private:
     // The tool hands the save to Scene_save_service and returns the job id
     // at once; the service's callbacks update the job, get_save_status reads it.
     // Returns the job's status object (state "pending").
+    void set_save_request_id (std::uint64_t job_id, std::uint64_t request_id);
     auto queue_save          (Scene_save_job job, const char* tool, const std::shared_ptr<Scene_root>& scene_root, const std::filesystem::path& path, Scene_save_source_binding source_binding, Prepare_target target = Prepare_target{}) -> nlohmann::json;
     auto queue_prepare       (const nlohmann::json& args, Prepare_target target, const char* tool) -> std::string;
     void update_save_job     (std::uint64_t job_id, const nlohmann::json& fields);
@@ -1193,6 +1195,8 @@ private:
     // The running store job of a job that runs no Scene_export (navigation_build), for its progress.
     std::map<std::uint64_t, std::shared_ptr<const Scene_service_job>> m_running_service_jobs;
     std::uint64_t                                    m_next_save_job_id{1};
+    // Main thread: the Scene_save_service request of each kept job.
+    std::map<std::uint64_t, std::uint64_t>           m_save_request_ids;
 };
 
 } // namespace editor

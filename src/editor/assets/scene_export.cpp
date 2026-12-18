@@ -8,6 +8,7 @@
 #include "content_library/content_library.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "prefabs/prefab_library.hpp"
+#include "scene/job_cancel.hpp"
 #include "scene/scene_settings_defaults.hpp"
 #include "scene/generated/scene_settings.hpp"
 #include "scene/generated/scene_settings_serialization.hpp"
@@ -462,18 +463,24 @@ public:
     return state;
 }
 
+// The tasks that have not started when the cancel is requested are skipped: the caller checks it before it reads the results.
 template <typename F>
-void run_parallel(tf::Executor* const executor, const std::size_t count, F&& task)
+void run_parallel(tf::Executor* const executor, const Job_cancel& cancel, const std::size_t count, F&& task)
 {
+    const auto run_task = [&task, &cancel](const std::size_t i) {
+        if (!cancel.is_requested()) {
+            task(i);
+        }
+    };
     if ((executor != nullptr) && (count > 1)) {
         tf::Taskflow taskflow;
         for (std::size_t i = 0; i < count; ++i) {
-            taskflow.emplace([&task, i]() { task(i); });
+            taskflow.emplace([&run_task, i]() { run_task(i); });
         }
         erhe::task::run(*executor, taskflow).wait();
     } else {
         for (std::size_t i = 0; i < count; ++i) {
-            task(i);
+            run_task(i);
         }
     }
 }
@@ -657,6 +664,7 @@ public:
     // Key check: the Scene key of the Export that wrote the scene as it is (set_scene_export_known_scene_key()).
     std::optional<Key>                                                       known_scene_key;
 
+    Job_cancel                  cancel;
     mutable std::mutex          progress_mutex;
     Scene_export_progress_state progress;
 
@@ -1205,7 +1213,7 @@ void Scene_export::Impl::compute_mesh_keys()
 {
     ERHE_PROFILE_FUNCTION();
     begin_stage(Scene_export_stage::mesh_keys, shapes.size());
-    run_parallel(executor, shapes.size(), [this](const std::size_t i) {
+    run_parallel(executor, cancel, shapes.size(), [this](const std::size_t i) {
         Export_shape& entry = shapes[i];
         entry.key_known     = false;
         entry.hash_pending  = false;
@@ -1380,7 +1388,7 @@ auto Scene_export::Impl::ensure_world_mesh_items() -> bool
     std::vector<std::size_t> made    (groups.size(), 0);
     std::vector<std::size_t> bvh_made(groups.size(), 0);
     std::vector<std::string> failures(groups.size());
-    run_parallel(executor, groups.size(), [this, &store, &groups, &made, &bvh_made, &failures](const std::size_t g) {
+    run_parallel(executor, cancel, groups.size(), [this, &store, &groups, &made, &bvh_made, &failures](const std::size_t g) {
         const std::size_t         shape_index = groups[g].first;
         std::vector<Missing_key>& keys        = *groups[g].second;
         Export_shape&             shape       = shapes[shape_index];
@@ -1702,7 +1710,7 @@ void Scene_export::Impl::make_graph_programs()
     begin_stage(Scene_export_stage::graph_programs, sources.size());
     const std::vector<std::pair<erhe::hash::Content_hash, const erhe::graphics::Portable_program_source*>> programs{sources.begin(), sources.end()};
     std::vector<std::optional<Graph_program_item>> items(programs.size());
-    run_parallel(executor, programs.size(), [this, &programs, &items](const std::size_t i) {
+    run_parallel(executor, cancel, programs.size(), [this, &programs, &items](const std::size_t i) {
         items[i] = make_graph_program_item(programs[i].first, erhe::graphics::compile_portable_program(*graphics_device, *programs[i].second));
         advance();
     });
@@ -1755,7 +1763,7 @@ void Scene_export::Impl::compute_texture_keys()
 {
     ERHE_PROFILE_FUNCTION();
     begin_stage(Scene_export_stage::texture_keys, textures.size());
-    run_parallel(executor, textures.size(), [this](const std::size_t i) {
+    run_parallel(executor, cancel, textures.size(), [this](const std::size_t i) {
         Export_texture& entry = textures[i];
         if (entry.item_source == Texture_item_source::graph_bake) {
             advance(); // keyed at begin (collect_graph_bakes())
@@ -1865,7 +1873,7 @@ void Scene_export::Impl::ensure_basis_texture_items(const std::size_t file_index
     }
     begin_stage(Scene_export_stage::basis_texture_items, to_encode.size());
     std::vector<char> made(to_encode.size(), 0);
-    run_parallel(executor, to_encode.size(), [this, &store, &to_encode, &made](const std::size_t m) {
+    run_parallel(executor, cancel, to_encode.size(), [this, &store, &to_encode, &made](const std::size_t m) {
         const Key&            key   = to_encode[m];
         const Export_texture& first = textures[textures_by_basis_key.at(key).front()];
         std::vector<std::byte> bytes;
@@ -2027,9 +2035,12 @@ auto Scene_export::Impl::ensure_file_texture_items(const std::size_t file_index)
         return true;
     }
     ensure_basis_texture_items(file_index, missing);
+    if (cancel.is_requested()) {
+        return false;
+    }
     begin_stage(Scene_export_stage::texture_items, missing.size());
     std::vector<char> made(missing.size(), 0);
-    run_parallel(executor, missing.size(), [this, &store, &missing, &made](const std::size_t m) {
+    run_parallel(executor, cancel, missing.size(), [this, &store, &missing, &made](const std::size_t m) {
         const std::vector<std::size_t>& indices = *missing[m];
         Export_texture& first = textures[indices.front()];
         std::string meta;
@@ -2063,6 +2074,9 @@ auto Scene_export::Impl::ensure_file_texture_items(const std::size_t file_index)
     const std::size_t made_count = static_cast<std::size_t>(std::count(made.begin(), made.end(), char{1}));
     counts.made      += made_count;
     file_counts.made += made_count;
+    if (cancel.is_requested()) {
+        return false;
+    }
     for (std::size_t m = 0, end = missing.size(); m < end; ++m) {
         const Export_texture& first = textures[missing[m]->front()];
         if ((made[m] == 0) && (first.item_source == Texture_item_source::graph_bake)) {
@@ -2096,14 +2110,20 @@ auto Scene_export::Impl::ensure_mesh_items() -> bool
         return false;
     }
     compute_mesh_keys();
-    compute_world_keys();
     compute_texture_keys();
+    if (cancel.is_requested()) {
+        return false;
+    }
+    compute_world_keys();
     // R10.7: the files the scene depends on first, deepest prefab first; R10.2: each file's items in its own editor asset.
     for (const std::size_t file_index : ensure_order) {
         if (!ensure_local_mesh_items(file_index)) {
             return false;
         }
         if (!ensure_file_texture_items(file_index)) {
+            return false;
+        }
+        if (cancel.is_requested()) {
             return false;
         }
         if (files.size() > 1) {
@@ -2123,7 +2143,7 @@ auto Scene_export::Impl::ensure_mesh_items() -> bool
         }
     }
     // The use-dependent items are the scene's own (R10.2).
-    if (!ensure_world_mesh_items()) {
+    if (!ensure_world_mesh_items() || cancel.is_requested()) {
         return false;
     }
     log_inline_shapes();
@@ -2210,7 +2230,7 @@ auto Scene_export::Impl::ensure_local_mesh_items(const std::size_t file_index) -
     std::vector<char>        made    (missing.size(), 0);
     std::vector<char>        bvh_made(missing.size(), 0);
     std::vector<std::string> bvh_failures(missing.size());
-    run_parallel(executor, missing.size(), [this, &store, &missing, &made, &bvh_made, &bvh_failures](const std::size_t m) {
+    run_parallel(executor, cancel, missing.size(), [this, &store, &missing, &made, &bvh_made, &bvh_failures](const std::size_t m) {
         const Missing_items&            entry   = missing[m];
         const std::vector<std::size_t>& indices = *entry.indices;
         Export_shape& first = shapes[indices.front()];
@@ -2386,6 +2406,9 @@ auto Scene_export::Impl::copy(const std::string& scene_item, const Key& scene_ke
         pvs_key.reset();
     }
     make_graph_programs();
+    if (cancel.is_requested()) {
+        return false;
+    }
     begin_stage(Scene_export_stage::copy, referenced.size());
 
     Asset_store& source = editor_asset->get_store();
@@ -2436,7 +2459,8 @@ auto Scene_export::Impl::copy(const std::string& scene_item, const Key& scene_ke
             .scene_stamp    = scene_stamp,
             .texture_stamps = {}
         },
-        .advance             = [this]() { advance(); }
+        .advance             = [this]() { advance(); },
+        .is_cancelled        = [this]() -> bool { return cancel.is_requested(); }
     };
     request.items.reserve(referenced.size());
     for (const Key& key : referenced) {
@@ -2457,6 +2481,9 @@ auto Scene_export::Impl::copy(const std::string& scene_item, const Key& scene_ke
         }
     }
     const Prepared_write_result written = write_prepared_asset(request);
+    if (written.cancelled) {
+        return false;
+    }
     if (!written.error.empty()) {
         fail(fmt::format("Export of '{}' failed: {}; '{}' is unchanged", scene_name, written.error, erhe::file::to_string(prepared_asset_path)));
         return false;
@@ -2953,16 +2980,19 @@ auto Scene_export::Impl::bake_world_meshes() -> bool
         }
     }
     compute_mesh_keys();
+    if (cancel.is_requested()) {
+        return false;
+    }
     compute_world_keys();
     const bool ok = ensure_world_mesh_items();
-    if (!ok) {
+    if (!ok || cancel.is_requested()) {
         return false;
     }
     report.ensure_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
     const Clock::time_point form_start = Clock::now();
     load_world_form();
     report.scene_ms = std::chrono::duration<double, std::milli>(Clock::now() - form_start).count();
-    return true;
+    return !cancel.is_requested();
 }
 
 // The world-space form (doc/editor/world_space_bake.md "Two forms"): one
@@ -3030,7 +3060,7 @@ void Scene_export::Impl::load_world_form()
     const std::vector<Imported_build_job> jobs = collect_imported_build_jobs(
         form_gltf_data, form_build_info.value(), form_skinned_build_info.value(), form_base_variant, true, primitive_count
     );
-    run_parallel(executor, jobs.size(), [this, &jobs](const std::size_t i) {
+    run_parallel(executor, cancel, jobs.size(), [this, &jobs](const std::size_t i) {
         static_cast<void>(run_imported_build_job(jobs[i], *graphics_device, true, Stored_vertex_streams_use::use));
     });
     erhe::gltf::close_source_files(form_gltf_data);
@@ -3090,6 +3120,9 @@ auto run_scene_export(Scene_export& scene_export) -> bool
         if (impl.pvs_mode == Pvs_mode::rebake) {
             // R9.2: the PVS is baked on the world-space form, loaded here from the World-space mesh items.
             impl.load_world_form();
+            if (impl.cancel.is_requested()) {
+                return false;
+            }
             impl.report.ensure_ms = std::chrono::duration<double, std::milli>(Clock::now() - ensure_start).count();
             impl.phase = Export_phase::pvs_bake;
             return true;
@@ -3104,7 +3137,7 @@ auto run_scene_export(Scene_export& scene_export) -> bool
     const Clock::time_point scene_start = Clock::now();
     std::string scene_item;
     Key         scene_key;
-    if (!impl.ensure_scene_item(scene_item, scene_key)) {
+    if (!impl.ensure_scene_item(scene_item, scene_key) || impl.cancel.is_requested()) {
         return false;
     }
     const Clock::time_point copy_start = Clock::now();
@@ -3131,6 +3164,11 @@ auto get_scene_export_progress(const Scene_export& scene_export) -> Scene_export
         state.total = gltf_progress.total;
     }
     return state;
+}
+
+void request_scene_export_cancel(Scene_export& scene_export)
+{
+    scene_export.impl->cancel.request();
 }
 
 auto is_scene_export_ready(const App_context& context, const Scene_export& scene_export) -> bool

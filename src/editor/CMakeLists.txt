@@ -932,6 +932,7 @@ erhe_target_sources_grouped(
     scene/scene_root.hpp
     scene/scene_save_service.cpp
     scene/scene_save_service.hpp
+    scene/job_cancel.hpp
     scene/scene_setting_properties.cpp
     scene/scene_setting_properties.hpp
     scene/scene_settings_defaults.cpp

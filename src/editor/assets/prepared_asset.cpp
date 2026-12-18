@@ -318,7 +318,14 @@ auto write_prepared_asset(const Prepared_write_request& request) -> Prepared_wri
             if (!transaction.is_active()) {
                 result.error = fmt::format("'{}' takes no writes", temporary_text);
             }
+            const auto check_cancel = [&request, &result]() {
+                if (result.error.empty() && request.is_cancelled && request.is_cancelled()) {
+                    result.cancelled = true;
+                    result.error     = "the write was cancelled";
+                }
+            };
             for (const Prepared_write_item& item : request.items) {
+                check_cancel();
                 if (!result.error.empty()) {
                     break;
                 }
@@ -348,6 +355,7 @@ auto write_prepared_asset(const Prepared_write_request& request) -> Prepared_wri
                 }
                 ++result.written[erhe::asset_store::Item_kind::graph_program];
             }
+            check_cancel();
             if (result.error.empty()) {
                 const bool records_written =
                     transaction.set_source_record(request.source) &&

@@ -388,11 +388,12 @@ auto make_recast_config(const Navigation_build_settings& settings) -> rcConfig
 }
 
 auto build_navigation_mesh(
-    const Navigation_input&          input,
-    const Navigation_build_settings& settings,
-    tf::Executor&                    executor,
-    const Navigation_build_progress& progress,
-    std::string&                     out_error
+    const Navigation_input&           input,
+    const Navigation_build_settings&  settings,
+    tf::Executor&                     executor,
+    const Navigation_build_progress&  progress,
+    const Navigation_build_cancelled& is_cancelled,
+    std::string&                      out_error
 ) -> std::unique_ptr<Navigation_mesh>
 {
     out_error.clear();
@@ -575,6 +576,9 @@ auto build_navigation_mesh(
         for (std::size_t i = 0; i < jobs.size(); ++i) {
             taskflow.emplace(
                 [&, i]() {
+                    if (is_cancelled && is_cancelled()) {
+                        return;
+                    }
                     if (!jobs[i].triangles.empty()) {
                         build_tile(build_input, base_config, settings, bounds_min, bounds_max, jobs[i], results[i]);
                     }
@@ -597,6 +601,10 @@ auto build_navigation_mesh(
             }
         }
     };
+    if (is_cancelled && is_cancelled()) {
+        free_results();
+        return fail(out_error, "the build was cancelled");
+    }
     for (const Tile_result& result : results) {
         if (!result.error.empty()) {
             free_results();

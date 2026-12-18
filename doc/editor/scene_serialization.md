@@ -385,6 +385,18 @@ The status line shows the running save: the scene, the export stage
 writing scene, transcoding textures, encoding file), the elapsed time and
 the stage's progress.
 
+### Cancelling
+
+The status line's Cancel button and MCP `cancel_save {job_id}` cancel a
+running Export, Bake World-Space Meshes or Build Navigation Mesh
+(`Scene_save_service::cancel_running()`, `cancel()`); a queued request of any
+kind ends before it starts. A running scene file save or status job is not
+cancellable. The workers read the request (`Job_cancel`) between items, so the
+item in work is finished first: the items stored stay in the editor assets,
+the prepared asset is replaced whole or not at all, and the installed
+navigation mesh stays. The job ends failed with `cancelled` set; one that was
+done before it saw the request ends done.
+
 ### Saving onto the source file
 
 A scene loaded from a file keeps reading from it: released triangle soups

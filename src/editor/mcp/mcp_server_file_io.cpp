@@ -385,7 +385,7 @@ auto Mcp_server::queue_prepared_status(const json& args, const Prepared_drop dro
     }
     const std::uint64_t job_id = job["job_id"].get<std::uint64_t>();
     scene_root->get_prepared_keys().set_target(target_name, path);
-    request_prepared_status(
+    const std::uint64_t request_id = request_prepared_status(
         m_context, scene_root, target, path, drop,
         [this, job_id](const std::shared_ptr<const Scene_export>& running_export) {
             update_save_job(job_id, json{{"state", "running"}});
@@ -405,7 +405,7 @@ auto Mcp_server::queue_prepared_status(const json& args, const Prepared_drop dro
                 }
             }
             if (!result.saved || !result.status_report.has_value()) {
-                update_save_job(job_id, json{{"state", "failed"}, {"save_ms", result.save_ms}, {"error", result.error}});
+                update_save_job(job_id, json{{"state", "failed"}, {"cancelled", result.cancelled}, {"save_ms", result.save_ms}, {"error", result.error}});
                 log_mcp->warn("MCP server: status job {} failed: {}", job_id, result.error);
                 return;
             }
@@ -418,6 +418,7 @@ auto Mcp_server::queue_prepared_status(const json& args, const Prepared_drop dro
             log_mcp->info("MCP server: status job {} done in {:.1f} ms", job_id, result.save_ms);
         }
     );
+    set_save_request_id(job_id, request_id);
     log_mcp->info("MCP server: {} job {} queued for '{}' (drop {})", tool, job_id, scene_root->get_name(), c_str(drop));
     job["message"] = "queued - poll get_save_status {job_id} until state is done or failed";
     return make_json_content(job).dump();
@@ -457,7 +458,7 @@ auto Mcp_server::action_bake_world_space_meshes(const json& args) -> std::string
         }
     }
     const std::uint64_t job_id = job["job_id"].get<std::uint64_t>();
-    request_world_space_bake(
+    const std::uint64_t request_id = request_world_space_bake(
         m_context, scene_root,
         [this, job_id](const std::shared_ptr<const Scene_export>& running_export) {
             update_save_job(job_id, json{{"state", "running"}});
@@ -477,7 +478,7 @@ auto Mcp_server::action_bake_world_space_meshes(const json& args) -> std::string
                 }
             }
             if (!result.saved || !result.export_report.has_value()) {
-                update_save_job(job_id, json{{"state", "failed"}, {"save_ms", result.save_ms}, {"error", result.error}});
+                update_save_job(job_id, json{{"state", "failed"}, {"cancelled", result.cancelled}, {"save_ms", result.save_ms}, {"error", result.error}});
                 log_mcp->warn("MCP server: bake job {} failed: {}", job_id, result.error);
                 return;
             }
@@ -489,6 +490,7 @@ auto Mcp_server::action_bake_world_space_meshes(const json& args) -> std::string
             log_mcp->info("MCP server: bake job {} done in {:.1f} ms", job_id, result.save_ms);
         }
     );
+    set_save_request_id(job_id, request_id);
     log_mcp->info("MCP server: bake_world_space_meshes job {} queued for '{}'", job_id, scene_root->get_name());
     job["message"] = "queued - poll get_save_status {job_id} until state is done or failed";
     return make_json_content(job).dump();
@@ -667,7 +669,7 @@ auto Mcp_server::queue_save(
         }
     }
     const std::uint64_t job_id = job["job_id"].get<std::uint64_t>();
-    m_context.scene_save_service->request(
+    const std::uint64_t request_id = m_context.scene_save_service->request(
         Scene_save_request{
             .scene_root     = scene_root,
             .path           = path,
@@ -710,7 +712,7 @@ auto Mcp_server::queue_save(
                     }
                 }
                 if (!result.saved) {
-                    update_save_job(job_id, json{{"state", "failed"}, {"save_ms", result.save_ms}, {"error", result.error}});
+                    update_save_job(job_id, json{{"state", "failed"}, {"cancelled", result.cancelled}, {"save_ms", result.save_ms}, {"error", result.error}});
                     log_mcp->warn("MCP server: save job {} failed: {}", job_id, result.error);
                     return;
                 }
@@ -745,9 +747,36 @@ auto Mcp_server::queue_save(
             }
         }
     );
+    set_save_request_id(job_id, request_id);
     log_mcp->info("MCP server: {} job {} queued for '{}' -> '{}'", tool, job_id, scene_root->get_name(), path.string());
     job["message"] = "queued - poll get_save_status {job_id} until state is done or failed";
     return job;
+}
+
+void Mcp_server::set_save_request_id(const std::uint64_t job_id, const std::uint64_t request_id)
+{
+    std::lock_guard<std::mutex> lock{m_save_jobs_mutex};
+    m_save_request_ids[job_id] = request_id;
+    const std::uint64_t oldest_job_id = m_save_jobs.empty() ? job_id : m_save_jobs.front().value("job_id", job_id);
+    m_save_request_ids.erase(m_save_request_ids.begin(), m_save_request_ids.lower_bound(oldest_job_id));
+}
+
+// doc/editor/scene_serialization.md "Cancelling"; get_save_status reports when the job has ended.
+auto Mcp_server::action_cancel_save(const json& args) -> std::string
+{
+    if (!args.contains("job_id") || !args["job_id"].is_number_unsigned()) {
+        return make_error_content("cancel_save: missing required 'job_id'");
+    }
+    const std::uint64_t job_id = args["job_id"].get<std::uint64_t>();
+    const std::map<std::uint64_t, std::uint64_t>::const_iterator i = m_save_request_ids.find(job_id);
+    if (i == m_save_request_ids.end()) {
+        return make_error_content(fmt::format("cancel_save: unknown save job {}", job_id));
+    }
+    const std::string refusal = m_context.scene_save_service->cancel(i->second);
+    if (!refusal.empty()) {
+        return make_error_content(fmt::format("cancel_save: job {}: {}", job_id, refusal));
+    }
+    return make_json_content(json{{"job_id", job_id}, {"cancel_requested", true}}).dump();
 }
 
 void Mcp_server::update_save_job(const std::uint64_t job_id, const json& fields)

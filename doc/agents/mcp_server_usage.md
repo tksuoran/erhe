@@ -819,7 +819,7 @@ saved: false, message}`. The save runs in the editor's scene save service,
 as File > Save does (doc/editor/scene_serialization.md "Saving in the
 background"): `running` once the queued operations have drained, on a worker
 thread while the editor keeps rendering. While a save runs every tool except
-`get_save_status`, `get_async_status`, `get_navigation_status`, `get_viewports`, `list_scenes`,
+`get_save_status`, `cancel_save`, `get_async_status`, `get_navigation_status`, `get_viewports`, `list_scenes`,
 `capture_screenshot` and the save tools themselves (with
 `get_prepared_status` and `drop_prepared_items`) is refused with an error
 naming the running save; `get_save_status` is answered by the server thread
@@ -838,6 +838,10 @@ rebound_primitive_count, detached_primitive_count, rebound_image_count}`
 `prepare_scene` below. A failed job carries `error` (a scene closed before its save ran, a write
 failure; details in `logs/log.txt`). Without `job_id` the tool returns
 `{jobs: [...]}`, the most recent 64 jobs.
+
+`cancel_save {job_id}` cancels a job that has not started and a running Export,
+bake or navigation build (doc/editor/scene_serialization.md "Cancelling"); the
+job then ends `failed` with `cancelled: true`.
 
 The file is written through a temporary file in the target directory and
 replaces the target only once complete (`erhe::file::write_file_via_temp`),

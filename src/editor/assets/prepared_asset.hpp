@@ -132,12 +132,14 @@ public:
     erhe::asset_store::Prepared_scene_record   scene;
     Prepared_stamp_records                     stamps;
     std::function<void()>                      advance; // after each item; may be empty
+    std::function<bool()>                      is_cancelled; // before each item and the commit; may be empty
 };
 
 class Prepared_write_result
 {
 public:
     std::string                                  error; // empty when the target was replaced
+    bool                                         cancelled{false}; // is_cancelled ended the write: error says so
     std::map<erhe::asset_store::Item_kind, std::size_t> written;
     std::uint64_t                                item_count{0};
     std::uint64_t                                bytes{0};

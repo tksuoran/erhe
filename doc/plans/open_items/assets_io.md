@@ -11,18 +11,18 @@ save: `doc/editor/scene_serialization.md`.
 
 ## An agent can close
 
+- Export cancel (`doc/editor/scene_serialization.md` "Cancelling"): not yet run
+  are a cancel during the PVS bake stage, during a navigation build and during
+  Bake World-Space Meshes, and a click on the status line's Cancel button;
+  `scripts/prepared_asset_verify.py` has no cancel group.
 - **12.** Audit follow-ups: `doc/plans/audit_2026_09_30_followups.md`.
-- Prefab templates and imports do not load from items.
 - A template stub material from a missing container is not detected.
-- Export has no cancel (`Scene_save_service` has none).
 - The window between the open's compatibility check and the load is not
   re-checked against a concurrent Export copy.
 - The same source imported twice gives duplicate uids in the scene (the
   writer resolves them).
 - A soup that does not prepare always shows as missing in the status.
 - The Basis encoder is scalar; its time on large PNG textures is unmeasured.
-- Old files whose textures were named only via `ERHE_texture_ktx2` open
-  without an image.
 
 ## Needs another platform or hardware
 
