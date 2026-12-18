@@ -201,6 +201,14 @@ auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
     m_context.menu_window.show_host_window();
     Host_window& host_window = m_context.menu_window.get_game().get_host_window();
     host_window.set_role((arguments.value("role", "player") == "observer") ? Host_role::observer : Host_role::player);
+    if (arguments.contains("map_size")) {
+        const std::optional<Land_map_size> size = parse_land_map_size(arguments.at("map_size").get<std::string>());
+        if (!size.has_value()) {
+            m_status = "there is no such map_size";
+            return Step_state::failed;
+        }
+        host_window.set_land_map_size(size.value());
+    }
     if (arguments.contains("map")) {
         host_window.set_map_choice((arguments.at("map").get<std::string>() == "one_land_mass") ? Map_choice::one_land_mass : Map_choice::map_editor);
     }

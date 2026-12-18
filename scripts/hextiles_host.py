@@ -1,0 +1,256 @@
+"""Hosts one Hextiles game of AI agents and bots without a window, and keeps its recording.
+
+    python3 scripts/hextiles_host.py --agents 2 [--bots 0] [--port 0] [--map-size 128x72] [--land-cities <n>] [--coastal-cities <n>]
+        [--starting-cities <n>] [--city-distance <n>] [--protected-turns <n>] [--turn-limit <seconds>] [--seed <n>]
+        [--hextiles <path>] [--cwd <dir>] [--recordings <dir>] [--stop-at-end-of-input]
+
+It starts a headless hextiles in the observer role in a working directory of its own, opens the lobby, adds the bots, starts the game
+when all players are there, and prints the port, each turn as it ends and the winner. What is not given has the value that Host Game
+shows. It ends when the game is over and the agents have left (they can write a note first), on Ctrl+C and SIGTERM, and with
+--stop-at-end-of-input when its standard input ends: scripts/hextiles_agents.py --host starts it so and is never outlived by it. It stops
+only the hextiles that it started, by pid, and then copies the recording into state/hextiles/recordings/ of the repository, where
+Menu > Replays finds it. The exit code is 0 when there is a recording, else 1.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import sys
+import tempfile
+import threading
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hextiles_verify
+
+REPO_ROOT = hextiles_verify.REPO_ROOT
+MAP_SIZES = ("64x36", "96x54", "128x72")
+DEFAULT_MAP_SIZE = "128x72"
+LOBBY_TEXT = "lobby open on port "  # hextiles_agents.py reads the port from this line
+LOOK_INTERVAL_S = 0.2  # between two looks at a file that the game writes
+NOTE_TIME_S = 300  # how long the agents have for their notes when the game is over
+NO_LIMIT_S = 30 * 24 * 3600
+
+# The option, the field of Game_parameters and the help
+GAME_PARAMETERS = (
+    ("--land-cities", "land_city_count", "cities inside the land"),
+    ("--coastal-cities", "coastal_city_count", "cities at the coast"),
+    ("--starting-cities", "starting_city_count", "cities of each player at the start"),
+    ("--city-distance", "minimum_city_distance", "the least distance between two cities"),
+    ("--protected-turns", "protection_turn_count", "turns without attacks at the start"),
+    ("--seed", "seed", "seed of the game: the places of the cities, the starts and the battles"),
+)
+
+
+class Stopped(Exception):
+    pass
+
+
+def add_game_arguments(parser):
+    """The options that say what game it is; hextiles_agents.py --host has them too."""
+    group = parser.add_argument_group("the game of the host")
+    group.add_argument("--map-size", choices=MAP_SIZES, help=f"size of One Land Mass (default: {DEFAULT_MAP_SIZE})")
+    group.add_argument("--turn-limit", type=int, help="seconds of a turn of an agent or bot (default: 60)")
+    for option, _, text in GAME_PARAMETERS:
+        group.add_argument(option, type=int, help=text)
+    group.add_argument("--bots", type=int, help="bots that play too, in the process of the host (default: 0)")
+    group.add_argument("--recordings", help="where the recording is copied to (default: state/hextiles/recordings of the repository)")
+    group.add_argument("--hextiles", help="hextiles (default: beside the editor of the default build tree, or ERHE_HEXTILES)")
+
+
+def get_game_arguments(arguments):
+    """The options of add_game_arguments() that were given, as a command line."""
+    command = []
+    for option in ("--map-size", "--turn-limit", *(option for option, _, _ in GAME_PARAMETERS), "--bots", "--recordings", "--hextiles"):
+        value = getattr(arguments, option[2:].replace("-", "_"))
+        if value is not None:
+            command += [option, str(value)]
+    return command
+
+
+def say(text):
+    try:
+        print(text, flush=True)
+    except BrokenPipeError:  # the launcher was killed: nobody reads, and the recording is still to be copied
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+
+
+class Host:
+    """The hextiles process, driven by the steps of doc/hextiles.md "Script"; every wait ends with the stop event too."""
+
+    def __init__(self, arguments, stop_event):
+        self.arguments = arguments
+        self.stop_event = stop_event
+        self.directory = os.path.abspath(arguments.cwd) if arguments.cwd else tempfile.mkdtemp(prefix="hextiles_host_")
+        self.player_count = arguments.agents + arguments.bots
+        self.recording_path = None
+        self.recording_offset = 0
+        self.last_turn = 1  # as the recording counts: the one that has begun
+        self.is_over = False
+        hextiles_verify.make_working_directory(self.directory)
+        hextiles_verify.WAIT_FOR_DRIVER_S = NO_LIMIT_S
+        self.old_recordings = set(hextiles_verify.recording_paths(self.directory))
+        self.player = hextiles_verify.Player("host", arguments.hextiles, self.directory, "hextiles_host")
+
+    def wait_until(self, condition, description):
+        """Looks at what the process has written until the condition is met."""
+        while not condition():
+            if self.player.process.poll() is not None:
+                raise RuntimeError(f"hextiles ended with {self.player.process.returncode} while waiting for {description}; its log is {self.player.log}")
+            if self.stop_event.wait(LOOK_INTERVAL_S):
+                raise Stopped
+
+    def play(self, *steps):
+        self.player.send(*steps)
+        path = os.path.join(self.player.directory, f"view_{self.player.request_count}.json")
+        self.wait_until(lambda: os.path.isfile(path), "its steps")
+        return self.player.receive()
+
+    def open_lobby(self):
+        arguments = self.arguments
+        parameters = {field: getattr(arguments, option[2:].replace("-", "_")) for option, field, _ in GAME_PARAMETERS}
+        self.play(
+            {"host": {"port": arguments.port, "role": "observer", "player_limit": self.player_count, "map": "one_land_mass", "map_size": arguments.map_size,
+                      "turn_limit": arguments.turn_limit, "parameters": {field: value for field, value in parameters.items() if value is not None}}},
+            {"wait": {"state": "lobby"}},
+        )
+        say(f"{LOBBY_TEXT}{arguments.port}")
+        for count in range(arguments.bots):
+            self.play(hextiles_verify.click("Add Bot", "Host Game"), {"wait": {"lobby_players": count + 1}})
+        if arguments.screenshot:
+            self.play({"screenshot": os.path.abspath(arguments.screenshot)})
+
+    def start_game(self):
+        self.play({"wait": {"lobby_players": self.player_count}, "timeout_s": NO_LIMIT_S})
+        self.play(hextiles_verify.click("Start", "Host Game"), {"wait": {"replay": True}})
+        self.wait_until(self.find_recording, "the recording")
+
+    def find_recording(self):
+        new = [path for path in hextiles_verify.recording_paths(self.directory) if path not in self.old_recordings]
+        self.recording_path = new[-1] if new else None
+        return new
+
+    def watch(self):
+        self.wait_until(self.read_recording, "the end of the game")
+
+    def read_recording(self):
+        """Prints what the recording has new; True at the end of the game. The host writes a line when it happens."""
+        with open(self.recording_path, "rb") as file:
+            file.seek(self.recording_offset)
+            data = file.read()
+        complete = data[:data.rfind(b"\n") + 1]
+        self.recording_offset += len(complete)
+        for text in complete.splitlines():
+            if b'"type":"header"' in text:
+                line = json.loads(text)
+                say(f"game started: {', '.join(player['name'] for player in line['players'])} on {line['map']['width']}x{line['map']['height']}")
+            elif b'"type":"turn_end"' in text:
+                line = json.loads(text)
+                players = [f"P{index + 1} {player['cities']} cities {sum(player['units'][1::2])} units" for index, player in enumerate(line["players"])]
+                turn = line["turn"] - (1 if line["turn"] != self.last_turn else 0)  # the game can end inside a turn
+                self.last_turn = line["turn"]
+                say(f"turn {turn} ended: {', '.join(players)}")
+            elif b'"type":"end"' in text:
+                line = json.loads(text)
+                say(f"game over in turn {line['turn']}: P{line['winner'] + 1} has won")
+                self.is_over = True
+        return self.is_over
+
+    def wait_for_notes(self):
+        deadline = time.monotonic() + NOTE_TIME_S
+        while (time.monotonic() < deadline) and (len(self.play()["away_players"]) < self.arguments.agents):
+            pass
+
+    def close(self):
+        """Ends the process, and returns the path of the copy of the recording, or None without a game."""
+        if self.player.process.poll() is None:
+            is_idle = os.path.isfile(os.path.join(self.player.directory, f"view_{self.player.request_count}.json"))
+            if is_idle:  # else it waits inside a step and reads no other
+                try:
+                    self.player.quit()
+                except hextiles_verify.subprocess.TimeoutExpired:
+                    pass
+            self.player.stop()
+        if not self.find_recording():
+            return None
+        self.read_recording()  # what came since the last look; a short game can be over before the first one
+        return copy_recording(self.recording_path, self.arguments.recordings)
+
+
+def copy_recording(path, directory):
+    """Never over another file."""
+    os.makedirs(directory, exist_ok=True)
+    stem, extension = os.path.splitext(os.path.basename(path))
+    target = os.path.join(directory, stem + extension)
+    number = 1
+    while os.path.exists(target):
+        number += 1
+        target = os.path.join(directory, f"{stem}_{number}{extension}")
+    shutil.copyfile(path, target + ".partial")
+    os.chmod(target + ".partial", 0o600)  # as the host makes its files
+    os.replace(target + ".partial", target)
+    return target
+
+
+def parse_arguments():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--agents", type=int, default=0, help="players that join from outside (default: 0)")
+    parser.add_argument("--port", type=int, default=0, help="port of the lobby (default: a free one)")
+    parser.add_argument("--cwd", help="working directory of hextiles (default: a new one in the temporary directory of the system)")
+    parser.add_argument("--screenshot", help="write the Host Game window with the open lobby to this PNG file")
+    parser.add_argument("--stop-at-end-of-input", action="store_true", help="stop when the standard input ends")
+    add_game_arguments(parser)
+    arguments = parser.parse_args()
+    arguments.bots = arguments.bots or 0
+    if not (2 <= arguments.agents + arguments.bots <= 4) or min(arguments.agents, arguments.bots) < 0:
+        parser.error("--agents and --bots are 2 to 4 players together")
+    if not (0 <= arguments.port <= 65535):
+        parser.error("--port is 1 to 65535, or 0 for a free one")
+    arguments.port = arguments.port or hextiles_verify.find_free_port()
+    arguments.map_size = arguments.map_size or DEFAULT_MAP_SIZE
+    arguments.turn_limit = 60 if arguments.turn_limit is None else arguments.turn_limit
+    arguments.recordings = os.path.abspath(arguments.recordings or os.path.join(REPO_ROOT, "state", "hextiles", "recordings"))
+    arguments.hextiles = os.path.join(REPO_ROOT, hextiles_verify.default_hextiles()) if arguments.hextiles is None else os.path.abspath(arguments.hextiles)
+    if not os.path.isfile(arguments.hextiles):
+        parser.error(f"no hextiles at {arguments.hextiles}")
+    if arguments.cwd and (os.path.realpath(arguments.cwd) == os.path.realpath(REPO_ROOT)):
+        parser.error("--cwd is the repository, where the settings of the user are: use another directory")
+    return arguments
+
+
+def stop_at_end_of_input(stop_event):
+    while os.read(sys.stdin.fileno(), 4096):  # not through the buffer of sys.stdin, whose lock the exit of the process needs
+        pass
+    stop_event.set()
+
+
+def main():
+    arguments = parse_arguments()
+    stop_event = threading.Event()
+    for number in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(number, lambda *_: stop_event.set())
+    if arguments.stop_at_end_of_input:
+        threading.Thread(target=stop_at_end_of_input, args=(stop_event,), daemon=True).start()
+    host = Host(arguments, stop_event)
+    say(f"hextiles has pid {host.player.process.pid} and works in {host.directory}")
+    has_failed = False
+    try:
+        host.open_lobby()
+        host.start_game()
+        host.watch()
+        host.wait_for_notes()
+    except Stopped:
+        say("stopping")
+    except RuntimeError as error:
+        say(f"failed: {error}")
+        has_failed = True
+    finally:
+        copy = host.close()
+    say(f"recording {copy}" if copy else "no game, so no recording")
+    return 0 if (copy and not has_failed) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -7,9 +7,11 @@ add_executable(${_target}
     ../../net/test/main.cpp
     ../../net/test/session_fixture.cpp
     ../../net/test/session_fixture.hpp
+    agent_batch_fixture.hpp
     rules_session.hpp
     test_agent_advice.cpp
     test_agent_format.cpp
+    test_agent_orders.cpp
     test_agent_tools.cpp
     test_attack_odds.cpp
     test_bot.cpp

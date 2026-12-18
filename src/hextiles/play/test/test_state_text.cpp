@@ -210,7 +210,7 @@ TEST_F(State_text_test, the_first_text_is_full_and_the_second_one_empty)
     EXPECT_EQ(
         get(State_detail::changes),
         "turn 5: YOUR TURN, 41 s left. You are P1, technology 33.\n"
-        "no unit without a goto can act: end_round\n"
+        "all have an order: end_round\n"
         "PLAYERS\n"
         "P1 \"Player 1\" you\n"
         "P2 \"Player 2\"\n"
@@ -224,7 +224,7 @@ TEST_F(State_text_test, the_first_text_is_full_and_the_second_one_empty)
         "1,6 City2 free; u2 SE2\n"
     );
     session->seconds_left.reset();
-    EXPECT_EQ(get(State_detail::changes), "turn 5: YOUR TURN. You are P1, technology 33.\nno unit without a goto can act: end_round\nnothing else has changed\n");
+    EXPECT_EQ(get(State_detail::changes), "turn 5: YOUR TURN. You are P1, technology 33.\nall have an order: end_round\nnothing else has changed\n");
     EXPECT_TRUE(get(State_detail::full).find("PLAYERS\n") != std::string::npos);
 }
 

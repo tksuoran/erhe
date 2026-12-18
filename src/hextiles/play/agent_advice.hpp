@@ -40,6 +40,8 @@ enum class Tool_error : unsigned int {
     ambiguous_type,
     bad_name,
     bad_radius,
+    orders_missing,
+    not_for_city,
     not_sent             // the last one
 };
 

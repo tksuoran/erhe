@@ -2,6 +2,7 @@
 
 #include "agent_advice.hpp"
 #include "agent_format.hpp"
+#include "agent_orders.hpp"
 #include "command_batch.hpp"
 #include "moves_text.hpp"
 #include "player_control.hpp"
@@ -71,11 +72,13 @@ private:
     const Tiles&               m_tiles;
     Agent_names                m_names;
     Player_control             m_control;
+    Agent_orders               m_agent_orders;
     Command_batch              m_batch;
     State_text                 m_state_text;
     Moves_text                 m_moves_text;
     Session*                   m_session{nullptr};
     std::vector<Order_end>     m_order_ends; // scratch
+    std::vector<std::string>   m_sentry_news; // scratch
     std::optional<Tool_result> m_command_error;
     bool                       m_has_batch {false}; // started, and its result is not taken
     bool                       m_has_played{false}; // a session has brought a view

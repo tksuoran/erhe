@@ -8,7 +8,9 @@
 #include "erhe_imgui/imgui_window.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace erhe::imgui { class Imgui_windows; }
@@ -25,6 +27,15 @@ enum class Map_choice : unsigned int {
     map_editor = 0,
     one_land_mass // for bots, which cross no water
 };
+
+// Of One Land Mass
+enum class Land_map_size : unsigned int {
+    size_64x36 = 0,
+    size_96x54,
+    size_128x72
+};
+
+[[nodiscard]] auto parse_land_map_size(std::string_view text) -> std::optional<Land_map_size>; // "96x54"
 
 // The choices for a new game, and its lobby
 class Host_window : public erhe::imgui::Imgui_window
@@ -48,6 +59,7 @@ public:
     void set_settings    (const std::string& player_name, int port, int player_limit);
     void set_role        (Host_role role); // with the map, the protection and the cities that suit it, where nothing else was set
     void set_map_choice  (Map_choice choice);
+    void set_land_map_size(Land_map_size size); // for One Land Mass, chosen or not
     void set_turn_limit  (int seconds);
     void set_parameters  (const Game_parameters& parameters);
     void open_lobby      ();
@@ -61,8 +73,10 @@ private:
     void players_imgui   ();
     void parameters_imgui();
     void layout_imgui    ();
+    void land_map_size_imgui();
     void start_imgui     ();
     void addresses_imgui ();
+    void make_land_map   ();
     void update_game     (); // after a change of the map or the parameters
     void update_layout   ();
     void check_name      (); // after a change of the name
@@ -80,6 +94,7 @@ private:
     Host_settings   m_settings;
     bool            m_is_name_valid{true};
     Map_choice      m_map_choice   {Map_choice::map_editor};
+    Land_map_size   m_land_map_size{Land_map_size::size_64x36};
     Game_parameters m_parameters;
     Host_result     m_host_result{Host_result::ok}; // of the last attempt to open the lobby or start the game
 

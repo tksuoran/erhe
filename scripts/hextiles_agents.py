@@ -1,18 +1,21 @@
 """Starts AI agents that play a Hextiles game: one headless Claude session for each, with only the tools of its seat.
 
-    python3 scripts/hextiles_agents.py --port 34567 --agents 2 [--address 127.0.0.1] [--model claude-haiku-5-5]
+    python3 scripts/hextiles_agents.py (--port 34567 | --host [--map-size 128x72] [--land-cities <n>] ...) --agents 2 [--address 127.0.0.1] [--model claude-haiku-5-5]
         [--prompt <file>] [--names Ann Bob ...] [--agent-executable <path>] [--directory <dir>] [--definitions <dir>]
-        [--max-budget-usd 5] [--time-limit-minutes 60] [--max-restarts 3] [--autocompact 150000] [--effort <level>]
+        [--max-budget-usd 5] [--time-limit-minutes 60] [--max-restarts 3] [--autocompact 100000] [--effort <level>]
         [--claude <command>] [--dry-run]
 
-The host is a hextiles in the observer role with the lobby open (doc/hextiles.md "Running a game of AI agents"). For each agent
+The host is a hextiles in the observer role with the lobby open (doc/hextiles.md "Running a game of AI agents"); with --host this script
+starts one without a window, scripts/hextiles_host.py, which starts the game, prints its turns, ends with this script and puts the
+recording into state/hextiles/recordings/ of the repository. For each agent
 the script makes <directory>/<name>/ with the MCP configuration (the server is hextiles_agent), the rejoin ticket directory
 and the output of its sessions, and starts `claude -p` there. A session sees the seven tools of the server and nothing else:
 the recording of the host, with the seed, is on the same disk. hextiles_agent writes how the game goes for its player to
 <directory>/<name>/state/outcome.txt: a session that ends while the game runs for the player is started again, at most
 --max-restarts times, and one whose player is out is not. On Ctrl+C, SIGTERM or at the time limit the sessions that this script
 started are stopped, by pid. At the end a table has the tokens, cost, turns and time of each agent. The exit code is 0 when for
-every agent the game is over or its player is out. The same --directory and --port take a game that still runs up again.
+every agent the game is over or its player is out. A session that was stopped has told its tokens only message by message: the table
+marks what is made from that with "~". The same --directory and --port take a game that still runs up again.
 
 --claude names another program (a command line, split like a shell would) in place of claude, for the checks of
 scripts/hextiles_verify.py --only-launcher. --dry-run makes the directories and prints the commands and starts nothing.
@@ -31,6 +34,8 @@ import threading
 import time
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO_ROOT, "scripts"))
+import hextiles_host
 
 DEFAULT_MODEL = "claude-haiku-5-5"  # the cheapest current model (doc/plans/hextiles_agents.md "Rulings")
 DEFAULT_NAMES = ("Ann", "Bob", "Cid", "Dora")
@@ -40,9 +45,11 @@ STOP_GRACE_S = 15  # from SIGTERM to SIGKILL of a session
 
 DEFAULT_PROMPT = """You are a player in Hextiles, a turn based strategy game on a hex map. Play to win: the last player with a unit or a city wins. Your tools are the seven of the hextiles server.
 
-The loop: call get_rules once and read it. Then call wait. When it is your turn, give the whole turn in one command call, every order of the round and end_round last. Then call wait again. Call get_moves or look only when you need them.
+The loop: call get_rules once and read it. Then call wait. When it is your turn, give the orders of the whole turn in one command call, end_round last. Then call wait again. Call get_moves or look when you need to know more before you decide.
 
-- Be quick. The turn ends by itself when its seconds run out (the status line tells how many are left), so do not deliberate long. A refused command says what to do: read it, and do not repeat it.
+- Decide about every unit in every turn. end_round is refused until each unit that can act and each city that makes nothing has an order; the status line and the refusal list their ids. Give a unit a useful order first: attack, take a city, explore, or go where the next attack is. Use skip and sentry only for units that really have nothing better to do, never to get rid of the list.
+- Win by attacking: take every city you can, free ones first, then those of the enemy. Gather several units next to one target and attack it with all of them in the same turn, where the odds are good; single attackers are lost. Keep the cities making units.
+- A refused command does not stop the others of the call. Read what its line says to do, and do not repeat it.
 - If wait says that it is not your turn yet, or that the connection is lost, call wait again.
 - If you do not remember the game (you start in the middle of one, or the conversation was summarized), call get_rules and get_state with full set to true, then play on.
 - When wait says that the game is over, or that you are out, call note once with a short comment on the rules and the unit types (what was unclear, too strong, too weak or missing), then stop.
@@ -56,6 +63,16 @@ FINISHED_OUTCOMES = {"game_over": "game over", "out": "out"}  # and what the tab
 START_TEXT = "Begin: call get_rules, then wait."
 RESTART_TEXT = "Your earlier session ended while the game goes on. Call get_rules and get_state with full set to true, then wait and play on."
 
+# USD for a million tokens, up to and above a number of tokens in the prompt; a model that is not here has no estimate
+# (https://platform.claude.com/docs/en/models/haiku-5-5/overview)
+LONG_PROMPT_TOKENS = 100000
+PRICES = {
+    "claude-haiku-5-5": (
+        {"input": 0.10, "output": 0.50, "cache_write_5m": 0.125, "cache_write_1h": 0.20, "cache_read": 0.01},
+        {"input": 0.50, "output": 2.50, "cache_write_5m": 0.625, "cache_write_1h": 1.00, "cache_read": 0.05},
+    ),
+}
+
 # The variables of the session that runs this script that a child must not inherit; CLAUDE_CONFIG_DIR stays: it holds the sign-in
 CLAUDE_VARIABLES = ("CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "AI_AGENT")
 
@@ -64,7 +81,6 @@ def get_default_agent_executable():
     named = os.environ.get("ERHE_HEXTILES_AGENT")
     if named:
         return named
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import editor_build
     editor = editor_build.default_editor()
     return os.path.join(REPO_ROOT, os.path.dirname(editor), "hextiles_agent" + os.path.splitext(editor)[1])
@@ -172,6 +188,19 @@ def get_isolation_problem(init):
     return f"tools that are not the server's: {', '.join(extra)}" if extra else ""
 
 
+def estimate_cost(model, usage):
+    """USD of one message from its usage, or None without the prices of the model."""
+    if model not in PRICES:
+        return None
+    read = usage.get("cache_read_input_tokens") or 0
+    write = usage.get("cache_creation_input_tokens") or 0
+    write_1h = (usage.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0
+    plain = usage.get("input_tokens") or 0
+    prices = PRICES[model][1 if (plain + read + write) > LONG_PROMPT_TOKENS else 0]
+    tokens = {"input": plain, "output": usage.get("output_tokens") or 0, "cache_write_5m": write - write_1h, "cache_write_1h": write_1h, "cache_read": read}
+    return sum(tokens[kind] * prices[kind] for kind in tokens) / 1e6
+
+
 class Session:
     """One claude process, with its output kept in a file and the messages that the table needs."""
 
@@ -183,7 +212,7 @@ class Session:
         self.error_path = os.path.join(agent.directory, f"session_{number}.err")
         self.result = None
         self.problem = ""
-        self.message_count = 0
+        self.message_usages = {}  # by the id of the message: each of its blocks comes as a message with the same usage
         self.exit_code = None
         self.was_stopped = False
         self.started = time.monotonic()
@@ -224,7 +253,9 @@ class Session:
                     if self.problem:
                         self.terminate()
                 elif kind == "assistant":
-                    self.message_count += 1
+                    content = message.get("message") or {}
+                    if content.get("id") and isinstance(content.get("usage"), dict):
+                        self.message_usages[content["id"]] = (content.get("model"), content["usage"])
                 elif kind == "result":
                     self.result = message
 
@@ -270,15 +301,24 @@ class Session:
         return f"no result, exit code {self.exit_code}"
 
     def get_numbers(self):
-        result = self.result or {}
-        usage = result.get("usage") or {}
+        """For the table. Without a result the usage of the messages is all there is: its output tokens are those of the moment
+        when each message was streamed, so they and the cost are too low. A cost of None is unknown."""
+        if self.result is not None:
+            usages = [self.result.get("usage") or {}]
+            cost = self.result.get("total_cost_usd") or 0.0
+            turns = self.result.get("num_turns") or 0
+        else:
+            usages = [usage for _, usage in self.message_usages.values()]
+            costs = [estimate_cost(model, usage) for model, usage in self.message_usages.values()]
+            cost = None if None in costs else sum(costs)
+            turns = len(usages)
         return {
-            "input":       usage.get("input_tokens", 0),
-            "output":      usage.get("output_tokens", 0),
-            "cache_read":  usage.get("cache_read_input_tokens", 0),
-            "cache_write": usage.get("cache_creation_input_tokens", 0),
-            "cost":        result.get("total_cost_usd", 0.0) or 0.0,
-            "turns":       result.get("num_turns", 0) or 0,
+            "input":       sum(usage.get("input_tokens") or 0 for usage in usages),
+            "output":      sum(usage.get("output_tokens") or 0 for usage in usages),
+            "cache_read":  sum(usage.get("cache_read_input_tokens") or 0 for usage in usages),
+            "cache_write": sum(usage.get("cache_creation_input_tokens") or 0 for usage in usages),
+            "cost":        cost,
+            "turns":       turns,
             "seconds":     self.duration_s,
         }
 
@@ -323,20 +363,25 @@ def format_count(value):
     return f"{int(value):,}".replace(",", " ")
 
 
+def make_row(name, sessions, ended):
+    """A row of the table; "~" marks what comes from the messages of a session without a result."""
+    numbers = [session.get_numbers() for session in sessions]
+    sums = {key: sum(number[key] for number in numbers) for key in ("input", "output", "cache_read", "cache_write", "turns", "seconds")}
+    mark = "~" if any(session.result is None for session in sessions) else ""
+    has_cost = all(number["cost"] is not None for number in numbers)
+    cost = f"{mark}{sum(number['cost'] for number in numbers):.4f}" if has_cost else "unknown"
+    return (name, str(len(sessions)), format_count(sums["input"]), mark + format_count(sums["output"]), format_count(sums["cache_read"]),
+            format_count(sums["cache_write"]), cost, str(sums["turns"]), f"{sums['seconds']:.0f}", ended)
+
+
 def make_table(agents):
     columns = ("agent", "sessions", "input", "output", "cache read", "cache write", "cost USD", "turns", "seconds", "ended")
-    rows = []
-    total = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "cost": 0.0, "turns": 0, "seconds": 0.0}
-    for agent in agents:
-        sums = {key: sum(session.get_numbers()[key] for session in agent.sessions) for key in total}
-        for key in total:
-            total[key] += sums[key]
-        rows.append((agent.name, str(len(agent.sessions)), format_count(sums["input"]), format_count(sums["output"]), format_count(sums["cache_read"]),
-                     format_count(sums["cache_write"]), f"{sums['cost']:.4f}", str(sums["turns"]), f"{sums['seconds']:.0f}", agent.ended))
-    rows.append(("total", str(sum(len(agent.sessions) for agent in agents)), format_count(total["input"]), format_count(total["output"]),
-                 format_count(total["cache_read"]), format_count(total["cache_write"]), f"{total['cost']:.4f}", str(total["turns"]), f"{total['seconds']:.0f}", ""))
+    rows = [make_row(agent.name, agent.sessions, agent.ended) for agent in agents]
+    rows.append(make_row("total", [session for agent in agents for session in agent.sessions], ""))
     widths = [max(len(columns[i]), *(len(row[i]) for row in rows)) for i in range(len(columns))]
     lines = ["  ".join(text.ljust(widths[i]) if i in (0, 9) else text.rjust(widths[i]) for i, text in enumerate(row)) for row in (columns, *rows)]
+    if any(session.result is None for agent in agents for session in agent.sessions):
+        lines.append("~ is an estimate and too low: a session without a result tells only a part of its output tokens")
     return "\n".join(lines)
 
 
@@ -347,7 +392,8 @@ def print_command(command, prompt_path):
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", type=int, required=True, help="port of the host")
+    parser.add_argument("--port", type=int, help="port of the host (needed without --host)")
+    parser.add_argument("--host", action="store_true", help="start a host without a window for the game (scripts/hextiles_host.py)")
     parser.add_argument("--agents", type=int, required=True, help="number of agents")
     parser.add_argument("--address", default="127.0.0.1", help="address of the host")
     parser.add_argument("--model", default=DEFAULT_MODEL, help="model of every session (default: the cheapest current one)")
@@ -359,11 +405,20 @@ def parse_arguments():
     parser.add_argument("--max-budget-usd", type=float, default=5.0, help="the limit of one session")
     parser.add_argument("--time-limit-minutes", type=float, default=60.0, help="the limit of the whole run")
     parser.add_argument("--max-restarts", type=int, default=3, help="how often a session that ends while the game runs is started again")
-    parser.add_argument("--autocompact", default="150000", help="auto-compact window of a session: auto, or at least 100000 tokens")
+    parser.add_argument("--autocompact", default="100000", help="auto-compact window of a session: auto, or at least 100000 tokens")
     parser.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"), help="effort level of the sessions (default: the one of the model)")
     parser.add_argument("--claude", default="claude", help="the command that starts a session")
     parser.add_argument("--dry-run", action="store_true", help="make the directories and print the commands, start nothing")
+    hextiles_host.add_game_arguments(parser)
     arguments = parser.parse_args()
+    if arguments.host:
+        if arguments.dry_run or (arguments.address != "127.0.0.1"):
+            parser.error("--host goes with neither --dry-run nor --address")
+        arguments.port = arguments.port or hextiles_host.hextiles_verify.find_free_port()
+    elif hextiles_host.get_game_arguments(arguments):
+        parser.error(f"{hextiles_host.get_game_arguments(arguments)[0]} is for the host: give --host")
+    elif arguments.port is None:
+        parser.error("--port or --host is needed")
     if not (1 <= arguments.port <= 65535):
         parser.error("--port is 1 to 65535")
     names = list(arguments.names) if arguments.names else list(DEFAULT_NAMES)
@@ -378,6 +433,8 @@ def parse_arguments():
     arguments.names = names[:arguments.agents]
     arguments.claude_command = shlex.split(arguments.claude)
     arguments.agent_executable = os.path.abspath(arguments.agent_executable or get_default_agent_executable())
+    if arguments.host and (arguments.hextiles is None):
+        arguments.hextiles = os.path.join(os.path.dirname(arguments.agent_executable), "hextiles" + os.path.splitext(arguments.agent_executable)[1])
     arguments.definitions = os.path.abspath(arguments.definitions or os.path.join(REPO_ROOT, "res", "hextiles"))
     if not arguments.dry_run:
         if not os.path.isfile(arguments.agent_executable):
@@ -410,6 +467,47 @@ def lock_directory(root):
     return file
 
 
+HOST_STOP_TIME_S = 90  # it ends hextiles and copies the recording
+
+
+class Host_process:
+    """scripts/hextiles_host.py as a child. It stops at the end of its input, so also when this process is killed."""
+
+    def __init__(self, arguments):
+        command = [sys.executable, os.path.join(REPO_ROOT, "scripts", "hextiles_host.py"), "--stop-at-end-of-input",
+                   "--port", str(arguments.port), "--agents", str(arguments.agents), *hextiles_host.get_game_arguments(arguments)]
+        self.is_open = threading.Event()   # the lobby is there, or the process has ended
+        self.has_lobby = False
+        self._process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True)
+        self._reader = threading.Thread(target=self._read_output, daemon=True)
+        self._reader.start()
+
+    def _read_output(self):
+        for line in self._process.stdout:
+            text = line.decode("utf-8", errors="replace").rstrip("\n")
+            print(f"host: {text}", flush=True)
+            if text.startswith(hextiles_host.LOBBY_TEXT):
+                self.has_lobby = True
+                self.is_open.set()
+        self.is_open.set()
+
+    def has_failed(self):
+        return (self._process.poll() or 0) != 0
+
+    def close(self):
+        try:
+            self._process.stdin.close()
+        except OSError:
+            pass
+        try:
+            self._process.wait(timeout=HOST_STOP_TIME_S)
+        except subprocess.TimeoutExpired:
+            print(f"the host did not end: killing its pid {self._process.pid}", flush=True)
+            self._process.kill()
+            self._process.wait()
+        self._reader.join(timeout=5)
+
+
 def run(arguments, root, agents, stop_event, stop_reasons):
     prompt_path = os.path.join(root, "prompt.txt")
     with open(prompt_path, "w", encoding="utf-8") as file:
@@ -424,6 +522,21 @@ def run(arguments, root, agents, stop_event, stop_reasons):
             print(f"restart, while {agent.outcome_path} says {OUTCOME_IN_GAME} after a session has ended: the same command with the first argument {RESTART_TEXT!r}", flush=True)
         return 0
 
+    if not arguments.host:
+        return run_sessions(arguments, agents, stop_event, stop_reasons, None)
+    host = Host_process(arguments)
+    try:
+        while not host.is_open.wait(0.2) and not stop_event.is_set():
+            pass
+        if not host.has_lobby and not stop_event.is_set():
+            print("the host opened no lobby", flush=True)
+            return 1
+        return run_sessions(arguments, agents, stop_event, stop_reasons, host)
+    finally:
+        host.close()
+
+
+def run_sessions(arguments, agents, stop_event, stop_reasons, host):
     deadline = time.monotonic() + (arguments.time_limit_minutes * 60.0)
     threads = [threading.Thread(target=run_agent, args=(agent, stop_event)) for agent in agents]
     for thread in threads:
@@ -431,6 +544,9 @@ def run(arguments, root, agents, stop_event, stop_reasons):
     while any(thread.is_alive() for thread in threads) and not stop_event.is_set():
         if time.monotonic() >= deadline:
             stop_reasons.append("the time limit")
+            stop_event.set()
+        if (host is not None) and host.has_failed():
+            stop_reasons.append("the host has ended")
             stop_event.set()
         for thread in threads:
             thread.join(timeout=0.2)

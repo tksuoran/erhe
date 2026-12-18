@@ -7,6 +7,8 @@ erhe_target_sources_grouped(
     agent_advice.hpp
     agent_format.cpp
     agent_format.hpp
+    agent_orders.cpp
+    agent_orders.hpp
     agent_tools.cpp
     agent_tools.hpp
     attack_odds.cpp

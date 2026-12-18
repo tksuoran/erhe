@@ -58,12 +58,18 @@ void write_play(const Player_view& view, const Game_parameters& parameters, std:
         "HEXTILES: {} players on {}x{} hexes. The last player with a unit or a city wins.\n"
         "\n"
         "HOW TO PLAY\n"
-        "wait returns when your round begins and tells what has changed. Then give all orders of the round in one call of command, ending with end_round, "
+        "wait returns when your round begins and tells what has changed. Then give the orders of the round in one call of command, end_round last, "
         "and call wait again. When you need to know more about a unit first, call get_moves. The status line tells the seconds left of your turn; "
         "when they run out, the turn ends by itself.\n"
+        "Decide about every unit in every round: each unit that can act and each city that makes nothing needs an order, and end_round is refused with the list of their ids until all have one. "
+        "An order is a command of this round that was carried out, a goto that still runs, or sentry; skip is for a unit that has nothing useful to do. "
+        "Units that can not act, and cities that make something, need none.\n"
         "First things: let every city make something at once, early on a type that is quick to make; send each unit to another city to take, capture it, "
-        "let it make units too. Explore with units that have nothing to take. From turn {} on attack where the odds are good, and keep a unit in cities near enemies.\n"
-        "Commands, each one string; they run in order until one is refused:\n"
+        "let it make units too. Explore with units that have nothing to take.\n"
+        "Cities win the game: they make the units. From turn {} on take those of the enemy. Attack with superior numbers: bring several units next to one target, "
+        "fire the guns first, attack in the same round where the odds are good and finish what is damaged. A few at a time are lost, and a city heals. "
+        "Keep a unit in cities near enemies; the others belong to the front, not on sentry.\n"
+        "Commands, each one string; they run in order, and one that is refused does not stop the others:\n"
         "{}",
         view.players.size(), map.width(), map.height(), parameters.protection_turn_count + 1, Command_batch::get_command_formats()
     );

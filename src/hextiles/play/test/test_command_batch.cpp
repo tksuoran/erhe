@@ -1,7 +1,5 @@
-#include "agent_tools.hpp"
-#include "game_fixture.hpp"
+#include "agent_batch_fixture.hpp"
 #include "player_view.hpp"
-#include "rules_session.hpp"
 #include "session_fixture.hpp"
 
 #include <algorithm>
@@ -13,70 +11,21 @@
 
 namespace hextiles::test {
 
-class Command_batch_test : public Game_fixture
+class Command_batch_test : public Agent_batch_fixture
 {
-protected:
-    void SetUp() override
-    {
-        Game_fixture::SetUp();
-        state.turn = state.parameters.protection_turn_count + 1; // one round for each turn, and attacks
-        connect();
-    }
-
-    void TearDown() override { tools.set_session(nullptr); }
-
-    void connect()
-    {
-        tools.set_session(nullptr);
-        session.emplace(state);
-        tools.set_session(&session.value());
-        session->report();
-        static_cast<void>(tools.get_state(State_detail::full));
-    }
-
-    // What the process of the agent does: polls the session, whether anyone asks or not
-    void poll()
-    {
-        for (int i = 0; (i < 1000) && session->has_command(); ++i) {
-            session->answer();
-            tools.update();
-        }
-        ASSERT_FALSE(session->has_command());
-    }
-
-    [[nodiscard]] auto run(const std::vector<std::string>& commands) -> std::string
-    {
-        tools.start_commands(commands);
-        poll();
-        const std::optional<Tool_result> result = tools.take_command_result();
-        EXPECT_TRUE(result.has_value());
-        return result.has_value() ? result->text : std::string{};
-    }
-
-    // The other player ends its turn, and the agent is told
-    void end_turn_of_other()
-    {
-        std::vector<Game_event> other_events;
-        ASSERT_EQ(execute(get_tiles(), state, 1, End_round_command{}, other_events), Command_result::ok);
-        session->show(other_events);
-    }
-
-    [[nodiscard]] static auto has(const std::string& text, const std::string& part) -> bool { return text.find(part) != std::string::npos; }
-
-    std::optional<Rules_session> session;
-    Agent_tools                  tools{get_tiles()};
 };
 
-TEST_F(Command_batch_test, commands_run_in_order_until_one_is_refused)
+TEST_F(Command_batch_test, a_refused_command_does_not_stop_the_others)
 {
-    const std::string text = run({"produce u1 Infantry", "move u2 S S", "move u2 S", "rename u1 Rome", "end_round"});
+    const std::string text = run({"produce u1 Infantry", "move u2 S S", "move u2 S", "fly u2", "rename u1 Rome", "end_round"});
     EXPECT_TRUE(text.starts_with("1 ok\n2 ok\n3 REFUSED 'move u2 S' not_enough_move_points: u2 has 0 of 30, Plain2 at 0,7 costs 15.")) << text;
-    EXPECT_TRUE(has(text, "\n4-5 not carried out\n")) << text;
-    EXPECT_EQ(session->commands.size(), 4u); // two steps
+    EXPECT_TRUE(has(text, "\n4 REFUSED 'fly u2' unknown_command: ")) << text;
+    EXPECT_TRUE(has(text, "\n5 ok\n6 ok\n")) << text;
+    EXPECT_EQ(session->commands.size(), 6u); // two steps
     EXPECT_EQ(state.find_unit(infantry[0])->location, (Tile_coordinate{0, 6}));
     EXPECT_EQ(state.find_unit(cities[0])->production, infantry_unit_type);
-    EXPECT_TRUE(state.find_unit(cities[0])->name.empty());
-    EXPECT_EQ(state.current_player, 0);
+    EXPECT_EQ(state.find_unit(cities[0])->name, "Rome");
+    EXPECT_EQ(state.current_player, 1);
     EXPECT_TRUE(has(text, "u2 Infantry 0,6 mp0/30")) << text; // the changes
     EXPECT_FALSE(has(text, "PLAYERS")) << text;
 }
@@ -109,8 +58,8 @@ TEST_F(Command_batch_test, a_goto_goes_on_in_the_next_rounds_when_nobody_asks)
     }
     state.map.hex_circle({0, 6}, 0, 4, [this](const Tile_coordinate position) -> void { state.known_terrain[0].learn(position, state.map.get_terrain_tile(position)); });
     connect();
-    const std::string first = run({"goto u2 0,9", "end_round"});
-    EXPECT_TRUE(first.starts_with("1 ok: at 0,6, 3 hexes to go, 2 more rounds\n2 ok\n")) << first;
+    const std::string first = run({"goto u2 0,9", "skip u1", "end_round"});
+    EXPECT_TRUE(first.starts_with("1 ok: at 0,6, 3 hexes to go, 2 more rounds\n2 ok\n3 ok\n")) << first;
     EXPECT_TRUE(has(first, "P2 plays")) << first;
     EXPECT_FALSE(tools.is_wait_over());
 
@@ -135,7 +84,7 @@ TEST_F(Command_batch_test, a_goto_that_stops_tells_why)
 {
     state.find_unit(infantry[0])->move_points = 15;
     connect();
-    std::string text = run({"goto u2 0,6", "end_round"});
+    std::string text = run({"goto u2 0,6", "skip u1", "end_round"});
     EXPECT_TRUE(has(text, "1 ok: at 0,5, 1 hexes to go, 1 more rounds")) << text;
     static_cast<void>(add(1, infantry_unit_type, {1, 5}));
     end_turn_of_other();
@@ -144,16 +93,14 @@ TEST_F(Command_batch_test, a_goto_that_stops_tells_why)
     EXPECT_TRUE(has(text, "Your u2 gave up its goto 0,6 at 0,5: an enemy is next to it.")) << text;
     EXPECT_TRUE(has(text, "YOUR UNITS new or changed\nu2 Infantry 0,5\n")) << text; // no goto any more, and full mp
 
-    text = run({"goto u2 15,15"});
-    EXPECT_TRUE(has(text, "REFUSED 'goto u2 15,15' hex_not_explored: u2 to 15,15.")) << text;
     text = run({"goto u2 1,5"});
     EXPECT_TRUE(has(text, "enemy_in_hex")) << text;
 }
 
 TEST_F(Command_batch_test, a_command_after_the_end_of_the_turn_is_not_sent)
 {
-    std::string text = run({"end_round", "move u2 S"});
-    EXPECT_TRUE(text.starts_with("1 ok\n2 REFUSED 'move u2 S' turn_over: Your turn ended before this command")) << text;
+    std::string text = run({"skip u1 u2", "end_round", "move u2 S"});
+    EXPECT_TRUE(text.starts_with("1 ok\n2 ok\n3 REFUSED 'move u2 S' turn_over: Your turn ended before this command")) << text;
     EXPECT_EQ(session->commands.size(), 1u);
     text = run({"move u2 S", "end_round"});
     EXPECT_TRUE(text.starts_with("1 REFUSED 'move u2 S' not_your_turn: ")) << text;
@@ -164,7 +111,7 @@ TEST_F(Command_batch_test, a_command_after_the_end_of_the_turn_is_not_sent)
 // The next own turn can begin before the batch looks again: the rest was meant for the last one
 TEST_F(Command_batch_test, the_rest_of_a_batch_does_not_run_in_a_later_turn)
 {
-    tools.start_commands(std::vector<std::string>{"end_round", "move u2 S"});
+    tools.start_commands(std::vector<std::string>{"skip u1 u2", "end_round", "move u2 S"});
     session->answer();
     end_turn_of_other();
     ASSERT_TRUE(tools.get_control().is_own_turn());
@@ -179,8 +126,8 @@ TEST_F(Command_batch_test, a_batch_goes_on_in_the_next_round_of_the_same_turn)
 {
     state.turn = 1; // 12 rounds
     connect();
-    const std::string text = run({"move u2 S S", "end_round", "move u2 S S", "end_round"});
-    EXPECT_TRUE(text.starts_with("1 ok\n2 ok\n3 ok\n4 ok\nturn 1 round 3 of 12: YOUR TURN")) << text;
+    const std::string text = run({"produce u1 Infantry", "move u2 S S", "end_round", "move u2 S S", "end_round"});
+    EXPECT_TRUE(text.starts_with("1 ok\n2 ok\n3 ok\n4 ok\n5 ok\nturn 1 round 3 of 12: YOUR TURN")) << text;
     EXPECT_EQ(state.find_unit(infantry[0])->location, (Tile_coordinate{0, 8}));
 }
 
@@ -233,12 +180,12 @@ TEST_F(Command_batch_test, a_lost_connection_ends_the_batch)
 
     EXPECT_TRUE(run({"end_round"}).starts_with("1 REFUSED 'end_round' not_connected: "));
     connect();
-    tools.start_commands(std::vector<std::string>{"end_round"});
+    tools.start_commands(std::vector<std::string>{"skip u1 u2", "end_round"});
     session->answer();
     tools.update();
     result = tools.take_command_result();
     ASSERT_TRUE(result.has_value());
-    EXPECT_TRUE(result->text.starts_with("1 ok\n")) << result->text;
+    EXPECT_TRUE(result->text.starts_with("1 ok\n2 ok\n")) << result->text;
 }
 
 TEST_F(Command_batch_test, a_new_session_ends_the_batch_and_tells_that_the_orders_are_gone)
@@ -255,7 +202,7 @@ TEST_F(Command_batch_test, a_new_session_ends_the_batch_and_tells_that_the_order
     EXPECT_EQ(tools.get_state(State_detail::changes).status, Tool_status::error);
     session->report();
     const std::string text = tools.get_state(State_detail::changes).text;
-    EXPECT_TRUE(has(text, "All goto orders are gone")) << text;
+    EXPECT_TRUE(has(text, "All goto and sentry orders are gone")) << text;
     EXPECT_TRUE(has(text, "PLAYERS")) << text; // everything
 }
 
@@ -269,7 +216,7 @@ TEST_F(Command_batch_test, the_end_of_the_game_ends_the_batch)
 
 TEST_F(Command_batch_test, resign_is_possible_outside_the_own_turn)
 {
-    static_cast<void>(run({"end_round"}));
+    static_cast<void>(run({"skip u1 u2", "end_round"}));
     EXPECT_TRUE(run({"resign"}).starts_with("1 ok\n"));
     EXPECT_EQ(state.winner, 1);
 }
@@ -309,7 +256,12 @@ TEST_F(Command_batch_test, every_wrong_command_has_its_error)
         Case{"capture u2",          "city_already_here"},
         Case{"fire u2 0,6",         "no_ranged_attack"},
         Case{"unload u2 N",         "unit_not_carried"},
-        Case{"load u2 u2",          "not_cargo_of_carrier"}
+        Case{"load u2 u2",          "not_cargo_of_carrier"},
+        Case{"skip",                "missing_argument: the form is skip <unit or city> [more of them]"},
+        Case{"skip all",            "bad_unit: 'all'"},
+        Case{"skip u5 u99",         "enemy_unit"},
+        Case{"sentry u1",           "not_for_city: u1"},
+        Case{"end_round",           "orders_missing: units u2; cities that make nothing u1."}
     }) {
         const std::string text = run({entry.command});
         EXPECT_TRUE(text.starts_with("1 REFUSED ")) << text;
@@ -373,13 +325,14 @@ TEST_F(Network_batch_test, an_agent_plays_its_turn_and_the_host_ends_the_next_on
     EXPECT_NE(state_text.find(" s left"), std::string::npos) << state_text;
 
     std::string city;
+    std::string units;
     for (const Unit& unit : tools.get_control().get_view()->own_units) {
-        city = is_city(get_tiles(), unit) ? "u" + std::to_string(unit.id) : city;
+        (is_city(get_tiles(), unit) ? city : units) += " u" + std::to_string(unit.id);
     }
-    tools.start_commands(std::vector<std::string>{"produce " + city + " Infantry", "end_round"});
+    tools.start_commands(std::vector<std::string>{"produce " + city + " Infantry", "skip " + units, "end_round"});
     std::optional<Tool_result> result;
     ASSERT_TRUE(poll_tools([&tools, &result]() -> bool { result = tools.take_command_result(); return result.has_value(); }));
-    EXPECT_TRUE(result->text.starts_with("1 ok\n2 ok\n")) << result->text;
+    EXPECT_TRUE(result->text.starts_with("1 ok\n2 ok\n3 ok\n")) << result->text;
 
     static_cast<void>(host.send_command(End_round_command{}));
     ASSERT_TRUE(poll_tools([&tools]() -> bool { return tools.is_wait_over(); }));

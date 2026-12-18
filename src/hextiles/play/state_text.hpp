@@ -14,6 +14,7 @@
 namespace hextiles {
 
 class Agent_names;
+class Agent_orders;
 class Player_control;
 class Player_view;
 class Session;
@@ -70,10 +71,10 @@ public:
     void add_news        (std::string sentence);
 
     // The agent gets the text: the next one has only what is different from it
-    [[nodiscard]] auto make(const Player_control& control, const Session& session, State_detail detail) -> std::string;
+    [[nodiscard]] auto make(const Player_control& control, const Agent_orders& agent_orders, const Session& session, State_detail detail) -> std::string;
 
     // Whose turn it is and what can be done in it
-    [[nodiscard]] auto make_status(const Player_control& control, const Session& session) const -> std::string;
+    [[nodiscard]] auto make_status(const Player_control& control, const Agent_orders& agent_orders, const Session& session) const -> std::string;
 
     [[nodiscard]] auto get_sites() const -> const std::vector<City_site>&;
 
@@ -108,7 +109,7 @@ private:
 
     void collect_players(const Player_view& view, const Session& session);
     void collect_cities (const Player_control& control, const Player_view& view);
-    void collect_units  (const Player_control& control, const Player_view& view);
+    void collect_units  (const Player_control& control, const Agent_orders& agent_orders, const Player_view& view);
     void collect_enemies(const Player_control& control, const Player_view& view);
     void collect_sites  (const Player_view& view);
 

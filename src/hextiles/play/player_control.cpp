@@ -560,6 +560,30 @@ void Player_control::cancel_orders(const unit_id_t unit)
     notify(Control_change::selection);
 }
 
+void Player_control::skip_unit(const unit_id_t unit)
+{
+    const Player_view* const view     = get_view();
+    const Unit* const        own_unit = (view != nullptr) ? view->find_own_unit(unit) : nullptr;
+    if (!is_own_turn() || (own_unit == nullptr) || is_city(m_tiles, *own_unit)) {
+        return;
+    }
+    m_orders.skip(unit);
+    update_hints();
+    notify(Control_change::selection);
+}
+
+void Player_control::set_sentry(const unit_id_t unit)
+{
+    const Player_view* const view     = get_view();
+    const Unit* const        own_unit = (view != nullptr) ? view->find_own_unit(unit) : nullptr;
+    if (!is_connected() || (own_unit == nullptr) || is_city(m_tiles, *own_unit)) {
+        return;
+    }
+    m_orders.set_sentry(unit);
+    update_hints();
+    notify(Control_change::selection);
+}
+
 void Player_control::load(const unit_id_t carrier, const unit_id_t unit)
 {
     send_command(Load_command{.carrier = carrier, .unit = unit});

@@ -72,6 +72,8 @@ public:
         return get_hex_index(position, static_cast<std::size_t>(m_state.map.width()));
     }
 
+    [[nodiscard]] auto is_blocked(const std::size_t index) const -> bool { return m_blocked[index]; }
+
     // 0 when the unit can not enter the terrain
     [[nodiscard]] auto get_cost(const Tile_coordinate position) const -> uint64_t
     {
@@ -178,6 +180,32 @@ auto find_path(
     }
     collect_path(previous, static_cast<std::size_t>(state.map.width()), search.get_index(unit.location), search.get_index(target), out_path);
     return Path_result::ok;
+}
+
+auto find_nearest_reachable(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate target) -> Tile_coordinate
+{
+    const Path_search        search{tiles, state, unit};
+    const std::size_t        width = static_cast<std::size_t>(state.map.width());
+    std::vector<uint64_t>    costs;
+    std::vector<std::size_t> previous;
+    search.run(std::nullopt, costs, previous);
+
+    Tile_coordinate nearest       = unit.location;
+    int             best_distance = state.map.distance(unit.location, target);
+    uint64_t        best_cost     = 0;
+    for (std::size_t index = 0; index < costs.size(); ++index) {
+        if ((costs[index] == unreached) || search.is_blocked(index)) {
+            continue;
+        }
+        const Tile_coordinate position = get_position(index, width);
+        const int             distance = state.map.distance(position, target);
+        if ((distance < best_distance) || ((distance == best_distance) && (costs[index] < best_cost))) {
+            nearest       = position;
+            best_distance = distance;
+            best_cost     = costs[index];
+        }
+    }
+    return nearest;
 }
 
 void Reach_map::update(const Tiles& tiles, const Game_state& state, const Unit& unit)

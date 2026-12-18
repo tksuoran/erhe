@@ -31,8 +31,15 @@ constexpr ImVec2      button_size{140.0f, 0.0f};
 constexpr int         minimum_player_count = 2;
 constexpr std::size_t max_shown_addresses  = 4;
 
-constexpr int         land_map_width       = 64;
-constexpr int         land_map_height      = 36;
+class Land_map_dimensions
+{
+public:
+    int         width;
+    int         height;
+    const char* name;
+};
+
+constexpr std::array<Land_map_dimensions, 3> c_land_map_sizes{{{64, 36, "64x36"}, {96, 54, "96x54"}, {128, 72, "128x72"}}}; // in the order of Land_map_size
 
 constexpr std::array<const char*, 2> c_map_choices{"Map of the Map Editor", "One Land Mass"}; // in the order of Map_choice
 
@@ -72,6 +79,16 @@ void find_addresses(std::vector<std::string>& out_addresses)
     }
 }
 
+}
+
+auto parse_land_map_size(const std::string_view text) -> std::optional<Land_map_size>
+{
+    for (std::size_t i = 0; i < c_land_map_sizes.size(); ++i) {
+        if (text == c_land_map_sizes[i].name) {
+            return static_cast<Land_map_size>(i);
+        }
+    }
+    return std::nullopt;
 }
 
 Host_window::Host_window(
@@ -147,11 +164,31 @@ void Host_window::set_map_choice(const Map_choice choice)
     }
     m_map_choice = choice;
     if ((choice == Map_choice::one_land_mass) && !m_land_map) {
-        m_land_map = std::make_unique<Map>();
-        m_land_map->reset(land_map_width, land_map_height);
-        m_map_editor.generate_land_mass(*m_land_map, Next_map::same);
+        make_land_map();
     }
     update_game();
+}
+
+void Host_window::make_land_map()
+{
+    const Land_map_dimensions& dimensions = c_land_map_sizes[static_cast<std::size_t>(m_land_map_size)];
+    if (!m_land_map) {
+        m_land_map = std::make_unique<Map>();
+    }
+    m_land_map->reset(dimensions.width, dimensions.height);
+    m_map_editor.generate_land_mass(*m_land_map, Next_map::same);
+}
+
+void Host_window::set_land_map_size(const Land_map_size size)
+{
+    if (size == m_land_map_size) {
+        return;
+    }
+    m_land_map_size = size;
+    if (m_land_map) {
+        make_land_map();
+        update_game();
+    }
 }
 
 void Host_window::set_turn_limit(const int seconds)
@@ -325,6 +362,22 @@ void Host_window::parameters_imgui()
     }
 }
 
+void Host_window::land_map_size_imgui()
+{
+    ImGui::SetNextItemWidth(90.0f);
+    if (ImGui::BeginCombo("##map_size", c_land_map_sizes[static_cast<std::size_t>(m_land_map_size)].name)) {
+        for (std::size_t i = 0; i < c_land_map_sizes.size(); ++i) {
+            const Land_map_size size = static_cast<Land_map_size>(i);
+            if (ImGui::Selectable(c_land_map_sizes[i].name, size == m_land_map_size)) {
+                set_land_map_size(size);
+            }
+        }
+        ImGui::EndCombo();
+    } else {
+        erhe::imgui::set_item_debug_label("Map Size");
+    }
+}
+
 void Host_window::layout_imgui()
 {
     ImGui::SeparatorText("Map");
@@ -340,9 +393,12 @@ void Host_window::layout_imgui()
     } else {
         erhe::imgui::set_item_debug_label("Map"); // ImGui tells the recorder no label of a combo
     }
-    const Map& map = get_map();
     ImGui::SameLine();
-    ImGui::Text("%d x %d", map.width(), map.height());
+    if (m_map_choice == Map_choice::one_land_mass) {
+        land_map_size_imgui();
+    } else {
+        ImGui::Text("%d x %d", get_map().width(), get_map().height());
+    }
     ImGui::SameLine();
     if (ImGui::Button("Generate Map")) {
         if (m_map_choice == Map_choice::one_land_mass) {

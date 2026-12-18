@@ -1,6 +1,7 @@
 #include "state_text.hpp"
 
 #include "agent_format.hpp"
+#include "agent_orders.hpp"
 #include "combat.hpp"
 #include "enemy_memory.hpp"
 #include "game_rules.hpp"
@@ -219,7 +220,7 @@ auto State_text::get_sites() const -> const std::vector<City_site>&
     return m_sites.get_sites();
 }
 
-auto State_text::make_status(const Player_control& control, const Session& session) const -> std::string
+auto State_text::make_status(const Player_control& control, const Agent_orders& agent_orders, const Session& session) const -> std::string
 {
     const Player_view&     view       = *control.get_view();
     const Game_parameters& parameters = control.get_known_state().parameters;
@@ -252,24 +253,28 @@ auto State_text::make_status(const Player_control& control, const Session& sessi
         return text;
     }
 
-    std::string waiting;
-    std::string idle;
-    std::size_t waiting_count = 0;
+    std::string units;
+    std::string cities;
+    std::size_t unit_count = 0;
     for (const Unit& unit : view.own_units) {
+        if (!agent_orders.needs_order(unit)) {
+            continue;
+        }
         if (is_city(m_tiles, unit)) {
-            idle += (unit.production == Unit_none) ? " " + to_unit_text(unit.id) : std::string{};
-        } else if (control.get_orders().is_waiting(unit.id)) {
-            ++waiting_count;
-            waiting += (waiting_count <= max_unit_rows) ? " " + to_unit_text(unit.id) : std::string{};
+            cities += " " + to_unit_text(unit.id);
+        } else {
+            ++unit_count;
+            units += (unit_count <= max_unit_rows) ? " " + to_unit_text(unit.id) : std::string{};
         }
     }
-    if (waiting_count > 0) {
-        text += fmt::format("can still act, without a goto:{}{}\n", waiting, (waiting_count > max_unit_rows) ? fmt::format(" and {} more", waiting_count - max_unit_rows) : "");
-    } else {
-        text += "no unit without a goto can act: end_round\n";
+    if (unit_count > 0) {
+        text += fmt::format("units that need an order:{}{}\n", units, (unit_count > max_unit_rows) ? fmt::format(" and {} more", unit_count - max_unit_rows) : "");
     }
-    if (!idle.empty()) {
-        text += fmt::format("cities that make nothing:{}\n", idle);
+    if (!cities.empty()) {
+        text += fmt::format("cities that make nothing and need an order:{}\n", cities);
+    }
+    if ((unit_count == 0) && cities.empty()) {
+        text += "all have an order: end_round\n";
     }
     return text;
 }
@@ -320,7 +325,7 @@ void State_text::collect_cities(const Player_control& control, const Player_view
     }
 }
 
-void State_text::collect_units(const Player_control& control, const Player_view& view)
+void State_text::collect_units(const Player_control& control, const Agent_orders& agent_orders, const Player_view& view)
 {
     const Unit_orders& orders = control.get_orders();
     m_units.rows.clear();
@@ -346,13 +351,13 @@ void State_text::collect_units(const Player_control& control, const Player_view&
         if (target.has_value()) {
             text += fmt::format(" goto {}", to_text(target.value()));
         }
-        Row row{.key = to_unit_text(unit.id), .text = std::move(text), .round_text = {}, .remark = {}};
+        Row row{.key = to_unit_text(unit.id), .text = std::move(text), .round_text = {}, .remark = orders.is_on_sentry(unit.id) ? "sentry" : ""};
         add_value(row.round_text, "mp", unit.move_points, type.move_points[0]);
         if (unit.shots_fired > 0) {
             row.round_text += fmt::format(" shots{}/{}", get_shots_left(type, unit), type.ranged_attack_count_per_turn);
         }
-        // Those that can act come first
-        const std::ptrdiff_t place = static_cast<std::ptrdiff_t>(orders.is_waiting(unit.id) ? waiting_count++ : m_units.rows.size());
+        // Those that need an order come first
+        const std::ptrdiff_t place = static_cast<std::ptrdiff_t>(agent_orders.needs_order(unit) ? waiting_count++ : m_units.rows.size());
         m_units.rows.insert(m_units.rows.begin() + place, std::move(row));
     }
 }
@@ -474,18 +479,18 @@ void State_text::write_news(std::string& out_text)
     m_dropped_news_count = 0;
 }
 
-auto State_text::make(const Player_control& control, const Session& session, const State_detail detail) -> std::string
+auto State_text::make(const Player_control& control, const Agent_orders& agent_orders, const Session& session, const State_detail detail) -> std::string
 {
     const Player_view& view         = *control.get_view();
     const State_detail written      = m_is_first ? State_detail::full : detail;
     const bool         is_own_turn  = view.current_player == view.player;
     const Round_news   round_news   = (is_own_turn && (m_round_count != m_given_round_count)) ? Round_news::own_round_began : Round_news::none;
-    std::string        text         = make_status(control, session);
+    std::string        text         = make_status(control, agent_orders, session);
     write_news(text);
 
     collect_players(view, session);
     collect_cities (control, view);
-    collect_units  (control, view);
+    collect_units  (control, agent_orders, view);
     collect_enemies(control, view);
     collect_sites  (view);
     const std::size_t status_size = text.size();

@@ -33,6 +33,14 @@ enum class Path_result : unsigned int {
     std::vector<Tile_coordinate>& out_path
 ) -> Path_result;
 
+// The explored hex nearest to the target that the unit can reach and stay in, by the rules of find_path(); its own location when none is nearer
+[[nodiscard]] auto find_nearest_reachable(
+    const Tiles&      tiles,
+    const Game_state& state, // of a Known_state
+    const Unit&       unit,
+    Tile_coordinate   target
+) -> Tile_coordinate;
+
 // All the ways of one unit, by the rules of find_path()
 class Reach_map
 {

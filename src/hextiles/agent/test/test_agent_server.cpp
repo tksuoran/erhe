@@ -98,6 +98,22 @@ protected:
 
     [[nodiscard]] auto has_reply(const std::string& id) const -> bool { return !find(id).is_null(); }
 
+    // With a skip for everyone who needs an order
+    void send_end_round(const std::string& id)
+    {
+        send("90", "get_state");
+        const std::string text = text_of(find("90"));
+        std::string       ids;
+        for (const std::string title : {"units that need an order:", "cities that make nothing and need an order:"}) {
+            const std::size_t begin = text.find(title);
+            if (begin != std::string::npos) {
+                ids += text.substr(begin + title.size(), text.find('\n', begin) - begin - title.size());
+            }
+        }
+        replies.clear();
+        send(id, "command", ids.empty() ? R"({"commands":["end_round"]})" : R"({"commands":["skip)" + ids + R"(","end_round"]})");
+    }
+
     std::filesystem::path          directory;
     std::unique_ptr<Agent_server>  server;
     std::unique_ptr<Bot_player>    bot;
@@ -141,7 +157,7 @@ TEST_F(Agent_server_test, a_wait_in_the_lobby_returns_when_the_game_starts_and_i
 TEST_F(Agent_server_test, a_wait_in_the_turn_of_another_returns_at_its_timeout_and_a_second_call_waits_for_the_first)
 {
     ASSERT_NO_FATAL_FAILURE(join_bot_and_start());
-    send("1", "command", R"({"commands":["end_round"]})");
+    send_end_round("1");
     ASSERT_TRUE(run_until([this]() -> bool { return has_reply("1"); }));
     EXPECT_FALSE(find("1")["result"]["isError"].get<bool>()) << text_of(find("1"));
     // The host and the bot are not polled: nobody moves
@@ -163,7 +179,7 @@ TEST_F(Agent_server_test, a_wait_in_the_turn_of_another_returns_at_its_timeout_a
 TEST_F(Agent_server_test, a_cancelled_wait_gets_no_answer_and_a_call_behind_it_runs)
 {
     ASSERT_NO_FATAL_FAILURE(join_bot_and_start());
-    send("1", "command", R"({"commands":["end_round"]})");
+    send_end_round("1");
     ASSERT_TRUE(run_until([this]() -> bool { return has_reply("1"); }));
     send("2", "wait", R"({"timeout_s":30})");
     send("3", "wait", R"({"timeout_s":30})");
@@ -181,7 +197,7 @@ TEST_F(Agent_server_test, a_cancelled_wait_gets_no_answer_and_a_call_behind_it_r
 TEST_F(Agent_server_test, a_wait_in_the_turn_of_another_returns_when_the_turn_comes)
 {
     ASSERT_NO_FATAL_FAILURE(join_bot_and_start());
-    send("1", "command", R"({"commands":["end_round"]})");
+    send_end_round("1");
     ASSERT_TRUE(run_until([this]() -> bool { return has_reply("1"); }));
     send("2", "wait", R"({"timeout_s":50})");
     ASSERT_TRUE(run_until([this]() -> bool { return has_reply("2"); }));

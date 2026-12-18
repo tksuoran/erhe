@@ -42,6 +42,7 @@ public:
     void update(const Tiles& tiles, const Game_state& state, int player);
 
     void skip          (unit_id_t unit);
+    void set_sentry    (unit_id_t unit);
     void toggle_sentry (unit_id_t unit);
     void wake          (unit_id_t unit); // no longer skipped or on sentry
     void set_move_to   (const Game_state& state, unit_id_t unit, Tile_coordinate target);

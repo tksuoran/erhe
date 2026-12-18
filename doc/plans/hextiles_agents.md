@@ -321,24 +321,9 @@ $0.25 for each agent without its output tokens. Seen: 94 refused orders dropped 
 attacked; 62 of 312 `command` calls were only `end_round`; `goto` to unexplored hexes was refused 14 times; the table of the
 launcher shows zeros for a session that it stopped; prompts over 100000 tokens cost five times as much per token.
 
-10a. What the first game showed (`opus`). Rulings (user, 2026-12-18): "Require agents to choose orders for all units"; "Use bigger map for next
-    game"; and "It is ok if the game does not end".
-    - `end_round` of an agent is refused while a unit that can act, or a city that makes nothing, has no order in this round; the refusal lists
-      them. An order is any command that was carried out this round, a `goto` that runs, or one of the new commands `skip <units>` (this
-      round) and `sentry <units>`, each with several ids. A sentry of an agent wakes, with news, when an enemy comes into sight near it, when it is
-      damaged, and after 5 rounds, so that no unit is forgotten. It is a rule of the tools, not of the game: the host, bots and
-      humans do not change, and the turn limit still ends a turn.
-    - A refused command does not end the batch: the others are carried out, each with its line. `end_round` behind a refused command is
-      carried out only when every unit has its order by then.
-    - `goto` to an unexplored hex goes to the explored hex nearest to it that the unit can reach, and the line says so.
-    - The rules text, the advice table and the prompt of the launcher follow: every unit gets an order in each turn, attack with
-      superior numbers, take cities; "be quick" goes, since a turn took 3 of its 60 seconds.
-    - The size of One Land Mass can be chosen in the Host Game window (64 x 36, 96 x 54, 128 x 72) and in the script step `host` (`map_size`).
-    - The launcher takes the tokens of a session without a result from its messages and marks the cost as an estimate or unknown, and its default
-      for `--autocompact` is 100000.
-    - `scripts/hextiles_agents.py --host` (or a small script beside it) starts the headless observer host of a game with a map size, city counts
-      and a seed, prints the turns as they end, and puts the recording into `state/hextiles/recordings/` of the repository.
-    Check: cases in `hextiles_play_tests` and `hextiles_agent_tests`, the groups agents and launcher. Re-run: the group agents.
+Step 10a (what the first game showed) is built: `doc/hextiles.md` "Texts for agents", "Running a game of AI agents". Rulings behind it (user,
+2026-12-18): "Require agents to choose orders for all units"; "Use bigger map for next game"; "It is ok if the game does not end". The map of a
+size is the same at every program start; the seed changes cities, starts and battles only.
 
 10b. The second game (orchestrator), headless, on 128 x 72, with the limits of the first one ($2 and one restart for each agent); the user
     watches the recording. The measured cost per round and per game goes into `doc/hextiles.md`.

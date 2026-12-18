@@ -76,6 +76,8 @@ public:
     auto send_command (const Game_command& command) -> uint32_t;
     auto order_move_to(unit_id_t unit, Tile_coordinate target) -> Path_result; // on the own turn, for a unit on the map that can move
     void cancel_orders(unit_id_t unit);
+    void skip_unit    (unit_id_t unit); // on the own turn; not for a city, as the next one
+    void set_sentry   (unit_id_t unit);
     void take_order_ends(std::vector<Order_end>& out_ends); // as Unit_orders::take_ends()
 
     [[nodiscard]] auto get_view           () const -> const Player_view* override;

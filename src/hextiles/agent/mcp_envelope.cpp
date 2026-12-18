@@ -21,7 +21,7 @@ using json = nlohmann::json;
 
 constexpr std::size_t max_unit_text_length    = 24;
 constexpr std::size_t max_center_text_length  = 32;
-constexpr std::size_t max_command_length      = 512;
+constexpr std::size_t max_command_length      = 1024; // skip and sentry list many units
 constexpr std::size_t max_command_count       = 4 * max_batch_size; // up to here the tool itself tells how many are too many
 constexpr std::size_t max_name_text_length    = 64;
 
@@ -87,8 +87,8 @@ constexpr std::array<const char*, 3> c_supported_versions = {"2025-06-18", "2025
     ));
     tools.push_back(make_tool(
         "command",
-        "Commands in order, until one is refused. In your turn, after wait. Verbs: move u7 N NE, goto u7 34,12, produce u3 Infantry, capture u7, "
-        "load u9 u7, unload u7 SE, fire u7 34,12, rename u3 name, cancel u7, end_round, resign. A turn ends with end_round.",
+        "Commands in order, in your turn, after wait; a refused one does not stop the others. Verbs: move u7 N NE, goto u7 34,12, produce u3 Infantry, capture u7, "
+        "load u9 u7, unload u7 SE, fire u7 34,12, skip u7 u9, sentry u7, rename u3 name, cancel u7, end_round, resign. end_round needs an order for every unit.",
         make_schema(
             {{"commands", {{"type", "array"}, {"items", {{"type", "string"}}}, {"minItems", 1}, {"maxItems", max_batch_size}}}},
             {"commands"}
@@ -215,7 +215,7 @@ private:
             }
             for (const json& command : commands) {
                 if (!command.is_string() || (command.get_ref<const std::string&>().size() > max_command_length)) {
-                    check.set_error(make_tool_error_text("a command is not a string of at most 512 bytes", "send a list of strings"));
+                    check.set_error(make_tool_error_text(fmt::format("a command is not a string of at most {} bytes", max_command_length), "send a list of strings"));
                     return false;
                 }
                 call.commands.push_back(command.get<std::string>());

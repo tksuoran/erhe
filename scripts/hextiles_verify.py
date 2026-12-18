@@ -38,7 +38,8 @@ Groups; without an --only-* option all of them run:
   --only-launcher scripts/hextiles_agents.py with scripts/hextiles_fake_claude.py in place of claude, against a host that observes: the
                  directories and commands of --dry-run, what is refused, a game of two stand-ins of which one ends its session early and
                  is started again, the table at the end, the isolation flags, a game of three with a player who is out, a stop by
-                 SIGTERM and a second run that takes the game up again, a stop at the time limit; no process is left
+                 SIGTERM and a second run that takes the game up again, a stop at the time limit, a game with --host
+                 (scripts/hextiles_host.py) on the biggest map; no process is left
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -2511,11 +2512,25 @@ def play_agent_turn(agent, role, notes):
         notes.append(f"{agent.name}: wait returned without the turn: {text[:200]!r}")
         return text
     state = parse_agent_state(agent.call("get_state", {"full": True})[1])
-    commands = agent_turn_commands(agent, state, role) + ["end_round"]
-    is_error, text = agent.call("command", {"commands": commands})
-    notes.append(f"{agent.name} {commands} -> {text!r}")
+    text = command_and_end_round(agent, agent_turn_commands(agent, state, role), notes)
     agent.command_texts.append(text)
     return text
+
+
+def command_and_end_round(agent, commands, notes):
+    """The commands, and a skip for those that the refused end_round lists."""
+    is_error, text = agent.call("command", {"commands": [*commands, "end_round"]})
+    notes.append(f"{agent.name} {commands} -> {text!r}")
+    missing = re.search(r"orders_missing: ([^.]*)\.", text)
+    if missing is None:
+        return text
+    skip = "skip " + " ".join(re.findall(r"u\d+", missing.group(1)))
+    is_error, last_text = agent.call("command", {"commands": [skip, "end_round"]})
+    notes.append(f"{agent.name} {skip} -> {last_text!r}")
+    agent.skip_count += 1
+    if not last_text.startswith("1 ok\n2 ok\n"):
+        check("GAME OVER" in last_text, f"the ids of a refused end_round are enough for a skip: {last_text[:200]!r}")
+    return text + last_text
 
 
 def play_agents(host, agents, roles, turn_limit, is_done=lambda: False, hooks=None, notes=None):
@@ -2524,6 +2539,7 @@ def play_agents(host, agents, roles, turn_limit, is_done=lambda: False, hooks=No
     notes = notes if notes is not None else []
     for agent in agents:
         agent.fired_count = 0
+        agent.skip_count = 0
         agent.is_attacking = False
         agent.command_texts = []
     first_texts = [agent.call("wait", {"timeout_s": 10})[1] for agent in agents]
@@ -2556,6 +2572,7 @@ def play_agents(host, agents, roles, turn_limit, is_done=lambda: False, hooks=No
                     order[order.index(replacement[0])] = replacement[1]
                     agents[agents.index(replacement[0])] = replacement[1]
                     replacement[1].fired_count = replacement[0].fired_count
+                    replacement[1].skip_count = replacement[0].skip_count
                     replacement[1].is_attacking = replacement[0].is_attacking
                     replacement[1].command_texts = replacement[0].command_texts
     return order, turn, is_over
@@ -2713,6 +2730,7 @@ def play_agent_games(host, players):
         commands = "\n".join(text for agent in order for text in agent.command_texts)
         check(is_over, f"the game is played to the end by the commands, in turn {turn}" if is_over else f"the game was not over in {turn} turns, one resigned")
         check(re.search(r"ok: attacked", commands) is not None, "units have attacked")
+        check(sum(agent.skip_count for agent in order) > 0, "an end_round without an order for everyone was refused, and its list was skipped")
         check(any("fire u" in note for note in notes), "a unit has fired")
         check(re.search(r"\bat \d+,\d+, \d+ hexes to go", commands) is not None, "units have moved by goto")
         check(re.search(r"City\d H_Panzer t\d+", "".join(order[0].texts) + "".join(order[1].texts)) is not None, "a city has been told to make units and has made them")
@@ -2764,7 +2782,8 @@ def play_capture_game(host):
             print("\n".join(note[:300] for note in notes[-6:]))
             return
         captured_text = next(text for text in captor.command_texts if "captured" in text)
-        check(re.match(r"\d+ ok\n\d+ ok\n", captured_text) is not None and "YOUR CITIES new or changed" in captured_text, "the capture is ok and the new city is in the changes of the result")
+        check(re.match(r"(\d+ ok.*\n)+\d+ REFUSED 'end_round' orders_missing: .*cities that make nothing u\d+", captured_text) is not None and "YOUR CITIES new or changed" in captured_text,
+              "the capture is ok, the new city is in the changes of the result, and it needs an order")
         loser = next(agent for agent in order if agent is not captor)
         is_error, text = loser.call("command", {"commands": ["resign"]})
         check("REFUSED" not in text, "the other one resigns")
@@ -2804,7 +2823,7 @@ def play_bot_game(host):
         for _ in range(3):
             is_error, text = ann.call("wait", {"timeout_s": 50})
             check("YOUR TURN" in text, "the agent has its turn beside a bot process")
-            ann.call("command", {"commands": ["end_round"]})
+            ann.call("command", {"commands": [*(f"skip {ids}" for ids in re.findall(r"need an order: ([u\d ]+)", text)), "end_round"]})
         view = host.play({"wait": {"min_turn": 3}})
         check(view["turn"] >= 3 and bot.is_running(), "the bot process plays its turns")
         ann.call("wait", {"timeout_s": 50})
@@ -2830,7 +2849,7 @@ def run_launcher(host, directory, port, *arguments, environment=None, keep=False
     """Starts the launcher with the stand-in; returns the process and the path of its output. keep takes the directory as it is."""
     if not keep:
         shutil.rmtree(directory, ignore_errors=True)
-    command = [sys.executable, *(launcher or (LAUNCHER,)), "--port", str(port), "--directory", directory, "--agent-executable", agent_executable(host),
+    command = [sys.executable, *(launcher or (LAUNCHER,)), *(("--port", str(port)) if port else ()), "--directory", directory, "--agent-executable", agent_executable(host),
                "--claude", claude or f"{shlex.quote(sys.executable)} {shlex.quote(FAKE_CLAUDE)}", *arguments]
     output_path = f"{directory}{tag}.out"
     with open(output_path, "w", encoding="utf-8") as output:
@@ -2915,7 +2934,7 @@ def check_dry_run(host, directory):
         check(all(os.path.isabs(arguments[arguments.index(flag) + 1]) for flag in ("--state", "--definitions")), "with absolute paths")
     command = commands[0]
     for flag in ("--strict-mcp-config", "--tools ''", "--restricted", "--permission-mode dontAsk", "--allowedTools mcp__hextiles__get_rules", "--model claude-haiku-5-5",
-                 "--no-session-persistence", "--output-format stream-json", "--max-budget-usd 5"):
+                 "--no-session-persistence", "--output-format stream-json", "--max-budget-usd 5", "--autocompact 100000"):
         check(flag in command, f"the command has {flag}")
     check("dangerously" not in text and "bypass" not in text, "and no flag that bypasses permissions")
     check(not os.path.exists(os.path.join(directory, "Ann", "fake_claude_arguments_1.json")), "nothing was started")
@@ -2987,6 +3006,10 @@ def check_launcher_time_limit(host, directory):
     check(table.get("Ann", {}).get("ended") == "stopped" and table.get("Bob", {}).get("ended") == "stopped", "the table says that both were stopped")
     pids = read_fake_pids(directory)
     check(len(pids) == 2 and wait_for_no_process(pids) == [], "and no process of theirs is left")
+    check([table["Ann"][column] for column in ("input", "output", "cache read", "cache write", "turns")] == ["2", "~3", "1 000", "500", "1"],
+          "the tokens of a session without a result are those of its messages, each id once")
+    cost = ((2 * 0.10) + (3 * 0.50) + (500 * 0.20) + (1000 * 0.01)) / 1e6
+    check(table["Ann"]["cost USD"] == f"~{cost:.4f}" and table["total"]["cost USD"] == f"~{2 * cost:.4f}" and "~ is an estimate" in text, "and the cost is marked as an estimate")
 
 
 def wait_for_output(process, output_path, part, timeout_s=60):
@@ -3091,6 +3114,43 @@ def check_launcher_out_and_stop(host, directory):
                 started.wait()
 
 
+def check_launcher_with_a_host(host, directory):
+    """--host: the launcher starts the host too, which ends with it and leaves the recording."""
+    recordings = directory + "_recordings"
+    shutil.rmtree(recordings, ignore_errors=True)
+    process, output_path = run_launcher(host, directory, 0, "--host", "--agents", "2", "--map-size", "128x72", "--seed", "7", "--land-cities", "12", "--recordings", recordings,
+                                        "--time-limit-minutes", "5", environment={"FAKE_CLAUDE_RESIGN_NAME": "Bob"})
+    code, text = finish_launcher(process, output_path)
+    print(text, flush=True)
+    check(code == 0 and re.search(r"host: game started: .* on 128x72", text) is not None, "--host starts a host without a window with a map of the size")
+    check("host: turn 3 ended: P1 " in text and "host: game over in turn" in text, "which tells the turns and the end")
+    paths = [os.path.join(recordings, name) for name in os.listdir(recordings)]
+    check(len(paths) == 1 and paths[0].endswith(".jsonl"), "and leaves the recording in the directory")
+    header, _, lines = read_recording(paths[0])
+    check(header["parameters"]["seed"] == 7 and header["parameters"]["land_city_count"] == 12 and any(line["type"] == "end" for line in lines), "of this game, to its end")
+    check(sum(line["type"] == "note" for line in lines) == 2, "with the notes that the agents wrote after it")
+    host_pid = int(re.search(r"host: hextiles has pid (\d+)", text).group(1))
+    check(wait_for_no_process([host_pid, *read_fake_pids(directory)]) == [], "no process is left")
+
+    process, output_path = run_launcher(host, directory, 0, "--host", "--agents", "2", "--recordings", recordings, "--time-limit-minutes", "5")
+    wait_for_output(process, output_path, "host: turn 2 ended")
+    process.kill()  # so that it can stop nothing itself
+    process.wait()
+    with open(output_path, encoding="utf-8") as file:
+        host_pid = int(re.search(r"host: hextiles has pid (\d+)", file.read()).group(1))
+    check(wait_for_no_process([host_pid], 60) == [], "a launcher that is killed takes the host with it")
+    def has_copy():
+        return len([name for name in os.listdir(recordings) if name.endswith(".jsonl")]) == 2
+    deadline = time.monotonic() + 30
+    while not has_copy() and time.monotonic() < deadline:
+        threading.Event().wait(0.1)
+    check(has_copy(), "and the recording is kept")
+    sessions = read_fake_pids(directory)[::2]  # they outlive a launcher that is killed
+    for pid in wait_for_no_process(sessions, 1):
+        os.kill(pid, signal.SIGTERM)
+    check(wait_for_no_process(read_fake_pids(directory)) == [], "no process is left")
+
+
 def play_launcher_games(host, players):
     base = host.working_directory + "_launcher"
     check_dry_run(host, base + "_dry")
@@ -3099,6 +3159,7 @@ def play_launcher_games(host, players):
     check_launcher_game(host, base + "_game")
     check_launcher_out_and_stop(host, base + "_out")
     check_launcher_time_limit(host, base + "_limit")
+    check_launcher_with_a_host(host, base + "_host")
 
 
 def main():

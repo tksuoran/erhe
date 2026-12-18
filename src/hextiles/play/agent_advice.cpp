@@ -78,7 +78,7 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::no_commands,       "no_commands",       "Give a list of strings, for example [\"move u7 N\", \"end_round\"]."},
     Advice<Tool_error>{Tool_error::too_many_commands, "too_many_commands", "Nothing was carried out: send fewer in one call."},
     Advice<Tool_error>{Tool_error::batch_running,     "batch_running",     "The commands of the last call are still being carried out: call again."},
-    Advice<Tool_error>{Tool_error::unknown_command,   "unknown_command",   "There are move, goto, capture, produce, fire, load, unload, rename, cancel, end_round, resign."},
+    Advice<Tool_error>{Tool_error::unknown_command,   "unknown_command",   "There are move, goto, capture, produce, fire, load, unload, skip, sentry, rename, cancel, end_round, resign."},
     Advice<Tool_error>{Tool_error::missing_argument,  "missing_argument",  "Give the whole command."},
     Advice<Tool_error>{Tool_error::extra_argument,    "extra_argument",    "Give one command in each string."},
     Advice<Tool_error>{Tool_error::bad_unit,          "bad_unit",          "A unit is its id as in get_state, for example u7."},
@@ -87,7 +87,7 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::bad_direction,     "bad_direction",     "Directions are N NE SE S SW NW."},
     Advice<Tool_error>{Tool_error::bad_hex,           "bad_hex",           "A hex is x,y without spaces, for example 12,5."},
     Advice<Tool_error>{Tool_error::hex_not_on_map,    "hex_not_on_map",    "Take x below the width and y below the height of the map."},
-    Advice<Tool_error>{Tool_error::hex_not_explored,  "hex_not_explored",  "goto needs an explored hex: go to one that get_moves lists under explore."},
+    Advice<Tool_error>{Tool_error::hex_not_explored,  "hex_not_explored",  "The unit is as near to it as explored hexes let it come: take a hex that get_moves lists under explore, or a carrier."},
     Advice<Tool_error>{Tool_error::enemy_in_hex,      "enemy_in_hex",      "goto never attacks: go next to it, then move into its hex."},
     Advice<Tool_error>{Tool_error::no_way,            "no_way",            "No explored way leads there for this unit: explore, take another target or use a carrier."},
     Advice<Tool_error>{Tool_error::already_there,     "already_there",     "Give it something else to do, for example capture."},
@@ -95,6 +95,8 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::ambiguous_type,    "ambiguous_type",    "Several types begin so: give the whole name."},
     Advice<Tool_error>{Tool_error::bad_name,          "bad_name",          "A name has 1 to 32 bytes of UTF-8 without line breaks and no blank at its ends."},
     Advice<Tool_error>{Tool_error::bad_radius,        "bad_radius",        "Give a whole number from 1 to 8."},
+    Advice<Tool_error>{Tool_error::orders_missing,    "orders_missing",    "They need an order in each round: command them, or give them to skip or sentry by their ids, then end_round."},
+    Advice<Tool_error>{Tool_error::not_for_city,      "not_for_city",      "A city makes something or gets skip."},
     Advice<Tool_error>{Tool_error::not_sent,          "not_sent",          "The command did not go out and nothing happened: send it again."}
 };
 

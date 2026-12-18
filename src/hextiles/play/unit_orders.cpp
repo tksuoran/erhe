@@ -113,12 +113,19 @@ void Unit_orders::skip(const unit_id_t unit)
     }
 }
 
+void Unit_orders::set_sentry(const unit_id_t unit)
+{
+    if (!is_on_sentry(unit)) {
+        m_sentries.push_back(unit);
+    }
+}
+
 void Unit_orders::toggle_sentry(const unit_id_t unit)
 {
     if (is_on_sentry(unit)) {
         std::erase(m_sentries, unit);
     } else {
-        m_sentries.push_back(unit);
+        set_sentry(unit);
     }
 }
 

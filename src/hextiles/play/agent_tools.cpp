@@ -12,12 +12,13 @@
 namespace hextiles {
 
 Agent_tools::Agent_tools(const Tiles& tiles)
-    : m_tiles     {tiles}
-    , m_names     {tiles}
-    , m_control   {tiles}
-    , m_batch     {tiles, m_names, m_control}
-    , m_state_text{tiles, m_names}
-    , m_moves_text{tiles, m_names}
+    : m_tiles       {tiles}
+    , m_names       {tiles}
+    , m_control     {tiles}
+    , m_agent_orders{tiles, m_names, m_control}
+    , m_batch       {tiles, m_names, m_control, m_agent_orders}
+    , m_state_text  {tiles, m_names}
+    , m_moves_text  {tiles, m_names}
 {
     m_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
 }
@@ -32,9 +33,10 @@ void Agent_tools::set_session(Session* const session)
     m_batch.abort();
     m_session = session;
     m_control.set_session(session);
+    m_agent_orders.clear();
     m_state_text.clear();
     if (m_has_played && (session != nullptr)) {
-        m_state_text.add_news("You are back in the game after a lost connection. All goto orders are gone: give them again.");
+        m_state_text.add_news("You are back in the game after a lost connection. All goto and sentry orders are gone: give them again.");
     }
 }
 
@@ -47,6 +49,11 @@ void Agent_tools::on_change(const Control_change change)
     if (change == Control_change::view) {
         m_has_played = true;
         m_state_text.on_view(*view);
+        m_sentry_news.clear();
+        m_agent_orders.on_view(m_sentry_news);
+        for (std::string& sentence : m_sentry_news) {
+            m_state_text.add_news(std::move(sentence));
+        }
     }
     take_order_ends();
 }
@@ -84,7 +91,7 @@ auto Agent_tools::get_state(const State_detail detail) -> Tool_result
     if (m_control.get_view() == nullptr) {
         return make_error(Tool_error::not_in_game);
     }
-    return Tool_result{.text = m_state_text.make(m_control, *m_session, detail)};
+    return Tool_result{.text = m_state_text.make(m_control, m_agent_orders, *m_session, detail)};
 }
 
 auto Agent_tools::get_moves(const std::string_view unit) -> Tool_result
@@ -153,7 +160,7 @@ auto Agent_tools::take_command_result() -> std::optional<Tool_result>
     }
     m_has_batch = false;
     // After a rejoin there is no view until the host has sent one
-    const std::string changes = (m_control.get_view() != nullptr) ? m_state_text.make(m_control, *m_session, State_detail::changes) : std::string{};
+    const std::string changes = (m_control.get_view() != nullptr) ? m_state_text.make(m_control, m_agent_orders, *m_session, State_detail::changes) : std::string{};
     return Tool_result{.text = m_batch.get_text() + changes};
 }
 

@@ -1,8 +1,8 @@
 """A stand-in for `claude -p` for the checks of scripts/hextiles_agents.py (hextiles_verify.py --only-launcher); it costs nothing.
 
 It reads the arguments of a session as claude does, starts the MCP server of --mcp-config in the working directory, plays by
-wait and command with fixed orders, and prints stream-json in the format of claude: an init message with the tools, one
-assistant message for each tool call and a result with the usage, the cost, the turns and the duration. The arguments of the
+wait and command with a skip for every unit and city that needs an order, and prints stream-json in the format of claude: an init message with the tools, one
+two assistant messages with one id for each tool call (as claude does for a message of two blocks) and a result with the usage, the cost, the turns and the duration. The arguments of the
 session are written to fake_claude_arguments_<n>.json, the pids of the stand-in and of its server to fake_claude_pids.txt.
 
 Environment: FAKE_CLAUDE_MODE=hang waits for a signal after the init message; FAKE_CLAUDE_EARLY_NAME=<name> makes the first
@@ -12,6 +12,7 @@ A file "resign" in the working directory makes the stand-in resign in its next t
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -22,6 +23,9 @@ TURNS_BEFORE_EARLY_END = 2
 TURNS_BEFORE_RESIGNING = 4
 USAGE = {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 300, "cache_creation_input_tokens": 4000}
 COST_USD = 0.25
+MESSAGE_USAGE = {"input_tokens": 2, "output_tokens": 3, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 500,
+                 "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 500}}
+MESSAGE_MODEL = "claude-haiku-5-5"
 MAX_WAITS = 4000
 
 
@@ -76,6 +80,17 @@ def say(message):
     print(json.dumps(message), flush=True)
 
 
+def say_call(statistics, tool):
+    message = {"id": f"msg_{os.getpid()}_{statistics['turns']}", "model": MESSAGE_MODEL, "usage": MESSAGE_USAGE}
+    for block in ({"type": "text", "text": "."}, {"type": "tool_use", "name": f"mcp__hextiles__{tool}"}):
+        say({"type": "assistant", "message": {**message, "content": [block]}})
+
+
+def make_skips(text):
+    """Orders for all that the status of the text lists: end_round is refused without them."""
+    return [f"skip {ids}" for ids in re.findall(r"^(?:units that|cities that make nothing and) need an order: ([u\d ]+)$", text, re.M)]
+
+
 def count_lines(path):
     if not os.path.isfile(path):
         return 0
@@ -93,7 +108,7 @@ def play(server, name, session_number, directory, statistics):
     for _ in range(MAX_WAITS):
         text = server.call("wait", {"timeout_s": 5})
         statistics["turns"] += 1
-        say({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "mcp__hextiles__wait"}]}})
+        say_call(statistics, "wait")
         if "GAME OVER" in text or "NO CONNECTION" in text or "you are out of the game" in text:
             server.call("note", {"text": f"{name}: the rules read well."})
             return
@@ -103,7 +118,9 @@ def play(server, name, session_number, directory, statistics):
         if (resigns and (turns_done >= TURNS_BEFORE_RESIGNING)) or os.path.exists(os.path.join(directory, "resign")):
             server.call("command", {"commands": ["resign"]})
             continue
-        server.call("command", {"commands": ["end_round"]})
+        text = server.call("command", {"commands": [*make_skips(text), "end_round"]})
+        if "orders_missing" in text:
+            raise RuntimeError(f"the skips were not enough: {text}")
         statistics["turns"] += 1
         with open(turns_path, "a", encoding="utf-8") as file:
             file.write("turn\n")
@@ -127,6 +144,7 @@ def main():
     if os.environ.get("FAKE_CLAUDE_MODE") == "hang":
         with open(os.path.join(directory, "fake_claude_pids.txt"), "a", encoding="utf-8") as file:
             file.write(f"{os.getpid()}\n")
+        say_call({"turns": 1}, "wait")
         threading.Event().wait()  # until a signal ends the process
 
     server = Server(config, directory)

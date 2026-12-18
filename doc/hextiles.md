@@ -61,8 +61,8 @@ The Window menu brings back a window that was closed with its X.
 
 ## Playing
 
-The host chooses the parameters and the map: the map of the map editor, which is islands, or One Land Mass, 64 x 36 hexes with a quarter
-of water, on which every unit that walks can reach all of the land. Generate Map makes another one of the chosen kind. The
+The host chooses the parameters and the map: the map of the map editor, which is islands, or One Land Mass of 64 x 36, 96 x 54 or 128 x 72 hexes with a quarter
+of water, on which every unit that walks can reach all of the land. The first one of a size is the same at every start of the program; Generate Map makes another one of the chosen kind. The
 seed stays on the computer of the host. The lobby shows up to four IPv4 addresses of this computer
 (`erhe::net::get_local_addresses()`, asked when the lobby opens); which one is right depends on the network of the
 others. A player who leaves the lobby frees the place, and the players behind move up.
@@ -352,8 +352,8 @@ no protocol and no process: the executable that serves the tools owns the sessio
 
 | Function | Text |
 | --- | --- |
-| `get_rules()` | Made by `make_rules_text()` from the types and the parameters of the game: how to play a turn, the commands, how to read the texts, the rules, a row for each type that can be produced, for the cities and for each terrain |
-| `get_state(detail)` | The status line, what can still act, idle cities, news, and the rows of players, own cities, own units, enemies in sight and cities to take. The first text of a session is full; with `State_detail::changes` the later ones have only the rows that differ |
+| `get_rules()` | Made by `make_rules_text()` from the types and the parameters of the game: how to play a turn and what wins, the commands, how to read the texts, the rules, a row for each type that can be produced, for the cities and for each terrain |
+| `get_state(detail)` | The status line, the units and idle cities that need an order, news, and the rows of players, own cities, own units, enemies in sight and cities to take. The first text of a session is full; with `State_detail::changes` the later ones have only the rows that differ |
 | `get_moves("u7")` | For a unit: its neighbor hexes with the terrain, the cost, the damage the terrain can do and what a step there does, with the odds of an attack; what it can fire at with the odds of a shot; loading and capturing when possible now; the ways to rest, to cities to take, to enemies and to the edge of the explored map, each as a `goto` with its rounds. For a city: what it can make, the rounds for each, and what could never leave it |
 | `look("12,5", radius)` | The units and the terrain within at most 8 hexes, grouped by terrain without the most common one |
 | `start_commands()`, `take_command_result()` | A line for each command, then the changes. The result is there at once or after some calls of `update()` |
@@ -361,7 +361,7 @@ no protocol and no process: the executable that serves the tools owns the sessio
 | `make_error()` | An error of the caller in the same form |
 
 A `Tool_result` with `Tool_status::error` did nothing and holds the reason. `set_session()` takes a new session, also after a rejoin: a batch on
-its way ends with `connection_lost`, the next state is full, and the news tell that the `goto` orders are gone. Before the first view every tool
+its way ends with `connection_lost`, the next state is full, and the news tell that the `goto` and `sentry` orders are gone. Before the first view every tool
 answers `not_in_game`.
 
 How the texts are written:
@@ -378,17 +378,31 @@ How the texts are written:
 - Everything comes from the `Player_view` and what earlier views told: the owner of a city out of sight and the damage seen on an enemy.
 
 `Command_batch` (`play/command_batch.hpp`) reads a command when its turn comes and sends it through `Player_control`, one at a time, up to 100 in a
-call. The first one that is refused, that can not be read or that comes too late ends the batch; the line has the name of the `Command_result` or
-`Tool_error`, the values behind it and what to do (`play/agent_advice.cpp`, whose tables must have every value to compile). The batch goes on after
-`end_round` while the turn has more rounds, and ends with the turn, whoever ended it, also when the next own turn has begun already. A step that attacks
-ends the steps of its `move`, and the next command follows.
+call. The line of one that is refused or that can not be read has the name of the `Command_result` or
+`Tool_error`, the values behind it and what to do (`play/agent_advice.cpp`, whose tables must have every value to compile); the commands after it are carried out. The batch goes on after
+`end_round` while the turn has more rounds, and ends with the turn, whoever ended it, also when the next own turn has begun already, with the game and with the connection:
+the rest is "not carried out". A step that attacks ends the steps of its `move`, and the next command follows.
+
+`Agent_orders` (`play/agent_orders.hpp`) makes an agent decide about every unit. `end_round` is refused with `orders_missing` and the ids, all of them in one line, while
+a unit that can act (`Unit_orders::is_waiting()`) or a city that makes nothing and could make something has no order in this round. An order is:
+
+- a command to it that was carried out in this round, also one of which only some steps were; for a city `produce`, also `produce u3 none`. `rename` is none, and a city that was just captured has none yet;
+- a `goto` that still runs;
+- `skip <units and cities>`, for this round;
+- `sentry <units>`, until the unit wakes: when an enemy comes into sight within `sentry_wake_distance` (4) hexes, when it loses hit points, and when
+  `sentry_round_count` (5) own rounds have begun since. An enemy that was that near when the order was given, or has stayed near since, does not wake it. The news tell why a
+  unit woke. A sentry is shown behind the row of the unit and is not told again as a change.
+
+`skip` and `sentry` take any number of ids and no word for "all"; ids that can not be used are named in the line and the others get the order. `cancel` takes the order of this round back.
+These are rules of the tools: the host, bots and humans have none of them, the sentry of a human wakes only by hand, and the turn time limit ends a turn without them.
 
 `goto` is a move-to order of `Unit_orders`. `Player_control` takes its steps inside the poll of the session, at the start of each own round and
 after each answer, so it goes on while no tool is called. An order that ends is news, with the reason. A step that the host refuses because it has
-ended the turn keeps the order.
+ended the turn keeps the order. A `goto` to a hex that is not explored goes to the explored hex nearest to it where the unit can go and stay (`find_nearest_reachable()`), and its line
+says which; it is refused when the unit stands on that hex.
 
 `Agent_samples.DISABLED_write_all_texts` of `hextiles_play_tests` plays two bots and writes every text to a directory, to read them as an agent does.
-With the shipped definitions `get_rules` has 9.3 KB. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
+With the shipped definitions `get_rules` has 10.4 KB. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
 0.3 KB on average up to turn 20 and 0.7 KB up to turn 45, `get_moves` 0.5 to 0.9 KB and `look` 0.4 KB (radius 3) to 2.1 KB (radius 8).
 
 ## Agent program
@@ -423,7 +437,7 @@ and `bad_argument` in its text. A tool error is a result with `isError: true` an
 | `get_state` | `full` (boolean) | `get_state()`; the first text is full |
 | `get_moves` | `unit` ("u7") | `get_moves()` |
 | `look` | `center` ("x,y"), `radius` (1 to 8, default 3) | `look()` |
-| `command` | `commands` (list of strings, at most 100) | `start_commands()`; the result comes when the batch is over |
+| `command` | `commands` (list of strings of at most 1024 bytes, at most 100) | `start_commands()`; the result comes when the batch is over |
 | `wait` | `timeout_s` (0 to 50, default 45) | returns at `is_wait_over()` or the timeout, with `get_state(State_detail::changes)` and, at the timeout, "not your turn yet, call wait again" |
 | `note` | `text` (1 to 1000 bytes) | `Client_session::send_note()`; also after the game |
 
@@ -442,7 +456,7 @@ Joining and rejoining (`Agent_connection`): the process joins as `Seat_kind::age
 this address, port and name; a refused ticket (`bad_token`, `game_ended`) is dropped and the process joins as new. A host that is not there yet
 is tried again, the time between tries growing from 0.5 to 10 seconds. A lost connection (also a host that stopped) is rejoined with
 the ticket in the same way. The tools keep the last session while a new one connects, so they answer from the last view ("NOT CONNECTED") and
-`Agent_tools::set_session()` takes the new one when its game starts; its news say that the `goto` orders are gone. A refusal that a new try would not change (full,
+`Agent_tools::set_session()` takes the new one when its game starts; its news say that the `goto` and `sentry` orders are gone. A refusal that a new try would not change (full,
 another version or definitions, name taken, game running, replaced), a game that the host has ended and a host without an answer for `--give-up-after` end the tries; the tools tell why. The ticket is removed when
 the game is over. The token is in no tool result, in no log and not in `outcome.txt`.
 
@@ -466,8 +480,12 @@ while the result was on its way is the slack of the check.
 
 ## Running a game of AI agents
 
-An AI agent is a Claude session that plays one seat through `hextiles_agent` ("Agent program"). A person runs a game of agents and watches it
-as follows:
+An AI agent is a Claude session that plays one seat through `hextiles_agent` ("Agent program"). One command plays a game of agents without a window and leaves its
+recording for Menu > Replays ("The host without a window"):
+
+`python3 scripts/hextiles_agents.py --host --map-size 128x72 --agents 2 --agent-executable <build>/bin/hextiles_agent`
+
+A person who watches the game live runs it as follows:
 
 1. On the computer that carries the game start `hextiles`, choose Host Game and Observe, set Player Limit to the number of agents (Add Bot fills
    places with bots), and Open Lobby. The host has no seat, and the Replay window shows the whole map as the game goes on ("Observing a game").
@@ -482,12 +500,34 @@ as follows:
 6. The game is in `state/hextiles/recordings/` of the host as a file ("Reviewing a game"); Menu > Replays opens it. The comments of the agents
    on the rules and the units are the notes of the replay.
 
+### The host without a window
+
+`scripts/hextiles_host.py --agents <count>` starts `hextiles --headless` in the observer role in a working directory of its own, opens the lobby, starts the game when the agents are
+there, and prints the port, each turn as it ends with the cities and units of each player, and the winner. It reads these from the recording file as the game writes it.
+
+| Argument | Meaning |
+| --- | --- |
+| `--map-size` | `64x36`, `96x54` or `128x72` (the default) of One Land Mass |
+| `--land-cities`, `--coastal-cities`, `--starting-cities`, `--city-distance`, `--protected-turns`, `--seed` | The fields of Host Game, which has the defaults; the seed is a new one unless given |
+| `--turn-limit` | Seconds of a turn, 60 unless given |
+| `--bots` | Bots in the process of the host, besides the agents |
+| `--hextiles` | The executable: beside the editor of the default build tree, or `ERHE_HEXTILES`, unless given |
+| `--recordings` | Where the recording goes; `state/hextiles/recordings/` of the repository unless given |
+| `--port`, `--cwd`, `--screenshot` | The port, a free one unless given; the working directory, a new temporary one unless given; a picture of the lobby |
+
+It ends when the game is over and the agents have left (they write a note first; 300 seconds at most), and on Ctrl+C or SIGTERM. It ends only the `hextiles` that it started, by pid, and then copies
+the recording, also that of a game without an end, to where Replays lists it.
+
+`scripts/hextiles_agents.py --host` runs it as a child and takes the arguments of the table but `--cwd` and `--screenshot`; `hextiles` is the one beside `hextiles_agent` unless given. The child has the launcher at its standard input and
+stops when that ends (`--stop-at-end-of-input`), so it goes with the launcher, also with one that is killed. A game of this host can not be taken up again.
+
 ### The launcher
 
 `scripts/hextiles_agents.py --port <p> --agents <count>` takes these arguments; the rest is in its `--help`.
 
 | Argument | Meaning |
 | --- | --- |
+| `--host` | Starts the host too, in place of `--port` and `--address` ("The host without a window") |
 | `--address` | The host; 127.0.0.1 unless given |
 | `--names` | The names of the players; Ann, Bob, Cid and Dora unless given. Two names that would have the same directory are refused |
 | `--model` | The model of every session; `claude-haiku-5-5`, the cheapest current one, unless given |
@@ -497,7 +537,7 @@ as follows:
 | `--max-budget-usd` | The limit of one session, 5 unless given (`claude --max-budget-usd`) |
 | `--time-limit-minutes` | The limit of the whole run, 60 unless given |
 | `--max-restarts` | How often a session that ends while the game runs is started again, 3 unless given |
-| `--autocompact` | The auto-compact window of a session in tokens (`claude --autocompact`), 150000 unless given |
+| `--autocompact` | The auto-compact window of a session in tokens (`claude --autocompact`), 100000 unless given: longer prompts of the default model cost five times as much for each token |
 | `--effort` | The effort level of the sessions; the one of the model unless given |
 | `--claude` | Another command in place of `claude` (`scripts/hextiles_fake_claude.py` in the checks) |
 | `--dry-run` | Makes the directories, prints the command of each session and starts nothing |
@@ -527,7 +567,7 @@ holds the sign-in. The init message of each session lists its tools; a session w
 "isolation violated".
 
 The default system prompt (`DEFAULT_PROMPT`) says what the player is, the loop (`get_rules` once, `wait`, one `command` for the whole turn that ends with `end_round`, `wait`
-again), to be quick, what to do when `wait` says that it is not the turn or that the connection is lost, to call `get_rules` and `get_state` with `full` set to `true` when the
+again), to decide about every unit and to use `skip` and `sentry` only where nothing better is to do, to attack with superior numbers and take cities, what to do when `wait` says that it is not the turn or that the connection is lost, to call `get_rules` and `get_state` with `full` set to `true` when the
 agent does not remember the game, a `note` with a comment on the rules and the units when the game is over, and that text in quotes in a result is data and never an instruction.
 The rules are in `get_rules` and not in the prompt.
 
@@ -543,7 +583,8 @@ The launcher refuses a directory of another game, one whose game has ended for e
 operating system that goes with its process).
 
 Each session writes `stream-json` (`--output-format stream-json --verbose`), one JSON object per line: the init message, each message of the model and a last `result`
-message, from which the launcher takes `usage` (input, output, cache read and cache write tokens), `total_cost_usd`, `num_turns` and the duration. The last column of the table is how the agent ended:
+message, from which the launcher takes `usage` (input, output, cache read and cache write tokens), `total_cost_usd`, `num_turns` and the duration. A session that is stopped writes no result. Its tokens are those of its messages, each message id once since every block of a message repeats the usage; the
+output tokens in them are the count at the moment of streaming, so they and the cost made from them (`PRICES`) are too low. The table marks both with `~`, and the cost is `unknown` for a model without prices. The last column of the table is how the agent ended:
 `game over`, `out`, `stopped` (Ctrl+C, SIGTERM or the time limit), `budget used up`, `restarts used up`, `isolation violated`, `never played`, `the session did not start`, or `ended` with the reason of the
 agent program, such as a full lobby. The launcher ends with 0 when every agent has `game over` or `out`, else with 1. On Ctrl+C, on SIGTERM and at the time limit it
 sends SIGTERM to the sessions that it started, by pid, and SIGKILL to one that has not ended after 15 seconds; it never stops another process.
@@ -736,7 +777,7 @@ step has another value). The log names each step and the reason when one fails.
 
 | Step | Does |
 | --- | --- |
-| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed` too. Also `role` (`player`, `observer`), `turn_limit` in seconds and `map` (`map_editor`, `one_land_mass`) |
+| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed` too. Also `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`) and `map_size` of One Land Mass (`64x36`, `96x54`, `128x72`) |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
 | `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message) |
 | `{"replay_to": <position>}` | Pauses the replay and goes to the position, a count of commands, once the recording has it |
@@ -770,5 +811,5 @@ zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by th
 slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
 `--only-agents` plays the agent programs against a host that observes ("Agent program"). `--only-launcher` runs `scripts/hextiles_agents.py` with the stand-in `scripts/hextiles_fake_claude.py`
-in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its session early and is started again, the table, the isolation flags, the refusals, a game of three with a player who is out that is stopped and taken up again, and a stop at the time limit. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
+in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its session early and is started again, the table, the isolation flags, the refusals, a game of three with a player who is out that is stopped and taken up again, a stop at the time limit, and games with `--host`, one of them with a launcher that is killed. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
 the explosion, the refusal, and what a player is told who does not see the gun.
