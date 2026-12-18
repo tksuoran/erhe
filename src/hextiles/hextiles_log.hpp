@@ -15,6 +15,7 @@ extern std::shared_ptr<spdlog::logger> log_new_game;
 extern std::shared_ptr<spdlog::logger> log_image;
 extern std::shared_ptr<spdlog::logger> log_tile_renderer;
 extern std::shared_ptr<spdlog::logger> log_script;
+extern std::shared_ptr<spdlog::logger> log_sound;
 
 void initialize_logging();
 

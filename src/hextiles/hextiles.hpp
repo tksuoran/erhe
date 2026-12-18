@@ -1,5 +1,7 @@
 #pragma once
 
+#include "game/sound_player.hpp"
+
 #include "erhe_window/window_configuration.hpp"
 
 #include <string>
@@ -13,6 +15,7 @@ public:
     int                       frame_count{0};    // exit after this many frames; 0 runs until closed
     std::string               screenshot_path{}; // headless only: PNG of the last frame
     std::string               script_path    {}; // JSON steps to play (doc/hextiles.md "Script")
+    Sound_device              sound_device{Sound_device::standard};
 };
 
 // Returns the exit code of the program

@@ -490,6 +490,8 @@ TEST_F(Map_animation_test, options)
     next();
     EXPECT_FALSE(animation.is_running());
     EXPECT_FALSE(get_sprite(unit_b).has_value());
+    ASSERT_EQ(animation.get_moments().size(), 1u); // the explosion is heard
+    EXPECT_EQ(animation.get_moments().front().kind, Moment_kind::explosion);
 
     animation.set_settings(View_settings{});
     wait(1.0);

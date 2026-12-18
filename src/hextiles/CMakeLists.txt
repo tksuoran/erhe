@@ -54,6 +54,8 @@ erhe_target_sources_grouped(
     game/reports_window.hpp
     game/selection_window.cpp
     game/selection_window.hpp
+    game/sound_player.cpp
+    game/sound_player.hpp
     game/ui_style.cpp
     game/ui_style.hpp
     main.cpp
@@ -152,15 +154,12 @@ target_link_libraries(
         hextiles_net
         hextiles_play
         imgui
+        miniaudio
         nlohmann_json::nlohmann_json
 )
 
 if (${ERHE_SVG_LIBRARY} STREQUAL "plutosvg")
     target_link_libraries(${_target} PRIVATE plutosvg)
-endif ()
-
-if (${ERHE_AUDIO_LIBRARY} STREQUAL "miniaudio")
-    target_link_libraries(${_target} PRIVATE miniaudio)
 endif ()
 
 target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

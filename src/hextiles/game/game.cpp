@@ -56,7 +56,8 @@ Game::Game(
     Map_window&                  map_window,
     Menu_window&                 menu_window,
     Tile_renderer&               tile_renderer,
-    const Tiles&                 tiles
+    const Tiles&                 tiles,
+    const Sound_device           sound_device
 )
     : m_commands        {commands}
     , m_map_window      {map_window}
@@ -67,7 +68,8 @@ Game::Game(
     , m_rejoin_store    {c_rejoin_directory}
     , m_connection_store{c_connection_path}
     , m_recording_directory{c_recording_path}
-    , m_map_presenter   {map_window, m_control, tile_renderer, tiles}
+    , m_sound_player    {sound_device}
+    , m_map_presenter   {map_window, m_control, tile_renderer, tiles, m_sound_player}
     , m_game_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
     , m_host_window     {imgui_renderer, imgui_windows, *this, map_editor, menu_window, tile_renderer, tiles}
     , m_join_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
@@ -80,7 +82,7 @@ Game::Game(
     m_replay_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
     m_control       .set_step_handler([this](const View_step& step, const Step_kind kind) -> void { m_map_presenter.add_step(step, kind); });
     m_replay_control.set_step_handler([this](const View_step& step, const Step_kind kind) -> void { m_map_presenter.add_step(step, kind); });
-    m_map_presenter.get_animation().set_settings(m_view_settings_store.get());
+    m_map_presenter.set_settings(m_view_settings_store.get());
     m_map_window.set_click_handler(
         [this](const Tile_coordinate position, const erhe::window::Mouse_button button) -> void {
             if (!m_is_playing) {
@@ -392,7 +394,7 @@ void Game::carry_out(const Open_recording_request& request)
 void Game::show_source(Map_view_source& source, Player_control* const control)
 {
     m_source = &source;
-    m_map_presenter   .set_source(source);
+    m_map_presenter   .set_source(source, control);
     m_reports_window  .set_source(source);
     m_selection_window.set_source(source, control);
 }
@@ -604,7 +606,17 @@ auto Game::get_map_presenter() -> Map_presenter&
 void Game::set_view_settings(const View_settings& settings)
 {
     m_view_settings_store.set(settings);
-    m_map_presenter.get_animation().set_settings(settings);
+    m_map_presenter.set_settings(settings);
+}
+
+void Game::save_view_settings()
+{
+    m_view_settings_store.save();
+}
+
+auto Game::get_sound_state() const -> Sound_state
+{
+    return m_sound_player.get_state();
 }
 
 auto Game::get_view_settings() const -> const View_settings&

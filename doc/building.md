@@ -162,7 +162,7 @@ attempt and the launch must be retried.
 | `ERHE_TRACY_CALLSTACK_DEPTH` | Callstack depth captured with every Tracy function zone; `0` records zones without callstacks | integer | `32` |
 | `ERHE_NSIGHT_GRAPHICS_SDK_DIR` | Nsight Graphics SDK `include` directory; non-empty builds the editor's Nsight GPU Trace / Graphics Capture control (`doc/editor/nsight_graphics.md`, Vulkan only) | path | empty |
 | `ERHE_XR_LIBRARY` | XR library | `openxr`, `none` | `none` |
-| `ERHE_AUDIO_LIBRARY` | Audio library | `miniaudio`, `none` | `none` |
+| `ERHE_AUDIO_LIBRARY` | Audio library of the editor | `miniaudio`, `none` | `none` |
 | `ERHE_FONT_RASTERIZATION_LIBRARY` | Font rasterization | `freetype`, `none` | `freetype` |
 | `ERHE_GLTF_LIBRARY` | glTF library | `fastgltf`, `none` | `fastgltf` |
 | `ERHE_GUI_LIBRARY` | GUI library | `imgui`, `none` | `imgui` |
@@ -224,7 +224,7 @@ the `#ifndef NDEBUG` checks - for example the whole-scene
 
 **ERHE_GLTF_LIBRARY** -- Disabling removes glTF import and export and scene serialization.
 
-**ERHE_AUDIO_LIBRARY** -- Currently only used by non-functional experimental code. Best left as `none`.
+**ERHE_AUDIO_LIBRARY** -- Currently only used by non-functional experimental code of the editor. Best left as `none`. Hextiles always has its sound (`doc/hextiles.md` "Sound").
 
 **ERHE_FONT_RASTERIZATION_LIBRARY** / **ERHE_TEXT_LAYOUT_LIBRARY** -- Disabling either removes native text rendering (ImGui content is not affected).
 

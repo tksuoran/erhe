@@ -22,7 +22,7 @@ enum class Moment_kind : unsigned int {
     explosion
 };
 
-// Something that begins or ends in the picture, for the sounds
+// Something that begins or ends in the picture, for the sounds; an explosion also when the animation is off
 class Animation_moment
 {
 public:
@@ -81,6 +81,7 @@ public:
     void select(unit_id_t unit); // the opacity starts again for another unit
 
     [[nodiscard]] auto is_running           () const -> bool; // a slide or an explosion
+    [[nodiscard]] auto is_exploding         () const -> bool; // an explosion is shown, not only waiting
     [[nodiscard]] auto is_sliding           (unit_id_t unit) const -> bool; // or it waits to slide: a sprite, not on its hex of the view
     [[nodiscard]] auto get_selection_opacity() const -> float;
     [[nodiscard]] auto get_time             () const -> double;

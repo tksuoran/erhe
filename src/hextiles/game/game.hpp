@@ -8,6 +8,7 @@
 #include "game/replays_window.hpp"
 #include "game/reports_window.hpp"
 #include "game/selection_window.hpp"
+#include "game/sound_player.hpp"
 
 #include "bot_player.hpp"
 #include "client_session.hpp"
@@ -73,7 +74,8 @@ public:
         Map_window&                  map_window,
         Menu_window&                 menu_window,
         Tile_renderer&               tile_renderer,
-        const Tiles&                 tiles
+        const Tiles&                 tiles,
+        Sound_device                 sound_device
     );
     ~Game() noexcept;
 
@@ -110,9 +112,10 @@ public:
     [[nodiscard]] auto get_replays_window() -> Replays_window&;
     [[nodiscard]] auto get_map_presenter () -> Map_presenter&;
 
-    // Kept for the next start of the program
-    void set_view_settings(const View_settings& settings);
+    void set_view_settings (const View_settings& settings); // takes effect at once
+    void save_view_settings(); // for the next start of the program
     [[nodiscard]] auto get_view_settings() const -> const View_settings&;
+    [[nodiscard]] auto get_sound_state  () const -> Sound_state;
 
     // For a script: the time of the animation goes on by this and then stands still, until it runs again
     void step_presentation_time(double seconds);
@@ -219,7 +222,8 @@ private:
     std::filesystem::path     m_recording_directory;
     std::optional<Tile_coordinate> m_shown_hex;    // the selected hex the map has followed
 
-    Map_presenter             m_map_presenter;
+    Sound_player              m_sound_player;
+    Map_presenter             m_map_presenter; // after the sound player, which it uses
     Game_window               m_game_window;
     Host_window               m_host_window;
     Join_window               m_join_window;

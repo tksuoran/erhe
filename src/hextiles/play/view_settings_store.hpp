@@ -14,12 +14,19 @@ enum class Selection_style : unsigned int {
     pulse
 };
 
-// How this user wants to see the map
+enum class Sound_mode : unsigned int {
+    off = 0,
+    on
+};
+
+// How this user wants to see and hear the map
 class View_settings
 {
 public:
     Animation_mode  animation{Animation_mode::on};
     Selection_style selection{Selection_style::pulse};
+    Sound_mode      sound    {Sound_mode::on};
+    int             volume   {70}; // in percent
 
     auto operator==(const View_settings& other) const -> bool = default;
 };
@@ -30,13 +37,15 @@ class View_settings_store
 public:
     explicit View_settings_store(const std::filesystem::path& path);
 
-    void set(const View_settings& settings);
+    void set (const View_settings& settings);
+    void save(); // writes the file when they have changed since
 
     [[nodiscard]] auto get() const -> const View_settings&;
 
 private:
     std::filesystem::path m_path;
     View_settings         m_settings;
+    View_settings         m_saved_settings;
 };
 
 } // namespace hextiles

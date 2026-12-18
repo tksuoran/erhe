@@ -18,6 +18,7 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - `get_local_addresses()` of `erhe::net` is not compiled on Windows, macOS and Android yet.
 - The map of hextiles (`zoom_renderer.cpp`, `zoom.frag`) has not run on OpenGL and Metal since it is drawn in two passes.
 - The file and lock code for Windows in `src/hextiles/net/recording_file.cpp` is not compiled yet.
+- The sound of hextiles is not compiled on Windows and macOS yet.
 - The shipped map has room for 32 of the 40 default land cities at distance 7.
 - Attack odds in the Selection window: an attack that does nothing to either side (0 % and 0 %) is colored as a good one;
   it is neutral. For a stack the text tells of one enemy only; the expected loss of both sides would say more. With
@@ -32,6 +33,9 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 
 - Look at the animations in motion: slides, explosions, the pulse, the dragged map, a replay at each speed. The lengths are constants of
   `play/map_animation.hpp` (0.12 s per hex for own units, 0.24 s for others, 0.28 s for an explosion).
+
+- Listen to the sounds on a real device, which no test has used: the loops of units and cities, the loop that pauses during an
+  explosion, the default volume of 70 %, the units that move in a replay (`doc/hextiles.md` "Sound").
 
 - Try the UI in a window: typing, right drag, wheel, the close button of the window, 3 - 4 players. Only headless
   runs with injected input were made.

@@ -11,9 +11,9 @@ design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md).
 | --- | --- |
 | `core/` | `hextiles_core`: the game state, the rules, the view of a player |
 | `net/` | `hextiles_net`: the protocol, `Host_session` and `Client_session` |
-| `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports; how a game is watched (`Replay_control`); what moves on the map between two views (`Map_animation`); the bot; what the battle oracle tells about the unit types |
+| `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports; how a game is watched (`Replay_control`); what moves on the map between two views (`Map_animation`) and what is heard (`Map_sounds`); the bot; what the battle oracle tells about the unit types |
 | `sim/` | `hextiles_sim`: runs the rules without a window to measure them |
-| `game/` | the windows to host, join, play and observe, the battle oracle window, and what the map shows of the view (`Map_presenter`) |
+| `game/` | the windows to host, join, play and observe, the battle oracle window, what the map shows of the view (`Map_presenter`), and the sound device (`Sound_player`) |
 | `script/` | `--script` |
 | `map_editor/`, `map_generator/`, `type_editors/` | the editors |
 
@@ -94,7 +94,7 @@ Reports marked New came during the turns of the others; End Round marks them as 
 Units slide from hex to hex, and an explosion plays on each unit that was damaged or destroyed. Nothing waits for that: a click on the
 map or a key of the game ends what still runs, and the next move of a unit joins its slide. The selected unit pulses: full opacity
 for 0.7 seconds, then down to a third and back within 0.3. The Options menu of the menu bar has both: Animate Moves and Battles, and
-Pulse Selected Unit, without which the unit blinks. They are kept in `state/hextiles/view.json` (`View_settings_store`).
+Pulse Selected Unit, without which the unit blinks. Mute Sound and Volume are there too. All are kept in `state/hextiles/view.json` (`View_settings_store`).
 
 A player without units and cities is out and can watch what it knows of the map while the others play on. The last
 player left wins.
@@ -450,6 +450,26 @@ frame changes nothing.
   ends, each with the unit, its type, its player and its place. `finish()` ends a slide with its moment and drops explosions that
   have not begun without one.
 
+## Sound
+
+The ten effects of PowerBattle are in `res/hextiles/sounds/`. `Map_sounds` (`play/map_sounds.hpp`) decides what is heard, from the
+selection and the moments of "Animation"; `Sound_player` (`game/sound_player.hpp`) plays it with miniaudio.
+
+- The sound of the selected unit loops while the player has the turn, also when the unit moves; a city has one too. Another unit starts it again.
+  It is silent while an explosion is shown. The moves of others make no sound for a player.
+- An observer hears the unit that began to move last, until 0.1 s after its slide, so that the moves of one unit join.
+- Each explosion plays `xpl4` to its end, 1.6 s, at most four at once: the oldest gives way. One that begins less than 0.05 s after the
+  last one is not heard. With Animate Moves and Battles off the explosions are heard and the moves of a replay are not.
+- `audio_loop` of `Unit_type` is the number of the effect (`sound_effects`). The pitch is that of the Amiga: 3546895 samples per second
+  divided by the period, which is 125 + 20 * `audio_frequency`, and 1000 for an explosion. The sample rate in a WAV file is not
+  used. `Sample_reader` (`play/sample_reader.hpp`) holds each sample until the next one, as the Amiga does, and repeats a loop without a gap.
+- Muted and at volume 0 nothing is started.
+
+The sound device is opened at the first sound. Without one the log has an info line of `hextiles.sound` and the game goes on in
+silence. `Sound_player` mixes in the thread of the device; a mutex protects the mixer from the main thread, and the device is closed
+before the mixer and the samples are freed. The option `--sound` is `standard`, `none`, `silent` (mixed, and nothing is heard) or
+`missing` (as on a computer without a device). `--headless` opens no device unless `--sound` is one of the last two.
+
 ## Matchup simulation
 
 `hextiles_sim --matchups`, started in the clone, lets every unit type that can be produced attack every other one and the
@@ -486,7 +506,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"presentation_time": <seconds>}` | The time of the animation goes on by this and stands still from then on, while the game goes on; `"run"` lets it run again |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -500,4 +520,4 @@ new process (the timeline, scrub, drag, jumps, a click on a report), opens the c
 checks that the file of a game with a human is refused while it runs. `--only-zoom` compares the pixels of the map at whole and fractional
 zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, the drag and the wheel. `--only-animation` looks at a
 slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
-too, and at the options.
+too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.

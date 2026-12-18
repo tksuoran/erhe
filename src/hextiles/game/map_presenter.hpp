@@ -2,6 +2,7 @@
 
 #include "coordinate.hpp"
 #include "map_animation.hpp"
+#include "map_sounds.hpp"
 #include "types.hpp"
 #include "unit_tile_layer.hpp"
 #include "view_step.hpp"
@@ -17,6 +18,7 @@ class Map_marker;
 class Map_sprite;
 class Map_window;
 class Map_view_source;
+class Player_control;
 class Tile_renderer;
 class Tiles;
 class Unit;
@@ -25,9 +27,11 @@ class Unit;
 class Map_presenter
 {
 public:
-    Map_presenter(Map_window& map_window, Map_view_source& source, const Tile_renderer& tile_renderer, const Tiles& tiles);
+    Map_presenter(Map_window& map_window, Player_control& control, const Tile_renderer& tile_renderer, const Tiles& tiles, ISound_output& sound_output);
 
-    void set_source      (Map_view_source& source); // followed by start() when it has a view
+    // The control is nullptr when nobody commands. Followed by start() when the source has a view.
+    void set_source      (Map_view_source& source, const Player_control* control);
+    void set_settings    (const View_settings& settings);
     void start           (); // gives the map of a new view to the map window
     void update_view     ();
     void update_selection();
@@ -37,6 +41,7 @@ public:
     void update_sprites  (); // once per frame, after them
 
     [[nodiscard]] auto get_animation() -> Map_animation&;
+    [[nodiscard]] auto get_sounds   () const -> const Map_sounds&;
 
     // The odds of an attack on the hex under the pointer, beside it; inside the map window
     void odds_imgui(const Attack_odds& odds, glm::vec2 center, float half_height);
@@ -52,9 +57,11 @@ private:
 
     Map_window&                    m_map_window;
     Map_view_source*               m_source;
+    const Player_control*          m_control;
     const Tile_renderer&           m_tile_renderer;
     const Tiles&                   m_tiles;
     Map_animation                  m_animation;
+    Map_sounds                     m_sounds;
     Unit_tile_layer                m_unit_tiles;
     std::vector<Map_marker>        m_markers;
     std::vector<Map_sprite>        m_sprites;

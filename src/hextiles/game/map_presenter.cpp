@@ -5,6 +5,7 @@
 #include "game_state.hpp"
 #include "map_view_source.hpp"
 #include "map_window.hpp"
+#include "player_control.hpp"
 #include "player_view.hpp"
 #include "tile_renderer.hpp"
 #include "tile_shape.hpp"
@@ -28,20 +29,36 @@ constexpr uint32_t path_color        = 0xffffffffu;
 
 }
 
-Map_presenter::Map_presenter(Map_window& map_window, Map_view_source& source, const Tile_renderer& tile_renderer, const Tiles& tiles)
+Map_presenter::Map_presenter(
+    Map_window&          map_window,
+    Player_control&      control,
+    const Tile_renderer& tile_renderer,
+    const Tiles&         tiles,
+    ISound_output&       sound_output
+)
     : m_map_window   {map_window}
-    , m_source       {&source}
+    , m_source       {&control}
+    , m_control      {&control}
     , m_tile_renderer{tile_renderer}
     , m_tiles        {tiles}
     , m_animation    {tiles}
+    , m_sounds       {tiles, sound_output}
 {
 }
 
-void Map_presenter::set_source(Map_view_source& source)
+void Map_presenter::set_source(Map_view_source& source, const Player_control* const control)
 {
     m_source        = &source;
+    m_control       = control;
     m_selected_unit = no_unit_id;
     m_animation.clear();
+    m_sounds.start((control != nullptr) ? Listener::player : Listener::observer);
+}
+
+void Map_presenter::set_settings(const View_settings& settings)
+{
+    m_animation.set_settings(settings);
+    m_sounds   .set_settings(settings);
 }
 
 void Map_presenter::start()
@@ -95,6 +112,7 @@ void Map_presenter::follow_selection()
     m_selected_unit     = (unit != nullptr) ? unit->id : no_unit_id;
     m_selected_position = (unit != nullptr) ? unit->location : Tile_coordinate{0, 0};
     m_animation.select(m_selected_unit);
+    m_sounds   .select(((m_control != nullptr) && m_control->is_own_turn()) ? unit : nullptr); // also while a command is on its way
     m_are_sprites_old = true;
 }
 
@@ -108,6 +126,7 @@ void Map_presenter::update_unit_tile(const Tile_coordinate position)
 void Map_presenter::set_time(const double time_s)
 {
     m_animation.set_time(time_s);
+    m_sounds   .set_time(time_s);
 }
 
 void Map_presenter::add_step(const View_step& step, const Step_kind kind)
@@ -120,6 +139,11 @@ auto Map_presenter::get_animation() -> Map_animation&
     return m_animation;
 }
 
+auto Map_presenter::get_sounds() const -> const Map_sounds&
+{
+    return m_sounds;
+}
+
 void Map_presenter::update_sprites()
 {
     // A unit that has come to its hex is a tile again
@@ -129,6 +153,7 @@ void Map_presenter::update_sprites()
         }
         m_are_sprites_old = true;
     }
+    m_sounds.update(m_animation);
     m_animation.clear_moments();
 
     const Unit* const unit        = m_source->get_selected_unit();

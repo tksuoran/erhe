@@ -29,7 +29,8 @@ public:
         erhe::window::Input_event_handler& input_event_handler,
         Map_window&                        map_window,
         Tiles&                             tiles,
-        Tile_renderer&                     tile_renderer
+        Tile_renderer&                     tile_renderer,
+        Sound_device                       sound_device
     );
 
     // Implements Imgui_window

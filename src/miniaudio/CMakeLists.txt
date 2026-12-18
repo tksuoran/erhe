@@ -9,6 +9,11 @@ add_library(${_target} ${source_list})
 
 target_include_directories(${_target} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 
+if (UNIX AND NOT APPLE)
+    find_package(Threads REQUIRED)
+    target_link_libraries(${_target} PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)
+endif ()
+
 foreach(source IN LISTS source_list)
     get_filename_component(source_path "${source}" PATH)
     string(REPLACE "/" "\\" source_path_msvc "${source_path}")

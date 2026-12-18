@@ -26,7 +26,8 @@ Groups; without an --only-* option all of them run:
                  the texels it covers, computed here; a tile drawn over the map at a fractional place; the hex under the
                  pointer near its edges, in a game and in the map editor; the wheel (needs numpy and Pillow)
   --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
-                 script sets; the options; a map that the window shows more than once (needs numpy and Pillow)
+                 script sets; the options; a map that the window shows more than once (needs numpy and Pillow); the sounds that
+                 belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -100,7 +101,7 @@ def find_free_port():
 
 
 class Player:
-    def __init__(self, name, executable, working_directory, log_directory="hextiles_verify"):
+    def __init__(self, name, executable, working_directory, log_directory="hextiles_verify", arguments=()):
         self.name = name
         self.executable = executable
         self.working_directory = working_directory
@@ -113,7 +114,7 @@ class Player:
         self.log = os.path.join(self.directory, "log.txt")
         environment = dict(os.environ, ERHE_LOG_FILE=self.log)
         with open(os.path.join(self.directory, "output.txt"), "w", encoding="utf-8") as output:
-            self.process = subprocess.Popen([executable, "--headless", "--script", self._path("steps_0.json")], cwd=working_directory,
+            self.process = subprocess.Popen([executable, "--headless", *arguments, "--script", self._path("steps_0.json")], cwd=working_directory,
                                             env=environment, stdout=output, stderr=subprocess.STDOUT)
 
     def _path(self, name):
@@ -1474,6 +1475,15 @@ def pixels_of_hex(image, view, location, copy=(0, 0), reach=(14, 12)):
     return image[y - reach[1]:y + reach[1], x - reach[0]:x + reach[0]]
 
 
+def amiga_rate(frequency):
+    """Samples per second of a unit with this Frequ (8037.txt, Interface)"""
+    return 3546895.0 / (125 + 20 * frequency)
+
+
+def is_sound(sound, effect, rate):
+    return sound is not None and sound["effect"] == effect and abs(sound["sample_rate"] - rate) < 0.01
+
+
 def check_animated_player(host):
     """The time of the animation stands still at the moments that are looked at."""
     settler = units_of_type(host.view, "Settler")[0]
@@ -1494,6 +1504,11 @@ def check_animated_player(host):
     view = host.play({"presentation_time": 0.16})
     check(view["animation"]["selection_opacity"] == 1.0, "and it is full again after a second")
 
+    sounds = view["sounds"]
+    check(is_sound(sounds["loop"], "march", amiga_rate(80)) and sounds["played"][-1]["is_loop"], f"the sound of the selected settler loops: {sounds['loop']}")
+    check(len([sound for sound in sounds["played"] if is_sound(sound, "march", amiga_rate(80))]) >= 2, "it has started again for another settler")
+    check(sounds["device"] == "closed" and not sounds["is_muted"] and sounds["volume"] == 70, "--headless opens no sound device")
+
     target = next(n["location"] for n in view["neighbors"] if n["use"] == "move")
     view = host.play({"presentation_time": 2.0}, click_hex(target, "right"), {"point_map": {"x": 5, "y": 5}})
     units = [unit for unit in view["animation"]["units"] if unit["is_sliding"]]
@@ -1508,6 +1523,11 @@ def check_animated_player(host):
     view = host.play({"presentation_time": 0.07})
     check(not view["animation"]["is_running"] and view["animation"]["units"] == [], "after 0.13 s it is there")
     host.screenshot("43_slide_end")
+    if view["selected_unit"] == settler["id"]:
+        check((view["sounds"]["loop"], view["sounds"]["played_count"]) == (sounds["loop"], sounds["played_count"]), "its sound goes on through the move")
+    city = cities(view)[0]
+    select_unit(host, city)
+    check(is_sound(host.view["sounds"]["loop"], "deep", amiga_rate(0)), "a city has a sound of its own")
 
     # Other input finishes it
     select_unit(host, own_unit(host.view, settler["id"]))
@@ -1526,6 +1546,7 @@ def check_animated_player(host):
         host.play(click("Options"), {"wait": {"item": item}}, {"screenshot": host._path("44_options_menu.png")}, click(item))
     view = host.play({"key": "escape"})
     check(not view["animation"]["is_on"] and not view["animation"]["is_pulse"], "both options are switched off in the Options menu")
+    check_sound_options(host)
     while not any(n["use"] == "move" for n in host.view["neighbors"]):
         end_round(host)
         select_unit(host, own_unit(host.view, settler["id"]))
@@ -1536,6 +1557,37 @@ def check_animated_player(host):
     view = host.play({"presentation_time": 2.0}, click_hex(target, "right"))
     check(own_unit(view, settler["id"])["location"] == target and not view["animation"]["is_running"], "and a move shows its end at once")
     check(os.path.isfile(os.path.join(host.working_directory, "state", "hextiles", "view.json")), "the options are in a file of state/hextiles/")
+
+
+def check_sound_options(host):
+    """Keeps the sound muted, with another volume."""
+    select_unit(host, cities(host.view)[0])
+    loop = host.view["sounds"]["loop"]
+    count = host.view["sounds"]["played_count"]
+    check(loop is not None, "a sound loops")
+    host.play(click("Options"), {"wait": {"item": "Volume"}}, {"enter": {"item": "Volume", "text": "35"}}, {"screenshot": host._path("44_sound_options.png")})
+    view = host.play({"key": "escape"})
+    check((view["sounds"]["volume"], view["sounds"]["loop"], view["sounds"]["played_count"]) == (35, loop, count), "Volume 35 changes the loudness and not the sound")
+    host.play(click("Options"), {"wait": {"item": "Mute Sound"}}, click("Mute Sound"))
+    view = host.play({"key": "escape"})
+    check(view["sounds"]["is_muted"] and view["sounds"]["loop"] is None, "Mute Sound ends it")
+
+
+def check_missing_device(player):
+    """A computer without a sound device: the game goes on, and what would be heard is the same."""
+    player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": PARAMETERS}}, {"wait": {"state": "lobby"}})
+    view = player.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    check(not view["sounds"]["is_muted"] and view["sounds"]["volume"] == 70, "another working directory has the sound on")
+    settler = units_of_type(view, "Settler")[0]
+    select_unit(player, settler)
+    sounds = player.view["sounds"]
+    check(sounds["device"] == "failed" and is_sound(sounds["loop"], "march", amiga_rate(80)), "without a sound device the decision is the same")
+    target = next(n["location"] for n in player.view["neighbors"] if n["use"] == "move")
+    view = player.play(click_hex(target, "right"), {"wait": {"animating": False}})
+    check(own_unit(view, settler["id"])["location"] == target, "and the game goes on")
+    with open(player.log, encoding="utf-8", errors="replace") as file:
+        problems = [line for line in file if "[hextiles.sound]" in line and ("[E]" in line or "[W]" in line)]
+    check(problems == [], f"the log has no error of the sound {problems}")
 
 
 def check_animated_replay(host):
@@ -1551,6 +1603,9 @@ def check_animated_replay(host):
     view = host.play(click("Command >", "Replay"))
     check(view["animation"]["is_running"] and len(view["animation"]["explosions"]) == 1, "a step forward to a battle is")
     dead = [unit for unit in before if unit not in {unit["id"] for unit in view["own_units"]}]
+    sounds = view["sounds"]
+    check(is_sound(sounds["played"][-1], "xpl4", 3546.895) and not sounds["played"][-1]["is_loop"] and sounds["loop"] is None, "the explosion is heard")
+    check(sounds["device"] == "open", "with --sound silent it is mixed")
     shown = {unit["unit"] for unit in view["animation"]["units"]}
     check(bool(dead) and shown.issubset(dead), f"of the destroyed units {dead} the map still shows {shown}")
     place = view["animation"]["explosions"][0]["location"]
@@ -1588,6 +1643,7 @@ def check_animated_replay(host):
         if any(unit["is_sliding"] for unit in view["animation"]["units"]):
             break
     unit = next(unit for unit in view["animation"]["units"] if unit["is_sliding"])
+    check(view["sounds"]["loop"] is not None and view["sounds"]["played"][-1]["is_loop"], f"an observer hears the unit that moves: {view['sounds']['loop']}")
     view = host.play(map_view(4.0, center=unit["location"]), {"presentation_time": 0.12})
     unit = next(unit for unit in view["animation"]["units"] if unit["is_sliding"])
     check(abs(abs(unit["offset"][0]) - 5.5) < 0.01 or abs(abs(unit["offset"][1]) - 6.0) < 0.01, f"the move at position {position + 1} is in the middle after 0.12 s: {unit['offset']}")
@@ -1597,6 +1653,10 @@ def check_animated_replay(host):
         check(view["replay"]["position"] >= destroyed, f"{speed}: the map moves at position {view['replay']['position']}")
         host.play(click("Pause", "Replay")) if view["replay"]["is_playing"] else None
         host.play({"wait": {"animating": False}})
+    played = host.play({"presentation_time": 1.0})["sounds"]["played"]
+    starts = [sound["time"] for sound in played if not sound["is_loop"]]
+    check(len(starts) > 1 and all(b - a > 0.0499 for a, b in zip(starts, starts[1:])), f"the last {len(starts)} explosions of the fast replay begin apart from each other")
+    check(host.view["sounds"]["loop"] is None, "and nothing sounds when nothing moves")
 
 
 def check_animation(host, client, players):
@@ -1608,7 +1668,7 @@ def check_animation(host, client, players):
     leave_game(host)
     check(host.quit() == 0, "the host ends without a failed step")
 
-    watcher = Player("watcher", host.executable, host.working_directory, "hextiles_verify_animation_watch")
+    watcher = Player("watcher", host.executable, host.working_directory, "hextiles_verify_animation_watch", ("--sound", "silent"))
     players.append(watcher)
     open_observer_lobby(watcher, find_free_port())
     watcher.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 1}}, click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}})
@@ -1618,8 +1678,16 @@ def check_animation(host, client, players):
         watcher.play(click("Options"), {"wait": {"item": item}}, click(item))
     view = watcher.play({"key": "escape"})
     check(view["animation"]["is_on"] and view["animation"]["is_pulse"], "and they can be switched on again")
+    check(view["sounds"]["is_muted"] and view["sounds"]["volume"] == 35 and view["sounds"]["played_count"] == 0 and view["sounds"]["device"] == "closed",
+          "the sound is still muted, and no device is opened for it")
+    watcher.play(click("Options"), {"wait": {"item": "Mute Sound"}}, click("Mute Sound"), {"key": "escape"})
     check_animated_replay(watcher)
     check(watcher.quit() == 0, "the new process ends without a failed step")
+
+    without_device = Player("without device", client.executable, client.working_directory, "hextiles_verify_animation_no_sound", ("--sound", "missing"))
+    players.append(without_device)
+    check_missing_device(without_device)
+    check(without_device.quit() == 0, "a process without a sound device ends without a failed step")
     check(client.quit() == 0, "the client ends without a failed step")
 
 

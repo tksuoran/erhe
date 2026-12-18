@@ -117,6 +117,12 @@ void Map_animation::add_step(const View_step& step, const Step_kind kind)
         find_explosions(step);
         drop_slides    (step);
         schedule();
+    } else {
+        m_new_explosions.clear();
+        find_explosions(step);
+        for (const Explosion& explosion : m_new_explosions) {
+            add_moment(Moment_kind::explosion, explosion.unit);
+        }
     }
     m_places = step.units;
 }
@@ -334,6 +340,11 @@ void Map_animation::select(const unit_id_t unit)
 auto Map_animation::is_running() const -> bool
 {
     return !m_slides.empty() || !m_explosions.empty();
+}
+
+auto Map_animation::is_exploding() const -> bool
+{
+    return std::any_of(m_explosions.begin(), m_explosions.end(), [](const Explosion& explosion) -> bool { return explosion.span.has_begun; });
 }
 
 auto Map_animation::is_sliding(const unit_id_t unit) const -> bool

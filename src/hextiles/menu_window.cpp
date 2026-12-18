@@ -18,7 +18,8 @@ Menu_window::Menu_window(
     erhe::window::Input_event_handler& input_event_handler,
     Map_window&                        map_window,
     Tiles&                             tiles,
-    Tile_renderer&                     tile_renderer
+    Tile_renderer&                     tile_renderer,
+    const Sound_device                 sound_device
 )
     : Imgui_window         {imgui_renderer, imgui_windows, "Menu", "menu"}
     , m_input_event_handler{input_event_handler}
@@ -26,7 +27,7 @@ Menu_window::Menu_window(
     , m_tile_renderer      {tile_renderer}
     , m_map_window         {map_window}
     , m_map_editor         {commands, imgui_renderer, imgui_windows, m_map_window, *this, m_tile_renderer, m_tiles}
-    , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles}
+    , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles, sound_device}
     , m_type_editor        {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
     , m_oracle_window      {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
 {

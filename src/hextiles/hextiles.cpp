@@ -138,7 +138,7 @@ public:
         , m_tiles               {}
         , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer, m_tiles}
         , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer}
-        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer}
+        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer, options.sound_device}
     {
         m_window.set_title(
             erhe::window::format_window_title("erhe HexTiles by Timo Suoranta", m_graphics_device.get_info().api_info)
@@ -289,12 +289,27 @@ public:
         if (ImGui::MenuItem("Animate Moves and Battles", nullptr, settings.animation == Animation_mode::on)) {
             settings.animation = (settings.animation == Animation_mode::on) ? Animation_mode::off : Animation_mode::on;
             game.set_view_settings(settings);
+            game.save_view_settings();
         }
         if (ImGui::MenuItem("Pulse Selected Unit", nullptr, settings.selection == Selection_style::pulse)) {
             settings.selection = (settings.selection == Selection_style::pulse) ? Selection_style::blink : Selection_style::pulse;
             game.set_view_settings(settings);
+            game.save_view_settings();
         }
         ImGui::SetItemTooltip("Off: the selected unit blinks");
+        ImGui::Separator();
+        if (ImGui::MenuItem("Mute Sound", nullptr, settings.sound == Sound_mode::off)) {
+            settings.sound = (settings.sound == Sound_mode::off) ? Sound_mode::on : Sound_mode::off;
+            game.set_view_settings(settings);
+            game.save_view_settings();
+        }
+        ImGui::SetNextItemWidth(160.0f);
+        if (ImGui::SliderInt("Volume", &settings.volume, 0, 100, "%d %%", ImGuiSliderFlags_AlwaysClamp)) {
+            game.set_view_settings(settings);
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            game.save_view_settings();
+        }
     }
 
     void viewport_menu()

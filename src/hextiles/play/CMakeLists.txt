@@ -27,6 +27,8 @@ erhe_target_sources_grouped(
     known_state.hpp
     map_animation.cpp
     map_animation.hpp
+    map_sounds.cpp
+    map_sounds.hpp
     map_view_source.cpp
     map_view_source.hpp
     matchup_matrix.cpp
@@ -49,6 +51,8 @@ erhe_target_sources_grouped(
     replay_timeline.hpp
     report.cpp
     report.hpp
+    sample_reader.cpp
+    sample_reader.hpp
     unit_orders.cpp
     unit_orders.hpp
     view_settings_store.cpp

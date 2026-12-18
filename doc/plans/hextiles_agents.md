@@ -292,12 +292,8 @@ at fractional places; it draws each once, while a map smaller than the window sh
 
 Step 6b, first commit (A19, animation, the pulse, the inverted drag of the map) is built: `doc/hextiles.md` "Animation".
 
-6b. Sound (`opus`, a fresh coder). A20. `Map_presenter::update_sprites()` reads `Map_animation::get_moments()` (`explosion`, `move_begin`,
-   `move_end`, each with unit, type, player and place) and clears them: the sounds start there. What is played at a given time is decided in
-   `play/` and tested without a device; a small class in `game/` owns the miniaudio engine. Volume and mute go to the Options menu and
-   `View_settings_store`. Checks: `hextiles_play_tests`: the pitch of each unit type against `8037.txt`, the loop of the selected unit and its
-   stop, bursts of explosions in a fast replay (a limit on how many sound at once); `hextiles_verify.py --only-animation` extended with the log of the
-   played sounds in a headless run, and a run without a sound device. Re-run: `--only-animation`. Needs the user: how it sounds.
+Step 6b, second commit (A20, sound) is built: `doc/hextiles.md` "Sound". It was run without audible output only; how it sounds needs the
+user.
 
 5b. Ranged attack (`opus`; user, 2026-12-18: "Yes" to adding it after step 5, before the agents and the balance work).
    R15 of `hextiles_mvp.md`; check the modifier and the rounding in `BValueCalc` of `8037.txt` first. A command of its own with

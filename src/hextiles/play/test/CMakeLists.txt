@@ -13,12 +13,14 @@ add_executable(${_target}
     test_connection_store.cpp
     test_known_state.cpp
     test_map_animation.cpp
+    test_map_sounds.cpp
     test_oracle_explorer.cpp
     test_path_search.cpp
     test_player_control.cpp
     test_rejoin_store.cpp
     test_replay_control.cpp
     test_report.cpp
+    test_sample_reader.cpp
     test_unit_orders.cpp
     test_view_settings_store.cpp
 )

@@ -6,6 +6,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -30,17 +32,31 @@ View_settings_store::View_settings_store(const std::filesystem::path& path)
     if (json.contains("selection") && json["selection"].is_string()) {
         m_settings.selection = (json["selection"].get_ref<const std::string&>() == "blink") ? Selection_style::blink : Selection_style::pulse;
     }
+    if (json.contains("sound") && json["sound"].is_boolean()) {
+        m_settings.sound = json["sound"].get<bool>() ? Sound_mode::on : Sound_mode::off;
+    }
+    if (json.contains("volume") && json["volume"].is_number_integer()) {
+        m_settings.volume = static_cast<int>(std::clamp<int64_t>(json["volume"].get<int64_t>(), 0, 100));
+    }
+    m_saved_settings = m_settings;
 }
 
 void View_settings_store::set(const View_settings& settings)
 {
-    if (settings == m_settings) {
+    m_settings = settings;
+}
+
+void View_settings_store::save()
+{
+    if (m_settings == m_saved_settings) {
         return;
     }
-    m_settings = settings;
+    m_saved_settings = m_settings;
     const nlohmann::json json{
         {"animation", m_settings.animation == Animation_mode::on},
-        {"selection", (m_settings.selection == Selection_style::blink) ? "blink" : "pulse"}
+        {"selection", (m_settings.selection == Selection_style::blink) ? "blink" : "pulse"},
+        {"sound",     m_settings.sound == Sound_mode::on},
+        {"volume",    m_settings.volume}
     };
     std::error_code error;
     std::filesystem::create_directories(m_path.parent_path(), error);

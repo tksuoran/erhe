@@ -2,6 +2,7 @@
 
 #include "game/game.hpp"
 #include "map_animation.hpp"
+#include "map_sounds.hpp"
 #include "map_window.hpp"
 #include "oracle_explorer.hpp"
 #include "player_control.hpp"
@@ -11,8 +12,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace hextiles {
@@ -32,6 +35,34 @@ namespace {
 [[nodiscard]] auto to_json(const Tile_coordinate position) -> nlohmann::json
 {
     return nlohmann::json::array({position.x, position.y});
+}
+
+[[nodiscard]] auto to_json(const Sound& sound) -> nlohmann::json
+{
+    return nlohmann::json{{"effect", sound_effects[sound.effect].name}, {"sample_rate", sound.sample_rate}};
+}
+
+[[nodiscard]] auto make_sound_summary(Game& game) -> nlohmann::json
+{
+    const Map_sounds&          sounds = game.get_map_presenter().get_sounds();
+    const std::optional<Sound> loop   = sounds.get_loop();
+    const std::size_t          count  = sounds.get_played_count();
+    nlohmann::json summary{
+        {"is_muted",     game.get_view_settings().sound == Sound_mode::off},
+        {"volume",       game.get_view_settings().volume},
+        {"device",       c_str(game.get_sound_state())},
+        {"loop",         loop.has_value() ? to_json(loop.value()) : nlohmann::json{}},
+        {"played_count", count},
+        {"played",       nlohmann::json::array()}
+    };
+    for (std::size_t i = count - std::min(count, Map_sounds::history_size); i < count; ++i) {
+        const Played_sound& played = sounds.get_played(i);
+        nlohmann::json      entry  = to_json(played.sound);
+        entry["is_loop"] = played.use == Sound_use::loop;
+        entry["time"]    = played.time_s;
+        summary["played"].push_back(std::move(entry));
+    }
+    return summary;
 }
 
 // The orders of a replay are nullptr
@@ -281,6 +312,7 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     for (const Explosion_sprite& explosion : explosions) {
         animation_summary["explosions"].push_back(nlohmann::json{{"location", to_json(explosion.position)}, {"frame", explosion.frame}});
     }
+    summary["sounds"] = make_sound_summary(game);
     const Replay_control& replay = game.get_replay_control();
     summary["is_observer"] = game.is_observer();
     summary["replay"]      = !replay.is_open() ? nlohmann::json{} : nlohmann::json{

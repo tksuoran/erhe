@@ -56,6 +56,7 @@
         "erhe.window.space_mouse": "info",
         "erhe.window.window": "info",
         "erhe.window.window_event": "info",
-        "erhe.xr.log": "info"
+        "erhe.xr.log": "info",
+        "hextiles.sound": "info"
     }
 }
