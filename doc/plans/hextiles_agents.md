@@ -82,7 +82,7 @@ about.
 | --- | --- |
 | `get_rules` | Once per game: the rules R4 - R13 as text with the parameters of this game, a table of the unit types that can be produced and one of the terrain types, both made from `Tiles`, the map size and the formats of the other tools |
 | `get_state` | The first call and `{"full": true}`: turn, round, players (out, away), own cities with production, own units, visible enemies. Later calls: what changed since the last result this agent got, and the reports since then as sentences (`make_report()`) |
-| `get_moves` | For one unit: each of the six neighbor hexes with terrain, cost and what `Player_control::check()` says to a move, attack or unload there; the carriers it can load into; the nearest city terrain without own city and the nearest visible enemies, each with distance and first direction of a path |
+| `get_moves` | For one unit: each of the six neighbor hexes with terrain, cost and what `Player_control::check()` says to a move, attack or unload there; the carriers it can load into; the nearest city terrain without own city and the nearest visible enemies, each with distance and first direction of a path; for an attack the odds of A18 |
 | `look` | The known terrain and the visible units of the hexes within a radius (at most 8) of a hex, one line per hex that holds something other than the most common terrain of the area |
 | `command` | A list of commands as strings, executed in order until one is refused: `move u7 N NE`, `goto u7 34,12` (a move-to order of `Unit_orders`, which goes on in later rounds), `produce u3 <type>`, `capture u7 [name]`, `load u9 u7`, `unload u7 SE`, `rename u3 <name>`, `cancel u7`, `end_round`, `resign`. Returns one line per command and the changes as in `get_state` |
 | `wait` | Returns when a round of this player begins, when the game is over, or after `timeout_s` (default 45, at most 50) with "not your turn yet, call wait again"; carries the changes and reports since the last result, and the seconds left of the turn (A8) |
@@ -200,6 +200,13 @@ ways round, the distribution of the hit points each side keeps as bars, the outc
 strike values with every modifier that makes them, so that a person sees why. For one type it lists what it beats, what beats it and the best
 counters per cost. The matrix is computed when an input changes, not every frame.
 
+A18. Attack odds during play (user, 2026-12-18: "Yes add that"). With an own unit selected, pointing at a visible enemy shows
+what an attack from where the unit stands would do: the chance to destroy, the chance to be destroyed, the expected hit points
+left on both sides, and a button to the pair in the oracle window. It uses the view of the player only; what the view does
+not tell of an enemy is assumed as for the bot (A15) and shown as an assumption, and an enemy stack says that it is an
+estimate. The odds are computed when the pointed hex, the selection or the view changes. Every human player has them, and an agent gets the same numbers
+from `get_moves` (A4), so nobody has an advantage.
+
 ## Steps
 
 Each step is one commit. Targets: `hextiles`, `hextiles_agent`, `hextiles_core_tests`, `hextiles_net_tests`,
@@ -233,6 +240,10 @@ steps that follow:
    shows comes from functions in `play/` that have unit tests (sorting, filters, counters, the modifiers). Checks: those cases;
    `hextiles_verify.py --only-oracle`: opened from the menu, a terrain and a pair chosen, screenshots the
    orchestrator looks at; the values of one pair equal those of the `hextiles_sim` matrix.
+2e. Attack odds during play (`sonnet`). A18: the odds in `Player_control` as a function of the pointed hex, shown by the map
+   and the selection window. Checks: play cases: the odds equal the oracle for known values, nothing is shown that the
+   view does not hold, no odds for a hex without a visible enemy or without a connection; a check in
+   `hextiles_verify.py --only-game` before the first attack, with a screenshot.
 3. Protocol 4 and the host (`opus`). A6, A7, A9 in `Host_session`, the note message of A4 (client to host, recorded
    only), `Bot_player`. Scope: `net/protocol`, `net/host_session`, `net/client_session`, `net/session`,
    `play/bot_player`, the fixtures of `net/test`. Checks: `hextiles_net_tests` cases: a host in the observer role
