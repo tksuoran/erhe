@@ -18,12 +18,14 @@ after its step 10.
   tuned later with simulations"). The shipped definitions are that baseline until the first approved change. The
   commit of that change adds the variant `powerbattle_8037`, which gives the original values back, and a test that
   its definition hash is the hash of the original.
+- The bot (user, 2026-12-18): "Lets start simple and improve as we go". The baseline is made with the bot of A14; the
+  policies of B6 follow when its report shows what the bot can not answer.
 
 ## Harness
 
 `doc/agents/orchestration_harness.md`; the orchestrator and the briefs as in `hextiles_agents.md` "Harness". One
 coder at a time; the model of each step is in "Steps". One review by Fable at medium effort, of the first baseline
-report (step 5): it reads the report, the analysis script and a sample of recordings, and checks that each
+report (step 4): it reads the report, the analysis script and a sample of recordings, and checks that each
 conclusion follows from its source and sample size (B2 - B4). Generated recordings and reports live under
 `logs/hextiles_balance/` and are not committed.
 
@@ -52,8 +54,8 @@ movement shows: 400 games give a 95 % interval of about 5 points on a rate near 
 variants uses 1000 games each on the same seeds, and a difference inside the interval is no finding. A weak bot
 misleads in known ways: its T2 shows its own production rule and not the worth of a type; it uses no cargo, so sea
 maps and transports are outside of what it can show; it fights without a plan, so a type that needs support looks
-worse than it is. A finding counts when it holds for every bot policy (B6), on at least three maps and with the
-seats exchanged.
+worse than it is. A finding counts when it holds on at least three maps, with the seats
+exchanged and for every bot policy there is (B6); with the single bot of A14 it is provisional.
 
 B4. LLM games. They are few and cost tokens: at most 10 per question until `hextiles_agents.md` step 10 has
 measured the cost. They show what the others can not: whether the rules text is understood, which plans a
@@ -74,7 +76,7 @@ name its header holds. The shipped files change only by an approved proposal.
 B6. Bot policies. The bot of A14 gets a policy: weights for what a city produces by battle type and cost, how
 strong a unit must be by the matchup matrix before it attacks, how many units defend cities. Three policies are
 named (`rush`, `expand`, `mixed`), and a game of the sim names the policy of each seat. It stays without cargo and
-without plans over several units (O2).
+without plans over several units.
 
 B7. The analysis. `scripts/hextiles_balance.py report <dir>` reads the recordings of a directory, which hold
 everything it needs without the rules (the definitions, the events of each command, the turn lines, the notes),
@@ -103,13 +105,13 @@ Each step is one commit; checks are the step's own test cases and script runs.
 3. Analysis script (`sonnet`). B7. Checks: `scripts/hextiles_balance.py --self-test` on three small recordings
    kept under `scripts/test_data/hextiles_balance/`, with every measure computed by hand in the test; `report`
    on the 20 games of step 2.
-4. Bot policies (`opus`). B6. Checks: play cases: each policy plays to a winner on the test map for several
-   seeds; the policies differ in what they build; games are deterministic by seed and policy. Re-run: the winner
-   case.
-5. Baseline report (orchestrator). The matchup matrix, 1000 games for each pairing of policies on three maps (the
+4. Baseline report (orchestrator). The matchup matrix, 1000 games of the bot against itself on each of three maps (the
    shipped one and two saved from the map generator), the report; then the LLM games of B4 when their cost is
    known. Review (Fable, medium) of the report and its conclusions. The report and the first proposals go to the
    user.
+5. Bot policies (`opus`). B6, as far as the baseline report asks for them; the report is made again with them. Checks: play cases: each policy plays to a winner on the test map for several
+   seeds; the policies differ in what they build; games are deterministic by seed and policy. Re-run: the winner
+   case.
 6. The loop of B8, one proposal per round (orchestrator; an `opus` coder when a proposal needs a rule that is not
    a parameter yet).
 
@@ -117,10 +119,6 @@ Each step is one commit; checks are the step's own test cases and script runs.
 
 - O1. The target numbers of B1. Recommendation: take them as written for the baseline report and set them again
   with the user when it shows where the original stands.
-- O2. How good the bot has to be. The ruling of `hextiles_agents.md` keeps it for tests and as a fill-in; B6 makes
-  it a measuring tool as well. Recommendation: B6 as written (policies by weights, no cargo, no plans), with sea
-  transport and combined arms judged from B2 and B4 only; a stronger bot is a plan of its own when the baseline
-  report shows that the questions left open matter.
 - O3. A population of bot policies that play each other and keep the winners, so that "no dominant type" is
   measured against the best policy found and not against three written by hand. Recommendation: after the first
   round of B8, when a proposal fails its second run for the reason that a policy exploits it.

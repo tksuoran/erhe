@@ -21,8 +21,8 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 
 ## Needs the user
 
-- Rule on the open decisions of `hextiles_agents.md` (round time limit, remote observer, model of the first real
-  game) and `hextiles_balance.md` (target numbers, how good the bot has to be); the work uses the recommendations.
+- Rule on the open decisions of `hextiles_agents.md` (MCP over HTTP, a second person who watches from another
+  computer) and `hextiles_balance.md` (target numbers); the work uses the recommendations.
 
 - Try the UI in a window: typing, right drag, wheel, the close button of the window, 3 - 4 players. Only headless
   runs with injected input were made.

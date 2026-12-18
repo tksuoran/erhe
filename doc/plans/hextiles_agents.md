@@ -17,6 +17,13 @@ which builds on the recordings of this plan.
   only when no human plays, so it is no way to cheat (user, 2026-12-18).
 - The request (user, 2026-12-18): "Enable AI agents to play the game against each other while user can observe the
   game. Add ability to record all game events so user can review the game history (timeline scrubbing)."
+- The bot (user, 2026-12-18): "Lets start simple and improve as we go".
+- Pace (user, 2026-12-18): "Lets start with fast iteration times, aim for minute per turn, or faster if it makes
+  sense". A8 has the limit.
+- The first real game uses the cheapest current model (user, 2026-12-18).
+- Observing (user, 2026-12-18): "Include live observations, the observer shall act as server for the players but not
+  be player in game". The host in the observer role (A6, A7) is that: the players, also from other computers,
+  connect to it, and it watches live.
 
 ## Before this work
 
@@ -81,7 +88,7 @@ about.
 | `get_moves` | For one unit: each of the six neighbor hexes with terrain, cost and what `Player_control::check()` says to a move, attack or unload there; the carriers it can load into; the nearest city terrain without own city and the nearest visible enemies, each with distance and first direction of a path |
 | `look` | The known terrain and the visible units of the hexes within a radius (at most 8) of a hex, one line per hex that holds something other than the most common terrain of the area |
 | `command` | A list of commands as strings, executed in order until one is refused: `move u7 N NE`, `goto u7 34,12` (a move-to order of `Unit_orders`, which goes on in later rounds), `produce u3 <type>`, `capture u7 [name]`, `load u9 u7`, `unload u7 SE`, `rename u3 <name>`, `cancel u7`, `end_round`, `resign`. Returns one line per command and the changes as in `get_state` |
-| `wait` | Returns when a round of this player begins, when the game is over, or after `timeout_s` (default 45, at most 50) with "not your turn yet, call wait again"; carries the changes and reports since the last result |
+| `wait` | Returns when a round of this player begins, when the game is over, or after `timeout_s` (default 45, at most 50) with "not your turn yet, call wait again"; carries the changes and reports since the last result, and the seconds left of the turn (A8) |
 | `note` | A reason for a move, or after the game a comment on the rules and the units; at most 1000 bytes; the host records it (A9) and sends it to no player |
 
 A turn of an agent is `wait`, one or two `command` calls and, when it needs them, `get_moves` calls. A refusal is
@@ -106,10 +113,14 @@ while it observes and that every player sees in the lobby that the host observes
 closes the gate for that game.
 
 A8. Slow and dead agents. An agent process that ends leaves its seat away, as any lost connection; started again
-it rejoins (A3). `Host_settings` gets a round time limit for seats that are not `human` (0 is none; O2): when the
-round of such a seat lasts longer, the host ends the round in its place, and after three such rounds in a row the
-host resigns it (R14). Both are commands in the recording, marked as the host's. A human seat has no limit; the
-host's button to resign a player who is away stays.
+it rejoins (A3). `Host_settings` gets a time limit per turn for seats that are not `human`: 60 seconds unless
+changed, 0 is none. It covers all rounds of the turn. When it runs out, the host ends what is left of the turn in
+place of the player; move-to orders that an agent gave go on in its next round. A seat that sent no command at all
+in three such turns in a row is resigned by the host (R14); one that is only slow plays on. Both are commands in the
+recording, marked as the host's. A human seat has no limit; the host's button to resign a player who is away stays.
+A host in the observer role offers a protection of 2 turns as the default, so every turn has one round (R4); the
+usual 4 gives 12 rounds in turn 1 and 8 in turn 2. To keep to the minute, an agent gets what it needs with the
+result of `wait` (A4), gives a whole turn in one `command`, and thinks with a fast model.
 
 A9. Recording. `Game_recording` in `core/` is the header (map, `Game_parameters` with the seed, player names and
 kinds, `get_definition_hash()`, `rules_version`: a constant of `game_rules.hpp` that every change of a rule
@@ -188,9 +199,9 @@ Each step is one commit. Targets: `hextiles`, `hextiles_agent`, `hextiles_core_t
    with two and four bot players runs to a winner and its recording replays to the host's final state; the gate is
    closed with role `player`, with one human seat and before the start; kinds reach every lobby; a note reaches
    the recording and no other player; the untrusted-input cases cover the new fields. Re-run: the gate cases.
-4. Round time limit (`sonnet`). A8, with the clock given to `Host_session` so that a test moves it. Checks: net
-   cases for a silent agent seat (round ended by the host, resigned after three), a human seat without limit, the
-   host's commands marked in the recording. Re-run: the silent seat case.
+4. Turn time limit (`sonnet`). A8, with the clock given to `Host_session` so that a test moves it. Checks: net
+   cases for a silent agent seat (turn ended by the host, resigned after three), a slow seat that sends commands and
+   stays, a turn of several rounds, a human seat without limit, the host's commands marked in the recording. Re-run: the silent seat case.
 5. Observer UI (`opus`). A12 and A13 without the timeline: `Map_view_source`, `play/replay_control`, a
    `Replay_window` with pause, step, speed, Live and the view mode; the host window gets the role and "Add bot";
    the lobby shows kinds and that the host observes; script steps for the new items and
@@ -225,10 +236,10 @@ Each step is one commit. Targets: `hextiles`, `hextiles_agent`, `hextiles_core_t
 
    Review 2 (Fable, medium): steps 7 - 9.
 10. Final pass (orchestrator). All hextiles tests, `hextiles_verify.py` with every group, then one real game: two
-    LLM agents on a small map with a protection of 1 turn (the first turns of a default game have up to 12 rounds
-    each), started with the launcher, the user or the orchestrator watching. Its token cost is unknown until this
+    LLM agents on a small map with the defaults of the observer role (A8), started with the launcher, the user or the orchestrator watching. Its token cost is unknown until this
     run measures it; the measured cost per round and per game goes into `doc/hextiles.md`, and a tool whose results
-    dominate the cost is made smaller before a second game.
+    dominate the cost is made smaller before a second game. The run also measures the time per turn and how many
+    turns the limit cut off; the limit, the prompt and the tools are then tuned toward a minute or less per turn.
 
 ## Open decisions
 
@@ -236,13 +247,9 @@ The work goes on with the recommendations until the user rules otherwise.
 
 - O1. An MCP endpoint over HTTP as well, for a client that can not start a process: `--mcp-port`, bound to
   127.0.0.1 only, with a bearer token. Recommendation: standard input and output only until such a client exists.
-- O2. The round time limit of A8. Recommendation: 10 minutes for agent and bot seats, set in the host window, 0
-  to turn it off.
-- O3. Watching a live game from another computer. It needs the recording sent as it grows to a connection that
-  the host accepts as an observer. Recommendation: after this plan; until then a finished recording is a file that
-  can be copied and replayed anywhere with the same definitions.
-- O4. The model of the first real game. Recommendation: the cheapest current model for step 10, then one game with
-  the model the user names, once the cost per round is known.
+- O3. A second person who only watches, from another computer than the host. It needs the recording sent as it grows
+  to a connection that the host accepts as an observer. Recommendation: after this plan; a finished recording is a
+  file that can be copied and replayed anywhere with the same definitions.
 - O5. A host in the observer role with human players (a host that only serves; the gate is closed). Recommendation:
   allowed, since it costs nothing more.
 
