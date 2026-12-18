@@ -7,6 +7,13 @@
 
 namespace hextiles {
 
+namespace {
+
+constexpr int    shot_key     = -2;   // no terrain, which is what the key of a battle begins with
+constexpr double least_damage = 0.02; // expected, in hit points; a shot that does less wastes its ammunition
+
+}
+
 Attack_valuation::Attack_valuation(const Tiles& tiles, const Bot_settings& settings, const Random random)
     : m_tiles   {tiles}
     , m_settings{settings}
@@ -58,7 +65,45 @@ void Attack_valuation::get_alive(const Force_state& force, std::vector<Battle_un
     }
 }
 
-auto Attack_valuation::get_outcome(const Force_state& attacker, const Force_state& defender) -> const Battle_outcome&
+auto Attack_valuation::get_outcome(const Force_state& force, const Attacker& attacker, const Force_state& defender) -> const Battle_outcome&
+{
+    return (attacker.kind == Attack_kind::ranged) ? get_shot(force, attacker.unit, defender) : get_battle(force, defender);
+}
+
+auto Attack_valuation::get_shot(const Force_state& force, const std::size_t shooter, const Force_state& defender) -> const Battle_outcome&
+{
+    const Battle_unit& unit = force.units[shooter].valued.unit;
+    m_key.assign({shot_key, static_cast<int>(force.terrain), static_cast<int>(unit.type), unit.experience});
+    add_to_key(defender, m_key);
+    const std::map<std::vector<int>, Battle_outcome>::const_iterator i = m_outcomes.find(m_key);
+    if (i != m_outcomes.end()) {
+        return i->second;
+    }
+    get_alive(defender, m_defender_units);
+    m_oracle.predict_shot(unit, force.terrain, Battle_side{.units = m_defender_units, .terrain = defender.terrain}, m_shot);
+    Battle_outcome& outcome = m_outcomes[m_key];
+    add_outcomes(m_defender_units, m_shot, outcome.defenders);
+    return outcome;
+}
+
+auto Attack_valuation::is_harmless(const Battle_outcome& outcome) -> bool
+{
+    double damage = 0.0;
+    for (const Outcome& unit : outcome.defenders) {
+        damage += unit.destroyed + unit.lost_hit_points;
+    }
+    return damage < least_damage;
+}
+
+auto Attack_valuation::can_hurt(const Force& force, const Attacker& shooter, const Force& target) -> bool
+{
+    m_forces.resize(std::max<std::size_t>(m_forces.size(), 1));
+    start(force,  m_forces[0]);
+    start(target, m_target);
+    return !is_harmless(get_shot(m_forces[0], shooter.unit, m_target));
+}
+
+auto Attack_valuation::get_battle(const Force_state& attacker, const Force_state& defender) -> const Battle_outcome&
 {
     m_key.clear();
     add_to_key(attacker, m_key);
@@ -94,18 +139,20 @@ auto Attack_valuation::get_outcome(const Force_state& attacker, const Force_stat
         Random{m_random.next()},
         m_estimate
     );
-    const auto add_all = [](const std::vector<Battle_unit>& units, const Battle_side_estimate& side, std::vector<Outcome>& out) -> void {
-        for (std::size_t unit = 0; unit < units.size(); ++unit) {
-            const Battle_unit_estimate& estimate            = side.units[unit];
-            const double                survivor_hit_points = static_cast<double>(units[unit].hit_points) * (1.0 - estimate.destroyed);
-            out.push_back(
-                Outcome{.destroyed = estimate.destroyed, .lost_hit_points = std::max(0.0, survivor_hit_points - estimate.expected_hit_points)}
-            );
-        }
-    };
-    add_all(m_attacker_units, m_estimate.attacker, outcome.attackers);
-    add_all(m_defender_units, m_estimate.defender, outcome.defenders);
+    add_outcomes(m_attacker_units, m_estimate.attacker, outcome.attackers);
+    add_outcomes(m_defender_units, m_estimate.defender, outcome.defenders);
     return outcome;
+}
+
+void Attack_valuation::add_outcomes(const std::vector<Battle_unit>& units, const Battle_side_estimate& side, std::vector<Outcome>& out_outcomes)
+{
+    for (std::size_t unit = 0; unit < units.size(); ++unit) {
+        const Battle_unit_estimate& estimate            = side.units[unit];
+        const double                survivor_hit_points = static_cast<double>(units[unit].hit_points) * (1.0 - estimate.destroyed);
+        out_outcomes.push_back(
+            Outcome{.destroyed = estimate.destroyed, .lost_hit_points = std::max(0.0, survivor_hit_points - estimate.expected_hit_points)}
+        );
+    }
 }
 
 // A unit goes on with its expected hit points, or not at all when it is more likely destroyed than not
@@ -155,31 +202,39 @@ auto Attack_valuation::evaluate(const std::span<const Force> forces, const std::
     for (std::size_t i = 0; i < attackers.size(); ++i) {
         const Force_state&    force   = m_forces[attackers[i].force];
         start(target, m_target);
-        const Battle_outcome& outcome = get_outcome(force, m_target);
+        const Battle_outcome& outcome  = get_outcome(force, attackers[i], m_target);
+        const bool            is_close = attackers[i].kind == Attack_kind::close;
+        if (!is_close && is_harmless(outcome)) {
+            continue;
+        }
         m_first_attack = force;
         apply(outcome.defenders, m_target);
-        apply(outcome.attackers, m_first_attack);
-        m_order.emplace_back(get_loss(m_first_attack) - get_loss(m_target), i);
+        if (is_close) {
+            apply(outcome.attackers, m_first_attack);
+        }
+        m_order.push_back(Order_entry{.is_close = is_close, .loss = get_loss(m_first_attack) - get_loss(m_target), .index = i});
     }
     std::sort(m_order.begin(), m_order.end());
 
     Group_value best;
     start(target, m_target);
     int attack_count = 0;
-    for (const std::pair<double, std::size_t>& entry : m_order) {
-        const Attacker& attacker = attackers[entry.second];
+    for (const Order_entry& entry : m_order) {
+        const Attacker& attacker = attackers[entry.index];
         Force_state&    force    = m_forces[attacker.force];
         for (int attack = 0; (attack < attacker.attack_count) && force.units[attacker.unit].alive && has_survivors(m_target); ++attack) {
-            const Battle_outcome& outcome = get_outcome(force, m_target);
+            const Battle_outcome& outcome = get_outcome(force, attacker, m_target);
             apply(outcome.defenders, m_target);
-            apply(outcome.attackers, force);
+            if (attacker.kind == Attack_kind::close) {
+                apply(outcome.attackers, force);
+            }
             ++attack_count;
             double value = get_loss(m_target);
             for (std::size_t i = 0; i < forces.size(); ++i) {
                 value -= get_loss(m_forces[i]);
             }
             if (value > best.value) {
-                best = Group_value{.value = value, .first = m_order.front().second, .attack_count = attack_count};
+                best = Group_value{.value = value, .first = m_order.front().index, .attack_count = attack_count};
             }
         }
     }

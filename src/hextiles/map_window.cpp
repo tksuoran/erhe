@@ -394,11 +394,39 @@ void Map_window::draw_markers()
     const Pixel_coordinate               corners = shapes[m_tile_renderer.get_special_unit_tile(Special_unit_tiles::corner_marker)];
     const Pixel_coordinate               dot     = shapes[m_tile_renderer.get_special_unit_tile(Special_unit_tiles::dot_marker)];
     for (const Map_marker& marker : m_markers) {
+        if (marker.shape == Map_marker_shape::edge) {
+            draw_edge(marker, corners);
+            continue;
+        }
         blit((marker.shape == Map_marker_shape::dot) ? dot : corners, marker.position, marker.color);
     }
     if (m_hover_tile_position.has_value()) {
         blit(corners, m_hover_tile_position.value(), hover_color);
     }
+}
+
+// The upper and the lower half of each side of the corner marker are four edges; the other two are one of its texels, stretched
+void Map_window::draw_edge(const Map_marker& marker, const Pixel_coordinate corners) const
+{
+    constexpr int    side_width = 3; // of the slanted sides in the tile
+    constexpr int    right      = Tile_shape::full_width - side_width;
+    constexpr int    bottom     = Tile_shape::height - 1;
+    const bool       is_flat  = (marker.side == direction_north) || (marker.side == direction_south);
+    const bool       is_right = (marker.side == direction_north_east) || (marker.side == direction_south_east);
+    const bool       is_lower = (marker.side == direction_south_east) || (marker.side == direction_south_west);
+    const glm::ivec2 source = is_flat ? glm::ivec2{side_width - 1, 0} : glm::ivec2{is_right ? right : 0, is_lower ? Tile_shape::center_y : 0};
+    const glm::ivec2 size   = is_flat ? glm::ivec2{1, 1} : glm::ivec2{side_width, Tile_shape::center_y};
+    const glm::ivec2 place  = is_flat ? glm::ivec2{side_width, (marker.side == direction_north) ? 0 : bottom} : source;
+    const glm::ivec2 extent = is_flat ? glm::ivec2{Tile_shape::full_width - (2 * side_width), 1} : size;
+    const glm::ivec2 origin = m_projection.get_texels_in_view().position;
+    for_each_copy(
+        marker.position, 0,
+        [&](const glm::ivec2 corner) -> void {
+            const glm::vec2 first{corner - origin + place};
+            const glm::vec2 last = first + glm::vec2{extent};
+            m_tile_renderer.blit(corners.x + source.x, corners.y + source.y, size.x, size.y, first.x, first.y, last.x, last.y, marker.color);
+        }
+    );
 }
 
 auto Map_window::get_size(glm::vec2 available_size) const -> glm::vec2

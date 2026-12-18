@@ -1,5 +1,6 @@
 #include "matchups.hpp"
 
+#include "combat.hpp"
 #include "definition_hash.hpp"
 #include "game_state.hpp"
 #include "tiles.hpp"
@@ -9,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <utility>
@@ -48,7 +50,8 @@ auto make_hit_points_result(const Duel_side_state& side) -> Measure_result
     return result;
 }
 
-// Two units next to each other, and for each player one unit far away that keeps it in the game
+// Two units next to each other, or two hexes apart with another one beside the target that sees it, and for each player
+// one unit far away that keeps it in the game
 class Arena
 {
 public:
@@ -67,8 +70,13 @@ public:
         m_state.map.set_terrain_tile(m_attacker_hex, m_tiles.get_terrain_tile_from_terrain(matchup.attacker_terrain));
         m_state.map.set_terrain_tile(m_defender_hex, m_tiles.get_terrain_tile_from_terrain(matchup.defender_terrain));
         m_state.units.clear();
-        m_attacker = m_state.add_unit(m_tiles, 0, matchup.attacker, m_attacker_hex);
+        m_shots    = matchup.shots;
+        m_attacker = m_state.add_unit(m_tiles, 0, matchup.attacker, (m_shots > 0) ? m_firing_hex : m_attacker_hex);
         m_defender = m_state.add_unit(m_tiles, 1, matchup.defender, m_defender_hex);
+        if (m_shots > 0) {
+            m_state.map.set_terrain_tile(m_firing_hex, m_tiles.get_terrain_tile_from_terrain(matchup.attacker_terrain));
+            static_cast<void>(m_state.add_unit(m_tiles, 0, matchup.attacker, m_attacker_hex));
+        }
         static_cast<void>(m_state.add_unit(m_tiles, 0, matchup.attacker, Tile_coordinate{8, 13}));
         static_cast<void>(m_state.add_unit(m_tiles, 1, matchup.attacker, Tile_coordinate{13, 8}));
         m_units = m_state.units;
@@ -82,6 +90,9 @@ public:
     [[nodiscard]] auto fight() -> Command_result
     {
         m_state.units.assign(m_units.begin(), m_units.end());
+        if (m_shots > 0) {
+            return fire();
+        }
         return execute(m_tiles, m_state, 0, Move_command{.unit = m_attacker, .target = m_defender_hex}, m_events);
     }
 
@@ -89,6 +100,18 @@ public:
     [[nodiscard]] auto get_defender_hit_points() const -> int { return get_hit_points(m_defender); }
 
 private:
+    // Until nothing is left to fire at
+    [[nodiscard]] auto fire() -> Command_result
+    {
+        for (int shot = 0; (shot < m_shots) && (m_state.find_unit(m_defender) != nullptr); ++shot) {
+            const Command_result result = execute(m_tiles, m_state, 0, Ranged_attack_command{.unit = m_attacker, .target = m_defender_hex}, m_events);
+            if (result != Command_result::ok) {
+                return result;
+            }
+        }
+        return Command_result::ok;
+    }
+
     [[nodiscard]] auto get_hit_points(const unit_id_t id) const -> int
     {
         const Unit* unit = m_state.find_unit(id);
@@ -98,6 +121,8 @@ private:
     const Tiles&            m_tiles;
     const Tile_coordinate   m_attacker_hex{2, 3};
     const Tile_coordinate   m_defender_hex{2, 2};
+    const Tile_coordinate   m_firing_hex  {2, 4};
+    int                     m_shots{0}; // 0: a close attack
     unit_id_t               m_attacker{no_unit_id};
     unit_id_t               m_defender{no_unit_id};
     Game_state              m_state;
@@ -134,6 +159,30 @@ auto make_loss_json(const Production_loss& loss) -> nlohmann::json
     return nlohmann::json{{"destroyed", loss.destroyed}, {"damaged", loss.damaged}};
 }
 
+auto make_matchup_json(const Matchup& matchup) -> nlohmann::json
+{
+    nlohmann::json item{
+        {"terrain_class",      c_str(matchup.terrain_class)},
+        {"attacker",           matchup.attacker},
+        {"defender",           matchup.defender},
+        {"attacker_terrain",   matchup.attacker_terrain},
+        {"defender_terrain",   matchup.defender_terrain},
+        {"defender_can_stand", matchup.defender_can_stand},
+        {"attack_allowed",     matchup.rule == Command_result::ok},
+        {"attacker_loss",      make_loss_json(matchup.attacker_loss)},
+        {"defender_loss",      make_loss_json(matchup.defender_loss)}
+    };
+    if (matchup.rule != Command_result::ok) {
+        item["refusal"] = c_str(matchup.rule);
+    }
+    for (std::size_t i = 0; i < battle_measure_count; ++i) {
+        const char* name = c_str(static_cast<Battle_measure>(i));
+        item["exact"    ][name] = matchup.measures[i].exact;
+        item["simulated"][name] = matchup.measures[i].simulated;
+    }
+    return item;
+}
+
 auto make_type_json(const Tiles& tiles, const unit_t type) -> nlohmann::json
 {
     const Unit_type& unit_type = tiles.get_unit_type(type);
@@ -161,7 +210,9 @@ auto c_str(const Battle_measure measure) -> const char*
     }
 }
 
-auto Matchups::find(const Terrain_class terrain_class, const unit_t attacker, const unit_t defender) const -> const Matchup*
+namespace {
+
+[[nodiscard]] auto find_matchup(const std::vector<Matchup>& matchups, const Terrain_class terrain_class, const unit_t attacker, const unit_t defender) -> const Matchup*
 {
     const std::array<unsigned int, 3> key{
         static_cast<unsigned int>(terrain_class), static_cast<unsigned int>(attacker), static_cast<unsigned int>(defender)
@@ -180,6 +231,44 @@ auto Matchups::find(const Terrain_class terrain_class, const unit_t attacker, co
     return ((i != matchups.end()) && (get_key(*i) == key)) ? &*i : nullptr;
 }
 
+}
+
+auto Matchups::find(const Terrain_class terrain_class, const unit_t attacker, const unit_t defender) const -> const Matchup*
+{
+    return find_matchup(matchups, terrain_class, attacker, defender);
+}
+
+auto Matchups::find_ranged(const Terrain_class terrain_class, const unit_t attacker, const unit_t defender) const -> const Matchup*
+{
+    return find_matchup(ranged_matchups, terrain_class, attacker, defender);
+}
+
+namespace {
+
+[[nodiscard]] auto make_matchup(const Terrain_class terrain_class, const Duel& duel, const Tiles& tiles, const Duel_prediction& prediction) -> Matchup
+{
+    const Duel_round_state& state = prediction.get_result();
+    return Matchup{
+        .terrain_class      = terrain_class,
+        .attacker           = duel.attacker.type,
+        .defender           = duel.defender.type,
+        .attacker_terrain   = duel.attacker_terrain,
+        .defender_terrain   = duel.defender_terrain,
+        .shots              = (duel.kind == Attack_kind::ranged) ? duel.shots : 0,
+        .defender_can_stand = can_stand(tiles.get_unit_type(duel.defender.type), tiles.get_terrain_type(duel.defender_terrain)),
+        .measures           = {
+            make_destroyed_result (state.attacker.destroyed),
+            make_destroyed_result (state.defender.destroyed),
+            make_hit_points_result(state.attacker),
+            make_hit_points_result(state.defender)
+        },
+        .attacker_loss      = prediction.attacker_loss,
+        .defender_loss      = prediction.defender_loss
+    };
+}
+
+}
+
 auto run_matchups(const Tiles& tiles, const int fight_count, const uint64_t seed) -> Matchups
 {
     Matchups result;
@@ -191,8 +280,13 @@ auto run_matchups(const Tiles& tiles, const int fight_count, const uint64_t seed
     Battle_types battle_types = collect_battle_types(tiles);
     result.types      = std::move(battle_types.units);
     result.city_types = std::move(battle_types.cities);
+    std::copy_if(
+        result.types.begin(), result.types.end(), std::back_inserter(result.ranged_types),
+        [&tiles](const unit_t type) -> bool { return has_ranged_attack(tiles.get_unit_type(type)); }
+    );
 
-    Arena           arena{tiles, seed};
+    Arena           arena       {tiles, seed};
+    Arena           ranged_arena{tiles, seed}; // of its own, so that the random numbers of the close attacks stay
     Battle_oracle   oracle{tiles};
     Duel_prediction prediction;
     for (std::size_t class_index = 0; class_index < terrain_class_count; ++class_index) {
@@ -206,34 +300,25 @@ auto run_matchups(const Tiles& tiles, const int fight_count, const uint64_t seed
             const terrain_t attacker_terrain = result.terrains[static_cast<std::size_t>(get_open_terrain_class(tiles, result.terrains, attacker))];
             for (const unit_t defender : defenders) {
                 const terrain_t defender_terrain = get_defender_terrain(tiles, result, terrain_class, defender);
-                oracle.predict(
-                    Duel{
-                        .attacker         = make_new_battle_unit(tiles, attacker),
-                        .defender         = make_new_battle_unit(tiles, defender),
-                        .attacker_terrain = attacker_terrain,
-                        .defender_terrain = defender_terrain
-                    },
-                    prediction
-                );
-                const Duel_round_state& state = prediction.get_result();
-                Matchup                 matchup{
-                    .terrain_class      = terrain_class,
-                    .attacker           = attacker,
-                    .defender           = defender,
-                    .attacker_terrain   = attacker_terrain,
-                    .defender_terrain   = defender_terrain,
-                    .defender_can_stand = can_stand(tiles.get_unit_type(defender), tiles.get_terrain_type(defender_terrain)),
-                    .measures           = {
-                        make_destroyed_result (state.attacker.destroyed),
-                        make_destroyed_result (state.defender.destroyed),
-                        make_hit_points_result(state.attacker),
-                        make_hit_points_result(state.defender)
-                    },
-                    .attacker_loss      = prediction.attacker_loss,
-                    .defender_loss      = prediction.defender_loss
+                Duel            duel{
+                    .attacker         = make_new_battle_unit(tiles, attacker),
+                    .defender         = make_new_battle_unit(tiles, defender),
+                    .attacker_terrain = attacker_terrain,
+                    .defender_terrain = defender_terrain
                 };
+                oracle.predict(duel, prediction);
+                Matchup matchup = make_matchup(terrain_class, duel, tiles, prediction);
                 simulate(arena, fight_count, matchup);
                 result.matchups.push_back(matchup);
+                if (!has_ranged_attack(tiles.get_unit_type(attacker))) {
+                    continue;
+                }
+                duel.kind  = Attack_kind::ranged;
+                duel.shots = get_shots_in_round(tiles.get_unit_type(attacker));
+                oracle.predict(duel, prediction);
+                Matchup ranged_matchup = make_matchup(terrain_class, duel, tiles, prediction);
+                simulate(ranged_arena, fight_count, ranged_matchup);
+                result.ranged_matchups.push_back(ranged_matchup);
             }
         }
     }
@@ -260,26 +345,11 @@ auto make_matchups_json(const Tiles& tiles, const Matchups& matchups) -> std::st
         json["types"].push_back(make_type_json(tiles, type));
     }
     for (const Matchup& matchup : matchups.matchups) {
-        nlohmann::json item{
-            {"terrain_class",      c_str(matchup.terrain_class)},
-            {"attacker",           matchup.attacker},
-            {"defender",           matchup.defender},
-            {"attacker_terrain",   matchup.attacker_terrain},
-            {"defender_terrain",   matchup.defender_terrain},
-            {"defender_can_stand", matchup.defender_can_stand},
-            {"attack_allowed",     matchup.rule == Command_result::ok},
-            {"attacker_loss",      make_loss_json(matchup.attacker_loss)},
-            {"defender_loss",      make_loss_json(matchup.defender_loss)}
-        };
-        if (matchup.rule != Command_result::ok) {
-            item["refusal"] = c_str(matchup.rule);
-        }
-        for (std::size_t i = 0; i < battle_measure_count; ++i) {
-            const char* name = c_str(static_cast<Battle_measure>(i));
-            item["exact"    ][name] = matchup.measures[i].exact;
-            item["simulated"][name] = matchup.measures[i].simulated;
-        }
-        json["matchups"].push_back(std::move(item));
+        json["matchups"].push_back(make_matchup_json(matchup));
+    }
+    for (const Matchup& matchup : matchups.ranged_matchups) {
+        json["ranged_matchups"].push_back(make_matchup_json(matchup));
+        json["ranged_matchups"].back()["shots"] = matchup.shots;
     }
     return json.dump(1);
 }

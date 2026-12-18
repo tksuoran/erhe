@@ -1,5 +1,6 @@
 #include "unit_orders.hpp"
 
+#include "combat.hpp"
 #include "game_state.hpp"
 #include "movement.hpp"
 #include "path_search.hpp"
@@ -46,6 +47,21 @@ auto can_act(const Tiles& tiles, const Game_state& state, const Unit& unit) -> b
     return false;
 }
 
+void find_fire_targets(const Tiles& tiles, const Game_state& state, const Unit& unit, std::vector<Tile_coordinate>& out_targets)
+{
+    out_targets.clear();
+    if (check_fire(tiles, state, unit) != Command_result::ok) {
+        return;
+    }
+    const Unit_type& unit_type = tiles.get_unit_type(unit.type);
+    for (const Unit& other : state.units) {
+        const bool is_target = (other.player != unit.player) && is_in_firing_range(unit_type, state.map.distance(unit.location, other.location));
+        if (is_target && (std::find(out_targets.begin(), out_targets.end(), other.location) == out_targets.end())) {
+            out_targets.push_back(other.location);
+        }
+    }
+}
+
 void Unit_orders::clear()
 {
     m_skipped .clear();
@@ -63,7 +79,11 @@ void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int 
 {
     m_can_act.clear();
     for (const Unit& unit : state.units) {
-        if ((unit.player == player) && can_act(tiles, state, unit)) {
+        if (unit.player != player) {
+            continue;
+        }
+        find_fire_targets(tiles, state, unit, m_fire_targets);
+        if (!m_fire_targets.empty() || can_act(tiles, state, unit)) {
             m_can_act.push_back(unit.id);
         }
     }

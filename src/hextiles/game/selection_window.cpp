@@ -392,10 +392,23 @@ void Selection_window::odds_imgui(const Player_control& control, const Unit& uni
     if ((odds == nullptr) || (odds->unit != unit.id)) {
         return;
     }
-    ImGui::SeparatorText("Attack odds");
+    const Odds_tone tone  = get_tone(*odds);
+    const ImVec4    color = (tone == Odds_tone::good) ? good_color : ((tone == Odds_tone::bad) ? bad_color : ImGui::GetStyleColorVec4(ImGuiCol_Text));
+    ImGui::SeparatorText((odds->duel.kind == Attack_kind::ranged) ? "Odds of a shot" : "Attack odds");
     ImGui::Text("On the enemy at (%d, %d)", odds->target.x, odds->target.y);
-    ImGui::TextColored((odds->defender_destroyed >= odds->attacker_destroyed) ? good_color : bad_color, "%s", odds->chance_text.c_str());
-    ImGui::TextWrapped("%s", odds->left_text.c_str());
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Open in Oracle")) {
+        m_menu_window.show_battle_oracle(odds->duel);
+    }
+    ImGui::SetItemTooltip("The attacker and the strongest enemy of the hex, with what is assumed of it");
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::TextWrapped("%s", odds->chance_text.c_str());
+    ImGui::PopStyleColor();
+    for (const std::string* const text : {&odds->left_text, &odds->loss_text, &odds->shots_text}) {
+        if (!text->empty()) {
+            ImGui::TextWrapped("%s", text->c_str());
+        }
+    }
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextWrapped("%s", odds->assumption_text.c_str());
     ImGui::PopStyleColor();
@@ -404,10 +417,6 @@ void Selection_window::odds_imgui(const Player_control& control, const Unit& uni
         ImGui::TextWrapped("%s", note.c_str());
     }
     ImGui::PopStyleColor();
-    if (ImGui::Button("Open in Oracle")) {
-        m_menu_window.show_battle_oracle(odds->duel);
-    }
-    ImGui::SetItemTooltip("The attacker and the strongest enemy of the hex, with what is assumed of it");
 }
 
 void Selection_window::strength_imgui(const Unit& unit)

@@ -6,9 +6,10 @@
 #include "random.hpp"
 #include "types.hpp"
 
+#include <compare>
+#include <cstddef>
 #include <map>
 #include <span>
-#include <utility>
 #include <vector>
 
 namespace hextiles {
@@ -37,13 +38,14 @@ public:
     Repair                   repair {Repair::none};
 };
 
-// A unit of one of the forces that can attack the target
+// A unit of one of the forces that can attack the target, or fire at it
 class Attacker
 {
 public:
     std::size_t force       {0};
     std::size_t unit        {0}; // in the force
-    int         attack_count{1}; // as many as its move points allow
+    int         attack_count{1}; // as many as its move points or its shots allow
+    Attack_kind kind        {Attack_kind::close};
 };
 
 class Group_value
@@ -62,8 +64,11 @@ public:
 
     void start_round();
 
-    // The attackers one after another, the best first, against a target that keeps its damage until the end of the
-    // round; a single attack is a group of one.
+    // Whether a shot of the unit does anything to the target
+    [[nodiscard]] auto can_hurt(const Force& force, const Attacker& shooter, const Force& target) -> bool;
+
+    // The attackers one after another, first the shots and then the attacks, the best first, against a target that keeps its
+    // damage until the end of the round; a single attack is a group of one.
     [[nodiscard]] auto evaluate(std::span<const Force> forces, std::span<const Attacker> attackers, const Force& target) -> Group_value;
 
 private:
@@ -77,7 +82,7 @@ private:
     class Battle_outcome
     {
     public:
-        std::vector<Outcome> attackers;
+        std::vector<Outcome> attackers; // none for a shot
         std::vector<Outcome> defenders;
     };
 
@@ -99,8 +104,22 @@ private:
         Repair             repair {Repair::none};
     };
 
-    [[nodiscard]] auto get_outcome  (const Force_state& attacker, const Force_state& defender) -> const Battle_outcome&;
+    class Order_entry
+    {
+    public:
+        bool        is_close{false};
+        double      loss    {0.0}; // what the attacker loses less what it destroys
+        std::size_t index   {0};
+
+        auto operator<=>(const Order_entry& other) const = default;
+    };
+
+    [[nodiscard]] auto get_outcome  (const Force_state& force, const Attacker& attacker, const Force_state& defender) -> const Battle_outcome&;
+    [[nodiscard]] auto get_battle   (const Force_state& attacker, const Force_state& defender) -> const Battle_outcome&;
+    [[nodiscard]] auto get_shot     (const Force_state& force, std::size_t shooter, const Force_state& defender) -> const Battle_outcome&;
+    [[nodiscard]] static auto is_harmless(const Battle_outcome& outcome) -> bool;
     [[nodiscard]] auto get_loss     (const Force_state& force) const -> double;
+    static void        add_outcomes (const std::vector<Battle_unit>& units, const Battle_side_estimate& side, std::vector<Outcome>& out_outcomes);
     static void        start        (const Force& force, Force_state& out_state);
     static void        apply        (std::span<const Outcome> outcomes, Force_state& force);
     static auto        has_survivors(const Force_state& force) -> bool;
@@ -118,12 +137,13 @@ private:
     std::vector<int>            m_key;
     Duel_prediction             m_prediction;
     Battle_estimate             m_estimate;
+    Battle_side_estimate        m_shot;
     std::vector<Battle_unit>    m_attacker_units;
     std::vector<Battle_unit>    m_defender_units;
     std::vector<Force_state>    m_forces;
     Force_state                 m_target;
     Force_state                 m_first_attack;
-    std::vector<std::pair<double, std::size_t>> m_order;
+    std::vector<Order_entry>    m_order;
 };
 
 } // namespace hextiles

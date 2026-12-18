@@ -372,6 +372,20 @@ TEST(Bot_comparison, DISABLED_each_part_against_the_old_one)
     }
 }
 
+// The new bot is the one that fires
+TEST(Bot_comparison, DISABLED_firing_against_not_firing)
+{
+    const Bot_settings without_fire{.fire = Fire_policy::never};
+    Comparison_result  small;
+    Comparison_result  continent;
+    compare(make_small_map(), Map_kind::small_map, without_fire, 20, 200, small);
+    compare(make_continent_map(), Map_kind::continent, without_fire, 20, 200, continent);
+    ASSERT_FALSE(HasFatalFailure());
+    log_comparison("Small map", small);
+    log_comparison("Continent", continent);
+    EXPECT_GT(small.wins[0] + small.wins[1] + continent.wins[0] + continent.wins[1], 40);
+}
+
 TEST(Bot_comparison, DISABLED_games_of_the_new_bot_against_itself)
 {
     Comparison_result small;

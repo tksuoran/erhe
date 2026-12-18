@@ -534,6 +534,11 @@ auto Replay_control::get_report_build_count() const -> int
     return m_report_build_count;
 }
 
+auto Replay_control::get_fire_range() const -> const Fire_range*
+{
+    return nullptr;
+}
+
 auto Replay_control::get_reports() const -> const Report_log&
 {
     return m_reports;

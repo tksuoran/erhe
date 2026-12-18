@@ -177,12 +177,15 @@ auto Matchup_matrix::make_duel(const Matrix_setup& setup, const unit_t attacker,
         .attacker         = make_unit(setup.attacker, attacker),
         .defender         = make_unit(setup.defender, defender),
         .attacker_terrain = get_terrain(setup.attacker, attacker),
-        .defender_terrain = get_terrain(setup.defender, defender)
+        .defender_terrain = get_terrain(setup.defender, defender),
+        .kind             = setup.kind,
+        .shots            = (setup.kind == Attack_kind::ranged) ? get_shots_in_round(m_tiles.get_unit_type(attacker)) : 1
     };
 }
 
 void Matchup_matrix::compute(const Matrix_setup& setup)
 {
+    m_kind = setup.kind;
     std::size_t index = 0;
     for (const unit_t attacker : m_types.units) {
         for (const std::vector<unit_t>* const defenders : {&m_types.units, &m_types.cities}) {
@@ -274,7 +277,8 @@ void Matchup_matrix::arrange(const Matrix_filter& filter, const Matrix_order ord
     m_columns.clear();
     for (const unit_t type : m_types.units) {
         const Unit_type& unit_type = m_tiles.get_unit_type(type);
-        if (is_shown(unit_type, filter.attacker_battle_types, filter.technology_limit)) {
+        const bool can_attack = (m_kind == Attack_kind::close) || has_ranged_attack(unit_type);
+        if (can_attack && is_shown(unit_type, filter.attacker_battle_types, filter.technology_limit)) {
             m_rows.push_back(type);
         }
         if (is_shown(unit_type, filter.defender_battle_types, filter.technology_limit)) {

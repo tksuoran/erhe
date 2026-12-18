@@ -74,10 +74,11 @@ told the names of its own cities only.
 | --- | --- |
 | Left click | Selects the hex; again: the next own unit in it, the city first |
 | Right click on a neighbor hex | Moves, attacks (red marker) or unloads a carried unit |
+| Right click on an enemy in range (violet hex) | Fires at it; a shot that the rules refuse gives the reason and moves nobody |
 | Right click on another hex | Move-to: goes there step by step, also in the next rounds |
 | Right click on the hex of the unit, X | Cancels the move-to, wakes the unit |
 | Keypad 7 8 9 1 2 3, or Insert Home Page Up Delete End Page Down | Moves in that direction |
-| Left, Right | Previous and next unit that can act |
+| Left, Right | Previous and next unit that can act: move, attack, or fire at an enemy in sight |
 | Space, F | Skip for this round, sentry until it wakes up |
 | Right drag | Moves the map with the pointer: to the right when the mouse goes to the right |
 | W A S D | Scrolls the map |
@@ -88,6 +89,11 @@ A key acts on the game when it is pressed and released while no popup is open an
 
 A move-to goes over explored terrain around other units and never attacks. It stops when an enemy comes next to the
 unit, when the way is blocked, and before an aircraft uses its last fuel. Giving the unit another command cancels it.
+
+A selected unit that can fire now (rule R15 of [plans/hextiles_mvp.md](plans/hextiles_mvp.md)) has a violet line around its range, and
+each hex in it with an enemy in sight has a violet border and dot. An enemy next to the unit is attacked as before, with the red
+marker. A shot costs no move points, so a unit can fire and then go. One with a shot but without move points waits for the player only
+while it has a target.
 
 Reports marked New came during the turns of the others; End Round marks them as read.
 
@@ -307,13 +313,17 @@ Attacks, with `Attack_policy::oracle`:
   battle oracle for everyone in both hexes (exact for one against one, 24 samples otherwise; results are kept for the
   round). A city counts 40, and the last unit of a player 40 more than its production time. Damage on a survivor counts
   as its share of the hit points; damage on a unit in its own city only beyond what it repairs in a round (rule R5).
-- The units next to a target are valued as a group that attacks one after another, the best first. So two attacks that
-  do nothing alone can pay together. Before each command the bot makes the first attack of the best group that promises
-  more than 0.5, and values again with what happened.
+- The units next to a target and those that can fire at it are valued as a group, first the shots, which lose nothing, then the
+  attacks one after another, the best first. So two attacks that do nothing alone can pay together. Before each command the bot
+  makes the first shot or attack of the best group that promises more than 0.5, or 0.1 when it begins with a shot, and values
+  again with what happened. A shot that does nothing to the target is left out, so it wastes no ammunition.
 - A unit with no attack to make, in this order: in an own city it stays until it is repaired while an enemy within 6 hexes
   would win against it; with less than half of its hit points and such an enemy it goes home; the only defender of a city
-  stays while an enemy is within 6 hexes; a land unit goes to capture; it goes next to the enemy that pays best for its
-  distance, counting on the own units within 4 hexes of it; it explores; it gathers 3 hexes from the nearest enemy.
+  stays while an enemy is within 6 hexes; a unit without ammunition goes home and stays there until it has some; a land unit goes to
+  capture; it goes to the enemy that pays best for its distance, counting on the own units within 4 hexes of it and those that have
+  it in range; it explores; it gathers 3 hexes from the nearest enemy.
+- A unit that can fire goes next to the enemy only when that promises more than its shots. Otherwise it goes to the nearest hex in range
+  with no enemy unit next to it, and stays there. Where no own unit sees the enemy, the range is at most its own vision.
 
 Production, with `Production_policy::counters` (`Production_planner`): a city without a defender and with an enemy within 6
 hexes builds the best defender; while more unowned city terrain is known than there are capturers, also those in
@@ -321,13 +331,14 @@ production, it builds a type that can capture; otherwise any type without cargo 
 without the oracle, below, when no type helps). Among these
 the best has the highest sum over the enemy types seen: what it destroys for its production time in single fights of
 new units, weighted by the production time of the enemies of the type that it can come next to, and less when own units
-answer that type already. While no enemy was seen, all types count the same. A change of production loses the
+answer that type already. A type that can fire is also valued by the shots of a round, with half of the attacks on it, and the
+better of the two counts. While no enemy was seen, all types count the same. A change of production loses the
 progress, so the type in production has an advantage.
 
 `make_nearest_attack_settings()` is the bot without the oracle: every unit attacks the nearest enemy it can hurt, and a
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
-disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other and log the wins, what was
-built and the time per command.
+disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
+firing (`Fire_policy::never`), and log the wins, what was built and the time per command.
 
 ## Battle oracle
 
@@ -344,16 +355,24 @@ The loss (`Production_loss`) is in production time: all of it for a destroyed un
 a survivor the share of its type's hit points that it lost in this battle. Cities have no production time; what they are
 worth is for the caller to say.
 
-A duel is only right when nobody else is in the two hexes: a unit in a city that has an owner fights together with the
-city. `estimate()` is for these: it runs the rule on a small state of its own, with a given number of samples and its own
-copy of the given `Random`. An oracle and its results keep their memory: a `predict()` that uses them again allocates
-nothing once the largest units were seen.
+With `Attack_kind::ranged` a `Duel` is a number of shots of the attacker (rule R15), with the state of the defender after each, and the
+ranged modifier among the strike values. `predict_shot()` is for one shot at a hex with any units: exact too, with the
+experience that the attacker gains from one unit to the next, and with a city that falls only after everyone else.
+
+A duel is only right when nobody else is in the two hexes: a unit in a city that has an owner fights together with the city.
+`estimate()` is for these: it runs the rule on a small state of its own, with a given number of samples and its own copy of
+the given `Random`, and without the strikes that an event of a game tells (`Battle_detail::none`). An oracle and its results
+keep their memory: a `predict()` that uses them again allocates nothing once the largest units were seen.
 
 ## Battle oracle window
 
 Battle Oracle, in the menu and in the Game window, shows what `predict()` says about every unit type that attacks every
 other one: single fights, nobody else in the two hexes. During a game it is a tab beside the map; the game goes on and
 keeps its keys. Close goes back to the game or to the menu.
+
+Close Attacks and Ranged Attacks choose what is compared. Of ranged attacks the rows are the types that can fire, and a cell is what
+all shots of one round do, when the defender is in range; the pair has the state after each shot, and the calculation has a line for the
+ranged modifier. What a type beats is always about close attacks.
 
 The matrix has the attackers as rows and the defenders as columns. Above it:
 
@@ -365,8 +384,8 @@ The matrix has the attackers as rows and the defenders as columns. Above it:
   same for each production time that the attacker costs. Blue is good for the attacker, orange is bad, gray is nothing.
 - Order and the technology limit. "Average result" has the best attackers on top and the weakest defenders on the left.
 
-A cell with an orange corner is a fight that the rules refuse, because a unit can not stand there or the attacker has too few
-move points; it is computed all the same.
+A cell with an orange corner is a fight that the rules refuse, because a unit can not stand there, the attacker has too few
+move points or it does not fire from a city; it is computed all the same.
 
 A click on a cell opens the pair, both ways round: the chance that each side is destroyed, the distribution of the hit points
 it keeps, what is left after each battle round, and the calculation of one strike with every modifier. The type, terrain, hit points
@@ -386,7 +405,8 @@ decides what it assumes of a unit that it does not know.
 With an own unit selected, the pointer on a hex with a visible enemy shows what an attack of the unit would do. A tooltip beside
 the hex (above it in the lower half of the window, so that it never covers the hex, and without taking clicks or keys) and the
 Selection window show the chance to destroy and to be destroyed, the hit points left of the unit and of the strongest enemy
-(highest production time, then hit points), what is assumed of the enemy, and notes. The Selection window keeps the odds of the
+(highest production time, then hit points), with several units in a hex the production time that each side is expected to lose,
+what is assumed of the enemy, and notes. The Selection window keeps the odds of the
 last pointed enemy while it stays visible, and its button Open in Oracle opens the pair of the unit and the strongest enemy.
 
 `Attack_odds_calculator` (`play/attack_odds.hpp`) makes the numbers from the known state of the player and an `Enemy_memory`,
@@ -397,7 +417,13 @@ and a `Random` of its own with a fixed seed, so the numbers do not flicker and t
 estimate. A city and a carried unit have no odds. `Player_control` computes them when the pointed hex (`set_pointed_hex()`,
 which `Map_window` reports when the hex under the pointer changes), the selection or the view changes.
 
-An enemy that is not next to the unit gets the odds as from the terrain the unit stands on now, with a note. An attack that is refused
+The text is green when the enemy has the higher chance to be destroyed, red when the unit has, and the production time decides
+when nobody has a chance (`get_tone()`). When nothing is lost on either side it has no color.
+
+An enemy in range and not next to the unit gets the odds of one shot: the unit alone strikes and nobody strikes back, with the shots
+left in the round and the ammunition. Of several units there, each is struck once; the odds are those of the strongest one, and exact.
+
+Any other enemy that is not next to the unit gets the odds as from the terrain the unit stands on now, with a note. An attack that is refused
 now (protection, no move points, the turn of another player) still shows its odds, with "Not now:" and the reason that
 `Player_control::check()` gives. Agents use the same class for `get_moves`.
 
@@ -488,6 +514,10 @@ and compares that with the oracle. It picks the terrains by their values among t
 [plans/hextiles_balance.md](plans/hextiles_balance.md), to `logs/hextiles_balance/` (`--output`). A matchup that the rules
 refuse for too few move points, or where the defender can not stand on the terrain, is fought anyway and marked.
 
+A second part does the same for the types that can fire: all shots of one round from two hexes away, with another unit that sees the
+target. The summary has the chance to destroy, the production time destroyed for what the shooter costs, and the best shooter
+against each type.
+
 ## Script
 
 `hextiles --script <file>` plays a JSON list of steps and exits, with 0 when all succeed. With `--headless` it needs no
@@ -515,7 +545,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"presentation_time": <seconds>}` | The time of the animation goes on by this and stands still from then on, while the game goes on; `"run"` lets it run again |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit and the hexes it can fire at, or null; each own unit has `ammunition` and `shots_left`; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -530,3 +560,5 @@ checks that the file of a game with a human is refused while it runs. `--only-zo
 zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, the drag and the wheel. `--only-animation` looks at a
 slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
+`--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
+the explosion, the refusal, and what a player is told who does not see the gun.

@@ -2,6 +2,7 @@
 
 #include "battle_oracle.hpp"
 #include "battle_terrain.hpp"
+#include "combat.hpp"
 #include "duel_details.hpp"
 #include "exchange.hpp"
 #include "game_state.hpp"
@@ -35,8 +36,9 @@ public:
 class Matrix_setup
 {
 public:
-    Side_setup attacker;
-    Side_setup defender;
+    Side_setup  attacker;
+    Side_setup  defender;
+    Attack_kind kind{Attack_kind::close}; // ranged: all shots of one round
 
     auto operator==(const Matrix_setup& other) const -> bool = default;
 };
@@ -119,6 +121,7 @@ public:
     [[nodiscard]] auto read_types() -> bool;
 
     void compute(const Matrix_setup& setup);
+    // Of ranged attacks only the attackers that have one are shown
     void arrange(const Matrix_filter& filter, Matrix_order order, Matrix_measure measure);
 
     [[nodiscard]] auto make_duel         (const Matrix_setup& setup, unit_t attacker, unit_t defender) const -> Duel;
@@ -132,7 +135,7 @@ public:
     [[nodiscard]] auto get_row_average   (std::size_t row) const -> double; // of the measure, over the columns
     [[nodiscard]] auto get_column_average(std::size_t column) const -> double;
 
-    // New units on open terrain, whatever the setup is
+    // Close attacks of new units on open terrain, whatever the setup is
     void fill_exchanges(Exchange_table& out_table);
 
 private:
@@ -151,6 +154,7 @@ private:
     std::vector<int>         m_row_indices;    // of the cells, for each unit type; -1 when it has none
     std::vector<int>         m_column_indices;
     std::vector<Matrix_cell> m_cells;
+    Attack_kind              m_kind{Attack_kind::close}; // of the cells
     std::vector<unit_t>      m_rows;
     std::vector<unit_t>      m_columns;
     std::vector<double>      m_row_averages;

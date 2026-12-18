@@ -89,9 +89,9 @@ about.
 | --- | --- |
 | `get_rules` | Once per game: the rules R4 - R13 as text with the parameters of this game, a table of the unit types that can be produced and one of the terrain types, both made from `Tiles`, the map size and the formats of the other tools |
 | `get_state` | The first call and `{"full": true}`: turn, round, players (out, away), own cities with production, own units, visible enemies. Later calls: what changed since the last result this agent got, and the reports since then as sentences (`make_report()`) |
-| `get_moves` | For one unit: each of the six neighbor hexes with terrain, cost and what `Player_control::check()` says to a move, attack or unload there; the carriers it can load into; the nearest city terrain without own city and the nearest visible enemies, each with distance and first direction of a path; for an attack the odds of A18 |
+| `get_moves` | For one unit: each of the six neighbor hexes with terrain, cost and what `Player_control::check()` says to a move, attack or unload there; the carriers it can load into; the nearest city terrain without own city and the nearest visible enemies, each with distance and first direction of a path; for an attack the odds of A18; the enemies it can fire at, with the odds of a shot, and its shots and ammunition left |
 | `look` | The known terrain and the visible units of the hexes within a radius (at most 8) of a hex, one line per hex that holds something other than the most common terrain of the area |
-| `command` | A list of commands as strings, executed in order until one is refused: `move u7 N NE`, `goto u7 34,12` (a move-to order of `Unit_orders`, which goes on in later rounds), `produce u3 <type>`, `capture u7 [name]`, `load u9 u7`, `unload u7 SE`, `rename u3 <name>`, `cancel u7`, `end_round`, `resign`. Returns one line per command and the changes as in `get_state` |
+| `command` | A list of commands as strings, executed in order until one is refused: `move u7 N NE`, `goto u7 34,12` (a move-to order of `Unit_orders`, which goes on in later rounds), `produce u3 <type>`, `capture u7 [name]`, `load u9 u7`, `unload u7 SE`, `fire u7 34,12` (rule R15), `rename u3 <name>`, `cancel u7`, `end_round`, `resign`. Returns one line per command and the changes as in `get_state` |
 | `wait` | Returns when a round of this player begins, when the game is over, or after `timeout_s` (default 45, at most 50) with "not your turn yet, call wait again"; carries the changes and reports since the last result, and the seconds left of the turn (A8) |
 | `note` | A reason for a move, or after the game a comment on the rules and the units; at most 1000 bytes; the host records it (A9) and sends it to no player |
 
@@ -298,11 +298,9 @@ user.
 Step 5b, first commit (the rule R15 of `hextiles_mvp.md` with network and tests, every strike in the events) is built: `doc/hextiles.md`
 "Connections", "Recording and replay", "Animation". A player fires only at a hex where it sees an enemy (O7).
 
-5b. Ranged attack, second commit (`opus`): firing from the map with the range shown, the odds (A18), the oracle and its window,
-   `hextiles_sim --matchups` with a ranged part, the bot (fire when it pays, keep the distance), a group `--only-ranged` of the verify
-   script. Entry points: `Player_control::fire_selected()` and `check(Ranged_attack_command)`, `get_strike_factors(..., Attack_kind::ranged)`.
-   A right click on a seen enemy at a distance above 1 and within the range fires; a refusal is the message, and the unit does not
-   walk there. Re-run: the matchups, whose new findings replace those in `hextiles_balance.md`.
+Step 5b, second commit (firing from the map, odds, oracle, matchups, bot) is built: `doc/hextiles.md` "Playing", "Attack odds", "Battle
+oracle", "Bot". For step 7: `check_fire()` and `find_fire_targets()` (`play/unit_orders.hpp`) tell what a unit can fire at.
+
 7. Agent texts and batches (`opus`). A5 with the formats and the advice table of A4: `play/command_batch`,
    `play/state_text`, `play/rules_text`. Checks: `hextiles_play_tests`: a batch that stops at a refusal, a `goto`
    that goes on in the next round, the delta text against a full text after a sequence of views, an advice entry

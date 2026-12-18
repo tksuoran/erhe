@@ -97,6 +97,17 @@ void Oracle_explorer::set_setup(const Matrix_setup& setup)
     }
 }
 
+void Oracle_explorer::set_kind(const Attack_kind kind)
+{
+    m_setup.kind = kind;
+    compute_matrix();
+    if (m_has_pair) {
+        Duel duel = m_attack.duel;
+        duel.kind = kind;
+        open_pair(duel);
+    }
+}
+
 void Oracle_explorer::set_filter(const Matrix_filter& filter)
 {
     m_filter = filter;
@@ -146,7 +157,10 @@ void Oracle_explorer::reset_to_new_units()
 void Oracle_explorer::predict(const Duel& duel, Pair_attack& out_attack)
 {
     out_attack.duel = duel;
-    m_oracle.predict(duel, out_attack.prediction);
+    if (duel.kind == Attack_kind::ranged) {
+        out_attack.duel.shots = get_shots_in_round(m_tiles.get_unit_type(duel.attacker.type));
+    }
+    m_oracle.predict(out_attack.duel, out_attack.prediction);
     out_attack.issues      = m_checker.check(duel);
     out_attack.issue_texts = get_issue_texts(m_tiles, duel, out_attack.issues);
 }
@@ -159,12 +173,15 @@ void Oracle_explorer::open_pair(const unit_t attacker, const unit_t defender)
 void Oracle_explorer::open_pair(const Duel& duel)
 {
     const Duel pair = duel; // can be the one that is replaced
+    if (pair.kind != m_setup.kind) {
+        m_setup.kind = pair.kind;
+        compute_matrix();
+    }
     m_has_pair = true;
     predict(pair,                           m_attack);
     predict(hextiles::exchange_sides(pair), m_counter_attack);
-    const Duel_prediction& prediction = m_attack.prediction;
-    m_attacker_strike = explain_strike(m_tiles, pair.attacker, pair.defender, pair.defender_terrain, prediction.attacker_strike);
-    m_defender_strike = explain_strike(m_tiles, pair.defender, pair.attacker, pair.attacker_terrain, prediction.defender_strike);
+    m_attacker_strike = explain_strike(m_tiles, pair.attacker, pair.defender, pair.defender_terrain, pair.kind, m_attack        .prediction.attacker_strike);
+    m_defender_strike = explain_strike(m_tiles, pair.defender, pair.attacker, pair.attacker_terrain, pair.kind, m_counter_attack.prediction.attacker_strike);
 }
 
 void Oracle_explorer::select_type(const unit_t type)

@@ -48,7 +48,7 @@ public:
 
     // Commands to the selected unit; nothing happens when the player can not command
     void move_selected         (direction_t direction); // or attack, or unload
-    void order_selected        (Tile_coordinate target); // the same for a neighbor hex, a move-to for others
+    void order_selected        (Tile_coordinate target); // the same for a neighbor hex, a shot at an enemy in range, a move-to for others
     void fire_selected         (Tile_coordinate target); // rule R15; a refusal is the message
     void capture_with_selected (const std::string& name);
     void skip_selected         ();
@@ -72,6 +72,7 @@ public:
     [[nodiscard]] auto get_selected_unit  () const -> const Unit* override;
     [[nodiscard]] auto get_neighbors      () const -> std::span<const Neighbor_hex> override;
     [[nodiscard]] auto get_move_to_path   () const -> std::span<const Tile_coordinate> override;
+    [[nodiscard]] auto get_fire_range     () const -> const Fire_range* override;
     [[nodiscard]] auto get_orders         () const -> const Unit_orders&;
     [[nodiscard]] auto get_waiting_count  () const -> int; // units that can still act, updated with the view and the orders
     [[nodiscard]] auto get_reports        () const -> const Report_log& override;
@@ -95,7 +96,9 @@ private:
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
     void update_hints (); // what depends on the selection, the view and the orders
     void update_odds  (); // when the pointed hex, the selection or the view changes
+    void update_fire_range(const Unit& unit);
     [[nodiscard]] auto has_visible_enemy(Tile_coordinate position) const -> bool;
+    [[nodiscard]] auto get_attack_kind  (const Unit& unit, Tile_coordinate target) const -> Attack_kind; // ranged for an enemy in sight and in range
 
     const Tiles&   m_tiles;
     Session*       m_session{nullptr};
@@ -115,6 +118,8 @@ private:
     std::array<Neighbor_hex, direction_count> m_neighbors;
     std::size_t                            m_neighbor_count{0};
     std::vector<Tile_coordinate>           m_path;
+    Fire_range                             m_fire_range;
+    bool                                   m_can_fire      {false};
     int                                    m_waiting_count {0};
 
     uint32_t  m_pending_request{0};          // 0 is none

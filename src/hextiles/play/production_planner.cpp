@@ -1,5 +1,6 @@
 #include "production_planner.hpp"
 
+#include "combat.hpp"
 #include "enemy_memory.hpp"
 #include "game_rules.hpp"
 #include "game_state.hpp"
@@ -15,6 +16,7 @@ namespace {
 
 constexpr double fight_rounds        = 3.0;  // how long a unit is expected to find fights, in rounds
 constexpr int    typical_move_cost   = 15;
+constexpr double exposed_share       = 0.5;  // of the fights of a unit that keeps its distance, the ones in which it is attacked
 constexpr double smallest_loss       = 0.01;
 constexpr double change_advantage    = 1.25; // how much better another type must be than the one in production
 
@@ -68,10 +70,43 @@ auto Production_planner::get_exchange(const unit_t type, const unit_t enemy_type
     if (enemy_info.city_size == 0) {
         const terrain_t own_terrain = (need == Production_need::defender) ? enemy_terrain : Terrain_default;
         m_oracle.predict(Duel{.attacker = enemy, .defender = own, .attacker_terrain = Terrain_default, .defender_terrain = own_terrain}, m_prediction);
-        exchange.destroyed += get_loss(m_prediction.get_result().attacker, enemy_info);
-        exchange.lost      += get_loss(m_prediction.get_result().defender, own_info);
+        exchange.reply_destroyed = get_loss(m_prediction.get_result().attacker, enemy_info);
+        exchange.reply_lost      = get_loss(m_prediction.get_result().defender, own_info);
+        exchange.destroyed += exchange.reply_destroyed;
+        exchange.lost      += exchange.reply_lost;
+    }
+    if ((m_settings.fire == Fire_policy::when_it_pays) && (need != Production_need::defender) && has_ranged_attack(own_info)) {
+        m_oracle.predict(
+            Duel{
+                .attacker         = own,
+                .defender         = enemy,
+                .attacker_terrain = Terrain_default,
+                .defender_terrain = enemy_terrain,
+                .kind             = Attack_kind::ranged,
+                .shots            = get_shots_in_round(own_info)
+            },
+            m_prediction
+        );
+        exchange.shot = get_loss(m_prediction.get_result().defender, enemy_info);
     }
     return exchange;
+}
+
+// The same as get_return() for a unit that fires from a distance and is attacked now and then
+auto Production_planner::get_fire_return(const Unit_type& type, const Exchange& exchange) const -> double
+{
+    if (exchange.shot <= 0.0) {
+        return 0.0;
+    }
+    const double rounds_of_ammunition = (type.ranged_attack_ammo > 0)
+        ? (static_cast<double>(type.ranged_attack_ammo) / static_cast<double>(get_shots_in_round(type)))
+        : fight_rounds;
+    const double destroyed = exchange.shot + (exposed_share * exchange.reply_destroyed);
+    const double lost      = exposed_share * exchange.reply_lost;
+    return std::min(
+        std::min(fight_rounds, rounds_of_ammunition) * destroyed / static_cast<double>(type.production_time),
+        destroyed / std::max(lost, smallest_loss)
+    );
 }
 
 // What a unit destroys for its production time until it is lost, or until it finds no more fights
@@ -81,10 +116,11 @@ auto Production_planner::get_return(const unit_t type_id, const Opponent& oppone
     const Exchange&  exchange = get_exchange(type_id, opponent.type, opponent.terrain, need);
     const double     attacks  = static_cast<double>(is_aircraft(type) ? type.move_points[0] : std::max(1, type.move_points[0] / typical_move_cost));
     const double     fights   = fight_rounds * attacks;
-    return std::min(
+    const double     close    = std::min(
         fights * exchange.destroyed / static_cast<double>(type.production_time),
         exchange.destroyed / std::max(exchange.lost, smallest_loss)
     );
+    return std::max(close, get_fire_return(type, exchange));
 }
 
 void Production_planner::gather_opponents(const Game_state& state, const int player, const Enemy_memory& enemies)

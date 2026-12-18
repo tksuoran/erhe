@@ -100,6 +100,7 @@ public:
     [[nodiscard]] auto get_selected_unit() const -> const Unit* override;
     [[nodiscard]] auto get_neighbors    () const -> std::span<const Neighbor_hex> override;    // none
     [[nodiscard]] auto get_move_to_path () const -> std::span<const Tile_coordinate> override; // none
+    [[nodiscard]] auto get_fire_range   () const -> const Fire_range* override;               // none
     [[nodiscard]] auto get_reports      () const -> const Report_log& override; // up to the position, for the view
 
 private:

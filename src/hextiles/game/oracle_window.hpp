@@ -70,6 +70,7 @@ private:
 
     // Above the matrix
     void header_imgui    ();
+    void kind_imgui      ();
     void setup_imgui     ();
     void side_setup_imgui(Side side, Side_setup& setup, uint32_t& battle_types);
     void view_imgui      ();
@@ -87,6 +88,7 @@ private:
     void attack_imgui     (const Pair_attack& attack);
     void hit_points_imgui (const Duel_side_state& side, unit_t type, Side side_of_unit);
     void rounds_imgui     (const Pair_attack& attack);
+    auto is_ranged        () const -> bool;
     void strikes_imgui    ();
     void type_imgui       ();
     void opponents_imgui  (const char* title, const char* empty_text, std::span<const Opponent_result> opponents);

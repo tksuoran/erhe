@@ -156,9 +156,8 @@ auto Bot::next_command(const Player_view& view) -> Game_command
         return production.value();
     }
     if (m_settings.attack == Attack_policy::oracle) {
-        const std::optional<Move_command> attack = next_attack();
+        const std::optional<Game_command> attack = next_attack();
         if (attack.has_value()) {
-            m_pending_unit = attack->unit;
             ++m_command_count;
             return attack.value();
         }

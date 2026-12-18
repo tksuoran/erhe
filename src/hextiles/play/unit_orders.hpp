@@ -29,7 +29,7 @@ public:
     // Skipped units are asked again in each round
     void start_round();
 
-    // Finds the units that can act; state is of a Known_state
+    // Finds the units that can move, attack or fire; state is of a Known_state
     void update(const Tiles& tiles, const Game_state& state, int player);
 
     void skip          (unit_id_t unit);
@@ -42,7 +42,7 @@ public:
     [[nodiscard]] auto is_on_sentry   (unit_id_t unit) const -> bool;
     [[nodiscard]] auto get_move_to    (unit_id_t unit) const -> std::optional<Tile_coordinate>;
 
-    // Units that can still move or attack and wait for the player
+    // Units that can still move, attack or fire at something and wait for the player
     [[nodiscard]] auto is_waiting       (unit_id_t unit) const -> bool;
     [[nodiscard]] auto get_waiting_count() const -> int;
     [[nodiscard]] auto find_waiting     (unit_id_t from, Search_direction direction) const -> unit_id_t; // wraps around; no_unit_id when none waits
@@ -74,9 +74,13 @@ private:
     std::vector<Move_to>         m_move_tos;
     std::vector<Tile_coordinate> m_path;         // scratch
     std::vector<unit_id_t>       m_near_enemies; // scratch
+    std::vector<Tile_coordinate> m_fire_targets; // scratch
 };
 
 // The unit can move to or attack a neighbor hex now; cities and carried units can not
 [[nodiscard]] auto can_act(const Tiles& tiles, const Game_state& state, const Unit& unit) -> bool;
+
+// The hexes with enemies that the unit can fire at now, each once; state is of a Known_state. Clears and fills out_targets.
+void find_fire_targets(const Tiles& tiles, const Game_state& state, const Unit& unit, std::vector<Tile_coordinate>& out_targets);
 
 } // namespace hextiles

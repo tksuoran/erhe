@@ -45,8 +45,11 @@ private:
     class Exchange
     {
     public:
-        double destroyed{0.0}; // of the enemy
-        double lost     {0.0};
+        double destroyed      {0.0}; // of the enemy
+        double lost           {0.0};
+        double reply_destroyed{0.0}; // the part of these in the attack of the enemy
+        double reply_lost     {0.0};
+        double shot           {0.0}; // of the enemy, by the shots of a round
     };
 
     // An enemy type to build against
@@ -66,6 +69,7 @@ private:
     [[nodiscard]] auto get_loss    (const Duel_side_state& side, const Unit_type& type) const -> double;
     [[nodiscard]] auto get_exchange(unit_t type, unit_t enemy_type, terrain_t enemy_terrain, Production_need need) -> const Exchange&;
     [[nodiscard]] auto get_return  (unit_t type, const Opponent& opponent, Production_need need) -> double;
+    [[nodiscard]] auto get_fire_return(const Unit_type& type, const Exchange& exchange) const -> double;
     [[nodiscard]] auto get_reach   (const Game_state& state, int player, const Unit& city, const Unit_type& type, const Opponent& opponent, Region_map& regions) const -> double;
 
     const Tiles&  m_tiles;

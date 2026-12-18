@@ -1,6 +1,7 @@
 #include "script/view_summary.hpp"
 
 #include "game/game.hpp"
+#include "combat.hpp"
 #include "map_animation.hpp"
 #include "map_sounds.hpp"
 #include "map_window.hpp"
@@ -29,6 +30,15 @@ namespace {
         case Neighbor_use::unload: return "unload";
         case Neighbor_use::attack: return "attack";
         default:                   return "none";
+    }
+}
+
+[[nodiscard]] auto c_str(const Odds_tone tone) -> const char*
+{
+    switch (tone) {
+        case Odds_tone::good: return "good";
+        case Odds_tone::bad:  return "bad";
+        default:              return "neutral";
     }
 }
 
@@ -77,6 +87,8 @@ namespace {
         {"location",            to_json(unit.location)},
         {"hit_points",          unit.hit_points},
         {"move_points",         unit.move_points},
+        {"ammunition",          unit.ammunition},
+        {"shots_left",          get_shots_left(tiles.get_unit_type(unit.type), unit)},
         {"carrier",             unit.carrier},
         {"name",                unit.name},
         {"production",          (unit.production == Unit_none) ? std::string{} : tiles.get_unit_type(unit.production).name},
@@ -140,6 +152,10 @@ void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_
 [[nodiscard]] auto to_json(const Pair_attack& attack) -> nlohmann::json
 {
     const Duel_round_state& result = attack.prediction.get_result();
+    nlohmann::json          after  = nlohmann::json::array(); // each battle round or shot
+    for (const Duel_round_state& state : attack.prediction.get_rounds()) {
+        after.push_back(nlohmann::json{{"destroyed", state.defender.destroyed}, {"left", state.defender.expected_hit_points}});
+    }
     return nlohmann::json{
         {"attacker",             attack.duel.attacker.type},
         {"defender",             attack.duel.defender.type},
@@ -155,7 +171,9 @@ void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_
         {"defender_left",        result.defender.expected_hit_points},
         {"attacker_loss",        attack.prediction.attacker_loss.get_total()},
         {"defender_loss",        attack.prediction.defender_loss.get_total()},
-        {"issues",               attack.issue_texts}
+        {"issues",               attack.issue_texts},
+        {"is_ranged",            attack.duel.kind == Attack_kind::ranged},
+        {"defender_after",       std::move(after)}
     };
 }
 
@@ -174,6 +192,7 @@ auto make_oracle_summary(const Tiles& tiles, const Oracle_explorer& explorer) ->
 {
     nlohmann::json        summary;
     const Matchup_matrix& matrix = explorer.get_matrix();
+    summary["is_ranged"] = explorer.get_setup().kind == Attack_kind::ranged;
     summary["measure"] = c_str(explorer.get_measure());
     summary["order"]   = c_str(explorer.get_order());
     summary["rows"]    = matrix.get_rows();
@@ -252,6 +271,14 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     for (const Neighbor_hex& neighbor : source.get_neighbors()) {
         summary["neighbors"].push_back(nlohmann::json{{"location", to_json(neighbor.position)}, {"use", c_str(neighbor.use)}});
     }
+    const Fire_range* const fire_range = source.get_fire_range();
+    summary["fire_range"] = nlohmann::json{};
+    if (fire_range != nullptr) {
+        summary["fire_range"] = nlohmann::json{{"distance", fire_range->distance}, {"targets", nlohmann::json::array()}};
+        for (const Tile_coordinate target : fire_range->targets) {
+            summary["fire_range"]["targets"].push_back(to_json(target));
+        }
+    }
     const Attack_odds* const odds = control.get_attack_odds();
     summary["attack_odds"] = (odds == nullptr) ? nlohmann::json{} : nlohmann::json{
         {"unit",               odds->unit},
@@ -270,6 +297,10 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
         {"defender_left",      odds->defender_left},
         {"chance_text",        odds->chance_text},
         {"left_text",          odds->left_text},
+        {"loss_text",          odds->loss_text},
+        {"shots_text",         odds->shots_text},
+        {"is_ranged",          odds->duel.kind == Attack_kind::ranged},
+        {"tone",               c_str(get_tone(*odds))},
         {"assumption_text",    odds->assumption_text},
         {"notes",              odds->notes}
     };

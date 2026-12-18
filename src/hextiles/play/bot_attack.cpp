@@ -1,5 +1,6 @@
 #include "bot.hpp"
 
+#include "combat.hpp"
 #include "movement.hpp"
 #include "path_search.hpp"
 #include "player_view.hpp"
@@ -18,6 +19,11 @@ constexpr int largest_group          = 6; // the neighbors of a hex
 constexpr int largest_approach       = 12;
 constexpr int longest_attack_series  = 4;
 constexpr int low_hit_points_divisor = 2;
+
+[[nodiscard]] auto has_ammunition(const Unit_type& type, const Unit& unit) -> bool
+{
+    return (type.ranged_attack_ammo == 0) || (unit.ammunition > 0);
+}
 
 }
 
@@ -44,6 +50,20 @@ void Bot::add_own(const Tile_coordinate location, Force& out_force) const
     }
     out_force.terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(location));
     out_force.repair  = has_own_city(m_tiles, state, m_player, location) ? Repair::in_own_city : Repair::none;
+}
+
+// The unit without the others in its hex
+void Bot::add_one(const Unit& unit, const terrain_t terrain, Force& out_force) const
+{
+    out_force.units.assign(
+        1,
+        Valued_unit{
+            .unit  = Battle_unit{.type = unit.type, .experience = unit.experience, .hit_points = unit.hit_points},
+            .worth = get_worth(unit)
+        }
+    );
+    out_force.terrain = terrain;
+    out_force.repair  = Repair::none;
 }
 
 void Bot::add_remembered(const Tile_coordinate location, Force& out_force) const
@@ -101,8 +121,57 @@ auto Bot::can_attack_now(const Unit& unit, const Tile_coordinate target) const -
         ((type.fuel == 0) || (unit.fuel > 0));
 }
 
-// The best attack of all that are possible from where the units stand
-auto Bot::next_attack() -> std::optional<Move_command>
+void Bot::add_attackers_near(const Tile_coordinate target)
+{
+    const Game_state& state = m_known.get_state();
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        const Tile_coordinate position    = state.map.neighbor(target, direction);
+        const std::size_t     force_count = m_attackers.empty() ? 0 : (m_attackers.back().force + 1);
+        std::size_t           index       = 0; // in the force, in the order of add_own()
+        bool                  is_used     = false;
+        for (const Unit& unit : state.units) {
+            if ((unit.player != m_player) || (unit.location != position) || (unit.carrier != no_unit_id)) {
+                continue;
+            }
+            if (can_attack_now(unit, target)) {
+                const int cost = get_move_cost(m_tiles, state, unit, target);
+                m_attackers.push_back(
+                    Attacker{.force = force_count, .unit = index, .attack_count = std::clamp(unit.move_points / std::max(1, cost), 1, longest_attack_series)}
+                );
+                m_attacker_ids.push_back(unit.id);
+                is_used = true;
+            }
+            ++index;
+        }
+        if (is_used) {
+            m_forces.resize(std::max(m_forces.size(), force_count + 1));
+            add_own(position, m_forces[force_count]);
+        }
+    }
+}
+
+// Each has a force of its own, since nobody strikes back at the others in its hex
+void Bot::add_shooters(const Tile_coordinate target)
+{
+    const Game_state& state = m_known.get_state();
+    for (const Unit& unit : state.units) {
+        const Unit_type& type = m_tiles.get_unit_type(unit.type);
+        if (
+            (unit.player != m_player) || m_done_units.contains(unit.id) || !fires(type) ||
+            !is_in_firing_range(type, state.map.distance(unit.location, target)) || (check_fire(m_tiles, state, unit) != Command_result::ok)
+        ) {
+            continue;
+        }
+        const std::size_t force = m_attackers.empty() ? 0 : (m_attackers.back().force + 1);
+        m_forces.resize(std::max(m_forces.size(), force + 1));
+        add_one(unit, m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(unit.location)), m_forces[force]);
+        m_attackers.push_back(Attacker{.force = force, .attack_count = get_shots_left(type, unit), .kind = Attack_kind::ranged});
+        m_attacker_ids.push_back(unit.id);
+    }
+}
+
+// The best attack or shot of all that are possible from where the units stand
+auto Bot::next_attack() -> std::optional<Game_command>
 {
     const Game_state& state = m_known.get_state();
     if (state.turn <= state.parameters.protection_turn_count) {
@@ -115,44 +184,29 @@ auto Bot::next_attack() -> std::optional<Move_command>
             m_targets.push_back(enemy.location);
         }
     }
-    double                      best_value = m_settings.least_value;
-    std::optional<Move_command> best;
+    double                      best_value = 0.0;
+    std::optional<Game_command> best;
     for (const Tile_coordinate target : m_targets) {
-        std::size_t force_count = 0;
         m_attackers.clear();
         m_attacker_ids.clear();
-        for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
-            const Tile_coordinate position = state.map.neighbor(target, direction);
-            std::size_t           index    = 0; // in the force, in the order of add_own()
-            bool                  is_used  = false;
-            for (const Unit& unit : state.units) {
-                if ((unit.player != m_player) || (unit.location != position) || (unit.carrier != no_unit_id)) {
-                    continue;
-                }
-                if (can_attack_now(unit, target)) {
-                    const int cost = get_move_cost(m_tiles, state, unit, target);
-                    m_attackers.push_back(
-                        Attacker{.force = force_count, .unit = index, .attack_count = std::clamp(unit.move_points / std::max(1, cost), 1, longest_attack_series)}
-                    );
-                    m_attacker_ids.push_back(unit.id);
-                    is_used = true;
-                }
-                ++index;
-            }
-            if (is_used) {
-                m_forces.resize(std::max(m_forces.size(), force_count + 1));
-                add_own(position, m_forces[force_count]);
-                ++force_count;
-            }
-        }
+        add_attackers_near(target);
+        add_shooters(target);
         if (m_attackers.empty()) {
             continue;
         }
         add_remembered(target, m_target);
-        const Group_value group = m_valuation.evaluate(std::span<const Force>{m_forces.data(), force_count}, m_attackers, m_target);
-        if ((group.attack_count > 0) && (group.value > best_value)) {
-            best_value = group.value;
-            best       = Move_command{.unit = m_attacker_ids[group.first], .target = target};
+        const std::size_t force_count = m_attackers.back().force + 1;
+        const Group_value group       = m_valuation.evaluate(std::span<const Force>{m_forces.data(), force_count}, m_attackers, m_target);
+        const bool        is_shot     = m_attackers[group.first].kind == Attack_kind::ranged;
+        const double      least_value = is_shot ? m_settings.least_shot_value : m_settings.least_value;
+        if ((group.attack_count > 0) && (group.value > least_value) && (group.value > best_value)) {
+            best_value     = group.value;
+            m_pending_unit = m_attacker_ids[group.first];
+            if (is_shot) {
+                best = Ranged_attack_command{.unit = m_pending_unit, .target = target};
+            } else {
+                best = Move_command{.unit = m_pending_unit, .target = target};
+            }
         }
     }
     return best;
@@ -177,15 +231,7 @@ auto Bot::is_threatened(const Unit& unit) -> bool
         );
         m_forces[0].terrain = Terrain_default;
         m_forces[0].repair  = Repair::none;
-        m_target.units.assign(
-            1,
-            Valued_unit{
-                .unit  = Battle_unit{.type = unit.type, .experience = unit.experience, .hit_points = unit.hit_points},
-                .worth = get_worth(unit)
-            }
-        );
-        m_target.terrain = Terrain_default;
-        m_target.repair  = Repair::none;
+        add_one(unit, Terrain_default, m_target);
         m_attackers.assign(1, Attacker{});
         if (m_valuation.evaluate(std::span<const Force>{m_forces.data(), 1}, m_attackers, m_target).attack_count > 0) {
             return true;
@@ -217,15 +263,111 @@ auto Bot::can_come_next_to(const Unit& unit, const Tile_coordinate target) -> bo
     return m_regions.can_come_next_to(m_known.get_state(), m_player, m_tiles.get_unit_type(unit.type).move_type_bits, unit.location, target);
 }
 
+auto Bot::fires(const Unit_type& type) const -> bool
+{
+    return (m_settings.fire == Fire_policy::when_it_pays) && has_ranged_attack(type);
+}
+
+auto Bot::can_fire_from(const Unit& unit, const Tile_coordinate position) -> bool
+{
+    const Game_state& state       = m_known.get_state();
+    const Unit_type&  type        = m_tiles.get_unit_type(unit.type);
+    const bool        is_own_city = has_own_city(m_tiles, state, m_player, position);
+    if (!can_enter_terrain(type, position) || !can_strike(type, get_terrain_type_at(m_tiles, state.map, position))) {
+        return false;
+    }
+    const bool is_taken = !is_own_city && std::any_of(
+        state.units.begin(), state.units.end(), [&unit, position](const Unit& other) -> bool { return (other.id != unit.id) && (other.location == position); }
+    );
+    if (is_taken || !m_regions.can_connect(state, m_player, type.move_type_bits, unit.location, position)) {
+        return false;
+    }
+    const std::map<unit_id_t, Enemy_note>& notes = m_enemies.get_notes();
+    return std::none_of(
+        notes.begin(),
+        notes.end(),
+        [this, &state, position](const std::pair<const unit_id_t, Enemy_note>& entry) -> bool {
+            return (m_tiles.get_unit_type(entry.second.type).city_size == 0) && (state.map.distance(position, entry.second.location) <= 1);
+        }
+    );
+}
+
+// The nearest one, and of these the one farthest from the target. Where nobody sees the target the unit has to see it itself.
+auto Bot::find_firing_hex(const Unit& unit, const Tile_coordinate target) -> std::optional<Tile_coordinate>
+{
+    const Game_state& state = m_known.get_state();
+    const Unit_type&  type  = m_tiles.get_unit_type(unit.type);
+    const int         range = has_enemy_at(target) ? type.range[0] : std::min(type.range[0], type.vision_range[0]);
+    if (range <= 1) {
+        return std::nullopt;
+    }
+    std::optional<Tile_coordinate> best;
+    int                            best_distance = std::numeric_limits<int>::max();
+    const int                      distance      = state.map.distance(unit.location, target);
+    if ((distance > 1) && (distance <= range) && can_fire_from(unit, unit.location)) {
+        return unit.location;
+    }
+    for (int radius = range; radius > 1; --radius) {
+        state.map.hex_circle(
+            target, radius, radius,
+            [&](const Tile_coordinate position) -> void {
+                const int way = state.map.distance(unit.location, position);
+                if ((way < best_distance) && can_fire_from(unit, position)) {
+                    best          = position;
+                    best_distance = way;
+                }
+            }
+        );
+    }
+    return best;
+}
+
 // The unit together with the own units near the target, each from open land
-auto Bot::plan_approach(const Unit& unit) -> std::optional<Tile_coordinate>
+auto Bot::value_approach(const Unit& unit, const Tile_coordinate target, const Attack_kind kind) -> double
+{
+    const Game_state& state = m_known.get_state();
+    m_attackers.clear();
+    const auto add = [this, &state, target](const Unit& attacker, const Attack_kind attack_kind) -> void {
+        const std::size_t force = m_attackers.size();
+        m_forces.resize(std::max(m_forces.size(), force + 1));
+        add_one(attacker, Terrain_default, m_forces[force]);
+        const Unit_type& type  = m_tiles.get_unit_type(attacker.type);
+        const int        cost  = std::max(1, get_move_cost(m_tiles, state, attacker, target));
+        const int        count = (attack_kind == Attack_kind::ranged) ? get_shots_in_round(type) : std::clamp(type.move_points[0] / cost, 1, longest_attack_series);
+        m_attackers.push_back(Attacker{.force = force, .attack_count = count, .kind = attack_kind});
+    };
+    add_remembered(target, m_target);
+    add(unit, kind);
+    if ((kind == Attack_kind::ranged) && !m_valuation.can_hurt(m_forces.front(), m_attackers.front(), m_target)) {
+        return 0.0;
+    }
+    for (const Unit& other : state.units) {
+        if (m_attackers.size() >= largest_group) {
+            break;
+        }
+        if ((other.player != m_player) || (other.id == unit.id) || (other.carrier != no_unit_id) || is_city(m_tiles, other)) {
+            continue;
+        }
+        const Unit_type& type     = m_tiles.get_unit_type(other.type);
+        const int        distance = state.map.distance(other.location, target);
+        const bool       can_fire = fires(type) && is_in_firing_range(type, distance) && has_ammunition(type, other);
+        if (can_fire || (distance <= m_settings.gather_distance)) {
+            add(other, can_fire ? Attack_kind::ranged : Attack_kind::close);
+        }
+    }
+    const Group_value group = m_valuation.evaluate(std::span<const Force>{m_forces.data(), m_attackers.size()}, m_attackers, m_target);
+    return (group.value > m_settings.least_value) ? group.value : 0.0;
+}
+
+auto Bot::plan_approach(const Unit& unit) -> std::optional<Approach>
 {
     scan_map();
     const Game_state& state = m_known.get_state();
+    const Unit_type&  type  = m_tiles.get_unit_type(unit.type);
     m_targets.clear();
     for (const std::pair<const unit_id_t, Enemy_note>& entry : m_enemies.get_notes()) {
         const Tile_coordinate location = entry.second.location;
-        if ((std::find(m_targets.begin(), m_targets.end(), location) == m_targets.end()) && can_come_next_to(unit, location)) {
+        if ((std::find(m_targets.begin(), m_targets.end(), location) == m_targets.end()) && (fires(type) || can_come_next_to(unit, location))) {
             m_targets.push_back(location);
         }
     }
@@ -238,43 +380,26 @@ auto Bot::plan_approach(const Unit& unit) -> std::optional<Tile_coordinate>
     );
     m_targets.resize(std::min<std::size_t>(m_targets.size(), largest_approach));
 
-    double                         best_score = 0.0;
-    std::optional<Tile_coordinate> best;
-    for (const Tile_coordinate target : m_targets) {
-        m_attackers.clear();
-        const auto add = [this, &state, target](const Unit& attacker) -> void {
-            const std::size_t force = m_attackers.size();
-            m_forces.resize(std::max(m_forces.size(), force + 1));
-            m_forces[force].units.assign(
-                1,
-                Valued_unit{
-                    .unit  = Battle_unit{.type = attacker.type, .experience = attacker.experience, .hit_points = attacker.hit_points},
-                    .worth = get_worth(attacker)
-                }
-            );
-            m_forces[force].terrain = Terrain_default;
-            m_forces[force].repair  = Repair::none;
-            const int move_points = m_tiles.get_unit_type(attacker.type).move_points[0];
-            const int cost        = std::max(1, get_move_cost(m_tiles, state, attacker, target));
-            m_attackers.push_back(Attacker{.force = force, .attack_count = std::clamp(move_points / cost, 1, longest_attack_series)});
-        };
-        add(unit);
-        for (const Unit& other : state.units) {
-            if (m_attackers.size() >= largest_group) {
-                break;
-            }
-            if ((other.player == m_player) && (other.id != unit.id) && (other.carrier == no_unit_id) && !is_city(m_tiles, other) &&
-                (state.map.distance(other.location, target) <= m_settings.gather_distance)) {
-                add(other);
-            }
-        }
-        add_remembered(target, m_target);
-        const Group_value group = m_valuation.evaluate(std::span<const Force>{m_forces.data(), m_attackers.size()}, m_attackers, m_target);
-        const double      score = group.value / static_cast<double>(state.map.distance(unit.location, target) + m_settings.gather_distance);
-        if ((group.value > m_settings.least_value) && (score > best_score)) {
+    double                  best_score = 0.0;
+    std::optional<Approach> best;
+    const auto              add = [this, &best_score, &best](const double value, const int way, const Approach& approach) -> void {
+        const double score = value / static_cast<double>(way + m_settings.gather_distance);
+        if (score > best_score) {
             best_score = score;
-            best       = target;
+            best       = approach;
         }
+    };
+    for (const Tile_coordinate target : m_targets) {
+        const double close_value = can_come_next_to(unit, target) ? value_approach(unit, target, Attack_kind::close) : 0.0;
+        const double shot_value  = (fires(type) && has_ammunition(type, unit)) ? value_approach(unit, target, Attack_kind::ranged) : 0.0;
+        if ((shot_value > 0.0) && (shot_value >= close_value)) {
+            const std::optional<Tile_coordinate> hex = find_firing_hex(unit, target);
+            if (hex.has_value()) {
+                add(shot_value, state.map.distance(unit.location, hex.value()) + 1, Approach{.target = target, .kind = Attack_kind::ranged, .hex = hex.value()});
+                continue;
+            }
+        }
+        add(close_value, state.map.distance(unit.location, target), Approach{.target = target});
     }
     return best;
 }
@@ -293,18 +418,29 @@ auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optio
     if (is_needed_in_city(unit)) {
         return std::nullopt;
     }
+    if (fires(type) && !has_ammunition(type, unit)) {
+        if (is_in_city) {
+            return std::nullopt; // it has ammunition in the next round
+        }
+        const std::optional<Move_command> step = step_home(unit);
+        if (step.has_value()) {
+            return step;
+        }
+    }
     if (is_capturer(type)) {
         const std::optional<Move_command> capture_step = plan_goal_step(unit, Goal_kind::capture, Goal_kind::capture);
         if (capture_step.has_value()) {
             return capture_step;
         }
     }
-    const std::optional<Tile_coordinate> target = plan_approach(unit);
-    if (target.has_value()) {
-        if (state.map.distance(unit.location, target.value()) <= 1) {
-            return std::nullopt; // in place for the attack
+    const std::optional<Approach> approach = plan_approach(unit);
+    if (approach.has_value()) {
+        const bool is_ranged   = approach->kind == Attack_kind::ranged;
+        const bool is_in_place = is_ranged ? (unit.location == approach->hex) : (state.map.distance(unit.location, approach->target) <= 1);
+        if (is_in_place) {
+            return std::nullopt;
         }
-        const std::optional<Move_command> step = step_next_to(unit, target.value());
+        const std::optional<Move_command> step = is_ranged ? step_along(unit, approach->hex, Fuel_check::apply) : step_next_to(unit, approach->target);
         if (step.has_value()) {
             return step;
         }

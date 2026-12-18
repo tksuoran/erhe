@@ -138,4 +138,34 @@ TEST_F(Unit_orders_test, orders_end_with_the_unit)
     EXPECT_EQ(take_all_steps(), 0);
 }
 
+TEST_F(Unit_orders_test, a_unit_with_a_shot_waits_only_while_it_has_a_target)
+{
+    constexpr unit_t artillery = 25; // range 8
+    const unit_id_t  gun       = add(0, artillery, {10, 12});
+    state.turn                        = state.parameters.protection_turn_count + 1;
+    state.find_unit(gun)->move_points = 0;
+    update();
+    EXPECT_FALSE(orders.is_waiting(gun));
+
+    static_cast<void>(add(1, infantry_unit_type, {10, 8}));
+    update();
+    EXPECT_TRUE(orders.is_waiting(gun));
+    orders.skip(gun);
+    EXPECT_FALSE(orders.is_waiting(gun));
+    orders.wake(gun);
+
+    std::vector<Tile_coordinate> targets;
+    static_cast<void>(add(1, infantry_unit_type, {10, 11})); // next to it
+    find_fire_targets(get_tiles(), state, *state.find_unit(gun), targets);
+    EXPECT_EQ(targets, (std::vector<Tile_coordinate>{{10, 8}}));
+
+    state.find_unit(gun)->shots_fired = 3;
+    update();
+    EXPECT_FALSE(orders.is_waiting(gun));
+    state.find_unit(gun)->shots_fired = 0;
+    state.turn                        = state.parameters.protection_turn_count;
+    update();
+    EXPECT_FALSE(orders.is_waiting(gun));
+}
+
 } // namespace hextiles::test

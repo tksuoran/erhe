@@ -55,6 +55,15 @@ private:
         int             serial{0};
     };
 
+    // Where a unit goes to attack the target: next to it, or to a hex to fire from
+    class Approach
+    {
+    public:
+        Tile_coordinate target;
+        Attack_kind     kind{Attack_kind::close};
+        Tile_coordinate hex; // of a ranged attack
+    };
+
     enum class Production_goal : unsigned int {
         capture = 0, // types that can take a city
         any
@@ -83,9 +92,15 @@ private:
     auto choose_by_need     (const Unit& city) -> unit_t;
 
     // With Attack_policy::oracle (bot_attack.cpp)
-    auto next_attack        () -> std::optional<Move_command>;
+    auto next_attack        () -> std::optional<Game_command>; // or shot; sets m_pending_unit
     auto decide_by_value    (const Unit& unit, const Unit_type& type) -> std::optional<Game_command>;
-    auto plan_approach      (const Unit& unit) -> std::optional<Tile_coordinate>; // the target worth going to
+    auto plan_approach      (const Unit& unit) -> std::optional<Approach>;        // to the target worth going to
+    auto value_approach     (const Unit& unit, Tile_coordinate target, Attack_kind kind) -> double; // of the group; 0 when it does not pay
+    auto find_firing_hex    (const Unit& unit, Tile_coordinate target) -> std::optional<Tile_coordinate>;
+    auto can_fire_from      (const Unit& unit, Tile_coordinate position) -> bool; // and no enemy is next to it
+    auto fires              (const Unit_type& type) const -> bool;
+    void add_attackers_near (Tile_coordinate target);                             // to m_attackers and m_forces
+    void add_shooters       (Tile_coordinate target);                             // the same
     auto can_come_next_to   (const Unit& unit, Tile_coordinate target) -> bool;
     auto is_threatened      (const Unit& unit) -> bool;                           // an enemy near would win against it
     auto is_needed_in_city  (const Unit& unit) const -> bool;
@@ -94,6 +109,7 @@ private:
     auto get_worth          (const Unit& unit) const -> double;
     void add_remembered     (Tile_coordinate location, Force& out_force) const;
     void add_own            (Tile_coordinate location, Force& out_force) const;
+    void add_one            (const Unit& unit, terrain_t terrain, Force& out_force) const;
     auto find_home          (const Unit& unit) const -> std::optional<Tile_coordinate>;
     auto is_goal_valid      (const Unit& unit, const Goal& goal) const -> bool;
     auto is_blacklisted     (unit_id_t unit, Tile_coordinate target) -> bool;

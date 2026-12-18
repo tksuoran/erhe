@@ -1,5 +1,6 @@
 #include "player_control.hpp"
 
+#include "combat.hpp"
 #include "path_search.hpp"
 #include "rule_helpers.hpp"
 #include "session.hpp"
@@ -34,6 +35,7 @@ void Player_control::set_session(Session* const session)
     m_odds_target.reset();
     m_selected_unit   = no_unit_id;
     m_neighbor_count  = 0;
+    m_can_fire        = false;
     m_waiting_count   = 0;
     m_pending_request = no_request;
     m_stepping_unit   = no_unit_id;
@@ -112,6 +114,11 @@ auto Player_control::get_neighbors() const -> std::span<const Neighbor_hex>
 auto Player_control::get_move_to_path() const -> std::span<const Tile_coordinate>
 {
     return m_path;
+}
+
+auto Player_control::get_fire_range() const -> const Fire_range*
+{
+    return m_can_fire ? &m_fire_range : nullptr;
 }
 
 auto Player_control::get_orders() const -> const Unit_orders&
@@ -283,6 +290,13 @@ auto Player_control::has_visible_enemy(const Tile_coordinate position) const -> 
     );
 }
 
+auto Player_control::get_attack_kind(const Unit& unit, const Tile_coordinate target) const -> Attack_kind
+{
+    const int  distance  = m_known.get_state().map.distance(unit.location, target);
+    const bool is_ranged = is_in_firing_range(m_tiles.get_unit_type(unit.type), distance) && has_visible_enemy(target);
+    return is_ranged ? Attack_kind::ranged : Attack_kind::close;
+}
+
 void Player_control::update_odds()
 {
     m_has_odds = false;
@@ -297,13 +311,27 @@ void Player_control::update_odds()
         return;
     }
     const Tile_coordinate target = m_odds_target.value();
-    const Command_result  now    = check(Move_command{.unit = unit->id, .target = target});
-    m_has_odds = m_odds_calculator.calculate(m_known.get_state(), m_enemies, *unit, target, now, m_odds);
+    const Attack_kind     kind   = get_attack_kind(*unit, target);
+    const Command_result  now    = (kind == Attack_kind::ranged)
+        ? check(Ranged_attack_command{.unit = unit->id, .target = target})
+        : check(Move_command         {.unit = unit->id, .target = target});
+    m_has_odds = m_odds_calculator.calculate(m_known.get_state(), m_enemies, *unit, target, kind, now, m_odds);
+}
+
+void Player_control::update_fire_range(const Unit& unit)
+{
+    m_can_fire = check_fire(m_tiles, m_known.get_state(), unit) == Command_result::ok;
+    if (m_can_fire) {
+        m_fire_range.center   = unit.location;
+        m_fire_range.distance = m_tiles.get_unit_type(unit.type).range[0];
+        find_fire_targets(m_tiles, m_known.get_state(), unit, m_fire_range.targets);
+    }
 }
 
 void Player_control::update_hints()
 {
     m_neighbor_count = 0;
+    m_can_fire       = false;
     m_path.clear();
     m_waiting_count = m_orders.get_waiting_count();
     update_odds();
@@ -319,6 +347,7 @@ void Player_control::update_hints()
     if (!is_own_turn()) {
         return;
     }
+    update_fire_range(*unit);
     const Game_state& state = m_known.get_state();
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
         const Tile_coordinate position   = state.map.neighbor(unit->location, direction);
@@ -400,6 +429,10 @@ void Player_control::order_selected(const Tile_coordinate target)
     }
     if (is_neighbor(state.map, unit->location, target)) {
         go(*unit, target);
+        return;
+    }
+    if (get_attack_kind(*unit, target) == Attack_kind::ranged) {
+        fire_selected(target);
         return;
     }
     if (is_city(m_tiles, *unit)) {

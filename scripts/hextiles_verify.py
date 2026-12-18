@@ -7,6 +7,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
     python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>]
                                        [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
                                        [--only-observe] [--only-replay] [--only-zoom] [--only-animation]
+                                       [--only-ranged]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -28,6 +29,9 @@ Groups; without an --only-* option all of them run:
   --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
                  script sets; the options; a map that the window shows more than once (needs numpy and Pillow); the sounds that
                  belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
+  --only-ranged  ranged attacks: the oracle window in its ranged mode against the values of hextiles_sim, and a game in which
+                 a gun fires from the map: the range, the odds before the shot, the explosion, the shot that is refused, and
+                 what the other player is told
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -246,10 +250,9 @@ def check_waiting_player(client):
 
 
 def set_production(player, city, type_name):
-    view = player.play(click_hex(city["location"]))
-    if view["selected_unit"] != city["id"]:
-        view = player.play(click_hex(city["location"]))
-    check(view["selected_unit"] == city["id"], f"a click on the hex selects the city {city['id']}")
+    player.play(click_hex(city["location"]))
+    select_unit(player, city)  # the clicks cycle through the units of the hex
+    check(player.view["selected_unit"] == city["id"], f"a click on the hex selects the city {city['id']}")
     view = player.play(click("Product", "Selection"), {"wait": {"item": type_name}}, {"screenshot": player._path("04_product_combo.png")}, click(type_name))
     check(own_unit(view, city["id"])["production"] == ("" if type_name == "None" else type_name), f"the city produces {type_name}")
 
@@ -1691,6 +1694,121 @@ def check_animation(host, client, players):
     check(client.quit() == 0, "the client ends without a failed step")
 
 
+def check_ranged_oracle(player):
+    """The matrix of ranged attacks is that of hextiles_sim, with only the attackers that can fire."""
+    result, _ = run_matchups(player)
+    matchups = {(m["terrain_class"], m["attacker"], m["defender"]): m for m in result["ranged_matchups"]}
+    names = {unit["type"]: unit["name"] for unit in result["types"]}
+    shooters = {attacker for _, attacker, _ in matchups}
+    view = player.play(click("Battle Oracle", "Menu"), {"wait": {"item": {"item": "Ranged Attacks", "window": "Battle Oracle"}}})
+    check(not view["oracle"]["is_ranged"] and len(view["oracle"]["rows"]) == 27, "the window opens with the close attacks")
+    oracle = player.play(click("Ranged Attacks", "Battle Oracle"), click("Artillery attacks Infantry", "Battle Oracle"))["oracle"]
+    check(oracle["is_ranged"] and set(oracle["rows"]) == shooters and len(oracle["columns"]) == 27, f"{len(shooters)} types can fire, at all 27")
+    cells = {(cell["attacker"], cell["defender"]): cell for cell in oracle["cells"] if cell["attacker"] in shooters}
+    ships = {t for t in names if ("open", min(shooters), t) in matchups and not matchups[("open", min(shooters), t)]["defender_can_stand"]}
+    different = [pair for pair, cell in cells.items() if oracle_values(cell) != matchup_values(matchups[("water" if pair[1] in ships else "open", *pair)])]
+    check(len(cells) == len(shooters) * 27 and not different, f"the {len(cells)} values on open terrain are those of hextiles_sim ({len(different)} differ)")
+    pair = oracle["attack"]
+    shots = matchups[("open", pair["attacker"], pair["defender"])]["shots"]
+    chances = [after["destroyed"] for after in pair["defender_after"]]
+    check(names[pair["attacker"]] == "Artillery" and len(chances) == shots and chances == sorted(chances), f"the pair has the state after each of {shots} shots: {chances}")
+    check(oracle["counter_attack"]["issues"] == ["Infantry has no ranged attack"], f"and says who can not fire: {oracle['counter_attack']['issues']}")
+    player.screenshot("50_oracle_ranged")
+    oracle = player.play(click("Close Attacks", "Battle Oracle"))["oracle"]
+    check(len(oracle["rows"]) == 27 and not oracle["attack"]["is_ranged"] and oracle["attack"]["attacker_loss"] > 0.0, "Close Attacks brings the others back")
+    player.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
+
+
+def bring_gun(host, client):
+    """The host gets a Coast Gun in its city, and an Infantry that sees the city of the other one, 5 hexes away. Returns the gun."""
+    target = cities(client.view)[0]["location"]
+    home = cities(host.view)[0]
+    for type_name in ("Coast Gun", "Infantry"):
+        set_production(host, home, type_name)
+        while not units_of_type(host.view, type_name):
+            finish_turn(host, client)
+            finish_turn(client, host)
+    set_production(host, home, "None")
+    spotter = units_of_type(host.view, "Infantry")[0]["id"]
+    while distance(host.view, own_unit(host.view, spotter)["location"], target) > 2:
+        select_unit(host, own_unit(host.view, spotter))
+        steps = [n["location"] for n in host.view["neighbors"] if n["use"] == "move"]
+        here = distance(host.view, own_unit(host.view, spotter)["location"], target)
+        nearer = [step for step in steps if distance(host.view, step, target) < here]
+        if nearer:
+            host.play(click_hex(nearer[0], "right"), {"wait": {"animating": False}})
+        else:
+            finish_turn(host, client)
+            finish_turn(client, host)
+    finish_turn(host, client)
+    finish_turn(client, host)
+    return units_of_type(host.view, "Coast Gun")[0]
+
+
+def check_odds_of_a_shot(host, gun, target):
+    view = host.play(point_hex(target))
+    host.screenshot("52_odds_of_a_shot")
+    odds = view["attack_odds"]
+    check(odds is not None and odds["is_ranged"] and odds["now"] == "OK" and view["odds_on_map"], "pointing at an enemy in range shows the odds of a shot")
+    check(odds["shots_text"] == "Shots left: 3 of 3, ammunition 18 of 18" and odds["attacker_left"] == gun["hit_points"], f"with the shots and the ammunition: {odds['shots_text']}")
+    check(not odds["is_estimate"] and all(note.startswith("A shot strikes each") for note in odds["notes"]) and "Nobody strikes back" in odds["chance_text"], f"and nobody who strikes back: {odds['chance_text']}")
+    view = host.play(click("Open in Oracle", "Selection"), {"wait": {"item": {"item": "Close", "window": "Battle Oracle"}}})
+    pair = view["oracle"]["attack"]
+    check(view["oracle"]["is_ranged"] and abs(pair["defender_after"][0]["left"] - odds["defender_left"]) < 1e-9,
+          f"the oracle window opens with the ranged pair, whose first shot has the odds of the map: {pair['defender_after'][0]}")
+    host.screenshot("53_oracle_of_the_shot")
+    host.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "End Round", "window": "Game"}}})
+
+
+def check_ranged_attack(host, client):
+    start_short_game(host, client)
+    target = cities(client.view)[0]["location"]
+    gun = bring_gun(host, client)
+    select_unit(host, gun)
+    view = host.play({"point_map": {"x": 5, "y": 5}})
+    check(distance(view, gun["location"], target) == 5 and view["fire_range"] == {"distance": 10, "targets": [target]}, f"the map shows the range and the target {view['fire_range']}")
+    host.play(map_view(3.0, center=gun["location"]), {"point_map": {"x": 5, "y": 5}})
+    host.screenshot("51_range")
+    check_odds_of_a_shot(host, gun, target)
+
+    select_unit(host, own_unit(host.view, gun["id"]))
+    report_count = len(client.view["reports"])
+    host.play({"presentation_time": 5.0})
+    view = host.play(click_hex(target, "right"), {"presentation_time": 0.1})
+    after = own_unit(view, gun["id"])
+    check((after["shots_left"], after["ammunition"], after["location"]) == (2, 17, gun["location"]), "a right click fires: one shot and one round less, and the gun stays")
+    check([explosion["location"] for explosion in view["animation"]["explosions"]] == [target], f"an explosion plays on the target: {view['animation']['explosions']}")
+    host.screenshot("54_explosion")
+    host.play({"presentation_time": "run"}, {"wait": {"animating": False}})
+    view = client.play({"wait": {"min_reports": report_count + 1}})
+    reports = [report["text"] for report in view["reports"]]
+    check(any("An unseen unit fired at you" in text for text in reports), f"the other player gets a report: {reports[-2:]}")
+    check(all(enemy["id"] != gun["id"] for enemy in view["enemy_units"]) and "Coast Gun" not in json.dumps(reports), "which does not name the gun that it does not see")
+    client.screenshot("55_fired_at")
+
+    for _ in range(2):
+        view = host.play(click_hex(target, "right"), {"wait": {"animating": False}})
+    after = own_unit(view, gun["id"])
+    check(after["shots_left"] == 0 and after["ammunition"] == 15 and view["message"] == "", "three shots in a round")
+    check(view["fire_range"] is None, "without a shot no range is shown")
+    view = host.play(click_hex(target, "right"), point_hex(target))
+    refused = own_unit(view, gun["id"])
+    check(refused["location"] == gun["location"] and refused["move_points"] == after["move_points"] and refused["move_to"] is None, "the fourth one moves nobody")
+    check(view["message"] != "" and view["attack_odds"]["notes"][0] == f"Not now: {view['message']}", f"and the message and the odds say why: {view['message']}")
+    host.screenshot("56_refused")
+    finish_turn(host, client)
+    finish_turn(client, host)
+    after = own_unit(host.view, gun["id"])
+    check(after["shots_left"] == 3 and after["ammunition"] == 18, "the next round brings the shots back, and the city the ammunition")
+
+
+def check_ranged(host, client, players):
+    check_ranged_oracle(host)
+    check_ranged_attack(host, client)
+    for player in players:
+        check(player.quit() == 0, f"{player.name} ends without a failed step")
+
+
 def play_games(host, client, players):
     port = find_free_port()
     run(host, client, port)
@@ -2025,8 +2143,9 @@ def main():
     parser.add_argument("--only-replay", action="store_true", help="run this group")
     parser.add_argument("--only-zoom", action="store_true", help="run this group")
     parser.add_argument("--only-animation", action="store_true", help="run this group")
+    parser.add_argument("--only-ranged", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_animation or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
+    runs_all = not (args.only_animation or args.only_ranged or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -2044,6 +2163,8 @@ def main():
         groups.append(("hextiles_verify_zoom", zoom_map, 2))
     if runs_all or args.only_animation:
         groups.append(("hextiles_verify_animation", check_animation, 2))
+    if runs_all or args.only_ranged:
+        groups.append(("hextiles_verify_ranged", check_ranged, 2))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")

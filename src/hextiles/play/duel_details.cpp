@@ -40,13 +40,17 @@ auto exchange_sides(const Duel& duel) -> Duel
         .attacker         = duel.defender,
         .defender         = duel.attacker,
         .attacker_terrain = duel.defender_terrain,
-        .defender_terrain = duel.attacker_terrain
+        .defender_terrain = duel.attacker_terrain,
+        .kind             = duel.kind,
+        .shots            = duel.shots
     };
 }
 
 auto Duel_issues::is_possible() const -> bool
 {
-    return !attacker_can_not_stand && !defender_can_not_stand && !attacker_is_city && !attacker_lacks_move_points;
+    return
+        !attacker_can_not_stand && !defender_can_not_stand && !attacker_is_city && !attacker_lacks_move_points &&
+        !attacker_has_no_range && !attacker_is_silent_in_city;
 }
 
 Duel_checker::Duel_checker(const Tiles& tiles)
@@ -61,7 +65,12 @@ auto Duel_checker::check(const Duel& duel) -> Duel_issues
     Duel_issues      issues;
     issues.attacker_can_not_stand = !can_stand(attacker_type, m_tiles.get_terrain_type(duel.attacker_terrain));
     issues.defender_can_not_stand = !can_stand(m_tiles.get_unit_type(duel.defender.type), m_tiles.get_terrain_type(duel.defender_terrain));
-    issues.attacker_is_city       = attacker_type.city_size > 0;
+    if (duel.kind == Attack_kind::ranged) {
+        issues.attacker_has_no_range      = !has_ranged_attack(attacker_type);
+        issues.attacker_is_silent_in_city = !issues.attacker_has_no_range && !can_strike(attacker_type, m_tiles.get_terrain_type(duel.attacker_terrain));
+        return issues;
+    }
+    issues.attacker_is_city = attacker_type.city_size > 0;
     if (!issues.attacker_is_city) {
         m_state.map.set_terrain_tile(defender_hex, m_tiles.get_terrain_tile_from_terrain(duel.defender_terrain));
         const Unit attacker{.type = duel.attacker.type, .location = attacker_hex};
@@ -89,6 +98,12 @@ auto get_issue_texts(const Tiles& tiles, const Duel& duel, const Duel_issues& is
     if (issues.attacker_lacks_move_points) {
         texts.push_back(fmt::format("{} has too few move points to attack into {}", attacker, defender_terrain));
     }
+    if (issues.attacker_has_no_range) {
+        texts.push_back(fmt::format("{} has no ranged attack", attacker));
+    }
+    if (issues.attacker_is_silent_in_city) {
+        texts.push_back(fmt::format("{} does not fire from a city", attacker));
+    }
     return texts;
 }
 
@@ -99,6 +114,7 @@ auto c_str(const Strike_row row) -> const char*
         case Strike_row::attack_experience:  return "Experience";
         case Strike_row::light_ground:       return "Light ground target";
         case Strike_row::city:               return "Target in a city";
+        case Strike_row::ranged:             return "Ranged attack";
         case Strike_row::attack_value:       return "Attack value";
         case Strike_row::defense:            return "Defense of the target";
         case Strike_row::defense_experience: return "Its experience";
@@ -115,6 +131,7 @@ auto explain_strike(
     const Battle_unit&       striker,
     const Battle_unit&       target,
     const terrain_t          target_terrain,
+    const Attack_kind        kind,
     const Strike_prediction& strike
 ) -> Strike_explanation
 {
@@ -130,6 +147,7 @@ auto explain_strike(
     set(Strike_row::attack_experience,  make_experience(striker));
     set(Strike_row::light_ground,       make_factor(factors.light_ground_modifier, fmt::format("{} is light ground", target_type.name)));
     set(Strike_row::city,               make_factor(factors.city_modifier, fmt::format("{} is in a city", target_type.name)));
+    set(Strike_row::ranged,             make_factor(factors.ranged_modifier, fmt::format("{} fires", striker_type.name)));
     set(Strike_row::defense,            Strike_entry{.value = fmt::format("{}", factors.defense), .reason = fmt::format("against {}", Battle_type::c_str(striker_type.battle_type))});
     set(Strike_row::defense_experience, make_experience(target));
     set(Strike_row::terrain,            make_factor(factors.terrain_modifier, tiles.get_terrain_type(target_terrain).name));
@@ -149,7 +167,8 @@ auto explain_strike(
         set(Strike_row::hit_chance,     Strike_entry{.value = fmt::format("{:.0f} %", 100.0 * (1.0 - strike.damage.front()))});
         set(Strike_row::average_damage, Strike_entry{.value = fmt::format("{:.1f}", average), .reason = fmt::format("at most {}", strike.damage.size() - 1)});
     } else {
-        set(Strike_row::hit_chance,     Strike_entry{.value = "none", .reason = "does not strike from a city"});
+        const bool has_no_range = (kind == Attack_kind::ranged) && !has_ranged_attack(striker_type);
+        set(Strike_row::hit_chance,     Strike_entry{.value = "none", .reason = has_no_range ? "has no ranged attack" : "does not strike from a city"});
         set(Strike_row::average_damage, Strike_entry{.value = "0"});
     }
     return explanation;

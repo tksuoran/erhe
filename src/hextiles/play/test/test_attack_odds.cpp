@@ -13,6 +13,7 @@ namespace {
 
 constexpr unit_t panzer       = 7;
 constexpr unit_t heavy_panzer = 8;
+constexpr unit_t artillery    = 25;
 
 }
 
@@ -36,7 +37,7 @@ protected:
     [[nodiscard]] auto calculate(const unit_id_t unit, const Tile_coordinate at) -> bool
     {
         const Unit* const attacker = known.get_state().find_unit(unit);
-        return (attacker != nullptr) && calculator.calculate(known.get_state(), memory, *attacker, at, Command_result::ok, odds);
+        return (attacker != nullptr) && calculator.calculate(known.get_state(), memory, *attacker, at, Attack_kind::close, Command_result::ok, odds);
     }
 
     Tile_coordinate        field{0, 0};
@@ -120,7 +121,7 @@ TEST_F(Attack_odds_test, a_hex_further_away_says_so_and_a_refusal_has_a_reason)
     update();
     const Unit* const unit = known.get_state().find_unit(attacker);
     ASSERT_NE(unit, nullptr);
-    ASSERT_TRUE(calculator.calculate(known.get_state(), memory, *unit, far_hex, Command_result::protection_in_force, odds));
+    ASSERT_TRUE(calculator.calculate(known.get_state(), memory, *unit, far_hex, Attack_kind::close, Command_result::protection_in_force, odds));
     EXPECT_FALSE(odds.is_adjacent);
     ASSERT_EQ(odds.notes.size(), 2u);
     EXPECT_NE(odds.notes[0].find("protection"), std::string::npos);
@@ -155,6 +156,55 @@ TEST_F(Attack_odds_test, no_odds_for_a_city_or_a_carried_unit)
     static_cast<void>(add(1, heavy_panzer, state.map.neighbor(get_city_location(0), direction_south)));
     update();
     EXPECT_FALSE(calculate(cities[0], state.map.neighbor(get_city_location(0), direction_south)));
+}
+
+TEST_F(Attack_odds_test, a_shot_is_one_strike_that_nobody_answers)
+{
+    const Tile_coordinate far_hex = state.map.neighbor(target, direction_south);
+    const unit_id_t       gun     = add(0, artillery, field);
+    static_cast<void>(add(0, infantry_unit_type, target)); // sees the enemy
+    static_cast<void>(add(1, infantry_unit_type, far_hex));
+    state.find_unit(gun)->shots_fired = 1;
+    update();
+    const Unit* const unit = known.get_state().find_unit(gun);
+    ASSERT_TRUE(calculator.calculate(known.get_state(), memory, *unit, far_hex, Attack_kind::ranged, Command_result::ok, odds));
+    EXPECT_FALSE(odds.is_estimate);
+    EXPECT_EQ(odds.shots_left, 2);
+    EXPECT_EQ(odds.shots_text, "Shots left: 2 of 3, ammunition 18 of 18");
+    EXPECT_TRUE(odds.notes.empty());
+    EXPECT_EQ(odds.attacker_destroyed, 0.0);
+    EXPECT_EQ(odds.attacker_left,      15.0);
+
+    Battle_oracle   oracle{get_tiles()};
+    Duel_prediction prediction;
+    oracle.predict(odds.duel, prediction);
+    EXPECT_NEAR(odds.defender_destroyed, prediction.get_result().defender.destroyed, 1e-12);
+    EXPECT_EQ(get_tone(odds), Odds_tone::good);
+
+    static_cast<void>(add(1, heavy_panzer, far_hex));
+    update();
+    ASSERT_TRUE(calculator.calculate(known.get_state(), memory, *known.get_state().find_unit(gun), far_hex, Attack_kind::ranged, Command_result::no_shot_left, odds));
+    EXPECT_FALSE(odds.is_estimate);
+    EXPECT_EQ(odds.duel.defender.type, heavy_panzer);
+    ASSERT_EQ(odds.notes.size(), 2u);
+    EXPECT_NE(odds.notes[0].find("Not now: "),    std::string::npos);
+    EXPECT_NE(odds.notes[1].find("each of the 2 units"), std::string::npos);
+    EXPECT_GT(odds.defender_loss, 0.0);
+    EXPECT_FALSE(odds.loss_text.empty());
+}
+
+TEST_F(Attack_odds_test, an_attack_that_does_nothing_is_neutral)
+{
+    Attack_odds nothing;
+    EXPECT_EQ(get_tone(nothing), Odds_tone::neutral);
+    nothing.defender_destroyed = 0.004; // is shown as 0 %
+    EXPECT_EQ(get_tone(nothing), Odds_tone::neutral);
+    nothing.attacker_loss = 1.0;
+    EXPECT_EQ(get_tone(nothing), Odds_tone::bad);
+    nothing.defender_loss = 1.5;
+    EXPECT_EQ(get_tone(nothing), Odds_tone::good);
+    nothing.attacker_destroyed = 0.2; // the chances come first: a city has no production time
+    EXPECT_EQ(get_tone(nothing), Odds_tone::bad);
 }
 
 } // namespace hextiles::test

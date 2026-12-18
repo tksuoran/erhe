@@ -6,7 +6,7 @@
 #include "random.hpp"
 #include "types.hpp"
 
-#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -17,7 +17,7 @@ class Tiles;
 
 [[nodiscard]] auto make_new_battle_unit(const Tiles& tiles, unit_t type) -> Battle_unit;
 
-// One unit that attacks one unit: nobody else is in the two hexes
+// One unit that attacks one unit: nobody else is in the two hexes. For a ranged attack the distance is taken to be right.
 class Duel
 {
 public:
@@ -25,6 +25,8 @@ public:
     Battle_unit defender;
     terrain_t   attacker_terrain{0};
     terrain_t   defender_terrain{0};
+    Attack_kind kind {Attack_kind::close};
+    int         shots{1}; // of a ranged attack, one after another
 };
 
 // In production time. A destroyed unit costs all of its production time, also when it was damaged before; a survivor
@@ -66,13 +68,15 @@ public:
 class Duel_prediction
 {
 public:
-    [[nodiscard]] auto get_result() const -> const Duel_round_state&; // after the last battle round
+    [[nodiscard]] auto get_rounds() const -> std::span<const Duel_round_state>; // after each battle round, or each shot
+    [[nodiscard]] auto get_result() const -> const Duel_round_state&;           // after the last one
 
-    Strike_prediction                                attacker_strike;
-    Strike_prediction                                defender_strike;
-    std::array<Duel_round_state, battle_round_count> rounds;
-    Production_loss                                  attacker_loss;
-    Production_loss                                  defender_loss;
+    Strike_prediction             attacker_strike;
+    Strike_prediction             defender_strike; // none against a ranged attack
+    std::vector<Duel_round_state> round_storage;   // of all predictions so far, so that it keeps its capacity
+    std::size_t                   round_count{0};
+    Production_loss               attacker_loss;
+    Production_loss               defender_loss;
 };
 
 // Everyone in one hex, without carried units
@@ -86,7 +90,7 @@ public:
 class Battle_unit_estimate
 {
 public:
-    double          destroyed          {0.0}; // share of the samples
+    double          destroyed          {0.0}; // probability
     double          expected_hit_points{0.0};
     Production_loss loss;
 };
@@ -94,7 +98,7 @@ public:
 class Battle_side_estimate
 {
 public:
-    double                            destroyed{0.0}; // share of the samples in which no unit was left
+    double                            destroyed{0.0}; // probability that no unit is left
     Production_loss                   loss;
     std::vector<Battle_unit_estimate> units;          // in the order of Battle_side::units
 };
@@ -115,7 +119,10 @@ public:
     // Exact. The result keeps its capacity.
     void predict(const Duel& duel, Duel_prediction& out_prediction);
 
-    // Runs the rule itself sample_count times, with its own copy of the random generator
+    // Exact: one shot, that strikes everyone in the target hex once (rule R15). The result keeps its capacity.
+    void predict_shot(const Battle_unit& attacker, terrain_t attacker_terrain, const Battle_side& target, Battle_side_estimate& out_estimate);
+
+    // A close attack: runs the rule itself sample_count times, with its own copy of the random generator
     void estimate(
         const Battle_side& attacker,
         const Battle_side& defender,
@@ -125,7 +132,25 @@ public:
     );
 
 private:
-    void predict_strike(const Battle_unit& striker, const Battle_unit& target, terrain_t striker_terrain, terrain_t target_terrain, Strike_prediction& out);
+    // How a shot can have gone up to one of the units that it strikes
+    class Shot_state
+    {
+    public:
+        int    experience  {0};    // of the attacker, which rises with what it destroys
+        bool   is_hex_empty{true}; // but for the city
+        bool   is_city_down{false};
+        double probability {0.0};
+    };
+
+    void predict_strike(
+        const Battle_unit& striker,
+        const Battle_unit& target,
+        terrain_t          striker_terrain,
+        terrain_t          target_terrain,
+        Attack_kind        kind,
+        Strike_prediction& out
+    );
+    static void add_shot_state(const Shot_state& state, std::vector<Shot_state>& states);
 
     const Tiles&            m_tiles;
     std::vector<int64_t>    m_attack_counts;
@@ -134,6 +159,9 @@ private:
     std::vector<double>     m_defender_alive;
     std::vector<double>     m_attacker_stopped; // the same, of a battle that has ended
     std::vector<double>     m_defender_stopped;
+    Strike_prediction       m_strike;           // for predict_shot()
+    std::vector<Shot_state> m_shot_states;
+    std::vector<Shot_state> m_next_shot_states;
     Game_state              m_state;          // two hexes, for estimate()
     std::vector<Unit>       m_units;
     std::vector<Game_event> m_events;

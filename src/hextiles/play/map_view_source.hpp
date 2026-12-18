@@ -6,6 +6,7 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace hextiles {
 
@@ -39,6 +40,15 @@ public:
     Neighbor_use    use{Neighbor_use::none};
 };
 
+// What the selected unit can fire at now (rule R15)
+class Fire_range
+{
+public:
+    Tile_coordinate              center;
+    int                          distance{0};
+    std::vector<Tile_coordinate> targets;     // hexes with enemies in sight
+};
+
 // What the map, the selection and the reports show: the game of a player or a replay. Nothing here commands.
 class Map_view_source
 {
@@ -60,6 +70,7 @@ public:
     [[nodiscard]] virtual auto get_selected_unit() const -> const Unit* = 0;
     [[nodiscard]] virtual auto get_neighbors    () const -> std::span<const Neighbor_hex> = 0;    // of the selected unit
     [[nodiscard]] virtual auto get_move_to_path () const -> std::span<const Tile_coordinate> = 0; // of the selected unit
+    [[nodiscard]] virtual auto get_fire_range   () const -> const Fire_range* = 0;                // of the selected unit; nullptr when it can not fire
     [[nodiscard]] virtual auto get_reports      () const -> const Report_log& = 0;
 
 protected:

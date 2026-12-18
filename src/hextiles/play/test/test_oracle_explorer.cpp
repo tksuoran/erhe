@@ -43,7 +43,7 @@ auto explain(const Duel& duel) -> Strike_explanation
     Battle_oracle   oracle{get_tiles()};
     Duel_prediction prediction;
     oracle.predict(duel, prediction);
-    return explain_strike(get_tiles(), duel.attacker, duel.defender, duel.defender_terrain, prediction.attacker_strike);
+    return explain_strike(get_tiles(), duel.attacker, duel.defender, duel.defender_terrain, duel.kind, prediction.attacker_strike);
 }
 
 auto make_duel(const unit_t attacker, const terrain_t attacker_terrain, const unit_t defender, const terrain_t defender_terrain) -> Duel
@@ -353,6 +353,50 @@ TEST(Oracle_explorer, reads_changed_types)
     }
     explorer.update_definitions();
     EXPECT_FALSE(explorer.is_ready());
+}
+
+TEST(Oracle_pair, ranged_attacks_show_who_can_fire_and_each_shot)
+{
+    Oracle_explorer explorer = make_explorer();
+    explorer.open_pair(heavy_gun, infantry);
+    explorer.set_kind(Attack_kind::ranged);
+    const Matchup_matrix& matrix = explorer.get_matrix();
+    EXPECT_EQ(matrix.get_rows().size(),    14u);
+    EXPECT_EQ(matrix.get_columns().size(), 27u);
+    for (const unit_t type : matrix.get_rows()) {
+        EXPECT_TRUE(has_ranged_attack(get_tiles().get_unit_type(type)));
+        EXPECT_EQ(matrix.get_cell(type, infantry).attacker_loss.get_total(), 0.0);
+    }
+    const Pair_attack& attack = explorer.get_attack();
+    EXPECT_EQ(attack.duel.shots, 3);
+    ASSERT_EQ(attack.prediction.get_rounds().size(), 3u);
+    EXPECT_GT(attack.prediction.get_rounds()[2].defender.destroyed, attack.prediction.get_rounds()[0].defender.destroyed);
+    EXPECT_EQ(attack.prediction.get_result().defender.destroyed, matrix.get_cell(heavy_gun, infantry).defender_destroyed);
+    EXPECT_EQ(get_entry(explorer.get_attacker_strike(), Strike_row::ranged).value, "x 3.0");
+    EXPECT_FALSE(get_entry(explorer.get_attacker_strike(), Strike_row::ranged).is_neutral);
+
+    // Infantry can not answer
+    EXPECT_FALSE(explorer.get_counter_attack().issues.is_possible());
+    EXPECT_EQ(explorer.get_counter_attack().issue_texts.front(), "Infantry has no ranged attack");
+    EXPECT_EQ(explorer.get_counter_attack().prediction.defender_loss.get_total(), 0.0);
+    EXPECT_FALSE(explorer.get_defender_strike().can_strike);
+
+    // A pair brings its kind of attack
+    explorer.open_pair(make_duel(panzer, Terrain_default, infantry, Terrain_default));
+    EXPECT_EQ(explorer.get_setup().kind, Attack_kind::close);
+    EXPECT_EQ(matrix.get_rows().size(), 27u);
+    EXPECT_TRUE(get_entry(explorer.get_attacker_strike(), Strike_row::ranged).is_neutral);
+}
+
+TEST(Oracle_pair, who_does_not_fire_from_a_city_is_marked)
+{
+    constexpr unit_t helichop = 15;
+    Duel_checker     checker{get_tiles()};
+    Duel             duel = make_duel(helichop, get_terrain(Terrain_class::city), infantry, Terrain_default);
+    duel.kind = Attack_kind::ranged;
+    EXPECT_TRUE(checker.check(duel).attacker_is_silent_in_city);
+    duel.attacker_terrain = Terrain_default;
+    EXPECT_TRUE(checker.check(duel).is_possible());
 }
 
 } // namespace hextiles::test

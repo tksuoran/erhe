@@ -33,7 +33,7 @@ public:
     double simulated  {0.0};
 };
 
-// One type attacks another, both as new units
+// One type attacks another, both as new units; with ranged attacks all shots of one round
 class Matchup
 {
 public:
@@ -42,6 +42,7 @@ public:
     unit_t                                           defender          {0};
     terrain_t                                        attacker_terrain  {0};
     terrain_t                                        defender_terrain  {0};
+    int                                              shots             {0}; // 0: a close attack
     Command_result                                   rule              {Command_result::ok}; // of the attack with the move points of a new unit
     bool                                             defender_can_stand{false};
     std::array<Measure_result, battle_measure_count> measures;
@@ -52,14 +53,17 @@ public:
 class Matchups
 {
 public:
-    [[nodiscard]] auto find(Terrain_class terrain_class, unit_t attacker, unit_t defender) const -> const Matchup*;
+    [[nodiscard]] auto find       (Terrain_class terrain_class, unit_t attacker, unit_t defender) const -> const Matchup*;
+    [[nodiscard]] auto find_ranged(Terrain_class terrain_class, unit_t attacker, unit_t defender) const -> const Matchup*;
 
     uint64_t                                   seed       {0};
     int                                        fight_count{0}; // for each matchup
     Battle_terrains                            terrains   {};  // of units; a city stands on the terrain of its size
     std::vector<unit_t>                        types;          // that can be produced
     std::vector<unit_t>                        city_types;     // defenders only
+    std::vector<unit_t>                        ranged_types;   // of these the ones that can fire
     std::vector<Matchup>                       matchups;       // ordered by terrain class, attacker, defender
+    std::vector<Matchup>                       ranged_matchups; // the same
 };
 
 // Every type against every type on each class of terrain: the prediction of the oracle, and fights by execute()

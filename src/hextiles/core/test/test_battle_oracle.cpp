@@ -21,6 +21,9 @@ constexpr unit_t    helichop_type   = 15;
 constexpr unit_t    t_boat_type     = 16;
 constexpr unit_t    battleship_type = 20;
 constexpr unit_t    submarine_type  = 22;
+constexpr unit_t    heavy_aa_type   = 24;
+constexpr unit_t    artillery_type  = 25;
+constexpr unit_t    heavy_gun_type  = 26;
 constexpr terrain_t water_deep      = 1;
 constexpr terrain_t mountain        = 45; // bonus 18
 
@@ -191,7 +194,7 @@ TEST_F(Battle_oracle_test, two_infantry_by_hand)
     double       both = 1.0;
     double       attacker_destroyed = 0.0;
     double       defender_destroyed = 0.0;
-    for (const Duel_round_state& round_state : prediction.rounds) {
+    for (const Duel_round_state& round_state : prediction.get_rounds()) {
         defender_destroyed += both * (1.0 - miss);
         attacker_destroyed += both * miss * (1.0 - miss);
         both               *= miss * miss;
@@ -205,7 +208,7 @@ TEST_F(Battle_oracle_test, two_infantry_by_hand)
     duel.attacker.hit_points = 5;
     duel.defender.hit_points = 5;
     oracle.predict(duel, prediction);
-    const Duel_round_state& first = prediction.rounds.front();
+    const Duel_round_state& first = prediction.get_rounds().front();
     EXPECT_NEAR(first.defender.hit_points[2],       12.0 / 225.0,                     1e-12);
     EXPECT_NEAR(first.defender.expected_hit_points, 5.0 - ((44 + 56 + 36) / 225.0),   1e-12);
     EXPECT_NEAR(first.attacker.expected_hit_points, first.defender.expected_hit_points, 1e-12);
@@ -236,7 +239,7 @@ TEST_F(Battle_oracle_test, probabilities_sum_to_one_in_each_round)
             ASSERT_NEAR(get_sum(prediction.defender_strike.damage), 1.0, 1e-12) << get_name(duel);
             double attacker_destroyed = 0.0;
             double defender_destroyed = 0.0;
-            for (const Duel_round_state& round_state : prediction.rounds) {
+            for (const Duel_round_state& round_state : prediction.get_rounds()) {
                 ASSERT_NEAR(get_sum(round_state.attacker.hit_points), 1.0, 1e-11) << get_name(duel);
                 ASSERT_NEAR(get_sum(round_state.defender.hit_points), 1.0, 1e-11) << get_name(duel);
                 ASSERT_GE(round_state.attacker.destroyed, attacker_destroyed);
@@ -332,9 +335,9 @@ TEST_F(Battle_oracle_test, a_result_that_is_used_again_is_filled_anew)
     Battle_oracle{get_tiles()}.predict(tiny, fresh);
     oracle.predict(large, prediction);
     oracle.predict(tiny,  prediction);
-    for (std::size_t i = 0; i < fresh.rounds.size(); ++i) {
-        EXPECT_EQ(prediction.rounds[i].attacker.hit_points, fresh.rounds[i].attacker.hit_points);
-        EXPECT_EQ(prediction.rounds[i].defender.hit_points, fresh.rounds[i].defender.hit_points);
+    for (std::size_t i = 0; i < fresh.get_rounds().size(); ++i) {
+        EXPECT_EQ(prediction.get_rounds()[i].attacker.hit_points, fresh.get_rounds()[i].attacker.hit_points);
+        EXPECT_EQ(prediction.get_rounds()[i].defender.hit_points, fresh.get_rounds()[i].defender.hit_points);
     }
     EXPECT_EQ(prediction.attacker_loss.get_total(), fresh.attacker_loss.get_total());
 }
@@ -401,6 +404,127 @@ TEST_F(Battle_oracle_test, an_estimate_of_one_against_one_agrees_with_the_exact_
     EXPECT_NEAR(estimate.attacker.destroyed, exact, 5.0 * std::sqrt(exact * (1.0 - exact) / sample_count));
     EXPECT_NEAR(estimate.attacker.loss.get_total(), prediction.attacker_loss.get_total(), 0.05 * prediction.attacker_loss.get_total());
     EXPECT_NEAR(estimate.defender.loss.get_total(), prediction.defender_loss.get_total(), 0.05 * prediction.defender_loss.get_total());
+}
+
+class Ranged_oracle_test : public Battle_oracle_test
+{
+protected:
+    // Two hexes away, with a unit of the same player that sees the target
+    void fire(const Battle_unit& attacker, const terrain_t attacker_terrain, const Battle_side& defender, const int shots)
+    {
+        place(Battle_side{.units = {&attacker, 1}, .terrain = attacker_terrain}, defender);
+        const Tile_coordinate firing_hex = state.map.neighbor(home, direction_south);
+        ASSERT_EQ(state.map.distance(firing_hex, target), 2);
+        set_terrain(firing_hex, attacker_terrain);
+        state.find_unit(attacker_ids.front())->location = firing_hex;
+        static_cast<void>(add(0, infantry_unit_type, home));
+        for (int shot = 0; shot < shots; ++shot) {
+            const bool has_target = std::any_of(defender_ids.begin(), defender_ids.end(), [this](const unit_id_t id) -> bool { return state.find_unit(id) != nullptr; });
+            if (has_target) {
+                const Ranged_attack_command command{.unit = attacker_ids.front(), .target = target};
+                ASSERT_EQ(execute(get_tiles(), state, 0, command, events), Command_result::ok);
+            }
+        }
+    }
+};
+
+TEST_F(Ranged_oracle_test, agrees_with_simulated_shots)
+{
+    const terrain_t         city = find_city_terrain(4);
+    const std::vector<Duel> duels{
+        {make_unit(panzer_type),         make_unit(infantry_unit_type), Terrain_default, Terrain_default, Attack_kind::ranged, 1},
+        {make_unit(heavy_aa_type),       make_unit(bomber_type),        Terrain_default, Terrain_default, Attack_kind::ranged, 3},
+        {make_unit(artillery_type, 13),  make_unit(panzer_type),        Terrain_default, mountain,        Attack_kind::ranged, 3},
+        {make_unit(artillery_type),      make_unit(infantry_unit_type), city,            city,            Attack_kind::ranged, 2},
+        {make_unit(battleship_type),     make_unit(antitank_type),      water_deep,      Terrain_default, Attack_kind::ranged, 2},
+        {make_unit(heavy_aa_type),       make_unit(get_tiles().get_city_unit_type(4)), Terrain_default, city, Attack_kind::ranged, 3}
+    };
+    for (const Duel& duel : duels) {
+        oracle.predict(duel, prediction);
+        ASSERT_EQ(prediction.get_rounds().size(), static_cast<std::size_t>(duel.shots));
+        const Duel_side_state& exact = prediction.get_result().defender;
+        EXPECT_NEAR(prediction.get_result().attacker.expected_hit_points, static_cast<double>(duel.attacker.hit_points), 1e-12);
+        EXPECT_EQ(prediction.attacker_loss.get_total(), 0.0);
+        EXPECT_FALSE(prediction.defender_strike.can_strike);
+        std::vector<int> counts(exact.hit_points.size(), 0);
+        for (int i = 0; i < fight_count; ++i) {
+            fire(duel.attacker, duel.attacker_terrain, Battle_side{.units = {&duel.defender, 1}, .terrain = duel.defender_terrain}, duel.shots);
+            ASSERT_FALSE(HasFatalFailure());
+            const Unit* const unit = state.find_unit(defender_ids.front());
+            ++counts[(unit != nullptr) ? static_cast<std::size_t>(unit->hit_points) : 0];
+        }
+        expect_distribution(exact.hit_points, counts, get_name(duel));
+    }
+}
+
+TEST_F(Ranged_oracle_test, a_shot_at_one_unit_is_the_first_shot_of_the_pair)
+{
+    const Duel duel{make_unit(artillery_type), make_unit(infantry_unit_type), Terrain_default, Terrain_default, Attack_kind::ranged, 3};
+    oracle.predict(duel, prediction);
+    Battle_side_estimate shot;
+    oracle.predict_shot(duel.attacker, duel.attacker_terrain, Battle_side{.units = {&duel.defender, 1}, .terrain = duel.defender_terrain}, shot);
+    const Duel_side_state& first = prediction.get_rounds().front().defender;
+    EXPECT_NEAR(shot.destroyed,                    first.destroyed,           1e-12);
+    EXPECT_NEAR(shot.units[0].destroyed,           first.destroyed,           1e-12);
+    EXPECT_NEAR(shot.units[0].expected_hit_points, first.expected_hit_points, 1e-12);
+}
+
+// The attacker gains experience from what it destroys, and the city falls only with the last unit
+TEST_F(Ranged_oracle_test, a_shot_at_a_stack_agrees_with_the_rule)
+{
+    const std::array<Battle_unit, 4> defenders{
+        make_unit(heavy_aa_type),
+        Battle_unit{.type = get_tiles().get_city_unit_type(4), .experience = 10, .hit_points = 4},
+        Battle_unit{.type = panzer_type, .experience = 10, .hit_points = 3},
+        Battle_unit{.type = panzer_type, .experience = 10, .hit_points = 3}
+    };
+    std::array<Battle_unit, 4> weak = defenders;
+    weak[0].hit_points = 4;
+    const Battle_unit    attacker = make_unit(heavy_gun_type);
+    const Battle_side    side{.units = weak, .terrain = find_city_terrain(4)};
+    Battle_side_estimate exact;
+    oracle.predict_shot(attacker, Terrain_default, side, exact);
+
+    constexpr int         shot_count = 20000;
+    std::array<int, 4>    destroyed{};
+    std::array<double, 4> hit_points{};
+    int                   empty_count = 0;
+    for (int i = 0; i < shot_count; ++i) {
+        fire(attacker, Terrain_default, side, 1);
+        ASSERT_FALSE(HasFatalFailure());
+        bool is_empty = true;
+        for (std::size_t unit_index = 0; unit_index < weak.size(); ++unit_index) {
+            const Unit* const unit = state.find_unit(defender_ids[unit_index]);
+            is_empty = is_empty && (unit == nullptr);
+            destroyed [unit_index] += (unit == nullptr) ? 1 : 0;
+            hit_points[unit_index] += (unit == nullptr) ? 0.0 : static_cast<double>(std::max(0, unit->hit_points));
+        }
+        empty_count += is_empty ? 1 : 0;
+    }
+    const auto expect_share = [](const double probability, const int count) -> void {
+        ASSERT_GT(probability, 0.001);
+        EXPECT_NEAR(count, probability * shot_count, 4.5 * std::sqrt(probability * (1.0 - probability) * shot_count));
+    };
+    for (std::size_t unit_index = 0; unit_index < weak.size(); ++unit_index) {
+        expect_share(exact.units[unit_index].destroyed, destroyed[unit_index]);
+        EXPECT_NEAR(hit_points[unit_index] / shot_count, exact.units[unit_index].expected_hit_points, 0.06);
+    }
+    EXPECT_GT(exact.units[3].destroyed, exact.units[2].destroyed); // by the experience from the one before
+    expect_share(exact.destroyed, empty_count);
+    EXPECT_EQ(exact.units[1].destroyed, exact.destroyed);
+}
+
+TEST_F(Ranged_oracle_test, who_can_not_fire_does_nothing)
+{
+    for (const Duel& duel : {
+        Duel{make_unit(infantry_unit_type), make_unit(infantry_unit_type), Terrain_default,      Terrain_default, Attack_kind::ranged, 1},
+        Duel{make_unit(helichop_type),      make_unit(infantry_unit_type), find_city_terrain(4), Terrain_default, Attack_kind::ranged, 2}
+    }) {
+        oracle.predict(duel, prediction);
+        EXPECT_FALSE(prediction.attacker_strike.can_strike);
+        EXPECT_EQ(prediction.defender_loss.get_total(), 0.0);
+        EXPECT_EQ(prediction.get_result().defender.destroyed, 0.0);
+    }
 }
 
 } // namespace hextiles::test

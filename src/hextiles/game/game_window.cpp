@@ -257,7 +257,7 @@ void Game_window::commands_imgui()
     const int  new_count        = control.get_reports().get_new_count();
     const bool has_waiting_unit = control.is_own_turn() && (waiting_count > 0);
     if (has_waiting_unit) {
-        ImGui::TextDisabled("%d unit%s can still move", waiting_count, (waiting_count == 1) ? "" : "s");
+        ImGui::TextDisabled("%d unit%s can still act", waiting_count, (waiting_count == 1) ? "" : "s");
     }
     if (new_count > 0) {
         if (has_waiting_unit) {

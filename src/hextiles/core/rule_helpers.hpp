@@ -19,12 +19,19 @@ struct Unit_type;
 
 constexpr int own_city_stack_limit = max_stack_size;
 
+// Whether the event of an attack tells who took part and every strike
+enum class Battle_detail : unsigned int {
+    none = 0, // for the battle oracle, which looks at the units only
+    strikes
+};
+
 class Rule_context
 {
 public:
     const Tiles&             tiles;
     Game_state&              state;
     std::vector<Game_event>& events;
+    Battle_detail            battle_detail{Battle_detail::strikes};
 };
 
 [[nodiscard]] auto check_own_unit (const Unit* unit, int player) -> Command_result;

@@ -1,9 +1,13 @@
+#include "combat.hpp"
 #include "player_control.hpp"
+#include "player_view.hpp"
 #include "rule_helpers.hpp"
 #include "session_fixture.hpp"
 #include "tiles.hpp"
 
 #include <algorithm>
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -313,6 +317,138 @@ TEST_F(Player_control_test, a_shot_needs_an_own_turn_and_tells_why_it_is_refused
     client_control.select_unit(find_unit(client_control, Unit_settler)->id);
     client_control.fire_selected(settler.location);
     EXPECT_FALSE(client_control.is_busy());
+}
+
+namespace {
+
+// Plays by the rules without a network, for the first player
+class Rules_session : public Session
+{
+public:
+    explicit Rules_session(Game_state& state)
+        : m_state{state}
+    {
+        m_session_state = Session_state::playing;
+        update({});
+    }
+
+    void poll (int) override {}
+    void close() override {}
+    [[nodiscard]] auto get_view() const -> const Player_view* override { return &m_view; }
+
+    [[nodiscard]] auto send_command(const Game_command& command) -> uint32_t override
+    {
+        commands.push_back(command);
+        m_result = execute(get_tiles(), m_state, 0, command, m_events);
+        return ++m_last_request;
+    }
+
+    // What the host would send now
+    void answer()
+    {
+        if (m_result == Command_result::ok) {
+            update(m_events);
+            report_view(m_view);
+        }
+        report_result(m_last_request, m_result);
+    }
+
+    void report()
+    {
+        update({});
+        report_view(m_view);
+    }
+
+    std::vector<Game_command> commands;
+
+private:
+    void update(const std::span<const Game_event> events) { make_player_view(get_tiles(), m_state, 0, events, m_view); }
+
+    Game_state&             m_state;
+    Player_view             m_view;
+    std::vector<Game_event> m_events;
+    Command_result          m_result{Command_result::ok};
+};
+
+constexpr unit_t artillery = 25; // range 8, 3 shots
+
+}
+
+class Fire_control_test : public Game_fixture
+{
+protected:
+    void SetUp() override
+    {
+        Game_fixture::SetUp();
+        state.turn = state.parameters.protection_turn_count + 1;
+        gun        = add(0, artillery, home);
+        static_cast<void>(add(0, infantry_unit_type, {9, 9})); // sees the enemies
+        static_cast<void>(add(1, heavy_panzer, target));
+        session.emplace(state);
+        control.set_session(&session.value());
+        session->report();
+        control.select_unit(gun);
+    }
+
+    void TearDown() override { control.set_session(nullptr); }
+
+    static constexpr unit_t      heavy_panzer{8};
+    const Tile_coordinate        home  {10, 13};
+    const Tile_coordinate        target{10,  9};
+    unit_id_t                    gun{no_unit_id};
+    std::optional<Rules_session> session;
+    Player_control               control{get_tiles()};
+};
+
+TEST_F(Fire_control_test, the_range_and_its_targets_are_shown)
+{
+    const Fire_range* range = control.get_fire_range();
+    ASSERT_NE(range, nullptr);
+    EXPECT_EQ(range->center,   home);
+    EXPECT_EQ(range->distance, 8);
+    EXPECT_EQ(range->targets,  (std::vector<Tile_coordinate>{target}));
+    control.select_unit(cities[0]);
+    EXPECT_EQ(control.get_fire_range(), nullptr);
+}
+
+TEST_F(Fire_control_test, a_click_on_an_enemy_in_range_fires_and_a_refusal_moves_nobody)
+{
+    for (int shot = 1; shot <= 3; ++shot) {
+        control.order_selected(target);
+        ASSERT_EQ(session->commands.size(), static_cast<std::size_t>(shot));
+        EXPECT_TRUE(session->commands.back() == Game_command{(Ranged_attack_command{.unit = gun, .target = target})});
+        session->answer();
+        EXPECT_TRUE(control.get_message().empty()) << control.get_message();
+    }
+    EXPECT_EQ(control.get_fire_range(), nullptr); // no shot left
+    const int move_points = state.find_unit(gun)->move_points;
+    control.order_selected(target);
+    ASSERT_EQ(session->commands.size(), 4u);
+    session->answer();
+    EXPECT_EQ(control.get_message(), c_str(Command_result::no_shot_left));
+    EXPECT_EQ(state.find_unit(gun)->location,    home);
+    EXPECT_EQ(state.find_unit(gun)->move_points, move_points);
+    EXPECT_FALSE(control.get_orders().get_move_to(gun).has_value());
+}
+
+TEST_F(Fire_control_test, the_odds_are_those_of_a_shot_in_range_and_of_an_attack_next_to_it)
+{
+    control.set_pointed_hex(target);
+    ASSERT_NE(control.get_pointed_odds(), nullptr);
+    EXPECT_EQ(control.get_pointed_odds()->duel.kind, Attack_kind::ranged);
+    EXPECT_EQ(control.get_pointed_odds()->now,       Command_result::ok);
+    for (int shot = 0; shot < 3; ++shot) {
+        control.order_selected(target);
+        session->answer();
+    }
+    ASSERT_NE(control.get_pointed_odds(), nullptr);
+    EXPECT_EQ(control.get_pointed_odds()->now,        Command_result::no_shot_left);
+    EXPECT_EQ(control.get_pointed_odds()->shots_left, 0);
+
+    state.find_unit(gun)->location = state.map.neighbor(target, direction_south);
+    session->report();
+    ASSERT_NE(control.get_pointed_odds(), nullptr);
+    EXPECT_EQ(control.get_pointed_odds()->duel.kind, Attack_kind::close);
 }
 
 } // namespace hextiles::test

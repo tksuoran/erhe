@@ -63,7 +63,7 @@ auto main(int argc, char** argv) -> int
             log_sim->error("Cannot write the results to {}", output.string());
             return EXIT_FAILURE;
         }
-        log_sim->info("{} matchups of {} fights: {}, {}", matchups.matchups.size(), fight_count, json_path, summary_path);
+        log_sim->info("{} matchups and {} of ranged attacks, {} fights each: {}, {}", matchups.matchups.size(), matchups.ranged_matchups.size(), fight_count, json_path, summary_path);
         return EXIT_SUCCESS;
     } catch (const std::exception& e) {
         log_sim->error("{}", e.what());

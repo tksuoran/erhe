@@ -13,7 +13,7 @@ namespace hextiles {
 
 class Tiles;
 
-// The defender attacks the attacker; everyone stays where it is
+// The defender attacks the attacker in the same way; everyone stays where it is
 [[nodiscard]] auto exchange_sides(const Duel& duel) -> Duel;
 
 // What the rules do not allow; the fight is predicted all the same
@@ -26,6 +26,8 @@ public:
     bool defender_can_not_stand     {false};
     bool attacker_is_city           {false};
     bool attacker_lacks_move_points {false}; // also with all the move points of its type
+    bool attacker_has_no_range      {false}; // for a ranged attack
+    bool attacker_is_silent_in_city {false}; // the same
 };
 
 class Duel_checker
@@ -43,12 +45,13 @@ private:
 // One sentence for each issue
 [[nodiscard]] auto get_issue_texts(const Tiles& tiles, const Duel& duel, const Duel_issues& issues) -> std::vector<std::string>;
 
-// What makes the strikes of one side on the other, one below the other as in a calculation (rule R8)
+// What makes the strikes of one side on the other, one below the other as in a calculation (rules R8 and R15)
 enum class Strike_row : unsigned int {
     attack = 0,
     attack_experience,
     light_ground,
     city,
+    ranged,
     attack_value,
     defense,
     defense_experience,
@@ -57,7 +60,7 @@ enum class Strike_row : unsigned int {
     hit_chance,
     average_damage
 };
-constexpr std::size_t strike_row_count = 11;
+constexpr std::size_t strike_row_count = 12;
 
 [[nodiscard]] auto c_str(Strike_row row) -> const char*;
 
@@ -81,6 +84,7 @@ public:
     const Battle_unit&       striker,
     const Battle_unit&       target,
     terrain_t                target_terrain,
+    Attack_kind              kind,
     const Strike_prediction& strike
 ) -> Strike_explanation;
 

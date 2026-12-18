@@ -6,6 +6,7 @@
 #include "erhe_verify/verify.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace hextiles {
 
@@ -179,9 +180,14 @@ auto Production_loss::get_total() const -> double
     return destroyed + damaged;
 }
 
+auto Duel_prediction::get_rounds() const -> std::span<const Duel_round_state>
+{
+    return std::span<const Duel_round_state>{round_storage.data(), round_count};
+}
+
 auto Duel_prediction::get_result() const -> const Duel_round_state&
 {
-    return rounds.back();
+    return get_rounds().back();
 }
 
 Battle_oracle::Battle_oracle(const Tiles& tiles)
@@ -196,11 +202,13 @@ void Battle_oracle::predict_strike(
     const Battle_unit& target,
     const terrain_t    striker_terrain,
     const terrain_t    target_terrain,
+    const Attack_kind  kind,
     Strike_prediction& out
 )
 {
-    out.can_strike = can_strike(m_tiles.get_unit_type(striker.type), m_tiles.get_terrain_type(striker_terrain));
-    out.factors    = get_strike_factors(m_tiles, striker, target, m_tiles.get_terrain_type(target_terrain));
+    const Unit_type& striker_type = m_tiles.get_unit_type(striker.type);
+    out.can_strike = can_strike(striker_type, m_tiles.get_terrain_type(striker_terrain)) && ((kind == Attack_kind::close) || has_ranged_attack(striker_type));
+    out.factors    = get_strike_factors(m_tiles, striker, target, m_tiles.get_terrain_type(target_terrain), kind);
     out.values     = get_strike_values(out.factors);
     count_rolls(out.values.attack_numerator,  out.values.attack_denominator,  m_attack_counts);
     count_rolls(out.values.defense_numerator, Strike_values::defense_denominator, m_defense_counts);
@@ -227,8 +235,16 @@ void Battle_oracle::predict_strike(
 // of hit points is the product of two distributions (doc/hextiles.md "Battle oracle").
 void Battle_oracle::predict(const Duel& duel, Duel_prediction& out_prediction)
 {
-    predict_strike(duel.attacker, duel.defender, duel.attacker_terrain, duel.defender_terrain, out_prediction.attacker_strike);
-    predict_strike(duel.defender, duel.attacker, duel.defender_terrain, duel.attacker_terrain, out_prediction.defender_strike);
+    const bool is_ranged = duel.kind == Attack_kind::ranged;
+    predict_strike(duel.attacker, duel.defender, duel.attacker_terrain, duel.defender_terrain, duel.kind,          out_prediction.attacker_strike);
+    predict_strike(duel.defender, duel.attacker, duel.defender_terrain, duel.attacker_terrain, Attack_kind::close, out_prediction.defender_strike);
+    if (is_ranged) {
+        out_prediction.defender_strike.can_strike = false;
+    }
+    out_prediction.round_count = static_cast<std::size_t>(is_ranged ? std::max(1, duel.shots) : battle_round_count);
+    if (out_prediction.round_storage.size() < out_prediction.round_count) {
+        out_prediction.round_storage.resize(out_prediction.round_count);
+    }
     start_alive(duel.attacker, m_attacker_alive, m_attacker_stopped);
     start_alive(duel.defender, m_defender_alive, m_defender_stopped);
 
@@ -236,7 +252,7 @@ void Battle_oracle::predict(const Duel& duel, Duel_prediction& out_prediction)
     double defender_destroyed = 0.0;
     double attacker_alive     = 1.0;
     double defender_alive     = 1.0;
-    for (Duel_round_state& round_state : out_prediction.rounds) {
+    for (Duel_round_state& round_state : std::span<Duel_round_state>{out_prediction.round_storage.data(), out_prediction.round_count}) {
         const double defender_falls = apply_strike(out_prediction.attacker_strike, m_defender_alive);
         add_scaled(m_attacker_alive, defender_falls, m_attacker_stopped);
         defender_destroyed += attacker_alive * defender_falls;
@@ -254,6 +270,92 @@ void Battle_oracle::predict(const Duel& duel, Duel_prediction& out_prediction)
     const Duel_round_state& result = out_prediction.get_result();
     out_prediction.attacker_loss = get_loss(m_tiles.get_unit_type(duel.attacker.type), result.attacker);
     out_prediction.defender_loss = get_loss(m_tiles.get_unit_type(duel.defender.type), result.defender);
+}
+
+void Battle_oracle::add_shot_state(const Shot_state& state, std::vector<Shot_state>& states)
+{
+    const std::vector<Shot_state>::iterator i = std::find_if(
+        states.begin(),
+        states.end(),
+        [&state](const Shot_state& other) -> bool {
+            return (other.experience == state.experience) && (other.is_hex_empty == state.is_hex_empty) && (other.is_city_down == state.is_city_down);
+        }
+    );
+    if (i != states.end()) {
+        i->probability += state.probability;
+    } else if (state.probability > 0.0) {
+        states.push_back(state);
+    }
+}
+
+void Battle_oracle::predict_shot(
+    const Battle_unit&    attacker,
+    const terrain_t       attacker_terrain,
+    const Battle_side&    target,
+    Battle_side_estimate& out_estimate
+)
+{
+    ERHE_VERIFY(!target.units.empty());
+    start_estimate(target, out_estimate);
+    const int            attacker_hit_points = m_tiles.get_unit_type(attacker.type).hit_points;
+    Battle_unit_estimate* city               = nullptr;
+    m_shot_states.assign(1, Shot_state{.experience = attacker.experience, .probability = 1.0});
+    for (std::size_t i = 0; i < target.units.size(); ++i) {
+        const Battle_unit&    unit       = target.units[i];
+        const Unit_type&      unit_type  = m_tiles.get_unit_type(unit.type);
+        const bool            is_city    = unit_type.city_size > 0;
+        const std::size_t     hit_points = get_start_hit_points(unit);
+        Battle_unit_estimate& estimate   = out_estimate.units[i];
+        if (is_city) {
+            city = &estimate;
+        }
+        double lost_hit_points = 0.0;
+        m_next_shot_states.clear();
+        for (const Shot_state& state : m_shot_states) {
+            Battle_unit striker = attacker;
+            striker.experience = state.experience;
+            predict_strike(striker, unit, attacker_terrain, target.terrain, Attack_kind::ranged, m_strike);
+            double destroyed = 0.0;
+            if (m_strike.can_strike) {
+                for (std::size_t damage = 1; damage < m_strike.damage.size(); ++damage) {
+                    const double probability = m_strike.damage[damage];
+                    destroyed       += (damage >= hit_points) ? probability : 0.0;
+                    lost_hit_points += (damage >= hit_points) ? 0.0 : (state.probability * probability * static_cast<double>(damage));
+                }
+            }
+            estimate.destroyed           += state.probability * destroyed;
+            estimate.expected_hit_points += state.probability * (1.0 - destroyed) * static_cast<double>(hit_points);
+            Shot_state hit  = state;
+            Shot_state miss = state;
+            hit .probability *= destroyed;
+            miss.probability *= 1.0 - destroyed;
+            if (is_city) {
+                hit.is_city_down = true;
+            } else {
+                miss.is_hex_empty = false;
+                if ((unit_type.hit_points >= attacker_hit_points) && (hit.experience < max_experience)) {
+                    ++hit.experience;
+                }
+            }
+            add_shot_state(hit,  m_next_shot_states);
+            add_shot_state(miss, m_next_shot_states);
+        }
+        estimate.expected_hit_points -= lost_hit_points;
+        estimate.loss                 = get_loss(unit_type, estimate.destroyed, lost_hit_points);
+        std::swap(m_shot_states, m_next_shot_states);
+    }
+    // A city falls only when nobody else is left (rule R9)
+    for (const Shot_state& state : m_shot_states) {
+        const bool is_empty = state.is_hex_empty && ((city == nullptr) || state.is_city_down);
+        out_estimate.destroyed += is_empty ? state.probability : 0.0;
+    }
+    if (city != nullptr) {
+        city->destroyed = out_estimate.destroyed;
+    }
+    for (const Battle_unit_estimate& unit : out_estimate.units) {
+        out_estimate.loss.destroyed += unit.loss.destroyed;
+        out_estimate.loss.damaged   += unit.loss.damaged;
+    }
 }
 
 void Battle_oracle::estimate(
@@ -278,7 +380,7 @@ void Battle_oracle::estimate(
 
     const unit_id_t attacker_id = m_units.front().id;
     const unit_id_t defender_id = attacker_id + static_cast<unit_id_t>(attacker.units.size());
-    Rule_context    context{.tiles = m_tiles, .state = m_state, .events = m_events};
+    Rule_context    context{.tiles = m_tiles, .state = m_state, .events = m_events, .battle_detail = Battle_detail::none};
     for (int sample = 0; sample < sample_count; ++sample) {
         m_events.clear();
         m_state.units.assign(m_units.begin(), m_units.end());

@@ -233,8 +233,34 @@ void Oracle_window::header_imgui()
     }
     ImGui::SetItemTooltip("After a change in the Unit Editor or the Terrain Editor. Opening this window does it too.");
     ImGui::SameLine(0.0f, 16.0f);
+    kind_imgui();
+    ImGui::SameLine(0.0f, 16.0f);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Single fights: one unit attacks one other unit, and nobody else is in the two hexes.");
+    if (is_ranged()) {
+        ImGui::TextUnformatted("One unit fires all its shots of a round at one other unit, which is in range and does not strike back.");
+    } else {
+        ImGui::TextUnformatted("Single fights: one unit attacks one other unit, and nobody else is in the two hexes.");
+    }
+}
+
+auto Oracle_window::is_ranged() const -> bool
+{
+    return m_explorer.get_setup().kind == Attack_kind::ranged;
+}
+
+void Oracle_window::kind_imgui()
+{
+    if (!m_explorer.is_ready()) {
+        return;
+    }
+    if (ImGui::RadioButton("Close Attacks", !is_ranged())) {
+        m_explorer.set_kind(Attack_kind::close);
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Ranged Attacks", is_ranged())) {
+        m_explorer.set_kind(Attack_kind::ranged);
+    }
+    ImGui::SetItemTooltip("The rows are the types that can fire");
 }
 
 void Oracle_window::terrain_row(const terrain_t terrain, std::optional<terrain_t>& selected, bool& is_changed)
@@ -657,6 +683,9 @@ void Oracle_window::cell_tooltip(const Shown_cell& cell)
     if (values.issues.defender_can_not_stand) {
         ImGui::TextColored(warning_color, "%s can not stand there", defender);
     }
+    if (values.issues.attacker_is_silent_in_city) {
+        ImGui::TextColored(warning_color, "%s does not fire from a city", attacker);
+    }
     if (values.issues.attacker_lacks_move_points) {
         ImGui::TextColored(warning_color, "%s has too few move points to attack into the terrain", attacker);
     }
@@ -775,7 +804,11 @@ void Oracle_window::attack_imgui(const Pair_attack& attack)
     const char* const       attacker = get_name(duel.attacker.type);
     const char* const       defender = get_name(duel.defender.type);
     ImGui::PushStyleColor(ImGuiCol_Text, light_text);
-    ImGui::Text("%s attacks %s", attacker, defender);
+    if (is_ranged()) {
+        ImGui::Text("%s fires at %s: %d shot%s in a round", attacker, defender, duel.shots, (duel.shots == 1) ? "" : "s");
+    } else {
+        ImGui::Text("%s attacks %s", attacker, defender);
+    }
     ImGui::PopStyleColor();
     for (const std::string& text : attack.issue_texts) {
         ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
@@ -802,7 +835,9 @@ void Oracle_window::attack_imgui(const Pair_attack& attack)
     }
     const double won = attack.prediction.defender_loss.get_total() - attack.prediction.attacker_loss.get_total();
     ImGui::Text("Production time won: %+.2f", won);
-    hit_points_imgui(result.attacker, duel.attacker.type, Side::attacker);
+    if (!is_ranged()) { // else it loses nothing
+        hit_points_imgui(result.attacker, duel.attacker.type, Side::attacker);
+    }
     hit_points_imgui(result.defender, duel.defender.type, Side::defender);
     rounds_imgui(attack);
 }
@@ -870,7 +905,11 @@ void Oracle_window::rounds_imgui(const Pair_attack& attack)
         return;
     }
     column_header("After");
-    ImGui::SetItemTooltip("In each battle round the attacker strikes first, then the defender. An attack has %d battle rounds.", battle_round_count);
+    if (is_ranged()) {
+        ImGui::SetItemTooltip("After each shot of the round");
+    } else {
+        ImGui::SetItemTooltip("In each battle round the attacker strikes first, then the defender. An attack has %d battle rounds.", battle_round_count);
+    }
     ImGui::TableNextColumn();
     ImGui::TextDisabled("%s", get_name(attack.duel.attacker.type));
     column_header("dead");
@@ -878,7 +917,7 @@ void Oracle_window::rounds_imgui(const Pair_attack& attack)
     ImGui::TextDisabled("%s", get_name(attack.duel.defender.type));
     column_header("dead");
     int round = 0;
-    for (const Duel_round_state& state : attack.prediction.rounds) {
+    for (const Duel_round_state& state : attack.prediction.get_rounds()) {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::Text("%d", ++round);
@@ -895,15 +934,16 @@ void Oracle_window::rounds_imgui(const Pair_attack& attack)
 void Oracle_window::strikes_imgui()
 {
     const Duel& duel = m_explorer.get_attack().duel;
-    ImGui::SeparatorText("Why: one strike of each, the same both ways round");
+    ImGui::SeparatorText(is_ranged() ? "Why: one shot of each" : "Why: one strike of each, the same both ways round");
     if (!ImGui::BeginTable("strikes", 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
         return;
     }
     ImGui::TableNextColumn();
     ImGui::TableNextColumn();
-    ImGui::Text("%s strikes", get_name(duel.attacker.type));
+    const char* const verb = is_ranged() ? "fires" : "strikes";
+    ImGui::Text("%s %s", get_name(duel.attacker.type), verb);
     ImGui::TableNextColumn();
-    ImGui::Text("%s strikes", get_name(duel.defender.type));
+    ImGui::Text("%s %s", get_name(duel.defender.type), verb);
     const std::array<const Strike_explanation*, 2> strikes{&m_explorer.get_attacker_strike(), &m_explorer.get_defender_strike()};
     for (std::size_t i = 0; i < strike_row_count; ++i) {
         const Strike_row row      = static_cast<Strike_row>(i);
@@ -955,7 +995,7 @@ void Oracle_window::type_imgui()
     );
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextDisabled(
-        "As new units, each attacks the other once, and the defender is on open terrain. A type beats another when it destroys %.1f or more production time for each one it loses.",
+        "As new units, each attacks the other once in a close attack, and the defender is on open terrain. A type beats another when it destroys %.1f or more production time for each one it loses.",
         beats_ratio
     );
     ImGui::PopTextWrapPos();

@@ -6,14 +6,28 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <cstddef>
 
 namespace hextiles {
 
 namespace {
 
-constexpr uint64_t odds_seed = 0x0dd5;
+constexpr uint64_t odds_seed       = 0x0dd5;
+constexpr double   smallest_chance = 0.005; // is shown as 1 %
+constexpr double   smallest_loss   = 0.05;  // is shown as 0.1
 
+}
+
+auto get_tone(const Attack_odds& odds) -> Odds_tone
+{
+    if (std::max(odds.attacker_destroyed, odds.defender_destroyed) >= smallest_chance) {
+        return (odds.defender_destroyed >= odds.attacker_destroyed) ? Odds_tone::good : Odds_tone::bad;
+    }
+    if (std::max(odds.attacker_loss, odds.defender_loss) >= smallest_loss) {
+        return (odds.defender_loss >= odds.attacker_loss) ? Odds_tone::good : Odds_tone::bad;
+    }
+    return Odds_tone::neutral;
 }
 
 Attack_odds_calculator::Attack_odds_calculator(const Tiles& tiles)
@@ -23,12 +37,13 @@ Attack_odds_calculator::Attack_odds_calculator(const Tiles& tiles)
 }
 
 auto Attack_odds_calculator::calculate(
-    const Game_state&   state,
-    const Enemy_memory& memory,
-    const Unit&         unit,
+    const Game_state&     state,
+    const Enemy_memory&   memory,
+    const Unit&           unit,
     const Tile_coordinate target,
+    const Attack_kind     kind,
     const Command_result  now,
-    Attack_odds&        out_odds
+    Attack_odds&          out_odds
 ) -> bool
 {
     if ((unit.carrier != no_unit_id) || is_city(m_tiles, unit)) {
@@ -68,47 +83,97 @@ auto Attack_odds_calculator::calculate(
         return false;
     }
 
+    const Unit_type& attacker_type = m_tiles.get_unit_type(unit.type);
+    const bool       is_ranged     = kind == Attack_kind::ranged;
     out_odds.target         = target;
     out_odds.unit           = unit.id;
-    out_odds.attacker_count = static_cast<int>(m_attackers.size());
+    out_odds.attacker_count = is_ranged ? 1 : static_cast<int>(m_attackers.size());
     out_odds.defender_count = static_cast<int>(m_defenders.size());
-    out_odds.is_estimate    = (m_attackers.size() > 1) || (m_defenders.size() > 1);
+    out_odds.is_estimate    = !is_ranged && ((m_attackers.size() > 1) || (m_defenders.size() > 1));
     out_odds.is_adjacent    = is_neighbor(state.map, unit.location, target);
     out_odds.now            = now;
+    out_odds.shots_left     = is_ranged ? get_shots_left(attacker_type, unit) : 0;
     out_odds.duel = Duel{
         .attacker         = m_attackers[unit_index],
         .defender         = m_defenders[strongest_index],
         .attacker_terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(unit.location)),
-        .defender_terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(target))
+        .defender_terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(target)),
+        .kind             = kind
     };
+    predict(unit_index, strongest_index, out_odds);
+    make_texts(out_odds);
+    out_odds.assumption_text = has_damage
+        ? "Assumed: new enemy units, less the damage you have seen"
+        : "Assumed: new enemy units, no damage seen";
+    out_odds.shots_text.clear();
+    if (is_ranged) {
+        out_odds.shots_text = fmt::format("Shots left: {} of {}", out_odds.shots_left, attacker_type.ranged_attack_count_per_turn);
+        if (attacker_type.ranged_attack_ammo > 0) {
+            out_odds.shots_text += fmt::format(", ammunition {} of {}", unit.ammunition, attacker_type.ranged_attack_ammo);
+        }
+    }
+    add_notes(out_odds);
+    return true;
+}
+
+void Attack_odds_calculator::predict(const std::size_t attacker_index, const std::size_t defender_index, Attack_odds& out_odds)
+{
+    const Duel& duel = out_odds.duel;
+    if (duel.kind == Attack_kind::ranged) {
+        m_oracle.predict_shot(duel.attacker, duel.attacker_terrain, Battle_side{.units = m_defenders, .terrain = duel.defender_terrain}, m_shot);
+        out_odds.attacker_destroyed = 0.0;
+        out_odds.defender_destroyed = m_shot.units[defender_index].destroyed;
+        out_odds.attacker_left      = static_cast<double>(duel.attacker.hit_points);
+        out_odds.defender_left      = m_shot.units[defender_index].expected_hit_points;
+        out_odds.attacker_loss      = 0.0;
+        out_odds.defender_loss      = m_shot.loss.get_total();
+        return;
+    }
     if (out_odds.is_estimate) {
         m_oracle.estimate(
-            Battle_side{.units = m_attackers, .terrain = out_odds.duel.attacker_terrain},
-            Battle_side{.units = m_defenders, .terrain = out_odds.duel.defender_terrain},
+            Battle_side{.units = m_attackers, .terrain = duel.attacker_terrain},
+            Battle_side{.units = m_defenders, .terrain = duel.defender_terrain},
             sample_count,
             Random{odds_seed},
             m_estimate
         );
         out_odds.attacker_destroyed = m_estimate.attacker.destroyed;
         out_odds.defender_destroyed = m_estimate.defender.destroyed;
-        out_odds.attacker_left      = m_estimate.attacker.units[unit_index].expected_hit_points;
-        out_odds.defender_left      = m_estimate.defender.units[strongest_index].expected_hit_points;
-    } else {
-        m_oracle.predict(out_odds.duel, m_prediction);
-        const Duel_round_state& result = m_prediction.get_result();
-        out_odds.attacker_destroyed = result.attacker.destroyed;
-        out_odds.defender_destroyed = result.defender.destroyed;
-        out_odds.attacker_left      = result.attacker.expected_hit_points;
-        out_odds.defender_left      = result.defender.expected_hit_points;
+        out_odds.attacker_left      = m_estimate.attacker.units[attacker_index].expected_hit_points;
+        out_odds.defender_left      = m_estimate.defender.units[defender_index].expected_hit_points;
+        out_odds.attacker_loss      = m_estimate.attacker.loss.get_total();
+        out_odds.defender_loss      = m_estimate.defender.loss.get_total();
+        return;
     }
+    m_oracle.predict(duel, m_prediction);
+    const Duel_round_state& result = m_prediction.get_result();
+    out_odds.attacker_destroyed = result.attacker.destroyed;
+    out_odds.defender_destroyed = result.defender.destroyed;
+    out_odds.attacker_left      = result.attacker.expected_hit_points;
+    out_odds.defender_left      = result.defender.expected_hit_points;
+    out_odds.attacker_loss      = m_prediction.attacker_loss.get_total();
+    out_odds.defender_loss      = m_prediction.defender_loss.get_total();
+}
 
+void Attack_odds_calculator::make_texts(Attack_odds& out_odds) const
+{
     const Unit_type& attacker_type = m_tiles.get_unit_type(out_odds.duel.attacker.type);
     const Unit_type& defender_type = m_tiles.get_unit_type(out_odds.duel.defender.type);
+    out_odds.loss_text.clear();
+    if (out_odds.duel.kind == Attack_kind::ranged) {
+        out_odds.chance_text = fmt::format("One shot destroys {}: {:.0f}%   Nobody strikes back", defender_type.name, 100.0 * out_odds.defender_destroyed);
+        out_odds.left_text   = fmt::format("Left: {} {:.1f} of {}", defender_type.name, out_odds.defender_left, defender_type.hit_points);
+        if (out_odds.defender_count > 1) {
+            out_odds.loss_text = fmt::format("Production time lost: enemy {:.1f}", out_odds.defender_loss);
+        }
+        return;
+    }
     if (out_odds.is_estimate) {
         out_odds.chance_text = fmt::format(
             "Destroy all {}: {:.0f}%   Lose all {}: {:.0f}%",
             out_odds.defender_count, 100.0 * out_odds.defender_destroyed, out_odds.attacker_count, 100.0 * out_odds.attacker_destroyed
         );
+        out_odds.loss_text = fmt::format("Production time lost: enemy {:.1f}, own {:.1f}", out_odds.defender_loss, out_odds.attacker_loss);
     } else {
         out_odds.chance_text = fmt::format(
             "Destroy: {:.0f}%   Be destroyed: {:.0f}%", 100.0 * out_odds.defender_destroyed, 100.0 * out_odds.attacker_destroyed
@@ -119,13 +184,19 @@ auto Attack_odds_calculator::calculate(
         attacker_type.name, out_odds.attacker_left, attacker_type.hit_points,
         defender_type.name, out_odds.defender_left, defender_type.hit_points
     );
-    out_odds.assumption_text = has_damage
-        ? "Assumed: new enemy units, less the damage you have seen"
-        : "Assumed: new enemy units, no damage seen";
+}
 
+void Attack_odds_calculator::add_notes(Attack_odds& out_odds) const
+{
     out_odds.notes.clear();
-    if ((now != Command_result::ok) && (now != Command_result::target_not_neighbor)) {
-        out_odds.notes.push_back(fmt::format("Not now: {}", c_str(now)));
+    if ((out_odds.now != Command_result::ok) && (out_odds.now != Command_result::target_not_neighbor)) {
+        out_odds.notes.push_back(fmt::format("Not now: {}", c_str(out_odds.now)));
+    }
+    if (out_odds.duel.kind == Attack_kind::ranged) {
+        if (out_odds.defender_count > 1) {
+            out_odds.notes.push_back(fmt::format("A shot strikes each of the {} units there once, shown for the strongest", out_odds.defender_count));
+        }
+        return;
     }
     if (!out_odds.is_adjacent) {
         out_odds.notes.push_back("Not next to the unit: as from the terrain it stands on");
@@ -133,7 +204,6 @@ auto Attack_odds_calculator::calculate(
     if (out_odds.is_estimate) {
         out_odds.notes.push_back(fmt::format("Estimate: {} against {} units, shown for the strongest enemy", out_odds.attacker_count, out_odds.defender_count));
     }
-    return true;
 }
 
 } // namespace hextiles

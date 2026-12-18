@@ -1,6 +1,7 @@
 #include "matchup_summary.hpp"
 
 #include "battle_terrain.hpp"
+#include "combat.hpp"
 #include "exchange.hpp"
 #include "game_state.hpp"
 #include "matchups.hpp"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <iterator>
 #include <span>
 #include <vector>
@@ -64,7 +66,11 @@ public:
     auto make() -> std::string
     {
         add_introduction();
-        add_agreement();
+        add_heading("Simulated fights against the exact values");
+        add_agreement(m_matchups.matchups);
+        add_heading("Simulated shots against the exact values");
+        add("Two hexes apart, all shots of one round.\n\n");
+        add_agreement(m_matchups.ranged_matchups);
         add_types();
         add_ratio_table();
         add_counters();
@@ -72,6 +78,7 @@ public:
         add_cycles();
         add_terrain();
         add_cities();
+        add_shots();
         add_refusals();
         return m_text;
     }
@@ -158,6 +165,7 @@ private:
     void add_introduction()
     {
         add("# Hextiles: every type against every type\n\n");
+        add("Ranged attacks have a section of their own; everything else is about close attacks.\n\n");
         add("This is about single fights: one new unit attacks one new unit (experience {}, full hit points). It says\n", initial_experience);
         add("nothing of speed, fuel, vision, cargo, stacks and mixed types. Capturing cities matters for the worth of a\n");
         add("type, but no part of this measures it.\n\n");
@@ -175,11 +183,10 @@ private:
         add("\nAttackers stand on open land, or on open water when they can not enter that. A city stands on the terrain of\nits size.\n");
     }
 
-    void add_agreement()
+    void add_agreement(const std::span<const Matchup> matchups)
     {
-        add_heading("Simulated fights against the exact values");
         const double n = static_cast<double>(m_matchups.fight_count);
-        add("{} matchups with {} fights each, seed {}. Deviations are in units of the sampling error. Values that almost\n", m_matchups.matchups.size(), m_matchups.fight_count, m_matchups.seed);
+        add("{} matchups with {} fights each, seed {}. Deviations are in units of the sampling error. Values that almost\n", matchups.size(), m_matchups.fight_count, m_matchups.seed);
         add("always are the same have no normal sampling error and are compared as a sum.\n\n");
         add("{:<20} {:>8} {:>12} {:>12} {:>8} {:>8}\n", "measure", "compared", "mean square", "largest", "above 2", "above 3");
         int    certain_count       = 0;
@@ -195,7 +202,7 @@ private:
             int                  above_3     = 0;
             double               largest     = 0.0;
             double               square_sum  = 0.0;
-            for (const Matchup& matchup : m_matchups.matchups) {
+            for (const Matchup& matchup : matchups) {
                 const Measure_result& result = matchup.measures[i];
                 if (result.usual_share >= 1.0) {
                     ++certain_count;
@@ -217,6 +224,9 @@ private:
                 above_3    += (deviation > 3.0) ? 1 : 0;
                 largest     = std::max(largest, deviation);
                 square_sum += deviation * deviation;
+            }
+            if (count == 0) {
+                continue;
             }
             add(
                 "{:<20} {:>8} {:>12.3f} {:>12.2f} {:>7.2f}% {:>7.2f}%\n",
@@ -524,6 +534,83 @@ private:
                     100.0 * matchup.measures[static_cast<std::size_t>(Battle_measure::defender_destroyed)].exact,
                     matchup.attacker_loss.get_total()
                 );
+            }
+            add("\n");
+        }
+    }
+
+    void add_shot_table(const char* const title, const std::function<std::string(unit_t shooter, unit_t target)>& get_text)
+    {
+        add("{}\n\n{:<18}", title, "");
+        for (const unit_t type : m_matchups.types) {
+            add(" {:>4}", type);
+        }
+        add("\n");
+        for (const unit_t shooter : m_matchups.ranged_types) {
+            add("{:>2} {:<15}", shooter, get_type(shooter).name);
+            for (const unit_t target : m_matchups.types) {
+                add(" {:>4}", get_text(shooter, target));
+            }
+            add("\n");
+        }
+        add("\n");
+    }
+
+    void add_shots()
+    {
+        add_heading("Ranged attacks");
+        add("All shots of one round of a new unit on open land, or on open water when it can not enter that, at a new unit on\n");
+        add("open terrain. Nobody strikes back, so the shooter loses nothing; how long it can fire before the enemy comes next\n");
+        add("to it is not measured here.\n\n");
+        add("{:<15} {:>5} {:>5} {:>6} {:>4} {:>8} {:>6}\n", "", "range", "shots", "rounds", "time", "modifier", "vision");
+        for (const unit_t type : m_matchups.ranged_types) {
+            const Unit_type& t      = get_type(type);
+            const int        shots  = std::max(1, get_shots_in_round(t));
+            const int        rounds = t.ranged_attack_ammo / shots;
+            add("{:<15} {:>5} {:>5} {:>6} {:>4} {:>8.1f} {:>6}\n", t.name, t.range[0], shots, rounds, t.production_time, 0.1 * t.ranged_attack_modifier, t.vision_range[0]);
+        }
+        add("\nRounds: how many the ammunition lasts. Vision: how far the type sees, so that a longer range needs another unit.\n\n");
+
+        const auto get_open = [this](const unit_t shooter, const unit_t target) -> const Matchup& {
+            return *m_matchups.find_ranged(get_open_terrain_class(m_tiles, m_matchups.terrains, target), shooter, target);
+        };
+        const auto get_share = [this, &get_open](const unit_t shooter, const unit_t target) -> double { // of the cost of the shooter
+            return get_open(shooter, target).defender_loss.get_total() / static_cast<double>(get_type(shooter).production_time);
+        };
+        add_shot_table(
+            "The chance in percent that the column type is destroyed in one round; a point: none.",
+            [&get_open](const unit_t shooter, const unit_t target) -> std::string {
+                const double chance = get_open(shooter, target).measures[static_cast<std::size_t>(Battle_measure::defender_destroyed)].exact;
+                return (chance < 0.005) ? "." : fmt::format("{:.0f}", 100.0 * chance);
+            }
+        );
+        add_shot_table(
+            "The share in percent of its production time that the shooter destroys in one round; a point: less than 1.",
+            [&get_share](const unit_t shooter, const unit_t target) -> std::string {
+                const double share = get_share(shooter, target);
+                return (share < 0.01) ? "." : fmt::format("{:.0f}", 100.0 * share);
+            }
+        );
+
+        add("The best shooter against each type, by that share:\n\n");
+        for (const unit_t target : m_matchups.types) {
+            const auto is_worse = [&get_share, target](const unit_t lhs, const unit_t rhs) -> bool { return get_share(lhs, target) < get_share(rhs, target); };
+            const std::vector<unit_t>::const_iterator best = std::max_element(m_matchups.ranged_types.begin(), m_matchups.ranged_types.end(), is_worse);
+            if (best != m_matchups.ranged_types.end()) {
+                add("{:<15} {} {:.0f} %\n", get_type(target).name, get_type(*best).name, 100.0 * get_share(*best, target));
+            }
+        }
+
+        add("\nHit points that a full city loses in one round of shots:\n\n{:<15}", "");
+        for (const unit_t city : m_matchups.city_types) {
+            add(" {:>14}", fmt::format("{} ({})", get_type(city).name, get_type(city).hit_points));
+        }
+        add("\n");
+        for (const unit_t shooter : m_matchups.ranged_types) {
+            add("{:<15}", get_type(shooter).name);
+            for (const unit_t city : m_matchups.city_types) {
+                const Matchup& matchup = *m_matchups.find_ranged(Terrain_class::city, shooter, city);
+                add(" {:>14.1f}", std::max(0.0, get_type(city).hit_points - matchup.measures[static_cast<std::size_t>(Battle_measure::defender_hit_points)].exact));
             }
             add("\n");
         }

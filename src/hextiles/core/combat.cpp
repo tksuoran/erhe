@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -23,7 +24,7 @@ public:
     int       participant      {0}; // its index in the Battle_log
 };
 
-// What the event of the attack tells of it
+// What the event of the attack tells of it; stays empty with Battle_detail::none
 class Battle_log
 {
 public:
@@ -41,9 +42,11 @@ auto get_attack_index(const Unit_type& unit_type) -> std::size_t
 [[nodiscard]] auto add_fighter(const Rule_context& context, const Unit& unit, const Battle_side_index side, Battle_log& log) -> Fighter
 {
     const int participant = static_cast<int>(log.participants.size());
-    log.participants.push_back(
-        Battle_participant{.unit = unit.id, .unit_type = unit.type, .side = side, .seen_by = get_witness_mask(context.tiles, context.state, unit)}
-    );
+    if (context.battle_detail == Battle_detail::strikes) {
+        log.participants.push_back(
+            Battle_participant{.unit = unit.id, .unit_type = unit.type, .side = side, .seen_by = get_witness_mask(context.tiles, context.state, unit)}
+        );
+    }
     return Fighter{.id = unit.id, .hit_points_before = unit.hit_points, .participant = participant};
 }
 
@@ -101,7 +104,9 @@ void strike(Rule_context& context, const Attack_kind kind, const Fighter& strike
     const int           attack   = roll(state.random, values.attack_numerator,  values.attack_denominator);
     const int           defense  = roll(state.random, values.defense_numerator, Strike_values::defense_denominator);
     const int           damage   = std::max(0, attack - defense);
-    log.strikes.push_back(Strike{.striker = striker_fighter.participant, .target = target_fighter.participant, .damage = damage});
+    if (context.battle_detail == Battle_detail::strikes) {
+        log.strikes.push_back(Strike{.striker = striker_fighter.participant, .target = target_fighter.participant, .damage = damage});
+    }
     if (damage == 0) {
         return;
     }
@@ -179,6 +184,27 @@ auto get_strike_values(const Tiles& tiles, const Map& map, const Unit& striker, 
 auto can_strike(const Unit_type& striker_type, const Terrain_type& striker_terrain) -> bool
 {
     return ((striker_type.flags & (1u << Unit_flags::bit_city_defense)) != 0u) || (striker_terrain.city_size <= 0);
+}
+
+auto has_ranged_attack(const Unit_type& unit_type) -> bool
+{
+    return (unit_type.range[0] > 1) && (unit_type.ranged_attack_count_per_turn > 0);
+}
+
+auto is_in_firing_range(const Unit_type& unit_type, const int distance) -> bool
+{
+    return has_ranged_attack(unit_type) && (distance > 1) && (distance <= unit_type.range[0]);
+}
+
+auto get_shots_left(const Unit_type& unit_type, const Unit& unit) -> int
+{
+    const int ammunition = (unit_type.ranged_attack_ammo > 0) ? unit.ammunition : std::numeric_limits<int>::max();
+    return has_ranged_attack(unit_type) ? std::max(0, std::min(unit_type.ranged_attack_count_per_turn - unit.shots_fired, ammunition)) : 0;
+}
+
+auto get_shots_in_round(const Unit_type& unit_type) -> int
+{
+    return get_shots_left(unit_type, Unit{.ammunition = unit_type.ranged_attack_ammo});
 }
 
 auto roll(Random& random, const int numerator, const int denominator) -> int
@@ -267,23 +293,17 @@ namespace {
     );
 }
 
-// A hidden enemy gets the same answer as an empty hex
-[[nodiscard]] auto check_ranged_attack(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate target) -> Command_result
+[[nodiscard]] auto check_has_ranged_attack(const Unit& unit, const Unit_type& unit_type) -> Command_result
 {
-    const Unit_type& unit_type = tiles.get_unit_type(unit.type);
     if (unit.carrier != no_unit_id) {
         return Command_result::unit_is_carried;
     }
-    if ((unit_type.range[0] <= 1) || (unit_type.ranged_attack_count_per_turn <= 0)) {
-        return Command_result::no_ranged_attack;
-    }
-    if (!state.map.contains(target)) {
-        return Command_result::target_not_on_map;
-    }
-    const int distance = state.map.distance(unit.location, target);
-    if ((distance <= 1) || (distance > unit_type.range[0])) {
-        return Command_result::target_not_in_range;
-    }
+    return has_ranged_attack(unit_type) ? Command_result::ok : Command_result::no_ranged_attack;
+}
+
+// For a unit with a ranged attack
+[[nodiscard]] auto check_ready_to_fire(const Tiles& tiles, const Game_state& state, const Unit& unit, const Unit_type& unit_type) -> Command_result
+{
     if (state.turn <= state.parameters.protection_turn_count) {
         return Command_result::protection_in_force;
     }
@@ -296,9 +316,37 @@ namespace {
     if ((unit_type.ranged_attack_ammo > 0) && (unit.ammunition <= 0)) {
         return Command_result::out_of_ammunition;
     }
+    return Command_result::ok;
+}
+
+// A hidden enemy gets the same answer as an empty hex
+[[nodiscard]] auto check_ranged_attack(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate target) -> Command_result
+{
+    const Unit_type&     unit_type  = tiles.get_unit_type(unit.type);
+    const Command_result type_check = check_has_ranged_attack(unit, unit_type);
+    if (type_check != Command_result::ok) {
+        return type_check;
+    }
+    if (!state.map.contains(target)) {
+        return Command_result::target_not_on_map;
+    }
+    if (!is_in_firing_range(unit_type, state.map.distance(unit.location, target))) {
+        return Command_result::target_not_in_range;
+    }
+    const Command_result ready_check = check_ready_to_fire(tiles, state, unit, unit_type);
+    if (ready_check != Command_result::ok) {
+        return ready_check;
+    }
     return sees_enemy_at(tiles, state, unit.player, target) ? Command_result::ok : Command_result::no_enemy_seen;
 }
 
+}
+
+auto check_fire(const Tiles& tiles, const Game_state& state, const Unit& unit) -> Command_result
+{
+    const Unit_type&     unit_type  = tiles.get_unit_type(unit.type);
+    const Command_result type_check = check_has_ranged_attack(unit, unit_type);
+    return (type_check == Command_result::ok) ? check_ready_to_fire(tiles, state, unit, unit_type) : type_check;
 }
 
 auto execute_command(Rule_context& context, const int player, const Ranged_attack_command& command) -> Command_result
@@ -318,7 +366,7 @@ auto execute_command(Rule_context& context, const int player, const Ranged_attac
     const Fighter        striker  = add_fighter(context, *unit, Battle_side_index::attacker, log);
     std::vector<Fighter> targets  = collect_fighters(context, command.target, Battle_side_index::defender, log);
     const int            opponent = state.find_unit(targets.front().id)->player;
-    const uint32_t       seen_by  = log.participants.front().seen_by; // before the shot, which can destroy who sees the unit
+    const uint32_t       seen_by  = get_witness_mask(context.tiles, state, *unit); // before the shot, which can destroy who sees the unit
     const std::size_t    first    = context.events.size();
 
     ++unit->shots_fired;

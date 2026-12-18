@@ -26,6 +26,7 @@ constexpr uint32_t selection_color   = 0xff00ffffu; // 0xAABBGGRR
 constexpr uint32_t move_color        = 0xff40ff40u;
 constexpr uint32_t attack_color      = 0xff3030ffu;
 constexpr uint32_t path_color        = 0xffffffffu;
+constexpr uint32_t range_color       = 0xffff10ffu; // of the border of the range and of the hexes with enemies in it
 
 }
 
@@ -225,6 +226,11 @@ void Map_presenter::odds_imgui(const Attack_odds& odds, const glm::vec2 center, 
     if (ImGui::BeginTooltip()) {
         ImGui::TextUnformatted(odds.chance_text.c_str());
         ImGui::TextUnformatted(odds.left_text.c_str());
+        for (const std::string* const text : {&odds.loss_text, &odds.shots_text}) {
+            if (!text->empty()) {
+                ImGui::TextUnformatted(text->c_str());
+            }
+        }
         ImGui::TextDisabled("%s", odds.assumption_text.c_str());
         if (!odds.notes.empty()) {
             ImGui::TextColored(warning_color, "%s", odds.notes.front().c_str());
@@ -236,6 +242,7 @@ void Map_presenter::odds_imgui(const Attack_odds& odds, const glm::vec2 center, 
 void Map_presenter::update_markers()
 {
     m_markers.clear();
+    add_range_markers();
     for (const Neighbor_hex& neighbor : m_source->get_neighbors()) {
         const uint32_t color = (neighbor.use == Neighbor_use::attack) ? attack_color : move_color;
         m_markers.push_back(Map_marker{.position = neighbor.position, .color = color});
@@ -253,6 +260,31 @@ void Map_presenter::update_markers()
         m_markers.push_back(Map_marker{.position = selected_hex.value(), .color = selection_color});
     }
     m_map_window.set_markers(m_markers);
+}
+
+void Map_presenter::add_range_markers()
+{
+    const Fire_range* const range = m_source->get_fire_range();
+    if (range == nullptr) {
+        return;
+    }
+    const Map& map = m_source->get_view()->known_terrain.terrain;
+    map.hex_circle(
+        range->center, range->distance, range->distance,
+        [this, range, &map](const Tile_coordinate position) -> void {
+            for (direction_t side = direction_first; side <= direction_last; ++side) {
+                if (map.distance(range->center, map.neighbor(position, side)) > range->distance) {
+                    m_markers.push_back(Map_marker{.position = position, .shape = Map_marker_shape::edge, .color = range_color, .side = side});
+                }
+            }
+        }
+    );
+    for (const Tile_coordinate target : range->targets) {
+        for (direction_t side = direction_first; side <= direction_last; ++side) {
+            m_markers.push_back(Map_marker{.position = target, .shape = Map_marker_shape::edge, .color = range_color, .side = side});
+        }
+        m_markers.push_back(Map_marker{.position = target, .shape = Map_marker_shape::dot, .color = range_color});
+    }
 }
 
 // The city when there is one, the unit when it is alone, and otherwise what kinds of units are there

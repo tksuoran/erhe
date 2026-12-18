@@ -478,7 +478,7 @@ void Game::status_imgui()
         return;
     }
     ImGui::TextDisabled(
-        "Left click: select    Right click: move, attack, unload; far away: move there    Right drag: scroll    Wheel: zoom    "
+        "Left click: select    Right click: move, attack, fire, unload; far away: move there    Right drag: scroll    Wheel: zoom    "
         "Left / Right: previous / next unit    Keypad: move    Space: skip    F: sentry    X: cancel"
     );
 }

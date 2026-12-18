@@ -104,7 +104,8 @@ private:
 
 enum class Map_marker_shape : unsigned int {
     corners = 0,
-    dot
+    dot,
+    edge // one side of the hex
 };
 
 // Drawn over the units
@@ -114,6 +115,7 @@ public:
     Tile_coordinate  position;
     Map_marker_shape shape{Map_marker_shape::corners};
     uint32_t         color{0xffffffffu}; // 0xAABBGGRR
+    direction_t      side {direction_north}; // of an edge
 };
 
 // An image of the tileset over the map, at a fractional place and with an opacity
@@ -213,6 +215,7 @@ private:
     void handle_mouse();
     void set_hover_tile(std::optional<Tile_coordinate> position);
     void draw_markers();
+    void draw_edge    (const Map_marker& marker, Pixel_coordinate corners) const; // at every copy
     void blit_texels  (Pixel_coordinate shape, glm::ivec2 position, uint32_t color) const; // position in m_texel_texture
     void render_texels(erhe::graphics::Command_buffer& command_buffer);
     void render_zoomed(erhe::graphics::Command_buffer& command_buffer);

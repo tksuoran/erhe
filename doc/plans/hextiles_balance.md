@@ -3,7 +3,7 @@
 Status: proposed
 
 Extends [../hextiles.md](../hextiles.md) and builds on the recordings, the bot and the agents of
-[hextiles_agents.md](hextiles_agents.md) (its labels A1 - A14); the rules R1 - R14 are in
+[hextiles_agents.md](hextiles_agents.md) (its labels A1 - A14); the rules R1 - R15 are in
 [hextiles_mvp.md](hextiles_mvp.md). Its steps start after step 6 of that plan; the steps that use LLM games start
 after its step 10.
 
@@ -100,19 +100,33 @@ From the first bot games (2026-12-18), to be confirmed by B2 and B3 before a pro
 - Production by attack per production time gives armies of one type (AntiTank, later bombers).
 - The shipped map is islands, so a player without transports, ships or aircraft meets nobody.
 
-From the matchup matrix (`hextiles_sim --matchups`, 2026-12-18; single fights of new units, per production time). It was made
-without ranged attack (step 5b of `hextiles_agents.md`), so what it says about the AA guns, Artillery, the guns, the Submarine and
-the ships does not hold after that step:
+From the matchup matrix (`hextiles_sim --matchups`, 2026-12-18; single fights of new units, per production time). Close attacks:
 
 - The cycle exists: Infantry beats AntiTank beats Panzer beats Infantry, from technology 22. Mech Inf, available from
   the start and cheap (9), beats all three and breaks it.
-- Ground has no answer to aircraft: no ground type beats a combat aircraft, and Light AA loses to all of them. The AA
-  guns attack air with 4 and 5 against defenses of 9 to 13.
+- No ground type beats a combat aircraft next to it.
 - Large ships (Cruiser, then BattleShip, then Carrier) beat everything they can reach; without ships AtFighter beats all.
-- 12 of 27 types are nobody's best counter: Settler, Parachute, Engineers, Fighter, AtBomber, Air Transport, Transport,
-  Submarine, Light AA, Artillery, Heavy Gun, Coast Gun. Some have another use (capture, cargo), the guns and the
-  Submarine have none in the MVP, which has no ranged attack and no submerged mode.
 - Forest lowers the chance to destroy Infantry from 40 to 24 %.
+
+Ranged attacks, by the production time that the shots of one round destroy, as a share of what the shooter costs. The shooter loses
+nothing, and how long it can fire before it is attacked is not in these numbers:
+
+- The AA guns are the best shooters against everything on land and in the air, also against what they are not made for. Light AA
+  (technology 40, time 8, range 7) destroys 74 % of its cost in Infantry and 65 % in AntiTank in each round. Heavy AA (time 14, range 9)
+  destroys Infantry, AntiTank and Mech Inf for certain or nearly so in one round, and 38 to 59 % of its cost in Panzer, H. Panzer and Buggy.
+- They are also the answer of the ground to aircraft that close attacks lack: 20 to 57 % for Heavy AA, 15 to 52 % for Light AA.
+- Artillery is nobody's best shooter: 20 % against Infantry and 25 % against Panzer, for 17, less than Heavy AA on every target but ships. Its
+  ranged modifier of 3 does not make up for its attack of 4; Heavy AA has 8 and a modifier of 2.
+- Coast Gun is the best against everything at sea (38 to 129 %), more than any ship.
+- The shots of Panzer, H. Panzer, Buggy and AtFighter add a little to their close attacks. Those of the Submarine do nothing to most types.
+- A full city loses at most 10 of 33 hit points to a round of one shooter (Heavy AA).
+- 10 of 27 types are neither the best counter nor the best shooter against any type: Settler, Parachute, Engineers, Fighter, AtBomber, Air
+  Transport, Transport, Submarine, Artillery, Heavy Gun. Some have another use (capture, cargo).
+
+From games of the bot that fires against the same bot that does not (2026-12-18; 40 games on each of two land maps):
+
+- It wins 31 of 40 on the larger map and 20 of 40 on the small one, where few units with a range are built before the game is decided.
+- On the larger map it builds Light AA (59 against 0) and more Heavy AA (150 against 87). Artillery and the guns are still never built.
 
 From games of the bot with the oracle (2026-12-18; 80 games against the simple bot on two land maps, 20 against itself):
 

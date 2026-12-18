@@ -27,7 +27,7 @@ public:
     bool      is_possible   {true};
 };
 
-// One attack of a pair
+// One attack of a pair; of ranged attacks all shots of a round
 class Pair_attack
 {
 public:
@@ -50,6 +50,7 @@ public:
     [[nodiscard]] auto is_ready() const -> bool;
 
     void set_setup  (const Matrix_setup& setup);   // the pair gets it too
+    void set_kind   (Attack_kind kind);            // of the matrix and of the pair, that stays the same otherwise
     void set_filter (const Matrix_filter& filter);
     void set_order  (Matrix_order order);
     void set_measure(Matrix_measure measure);
@@ -58,7 +59,7 @@ public:
     void reset_to_new_units();
 
     void open_pair  (unit_t attacker, unit_t defender); // with the setup of the matrix
-    void open_pair  (const Duel& duel);
+    void open_pair  (const Duel& duel); // the matrix gets its kind of attack
     void select_type(unit_t type);
 
     [[nodiscard]] auto get_setup          () const -> const Matrix_setup&;

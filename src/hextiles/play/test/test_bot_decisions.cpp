@@ -16,6 +16,10 @@ constexpr unit_t anti_tank   = 4;
 constexpr unit_t mech_inf    = 6;
 constexpr unit_t panzer      = 7;
 constexpr unit_t heavy_panzer = 8;
+constexpr unit_t buggy       = 9;
+constexpr unit_t at_bomber   = 13;
+constexpr unit_t artillery   = 25;
+constexpr unit_t heavy_gun   = 26;
 
 }
 
@@ -219,6 +223,123 @@ TEST_F(Bot_decision, several_attackers_make_an_attack_on_a_city_pay)
     }
     EXPECT_EQ(values.front(), 0.0);
     EXPECT_GT(values.back(), 0.5);
+}
+
+class Bot_fire : public Bot_decision
+{
+protected:
+    // An enemy in the middle of the map, and an own unit 5 hexes away that does nothing but see it
+    [[nodiscard]] auto place(const unit_t enemy_type) -> unit_id_t
+    {
+        state.units.resize(4);
+        static_cast<void>(add(0, infantry_unit_type, Tile_coordinate{static_cast<coordinate_t>(target.x + 1), target.y}));
+        state.units.back().move_points = 0;
+        return add(1, enemy_type, target);
+    }
+
+    // The commands of one round of player 0
+    [[nodiscard]] auto get_commands(Bot& bot) -> std::vector<Game_command>
+    {
+        std::vector<Game_command> commands;
+        Player_view               view;
+        events.clear();
+        for (int i = 0; i < 1000; ++i) {
+            make_player_view(get_tiles(), state, 0, events, view);
+            bot.on_view(view);
+            const Game_command command = bot.next_command(view);
+            if (std::holds_alternative<End_round_command>(command)) {
+                break;
+            }
+            const Command_result result = execute(get_tiles(), state, 0, command, events);
+            EXPECT_EQ(result, Command_result::ok) << c_str(result);
+            bot.on_result(result);
+            commands.push_back(command);
+        }
+        return commands;
+    }
+
+    [[nodiscard]] static auto count_shots(const std::vector<Game_command>& commands, const unit_id_t unit) -> int
+    {
+        return static_cast<int>(
+            std::count_if(
+                commands.begin(),
+                commands.end(),
+                [unit](const Game_command& command) -> bool {
+                    const Ranged_attack_command* const shot = std::get_if<Ranged_attack_command>(&command);
+                    return (shot != nullptr) && (shot->unit == unit);
+                }
+            )
+        );
+    }
+
+    const Tile_coordinate target{10, 8};
+};
+
+TEST_F(Bot_fire, fires_all_its_shots_and_stays_where_it_is)
+{
+    const unit_id_t enemy = place(panzer);
+    const unit_id_t gun   = add(0, artillery, Tile_coordinate{10, 13});
+    Bot             bot{get_tiles(), 1, 0};
+    const std::vector<Game_command> commands = get_commands(bot);
+    ASSERT_NE(state.find_unit(enemy), nullptr);
+    EXPECT_EQ(count_shots(commands, gun), 3);
+    EXPECT_EQ(state.find_unit(gun)->location, (Tile_coordinate{10, 13}));
+}
+
+TEST_F(Bot_fire, without_firing_it_is_the_bot_from_before)
+{
+    static_cast<void>(place(panzer));
+    const unit_id_t gun = add(0, artillery, Tile_coordinate{10, 13});
+    Bot             bot{get_tiles(), 1, 0, Bot_settings{.fire = Fire_policy::never}};
+    EXPECT_EQ(count_shots(get_commands(bot), gun), 0);
+}
+
+TEST_F(Bot_fire, goes_to_a_hex_in_range_and_not_next_to_the_enemy)
+{
+    static_cast<void>(place(buggy)); // wins a close attack
+    const unit_id_t gun = add(0, heavy_panzer, Tile_coordinate{10, 14}); // range 4
+    Bot bot{get_tiles(), 1, 0};
+    EXPECT_EQ(count_shots(get_commands(bot), gun), 2);
+    EXPECT_EQ(state.map.distance(state.find_unit(gun)->location, target), 4);
+}
+
+TEST_F(Bot_fire, goes_home_without_ammunition)
+{
+    static_cast<void>(place(panzer));
+    const unit_id_t gun = add(0, artillery, Tile_coordinate{10, 13});
+    state.find_unit(gun)->ammunition = 0;
+    const int before = state.map.distance(state.find_unit(gun)->location, get_city_location(0));
+    ASSERT_GT(before, 1);
+    Bot bot{get_tiles(), 1, 0};
+    EXPECT_EQ(count_shots(get_commands(bot), gun), 0);
+    EXPECT_LT(state.map.distance(state.find_unit(gun)->location, get_city_location(0)), before);
+}
+
+TEST_F(Bot_fire, keeps_its_ammunition_for_what_it_can_hurt)
+{
+    static_cast<void>(place(at_bomber)); // an artillery has attack 1 against air
+    const unit_id_t gun = add(0, artillery, Tile_coordinate{10, 13});
+    Bot             bot{get_tiles(), 1, 0};
+    EXPECT_EQ(count_shots(get_commands(bot), gun), 0);
+}
+
+TEST_F(Bot_fire, remembers_the_damage_of_its_shots)
+{
+    const unit_id_t enemy = place(panzer);
+    const unit_id_t gun   = add(0, heavy_gun, Tile_coordinate{10, 13});
+    Player_view     view;
+    Enemy_memory    memory;
+    make_player_view(get_tiles(), state, 0, {}, view);
+    memory.update(view);
+    while (state.find_unit(enemy)->hit_points == 24) {
+        state.find_unit(gun)->shots_fired = 0;
+        ASSERT_EQ(execute(get_tiles(), state, 0, Ranged_attack_command{.unit = gun, .target = target}, events), Command_result::ok);
+        ASSERT_NE(state.find_unit(enemy), nullptr);
+    }
+    make_player_view(get_tiles(), state, 0, events, view);
+    memory.add_damage(view);
+    memory.update(view);
+    EXPECT_EQ(memory.get_hit_points(get_tiles(), enemy, panzer), state.find_unit(enemy)->hit_points);
 }
 
 } // namespace hextiles::test

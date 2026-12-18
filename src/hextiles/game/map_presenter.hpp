@@ -51,6 +51,7 @@ private:
     [[nodiscard]] auto is_standing  (const Unit& unit) const -> bool; // and its carrier does not slide
 
     void update_markers    ();
+    void add_range_markers ();
     void update_unit_tile  (Tile_coordinate position);
     void follow_selection  ();
     void add_unit_sprite   (int player, unit_t type, Tile_coordinate position, glm::vec2 texel_offset, float opacity);
