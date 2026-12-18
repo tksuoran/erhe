@@ -310,15 +310,21 @@ not see compares with the views at all positions of the replay together, not at 
 Step 9 (the launcher, `scripts/hextiles_agents.py`) is built: `doc/hextiles.md` "Running a game of AI agents". It ran with a stand-in for
 `claude` only: step 10 checks the isolation in the init message of a real session and the fields of its result.
 
-   Review (Fable, medium): steps 1 - 9, and its fixes, before step 10.
-   Known before it: a change of production keeps the progress (`game_rules.cpp`), but `Production_planner` and `doc/hextiles.md` "Bot" take
-   it for lost. Check `8037.txt`, then correct the planner and the document, or the rule. The launcher calls a session
-   that failed before its game began "game over", since there is no ticket, and starts the session of a player who is out again.
+The review (Fable) of steps 1 - 9 is done. Its fixes are one commit, "hextiles: fixes from the review of steps 1 - 9"; when `git log` has no
+such commit, they are not finished. Not covered by the review: the bot beyond production, the oracle window, the map renderer, the timing
+of animation and sound, code for Windows only.
+
 10. Final pass (orchestrator). All hextiles tests, `hextiles_verify.py` with every group, then one real game: two
     LLM agents on a small map with the defaults of the observer role (A8), started with the launcher, the user or the orchestrator watching. Its token cost is unknown until this
     run measures it; the measured cost per round and per game goes into `doc/hextiles.md`, and a tool whose results
     dominate the cost is made smaller before a second game. The run also measures the time per turn and how many
     turns the limit cut off; the limit, the prompt and the tools are then tuned toward a minute or less per turn.
+    Rulings for the first game (user, 2026-12-18): "Run without window, I'll watch recording later". So a headless observer host, two agents
+    on `claude-haiku-5-5`, `--max-budget-usd 2 --max-restarts 1` (the limits the user was told). Afterwards the user gets the name of the
+    recording for Menu > Replays, who won, the time per turn and the cost; the recording has to be in `state/hextiles/recordings/` of the
+    repository root, where the user's program looks.
+    The first real session is checked before the rest of the game: the init message has the seven tools and no other, no plugin, skill or
+    memory, and the result has the fields that the table of the launcher reads.
 
 ## Open decisions
 
