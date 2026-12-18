@@ -90,6 +90,16 @@ variant on the seeds of the baseline; a comparison; a second run on seeds and a 
 with; the proposal to the user with the comparison. An approved variant is merged into the shipped files, and the
 baseline report is made again.
 
+## Observations
+
+From the first bot games (2026-12-18), to be confirmed by B2 and B3 before a proposal is made of them:
+
+- A city with a full stack can not be taken by ground units. Units of one battle type do not stack outside a city (R7), so
+  attackers come one by one against up to 13 defenders that all strike back, and a city stands while any defender
+  does (R9). Bots that built ground units only were in a stalemate; bombers ended it.
+- Production by attack per production time gives armies of one type (AntiTank, later bombers).
+- The shipped map is islands, so a player without transports, ships or aircraft meets nobody.
+
 ## Steps
 
 Each step is one commit; checks are the step's own test cases and script runs.

@@ -149,6 +149,20 @@ player and the kinds of events of each command passed so far.
 of everything, with the units of all players in `own_units` and `no_player` as its player; nothing that a player gets is made
 from it.
 
+## Bot
+
+`Bot` (`play/bot.hpp`) plays one seat from its `Player_view` only: `next_command()` gives one command, `on_result()`
+takes the answer, and a refused command makes its unit done for the round. It checks each command with
+`Known_state::check()` and takes its paths from `find_path()`; its random choices come from its own `Random`, seeded
+from the bot seed and the player. A round ends after at most 8 commands per unit. Cities produce the type with the
+most attack against a city per production time, less the defense of the enemies seen so far, among the types the
+technology allows and the city can send out; while unowned city terrain is known and the capturers are fewer, only
+land types that can capture. A land unit captures the city terrain it stands on, otherwise walks to the nearest one;
+then every unit attacks the nearest enemy it can hurt, otherwise goes to where an enemy was last seen, to the nearest
+unexplored hex, or, when all is explored, to a known city that is not its own. A unit with a fuel tank turns back to
+an own city while the fuel covers the way. It uses no cargo, so it does not leave its island, and it does not mass
+units (rule R7 keeps same-type units apart outside cities).
+
 ## Script
 
 `hextiles --script <file>` plays a JSON list of steps and exits, with 0 when all succeed. With `--headless` it needs no

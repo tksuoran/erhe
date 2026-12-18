@@ -223,10 +223,10 @@ steps that follow:
   before it makes the objects; `Replay` checks the rest. The state hash is on the last command of a turn. The index
   covers the commands passed, so an opened file needs one `go_to(get_end())` for the whole timeline.
 
-2. Bot (`sonnet`). A14 without `Bot_player`: `play/bot.{hpp,cpp}`. Checks: `hextiles_play_tests` cases where two
-   and four bots play on a `Game_state` without a network (each gets `make_player_view()`, its commands go to
-   `execute()`) to a winner within a turn bound, for several seeds; the same seeds give the same recording; the
-   recording is scrubbed as in step 1. Re-run: the winner case.
+Step 2 (the bot) is built: `doc/hextiles.md` "Bot". It uses no cargo, and the shipped map is islands: two bots on it never
+meet. Until the bot crosses water, a bot game is played on a map with one land mass; step 5 offers such a map
+for games without humans.
+
 2b. Matchup simulation and oracle (`opus`). A15 and B2 of `hextiles_balance.md`: `core/battle_oracle`,
    `src/hextiles/sim/` with the executable `hextiles_sim --matchups` (no device, no network), which fights every
    type against every type with `execute()` on each class of terrain and writes the simulated and the exact
