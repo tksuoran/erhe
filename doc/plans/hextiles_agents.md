@@ -226,7 +226,8 @@ moves of one unit that follow each other join into one path; explosions get shor
 bots in a burst. Only a jump, a drag on the timeline and a step back show the end state at once. The time comes from `Game::update()`. It can be switched off.
 The selected unit pulses instead of blinking (user, 2026-12-18: "Add option (default on) to use alpha blend opacity animation
 instead"): opacity 1 for 0.7 s, then linear to 1/3 and back to 1 within 0.3 s together (0.15 s each way), a loop of 1 s that starts
-at full opacity with each selection. With the option off it blinks as in PowerBattle. A unit that slides has full opacity.
+at full opacity with each selection. With the option off it blinks as in PowerBattle. A unit that slides has full opacity
+and stands on whole pixels.
 The events stay as they are in this step, since a change of them makes stored recordings unreadable; if a battle needs an
 event for each strike, that comes with the new `rules_version` of step 5b.
 
@@ -290,6 +291,14 @@ Step 5 (the observer UI) is built: `doc/hextiles.md` "Observing a game", "Bots".
    Storing needs no setting and no action of the user; the Replays list shows date, players, winner and turns of each file, and
    says of a file that does not open why. A game that is complete opens from the menu without a host.
 
+6a. Map without pixel errors (`sonnet`; user, 2026-12-18: "The map drawing has off by one pixel/texel issues on some zoom
+   levels"). The wheel multiplies the zoom by 1.1 or 0.9, so it is 3.3, 3.63, 3.993 and never whole again: texels get different widths (4
+   and 5 pixels at 4.4), and two hexes that overlap can disagree by a texel at their common edge, since each quad rounds for itself. A
+   calculation shows both; reproduce them in a screenshot first. The zoom becomes a whole number that the wheel changes by
+   one step (a fine wheel adds up to a step), the keys and `set_zoom()` too, and the offset, the corners of the quads and the odd column are whole pixels
+   at every zoom, also after a zoom and for a window of odd size. The hex under the pointer, the text and the markers use
+   the same numbers. Checks: the positions as a function without a window, tested for each zoom; a comparison of a screenshot at several zooms
+   and offsets with the same view at zoom 1 enlarged, which must be equal in every pixel of the terrain. Re-run: the comparison.
 6b. Animation and sound (`opus`). A19 and A20 in two commits. `play/` decides what is shown and played at a given time and is
    tested without a device; `Map_presenter` draws it and a small class in `game/` owns the miniaudio engine. Checks:
    `hextiles_play_tests` with a given time: the order, the skipping, the edge of the torus, a move out of sight, the
