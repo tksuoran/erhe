@@ -3298,8 +3298,9 @@ def section_animation():
     log_start = len(read_log())
     loaded = call("load_asset_file", {"path": str(ANIMATION_SOURCE)})
     warnings = [line for line in read_log()[log_start:].splitlines() if "loads without the channels it cannot make" in line]
-    check(S, "a container load names its lost channel in one warning for the animation",
-          (len(warnings) == 1) and ("asset container" in warnings[0]) and ("animation 'Properties'" in warnings[0]) and ("'ambient_light' of 'the scene'" in warnings[0]),
+    check(S, "a container load names its lost channel in one editor.asset warning for the animation",
+          (len(warnings) == 1) and ("] [W] [editor.asset]" in warnings[0]) and ("asset container" in warnings[0]) and
+          ("animation 'Properties'" in warnings[0]) and ("'ambient_light' of 'the scene'" in warnings[0]),
           f"{loaded} {warnings}")
 
 

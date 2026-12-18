@@ -1327,7 +1327,7 @@ auto Asset_manager::get_or_load_container(const std::filesystem::path& path, std
         lost_channels.add(channel, is_scene ? std::string_view{"the scene"} : std::string_view{channel.target_path}, "an asset container has no scene");
     }
     for (const std::string& warning : lost_channels.get_warnings()) {
-        log_parsers->warn("asset container '{}': {}", record->display_path, warning);
+        log_asset->warn("asset container '{}': {}", record->display_path, warning);
     }
     for (const erhe::scene::Loaded_animation_sequence& loaded : record->gltf_data.sequences) {
         log_asset->info("asset container '{}': the sequence '{}' is not served - it plays in the scene the file opens as", record->display_path, loaded.sequence->get_name());

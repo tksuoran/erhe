@@ -1,5 +1,6 @@
 {
   "loggers": {
+    "editor.asset": "info",
     "editor.asset_browser": "info",
     "editor.brush": "info",
     "editor.camera_roll": "info",
