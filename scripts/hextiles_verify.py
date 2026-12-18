@@ -6,6 +6,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
 
     python3 scripts/hextiles_verify.py [--hextiles <path>] [--cwd <dir>] [--client-cwd <dir>]
                                        [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
+                                       [--only-observe]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -14,6 +15,8 @@ Groups; without an --only-* option all of them run:
                  away for a while; every view is compared with the units of the others and the vision rule (R12)
   --only-oracle  the Battle Oracle window without a game and during one; its values are compared with those that
                  hextiles_sim, which has to be beside hextiles, writes for the same definitions
+  --only-observe a host in the observer role that watches a game of two bots to its end, one that can not watch because
+                 a human plays, and one that plays against a bot and has nothing to observe with
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
@@ -1051,6 +1054,172 @@ def check_oracle_in_game(host, client):
     host.screenshot("08_back_in_the_game")
 
 
+OBSERVED_GAME_PARAMETERS = {"seed": SEED}
+OBSERVED_GAME_TIMEOUT_S = 600
+NO_REPLAY_ITEMS = ("Live", "Speed", "View", "< Turn", "Play", "Pause")
+
+
+def choose_in_replay(combo, item):
+    return choose(combo, item, "Replay")
+
+
+def has_item(player, item, window):
+    return any(record == [window, item] for record in player.view["items"])
+
+
+def open_observer_lobby(host, port, **arguments):
+    return host.play({"host": {"port": port, "role": "observer", "player_limit": 2, "parameters": OBSERVED_GAME_PARAMETERS, **arguments}},
+                     {"wait": {"state": "lobby"}})
+
+
+def check_host_window_of_an_observer(host):
+    host.play(click("Host Game", "Menu"), {"wait": {"item": {"item": "Open Lobby"}}})
+    check(has_item(host, "Your Name", "Host Game"), "a host that plays has a name")
+    host.play(click("Observe", "Host Game"), {"wait": {"item": {"item": "Map", "window": "Host Game"}}})
+    check(not has_item(host, "Your Name", "Host Game"), "a host that observes has none")
+    host.screenshot("00_host_game_observer")
+
+
+def watch_bots(host):
+    port = find_free_port()
+    check_host_window_of_an_observer(host)
+    view = open_observer_lobby(host, port)
+    check(view["lobby"] == [] and view["is_observer"] and view["protection_turn_count"] == 2, "an observer has no place in its lobby and 2 protected turns are the default")
+    view = host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 1}}, click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}})
+    check(view["lobby"] == ["Bot 1", "Bot 2"] and view["lobby_kinds"] == ["bot", "bot"], "Add Bot adds two bots")
+    host.screenshot("01_lobby")
+    view = host.play(click("Start", "Host Game"), {"wait": {"replay": True}})
+    check(view["replay"]["is_playing"] and view["replay"]["speed"] == "4 per second" and view["player"] == -1, "the game is followed, with the whole map")
+
+    view = host.play(*choose_in_replay("Speed", "64 per second"), {"wait": {"min_turn": 6}}, click("Pause", "Replay"), {"wait": {"replay_playing": False}})
+    position = view["replay"]["position"]
+    check({unit["player"] for unit in view["own_units"]} == {0, 1} and view["enemy_units"] == [], "the whole map has the units of both")
+    check(view["known_hex_count"] == view["visible_hex_count"] == view["map"][0] * view["map"][1], "and every hex")
+    settler = next(unit for unit in view["own_units"] if not unit["is_city"])
+    host.play(click_hex(settler["location"]))
+    for _ in range(4):
+        if host.view["selected_unit"] != settler["id"]:
+            host.play(click_hex(settler["location"]))
+    host.screenshot("02_whole_map")
+    before = host.view
+    check(before["selected_unit"] == settler["id"] and before["neighbors"] == [] and before["attack_odds"] is None, "a click selects a unit without anything to command")
+    check(not any(has_item(host, item, "Selection") for item in ("Skip", "Sentry", "Capture City", "Product", "Name")), "the Selection window has no commands")
+    view = host.play(click_hex([settler["location"][0], (settler["location"][1] + 1) % view["map"][1]], "right"), *[{"key": key} for key in ("space", "f", "end", "x")])
+    same = ("own_units", "selected_unit", "turn", "round", "current_player")
+    check(all(view[key] == before[key] for key in same) and view["replay"]["position"] == position, "a right click and the keys of the game do nothing")
+    check(view["is_own_turn"] is False and view["message"] == "", "and nothing is sent")
+
+    whole_map = view
+    for player in (0, 1):
+        view = host.play(*choose_in_replay("View", f"What Bot {player + 1} sees"))
+        own_ids = {unit["id"] for unit in view["own_units"]}
+        check(view["player"] == player and own_ids == {unit["id"] for unit in whole_map["own_units"] if unit["player"] == player}, f"the view of Bot {player + 1} has its own units")
+        check(view["known_hex_count"] < whole_map["known_hex_count"], "and not the whole map")
+        host.screenshot(f"03_bot_{player + 1}_sees")
+    host.play(*choose_in_replay("View", "Whole map"))
+
+    check_steps(host)
+    view = host.play(*choose_in_replay("Speed", "As they come"), click("Live", "Replay"), {"wait": {"game_over": True}, "timeout_s": OBSERVED_GAME_TIMEOUT_S})
+    check(view["replay"]["is_finished"] and not view["replay"]["is_playing"] and view["replay"]["error"] == "", f"the game ends in turn {view['turn']} after {view['replay']['end']} commands")
+    check(view["players"][1 - view["winner"]]["eliminated"], "one is out, the other has won")
+    check(any("attacked Bot" in report["text"] for report in view["reports"]), "the bots have met on the land mass")
+    check(not any("You" in report["text"] for report in view["reports"]), "the reports of the whole map name both players")
+    host.screenshot("05_end_whole_map")
+    loser = 2 - view["winner"]
+    host.play(*choose_in_replay("View", f"What Bot {loser} sees"))
+    host.screenshot("06_end_loser")
+    view = host.play(*choose_in_replay("View", f"What Bot {3 - loser} sees"))
+    check(any("You have won the game" in report["text"] for report in view["reports"]), "the reports of one player are written for it")
+    host.screenshot("06_end_winner")
+
+    end = view["replay"]["end"]
+    view = host.play({"replay_to": end // 2}, *choose_in_replay("View", "Whole map"))
+    check(view["replay"]["position"] == end // 2 and view["winner"] == -1, "the middle of a game that is over can be watched")
+    host.screenshot("07_middle")
+
+
+def check_steps(host):
+    """In the paused replay, whose recording goes on."""
+    start = host.view
+    position = start["replay"]["position"]
+    view = host.play(click("< Command", "Replay"))
+    check(view["replay"]["position"] == position - 1, "one command back")
+    view = host.play(click("Command >", "Replay"))
+    check(view["replay"]["position"] == position and view["own_units"] == start["own_units"], "and forward to the same units")
+    moment = [start[key] for key in ("turn", "round", "current_player")]
+    view = host.play({"wait": {"min_replay_end": position + 200}}, click("Round >", "Replay"))
+    check([view[key] for key in ("turn", "round", "current_player")] != moment, "the next round is of the other player")
+    view = host.play(click("< Round", "Replay"), click("< Round", "Replay"))
+    check(view["current_player"] != start["current_player"] or view["replay"]["position"] < position, "back to an earlier round")
+    view = host.play({"replay_to": position}, click("Turn >", "Replay"))
+    check(view["turn"] == start["turn"] + 1, "the next turn")
+    view = host.play(click("< Turn", "Replay"))
+    check(view["turn"] == start["turn"] and view["replay"]["position"] <= position, "the beginning of the turn before")
+    check(not view["replay"]["is_playing"], "steps leave it paused")
+    view = host.play(click("Play", "Replay"), {"wait": {"min_replay_position": position + 20}}, click("Pause", "Replay"))
+    check(view["replay"]["position"] >= position + 20, "Play goes on from there")
+    city = [unit for unit in view["own_units"] if unit["is_city"]][-1]
+    host.play(click_hex(city["location"]))
+    check(host.view["selected_unit"] == city["id"] and not has_item(host, "Product", "Selection"), "a click shows a city of a bot without anything to change")
+    host.screenshot("04_behind")
+
+
+def leave_game(host):
+    view = host.play(click("Leave Game", "Game"), click("Leave"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
+    check(view["state"] == "closed" and view["replay"] is None and view["bot_count"] == 0, "Leave Game closes the session, the replay and the bots")
+
+
+def check_window_menu(host, window, is_listed):
+    host.play(click("Window"), {"wait": {"item": "Close All"}})
+    check((["Window", window] in host.view["items"]) == is_listed, f"the Window menu {'has' if is_listed else 'does not have'} {window}")
+    host.play({"key": "escape"}, {"key": "escape"})
+
+
+def observe(host, client, players):
+    watch_bots(host)
+    check_window_menu(host, "Replay", True)
+    leave_game(host)
+    check_window_menu(host, "Replay", False)
+
+    # With a human the host only serves
+    port = find_free_port()
+    open_observer_lobby(host, port)
+    client.play({"join": {"name": "Cid", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
+    host.play({"wait": {"lobby_players": 1}}, click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}})
+    check(client.play({"wait": {"lobby_players": 2}})["lobby_kinds"] == ["human", "bot"], "the human sees a bot in the lobby")
+    host.screenshot("08_lobby_with_a_human")
+    client.screenshot("08_join_lobby")
+    view = host.play(click("Start", "Host Game"), {"wait": {"item": {"item": "Leave Game", "window": "Game"}}})
+    check(view["replay"] is None and "own_units" not in view and view["reports"] == [], "a host that observes sees nothing of a game with a human")
+    check(not any(record[0] in ("Replay", "Selection", "Reports", "Map") for record in view["items"]), "and has no window to watch it")
+    check_window_menu(host, "Replay", False)
+    host.screenshot("09_can_not_watch")
+    view = client.play({"wait": {"own_turn": True}})
+    check(view["player"] == 0 and len(view["own_units"]) > 0, "the human plays")
+    turn = view["turn"]
+    while client.view["turn"] == turn:
+        client.play({"wait": {"own_turn": True}}, click("End Round", "Game"), {"wait": {"own_turn": True}})
+    check(client.view["turn"] == turn + 1, "and the bot has its turn")
+    leave_game(host)
+    client.play({"wait": {"state": "closed"}}, click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
+
+    # A host that plays has nothing to observe with, also against a bot
+    host.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": PARAMETERS}}, {"wait": {"state": "lobby"}})
+    view = host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    check(view["player"] == 0 and not view["is_observer"] and view["replay"] is None and view["known_hex_count"] < view["map"][0] * view["map"][1], "a host with a seat has the view of its player")
+    check(not any(record[0] == "Replay" or record[1] in NO_REPLAY_ITEMS for record in view["items"]), "there is no observer control")
+    check_window_menu(host, "Replay", False)
+    host.screenshot("10_player_against_a_bot")
+    leave_game(host)
+
+    # The program ends in the middle of an observed game
+    open_observer_lobby(host, find_free_port())
+    host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 1}}, click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}},
+              click("Start", "Host Game"), {"wait": {"min_replay_position": 5}})
+    for player in players:
+        check(player.quit() == 0, f"{player.name} ends without a failed step")
+
+
 def check_oracle(host, client, players):
     check_oracle_without_game(host)
     check_oracle_in_game(host, client)
@@ -1075,8 +1244,9 @@ def main():
     parser.add_argument("--only-rejoin", action="store_true", help="run this group")
     parser.add_argument("--only-players", action="store_true", help="run this group")
     parser.add_argument("--only-oracle", action="store_true", help="run this group")
+    parser.add_argument("--only-observe", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_game or args.only_rejoin or args.only_players or args.only_oracle)
+    runs_all = not (args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -1086,6 +1256,8 @@ def main():
         groups.append(("hextiles_verify_players", play_four_players, 5))
     if runs_all or args.only_oracle:
         groups.append(("hextiles_verify_oracle", check_oracle, 2))
+    if runs_all or args.only_observe:
+        groups.append(("hextiles_verify_observe", observe, 2))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")

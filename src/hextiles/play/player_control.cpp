@@ -48,11 +48,6 @@ void Player_control::set_session(Session* const session)
     }
 }
 
-void Player_control::set_change_handler(Change_handler handler)
-{
-    m_change_handler = std::move(handler);
-}
-
 void Player_control::on_session_closed()
 {
     m_pending_request = no_request;
@@ -61,13 +56,6 @@ void Player_control::on_session_closed()
     if (get_view() != nullptr) {
         update_hints();
         notify(Control_change::selection);
-    }
-}
-
-void Player_control::notify(const Control_change change) const
-{
-    if (m_change_handler) {
-        m_change_handler(change);
     }
 }
 
@@ -356,35 +344,7 @@ void Player_control::select_hex(const Tile_coordinate position)
     if (view == nullptr) {
         return;
     }
-    // The city comes first, then the other units in the order of their ids
-    unit_id_t first             = no_unit_id;
-    unit_id_t next              = no_unit_id;
-    bool      has_seen_selected = false;
-    const auto visit = [this, position, &first, &next, &has_seen_selected](const Unit& unit) -> void {
-        if ((unit.location != position) || (unit.carrier != no_unit_id)) {
-            return;
-        }
-        if (first == no_unit_id) {
-            first = unit.id;
-        }
-        if (has_seen_selected && (next == no_unit_id)) {
-            next = unit.id;
-        }
-        if (unit.id == m_selected_unit) {
-            has_seen_selected = true;
-        }
-    };
-    for (const Unit& unit : view->own_units) {
-        if (is_city(m_tiles, unit)) {
-            visit(unit);
-        }
-    }
-    for (const Unit& unit : view->own_units) {
-        if (!is_city(m_tiles, unit)) {
-            visit(unit);
-        }
-    }
-    set_selection(position, (next != no_unit_id) ? next : first);
+    set_selection(position, find_next_unit(m_tiles, *view, position, m_selected_unit));
 }
 
 void Player_control::select_unit(const unit_id_t unit)

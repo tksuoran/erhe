@@ -1,9 +1,11 @@
 #include "game/map_presenter.hpp"
 
 #include "game/ui_style.hpp"
+#include "attack_odds.hpp"
 #include "game_state.hpp"
+#include "map_view_source.hpp"
 #include "map_window.hpp"
-#include "player_control.hpp"
+#include "player_view.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
 
@@ -27,17 +29,23 @@ constexpr uint32_t path_color        = 0xffffffffu;
 
 }
 
-Map_presenter::Map_presenter(Map_window& map_window, Player_control& control, const Tile_renderer& tile_renderer, const Tiles& tiles)
+Map_presenter::Map_presenter(Map_window& map_window, Map_view_source& source, const Tile_renderer& tile_renderer, const Tiles& tiles)
     : m_map_window   {map_window}
-    , m_control      {control}
+    , m_source       {&source}
     , m_tile_renderer{tile_renderer}
     , m_tiles        {tiles}
 {
 }
 
+void Map_presenter::set_source(Map_view_source& source)
+{
+    m_source      = &source;
+    m_is_blinking = false;
+}
+
 void Map_presenter::start()
 {
-    const Map& terrain = m_control.get_view()->known_terrain.terrain;
+    const Map& terrain = m_source->get_view()->known_terrain.terrain;
     m_unit_tiles.reset(terrain.width(), terrain.height(), m_tile_renderer.get_special_unit_tile(Special_unit_tiles::fog_of_war));
     m_is_blinking = false;
     m_map_window.set_map(&terrain, &m_unit_tiles);
@@ -45,7 +53,7 @@ void Map_presenter::start()
 
 void Map_presenter::update_view()
 {
-    const Player_view& view      = *m_control.get_view();
+    const Player_view& view      = *m_source->get_view();
     const unit_tile_t  fog       = m_tile_renderer.get_special_unit_tile(Special_unit_tiles::fog_of_war);
     const unit_tile_t  half_fog  = m_tile_renderer.get_special_unit_tile(Special_unit_tiles::half_fog_of_war);
     const unit_tile_t  no_unit   = m_tile_renderer.get_special_unit_tile(no_unit_tile);
@@ -81,14 +89,10 @@ void Map_presenter::update_blink(const double time_s)
     }
 }
 
-void Map_presenter::tooltip_imgui(const Tile_coordinate, const glm::vec2 center, const float half_height)
+void Map_presenter::odds_imgui(const Attack_odds& odds, const glm::vec2 center, const float half_height)
 {
     constexpr float gap = 6.0f;
 
-    const Attack_odds* const odds = m_control.get_pointed_odds();
-    if (odds == nullptr) {
-        return;
-    }
     // Beside the hex, on the side with more room
     const bool is_above = center.y > (0.5f * ImGui::GetIO().DisplaySize.y);
     ImGui::SetNextWindowPos(
@@ -97,11 +101,11 @@ void Map_presenter::tooltip_imgui(const Tile_coordinate, const glm::vec2 center,
         ImVec2{0.5f, is_above ? 1.0f : 0.0f}
     );
     if (ImGui::BeginTooltip()) {
-        ImGui::TextUnformatted(odds->chance_text.c_str());
-        ImGui::TextUnformatted(odds->left_text.c_str());
-        ImGui::TextDisabled("%s", odds->assumption_text.c_str());
-        if (!odds->notes.empty()) {
-            ImGui::TextColored(warning_color, "%s", odds->notes.front().c_str());
+        ImGui::TextUnformatted(odds.chance_text.c_str());
+        ImGui::TextUnformatted(odds.left_text.c_str());
+        ImGui::TextDisabled("%s", odds.assumption_text.c_str());
+        if (!odds.notes.empty()) {
+            ImGui::TextColored(warning_color, "%s", odds.notes.front().c_str());
         }
         ImGui::EndTooltip();
     }
@@ -117,7 +121,7 @@ void Map_presenter::restore_blink()
 
 void Map_presenter::draw_selected_unit()
 {
-    const Unit* const unit = m_control.get_selected_unit();
+    const Unit* const unit = m_source->get_selected_unit();
     if (unit == nullptr) {
         return;
     }
@@ -132,19 +136,19 @@ void Map_presenter::draw_selected_unit()
 void Map_presenter::update_markers()
 {
     m_markers.clear();
-    for (const Neighbor_hex& neighbor : m_control.get_neighbors()) {
+    for (const Neighbor_hex& neighbor : m_source->get_neighbors()) {
         const uint32_t color = (neighbor.use == Neighbor_use::attack) ? attack_color : move_color;
         m_markers.push_back(Map_marker{.position = neighbor.position, .color = color});
         m_markers.push_back(Map_marker{.position = neighbor.position, .shape = Map_marker_shape::dot, .color = color});
     }
-    const std::span<const Tile_coordinate> path = m_control.get_move_to_path();
+    const std::span<const Tile_coordinate> path = m_source->get_move_to_path();
     for (const Tile_coordinate position : path) {
         m_markers.push_back(Map_marker{.position = position, .shape = Map_marker_shape::dot, .color = path_color});
     }
     if (!path.empty()) {
         m_markers.push_back(Map_marker{.position = path.back(), .color = path_color});
     }
-    const std::optional<Tile_coordinate> selected_hex = m_control.get_selected_hex();
+    const std::optional<Tile_coordinate> selected_hex = m_source->get_selected_hex();
     if (selected_hex.has_value()) {
         m_markers.push_back(Map_marker{.position = selected_hex.value(), .color = selection_color});
     }
@@ -154,7 +158,7 @@ void Map_presenter::update_markers()
 // The city when there is one, the unit when it is alone, and otherwise what kinds of units are there
 auto Map_presenter::get_unit_tile(const Tile_coordinate position, const unit_id_t ignored_unit) const -> unit_tile_t
 {
-    const Player_view&                      view = *m_control.get_view();
+    const Player_view&                      view = *m_source->get_view();
     int                                     unit_count  {0};
     int                                     first_player{0};
     unit_t                                  first_type  {Unit_none};

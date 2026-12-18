@@ -201,6 +201,14 @@ void Map_editor::generate_random_map()
     m_map_generator.generate(*m_map);
 }
 
+void Map_editor::generate_land_mass(Map& map, const Next_map next)
+{
+    if (next == Next_map::another) {
+        m_map_generator.randomize();
+    }
+    m_map_generator.generate(map, Land_form::one_land_mass);
+}
+
 auto Map_editor::get_hover_tile_position() const -> std::optional<Tile_coordinate>
 {
     return m_map_window.get_hover_tile_position();

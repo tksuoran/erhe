@@ -211,12 +211,21 @@ TEST_F(Observer, the_gate_is_closed_with_one_human)
     ASSERT_NO_FATAL_FAILURE(start_small());
     EXPECT_EQ(host.get_live_recording(), nullptr);
 
+    // What every player knows is left
+    const Public_status status = host.get_public_status();
+    EXPECT_EQ(status.turn,           clients[2]->get_view()->turn);
+    EXPECT_EQ(status.round,          clients[2]->get_view()->round);
+    EXPECT_EQ(status.current_player, clients[2]->get_view()->current_player);
+    EXPECT_EQ(status.winner,         no_player);
+    EXPECT_FALSE(status.eliminated[2]);
+
     // Also when the human is away or out
     clients[2]->close();
     ASSERT_TRUE(poll_until([this]() -> bool { return host.is_away(2); }));
     EXPECT_EQ(host.get_live_recording(), nullptr);
     ASSERT_EQ(host.resign_away_player(2), Host_result::ok);
     ASSERT_TRUE(poll_until([this]() -> bool { return clients[0]->get_view()->players[2].eliminated; }));
+    EXPECT_TRUE(host.get_public_status().eliminated[2]);
     EXPECT_EQ(host.get_live_recording(), nullptr);
 }
 

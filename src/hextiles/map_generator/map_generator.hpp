@@ -23,6 +23,11 @@ class Map;
 class Map_editor;
 class Tiles;
 
+enum class Land_form : unsigned int {
+    from_ratios = 0, // what the terrain types say, which gives islands
+    one_land_mass    // with lakes and a sea; every unit that walks can reach all of it
+};
+
 class Map_generator : public erhe::imgui::Imgui_window
 {
 public:
@@ -37,7 +42,7 @@ public:
     void imgui() override;
 
     // Replaces the terrain of the whole map; its size stays
-    void generate(Map& map);
+    void generate(Map& map, Land_form land_form = Land_form::from_ratios);
 
     // The next map is another one
     void randomize();
@@ -46,6 +51,8 @@ private:
     void update_elevation_terrains ();
     void generate_noise_pass       (Map& map);
     void generate_base_terrain_pass(Map& map);
+    void reduce_water              ();
+    void flood_islands             (Map& map);
     auto get_variation             (terrain_t base_terrain, float temperature, float humidity) const -> terrain_t;
     void generate_variation_pass   (Map& map);
     void apply_rule                (Map& map, const Terrain_replacement_rule& rule);

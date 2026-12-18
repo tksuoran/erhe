@@ -72,6 +72,7 @@ private:
     [[nodiscard]] auto run_point_hex (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto point_at_hex  (Tile_coordinate hex) -> std::optional<glm::vec2>; // the center, once the pointer is on the hex
     [[nodiscard]] auto run_key       (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_replay_to (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_screenshot(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_view      (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_run       (const nlohmann::json& arguments) -> Step_state;
@@ -80,6 +81,7 @@ private:
 
     // The center of an item that can be clicked and has stayed at its place for a frame
     [[nodiscard]] auto find_item      (const nlohmann::json& arguments) -> std::optional<glm::vec2>;
+    [[nodiscard]] auto list_items     () const -> nlohmann::json; // the window and the label of each item of the recorded frame
     [[nodiscard]] auto find_item_now  (const nlohmann::json& arguments) const -> std::optional<glm::vec2>;
 
     Context                               m_context;

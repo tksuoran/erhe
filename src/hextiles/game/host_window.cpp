@@ -10,6 +10,7 @@
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
 
+#include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_net/local_address.hpp"
 
@@ -17,6 +18,8 @@
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstddef>
 #include <random>
 
@@ -27,6 +30,36 @@ namespace {
 constexpr ImVec2      button_size{140.0f, 0.0f};
 constexpr int         minimum_player_count = 2;
 constexpr std::size_t max_shown_addresses  = 4;
+
+constexpr int         land_map_width       = 64;
+constexpr int         land_map_height      = 36;
+
+constexpr std::array<const char*, 2> c_map_choices{"Map of the Map Editor", "One Land Mass"}; // in the order of Map_choice
+
+// The protection of an observed game gives every turn one round (rule R4)
+[[nodiscard]] auto get_default_protection(const Host_role role) -> int
+{
+    return (role == Host_role::observer) ? 2 : Game_parameters{}.protection_turn_count;
+}
+
+[[nodiscard]] auto get_default_parameters(const Map_choice choice) -> Game_parameters
+{
+    Game_parameters parameters;
+    if (choice == Map_choice::one_land_mass) {
+        parameters.coastal_city_count    = 6;
+        parameters.land_city_count       = 14;
+        parameters.minimum_city_distance = 5;
+        parameters.starting_city_count   = 2;
+    }
+    return parameters;
+}
+
+void change_default(int& value, const int from, const int to)
+{
+    if (value == from) {
+        value = to;
+    }
+}
 
 // The lobby listens to IPv4 only (Host_settings::address)
 void find_addresses(std::vector<std::string>& out_addresses)
@@ -60,7 +93,7 @@ Host_window::Host_window(
     m_settings.player_name  = "Player 1";
     m_settings.port         = default_port;
     m_settings.player_limit = minimum_player_count;
-    set_initial_placement("", 0.36f, 0.74f);
+    set_initial_placement("", 0.36f, 0.88f);
     hide_window();
 }
 
@@ -90,6 +123,50 @@ void Host_window::set_settings(const std::string& player_name, const int port, c
 void Host_window::check_name()
 {
     m_is_name_valid = is_valid_player_name(m_settings.player_name);
+}
+
+void Host_window::set_role(const Host_role role)
+{
+    if (role == m_settings.role) {
+        return;
+    }
+    change_default(m_parameters.protection_turn_count, get_default_protection(m_settings.role), get_default_protection(role));
+    m_settings.role = role;
+    set_map_choice((role == Host_role::observer) ? Map_choice::one_land_mass : Map_choice::map_editor);
+}
+
+void Host_window::set_map_choice(const Map_choice choice)
+{
+    if (choice != m_map_choice) {
+        const Game_parameters from = get_default_parameters(m_map_choice);
+        const Game_parameters to   = get_default_parameters(choice);
+        change_default(m_parameters.coastal_city_count,    from.coastal_city_count,    to.coastal_city_count);
+        change_default(m_parameters.land_city_count,       from.land_city_count,       to.land_city_count);
+        change_default(m_parameters.minimum_city_distance, from.minimum_city_distance, to.minimum_city_distance);
+        change_default(m_parameters.starting_city_count,   from.starting_city_count,   to.starting_city_count);
+    }
+    m_map_choice = choice;
+    if ((choice == Map_choice::one_land_mass) && !m_land_map) {
+        m_land_map = std::make_unique<Map>();
+        m_land_map->reset(land_map_width, land_map_height);
+        m_map_editor.generate_land_mass(*m_land_map, Next_map::same);
+    }
+    update_game();
+}
+
+void Host_window::set_turn_limit(const int seconds)
+{
+    m_settings.turn_limit = std::chrono::seconds{std::clamp(seconds, 0, max_turn_limit_seconds)};
+}
+
+auto Host_window::is_observer() const -> bool
+{
+    return m_settings.role == Host_role::observer;
+}
+
+auto Host_window::get_map() const -> const Map&
+{
+    return (m_map_choice == Map_choice::one_land_mass) ? *m_land_map : *m_map_editor.get_map();
 }
 
 auto Host_window::get_parameters() const -> const Game_parameters&
@@ -131,7 +208,7 @@ void Host_window::on_lobby_changed()
 void Host_window::update_game()
 {
     if (is_lobby_open()) {
-        m_host_result = m_game.get_host_session()->set_game(*m_map_editor.get_map(), m_parameters); // calls on_lobby_changed()
+        m_host_result = m_game.get_host_session()->set_game(get_map(), m_parameters); // calls on_lobby_changed()
     } else {
         update_layout();
     }
@@ -140,23 +217,36 @@ void Host_window::update_game()
 void Host_window::update_layout()
 {
     const int player_count = is_lobby_open() ? static_cast<int>(m_game.get_host_session()->get_lobby().player_names.size()) : 0;
-    m_layout_result = make_city_layout(m_tiles, *m_map_editor.get_map(), m_parameters, std::max(player_count, minimum_player_count), m_layout);
+    m_layout_result = make_city_layout(m_tiles, get_map(), m_parameters, std::max(player_count, minimum_player_count), m_layout);
 }
 
 void Host_window::imgui()
 {
     ImGui::PushItemWidth(140.0f);
+    role_imgui();
     settings_imgui();
     parameters_imgui();
     layout_imgui();
     if (is_lobby_open()) {
         addresses_imgui();
-        ImGui::SeparatorText("Players");
-        lobby_players_imgui(m_tile_renderer, m_game.get_host_session()->get_lobby(), 0);
+        players_imgui();
     }
     ImGui::Spacing();
     start_imgui();
     ImGui::PopItemWidth();
+}
+
+void Host_window::players_imgui()
+{
+    const Host_session& host = *m_game.get_host_session();
+    ImGui::SeparatorText("Players");
+    lobby_players_imgui(m_tile_renderer, host.get_lobby(), host.get_player());
+    ImGui::BeginDisabled(!m_game.can_add_bot());
+    if (ImGui::Button("Add Bot", button_size)) {
+        m_game.request_add_bot();
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("A computer player that runs in this program");
 }
 
 void Host_window::addresses_imgui()
@@ -172,15 +262,35 @@ void Host_window::addresses_imgui()
     }
 }
 
+void Host_window::role_imgui()
+{
+    ImGui::BeginDisabled(is_lobby_open());
+    if (ImGui::RadioButton("Play", !is_observer())) {
+        set_role(Host_role::player);
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Observe", is_observer())) {
+        set_role(Host_role::observer);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine(0.0f, 16.0f);
+    ImGui::TextDisabled(is_observer() ? "You watch a game of AI agents and bots" : "You are the first player");
+}
+
 void Host_window::settings_imgui()
 {
     ImGui::BeginDisabled(is_lobby_open());
     ImGui::SetNextItemWidth(220.0f);
-    if (ImGui::InputText("Your Name", &m_settings.player_name)) {
+    if (!is_observer() && ImGui::InputText("Your Name", &m_settings.player_name)) {
         check_name();
     }
     ImGui::InputInt("Port", &m_settings.port, 0, 0);
     ImGui::SliderInt("Player Limit", &m_settings.player_limit, minimum_player_count, max_player_count, "%d", ImGuiSliderFlags_AlwaysClamp);
+    int turn_limit = static_cast<int>(m_settings.turn_limit.count());
+    if (ImGui::InputInt("Seconds for a Turn", &turn_limit, 0, 0)) {
+        set_turn_limit(turn_limit);
+    }
+    ImGui::SetItemTooltip("For AI agents and bots; a human has no limit. 0 is no limit.");
     ImGui::EndDisabled();
 }
 
@@ -217,13 +327,33 @@ void Host_window::parameters_imgui()
 
 void Host_window::layout_imgui()
 {
-    const Map& map = *m_map_editor.get_map();
     ImGui::SeparatorText("Map");
-    ImGui::Text("The map of the map editor, %d x %d", map.width(), map.height());
+    ImGui::SetNextItemWidth(220.0f);
+    if (ImGui::BeginCombo("##map", c_map_choices[static_cast<std::size_t>(m_map_choice)])) {
+        for (std::size_t i = 0; i < c_map_choices.size(); ++i) {
+            const Map_choice choice = static_cast<Map_choice>(i);
+            if (ImGui::Selectable(c_map_choices[i], choice == m_map_choice) && (choice != m_map_choice)) {
+                set_map_choice(choice);
+            }
+        }
+        ImGui::EndCombo();
+    } else {
+        erhe::imgui::set_item_debug_label("Map"); // ImGui tells the recorder no label of a combo
+    }
+    const Map& map = get_map();
+    ImGui::SameLine();
+    ImGui::Text("%d x %d", map.width(), map.height());
     ImGui::SameLine();
     if (ImGui::Button("Generate Map")) {
-        m_map_editor.generate_random_map();
+        if (m_map_choice == Map_choice::one_land_mass) {
+            m_map_editor.generate_land_mass(*m_land_map, Next_map::another);
+        } else {
+            m_map_editor.generate_random_map();
+        }
         update_game();
+    }
+    if (is_observer() && (m_map_choice == Map_choice::map_editor)) {
+        ImGui::TextColored(warning_color, "Bots cross no water: on islands they never meet");
     }
     const bool has_all_cities =
         (m_layout.coastal_city_count == m_parameters.coastal_city_count) &&
@@ -239,13 +369,17 @@ void Host_window::layout_imgui()
 
 void Host_window::start_imgui()
 {
-    const bool is_open = is_lobby_open();
+    const bool is_open    = is_lobby_open();
+    const bool is_name_ok = m_is_name_valid || is_observer();
     if (is_open) {
         const int  player_count = static_cast<int>(m_game.get_host_session()->get_lobby().player_names.size());
         const bool can_start    = (player_count >= minimum_player_count) && (m_layout_result == Setup_result::ok);
         ImGui::BeginDisabled(!can_start);
         if (ImGui::Button("Start", button_size)) {
             m_host_result = m_game.get_host_session()->start_game();
+            if (m_host_result == Host_result::ok) {
+                m_game.on_hosted_game_started();
+            }
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
@@ -253,7 +387,7 @@ void Host_window::start_imgui()
             m_game.request_leave();
         }
     } else {
-        ImGui::BeginDisabled(!m_is_name_valid);
+        ImGui::BeginDisabled(!is_name_ok);
         if (ImGui::Button("Open Lobby", button_size)) {
             open_lobby();
         }
@@ -262,7 +396,7 @@ void Host_window::start_imgui()
     ImGui::SameLine();
     const bool back_pressed = ImGui::Button("Back to Menu", button_size);
 
-    if (!m_is_name_valid) {
+    if (!is_name_ok) {
         ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
     } else if (m_layout_result != Setup_result::ok) {
         ImGui::TextColored(bad_color, "%s", c_str(m_layout_result));
@@ -271,7 +405,7 @@ void Host_window::start_imgui()
     } else if (m_host_result != Host_result::ok) {
         ImGui::TextColored(bad_color, "%s", c_str(m_host_result));
     } else if (is_open && (m_game.get_host_session()->get_lobby().player_names.size() < static_cast<std::size_t>(minimum_player_count))) {
-        ImGui::TextColored(waiting_color, "Waiting for the others");
+        ImGui::TextColored(waiting_color, is_observer() ? "Waiting for two players; Add Bot adds one" : "Waiting for the others");
     } else {
         ImGui::TextUnformatted("");
     }

@@ -44,6 +44,8 @@ erhe_target_sources_grouped(
     game/map_presenter.hpp
     game/oracle_window.cpp
     game/oracle_window.hpp
+    game/replay_window.cpp
+    game/replay_window.hpp
     game/reports_window.cpp
     game/reports_window.hpp
     game/selection_window.cpp

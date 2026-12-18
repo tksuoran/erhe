@@ -25,6 +25,8 @@ erhe_target_sources_grouped(
     exchange.hpp
     known_state.cpp
     known_state.hpp
+    map_view_source.cpp
+    map_view_source.hpp
     matchup_matrix.cpp
     matchup_matrix.hpp
     oracle_explorer.cpp
@@ -39,6 +41,8 @@ erhe_target_sources_grouped(
     region_map.hpp
     rejoin_store.cpp
     rejoin_store.hpp
+    replay_control.cpp
+    replay_control.hpp
     report.cpp
     report.hpp
     unit_orders.cpp

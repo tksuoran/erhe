@@ -186,6 +186,22 @@ auto Host_session::get_live_recording() const -> std::shared_ptr<const Game_reco
     return is_open ? m_recording : nullptr;
 }
 
+auto Host_session::get_public_status() const -> Public_status
+{
+    Public_status status;
+    if (m_state.players.empty()) {
+        return status;
+    }
+    status.turn           = m_state.turn;
+    status.round          = m_state.round;
+    status.current_player = m_state.current_player;
+    status.winner         = m_state.winner;
+    for (std::size_t player = 0; player < m_state.players.size(); ++player) {
+        status.eliminated[player] = m_state.players[player].eliminated;
+    }
+    return status;
+}
+
 auto Host_session::resign_away_player(const int player) -> Host_result
 {
     if (m_session_state != Session_state::playing) {

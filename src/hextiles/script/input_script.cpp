@@ -178,6 +178,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("key"       )) { return run_key       (step.at("key"       )); }
     if (step.contains("screenshot")) { return run_screenshot(step.at("screenshot")); }
     if (step.contains("view"      )) { return run_view      (step.at("view"      )); }
+    if (step.contains("replay_to" )) { return run_replay_to (step.at("replay_to" )); }
     if (step.contains("quit"      )) { m_steps.resize(1); return Step_state::done; }
     if (step.contains("run")) {
         return run_run(step.at("run"));
@@ -190,7 +191,12 @@ auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
 {
     m_context.menu_window.show_host_window();
     Host_window& host_window = m_context.menu_window.get_game().get_host_window();
-    host_window.set_settings(arguments.at("name").get<std::string>(), arguments.at("port").get<int>(), arguments.value("player_limit", 2));
+    host_window.set_role((arguments.value("role", "player") == "observer") ? Host_role::observer : Host_role::player);
+    if (arguments.contains("map")) {
+        host_window.set_map_choice((arguments.at("map").get<std::string>() == "one_land_mass") ? Map_choice::one_land_mass : Map_choice::map_editor);
+    }
+    host_window.set_turn_limit(arguments.value("turn_limit", 60));
+    host_window.set_settings(arguments.value("name", "Player 1"), arguments.at("port").get<int>(), arguments.value("player_limit", 2));
     if (arguments.contains("parameters")) {
         Game_parameters parameters = host_window.get_parameters();
         read_parameters(arguments.at("parameters"), parameters);
@@ -214,7 +220,9 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     Game&                    game    = m_context.menu_window.get_game();
     const Player_control&    control = game.get_control();
     const Session* const     session = game.get_session();
-    const Player_view* const view    = control.get_view();
+    const Map_view_source&   source  = game.get_view_source();
+    const Replay_control&    replay  = game.get_replay_control();
+    const Player_view* const view    = source.get_view();
     if (name == "item") {
         return find_item(value).has_value();
     }
@@ -244,6 +252,27 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     }
     if (name == "min_new_reports") {
         return static_cast<int>(control.get_reports().get_new_count()) >= value.get<int>();
+    }
+    if (name == "replay") {
+        return replay.is_open() == value.get<bool>();
+    }
+    if (name == "replay_playing") {
+        return replay.is_playing() == value.get<bool>();
+    }
+    if (name == "replay_at_end") {
+        return replay.is_open() && ((replay.get_position() == replay.get_end()) == value.get<bool>());
+    }
+    if (name == "replay_position") {
+        return replay.is_open() && (replay.get_position() == value.get<std::size_t>());
+    }
+    if (name == "min_replay_position") {
+        return replay.is_open() && (replay.get_position() >= value.get<std::size_t>());
+    }
+    if (name == "min_replay_end") {
+        return replay.is_open() && (replay.get_end() >= value.get<std::size_t>());
+    }
+    if (name == "min_reports") {
+        return source.get_reports().get_reports().size() >= value.get<std::size_t>();
     }
     if (name == "away_players") {
         return (session != nullptr) && (static_cast<int>(session->get_away_players().size()) == value.get<int>());
@@ -290,6 +319,20 @@ auto Input_script::find_item_now(const nlohmann::json& arguments) const -> std::
         --index;
     }
     return std::nullopt;
+}
+
+auto Input_script::list_items() const -> nlohmann::json
+{
+    const erhe::imgui::Imgui_item_recorder& recorder = m_context.imgui_host.get_item_recorder();
+    nlohmann::json                          items    = nlohmann::json::array();
+    for (const erhe::imgui::Item_record& record : recorder.get_records()) {
+        const ImGuiWindow* const window = find_window(*m_context.imgui_host.get_imgui_context(), record.window_id);
+        const std::string_view   label  = get_shown_label(recorder.get_label(record));
+        if ((window != nullptr) && !label.empty()) {
+            items.push_back(nlohmann::json::array({get_shown_label(window->RootWindow->Name), label}));
+        }
+    }
+    return items;
 }
 
 auto Input_script::find_item(const nlohmann::json& arguments) -> std::optional<glm::vec2>
@@ -393,6 +436,19 @@ auto Input_script::run_key(const nlohmann::json& arguments) -> Step_state
     return Step_state::done;
 }
 
+auto Input_script::run_replay_to(const nlohmann::json& arguments) -> Step_state
+{
+    Replay_control&   replay   = m_context.menu_window.get_game().get_replay_control();
+    const std::size_t position = arguments.get<std::size_t>();
+    if (!replay.is_open() || (replay.get_end() < position)) {
+        m_status = "the game has no such position yet";
+        return Step_state::running;
+    }
+    replay.pause();
+    replay.go_to(position);
+    return Step_state::done;
+}
+
 auto Input_script::run_screenshot(const nlohmann::json& arguments) -> Step_state
 {
     if (m_phase < screenshot_settle_frames) {
@@ -406,10 +462,16 @@ auto Input_script::run_screenshot(const nlohmann::json& arguments) -> Step_state
 // Written under another name first, so that nobody reads half of it
 auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
 {
+    if (m_item_phase == Item_phase::record) {
+        m_context.imgui_host.request_item_recording();
+        m_item_phase = Item_phase::look;
+        return Step_state::running;
+    }
     const std::filesystem::path path{arguments.get<std::string>()};
     std::filesystem::path       partial_path = path;
     partial_path += ".partial";
     nlohmann::json       summary       = make_view_summary(m_context.tiles, m_context.menu_window.get_game());
+    summary["items"] = list_items();
     const Oracle_window& oracle_window = m_context.menu_window.get_oracle_window();
     summary["oracle"] = oracle_window.is_window_visible() ? make_oracle_summary(m_context.tiles, oracle_window.get_explorer()) : nlohmann::json{};
     {

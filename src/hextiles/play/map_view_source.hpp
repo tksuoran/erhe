@@ -1,0 +1,71 @@
+#pragma once
+
+#include "coordinate.hpp"
+#include "types.hpp"
+
+#include <functional>
+#include <optional>
+#include <span>
+
+namespace hextiles {
+
+class Player_view;
+class Report_log;
+class Tiles;
+class Unit;
+
+enum class Control_change : unsigned int {
+    selection = 0,
+    view,         // the selection can have changed too
+    turn_started  // follows the view; the first unit that can act is selected
+};
+
+// What the selected unit can do with a neighbor hex
+enum class Neighbor_use : unsigned int {
+    none = 0,
+    move,
+    unload,
+    attack
+};
+
+class Neighbor_hex
+{
+public:
+    Tile_coordinate position;
+    Neighbor_use    use{Neighbor_use::none};
+};
+
+// What the map, the selection and the reports show: the game of a player or a replay. Nothing here commands.
+class Map_view_source
+{
+public:
+    using Change_handler = std::function<void(Control_change change)>;
+
+    virtual ~Map_view_source() noexcept;
+
+    void set_change_handler(Change_handler handler);
+
+    virtual void select_hex (Tile_coordinate position) = 0; // again: the next unit in the hex
+    virtual void select_unit(unit_id_t unit) = 0;
+
+    [[nodiscard]] virtual auto get_view         () const -> const Player_view* = 0; // nullptr when there is no game
+    [[nodiscard]] virtual auto get_selected_hex () const -> std::optional<Tile_coordinate> = 0;
+    [[nodiscard]] virtual auto get_selected_unit() const -> const Unit* = 0;
+    [[nodiscard]] virtual auto get_neighbors    () const -> std::span<const Neighbor_hex> = 0;    // of the selected unit
+    [[nodiscard]] virtual auto get_move_to_path () const -> std::span<const Tile_coordinate> = 0; // of the selected unit
+    [[nodiscard]] virtual auto get_reports      () const -> const Report_log& = 0;
+
+protected:
+    void notify(Control_change change) const;
+
+private:
+    Change_handler m_change_handler;
+};
+
+// Of the uncarried units in Player_view::own_units that stand in the hex: the one after the selected unit, the city first; no_unit_id when none
+[[nodiscard]] auto find_next_unit(const Tiles& tiles, const Player_view& view, Tile_coordinate position, unit_id_t selected_unit) -> unit_id_t;
+
+// A city that the view shows, of anyone
+[[nodiscard]] auto has_city_unit(const Tiles& tiles, const Player_view& view, Tile_coordinate position) -> bool;
+
+} // namespace hextiles

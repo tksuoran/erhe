@@ -5,9 +5,7 @@
 
 namespace hextiles {
 
-namespace {
-
-[[nodiscard]] auto make_full_event(const Game_event& event) -> Known_event
+auto make_full_event(const Game_event& event) -> Known_event
 {
     Known_event known{.type = event.type, .cause = event.cause, .player = event.player};
     if ((event.type == Event_type::player_eliminated) || (event.type == Event_type::game_won)) {
@@ -22,8 +20,6 @@ namespace {
         known.other_location = event.other_location;
     }
     return known;
-}
-
 }
 
 void make_full_view(const Game_state& state, const std::span<const Game_event> events, Player_view& out_view)

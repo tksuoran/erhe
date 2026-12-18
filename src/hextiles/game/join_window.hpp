@@ -1,5 +1,7 @@
 #pragma once
 
+#include "types.hpp"
+
 #include "erhe_imgui/imgui_window.hpp"
 
 #include <string>
@@ -16,7 +18,9 @@ class Tile_renderer;
 
 constexpr int default_port = 34567;
 
-// The players of a lobby with their colors
+[[nodiscard]] auto get_note(Seat_kind kind) -> const char*; // behind a name; empty for a human
+
+// The players of a lobby with their colors and kinds, and whether the host observes
 void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby, int own_player);
 
 class Join_window : public erhe::imgui::Imgui_window

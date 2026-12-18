@@ -11,14 +11,16 @@ design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md).
 | --- | --- |
 | `core/` | `hextiles_core`: the game state, the rules, the view of a player |
 | `net/` | `hextiles_net`: the protocol, `Host_session` and `Client_session` |
-| `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports; the bot; what the battle oracle tells about the unit types |
+| `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports; how a game is watched (`Replay_control`); the bot; what the battle oracle tells about the unit types |
 | `sim/` | `hextiles_sim`: runs the rules without a window to measure them |
-| `game/` | the windows to host, join and play, the battle oracle window, and what the map shows of the view (`Map_presenter`) |
+| `game/` | the windows to host, join, play and observe, the battle oracle window, and what the map shows of the view (`Map_presenter`) |
 | `script/` | `--script` |
 | `map_editor/`, `map_generator/`, `type_editors/` | the editors |
 
-The three libraries and `hextiles_sim` link no graphics, window or ImGui library; the libraries have their tests beside them. The windows read a
-`Player_control`, which knows only the `Player_view` of its session, also on the computer of the host. `Game::update()`
+The three libraries and `hextiles_sim` link no graphics, window or ImGui library; the libraries have their tests beside them. The map, Selection
+and Reports read a `Map_view_source` (`play/map_view_source.hpp`): the view, the selection and the reports, and nothing that commands. It is the
+`Player_control`, which knows only the `Player_view` of its session, also on the computer of the host, or the `Replay_control` of an observer
+("Observing a game"). `Game::show_source()` chooses; only with a `Player_control` do the windows have commands and attack odds. `Game::update()`
 polls the session once per frame. The windows use the session while they draw, so they only request a new one or to
 leave (`Game::request_join()` and the like), and the next `update()` carries the last request out. `Player_control` answers "what can this unit do" with the rules of `core/` on a
 `Known_state`, a game state made of the view.
@@ -47,6 +49,7 @@ when the host leaves, so a host who is out of the game stays until it is over.
 | Join Game | Name, address and port; the lobby; the games to come back to |
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
 | Game | Whose turn it is, End Round, who is away or out, Resign, Battle Oracle, Leave Game |
+| Replay | For a host that observes: where it is in the game, the pace and whose eyes ("Observing a game") |
 | Selection | The selected hex and its units; production and name of a city; capturing a city, loading and unloading |
 | Reports | What happened; a click shows the place |
 | Battle Oracle | What every unit type does to every other one ("Battle oracle window") |
@@ -55,7 +58,8 @@ The Window menu brings back a window that was closed with its X.
 
 ## Playing
 
-The host chooses the parameters and the map, which is the map of the map editor; Generate Map makes another one. The
+The host chooses the parameters and the map: the map of the map editor, which is islands, or One Land Mass, 64 x 36 hexes with a quarter
+of water, on which every unit that walks can reach all of the land. Generate Map makes another one of the chosen kind. The
 seed stays on the computer of the host. The lobby shows up to four IPv4 addresses of this computer
 (`erhe::net::get_local_addresses()`, asked when the lobby opens); which one is right depends on the network of the
 others. A player who leaves the lobby frees the place, and the players behind move up.
@@ -88,6 +92,15 @@ Reports marked New came during the turns of the others; End Round marks them as 
 
 A player without units and cities is out and can watch what it knows of the map while the others play on. The last
 player left wins.
+
+### Bots
+
+Add Bot in the lobby of the host adds a computer player, also to a game with humans. Bots cross no water, so a game of bots needs One Land
+Mass: on islands they never meet. Seconds for a Turn limits the turns of bots and AI agents ("Turn time limit").
+
+`Game` owns the bots of its process. Each is a `Bot_player` that joins through 127.0.0.1 like any other player and is polled once per frame
+after the host session, so it plays at most one command in a frame. Leaving the game, closing the lobby and the end of the program close the
+host session and then drop the bots. A bot that loses its connection, because the process stood still, rejoins.
 
 ### Away players
 
@@ -136,8 +149,8 @@ The messages have a version (`protocol_version`, now 4); the host refuses a play
 kind of each seat and the `Host_role`. A kind is what the client says of itself; the host can not prove it.
 
 `Host_settings::role` is the role of the host. As `player` it is player 0 and human. As `observer` it has no seat, no view and no
-commands, needs no name, and every player is a connection, so player 0 is the first who joined. The windows host as `player` and
-join as `human`.
+commands, needs no name, and every player is a connection, so player 0 is the first who joined. Host Game has both roles, and Join Game
+joins as `human`.
 
 ## Turn time limit
 
@@ -157,11 +170,39 @@ turn of its seat is executed as that turn's command, since the host can not tell
 (-1) for a seat without a limit. The client checks the range 0 to `max_turn_limit_seconds`.
 `Client_session::get_turn_seconds_left()` counts down from it, and is empty when it is not the player's turn or the seat has no limit.
 
+## Observing a game
+
+1. In Host Game choose Observe. This also chooses One Land Mass and 2 protected turns, which give every turn one round, unless something
+   else was set before.
+2. Open the lobby. Add Bot fills places with bots; others join from any computer. Start needs two players.
+3. The whole game is shown as it goes on, with all units. The Replay window below the map has everything else:
+
+| Control | Does |
+| --- | --- |
+| < Turn, < Round, < Command | Back to the beginning of the turn of all players, of the round of one, or by one command; again: the one before it |
+| Command >, Round >, Turn > | Forward, up to what has happened so far. Every step pauses |
+| Play, Pause | The game of the players goes on during a pause |
+| Live | Jumps to what happens now and plays on |
+| 4 per second | The commands shown in a second: 1, 4, 16, 64, or as they come |
+| Whole map | Or what one player sees; the reports are then those of the player |
+
+Bots play faster than 64 commands per second can show, so the replay falls behind ("Playing, 120 behind"). A click on a hex shows its units,
+of anyone; there is nothing to command. After the end the game can be watched again until Leave Game.
+
+When a human plays, the host only serves: the Game window says why there is nothing to watch, and tells whose turn it is, who is
+away and who is out. There is no map, no Replay window and no item for it in the Window menu.
+
+`Replay_control` (`play/replay_control.hpp`) is a `Replay` with a position, a pace, a chosen view and a selection; it holds the recording for as
+long as the `Replay`. `Game::update()` gives it the time. Several commands that are due in one frame make one change of the view, and a paused
+replay does nothing. Reports are made from the recorded events for the chosen view; after a jump or a step back they cover the last 300
+commands. Every time `Replay_control` opens, it starts at the beginning with the whole map.
+
 ## Observing gate
 
 `Host_session::get_live_recording()` gives the recording of the running game, also after its end until the host closes it, when the
 host is an observer and no seat is `human`, whether that player is away or out. Otherwise it is nullptr. It is the only way from
-the state of the host to a screen: the other accessors give the view of the host's own player and what the lobby shows. The trust
+the state of the host to a screen: the other accessors give the view of the host's own player, what the lobby shows, and with
+`get_public_status()` what every player's view has (turn, round, current player, who is out, the winner). The trust
 is in the person at the host, whose program knows the seed of any game: the gate makes sure that the program holds no seat
 while it observes, and every player sees in the lobby that the host observes.
 
@@ -327,16 +368,17 @@ step has another value). The log names each step and the reason when one fails.
 
 | Step | Does |
 | --- | --- |
-| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed` too |
+| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed` too. Also `role` (`player`, `observer`), `turn_limit` in seconds and `map` (`map_editor`, `one_land_mass`) |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
-| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `away_players` (how many), `game_over`, `item` (as in `click`) |
+| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded) |
+| `{"replay_to": <position>}` | Pauses the replay and goes to the position, a count of commands, once the recording has it |
 | `{"click": {"item", "window", "index"}}`, `{"click": "<item>"}` | Left click on an ImGui item by the label it shows |
 | `{"enter": {"item", "window", "index", "text"}}` | Replaces the text of a field |
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |
 | `{"point_hex": {"x", "y"}}` | Moves the pointer onto a hex of the map, scrolled into view, without a click |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `replay` the state of the Replay window or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -344,4 +386,5 @@ With `view` and `run` another program plays step by step: `scripts/hextiles_veri
 processes and plays the beginning of a game and a short whole one (`--only-game`), kills a client that comes back as a
 new process (`--only-rejoin`), and plays a whole game of four processes in which it compares the view of each player
 with the units of the others (`--only-players`). It
-compares the battle oracle window with the matrix of `hextiles_sim` (`--only-oracle`).
+compares the battle oracle window with the matrix of `hextiles_sim` (`--only-oracle`), and watches a game of two bots to its end
+(`--only-observe`).

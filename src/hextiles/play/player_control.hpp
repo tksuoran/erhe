@@ -5,6 +5,7 @@
 #include "enemy_memory.hpp"
 #include "game_rules.hpp"
 #include "known_state.hpp"
+#include "map_view_source.hpp"
 #include "player_view.hpp"
 #include "report.hpp"
 #include "types.hpp"
@@ -12,7 +13,6 @@
 
 #include <array>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -23,47 +23,23 @@ namespace hextiles {
 class Session;
 class Tiles;
 
-enum class Control_change : unsigned int {
-    selection = 0,
-    view,         // the selection can have changed too
-    turn_started  // follows the view; the first unit that can act is selected
-};
-
-// What the selected unit can do with a neighbor hex
-enum class Neighbor_use : unsigned int {
-    none = 0,
-    move,
-    unload,
-    attack
-};
-
-class Neighbor_hex
-{
-public:
-    Tile_coordinate position;
-    Neighbor_use    use{Neighbor_use::none};
-};
-
 // How one player plays through a session: the selection, the commands to the selected unit, the orders that go on by
 // themselves, and the reports. One command at a time is on its way; until it is answered no other is sent.
-class Player_control
+class Player_control : public Map_view_source
 {
 public:
-    using Change_handler = std::function<void(Control_change change)>;
-
     explicit Player_control(const Tiles& tiles);
 
     // Takes the view and the result handler of the session; nullptr ends the play.
     // The session must outlive the play or set_session(nullptr).
-    void set_session       (Session* session);
-    void set_change_handler(Change_handler handler);
+    void set_session(Session* session);
 
     // For a lost connection: the view, the selection and the reports stay, and nothing can be commanded
     void on_session_closed();
 
     // Selection
-    void select_hex (Tile_coordinate position); // again: the next own unit in the hex
-    void select_unit(unit_id_t unit);
+    void select_hex (Tile_coordinate position) override; // again: the next own unit in the hex
+    void select_unit(unit_id_t unit) override;
     void select_next(Search_direction direction);
 
     // The hex under the pointer of the player; empty when none. The odds of an attack on a visible enemy there follow.
@@ -84,19 +60,19 @@ public:
     void end_round     ();
     void resign        (); // also outside the own turn; after the command that is on its way
 
-    [[nodiscard]] auto get_view           () const -> const Player_view*; // nullptr when there is no game
+    [[nodiscard]] auto get_view           () const -> const Player_view* override;
     [[nodiscard]] auto is_connected       () const -> bool; // the session is not closed
     [[nodiscard]] auto is_own_turn        () const -> bool;
     [[nodiscard]] auto can_command        () const -> bool; // on the own turn, when no command is on its way
     [[nodiscard]] auto is_playing         () const -> bool; // in the game, and it is not over
     [[nodiscard]] auto is_busy            () const -> bool; // a command is on its way
-    [[nodiscard]] auto get_selected_hex   () const -> std::optional<Tile_coordinate>;
-    [[nodiscard]] auto get_selected_unit  () const -> const Unit*;
-    [[nodiscard]] auto get_neighbors      () const -> std::span<const Neighbor_hex>;    // of the selected unit
-    [[nodiscard]] auto get_move_to_path   () const -> std::span<const Tile_coordinate>; // of the selected unit
+    [[nodiscard]] auto get_selected_hex   () const -> std::optional<Tile_coordinate> override;
+    [[nodiscard]] auto get_selected_unit  () const -> const Unit* override;
+    [[nodiscard]] auto get_neighbors      () const -> std::span<const Neighbor_hex> override;
+    [[nodiscard]] auto get_move_to_path   () const -> std::span<const Tile_coordinate> override;
     [[nodiscard]] auto get_orders         () const -> const Unit_orders&;
     [[nodiscard]] auto get_waiting_count  () const -> int; // units that can still act, updated with the view and the orders
-    [[nodiscard]] auto get_reports        () const -> const Report_log&;
+    [[nodiscard]] auto get_reports        () const -> const Report_log& override;
     [[nodiscard]] auto get_message        () const -> const std::string&; // why something did not happen, or empty
     [[nodiscard]] auto get_known_state    () const -> const Game_state&;
 
@@ -118,11 +94,9 @@ private:
     void update_hints (); // what depends on the selection, the view and the orders
     void update_odds  (); // when the pointed hex, the selection or the view changes
     [[nodiscard]] auto has_visible_enemy(Tile_coordinate position) const -> bool;
-    void notify       (Control_change change) const;
 
     const Tiles&   m_tiles;
     Session*       m_session{nullptr};
-    Change_handler m_change_handler;
 
     Known_state                            m_known;
     Enemy_memory                           m_enemies;

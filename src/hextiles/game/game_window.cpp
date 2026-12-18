@@ -11,6 +11,7 @@
 #include <imgui/imgui.h>
 
 #include <string>
+#include <vector>
 
 namespace hextiles {
 
@@ -59,6 +60,7 @@ auto Game_window::flags() -> ImGuiWindowFlags
 void Game_window::start()
 {
     m_has_shown_outcome = false;
+    m_resigning_player  = 0;
     show_window();
 }
 
@@ -66,6 +68,10 @@ void Game_window::imgui()
 {
     const Session* const session = m_game.get_session();
     if (session == nullptr) {
+        return;
+    }
+    if (m_game.is_observer() && (session->get_session_state() == Session_state::playing)) {
+        observer_imgui(*m_game.get_host_session());
         return;
     }
     const bool               is_closed = session->get_session_state() == Session_state::closed;
@@ -84,6 +90,54 @@ void Game_window::imgui()
     if (is_closed || (view == nullptr) || (view->winner != no_player) || view->players[view->player].eliminated) {
         outcome_imgui(view);
     }
+}
+
+void Game_window::observer_imgui(Host_session& host)
+{
+    const Replay_control& replay = m_game.get_replay_control();
+    if (replay.is_open()) {
+        big_text("Observing", good_color);
+        ImGui::TextWrapped("The Replay window has the pace, the steps and whose eyes you look through.");
+    } else {
+        const Public_status status = host.get_public_status();
+        big_text((status.winner != no_player) ? "The game is over" : "Hosting", waiting_color);
+        if (!replay.get_error().empty()) {
+            ImGui::TextWrapped("%s", replay.get_error().c_str());
+        } else {
+            ImGui::TextWrapped("You can not watch this game, because a human plays in it. Only a game of AI agents and bots can be watched.");
+        }
+        ImGui::Spacing();
+        const std::vector<std::string>& names = host.get_lobby().player_names;
+        if (status.winner != no_player) {
+            ImGui::TextWrapped("%s has won the game", names[status.winner].c_str());
+        } else {
+            ImGui::TextWrapped("Turn %d, round %d of %s", status.turn, status.round, names[status.current_player].c_str());
+        }
+    }
+    observer_players_imgui(host);
+    ImGui::Spacing();
+    leave_imgui();
+}
+
+// Who is out is told as of the moment that is shown
+void Game_window::observer_players_imgui(Host_session& host)
+{
+    const Public_status      status = host.get_public_status();
+    const Lobby_state&       lobby  = host.get_lobby();
+    const Player_view* const view   = m_game.get_replay_control().get_view();
+    const int current_player = (view != nullptr) ? view->current_player : status.current_player;
+    ImGui::SeparatorText("Players");
+    for (int player = 0; player < static_cast<int>(lobby.player_names.size()); ++player) {
+        const bool is_out = (view != nullptr) ? view->players[player].eliminated : status.eliminated[player];
+        m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(player, player_icon_unit_type), 2);
+        ImGui::SameLine();
+        const ImVec4& color = ImGui::GetStyle().Colors[(player == current_player) ? ImGuiCol_Text : ImGuiCol_TextDisabled];
+        ImGui::TextColored(color, "%s%s%s", lobby.player_names[player].c_str(), get_note(lobby.player_kinds[player]), is_out ? " (out of the game)" : "");
+        if (!status.eliminated[player] && host.is_away(player)) {
+            away_imgui(lobby.player_names[player], player);
+        }
+    }
+    resign_away_player_imgui(lobby.player_names[m_resigning_player]);
 }
 
 void Game_window::rejoin_button()
@@ -164,7 +218,6 @@ void Game_window::commands_imgui()
 
 void Game_window::players_imgui(const Player_view& view)
 {
-    bool opens_resign_popup = false;
     ImGui::SeparatorText("Players");
     for (int player = 0; player < static_cast<int>(view.players.size()); ++player) {
         const Public_player& public_player = view.players[player];
@@ -179,33 +232,40 @@ void Game_window::players_imgui(const Player_view& view)
             ImGui::TextDisabled("%s%s", public_player.name.c_str(), note);
         }
         if (is_away) {
-            same_line_if_fits("away");
-            ImGui::TextColored(warning_color, "away");
-            if ((m_game.get_host_session() != nullptr) && (view.winner == no_player)) {
-                const std::string label = fmt::format("Resign {}", public_player.name);
-                same_line_if_fits(label.c_str());
-                ImGui::PushID(player);
-                if (ImGui::Button(label.c_str())) {
-                    m_resigning_player = player;
-                    opens_resign_popup = true;
-                }
-                ImGui::PopID();
-            }
+            away_imgui(public_player.name, player);
         }
     }
-    if (opens_resign_popup) {
-        ImGui::OpenPopup(resign_other_popup);
-    }
-    resign_away_player_imgui(view);
+    resign_away_player_imgui(view.players[m_resigning_player].name);
 }
 
-void Game_window::resign_away_player_imgui(const Player_view& view)
+void Game_window::away_imgui(const std::string& name, const int player)
 {
+    same_line_if_fits("away");
+    ImGui::TextColored(warning_color, "away");
+    const Host_session* const host = m_game.get_host_session();
+    if ((host == nullptr) || (host->get_public_status().winner != no_player)) {
+        return;
+    }
+    const std::string label = fmt::format("Resign {}", name);
+    same_line_if_fits(label.c_str());
+    ImGui::PushID(player);
+    if (ImGui::Button(label.c_str())) {
+        m_resigning_player   = player;
+        m_opens_resign_popup = true; // the popup belongs to the window, not to this ID
+    }
+    ImGui::PopID();
+}
+
+void Game_window::resign_away_player_imgui(const std::string& name)
+{
+    if (m_opens_resign_popup) {
+        m_opens_resign_popup = false;
+        ImGui::OpenPopup(resign_other_popup);
+    }
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
     if (!ImGui::BeginPopupModal(resign_other_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         return;
     }
-    const std::string& name = view.players[m_resigning_player].name;
     ImGui::Text("The units and cities of %s are removed, and %s can not play on.", name.c_str(), name.c_str());
     const bool is_away = m_game.get_session()->is_away(m_resigning_player);
     if (is_away && ImGui::Button("Resign Player", popup_button_size)) {

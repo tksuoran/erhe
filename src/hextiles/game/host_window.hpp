@@ -3,9 +3,11 @@
 #include "game_setup.hpp"
 #include "game_state.hpp"
 #include "host_session.hpp"
+#include "map.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -18,6 +20,11 @@ class Map_editor;
 class Menu_window;
 class Tile_renderer;
 class Tiles;
+
+enum class Map_choice : unsigned int {
+    map_editor = 0,
+    one_land_mass // for bots, which cross no water
+};
 
 // The choices for a new game, and its lobby
 class Host_window : public erhe::imgui::Imgui_window
@@ -39,6 +46,9 @@ public:
     void open            (); // shows the window with a new seed
     void on_lobby_changed();
     void set_settings    (const std::string& player_name, int port, int player_limit);
+    void set_role        (Host_role role); // with the map, the protection and the cities that suit it, where nothing else was set
+    void set_map_choice  (Map_choice choice);
+    void set_turn_limit  (int seconds);
     void set_parameters  (const Game_parameters& parameters);
     void open_lobby      ();
     void on_lobby_opened (Host_result result); // what open_lobby() led to, also when there is no lobby
@@ -47,6 +57,8 @@ public:
 
 private:
     void settings_imgui  ();
+    void role_imgui      ();
+    void players_imgui   ();
     void parameters_imgui();
     void layout_imgui    ();
     void start_imgui     ();
@@ -56,6 +68,8 @@ private:
     void check_name      (); // after a change of the name
 
     [[nodiscard]] auto is_lobby_open() const -> bool;
+    [[nodiscard]] auto is_observer  () const -> bool;
+    [[nodiscard]] auto get_map      () const -> const Map&;
 
     Game&          m_game;
     Map_editor&    m_map_editor;
@@ -65,12 +79,15 @@ private:
 
     Host_settings   m_settings;
     bool            m_is_name_valid{true};
+    Map_choice      m_map_choice   {Map_choice::map_editor};
     Game_parameters m_parameters;
     Host_result     m_host_result{Host_result::ok}; // of the last attempt to open the lobby or start the game
 
     std::vector<std::string> m_addresses; // of this computer, when the lobby was opened
 
-    // What the seed and the other parameters give on the map of the map editor
+    std::unique_ptr<Map> m_land_map; // once one land mass was chosen
+
+    // What the seed and the other parameters give on the map
     City_layout  m_layout;
     Setup_result m_layout_result{Setup_result::too_few_cities};
 };

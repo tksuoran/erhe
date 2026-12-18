@@ -14,6 +14,7 @@
 #include <imgui/imgui.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
+#include <algorithm>
 #include <span>
 
 namespace hextiles {
@@ -24,12 +25,33 @@ constexpr int player_icon_unit_type = 7; // Panzer
 
 }
 
+// What the seat says of itself; nothing for a human
+[[nodiscard]] auto get_note(const Seat_kind kind) -> const char*
+{
+    switch (kind) {
+        case Seat_kind::agent: return " - AI agent";
+        case Seat_kind::bot:   return " - bot";
+        default:               return "";
+    }
+}
+
 void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby, const int own_player)
 {
+    const bool is_observed = lobby.host_role == Host_role::observer;
+    if (is_observed) {
+        const bool has_human = std::find(lobby.player_kinds.begin(), lobby.player_kinds.end(), Seat_kind::human) != lobby.player_kinds.end();
+        ImGui::PushStyleColor(ImGuiCol_Text, waiting_color);
+        ImGui::TextWrapped("%s", has_human ? "The host does not play, and can not watch while a human plays" : "The host does not play and watches the whole game");
+        ImGui::PopStyleColor();
+    }
     for (int player = 0; player < static_cast<int>(lobby.player_names.size()); ++player) {
         tile_renderer.unit_image(tile_renderer.get_single_unit_tile(player, player_icon_unit_type), 2);
         ImGui::SameLine();
-        ImGui::Text("%s%s%s", lobby.player_names[player].c_str(), (player == 0) ? " (host)" : "", (player == own_player) ? " (you)" : "");
+        const bool is_host = !is_observed && (player == 0);
+        ImGui::Text(
+            "%s%s%s%s",
+            lobby.player_names[player].c_str(), is_host ? " (host)" : "", (player == own_player) ? " (you)" : "", get_note(lobby.player_kinds[player])
+        );
     }
     const int free_count = lobby.max_player_count - static_cast<int>(lobby.player_names.size());
     if (free_count > 0) {

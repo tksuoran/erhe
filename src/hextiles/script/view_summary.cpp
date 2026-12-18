@@ -3,6 +3,7 @@
 #include "game/game.hpp"
 #include "oracle_explorer.hpp"
 #include "player_control.hpp"
+#include "replay_control.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
 
@@ -30,11 +31,13 @@ namespace {
     return nlohmann::json::array({position.x, position.y});
 }
 
-[[nodiscard]] auto to_json(const Tiles& tiles, const Unit_orders& orders, const Unit& unit) -> nlohmann::json
+// The orders of a replay are nullptr
+[[nodiscard]] auto to_json(const Tiles& tiles, const Unit_orders* const orders, const Unit& unit) -> nlohmann::json
 {
-    const std::optional<Tile_coordinate> move_to = orders.get_move_to(unit.id);
+    const std::optional<Tile_coordinate> move_to = (orders != nullptr) ? orders->get_move_to(unit.id) : std::nullopt;
     return nlohmann::json{
         {"id",                  unit.id},
+        {"player",              unit.player},
         {"type",                tiles.get_unit_type(unit.type).name},
         {"is_city",             is_city(tiles, unit)},
         {"location",            to_json(unit.location)},
@@ -44,13 +47,13 @@ namespace {
         {"name",                unit.name},
         {"production",          (unit.production == Unit_none) ? std::string{} : tiles.get_unit_type(unit.production).name},
         {"production_progress", unit.production_progress},
-        {"is_waiting",          orders.is_waiting(unit.id)},
-        {"is_on_sentry",        orders.is_on_sentry(unit.id)},
+        {"is_waiting",          (orders != nullptr) && orders->is_waiting(unit.id)},
+        {"is_on_sentry",        (orders != nullptr) && orders->is_on_sentry(unit.id)},
         {"move_to",             move_to.has_value() ? to_json(move_to.value()) : nlohmann::json{}}
     };
 }
 
-void add_view(const Tiles& tiles, const Player_control& control, const Player_view& view, nlohmann::json& summary)
+void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_view& view, nlohmann::json& summary)
 {
     summary["player"]         = view.player;
     summary["turn"]           = view.turn;
@@ -66,7 +69,7 @@ void add_view(const Tiles& tiles, const Player_control& control, const Player_vi
     }
     summary["own_units"] = nlohmann::json::array();
     for (const Unit& unit : view.own_units) {
-        summary["own_units"].push_back(to_json(tiles, control.get_orders(), unit));
+        summary["own_units"].push_back(to_json(tiles, orders, unit));
     }
     summary["enemy_units"] = nlohmann::json::array();
     for (const Enemy_unit& unit : view.enemy_units) {
@@ -91,8 +94,7 @@ void add_view(const Tiles& tiles, const Player_control& control, const Player_vi
                 return;
             }
             ++known_count;
-            const Game_state& state = control.get_known_state();
-            if (is_city_terrain(tiles, state.map, position) && (find_city_unit(tiles, state, position) == nullptr)) {
+            if (is_city_terrain(tiles, view.known_terrain.terrain, position) && !has_city_unit(tiles, view, position)) {
                 summary["free_cities"].push_back(to_json(position));
             }
         }
@@ -185,6 +187,14 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     nlohmann::json        summary;
     summary["state"]       = (session != nullptr) ? c_str(session->get_session_state()) : "none";
     summary["lobby"]       = (session != nullptr) ? nlohmann::json(session->get_lobby().player_names) : nlohmann::json::array();
+    summary["lobby_kinds"] = nlohmann::json::array();
+    if (session != nullptr) {
+        for (const Seat_kind kind : session->get_lobby().player_kinds) {
+            summary["lobby_kinds"].push_back((kind == Seat_kind::human) ? "human" : ((kind == Seat_kind::agent) ? "agent" : "bot"));
+        }
+        summary["protection_turn_count"] = session->get_lobby().parameters.protection_turn_count;
+    }
+    summary["bot_count"]   = game.get_bot_count();
     summary["is_own_turn"] = control.is_own_turn();
     summary["message"]     = control.get_message();
     summary["away_players"] = nlohmann::json::array();
@@ -198,13 +208,14 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
         summary["refusal"] = c_str(game.get_client_session()->get_refusal());
     }
 
-    const std::optional<Tile_coordinate> selected_hex  = control.get_selected_hex();
-    const Unit* const                    selected_unit = control.get_selected_unit();
+    const Map_view_source&               source        = game.get_view_source();
+    const std::optional<Tile_coordinate> selected_hex  = source.get_selected_hex();
+    const Unit* const                    selected_unit = source.get_selected_unit();
     summary["selected_hex"]  = selected_hex.has_value() ? to_json(selected_hex.value()) : nlohmann::json{};
     summary["selected_unit"] = (selected_unit != nullptr) ? selected_unit->id : no_unit_id;
     summary["waiting_count"] = control.get_waiting_count();
     summary["neighbors"]     = nlohmann::json::array();
-    for (const Neighbor_hex& neighbor : control.get_neighbors()) {
+    for (const Neighbor_hex& neighbor : source.get_neighbors()) {
         summary["neighbors"].push_back(nlohmann::json{{"location", to_json(neighbor.position)}, {"use", c_str(neighbor.use)}});
     }
     const Attack_odds* const odds = control.get_attack_odds();
@@ -231,11 +242,22 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     summary["odds_on_map"] = control.get_pointed_odds() != nullptr;
     summary["reports"]          = nlohmann::json::array();
     summary["new_report_count"] = control.get_reports().get_new_count();
-    for (const Report& report : control.get_reports().get_reports()) {
+    for (const Report& report : source.get_reports().get_reports()) {
         summary["reports"].push_back(nlohmann::json{{"turn", report.turn}, {"text", report.text}});
     }
-    if (control.get_view() != nullptr) {
-        add_view(tiles, control, *control.get_view(), summary);
+    const Replay_control& replay = game.get_replay_control();
+    summary["is_observer"] = game.is_observer();
+    summary["replay"]      = !replay.is_open() ? nlohmann::json{} : nlohmann::json{
+        {"position",    replay.get_position()},
+        {"end",         replay.get_end()},
+        {"is_playing",  replay.is_playing()},
+        {"is_finished", replay.is_finished()},
+        {"speed",       c_str(replay.get_speed())},
+        {"view_player", replay.get_view_player()},
+        {"error",       replay.get_error()}
+    };
+    if (source.get_view() != nullptr) {
+        add_view(tiles, replay.is_open() ? nullptr : &control.get_orders(), *source.get_view(), summary);
     }
     return summary;
 }

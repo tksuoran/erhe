@@ -219,15 +219,12 @@ Each step is one commit. Targets: `hextiles`, `hextiles_agent`, `hextiles_core_t
 Step 1 (recording and replay in `core/`) is built: `doc/hextiles.md` "Recording and replay". What it means for the
 steps that follow:
 
-- Step 5: a full view has `no_player` as its player and the units of all in `own_units`, so colors come from
-  `Unit::player`, and `Known_state::update()` must not get one.
 - Step 6: the file keeps the events whole, `seen_by` too. The reader checks the map size, enum values and player names
   before it makes the objects; `Replay` checks the rest. The state hash is on the last command of a turn. The index
   covers the commands passed, so an opened file needs one `go_to(get_end())` for the whole timeline.
 
 Step 2 (the bot) is built: `doc/hextiles.md` "Bot". It uses no cargo, and the shipped map is islands: two bots on it never
-meet. Until the bot crosses water, a bot game is played on a map with one land mass; step 5 offers such a map
-for games without humans.
+meet. Until the bot crosses water, a bot game is played on One Land Mass.
 
 Step 2b (oracle and matchups) is built: `doc/hextiles.md` "Battle oracle", "Matchup simulation". For the steps that
 follow: a unit in an owned city fights together with the city, so such a hex needs `estimate()`; `predict()` is right
@@ -244,22 +241,17 @@ Step 2e (attack odds) is built: `doc/hextiles.md` "Attack odds". Step 7 uses `At
 Step 3 (protocol 4, the observing host, the gate, notes, `Bot_player`) is built: `doc/hextiles.md` "Connections", "Observing
 gate", "Recording and replay", "Bot". For the steps that follow:
 
-- Step 5: `lobby_players_imgui()` labels player 0 "(host)", which is wrong for an observer host. `Bot_player::poll()` sends at most
-  one command.
 - Step 6: the file also keeps `Game_recording::notes`, each with its position.
 - Step 8: the log of the host has the seed of the game, so the launcher keeps agents from its files too (A3).
 
 Step 4 (turn time limit) is built: `doc/hextiles.md` "Turn time limit". Step 8 takes the seconds left for `wait` from
 `Client_session::get_turn_seconds_left()`.
 
-5. Observer UI (`opus`). A12 and A13 without the timeline: `Map_view_source`, `play/replay_control`, a
-   `Replay_window` with pause, step, speed, Live and the view mode; the host window gets the role and "Add bot";
-   the lobby shows kinds and that the host observes; script steps for the new items and
-   `wait` conditions on the replay position. Checks: `hextiles_play_tests` for `Replay_control` (following a
-   growing recording, pause, step, speed with a given time); `hextiles_verify.py --only-observe`: a headless host
-   in the observer role with two bots, screenshots of the whole map and of one player's view during the game and
-   at its end, and a host in the player role where no observer control exists. Re-run: `--only-observe`, and the
-   orchestrator looks at the screenshots. The user can watch a bot game from here on.
+Step 5 (the observer UI) is built: `doc/hextiles.md` "Observing a game", "Bots". For the steps that follow:
+
+- Step 6: after a jump `Replay_control` makes the reports of the last 300 commands again, so a drag on the timeline can execute
+  up to about 550 commands for each change; the reports can wait until the drag ends. A bot game has about 11000 commands.
+- Step 6: the rejoin of a bot after a lost connection has no test.
 
 6. Recording files and the timeline (`sonnet`). A10, the rest of A13: `net/recording_file`, the lock, the Replays
    list, the timeline, the jumps, the reports in step with the position. Checks: net cases (round trip of a

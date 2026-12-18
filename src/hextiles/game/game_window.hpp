@@ -2,11 +2,14 @@
 
 #include "erhe_imgui/imgui_window.hpp"
 
+#include <string>
+
 namespace erhe::imgui { class Imgui_windows; }
 
 namespace hextiles {
 
 class Game;
+class Host_session;
 class Menu_window;
 class Player_view;
 class Tile_renderer;
@@ -30,12 +33,15 @@ public:
     void start(); // shows the window for a new game
 
 private:
+    void observer_imgui(Host_session& host); // for a host without a seat
+    void observer_players_imgui(Host_session& host);
     void turn_imgui    (const Player_view& view);
     void commands_imgui();
     void players_imgui (const Player_view& view);
     void leave_imgui   ();
     void resign_imgui  ();
-    void resign_away_player_imgui(const Player_view& view);
+    void away_imgui    (const std::string& name, int player); // behind the name; the host can resign the player
+    void resign_away_player_imgui(const std::string& name);
     void outcome_imgui (const Player_view* view);
     void rejoin_button ();
 
@@ -44,6 +50,7 @@ private:
     Tile_renderer& m_tile_renderer;
     bool           m_has_shown_outcome{false};
     int            m_resigning_player {0}; // whom the host is asked about
+    bool           m_opens_resign_popup{false};
 };
 
 } // namespace hextiles

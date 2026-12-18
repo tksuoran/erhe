@@ -13,6 +13,7 @@ namespace erhe::imgui { class Imgui_windows; }
 
 namespace hextiles {
 
+class Map_view_source;
 class Menu_window;
 class Player_control;
 class Player_view;
@@ -20,7 +21,7 @@ class Tile_renderer;
 class Tiles;
 class Unit;
 
-// The selected hex with its units, and the selected unit or city
+// The selected hex with its units, and the selected unit or city. Without a control it only shows.
 class Selection_window : public erhe::imgui::Imgui_window
 {
 public:
@@ -32,6 +33,8 @@ public:
         Tile_renderer&               tile_renderer,
         const Tiles&                 tiles
     );
+
+    void set_source(Map_view_source& source, Player_control* control); // the control is nullptr or the source itself
 
     // Implements Imgui_window
     void imgui() override;
@@ -56,18 +59,24 @@ private:
     void production_imgui(const Player_view& view, const Unit& city);
     void unit_imgui      (const Player_view& view, const Unit& unit);
     void strength_imgui  (const Unit& unit);
-    void orders_imgui    (const Unit& unit);
-    void odds_imgui      (const Unit& unit);
-    void capture_imgui   (const Unit& unit);
     void cargo_imgui     (const Player_view& view, const Unit& unit);
+
+    // Only with a control
+    void city_name_imgui (Player_control& control, const Unit& city);
+    void product_imgui   (Player_control& control, const Player_view& view, const Unit& city);
+    void orders_imgui    (Player_control& control, const Unit& unit);
+    void odds_imgui      (const Player_control& control, const Unit& unit);
+    void capture_imgui   (Player_control& control, const Unit& unit);
+    void load_imgui      (Player_control& control, const Player_view& view, const Unit& unit);
 
     void update_city_name   (const Player_view& view, const Unit* city);
     void update_load_options(const Player_view& view, const Unit* carrier);
 
-    Player_control& m_control;
-    Menu_window&    m_menu_window;
-    Tile_renderer&  m_tile_renderer;
-    const Tiles&    m_tiles;
+    Map_view_source* m_source;
+    Player_control*  m_control; // nullptr: nothing can be commanded
+    Menu_window&     m_menu_window;
+    Tile_renderer&   m_tile_renderer;
+    const Tiles&     m_tiles;
 
     // Made by on_change()
     Command_result           m_capture_result{Command_result::not_on_city_terrain};

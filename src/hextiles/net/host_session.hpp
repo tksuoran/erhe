@@ -9,6 +9,7 @@
 
 #include "erhe_net/server.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -55,6 +56,17 @@ enum class Host_result : unsigned int {
 
 [[nodiscard]] auto c_str(Host_result result) -> const char*;
 
+// What the view of every player has, for a host without a view
+class Public_status
+{
+public:
+    int                                turn          {0}; // 0: no game was started
+    int                                round         {0};
+    int                                current_player{no_player};
+    int                                winner        {no_player};
+    std::array<bool, max_player_count> eliminated    {};
+};
+
 // Has the only full state of the game, executes the commands of all players and sends each its view.
 // In the player role the host's own player is player 0; in the observer role every player is a connection. What a client sends is untrusted.
 class Host_session : public Session
@@ -75,9 +87,11 @@ public:
     [[nodiscard]] auto get_setup_result() const -> Setup_result; // of the last start_game()
 
     // The observing gate: the recording of the running game, also after its end, when the host observes and no seat is
-    // human; otherwise nullptr. The only way from the state of the game to a screen; it grows in poll().
+    // human; otherwise nullptr. The only way from the state of the game to a screen beside get_public_status(); it grows in poll().
     // A new game has a new recording, so the one returned stays as it is for who still holds it.
     [[nodiscard]] auto get_live_recording() const -> std::shared_ptr<const Game_recording>;
+
+    [[nodiscard]] auto get_public_status() const -> Public_status;
 
     // For a player who does not come back (rule R14); the next poll() does it
     [[nodiscard]] auto resign_away_player(int player) -> Host_result;

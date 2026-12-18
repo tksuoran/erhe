@@ -1,14 +1,19 @@
 #include "game/game.hpp"
 
+#include "game_recording.hpp"
 #include "map_window.hpp"
+#include "protocol.hpp"
 #include "tiles.hpp"
 
 #include "erhe_commands/commands.hpp"
 #include "erhe_commands/input_arguments.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <utility>
 
@@ -17,8 +22,10 @@ namespace hextiles {
 namespace {
 
 constexpr float       game_start_zoom    = 3.0f;
+constexpr float       observer_zoom      = 2.0f; // the land map of the host window fits
 constexpr const char* c_rejoin_directory = "state/hextiles/rejoin";
 constexpr const char* c_connection_path  = "state/hextiles/connection.json";
+constexpr const char* c_bot_address      = "127.0.0.1"; // bots join the host of this process
 
 }
 
@@ -53,36 +60,40 @@ Game::Game(
     , m_map_window      {map_window}
     , m_tiles           {tiles}
     , m_control         {tiles}
+    , m_replay_control  {tiles}
     , m_rejoin_store    {c_rejoin_directory}
     , m_connection_store{c_connection_path}
     , m_map_presenter   {map_window, m_control, tile_renderer, tiles}
     , m_game_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
     , m_host_window     {imgui_renderer, imgui_windows, *this, map_editor, menu_window, tile_renderer, tiles}
     , m_join_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
+    , m_replay_window   {imgui_renderer, imgui_windows, m_replay_control}
     , m_reports_window  {imgui_renderer, imgui_windows, m_control, map_window}
     , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer, tiles}
 {
-    m_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
+    m_control       .set_change_handler([this](const Control_change change) -> void { on_change(change); });
+    m_replay_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
     m_map_window.set_click_handler(
         [this](const Tile_coordinate position, const erhe::window::Mouse_button button) -> void {
             if (!m_is_playing) {
                 return;
             }
             if (button == erhe::window::Mouse_button_left) {
-                m_control.select_hex(position);
-            } else {
+                m_source->select_hex(position);
+            } else if (m_source == &m_control) {
                 m_control.order_selected(position);
             }
         }
     );
 
     m_map_window.set_hover_handler(
-        [this](const std::optional<Tile_coordinate> position) -> void { m_control.set_pointed_hex(m_is_playing ? position : std::nullopt); }
+        [this](const std::optional<Tile_coordinate> position) -> void { m_control.set_pointed_hex(is_commanding() ? position : std::nullopt); }
     );
     m_map_window.set_tooltip_handler(
-        [this](const Tile_coordinate position, const glm::vec2 center, const float half_height) -> void {
-            if (m_is_playing) {
-                m_map_presenter.tooltip_imgui(position, center, half_height);
+        [this](const Tile_coordinate, const glm::vec2 center, const float half_height) -> void {
+            const Attack_odds* const odds = is_commanding() ? m_control.get_pointed_odds() : nullptr;
+            if (odds != nullptr) {
+                m_map_presenter.odds_imgui(*odds, center, half_height);
             }
         }
     );
@@ -119,7 +130,7 @@ void Game::add_key(const std::string_view name, const std::span<const erhe::wind
             m_commands,
             name,
             [this, action = std::move(action)]() -> void {
-                if (m_is_playing) {
+                if (is_commanding()) {
                     action();
                 }
             }
@@ -140,10 +151,54 @@ void Game::update(const double time_s)
     }
     if (m_session) {
         m_session->poll(0); // calls on_change()
+        poll_bots();
     }
+    m_replay_control.update(time_s); // calls on_change()
     if (m_is_playing) {
         m_map_presenter.update_blink(time_s);
     }
+}
+
+auto Game::is_commanding() const -> bool
+{
+    return m_is_playing && (m_source == &m_control);
+}
+
+auto Game::is_observer() const -> bool
+{
+    return (m_host_session != nullptr) && (m_host_session->get_lobby().host_role == Host_role::observer);
+}
+
+void Game::poll_bots()
+{
+    std::erase_if(
+        m_bots,
+        [this](const std::unique_ptr<Bot_player>& bot) -> bool {
+            bot->poll(0);
+            const Client_session& client = bot->get_session();
+            if (client.get_session_state() != Session_state::closed) {
+                return false;
+            }
+            // A process that stood still for too long loses the connection to itself
+            const bool can_return = (m_session->get_session_state() == Session_state::playing) && (client.get_end() == Session_end::connection_lost);
+            const std::string token = client.get_token();
+            return !can_return || !bot->rejoin(c_bot_address, m_bot_port, token);
+        }
+    );
+}
+
+auto Game::can_add_bot() const -> bool
+{
+    if ((m_host_session == nullptr) || (m_host_session->get_session_state() != Session_state::lobby)) {
+        return false;
+    }
+    const std::ptrdiff_t joining_count = std::count_if(
+        m_bots.begin(),
+        m_bots.end(),
+        [](const std::unique_ptr<Bot_player>& bot) -> bool { return bot->get_session().get_session_state() == Session_state::connecting; }
+    );
+    const Lobby_state& lobby = m_host_session->get_lobby();
+    return (joining_count == 0) && (static_cast<int>(lobby.player_names.size()) < lobby.max_player_count);
 }
 
 void Game::set_session(std::unique_ptr<Session> session)
@@ -175,6 +230,23 @@ void Game::request_leave()
     m_request = Leave_request{};
 }
 
+auto Game::get_bot_count() const -> std::size_t
+{
+    return m_bots.size();
+}
+
+void Game::request_add_bot()
+{
+    m_request = Add_bot_request{};
+}
+
+void Game::on_hosted_game_started()
+{
+    if (is_observer()) {
+        m_request = Observe_request{};
+    }
+}
+
 auto Game::has_request() const -> bool
 {
     return m_request.has_value();
@@ -188,7 +260,11 @@ void Game::carry_out(const Host_request& request)
     m_host_session = host;
     m_session->set_lobby_handler([this](const Lobby_state&) -> void { m_host_window.on_lobby_changed(); });
     m_control.set_session(m_session.get());
-    m_connection_store.remember_host(request.settings.player_name, request.settings.port);
+    m_bot_port  = request.settings.port;
+    m_bot_count = 0;
+    if (is_valid_player_name(request.settings.player_name)) { // an observer needs none
+        m_connection_store.remember_host(request.settings.player_name, request.settings.port);
+    }
     m_host_window.on_lobby_opened(host->open(request.settings));
 }
 
@@ -213,6 +289,44 @@ void Game::carry_out(const Rejoin_request& request)
 void Game::carry_out(const Leave_request&)
 {
     leave();
+}
+
+void Game::carry_out(const Add_bot_request&)
+{
+    if (!can_add_bot()) {
+        return;
+    }
+    const std::vector<std::string>& names = m_host_session->get_lobby().player_names;
+    std::string                     name;
+    for (int number = 1; name.empty() || (std::find(names.begin(), names.end(), name) != names.end()); ++number) {
+        name = fmt::format("Bot {}", number);
+    }
+    ++m_bot_count;
+    std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_tiles, m_host_window.get_parameters().seed + static_cast<uint64_t>(m_bot_count));
+    if (bot->connect(c_bot_address, m_bot_port, name)) {
+        m_bots.push_back(std::move(bot));
+    }
+}
+
+void Game::carry_out(const Observe_request&)
+{
+    m_host_window.hide_window();
+    m_game_window.start();
+    const std::shared_ptr<const Game_recording> recording = m_host_session->get_live_recording();
+    if (!recording) {
+        return; // a human plays; the game window tells it
+    }
+    show_source(m_replay_control, nullptr);
+    m_replay_control.open(recording); // calls on_change()
+    m_replay_control.play();
+}
+
+void Game::show_source(Map_view_source& source, Player_control* const control)
+{
+    m_source = &source;
+    m_map_presenter   .set_source(source);
+    m_reports_window  .set_source(source);
+    m_selection_window.set_source(source, control);
 }
 
 auto Game::make_client_session() -> Client_session&
@@ -258,12 +372,16 @@ void Game::leave()
         m_is_playing = false;
     }
     m_control.set_session(nullptr);
+    m_replay_control.close();
+    show_source(m_control, &m_control); // after both, since the windows read the source at once
+    m_replay_window   .stop();
     m_game_window     .hide_window();
     m_reports_window  .hide_window();
     m_selection_window.hide_window();
     if (m_session) {
         m_session->close();
     }
+    m_bots.clear();
 }
 
 void Game::status_imgui()
@@ -272,7 +390,7 @@ void Game::status_imgui()
         return;
     }
     const std::optional<Tile_coordinate> position = m_map_window.get_hover_tile_position();
-    const Player_view* const             view     = m_control.get_view();
+    const Player_view* const             view     = m_source->get_view();
     if (position.has_value() && (view != nullptr)) {
         const Known_terrain& known_terrain = view->known_terrain;
         const char* const    terrain_name  = known_terrain.is_known(position.value())
@@ -283,6 +401,10 @@ void Game::status_imgui()
         ImGui::TextUnformatted("");
     }
     ImGui::SameLine(260.0f);
+    if (!is_commanding()) {
+        ImGui::TextDisabled("Left click: select    Right drag: scroll    Wheel: zoom    G: grid");
+        return;
+    }
     ImGui::TextDisabled(
         "Left click: select    Right click: move, attack, unload; far away: move there    Right drag: scroll    Wheel: zoom    "
         "Left / Right: previous / next unit    Keypad: move    Space: skip    F: sentry    X: cancel"
@@ -294,6 +416,7 @@ void Game::hide_windows()
     m_game_window     .hide_window();
     m_host_window     .hide_window();
     m_join_window     .hide_window();
+    m_replay_window   .hide_window();
     m_reports_window  .hide_window();
     m_selection_window.hide_window();
 }
@@ -303,28 +426,35 @@ void Game::start_play()
     m_is_playing = true;
     m_shown_hex.reset();
     m_map_presenter.start();
-    m_map_window.set_zoom(game_start_zoom);
+    m_map_window.set_zoom(is_commanding() ? game_start_zoom : observer_zoom);
     m_map_window.show_window();
     m_host_window     .hide_window();
     m_join_window     .hide_window();
     m_game_window     .start();
     m_reports_window  .show_window();
     m_selection_window.show_window();
+    if (!is_commanding()) {
+        m_replay_window.start();
+    }
 }
 
 void Game::on_change(const Control_change change)
 {
     if (!m_is_playing) {
         start_play();
-        const std::vector<Unit>& own_units = m_control.get_view()->own_units;
-        if (!own_units.empty()) {
+        const Player_view&       view      = *m_source->get_view();
+        const std::vector<Unit>& own_units = view.own_units;
+        if (!is_commanding()) {
+            const Map& map = view.known_terrain.terrain;
+            m_map_window.scroll_to(Tile_coordinate{static_cast<coordinate_t>(map.width() / 2), static_cast<coordinate_t>(map.height() / 2)});
+        } else if (!own_units.empty()) {
             m_map_window.scroll_to(own_units.front().location);
         }
     }
-    if (m_control.get_view()->winner != no_player) {
+    if (is_commanding() && (m_control.get_view()->winner != no_player)) {
         drop_ticket();
     }
-    const std::optional<Tile_coordinate> selected_hex = m_control.get_selected_hex();
+    const std::optional<Tile_coordinate> selected_hex = m_source->get_selected_hex();
     if (change == Control_change::view) {
         m_map_presenter.update_view();
     } else {
@@ -357,6 +487,16 @@ auto Game::get_client_session() -> Client_session*
 auto Game::get_control() -> Player_control&
 {
     return m_control;
+}
+
+auto Game::get_replay_control() -> Replay_control&
+{
+    return m_replay_control;
+}
+
+auto Game::get_view_source() -> Map_view_source&
+{
+    return *m_source;
 }
 
 auto Game::get_rejoin_store() -> Rejoin_store&

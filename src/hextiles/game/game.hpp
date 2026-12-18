@@ -4,20 +4,24 @@
 #include "game/host_window.hpp"
 #include "game/join_window.hpp"
 #include "game/map_presenter.hpp"
+#include "game/replay_window.hpp"
 #include "game/reports_window.hpp"
 #include "game/selection_window.hpp"
 
+#include "bot_player.hpp"
 #include "client_session.hpp"
 #include "connection_store.hpp"
 #include "coordinate.hpp"
 #include "host_session.hpp"
 #include "player_control.hpp"
 #include "rejoin_store.hpp"
+#include "replay_control.hpp"
 #include "types.hpp"
 
 #include "erhe_commands/command.hpp"
 #include "erhe_window/window_event_handler.hpp"
 
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -54,7 +58,7 @@ private:
     bool                  m_is_pressed{false};
 };
 
-// Owns the session of a network game and the windows to host, join and play it
+// Owns the session of a network game, the bots that play in it from this process, and the windows to host, join, play and observe it
 class Game
 {
 public:
@@ -78,12 +82,19 @@ public:
     void request_join  (const std::string& address, int port, const std::string& player_name);
     void request_rejoin(const Rejoin_ticket& ticket); // shows the join window, which tells how it goes
     void request_leave (); // closes the session and hides the windows of the game
+    void request_add_bot(); // to the own lobby
+    void on_hosted_game_started(); // a host with a seat gets a view, the one that observes is shown the game by the next update()
     [[nodiscard]] auto has_request() const -> bool;
+    [[nodiscard]] auto can_add_bot() const -> bool;
+    [[nodiscard]] auto get_bot_count() const -> std::size_t; // of this process
+    [[nodiscard]] auto is_observer() const -> bool; // this computer hosts and has no seat
 
     [[nodiscard]] auto get_session       () -> Session*;        // nullptr before the first one
     [[nodiscard]] auto get_host_session  () -> Host_session*;   // nullptr when this computer does not host
     [[nodiscard]] auto get_client_session() -> Client_session*;
     [[nodiscard]] auto get_control       () -> Player_control&;
+    [[nodiscard]] auto get_replay_control() -> Replay_control&;    // open while this computer observes a game
+    [[nodiscard]] auto get_view_source   () -> Map_view_source&;   // what the windows show: one of these two
     [[nodiscard]] auto get_rejoin_store  () -> Rejoin_store&;
     [[nodiscard]] auto get_connection_store() const -> const Connection_store&;
     [[nodiscard]] auto get_rejoin_ticket () const -> const Rejoin_ticket*; // nullptr when the last game can not be rejoined
@@ -118,15 +129,29 @@ private:
     {
     };
 
-    using Session_request = std::variant<Host_request, Join_request, Rejoin_request, Leave_request>;
+    class Add_bot_request
+    {
+    };
+
+    class Observe_request
+    {
+    };
+
+    using Session_request = std::variant<Host_request, Join_request, Rejoin_request, Leave_request, Add_bot_request, Observe_request>;
 
     void carry_out  (const Host_request&   request);
     void carry_out  (const Join_request&   request);
     void carry_out  (const Rejoin_request& request);
     void carry_out  (const Leave_request&  request);
+    void carry_out  (const Add_bot_request& request);
+    void carry_out  (const Observe_request& request);
+
+    void show_source(Map_view_source& source, Player_control* control);
+    void poll_bots  ();
 
     void on_change  (Control_change change);
     void start_play ();
+    [[nodiscard]] auto is_commanding() const -> bool; // the windows show the own game, not a replay
     void leave      ();
     void save_ticket();
     void set_session(std::unique_ptr<Session> session);
@@ -144,7 +169,12 @@ private:
     std::unique_ptr<Session>  m_session;
     Host_session*             m_host_session  {nullptr};
     Client_session*           m_client_session{nullptr};
+    std::vector<std::unique_ptr<Bot_player>> m_bots; // clients of the own host session; gone when it is left
     Player_control            m_control;      // after the session, which it uses
+    Replay_control            m_replay_control;
+    Map_view_source*          m_source       {&m_control};
+    int                       m_bot_count    {0}; // joined so far, for their seeds
+    int                       m_bot_port     {0}; // of the own host session
     Rejoin_store              m_rejoin_store;
     Connection_store          m_connection_store; // the windows fill in what was used last
     std::optional<Rejoin_ticket> m_ticket;         // of the client session; stored when the game starts
@@ -155,6 +185,7 @@ private:
     Game_window               m_game_window;
     Host_window               m_host_window;
     Join_window               m_join_window;
+    Replay_window             m_replay_window;
     Reports_window            m_reports_window;
     Selection_window          m_selection_window;
 

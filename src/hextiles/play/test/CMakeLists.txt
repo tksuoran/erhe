@@ -16,6 +16,7 @@ add_executable(${_target}
     test_path_search.cpp
     test_player_control.cpp
     test_rejoin_store.cpp
+    test_replay_control.cpp
     test_report.cpp
     test_unit_orders.cpp
 )

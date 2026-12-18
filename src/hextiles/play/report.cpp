@@ -163,6 +163,9 @@ auto make_report(const Tiles& tiles, const Player_view& view, const Known_event&
             break;
         }
     }
+    if (view.player == no_player) {
+        report.tone = Report_tone::neutral; // nothing is good or bad for an observer
+    }
     return report;
 }
 

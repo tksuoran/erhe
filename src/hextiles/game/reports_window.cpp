@@ -1,8 +1,10 @@
 #include "game/reports_window.hpp"
 
 #include "game/ui_style.hpp"
+#include "map_view_source.hpp"
 #include "map_window.hpp"
-#include "player_control.hpp"
+#include "player_view.hpp"
+#include "report.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 
@@ -29,14 +31,19 @@ namespace {
 Reports_window::Reports_window(
     erhe::imgui::Imgui_renderer& imgui_renderer,
     erhe::imgui::Imgui_windows&  imgui_windows,
-    Player_control&              control,
+    Map_view_source&             source,
     Map_window&                  map_window
 )
     : Imgui_window{imgui_renderer, imgui_windows, "Reports", "reports"}
-    , m_control   {control}
+    , m_source    {&source}
     , m_map_window{map_window}
 {
     hide_window();
+}
+
+void Reports_window::set_source(Map_view_source& source)
+{
+    m_source = &source;
 }
 
 auto Reports_window::flags() -> ImGuiWindowFlags
@@ -46,9 +53,9 @@ auto Reports_window::flags() -> ImGuiWindowFlags
 
 void Reports_window::imgui()
 {
-    const Report_log&             log     = m_control.get_reports();
+    const Report_log&             log     = m_source->get_reports();
     const std::span<const Report> reports = log.get_reports();
-    const Player_view* const      view    = m_control.get_view();
+    const Player_view* const      view    = m_source->get_view();
     if (reports.empty() || (view == nullptr)) {
         ImGui::TextDisabled("Nothing to report");
         return;
@@ -65,7 +72,7 @@ void Reports_window::imgui()
             }
             if (wrapped_selectable(report.text.c_str(), get_color(report.tone)) && report.location.has_value()) {
                 m_map_window.scroll_to(report.location.value());
-                m_control.select_hex(report.location.value());
+                m_source->select_hex(report.location.value());
             }
             ImGui::PopID();
         }

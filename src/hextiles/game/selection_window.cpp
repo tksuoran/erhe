@@ -2,6 +2,7 @@
 
 #include "game/ui_style.hpp"
 #include "game_state.hpp"
+#include "map_view_source.hpp"
 #include "menu_window.hpp"
 #include "player_control.hpp"
 #include "rule_helpers.hpp"
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace hextiles {
 
@@ -51,12 +53,22 @@ Selection_window::Selection_window(
     const Tiles&                 tiles
 )
     : Imgui_window   {imgui_renderer, imgui_windows, "Selection", "selection"}
-    , m_control      {control}
+    , m_source       {&control}
+    , m_control      {&control}
     , m_menu_window  {menu_window}
     , m_tile_renderer{tile_renderer}
     , m_tiles        {tiles}
 {
     hide_window();
+}
+
+void Selection_window::set_source(Map_view_source& source, Player_control* const control)
+{
+    m_source         = &source;
+    m_control        = control;
+    m_is_name_edited = false;
+    m_named_city     = no_unit_id;
+    on_change();
 }
 
 auto Selection_window::flags() -> ImGuiWindowFlags
@@ -66,16 +78,18 @@ auto Selection_window::flags() -> ImGuiWindowFlags
 
 void Selection_window::on_change()
 {
-    const Player_view* const view = m_control.get_view();
-    const Unit* const        unit = m_control.get_selected_unit();
-    if (view == nullptr) {
+    const Player_view* const view = m_source->get_view();
+    const Unit* const        unit = m_source->get_selected_unit();
+    if ((view == nullptr) || (m_control == nullptr)) {
+        m_load_options.clear();
+        m_capture_result = Command_result::not_on_city_terrain;
         return;
     }
     const bool has_city = (unit != nullptr) && is_city(m_tiles, *unit);
     update_city_name   (*view, has_city ? unit : nullptr);
     update_load_options(*view, has_city ? nullptr : unit);
     m_capture_result = ((unit != nullptr) && !has_city)
-        ? m_control.check(Capture_command{.unit = unit->id})
+        ? m_control->check(Capture_command{.unit = unit->id})
         : Command_result::not_on_city_terrain;
 }
 
@@ -89,7 +103,7 @@ void Selection_window::update_city_name(const Player_view& view, const Unit* con
     const Unit* const named_city = view.find_own_unit(m_named_city);
     if (m_is_name_edited && (named_city != nullptr)) {
         m_is_name_edited = false;
-        m_control.rename_city(m_named_city, std::string{m_city_name.data()});
+        m_control->rename_city(m_named_city, std::string{m_city_name.data()});
     }
     m_is_name_edited = false;
     m_named_city     = id;
@@ -113,7 +127,7 @@ void Selection_window::update_load_options(const Player_view& view, const Unit* 
         const bool is_in_reach   = view.known_terrain.terrain.distance(unit.location, carrier->location) <= 1;
         if (is_cargo_type && is_in_reach && (unit.carrier == no_unit_id) && (unit.id != carrier->id)) {
             m_load_options.push_back(
-                Load_option{.unit = unit.id, .result = m_control.check(Load_command{.carrier = carrier->id, .unit = unit.id})}
+                Load_option{.unit = unit.id, .result = m_control->check(Load_command{.carrier = carrier->id, .unit = unit.id})}
             );
         }
     }
@@ -121,15 +135,15 @@ void Selection_window::update_load_options(const Player_view& view, const Unit* 
 
 void Selection_window::imgui()
 {
-    const Player_view* const             view     = m_control.get_view();
-    const std::optional<Tile_coordinate> position = m_control.get_selected_hex();
+    const Player_view* const             view     = m_source->get_view();
+    const std::optional<Tile_coordinate> position = m_source->get_selected_hex();
     if ((view == nullptr) || !position.has_value()) {
         ImGui::TextDisabled("Click a hex to select it");
         return;
     }
     hex_imgui(*view, position.value());
     stack_imgui(*view, position.value());
-    const Unit* const unit = m_control.get_selected_unit();
+    const Unit* const unit = m_source->get_selected_unit();
     if (unit == nullptr) {
         return;
     }
@@ -155,7 +169,7 @@ void Selection_window::hex_imgui(const Player_view& view, const Tile_coordinate 
         ImGui::TextDisabled("Out of sight, as it was last seen");
         return;
     }
-    if ((terrain.city_size > 0) && (find_city_unit(m_tiles, m_control.get_known_state(), position) == nullptr)) {
+    if ((terrain.city_size > 0) && !has_city_unit(m_tiles, view, position)) {
         ImGui::TextColored(new_color, "A free city of size %d", terrain.city_size);
     }
 }
@@ -163,7 +177,6 @@ void Selection_window::hex_imgui(const Player_view& view, const Tile_coordinate 
 void Selection_window::own_unit_row(const Unit& unit)
 {
     const Unit_type&   unit_type = m_tiles.get_unit_type(unit.type);
-    const Unit_orders& orders    = m_control.get_orders();
     const bool         city      = unit_type.city_size > 0;
     const float        indent    = (unit.carrier != no_unit_id) ? 20.0f : 0.0f;
     ImGui::PushID(static_cast<int>(unit.id));
@@ -176,14 +189,16 @@ void Selection_window::own_unit_row(const Unit& unit)
     std::array<char, 96> label;
     const char* const name = (city && !unit.name.empty()) ? unit.name.c_str() : unit_type.name.c_str();
     *fmt::format_to_n(label.data(), label.size() - 1, "{}", name).out = '\0';
-    const Unit* const selected_unit = m_control.get_selected_unit();
+    const Unit* const selected_unit = m_source->get_selected_unit();
     if (ImGui::Selectable(label.data(), (selected_unit != nullptr) && (selected_unit->id == unit.id))) {
-        m_control.select_unit(unit.id);
+        m_source->select_unit(unit.id);
     }
-    const char* const state =
-        orders.is_on_sentry(unit.id)            ? "sentry"  :
-        orders.get_move_to(unit.id).has_value() ? "moving"  :
-        orders.is_skipped(unit.id)              ? "skip"    : "";
+    const Unit_orders* const orders = (m_control != nullptr) ? &m_control->get_orders() : nullptr;
+    const char* const        state  =
+        (orders == nullptr)                      ? ""       :
+        orders->is_on_sentry(unit.id)            ? "sentry" :
+        orders->get_move_to(unit.id).has_value() ? "moving" :
+        orders->is_skipped(unit.id)              ? "skip"   : "";
     ImGui::SameLine(150.0f);
     if (city) {
         ImGui::TextDisabled("hp %d", unit.hit_points);
@@ -198,7 +213,18 @@ void Selection_window::own_unit_row(const Unit& unit)
 
 void Selection_window::stack_imgui(const Player_view& view, const Tile_coordinate position)
 {
-    ImGui::SeparatorText("Units");
+    const std::vector<Unit>::const_iterator first = std::find_if(
+        view.own_units.begin(),
+        view.own_units.end(),
+        [position](const Unit& unit) -> bool { return unit.location == position; }
+    );
+    if ((view.player == no_player) && (first != view.own_units.end())) { // all in a hex have the same owner
+        std::array<char, 96> title;
+        *fmt::format_to_n(title.data(), title.size() - 1, "Units of {}", view.players[first->player].name).out = '\0';
+        ImGui::SeparatorText(title.data());
+    } else {
+        ImGui::SeparatorText("Units");
+    }
     bool is_empty = true;
     for (const Unit& unit : view.own_units) {
         if ((unit.location != position) || (unit.carrier != no_unit_id)) {
@@ -230,18 +256,11 @@ void Selection_window::city_imgui(const Player_view& view, const Unit& city)
 {
     const Unit_type& city_type = m_tiles.get_unit_type(city.type);
     ImGui::SeparatorText("City");
-    ImGui::BeginDisabled(!m_control.is_own_turn());
-    ImGui::SetNextItemWidth(200.0f);
-    if (ImGui::InputText("Name", m_city_name.data(), m_city_name.size())) {
-        m_is_name_edited = true;
+    if (m_control != nullptr) {
+        city_name_imgui(*m_control, city);
+    } else if (!city.name.empty()) {
+        ImGui::TextUnformatted(city.name.c_str());
     }
-    if (ImGui::IsItemDeactivated()) {
-        if (m_is_name_edited && ImGui::IsItemDeactivatedAfterEdit()) {
-            m_control.rename_city(city.id, std::string{m_city_name.data()});
-        }
-        m_is_name_edited = false;
-    }
-    ImGui::EndDisabled();
     ImGui::Text("Size %d", city_type.city_size);
     if (ImGui::BeginTable("city", 2, ImGuiTableFlags_SizingFixedFit)) {
         value_row("Hit points",      city.hit_points,      city_type.hit_points);
@@ -251,19 +270,34 @@ void Selection_window::city_imgui(const Player_view& view, const Unit& city)
     production_imgui(view, city);
 }
 
-void Selection_window::production_imgui(const Player_view& view, const Unit& city)
+void Selection_window::city_name_imgui(Player_control& control, const Unit& city)
 {
-    ImGui::SeparatorText("Production");
+    ImGui::BeginDisabled(!control.is_own_turn());
+    ImGui::SetNextItemWidth(200.0f);
+    if (ImGui::InputText("Name", m_city_name.data(), m_city_name.size())) {
+        m_is_name_edited = true;
+    }
+    if (ImGui::IsItemDeactivated()) {
+        if (m_is_name_edited && ImGui::IsItemDeactivatedAfterEdit()) {
+            control.rename_city(city.id, std::string{m_city_name.data()});
+        }
+        m_is_name_edited = false;
+    }
+    ImGui::EndDisabled();
+}
+
+void Selection_window::product_imgui(Player_control& control, const Player_view& view, const Unit& city)
+{
     const int  factor      = view.parameters.production_factor;
     const int  technology  = get_usable_technology(view.technology, view.parameters.technology_factor);
     const bool is_idle     = city.production == Unit_none;
     const char* const name = is_idle ? "None" : m_tiles.get_unit_type(city.production).name.c_str();
 
-    ImGui::BeginDisabled(!m_control.is_own_turn());
+    ImGui::BeginDisabled(!control.is_own_turn());
     ImGui::SetNextItemWidth(200.0f);
     if (ImGui::BeginCombo("Product", name, ImGuiComboFlags_HeightLargest)) {
         if (ImGui::Selectable("None", is_idle)) {
-            m_control.set_production(city.id, Unit_none);
+            control.set_production(city.id, Unit_none);
         }
         const unit_t end = static_cast<unit_t>(m_tiles.get_unit_type_count());
         for (unit_t type = Unit_none + 1; type < end; ++type) {
@@ -277,7 +311,7 @@ void Selection_window::production_imgui(const Player_view& view, const Unit& cit
             ImGui::SameLine();
             ImGui::BeginDisabled(!is_available);
             if (ImGui::Selectable(unit_type.name.c_str(), type == city.production)) {
-                m_control.set_production(city.id, type);
+                control.set_production(city.id, type);
             }
             ImGui::EndDisabled();
             ImGui::SameLine(180.0f);
@@ -293,7 +327,20 @@ void Selection_window::production_imgui(const Player_view& view, const Unit& cit
         erhe::imgui::set_item_debug_label("Product"); // ImGui tells the recorder no label of a combo
     }
     ImGui::EndDisabled();
+}
 
+void Selection_window::production_imgui(const Player_view& view, const Unit& city)
+{
+    const int  factor  = view.parameters.production_factor;
+    const bool is_idle = city.production == Unit_none;
+    ImGui::SeparatorText("Production");
+    if (m_control != nullptr) {
+        product_imgui(*m_control, view, city);
+    } else if (!is_idle) {
+        m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city.player, city.production), image_scale);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(m_tiles.get_unit_type(city.production).name.c_str());
+    }
     if (is_idle) {
         ImGui::TextColored(warning_color, "The city produces nothing");
         return;
@@ -309,10 +356,12 @@ void Selection_window::production_imgui(const Player_view& view, const Unit& cit
 void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
 {
     const Unit_type& unit_type = m_tiles.get_unit_type(unit.type);
-    ImGui::SeparatorText(unit_type.name.c_str());
-    orders_imgui(unit);
-    odds_imgui(unit);
-    capture_imgui(unit);
+    if (m_control != nullptr) {
+        ImGui::SeparatorText(unit_type.name.c_str());
+        orders_imgui(*m_control, unit);
+        odds_imgui(*m_control, unit);
+        capture_imgui(*m_control, unit);
+    }
     cargo_imgui(view, unit);
     ImGui::SeparatorText("Condition");
     if (ImGui::BeginTable("unit", 2, ImGuiTableFlags_SizingFixedFit)) {
@@ -331,9 +380,9 @@ void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
     strength_imgui(unit);
 }
 
-void Selection_window::odds_imgui(const Unit& unit)
+void Selection_window::odds_imgui(const Player_control& control, const Unit& unit)
 {
-    const Attack_odds* const odds = m_control.get_attack_odds();
+    const Attack_odds* const odds = control.get_attack_odds();
     if ((odds == nullptr) || (odds->unit != unit.id)) {
         return;
     }
@@ -383,33 +432,33 @@ void Selection_window::strength_imgui(const Unit& unit)
     ImGui::EndTable();
 }
 
-void Selection_window::orders_imgui(const Unit& unit)
+void Selection_window::orders_imgui(Player_control& control, const Unit& unit)
 {
-    const Unit_orders&                   orders = m_control.get_orders();
+    const Unit_orders&                   orders = control.get_orders();
     const std::optional<Tile_coordinate> target = orders.get_move_to(unit.id);
     if (target.has_value()) {
         ImGui::TextColored(waiting_color, "On its way to (%d, %d)", target.value().x, target.value().y);
         ImGui::SameLine();
-        ImGui::BeginDisabled(!m_control.is_connected());
+        ImGui::BeginDisabled(!control.is_connected());
         if (ImGui::SmallButton("Cancel")) {
-            m_control.cancel_selected_orders();
+            control.cancel_selected_orders();
         }
         ImGui::EndDisabled();
     }
-    ImGui::BeginDisabled(!m_control.is_own_turn());
+    ImGui::BeginDisabled(!control.is_own_turn());
     if (ImGui::Button("Skip", button_size)) {
-        m_control.skip_selected();
+        control.skip_selected();
     }
     ImGui::SetItemTooltip("Not again in this round (Space)");
     ImGui::SameLine();
     if (ImGui::Button(orders.is_on_sentry(unit.id) ? "Wake Up" : "Sentry", button_size)) {
-        m_control.toggle_sentry_selected();
+        control.toggle_sentry_selected();
     }
     ImGui::SetItemTooltip("Not again until it wakes up (F)");
     ImGui::EndDisabled();
 }
 
-void Selection_window::capture_imgui(const Unit& unit)
+void Selection_window::capture_imgui(Player_control& control, const Unit& unit)
 {
     const bool is_possible_here =
         (m_capture_result != Command_result::not_on_city_terrain) &&
@@ -430,7 +479,7 @@ void Selection_window::capture_imgui(const Unit& unit)
     ImGui::SetNextItemWidth(200.0f);
     ImGui::InputText("City Name", m_captured_city_name.data(), m_captured_city_name.size());
     if (ImGui::Button("Capture City")) {
-        m_control.capture_with_selected(std::string{m_captured_city_name.data()});
+        control.capture_with_selected(std::string{m_captured_city_name.data()});
         m_captured_city_name[0] = '\0';
     }
     ImGui::SetItemTooltip("%s becomes the city", m_tiles.get_unit_type(unit.type).name.c_str());
@@ -442,9 +491,10 @@ void Selection_window::cargo_imgui(const Player_view& view, const Unit& unit)
         const Unit* const carrier = view.find_own_unit(unit.carrier);
         ImGui::SeparatorText("Carried");
         if (carrier != nullptr) {
-            ImGui::TextWrapped("In %s. Right click a marked hex to unload.", m_tiles.get_unit_type(carrier->type).name.c_str());
+            const char* const hint = (m_control != nullptr) ? " Right click a marked hex to unload." : "";
+            ImGui::TextWrapped("In %s.%s", m_tiles.get_unit_type(carrier->type).name.c_str(), hint);
             if (ImGui::Button("Select Carrier")) {
-                m_control.select_unit(carrier->id);
+                m_source->select_unit(carrier->id);
             }
         }
         return;
@@ -456,6 +506,13 @@ void Selection_window::cargo_imgui(const Player_view& view, const Unit& unit)
     ImGui::SeparatorText("Cargo");
     ImGui::Text("Space %d / %d", unit.cargo_used, unit_type.cargo_space);
     ImGui::Text("Loads in this round %d / %d", unit.loading_count, unit_type.cargo_load_count_per_turn);
+    if (m_control != nullptr) {
+        load_imgui(*m_control, view, unit);
+    }
+}
+
+void Selection_window::load_imgui(Player_control& control, const Player_view& view, const Unit& unit)
+{
     if (unit.cargo_used > 0) {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled("Select a carried unit in the list to unload it");
@@ -477,7 +534,7 @@ void Selection_window::cargo_imgui(const Player_view& view, const Unit& unit)
         }
         ImGui::PopID();
         if (is_pressed) {
-            m_control.load(unit.id, option.unit);
+            control.load(unit.id, option.unit);
             return;
         }
     }

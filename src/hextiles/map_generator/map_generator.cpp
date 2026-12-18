@@ -9,7 +9,20 @@
 
 #include <imgui/imgui.h>
 
+#include <algorithm>
+#include <cstddef>
+#include <vector>
+
 namespace hextiles {
+
+namespace {
+
+[[nodiscard]] auto can_walk(const Tiles& tiles, const terrain_t terrain) -> bool
+{
+    return (tiles.get_terrain_type(terrain).move_type_allow_mask & tiles.get_unit_type(Unit_settler).move_type_bits) != 0u;
+}
+
+}
 
 Map_generator::Map_generator(
     erhe::imgui::Imgui_renderer& imgui_renderer,
@@ -344,12 +357,89 @@ void Map_generator::generate_group_fix_pass(Map& map)
     );
 }
 
-void Map_generator::generate(Map& map)
+// More than half of the map is water with the ratios of the terrain types; little water leaves the land connected
+void Map_generator::reduce_water()
+{
+    constexpr float water_share = 0.25f;
+    const auto is_water = [this](const Terrain_variation& terrain) -> bool { return !can_walk(m_tiles, terrain.base_terrain); };
+    float water_ratio = 0.0f;
+    float land_ratio  = 0.0f;
+    for (const Terrain_variation& terrain : m_elevation_generator.m_terrains) {
+        (is_water(terrain) ? water_ratio : land_ratio) += terrain.ratio;
+    }
+    if (water_ratio <= 0.0f) {
+        return;
+    }
+    const float scale = (land_ratio * water_share) / (water_ratio * (1.0f - water_share));
+    for (Terrain_variation& terrain : m_elevation_generator.m_terrains) {
+        if (is_water(terrain)) {
+            terrain.ratio *= scale;
+        }
+    }
+}
+
+// Keeps the largest land mass
+void Map_generator::flood_islands(Map& map)
+{
+    terrain_t shallow_water = Terrain_default;
+    for (const Terrain_variation& terrain : m_elevation_generator.m_terrains) { // in the order of the elevation
+        if (!can_walk(m_tiles, terrain.base_terrain)) {
+            shallow_water = terrain.base_terrain;
+        }
+    }
+    const auto get_index = [&map](const Tile_coordinate position) -> std::size_t {
+        return static_cast<std::size_t>(position.x) + (static_cast<std::size_t>(position.y) * static_cast<std::size_t>(map.width()));
+    };
+    const auto is_land = [this, &map](const Tile_coordinate position) -> bool {
+        return can_walk(m_tiles, m_tiles.get_terrain_from_tile(map.get_terrain_tile(position)));
+    };
+    std::vector<bool>            is_visited(static_cast<std::size_t>(map.width()) * static_cast<std::size_t>(map.height()), false);
+    std::vector<Tile_coordinate> largest;
+    std::vector<Tile_coordinate> land_mass;
+    const auto flood = [this, &map, shallow_water](const std::vector<Tile_coordinate>& hexes) -> void {
+        for (const Tile_coordinate position : hexes) {
+            map.set_terrain_tile(position, m_tiles.get_terrain_tile_from_terrain(shallow_water));
+        }
+    };
+    map.for_each_tile(
+        [&](const Tile_coordinate start) -> void {
+            if (is_visited[get_index(start)] || !is_land(start)) {
+                return;
+            }
+            is_visited[get_index(start)] = true;
+            land_mass.assign(1, start);
+            for (std::size_t i = 0; i < land_mass.size(); ++i) {
+                for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+                    const Tile_coordinate neighbor = map.neighbor(land_mass[i], direction);
+                    if (!is_visited[get_index(neighbor)] && is_land(neighbor)) {
+                        is_visited[get_index(neighbor)] = true;
+                        land_mass.push_back(neighbor);
+                    }
+                }
+            }
+            if (land_mass.size() > largest.size()) {
+                std::swap(land_mass, largest);
+            }
+            flood(land_mass);
+        }
+    );
+}
+
+void Map_generator::generate(Map& map, const Land_form land_form)
 {
     m_noise.prepare();
     generate_noise_pass       (map);
+    if (land_form == Land_form::one_land_mass) {
+        reduce_water();
+    }
     generate_base_terrain_pass(map);
+    if (land_form == Land_form::one_land_mass) {
+        flood_islands(map);
+    }
     generate_apply_rules_pass (map);
+    if (land_form == Land_form::one_land_mass) {
+        flood_islands(map); // the rules can leave a few hexes of coast in the water
+    }
     generate_group_fix_pass   (map);
     generate_variation_pass   (map);
     generate_group_fix_pass   (map);
