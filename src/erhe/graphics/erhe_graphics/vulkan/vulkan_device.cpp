@@ -989,24 +989,26 @@ auto Device_impl::get_physical_device_score(
     const Present_timing_use present_timing_use
 ) -> float
 {
-    VkPhysicalDeviceProperties device_properties{};
-    vkGetPhysicalDeviceProperties(vulkan_physical_device, &device_properties);
-    const float device_type_score = 0.0f;
-    switch (device_properties.deviceType) {
-        case VK_PHYSICAL_DEVICE_TYPE_OTHER:          return 101.0f;
-        case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return 102.0f;
-        case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:   return 104.0f;
-        case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU:    return 103.0f;
-        case VK_PHYSICAL_DEVICE_TYPE_CPU:            return   0.0f;
-        default: {
-            log_context->warn("Vulkan device type {:4x} not recognized", static_cast<uint32_t>(device_properties.deviceType));
-            return 0.0f; // reject device
-        }
-    }
-
     const bool queues_ok = query_device_queue_family_indices(vulkan_physical_device, surface_impl, nullptr, nullptr);
     if (!queues_ok) {
         return 0.0f; // reject device
+    }
+
+    VkPhysicalDeviceProperties device_properties{};
+    vkGetPhysicalDeviceProperties(vulkan_physical_device, &device_properties);
+
+    float device_type_score = 0.0f;
+    switch (device_properties.deviceType) {
+        case VK_PHYSICAL_DEVICE_TYPE_OTHER:          device_type_score = 101.0f; break;
+        case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: device_type_score = 102.0f; break;
+        case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:   device_type_score = 104.0f; break;
+        case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU:    device_type_score = 103.0f; break;
+        case VK_PHYSICAL_DEVICE_TYPE_CPU:            device_type_score =   0.0f; break;
+        default: {
+            log_context->warn("Vulkan device type {:4x} not recognized", static_cast<uint32_t>(device_properties.deviceType));
+            device_type_score = 0.0f;
+            break;
+        }
     }
 
     Device_extensions device_extensions{};
