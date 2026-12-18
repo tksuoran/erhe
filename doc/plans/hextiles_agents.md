@@ -28,6 +28,9 @@ which builds on the recordings of this plan.
   game is complete. From now on, store recordings of games played by bots/AI agents for later potential review by user".
   So step 6 comes directly after step 5, before 5b; the host stores every game without being asked, and the program
   never deletes a recording.
+- Animation and sound (user, 2026-12-18): "When units move, we want slide animation, and during battle, we want explosion
+  animation. Also we want the original source effects - I think erhe has miniaudio." Read as the sound effects of PowerBattle
+  (A19, A20, step 6b).
 - The battle oracle (user, 2026-12-18): "Prepare and run unit type matrix simulations, build oracle that predics
   result of each unit attacking each unit, and make the bot use to estimate which action is best" (A15, steps 2b,
   2c and 2d), and "The oracle should also have UI for user exploration" (user, 2026-12-18; A17).
@@ -211,6 +214,25 @@ not tell of an enemy is assumed as for the bot (A15) and shown as an assumption,
 estimate. The odds are computed when the pointed hex, the selection or the view changes. Every human player has them, and an agent gets the same numbers
 from `get_moves` (A4), so nobody has an advantage.
 
+A19. Animation, for a player and for an observer, as `Slide` and `Explo` of `8037.txt` do it. A unit slides from hex to hex, the
+short way over the edge of the torus, and an explosion (7 frames of the explosion tiles that `hextiles.png` already has;
+`Tile_renderer::m_explosion_shapes`) plays on a unit that takes damage or is destroyed; one that is destroyed stays visible
+until its explosion ends. It is made from the events of the view, so it shows nothing that the view does not tell: a move
+slides only between hexes the player sees. It is presentation only: no command, no bot and no replay position waits for it. Animations
+queue in the order of the events; a queue that falls behind, a jump, a step back and a fast replay show the end state at once,
+and a key or click of the player finishes what runs. The time comes from `Game::update()`. It can be switched off.
+The events stay as they are in this step, since a change of them makes stored recordings unreadable; if a battle needs an
+event for each strike, that comes with the new `rules_version` of step 5b.
+
+A20. Sound. The ten effects of PowerBattle are in `res/hextiles/store/*.wav`, and `Unit_type` has `audio_loop` and
+`audio_frequency` (`Sfx`, `Frequ`). As in `8037.txt`: the sound of the selected own unit loops while the player can command it
+and stops for a battle, and every explosion plays `xpl4`. The numbers of the effects are the `LoadSound` lines (0 deep, 1 march, 2 gnd, 3
+air, 5 sea, 7 xpl4, 8 uwd, 10 mechinf, 18 motor0, 19 chop1). The pitch is the Amiga's: period `125 + 20 * Frequ`, 1000 for the
+explosion, and the sample rate is 3546895 (PAL) / period, whatever the WAV header says. An observer hears the units that move. The
+player has a volume and a mute that are kept. The files move out of `store/` to a place for resources in use. miniaudio
+(`src/miniaudio`) is linked to hextiles always; `ERHE_AUDIO_LIBRARY`, default `none`, stays the switch of the editor. A
+computer without a sound device and `--headless` play nothing and report no error; tests read what would be played.
+
 ## Steps
 
 Each step is one commit. Targets: `hextiles`, `hextiles_agent`, `hextiles_core_tests`, `hextiles_net_tests`,
@@ -262,11 +284,18 @@ Step 5 (the observer UI) is built: `doc/hextiles.md` "Observing a game", "Bots".
    Storing needs no setting and no action of the user; the Replays list shows date, players, winner and turns of each file, and
    says of a file that does not open why. A game that is complete opens from the menu without a host.
 
+6b. Animation and sound (`opus`). A19 and A20 in two commits. `play/` decides what is shown and played at a given time and is
+   tested without a device; `Map_presenter` draws it and a small class in `game/` owns the miniaudio engine. Checks:
+   `hextiles_play_tests` with a given time: the order, the skipping, the edge of the torus, a move out of sight, a replay at each
+   speed, the pitch of each unit type against `8037.txt`; `hextiles_verify.py --only-animation`: screenshots in the middle
+   of a slide and of an explosion, and the log of the played sounds in a headless run. Re-run: `--only-animation`. Needs the user:
+   how it looks and sounds.
+
 5b. Ranged attack (`opus`; user, 2026-12-18: "Yes" to adding it after step 5, before the agents and the balance work).
    R15 of `hextiles_mvp.md`; check the modifier and the rounding in `BValueCalc` of `8037.txt` first. A command of its own with
    `rules_version` and the protocol version increased, ammunition and shots in `Unit`, events, what a player knows of
    who fired (a target sees the damage, and the firing unit only when it sees that hex), firing from the map with the range
-   shown, the odds (A18), the oracle and its window, `hextiles_sim --matchups` with a ranged part, the bot (fire when it
+   shown, the odds (A18), the explosions (A19), the oracle and its window, `hextiles_sim --matchups` with a ranged part, the bot (fire when it
    pays, keep the distance). Firing at a hex where nothing is seen: an open decision, recommendation: refused. Split it into
    two commits: the rule with network and tests, then UI, oracle and bot. Checks: core cases for every refusal, the
    strike values, ammunition and repair, replay of random games with ranged attacks; net and play cases; a group of the verify
