@@ -7,9 +7,14 @@ add_executable(${_target}
     ../../net/test/main.cpp
     ../../net/test/session_fixture.cpp
     ../../net/test/session_fixture.hpp
+    rules_session.hpp
+    test_agent_advice.cpp
+    test_agent_format.cpp
+    test_agent_tools.cpp
     test_attack_odds.cpp
     test_bot.cpp
     test_bot_decisions.cpp
+    test_command_batch.cpp
     test_connection_store.cpp
     test_known_state.cpp
     test_map_animation.cpp
@@ -21,6 +26,7 @@ add_executable(${_target}
     test_replay_control.cpp
     test_report.cpp
     test_sample_reader.cpp
+    test_state_text.cpp
     test_unit_orders.cpp
     test_view_settings_store.cpp
 )
@@ -33,6 +39,7 @@ target_link_libraries(${_target}
         hextiles_core
         hextiles_net
         hextiles_play
+        fmt::fmt
         GTest::gtest
 )
 

@@ -2,6 +2,9 @@
 
 #include "coordinate.hpp"
 
+#include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace hextiles {
@@ -29,5 +32,24 @@ enum class Path_result : unsigned int {
     Tile_coordinate               target,
     std::vector<Tile_coordinate>& out_path
 ) -> Path_result;
+
+// All the ways of one unit, by the rules of find_path()
+class Reach_map
+{
+public:
+    void update(const Tiles& tiles, const Game_state& state, const Unit& unit); // state is of a Known_state
+
+    // Move points of the way; empty without a way. A hex that another own unit blocks has one, but nothing behind it counts.
+    [[nodiscard]] auto get_move_cost(Tile_coordinate position) const -> std::optional<int>;
+
+    // Clears and fills out_path as find_path() does; only for a hex that has a way
+    void get_path(Tile_coordinate target, std::vector<Tile_coordinate>& out_path) const;
+
+private:
+    std::size_t              m_width{0};
+    std::size_t              m_start{0};
+    std::vector<uint64_t>    m_costs;
+    std::vector<std::size_t> m_previous;
+};
 
 } // namespace hextiles

@@ -75,7 +75,7 @@ public:
 
     // Seconds left of the turn of this player, counted down from what the host told when the round began; empty when it is
     // not the player's turn, when the seat has no limit or before the host told
-    [[nodiscard]] auto get_turn_seconds_left() const -> std::optional<int>;
+    [[nodiscard]] auto get_turn_seconds_left() const -> std::optional<int> override;
 
     // Gives the place in the game to anyone who has it; empty before the host let the player in
     [[nodiscard]] auto get_token  () const -> const std::string&;

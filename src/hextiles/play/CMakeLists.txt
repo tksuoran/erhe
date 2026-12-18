@@ -3,6 +3,12 @@ set(_target "hextiles_play")
 add_library(${_target} STATIC)
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    agent_advice.cpp
+    agent_advice.hpp
+    agent_format.cpp
+    agent_format.hpp
+    agent_tools.cpp
+    agent_tools.hpp
     attack_odds.cpp
     attack_odds.hpp
     attack_valuation.cpp
@@ -15,6 +21,8 @@ erhe_target_sources_grouped(
     bot_player.cpp
     bot_player.hpp
     bot_settings.hpp
+    command_batch.cpp
+    command_batch.hpp
     connection_store.cpp
     connection_store.hpp
     duel_details.cpp
@@ -33,6 +41,8 @@ erhe_target_sources_grouped(
     map_view_source.hpp
     matchup_matrix.cpp
     matchup_matrix.hpp
+    moves_text.cpp
+    moves_text.hpp
     oracle_explorer.cpp
     oracle_explorer.hpp
     path_search.cpp
@@ -51,8 +61,12 @@ erhe_target_sources_grouped(
     replay_timeline.hpp
     report.cpp
     report.hpp
+    rules_text.cpp
+    rules_text.hpp
     sample_reader.cpp
     sample_reader.hpp
+    state_text.cpp
+    state_text.hpp
     unit_orders.cpp
     unit_orders.hpp
     view_settings_store.cpp

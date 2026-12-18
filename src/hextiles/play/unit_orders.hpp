@@ -20,6 +20,15 @@ enum class Search_direction : unsigned int {
     previous
 };
 
+// A move-to order that is no more
+class Order_end
+{
+public:
+    unit_id_t       unit{no_unit_id};
+    Tile_coordinate target;
+    std::string     reason; // why the unit stopped on its way; empty when it arrived
+};
+
 // What the player has told its units beyond single commands: the host and the rules know nothing of it
 class Unit_orders
 {
@@ -37,6 +46,7 @@ public:
     void wake          (unit_id_t unit); // no longer skipped or on sentry
     void set_move_to   (const Game_state& state, unit_id_t unit, Tile_coordinate target);
     void cancel_move_to(unit_id_t unit);
+    void stop_move_to  (unit_id_t unit, const std::string& reason); // as cancel_move_to(), with an Order_end
 
     [[nodiscard]] auto is_skipped     (unit_id_t unit) const -> bool;
     [[nodiscard]] auto is_on_sentry   (unit_id_t unit) const -> bool;
@@ -49,7 +59,11 @@ public:
 
     // The next step of the move-to orders, never an attack; empty when no unit can take a step now.
     // An order that has arrived or can not go on is removed; out_stop_reason tells why the last one stopped.
+    // Each is also an Order_end.
     [[nodiscard]] auto take_step(const Tiles& tiles, const Game_state& state, std::string& out_stop_reason) -> std::optional<Move_command>;
+
+    // Appends the ends since the last call; those of earlier rounds are dropped
+    void take_ends(std::vector<Order_end>& out_ends);
 
 private:
     class Move_to
@@ -72,6 +86,7 @@ private:
     std::vector<unit_id_t>       m_sentries;
     std::vector<unit_id_t>       m_can_act;      // in the order of the ids, also those that do not wait
     std::vector<Move_to>         m_move_tos;
+    std::vector<Order_end>       m_ends;
     std::vector<Tile_coordinate> m_path;         // scratch
     std::vector<unit_id_t>       m_near_enemies; // scratch
     std::vector<Tile_coordinate> m_fire_targets; // scratch

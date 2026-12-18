@@ -2,12 +2,12 @@
 #include "player_control.hpp"
 #include "player_view.hpp"
 #include "rule_helpers.hpp"
+#include "rules_session.hpp"
 #include "session_fixture.hpp"
 #include "tiles.hpp"
 
 #include <algorithm>
 #include <optional>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -320,55 +320,6 @@ TEST_F(Player_control_test, a_shot_needs_an_own_turn_and_tells_why_it_is_refused
 }
 
 namespace {
-
-// Plays by the rules without a network, for the first player
-class Rules_session : public Session
-{
-public:
-    explicit Rules_session(Game_state& state)
-        : m_state{state}
-    {
-        m_session_state = Session_state::playing;
-        update({});
-    }
-
-    void poll (int) override {}
-    void close() override {}
-    [[nodiscard]] auto get_view() const -> const Player_view* override { return &m_view; }
-
-    [[nodiscard]] auto send_command(const Game_command& command) -> uint32_t override
-    {
-        commands.push_back(command);
-        m_result = execute(get_tiles(), m_state, 0, command, m_events);
-        return ++m_last_request;
-    }
-
-    // What the host would send now
-    void answer()
-    {
-        if (m_result == Command_result::ok) {
-            update(m_events);
-            report_view(m_view);
-        }
-        report_result(m_last_request, m_result);
-    }
-
-    void report()
-    {
-        update({});
-        report_view(m_view);
-    }
-
-    std::vector<Game_command> commands;
-
-private:
-    void update(const std::span<const Game_event> events) { make_player_view(get_tiles(), m_state, 0, events, m_view); }
-
-    Game_state&             m_state;
-    Player_view             m_view;
-    std::vector<Game_event> m_events;
-    Command_result          m_result{Command_result::ok};
-};
 
 constexpr unit_t artillery = 25; // range 8, 3 shots
 

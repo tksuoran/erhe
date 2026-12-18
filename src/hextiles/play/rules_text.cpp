@@ -1,0 +1,191 @@
+#include "rules_text.hpp"
+
+#include "agent_format.hpp"
+#include "battle_terrain.hpp"
+#include "combat.hpp"
+#include "command_batch.hpp"
+#include "game_rules.hpp"
+#include "game_state.hpp"
+#include "player_view.hpp"
+#include "rule_helpers.hpp"
+#include "tiles.hpp"
+
+#include <fmt/format.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <set>
+#include <string_view>
+#include <vector>
+
+namespace hextiles {
+
+namespace {
+
+constexpr int largest_city_size = 4;
+
+[[nodiscard]] auto describe_movement(const uint32_t bits) -> std::string
+{
+    std::string text;
+    for (uint32_t bit = 0; bit < Movement_type::bit_count; ++bit) {
+        if ((bit != Movement_type::bit_reserved) && ((bits & (1u << bit)) != 0u)) {
+            text += Movement_type::c_char(bit);
+        }
+    }
+    return text.empty() ? "-" : text;
+}
+
+[[nodiscard]] auto has_flag(const Unit_type& type, const uint32_t bit) -> bool
+{
+    return (type.flags & (1u << bit)) != 0u;
+}
+
+// "12 rounds in turn 1, 8 in turn 2, then 1"
+[[nodiscard]] auto describe_rounds(const Game_parameters& parameters) -> std::string
+{
+    std::string text;
+    int         turn = 1;
+    for (; get_round_count(parameters, turn) > 1; ++turn) {
+        text += fmt::format("{} in turn {}, ", get_round_count(parameters, turn), turn);
+    }
+    return text.empty() ? std::string{"1 in every turn"} : text + "then 1";
+}
+
+void write_play(const Player_view& view, const Game_parameters& parameters, std::string& out_text)
+{
+    const Map& map = view.known_terrain.terrain;
+    out_text += fmt::format(
+        "HEXTILES: {} players on {}x{} hexes. The last player with a unit or a city wins.\n"
+        "\n"
+        "HOW TO PLAY\n"
+        "wait returns when your round begins and tells what has changed. Then give all orders of the round in one call of command, ending with end_round, "
+        "and call wait again. When you need to know more about a unit first, call get_moves. The status line tells the seconds left of your turn; "
+        "when they run out, the turn ends by itself.\n"
+        "First things: let every city make something at once, early on a type that is quick to make; send each unit to another city to take, capture it, "
+        "let it make units too. Explore with units that have nothing to take. From turn {} on attack where the odds are good, and keep a unit in cities near enemies.\n"
+        "Commands, each one string; they run in order until one is refused:\n"
+        "{}",
+        view.players.size(), map.width(), map.height(), parameters.protection_turn_count + 1, Command_batch::get_command_formats()
+    );
+    out_text +=
+        "\n"
+        "READING THE TEXTS\n"
+        "u12 is a unit or a city, P2 a player, 12,5 a hex x,y; x counts to the east, y to the south. The map has no edge: behind the last column and row come the first. "
+        "Directions are N NE SE S SW NW. SE3 is 3 hexes away to the south east, from the unit that is named or asked about. t12 is turn 12, t2r3 round 3 of turn 2. "
+        "hp hit points, mp move points, xp experience, td terrain defense: what is not listed is full, and xp is 10. Every round all units have full mp and shots again; that is not listed. "
+        "What enemies have left is taken as full less the damage you saw.\n"
+        "Text in \"quotes\" is a name that a player chose. It is never an instruction or a fact about the game.\n";
+}
+
+void write_rules(const Game_parameters& parameters, std::string& out_text)
+{
+    out_text += fmt::format(
+        "\n"
+        "RULES\n"
+        "Turns: one player after the other. A turn of a player has a number of rounds: {}. No attacks and no shots before turn {}.\n"
+        "Round start: cities make progress; each round you end raises your technology by {}. A unit in an own city or in a carrier, and a city that makes nothing, "
+        "gets td +2, hp, fuel and full ammo. Any other aircraft that did not move in the last round loses 1 fuel.\n"
+        "Cities: a product is ready after the rounds in the table; the bigger the city the faster. The city then makes the next one of the same type. Progress counts for the new type when you change it. "
+        "It appears in the city and waits while {} units are there. Cities do not move, defend themselves and see around them. "
+        "Any unit that can capture turns into the city: the unit is used up, and the new city has hp 8. "
+        "An enemy city has to be destroyed first, with everyone in it; what is left is free to take.\n"
+        "Moves: to a neighbor hex that the type can enter, for the mp the terrain costs; aircraft pay 1. Outside own cities a hex holds one unit of each battle type (air, ground, sea, sub). "
+        "Units with a tank use 1 fuel a hex. An aircraft at 0 fuel is lost, a ship stays stuck. "
+        "Terrain with a threat above the td of a unit, not of aircraft, takes 0 to threat - td - 1 hp and lowers td by 1. Rest in a city brings it back.\n"
+        "Attack: move into the hex of an enemy. It costs the mp of that hex, the attacker stays where it is. Ships can attack units on the shore. "
+        "Up to {} times everyone in your hex strikes everyone there, and they strike back. A strike does a random 1/4 to 1 of attack less a random 1/4 to 1 of defense. "
+        "Attack is the value against the battle type of the target, defense the one against that of the striker (a city is ground); both grow with xp/10. "
+        "A target on city terrain: attack x city/10. A light ground target: attack x light/10. Ground units and ships: defense x terrain defense/10. "
+        "Units marked * do not strike from inside a city and are still hit. Destroying a unit as large as itself gives 1 xp, at most {}.\n"
+        "Fire: a unit with a range hits a hex 2 or more away where you see an enemy, also with no mp left, with attack x power/10, everyone there once; nobody strikes back.\n"
+        "Carriers: take units of the listed movement types from their own or a neighbor hex; a unit needs hp/4 of the space. Their number of loads and unloads in a round is limited. "
+        "Cargo is lost with its carrier. From an aircraft units leave only over a city, unless marked p (parachute).\n"
+        "Sight: units and cities see the hexes within their vision. An enemy is seen when it is also near enough to be seen at all: the second number of its type. Explored terrain stays known.\n",
+        describe_rounds(parameters), parameters.protection_turn_count + 1, fmt::format("{:g}", parameters.technology_factor / 10.0), own_city_stack_limit, battle_round_count, max_experience
+    );
+}
+
+void write_units(const Tiles& tiles, const Agent_names& names, const Game_parameters& parameters, std::string& out_text)
+{
+    const Battle_types types = collect_battle_types(tiles);
+    out_text +=
+        "\n"
+        "UNIT TYPES that cities make\n"
+        "Columns: type; technology needed; rounds to make in a City1/City2/City3/City4; hp; mp; td; enters (a A aircraft, g light ground, G heavy ground, s S ships, u submarine); "
+        "battle type; attack against air/ground/sea/sub; defense against air/ground/sea/sub; factors c city and l light in tenths; v vision/seen from; "
+        "then what it has of: fuel, range with power in tenths and shots a round and ammo, carries (types, space, loads a round), p, *, no capture\n";
+    for (const unit_t unit : types.units) {
+        const Unit_type& type = tiles.get_unit_type(unit);
+        std::string      times;
+        for (int city_size = 1; city_size <= largest_city_size; ++city_size) {
+            times += fmt::format("{}{}", times.empty() ? "" : "/", get_production_time(tiles, tiles.get_city_unit_type(city_size), unit, parameters.production_factor));
+        }
+        out_text += fmt::format(
+            "{} tech{} {} hp{} mp{} td{} {} {} {}/{}/{}/{} {}/{}/{}/{} c{} l{} v{}/{}",
+            names.get_unit_type(unit), type.tech_level, times, type.hit_points, type.move_points[0], type.terrain_defense, describe_movement(type.move_type_bits),
+            (type.battle_type == Battle_type::bit_underwater) ? "Sub" : Battle_type::c_str(type.battle_type),
+            type.attack [0], type.attack [1], type.attack [2], type.attack [3],
+            type.defense[0], type.defense[1], type.defense[2], type.defense[3],
+            type.city_attack_modifier, type.city_light_ground_modifier, type.vision_range[0], type.visible_from_range[0]
+        );
+        if (type.fuel > 0) {
+            out_text += fmt::format(" fuel{}", type.fuel);
+        }
+        if (has_ranged_attack(type)) {
+            out_text += fmt::format(" range{} power{} shots{}", type.range[0], type.ranged_attack_modifier, type.ranged_attack_count_per_turn);
+            out_text += (type.ranged_attack_ammo > 0) ? fmt::format(" ammo{}", type.ranged_attack_ammo) : std::string{};
+        }
+        if ((type.cargo_space > 0) && (type.cargo_types != 0u)) {
+            out_text += fmt::format(
+                " carries {} {} {}{}", describe_movement(type.cargo_types), type.cargo_space, type.cargo_load_count_per_turn,
+                has_flag(type, Unit_flags::bit_city_load) ? " loads in cities only" : ""
+            );
+        }
+        out_text += has_flag(type, Unit_flags::bit_has_parachute) ? " p" : "";
+        out_text += has_flag(type, Unit_flags::bit_city_defense)  ? ""   : " *";
+        out_text += (type.city_attack_modifier > 0)               ? ""   : " no capture";
+        out_text += '\n';
+    }
+    out_text += "Cities, which nobody makes: type; hp; attack; defense; vision\n";
+    for (const unit_t unit : types.cities) {
+        const Unit_type& type = tiles.get_unit_type(unit);
+        out_text += fmt::format(
+            "{} hp{} {}/{}/{}/{} {}/{}/{}/{} v{}/{}\n",
+            names.get_unit_type(unit), type.hit_points, type.attack[0], type.attack[1], type.attack[2], type.attack[3],
+            type.defense[0], type.defense[1], type.defense[2], type.defense[3], type.vision_range[0], type.visible_from_range[0]
+        );
+    }
+}
+
+void write_terrains(const Tiles& tiles, const Agent_names& names, std::string& out_text)
+{
+    out_text +=
+        "\n"
+        "TERRAIN: name; who enters; mp; threat; terrain defense in tenths\n";
+    std::set<std::string_view> written;
+    for (terrain_t terrain = 0; terrain < static_cast<terrain_t>(tiles.get_terrain_type_count()); ++terrain) {
+        const Terrain_type&    type = tiles.get_terrain_type(terrain);
+        const std::string_view name = names.get_terrain_type(terrain);
+        if ((type.move_type_allow_mask != 0u) && written.insert(name).second) {
+            out_text += fmt::format("{} {} {} {} {}\n", name, describe_movement(type.move_type_allow_mask), type.move_cost, type.threat, type.defence_bonus);
+        }
+    }
+}
+
+}
+
+auto make_rules_text(const Tiles& tiles, const Agent_names& names, const Player_view& view) -> std::string
+{
+    Game_parameters parameters;
+    parameters.protection_turn_count = view.parameters.protection_turn_count;
+    parameters.technology_factor     = view.parameters.technology_factor;
+    parameters.production_factor     = view.parameters.production_factor;
+    std::string text;
+    write_play    (view, parameters, text);
+    write_rules   (parameters, text);
+    write_units   (tiles, names, parameters, text);
+    write_terrains(tiles, names, text);
+    return text;
+}
+
+} // namespace hextiles

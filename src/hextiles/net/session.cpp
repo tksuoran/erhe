@@ -60,6 +60,11 @@ auto Session::get_away_players() const -> std::span<const int>
     return m_away_players;
 }
 
+auto Session::get_turn_seconds_left() const -> std::optional<int>
+{
+    return std::nullopt;
+}
+
 auto Session::is_away(const int player) const -> bool
 {
     return std::find(m_away_players.begin(), m_away_players.end(), player) != m_away_players.end();

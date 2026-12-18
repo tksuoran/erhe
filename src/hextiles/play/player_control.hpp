@@ -6,6 +6,7 @@
 #include "game_rules.hpp"
 #include "known_state.hpp"
 #include "map_view_source.hpp"
+#include "path_search.hpp"
 #include "player_view.hpp"
 #include "report.hpp"
 #include "types.hpp"
@@ -23,6 +24,14 @@ namespace hextiles {
 
 class Session;
 class Tiles;
+
+// What the host said to a command that was not a step of an order
+class Command_answer
+{
+public:
+    uint32_t       request{0};
+    Command_result result {Command_result::ok};
+};
 
 // How one player plays through a session: the selection, the commands to the selected unit, the orders that go on by
 // themselves, and the reports. One command at a time is on its way; until it is answered no other is sent.
@@ -62,6 +71,13 @@ public:
     void end_round     ();
     void resign        (); // also outside the own turn; after the command that is on its way
 
+    // Without a selection: any command, with the request of its answer, or no_request when the player can not command.
+    // A unit that is told to move, unload or fire forgets its orders.
+    auto send_command (const Game_command& command) -> uint32_t;
+    auto order_move_to(unit_id_t unit, Tile_coordinate target) -> Path_result; // on the own turn, for a unit on the map that can move
+    void cancel_orders(unit_id_t unit);
+    void take_order_ends(std::vector<Order_end>& out_ends); // as Unit_orders::take_ends()
+
     [[nodiscard]] auto get_view           () const -> const Player_view* override;
     [[nodiscard]] auto is_connected       () const -> bool; // the session is not closed
     [[nodiscard]] auto is_own_turn        () const -> bool;
@@ -78,6 +94,8 @@ public:
     [[nodiscard]] auto get_reports        () const -> const Report_log& override;
     [[nodiscard]] auto get_message        () const -> const std::string&; // why something did not happen, or empty
     [[nodiscard]] auto get_known_state    () const -> const Game_state&;
+    [[nodiscard]] auto get_enemy_memory   () const -> const Enemy_memory&;
+    [[nodiscard]] auto get_last_answer    () const -> const Command_answer&;
 
     // The odds of the selected unit against the enemies of the last pointed hex that had one, while they are visible; nullptr when none
     [[nodiscard]] auto get_attack_odds    () const -> const Attack_odds*;
@@ -89,8 +107,6 @@ public:
 private:
     void on_view      (const Player_view& view);
     void on_result    (uint32_t request, Command_result result);
-    void send         (const Game_command& command); // when the player can command
-    void send_now     (const Game_command& command);
     void go           (const Unit& unit, Tile_coordinate target);
     void take_steps   ();
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
@@ -121,6 +137,8 @@ private:
     Fire_range                             m_fire_range;
     bool                                   m_can_fire      {false};
     int                                    m_waiting_count {0};
+
+    Command_answer m_last_answer;
 
     uint32_t  m_pending_request{0};          // 0 is none
     unit_id_t m_stepping_unit  {no_unit_id}; // the pending command is a step of its move-to order

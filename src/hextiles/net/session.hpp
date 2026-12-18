@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -59,6 +60,9 @@ public:
 
     // nullptr before the game starts and for a host that observes; after close() and a lost connection the last one
     [[nodiscard]] virtual auto get_view() const -> const Player_view* = 0;
+
+    // Seconds left of the turn of this player; empty when there is no limit or it is not its turn
+    [[nodiscard]] virtual auto get_turn_seconds_left() const -> std::optional<int>;
 
     // Called for each update; Player_view::events has only the news of the update
     void set_view_handler  (View_handler   handler);

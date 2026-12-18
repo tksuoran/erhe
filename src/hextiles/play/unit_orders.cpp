@@ -10,6 +10,8 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <iterator>
+#include <utility>
 
 namespace hextiles {
 
@@ -68,11 +70,13 @@ void Unit_orders::clear()
     m_sentries.clear();
     m_can_act .clear();
     m_move_tos.clear();
+    m_ends    .clear();
 }
 
 void Unit_orders::start_round()
 {
     m_skipped.clear();
+    m_ends   .clear();
 }
 
 void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int player)
@@ -136,6 +140,21 @@ void Unit_orders::set_move_to(const Game_state& state, const unit_id_t unit, con
 void Unit_orders::cancel_move_to(const unit_id_t unit)
 {
     std::erase_if(m_move_tos, [unit](const Move_to& order) -> bool { return order.unit == unit; });
+}
+
+void Unit_orders::stop_move_to(const unit_id_t unit, const std::string& reason)
+{
+    const std::optional<Tile_coordinate> target = get_move_to(unit);
+    if (target.has_value()) {
+        m_ends.push_back(Order_end{.unit = unit, .target = target.value(), .reason = reason});
+        cancel_move_to(unit);
+    }
+}
+
+void Unit_orders::take_ends(std::vector<Order_end>& out_ends)
+{
+    std::move(m_ends.begin(), m_ends.end(), std::back_inserter(out_ends));
+    m_ends.clear();
 }
 
 auto Unit_orders::is_skipped(const unit_id_t unit) const -> bool
@@ -216,14 +235,14 @@ auto Unit_orders::plan_step(
         [&order](const unit_id_t enemy) -> bool { return !contains(order.near_enemies, enemy); }
     );
     if (has_new_enemy) {
-        out_stop_reason = fmt::format("{} has stopped: an enemy is next to it", unit_type.name);
+        out_stop_reason = "an enemy is next to it";
         return Step::stop;
     }
     order.near_enemies = m_near_enemies;
 
     const Path_result path_result = find_path(tiles, state, unit, order.target, m_path);
     if (path_result != Path_result::ok) {
-        out_stop_reason = fmt::format("{} has stopped: {}", unit_type.name, c_str(path_result));
+        out_stop_reason = c_str(path_result);
         return Step::stop;
     }
     out_target = m_path.front();
@@ -232,12 +251,12 @@ auto Unit_orders::plan_step(
         return Step::wait;
     }
     if (result != Command_result::ok) {
-        out_stop_reason = fmt::format("{} has stopped: {}", unit_type.name, c_str(result));
+        out_stop_reason = c_str(result);
         return Step::stop;
     }
     // The step would take the last fuel, and the aircraft with it
     if (is_aircraft(unit_type) && (unit.fuel <= 1) && !has_own_city(tiles, state, unit.player, out_target)) {
-        out_stop_reason = fmt::format("{} has stopped: it is almost out of fuel", unit_type.name);
+        out_stop_reason = "it is almost out of fuel";
         return Step::stop;
     }
     return Step::take;
@@ -247,12 +266,17 @@ auto Unit_orders::take_step(const Tiles& tiles, const Game_state& state, std::st
 {
     for (std::size_t i = 0; i < m_move_tos.size();) {
         Tile_coordinate target;
+        std::string     reason;
         const unit_id_t unit = m_move_tos[i].unit;
-        const Step      step = plan_step(tiles, state, m_move_tos[i], target, out_stop_reason);
+        const Step      step = plan_step(tiles, state, m_move_tos[i], target, reason);
         if (step == Step::take) {
             return Move_command{.unit = unit, .target = target};
         }
         if (step == Step::stop) {
+            if (!reason.empty()) {
+                out_stop_reason = fmt::format("{} has stopped: {}", tiles.get_unit_type(state.find_unit(unit)->type).name, reason);
+            }
+            m_ends.push_back(Order_end{.unit = unit, .target = m_move_tos[i].target, .reason = std::move(reason)});
             m_move_tos.erase(m_move_tos.begin() + static_cast<std::ptrdiff_t>(i));
         } else {
             ++i;

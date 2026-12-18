@@ -1,0 +1,77 @@
+#pragma once
+
+#include "game_rules.hpp"
+#include "path_search.hpp"
+
+#include <string>
+
+namespace hextiles {
+
+class Agent_names;
+class Game_state;
+class Tiles;
+
+// What a tool for agents answers when the rules were not asked
+enum class Tool_error : unsigned int {
+    not_in_game = 0,
+    not_connected,
+    connection_lost,     // during a batch
+    the_game_is_over,
+    you_are_out,
+    not_your_turn,
+    turn_over,           // during a batch
+    no_commands,
+    too_many_commands,
+    batch_running,
+    unknown_command,
+    missing_argument,
+    extra_argument,
+    bad_unit,
+    unknown_unit,
+    enemy_unit,
+    bad_direction,
+    bad_hex,
+    hex_not_on_map,
+    hex_not_explored,
+    enemy_in_hex,
+    no_way,
+    already_there,
+    unknown_type,
+    ambiguous_type,
+    bad_name,
+    bad_radius,
+    not_sent             // the last one
+};
+
+// The name of the result as in the code, and what to do next. Every value has an advice, also ok.
+[[nodiscard]] auto get_name  (Command_result result) -> const char*;
+[[nodiscard]] auto get_advice(Command_result result) -> const char*;
+[[nodiscard]] auto get_name  (Tool_error error) -> const char*;
+[[nodiscard]] auto get_advice(Tool_error error) -> const char*;
+
+[[nodiscard]] auto get_error(Path_result result) -> Tool_error; // not for ok
+
+// "name: values; advice", without the values when there are none
+[[nodiscard]] auto describe_error(Tool_error error, const std::string& values = {}) -> std::string;
+
+// The same for a command that the rules refused. The values come from the state, which is of a Known_state.
+[[nodiscard]] auto describe_refusal(
+    const Tiles&        tiles,
+    const Agent_names&  names,
+    const Game_state&   state,
+    int                 player,
+    const Game_command& command,
+    Command_result      result
+) -> std::string;
+
+// The values alone, or empty
+[[nodiscard]] auto describe_values(
+    const Tiles&        tiles,
+    const Agent_names&  names,
+    const Game_state&   state,
+    int                 player,
+    const Game_command& command,
+    Command_result      result
+) -> std::string;
+
+} // namespace hextiles

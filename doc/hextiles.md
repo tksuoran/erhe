@@ -11,7 +11,7 @@ design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md).
 | --- | --- |
 | `core/` | `hextiles_core`: the game state, the rules, the view of a player |
 | `net/` | `hextiles_net`: the protocol, `Host_session` and `Client_session` |
-| `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports; how a game is watched (`Replay_control`); what moves on the map between two views (`Map_animation`) and what is heard (`Map_sounds`); the bot; what the battle oracle tells about the unit types |
+| `play/` | `hextiles_play`: how one player plays through a `Session` (`Player_control`): selection, commands, move-to orders, reports; how a game is watched (`Replay_control`); what moves on the map between two views (`Map_animation`) and what is heard (`Map_sounds`); the tools of an AI agent as text (`Agent_tools`); the bot; what the battle oracle tells about the unit types |
 | `sim/` | `hextiles_sim`: runs the rules without a window to measure them |
 | `game/` | the windows to host, join, play and observe, the battle oracle window, what the map shows of the view (`Map_presenter`), and the sound device (`Sound_player`) |
 | `script/` | `--script` |
@@ -185,7 +185,7 @@ turn of its seat is executed as that turn's command, since the host can not tell
 
 `Turn_limit_message` goes to the player whose round begins, also after a rejoin: the seconds left of its turn, or `no_turn_limit`
 (-1) for a seat without a limit. The client checks the range 0 to `max_turn_limit_seconds`.
-`Client_session::get_turn_seconds_left()` counts down from it, and is empty when it is not the player's turn or the seat has no limit.
+`Session::get_turn_seconds_left()` of a client counts down from it, and is empty when it is not the player's turn or the seat has no limit.
 
 ## Observing a game
 
@@ -340,6 +340,52 @@ city builds the type with the most attack against a city per production time, le
 disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
 firing (`Fire_policy::never`), and log the wins, what was built and the time per command.
 
+## Texts for agents
+
+`Agent_tools` (`play/agent_tools.hpp`) is what an AI agent can do, as arguments in and text out, for the one seat of its `Session`. It has
+no protocol and no process: the executable that serves the tools owns the session, polls it, and calls `update()` after each poll.
+
+| Function | Text |
+| --- | --- |
+| `get_rules()` | Made by `make_rules_text()` from the types and the parameters of the game: how to play a turn, the commands, how to read the texts, the rules, a row for each type that can be produced, for the cities and for each terrain |
+| `get_state(detail)` | The status line, what can still act, idle cities, news, and the rows of players, own cities, own units, enemies in sight and cities to take. The first text of a session is full; with `State_detail::changes` the later ones have only the rows that differ |
+| `get_moves("u7")` | For a unit: its neighbor hexes with the terrain, the cost, the damage the terrain can do and what a step there does, with the odds of an attack; what it can fire at with the odds of a shot; loading and capturing when possible now; the ways to rest, to cities to take, to enemies and to the edge of the explored map, each as a `goto` with its rounds. For a city: what it can make, the rounds for each, and what could never leave it |
+| `look("12,5", radius)` | The units and the terrain within at most 8 hexes, grouped by terrain without the most common one |
+| `start_commands()`, `take_command_result()` | A line for each command, then the changes. The result is there at once or after some calls of `update()` |
+| `is_wait_over()` | Whether a tool that waits should return: the player has the turn and its orders have taken their steps, it is out, the game is over, or the connection is lost. The text to return, also at a timeout, is `get_state(State_detail::changes)` |
+| `make_error()` | An error of the caller in the same form |
+
+A `Tool_result` with `Tool_status::error` did nothing and holds the reason. `set_session()` takes a new session, also after a rejoin: a batch on
+its way ends with `connection_lost`, the next state is full, and the news tell that the `goto` orders are gone. Before the first view every tool
+answers `not_in_game`.
+
+How the texts are written:
+
+- A row begins with its key (`u7`, `P2`, `15,6`); a title says the columns. What is full or normal is left out, and full move points and shots at the
+  start of a round are not told again, so a unit that only waits costs nothing. A product has the turn in which it is ready (`t12`, or `t2r3` in a
+  turn of several rounds), which stays the same from round to round.
+- A hex has its direction and distance from the unit in question: `15,6 SE3`. Players are `P1` to `P4`. Types are one word (`Mech_Inf`), and terrains of the
+  same name with other values are numbered (`Plain2`) by `Agent_names`.
+- Names that players chose stand only in the rows of the players and of the own cities, through `quote_name()`: in quotes, and without line
+  breaks, quotes, invisible characters and characters that turn the direction of the text. The news (`make_report()` with `Report_wording::ids`)
+  have ids instead of names.
+- Each section has a limit (`state_text.hpp`). The rows behind it are counted and come with the next text. Equal news are one row with a count.
+- Everything comes from the `Player_view` and what earlier views told: the owner of a city out of sight and the damage seen on an enemy.
+
+`Command_batch` (`play/command_batch.hpp`) reads a command when its turn comes and sends it through `Player_control`, one at a time, up to 100 in a
+call. The first one that is refused, that can not be read or that comes too late ends the batch; the line has the name of the `Command_result` or
+`Tool_error`, the values behind it and what to do (`play/agent_advice.cpp`, whose tables must have every value to compile). The batch goes on after
+`end_round` while the turn has more rounds, and ends with the turn, whoever ended it, also when the next own turn has begun already. A step that attacks
+ends the steps of its `move`, and the next command follows.
+
+`goto` is a move-to order of `Unit_orders`. `Player_control` takes its steps inside the poll of the session, at the start of each own round and
+after each answer, so it goes on while no tool is called. An order that ends is news, with the reason. A step that the host refuses because it has
+ended the turn keeps the order.
+
+`Agent_samples.DISABLED_write_all_texts` of `hextiles_play_tests` plays two bots and writes every text to a directory, to read them as an agent does.
+With the shipped definitions `get_rules` has 9.3 KB. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
+0.3 KB on average up to turn 20 and 0.7 KB up to turn 45, `get_moves` 0.5 to 0.9 KB and `look` 0.4 KB (radius 3) to 2.1 KB (radius 8).
+
 ## Battle oracle
 
 `Battle_oracle` (`core/battle_oracle.hpp`) predicts an attack (rule R8). `predict()` is exact for one unit against one
@@ -425,7 +471,7 @@ left in the round and the ammunition. Of several units there, each is struck onc
 
 Any other enemy that is not next to the unit gets the odds as from the terrain the unit stands on now, with a note. An attack that is refused
 now (protection, no move points, the turn of another player) still shows its odds, with "Not now:" and the reason that
-`Player_control::check()` gives. Agents use the same class for `get_moves`.
+`Player_control::check()` gives. Agents get the same numbers from `get_moves` ("Texts for agents").
 
 ## Drawing the map
 

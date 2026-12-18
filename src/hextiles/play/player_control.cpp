@@ -1,13 +1,14 @@
 #include "player_control.hpp"
 
 #include "combat.hpp"
-#include "path_search.hpp"
 #include "rule_helpers.hpp"
 #include "session.hpp"
 #include "tiles.hpp"
 
 #include <algorithm>
+#include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace hextiles {
 
@@ -37,6 +38,7 @@ void Player_control::set_session(Session* const session)
     m_neighbor_count  = 0;
     m_can_fire        = false;
     m_waiting_count   = 0;
+    m_last_answer     = Command_answer{};
     m_pending_request = no_request;
     m_stepping_unit   = no_unit_id;
     m_wants_to_resign = false;
@@ -146,6 +148,16 @@ auto Player_control::get_known_state() const -> const Game_state&
     return m_known.get_state();
 }
 
+auto Player_control::get_enemy_memory() const -> const Enemy_memory&
+{
+    return m_enemies;
+}
+
+auto Player_control::get_last_answer() const -> const Command_answer&
+{
+    return m_last_answer;
+}
+
 auto Player_control::get_attack_odds() const -> const Attack_odds*
 {
     return m_has_odds ? &m_odds : nullptr;
@@ -222,9 +234,13 @@ void Player_control::on_result(const uint32_t request, const Command_result resu
     m_pending_request = no_request;
     if (result != Command_result::ok) {
         m_message = c_str(result);
-        if (m_stepping_unit != no_unit_id) {
-            m_orders.cancel_move_to(m_stepping_unit);
+        // After a turn that the host ended the order goes on in the next one
+        if ((m_stepping_unit != no_unit_id) && (result != Command_result::not_current_player)) {
+            m_orders.stop_move_to(m_stepping_unit, m_message);
         }
+    }
+    if (m_stepping_unit == no_unit_id) {
+        m_last_answer = Command_answer{.request = request, .result = result};
     }
     m_stepping_unit = no_unit_id;
     if (m_wants_to_resign) {
@@ -249,20 +265,45 @@ void Player_control::take_steps()
     notify(Control_change::selection);
 }
 
-void Player_control::send(const Game_command& command)
+namespace {
+
+// Whom the command sends away or lets fire; no_unit_id for the other commands
+[[nodiscard]] auto get_acting_unit(const Game_command& command) -> unit_id_t
 {
-    if (can_command()) {
-        send_now(command);
-    }
+    return std::visit(
+        [](const auto& concrete_command) -> unit_id_t {
+            using Command = std::remove_cvref_t<decltype(concrete_command)>;
+            if constexpr (std::is_same_v<Command, Move_command> || std::is_same_v<Command, Unload_command> || std::is_same_v<Command, Ranged_attack_command>) {
+                return concrete_command.unit;
+            } else {
+                return no_unit_id;
+            }
+        },
+        command
+    );
 }
 
-void Player_control::send_now(const Game_command& command)
+}
+
+auto Player_control::send_command(const Game_command& command) -> uint32_t
 {
+    if (is_busy() || !is_playing() || (!is_own_turn() && !std::holds_alternative<Resign_command>(command))) {
+        return no_request;
+    }
+    const unit_id_t unit = get_acting_unit(command);
+    if (unit != no_unit_id) {
+        m_orders.cancel_move_to(unit);
+        m_orders.wake(unit);
+    }
+    if (std::holds_alternative<End_round_command>(command)) {
+        m_reports.mark_all_read();
+    }
     m_message.clear();
     m_pending_request = m_session->send_command(command);
     if (!is_busy()) {
         m_message = "The command could not be sent";
     }
+    return m_pending_request;
 }
 
 void Player_control::set_selection(const std::optional<Tile_coordinate> position, const unit_id_t unit)
@@ -399,12 +440,10 @@ void Player_control::select_next(const Search_direction direction)
 
 void Player_control::go(const Unit& unit, const Tile_coordinate target)
 {
-    m_orders.cancel_move_to(unit.id);
-    m_orders.wake(unit.id);
     if (unit.carrier != no_unit_id) {
-        send(Unload_command{.unit = unit.id, .target = target});
+        send_command(Unload_command{.unit = unit.id, .target = target});
     } else {
-        send(Move_command{.unit = unit.id, .target = target});
+        send_command(Move_command{.unit = unit.id, .target = target});
     }
 }
 
@@ -443,13 +482,25 @@ void Player_control::order_selected(const Tile_coordinate target)
         m_message = c_str(Command_result::unit_is_carried);
         return;
     }
-    const Path_result result = find_path(m_tiles, state, *unit, target, m_path);
+    static_cast<void>(order_move_to(unit->id, target)); // a refusal is the message
+}
+
+auto Player_control::order_move_to(const unit_id_t unit, const Tile_coordinate target) -> Path_result
+{
+    const Game_state& state  = m_known.get_state();
+    const Path_result result = find_path(m_tiles, state, *state.find_unit(unit), target, m_path);
     m_message = (result == Path_result::ok) ? "" : c_str(result);
     if (result == Path_result::ok) {
-        m_orders.wake(unit->id);
-        m_orders.set_move_to(state, unit->id, target);
+        m_orders.wake(unit);
+        m_orders.set_move_to(state, unit, target);
     }
     take_steps();
+    return result;
+}
+
+void Player_control::take_order_ends(std::vector<Order_end>& out_ends)
+{
+    m_orders.take_ends(out_ends);
 }
 
 void Player_control::fire_selected(const Tile_coordinate target)
@@ -458,16 +509,14 @@ void Player_control::fire_selected(const Tile_coordinate target)
     if (!can_command() || (unit == nullptr)) {
         return;
     }
-    m_orders.cancel_move_to(unit->id);
-    m_orders.wake(unit->id);
-    send(Ranged_attack_command{.unit = unit->id, .target = target});
+    send_command(Ranged_attack_command{.unit = unit->id, .target = target});
 }
 
 void Player_control::capture_with_selected(const std::string& name)
 {
     const Unit* const unit = get_selected_unit();
     if (unit != nullptr) {
-        send(Capture_command{.unit = unit->id, .name = name});
+        send_command(Capture_command{.unit = unit->id, .name = name});
     }
 }
 
@@ -497,44 +546,44 @@ void Player_control::toggle_sentry_selected()
 
 void Player_control::cancel_selected_orders()
 {
+    cancel_orders(m_selected_unit);
+}
+
+void Player_control::cancel_orders(const unit_id_t unit)
+{
     if (!is_connected() || (get_view() == nullptr)) {
         return;
     }
-    m_orders.cancel_move_to(m_selected_unit);
-    m_orders.wake(m_selected_unit);
+    m_orders.cancel_move_to(unit);
+    m_orders.wake(unit);
     update_hints();
     notify(Control_change::selection);
 }
 
 void Player_control::load(const unit_id_t carrier, const unit_id_t unit)
 {
-    send(Load_command{.carrier = carrier, .unit = unit});
+    send_command(Load_command{.carrier = carrier, .unit = unit});
 }
 
 void Player_control::set_production(const unit_id_t city, const unit_t type)
 {
-    send(Set_production_command{.city = city, .type = type});
+    send_command(Set_production_command{.city = city, .type = type});
 }
 
 void Player_control::rename_city(const unit_id_t city, const std::string& name)
 {
-    send(Rename_city_command{.city = city, .name = name});
+    send_command(Rename_city_command{.city = city, .name = name});
 }
 
 void Player_control::end_round()
 {
-    if (can_command()) {
-        m_reports.mark_all_read();
-        send(End_round_command{});
-    }
+    send_command(End_round_command{});
 }
 
 void Player_control::resign()
 {
     m_wants_to_resign = is_playing() && is_busy();
-    if (is_playing() && !is_busy()) {
-        send_now(Resign_command{});
-    }
+    send_command(Resign_command{});
 }
 
 } // namespace hextiles

@@ -301,11 +301,9 @@ Step 5b, first commit (the rule R15 of `hextiles_mvp.md` with network and tests,
 Step 5b, second commit (firing from the map, odds, oracle, matchups, bot) is built: `doc/hextiles.md` "Playing", "Attack odds", "Battle
 oracle", "Bot". For step 7: `check_fire()` and `find_fire_targets()` (`play/unit_orders.hpp`) tell what a unit can fire at.
 
-7. Agent texts and batches (`opus`). A5 with the formats and the advice table of A4: `play/command_batch`,
-   `play/state_text`, `play/rules_text`. Checks: `hextiles_play_tests`: a batch that stops at a refusal, a `goto`
-   that goes on in the next round, the delta text against a full text after a sequence of views, an advice entry
-   for every `Command_result`, the rules text names every unit type that can be produced. The report states the
-   size in bytes of `get_rules` and of a typical `get_state` for the shipped definitions. Re-run: the delta case.
+Step 7 (agent texts and batches) is built: `doc/hextiles.md` "Texts for agents". Step 8 serves `Agent_tools` (`play/agent_tools.hpp`). No
+language model has read the texts before step 10; `Agent_samples.DISABLED_write_all_texts` writes them all.
+
 8. `hextiles_agent` (`sonnet`). A1, A3 without the launcher, the tools of A4 over step 7; `src/hextiles/agent/`.
    Checks: `hextiles_verify.py --only-agents`: a headless observer host and two agent processes driven by the
    script through their standard input, which play a short game to a winner with `wait`, `get_moves` and
@@ -318,6 +316,8 @@ oracle", "Bot". For step 7: `check_fire()` and `find_fire_targets()` (`play/unit
    Checks: the script with `--dry-run` writes the directories and prints the commands; `check_doc_links.py`.
 
    Review (Fable, medium): steps 1 - 9, and its fixes, before step 10.
+   Known before it: a change of production keeps the progress (`game_rules.cpp`), but `Production_planner` and `doc/hextiles.md` "Bot" take
+   it for lost. Check `8037.txt`, then correct the planner and the document, or the rule.
 10. Final pass (orchestrator). All hextiles tests, `hextiles_verify.py` with every group, then one real game: two
     LLM agents on a small map with the defaults of the observer role (A8), started with the launcher, the user or the orchestrator watching. Its token cost is unknown until this
     run measures it; the measured cost per round and per game goes into `doc/hextiles.md`, and a tool whose results

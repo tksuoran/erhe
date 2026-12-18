@@ -1,0 +1,63 @@
+#pragma once
+
+#include "coordinate.hpp"
+#include "types.hpp"
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace hextiles {
+
+class Map;
+class Tiles;
+class Unit;
+
+// The words that all texts for agents have in common (doc/hextiles.md "Texts for agents")
+
+enum class Type_match : unsigned int {
+    none = 0,
+    one,
+    several
+};
+
+// Names of the unit and terrain types as one word of letters, digits and '_'; terrains with other values have other names
+class Agent_names
+{
+public:
+    explicit Agent_names(const Tiles& tiles);
+
+    [[nodiscard]] auto get_unit_type   (unit_t type) const -> const std::string&;
+    [[nodiscard]] auto get_terrain_type(terrain_t terrain) const -> const std::string&;
+
+    // A type that can be produced by its name or the beginning of it, whatever the case and the punctuation; out_type only for Type_match::one
+    [[nodiscard]] auto find_product(const Tiles& tiles, std::string_view text, unit_t& out_type) const -> Type_match;
+
+private:
+    std::vector<std::string> m_unit_types;
+    std::vector<std::string> m_terrain_types;
+};
+
+// What a player wrote, in quotes and on one line: nothing in it can end the quotes, break the line or be invisible
+[[nodiscard]] auto quote_name(std::string_view name) -> std::string;
+
+// What an agent wrote, cut to max_length characters of ASCII, for an error about it
+[[nodiscard]] auto echo_text(std::string_view text, std::size_t max_length = 40) -> std::string;
+
+[[nodiscard]] auto to_text       (Tile_coordinate position) -> std::string;                           // 12,5
+[[nodiscard]] auto get_direction_name(direction_t direction) -> const char*; // NE
+[[nodiscard]] auto get_direction (const Map& map, Tile_coordinate from, Tile_coordinate to) -> direction_t; // the nearest of the six; north for the same hex
+[[nodiscard]] auto get_offset    (const Map& map, Tile_coordinate from, Tile_coordinate to) -> std::string; // NE3, or 0
+[[nodiscard]] auto to_unit_text  (unit_id_t id) -> std::string;                                       // u7
+[[nodiscard]] auto to_player_text(int player) -> std::string;                                         // P1 is player 0
+
+// Empty when the text is not exactly that
+[[nodiscard]] auto parse_direction(std::string_view text) -> std::optional<direction_t>;
+[[nodiscard]] auto parse_unit     (std::string_view text) -> std::optional<unit_id_t>;
+[[nodiscard]] auto parse_hex      (std::string_view text) -> std::optional<Tile_coordinate>; // on any map
+
+// Rounds that the way takes with the move points the unit has now; 1 is this round
+[[nodiscard]] auto count_rounds(const Tiles& tiles, const Map& map, const Unit& unit, const std::vector<Tile_coordinate>& path) -> int;
+
+} // namespace hextiles

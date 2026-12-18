@@ -43,7 +43,7 @@ public:
             return is_own() ? "Your unit" : fmt::format("An unseen unit of {}", get_name(event.player));
         }
         const Unit_type&  unit_type = tiles.get_unit_type(event.unit_type);
-        const std::string type_name = (unit_type.city_size > 0) ? "city" : unit_type.name;
+        const std::string type_name = fmt::format("{}{}", get_id_text(), (unit_type.city_size > 0) ? "city" : unit_type.name);
         return is_own() ? fmt::format("Your {}", type_name) : fmt::format("{}'s {}", get_name(event.player), type_name);
     }
 
@@ -53,13 +53,19 @@ public:
         if (!location.has_value()) {
             return {};
         }
+        if (wording == Report_wording::ids) {
+            return fmt::format(" at {},{}", location.value().x, location.value().y);
+        }
         const std::string city_name = find_city_name(location.value());
         return city_name.empty() ? fmt::format(" at ({}, {})", location.value().x, location.value().y) : fmt::format(" in {}", city_name);
     }
 
-    // Empty when the player has no city there or it has no name
+    // Empty when the player has no city there or it has no name, and when names are not wanted
     [[nodiscard]] auto find_city_name(const Tile_coordinate location) const -> std::string
     {
+        if (wording == Report_wording::ids) {
+            return {};
+        }
         for (const Unit& own_unit : view.own_units) {
             if ((own_unit.location == location) && !own_unit.name.empty()) {
                 return own_unit.name;
@@ -82,11 +88,18 @@ public:
     const Tiles&       tiles;
     const Player_view& view;
     const Known_event& event;
+    Report_wording     wording;
 
 private:
-    [[nodiscard]] auto get_name(const int player) const -> const std::string&
+    [[nodiscard]] auto get_name(const int player) const -> std::string
     {
-        return view.players.at(player).name;
+        return (wording == Report_wording::ids) ? fmt::format("P{}", player + 1) : view.players.at(player).name;
+    }
+
+    // With a space behind it
+    [[nodiscard]] auto get_id_text() const -> std::string
+    {
+        return ((wording == Report_wording::ids) && (event.unit != no_unit_id)) ? fmt::format("u{} ", event.unit) : std::string{};
     }
 };
 
@@ -117,9 +130,9 @@ private:
 
 }
 
-auto make_report(const Tiles& tiles, const Player_view& view, const Known_event& event) -> Report
+auto make_report(const Tiles& tiles, const Player_view& view, const Known_event& event, const Report_wording wording) -> Report
 {
-    const Sentence_parts parts{.tiles = tiles, .view = view, .event = event};
+    const Sentence_parts parts{.tiles = tiles, .view = view, .event = event, .wording = wording};
     const bool           is_own = parts.is_own();
     Report               report{
         .turn     = view.turn,

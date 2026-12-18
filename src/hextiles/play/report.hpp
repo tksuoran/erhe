@@ -20,6 +20,11 @@ enum class Report_tone : unsigned int {
     note  // what a player wrote, in a replay of the whole map
 };
 
+enum class Report_wording : unsigned int {
+    names = 0, // of players and cities, for a person
+    ids        // of players (P1), units (u7) and hexes (12,5), for an agent; nothing in it was written by a player
+};
+
 // A sentence about one event for the player of a view
 class Report
 {
@@ -35,7 +40,7 @@ public:
 };
 
 // The view is the one that came with the event
-[[nodiscard]] auto make_report(const Tiles& tiles, const Player_view& view, const Known_event& event) -> Report;
+[[nodiscard]] auto make_report(const Tiles& tiles, const Player_view& view, const Known_event& event, Report_wording wording = Report_wording::names) -> Report;
 
 class Report_log
 {
