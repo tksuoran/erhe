@@ -11,6 +11,8 @@
 #include <imgui/imgui.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
+#include <fmt/format.h>
+
 namespace editor {
 
 Network_window::Network_window(
@@ -28,14 +30,36 @@ Network_window::Network_window(
     m_downstream_port    = network_config.downstream_port;
 
     m_client.set_receive_handler(
-        [this](const uint8_t* data, const std::size_t length) {
-            m_upstream_messages.push_back("received " + std::string{reinterpret_cast<const char*>(data), length});
+        [this](const std::span<const std::byte> message) {
+            m_upstream_messages.push_back(fmt::format("received {}", erhe::net::to_string_view(message)));
+        }
+    );
+    m_client.set_connected_handler(
+        [this]() {
+            m_upstream_messages.push_back("connected");
+        }
+    );
+    m_client.set_disconnected_handler(
+        [this](const erhe::net::Disconnect_reason reason) {
+            m_upstream_messages.push_back(fmt::format("disconnected: {}", c_str(reason)));
         }
     );
 
     m_server.set_receive_handler(
-        [this](const uint8_t* data, const std::size_t length) {
-            m_downstream_messages.push_back("received " + std::string{reinterpret_cast<const char*>(data), length});
+        [this](const erhe::net::Connection_id client, const std::span<const std::byte> message) {
+            m_downstream_messages.push_back(
+                fmt::format("client {} sent {}", static_cast<uint64_t>(client), erhe::net::to_string_view(message))
+            );
+        }
+    );
+    m_server.set_connected_handler(
+        [this](const erhe::net::Connection_id client, const std::string& address) {
+            m_downstream_messages.push_back(fmt::format("client {} connected from {}", static_cast<uint64_t>(client), address));
+        }
+    );
+    m_server.set_disconnected_handler(
+        [this](const erhe::net::Connection_id client, const erhe::net::Disconnect_reason reason) {
+            m_downstream_messages.push_back(fmt::format("client {} disconnected: {}", static_cast<uint64_t>(client), c_str(reason)));
         }
     );
 
@@ -44,12 +68,8 @@ Network_window::Network_window(
 
 void Network_window::update_network()
 {
-    if (m_server.get_state() != erhe::net::Socket::State::CLOSED) {
-        m_server.poll(0);
-    }
-    if (m_client.get_state() != erhe::net::Socket::State::CLOSED) {
-        m_client.poll(0);
-    }
+    m_server.poll(0);
+    m_client.poll(0);
 }
 
 void Network_window::imgui()
@@ -63,8 +83,8 @@ void Network_window::imgui()
         ImGui::InputText("Upstream Address", &m_upstream_address);
         ImGui::DragInt  ("Upstream Port",    &m_upstream_port, 0.1f, 1, 65535);
         ImGui::Text     ("State: %s", c_str(m_client.get_state()));
-        const bool is_closed    = m_client.get_state() == Socket::State::CLOSED;
-        const bool is_connected = m_client.get_state() == Socket::State::CONNECTED;
+        const bool is_closed    = m_client.get_state() == Connection_state::closed;
+        const bool is_connected = m_client.get_state() == Connection_state::connected;
         if (is_closed) {
             if (ImGui::Button("Connect")) {
                 m_client.connect(m_upstream_address.c_str(), m_upstream_port);
@@ -73,16 +93,20 @@ void Network_window::imgui()
             if (is_connected) {
                 std::string message;
                 if (ImGui::InputText("Say", &message, ImGuiInputTextFlags_EnterReturnsTrue)) {
-                    m_upstream_messages.push_back("sent " + message);
-                    m_client.send(message);
+                    const Send_result result = m_client.send(message);
+                    m_upstream_messages.push_back(
+                        (result == Send_result::queued)
+                            ? fmt::format("sent {}", message)
+                            : fmt::format("not sent ({}): {}", c_str(result), message)
+                    );
                 }
             }
             if (ImGui::Button("Disconnect")) {
                 m_client.disconnect();
             }
-            for (const auto& message : m_upstream_messages) {
-                ImGui::TextUnformatted(message.c_str());
-            }
+        }
+        for (const std::string& message : m_upstream_messages) {
+            ImGui::TextUnformatted(message.c_str());
         }
         ImGui::PopID();
     }
@@ -94,7 +118,7 @@ void Network_window::imgui()
         ImGui::DragInt  ("Downstream Port",    &m_downstream_port, 0.1f, 1, 65535);
         ImGui::Text     ("State: %s",         c_str(m_server.get_state()));
         ImGui::Text     ("Clients: %d",       static_cast<int>(m_server.get_client_count()));
-        const bool is_stopped  = m_server.get_state() == Socket::State::CLOSED;
+        const bool is_stopped  = m_server.get_state() == Connection_state::closed;
         const bool has_clients = m_server.get_client_count() > 0;
         if (is_stopped) {
             if (ImGui::Button("Start")) {
@@ -104,16 +128,16 @@ void Network_window::imgui()
             if (has_clients) {
                 std::string message;
                 if (ImGui::InputText("Say", &message, ImGuiInputTextFlags_EnterReturnsTrue)) {
-                    m_downstream_messages.push_back("sent " + message);
-                    m_server.broadcast(message);
+                    const std::size_t client_count = m_server.broadcast(message);
+                    m_downstream_messages.push_back(fmt::format("sent to {} clients: {}", client_count, message));
                 }
             }
             if (ImGui::Button("Stop")) {
                 m_server.disconnect();
             }
-            for (const auto& message : m_downstream_messages) {
-                ImGui::TextUnformatted(message.c_str());
-            }
+        }
+        for (const std::string& message : m_downstream_messages) {
+            ImGui::TextUnformatted(message.c_str());
         }
         ImGui::PopID();
     }

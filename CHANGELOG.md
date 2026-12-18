@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::net`: `Server::send()` and `disconnect()` for one client, named by its `Connection_id`; connected and disconnected handlers of `Client` and `Server`, with a `Disconnect_reason` (`doc/erhe/net.md`).
 - `erhe::net`: `prepare_socket()` sets up a created or accepted socket, and `ERHE_NET_SEND_FLAGS` holds the flags for `send()` (`doc/erhe/net.md` "Socket setup").
 - `erhe::usd`: `Usd_node_graph_node::display_name`, the `erhe:ui:name` attribute: a graph node's own name when the prim name spells another (`doc/erhe/usd_node_graphs.md`); `save_usda()` writes through a temporary file.
 - `erhe::asset_store`: `Item_kind::graph_mesh_bake` identifies geometry graph output meshes.
@@ -858,6 +859,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `ERHE_PRIMITIVE_INDEX` (doc/erhe/graphics.md "Draw records").
 
 ### Changed
+
+- `erhe::net`: messages are `std::span<const std::byte>`, and the receive handler of `Server` gets the `Connection_id`; `send()` returns `Send_result` and `broadcast()` the number of clients; `Connection_state` replaces `Socket::State`; `client.hpp` and `server.hpp` include no platform header (`doc/erhe/net.md`).
 
 - `erhe::net`: `disconnect()` of `Client` and `Server` sends the queued messages first, in the new `Socket::State::CLOSING`; `Client::send()` without a connection returns false; `Ring_buffer` takes an initial and a maximum capacity, `reserve()` grows it and `make_contiguous()` replaces `rotate()`; `Socket::get_receive_buffer()` is gone (`doc/erhe/net.md` "Connection rules").
 

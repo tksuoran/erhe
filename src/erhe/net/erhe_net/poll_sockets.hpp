@@ -28,6 +28,8 @@ public:
     void clear();
     void add  (SOCKET socket, Poll_interest interest);
 
+    [[nodiscard]] auto size      () const -> std::size_t { return m_entries.size(); }
+
     // Returns the number of sockets with events, or SOCKET_ERROR
     [[nodiscard]] auto poll      (int timeout_ms) -> int;
 

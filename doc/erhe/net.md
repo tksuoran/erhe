@@ -1,69 +1,82 @@
-# erhe::net Review
+# erhe::net
 
 Stability: experimental
 
-## What it is
+TCP messages between a server and its clients, over BSD sockets and `poll()`
+on Windows, Linux, macOS and Android. The editor's Network window
+(`src/editor/experiments/network_window.cpp`) and the `net-test` executable
+use it. The editor's MCP server is HTTP and uses `cpp-httplib` instead.
 
-A cross-platform (Windows/Linux/macOS) TCP networking layer built on raw BSD sockets with `poll()`.
+## Interface
 
-- **`Socket`** - non-blocking TCP socket with ring-buffered send/receive and a custom packet framing protocol (8-byte header: 4-byte magic `"Erhe"` + 4-byte length)
-- **`Server`** - accepts multiple clients, broadcasts, polls via `poll()`
-- **`Client`** - connects to a server, sends/receives
-- **`Ring_buffer`** - ring buffer that grows up to a limit, for buffering I/O; single-threaded
-- **`Poll_sockets`** - the `pollfd` array of one `poll()` call (`WSAPoll()` on Windows), kept by `Client` and `Server` between polls
-- Platform-specific error handling for Windows (Winsock) and Unix (errno)
+- `Client` (`client.hpp`): one connection to a server.
+- `Server` (`server.hpp`): listens, and sends to one client (`send()`) or to
+  all of them (`broadcast()`). A `Connection_id` names a client and is never
+  used again.
+- `connection.hpp`: `Connection_state`, `Connection_id`, `Send_result`,
+  `Disconnect_reason`, and `to_bytes()` / `to_string_view()` for text.
 
-## Strengths
+These headers include no platform header. `Socket`, `Poll_sockets`,
+`Ring_buffer` and `net_os.hpp` are the implementation.
 
-- **Well-structured**: Clean separation between socket, client, server, platform layer
-- **Non-blocking I/O**: All sockets are non-blocking with `poll()`-based polling - fits well into a game loop via `poll(0)`
-- **Packet framing**: Built-in message framing with magic + length header - no partial-message headaches
-- **Cross-platform**: Proper Windows/Unix abstraction with a shared API surface
-- **Bounded queues**: the send and receive queue of a connection start at 64 KiB and grow up to 4 MiB, which also limits a message (header included)
-- **Already integrated**: `Network_window` in the editor provides a working test harness
-
-## Socket setup
-
-Every created or accepted socket goes through `prepare_socket()` (`net_os.hpp`): it turns off the send delay (`TCP_NODELAY`) and makes the socket non-blocking (an accepted socket does not inherit this on Linux). Writing to a closed connection is an error result and never `SIGPIPE`: `send()` passes `ERHE_NET_SEND_FLAGS`, and macOS sets `SO_NOSIGPIPE` instead. `Socket_option::ReceiveTimeout` and `SendTimeout` are in milliseconds on every platform.
-
-`erhe_net_tests` covers the options, the ring buffer and a loopback connection with a stalled reader and with a disconnected peer.
+Call `initialize_logging()` (`net_log.hpp`) and `initialize_net()`
+(`connection.hpp`, starts Winsock) once before use.
 
 ## Connection rules
 
-- A packet with a wrong magic or a length over the limit closes the connection it came from, with a warning in the log. An empty message is a message.
-- `send()` returns false when there is no connection, when the message is over the limit, when the queue has no room for it, or when the connection is lost.
-- `disconnect()` sends the queued messages first: the state is `CLOSING` while further polls send them. A second `disconnect()`, a new `connect()` or `listen()`, or destroying the object closes at once and drops them.
-- A receive handler may send, disconnect and reconnect. It must not call `poll()` or destroy the `Client` or `Server` that called it.
+- Everything runs on the calling thread, and handlers run inside `poll()`
+  only. Call `poll()` regularly, in the closed state too: it delivers the
+  last disconnected event. `poll(0)` suits a frame loop.
+- Each client of a server gets one connected and one disconnected event. Each
+  `Client::connect()` that returns true gets at most one connected event and
+  then one disconnected event, whose `Disconnect_reason` is `connect_failed`
+  when the connection was never made.
+- A handler may send, disconnect, connect or listen. It must not call `poll()`,
+  replace the handler that is running, or destroy the `Client` or `Server`.
+- A message passed to a receive handler is valid until the handler returns.
+- `send()` returns `queued` when the message is in the send queue. After
+  `queue_full` the connection is intact: try again after a poll.
+- `disconnect()` sends the queued messages first: the state is `closing`
+  while further polls send them. A second `disconnect()`, a new `connect()`
+  or `listen()`, or destroying the object closes at once and drops them.
+- A packet with a wrong magic or a length over the limit closes the
+  connection it came from (`protocol_error`).
 
-## Issues & Gaps
+## Protocol and queues
 
-1. **No threading** - everything is poll-based on the caller's thread. For an MCP server you'd need to either poll from the main loop (which is already done in `Network_window::update_network()`) or run a dedicated thread. Polling at 0ms timeout is fine for the editor's frame loop.
+A packet is an 8-byte header, the magic `0x45726865` and the message length as
+32-bit integers in the byte order of the host, followed by the message. An
+empty message is a message.
 
-2. **No TLS/SSL** - plain TCP only. MCP typically runs over `stdio` or `SSE/HTTP`, not raw TCP. Using this for an MCP-like protocol means building a custom transport.
+The send and the receive queue of a connection start at 64 KiB and grow up to
+4 MiB, which also limits a packet. One poll reads at most 4 MiB from a
+connection, so that a fast sender does not hold the caller.
 
-3. **No HTTP support** - MCP's standard transports are stdio and HTTP+SSE (streamable HTTP). This library is raw TCP with a custom binary framing protocol. Options:
-   - Build HTTP parsing on top (significant effort)
-   - Define a custom MCP transport over raw TCP (non-standard but workable)
-   - Use this as the substrate and add an HTTP layer (e.g., integrate a lightweight HTTP library)
+## Socket setup
 
-4. **IPv4 only** - hardcoded to `AF_INET` / `sockaddr_in`. No IPv6 support.
+Every created or accepted socket goes through `prepare_socket()`
+(`net_os.hpp`): it turns off the send delay (`TCP_NODELAY`) and makes the
+socket non-blocking (an accepted socket does not inherit this on Linux).
+Writing to a closed connection is an error result and never `SIGPIPE`:
+`send()` passes `ERHE_NET_SEND_FLAGS`, and macOS sets `SO_NOSIGPIPE` instead.
+`Socket_option::ReceiveTimeout` and `SendTimeout` are in milliseconds on every
+platform.
 
-5. **`poll()` scalability** - each poll passes every socket to the kernel, so its cost grows with the number of connections. Fine for a few editor clients; hundreds of mostly idle connections call for `epoll` / `kqueue` behind `Poll_sockets`. Before Windows 10 version 2004 `WSAPoll()` does not report a failed connect, so the client stays in `CLIENT_CONNECTING` there.
+## Limits
 
-6. **No per-client send** on `Server` - only `broadcast()`. For MCP you'd need to send responses to specific clients.
+- IPv4 only, and `connect()` tries the first address of a name only. The name
+  lookup blocks the caller.
+- No connect timeout other than the system's.
+- No encryption and no authentication: listen on `127.0.0.1` unless the
+  network is trusted.
+- Each poll passes every socket to the kernel, which is fine for tens of
+  connections. Hundreds of mostly idle ones call for `epoll` / `kqueue`
+  behind `Poll_sockets`.
+- Before Windows 10 version 2004 `WSAPoll()` does not report a failed connect,
+  so the client stays in `connecting` there.
 
-7. **No message routing/dispatch** - the receive handler gives raw bytes. JSON-RPC parsing/dispatch would need to be built on top for MCP.
+## Tests
 
-## Verdict for MCP Server
-
-Usable as a starting point, but not a direct fit. The core TCP plumbing (non-blocking sockets, ring buffers, packet framing, poll-based I/O) is solid and well-written. However, MCP expects either stdio or HTTP transports with JSON-RPC 2.0 message framing.
-
-### Practical options
-
-- **Option A: Custom TCP transport for MCP** - Use `erhe::net` as-is with the existing binary framing, implement JSON-RPC message serialization on top. Works for a custom editor-to-Claude-Code bridge but wouldn't be a standard MCP server that other MCP clients can connect to.
-
-- **Option B: Stdio-based MCP** - Bypass `erhe::net` entirely. MCP over stdio is simplest: the editor spawns a child process and communicates via stdin/stdout with newline-delimited JSON-RPC. No networking needed.
-
-- **Option C: HTTP transport** - Add a lightweight HTTP server (e.g., cpp-httplib, Boost.Beast) for proper MCP SSE/streamable HTTP support. `erhe::net` isn't the right layer for this.
-
-The library is a good low-level networking foundation. For "expose editor commands via MCP protocol," Option B (stdio) is the simplest path, Option C (HTTP library) is the most standards-compliant. Using `erhe::net` directly works for a proprietary TCP protocol between editor instances.
+`erhe_net_tests` (`src/erhe/net/test/`) covers the socket options, the ring
+buffer, and loopback connections: stalled readers, peers that leave or send
+bad input, handlers that disconnect, and the events.

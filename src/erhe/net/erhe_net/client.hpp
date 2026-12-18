@@ -1,30 +1,46 @@
 #pragma once
 
-#include "erhe_net/poll_sockets.hpp"
-#include "erhe_net/socket.hpp"
+#include "erhe_net/connection.hpp"
+
+#include <functional>
+#include <memory>
+#include <span>
+#include <string_view>
 
 namespace erhe::net {
 
+// Handlers run inside poll() only (doc/erhe/net.md "Connection rules").
+// A moved-from Client may only be destroyed or assigned to.
 class Client
 {
 public:
+    using Receive_handler      = std::function<void(std::span<const std::byte> message)>;
+    using Connected_handler    = std::function<void()>;
+    using Disconnected_handler = std::function<void(Disconnect_reason reason)>;
+
     Client();
     ~Client() noexcept;
-    Client(Client&) = delete;
-    auto operator=(const Client&) = delete;
+    Client(const Client&) = delete;
+    auto operator=(const Client&) -> Client& = delete;
     Client(Client&& other) noexcept;
     auto operator=(Client&& other) noexcept -> Client&;
 
-    auto connect            (const char* address, int port) -> bool;
-    void disconnect         ();
-    auto send               (const std::string& message) -> bool;
-    void set_receive_handler(Receive_handler receive_handler);
-    auto poll               (int timeout_ms) -> bool;
-    auto get_state          () -> Socket::State;
+    void set_receive_handler     (Receive_handler      handler);
+    void set_connected_handler   (Connected_handler    handler);
+    void set_disconnected_handler(Disconnected_handler handler);
+
+    // Starts connecting, and closes the current connection; false when it could not start
+    auto connect   (const char* address, int port) -> bool;
+    void disconnect();
+    auto send      (std::span<const std::byte> message) -> Send_result;
+    auto send      (std::string_view message) -> Send_result;
+    auto poll      (int timeout_ms) -> bool;
+
+    [[nodiscard]] auto get_state() const -> Connection_state;
 
 private:
-    Socket       m_socket;
-    Poll_sockets m_poll_sockets;
+    class Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 } // namespace erhe::net

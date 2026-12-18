@@ -269,7 +269,7 @@ flowchart TD
 - [erhe/metal4_backend.md](erhe/metal4_backend.md) (experimental): Metal 4 graphics backend beside Metal 3, ported subsystem by subsystem
 - [erhe/metal_headless.md](erhe/metal_headless.md) (experimental): Metal backend in headless runs (`--headless`) through an emulated swapchain
 - [erhe/multiview.md](erhe/multiview.md) (stable): Single-pass stereo (Vulkan multiview) for OpenXR on Quest 3
-- [erhe/net.md](erhe/net.md) (experimental): A cross-platform (Windows/Linux/macOS) TCP networking layer built on raw BSD sockets with `poll()`
+- [erhe/net.md](erhe/net.md) (experimental): TCP messages between a server and its clients, over BSD sockets and `poll()`
 - [erhe/pch.md](erhe/pch.md) (stable): Precompiled header (PCH) target for the erhe project
 - [erhe/physics.md](erhe/physics.md) (stable): Thin abstraction layer over physics engines (Jolt Physics and Box3D, plus a null backend)
 - [erhe/point_light_shadows.md](erhe/point_light_shadows.md) (stable): Cube-map point-light shadows and the resolved face-flip defect

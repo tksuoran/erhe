@@ -80,6 +80,4 @@ auto c_str(Socket_option) -> const char*;
 auto set_socket_option(SOCKET socket, Socket_option option, int value) -> bool;
 auto get_socket_option(SOCKET socket, Socket_option option) -> std::optional<int>;
 
-auto initialize_net() -> bool;
-
 } // namespace erhe::net

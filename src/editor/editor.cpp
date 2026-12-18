@@ -250,6 +250,7 @@
 #include "erhe_property/property_log.hpp"
 #include "erhe_log/log.hpp"
 #include "erhe_math/math_log.hpp"
+#include "erhe_net/connection.hpp"
 #include "erhe_net/net_log.hpp"
 #include "erhe_physics/physics_log.hpp"
 #include "erhe_physics/iworld.hpp"
@@ -6492,6 +6493,7 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
         erhe::item::initialize_logging();
         erhe::math::initialize_logging();
         erhe::net::initialize_logging();
+        erhe::net::initialize_net();
         erhe::physics::initialize_logging();
         erhe::primitive::initialize_logging();
         erhe::raytrace::initialize_logging();

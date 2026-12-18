@@ -5,6 +5,8 @@ erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     erhe_net/client.cpp
     erhe_net/client.hpp
+    erhe_net/connection.cpp
+    erhe_net/connection.hpp
     erhe_net/net_log.cpp
     erhe_net/net_log.hpp
     erhe_net/net_common.cpp

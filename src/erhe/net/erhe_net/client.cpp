@@ -1,91 +1,144 @@
 #include "erhe_net/client.hpp"
 #include "erhe_net/net_log.hpp"
 #include "erhe_net/net_os.hpp"
+#include "erhe_net/poll_sockets.hpp"
+#include "erhe_net/socket.hpp"
+
+#include <optional>
+#include <vector>
 
 namespace erhe::net {
 
-Client::Client() = default;
-
-Client::~Client() noexcept
+class Client::Impl
 {
-    log_client->trace("Client destructor");
+public:
+    auto connect(const char* const address, const int port) -> bool
+    {
+        // Keep the end of the previous connection for its disconnected event
+        m_socket.close(Disconnect_reason::local_request);
+        collect_disconnect();
+        m_is_connected_reported = false;
+        return m_socket.connect(address, port);
+    }
+
+    auto poll(const int timeout_ms) -> bool
+    {
+        report_events();
+        if (m_socket.get_state() == Connection_state::closed) {
+            return true; // NOP
+        }
+
+        m_poll_sockets.clear();
+        m_socket.pre_poll(m_poll_sockets);
+        const int poll_res = m_poll_sockets.poll(timeout_ms);
+        if (poll_res == SOCKET_ERROR) {
+            log_client->trace("client poll() returned error {}", get_net_last_error_message());
+            return false;
+        }
+        if (poll_res == 0) {
+            return true; // NOP
+        }
+
+        const Poll_events events = m_poll_sockets.get_events(0);
+        if (m_socket.get_state() == Connection_state::connecting) {
+            m_socket.post_poll_connect(events);
+        } else {
+            m_socket.post_poll_send_recv(events);
+        }
+        report_events();
+        return true;
+    }
+
+    Socket               m_socket;
+    Connected_handler    m_connected_handler;
+    Disconnected_handler m_disconnected_handler;
+
+private:
+    void collect_disconnect()
+    {
+        const std::optional<Disconnect_reason> reason = m_socket.take_disconnect_reason();
+        if (reason.has_value()) {
+            m_unreported_disconnects.push_back(reason.value());
+        }
+    }
+
+    void report_events()
+    {
+        collect_disconnect();
+        while (!m_unreported_disconnects.empty()) {
+            const Disconnect_reason reason = m_unreported_disconnects.front();
+            m_unreported_disconnects.erase(m_unreported_disconnects.begin());
+            if (m_disconnected_handler) {
+                m_disconnected_handler(reason); // may call connect()
+            }
+        }
+        if ((m_socket.get_state() == Connection_state::connected) && !m_is_connected_reported) {
+            m_is_connected_reported = true;
+            if (m_connected_handler) {
+                m_connected_handler();
+            }
+        }
+    }
+
+    Poll_sockets                   m_poll_sockets;
+    std::vector<Disconnect_reason> m_unreported_disconnects;
+    bool                           m_is_connected_reported{false};
+};
+
+Client::Client()
+    : m_impl{std::make_unique<Impl>()}
+{
 }
 
-Client::Client(Client&& other) noexcept
-    : m_socket{std::move(other.m_socket)}
+Client::~Client() noexcept = default;
+
+Client::Client(Client&& other) noexcept = default;
+
+auto Client::operator=(Client&& other) noexcept -> Client& = default;
+
+void Client::set_receive_handler(Receive_handler handler)
 {
-    log_client->trace("Client move constructor");
+    m_impl->m_socket.set_receive_handler(std::move(handler));
 }
 
-auto Client::operator=(Client&& other) noexcept -> Client&
+void Client::set_connected_handler(Connected_handler handler)
 {
-    log_client->trace("Client move assignment");
-    m_socket = std::move(other.m_socket);
-    return *this;
+    m_impl->m_connected_handler = std::move(handler);
+}
+
+void Client::set_disconnected_handler(Disconnected_handler handler)
+{
+    m_impl->m_disconnected_handler = std::move(handler);
 }
 
 auto Client::connect(const char* address, const int port) -> bool
 {
-    return m_socket.connect(address, port);
+    return m_impl->connect(address, port);
 }
 
 void Client::disconnect()
 {
-    m_socket.disconnect();
+    m_impl->m_socket.disconnect();
+}
+
+auto Client::send(const std::span<const std::byte> message) -> Send_result
+{
+    return m_impl->m_socket.send(message);
+}
+
+auto Client::send(const std::string_view message) -> Send_result
+{
+    return send(to_bytes(message));
 }
 
 auto Client::poll(const int timeout_ms) -> bool
 {
-    if (m_socket.get_state() == Socket::State::CLOSED) {
-        return true; // NOP
-    }
-    m_poll_sockets.clear();
-    m_socket.pre_poll(m_poll_sockets);
-
-    const int poll_res = m_poll_sockets.poll(timeout_ms);
-    if (poll_res == SOCKET_ERROR) {
-        log_client->trace("client poll() returned error {}", get_net_last_error_message());
-        return false; // TODO
-    }
-    if (poll_res == 0) {
-        return true; // NOP
-    }
-
-    const Poll_events events = m_poll_sockets.get_events(0);
-    switch (m_socket.get_state()) {
-        case Socket::State::CLIENT_CONNECTING: {
-            m_socket.post_poll_connect(events);
-            break;
-        }
-        case Socket::State::CLOSING:
-        case Socket::State::CONNECTED: {
-            m_socket.post_poll_send_recv(events);
-            break;
-        }
-        default: {
-            //log_client->info("client socket is not connecting nor connected");
-        }
-    }
-
-    return true;
+    return m_impl->poll(timeout_ms);
 }
 
-auto Client::send(const std::string& message) -> bool
+auto Client::get_state() const -> Connection_state
 {
-    return m_socket.send(
-        message.data(),
-        static_cast<int>(message.size())
-    );
+    return m_impl->m_socket.get_state();
 }
 
-void Client::set_receive_handler(Receive_handler receive_handler)
-{
-    m_socket.set_receive_handler(receive_handler);
-}
-
-auto Client::get_state() -> Socket::State
-{
-    return m_socket.get_state();
-}
-
-}
+} // namespace erhe::net

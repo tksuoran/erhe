@@ -490,20 +490,19 @@ auto main(int argc, char** argv) -> int
                 &terminal,
                 &server_window
 #endif
-            ](const uint8_t* data, const std::size_t length) {
-                if ((data == nullptr) || (length == 0)) {
+            ](const erhe::net::Connection_id, const std::span<const std::byte> message) {
+                if (message.empty()) {
                     return;
                 }
-                static_cast<void>(length);
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
                 if (server_window) {
-                    server_window->received(std::string{reinterpret_cast<const char*>(data), length});
+                    server_window->received(std::string{erhe::net::to_string_view(message)});
                 } else
 #endif
                 {
-                    // Note: data is not NUL-terminated
+                    // Note: message is not NUL-terminated
                     fputs("server received: ", stdout);
-                    fwrite(data, sizeof(char), length, stdout);
+                    fwrite(message.data(), sizeof(char), message.size(), stdout);
                     fputc('\n', stdout);
                     fflush(stdout);
                 }
@@ -526,21 +525,20 @@ auto main(int argc, char** argv) -> int
                 &terminal,
                 &client_window
 #endif
-            ](const uint8_t* data, const std::size_t length)
+            ](const std::span<const std::byte> message)
             {
-                if ((data == nullptr) || (length == 0)) {
+                if (message.empty()) {
                     return;
                 }
-                static_cast<void>(length);
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
                 if (client_window) {
-                    client_window->received(std::string{reinterpret_cast<const char*>(data), length});
+                    client_window->received(std::string{erhe::net::to_string_view(message)});
                 } else
 #endif
                 {
-                    // Note: data is not NUL-terminated
+                    // Note: message is not NUL-terminated
                     fputs("client received: ", stdout);
-                    fwrite(data, sizeof(char), length, stdout);
+                    fwrite(message.data(), sizeof(char), message.size(), stdout);
                     fputc('\n', stdout);
                     fflush(stdout);
                 }
@@ -550,12 +548,10 @@ auto main(int argc, char** argv) -> int
 
     for (;;) {
         if (options.run_server) {
-            if (server.get_state() != erhe::net::Socket::State::CLOSED) {
-                server.poll(10);
-            } // TODO else - re-listen?
+            server.poll(10); // TODO re-listen when closed?
         }
         if (options.run_client) {
-            if (client.get_state() != erhe::net::Socket::State::CLOSED) {
+            if (client.get_state() != erhe::net::Connection_state::closed) {
                 client.poll(10);
             } else {
                 // Connection was lost - reconnect

@@ -1,7 +1,7 @@
 #include "erhe_file/file_log.hpp"
 #include "erhe_log/log.hpp"
+#include "erhe_net/connection.hpp"
 #include "erhe_net/net_log.hpp"
-#include "erhe_net/net_os.hpp"
 
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/stdout_color_sinks.h>

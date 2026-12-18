@@ -7,6 +7,7 @@
 #include <fmt/format.h>
 
 #include <array>
+#include <utility>
 
 namespace erhe::net {
 
@@ -28,18 +29,6 @@ public:
 
 constexpr std::size_t max_message_byte_count = max_queue_capacity - sizeof(Packet_header);
 
-auto c_str(const Socket::State state) -> const char*
-{
-    switch (state) {
-        case Socket::State::CLOSED           : return "CLOSED";
-        case Socket::State::SERVER_LISTENING : return "SERVER_LISTENING";
-        case Socket::State::CLIENT_CONNECTING: return "CLIENT_CONNECTING";
-        case Socket::State::CONNECTED        : return "CONNECTED";
-        case Socket::State::CLOSING          : return "CLOSING";
-        default:                               return "?";
-    };
-}
-
 Packet_header::Packet_header() = default;
 
 Packet_header::Packet_header(const uint32_t length)
@@ -58,7 +47,7 @@ Socket::Socket(const SOCKET& socket, const sockaddr_in& address_in)
     , m_address_in{address_in}
 {
     log_socket->trace("Socket (for client in server) constructor");
-    set_state(State::CONNECTED);
+    set_state(Connection_state::connected);
     char ipv4_address_string[INET_ADDRSTRLEN]{0};
     PCSTR res = inet_ntop(
         AF_INET,
@@ -77,7 +66,7 @@ Socket::Socket(const SOCKET& socket, const sockaddr_in& address_in)
 Socket::~Socket() noexcept
 {
     log_socket->trace("Socket destructor");
-    close();
+    close(Disconnect_reason::local_request);
 }
 
 Socket::Socket(Socket&& other) noexcept
@@ -89,10 +78,11 @@ Socket::Socket(Socket&& other) noexcept
     , m_send_buffer    {std::move(other.m_send_buffer)}
     , m_receive_buffer {std::move(other.m_receive_buffer)}
     , m_receive_handler{std::move(other.m_receive_handler)}
+    , m_disconnect_reason{other.m_disconnect_reason}
 {
     log_socket->trace("Socket move constructor");
     other.m_socket    = INVALID_SOCKET;
-    other.m_state     = State::CLOSED;
+    other.m_state     = Connection_state::closed;
     other.m_addr_info = nullptr;
 }
 
@@ -102,7 +92,7 @@ auto Socket::operator=(Socket&& other) noexcept -> Socket&
     if (this == &other) {
         return *this;
     }
-    close();
+    close(Disconnect_reason::local_request);
     m_socket          = other.m_socket;
     m_address_in      = other.m_address_in;
     m_addr_info       = other.m_addr_info;
@@ -111,15 +101,24 @@ auto Socket::operator=(Socket&& other) noexcept -> Socket&
     m_send_buffer     = std::move(other.m_send_buffer);
     m_receive_buffer  = std::move(other.m_receive_buffer);
     m_receive_handler = std::move(other.m_receive_handler);
+    m_disconnect_reason = other.m_disconnect_reason;
     other.m_socket    = INVALID_SOCKET;
-    other.m_state     = State::CLOSED;
+    other.m_state     = Connection_state::closed;
     other.m_addr_info = nullptr;
     return *this;
 }
 
-void Socket::close()
+auto Socket::take_disconnect_reason() -> std::optional<Disconnect_reason>
 {
-    set_state(State::CLOSED);
+    return std::exchange(m_disconnect_reason, std::nullopt);
+}
+
+void Socket::close(const Disconnect_reason reason)
+{
+    if (m_state != Connection_state::closed) {
+        m_disconnect_reason = reason;
+    }
+    set_state(Connection_state::closed);
     if (m_addr_info != nullptr) {
         freeaddrinfo(m_addr_info);
         m_addr_info = nullptr;
@@ -136,7 +135,7 @@ void Socket::close()
 
 void Socket::disconnect()
 {
-    if (m_state == State::CONNECTED) {
+    if (m_state == Connection_state::connected) {
         if (!send_pending()) {
             return;
         }
@@ -145,19 +144,18 @@ void Socket::disconnect()
             return;
         }
         if (has_pending_writes()) {
-            set_state(State::CLOSING);
+            set_state(Connection_state::closing);
             return;
         }
     }
-    close();
+    close(Disconnect_reason::local_request);
 }
 
 // Initiate client connecting to server
 // Returns false in case of error, true in case of ok
 auto Socket::connect(const char* const address, const int port) -> bool
 {
-    ERHE_VERIFY(m_state != State::CONNECTED);
-    close();
+    close(Disconnect_reason::local_request);
 
     const addrinfo    hints       = get_net_hints(0, AF_INET, SOCK_STREAM, IPPROTO_TCP);
     const std::string port_string = fmt::format("{}", port);
@@ -188,12 +186,12 @@ auto Socket::connect(const char* const address, const int port) -> bool
     }
 
     if (!prepare_socket(m_socket)) {
-        close();
+        close(Disconnect_reason::connect_failed);
         return false;
     }
 
     log_socket->info("Connecting to {} port {}", address, port);
-    set_state(State::CLIENT_CONNECTING);
+    set_state(Connection_state::connecting);
     static_cast<void>(connect());
     return true;
 }
@@ -202,7 +200,7 @@ auto Socket::connect(const char* const address, const int port) -> bool
 // Returns false in case of error, true in case of ok
 auto Socket::bind(const char* const address, const int port) -> bool
 {
-    ERHE_VERIFY(m_state == State::CLOSED);
+    ERHE_VERIFY(m_state == Connection_state::closed);
     if (address == nullptr) {
         log_socket->error("nullptr address is rejected");
         return false;
@@ -236,19 +234,19 @@ auto Socket::bind(const char* const address, const int port) -> bool
     const int reuse_res = setsockopt(m_socket, SOL_SOCKET, SO_REUSEADDR, (char*)&enable, sizeof(enable));
     if (reuse_res == SOCKET_ERROR) {
         log_socket->error("setsockopt(SO_REUSEADDR) failed with error {}", get_net_last_error_message());
-        close();
+        close(Disconnect_reason::connect_failed);
         return false;
     }
 
     const int bind_res = ::bind(m_socket, m_addr_info->ai_addr, static_cast<int>(m_addr_info->ai_addrlen));
     if (bind_res == SOCKET_ERROR) {
         log_socket->error("bind() failed with error {}", get_net_last_error_message());
-        close();
+        close(Disconnect_reason::connect_failed);
         return false;
     }
 
     if (!prepare_socket(m_socket)) {
-        close();
+        close(Disconnect_reason::connect_failed);
         return false;
     }
 
@@ -256,12 +254,12 @@ auto Socket::bind(const char* const address, const int port) -> bool
     const int listen_res = listen(m_socket, backlog);
     if (listen_res == SOCKET_ERROR) {
         log_socket->error("listen() failed with error {}", get_net_last_error_message());
-        close();
+        close(Disconnect_reason::connect_failed);
         return false;
     }
 
     log_socket->info("Listening at {} port {}", address, port);
-    set_state(State::SERVER_LISTENING);
+    set_state(Connection_state::listening);
     return true;
 }
 
@@ -269,7 +267,7 @@ auto Socket::bind(const char* const address, const int port) -> bool
 // Returns false when the connection is lost.
 auto Socket::send_pending() -> bool
 {
-    ERHE_VERIFY((m_state == State::CONNECTED) || (m_state == State::CLOSING));
+    ERHE_VERIFY((m_state == Connection_state::connected) || (m_state == Connection_state::closing));
     ERHE_VERIFY(m_send_buffer);
 
     while (!m_send_buffer->empty()) {
@@ -286,7 +284,7 @@ auto Socket::send_pending() -> bool
             const int error_code = get_net_last_error();
             if (is_error_fatal(error_code)) {
                 log_socket->error("send({} bytes) failed with error {}", byte_count_before_wrap, get_net_error_message(error_code));
-                close();
+                close(Disconnect_reason::connection_lost);
                 return false;
             }
             return true;
@@ -296,35 +294,33 @@ auto Socket::send_pending() -> bool
     return true;
 }
 
-auto Socket::send(const char* const data, const int length) -> bool
+auto Socket::send(const std::span<const std::byte> message) -> Send_result
 {
-    if (m_state != State::CONNECTED) {
-        return false;
+    if (m_state != Connection_state::connected) {
+        return Send_result::not_connected;
     }
-    if ((length < 0) || (static_cast<std::size_t>(length) > max_message_byte_count)) {
-        log_socket->warn("message ({} bytes) is larger than the limit ({} bytes)", length, max_message_byte_count);
-        return false;
+    if (message.size() > max_message_byte_count) {
+        return Send_result::too_large;
     }
 
-    const std::size_t payload_byte_count = static_cast<std::size_t>(length);
+    const std::size_t payload_byte_count = message.size();
     const std::size_t packet_byte_count  = sizeof(Packet_header) + payload_byte_count;
     if (m_send_buffer->size_available_for_write() < packet_byte_count) {
         if (!send_pending()) {
-            return false;
+            return Send_result::connection_lost;
         }
         if (!m_send_buffer->reserve(packet_byte_count)) {
-            log_socket->warn("message ({} bytes) does not fit to send queue ({} bytes queued)", length, m_send_buffer->size());
-            return false;
+            return Send_result::queue_full;
         }
     }
 
-    const Packet_header header{static_cast<uint32_t>(length)};
+    const Packet_header header{static_cast<uint32_t>(payload_byte_count)};
     const std::size_t   header_write_count  = m_send_buffer->write(reinterpret_cast<const uint8_t*>(&header), sizeof(Packet_header));
-    const std::size_t   payload_write_count = m_send_buffer->write(reinterpret_cast<const uint8_t*>(data), payload_byte_count);
+    const std::size_t   payload_write_count = m_send_buffer->write(reinterpret_cast<const uint8_t*>(message.data()), payload_byte_count);
     ERHE_VERIFY(header_write_count  == sizeof(Packet_header));
     ERHE_VERIFY(payload_write_count == payload_byte_count);
 
-    return send_pending();
+    return send_pending() ? Send_result::queued : Send_result::connection_lost;
 }
 
 // Passes every complete message to the receive handler.
@@ -338,7 +334,7 @@ auto Socket::process_received() -> bool
         }
         if ((header.magic != erhe_header_magic_u32) || (header.length > max_message_byte_count)) {
             log_socket->warn("Invalid packet header from {} (magic {:08x}, length {}), closing connection", m_address, header.magic, header.length);
-            close();
+            close(Disconnect_reason::protocol_error);
             return false;
         }
         const std::size_t packet_byte_count = sizeof(Packet_header) + header.length;
@@ -358,11 +354,11 @@ auto Socket::process_received() -> bool
         // The handler may close or reconnect this socket: keep the message alive until it returns
         std::unique_ptr<Ring_buffer> buffer = std::move(m_receive_buffer);
         if (m_receive_handler) {
-            m_receive_handler(read_pointer + sizeof(Packet_header), header.length);
+            m_receive_handler(std::as_bytes(std::span{read_pointer + sizeof(Packet_header), header.length}));
         } else {
             log_socket->warn("no receive handler set, message discarded");
         }
-        if ((m_state != State::CONNECTED) || m_receive_buffer) {
+        if ((m_state != Connection_state::connected) || m_receive_buffer) {
             return false;
         }
         buffer->end_consume(packet_byte_count);
@@ -373,7 +369,7 @@ auto Socket::process_received() -> bool
 // returns false when the connection ended
 auto Socket::recv() -> bool
 {
-    ERHE_VERIFY(m_state == State::CONNECTED);
+    ERHE_VERIFY(m_state == Connection_state::connected);
     ERHE_VERIFY(m_receive_buffer);
 
     std::size_t total_byte_count = 0;
@@ -390,14 +386,14 @@ auto Socket::recv() -> bool
             const int error_code = get_net_last_error();
             if (is_error_fatal(error_code)) {
                 log_socket->error("recv() failed with error {}", get_net_error_message(error_code));
-                close();
+                close(Disconnect_reason::connection_lost);
                 return false;
             }
             return true;
         }
         if (recv_result == 0) {
             log_socket->info("connection close detected");
-            close();
+            close(Disconnect_reason::peer_closed);
             return false;
         }
         const std::size_t received_byte_count = static_cast<std::size_t>(recv_result);
@@ -420,11 +416,15 @@ auto Socket::discard_received() -> bool
     std::size_t                 total_byte_count = 0;
     while (total_byte_count < max_receive_per_poll) {
         const Socket_io_result recv_result = ::recv(m_socket, buffer.data(), static_cast<int>(buffer.size()), 0);
-        if ((recv_result == 0) || ((recv_result < 0) && is_error_fatal(get_net_last_error()))) {
-            close();
+        if (recv_result == 0) {
+            close(Disconnect_reason::peer_closed);
             return false;
         }
         if (recv_result < 0) {
+            if (is_error_fatal(get_net_last_error())) {
+                close(Disconnect_reason::connection_lost);
+                return false;
+            }
             break;
         }
         total_byte_count += static_cast<std::size_t>(recv_result);
@@ -435,16 +435,16 @@ auto Socket::discard_received() -> bool
 void Socket::pre_poll(Poll_sockets& poll_sockets)
 {
     switch (m_state) {
-        case State::CLOSED: {
+        case Connection_state::closed: {
             return;
         }
 
-        case State::CLIENT_CONNECTING: {
+        case Connection_state::connecting: {
             poll_sockets.add(m_socket, Poll_interest::write);
             return;
         }
 
-        case State::SERVER_LISTENING: {
+        case Connection_state::listening: {
             poll_sockets.add(m_socket, Poll_interest::read);
             return;
         }
@@ -459,7 +459,7 @@ void Socket::pre_poll(Poll_sockets& poll_sockets)
 auto Socket::post_poll_send_recv(const Poll_events& events) -> bool
 {
     // A receive handler of another client may have closed this socket after the poll
-    if ((m_state != State::CONNECTED) && (m_state != State::CLOSING)) {
+    if ((m_state != Connection_state::connected) && (m_state != Connection_state::closing)) {
         return true;
     }
     if (events.writable) {
@@ -468,9 +468,9 @@ auto Socket::post_poll_send_recv(const Poll_events& events) -> bool
             return false;
         }
     }
-    if (m_state == State::CLOSING) {
+    if (m_state == Connection_state::closing) {
         if ((!events.readable || discard_received()) && !has_pending_writes()) {
-            close();
+            close(Disconnect_reason::local_request);
         }
         return true;
     }
@@ -483,9 +483,9 @@ auto Socket::post_poll_send_recv(const Poll_events& events) -> bool
     return true;
 }
 
-void Socket::set_state(const State new_state)
+void Socket::set_state(const Connection_state new_state)
 {
-    const State old_state = m_state;
+    const Connection_state old_state = m_state;
     if (m_state == new_state) {
         return;
     }
@@ -493,10 +493,10 @@ void Socket::set_state(const State new_state)
     on_state_changed(old_state, new_state);
 }
 
-void Socket::on_state_changed(const State old_state, const State new_state)
+void Socket::on_state_changed(const Connection_state old_state, const Connection_state new_state)
 {
     log_socket->info("Socket state changed {} -> {}", c_str(old_state), c_str(new_state));
-    if (new_state == State::CONNECTED) {
+    if (new_state == Connection_state::connected) {
         m_send_buffer    = std::make_unique<Ring_buffer>(initial_queue_capacity, max_queue_capacity);
         m_receive_buffer = std::make_unique<Ring_buffer>(initial_queue_capacity, max_queue_capacity);
     }
@@ -510,13 +510,13 @@ auto Socket::connect() -> bool
         const int error_code = get_net_last_error();
         if (error_code == ERHE_NET_ERROR_CODE_CONNECTED) {
             log_socket->info("Client connected ({})", get_net_error_message(error_code));
-            set_state(State::CONNECTED);
+            set_state(Connection_state::connected);
         } else if (is_error_busy(error_code)) {
             log_socket->trace("Client connect - busy / connect in progress ({})", get_net_error_message(error_code));
             return true;
         } else if (is_error_fatal(error_code)) {
             log_socket->error("Client could not connect, error {}", get_net_error_message(error_code));
-            close();
+            close(Disconnect_reason::connect_failed);
             return false;
         } else {
             log_socket->warn("Client could not connect, error {}", get_net_error_message(error_code));
@@ -524,7 +524,7 @@ auto Socket::connect() -> bool
         }
     } else if (connect_res == 0) {
         log_socket->info("Client connected (connect() returned 0)");
-        set_state(State::CONNECTED);
+        set_state(Connection_state::connected);
     }
     return true;
 }
@@ -540,21 +540,21 @@ auto Socket::post_poll_connect(const Poll_events& events) -> bool
     const std::optional<int> so_error = get_socket_option(m_socket, Socket_option::Error);
     if (!so_error.has_value()) {
         log_socket->error("Client connect finished, getting socket error failed");
-        close();
+        close(Disconnect_reason::connect_failed);
         return false;
     }
     if (so_error.value() != 0) {
         log_socket->error("Client could not connect to server, error {}", get_net_error_message(so_error.value()));
-        close();
+        close(Disconnect_reason::connect_failed);
         return false;
     }
     if (!events.writable) {
         log_socket->error("Client could not connect to server, connection was hung up");
-        close();
+        close(Disconnect_reason::connect_failed);
         return false;
     }
     log_socket->info("Client connected to server");
-    set_state(State::CONNECTED);
+    set_state(Connection_state::connected);
     return true;
 }
 

@@ -1,36 +1,56 @@
 #pragma once
 
-#include "erhe_net/poll_sockets.hpp"
-#include "erhe_net/socket.hpp"
+#include "erhe_net/connection.hpp"
 
-namespace erhe::net
-{
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
 
+namespace erhe::net {
+
+// Handlers run inside poll() only (doc/erhe/net.md "Connection rules").
+// A moved-from Server may only be destroyed or assigned to.
 class Server
 {
 public:
+    using Receive_handler      = std::function<void(Connection_id client, std::span<const std::byte> message)>;
+    using Connected_handler    = std::function<void(Connection_id client, const std::string& address)>;
+    using Disconnected_handler = std::function<void(Connection_id client, Disconnect_reason reason)>;
+
     Server();
     ~Server() noexcept;
-    Server(Server&) = delete;
-    auto operator=(const Server&) = delete;
+    Server(const Server&) = delete;
+    auto operator=(const Server&) -> Server& = delete;
     Server(Server&& other) noexcept;
     auto operator=(Server&& other) noexcept -> Server&;
 
-    auto broadcast          (const std::string& message) -> bool;
-    void set_receive_handler(Receive_handler receive_handler);
-    void disconnect         ();
-    auto listen             (const char* address, int port) -> bool;
-    auto poll               (int timeout_ms) -> bool;
-    [[nodiscard]] auto get_state          () const -> Socket::State;
-    [[nodiscard]] auto get_client_count   () const -> std::size_t;
+    void set_receive_handler     (Receive_handler      handler);
+    void set_connected_handler   (Connected_handler    handler);
+    void set_disconnected_handler(Disconnected_handler handler);
+
+    auto listen    (const char* address, int port) -> bool;
+    auto send      (Connection_id client, std::span<const std::byte> message) -> Send_result;
+    auto send      (Connection_id client, std::string_view message) -> Send_result;
+
+    // Returns the number of clients the message was queued for
+    auto broadcast (std::span<const std::byte> message) -> std::size_t;
+    auto broadcast (std::string_view message) -> std::size_t;
+
+    // Stops listening and disconnects every client
+    void disconnect();
+    void disconnect(Connection_id client);
+    auto poll      (int timeout_ms) -> bool;
+
+    // closing: no longer listening, some clients still have queued messages to send
+    [[nodiscard]] auto get_state       () const -> Connection_state;
+    [[nodiscard]] auto get_client_count() const -> std::size_t;
 
 private:
-    void remove_closed_clients();
-
-    Socket              m_listen_socket;
-    Receive_handler     m_receive_handler;
-    std::vector<Socket> m_clients;
-    Poll_sockets        m_poll_sockets;
+    class Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
-}
+} // namespace erhe::net
