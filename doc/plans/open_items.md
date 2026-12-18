@@ -66,6 +66,5 @@ Pre-push coverage includes `level_tools`, `terrain`, `prepared_asset`,
 from a cold start.
 
 Recheck the known failures in `texture_graph_node_verify.py`
-(`doc/plans/open_items/texture_graph.md`), the nine `shadow_verify.py`
-checks with `shadow_cull_mode=cull_front` and the USD geometry graph
-round trip (`doc/plans/open_items/assets_io.md`).
+(`doc/plans/open_items/texture_graph.md`) and the nine `shadow_verify.py`
+checks with `shadow_cull_mode=cull_front`.

@@ -598,7 +598,7 @@ as string entries of the root layer's `customLayerData`:
 
 | key | value |
 |---|---|
-| `erhe:scene` | the same JSON object the glTF `ERHE_scene` block carries, as one string: `ambient_light`, the scene item's `properties` map and `style`, `enable_physics`, the codegen-serialized per-scene `settings` and the `graph_meshes` entries a geometry node graph's prim has no form for ([`usd_node_graphs.md`](../erhe/usd_node_graphs.md) section 4) |
+| `erhe:scene` | the same JSON object the glTF `ERHE_scene` block carries, as one string: `ambient_light`, the scene item's `properties` map and `style`, `enable_physics`, the codegen-serialized per-scene `settings`, the `graph_meshes` entries a geometry node graph's prim has no form for ([`usd_node_graphs.md`](../erhe/usd_node_graphs.md) section 4) and the `textures` no material slot names (`name`, `file` relative to the layer, `srgb`) |
 | `erhe:version` | the writer's revision, `"1"` |
 
 An opened file that has no `erhe:scene` entry keeps the editor defaults, so a
@@ -641,7 +641,10 @@ only `enable_physics` of it. Textures are
 named by their source image file: a generated texture has no bytes on disk, so
 its slot is left out of the material's shading network with a warning - except
 a slot fed by a texture graph, which is written as a connection to that
-graph's `NodeGraph` prim and needs no image.
+graph's `NodeGraph` prim and needs no image. A library texture no slot names
+has no prim form, so the `erhe:scene` block's `textures` names its file and an
+open loads it into the library again; one without a source image file is named
+in a warning.
 
 ## Verifying round-trips
 

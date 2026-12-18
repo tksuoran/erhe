@@ -81,6 +81,7 @@ constexpr std::string_view c_node_graph_descriptors_attribute{"erhe:graph:descri
 constexpr std::string_view c_node_graph_groups_attribute     {"erhe:graph:groups"};
 constexpr std::string_view c_node_graph_time_attribute       {"erhe:graph:time"};
 constexpr std::string_view c_node_graph_position_attribute {"erhe:ui:position"};
+constexpr std::string_view c_node_graph_name_attribute     {"erhe:ui:name"};
 constexpr std::string_view c_node_graph_result_prim_name   {"result"};
 constexpr std::string_view c_node_graph_input_prefix       {"inputs:"};
 constexpr std::string_view c_node_graph_output_prefix      {"outputs:"};

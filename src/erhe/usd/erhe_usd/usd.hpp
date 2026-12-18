@@ -623,7 +623,10 @@ public:
 class Usd_node_graph_node final
 {
 public:
+    // What the links of the record name; the prim's name in the file.
     std::string                           name;
+    // The `erhe:ui:name` attribute: the node's own name, authored when the prim name spells another. Empty when the prim has none.
+    std::string                           display_name;
     std::string                           type_name;
     // The `erhe:ui:position` of the node in the graph editor, present exactly
     // when the prim authors the attribute.

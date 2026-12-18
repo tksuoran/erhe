@@ -2580,6 +2580,8 @@ def usd_geometry_graph_leg(S):
     })
     check(S, "geometry graph leg: box->output", bool(connected) and connected.get("connected"), str(connected))
     call("get_geometry_graph")  # evaluation barrier
+    mutate("geometry_graph_set_display_flags", {"node_id": box["id"], "display": True})
+    call("get_geometry_graph")
     mutate("create_node", {"scene_name": scene_name, "name": carrier, "position": [0.0, 1.0, 0.0]})
     check(S, "geometry graph leg: carrier node created", wait_for_scene_node(scene_name, carrier))
     bound = mutate("set_node_graph_mesh", {
@@ -2612,8 +2614,10 @@ def usd_geometry_graph_leg(S):
     # The reloaded graph is born dirty: point the window at it, which is what
     # get_geometry_graph waits for the evaluation of.
     mutate("set_geometry_graph_target", {"scene_name": reloaded_name, "graph_mesh": graph_name})
-    call("get_geometry_graph")
+    window = call("get_geometry_graph")
     wait_for_async_idle()
+    display = [node.get("name") for node in window.get("nodes", []) if node.get("id") == window.get("display_node_id")]
+    check(S, "geometry graph leg: the display node is designated again", display == ["Mesh Box"], str(display))
 
     reloaded = usd_graph_mesh_state(reloaded_name, graph_name)
     if not check(S, "geometry graph leg: the graph is reported after the reload", reloaded is not None):
@@ -2649,6 +2653,33 @@ def usd_geometry_graph_leg(S):
                     print(f"       line {index}: {a!r} != {b!r}")
                     break
     usd_close_scene(S, reloaded_name)
+
+
+def usd_library_texture_leg(S):
+    """A library texture no material slot names has no prim form: the scene
+    block names its file (doc/editor/scene_serialization.md "USD-backed scenes")."""
+    scene_name = "textured"
+    if not usd_open_scene(S, USD_DATA_DIR / "textured.usda", scene_name):
+        return
+    original = usd_snapshot(scene_name)["textures"]
+    for material in call("get_scene_materials", {"scene_name": scene_name})["materials"]:
+        for slot in ("base_color", "metallic_roughness", "normal", "occlusion", "emissive"):
+            mutate("set_material_texture_source", {"scene_name": scene_name, "material_name": material["name"], "slot": slot, "graph_texture": ""})
+    wait_for_async_idle()
+    first = USD_SAVE_DIR / "usd_library_texture.usda"
+    if not usd_save_scene(S, scene_name, first):
+        return
+    text = first.read_text(encoding="utf-8")
+    check(S, "library texture leg: no material slot names an image", bool(original) and ("UsdUVTexture" not in text), str(original))
+    usd_close_scene(S, scene_name)
+    if not usd_open_scene(S, first, first.stem):
+        return
+    reloaded = usd_snapshot(first.stem)["textures"]
+    check(S, "library texture leg: the unused textures are in the library again", reloaded == original, f"{reloaded} / {original}")
+    second = USD_SAVE_DIR / "usd_library_texture_2.usda"
+    if usd_save_scene(S, first.stem, second):
+        check(S, "library texture leg: second save is textually identical", second.read_text(encoding="utf-8") == text)
+    usd_close_scene(S, first.stem)
 
 
 def run_usdchecker(section, usdchecker, usda_path):
@@ -2697,6 +2728,7 @@ def section_usd_round_trip(usdchecker_arg):
     # texture must come back as a scene texture of the reloaded scene, with
     # the asset path rewritten relative to the written file.
     usd_round_trip_leg(S, "textured.usda", "textured", edits=[], extra_keys=["textures"])
+    usd_library_texture_leg(S)
 
     # looks.usda holds its materials in two scopes, one pair of them sharing a
     # name: where a material sits is what the placement leg checks.

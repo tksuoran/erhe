@@ -23,12 +23,6 @@ save: `doc/editor/scene_serialization.md`.
 - The Basis encoder is scalar; its time on large PNG textures is unmeasured.
 - Old files whose textures were named only via `ERHE_texture_ktx2` open
   without an image.
-- The USD geometry graph round trip changes the node name "Mesh Box" to
-  "Mesh_Box"; restore the display name so the node and link snapshots match
-  (`scripts/scene_roundtrip_verify.py`, geometry graph leg).
-- A USD scene save writes every library material but only the textures a
-  material slot names by source file: an unused library texture is lost
-  (`doc/editor/scene_serialization.md` "Library" covers glTF only).
 
 ## Needs another platform or hardware
 

@@ -3881,6 +3881,12 @@ private:
     ) -> lightusd::Prim
     {
         lightusd::ShaderNode shader_node;
+        const std::string& display_name = node.display_name.empty() ? node.name : node.display_name;
+        if (display_name != prim_name) {
+            lightusd::Attribute name;
+            name.set_value(display_name);
+            shader_node.props.emplace(std::string{c_node_graph_name_attribute}, lightusd::Property{std::move(name), true});
+        }
         if (node.has_position) {
             lightusd::Attribute position;
             position.set_value(lightusd::value::float2{node.position_x, node.position_y});

@@ -1500,7 +1500,7 @@ void rebuild_usd_graph_asset(
                 record.stage_path, node_record.name, exception.what()
             );
         }
-        node->set_name(node_record.name);
+        node->set_name(node_record.display_name.empty() ? node_record.name : node_record.display_name);
         if (node_record.has_position) {
             node->set_canvas_position(node_record.position_x, node_record.position_y);
         }
@@ -1888,8 +1888,9 @@ template <typename AssetT, typename NodeT, typename PinTypeFn>
 
     for (const std::shared_ptr<NodeT>& node : asset->nodes()) {
         erhe::usd::Usd_node_graph_node node_record{};
-        node_record.name      = names_by_node[node.get()];
-        node_record.type_name = node->get_factory_type_name();
+        node_record.name         = names_by_node[node.get()];
+        node_record.display_name = std::string{node->get_name()};
+        node_record.type_name    = node->get_factory_type_name();
         if (node->has_canvas_position()) {
             node_record.has_position = true;
             node_record.position_x   = node->get_canvas_x();
@@ -2899,6 +2900,14 @@ constexpr const char* c_usd_version_value   = "1";
 
 // What `erhe:scene` carries, with editor defaults for everything the file
 // leaves out.
+class Usd_library_texture
+{
+public:
+    std::string name;
+    std::string file; // relative to the layer
+    bool        srgb{true};
+};
+
 class Usd_scene_state
 {
 public:
@@ -2915,6 +2924,8 @@ public:
     std::optional<std::vector<std::pair<std::string, std::string>>> properties;
     std::string                                                     style_name;
     std::string                                                     sequence_path; // the prim of the sequence the scene plays
+    // The library textures no material slot of the file names.
+    std::vector<Usd_library_texture>                                textures;
 };
 
 [[nodiscard]] auto parse_usd_scene_state(const erhe::usd::Usd_data& usd_data) -> Usd_scene_state
@@ -2975,6 +2986,21 @@ public:
             }
             if (!graph_mesh_state.graph_path.empty()) {
                 state.graph_meshes.push_back(std::move(graph_mesh_state));
+            }
+        }
+    }
+    if (payload.contains("textures") && payload["textures"].is_array()) {
+        for (const nlohmann::json& entry : payload["textures"]) {
+            if (!entry.is_object()) {
+                continue;
+            }
+            Usd_library_texture texture{
+                .name = entry.value("name", std::string{}),
+                .file = entry.value("file", std::string{}),
+                .srgb = entry.value("srgb", true)
+            };
+            if (!texture.file.empty()) {
+                state.textures.push_back(std::move(texture));
             }
         }
     }
@@ -3459,6 +3485,16 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
 
     scene_root->register_to_editor_scenes(*context.app_scenes);
 
+    // After the images the stage names, which the material bindings index.
+    for (const Usd_library_texture& texture : scene_state.textures) {
+        usd_data.images.push_back(
+            erhe::usd::Usd_image{
+                .name = texture.name,
+                .path = (path.parent_path() / erhe::file::from_string(texture.file)).lexically_normal(),
+                .srgb = texture.srgb
+            }
+        );
+    }
     const std::vector<std::shared_ptr<erhe::graphics::Texture>> textures = create_usd_textures(context, usd_data);
 
     std::vector<std::shared_ptr<erhe::Item_base>> mesh_node_items;
@@ -3932,6 +3968,51 @@ void collect_usd_variant_sets(
 
 } // anonymous namespace
 
+namespace {
+
+// The library textures no written material slot names, as the scene block carries them
+// (doc/editor/scene_serialization.md "USD-backed scenes").
+[[nodiscard]] auto collect_usd_library_textures(
+    const Content_library&                           content_library,
+    const std::set<const erhe::graphics::Texture*>& slot_textures,
+    const std::filesystem::path&                     path
+) -> nlohmann::json
+{
+    nlohmann::json entries = nlohmann::json::array();
+    for (const std::shared_ptr<erhe::graphics::Texture>& texture : content_library.get_all<erhe::graphics::Texture>()) {
+        if (!texture || slot_textures.contains(texture.get()) || ((texture->get_flag_bits() & erhe::Item_flags::session_only) != 0)) {
+            continue;
+        }
+        // A graph's bake is derived from the graph, which the file carries.
+        if (std::dynamic_pointer_cast<Graph_texture>(texture->get_parent().lock())) {
+            continue;
+        }
+        const std::filesystem::path* const source = texture->get_source_path();
+        std::error_code                    error_code;
+        if ((source == nullptr) || source->empty() || !std::filesystem::is_regular_file(*source, error_code)) {
+            log_parsers->warn(
+                "save_scene_usd '{}': library texture '{}' has no source image file - it is not written",
+                erhe::file::to_string(path), texture->get_name()
+            );
+            continue;
+        }
+        const std::filesystem::path directory = std::filesystem::absolute(path, error_code).parent_path();
+        const std::filesystem::path relative  = std::filesystem::relative(*source, directory, error_code);
+        const std::filesystem::path file      = (error_code || relative.empty()) ? std::filesystem::absolute(*source, error_code) : relative;
+        const std::u8string         file_text = file.generic_u8string();
+        entries.push_back(
+            nlohmann::json{
+                {"name", texture->get_name()},
+                {"file", std::string{file_text.begin(), file_text.end()}},
+                {"srgb", texture->get_texture_properties().transfer_function == erhe::graphics::Texture_transfer_function::srgb}
+            }
+        );
+    }
+    return entries;
+}
+
+} // anonymous namespace
+
 class Usd_scene_save::Impl
 {
 public:
@@ -4025,6 +4106,7 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
             save_arguments.material_graph_bindings
         );
     }
+    std::set<const erhe::graphics::Texture*> slot_textures;
     for (std::size_t material_index = 0, end = save_arguments.materials.size(); material_index < end; ++material_index) {
         const std::shared_ptr<erhe::primitive::Material>& material = save_arguments.materials[material_index];
         if (!material) {
@@ -4052,6 +4134,7 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
                 );
                 continue;
             }
+            slot_textures.insert(texture);
             save_arguments.textures.push_back(
                 erhe::usd::Usd_save_texture{
                     .material_index = material_index,
@@ -4132,6 +4215,10 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
             );
             if (!graph_meshes.empty()) {
                 scene_json["graph_meshes"] = graph_meshes;
+            }
+            const nlohmann::json library_textures = collect_usd_library_textures(*content_library.get(), slot_textures, path);
+            if (!library_textures.empty()) {
+                scene_json["textures"] = library_textures;
             }
         }
         Scene_settings written_settings = scene_root.get_scene_settings();

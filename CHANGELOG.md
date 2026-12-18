@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::usd`: `Usd_node_graph_node::display_name`, the `erhe:ui:name` attribute: a graph node's own name when the prim name spells another (`doc/erhe/usd_node_graphs.md`); `save_usda()` writes through a temporary file.
 - `erhe::asset_store`: `Item_kind::graph_mesh_bake` identifies geometry graph output meshes.
 - `erhe::geometry`: `Geometry::restore_edge_connectivity()` rebuilds edge lookups from the existing edges and preserves their indices and attributes.
 - `erhe::gltf`: `Gltf_export_arguments::excluded_mesh_data` keeps a mesh node and its children in the export while omitting its mesh data.

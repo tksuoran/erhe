@@ -7131,6 +7131,10 @@ private:
             }
             const std::string&         name      = property.first;
             const lightusd::Attribute& attribute = property.second.get_attribute();
+            if (name == c_node_graph_name_attribute) {
+                node.display_name = attribute_literal(attribute);
+                continue;
+            }
             if (name == c_node_graph_position_attribute) {
                 lightusd::value::float2 position{0.0f, 0.0f};
                 if (attribute.get_value<lightusd::value::float2>(&position)) {

@@ -84,7 +84,8 @@ def Material "Iron" {
   `erhe:graph:time`, a float written when not 0, is the texture graph's
   `time` (`doc/editor/texture_graph.md` "Graph time").
 - A `Shader` prim is one node: its name the node's name (sibling-unique,
-  M2), `info:id` the factory type name under the `erhe:texture:`
+  M2) in the identifier spelling, `erhe:ui:name` the node's own name when
+  the prim name spells another ("Mesh Box" is the prim `Mesh_Box`), `info:id` the factory type name under the `erhe:texture:`
   prefix (`make_texture_graph_node` takes the same string back), and
   `erhe:ui:position` the node's editor position.
 - A node parameter is an `inputs:<name>` attribute whose USD type and
@@ -125,7 +126,7 @@ def Material "Iron" {
 `Usd_data::node_graphs` (read) and `Usd_save_arguments::node_graphs`
 (write) carry a `Usd_node_graph`: stage path, name, format token, the
 interface outputs (pin name, type, source node and pin), and the nodes,
-each with name, type name, position, parameters as (USD type, literal
+each with name, own name (`display_name`), type name, position, parameters as (USD type, literal
 text), input pins as (name, value type, optional source node and pin) and
 output pins as (name, value type). Values are text on both sides, as
 the X2 override values are, so `erhe::usd` needs no node vocabulary.

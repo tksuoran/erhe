@@ -405,6 +405,55 @@ TEST_F(Geometry_graphs_export, a_second_save_of_the_reloaded_graph_is_byte_ident
     EXPECT_EQ(read_lines(second_path), lines);
 }
 
+// A prim name spells neither a space nor a name twice, so the node's own name is its `erhe:ui:name`.
+TEST_F(Geometry_graphs_export, a_node_name_the_prim_name_cannot_spell_survives)
+{
+    const std::filesystem::path path = temporary_path("geometry_graph_names.usda");
+    Save_scene                  names_scene;
+    erhe::usd::Usd_data         data;
+    erhe::usd::Usd_node_graph   record{
+        .stage_path = "/World/Graph_Meshes/Terrain",
+        .name       = "Terrain",
+        .format     = std::string{erhe::usd::c_geometry_graph_format}
+    };
+    const std::vector<std::pair<std::string, std::string>> names{
+        {"Mesh Box",      "Mesh Box"},
+        {"Mesh Box_1",    "Mesh Box"},
+        {"A \"b\" \\ c", "A \"b\" \\ c"},
+        {"Plain",         "Plain"}
+    };
+    for (const std::pair<std::string, std::string>& name : names) {
+        erhe::usd::Usd_node_graph_node node{};
+        node.name         = name.first;
+        node.display_name = name.second;
+        node.type_name    = "mesh_box";
+        record.nodes.push_back(std::move(node));
+    }
+    data.node_graphs.push_back(std::move(record));
+    build_save_scene(data, path, names_scene);
+    const erhe::usd::Usd_save_result save = erhe::usd::save_usda(names_scene.arguments);
+    ASSERT_TRUE(save.error.empty()) << save.error;
+
+    std::shared_ptr<erhe::scene::Node>  reload_root = std::make_shared<erhe::scene::Xform>("reload_root");
+    const erhe::usd::Usd_load_arguments load_arguments{
+        .path          = path,
+        .root_node     = reload_root,
+        .mesh_layer_id = 0
+    };
+    const erhe::usd::Usd_load_result reloaded = erhe::usd::load_usd(load_arguments);
+    ASSERT_TRUE(reloaded.error.empty()) << reloaded.error;
+    ASSERT_EQ(reloaded.data.node_graphs.size(), 1u);
+    const std::vector<erhe::usd::Usd_node_graph_node>& nodes = reloaded.data.node_graphs.front().nodes;
+    ASSERT_EQ(nodes.size(), names.size());
+    EXPECT_EQ(nodes[0].name,         "Mesh_Box");
+    EXPECT_EQ(nodes[1].name,         "Mesh_Box_1");
+    EXPECT_EQ(nodes[0].display_name, names[0].second);
+    EXPECT_EQ(nodes[1].display_name, names[1].second);
+    EXPECT_EQ(nodes[2].display_name, names[2].second);
+    EXPECT_EQ(nodes[3].name,         "Plain");
+    EXPECT_TRUE(nodes[3].display_name.empty());
+}
+
 // A geometry graph that evaluated nothing writes no `result` child, and a
 // texture graph never has one.
 TEST_F(Geometry_graphs_export, a_graph_without_evaluated_geometry_writes_no_result_child)
