@@ -1527,7 +1527,7 @@ def check_animated_player(host):
         check((view["sounds"]["loop"], view["sounds"]["played_count"]) == (sounds["loop"], sounds["played_count"]), "its sound goes on through the move")
     city = cities(view)[0]
     select_unit(host, city)
-    check(is_sound(host.view["sounds"]["loop"], "deep", amiga_rate(0)), "a city has a sound of its own")
+    check(any(is_sound(host.view["sounds"]["loop"], "deep", amiga_rate(frequency)) for frequency in (20, 22, 24, 28)), "a city has a sound of its own")
 
     # Other input finishes it
     select_unit(host, own_unit(host.view, settler["id"]))

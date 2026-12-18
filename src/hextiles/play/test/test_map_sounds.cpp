@@ -158,7 +158,8 @@ TEST_F(Map_sounds_test, pitch_of_each_unit_type_is_that_of_the_amiga)
         {"AtBomber",      "motor0",   725}, {"Air Transport", "air",   925}, {"HeliChop",   "chop1",   1665}, {"T.Boat",        "mechinf", 1025},
         {"Destroyer",     "sea",     1125}, {"Cruiser",    "sea",     1525}, {"Carrier",    "sea",     1825}, {"BattleShip",    "sea",     2665},
         {"Transport",     "sea",     1325}, {"Submarine",  "uwd",      925}, {"Light AA",   "mechinf",  725}, {"Heavy AA",      "mechinf",  805},
-        {"Artillery",     "gnd",     2325}, {"Heavy Gun",  "gnd",     2525}, {"Coast Gun",  "mechinf", 2665}, {"City 1",        "deep",     125}
+        {"Artillery",     "gnd",     2325}, {"Heavy Gun",  "gnd",     2525}, {"Coast Gun",  "mechinf", 2665}, {"City 1",        "deep",     525},
+        {"City 2",        "deep",     565}, {"City 3",     "deep",     605}, {"City 4",     "deep",     685}, {"Oil Rig",       "motor0",  2665}
     };
     for (const Expected& entry : expected) {
         const std::optional<Sound> sound = get_unit_sound(get_tiles().get_unit_type(get_type(entry.unit)));
