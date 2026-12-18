@@ -1,10 +1,12 @@
 #pragma once
 
 #include "coordinate.hpp"
+#include "game_event.hpp"
 #include "types.hpp"
 
 #include <string>
 #include <variant>
+#include <vector>
 
 namespace hextiles {
 
@@ -12,6 +14,7 @@ class Game_parameters;
 class Game_state;
 class Tiles;
 
+// An attack when an enemy is in the target
 class Move_command
 {
 public:
@@ -44,12 +47,29 @@ public:
     std::string name;
 };
 
+class Load_command
+{
+public:
+    unit_id_t carrier{no_unit_id};
+    unit_id_t unit   {no_unit_id};
+};
+
+// A move of a carried unit out of its carrier
+class Unload_command
+{
+public:
+    unit_id_t       unit{no_unit_id};
+    Tile_coordinate target;
+};
+
 using Game_command = std::variant<
     Move_command,
     End_round_command,
     Set_production_command,
     Capture_command,
-    Rename_city_command
+    Rename_city_command,
+    Load_command,
+    Unload_command
 >;
 
 enum class Command_result : unsigned int {
@@ -64,7 +84,8 @@ enum class Command_result : unsigned int {
     terrain_not_passable,
     not_enough_move_points,
     out_of_fuel,
-    target_has_enemy, // step 4 replaces this refusal by the attack
+    target_has_enemy, // for an unload
+    protection_in_force,
     battle_type_taken,
     stack_full,
     not_a_city,
@@ -74,23 +95,32 @@ enum class Command_result : unsigned int {
     name_too_long,
     unit_can_not_capture,
     not_on_city_terrain,
-    city_already_here
+    city_already_here,
+    not_cargo_of_carrier,
+    no_cargo_space,
+    loading_limit_reached,
+    carrier_not_in_city,
+    unit_not_carried,
+    game_over
 };
 
 [[nodiscard]] auto c_str(Command_result result) -> const char*;
 
 // Checks the command completely before it changes the state; a refused command changes nothing.
+// Clears and fills out_events, which keeps its capacity; a refused command has no events.
 [[nodiscard]] auto execute(
-    const Tiles&        tiles,
-    Game_state&         state,
-    int                 player,
-    const Game_command& command
+    const Tiles&             tiles,
+    Game_state&              state,
+    int                      player,
+    const Game_command&      command,
+    std::vector<Game_event>& out_events
 ) -> Command_result;
 
 // How many rounds each player has in the turn
 [[nodiscard]] auto get_round_count(const Game_parameters& parameters, int turn) -> int;
 
-// Starts a round of the current player (rule R5). For setup and execute().
-void begin_round(const Tiles& tiles, Game_state& state);
+// Starts a round of the current player (rule R5), or of the next one when that player loses its last unit in it.
+// For setup and execute(); adds to the events.
+void begin_round(const Tiles& tiles, Game_state& state, std::vector<Game_event>& events);
 
 } // namespace hextiles

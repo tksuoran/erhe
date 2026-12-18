@@ -3,11 +3,17 @@ set(_target "hextiles_core")
 add_library(${_target} STATIC)
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    cargo.cpp
+    cargo.hpp
+    combat.cpp
+    combat.hpp
     coordinate.hpp
     core_log.cpp
     core_log.hpp
     file_util.cpp
     file_util.hpp
+    game_event.cpp
+    game_event.hpp
     game_rules.cpp
     game_rules.hpp
     game_setup.cpp
@@ -16,8 +22,12 @@ erhe_target_sources_grouped(
     game_state.hpp
     map.cpp
     map.hpp
+    movement.cpp
+    movement.hpp
     random.cpp
     random.hpp
+    rule_helpers.cpp
+    rule_helpers.hpp
     stream.cpp
     stream.hpp
     terrain_type.cpp

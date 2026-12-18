@@ -14,11 +14,6 @@ constexpr unit_t city_4_type    = 32;
 class Production : public Game_fixture
 {
 protected:
-    auto add(const int player, const unit_t type, const Tile_coordinate position) -> unit_id_t
-    {
-        return state.add_unit(get_tiles(), player, type, position);
-    }
-
     // The next round of player 0 starts
     void next_round()
     {

@@ -18,6 +18,7 @@ using unit_tile_t    = uint16_t;
 //constexpr unit_t       no_unit          = 0;
 //constexpr unit_shape_t no_
 constexpr unit_id_t no_unit_id = 0;
+constexpr int       no_player  = -1;
 
 constexpr int max_name_length  =  32;
 constexpr int max_city_count   = 100;

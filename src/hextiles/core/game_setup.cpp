@@ -305,7 +305,8 @@ auto create_game(
     add_city_terrains(tiles, random, layout.cities, all_player_cities, state.map);
     share_cities(tiles, player_cities, state);
     state.random = random;
-    begin_round(tiles, state);
+    std::vector<Game_event> events; // nothing happens to the new units
+    begin_round(tiles, state, events);
 
     out_state = std::move(state);
     log_game->info("New game: seed {}, {} cities, {} players", parameters.seed, layout.cities.size(), player_names.size());

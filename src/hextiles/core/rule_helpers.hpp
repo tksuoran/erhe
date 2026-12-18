@@ -1,0 +1,50 @@
+#pragma once
+
+// Shared by the sources of the rules (game_rules, movement, cargo, combat); not for callers of execute()
+
+#include "coordinate.hpp"
+#include "game_event.hpp"
+#include "game_rules.hpp"
+#include "types.hpp"
+
+#include <vector>
+
+namespace hextiles {
+
+class Game_state;
+class Map;
+class Tiles;
+class Unit;
+struct Unit_type;
+
+constexpr int own_city_stack_limit = 14;
+
+class Rule_context
+{
+public:
+    const Tiles&             tiles;
+    Game_state&              state;
+    std::vector<Game_event>& events;
+};
+
+[[nodiscard]] auto check_own_unit (const Unit* unit, int player) -> Command_result;
+[[nodiscard]] auto is_neighbor    (const Map& map, Tile_coordinate from, Tile_coordinate to) -> bool;
+[[nodiscard]] auto is_aircraft    (const Unit_type& unit_type) -> bool;
+[[nodiscard]] auto is_city_terrain(const Tiles& tiles, const Map& map, Tile_coordinate position) -> bool;
+[[nodiscard]] auto count_hex_units(const Game_state& state, Tile_coordinate position) -> int; // without carried units
+[[nodiscard]] auto find_city_unit (const Tiles& tiles, const Game_state& state, Tile_coordinate position) -> const Unit*;
+[[nodiscard]] auto has_own_city   (const Tiles& tiles, const Game_state& state, int player, Tile_coordinate position) -> bool;
+
+// An event about the unit as it is now; the caller fills in the rest
+auto add_unit_event(Rule_context& context, Event_type type, const Unit& unit) -> Game_event&;
+
+// Removes the unit and its cargo, with an event for each
+void destroy_unit(Rule_context& context, unit_id_t id, Event_cause cause, int opponent);
+
+// A city without hit points stands as long as another unit of its owner is in the hex (rule R9)
+[[nodiscard]] auto find_undefended_city(const Tiles& tiles, const Game_state& state, Tile_coordinate position) -> const Unit*;
+
+// For a hex that a unit left
+void destroy_undefended_city(Rule_context& context, Tile_coordinate position);
+
+} // namespace hextiles

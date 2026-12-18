@@ -8,6 +8,7 @@
 #include "erhe_commands/commands.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 
 #include <array>
@@ -87,7 +88,9 @@ void Game::imgui()
     ImGui::Text("Player: %s", player.name.c_str());
     ImGui::Text("Turn %d, Round %d / %d", m_state.turn, m_state.round, get_round_count(m_state.parameters, m_state.turn));
     ImGui::Text("Technology: %d", player.technology);
-    if (ImGui::Button("End Round", button_size)) {
+    if (m_state.winner != no_player) {
+        ImGui::Text("%s has won the game", m_state.players[m_state.winner].name.c_str());
+    } else if (ImGui::Button("End Round", button_size)) {
         end_round();
     }
 
@@ -146,6 +149,7 @@ void Game::player_imgui()
     if (m_last_result != Command_result::ok) {
         ImGui::TextUnformatted(c_str(m_last_result));
     }
+    events_imgui();
 }
 
 void Game::city_imgui(const Unit& city)
@@ -202,6 +206,84 @@ void Game::unit_imgui(const Unit& unit)
     ImGui::Text("Fuel: %d / %d", unit.fuel, unit_type.fuel);
     if (ImGui::Button("Capture", ImVec2{110.0f, 0.0f})) {
         execute_command(Capture_command{.unit = unit.id});
+        return;
+    }
+    cargo_imgui(unit);
+}
+
+void Game::cargo_imgui(const Unit& unit)
+{
+    if (unit.carrier != no_unit_id) {
+        ImGui::TextUnformatted("Carried: move it to unload");
+        return;
+    }
+    const Unit_type& unit_type = m_tiles.get_unit_type(unit.type);
+    if (unit_type.cargo_space == 0) {
+        return;
+    }
+    ImGui::Text("Cargo: %d / %d", unit.cargo_used, unit_type.cargo_space);
+    for (const Unit& other : m_state.units) {
+        const Unit_type& other_type = m_tiles.get_unit_type(other.type);
+        if (other.carrier == unit.id) {
+            ImGui::BulletText("%s %u", other_type.name.c_str(), other.id);
+            continue;
+        }
+        const bool can_offer =
+            (other.player == unit.player) &&
+            (other.carrier == no_unit_id) &&
+            ((other_type.move_type_bits & unit_type.cargo_types) != 0u) &&
+            (m_state.map.distance(unit.location, other.location) <= 1);
+        if (can_offer && ImGui::Button(fmt::format("Load {} {}", other_type.name, other.id).c_str())) {
+            execute_command(Load_command{.carrier = unit.id, .unit = other.id});
+            return; // the units can have changed
+        }
+    }
+}
+
+void Game::events_imgui()
+{
+    const Player_view& view = get_view();
+    if (view.event_lines.empty()) {
+        return;
+    }
+    ImGui::SeparatorText("Events");
+    for (const std::string& line : view.event_lines) {
+        ImGui::TextUnformatted(line.c_str());
+    }
+}
+
+auto Game::describe(const Game_event& event) const -> std::string
+{
+    const std::string& player = m_state.players[event.player].name;
+    const std::string  unit   = fmt::format("{} {} ({}, {})", player, m_tiles.get_unit_type(event.unit_type).name, event.location.x, event.location.y);
+    switch (event.type) {
+        case Event_type::attack:              return fmt::format("{} attacks {} ({}, {})", unit, m_state.players[event.other_player].name, event.other_location.x, event.other_location.y);
+        case Event_type::unit_damaged:        return fmt::format("{} lost {} hit points {}", unit, event.amount, c_str(event.cause));
+        case Event_type::unit_destroyed:      return fmt::format("{} was destroyed {}", unit, c_str(event.cause));
+        case Event_type::city_captured:       return fmt::format("{} was captured", unit);
+        case Event_type::production_finished: return fmt::format("{} was produced", unit);
+        case Event_type::player_eliminated:   return fmt::format("{} is out of the game", player);
+        case Event_type::game_won:            return fmt::format("{} has won the game", player);
+        default:                              return {};
+    }
+}
+
+void Game::add_event_lines()
+{
+    constexpr std::size_t max_line_count = 12;
+
+    for (const Game_event& event : m_events) {
+        const std::string line = describe(event);
+        for (std::size_t player = 0; player < m_views.size(); ++player) {
+            if (!is_known_to(event, static_cast<int>(player))) {
+                continue;
+            }
+            std::vector<std::string>& lines = m_views[player].event_lines;
+            if (lines.size() == max_line_count) {
+                lines.erase(lines.begin());
+            }
+            lines.push_back(line);
+        }
     }
 }
 
@@ -228,17 +310,20 @@ auto Game::new_game(
 
 void Game::end_round()
 {
-    const int previous_player = m_state.current_player;
     execute_command(End_round_command{});
-    if (m_state.current_player != previous_player) {
-        show_current_player_view();
-    }
 }
 
 void Game::execute_command(const Game_command& command)
 {
-    m_last_result = execute(m_tiles, m_state, m_state.current_player, command);
-    if (m_last_result == Command_result::ok) {
+    const int previous_player = m_state.current_player;
+    m_last_result = execute(m_tiles, m_state, m_state.current_player, command, m_events);
+    if (m_last_result != Command_result::ok) {
+        return;
+    }
+    add_event_lines();
+    if (m_state.current_player != previous_player) { // also when a player lost its last unit
+        show_current_player_view();
+    } else {
         update_view();
     }
 }
@@ -309,12 +394,12 @@ auto Game::move_unit(const direction_t direction) -> bool
     if (unit == nullptr) {
         return false;
     }
-    execute_command(
-        Move_command{
-            .unit   = unit->id,
-            .target = m_state.map.neighbor(unit->location, direction)
-        }
-    );
+    const Tile_coordinate target = m_state.map.neighbor(unit->location, direction);
+    if (unit->carrier != no_unit_id) {
+        execute_command(Unload_command{.unit = unit->id, .target = target});
+    } else {
+        execute_command(Move_command{.unit = unit->id, .target = target});
+    }
     return true;
 }
 

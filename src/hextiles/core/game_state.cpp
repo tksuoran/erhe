@@ -95,10 +95,18 @@ auto Game_state::add_unit(
 
 void Game_state::remove_unit(const unit_id_t id)
 {
-    std::erase_if(
-        units,
-        [id](const Unit& unit) -> bool { return (unit.id == id) || (unit.carrier == id); }
-    );
+    for (;;) {
+        const std::vector<Unit>::const_iterator cargo = std::find_if(
+            units.begin(),
+            units.end(),
+            [id](const Unit& unit) -> bool { return unit.carrier == id; }
+        );
+        if (cargo == units.end()) {
+            break;
+        }
+        remove_unit(cargo->id);
+    }
+    std::erase_if(units, [id](const Unit& unit) -> bool { return unit.id == id; });
 }
 
 auto is_city(const Tiles& tiles, const Unit& unit) -> bool

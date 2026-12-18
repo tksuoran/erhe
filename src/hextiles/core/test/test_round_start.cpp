@@ -11,11 +11,6 @@ constexpr unit_t fighter_type = 10; // fuel 22, refuel 10, hit points 10, repair
 class Round_start : public Game_fixture
 {
 protected:
-    auto add(const int player, const unit_t type, const Tile_coordinate position) -> unit_id_t
-    {
-        return state.add_unit(get_tiles(), player, type, position);
-    }
-
     void next_round()
     {
         ASSERT_EQ(send(0, End_round_command{}), Command_result::ok);
@@ -71,15 +66,15 @@ TEST_F(Round_start, a_carried_unit_repairs_anywhere)
 
 TEST_F(Round_start, a_city_repairs_only_when_it_does_not_produce)
 {
-    // City 4: hit points 24, repair 8. 18 is not under 3/4 (18 * 4 = 72 = 24 * 3), so no random draw
-    state.find_unit(cities[0])->hit_points = 18;
+    // City 4: hit points 33, repair 10. 25 is not under 3/4 (25 * 4 = 100 > 99 = 33 * 3), so no random draw
+    state.find_unit(cities[0])->hit_points = 25;
     next_round();
-    EXPECT_EQ(state.find_unit(cities[0])->hit_points, 24);
+    EXPECT_EQ(state.find_unit(cities[0])->hit_points, 33);
 
-    state.find_unit(cities[0])->hit_points  = 18;
+    state.find_unit(cities[0])->hit_points  = 25;
     state.find_unit(cities[0])->production  = infantry_unit_type;
     next_round();
-    EXPECT_EQ(state.find_unit(cities[0])->hit_points, 18);
+    EXPECT_EQ(state.find_unit(cities[0])->hit_points, 25);
 }
 
 TEST_F(Round_start, aircraft_in_a_city_refuel)

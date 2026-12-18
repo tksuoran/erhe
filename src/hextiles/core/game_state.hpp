@@ -43,7 +43,7 @@ public:
     int             terrain_defense    {0};
     int             fuel               {0};
     int             move_points        {0};
-    bool            moved              {false};      // in this round
+    bool            moved              {false};      // or attacked, in this round
     unit_id_t       carrier            {no_unit_id};
     int             cargo_used         {0};          // carriers only
     int             loading_count      {0};          // carriers only, in this round
@@ -90,7 +90,7 @@ public:
     // The new unit has full hit points, fuel, terrain defense and move points. The player learns the terrain it sees.
     auto add_unit(const Tiles& tiles, int player, unit_t type, Tile_coordinate location) -> unit_id_t;
 
-    // Removes the unit and the units it carries
+    // Removes the unit and the units it carries, also the cargo of these
     void remove_unit(unit_id_t id);
 
     auto operator==(const Game_state& other) const -> bool = default;
@@ -104,6 +104,7 @@ public:
     int                 turn          {1};
     int                 round         {1}; // in the turn of the current player
     int                 current_player{0};
+    int                 winner        {no_player}; // the game is over when there is one
     Random              random;
 };
 

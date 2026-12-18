@@ -20,16 +20,6 @@ protected:
         return state.map.neighbor(get_city_location(0), direction_north);
     }
 
-    void set_terrain(const Tile_coordinate position, const terrain_t terrain)
-    {
-        state.map.set_terrain_tile(position, get_tiles().get_terrain_tile_from_terrain(terrain));
-    }
-
-    auto add(const int player, const unit_t type, const Tile_coordinate position) -> unit_id_t
-    {
-        return state.add_unit(get_tiles(), player, type, position);
-    }
-
     [[nodiscard]] auto move(const unit_id_t unit, const Tile_coordinate target) -> Command_result
     {
         return send(0, Move_command{.unit = unit, .target = target});
@@ -138,7 +128,7 @@ TEST_F(Movement, carried_units_do_not_take_a_battle_type)
     EXPECT_EQ(move(infantry[0], target), Command_result::ok);
 }
 
-TEST_F(Movement, a_carried_unit_can_not_move_by_itself_yet)
+TEST_F(Movement, a_carried_unit_can_not_move_by_itself)
 {
     const unit_id_t carried = add(0, infantry_unit_type, get_city_location(0));
     state.find_unit(carried)->carrier = cities[0];
@@ -162,10 +152,10 @@ TEST_F(Movement, an_own_city_holds_fourteen_units)
     EXPECT_EQ(move(another, city), Command_result::stack_full);
 }
 
-TEST_F(Movement, an_enemy_in_the_target_refuses_the_move_for_now)
+TEST_F(Movement, an_enemy_in_the_target_is_not_entered)
 {
     const unit_id_t enemy = add(1, infantry_unit_type, north_of_city());
-    EXPECT_EQ(move(infantry[0], north_of_city()), Command_result::target_has_enemy);
+    EXPECT_EQ(move(infantry[0], north_of_city()), Command_result::protection_in_force);
 
     // A carried enemy is not in the hex
     state.find_unit(enemy)->carrier = cities[1];
@@ -175,14 +165,14 @@ TEST_F(Movement, an_enemy_in_the_target_refuses_the_move_for_now)
 TEST_F(Movement, an_enemy_city_is_an_enemy_in_the_hex)
 {
     state.find_unit(cities[1])->location = north_of_city();
-    EXPECT_EQ(move(infantry[0], north_of_city()), Command_result::target_has_enemy);
+    EXPECT_EQ(move(infantry[0], north_of_city()), Command_result::protection_in_force);
 }
 
-TEST_F(Movement, a_move_is_checked_for_terrain_move_points_fuel_then_enemy)
+TEST_F(Movement, an_enemy_on_terrain_the_unit_can_not_enter_is_attacked)
 {
     set_terrain(north_of_city(), water_low);
     add(1, infantry_unit_type, north_of_city());
-    EXPECT_EQ(move(infantry[0], north_of_city()), Command_result::terrain_not_passable);
+    EXPECT_EQ(move(infantry[0], north_of_city()), Command_result::protection_in_force);
 }
 
 TEST_F(Movement, threat_at_or_below_the_defense_does_no_damage)

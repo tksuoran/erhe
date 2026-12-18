@@ -2,6 +2,7 @@
 
 #include "coordinate.hpp"
 #include "types.hpp"
+#include "game_event.hpp"
 #include "game_rules.hpp"
 #include "game_setup.hpp"
 #include "game_state.hpp"
@@ -35,6 +36,7 @@ class Player_view
 public:
     Unit_tile_layer unit_tiles;
     unit_id_t       selected_unit{no_unit_id};
+    std::vector<std::string> event_lines; // the last events the player may know, oldest first
 };
 
 class Move_unit_command final : public erhe::commands::Command
@@ -110,9 +112,12 @@ private:
     void player_imgui();
     void city_imgui  (const Unit& city);
     void unit_imgui  (const Unit& unit);
+    void cargo_imgui (const Unit& unit);
+    void events_imgui();
 
     void end_round               ();
     void execute_command         (const Game_command& command);
+    void add_event_lines         ();
     void show_current_player_view();
     void update_view             ();
     void update_selection_blink  ();
@@ -122,6 +127,7 @@ private:
 
     [[nodiscard]] auto get_view         () -> Player_view&;
     [[nodiscard]] auto get_selected_unit() -> const Unit*;
+    [[nodiscard]] auto describe         (const Game_event& event) const -> std::string;
     [[nodiscard]] auto get_unit_tile    (Tile_coordinate position, unit_id_t ignore = no_unit_id) const -> unit_tile_t;
 
     Map_window&    m_map_window;
@@ -141,6 +147,7 @@ private:
 
     Game_state               m_state;
     std::vector<Player_view> m_views; // for each player
+    std::vector<Game_event>  m_events;     // of the last command
     Player_vision            m_vision;     // of the current player
     Command_result           m_last_result        {Command_result::ok};
     bool                     m_show_selected_unit {true}; // blink phase of the selected unit

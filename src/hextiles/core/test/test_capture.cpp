@@ -20,11 +20,6 @@ protected:
         state.map.set_terrain_tile(free_city, get_tiles().get_terrain_tile_from_terrain(find_city_terrain(3)));
     }
 
-    auto add(const int player, const unit_t type, const Tile_coordinate position) -> unit_id_t
-    {
-        return state.add_unit(get_tiles(), player, type, position);
-    }
-
     Tile_coordinate free_city; // city terrain of size 3 without a city unit
 };
 

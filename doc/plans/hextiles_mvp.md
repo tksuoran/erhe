@@ -65,7 +65,8 @@ city with own units; an aircraft at 0 is destroyed, a ship is stuck. If it is no
 terrain is above its current terrain defense, damage is a uniform integer in [0, threat - defense); when it is
 above 0, hit points drop by it and the terrain defense by 1, not below 0. At 0 hit points the unit is destroyed.
 
-R8. Attack: refused while `turn <= protection`. It costs the move points of the move, and the attacker stays
+R8. Attack: refused while `turn <= protection`. It needs the move points and the fuel of the move but
+no terrain the unit can enter, so ships attack units on the shore. It costs the move points, and the attacker stays
 in its hex. Up to 6 rounds; in each, every unit in the attacker's hex strikes every unit in the target hex, then
 the reverse, until one side is gone. Carried units do not fight. A unit without the `city_defense` flag does not
 strike while it stands in a city, but can be struck. One strike:
@@ -81,7 +82,7 @@ strike while it stands in a city, but can be struck. One strike:
 A striker that destroys a unit whose `hit_points` maximum is not below its own gains 1 experience, up to 15.
 
 R9. Destruction: cargo is destroyed with its carrier. A city is destroyed only when no other unit of its owner is
-left in the hex; until then it stays. A destroyed city leaves city terrain that nobody owns.
+left in the hex, also when that unit moves away; until then it stays and strikes. A destroyed city leaves city terrain that nobody owns.
 
 R10. Capture: a unit with `city_attack_modifier > 0`, on city terrain without a city unit, becomes the city: hit
 points 8, terrain defense 0, no move points, same experience. Its cargo is set down in the city. The player can name the city.
@@ -97,7 +98,7 @@ R12. Vision: a player sees the hexes within `vision_range[0]` of its units and c
 Terrain stays known after it was seen. An enemy unit is seen in a visible hex when one of the player's units is
 also within `visible_from_range[0]` of it.
 
-R13. A player without units and cities is out. The last player left wins.
+R13. A player without units and cities is out, and a turn it was playing ends at once. The last player left wins.
 
 ## Design
 
@@ -118,7 +119,6 @@ as untrusted input.
 
 ## Steps
 
-4. Attack, experience, destruction, elimination, victory, cargo: R8, R9, R11, R13. (opus) Review by Fable.
 5. Protocol, host and client session, per-player views; loopback tests with malformed, illegal and out-of-turn
    messages. (opus)
 6. UI: host, join, lobby, waiting for the other player, click to select and move, city production, combat

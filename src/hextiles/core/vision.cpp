@@ -64,4 +64,29 @@ void compute_vision(const Tiles& tiles, const Game_state& state, const int playe
     }
 }
 
+auto get_witness_mask(const Tiles& tiles, const Game_state& state, const Unit& unit) -> uint32_t
+{
+    const uint32_t owner_bit = 1u << static_cast<uint32_t>(unit.player);
+    if (unit.carrier != no_unit_id) {
+        return owner_bit;
+    }
+    const int visible_from_range = tiles.get_unit_type(unit.type).visible_from_range[0];
+    uint32_t  hex_visible        = 0;
+    uint32_t  is_close           = 0;
+    for (const Unit& observer : state.units) {
+        if (observer.carrier != no_unit_id) {
+            continue;
+        }
+        const int      distance     = state.map.distance(observer.location, unit.location);
+        const uint32_t observer_bit = 1u << static_cast<uint32_t>(observer.player);
+        if (distance <= tiles.get_unit_type(observer.type).vision_range[0]) {
+            hex_visible |= observer_bit;
+        }
+        if (distance <= visible_from_range) {
+            is_close |= observer_bit;
+        }
+    }
+    return owner_bit | (hex_visible & is_close);
+}
+
 } // namespace hextiles

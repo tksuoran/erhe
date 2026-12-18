@@ -1,6 +1,9 @@
 #include "game_rules.hpp"
 
+#include "cargo.hpp"
 #include "game_state.hpp"
+#include "movement.hpp"
+#include "rule_helpers.hpp"
 #include "tiles.hpp"
 
 #include <algorithm>
@@ -10,165 +13,17 @@ namespace hextiles {
 
 namespace {
 
-auto is_neighbor(const Map& map, const Tile_coordinate from, const Tile_coordinate to) -> bool
-{
-    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
-        if (map.neighbor(from, direction) == to) {
-            return true;
-        }
-    }
-    return false;
-}
-
-auto check_own_unit(const Unit* unit, const int player) -> Command_result
-{
-    if (unit == nullptr) {
-        return Command_result::no_such_unit;
-    }
-    if (unit->player != player) {
-        return Command_result::not_own_unit;
-    }
-    return Command_result::ok;
-}
-
-constexpr int      own_city_stack_limit = 14;
-constexpr int      capture_hit_points   =  8;
-constexpr uint32_t aircraft_bits        = (1u << Movement_type::bit_air) | (1u << Movement_type::bit_advanced_air);
-
-auto is_aircraft(const Unit_type& unit_type) -> bool
-{
-    return (unit_type.move_type_bits & aircraft_bits) != 0u;
-}
-
-auto count_hex_units(const Game_state& state, const Tile_coordinate position) -> int
-{
-    return static_cast<int>(
-        std::count_if(
-            state.units.begin(),
-            state.units.end(),
-            [position](const Unit& unit) -> bool { return (unit.location == position) && (unit.carrier == no_unit_id); }
-        )
-    );
-}
-
-auto find_city_unit(const Tiles& tiles, const Game_state& state, const Tile_coordinate position) -> const Unit*
-{
-    for (const Unit& unit : state.units) {
-        if ((unit.location == position) && is_city(tiles, unit)) {
-            return &unit;
-        }
-    }
-    return nullptr;
-}
-
-auto has_own_city(const Tiles& tiles, const Game_state& state, const int player, const Tile_coordinate position) -> bool
-{
-    const Unit* city = find_city_unit(tiles, state, position);
-    return (city != nullptr) && (city->player == player);
-}
-
-auto check_move(const Tiles& tiles, const Game_state& state, const int player, const Move_command& command) -> Command_result
-{
-    const Unit*          unit       = state.find_unit(command.unit);
-    const Command_result unit_check = check_own_unit(unit, player);
-    if (unit_check != Command_result::ok) {
-        return unit_check;
-    }
-    if (is_city(tiles, *unit)) {
-        return Command_result::city_can_not_move;
-    }
-    if (unit->carrier != no_unit_id) {
-        return Command_result::unit_is_carried;
-    }
-    if (!state.map.contains(command.target)) {
-        return Command_result::target_not_on_map;
-    }
-    if (!is_neighbor(state.map, unit->location, command.target)) {
-        return Command_result::target_not_neighbor;
-    }
-
-    const Unit_type&    unit_type = tiles.get_unit_type(unit->type);
-    const Terrain_type& terrain   = get_terrain_type_at(tiles, state.map, command.target);
-    if ((terrain.move_type_allow_mask & unit_type.move_type_bits) == 0u) {
-        return Command_result::terrain_not_passable;
-    }
-    const int move_cost = is_aircraft(unit_type) ? 1 : terrain.move_cost;
-    if (unit->move_points < move_cost) {
-        return Command_result::not_enough_move_points;
-    }
-    if ((unit_type.fuel > 0) && (unit->fuel <= 0)) {
-        return Command_result::out_of_fuel;
-    }
-
-    int  hex_unit_count = 0;
-    bool has_same_battle_type = false;
-    for (const Unit& other : state.units) {
-        if ((other.location != command.target) || (other.carrier != no_unit_id)) {
-            continue;
-        }
-        if (other.player != player) {
-            return Command_result::target_has_enemy;
-        }
-        ++hex_unit_count;
-        if (tiles.get_unit_type(other.type).battle_type == unit_type.battle_type) {
-            has_same_battle_type = true;
-        }
-    }
-    if (has_own_city(tiles, state, player, command.target)) {
-        if (hex_unit_count >= own_city_stack_limit) {
-            return Command_result::stack_full;
-        }
-    } else if (has_same_battle_type) {
-        return Command_result::battle_type_taken;
-    }
-    return Command_result::ok;
-}
-
-auto execute_command(const Tiles& tiles, Game_state& state, const int player, const Move_command& command) -> Command_result
-{
-    const Command_result result = check_move(tiles, state, player, command);
-    if (result != Command_result::ok) {
-        return result;
-    }
-    Unit*            unit       = state.find_unit(command.unit);
-    const Unit_type& unit_type  = tiles.get_unit_type(unit->type);
-    const bool       aircraft   = is_aircraft(unit_type);
-    const bool       into_city  = has_own_city(tiles, state, player, command.target);
-    const int        move_cost  = aircraft ? 1 : get_terrain_type_at(tiles, state.map, command.target).move_cost;
-    const int        threat     = get_terrain_type_at(tiles, state.map, command.target).threat;
-
-    unit->location     = command.target;
-    unit->moved        = true;
-    unit->move_points -= move_cost;
-    reveal_terrain(tiles, state, *unit);
-
-    if ((unit_type.fuel > 0) && !into_city) {
-        --unit->fuel;
-        if (aircraft && (unit->fuel <= 0)) {
-            state.remove_unit(unit->id);
-            return Command_result::ok;
-        }
-    }
-    if (!aircraft && (threat > unit->terrain_defense)) {
-        const int damage = state.random.uniform(threat - unit->terrain_defense);
-        if (damage > 0) {
-            unit->hit_points -= damage;
-            unit->terrain_defense = std::max(0, unit->terrain_defense - 1);
-            if (unit->hit_points <= 0) {
-                state.remove_unit(unit->id);
-            }
-        }
-    }
-    return Command_result::ok;
-}
+constexpr int capture_hit_points = 8;
 
 auto check_name(const std::string& name) -> Command_result
 {
     return (static_cast<int>(name.size()) > max_name_length) ? Command_result::name_too_long : Command_result::ok;
 }
 
-auto execute_command(const Tiles& tiles, Game_state& state, const int player, const Set_production_command& command) -> Command_result
+auto execute_command(Rule_context& context, const int player, const Set_production_command& command) -> Command_result
 {
+    const Tiles&         tiles      = context.tiles;
+    Game_state&          state      = context.state;
     Unit*                unit       = state.find_unit(command.city);
     const Command_result unit_check = check_own_unit(unit, player);
     if (unit_check != Command_result::ok) {
@@ -194,8 +49,10 @@ auto execute_command(const Tiles& tiles, Game_state& state, const int player, co
     return Command_result::ok;
 }
 
-auto execute_command(const Tiles& tiles, Game_state& state, const int player, const Capture_command& command) -> Command_result
+auto execute_command(Rule_context& context, const int player, const Capture_command& command) -> Command_result
 {
+    const Tiles&         tiles      = context.tiles;
+    Game_state&          state      = context.state;
     Unit*                unit       = state.find_unit(command.unit);
     const Command_result unit_check = check_own_unit(unit, player);
     if (unit_check != Command_result::ok) {
@@ -218,6 +75,16 @@ auto execute_command(const Tiles& tiles, Game_state& state, const int player, co
     if (name_check != Command_result::ok) {
         return name_check;
     }
+    const int cargo_count = static_cast<int>(
+        std::count_if(
+            state.units.begin(),
+            state.units.end(),
+            [unit](const Unit& other) -> bool { return other.carrier == unit->id; }
+        )
+    );
+    if ((count_hex_units(state, unit->location) + cargo_count) > own_city_stack_limit) {
+        return Command_result::stack_full;
+    }
 
     const unit_t     city_type = tiles.get_city_unit_type(city_size);
     const Unit_type& city_info = tiles.get_unit_type(city_type);
@@ -232,17 +99,24 @@ auto execute_command(const Tiles& tiles, Game_state& state, const int player, co
     unit->production_progress = 0;
     unit->name                = command.name;
     reveal_terrain(tiles, state, *unit);
+    for (Unit& other : state.units) {
+        if (other.carrier == unit->id) {
+            other.carrier = no_unit_id;
+            reveal_terrain(tiles, state, other);
+        }
+    }
+    add_unit_event(context, Event_type::city_captured, *unit);
     return Command_result::ok;
 }
 
-auto execute_command(const Tiles& tiles, Game_state& state, const int player, const Rename_city_command& command) -> Command_result
+auto execute_command(Rule_context& context, const int player, const Rename_city_command& command) -> Command_result
 {
-    Unit*                unit       = state.find_unit(command.city);
+    Unit*                unit       = context.state.find_unit(command.city);
     const Command_result unit_check = check_own_unit(unit, player);
     if (unit_check != Command_result::ok) {
         return unit_check;
     }
-    if (!is_city(tiles, *unit)) {
+    if (!is_city(context.tiles, *unit)) {
         return Command_result::not_a_city;
     }
     const Command_result name_check = check_name(command.name);
@@ -251,6 +125,43 @@ auto execute_command(const Tiles& tiles, Game_state& state, const int player, co
     }
     unit->name = command.name;
     return Command_result::ok;
+}
+
+void add_player_event(Rule_context& context, const Event_type type, const int player)
+{
+    context.events.push_back(Game_event{.type = type, .player = player, .seen_by = ~uint32_t{0}});
+}
+
+// Rule R13
+void eliminate_players(Rule_context& context)
+{
+    Game_state& state          = context.state;
+    bool        any_eliminated = false;
+    int         players_left   = 0;
+    int         last_player    = no_player;
+    for (int player = 0; player < state.get_player_count(); ++player) {
+        if (state.players[player].eliminated) {
+            continue;
+        }
+        if (state.get_unit_count(player) > 0) {
+            ++players_left;
+            last_player = player;
+            continue;
+        }
+        state.players[player].eliminated = true;
+        any_eliminated                   = true;
+        add_player_event(context, Event_type::player_eliminated, player);
+    }
+    if (any_eliminated && (players_left == 1)) {
+        state.winner = last_player;
+        add_player_event(context, Event_type::game_won, last_player);
+    }
+}
+
+// The current player is out and the game goes on without it
+auto must_skip_current_player(const Game_state& state) -> bool
+{
+    return (state.winner == no_player) && state.players[state.current_player].eliminated;
 }
 
 void advance_player(Game_state& state)
@@ -268,8 +179,9 @@ void advance_player(Game_state& state)
     );
 }
 
-auto execute_command(const Tiles& tiles, Game_state& state, const int player, const End_round_command&) -> Command_result
+auto execute_command(Rule_context& context, const int player, const End_round_command&) -> Command_result
 {
+    Game_state& state = context.state;
     ++state.players[player].technology;
     if (state.round < get_round_count(state.parameters, state.turn)) {
         ++state.round;
@@ -277,7 +189,7 @@ auto execute_command(const Tiles& tiles, Game_state& state, const int player, co
         advance_player(state);
         state.round = 1;
     }
-    begin_round(tiles, state);
+    begin_round(context.tiles, state, context.events);
     return Command_result::ok;
 }
 
@@ -308,26 +220,49 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::unit_can_not_capture:   return "The unit can not capture a city";
         case Command_result::not_on_city_terrain:    return "There is no city here";
         case Command_result::city_already_here:      return "The city has an owner already";
+        case Command_result::protection_in_force:    return "No attacks are allowed during the protection";
+        case Command_result::not_cargo_of_carrier:   return "The carrier does not take units of that type";
+        case Command_result::no_cargo_space:         return "The carrier has too little space";
+        case Command_result::loading_limit_reached:  return "The carrier can not load or unload more in this round";
+        case Command_result::carrier_not_in_city:    return "The carrier can do that only in a city";
+        case Command_result::unit_not_carried:       return "The unit is not carried";
+        case Command_result::game_over:              return "The game is over";
         default:                                  return "?";
     }
 }
 
 auto execute(
-    const Tiles&        tiles,
-    Game_state&         state,
-    const int           player,
-    const Game_command& command
+    const Tiles&             tiles,
+    Game_state&              state,
+    const int                player,
+    const Game_command&      command,
+    std::vector<Game_event>& out_events
 ) -> Command_result
 {
+    out_events.clear();
+    if (state.winner != no_player) {
+        return Command_result::game_over;
+    }
     if (state.players.empty() || (player != state.current_player)) {
         return Command_result::not_current_player;
     }
-    return std::visit(
-        [&tiles, &state, player](const auto& concrete_command) -> Command_result {
-            return execute_command(tiles, state, player, concrete_command);
+    Rule_context         context{.tiles = tiles, .state = state, .events = out_events};
+    const Command_result result = std::visit(
+        [&context, player](const auto& concrete_command) -> Command_result {
+            return execute_command(context, player, concrete_command);
         },
         command
     );
+    if (result != Command_result::ok) {
+        return result;
+    }
+    eliminate_players(context);
+    if (must_skip_current_player(state)) {
+        advance_player(state);
+        state.round = 1;
+        begin_round(tiles, state, out_events);
+    }
+    return result;
 }
 
 auto get_round_count(const Game_parameters& parameters, const int turn) -> int
@@ -339,9 +274,11 @@ auto get_round_count(const Game_parameters& parameters, const int turn) -> int
 namespace {
 
 // Rule R5: a city that produces completes its product when the progress reaches its time
-void produce(const Tiles& tiles, Game_state& state, const unit_id_t city_id)
+void produce(Rule_context& context, const unit_id_t city_id)
 {
-    Unit* city = state.find_unit(city_id);
+    const Tiles& tiles = context.tiles;
+    Game_state&  state = context.state;
+    Unit*        city  = state.find_unit(city_id);
     ++city->production_progress;
 
     const int production_time = tiles.get_unit_type(city->production).production_time;
@@ -361,13 +298,15 @@ void produce(const Tiles& tiles, Game_state& state, const unit_id_t city_id)
     const int             player   = city->player;
     const Tile_coordinate location = city->location;
     city->production_progress -= time;
-    state.add_unit(tiles, player, product, location);
+    const unit_id_t       id       = state.add_unit(tiles, player, product, location);
+    add_unit_event(context, Event_type::production_finished, *state.find_unit(id));
 }
 
-}
-
-void begin_round(const Tiles& tiles, Game_state& state)
+void update_units_of_current_player(Rule_context& context)
 {
+    const Tiles& tiles = context.tiles;
+    Game_state&  state = context.state;
+
     // Units made in this loop get no round of their own, so the ids are taken first
     std::vector<unit_id_t> unit_ids;
     for (const Unit& unit : state.units) {
@@ -393,7 +332,7 @@ void begin_round(const Tiles& tiles, Game_state& state)
         } else if (is_aircraft(unit_type) && !unit->moved) {
             --unit->fuel;
             if (unit->fuel <= 0) {
-                state.remove_unit(id);
+                destroy_unit(context, id, Event_cause::out_of_fuel, no_player);
                 continue;
             }
         }
@@ -406,8 +345,24 @@ void begin_round(const Tiles& tiles, Game_state& state)
         }
 
         if (city && (unit->production != Unit_none)) {
-            produce(tiles, state, id);
+            produce(context, id);
         }
+    }
+}
+
+}
+
+void begin_round(const Tiles& tiles, Game_state& state, std::vector<Game_event>& events)
+{
+    Rule_context context{.tiles = tiles, .state = state, .events = events};
+    for (;;) {
+        update_units_of_current_player(context);
+        eliminate_players(context);
+        if (!must_skip_current_player(state)) {
+            return;
+        }
+        advance_player(state);
+        state.round = 1;
     }
 }
 

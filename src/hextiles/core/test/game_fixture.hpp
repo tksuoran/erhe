@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game_event.hpp"
 #include "game_rules.hpp"
 #include "game_setup.hpp"
 #include "game_state.hpp"
@@ -31,9 +32,17 @@ protected:
 
     [[nodiscard]] auto get_city_location(int player) const -> Tile_coordinate;
 
-    Game_state             state;
-    std::vector<unit_id_t> cities;   // for each player
-    std::vector<unit_id_t> infantry; // for each player
+    auto add        (int player, unit_t type, Tile_coordinate position) -> unit_id_t;
+    void set_terrain(Tile_coordinate position, terrain_t terrain);
+    void load       (unit_id_t carrier, unit_id_t unit); // without the checks and costs of the command
+
+    [[nodiscard]] auto count_events(Event_type type) const -> int;
+    [[nodiscard]] auto find_event  (Event_type type, unit_id_t unit) const -> Game_event; // fails the test when there is none
+
+    Game_state              state;
+    std::vector<Game_event> events;   // of the last command
+    std::vector<unit_id_t>  cities;   // for each player
+    std::vector<unit_id_t>  infantry; // for each player
 };
 
 } // namespace hextiles::test

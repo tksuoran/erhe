@@ -7,11 +7,6 @@ namespace hextiles::test {
 class Vision : public Game_fixture
 {
 protected:
-    auto add(const int player, const unit_t type, const Tile_coordinate position) -> unit_id_t
-    {
-        return state.add_unit(get_tiles(), player, type, position);
-    }
-
     [[nodiscard]] auto see(const int player = 0) -> const Player_vision&
     {
         compute_vision(get_tiles(), state, player, vision);
