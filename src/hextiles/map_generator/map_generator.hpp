@@ -36,6 +36,12 @@ public:
     // Implements Imgui_window
     void imgui() override;
 
+    // Replaces the terrain of the whole map; its size stays
+    void generate(Map& map);
+
+    // The next map is another one
+    void randomize();
+
 private:
     void update_elevation_terrains ();
     void generate_noise_pass       (Map& map);

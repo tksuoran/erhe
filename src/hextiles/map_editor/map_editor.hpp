@@ -64,6 +64,7 @@ public:
     void terrain_palette();
     void hide_windows   ();
     void show_windows   ();
+    void generate_random_map(); // replaces the terrain of the map
     [[nodiscard]] auto get_map                () -> Map*;
     [[nodiscard]] auto get_hover_tile_position() const -> std::optional<Tile_coordinate>;
 

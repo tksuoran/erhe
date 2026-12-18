@@ -1,0 +1,67 @@
+#pragma once
+
+#include "coordinate.hpp"
+#include "player_view.hpp"
+
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace hextiles {
+
+class Tiles;
+
+enum class Report_tone : unsigned int {
+    neutral = 0,
+    good, // for the player who reads it
+    bad
+};
+
+// A sentence about one event for the player of a view
+class Report
+{
+public:
+    int                            turn  {0};
+    int                            round {0};
+    int                            player{0};     // whose round it was when the report came
+    bool                           is_new{false}; // came from another player and is not read yet
+    Report_tone                    tone  {Report_tone::neutral};
+    std::string                    text;
+    std::optional<Tile_coordinate> location;
+};
+
+// The view is the one that came with the event
+[[nodiscard]] auto make_report(const Tiles& tiles, const Player_view& view, const Known_event& event) -> Report;
+
+class Report_log
+{
+public:
+    // The reports of one round, as a range of get_reports()
+    class Round
+    {
+    public:
+        int         turn  {0};
+        int         round {0};
+        int         player{0};
+        std::size_t begin {0};
+        std::size_t end   {0};
+    };
+
+    void clear();
+    void add  (Report report);
+
+    void mark_all_read();
+
+    [[nodiscard]] auto get_reports  () const -> std::span<const Report>; // oldest first
+    [[nodiscard]] auto get_rounds   () const -> std::span<const Round>;  // newest first
+    [[nodiscard]] auto get_new_count() const -> int;
+
+private:
+    std::vector<Report> m_reports;
+    std::vector<Round>  m_rounds;
+    int                 m_new_count{0};
+};
+
+} // namespace hextiles

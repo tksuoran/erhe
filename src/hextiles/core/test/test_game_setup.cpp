@@ -32,6 +32,7 @@ auto make_parameters() -> Game_parameters
     parameters.coastal_city_count    = 5;
     parameters.land_city_count       = 6;
     parameters.minimum_city_distance = 7;
+    parameters.starting_city_count   = 1;
     return parameters;
 }
 

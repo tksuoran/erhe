@@ -10,6 +10,8 @@
 #include "map_editor/map_editor.hpp"
 #include "map_window.hpp"
 #include "menu_window.hpp"
+#include "script/input_script.hpp"
+#include "session_log.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
 
@@ -46,6 +48,9 @@
 #include "erhe_ui/ui_log.hpp"
 
 #include <atomic>
+#include <chrono>
+#include <cstdlib>
+#include <memory>
 
 #if defined(ERHE_OS_LINUX)
 #   include <unistd.h>
@@ -66,6 +71,7 @@ public:
         , m_window{
             erhe::window::Window_configuration{
                 .mode                     = options.window_mode,
+                .device_input             = options.script_path.empty() ? erhe::window::Device_input::accept : erhe::window::Device_input::ignore,
                 .size                     = glm::ivec2{1920, 1080},
                 .title                    = "erhe HexTiles by Timo Suoranta",
                 .initialize_frame_capture = m_graphics_config.renderdoc_capture_support
@@ -168,6 +174,10 @@ public:
             }
         );
 
+        m_imgui_windows.get_window_imgui_host()->set_status_bar_callback(
+            [this](erhe::imgui::Window_imgui_host&) -> void { m_menu_window.get_game().status_imgui(); }
+        );
+
         // Close the init-time command buffer opened in the member init
         // list, submit, and block until the GPU has consumed every
         // recorded upload + clear so the resources are ready for the
@@ -198,10 +208,30 @@ public:
     }
 
     std::mutex m_mutex;
-    void run()
+    [[nodiscard]] auto run() -> int
     {
+        if (!m_options.script_path.empty()) {
+            m_script = std::make_unique<Input_script>(
+                Input_script::Context{
+                    .context_window   = m_window,
+                    .imgui_host       = *m_imgui_windows.get_window_imgui_host(),
+                    .map_window       = m_map_window,
+                    .menu_window      = m_menu_window,
+                    .tiles            = m_tiles,
+                    .write_screenshot = [this](const std::string& path) -> bool { return write_screenshot(path); }
+                },
+                m_options.script_path
+            );
+        }
+
         int64_t timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         while (!m_close_requested) {
+            if (m_script) {
+                m_script->update();
+                if (m_script->is_finished()) {
+                    break;
+                }
+            }
             m_window.poll_events();
             auto& input_events = m_window.get_input_events();
             for (erhe::window::Input_event& input_event : input_events) {
@@ -224,9 +254,14 @@ public:
                 m_close_requested = true;
             }
         }
+        bool is_ok = !m_script || !m_script->has_failed();
+        if (!m_options.screenshot_path.empty() && !write_screenshot(m_options.screenshot_path)) {
+            is_ok = false;
+        }
+        return is_ok ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
-    void write_screenshot()
+    [[nodiscard]] auto write_screenshot(const std::string& path) -> bool
     {
         int                      width {0};
         int                      height{0};
@@ -234,15 +269,17 @@ public:
         std::vector<std::byte>   pixels;
         if (!m_graphics_device.capture_last_frame(width, height, format, pixels)) {
             log_startup->error("Screenshot is not available, it needs --headless");
-            return;
+            return false;
         }
         for (std::size_t i = 3, end = pixels.size(); i < end; i += 4) {
             pixels[i] = std::byte{0xff};
         }
         const std::unique_ptr<erhe::graphics::Image_writer> writer = erhe::graphics::Image_writer::create();
-        if (!writer->write_png(std::filesystem::path{m_options.screenshot_path}, width, height, width * 4, format, pixels)) {
-            log_startup->error("Cannot write screenshot {}", m_options.screenshot_path);
+        if (!writer->write_png(std::filesystem::path{path}, width, height, width * 4, format, pixels)) {
+            log_startup->error("Cannot write screenshot {}", path);
+            return false;
         }
+        return true;
     }
 
     void viewport_menu()
@@ -389,6 +426,9 @@ public:
         m_in_tick.store(true);
         std::lock_guard<std::mutex> lock{m_mutex};
 
+        // Also when nothing is rendered: the other players go on
+        m_menu_window.get_game().update(static_cast<double>(timestamp_ns) / 1'000'000'000.0);
+
         const bool wait_ok = m_graphics_device.wait_frame();
         ERHE_VERIFY(wait_ok);
 
@@ -486,6 +526,7 @@ public:
     Tile_renderer                  m_tile_renderer;
     Map_window                     m_map_window;
     Menu_window                    m_menu_window;
+    std::unique_ptr<Input_script>  m_script; // only with --script
     bool                           m_close_requested{false};
 
     class Imgui_builtin_windows
@@ -502,7 +543,7 @@ public:
     Imgui_builtin_windows m_imgui_builtin_windows;
 };
 
-void run_hextiles(const Run_options& options)
+auto run_hextiles(const Run_options& options) -> int
 {
     // Workaround for
     // https://intellij-support.jetbrains.com/hc/en-us/community/posts/27792220824466-CMake-C-git-project-How-to-share-working-directory-in-git
@@ -529,12 +570,13 @@ void run_hextiles(const Run_options& options)
     erhe::ui::initialize_logging();
     hextiles::initialize_core_logging();
     hextiles::initialize_logging();
+    if (!hextiles::initialize_sessions()) {
+        log_startup->error("The network can not be used");
+        return EXIT_FAILURE;
+    }
 
     std::unique_ptr<Hextiles> hextiles = std::make_unique<Hextiles>(options);
-    hextiles->run();
-    if (!options.screenshot_path.empty()) {
-        hextiles->write_screenshot();
-    }
+    return hextiles->run();
 }
 
 

@@ -37,11 +37,10 @@ auto execute_command(Rule_context& context, const int player, const Set_producti
     }
     if (command.type != Unit_none) {
         const Unit_type& product = tiles.get_unit_type(command.type);
-        if ((product.production_time <= 0) || (product.city_size > 0)) {
+        if (!can_be_produced(product)) {
             return Command_result::production_not_allowed;
         }
-        const int technology = (state.players[player].technology * state.parameters.technology_factor) / 10;
-        if (product.tech_level > technology) {
+        if (product.tech_level > get_usable_technology(state.players[player].technology, state.parameters.technology_factor)) {
             return Command_result::technology_too_low;
         }
     }
@@ -265,6 +264,22 @@ auto execute(
     return result;
 }
 
+auto get_usable_technology(const int technology, const int technology_factor) -> int
+{
+    return (technology * technology_factor) / 10;
+}
+
+auto can_be_produced(const Unit_type& unit_type) -> bool
+{
+    return (unit_type.production_time > 0) && (unit_type.city_size == 0);
+}
+
+auto get_production_time(const Tiles& tiles, const unit_t city_type, const unit_t product, const int production_factor) -> int
+{
+    const int size_divisor = 8 + (2 * tiles.get_unit_type(city_type).city_size);
+    return (((tiles.get_unit_type(product).production_time * 10) / size_divisor) * production_factor) / 10;
+}
+
 auto get_round_count(const Game_parameters& parameters, const int turn) -> int
 {
     const int protection = parameters.protection_turn_count;
@@ -281,10 +296,7 @@ void produce(Rule_context& context, const unit_id_t city_id)
     Unit*        city  = state.find_unit(city_id);
     ++city->production_progress;
 
-    const int production_time = tiles.get_unit_type(city->production).production_time;
-    const int city_size       = tiles.get_unit_type(city->type).city_size;
-    const int size_divisor    = 8 + (2 * city_size);
-    const int time            = (((production_time * 10) / size_divisor) * state.parameters.production_factor) / 10;
+    const int time = get_production_time(tiles, city->type, city->production, state.parameters.production_factor);
     if (city->production_progress < time) {
         return;
     }

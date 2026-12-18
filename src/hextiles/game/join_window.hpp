@@ -1,0 +1,52 @@
+#pragma once
+
+#include "erhe_imgui/imgui_window.hpp"
+
+#include <string>
+
+namespace erhe::imgui { class Imgui_windows; }
+
+namespace hextiles {
+
+class Client_session;
+class Game;
+class Lobby_state;
+class Menu_window;
+class Tile_renderer;
+
+constexpr int default_port = 34567;
+
+// The players of a lobby with their colors
+void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby, int own_player);
+
+class Join_window : public erhe::imgui::Imgui_window
+{
+public:
+    Join_window(
+        erhe::imgui::Imgui_renderer& imgui_renderer,
+        erhe::imgui::Imgui_windows&  imgui_windows,
+        Game&                        game,
+        Menu_window&                 menu_window,
+        Tile_renderer&               tile_renderer
+    );
+
+    // Implements Imgui_window
+    void imgui() override;
+
+    void set_address(const std::string& address, int port, const std::string& player_name);
+    void connect    ();
+
+private:
+    void lobby_imgui(const Lobby_state& lobby, int own_player);
+    void end_imgui  (const Client_session& client);
+
+    Game&          m_game;
+    Menu_window&   m_menu_window;
+    Tile_renderer& m_tile_renderer;
+
+    std::string m_player_name{"Player 2"};
+    std::string m_address    {"127.0.0.1"};
+    int         m_port       {default_port};
+};
+
+} // namespace hextiles

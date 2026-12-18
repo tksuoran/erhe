@@ -28,6 +28,8 @@ public:
     using View_handler   = std::function<void(const Player_view& view)>;
     using Result_handler = std::function<void(uint32_t request, Command_result result)>;
 
+    using Lobby_handler  = std::function<void(const Lobby_state& lobby)>;
+
     virtual ~Session() noexcept;
 
     Session(const Session&) = delete;
@@ -48,6 +50,9 @@ public:
     void set_view_handler  (View_handler   handler);
     void set_result_handler(Result_handler handler);
 
+    // Called for each change of the lobby, also inside open() and set_game() of a host
+    void set_lobby_handler (Lobby_handler  handler);
+
     [[nodiscard]] auto get_session_state() const -> Session_state;
     [[nodiscard]] auto get_lobby        () const -> const Lobby_state&;
     [[nodiscard]] auto get_player       () const -> int; // the player of this session; can change in the lobby
@@ -57,6 +62,7 @@ protected:
 
     void report_view  (const Player_view& view) const;
     void report_result(uint32_t request, Command_result result) const;
+    void report_lobby () const;
 
     Session_state m_session_state{Session_state::closed};
     Lobby_state   m_lobby;
@@ -66,6 +72,7 @@ protected:
 private:
     View_handler   m_view_handler;
     Result_handler m_result_handler;
+    Lobby_handler  m_lobby_handler;
 };
 
 } // namespace hextiles

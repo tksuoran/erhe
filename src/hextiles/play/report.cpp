@@ -1,0 +1,223 @@
+#include "report.hpp"
+
+#include "tiles.hpp"
+
+#include <fmt/format.h>
+
+#include <algorithm>
+#include <utility>
+
+namespace hextiles {
+
+namespace {
+
+constexpr std::size_t max_report_count  = 600;
+constexpr std::size_t kept_report_count = 400; // after the oldest were dropped
+
+class Sentence_parts
+{
+public:
+    [[nodiscard]] auto is_own() const -> bool
+    {
+        return event.player == view.player;
+    }
+
+    // Whom a sentence is about, at its beginning
+    [[nodiscard]] auto player_subject(const int player) const -> std::string
+    {
+        return (player == view.player) ? "You" : get_name(player);
+    }
+
+    // Whom a sentence is about, elsewhere
+    [[nodiscard]] auto player_object(const int player) const -> std::string
+    {
+        return (player == view.player) ? "you" : get_name(player);
+    }
+
+    [[nodiscard]] auto unit() const -> std::string
+    {
+        if (event.unit_type == Unit_none) {
+            return is_own() ? "Your unit" : fmt::format("An unseen unit of {}", get_name(event.player));
+        }
+        const Unit_type&  unit_type = tiles.get_unit_type(event.unit_type);
+        const std::string type_name = (unit_type.city_size > 0) ? "city" : unit_type.name;
+        return is_own() ? fmt::format("Your {}", type_name) : fmt::format("{}'s {}", get_name(event.player), type_name);
+    }
+
+    // With a space in front of it; empty when the player does not know the place
+    [[nodiscard]] auto place(const std::optional<Tile_coordinate>& location) const -> std::string
+    {
+        if (!location.has_value()) {
+            return {};
+        }
+        const std::string city_name = find_city_name(location.value());
+        return city_name.empty() ? fmt::format(" at ({}, {})", location.value().x, location.value().y) : fmt::format(" in {}", city_name);
+    }
+
+    // Empty when the player has no city there or has not named it: a new game names all cities of a player after the player
+    [[nodiscard]] auto find_city_name(const Tile_coordinate location) const -> std::string
+    {
+        for (const Unit& own_unit : view.own_units) {
+            if ((own_unit.location == location) && !own_unit.name.empty() && (own_unit.name != get_name(view.player))) {
+                return own_unit.name;
+            }
+        }
+        return {};
+    }
+
+    [[nodiscard]] auto combat() const -> std::string
+    {
+        return (event.other_player == no_player) ? " in combat" : fmt::format(" in combat with {}", player_object(event.other_player));
+    }
+
+    const Tiles&       tiles;
+    const Player_view& view;
+    const Known_event& event;
+
+private:
+    [[nodiscard]] auto get_name(const int player) const -> const std::string&
+    {
+        return view.players.at(player).name;
+    }
+};
+
+[[nodiscard]] auto describe_damage(const Sentence_parts& parts) -> std::string
+{
+    const Known_event& event = parts.event;
+    const std::string  cause = (event.cause == Event_cause::terrain) ? " to the terrain" : parts.combat();
+    return fmt::format("{}{} lost {} hit point{}{}.", parts.unit(), parts.place(event.location), event.amount, (event.amount == 1) ? "" : "s", cause);
+}
+
+[[nodiscard]] auto describe_loss(const Sentence_parts& parts) -> std::string
+{
+    const std::string unit  = parts.unit();
+    const std::string place = parts.place(parts.event.location);
+    switch (parts.event.cause) {
+        case Event_cause::combat:            return fmt::format("{}{} was destroyed{}.",          unit, place, parts.combat());
+        case Event_cause::terrain:           return fmt::format("{}{} was lost to the terrain.",  unit, place);
+        case Event_cause::out_of_fuel:       return fmt::format("{}{} ran out of fuel and crashed.", unit, place);
+        case Event_cause::carrier_destroyed: return fmt::format("{}{} was lost with its carrier.", unit, place);
+        case Event_cause::city_undefended:   return fmt::format("{}{} fell when its last defender left.", unit, place);
+        default:                             return fmt::format("{}{} was lost.", unit, place);
+    }
+}
+
+}
+
+auto make_report(const Tiles& tiles, const Player_view& view, const Known_event& event) -> Report
+{
+    const Sentence_parts parts{.tiles = tiles, .view = view, .event = event};
+    const bool           is_own = parts.is_own();
+    Report               report{
+        .turn     = view.turn,
+        .round    = view.round,
+        .player   = view.current_player,
+        .location = event.location.has_value() ? event.location : event.other_location
+    };
+    switch (event.type) {
+        case Event_type::attack: {
+            // The opponent is known only to the two who fight
+            const std::string target = (event.other_player == no_player) ? std::string{"another player"} : parts.player_object(event.other_player);
+            report.text = fmt::format("{}{} attacked {}{}.", parts.unit(), parts.place(event.location), target, parts.place(event.other_location));
+            report.tone = (event.other_player == view.player) ? Report_tone::bad : Report_tone::neutral;
+            if (event.other_location.has_value()) {
+                report.location = event.other_location;
+            }
+            break;
+        }
+        case Event_type::unit_damaged: {
+            report.text = describe_damage(parts);
+            report.tone = is_own ? Report_tone::bad : Report_tone::good;
+            break;
+        }
+        case Event_type::unit_destroyed: {
+            report.text = describe_loss(parts);
+            report.tone = is_own ? Report_tone::bad : Report_tone::good;
+            break;
+        }
+        case Event_type::city_captured: {
+            const std::string city_name = event.location.has_value() ? parts.find_city_name(event.location.value()) : std::string{};
+            report.text = city_name.empty()
+                ? fmt::format("{} captured the city{}.", parts.player_subject(event.player), parts.place(event.location))
+                : fmt::format("{} captured the city {}.", parts.player_subject(event.player), city_name);
+            report.tone = is_own ? Report_tone::good : Report_tone::bad;
+            break;
+        }
+        case Event_type::production_finished: {
+            report.text = fmt::format("{}{} is ready.", parts.unit(), parts.place(event.location));
+            report.tone = is_own ? Report_tone::good : Report_tone::neutral;
+            break;
+        }
+        case Event_type::player_eliminated: {
+            report.text = fmt::format("{} out of the game.", is_own ? std::string{"You are"} : parts.player_subject(event.player) + " is");
+            report.tone = is_own ? Report_tone::bad : Report_tone::good;
+            break;
+        }
+        case Event_type::game_won: {
+            report.text = fmt::format("{} won the game!", is_own ? std::string{"You have"} : parts.player_subject(event.player) + " has");
+            report.tone = is_own ? Report_tone::good : Report_tone::bad;
+            break;
+        }
+        default: {
+            break;
+        }
+    }
+    return report;
+}
+
+void Report_log::clear()
+{
+    m_reports.clear();
+    m_rounds .clear();
+    m_new_count = 0;
+}
+
+void Report_log::add(Report report)
+{
+    m_reports.push_back(std::move(report));
+    if (m_reports.size() > max_report_count) {
+        m_reports.erase(m_reports.begin(), m_reports.end() - static_cast<std::ptrdiff_t>(kept_report_count));
+    }
+
+    m_rounds.clear();
+    m_new_count = 0;
+    for (std::size_t i = m_reports.size(); i > 0; --i) {
+        const Report& entry = m_reports[i - 1];
+        m_new_count += entry.is_new ? 1 : 0;
+        const bool is_same_round =
+            !m_rounds.empty() &&
+            (m_rounds.back().turn   == entry.turn) &&
+            (m_rounds.back().round  == entry.round) &&
+            (m_rounds.back().player == entry.player);
+        if (is_same_round) {
+            m_rounds.back().begin = i - 1;
+        } else {
+            m_rounds.push_back(Round{.turn = entry.turn, .round = entry.round, .player = entry.player, .begin = i - 1, .end = i});
+        }
+    }
+}
+
+void Report_log::mark_all_read()
+{
+    for (Report& report : m_reports) {
+        report.is_new = false;
+    }
+    m_new_count = 0;
+}
+
+auto Report_log::get_reports() const -> std::span<const Report>
+{
+    return m_reports;
+}
+
+auto Report_log::get_rounds() const -> std::span<const Round>
+{
+    return m_rounds;
+}
+
+auto Report_log::get_new_count() const -> int
+{
+    return m_new_count;
+}
+
+} // namespace hextiles

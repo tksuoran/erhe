@@ -70,6 +70,7 @@ auto make_random_game_parameters(const uint64_t seed, const Start start) -> Game
     parameters.coastal_city_count    = (start == Start::with_city) ? 6 : 0;
     parameters.land_city_count       = 4;
     parameters.minimum_city_distance = 4;
+    parameters.starting_city_count   = 1;
     parameters.protection_turn_count = 2;
     parameters.starting_technology   = 60;
     parameters.production_factor     = 10;

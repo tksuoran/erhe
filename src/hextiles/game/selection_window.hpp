@@ -1,0 +1,78 @@
+#pragma once
+
+#include "coordinate.hpp"
+#include "game_rules.hpp"
+#include "types.hpp"
+
+#include "erhe_imgui/imgui_window.hpp"
+
+#include <array>
+#include <vector>
+
+namespace erhe::imgui { class Imgui_windows; }
+
+namespace hextiles {
+
+class Player_control;
+class Player_view;
+class Tile_renderer;
+class Tiles;
+class Unit;
+
+// The selected hex with its units, and the selected unit or city
+class Selection_window : public erhe::imgui::Imgui_window
+{
+public:
+    Selection_window(
+        erhe::imgui::Imgui_renderer& imgui_renderer,
+        erhe::imgui::Imgui_windows&  imgui_windows,
+        Player_control&              control,
+        Tile_renderer&               tile_renderer,
+        const Tiles&                 tiles
+    );
+
+    // Implements Imgui_window
+    void imgui() override;
+    auto flags() -> ImGuiWindowFlags override;
+
+    void on_change(); // of the view or the selection
+
+private:
+    using Name_buffer = std::array<char, max_name_length + 1>;
+
+    class Load_option
+    {
+    public:
+        unit_id_t      unit  {no_unit_id};
+        Command_result result{Command_result::ok};
+    };
+
+    void hex_imgui       (const Player_view& view, Tile_coordinate position);
+    void stack_imgui     (const Player_view& view, Tile_coordinate position);
+    void own_unit_row    (const Unit& unit);
+    void city_imgui      (const Player_view& view, const Unit& city);
+    void production_imgui(const Player_view& view, const Unit& city);
+    void unit_imgui      (const Player_view& view, const Unit& unit);
+    void strength_imgui  (const Unit& unit);
+    void orders_imgui    (const Unit& unit);
+    void capture_imgui   (const Unit& unit);
+    void cargo_imgui     (const Player_view& view, const Unit& unit);
+
+    void update_city_name   (const Player_view& view, const Unit* city);
+    void update_load_options(const Player_view& view, const Unit* carrier);
+
+    Player_control& m_control;
+    Tile_renderer&  m_tile_renderer;
+    const Tiles&    m_tiles;
+
+    // Made by on_change()
+    Command_result           m_capture_result{Command_result::not_on_city_terrain};
+    std::vector<Load_option> m_load_options;
+
+    Name_buffer m_city_name         {};
+    unit_id_t   m_named_city        {no_unit_id}; // whose name is in the buffer
+    bool        m_is_name_edited    {false};
+    Name_buffer m_captured_city_name{};
+};
+
+} // namespace hextiles

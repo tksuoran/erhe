@@ -29,6 +29,11 @@ void Session::set_result_handler(Result_handler handler)
     m_result_handler = std::move(handler);
 }
 
+void Session::set_lobby_handler(Lobby_handler handler)
+{
+    m_lobby_handler = std::move(handler);
+}
+
 auto Session::get_session_state() const -> Session_state
 {
     return m_session_state;
@@ -55,6 +60,13 @@ void Session::report_result(const uint32_t request, const Command_result result)
 {
     if (m_result_handler) {
         m_result_handler(request, result);
+    }
+}
+
+void Session::report_lobby() const
+{
+    if (m_lobby_handler) {
+        m_lobby_handler(m_lobby);
     }
 }
 

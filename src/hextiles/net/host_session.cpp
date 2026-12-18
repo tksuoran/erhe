@@ -329,6 +329,7 @@ void Host_session::send_lobby()
             send(m_seats[player].connection, encode(Lobby_message{.player = player, .lobby = m_lobby}));
         }
     }
+    report_lobby();
 }
 
 void Host_session::run_local_commands()

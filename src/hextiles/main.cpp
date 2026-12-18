@@ -17,6 +17,7 @@ auto main(int argc, char** argv) -> int
             ("headless",   "Run without a window and without a display; no configuration file is written")
             ("frames",     "Exit after this many frames (0: run until closed)", cxxopts::value<int>()->default_value("0"))
             ("screenshot", "With --headless and --frames: write the last frame to this PNG file", cxxopts::value<std::string>()->default_value(""))
+            ("script",     "Play the steps of this JSON file and exit; the exit code is 0 when all succeed (doc/hextiles.md)", cxxopts::value<std::string>()->default_value(""))
             ("h,help",     "Print usage");
         const cxxopts::ParseResult result = options.parse(argc, argv);
         if (result.count("help") != 0) {
@@ -29,12 +30,11 @@ auto main(int argc, char** argv) -> int
         }
         run_options.frame_count     = result["frames"].as<int>();
         run_options.screenshot_path = result["screenshot"].as<std::string>();
+        run_options.script_path     = result["script"].as<std::string>();
     } catch (const std::exception& e) {
         std::fprintf(stderr, "%s\n", e.what());
         return EXIT_FAILURE;
     }
 
-    hextiles::run_hextiles(run_options);
-
-    return EXIT_SUCCESS;
+    return hextiles::run_hextiles(run_options);
 }

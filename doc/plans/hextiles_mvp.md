@@ -123,14 +123,10 @@ as untrusted input.
 
 ## Steps
 
-6. Defaults of a new game from the PowerBattle manual: 30 coastal and 40 land cities, 5 starting cities; the
-   seed is drawn at random.
-   UI: host, join, lobby, waiting for the other player, click to select and move, city production, combat
-   reports; a way to drive the UI headless. (opus)
 7. Disconnect: the game waits, and the player rejoins with its token. A player can resign, and the host can
    resign a player who does not come back: its units and cities are removed. Both
    ends compare a hash of the unit and terrain definitions when a player joins. (opus) Review by Fable.
-8. Final pass: a scripted full game between separate processes, all tests, a document of the game under `doc/`. The user then plays
+8. Final pass: a scripted full game between separate processes, all tests, `doc/hextiles.md` brought up to date. The user then plays
    it on two computers.
 
 ## After the MVP

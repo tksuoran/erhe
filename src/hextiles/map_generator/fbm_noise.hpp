@@ -11,6 +11,8 @@ public:
     auto generate(float s, float t, glm::vec4 seed) -> float;
     void imgui   ();
 
+    void randomize(); // draws another location
+
 private:
     auto generate(float x, float y, float z, float w, glm::vec4 seed) -> float;
 

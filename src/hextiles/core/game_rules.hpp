@@ -13,6 +13,7 @@ namespace hextiles {
 class Game_parameters;
 class Game_state;
 class Tiles;
+struct Unit_type;
 
 // An attack when an enemy is in the target
 class Move_command
@@ -118,6 +119,13 @@ enum class Command_result : unsigned int {
 
 // How many rounds each player has in the turn
 [[nodiscard]] auto get_round_count(const Game_parameters& parameters, int turn) -> int;
+
+// Rule R6: a type is available from the technology level it has
+[[nodiscard]] auto get_usable_technology(int technology, int technology_factor) -> int;
+[[nodiscard]] auto can_be_produced      (const Unit_type& unit_type) -> bool;
+
+// Rounds a city of this type takes for the product (rule R5)
+[[nodiscard]] auto get_production_time(const Tiles& tiles, unit_t city_type, unit_t product, int production_factor) -> int;
 
 // Starts a round of the current player (rule R5), or of the next one when that player loses its last unit in it.
 // For setup and execute(); adds to the events.

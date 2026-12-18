@@ -8,6 +8,12 @@
 #include "erhe_commands/command.hpp"
 #include "erhe_commands/input_arguments.hpp"
 #include "erhe_imgui/windows/framebuffer_window.hpp"
+#include "erhe_window/window_event_handler.hpp"
+
+#include <functional>
+#include <optional>
+#include <span>
+#include <vector>
 
 namespace erhe::commands {
     class Commands;
@@ -92,9 +98,26 @@ private:
     Map_window& m_map_window;
 };
 
+enum class Map_marker_shape : unsigned int {
+    corners = 0,
+    dot
+};
+
+// Drawn over the units
+class Map_marker
+{
+public:
+    Tile_coordinate  position;
+    Map_marker_shape shape{Map_marker_shape::corners};
+    uint32_t         color{0xffffffffu}; // 0xAABBGGRR
+};
+
 class Map_window : public erhe::imgui::Framebuffer_window
 {
 public:
+    // For a click of the left or the right button on a hex; a drag is no click
+    using Click_handler = std::function<void(Tile_coordinate position, erhe::window::Mouse_button button)>;
+
     Map_window(
         erhe::commands::Commands&      commands,
         erhe::graphics::Device&        graphics_device,
@@ -112,11 +135,14 @@ public:
     auto flags               () -> ImGuiWindowFlags override;
     void on_begin            ()                     override;
     void on_end              ()                     override;
+    void hidden              ()                     override;
     [[nodiscard]] auto want_keyboard_events() const -> bool       override;
     [[nodiscard]] auto want_mouse_events   () const -> bool       override;
 
     // Public API
-    void set_map(const Map* map, const Unit_tile_layer* unit_tiles = nullptr);
+    void set_map          (const Map* map, const Unit_tile_layer* unit_tiles = nullptr); // without a map the window is empty
+    void set_markers      (std::span<const Map_marker> markers);
+    void set_click_handler(Click_handler handler);
 
     // Commands
     [[nodiscard]] auto mouse_scroll_try_ready() const -> bool;
@@ -125,6 +151,10 @@ public:
     void grid_cycle            ();
 
     void scroll_to    (Tile_coordinate center_tile);
+    void show_tile    (Tile_coordinate tile); // scrolls only when the hex is not in view
+
+    // The center of a hex in the window of the application; empty when it is not in view
+    [[nodiscard]] auto get_tile_center(Tile_coordinate tile) const -> std::optional<glm::vec2>;
     void hover        (glm::vec2 window_position);
     void render       (erhe::graphics::Command_buffer& command_buffer);
     void blit         (Pixel_coordinate shape, Tile_coordinate tile_location, uint32_t color = 0xffffffff) const;
@@ -144,7 +174,11 @@ public:
     [[nodiscard]] auto get_hover_tile_position  () const -> std::optional<Tile_coordinate> { return m_hover_tile_position; }
 
 private:
-    [[nodiscard]] auto normalize(Pixel_coordinate pixel_coordinate) const -> Pixel_coordinate;
+    [[nodiscard]] auto normalize       (Pixel_coordinate pixel_coordinate) const -> Pixel_coordinate;
+    [[nodiscard]] auto find_tile_center(Tile_coordinate tile) const -> glm::vec2; // in the content, from its top left
+
+    void handle_mouse();
+    void draw_markers();
 
     // Commands
     erhe::renderer::Text_renderer& m_text_renderer;
@@ -171,7 +205,11 @@ private:
     glm::vec2                     m_pixel_offset{0.0f, 0.0f};
     Tile_coordinate               m_center_tile {0, 0};
 
-    bool                          m_is_hovered{false};
+    std::vector<Map_marker>       m_markers;
+    Click_handler                 m_click_handler;
+
+    bool                          m_is_hovered    {false};
+    bool                          m_owns_mouse    {false}; // a button went down over the map and is still down
 };
 
 } // namespace hextiles

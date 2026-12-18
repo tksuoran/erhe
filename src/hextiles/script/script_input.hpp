@@ -1,0 +1,66 @@
+#pragma once
+
+#include "erhe_window/window_event_handler.hpp"
+
+#include <glm/glm.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+#include <vector>
+
+struct ImGuiContext;
+
+namespace erhe::window { class Context_window; }
+
+namespace hextiles {
+
+// Injects the mouse and keyboard events of one gesture into the window, spread over frames
+// (doc/agents/mcp_ui_driving.md has the reasons for the frames between them)
+class Script_input
+{
+public:
+    Script_input(erhe::window::Context_window& context_window, const ImGuiContext& imgui_context);
+
+    void move      (glm::vec2 position);
+    void click     (glm::vec2 position, erhe::window::Mouse_button button, erhe::window::Key_modifier_mask modifier_mask = 0);
+    void press_key (erhe::window::Keycode key, erhe::window::Key_modifier_mask modifier_mask = 0);
+    void enter_text(std::string_view utf8_text);
+
+    // Before the window polls its events, once per frame
+    void update();
+
+    [[nodiscard]] auto is_busy() const -> bool;
+
+private:
+    enum class Press_state : unsigned int {
+        pressed = 0,
+        released
+    };
+
+    class Timed_event
+    {
+    public:
+        int                       frame{0};
+        erhe::window::Input_event event;
+    };
+
+    void add                 (const erhe::window::Input_event& event);
+    void add_key             (erhe::window::Keycode key, erhe::window::Key_modifier_mask modifier_mask, Press_state press_state);
+    void add_button          (erhe::window::Mouse_button button, erhe::window::Key_modifier_mask modifier_mask, Press_state press_state);
+    void begin_gesture       ();
+    void end_gesture         ();
+
+    [[nodiscard]] auto would_be_double_click(const erhe::window::Input_event& press) const -> bool;
+
+    erhe::window::Context_window& m_context_window;
+    const ImGuiContext&           m_imgui_context;
+    std::vector<Timed_event>      m_events;
+    std::size_t                   m_next_event  {0};
+    int                           m_frame       {0};
+    int                           m_end_frame   {0}; // of the gesture being recorded or played
+    glm::vec2                     m_position    {0.0f, 0.0f};
+    bool                          m_has_entered {false};
+};
+
+} // namespace hextiles

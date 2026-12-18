@@ -149,7 +149,7 @@ auto Pixel_lookup::lut_xy(Pixel_coordinate pixel_coordinate) const -> Pixel_coor
 auto Pixel_lookup::lut_value(Pixel_coordinate pixel_coordinate) const -> Tile_coordinate
 {
     pixel_coordinate.x += Tile_shape::center_x;
-    pixel_coordinate.y += Tile_shape::center_y - 1;
+    pixel_coordinate.y += Tile_shape::center_y;
     const int lx        = (int)mod(pixel_coordinate.x, lut_width);
     const int ly        = (int)mod(pixel_coordinate.y, lut_height);
     const int lut_index = lx + ly * lut_width;
@@ -159,7 +159,7 @@ auto Pixel_lookup::lut_value(Pixel_coordinate pixel_coordinate) const -> Tile_co
 auto Pixel_lookup::pixel_to_tile(Pixel_coordinate pixel_coordinate) const -> Tile_coordinate
 {
     pixel_coordinate.x += Tile_shape::center_x;
-    pixel_coordinate.y += Tile_shape::center_y - 1;
+    pixel_coordinate.y += Tile_shape::center_y;
     const auto tx        = static_cast<coordinate_t>(std::floor(static_cast<float>(pixel_coordinate.x) / static_cast<float>(lut_width)));
     const auto ty        = static_cast<coordinate_t>(std::floor(static_cast<float>(pixel_coordinate.y) / static_cast<float>(lut_height)));
     const int  lx        = (int)mod(pixel_coordinate.x, lut_width);

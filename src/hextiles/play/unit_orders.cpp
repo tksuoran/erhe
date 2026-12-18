@@ -1,0 +1,244 @@
+#include "unit_orders.hpp"
+
+#include "game_state.hpp"
+#include "movement.hpp"
+#include "path_search.hpp"
+#include "rule_helpers.hpp"
+#include "tiles.hpp"
+
+#include <fmt/format.h>
+
+#include <algorithm>
+
+namespace hextiles {
+
+namespace {
+
+[[nodiscard]] auto contains(const std::vector<unit_id_t>& units, const unit_id_t unit) -> bool
+{
+    return std::find(units.begin(), units.end(), unit) != units.end();
+}
+
+void find_near_enemies(const Game_state& state, const Unit& unit, std::vector<unit_id_t>& out_enemies)
+{
+    out_enemies.clear();
+    for (const Unit& other : state.units) {
+        if ((other.player != unit.player) && is_neighbor(state.map, unit.location, other.location)) {
+            out_enemies.push_back(other.id);
+        }
+    }
+}
+
+}
+
+auto can_act(const Tiles& tiles, const Game_state& state, const Unit& unit) -> bool
+{
+    if ((unit.move_points <= 0) || (unit.carrier != no_unit_id) || is_city(tiles, unit)) {
+        return false;
+    }
+    const bool is_protected = state.turn <= state.parameters.protection_turn_count;
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        const Command_result result = check_enter_hex(tiles, state, unit, state.map.neighbor(unit.location, direction));
+        if ((result == Command_result::ok) || ((result == Command_result::target_has_enemy) && !is_protected)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Unit_orders::clear()
+{
+    m_skipped .clear();
+    m_sentries.clear();
+    m_can_act .clear();
+    m_move_tos.clear();
+}
+
+void Unit_orders::start_round()
+{
+    m_skipped.clear();
+}
+
+void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int player)
+{
+    m_can_act.clear();
+    for (const Unit& unit : state.units) {
+        if ((unit.player == player) && can_act(tiles, state, unit)) {
+            m_can_act.push_back(unit.id);
+        }
+    }
+    // A unit that became a city or was loaded has nothing to carry out
+    const auto has_no_orders = [&tiles, &state](const unit_id_t id) -> bool {
+        const Unit* unit = state.find_unit(id);
+        return (unit == nullptr) || is_city(tiles, *unit);
+    };
+    std::erase_if(m_skipped,  has_no_orders);
+    std::erase_if(m_sentries, has_no_orders);
+    std::erase_if(
+        m_move_tos,
+        [&state, &has_no_orders](const Move_to& order) -> bool {
+            return has_no_orders(order.unit) || (state.find_unit(order.unit)->carrier != no_unit_id);
+        }
+    );
+}
+
+void Unit_orders::skip(const unit_id_t unit)
+{
+    if (!is_skipped(unit)) {
+        m_skipped.push_back(unit);
+    }
+}
+
+void Unit_orders::toggle_sentry(const unit_id_t unit)
+{
+    if (is_on_sentry(unit)) {
+        std::erase(m_sentries, unit);
+    } else {
+        m_sentries.push_back(unit);
+    }
+}
+
+void Unit_orders::wake(const unit_id_t unit)
+{
+    std::erase(m_skipped,  unit);
+    std::erase(m_sentries, unit);
+}
+
+void Unit_orders::set_move_to(const Game_state& state, const unit_id_t unit, const Tile_coordinate target)
+{
+    cancel_move_to(unit);
+    Move_to& order = m_move_tos.emplace_back();
+    order.unit   = unit;
+    order.target = target;
+    find_near_enemies(state, *state.find_unit(unit), order.near_enemies);
+}
+
+void Unit_orders::cancel_move_to(const unit_id_t unit)
+{
+    std::erase_if(m_move_tos, [unit](const Move_to& order) -> bool { return order.unit == unit; });
+}
+
+auto Unit_orders::is_skipped(const unit_id_t unit) const -> bool
+{
+    return contains(m_skipped, unit);
+}
+
+auto Unit_orders::is_on_sentry(const unit_id_t unit) const -> bool
+{
+    return contains(m_sentries, unit);
+}
+
+auto Unit_orders::get_move_to(const unit_id_t unit) const -> std::optional<Tile_coordinate>
+{
+    for (const Move_to& order : m_move_tos) {
+        if (order.unit == unit) {
+            return order.target;
+        }
+    }
+    return std::nullopt;
+}
+
+auto Unit_orders::is_waiting(const unit_id_t unit) const -> bool
+{
+    return contains(m_can_act, unit) && !is_skipped(unit) && !is_on_sentry(unit) && !get_move_to(unit).has_value();
+}
+
+auto Unit_orders::get_waiting_count() const -> int
+{
+    return static_cast<int>(std::count_if(m_can_act.begin(), m_can_act.end(), [this](const unit_id_t unit) -> bool { return is_waiting(unit); }));
+}
+
+auto Unit_orders::find_waiting(const unit_id_t from, const Search_direction direction) const -> unit_id_t
+{
+    unit_id_t first    = no_unit_id;
+    unit_id_t previous = no_unit_id;
+    unit_id_t next     = no_unit_id;
+    unit_id_t last     = no_unit_id;
+    for (const unit_id_t unit : m_can_act) {
+        if (!is_waiting(unit)) {
+            continue;
+        }
+        if (first == no_unit_id) {
+            first = unit;
+        }
+        if (unit < from) {
+            previous = unit;
+        }
+        if ((unit > from) && (next == no_unit_id)) {
+            next = unit;
+        }
+        last = unit;
+    }
+    if (direction == Search_direction::next) {
+        return (next != no_unit_id) ? next : first;
+    }
+    return (previous != no_unit_id) ? previous : last;
+}
+
+auto Unit_orders::plan_step(
+    const Tiles&      tiles,
+    const Game_state& state,
+    Move_to&          order,
+    Tile_coordinate&  out_target,
+    std::string&      out_stop_reason
+) -> Step
+{
+    const Unit& unit = *state.find_unit(order.unit);
+    if (unit.location == order.target) {
+        return Step::stop;
+    }
+    const Unit_type& unit_type = tiles.get_unit_type(unit.type);
+
+    find_near_enemies(state, unit, m_near_enemies);
+    const bool has_new_enemy = std::any_of(
+        m_near_enemies.begin(),
+        m_near_enemies.end(),
+        [&order](const unit_id_t enemy) -> bool { return !contains(order.near_enemies, enemy); }
+    );
+    if (has_new_enemy) {
+        out_stop_reason = fmt::format("{} has stopped: an enemy is next to it", unit_type.name);
+        return Step::stop;
+    }
+    order.near_enemies = m_near_enemies;
+
+    const Path_result path_result = find_path(tiles, state, unit, order.target, m_path);
+    if (path_result != Path_result::ok) {
+        out_stop_reason = fmt::format("{} has stopped: {}", unit_type.name, c_str(path_result));
+        return Step::stop;
+    }
+    out_target = m_path.front();
+    const Command_result result = check_enter_hex(tiles, state, unit, out_target);
+    if (result == Command_result::not_enough_move_points) {
+        return Step::wait;
+    }
+    if (result != Command_result::ok) {
+        out_stop_reason = fmt::format("{} has stopped: {}", unit_type.name, c_str(result));
+        return Step::stop;
+    }
+    // The step would take the last fuel, and the aircraft with it
+    if (is_aircraft(unit_type) && (unit.fuel <= 1) && !has_own_city(tiles, state, unit.player, out_target)) {
+        out_stop_reason = fmt::format("{} has stopped: it is almost out of fuel", unit_type.name);
+        return Step::stop;
+    }
+    return Step::take;
+}
+
+auto Unit_orders::take_step(const Tiles& tiles, const Game_state& state, std::string& out_stop_reason) -> std::optional<Move_command>
+{
+    for (std::size_t i = 0; i < m_move_tos.size();) {
+        Tile_coordinate target;
+        const unit_id_t unit = m_move_tos[i].unit;
+        const Step      step = plan_step(tiles, state, m_move_tos[i], target, out_stop_reason);
+        if (step == Step::take) {
+            return Move_command{.unit = unit, .target = target};
+        }
+        if (step == Step::stop) {
+            m_move_tos.erase(m_move_tos.begin() + static_cast<std::ptrdiff_t>(i));
+        } else {
+            ++i;
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace hextiles

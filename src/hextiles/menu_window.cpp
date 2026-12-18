@@ -25,9 +25,8 @@ Menu_window::Menu_window(
     , m_tiles              {tiles}
     , m_tile_renderer      {tile_renderer}
     , m_map_window         {map_window}
-    , m_game               {commands, imgui_renderer, imgui_windows, m_map_window, *this, m_tile_renderer, m_tiles}
     , m_map_editor         {commands, imgui_renderer, imgui_windows, m_map_window, *this, m_tile_renderer, m_tiles}
-    , m_new_game_window    {imgui_renderer, imgui_windows, m_game, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles}
+    , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles}
     , m_type_editor        {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
 
 {
@@ -36,30 +35,43 @@ Menu_window::Menu_window(
 
 void Menu_window::show_menu()
 {
-    m_game           .hide_window();
-    m_map_editor     .hide_windows();
-    m_map_window     .hide_window();
-    m_new_game_window.hide_window();
-    m_type_editor    .hide_windows();
+    m_game       .leave();
+    m_game       .hide_windows();
+    m_map_editor .hide_windows();
+    m_map_window .hide_window();
+    m_type_editor.hide_windows();
     show_window();
+}
+
+void Menu_window::show_host_window()
+{
+    hide_window();
+    m_game.get_host_window().open();
+}
+
+void Menu_window::show_join_window()
+{
+    hide_window();
+    m_game.get_join_window().show_window();
+}
+
+auto Menu_window::get_game() -> Game&
+{
+    return m_game;
 }
 
 void Menu_window::imgui()
 {
     constexpr ImVec2 button_size{130.0f, 0.0f};
 
-    if (ImGui::Button("New Game", button_size)) {
-        hide_window();
-        m_new_game_window.open();
+    if (ImGui::Button("Host Game", button_size)) {
+        show_host_window();
     }
-    //if (ImGui::Button("Load Game")) {
-    //    hide();
-    //    get<Map_window>()->show();
-    //}
+    if (ImGui::Button("Join Game", button_size)) {
+        show_join_window();
+    }
     if (ImGui::Button("Map Editor", button_size)) {
         hide_window();
-        m_map_window.set_map(m_map_editor.get_map());
-        //get<Map_editor>()->get_map();
         m_map_window.show_window();
         m_map_editor.show_windows();
     }

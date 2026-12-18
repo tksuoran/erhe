@@ -1,0 +1,82 @@
+#pragma once
+
+#include "coordinate.hpp"
+#include "game_rules.hpp"
+#include "types.hpp"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace hextiles {
+
+class Game_state;
+class Tiles;
+class Unit;
+
+// In the order of the unit ids
+enum class Search_direction : unsigned int {
+    next = 0,
+    previous
+};
+
+// What the player has told its units beyond single commands: the host and the rules know nothing of it
+class Unit_orders
+{
+public:
+    void clear();
+
+    // Skipped units are asked again in each round
+    void start_round();
+
+    // Finds the units that can act; state is of a Known_state
+    void update(const Tiles& tiles, const Game_state& state, int player);
+
+    void skip          (unit_id_t unit);
+    void toggle_sentry (unit_id_t unit);
+    void wake          (unit_id_t unit); // no longer skipped or on sentry
+    void set_move_to   (const Game_state& state, unit_id_t unit, Tile_coordinate target);
+    void cancel_move_to(unit_id_t unit);
+
+    [[nodiscard]] auto is_skipped     (unit_id_t unit) const -> bool;
+    [[nodiscard]] auto is_on_sentry   (unit_id_t unit) const -> bool;
+    [[nodiscard]] auto get_move_to    (unit_id_t unit) const -> std::optional<Tile_coordinate>;
+
+    // Units that can still move or attack and wait for the player
+    [[nodiscard]] auto is_waiting       (unit_id_t unit) const -> bool;
+    [[nodiscard]] auto get_waiting_count() const -> int;
+    [[nodiscard]] auto find_waiting     (unit_id_t from, Search_direction direction) const -> unit_id_t; // wraps around; no_unit_id when none waits
+
+    // The next step of the move-to orders, never an attack; empty when no unit can take a step now.
+    // An order that has arrived or can not go on is removed; out_stop_reason tells why the last one stopped.
+    [[nodiscard]] auto take_step(const Tiles& tiles, const Game_state& state, std::string& out_stop_reason) -> std::optional<Move_command>;
+
+private:
+    class Move_to
+    {
+    public:
+        unit_id_t              unit{no_unit_id};
+        Tile_coordinate        target;
+        std::vector<unit_id_t> near_enemies; // already known to be next to the unit
+    };
+
+    enum class Step : unsigned int {
+        take = 0,
+        wait, // for move points
+        stop
+    };
+
+    [[nodiscard]] auto plan_step(const Tiles& tiles, const Game_state& state, Move_to& order, Tile_coordinate& out_target, std::string& out_stop_reason) -> Step;
+
+    std::vector<unit_id_t>       m_skipped;
+    std::vector<unit_id_t>       m_sentries;
+    std::vector<unit_id_t>       m_can_act;      // in the order of the ids, also those that do not wait
+    std::vector<Move_to>         m_move_tos;
+    std::vector<Tile_coordinate> m_path;         // scratch
+    std::vector<unit_id_t>       m_near_enemies; // scratch
+};
+
+// The unit can move to or attack a neighbor hex now; cities and carried units can not
+[[nodiscard]] auto can_act(const Tiles& tiles, const Game_state& state, const Unit& unit) -> bool;
+
+} // namespace hextiles

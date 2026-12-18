@@ -392,6 +392,10 @@ flowchart TD
 - [editor/window_target_items.md](editor/window_target_items.md) (mostly stable): Editor windows with independent target items
 - [editor/windows.md](editor/windows.md) (stable): ImGui window implementations for the editor UI, including viewport display, property inspection, settings, and configuration
 
+### Hextiles
+
+- [hextiles.md](hextiles.md) (experimental): The network strategy game: sources, how to play, the script that drives it
+
 ### Building, testing and platforms
 
 - [android.md](android.md) (experimental): Android (mobile flavor) port of the editor: build, packaging, verification ladder

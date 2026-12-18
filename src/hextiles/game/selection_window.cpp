@@ -1,0 +1,456 @@
+#include "game/selection_window.hpp"
+
+#include "game/ui_style.hpp"
+#include "game_state.hpp"
+#include "player_control.hpp"
+#include "rule_helpers.hpp"
+#include "tile_renderer.hpp"
+#include "tiles.hpp"
+
+#include "erhe_imgui/imgui_item_recorder.hpp"
+#include "erhe_imgui/imgui_windows.hpp"
+
+#include <fmt/format.h>
+#include <imgui/imgui.h>
+
+#include <algorithm>
+#include <optional>
+#include <string>
+
+namespace hextiles {
+
+namespace {
+
+constexpr int    image_scale = 2;
+constexpr ImVec2 button_size{100.0f, 0.0f};
+
+void copy_name(const std::string& name, std::array<char, max_name_length + 1>& out_buffer)
+{
+    const std::size_t length = std::min(name.size(), static_cast<std::size_t>(max_name_length));
+    std::copy_n(name.begin(), length, out_buffer.begin());
+    out_buffer[length] = '\0';
+}
+
+void value_row(const char* const label, const int value, const int max_value)
+{
+    ImGui::TableNextColumn();
+    ImGui::TextDisabled("%s", label);
+    ImGui::TableNextColumn();
+    ImGui::Text("%d / %d", value, max_value);
+}
+
+}
+
+Selection_window::Selection_window(
+    erhe::imgui::Imgui_renderer& imgui_renderer,
+    erhe::imgui::Imgui_windows&  imgui_windows,
+    Player_control&              control,
+    Tile_renderer&               tile_renderer,
+    const Tiles&                 tiles
+)
+    : Imgui_window   {imgui_renderer, imgui_windows, "Selection", "selection"}
+    , m_control      {control}
+    , m_tile_renderer{tile_renderer}
+    , m_tiles        {tiles}
+{
+    hide_window();
+}
+
+auto Selection_window::flags() -> ImGuiWindowFlags
+{
+    return ImGuiWindowFlags_NoNavInputs;
+}
+
+void Selection_window::on_change()
+{
+    const Player_view* const view = m_control.get_view();
+    const Unit* const        unit = m_control.get_selected_unit();
+    if (view == nullptr) {
+        return;
+    }
+    const bool has_city = (unit != nullptr) && is_city(m_tiles, *unit);
+    update_city_name   (*view, has_city ? unit : nullptr);
+    update_load_options(*view, has_city ? nullptr : unit);
+    m_capture_result = ((unit != nullptr) && !has_city)
+        ? m_control.check(Capture_command{.unit = unit->id})
+        : Command_result::not_on_city_terrain;
+}
+
+void Selection_window::update_city_name(const Player_view& view, const Unit* const city)
+{
+    const unit_id_t id = (city != nullptr) ? city->id : no_unit_id;
+    if ((id == m_named_city) && m_is_name_edited) {
+        return;
+    }
+    // Another unit was selected while the name was edited
+    const Unit* const named_city = view.find_own_unit(m_named_city);
+    if (m_is_name_edited && (named_city != nullptr)) {
+        m_is_name_edited = false;
+        m_control.rename_city(m_named_city, std::string{m_city_name.data()});
+    }
+    m_is_name_edited = false;
+    m_named_city     = id;
+    if (city != nullptr) {
+        copy_name(city->name, m_city_name);
+    }
+}
+
+void Selection_window::update_load_options(const Player_view& view, const Unit* const carrier)
+{
+    m_load_options.clear();
+    if (carrier == nullptr) {
+        return;
+    }
+    const Unit_type& carrier_type = m_tiles.get_unit_type(carrier->type);
+    if ((carrier_type.cargo_space == 0) || (carrier->carrier != no_unit_id)) {
+        return;
+    }
+    for (const Unit& unit : view.own_units) {
+        const bool is_cargo_type = (m_tiles.get_unit_type(unit.type).move_type_bits & carrier_type.cargo_types) != 0u;
+        const bool is_in_reach   = view.known_terrain.terrain.distance(unit.location, carrier->location) <= 1;
+        if (is_cargo_type && is_in_reach && (unit.carrier == no_unit_id) && (unit.id != carrier->id)) {
+            m_load_options.push_back(
+                Load_option{.unit = unit.id, .result = m_control.check(Load_command{.carrier = carrier->id, .unit = unit.id})}
+            );
+        }
+    }
+}
+
+void Selection_window::imgui()
+{
+    const Player_view* const             view     = m_control.get_view();
+    const std::optional<Tile_coordinate> position = m_control.get_selected_hex();
+    if ((view == nullptr) || !position.has_value()) {
+        ImGui::TextDisabled("Click a hex to select it");
+        return;
+    }
+    hex_imgui(*view, position.value());
+    stack_imgui(*view, position.value());
+    const Unit* const unit = m_control.get_selected_unit();
+    if (unit == nullptr) {
+        return;
+    }
+    if (is_city(m_tiles, *unit)) {
+        city_imgui(*view, *unit);
+    } else {
+        unit_imgui(*view, *unit);
+    }
+}
+
+void Selection_window::hex_imgui(const Player_view& view, const Tile_coordinate position)
+{
+    if (!view.known_terrain.is_known(position)) {
+        ImGui::Text("Not explored (%d, %d)", position.x, position.y);
+        return;
+    }
+    const terrain_tile_t terrain_tile = view.known_terrain.terrain.get_terrain_tile(position);
+    const Terrain_type&  terrain      = m_tiles.get_terrain_type(m_tiles.get_terrain_from_tile(terrain_tile));
+    m_tile_renderer.terrain_image(terrain_tile, image_scale);
+    ImGui::SameLine();
+    ImGui::Text("%s (%d, %d)", terrain.name.c_str(), position.x, position.y);
+    if (!view.is_visible(position)) {
+        ImGui::TextDisabled("Out of sight, as it was last seen");
+        return;
+    }
+    if ((terrain.city_size > 0) && (find_city_unit(m_tiles, m_control.get_known_state(), position) == nullptr)) {
+        ImGui::TextColored(new_color, "A free city of size %d", terrain.city_size);
+    }
+}
+
+void Selection_window::own_unit_row(const Unit& unit)
+{
+    const Unit_type&   unit_type = m_tiles.get_unit_type(unit.type);
+    const Unit_orders& orders    = m_control.get_orders();
+    const bool         city      = unit_type.city_size > 0;
+    const float        indent    = (unit.carrier != no_unit_id) ? 20.0f : 0.0f;
+    ImGui::PushID(static_cast<int>(unit.id));
+    if (indent > 0.0f) {
+        ImGui::Indent(indent);
+    }
+    m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(unit.player, unit.type), image_scale);
+    ImGui::SameLine();
+
+    std::array<char, 96> label;
+    const char* const name = (city && !unit.name.empty()) ? unit.name.c_str() : unit_type.name.c_str();
+    *fmt::format_to_n(label.data(), label.size() - 1, "{}", name).out = '\0';
+    const Unit* const selected_unit = m_control.get_selected_unit();
+    if (ImGui::Selectable(label.data(), (selected_unit != nullptr) && (selected_unit->id == unit.id))) {
+        m_control.select_unit(unit.id);
+    }
+    const char* const state =
+        orders.is_on_sentry(unit.id)            ? "sentry"  :
+        orders.get_move_to(unit.id).has_value() ? "moving"  :
+        orders.is_skipped(unit.id)              ? "skip"    : "";
+    ImGui::SameLine(150.0f);
+    if (city) {
+        ImGui::TextDisabled("hp %d", unit.hit_points);
+    } else {
+        ImGui::TextDisabled("hp %d  mp %d  %s", unit.hit_points, unit.move_points, state);
+    }
+    if (indent > 0.0f) {
+        ImGui::Unindent(indent);
+    }
+    ImGui::PopID();
+}
+
+void Selection_window::stack_imgui(const Player_view& view, const Tile_coordinate position)
+{
+    ImGui::SeparatorText("Units");
+    bool is_empty = true;
+    for (const Unit& unit : view.own_units) {
+        if ((unit.location != position) || (unit.carrier != no_unit_id)) {
+            continue;
+        }
+        is_empty = false;
+        own_unit_row(unit);
+        for (const Unit& cargo : view.own_units) {
+            if (cargo.carrier == unit.id) {
+                own_unit_row(cargo);
+            }
+        }
+    }
+    for (const Enemy_unit& unit : view.enemy_units) {
+        if (unit.location != position) {
+            continue;
+        }
+        is_empty = false;
+        m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(unit.player, unit.type), image_scale);
+        ImGui::SameLine();
+        ImGui::TextColored(bad_color, "%s of %s", m_tiles.get_unit_type(unit.type).name.c_str(), view.players[unit.player].name.c_str());
+    }
+    if (is_empty) {
+        ImGui::TextDisabled("None");
+    }
+}
+
+void Selection_window::city_imgui(const Player_view& view, const Unit& city)
+{
+    const Unit_type& city_type = m_tiles.get_unit_type(city.type);
+    ImGui::SeparatorText("City");
+    ImGui::BeginDisabled(!m_control.is_own_turn());
+    ImGui::SetNextItemWidth(200.0f);
+    if (ImGui::InputText("Name", m_city_name.data(), m_city_name.size())) {
+        m_is_name_edited = true;
+    }
+    if (ImGui::IsItemDeactivated()) {
+        if (m_is_name_edited && ImGui::IsItemDeactivatedAfterEdit()) {
+            m_control.rename_city(city.id, std::string{m_city_name.data()});
+        }
+        m_is_name_edited = false;
+    }
+    ImGui::EndDisabled();
+    ImGui::Text("Size %d", city_type.city_size);
+    if (ImGui::BeginTable("city", 2, ImGuiTableFlags_SizingFixedFit)) {
+        value_row("Hit points",      city.hit_points,      city_type.hit_points);
+        value_row("Terrain defense", city.terrain_defense, city_type.terrain_defense);
+        ImGui::EndTable();
+    }
+    production_imgui(view, city);
+}
+
+void Selection_window::production_imgui(const Player_view& view, const Unit& city)
+{
+    ImGui::SeparatorText("Production");
+    const int  factor      = view.parameters.production_factor;
+    const int  technology  = get_usable_technology(view.technology, view.parameters.technology_factor);
+    const bool is_idle     = city.production == Unit_none;
+    const char* const name = is_idle ? "None" : m_tiles.get_unit_type(city.production).name.c_str();
+
+    ImGui::BeginDisabled(!m_control.is_own_turn());
+    ImGui::SetNextItemWidth(200.0f);
+    if (ImGui::BeginCombo("Product", name, ImGuiComboFlags_HeightLargest)) {
+        if (ImGui::Selectable("None", is_idle)) {
+            m_control.set_production(city.id, Unit_none);
+        }
+        const unit_t end = static_cast<unit_t>(m_tiles.get_unit_type_count());
+        for (unit_t type = Unit_none + 1; type < end; ++type) {
+            const Unit_type& unit_type = m_tiles.get_unit_type(type);
+            if (!can_be_produced(unit_type)) {
+                continue;
+            }
+            const bool is_available = unit_type.tech_level <= technology;
+            ImGui::PushID(type);
+            m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city.player, type), image_scale);
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!is_available);
+            if (ImGui::Selectable(unit_type.name.c_str(), type == city.production)) {
+                m_control.set_production(city.id, type);
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine(180.0f);
+            if (is_available) {
+                ImGui::TextDisabled("%d rounds", get_production_time(m_tiles, city.type, type, factor));
+            } else {
+                ImGui::TextDisabled("technology %d", unit_type.tech_level);
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    } else {
+        erhe::imgui::set_item_debug_label("Product"); // ImGui tells the recorder no label of a combo
+    }
+    ImGui::EndDisabled();
+
+    if (is_idle) {
+        ImGui::TextColored(warning_color, "The city produces nothing");
+        return;
+    }
+    const int time      = get_production_time(m_tiles, city.type, city.production, factor);
+    const int remaining = std::max(1, time - city.production_progress);
+    std::array<char, 32> overlay;
+    *fmt::format_to_n(overlay.data(), overlay.size() - 1, "{} / {} rounds", city.production_progress, time).out = '\0';
+    ImGui::ProgressBar(static_cast<float>(city.production_progress) / static_cast<float>(std::max(1, time)), ImVec2{-1.0f, 0.0f}, overlay.data());
+    ImGui::Text("Ready in %d round%s", remaining, (remaining == 1) ? "" : "s");
+}
+
+void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
+{
+    const Unit_type& unit_type = m_tiles.get_unit_type(unit.type);
+    ImGui::SeparatorText(unit_type.name.c_str());
+    orders_imgui(unit);
+    capture_imgui(unit);
+    cargo_imgui(view, unit);
+    ImGui::SeparatorText("Condition");
+    if (ImGui::BeginTable("unit", 2, ImGuiTableFlags_SizingFixedFit)) {
+        value_row("Hit points",      unit.hit_points,      unit_type.hit_points);
+        value_row("Move points",     unit.move_points,     unit_type.move_points[0]);
+        value_row("Terrain defense", unit.terrain_defense, unit_type.terrain_defense);
+        if (unit_type.fuel > 0) {
+            value_row("Fuel", unit.fuel, unit_type.fuel);
+        }
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("Experience");
+        ImGui::TableNextColumn();
+        ImGui::Text("%d", unit.experience);
+        ImGui::EndTable();
+    }
+    strength_imgui(unit);
+}
+
+void Selection_window::strength_imgui(const Unit& unit)
+{
+    constexpr std::array<const char*, 4> targets{"Air", "Ground", "Sea", "Sub"}; // in the order of Battle_type
+
+    const Unit_type& unit_type = m_tiles.get_unit_type(unit.type);
+    if (!ImGui::BeginTable("strength", 5, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp)) {
+        return;
+    }
+    ImGui::TableNextColumn();
+    for (const char* const target : targets) {
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("%s", target);
+    }
+    ImGui::TableNextColumn();
+    ImGui::TextDisabled("Attack");
+    for (const int value : unit_type.attack) {
+        ImGui::TableNextColumn();
+        ImGui::Text("%d", value);
+    }
+    ImGui::TableNextColumn();
+    ImGui::TextDisabled("Defense");
+    for (const int value : unit_type.defense) {
+        ImGui::TableNextColumn();
+        ImGui::Text("%d", value);
+    }
+    ImGui::EndTable();
+}
+
+void Selection_window::orders_imgui(const Unit& unit)
+{
+    const Unit_orders&                   orders = m_control.get_orders();
+    const std::optional<Tile_coordinate> target = orders.get_move_to(unit.id);
+    if (target.has_value()) {
+        ImGui::TextColored(waiting_color, "On its way to (%d, %d)", target.value().x, target.value().y);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Cancel")) {
+            m_control.cancel_selected_orders();
+        }
+    }
+    ImGui::BeginDisabled(!m_control.is_own_turn());
+    if (ImGui::Button("Skip", button_size)) {
+        m_control.skip_selected();
+    }
+    ImGui::SetItemTooltip("Not again in this round (Space)");
+    ImGui::SameLine();
+    if (ImGui::Button(orders.is_on_sentry(unit.id) ? "Wake Up" : "Sentry", button_size)) {
+        m_control.toggle_sentry_selected();
+    }
+    ImGui::SetItemTooltip("Not again until it wakes up (F)");
+    ImGui::EndDisabled();
+}
+
+void Selection_window::capture_imgui(const Unit& unit)
+{
+    const bool is_possible_here =
+        (m_capture_result != Command_result::not_on_city_terrain) &&
+        (m_capture_result != Command_result::city_already_here) &&
+        (m_capture_result != Command_result::unit_can_not_capture) &&
+        (m_capture_result != Command_result::not_current_player) &&
+        (m_capture_result != Command_result::game_over);
+    if (!is_possible_here) {
+        return;
+    }
+    ImGui::SeparatorText("Free City");
+    if (m_capture_result != Command_result::ok) {
+        ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
+        ImGui::TextWrapped("%s", c_str(m_capture_result));
+        ImGui::PopStyleColor();
+        return;
+    }
+    ImGui::SetNextItemWidth(200.0f);
+    ImGui::InputText("City Name", m_captured_city_name.data(), m_captured_city_name.size());
+    if (ImGui::Button("Capture City")) {
+        m_control.capture_with_selected(std::string{m_captured_city_name.data()});
+        m_captured_city_name[0] = '\0';
+    }
+    ImGui::SetItemTooltip("%s becomes the city", m_tiles.get_unit_type(unit.type).name.c_str());
+}
+
+void Selection_window::cargo_imgui(const Player_view& view, const Unit& unit)
+{
+    if (unit.carrier != no_unit_id) {
+        const Unit* const carrier = view.find_own_unit(unit.carrier);
+        ImGui::SeparatorText("Carried");
+        if (carrier != nullptr) {
+            ImGui::TextWrapped("In %s. Right click a marked hex to unload.", m_tiles.get_unit_type(carrier->type).name.c_str());
+            if (ImGui::Button("Select Carrier")) {
+                m_control.select_unit(carrier->id);
+            }
+        }
+        return;
+    }
+    const Unit_type& unit_type = m_tiles.get_unit_type(unit.type);
+    if (unit_type.cargo_space == 0) {
+        return;
+    }
+    ImGui::SeparatorText("Cargo");
+    ImGui::Text("Space %d / %d", unit.cargo_used, unit_type.cargo_space);
+    ImGui::Text("Loads in this round %d / %d", unit.loading_count, unit_type.cargo_load_count_per_turn);
+    if (unit.cargo_used > 0) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("Select a carried unit in the list to unload it");
+        ImGui::PopTextWrapPos();
+    }
+    for (const Load_option& option : m_load_options) {
+        const Unit* const cargo = view.find_own_unit(option.unit);
+        if (cargo == nullptr) {
+            continue;
+        }
+        std::array<char, 96> label;
+        *fmt::format_to_n(label.data(), label.size() - 1, "Load {}", m_tiles.get_unit_type(cargo->type).name).out = '\0';
+        ImGui::PushID(static_cast<int>(option.unit));
+        ImGui::BeginDisabled(option.result != Command_result::ok);
+        const bool is_pressed = ImGui::Button(label.data());
+        ImGui::EndDisabled();
+        if ((option.result != Command_result::ok) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("%s", c_str(option.result));
+        }
+        ImGui::PopID();
+        if (is_pressed) {
+            m_control.load(unit.id, option.unit);
+            return;
+        }
+    }
+}
+
+} // namespace hextiles

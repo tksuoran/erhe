@@ -154,6 +154,7 @@ auto Client_session::handle(const Lobby_message& message) -> bool
     m_lobby         = message.lobby;
     m_player        = message.player;
     m_session_state = Session_state::lobby;
+    report_lobby();
     return true;
 }
 

@@ -344,6 +344,22 @@ void Map_generator::generate_group_fix_pass(Map& map)
     );
 }
 
+void Map_generator::generate(Map& map)
+{
+    m_noise.prepare();
+    generate_noise_pass       (map);
+    generate_base_terrain_pass(map);
+    generate_apply_rules_pass (map);
+    generate_group_fix_pass   (map);
+    generate_variation_pass   (map);
+    generate_group_fix_pass   (map);
+}
+
+void Map_generator::randomize()
+{
+    m_noise.randomize();
+}
+
 void Map_generator::imgui()
 {
     constexpr ImVec2 button_size{100.0f, 0.0f};
@@ -380,15 +396,7 @@ void Map_generator::imgui()
     }
 
     if (ImGui::Button("Generate", button_size)) {
-        m_noise.prepare();
-
-        Map& map = *m_map_editor.get_map();
-        generate_noise_pass       (map);
-        generate_base_terrain_pass(map);
-        generate_apply_rules_pass (map);
-        generate_group_fix_pass   (map);
-        generate_variation_pass   (map);
-        generate_group_fix_pass   (map);
+        generate(*m_map_editor.get_map());
     }
 
     ImGui::TreePop();

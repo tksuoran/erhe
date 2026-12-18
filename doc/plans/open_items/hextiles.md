@@ -4,8 +4,8 @@ Status: in progress
 
 One topic of `doc/plans/open_items.md`, which states the rules of the list.
 
-Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that are left). The code is in
-`src/hextiles/`: `core/` the rules and player views, `net/` the protocol and sessions, the rest the UI.
+Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that are left) and `doc/hextiles.md`
+(how to play, the parts of the program, the script format).
 
 ## An agent can close
 
@@ -15,13 +15,23 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - Unit ids are one global sequence, so gaps in a player's own ids hint at how many units others made. Accepted
   for the MVP.
 
+- UI, with step 7: remember the player name and the last address, show the addresses of the host's computer in the
+  lobby, give the cities of a player different names at the start, keep Space, F and X from the game while a
+  popup is open, keep Selection and Reports filled after a lost connection.
+- The shipped map has room for 32 of the 40 default land cities at distance 7.
+
 ## Needs the user
+
+- Try the UI in a window: typing, right drag, wheel, the close button of the window, 3 - 4 players. Only headless
+  runs with injected input were made.
 
 - Play a game on two computers, after the last step.
 
 ## How a step is checked
 
-- Targets `hextiles`, `hextiles_core_tests`, `hextiles_net_tests`; both test programs run in seconds.
+- Targets `hextiles`, `hextiles_core_tests`, `hextiles_net_tests`, `hextiles_play_tests`; the tests run in seconds.
+- `scripts/hextiles_verify.py --hextiles <executable>` plays two games between two headless processes and saves
+  screenshots.
 - A rule question is settled by `8037.txt`, then by the manual of the Amiga release (`QuickManual`). The unit and
   terrain definitions of both are identical.
 - The random game tests need every event type to occur and a winner: after a rule change they may need another seed.

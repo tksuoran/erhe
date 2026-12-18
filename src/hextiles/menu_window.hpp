@@ -1,7 +1,6 @@
 #pragma once
 
 #include "game/game.hpp"
-#include "new_game_window.hpp"
 #include "map_editor/map_editor.hpp"
 #include "type_editors/type_editor.hpp"
 
@@ -35,16 +34,19 @@ public:
     // Implements Imgui_window
     void imgui() override;
 
-    void show_menu();
+    void show_menu(); // leaves the game, if there is one
+    void show_host_window();
+    void show_join_window();
+
+    [[nodiscard]] auto get_game() -> Game&;
 
 private:
     erhe::window::Input_event_handler& m_input_event_handler;
     Tiles&                             m_tiles;
     Tile_renderer&                     m_tile_renderer;
     Map_window&                        m_map_window;
-    Game                               m_game;
     Map_editor                         m_map_editor;
-    New_game_window                    m_new_game_window;
+    Game                               m_game;
     Type_editor                        m_type_editor;
 };
 

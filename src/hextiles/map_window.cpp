@@ -19,6 +19,7 @@
 #include <imgui/imgui.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace hextiles {
 
@@ -34,9 +35,6 @@ auto Map_free_zoom_command::try_call_with_input(erhe::commands::Input_arguments&
     const auto  wheel = input.variant.vector2.relative_value;
     const float v = wheel.x + wheel.y;
     const float k = 0.1f;
-
-    const glm::vec2 window_position = input.variant.vector2.absolute_value;
-    m_map_window.hover(window_position);
 
     m_map_window.scale_zoom(1.0f + v * k);
     return true;
@@ -176,11 +174,37 @@ void Map_window::imgui()
 {
     update_render_pass();
     Framebuffer_window::imgui();
+    if (m_texture) {
+        handle_mouse();
+    }
+}
+
+void Map_window::handle_mouse()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    if ((m_map == nullptr) || !ImGui::IsItemHovered()) {
+        m_hover_window_position.reset();
+        m_hover_tile_position.reset();
+        return;
+    }
+    hover(io.MousePos);
+    if (!m_click_handler || !m_hover_tile_position.has_value()) {
+        return;
+    }
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        m_click_handler(m_hover_tile_position.value(), erhe::window::Mouse_button_left);
+    }
+    // A drag of the right button scrolls the map
+    const float drag_distance_squared = io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right];
+    const bool  is_drag               = drag_distance_squared > (io.MouseDragThreshold * io.MouseDragThreshold);
+    if (m_owns_mouse && !is_drag && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+        m_click_handler(m_hover_tile_position.value(), erhe::window::Mouse_button_right);
+    }
 }
 
 auto Map_window::flags() -> ImGuiWindowFlags
 {
-    return ImGuiWindowFlags_NoScrollbar;
+    return ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNavInputs;
 }
 
 void Map_window::on_begin()
@@ -192,6 +216,20 @@ void Map_window::on_end()
 {
     ImGui::PopStyleVar();
     m_is_hovered = ImGui::IsWindowHovered();
+    if (m_is_hovered && (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right))) {
+        m_owns_mouse = true;
+    }
+    if (!ImGui::IsAnyMouseDown()) {
+        m_owns_mouse = false;
+    }
+}
+
+void Map_window::hidden()
+{
+    m_is_hovered = false;
+    m_owns_mouse = false;
+    m_hover_window_position.reset();
+    m_hover_tile_position.reset();
 }
 
 auto Map_window::want_keyboard_events() const -> bool
@@ -201,7 +239,7 @@ auto Map_window::want_keyboard_events() const -> bool
 
 auto Map_window::want_mouse_events() const -> bool
 {
-    return true;
+    return m_is_hovered || m_owns_mouse;
 }
 
 auto Map_window::mouse_scroll_try_ready() const -> bool
@@ -254,8 +292,80 @@ void Map_window::grid_cycle()
 }
 void Map_window::scroll_to(const Tile_coordinate center_tile)
 {
-    m_center_tile = center_tile;
+    // The center column stays even: pixel_to_tile() counts the columns from it
+    const bool is_odd_column = center_tile.is_odd();
+    m_center_tile  = is_odd_column ? Tile_coordinate{static_cast<coordinate_t>(center_tile.x - 1), center_tile.y} : center_tile;
     m_pixel_offset = glm::vec2{0.0f, 0.0f};
+    if (is_odd_column) {
+        scroll(m_zoom * glm::vec2{Tile_shape::interleave_width, Tile_shape::odd_y_offset});
+    }
+}
+
+void Map_window::show_tile(const Tile_coordinate tile)
+{
+    if ((m_map == nullptr) || !m_texture) {
+        scroll_to(tile);
+        return;
+    }
+    constexpr float margin_in_tiles = 2.0f;
+    const glm::vec2 margin = margin_in_tiles * m_zoom * glm::vec2{Tile_shape::full_width, Tile_shape::height};
+    const glm::vec2 center = find_tile_center(tile);
+    const bool      is_in_view =
+        (center.x >= margin.x) && (center.x < (static_cast<float>(m_texture->get_width ()) - margin.x)) &&
+        (center.y >= margin.y) && (center.y < (static_cast<float>(m_texture->get_height()) - margin.y));
+    if (!is_in_view) {
+        scroll_to(tile);
+    }
+}
+
+// tile_position() has y up
+auto Map_window::find_tile_center(const Tile_coordinate tile) const -> glm::vec2
+{
+    const glm::vec2 corner = tile_position(tile);
+    return glm::vec2{
+        corner.x + (Tile_shape::center_x * m_zoom),
+        static_cast<float>(m_texture->get_height()) - (corner.y - (Tile_shape::center_y * m_zoom))
+    };
+}
+
+auto Map_window::get_tile_center(const Tile_coordinate tile) const -> std::optional<glm::vec2>
+{
+    if ((m_map == nullptr) || !m_texture) {
+        return std::nullopt;
+    }
+    const glm::vec2 center = find_tile_center(tile);
+    if (
+        (center.x < 0.0f) || (center.x >= static_cast<float>(m_texture->get_width ())) ||
+        (center.y < 0.0f) || (center.y >= static_cast<float>(m_texture->get_height()))
+    ) {
+        return std::nullopt;
+    }
+    return center + glm::vec2{m_content_rect_x, m_content_rect_y};
+}
+
+void Map_window::set_markers(const std::span<const Map_marker> markers)
+{
+    m_markers.assign(markers.begin(), markers.end());
+}
+
+void Map_window::set_click_handler(Click_handler handler)
+{
+    m_click_handler = std::move(handler);
+}
+
+void Map_window::draw_markers()
+{
+    constexpr uint32_t hover_color = 0xffffffffu;
+
+    const std::vector<Pixel_coordinate>& shapes  = m_tile_renderer.get_unit_shapes();
+    const Pixel_coordinate               corners = shapes[m_tile_renderer.get_special_unit_tile(Special_unit_tiles::corner_marker)];
+    const Pixel_coordinate               dot     = shapes[m_tile_renderer.get_special_unit_tile(Special_unit_tiles::dot_marker)];
+    for (const Map_marker& marker : m_markers) {
+        blit((marker.shape == Map_marker_shape::dot) ? dot : corners, marker.position, marker.color);
+    }
+    if (m_hover_tile_position.has_value()) {
+        blit(corners, m_hover_tile_position.value(), hover_color);
+    }
 }
 
 auto Map_window::get_size(glm::vec2 available_size) const -> glm::vec2
@@ -295,7 +405,7 @@ auto Map_window::normalize(Pixel_coordinate pixel_coordinate) const -> Pixel_coo
     const float extent_x       = static_cast<float>(m_texture->get_width ());
     const float extent_y       = static_cast<float>(m_texture->get_height());
     const float center_pixel_x = std::floor(extent_x / 2.0f);
-    const float center_pixel_y = std::floor(extent_y / 2.0f);
+    const float center_pixel_y = extent_y - std::floor(extent_y / 2.0f); // tile_position() has y up
     const float normalized_x   = pixel_coordinate.x - center_pixel_x + m_pixel_offset.x;
     const float normalized_y   = pixel_coordinate.y - center_pixel_y + m_pixel_offset.y;
 
@@ -378,6 +488,9 @@ void Map_window::set_map(const Map* map, const Unit_tile_layer* unit_tiles)
 {
     m_map        = map;
     m_unit_tiles = unit_tiles;
+    m_markers.clear();
+    m_hover_window_position.reset();
+    m_hover_tile_position.reset();
 }
 
 auto Map_window::tile_position(const Tile_coordinate absolute_tile) const -> glm::vec2
@@ -431,6 +544,9 @@ void Map_window::render(erhe::graphics::Command_buffer& command_buffer)
 
     erhe::graphics::Render_command_encoder encoder = m_graphics_device.make_render_command_encoder(command_buffer);
     erhe::graphics::Scoped_render_pass scoped_render_pass{*m_render_pass.get(), command_buffer};
+    if (m_map == nullptr) {
+        return; // the render pass has cleared the window
+    }
 
     std::size_t width_in_tiles  = static_cast<size_t>(std::ceil(extent_x / (Tile_shape::interleave_width * m_zoom)));
     std::size_t height_in_tiles = static_cast<size_t>(std::ceil(extent_y / (Tile_shape::height           * m_zoom)));
@@ -446,7 +562,7 @@ void Map_window::render(erhe::graphics::Command_buffer& command_buffer)
         tile_count = 2 * tile_count; // add unit
     }
 
-    m_tile_renderer.begin(tile_count + max_unit_count * max_player_count);
+    m_tile_renderer.begin(tile_count + m_markers.size() + 1); // and the hover marker
     for (coordinate_t vx = -half_width_in_tiles; vx < half_width_in_tiles; ++vx) {
         for (coordinate_t vy = -half_height_in_tiles; vy < half_height_in_tiles; ++vy) {
             const auto  absolute_tile        = wrap(m_center_tile + Tile_coordinate{vx, vy});
@@ -547,8 +663,7 @@ void Map_window::render(erhe::graphics::Command_buffer& command_buffer)
         }
     }
 
-    //m_map_editor->render();
-
+    draw_markers();
     m_tile_renderer.end();
     int width  = static_cast<int>(extent_x);
     int height = static_cast<int>(extent_y);
@@ -598,7 +713,7 @@ void Map_window::print(
 
 void Map_window::hover(glm::vec2 position_in_root)
 {
-    if (!is_window_visible()) {
+    if (!is_window_visible() || (m_map == nullptr)) {
         return;
     }
     const glm::vec2 window_position = to_content(position_in_root);

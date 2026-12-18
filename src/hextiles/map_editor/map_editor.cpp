@@ -96,10 +96,12 @@ Map_editor::Map_editor(
 
     m_map_hover_command.set_host(this);
     m_map_primary_brush_command.set_host(this);
+    disable_command_host(); // the brush paints only while the windows of the editor are shown
 }
 
 void Map_editor::hide_windows()
 {
+    disable_command_host();
     m_map_window.set_map(nullptr);
     m_map_generator         .hide_window();
     m_map_tool_window       .hide_window();
@@ -108,6 +110,7 @@ void Map_editor::hide_windows()
 
 void Map_editor::show_windows()
 {
+    enable_command_host();
     m_map_window.set_map(m_map);
     m_map_generator         .show_window();
     m_map_tool_window       .show_window();
@@ -190,6 +193,12 @@ void Map_editor::render()
 auto Map_editor::get_map() -> Map*
 {
     return m_map;
+}
+
+void Map_editor::generate_random_map()
+{
+    m_map_generator.randomize();
+    m_map_generator.generate(*m_map);
 }
 
 auto Map_editor::get_hover_tile_position() const -> std::optional<Tile_coordinate>

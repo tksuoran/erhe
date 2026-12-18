@@ -1,156 +1,113 @@
 #pragma once
 
+#include "game/game_window.hpp"
+#include "game/host_window.hpp"
+#include "game/join_window.hpp"
+#include "game/map_presenter.hpp"
+#include "game/reports_window.hpp"
+#include "game/selection_window.hpp"
+
+#include "client_session.hpp"
 #include "coordinate.hpp"
+#include "host_session.hpp"
+#include "player_control.hpp"
 #include "types.hpp"
-#include "game_event.hpp"
-#include "game_rules.hpp"
-#include "game_setup.hpp"
-#include "game_state.hpp"
-#include "map.hpp"
-#include "unit_tile_layer.hpp"
-#include "vision.hpp"
 
 #include "erhe_commands/command.hpp"
-#include "erhe_imgui/imgui_window.hpp"
+#include "erhe_window/window_event_handler.hpp"
 
+#include <functional>
+#include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+namespace erhe::commands { class Commands; }
 namespace erhe::imgui {
+    class Imgui_renderer;
     class Imgui_windows;
 }
 
 namespace hextiles {
 
-class Game;
+class Map_editor;
 class Map_window;
 class Menu_window;
 class Tile_renderer;
 class Tiles;
 
-// What the map window shows of the view of one player; the terrain it knows is in Game_state::known_terrain
-class Map_view
+class Game_key_command final : public erhe::commands::Command
 {
 public:
-    Unit_tile_layer unit_tiles;
-    unit_id_t       selected_unit{no_unit_id};
-    std::vector<std::string> event_lines; // the last events the player may know, oldest first
-};
-
-class Move_unit_command final : public erhe::commands::Command
-{
-public:
-    Move_unit_command(
-        erhe::commands::Commands& commands,
-        Game&                     game,
-        const std::string_view    name,
-        const direction_t         direction
-    )
-        : Command    {commands, name}
-        , m_game     {game}
-        , m_direction{direction}
-    {
-    }
-    ~Move_unit_command() noexcept final {}
+    Game_key_command(erhe::commands::Commands& commands, std::string_view name, std::function<void()> action);
 
     auto try_call() -> bool override;
 
 private:
-    Game&       m_game;
-    direction_t m_direction;
+    std::function<void()> m_action;
 };
 
-class Select_unit_command final : public erhe::commands::Command
-{
-public:
-    Select_unit_command(
-        erhe::commands::Commands& commands,
-        Game&                     game,
-        const std::string_view    name,
-        const int                 direction
-    )
-        : Command    {commands, name}
-        , m_game     {game}
-        , m_direction{direction}
-    {
-    }
-    ~Select_unit_command() noexcept final {}
-
-    auto try_call() -> bool override;
-
-private:
-    Game& m_game;
-    int   m_direction;
-};
-
-class Game : public erhe::imgui::Imgui_window
+// Owns the session of a network game and the windows to host, join and play it
+class Game
 {
 public:
     Game(
         erhe::commands::Commands&    commands,
         erhe::imgui::Imgui_renderer& imgui_renderer,
         erhe::imgui::Imgui_windows&  imgui_windows,
+        Map_editor&                  map_editor,
         Map_window&                  map_window,
         Menu_window&                 menu_window,
         Tile_renderer&               tile_renderer,
-        Tiles&                       tiles
+        const Tiles&                 tiles
     );
+    ~Game() noexcept;
 
-    void imgui() override;
-    auto flags() -> ImGuiWindowFlags override;
+    // Polls the session and draws what changed; once per frame, also while the windows are hidden
+    void update(double time_s);
 
-    // Public API
-    [[nodiscard]] auto new_game(const Map& map, const Game_parameters& parameters, std::span<const std::string> player_names) -> Setup_result;
+    // Sessions; a new one replaces the old one
+    [[nodiscard]] auto host(const Host_settings& settings) -> Host_result;
+    [[nodiscard]] auto join(const std::string& address, int port, const std::string& player_name) -> bool;
+    void leave(); // closes the session and hides the windows of the game
 
-    // Commands
-    auto move_unit           (direction_t direction) -> bool;
-    auto select_unit         (int direction) -> bool;
+    [[nodiscard]] auto get_session       () -> Session*;        // nullptr before the first one
+    [[nodiscard]] auto get_host_session  () -> Host_session*;   // nullptr when this computer does not host
+    [[nodiscard]] auto get_client_session() -> Client_session*;
+    [[nodiscard]] auto get_control       () -> Player_control&;
+    [[nodiscard]] auto get_host_window   () -> Host_window&;
+    [[nodiscard]] auto get_join_window   () -> Join_window&;
+
+    void hide_windows();
+    void status_imgui(); // the line at the bottom of the application window
 
 private:
-    void player_imgui();
-    void city_imgui  (const Unit& city);
-    void unit_imgui  (const Unit& unit);
-    void cargo_imgui (const Unit& unit);
-    void events_imgui();
+    void on_change  (Control_change change);
+    void start_play ();
+    void set_session(std::unique_ptr<Session> session);
+    void add_key    (std::string_view name, std::span<const erhe::window::Keycode> keys, std::function<void()> action);
 
-    void end_round               ();
-    void execute_command         (const Game_command& command);
-    void add_event_lines         ();
-    void show_current_player_view();
-    void update_view             ();
-    void update_selection_blink  ();
-    void draw_selected_unit      ();
-    void select_player_unit      (int direction);
-    void set_production          (const Unit& city, unit_t type);
+    erhe::commands::Commands& m_commands;
+    Map_window&               m_map_window;
+    const Tiles&              m_tiles;
 
-    [[nodiscard]] auto get_view         () -> Map_view&;
-    [[nodiscard]] auto get_selected_unit() -> const Unit*;
-    [[nodiscard]] auto describe         (const Game_event& event) const -> std::string;
-    [[nodiscard]] auto get_unit_tile    (Tile_coordinate position, unit_id_t ignore = no_unit_id) const -> unit_tile_t;
+    std::unique_ptr<Session>  m_session;
+    Host_session*             m_host_session  {nullptr};
+    Client_session*           m_client_session{nullptr};
+    Player_control            m_control;      // after the session, which it uses
+    bool                      m_is_playing{false}; // the map window shows the view
+    std::optional<Tile_coordinate> m_shown_hex;    // the selected hex the map has followed
 
-    Map_window&    m_map_window;
-    Menu_window&   m_menu_window;
-    Tile_renderer& m_tile_renderer;
-    Tiles&         m_tiles;
+    Map_presenter             m_map_presenter;
+    Game_window               m_game_window;
+    Host_window               m_host_window;
+    Join_window               m_join_window;
+    Reports_window            m_reports_window;
+    Selection_window          m_selection_window;
 
-    // Commands
-    Move_unit_command   m_move_unit_n_command;
-    Move_unit_command   m_move_unit_ne_command;
-    Move_unit_command   m_move_unit_se_command;
-    Move_unit_command   m_move_unit_s_command;
-    Move_unit_command   m_move_unit_sw_command;
-    Move_unit_command   m_move_unit_nw_command;
-    Select_unit_command m_select_previous_unit_command;
-    Select_unit_command m_select_next_unit_command;
-
-    Game_state               m_state;
-    std::vector<Map_view>    m_views; // for each player
-    std::vector<Game_event>  m_events;     // of the last command
-    Player_vision            m_vision;     // of the current player
-    Command_result           m_last_result        {Command_result::ok};
-    bool                     m_show_selected_unit {true}; // blink phase of the selected unit
+    std::vector<std::unique_ptr<Game_key_command>> m_key_commands;
 };
 
 } // namespace hextiles

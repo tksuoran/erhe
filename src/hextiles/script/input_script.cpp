@@ -1,0 +1,415 @@
+#include "script/input_script.hpp"
+
+#include "game/game.hpp"
+#include "hextiles_log.hpp"
+#include "map_window.hpp"
+#include "menu_window.hpp"
+#include "player_control.hpp"
+#include "script/view_summary.hpp"
+#include "tiles.hpp"
+
+#include "erhe_imgui/imgui_host.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
+#include "erhe_window/window.hpp"
+
+#include <fmt/format.h>
+#include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
+
+#include <filesystem>
+#include <fstream>
+#include <string_view>
+#include <utility>
+
+namespace hextiles {
+
+namespace {
+
+constexpr double default_timeout_s        = 30.0;
+constexpr int    screenshot_settle_frames = 3;
+
+// The part of an ImGui label that is shown
+[[nodiscard]] auto get_shown_label(const std::string_view label) -> std::string_view
+{
+    const std::size_t end = label.find("##");
+    return (end == std::string_view::npos) ? label : label.substr(0, end);
+}
+
+[[nodiscard]] auto find_window(const ImGuiContext& context, const ImGuiID id) -> const ImGuiWindow*
+{
+    for (const ImGuiWindow* const window : context.Windows) {
+        if (window->ID == id) {
+            return window;
+        }
+    }
+    return nullptr;
+}
+
+[[nodiscard]] auto is_in_window(const ImGuiWindow* window, const std::string_view name) -> bool
+{
+    for (; window != nullptr; window = window->ParentWindow) {
+        if (get_shown_label(window->Name) == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void read_parameters(const nlohmann::json& json, Game_parameters& parameters)
+{
+    parameters.seed                  = json.value("seed",                  parameters.seed);
+    parameters.coastal_city_count    = json.value("coastal_city_count",    parameters.coastal_city_count);
+    parameters.land_city_count       = json.value("land_city_count",       parameters.land_city_count);
+    parameters.minimum_city_distance = json.value("minimum_city_distance", parameters.minimum_city_distance);
+    parameters.starting_city_count   = json.value("starting_city_count",   parameters.starting_city_count);
+    parameters.protection_turn_count = json.value("protection_turn_count", parameters.protection_turn_count);
+    parameters.starting_technology   = json.value("starting_technology",   parameters.starting_technology);
+    parameters.technology_factor     = json.value("technology_factor",     parameters.technology_factor);
+    parameters.production_factor     = json.value("production_factor",     parameters.production_factor);
+}
+
+}
+
+Input_script::Input_script(const Context& context, const std::string& path)
+    : m_context{context}
+    , m_input  {context.context_window, *context.imgui_host.get_imgui_context()}
+{
+    if (!load_steps(path)) {
+        m_has_failed = true;
+        return;
+    }
+    begin_step();
+}
+
+auto Input_script::is_finished() const -> bool
+{
+    return m_has_failed || (m_steps.empty() && !m_input.is_busy());
+}
+
+auto Input_script::has_failed() const -> bool
+{
+    return m_has_failed;
+}
+
+auto Input_script::load_steps(const std::string& path) -> bool
+{
+    std::ifstream        file{path};
+    const nlohmann::json steps = nlohmann::json::parse(file, nullptr, false);
+    if (!steps.is_array()) {
+        log_script->error("{} is not a JSON list of steps", path);
+        return false;
+    }
+    m_steps.insert(m_steps.begin(), steps.begin(), steps.end());
+    return true;
+}
+
+void Input_script::begin_step()
+{
+    m_phase      = 0;
+    m_item_phase = Item_phase::record;
+    m_item_position.reset();
+    m_status.clear();
+    if (m_steps.empty()) {
+        return;
+    }
+    ++m_step_number;
+    const nlohmann::json& step      = m_steps.front();
+    const double          timeout_s = step.is_object() ? step.value("timeout_s", default_timeout_s) : default_timeout_s;
+    m_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{static_cast<int64_t>(timeout_s * 1000.0)};
+    log_script->info("Step {}: {}", m_step_number, step.dump());
+}
+
+void Input_script::fail(const std::string& reason)
+{
+    log_script->error("Step {} failed: {}: {}", m_step_number, m_steps.front().dump(), reason);
+    m_has_failed = true;
+}
+
+void Input_script::update()
+{
+    if (is_finished()) {
+        return;
+    }
+    if (m_input.is_busy()) {
+        m_input.update();
+        return;
+    }
+    if (std::chrono::steady_clock::now() > m_deadline) {
+        fail(m_status.empty() ? "out of time" : fmt::format("out of time, {}", m_status));
+        return;
+    }
+    if (m_context.menu_window.get_game().get_control().is_busy()) {
+        m_status = "a command has no result";
+        return;
+    }
+    Step_state state = Step_state::failed;
+    try {
+        state = run_step(m_steps.front());
+    } catch (const nlohmann::json::exception& e) {
+        m_status = e.what();
+    }
+    if (m_has_failed) {
+        return;
+    }
+    if (state == Step_state::failed) {
+        fail(m_status);
+        return;
+    }
+    if (state == Step_state::done) {
+        m_steps.pop_front();
+        begin_step();
+    }
+    m_input.update();
+}
+
+auto Input_script::run_step(const nlohmann::json& step) -> Step_state
+{
+    if (step.contains("host"      )) { return run_host      (step.at("host"      )); }
+    if (step.contains("join"      )) { return run_join      (step.at("join"      )); }
+    if (step.contains("wait"      )) { return run_wait      (step.at("wait"      )); }
+    if (step.contains("click"     )) { return run_click     (step.at("click"     )); }
+    if (step.contains("enter"     )) { return run_enter     (step.at("enter"     )); }
+    if (step.contains("click_hex" )) { return run_click_hex (step.at("click_hex" )); }
+    if (step.contains("key"       )) { return run_key       (step.at("key"       )); }
+    if (step.contains("screenshot")) { return run_screenshot(step.at("screenshot")); }
+    if (step.contains("view"      )) { return run_view      (step.at("view"      )); }
+    if (step.contains("quit"      )) { m_steps.resize(1); return Step_state::done; }
+    if (step.contains("run")) {
+        return run_run(step.at("run"));
+    }
+    m_status = "there is no such step";
+    return Step_state::failed;
+}
+
+auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
+{
+    m_context.menu_window.show_host_window();
+    Host_window& host_window = m_context.menu_window.get_game().get_host_window();
+    host_window.set_settings(arguments.at("name").get<std::string>(), arguments.at("port").get<int>(), arguments.value("player_limit", 2));
+    if (arguments.contains("parameters")) {
+        Game_parameters parameters = host_window.get_parameters();
+        read_parameters(arguments.at("parameters"), parameters);
+        host_window.set_parameters(parameters);
+    }
+    host_window.open_lobby();
+    return Step_state::done;
+}
+
+auto Input_script::run_join(const nlohmann::json& arguments) -> Step_state
+{
+    m_context.menu_window.show_join_window();
+    Join_window& join_window = m_context.menu_window.get_game().get_join_window();
+    join_window.set_address(arguments.at("address").get<std::string>(), arguments.at("port").get<int>(), arguments.at("name").get<std::string>());
+    join_window.connect();
+    return Step_state::done;
+}
+
+auto Input_script::is_condition_met(const std::string& name, const nlohmann::json& value) -> bool
+{
+    Game&                    game    = m_context.menu_window.get_game();
+    const Player_control&    control = game.get_control();
+    const Session* const     session = game.get_session();
+    const Player_view* const view    = control.get_view();
+    if (name == "item") {
+        return find_item(value).has_value();
+    }
+    if (name == "state") {
+        return value.get<std::string>() == ((session != nullptr) ? c_str(session->get_session_state()) : "none");
+    }
+    if (name == "lobby_players") {
+        return (session != nullptr) && (static_cast<int>(session->get_lobby().player_names.size()) == value.get<int>());
+    }
+    if (name == "own_turn") {
+        return (view != nullptr) && (control.is_own_turn() == value.get<bool>());
+    }
+    if (name == "min_turn") {
+        return (view != nullptr) && (view->turn >= value.get<int>());
+    }
+    if (name == "min_round") {
+        return (view != nullptr) && (view->round >= value.get<int>());
+    }
+    if (name == "min_own_units") {
+        return (view != nullptr) && (static_cast<int>(view->own_units.size()) >= value.get<int>());
+    }
+    if (name == "min_enemy_units") {
+        return (view != nullptr) && (static_cast<int>(view->enemy_units.size()) >= value.get<int>());
+    }
+    if (name == "min_new_reports") {
+        return static_cast<int>(control.get_reports().get_new_count()) >= value.get<int>();
+    }
+    if (name == "game_over") {
+        return (view != nullptr) && ((view->winner != no_player) == value.get<bool>());
+    }
+    fail(fmt::format("there is no condition {}", name));
+    return false;
+}
+
+auto Input_script::run_wait(const nlohmann::json& conditions) -> Step_state
+{
+    for (const auto& [name, value] : conditions.items()) {
+        if (!is_condition_met(name, value)) {
+            m_status = fmt::format("waiting for {}", name);
+            return Step_state::running;
+        }
+    }
+    return Step_state::done;
+}
+
+auto Input_script::find_item_now(const nlohmann::json& arguments) const -> std::optional<glm::vec2>
+{
+    const bool                              is_label_only = arguments.is_string();
+    const std::string                       label         = is_label_only ? arguments.get<std::string>() : arguments.at("item").get<std::string>();
+    const std::string                       window_name   = is_label_only ? std::string{} : arguments.value("window", "");
+    int                                     index         = is_label_only ? 0 : arguments.value("index", 0);
+    const erhe::imgui::Imgui_item_recorder& recorder      = m_context.imgui_host.get_item_recorder();
+    const ImGuiContext&                     imgui_context = *m_context.imgui_host.get_imgui_context();
+    for (const erhe::imgui::Item_record& record : recorder.get_records()) {
+        const bool is_usable =
+            ((record.status_flags & ImGuiItemStatusFlags_Visible) != 0) &&
+            ((record.item_flags & ImGuiItemFlags_Disabled) == 0);
+        if (!is_usable || (get_shown_label(recorder.get_label(record)) != label)) {
+            continue;
+        }
+        if (!window_name.empty() && !is_in_window(find_window(imgui_context, record.window_id), window_name)) {
+            continue;
+        }
+        if (index == 0) {
+            return glm::vec2{0.5f * (record.x0 + record.x1), 0.5f * (record.y0 + record.y1)};
+        }
+        --index;
+    }
+    return std::nullopt;
+}
+
+auto Input_script::find_item(const nlohmann::json& arguments) -> std::optional<glm::vec2>
+{
+    if (m_item_phase == Item_phase::record) {
+        m_context.imgui_host.request_item_recording();
+        m_item_phase = Item_phase::look;
+        return std::nullopt;
+    }
+    m_item_phase = Item_phase::record;
+    const std::optional<glm::vec2> previous_position = m_item_position;
+    m_item_position = find_item_now(arguments);
+    return (m_item_position == previous_position) ? m_item_position : std::nullopt;
+}
+
+auto Input_script::run_click(const nlohmann::json& arguments) -> Step_state
+{
+    m_status = "the item is not shown or disabled";
+    const std::optional<glm::vec2> position = find_item(arguments);
+    if (!position.has_value()) {
+        return Step_state::running;
+    }
+    m_input.click(position.value(), erhe::window::Mouse_button_left);
+    return Step_state::done;
+}
+
+// Replaces the value of a text or number field
+auto Input_script::run_enter(const nlohmann::json& arguments) -> Step_state
+{
+    m_status = "the item is not shown or disabled";
+    if (m_phase == 0) {
+        const std::optional<glm::vec2> position = find_item(arguments);
+        if (position.has_value()) {
+            m_input.click(position.value(), erhe::window::Mouse_button_left, erhe::window::Key_modifier_bit_ctrl);
+            m_phase = 1;
+        }
+        return Step_state::running;
+    }
+    if (m_phase == 1) {
+        m_input.press_key(erhe::window::Key_a, erhe::window::Key_modifier_bit_ctrl);
+        m_phase = 2;
+        return Step_state::running;
+    }
+    if (m_phase == 2) {
+        m_input.enter_text(arguments.at("text").get<std::string>());
+        m_phase = 3;
+        return Step_state::running;
+    }
+    m_input.press_key(erhe::window::Key_enter);
+    return Step_state::done;
+}
+
+auto Input_script::run_click_hex(const nlohmann::json& arguments) -> Step_state
+{
+    const Tile_coordinate          hex{arguments.at("x").get<coordinate_t>(), arguments.at("y").get<coordinate_t>()};
+    const std::optional<glm::vec2> position = m_context.map_window.get_tile_center(hex);
+    if (!position.has_value()) {
+        m_status = "the hex is not in view";
+        m_context.map_window.scroll_to(hex);
+        return Step_state::running;
+    }
+    if (m_phase == 0) {
+        m_input.move(position.value());
+        m_phase = 1;
+        return Step_state::running;
+    }
+    if (m_context.map_window.get_hover_tile_position() != hex) {
+        m_status = "the map is not under the pointer, or finds another hex there";
+        m_phase  = 0;
+        return Step_state::running;
+    }
+    const std::string button_name = arguments.value("button", "left");
+    m_input.click(position.value(), (button_name == "right") ? erhe::window::Mouse_button_right : erhe::window::Mouse_button_left);
+    return Step_state::done;
+}
+
+auto Input_script::run_key(const nlohmann::json& arguments) -> Step_state
+{
+    const erhe::window::Keycode key = erhe::window::keycode_from_string(arguments.get<std::string>());
+    if (key == erhe::window::Key_unknown) {
+        m_status = "there is no such key";
+        return Step_state::failed;
+    }
+    m_input.press_key(key);
+    return Step_state::done;
+}
+
+auto Input_script::run_screenshot(const nlohmann::json& arguments) -> Step_state
+{
+    if (m_phase < screenshot_settle_frames) {
+        ++m_phase;
+        return Step_state::running;
+    }
+    m_status = "the screenshot could not be written";
+    return m_context.write_screenshot(arguments.get<std::string>()) ? Step_state::done : Step_state::failed;
+}
+
+// Written under another name first, so that nobody reads half of it
+auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
+{
+    const std::filesystem::path path{arguments.get<std::string>()};
+    std::filesystem::path       partial_path = path;
+    partial_path += ".partial";
+    const nlohmann::json summary = make_view_summary(m_context.tiles, m_context.menu_window.get_game());
+    {
+        std::ofstream file{partial_path};
+        file << summary.dump(1, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
+        if (!file.good()) {
+            m_status = "the file could not be written";
+            return Step_state::failed;
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(partial_path, path, error);
+    m_status = error.message();
+    return error ? Step_state::failed : Step_state::done;
+}
+
+auto Input_script::run_run(const nlohmann::json& arguments) -> Step_state
+{
+    const std::string path = arguments.get<std::string>();
+    std::error_code   error;
+    if (!std::filesystem::exists(path, error)) {
+        m_status = "waiting for the file";
+        return Step_state::running;
+    }
+    const nlohmann::json step = std::move(m_steps.front());
+    m_steps.pop_front();
+    const bool is_loaded = load_steps(path);
+    m_steps.push_front(step); // removed when this step is done
+    return is_loaded ? Step_state::done : Step_state::failed;
+}
+
+} // namespace hextiles

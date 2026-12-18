@@ -1,0 +1,173 @@
+#include "player_control.hpp"
+#include "rule_helpers.hpp"
+#include "session_fixture.hpp"
+#include "tiles.hpp"
+
+#include <algorithm>
+#include <vector>
+
+namespace hextiles::test {
+
+// The host and one client, each played through a Player_control
+class Player_control_test : public Session_fixture
+{
+protected:
+    void SetUp() override
+    {
+        Session_fixture::SetUp();
+        join("Ann");
+        host_control.set_session(&host);
+        client_control.set_session(clients[0].get());
+        host_control.set_change_handler([this](const Control_change change) -> void { host_changes.push_back(change); });
+        Game_parameters parameters = make_random_game_parameters(1, Start::with_city);
+        parameters.protection_turn_count = 4; // 12 rounds in the first turn
+        start(make_random_game_map(Start::with_city), parameters);
+        ASSERT_TRUE(poll_until([this]() -> bool { return (host_control.get_view() != nullptr) && (client_control.get_view() != nullptr); }));
+    }
+
+    void finish_command(const Player_control& control)
+    {
+        ASSERT_TRUE(poll_until([&control]() -> bool { return !control.is_busy(); }));
+    }
+
+    [[nodiscard]] static auto find_unit(const Player_control& control, const unit_t type) -> const Unit*
+    {
+        const std::vector<Unit>& units = control.get_view()->own_units;
+        const std::vector<Unit>::const_iterator i = std::find_if(units.begin(), units.end(), [type](const Unit& unit) -> bool { return unit.type == type; });
+        return (i != units.end()) ? &*i : nullptr;
+    }
+
+    [[nodiscard]] static auto find_city(const Player_control& control) -> const Unit*
+    {
+        for (const Unit& unit : control.get_view()->own_units) {
+            if (is_city(get_tiles(), unit)) {
+                return &unit;
+            }
+        }
+        return nullptr;
+    }
+
+    Player_control              host_control  {get_tiles()};
+    Player_control              client_control{get_tiles()};
+    std::vector<Control_change> host_changes;
+};
+
+TEST_F(Player_control_test, the_turn_starts_with_a_unit_that_can_act)
+{
+    EXPECT_TRUE(host_control.is_own_turn());
+    EXPECT_FALSE(client_control.is_own_turn());
+    EXPECT_EQ(std::count(host_changes.begin(), host_changes.end(), Control_change::turn_started), 1);
+    const Unit* const unit = host_control.get_selected_unit();
+    ASSERT_NE(unit, nullptr);
+    EXPECT_EQ(unit->type, Unit_settler);
+    EXPECT_FALSE(host_control.get_neighbors().empty());
+    EXPECT_EQ(host_control.get_waiting_count(), 1);
+    EXPECT_EQ(client_control.get_selected_unit(), nullptr);
+}
+
+TEST_F(Player_control_test, clicks_cycle_the_units_of_a_hex)
+{
+    const Unit            settler  = *find_unit(host_control, Unit_settler);
+    const Tile_coordinate position = settler.location;
+    host_control.select_hex(position); // the settler is selected, so the city comes next
+    ASSERT_NE(host_control.get_selected_unit(), nullptr);
+    EXPECT_TRUE(is_city(get_tiles(), *host_control.get_selected_unit()));
+    EXPECT_TRUE(host_control.get_neighbors().empty());
+    host_control.select_hex(position);
+    EXPECT_EQ(host_control.get_selected_unit()->id, settler.id);
+
+    host_control.select_hex({static_cast<coordinate_t>((position.x + 8) % 20), position.y});
+    EXPECT_EQ(host_control.get_selected_unit(), nullptr);
+    EXPECT_TRUE(host_control.get_selected_hex().has_value());
+}
+
+TEST_F(Player_control_test, only_the_player_of_the_turn_commands)
+{
+    const Unit before = *find_unit(client_control, Unit_settler);
+    client_control.select_unit(before.id);
+    client_control.move_selected(direction_south);
+    client_control.end_round();
+    EXPECT_FALSE(client_control.is_busy());
+    EXPECT_EQ(client_control.get_selected_unit()->location, before.location);
+}
+
+TEST_F(Player_control_test, a_neighbor_hex_is_a_move_and_a_refusal_has_a_reason)
+{
+    const unit_id_t       settler = host_control.get_selected_unit()->id;
+    const Tile_coordinate target  = host_control.get_neighbors().front().position;
+    host_control.order_selected(target);
+    EXPECT_TRUE(host_control.is_busy());
+    host_control.end_round(); // waits for no answer, so it is not sent
+    finish_command(host_control);
+    EXPECT_EQ(host_control.get_selected_unit()->id,       settler);
+    EXPECT_EQ(host_control.get_selected_unit()->location, target);
+    EXPECT_EQ(host_control.get_selected_hex(),            target);
+    EXPECT_EQ(host_control.get_view()->round, 1);
+
+    while (host_control.get_waiting_count() > 0) {
+        host_control.order_selected(host_control.get_neighbors().front().position);
+        finish_command(host_control);
+    }
+    EXPECT_TRUE(host_control.get_message().empty());
+    host_control.move_selected(direction_north);
+    finish_command(host_control);
+    EXPECT_FALSE(host_control.get_message().empty());
+}
+
+TEST_F(Player_control_test, a_far_hex_is_a_move_to_over_several_rounds)
+{
+    const unit_id_t    settler = host_control.get_selected_unit()->id;
+    const Player_view& view    = *host_control.get_view();
+    // The farthest known hex the settler can walk to
+    const Map&      terrain = view.known_terrain.terrain;
+    Tile_coordinate target  = host_control.get_selected_unit()->location;
+    const Tile_coordinate home = target;
+    terrain.for_each_tile(
+        [&](const Tile_coordinate position) -> void {
+            if (!view.known_terrain.is_known(position) || (terrain.distance(home, position) <= terrain.distance(home, target))) {
+                return;
+            }
+            const Unit& unit = *host_control.get_selected_unit();
+            if ((get_terrain_type_at(get_tiles(), terrain, position).move_type_allow_mask & get_tiles().get_unit_type(unit.type).move_type_bits) != 0u) {
+                target = position;
+            }
+        }
+    );
+    ASSERT_GE(terrain.distance(home, target), 3);
+    host_control.order_selected(target);
+    finish_command(host_control);
+    ASSERT_TRUE(host_control.get_message().empty()) << host_control.get_message();
+    EXPECT_NE(host_control.get_view()->find_own_unit(settler)->location, home);
+    EXPECT_EQ(host_control.get_waiting_count(), 0);
+    for (int round = 1; (round < 8) && (host_control.get_view()->find_own_unit(settler)->location != target); ++round) {
+        EXPECT_FALSE(host_control.get_move_to_path().empty());
+        host_control.end_round();
+        finish_command(host_control);
+    }
+    EXPECT_EQ(host_control.get_view()->find_own_unit(settler)->location, target);
+    EXPECT_GT(host_control.get_view()->round, 1);
+    EXPECT_FALSE(host_control.get_orders().get_move_to(settler).has_value());
+}
+
+TEST_F(Player_control_test, the_turn_goes_around)
+{
+    while (host_control.is_own_turn()) {
+        host_control.end_round();
+        finish_command(host_control);
+    }
+    ASSERT_TRUE(poll_until([this]() -> bool { return client_control.is_own_turn(); }));
+    ASSERT_NE(client_control.get_selected_unit(), nullptr);
+    client_control.set_production(find_city(client_control)->id, infantry_unit_type);
+    finish_command(client_control);
+    while (client_control.is_own_turn()) {
+        client_control.end_round();
+        finish_command(client_control);
+    }
+    EXPECT_NE(find_unit(client_control, infantry_unit_type), nullptr);
+    EXPECT_FALSE(client_control.get_reports().get_reports().empty());
+    EXPECT_EQ(client_control.get_reports().get_new_count(), 0); // all came in the own turn
+    ASSERT_TRUE(poll_until([this]() -> bool { return host_control.is_own_turn(); }));
+    EXPECT_EQ(std::count(host_changes.begin(), host_changes.end(), Control_change::turn_started), 2);
+}
+
+} // namespace hextiles::test

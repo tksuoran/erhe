@@ -1,0 +1,435 @@
+#include "player_control.hpp"
+
+#include "path_search.hpp"
+#include "rule_helpers.hpp"
+#include "session.hpp"
+#include "tiles.hpp"
+
+#include <algorithm>
+#include <utility>
+
+namespace hextiles {
+
+Player_control::Player_control(const Tiles& tiles)
+    : m_tiles{tiles}
+{
+}
+
+void Player_control::set_session(Session* const session)
+{
+    if (m_session != nullptr) {
+        m_session->set_view_handler({});
+        m_session->set_result_handler({});
+    }
+    m_session = session;
+    m_orders .clear();
+    m_reports.clear();
+    m_message.clear();
+    m_path   .clear();
+    m_selected_hex.reset();
+    m_selected_unit   = no_unit_id;
+    m_neighbor_count  = 0;
+    m_waiting_count   = 0;
+    m_pending_request = no_request;
+    m_stepping_unit   = no_unit_id;
+    m_current_player  = no_player;
+    m_turn            = 0;
+    m_round           = 0;
+    if (m_session != nullptr) {
+        m_session->set_view_handler  ([this](const Player_view& view) -> void { on_view(view); });
+        m_session->set_result_handler([this](const uint32_t request, const Command_result result) -> void { on_result(request, result); });
+    }
+}
+
+void Player_control::set_change_handler(Change_handler handler)
+{
+    m_change_handler = std::move(handler);
+}
+
+void Player_control::notify(const Control_change change) const
+{
+    if (m_change_handler) {
+        m_change_handler(change);
+    }
+}
+
+auto Player_control::get_view() const -> const Player_view*
+{
+    // Before the first update the view is an empty one
+    return ((m_session != nullptr) && (m_turn > 0)) ? m_session->get_view() : nullptr;
+}
+
+auto Player_control::is_own_turn() const -> bool
+{
+    const Player_view* const view = get_view();
+    return (view != nullptr) && (view->winner == no_player) && (view->current_player == view->player);
+}
+
+auto Player_control::is_busy() const -> bool
+{
+    return m_pending_request != no_request;
+}
+
+auto Player_control::can_command() const -> bool
+{
+    return is_own_turn() && !is_busy();
+}
+
+auto Player_control::get_selected_hex() const -> std::optional<Tile_coordinate>
+{
+    return m_selected_hex;
+}
+
+auto Player_control::get_selected_unit() const -> const Unit*
+{
+    const Player_view* const view = get_view();
+    return (view != nullptr) ? view->find_own_unit(m_selected_unit) : nullptr;
+}
+
+auto Player_control::get_neighbors() const -> std::span<const Neighbor_hex>
+{
+    return std::span<const Neighbor_hex>{m_neighbors.data(), m_neighbor_count};
+}
+
+auto Player_control::get_move_to_path() const -> std::span<const Tile_coordinate>
+{
+    return m_path;
+}
+
+auto Player_control::get_orders() const -> const Unit_orders&
+{
+    return m_orders;
+}
+
+auto Player_control::get_waiting_count() const -> int
+{
+    return m_waiting_count;
+}
+
+auto Player_control::get_reports() const -> const Report_log&
+{
+    return m_reports;
+}
+
+auto Player_control::get_message() const -> const std::string&
+{
+    return m_message;
+}
+
+auto Player_control::get_known_state() const -> const Game_state&
+{
+    return m_known.get_state();
+}
+
+auto Player_control::check(const Game_command& command) -> Command_result
+{
+    return m_known.check(m_tiles, command);
+}
+
+void Player_control::on_view(const Player_view& view)
+{
+    const bool is_mine       = view.current_player == view.player;
+    const bool was_mine      = m_current_player == view.player;
+    const bool turn_started  = is_mine && (!was_mine || (m_turn != view.turn)) && (view.winner == no_player);
+    const bool round_started = turn_started || (is_mine && (m_round != view.round));
+    m_current_player = view.current_player;
+    m_turn           = view.turn;
+    m_round          = view.round;
+
+    m_known.update(m_tiles, view);
+    for (const Known_event& event : view.events) {
+        Report report = make_report(m_tiles, view, event);
+        report.is_new = !was_mine;
+        m_reports.add(std::move(report));
+    }
+    if (round_started) {
+        m_orders.start_round();
+    }
+    m_orders.update(m_tiles, m_known.get_state(), view.player);
+
+    const Unit* const unit = view.find_own_unit(m_selected_unit);
+    if (unit != nullptr) {
+        m_selected_hex = unit->location;
+    } else {
+        m_selected_unit = no_unit_id;
+    }
+    if (turn_started) {
+        const unit_id_t   first_unit = m_orders.find_waiting(no_unit_id, Search_direction::next);
+        const Unit* const first      = view.find_own_unit(first_unit);
+        if (first != nullptr) {
+            m_selected_unit = first_unit;
+            m_selected_hex  = first->location;
+        }
+    }
+    update_hints();
+    notify(Control_change::view);
+    if (turn_started) {
+        notify(Control_change::turn_started);
+    }
+    take_steps();
+}
+
+void Player_control::on_result(const uint32_t request, const Command_result result)
+{
+    if (request != m_pending_request) {
+        return;
+    }
+    m_pending_request = no_request;
+    if (result != Command_result::ok) {
+        m_message = c_str(result);
+        if (m_stepping_unit != no_unit_id) {
+            m_orders.cancel_move_to(m_stepping_unit);
+        }
+    }
+    m_stepping_unit = no_unit_id;
+    take_steps();
+}
+
+// One step; the view and the result it brings call this again
+void Player_control::take_steps()
+{
+    if (!can_command()) {
+        return;
+    }
+    const std::optional<Move_command> step = m_orders.take_step(m_tiles, m_known.get_state(), m_message);
+    if (step.has_value()) {
+        m_pending_request = m_session->send_command(step.value());
+        m_stepping_unit   = is_busy() ? step.value().unit : no_unit_id;
+    }
+    update_hints();
+    notify(Control_change::selection);
+}
+
+void Player_control::send(const Game_command& command)
+{
+    if (!can_command()) {
+        return;
+    }
+    m_message.clear();
+    m_pending_request = m_session->send_command(command);
+    if (!is_busy()) {
+        m_message = "The command could not be sent";
+    }
+}
+
+void Player_control::set_selection(const std::optional<Tile_coordinate> position, const unit_id_t unit)
+{
+    m_selected_hex  = position;
+    m_selected_unit = unit;
+    m_message.clear();
+    update_hints();
+    notify(Control_change::selection);
+}
+
+void Player_control::update_hints()
+{
+    m_neighbor_count = 0;
+    m_path.clear();
+    m_waiting_count = m_orders.get_waiting_count();
+
+    const Unit* const unit = get_selected_unit();
+    if ((unit == nullptr) || is_city(m_tiles, *unit)) {
+        return;
+    }
+    const std::optional<Tile_coordinate> target = m_orders.get_move_to(unit->id);
+    if (target.has_value()) {
+        static_cast<void>(find_path(m_tiles, m_known.get_state(), *unit, target.value(), m_path)); // empty when there is none
+    }
+    if (!is_own_turn()) {
+        return;
+    }
+    const Game_state& state = m_known.get_state();
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        const Tile_coordinate position   = state.map.neighbor(unit->location, direction);
+        const bool            is_carried = unit->carrier != no_unit_id;
+        const Command_result  result     = is_carried
+            ? check(Unload_command{.unit = unit->id, .target = position})
+            : check(Move_command  {.unit = unit->id, .target = position});
+        if (result != Command_result::ok) {
+            continue;
+        }
+        const bool has_enemy = std::any_of(
+            state.units.begin(),
+            state.units.end(),
+            [unit, position](const Unit& other) -> bool { return (other.player != unit->player) && (other.location == position); }
+        );
+        m_neighbors[m_neighbor_count] = Neighbor_hex{
+            .position = position,
+            .use      = is_carried ? Neighbor_use::unload : (has_enemy ? Neighbor_use::attack : Neighbor_use::move)
+        };
+        ++m_neighbor_count;
+    }
+}
+
+void Player_control::select_hex(const Tile_coordinate position)
+{
+    const Player_view* const view = get_view();
+    if (view == nullptr) {
+        return;
+    }
+    // The city comes first, then the other units in the order of their ids
+    unit_id_t first             = no_unit_id;
+    unit_id_t next              = no_unit_id;
+    bool      has_seen_selected = false;
+    const auto visit = [this, position, &first, &next, &has_seen_selected](const Unit& unit) -> void {
+        if ((unit.location != position) || (unit.carrier != no_unit_id)) {
+            return;
+        }
+        if (first == no_unit_id) {
+            first = unit.id;
+        }
+        if (has_seen_selected && (next == no_unit_id)) {
+            next = unit.id;
+        }
+        if (unit.id == m_selected_unit) {
+            has_seen_selected = true;
+        }
+    };
+    for (const Unit& unit : view->own_units) {
+        if (is_city(m_tiles, unit)) {
+            visit(unit);
+        }
+    }
+    for (const Unit& unit : view->own_units) {
+        if (!is_city(m_tiles, unit)) {
+            visit(unit);
+        }
+    }
+    set_selection(position, (next != no_unit_id) ? next : first);
+}
+
+void Player_control::select_unit(const unit_id_t unit)
+{
+    const Player_view* const view = get_view();
+    const Unit* const        own  = (view != nullptr) ? view->find_own_unit(unit) : nullptr;
+    if (own != nullptr) {
+        set_selection(own->location, unit);
+    }
+}
+
+void Player_control::select_next(const Search_direction direction)
+{
+    const unit_id_t unit = m_orders.find_waiting(m_selected_unit, direction);
+    if (is_own_turn() && (unit != no_unit_id)) {
+        select_unit(unit);
+    }
+}
+
+void Player_control::go(const Unit& unit, const Tile_coordinate target)
+{
+    m_orders.cancel_move_to(unit.id);
+    m_orders.wake(unit.id);
+    if (unit.carrier != no_unit_id) {
+        send(Unload_command{.unit = unit.id, .target = target});
+    } else {
+        send(Move_command{.unit = unit.id, .target = target});
+    }
+}
+
+void Player_control::move_selected(const direction_t direction)
+{
+    const Unit* const unit = get_selected_unit();
+    if (can_command() && (unit != nullptr)) {
+        go(*unit, m_known.get_state().map.neighbor(unit->location, direction));
+    }
+}
+
+void Player_control::order_selected(const Tile_coordinate target)
+{
+    const Unit* const unit = get_selected_unit();
+    if (!can_command() || (unit == nullptr)) {
+        return;
+    }
+    const Game_state& state = m_known.get_state();
+    if (target == unit->location) {
+        cancel_selected_orders();
+        return;
+    }
+    if (is_neighbor(state.map, unit->location, target)) {
+        go(*unit, target);
+        return;
+    }
+    if (is_city(m_tiles, *unit)) {
+        m_message = c_str(Command_result::city_can_not_move);
+        return;
+    }
+    if (unit->carrier != no_unit_id) {
+        m_message = c_str(Command_result::unit_is_carried);
+        return;
+    }
+    const Path_result result = find_path(m_tiles, state, *unit, target, m_path);
+    m_message = (result == Path_result::ok) ? "" : c_str(result);
+    if (result == Path_result::ok) {
+        m_orders.wake(unit->id);
+        m_orders.set_move_to(state, unit->id, target);
+    }
+    take_steps();
+}
+
+void Player_control::capture_with_selected(const std::string& name)
+{
+    const Unit* const unit = get_selected_unit();
+    if (unit != nullptr) {
+        send(Capture_command{.unit = unit->id, .name = name});
+    }
+}
+
+void Player_control::skip_selected()
+{
+    const Unit* const unit = get_selected_unit();
+    if (!is_own_turn() || (unit == nullptr) || is_city(m_tiles, *unit)) {
+        return;
+    }
+    m_orders.skip(unit->id);
+    update_hints();
+    select_next(Search_direction::next);
+}
+
+void Player_control::toggle_sentry_selected()
+{
+    const Unit* const unit = get_selected_unit();
+    if ((unit == nullptr) || is_city(m_tiles, *unit)) {
+        return;
+    }
+    m_orders.toggle_sentry(unit->id);
+    update_hints();
+    if (m_orders.is_on_sentry(unit->id)) {
+        select_next(Search_direction::next);
+    }
+}
+
+void Player_control::cancel_selected_orders()
+{
+    if (get_view() == nullptr) {
+        return;
+    }
+    m_orders.cancel_move_to(m_selected_unit);
+    m_orders.wake(m_selected_unit);
+    update_hints();
+    notify(Control_change::selection);
+}
+
+void Player_control::load(const unit_id_t carrier, const unit_id_t unit)
+{
+    send(Load_command{.carrier = carrier, .unit = unit});
+}
+
+void Player_control::set_production(const unit_id_t city, const unit_t type)
+{
+    send(Set_production_command{.city = city, .type = type});
+}
+
+void Player_control::rename_city(const unit_id_t city, const std::string& name)
+{
+    send(Rename_city_command{.city = city, .name = name});
+}
+
+void Player_control::end_round()
+{
+    if (can_command()) {
+        m_reports.mark_all_read();
+        send(End_round_command{});
+    }
+}
+
+} // namespace hextiles

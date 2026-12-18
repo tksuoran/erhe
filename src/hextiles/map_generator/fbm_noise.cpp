@@ -10,6 +10,8 @@
 
 #include <imgui/imgui.h>
 
+#include <random>
+
 namespace hextiles {
 
 void Fbm_noise::prepare()
@@ -31,6 +33,14 @@ void Fbm_noise::imgui()
     ImGui::DragFloat ("Lacunarity", &m_lacunarity,  0.1f,     0.001f,   10.0f);
     ImGui::DragFloat ("Gain",       &m_gain,        0.1f,     0.001f,    1.0f);
     ImGui::DragFloat2("Location",   &m_location[0], 0.1f, -1000.0f,   1000.0f);
+}
+
+void Fbm_noise::randomize()
+{
+    std::random_device random_device;
+    std::uniform_real_distribution<float> distribution{-1000.0f, 1000.0f};
+    m_location[0] = distribution(random_device);
+    m_location[1] = distribution(random_device);
 }
 
 auto Fbm_noise::generate(const float s, const float t, const glm::vec4 seed) -> float

@@ -169,7 +169,7 @@ TEST_F(Untrusted_input, a_player_who_does_not_read_is_dropped_when_its_queue_is_
 {
     const Raw_client& sleeper = add_joined_raw("Bob");
     const Map         map     = make_random_game_map(Start::with_city);
-    Game_parameters   parameters;
+    Game_parameters   parameters = make_random_game_parameters(1, Start::with_city);
     // Every change goes to all in the lobby; some of it stays in the buffers of the system
     constexpr int change_count = 200000;
     int           change       = 0;

@@ -1,6 +1,7 @@
 message(STATUS "Configuring executable 'hextiles'.")
 add_subdirectory(core)
 add_subdirectory(net)
+add_subdirectory(play)
 
 set(_target "hextiles")
 add_executable(${_target})
@@ -32,13 +33,25 @@ erhe_target_sources_grouped(
     hextiles_settings.hpp
     game/game.cpp
     game/game.hpp
+    game/game_window.cpp
+    game/game_window.hpp
+    game/host_window.cpp
+    game/host_window.hpp
+    game/join_window.cpp
+    game/join_window.hpp
+    game/map_presenter.cpp
+    game/map_presenter.hpp
+    game/reports_window.cpp
+    game/reports_window.hpp
+    game/selection_window.cpp
+    game/selection_window.hpp
+    game/ui_style.cpp
+    game/ui_style.hpp
     main.cpp
     map_window.cpp
     map_window.hpp
     menu_window.cpp
     menu_window.hpp
-    new_game_window.cpp
-    new_game_window.hpp
     pixel_lookup.cpp
     pixel_lookup.hpp
     texture_util.cpp
@@ -55,6 +68,12 @@ erhe_target_sources_grouped(
     map_editor/map_tool_window.hpp
     map_editor/terrain_palette_window.cpp
     map_editor/terrain_palette_window.hpp
+    script/input_script.cpp
+    script/input_script.hpp
+    script/script_input.cpp
+    script/script_input.hpp
+    script/view_summary.cpp
+    script/view_summary.hpp
     map_generator/biome.cpp
     map_generator/biome.hpp
     map_generator/fbm_noise.cpp
@@ -122,7 +141,9 @@ target_link_libraries(
         erhe::window
         hextiles_core
         hextiles_net
+        hextiles_play
         imgui
+        nlohmann_json::nlohmann_json
 )
 
 if (${ERHE_SVG_LIBRARY} STREQUAL "plutosvg")
