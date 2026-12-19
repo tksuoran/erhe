@@ -22,6 +22,19 @@ without planning each hex. The games of AI agents ([hextiles_agents.md](hextiles
 time, a fresh `opus` agent for each step. The orchestrator reads each diff, runs the four hextiles test programs and the verify groups that
 the step names, commits with explicit paths, reduces the step here to a line. One review by Fable at medium effort in F10, before the final pass.
 
+After B1 the rest runs in lanes (user, 2026-12-19: "When 2 lands, coordinate remaining steps in parallel, to the extent it is possible"), by "Parallel coders" of the
+harness document:
+
+| Lane | Where | Steps | Files |
+| --- | --- | --- | --- |
+| 1 | main checkout | B2 | `bot_building.*` (new), few lines in `bot.*`, `production_planner.*` |
+| 2 | worktree `../erhe-hextiles-transport` | F8, then F9 | `transport_planner.*` (new), `bot_transport.*` (new), few lines in `bot.*`, `production_planner.*` |
+| 3 | reads only | the review of F10, for F1 - F6 and B1 | none; its fixes are one unit after lanes 1 and 2 |
+
+F9 waits for F8, since it calls its planner. Each of B2 and F9 has its own settings and is measured against the bot of B1. The orchestrator integrates B2 first, then
+F8 and F9, and measures the bot with everything once more: 80 games on land, 20 seeds on the island map. Comparisons of the lanes count games, not time, so they can
+overlap; each lane uses at most 8 processes. Times per command are measured at the end, with nothing else running.
+
 ## Rules
 
 R16. Low mode (`Level` of `8037.txt`): diving and hiding. A unit whose type has the `has_stealth_mode` flag, that is not carried, can change
@@ -121,7 +134,7 @@ F9. The bot crosses water with the planner of F8, when its region (`region_map`)
 prefers with the units and technology it has, fills it and lands or drops next to a city. Check: on the shipped island map two bots get a winner in most games of 20 seeds, and on One Land Mass the new bot is not weaker than the old one (80 games).
 
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
-`scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The user's own test games against the bot come before it, and their findings first.
+`scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The review runs in lane 3 and its fixes come before the user's own test games against the bot; the final pass comes after them.
 
 ## Future work
 
