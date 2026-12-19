@@ -38,6 +38,8 @@ Bot::Bot(const Tiles& tiles, const uint64_t seed, const int player, const Bot_se
     , m_production{tiles, settings}
     , m_routes    {tiles}
     , m_delays    {tiles}
+    , m_traffic   {tiles}
+    , m_bridge_planner{tiles}
 {
 }
 
@@ -55,6 +57,8 @@ void Bot::start_round(const Player_view& view)
     m_refused_units  .clear();
     m_seen_enemies   .clear();
     m_exposed_units  .clear();
+    m_waiting_units  .clear();
+    m_has_traffic = false;
     m_is_rising_over     = false;
     m_is_disbanding_over = false;
     m_is_shelling_over   = false;
@@ -173,6 +177,9 @@ auto Bot::next_command(const Player_view& view) -> Game_command
     if (!first.has_value()) {
         first = next_rise();
     }
+    if (!first.has_value()) {
+        first = next_paving();
+    }
     if (!first.has_value() && (m_settings.attack == Attack_policy::oracle)) {
         first = next_attack();
     }
@@ -190,6 +197,12 @@ auto Bot::next_command(const Player_view& view) -> Game_command
         if (command.has_value() && must_dive_before(unit, command.value())) {
             command = change_mode(unit);
         }
+        if (command.has_value() && must_raze_before(unit, command.value())) {
+            command = Build_command{.unit = unit.id, .building = Building::plain};
+        }
+        if (!command.has_value()) {
+            m_waiting_units.insert(unit.id);
+        }
         if (command.has_value() && (m_known.check(m_tiles, command.value()) == Command_result::ok)) {
             m_pending_unit = unit.id;
             ++m_command_count;
@@ -200,6 +213,9 @@ auto Bot::next_command(const Player_view& view) -> Game_command
     std::optional<Game_command> last = next_shelling(view);
     if (!last.has_value()) {
         last = next_hiding();
+    }
+    if (!last.has_value()) {
+        last = next_digging();
     }
     if (last.has_value()) {
         ++m_command_count;
@@ -278,6 +294,10 @@ auto Bot::choose_by_need(const Unit& city) -> unit_t
             }
         );
         const Production_need need = (count_capture_targets() > capturer_count) ? Production_need::capturer : Production_need::counter;
+        const unit_t          builder = (need == Production_need::counter) ? choose_builder(city) : Unit_none;
+        if (builder != Unit_none) {
+            return builder;
+        }
         const bool is_at_limit = (m_settings.disband == Disband_policy::at_unit_limit) && (count_free_places() <= 0);
         wanted = m_production.choose(
             state, m_player, city, m_enemies, m_regions, need, is_at_limit ? Production_measure::per_unit : Production_measure::per_production_time

@@ -58,12 +58,19 @@ auto Bot::change_mode(const Unit& unit) -> Game_command
 
 auto Bot::is_in_danger(const Unit& unit, const Tile_coordinate position, const int remembered_turns) -> bool
 {
+    const terrain_t terrain = m_tiles.get_terrain_from_tile(m_known.get_state().map.get_terrain_tile(position));
+    return get_threat(unit, position, terrain, remembered_turns) > m_settings.least_value;
+}
+
+auto Bot::get_threat(const Unit& unit, const Tile_coordinate position, const terrain_t terrain, const int remembered_turns) -> double
+{
     const Game_state& state = m_known.get_state();
     if (state.turn < state.parameters.protection_turn_count) {
-        return false;
+        return 0.0;
     }
+    double threat = 0.0;
     m_forces.resize(std::max<std::size_t>(m_forces.size(), 1));
-    add_one(unit, m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(position)), m_target);
+    add_one(unit, terrain, m_target);
     m_target.units.front().unit.mode = Unit_mode::normal;
     for (const std::pair<const unit_id_t, Enemy_note>& entry : m_enemies.get_notes()) {
         const Enemy_note& note = entry.second;
@@ -88,15 +95,18 @@ auto Bot::is_in_danger(const Unit& unit, const Tile_coordinate position, const i
         );
         m_forces[0].terrain = Terrain_default;
         m_forces[0].repair  = Repair::none;
-        const auto wins = [this](const Attack_kind kind, const int attack_count) -> bool {
+        const auto add = [this, &threat](const Attack_kind kind, const int attack_count) -> void {
             m_attackers.assign(1, Attacker{.attack_count = attack_count, .kind = kind});
-            return m_valuation.evaluate(std::span<const Force>{m_forces.data(), 1}, m_attackers, m_target).value > m_settings.least_value;
+            threat = std::max(threat, m_valuation.evaluate(std::span<const Force>{m_forces.data(), 1}, m_attackers, m_target).value);
         };
-        if ((can_come && wins(Attack_kind::close, 1)) || (can_fire && wins(Attack_kind::ranged, get_shots_in_round(type, note.mode)))) {
-            return true;
+        if (can_come) {
+            add(Attack_kind::close, 1);
+        }
+        if (can_fire) {
+            add(Attack_kind::ranged, get_shots_in_round(type, note.mode));
         }
     }
-    return false;
+    return threat;
 }
 
 auto Bot::is_safer_hidden(const Unit& unit) -> bool

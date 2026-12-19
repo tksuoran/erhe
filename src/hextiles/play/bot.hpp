@@ -2,6 +2,7 @@
 
 #include "attack_valuation.hpp"
 #include "bot_settings.hpp"
+#include "bridge_planner.hpp"
 #include "coordinate.hpp"
 #include "delay_valuation.hpp"
 #include "enemy_memory.hpp"
@@ -13,6 +14,7 @@
 #include "route_planner.hpp"
 #include "types.hpp"
 #include "unit_type.hpp"
+#include "way_traffic.hpp"
 
 #include <cstdint>
 #include <map>
@@ -85,6 +87,21 @@ private:
         int             wait  {0}; // rounds until the next change in the same hex
     };
 
+    // The last fortress that a unit began because it waited
+    class Digging
+    {
+    public:
+        Tile_coordinate location;
+        int             serial{0}; // of the round
+    };
+
+    class Road_site
+    {
+    public:
+        double          value{0.0};
+        Tile_coordinate location;
+    };
+
     enum class Production_goal : unsigned int {
         capture = 0, // types that can take a city
         any
@@ -147,6 +164,7 @@ private:
     auto can_change_mode    (const Unit& unit) const -> bool;                     // and has not done so lately
     auto must_dive_before   (const Unit& unit, const Game_command& command) -> bool;
     auto is_in_danger       (const Unit& unit, Tile_coordinate position, int remembered_turns) -> bool; // an enemy can come and would win against it in normal mode
+    auto get_threat         (const Unit& unit, Tile_coordinate position, terrain_t terrain, int remembered_turns) -> double; // the best attack of one enemy
     auto is_safer_hidden    (const Unit& unit) -> bool;                           // than on open land; a dived unit takes its cover along
     auto is_watching        (const Unit& unit) const -> bool;                     // the only one who sees an enemy that an own unit can fire at
     auto count_free_places  () const -> int;
@@ -154,6 +172,21 @@ private:
     auto is_refilled_soon   (const Unit& unit, const Unit_type& type) -> bool;
     auto is_bridge          (Tile_coordinate position) const -> bool;
     void start_delays       ();
+
+    // Building (bot_building.cpp)
+    auto next_paving        () -> std::optional<Game_command>;                    // a road or a plain under an own unit
+    auto next_digging       () -> std::optional<Game_command>;                    // after the moves
+    auto next_work          (const Unit& unit, const Unit_type& type) -> std::optional<Game_command>; // of a builder
+    auto next_road_step     (const Unit& unit) -> std::optional<Game_command>;
+    auto next_bridge_step   (const Unit& unit) -> std::optional<Game_command>;
+    auto is_busy_building   (const Unit& unit) const -> bool;                     // at a bridge
+    auto is_digging_in      (const Unit& unit) -> bool;
+    auto must_raze_before   (const Unit& unit, const Game_command& command) const -> bool;
+    auto choose_builder     (const Unit& city) -> unit_t;                         // Unit_none when there is no work for one
+    auto count_road_builders_wanted() const -> int;
+    auto is_first_of        (const Unit& unit, Building building, int count) const -> bool; // of the own units that can build it
+    auto get_saved_move_points(Tile_coordinate position, Building building) const -> int;   // by a road or a plain
+    void start_traffic      ();                                                   // once in a round
 
     auto find_home          (const Unit& unit) const -> std::optional<Tile_coordinate>;
     auto is_goal_valid      (const Unit& unit, const Goal& goal) const -> bool;
@@ -178,6 +211,9 @@ private:
     Route_planner      m_routes;     // of the unit that decides
     Delay_valuation    m_delays;
 
+    Way_traffic        m_traffic;
+    Bridge_planner     m_bridge_planner;
+
     // The last own round that on_view() has seen
     int m_seen_turn {0};
     int m_seen_round{0};
@@ -201,12 +237,21 @@ private:
     std::vector<Tile_coordinate> m_frontier;
     std::vector<Tile_coordinate> m_city_hexes;
     std::vector<Tile_coordinate> m_bridges;
+    std::set<unit_id_t>          m_waiting_units;            // found nothing to do
+    bool                         m_has_traffic       {false};
+    std::vector<Road_site>       m_road_sites;
+    double                       m_road_value        {0.0};  // of all of them
 
     // Of the game
     std::map<unit_id_t, Goal>                           m_goals;
     std::map<std::pair<unit_id_t, Tile_coordinate>, int> m_blacklist;   // goals with no way, and the turn
     std::map<unit_id_t, Mode_change>                    m_mode_changes;
     std::map<Tile_coordinate, int>                      m_shells;      // shots at the terrain of a hex
+
+    std::map<unit_id_t, Digging>                        m_diggings;
+    std::optional<Bridge_project>                       m_bridge;
+    int                                                 m_bridge_serial {0};
+    int                                                 m_builder_serial{0}; // when a city chose one
 
     // Of the command that is on its way
     unit_id_t m_pending_unit{no_unit_id};
@@ -226,6 +271,8 @@ private:
     std::vector<const Unit*>     m_waiting_cities;  // scratch
     Travelers                    m_enemy_travelers; // scratch
     Travelers                    m_own_travelers;   // scratch
+    std::vector<Tile_coordinate> m_homes;           // scratch
+    std::vector<Road_site>       m_sites;           // scratch
 };
 
 } // namespace hextiles

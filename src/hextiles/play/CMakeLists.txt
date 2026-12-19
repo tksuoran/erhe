@@ -20,10 +20,13 @@ erhe_target_sources_grouped(
     bot.cpp
     bot.hpp
     bot_attack.cpp
+    bot_building.cpp
     bot_features.cpp
     bot_player.cpp
     bot_player.hpp
     bot_settings.hpp
+    bridge_planner.cpp
+    bridge_planner.hpp
     carrier_ways.cpp
     carrier_ways.hpp
     command_batch.cpp
@@ -38,6 +41,7 @@ erhe_target_sources_grouped(
     enemy_memory.hpp
     exchange.cpp
     exchange.hpp
+    goal_costs.hpp
     known_state.cpp
     known_state.hpp
     map_animation.cpp
@@ -84,6 +88,8 @@ erhe_target_sources_grouped(
     view_settings_store.hpp
     view_step.cpp
     view_step.hpp
+    way_traffic.cpp
+    way_traffic.hpp
 )
 
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

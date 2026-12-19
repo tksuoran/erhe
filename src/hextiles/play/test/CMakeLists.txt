@@ -15,6 +15,7 @@ add_executable(${_target}
     test_agent_tools.cpp
     test_attack_odds.cpp
     test_bot.cpp
+    test_bot_building.cpp
     test_bot_decisions.cpp
     test_command_batch.cpp
     test_connection_store.cpp

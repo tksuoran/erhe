@@ -48,6 +48,22 @@ enum class Shelling_policy : unsigned int {
     bridges // that the enemies need more than the own units, with shots that have no other use
 };
 
+// Rule R17
+enum class Digging_policy : unsigned int {
+    never = 0,
+    when_waiting // a unit that stays in the open in reach of stronger enemies builds a fortress
+};
+
+enum class Road_policy : unsigned int {
+    never = 0,
+    on_ways_of_many // settlers build roads, and every unit plains, where the own units go to the enemies
+};
+
+enum class Bridge_policy : unsigned int {
+    never = 0,
+    for_heavy_units // where a bridge opens or shortens their ways
+};
+
 // How a Bot decides (doc/hextiles.md "Bot"). Worths are in production time.
 class Bot_settings
 {
@@ -61,6 +77,9 @@ public:
     Stealth_policy    stealth          {Stealth_policy::when_it_pays};
     Disband_policy    disband          {Disband_policy::at_unit_limit};
     Shelling_policy   shelling         {Shelling_policy::bridges};
+    Digging_policy    digging          {Digging_policy::when_waiting};
+    Road_policy       roads            {Road_policy::on_ways_of_many};
+    Bridge_policy     bridges          {Bridge_policy::for_heavy_units};
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this
@@ -75,12 +94,29 @@ public:
     double            disband_ratio    {1.5};  // a product has to be worth more than this many of the unit that makes room for it
     double            delay_worth      {0.1};  // of the production time of a unit, for each round that its way becomes longer
     int               shell_limit      {12};   // shots at one bridge in a game
+    int               road_rounds       {20};   // of production that a city is expected to send over a road
+    double            least_road_value  {0.3};  // rounds saved times worth, of a hex
+    double            least_bridge_value{4.0}; // the same for a bridge
+    double            builder_ratio     {1.5};  // the work has to be worth this many of the production time of who does it
+    int               cities_per_builder{4};   // of roads
+    int               builder_rounds    {20};   // between two builders that the cities begin
+    int               bridge_rounds     {12};   // after which a bridge that nobody has begun is planned again
 };
 
-// The bot that never hides, disbands a unit or damages terrain
+// The bot that builds nothing but units
+[[nodiscard]] inline auto make_settings_without_building() -> Bot_settings
+{
+    return Bot_settings{.digging = Digging_policy::never, .roads = Road_policy::never, .bridges = Bridge_policy::never};
+}
+
+// The same that never hides, disbands a unit or damages terrain
 [[nodiscard]] inline auto make_plain_settings() -> Bot_settings
 {
-    return Bot_settings{.stealth = Stealth_policy::never, .disband = Disband_policy::never, .shelling = Shelling_policy::never};
+    Bot_settings settings = make_settings_without_building();
+    settings.stealth  = Stealth_policy::never;
+    settings.disband  = Disband_policy::never;
+    settings.shelling = Shelling_policy::never;
+    return settings;
 }
 
 // The plain bot that measures distances and not ways

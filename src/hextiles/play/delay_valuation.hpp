@@ -1,13 +1,12 @@
 #pragma once
 
 #include "coordinate.hpp"
+#include "goal_costs.hpp"
 #include "types.hpp"
 
-#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
-#include <utility>
 #include <vector>
 
 namespace hextiles {
@@ -46,20 +45,17 @@ public:
     [[nodiscard]] auto get_value(Tile_coordinate position) -> double;
 
 private:
-    static constexpr int no_way = -1;
-
     class Side
     {
     public:
-        Travelers                            travelers;
-        std::map<uint32_t, std::vector<int>> costs; // by move type: move points from each hex to the nearest goal, or no_way
+        Travelers                      travelers;
+        std::map<uint32_t, Goal_costs> costs; // by move type
     };
 
-    [[nodiscard]] auto get_index(Tile_coordinate position) const -> std::size_t;
     [[nodiscard]] auto get_delay(Side& side, Tile_coordinate position) -> double;
 
     // With the hex as it is, or as if it was damaged
-    void find_costs(const std::vector<Tile_coordinate>& goals, uint32_t move_type_bits, std::optional<Tile_coordinate> damaged, std::vector<int>& out_costs);
+    void find_costs(const std::vector<Tile_coordinate>& goals, uint32_t move_type_bits, std::optional<Tile_coordinate> damaged, Goal_costs& out_costs);
 
     const Tiles&      m_tiles;
     const Game_state* m_state {nullptr};
@@ -67,8 +63,7 @@ private:
     Side              m_enemies;
     Side              m_own;
 
-    std::vector<int>                             m_damaged_costs; // scratch
-    std::vector<std::pair<int, Tile_coordinate>> m_open;          // scratch
+    Goal_costs m_damaged_costs; // scratch
 };
 
 } // namespace hextiles

@@ -400,7 +400,7 @@ of the others, so that the bot knows the damage it did while it defended; `next_
 takes the answer, and a refused command makes its unit done for the round. It checks each command with
 `Known_state::check()` and takes its ways from a `Route_planner` ("Ways"); its random choices come from its own `Random`, seeded
 from the bot seed and the player. A round ends after at most 8 commands per unit. It uses no cargo, so only aircraft and
-ships leave its island, and it builds nothing but units. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
+ships leave its island. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
 the worths and distances they use.
 
 `Bot_player` (`play/bot_player.hpp`) is a `Client_session` and a `Bot`: it joins as a client with the kind `bot`, in the process of
@@ -467,12 +467,29 @@ Hiding, disbanding and shelling are values of `Bot_settings` too; `make_plain_se
   Only a unit in an own city fires, or one with more than half of its ammunition and an own city within 2 rounds, and at most 12 shots go at one bridge in a game. Roads are left alone: a broken
   one costs a unit a third of a round.
 
+Building (rule R17) has three values of `Bot_settings`, `digging`, `roads` and `bridges` (`play/bot_building.cpp`); `make_settings_without_building()` is the bot without them.
+
+- A unit that stays in the open, can not hide and has no shots left digs in when an enemy that was seen in this turn or the last one can come and the oracle says that a fortress
+  takes more than 0.5 from the worth of its best attack. It stays up to 10 rounds while the danger lasts, unless an attack pays, and begins only once in that time in the same hex.
+  When a unit leaves a fortress that an enemy within 2 hexes could take, it makes a plain of it first.
+- Roads follow `Way_traffic` (`play/way_traffic.hpp`): the ways of the land units, and of what each city produces in 20 rounds, to the nearest enemies that the bot remembers. A hex
+  is worth the rounds that a road saves them, times a tenth of their production time, less the nearer it is to the enemy, and nothing from the middle of the way on, since the
+  enemies use roads too. A settler without a free city to take goes to such hexes, the best for its way first, and stays away from stronger enemies. A road takes no move points, so
+  a settler also leaves one behind on its way to a free city, and other units make a plain of a desert or of broken land on such a way. Woods keep their cover.
+- Bridges come from `Bridge_planner` (`play/bridge_planner.hpp`): up to 3 hexes of shallow water that stop the heavy units or make their way much longer. Engineers build a fortress
+  on the bank when nothing there can hold the bridge, and then the bridges from the water. Nobody gets onto a broken bridge, so none is repaired.
+- A city that no enemy is near and that has nothing more urgent to build makes a settler for each 4 cities of the bot when the roads are worth more than 1.5 times its production
+  time, and one engineer for a bridge by the same measure.
+- Fields are left out, since they cost the same move points as plains and give no cover, and so are fortresses beside a city that nobody stands in, since the attacker of the city
+  would use them.
+
 `make_nearest_attack_settings()` is the bot without the oracle: every unit attacks the nearest enemy it can hurt, and a
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
 disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
 firing (`Fire_policy::never`) and without ways, and log the wins, the units lost to terrain and to empty tanks, what was built and the time per command. The disabled tests
 `Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. They have maps for what is rare: a
-sea with ports on both shores, the same with submarines and large ships from the start, rivers with bridges, and a start with 230 units for each player. `File` is the map that `HEXTILES_MAP` names. `HEXTILES_FIRST_SEED` and
+sea with ports on both shores, the same with submarines and large ships from the start, rivers with bridges, and a start with 230 units for each player. `building`, `digging`, `roads` and `bridges`
+play against `make_settings_without_building()`; `Strait` has shallow water that heavy units need a bridge for. `File` is the map that `HEXTILES_MAP` names. `HEXTILES_FIRST_SEED` and
 `HEXTILES_SEED_COUNT` divide the games among processes.
 
 ## Ways

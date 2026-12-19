@@ -2,6 +2,7 @@
 #include "random_game.hpp"
 
 #include "bot.hpp"
+#include "building.hpp"
 #include "game_recording.hpp"
 #include "player_view.hpp"
 #include "rule_helpers.hpp"
@@ -37,6 +38,10 @@ public:
         terrain_damage_count += other.terrain_damage_count;
         blind_shot_count     += other.blind_shot_count;
         low_attack_count     += other.low_attack_count;
+        for (std::size_t i = 0; i < built_counts.size(); ++i) {
+            begun_counts[i] += other.begun_counts[i];
+            built_counts[i] += other.built_counts[i];
+        }
         for (std::size_t mode = 0; mode < 2; ++mode) {
             covered_counts [mode] += other.covered_counts [mode];
             survivor_counts[mode] += other.survivor_counts[mode];
@@ -50,6 +55,9 @@ public:
     int terrain_damage_count{0};
     int blind_shot_count    {0}; // at a unit that the player does not see
     int low_attack_count    {0}; // and shots
+
+    std::array<int, building_count + 1> begun_counts{}; // by Building, and what is there at once
+    std::array<int, building_count + 1> built_counts{};
 
     // By Unit_mode: units on terrain where they can be low with an enemy unit nearby at the end of a round, and those that live 3 turns later
     std::array<int, 2> covered_counts {};
@@ -129,6 +137,8 @@ void count_use(const Game_state& state, const Player_view& view, const Game_comm
     if (const Set_mode_command* mode = std::get_if<Set_mode_command>(&command)) {
         uses.hide_count += (mode->mode == Unit_mode::low)    ? 1 : 0;
         uses.rise_count += (mode->mode == Unit_mode::normal) ? 1 : 0;
+    } else if (const Build_command* build = std::get_if<Build_command>(&command)) {
+        ++uses.begun_counts[static_cast<std::size_t>(build->building)];
     } else if (std::holds_alternative<Disband_command>(command)) {
         ++uses.disband_count;
     } else if (const Move_command* move = std::get_if<Move_command>(&command)) {
@@ -225,6 +235,9 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
         }
         count_survivors(state, covered_units, out_game.uses);
         for (const Game_event& event : events) {
+            if (event.type == Event_type::building_finished) {
+                ++out_game.uses[static_cast<std::size_t>(event.player)].built_counts[static_cast<std::size_t>(event.amount)];
+            }
             if (event.type == Event_type::terrain_damaged) {
                 ++out_game.uses[static_cast<std::size_t>(event.player)].terrain_damage_count;
             }
@@ -455,15 +468,14 @@ TEST(Bot, a_refused_command_makes_its_unit_done_for_the_round)
 }
 
 // Two rivers that only bridges cross
-[[nodiscard]] auto make_river_map() -> Map
+[[nodiscard]] auto make_river_map(const terrain_t river, const terrain_t crossing) -> Map
 {
-    constexpr terrain_t river = 5;
     Map map = make_map(36, 30, Terrain_default);
     map.for_each_tile(
-        [&map](const Tile_coordinate position) -> void {
+        [&map, river, crossing](const Tile_coordinate position) -> void {
             if ((position.x % 18) == 9) {
                 const bool is_bridge = (position.y % 10) == 5;
-                map.set_terrain_tile(position, get_tiles().get_terrain_tile_from_terrain(is_bridge ? Terrain_bridges[direction_north_east] : river));
+                map.set_terrain_tile(position, get_tiles().get_terrain_tile_from_terrain(is_bridge ? crossing : river));
             }
         }
     );
@@ -475,6 +487,7 @@ enum class Map_kind : unsigned int {
     continent,
     sea,
     river,
+    strait, // the same with shallow water and no bridges: only units on foot cross it
     crowd, // the continent, with nearly as many units as a player can have
     fleet, // the sea, with submarines and large ships from the start
     file   // HEXTILES_MAP names the file of a map whose land is connected
@@ -487,6 +500,7 @@ enum class Map_kind : unsigned int {
         case Map_kind::continent: return "Continent";
         case Map_kind::sea:       return "Sea";
         case Map_kind::river:     return "River";
+        case Map_kind::strait:    return "Strait";
         case Map_kind::crowd:     return "Crowd";
         case Map_kind::fleet:     return "Fleet";
         case Map_kind::file:      return "File";
@@ -500,7 +514,8 @@ enum class Map_kind : unsigned int {
         case Map_kind::small_map: return make_small_map();
         case Map_kind::sea:       return make_sea_map();
         case Map_kind::fleet:     return make_sea_map();
-        case Map_kind::river:     return make_river_map();
+        case Map_kind::river:     return make_river_map(5, Terrain_bridges[direction_north_east]);
+        case Map_kind::strait:    return make_river_map(6, 6);
         case Map_kind::file:      return read_map(std::getenv("HEXTILES_MAP"));
         default:                  return make_continent_map();
     }
@@ -611,9 +626,14 @@ void compare(const Map_kind kind, const Bot_settings& opponent, const int seed_c
         const std::size_t index = static_cast<std::size_t>(mode);
         return std::to_string(uses.survivor_counts[index]) + " of " + std::to_string(uses.covered_counts[index]);
     };
+    std::string buildings;
+    for (const Building_info& info : get_buildings()) {
+        const std::size_t index = static_cast<std::size_t>(info.building);
+        buildings += std::string{"; "} + info.name + " begun " + std::to_string(uses.begun_counts[index]) + " built " + std::to_string(uses.built_counts[index]);
+    }
     return "hid " + std::to_string(uses.hide_count) + ", came up " + std::to_string(uses.rise_count) + ", attacked hidden " + std::to_string(uses.low_attack_count) +
         " (" + std::to_string(uses.blind_shot_count) + " without sight), disbanded " + std::to_string(uses.disband_count) + ", fired at terrain " + std::to_string(uses.terrain_shot_count) +
-        " and damaged it " + std::to_string(uses.terrain_damage_count) + "; near an enemy lived on " + describe_survivors(Unit_mode::low) + " hidden and " + describe_survivors(Unit_mode::normal) + " others";
+        " and damaged it " + std::to_string(uses.terrain_damage_count) + "; near an enemy lived on " + describe_survivors(Unit_mode::low) + " hidden and " + describe_survivors(Unit_mode::normal) + " others" + buildings;
 }
 
 void log_comparison(const std::string& name, const Comparison_result& result)
@@ -728,8 +748,13 @@ class Bot_feature_comparison : public testing::TestWithParam<Map_kind>
 protected:
     void compare_with_plain(const std::string& name, const Bot_settings& settings)
     {
+        compare_with(name, make_plain_settings(), settings);
+    }
+
+    void compare_with(const std::string& name, const Bot_settings& opponent, const Bot_settings& settings)
+    {
         Comparison_result result;
-        compare(GetParam(), make_plain_settings(), get_number("HEXTILES_SEED_COUNT", 20), result, settings, get_number("HEXTILES_FIRST_SEED", 2001));
+        compare(GetParam(), opponent, get_number("HEXTILES_SEED_COUNT", 20), result, settings, get_number("HEXTILES_FIRST_SEED", 2001));
         ASSERT_FALSE(HasFatalFailure());
         log_comparison(name + ", " + c_str(GetParam()), result);
         EXPECT_EQ(result.refused_count, 0);
@@ -738,7 +763,7 @@ protected:
 
 TEST_P(Bot_feature_comparison, DISABLED_all)
 {
-    compare_with_plain("All", Bot_settings{});
+    compare_with_plain("All", make_settings_without_building());
 }
 
 // What chance and the maps give: the games without a winner
@@ -768,10 +793,42 @@ TEST_P(Bot_feature_comparison, DISABLED_shelling)
     compare_with_plain("Shelling", settings);
 }
 
+// Building, each kind alone and all of them, against the bot that builds nothing but units
+TEST_P(Bot_feature_comparison, DISABLED_building)
+{
+    compare_with("Building", make_settings_without_building(), Bot_settings{});
+}
+
+TEST_P(Bot_feature_comparison, DISABLED_no_building)
+{
+    compare_with("No building", make_settings_without_building(), make_settings_without_building());
+}
+
+TEST_P(Bot_feature_comparison, DISABLED_digging)
+{
+    Bot_settings settings = make_settings_without_building();
+    settings.digging = Digging_policy::when_waiting;
+    compare_with("Digging", make_settings_without_building(), settings);
+}
+
+TEST_P(Bot_feature_comparison, DISABLED_roads)
+{
+    Bot_settings settings = make_settings_without_building();
+    settings.roads = Road_policy::on_ways_of_many;
+    compare_with("Roads", make_settings_without_building(), settings);
+}
+
+TEST_P(Bot_feature_comparison, DISABLED_bridges)
+{
+    Bot_settings settings = make_settings_without_building();
+    settings.bridges = Bridge_policy::for_heavy_units;
+    compare_with("Bridges", make_settings_without_building(), settings);
+}
+
 INSTANTIATE_TEST_SUITE_P(
     Maps,
     Bot_feature_comparison,
-    testing::Values(Map_kind::small_map, Map_kind::continent, Map_kind::sea, Map_kind::river, Map_kind::crowd, Map_kind::fleet, Map_kind::file),
+    testing::Values(Map_kind::small_map, Map_kind::continent, Map_kind::sea, Map_kind::river, Map_kind::strait, Map_kind::crowd, Map_kind::fleet, Map_kind::file),
     [](const testing::TestParamInfo<Map_kind>& info) -> std::string {
         std::string name = c_str(info.param);
         std::replace(name.begin(), name.end(), ' ', '_');

@@ -29,46 +29,17 @@ void Delay_valuation::start(const Game_state& state, const int player, const Tra
     m_own    .costs.clear();
 }
 
-auto Delay_valuation::get_index(const Tile_coordinate position) const -> std::size_t
+void Delay_valuation::find_costs(const std::vector<Tile_coordinate>& goals, const uint32_t move_type_bits, const std::optional<Tile_coordinate> damaged, Goal_costs& out_costs)
 {
-    return static_cast<std::size_t>(position.x) + (static_cast<std::size_t>(position.y) * static_cast<std::size_t>(m_state->map.width()));
-}
-
-// From the goals backwards: going from a neighbor over a hex costs what entering the hex costs
-void Delay_valuation::find_costs(const std::vector<Tile_coordinate>& goals, const uint32_t move_type_bits, const std::optional<Tile_coordinate> damaged, std::vector<int>& out_costs)
-{
-    const Map&           map   = m_state->map;
-    const Known_terrain& known = m_state->known_terrain[static_cast<std::size_t>(m_player)];
-    out_costs.assign(static_cast<std::size_t>(map.width()) * static_cast<std::size_t>(map.height()), no_way);
-    m_open.clear();
-    for (const Tile_coordinate goal : goals) {
-        out_costs[get_index(goal)] = 0;
-        m_open.emplace_back(0, goal);
-    }
-    const auto is_later = [](const std::pair<int, Tile_coordinate>& lhs, const std::pair<int, Tile_coordinate>& rhs) -> bool { return lhs.first > rhs.first; };
-    while (!m_open.empty()) {
-        std::pop_heap(m_open.begin(), m_open.end(), is_later);
-        const std::pair<int, Tile_coordinate> node = m_open.back();
-        m_open.pop_back();
-        if (node.first > out_costs[get_index(node.second)]) {
-            continue;
+    const Map& map = m_state->map;
+    out_costs.update(
+        map, m_state->known_terrain[static_cast<std::size_t>(m_player)], goals,
+        [this, &map, move_type_bits, damaged](const Tile_coordinate position) -> int {
+            const Terrain_type& terrain = get_terrain_type_at(m_tiles, map, position);
+            const Terrain_type& entered = (damaged == position) ? m_tiles.get_terrain_type(terrain.damaged_version) : terrain;
+            return ((entered.move_type_allow_mask & move_type_bits) != 0u) ? entered.move_cost : Goal_costs::no_way;
         }
-        const Terrain_type& terrain  = get_terrain_type_at(m_tiles, map, node.second);
-        const Terrain_type& entered  = (damaged == node.second) ? m_tiles.get_terrain_type(terrain.damaged_version) : terrain;
-        if ((entered.move_type_allow_mask & move_type_bits) == 0u) {
-            continue;
-        }
-        const int cost = node.first + entered.move_cost;
-        for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
-            const Tile_coordinate neighbor      = map.neighbor(node.second, direction);
-            int&                  neighbor_cost = out_costs[get_index(neighbor)];
-            if (known.is_known(neighbor) && ((neighbor_cost == no_way) || (cost < neighbor_cost))) {
-                neighbor_cost = cost;
-                m_open.emplace_back(cost, neighbor);
-                std::push_heap(m_open.begin(), m_open.end(), is_later);
-            }
-        }
-    }
+    );
 }
 
 auto Delay_valuation::get_delay(Side& side, const Tile_coordinate position) -> double
@@ -80,16 +51,16 @@ auto Delay_valuation::get_delay(Side& side, const Tile_coordinate position) -> d
         if (&first != &*std::find_if(side.travelers.units.begin(), side.travelers.units.end(), is_same)) {
             continue;
         }
-        std::vector<int>& costs = side.costs[first.move_type_bits];
-        if (costs.empty()) {
+        Goal_costs& costs = side.costs[first.move_type_bits];
+        if (costs.is_empty()) {
             find_costs(side.travelers.goals, first.move_type_bits, std::nullopt, costs);
         }
-        const int cost_there = costs[get_index(position)];
+        const int cost_there = costs.get(position);
         const auto can_need  = [this, &costs, cost_there](const Traveler& unit) -> bool {
-            const int cost = costs[get_index(unit.location)];
-            return (cost != no_way) && (cost > cost_there) && (cost <= static_cast<int>(longest_way * unit.move_points));
+            const int cost = costs.get(unit.location);
+            return (cost != Goal_costs::no_way) && (cost > cost_there) && (cost <= static_cast<int>(longest_way * unit.move_points));
         };
-        const bool is_needed = (cost_there != no_way) && std::any_of(
+        const bool is_needed = (cost_there != Goal_costs::no_way) && std::any_of(
             side.travelers.units.begin(), side.travelers.units.end(), [&is_same, &can_need](const Traveler& unit) -> bool { return is_same(unit) && can_need(unit); }
         );
         if (!is_needed) {
@@ -98,9 +69,9 @@ auto Delay_valuation::get_delay(Side& side, const Tile_coordinate position) -> d
         find_costs(side.travelers.goals, first.move_type_bits, position, m_damaged_costs);
         for (const Traveler& unit : side.travelers.units) {
             if (is_same(unit) && can_need(unit)) {
-                const std::size_t index  = get_index(unit.location);
-                const double      rounds = static_cast<double>(m_damaged_costs[index] - costs[index]) / static_cast<double>(unit.move_points);
-                delay += unit.worth * ((m_damaged_costs[index] == no_way) ? longest_delay : std::min(longest_delay, rounds));
+                const int    damaged_cost = m_damaged_costs.get(unit.location);
+                const double rounds       = static_cast<double>(damaged_cost - costs.get(unit.location)) / static_cast<double>(unit.move_points);
+                delay += unit.worth * ((damaged_cost == Goal_costs::no_way) ? longest_delay : std::min(longest_delay, rounds));
             }
         }
     }

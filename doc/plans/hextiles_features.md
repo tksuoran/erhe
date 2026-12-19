@@ -112,8 +112,9 @@ Step B1 (hide and dive, disband, shell bridges) is built: `doc/hextiles.md` "Bot
 65 of 80 at the unit limit, by disbanding; 114 of 160 with submarines, by diving. On One Land Mass 64 x 36 it is even (62 to 57), and 41 of 160 games had no winner after 200 turns.
 Open: the bot almost never builds submarines, and it takes an enemy city that is out of sight for a free one and walks to it.
 
-B2. Build. Settlers and engineers of the bot: a fortress in a hex that it holds next to the enemy or beside a city, roads between its cities and the front, a bridge where it
-shortens a way of heavy units that they take often or opens a region (`region_map`). It makes a few builders only, by the number of its cities.
+Step B2 (dig in, roads, bridges) is built: `doc/hextiles.md` "Bot"; `make_settings_without_building()` is the bot without it. It is not stronger: 265 of 560 games over five maps, 109 of 240 on
+the continent, each setting alone within chance. It stays on, against the rule above, since the user wants a bot that uses all features and none of it is weaker beyond chance.
+Open: most fortresses of the bot are left before they are done, and its engineers seldom reach a bridge at the front.
 
 Messages stay unused by the bot.
 

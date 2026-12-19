@@ -556,8 +556,12 @@ auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optio
             return capture_step;
         }
     }
-    if (is_safer_hidden(unit)) {
+    if (is_safer_hidden(unit) || is_busy_building(unit)) {
         return std::nullopt;
+    }
+    const std::optional<Game_command> work = next_work(unit, type);
+    if (work.has_value()) {
+        return work;
     }
     const std::optional<Approach> approach = plan_approach(unit);
     if (approach.has_value()) {
@@ -570,6 +574,9 @@ auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optio
         if (step.has_value()) {
             return step;
         }
+    }
+    if (is_digging_in(unit)) {
+        return std::nullopt;
     }
     const std::optional<Move_command> explore_step = plan_goal_step(unit, Goal_kind::explore, Goal_kind::explore);
     if (explore_step.has_value()) {
