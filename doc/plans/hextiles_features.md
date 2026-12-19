@@ -146,6 +146,10 @@ Left as it is: shots that never break a bridge hint at a hidden unit there (R21 
   Recommendation: the host confirms each person or agent who takes a seat of a continued game; bots of the own computer need no confirmation. Until then: continue games
   with people you trust.
 
+- F7 `road u7 34,12`, a move-to that builds a road on its way: the recording of the user's first test game has over 100 single road orders, so it was offered to take it off hold (key for people first). No
+  answer yet. Recommendation: build it.
+- The balance proposal of [hextiles_balance.md](hextiles_balance.md) "First proposal": no answer yet. It reaches new games only. Recommendation: approve it, then measure with more games.
+
 ## Future work
 
 Held by the user (2026-12-19) until the user says so.
