@@ -378,12 +378,30 @@ the fourth game:
 Step 10i (news of types that the technology allows, what the units are near the limit, advice on what to make, the prompt cache of 5 minutes) is built:
 `doc/hextiles.md` "Texts for agents", "Running a game of AI agents".
 
-10j. The sixth game: as the fifth one. Its results are stated here, with a step for what it shows.
+Step 10j (the sixth game) was played (2026-12-19) as the fifth one. Bob's session used up its budget in turn 177 ($2.89), 64 turns later than the
+first one of the fifth game. What it showed:
+
+- The armies are mixed: in turn 150 Ann had 65 Heavy AA, 11 Buggy, 7 Panzer and 4 H. Panzer, Bob 55 Buggy and 13 AntiTank. Infantry was still 128 and 141
+  units. Ranged attacks were used all through the game (none in the fifth), and two city sites changed hands, one of them after turn 140.
+- The front stood still from about turn 140: more than 200 units of each player on sentry, and turns of only `end_round`.
+- `goto` was refused with `no_way` about 95 times. Bob concluded that there is no way to the enemy by land. The text does not tell whether terrain, unexplored
+  hexes or own units are in the way.
+- Both reported a city far below 0 hit points (down to -60) that does not fall. The rule is that a city falls when it has no hit points and its last
+  defender is gone; the texts do not say it where it is needed.
+- Both notes ask for a disband order and for an end of a decided game (a turn limit or a share of the cities).
+
+10k. Ways that are blocked (`opus`).
+    - Find out from the recording of the sixth game why each `no_way` was refused: terrain, unexplored hexes, own units that stand in the way, or an enemy.
+    - The refusal and the news tell which of these it is, and name the hex and the unit in the way when it is an own one.
+    - When own units are the cause in many cases, agents need a way through or out of their own sentries; decide it from the numbers.
+    - A city with no hit points left is told as such ("falls with its last defender"), for own and enemy cities, in the state, the news and `get_moves`.
 
 ## Open decisions
 
 The work goes on with the recommendations until the user rules otherwise.
 
+- O8. A disband order, and an end of a decided game (a turn limit with a tiebreak, or a share of the cities). Both change the rules of the game
+  for everyone and `rules_version`. Recommendation: both; agents fill the limit with infantry and can not replace it, and no game has ended by conquest.
 - O6. "As they come" on a recording file goes to the end in one frame and animates the last 64 commands only. Recommendation: for a file it
   plays through at about 256 commands per second, since the user wants slides in fast replays too.
 - O7. Firing at a hex where nothing is seen. Recommendation, and built: refused, with the same answer for an empty hex and a hidden enemy.
