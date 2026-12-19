@@ -92,6 +92,10 @@ erhe_target_sources_grouped(
     transport_planner.hpp
     travel_field.cpp
     travel_field.hpp
+    turn_recap.cpp
+    turn_recap.hpp
+    turn_recording.cpp
+    turn_recording.hpp
     unit_orders.cpp
     unit_orders.hpp
     unit_purpose.cpp

@@ -289,13 +289,16 @@ void Game_window::commands_imgui()
     // Not disabled while a command is on its way, which would flicker
     ImGui::BeginDisabled(!control.is_own_turn());
     if (ImGui::Button("Previous Unit", ImVec2{half_width, 0.0f})) {
+        m_game.show_now();
         control.select_next(Search_direction::previous);
     }
     ImGui::SameLine();
     if (ImGui::Button("Next Unit", ImVec2{half_width, 0.0f})) {
+        m_game.show_now();
         control.select_next(Search_direction::next);
     }
     if (ImGui::Button("End Round", ImVec2{-1.0f, ImGui::GetFrameHeight() * 1.3f})) {
+        m_game.show_now();
         control.end_round();
     }
     ImGui::EndDisabled();

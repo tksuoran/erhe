@@ -313,6 +313,12 @@ public:
             game.save_view_settings();
         }
         ImGui::SetItemTooltip("Off: the selected unit blinks");
+        if (ImGui::MenuItem("Play Recap When My Turn Starts", nullptr, settings.recap_start == Recap_start::at_once)) {
+            settings.recap_start = (settings.recap_start == Recap_start::at_once) ? Recap_start::by_hand : Recap_start::at_once;
+            game.set_view_settings(settings);
+            game.save_view_settings();
+        }
+        ImGui::SetItemTooltip("What you saw of the others since your last round; the Reports window has the controls and the speed");
         ImGui::Separator();
         if (ImGui::MenuItem("Mute Sound", nullptr, settings.sound == Sound_mode::off)) {
             settings.sound = (settings.sound == Sound_mode::off) ? Sound_mode::on : Sound_mode::off;

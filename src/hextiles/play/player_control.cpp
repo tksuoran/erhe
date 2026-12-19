@@ -29,6 +29,7 @@ void Player_control::set_session(Session* const session)
     m_tiles.reset();
     m_orders .clear();
     m_reports.clear();
+    m_turn_recording.clear();
     m_message.clear();
     m_path   .clear();
     m_selected_hex.reset();
@@ -208,6 +209,11 @@ auto Player_control::get_reports() const -> const Report_log&
     return m_reports;
 }
 
+auto Player_control::get_turn_recording() const -> const Turn_recording&
+{
+    return m_turn_recording;
+}
+
 auto Player_control::get_message() const -> const std::string&
 {
     return m_message;
@@ -257,6 +263,14 @@ void Player_control::on_view(const Player_view& view)
         make_view_step(view, m_step);
         notify_step(m_step, m_has_view ? Step_kind::next : Step_kind::jump); // the first one after a rejoin too
     }
+    m_view_reports.clear();
+    for (const Known_event& event : view.events) {
+        m_view_reports.push_back(make_report(*m_tiles, view, event));
+        m_view_reports.back().is_new = !was_mine;
+    }
+    if (has_step_handler()) {
+        record_view(view);
+    }
     m_has_view       = true;
     m_current_player = view.current_player;
     m_turn           = view.turn;
@@ -268,10 +282,8 @@ void Player_control::on_view(const Player_view& view)
     }
     m_enemies.add_damage(view);
     m_enemies.update(*m_tiles, view);
-    for (const Known_event& event : view.events) {
-        Report report = make_report(*m_tiles, view, event);
-        report.is_new = !was_mine;
-        m_reports.add(std::move(report));
+    for (const Report& report : m_view_reports) {
+        m_reports.add(report);
     }
     if (round_started) {
         m_orders.start_round();
@@ -298,6 +310,37 @@ void Player_control::on_view(const Player_view& view)
         notify(Control_change::turn_started);
     }
     take_steps();
+}
+
+// What comes during the own round is no part of it. A view can skip the rounds of the others, when nobody else is left in the game.
+void Player_control::record_view(const Player_view& view)
+{
+    const bool is_mine       = view.current_player == view.player;
+    const bool was_mine      = m_current_player == view.player;
+    const bool is_own_round  = is_mine && was_mine && (m_turn == view.turn) && (m_round == view.round);
+    const bool is_in_game    = !view.players[static_cast<std::size_t>(view.player)].eliminated;
+    if (!is_own_round && is_in_game) {
+        if (was_mine) {
+            m_turn_recording.begin();
+        }
+        m_turn_recording.add(view, m_step, m_view_reports);
+    }
+    if (is_mine) {
+        m_turn_recording.set_start(view);
+    }
+}
+
+void Player_control::show_again()
+{
+    const Player_view* const view = get_view();
+    if (view == nullptr) {
+        return;
+    }
+    if (has_step_handler()) {
+        make_view_step(*view, m_step);
+        notify_step(m_step, Step_kind::jump);
+    }
+    notify(Control_change::view);
 }
 
 void Player_control::on_result(const uint32_t request, const Command_result result)

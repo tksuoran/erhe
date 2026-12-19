@@ -75,13 +75,28 @@ Game::Game(
     , m_join_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
     , m_replay_window   {imgui_renderer, imgui_windows, m_replay_control, tile_renderer}
     , m_replays_window  {imgui_renderer, imgui_windows, *this, menu_window}
-    , m_reports_window  {imgui_renderer, imgui_windows, m_control, map_window}
+    , m_reports_window  {imgui_renderer, imgui_windows, *this, m_control, map_window}
     , m_messages_window {imgui_renderer, imgui_windows, m_control}
     , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer, m_map_presenter.get_fuel_range()}
 {
-    m_control       .set_change_handler([this](const Control_change change) -> void { on_change(change); });
+    m_control       .set_change_handler([this](const Control_change change) -> void { on_control_change(change); });
+    m_recap         .set_change_handler([this](const Control_change change) -> void { on_change(change); });
     m_replay_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
-    m_control       .set_step_handler([this](const View_step& step, const Step_kind kind) -> void { m_map_presenter.add_step(step, kind); });
+    m_control       .set_step_handler(
+        [this](const View_step& step, const Step_kind kind) -> void {
+            if (!m_recap.is_open()) {
+                m_map_presenter.add_step(step, kind);
+            }
+        }
+    );
+    m_recap         .set_step_handler([this](const View_step& step, const Step_kind kind) -> void { m_map_presenter.add_step(step, kind); });
+    m_recap         .set_place_handler(
+        [this](const Tile_coordinate location) -> Scroll_result {
+            const Tile_coordinate before = m_map_window.get_center_tile();
+            m_map_window.show_tile(location);
+            return (m_map_window.get_center_tile() == before) ? Scroll_result::was_in_view : Scroll_result::scrolled;
+        }
+    );
     m_replay_control.set_step_handler([this](const View_step& step, const Step_kind kind) -> void { m_map_presenter.add_step(step, kind); });
     m_map_presenter.set_settings(m_view_settings_store.get());
     m_map_window.set_click_handler(
@@ -92,6 +107,8 @@ Game::Game(
             if (button == erhe::window::Mouse_button_left) {
                 m_map_presenter.get_animation().finish();
                 m_source->select_hex(position);
+            } else if (m_recap.is_open()) {
+                show_now(); // an order is for the units as they are now
             } else if (m_source == &m_control) {
                 finish_others();
                 if (m_control.get_fire_aim() == Fire_aim::any_hex) {
@@ -179,6 +196,8 @@ void Game::add_key(const Key_use use, const std::string_view name, const std::sp
                         m_map_presenter.get_animation().finish();
                     }
                     action();
+                } else {
+                    show_now();
                 }
             }
         )
@@ -191,6 +210,7 @@ void Game::add_key(const Key_use use, const std::string_view name, const std::sp
 
 void Game::update(const double time_s)
 {
+    update_recap_pace(time_s - m_time_s);
     m_time_s = time_s;
     m_map_presenter.set_time(m_held_time_s.value_or(time_s - m_time_behind_s));
     if (m_request.has_value()) {
@@ -203,6 +223,7 @@ void Game::update(const double time_s)
         poll_bots();
     }
     m_replay_control.update(time_s); // calls on_change()
+    update_recap();
     if (m_is_playing) {
         m_map_presenter.update_sprites();
     }
@@ -601,6 +622,7 @@ void Game::leave()
         m_map_window.hide_window();
         m_is_playing = false;
     }
+    m_recap.close(); // before the recording that it shows
     m_control.set_session(nullptr);
     m_replay_control.close();
     m_is_reviewing = false;
@@ -616,6 +638,78 @@ void Game::leave()
     }
     m_bots.clear();
     update_definitions();
+}
+
+auto Game::get_recap() -> Turn_recap&
+{
+    return m_recap;
+}
+
+auto Game::has_recap() const -> bool
+{
+    return m_is_playing && (m_recap.is_open() || (is_commanding() && m_control.is_own_turn() && (get_recap_end() > 0)));
+}
+
+auto Game::get_recap_end() const -> std::size_t
+{
+    return m_control.get_turn_recording().get_end();
+}
+
+void Game::show_recap()
+{
+    if (m_recap.is_open() || !has_recap()) {
+        return;
+    }
+    m_recap.open(m_control.get_tiles(), m_control.get_turn_recording());
+    show_source(m_recap, nullptr);
+    m_map_presenter.start();
+    m_recap.start();
+}
+
+// The map stays where it is
+void Game::show_now()
+{
+    if (!m_recap.is_open()) {
+        return;
+    }
+    m_recap.close();
+    show_source(m_control, &m_control);
+    m_map_presenter.start();
+    m_shown_hex = m_control.get_selected_hex();
+    m_control.show_again();
+}
+
+// The steps and what they show have the same pace
+void Game::update_recap_pace(const double elapsed_s)
+{
+    if (m_recap.is_playing()) {
+        m_time_behind_s += elapsed_s * (1.0 - get_rate(get_view_settings().recap_speed));
+    }
+}
+
+void Game::update_recap()
+{
+    const Map_animation& animation = m_map_presenter.get_animation();
+    const Map_motion     motion    = animation.is_running() ? Map_motion::running : Map_motion::none;
+    if (m_recap.update(animation.get_time(), motion) == Recap_state::played_to_end) {
+        show_now();
+        on_change(Control_change::turn_started); // to the unit that can act
+    }
+}
+
+void Game::on_control_change(const Control_change change)
+{
+    if (m_recap.is_open()) {
+        if (!m_control.is_own_turn()) {
+            show_now();
+        }
+        return; // otherwise the orders of the own units go on, which is shown after the recap
+    }
+    on_change(change);
+    if ((change == Control_change::turn_started) && (get_view_settings().recap_start == Recap_start::at_once) && has_recap()) {
+        show_recap();
+        m_recap.play();
+    }
 }
 
 void Game::status_imgui()
@@ -635,6 +729,10 @@ void Game::status_imgui()
         ImGui::TextUnformatted("");
     }
     ImGui::SameLine(260.0f);
+    if (m_recap.is_open()) {
+        ImGui::TextDisabled("Looking back: a right click or a key of the game goes back to now    Left click: select    Right drag: scroll    Wheel: zoom    G: grid");
+        return;
+    }
     if (!is_commanding()) {
         ImGui::TextDisabled("Left click: select    Right drag: scroll    Wheel: zoom    G: grid");
         return;

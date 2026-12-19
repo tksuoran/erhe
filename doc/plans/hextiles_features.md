@@ -146,6 +146,9 @@ Step F15 (the map shows the product of a city in half size with a completion bar
 
 Step F16 (View > Use SVG Icons; user, 2026-12-19) is built: `doc/hextiles.md` "Playing", "Drawing the map".
 
+Step F17 (playing and scrubbing through what the others did, at a chosen speed, when the own turn starts; user, 2026-12-19: "the current playback speed is too fast and user can miss
+events") is built: `doc/hextiles.md` "The turn recap".
+
 Open after F13 - F16, for the user:
 - A city with only water around it makes no land units, also not for a transport to fetch: rule R6 goes by the neighbor hexes alone.
 - The bot was not measured again with R6; it makes ships only in ports anyway.

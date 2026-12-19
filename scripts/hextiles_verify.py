@@ -2129,6 +2129,73 @@ def check_odds_of_a_shot(host, gun, target):
     host.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "End Round", "window": "Game"}}})
 
 
+def own_hit_points(view):
+    return sum(unit["hit_points"] for unit in view["own_units"])
+
+
+def toggle_turn_start(player):
+    item = "Play Recap When My Turn Starts"
+    return player.play(click("Options"), {"wait": {"item": item}}, click(item), {"key": "escape"})
+
+
+def check_recap(player, target):
+    """On its own turn the player looks back at the three shots that struck it: by steps, with the slider, and played at a chosen speed."""
+    now = player.play({"wait": {"own_turn": True}}, {"presentation_time": 5.0})
+    end = now["recap"]["end"]
+    check(now["recap"]["is_available"] and not now["recap"]["is_shown"] and end >= 3, f"the recap of the turn has {end} steps")
+    hit_points = own_hit_points(now)
+    view = player.play(click("<", "Reports"))
+    check(view["recap"]["is_shown"] and view["recap"]["position"] == end - 1 and not view["recap"]["is_playing"], "a step back shows the map before the last one")
+    view = player.play(click("|<", "Reports"), map_view(4.0, center=target), {"point_map": {"x": 5, "y": 5}})
+    before = own_hit_points(view)
+    check(view["recap"]["position"] == 0 and before > hit_points and not view["animation"]["is_running"], f"at the start the units have {before} hit points, now {hit_points}")
+    selected = now["selected_unit"]
+    view = player.play(click(">", "Reports"), {"presentation_time": 0.1})
+    check(view["recap"]["position"] == 1 and view["animation"]["is_running"], "a step forward is animated")
+    player.screenshot("57_recap")
+    print(f"     {player._path('57_recap.png')}", flush=True)
+    view = player.play(click("Now", "Reports"))
+    check(not view["recap"]["is_shown"] and own_hit_points(view) == hit_points and view["selected_unit"] == selected, "Now goes back to the present")
+
+    # The time stands still but for the steps of this script; in the recap each step is held after its animation
+    player.play(click("Recap Speed", "Reports"), {"wait": {"item": "1/2 speed"}}, click("1/2 speed"))
+    view = player.play(click("Play", "Reports"))
+    check(view["recap"]["is_playing"] and view["recap"]["position"] <= 1 and view["recap"]["speed"] == "1/2 speed", "Play begins at the start")
+    view = player.play({"presentation_time": 0.5})
+    position = view["recap"]["position"]
+    view = player.play({"presentation_time": 0.5})
+    check(view["recap"]["position"] == position, f"it stays at step {position} for longer than the explosion takes")
+    view = player.play(click("Pause", "Reports"), {"presentation_time": 5.0}, {"presentation_time": 5.0})
+    check(view["recap"]["position"] == position and not view["recap"]["is_playing"], "Pause stops it")
+    view = player.play(click("Recap Position", "Reports"))
+    check(0 < view["recap"]["position"] < end, f"a click into the middle of the slider goes to step {view['recap']['position']} of {end}")
+    began = time.monotonic()
+    view = player.play({"presentation_time": "run"}, click("|<", "Reports"), click("Play", "Reports"), {"wait": {"recap": False}, "timeout_s": 60})
+    took = time.monotonic() - began
+    check(took > 2 * 3 * 1.2, f"at half speed the three shots take {took:.1f} s")
+    check(view["is_own_turn"] and own_hit_points(view) == hit_points and view["selected_unit"] == selected, "and then the map shows the units as they are now")
+    view = player.play(click("Play", "Reports"), {"key": "x"})
+    check(not view["recap"]["is_shown"], "a key of the game does so too")
+    view = player.play(click("Play", "Reports"), click("Next Unit", "Game"))
+    check(not view["recap"]["is_shown"], "and a button for the own units")
+    view = player.play(click("Recap Speed", "Reports"), {"wait": {"item": "1x speed"}}, click("1x speed"))
+    check(view["recap"]["speed"] == "1x speed", "the speed is 1x again")
+    return view
+
+
+def check_recap_at_turn_start(host, client, target, gun_id):
+    """With the option the recap plays by itself, while a shot struck the player in the round before."""
+    toggle_turn_start(client)
+    select_unit(host, own_unit(host.view, gun_id))
+    host.play(click_hex(target, "right"), {"wait": {"animating": False}})
+    view = finish_turn(host, client)
+    check(view["recap"]["is_shown"] and view["recap"]["is_at_turn_start"], "the recap plays when the turn starts")
+    client.play({"wait": {"recap": False}, "timeout_s": 30})
+    view = toggle_turn_start(client)
+    check(view["is_own_turn"] and not view["recap"]["is_at_turn_start"], "to its end, and the option is off again")
+    finish_turn(client, host)
+
+
 def check_ranged_attack(host, client):
     start_short_game(host, client)
     target = cities(client.view)[0]["location"]
@@ -2166,8 +2233,10 @@ def check_ranged_attack(host, client):
     check(view["message"] != "" and view["attack_odds"]["notes"][0] == f"Not now: {view['message']}", f"and the message and the odds say why: {view['message']}")
     host.screenshot("56_refused")
     finish_turn(host, client)
+    check_recap(client, target)
     finish_turn(client, host)
     after = own_unit(host.view, gun["id"])
+    check_recap_at_turn_start(host, client, target, gun["id"])
     check(after["shots_left"] == 3 and after["ammunition"] == 18, "the next round brings the shots back, and the city the ammunition")
 
 

@@ -10,6 +10,7 @@
 #include "player_view.hpp"
 #include "protocol.hpp"
 #include "report.hpp"
+#include "turn_recording.hpp"
 #include "types.hpp"
 #include "unit_orders.hpp"
 #include "view_step.hpp"
@@ -59,6 +60,9 @@ public:
 
     // For a lost connection: the view, the selection and the reports stay, and nothing can be commanded
     void on_session_closed();
+
+    // Tells the view again as a jump, for a map that has shown something else
+    void show_again();
 
     // Selection
     void select_hex (Tile_coordinate position) override; // again: the next own unit in the hex
@@ -125,6 +129,7 @@ public:
     [[nodiscard]] auto get_orders         () const -> const Unit_orders&;
     [[nodiscard]] auto get_waiting_count  () const -> int; // units that can still act, updated with the view and the orders
     [[nodiscard]] auto get_reports        () const -> const Report_log& override;
+    [[nodiscard]] auto get_turn_recording () const -> const Turn_recording&; // since the last own round; only with a step handler
     [[nodiscard]] auto get_message        () const -> const std::string&; // why something did not happen, or empty
     [[nodiscard]] auto get_known_state    () const -> const Game_state&;
     [[nodiscard]] auto get_enemy_memory   () const -> const Enemy_memory&;
@@ -140,6 +145,7 @@ public:
 
 private:
     void on_view      (const Player_view& view);
+    void record_view  (const Player_view& view); // after m_step and m_view_reports, before the turn and round are taken over
     void on_result    (uint32_t request, Command_result result);
     void go           (const Unit& unit, Tile_coordinate target);
     void take_steps   ();
@@ -166,6 +172,8 @@ private:
     Path_mode                              m_path_mode{Path_mode::fewest_move_points};
     Unit_orders                            m_orders;
     Report_log                             m_reports;
+    Turn_recording                         m_turn_recording;
+    std::vector<Report>                    m_view_reports; // scratch
     std::string                            m_message;
     std::optional<Tile_coordinate>         m_selected_hex;
     unit_id_t                              m_selected_unit{no_unit_id};

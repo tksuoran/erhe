@@ -462,6 +462,15 @@ auto make_view_summary(Game& game) -> nlohmann::json
         {"captures",     game.get_replay_control().get_timeline().get_markers(Replay_marker::capture).size()},
         {"eliminations", game.get_replay_control().get_timeline().get_markers(Replay_marker::elimination).size()}
     };
+    summary["recap"] = nlohmann::json{
+        {"is_available", game.has_recap()},
+        {"is_shown",     game.get_recap().is_open()},
+        {"is_playing",   game.get_recap().is_playing()},
+        {"position",     game.get_recap().get_position()},
+        {"end",          game.get_recap_end()},
+        {"speed",        c_str(game.get_view_settings().recap_speed)},
+        {"is_at_turn_start", game.get_view_settings().recap_start == Recap_start::at_once}
+    };
     summary["is_reviewing"] = game.is_reviewing();
     summary["recording_path"]  = (game.get_host_session() != nullptr) ? game.get_host_session()->get_recording_path().string() : std::string{};
     summary["recording_error"] = (game.get_host_session() != nullptr) ? game.get_host_session()->get_recording_error() : std::string{};
@@ -485,7 +494,7 @@ auto make_view_summary(Game& game) -> nlohmann::json
         summary["replays"]["rows"].push_back(std::move(row));
     }
     if (source.get_view() != nullptr) {
-        add_view(*tiles, replay.is_open() ? nullptr : &control.get_orders(), *source.get_view(), summary);
+        add_view(*tiles, (&source != &control) ? nullptr : &control.get_orders(), *source.get_view(), summary);
     }
     return summary;
 }

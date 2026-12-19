@@ -2,10 +2,13 @@
 
 #include "erhe_imgui/imgui_window.hpp"
 
+#include <cstddef>
+
 namespace erhe::imgui { class Imgui_windows; }
 
 namespace hextiles {
 
+class Game;
 class Map_window;
 class Map_view_source;
 
@@ -16,6 +19,7 @@ public:
     Reports_window(
         erhe::imgui::Imgui_renderer& imgui_renderer,
         erhe::imgui::Imgui_windows&  imgui_windows,
+        Game&                        game,
         Map_view_source&             source,
         Map_window&                  map_window
     );
@@ -27,8 +31,13 @@ public:
     auto flags() -> ImGuiWindowFlags override;
 
 private:
+    void recap_imgui  (); // can change the source
+    void reports_imgui();
+
+    Game&            m_game;
     Map_view_source* m_source;
     Map_window&      m_map_window;
+    std::size_t      m_shown_position{0}; // of the recap: the list has scrolled to it
 };
 
 } // namespace hextiles

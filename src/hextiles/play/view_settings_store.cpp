@@ -25,6 +25,29 @@ void read_display(const nlohmann::json& json, const char* const key, Mark_displa
 
 }
 
+auto c_str(const Recap_speed speed) -> const char*
+{
+    switch (speed) {
+        case Recap_speed::quarter:    return "1/4 speed";
+        case Recap_speed::half:       return "1/2 speed";
+        case Recap_speed::normal:     return "1x speed";
+        case Recap_speed::twice:      return "2x speed";
+        case Recap_speed::four_times: return "4x speed";
+        default:                      return "?";
+    }
+}
+
+auto get_rate(const Recap_speed speed) -> double
+{
+    switch (speed) {
+        case Recap_speed::quarter:    return 0.25;
+        case Recap_speed::half:       return 0.5;
+        case Recap_speed::twice:      return 2.0;
+        case Recap_speed::four_times: return 4.0;
+        default:                      return 1.0;
+    }
+}
+
 View_settings_store::View_settings_store(const std::filesystem::path& path)
     : m_path{path}
 {
@@ -55,6 +78,17 @@ View_settings_store::View_settings_store(const std::filesystem::path& path)
     read_display(json, "city_production",  m_settings.production);
     read_display(json, "city_names",       m_settings.city_names);
     read_display(json, "svg_icons",        m_settings.svg_icons);
+    if (json.contains("recap_at_turn_start") && json["recap_at_turn_start"].is_boolean()) {
+        m_settings.recap_start = json["recap_at_turn_start"].get<bool>() ? Recap_start::at_once : Recap_start::by_hand;
+    }
+    if (json.contains("recap_speed") && json["recap_speed"].is_string()) {
+        for (int i = 0; i < recap_speed_count; ++i) {
+            const Recap_speed speed = static_cast<Recap_speed>(i);
+            if (json["recap_speed"].get_ref<const std::string&>() == c_str(speed)) {
+                m_settings.recap_speed = speed;
+            }
+        }
+    }
     m_saved_settings = m_settings;
 }
 
@@ -79,7 +113,9 @@ void View_settings_store::save()
         {"fuel_range",       m_settings.fuel_range  == Mark_display::on},
         {"city_production",  m_settings.production  == Mark_display::on},
         {"city_names",       m_settings.city_names  == Mark_display::on},
-        {"svg_icons",        m_settings.svg_icons   == Mark_display::on}
+        {"svg_icons",        m_settings.svg_icons   == Mark_display::on},
+        {"recap_at_turn_start", m_settings.recap_start == Recap_start::at_once},
+        {"recap_speed",         c_str(m_settings.recap_speed)}
     };
     std::error_code error;
     std::filesystem::create_directories(m_path.parent_path(), error);

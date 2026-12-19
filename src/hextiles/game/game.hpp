@@ -19,6 +19,7 @@
 #include "player_control.hpp"
 #include "rejoin_store.hpp"
 #include "replay_control.hpp"
+#include "turn_recap.hpp"
 #include "types.hpp"
 #include "view_settings_store.hpp"
 
@@ -121,7 +122,14 @@ public:
     [[nodiscard]] auto get_program_definitions() const -> std::shared_ptr<const Tiles>; // a copy of them as they are now
     void set_definitions_handler(std::function<void()> handler); // after another game was opened, or left
 
-    [[nodiscard]] auto get_view_source   () -> Map_view_source&;   // what the windows show: one of these two
+    [[nodiscard]] auto get_view_source   () -> Map_view_source&;   // what the windows show: one of these two, or the recap
+
+    // Looking back at what the others did, on the own turn (doc/hextiles.md "The turn recap")
+    [[nodiscard]] auto get_recap    () -> Turn_recap&; // open while it is shown
+    [[nodiscard]] auto has_recap    () const -> bool;  // there is something to look back at, or it is shown
+    [[nodiscard]] auto get_recap_end() const -> std::size_t; // the count of its steps, also before it is shown
+    void show_recap(); // paused at its end; does nothing when it is shown
+    void show_now  (); // the own game again; does nothing when it is shown
     [[nodiscard]] auto get_rejoin_store  () -> Rejoin_store&;
     [[nodiscard]] auto get_connection_store() const -> const Connection_store&;
     [[nodiscard]] auto get_rejoin_ticket () const -> const Rejoin_ticket*; // nullptr when the last game can not be rejoined
@@ -216,7 +224,10 @@ private:
     void show_source(Map_view_source& source, Player_control* control);
     void poll_bots  ();
 
-    void on_change  (Control_change change);
+    void on_change        (Control_change change);
+    void on_control_change(Control_change change); // of the own game, which can go on while the recap is shown
+    void update_recap_pace(double elapsed_s);
+    void update_recap     ();
     void start_play ();
     void update_definitions(); // when a game may have been opened or left
     [[nodiscard]] auto is_commanding() const -> bool; // the windows show the own game, not a replay
@@ -250,6 +261,7 @@ private:
     std::vector<std::unique_ptr<Bot_player>> m_bots; // clients of the own host session; gone when it is left
     Player_control            m_control;      // after the session, which it uses
     Replay_control            m_replay_control;
+    Turn_recap                m_recap;        // after the control, whose recording it shows
     Map_view_source*          m_source       {&m_control};
     int                       m_bot_count    {0}; // joined so far, for their seeds
     int                       m_host_port    {0}; // of the own host session; the bots use it too

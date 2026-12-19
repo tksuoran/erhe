@@ -25,6 +25,25 @@ enum class Mark_display : unsigned int {
     on
 };
 
+// What happens with the recap when the own turn starts
+enum class Recap_start : unsigned int {
+    by_hand = 0,
+    at_once
+};
+
+enum class Recap_speed : unsigned int {
+    quarter = 0,
+    half,
+    normal,
+    twice,
+    four_times
+};
+
+constexpr int recap_speed_count = 5;
+
+[[nodiscard]] auto c_str   (Recap_speed speed) -> const char*;
+[[nodiscard]] auto get_rate(Recap_speed speed) -> double;
+
 // How this user wants to see and hear the map
 class View_settings
 {
@@ -39,6 +58,8 @@ public:
     Mark_display    production {Mark_display::on}; // of cities
     Mark_display    city_names {Mark_display::on};
     Mark_display    svg_icons  {Mark_display::off}; // for the units, in place of the images of the tileset
+    Recap_start     recap_start{Recap_start::by_hand};
+    Recap_speed     recap_speed{Recap_speed::normal};
 
     auto operator==(const View_settings& other) const -> bool = default;
 };

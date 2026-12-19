@@ -313,6 +313,15 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     if (name == "scrubbing") {
         return replay.is_scrubbing() == value.get<bool>();
     }
+    if (name == "recap") {
+        return game.get_recap().is_open() == value.get<bool>();
+    }
+    if (name == "recap_playing") {
+        return game.get_recap().is_playing() == value.get<bool>();
+    }
+    if (name == "min_recap_position") {
+        return game.get_recap().is_open() && (game.get_recap().get_position() >= value.get<std::size_t>());
+    }
     if (name == "min_replays") {
         return game.get_replays_window().get_row_count() >= value.get<std::size_t>();
     }
