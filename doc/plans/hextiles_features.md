@@ -88,20 +88,29 @@ F5. Continue a game (F-D5): a button in the Replays window for a recording witho
 lobby has the old names; a player joins the seat with its name, bots take theirs again. The random numbers go on where they were.
 
 F6. Way queries for AI players. `get_route {unit or type, from, to}`: rounds, terrain damage, the fuel at the end and whether the way back to an own city or
-carrier is in reach; without a way its cause, the nearest hex that can be reached, and which of the types that can be made now get there, also by
-ship (from which shore to which shore). A `goto` to terrain that the unit can not enter goes to the nearest hex that it can, and says so. A `goto` of an aircraft
+carrier is in reach; without a way its cause, the nearest hex that can be reached, and which of the types that can be made now get there, also in a
+carrier (by ship, by air, by parachute). A `goto` to terrain that the unit can not enter goes to the nearest hex that it can, and says so. A `goto` of an aircraft
 that would run out of fuel is refused, with the farthest hex that leaves a way back; `goto! ` overrides it.
 
 F7. Standing orders. `explore u5`: goes to the unexplored hexes that are cheapest to reach, avoids terrain damage, ends when none is left
 in reach, wakes as other orders do. `road u7 34,12`: a `goto` that builds a road in each hex it passes where it can. People have both, with a key each.
 
-F8. Crossing water for AI players. `ferry u7 u9 to 34,12 with u20`, where `with` can be left out: picks the carrier, the shore to load at and
-the shore to land at by rounds, sends the units and the carrier there, loads within the limits of R11, sails, unloads, and the units go on as `goto`.
-It goes on over rounds, waits for units that are on their way, says what it waits for, and tells one reason when it can not go on. Air transports by the same
-order, with the rules of cities and parachutes. Carriers at sea keep enough fuel to come back to an own city. The planner is a class of its own in `play/`.
+F8. Transport for AI players, by sea and by air. `transport u7 u9 to 34,12 with u20`, where `with` can be left out. One planner (a class of its own in `play/`)
+compares every way that the rules allow and takes the one with the fewest rounds that is safe enough:
 
-F9. The bot crosses water with the planner of F8, when its region (`region_map`) has no city left to take: it makes a carrier, fills it and lands next to a
-city. Check: on the shipped island map two bots get a winner in most games of 20 seeds, and on One Land Mass the new bot is not weaker than the old one (80 games).
+- by ship: load at a shore, also from the neighbor hex, land at a shore next to land that leads to the target;
+- by air to a city: load in an own city, fly, unload in an own city, for every type that the aircraft carries;
+- by parachute: load in an own city, drop next to or near the target, only types with `has_parachute`; the only way that needs neither a shore
+  nor a city at the target. The terrain of the hex to drop on counts as for any move, and so does what the player knows of enemies in range.
+
+Helicopters (heavy ground units) and aircraft carriers (aircraft that use one as a base) go through the same planner. The order sends the units and the carrier to the
+place to load, loads within the limits of R11, goes, unloads, and the units go on as `goto`. It goes on over rounds, waits for units that are on their
+way, says what it waits for, and tells one reason when it can not go on. Ships and aircraft keep enough fuel to come back to an own city or carrier; an
+aircraft that can not is refused unless the order says it may be lost. `get_route` (F6) names the ways by ship, by air and by parachute, and why each is closed
+(no carrier, no parachute, no city, not enough fuel).
+
+F9. The bot crosses water with the planner of F8, when its region (`region_map`) has no city left to take: it makes a ship or an air transport, whichever the planner
+prefers with the units and technology it has, fills it and lands or drops next to a city. Check: on the shipped island map two bots get a winner in most games of 20 seeds, and on One Land Mass the new bot is not weaker than the old one (80 games).
 
 F10. Review by Fable (medium effort), its fixes by one coder, then the final pass: the four test programs, the whole `scripts/hextiles_verify.py`,
 `ctest`, `check_doc_links.py`. Then the seventh game of AI agents, on the island map with a turn limit (`hextiles_agents.md` 10l).
