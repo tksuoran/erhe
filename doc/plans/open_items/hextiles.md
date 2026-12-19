@@ -9,6 +9,7 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 
 ## An agent can close
 
+- The steps of `doc/plans/hextiles_features.md` (missing features, movement help for AI players), in order, before anything else here.
 - The steps of `doc/plans/hextiles_agents.md` (LLM agents as players, observing, recording, replay), in order; a step that is
   done is removed from the plan. From its step 6 on `doc/plans/hextiles_balance.md` (what the games teach about rules and definitions).
 - Unit ids are one global sequence, so gaps in a player's own ids hint at how many units others made. Accepted

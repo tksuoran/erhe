@@ -141,6 +141,4 @@ All steps are built and checked. What is left is the user's game on two computer
 
 ## After the MVP
 
-Submerged and hidden mode, building (roads, bridges, fields, fortresses), messages
-between players, saved games, computer players, sound, TLS. Simulations of many
-games to find a good balance of units and rules; `hextiles_core` plays a game without a device or a network.
+[hextiles_features.md](hextiles_features.md) has the features that are left.

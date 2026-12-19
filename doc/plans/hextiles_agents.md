@@ -396,14 +396,12 @@ in the way (15 of them with a running `goto`), 10 needed unexplored hexes. The f
 and heavy ground units, so Bob's conclusion was wrong. The next game shows whether naming the nearest hex is enough, or a `goto` to closed
 terrain has to go there by itself.
 
-10l. The seventh game, after the ruling on O8.
+10l. The seventh game, on the island map with a turn limit, after the steps of [hextiles_features.md](hextiles_features.md).
 
 ## Open decisions
 
 The work goes on with the recommendations until the user rules otherwise.
 
-- O8. A disband order, and an end of a decided game (a turn limit with a tiebreak, or a share of the cities). Both change the rules of the game
-  for everyone and `rules_version`. Recommendation: both; agents fill the limit with infantry and can not replace it, and no game has ended by conquest.
 - O6. "As they come" on a recording file goes to the end in one frame and animates the last 64 commands only. Recommendation: for a file it
   plays through at about 256 commands per second, since the user wants slides in fast replays too.
 - O7. Firing at a hex where nothing is seen. Recommendation, and built: refused, with the same answer for an empty hex and a hidden enemy.
