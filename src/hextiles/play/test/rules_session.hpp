@@ -18,7 +18,8 @@ class Rules_session : public Session
 {
 public:
     explicit Rules_session(Game_state& state, const int player = 0)
-        : m_state{state}
+        : Session{get_shared_tiles()}
+        , m_state{state}
     {
         m_session_state = Session_state::playing;
         m_player        = player;
@@ -37,7 +38,7 @@ public:
             const std::function<void()> action = before_command;
             action();
         }
-        m_result      = execute(get_tiles(), m_state, m_player, command, m_events);
+        m_result      = execute(*get_tiles(), m_state, m_player, command, m_events);
         m_has_command = true;
         return ++m_last_request;
     }
@@ -86,7 +87,7 @@ public:
     std::optional<int>        seconds_left;
 
 private:
-    void update(const std::span<const Game_event> events) { make_player_view(get_tiles(), m_state, m_player, events, m_view); }
+    void update(const std::span<const Game_event> events) { make_player_view(*get_tiles(), m_state, m_player, events, m_view); }
 
     Game_state&             m_state;
     Player_view             m_view;

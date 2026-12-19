@@ -26,7 +26,7 @@ void Network_game::start_game(const Game_parameters& parameters, const int clien
         ASSERT_TRUE(poll_until([this]() -> bool { return host.get_lobby().player_names.size() == (clients.size() + 2); }));
     }
     const Map map = make_random_game_map(Start::without_city); // land only, so that all units can meet
-    ASSERT_EQ(create_game(get_tiles(), map, parameters, host.get_lobby().player_names, truth), Setup_result::ok);
+    ASSERT_EQ(create_game(*tiles, map, parameters, host.get_lobby().player_names, truth), Setup_result::ok);
     sessions       .resize(clients.size() + 1);
     received_events.resize(sessions.size());
     set_session(0, &host);
@@ -59,7 +59,7 @@ auto Network_game::has_true_view(const int player) -> bool
     if (view == nullptr) {
         return false;
     }
-    make_player_view(get_tiles(), truth, player, {}, expected_view);
+    make_player_view(*tiles, truth, player, {}, expected_view);
     expected_view.events = view->events; // those of the last update, which can be older
     return *view == expected_view;
 }
@@ -70,7 +70,7 @@ auto Network_game::have_all_views(const std::vector<Game_event>& events) -> bool
         if (sessions[player] == nullptr) {
             continue;
         }
-        make_player_view(get_tiles(), truth, player, events, expected_view);
+        make_player_view(*tiles, truth, player, events, expected_view);
         if ((received_events[player] != expected_view.events) || !has_true_view(player)) {
             return false;
         }
@@ -97,7 +97,7 @@ void Network_game::play(const int player, const Game_command& command)
         player_events.clear();
     }
     results.clear();
-    const Command_result expected = hide_foreign_unit(execute(get_tiles(), truth, player, command, events));
+    const Command_result expected = hide_foreign_unit(execute(*tiles, truth, player, command, events));
     if (player < static_cast<int>(sessions.size())) {
         ASSERT_NE(sessions[player], nullptr);
         const uint32_t request = sessions[player]->send_command(command);
@@ -108,7 +108,7 @@ void Network_game::play(const int player, const Game_command& command)
         ASSERT_EQ(results[0].result, expected) << c_str(results[0].result) << " instead of " << c_str(expected);
         // The player has the effects before the result
         if (expected == Command_result::ok) {
-            make_player_view(get_tiles(), truth, player, events, expected_view);
+            make_player_view(*tiles, truth, player, events, expected_view);
             ASSERT_TRUE(received_events[player] == expected_view.events);
             ASSERT_TRUE(has_true_view(player));
         }

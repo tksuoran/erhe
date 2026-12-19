@@ -43,7 +43,7 @@ protected:
 
     static constexpr unit_t      artillery{25};
     std::optional<Rules_session> session;
-    Agent_tools                  tools{get_tiles()};
+    Agent_tools                  tools;
 };
 
 TEST_F(Agent_tools_test, the_rules_name_every_type_that_can_be_produced)
@@ -267,7 +267,7 @@ TEST(Agent_samples, DISABLED_write_all_texts)
     const char* const recording_name = std::getenv("HEXTILES_SAMPLE_RECORDING");
     const char* const turn_text      = std::getenv("HEXTILES_SAMPLE_TURN");
     ASSERT_TRUE((directory_name != nullptr) && (recording_name != nullptr));
-    const Recording_result recording = read_recording_file(get_tiles(), recording_name);
+    const Recording_result recording = read_recording_file(get_shared_tiles(), recording_name);
     ASSERT_EQ(recording.recording_status, Recording_status::ok) << recording.message;
     const Recording_header&  header    = recording.recording->header;
     const int                last_turn = (turn_text != nullptr) ? std::atoi(turn_text) : 20;
@@ -278,7 +278,7 @@ TEST(Agent_samples, DISABLED_write_all_texts)
     Game_state state;
     ASSERT_EQ(create_game(get_tiles(), header.map, header.parameters, names, state), Setup_result::ok);
     Rules_session session{state, 0};
-    Agent_tools   tools{get_tiles()};
+    Agent_tools   tools;
     tools.set_session(&session);
     session.seconds_left = 52;
     session.report();

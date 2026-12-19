@@ -195,14 +195,14 @@ TEST_F(Messages, the_file_has_all_of_them_and_the_state_none)
     ASSERT_EQ(tell(0, c_all, "two"), Message_result::ok);
     const std::filesystem::path path = host.get_recording_path();
     host.close();
-    const Recording_result result = read_recording_file(get_tiles(), path);
+    const Recording_result result = read_recording_file(get_shared_tiles(), path);
     ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
     EXPECT_EQ(
         result.recording->messages,
         (std::vector<Recorded_message>{{.player = 1, .receiver = 2, .position = 0, .text = "one"}, {.player = 0, .receiver = c_all, .position = 1, .text = "two"}})
     );
     EXPECT_EQ(result.recording->commands.size(), 1u);
-    EXPECT_EQ(read_recording_summary(get_tiles(), path).recording_status, Recording_status::ok);
+    EXPECT_EQ(read_recording_summary(get_shared_tiles(), path).recording_status, Recording_status::ok);
 }
 
 TEST_F(Messages, a_client_takes_only_messages_that_it_can_have)

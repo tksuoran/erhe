@@ -1,5 +1,6 @@
 #include "game/oracle_window.hpp"
 
+#include "game/game.hpp"
 #include "game/ui_style.hpp"
 #include "menu_window.hpp"
 #include "tile_renderer.hpp"
@@ -131,6 +132,7 @@ void average_tooltip(const char* const name, const char* const opponents, const 
 Oracle_window::Oracle_window(
     erhe::imgui::Imgui_renderer& imgui_renderer,
     erhe::imgui::Imgui_windows&  imgui_windows,
+    const Game&                  game,
     Menu_window&                 menu_window,
     Tile_renderer&               tile_renderer,
     const Tiles&                 tiles
@@ -138,8 +140,9 @@ Oracle_window::Oracle_window(
     : Imgui_window   {imgui_renderer, imgui_windows, "Battle Oracle", "battle_oracle"}
     , m_menu_window  {menu_window}
     , m_tile_renderer{tile_renderer}
-    , m_tiles        {tiles}
-    , m_explorer     {tiles}
+    , m_game         {game}
+    , m_program_tiles{tiles}
+    , m_explorer     {std::make_unique<Oracle_explorer>(tiles)}
 {
     hide_window();
 }
@@ -161,9 +164,9 @@ void Oracle_window::open()
 
 void Oracle_window::open(const Duel& duel)
 {
-    m_explorer.update_definitions();
-    if (m_explorer.is_ready()) {
-        m_explorer.open_pair(duel);
+    update_definitions();
+    if (m_explorer->is_ready()) {
+        m_explorer->open_pair(duel);
         m_requested_detail = Detail::pair;
     }
     open();
@@ -171,12 +174,42 @@ void Oracle_window::open(const Duel& duel)
 
 auto Oracle_window::get_explorer() const -> const Oracle_explorer&
 {
-    return m_explorer;
+    return *m_explorer;
+}
+
+auto Oracle_window::get_tiles() const -> const Tiles&
+{
+    return m_game_tiles ? *m_game_tiles : m_program_tiles;
+}
+
+void Oracle_window::on_game_changed()
+{
+    if (m_is_shown) {
+        update_definitions();
+    }
+}
+
+// An explorer has the results of its definitions, so others get a new one
+void Oracle_window::update_definitions()
+{
+    if (m_game.get_definitions() != m_game_tiles) {
+        std::unique_ptr<Oracle_explorer> old_explorer = std::move(m_explorer);
+        const std::shared_ptr<const Tiles> old_tiles  = std::move(m_game_tiles); // until the old explorer is gone
+        m_game_tiles = m_game.get_definitions();
+        m_explorer   = std::make_unique<Oracle_explorer>(get_tiles());
+        m_explorer->update_definitions();
+        if (m_explorer->is_ready()) {
+            m_explorer->set_order  (old_explorer->get_order());
+            m_explorer->set_measure(old_explorer->get_measure());
+        }
+        old_explorer.reset();
+    }
+    m_explorer->update_definitions();
 }
 
 auto Oracle_window::get_name(const unit_t type) const -> const char*
 {
-    return m_tiles.get_unit_type(type).name.c_str();
+    return get_tiles().get_unit_type(type).name.c_str();
 }
 
 void Oracle_window::unit_image(const unit_t type, const Side side)
@@ -186,13 +219,13 @@ void Oracle_window::unit_image(const unit_t type, const Side side)
 
 void Oracle_window::show_type(const unit_t type)
 {
-    m_explorer.select_type(type);
+    m_explorer->select_type(type);
     m_requested_detail = Detail::type;
 }
 
 void Oracle_window::show_pair(const unit_t attacker, const unit_t defender)
 {
-    m_explorer.open_pair(attacker, defender);
+    m_explorer->open_pair(attacker, defender);
     m_requested_detail = Detail::pair;
 }
 
@@ -200,17 +233,18 @@ void Oracle_window::imgui()
 {
     if (!m_is_shown) {
         m_is_shown = true;
-        m_explorer.update_definitions(); // the editors can have changed the types while the window was away
+        update_definitions(); // the editors can have changed the types while the window was away
     }
     header_imgui();
-    if (!m_explorer.is_ready()) {
+    own_definitions_imgui(m_game);
+    if (!m_explorer->is_ready()) {
         ImGui::TextColored(warning_color, "There is nothing to compare: a unit type and land, forest, city and water terrains are needed");
         return;
     }
     setup_imgui();
     view_imgui();
     const float       available    = ImGui::GetContentRegionAvail().x;
-    const std::size_t column_count = m_explorer.get_matrix().get_columns().size();
+    const std::size_t column_count = m_explorer->get_matrix().get_columns().size();
     const float       cells_width  = std::clamp(
         (available - details_width - row_header_width - angled_header_spill) / static_cast<float>(std::max<std::size_t>(1, column_count)),
         smallest_cell_width,
@@ -229,7 +263,7 @@ void Oracle_window::header_imgui()
     }
     ImGui::SameLine();
     if (ImGui::Button("Read Types Again")) {
-        m_explorer.update_definitions();
+        update_definitions();
     }
     ImGui::SetItemTooltip("After a change in the Unit Editor or the Terrain Editor. Opening this window does it too.");
     ImGui::SameLine(0.0f, 16.0f);
@@ -245,29 +279,29 @@ void Oracle_window::header_imgui()
 
 auto Oracle_window::is_ranged() const -> bool
 {
-    return m_explorer.get_setup().kind == Attack_kind::ranged;
+    return m_explorer->get_setup().kind == Attack_kind::ranged;
 }
 
 void Oracle_window::kind_imgui()
 {
-    if (!m_explorer.is_ready()) {
+    if (!m_explorer->is_ready()) {
         return;
     }
     if (ImGui::RadioButton("Close Attacks", !is_ranged())) {
-        m_explorer.set_kind(Attack_kind::close);
+        m_explorer->set_kind(Attack_kind::close);
     }
     ImGui::SameLine();
     if (ImGui::RadioButton("Ranged Attacks", is_ranged())) {
-        m_explorer.set_kind(Attack_kind::ranged);
+        m_explorer->set_kind(Attack_kind::ranged);
     }
     ImGui::SetItemTooltip("The rows are the types that can fire");
 }
 
 void Oracle_window::terrain_row(const terrain_t terrain, std::optional<terrain_t>& selected, bool& is_changed)
 {
-    const Terrain_type& type = m_tiles.get_terrain_type(terrain);
+    const Terrain_type& type = get_tiles().get_terrain_type(terrain);
     ImGui::PushID(terrain);
-    m_tile_renderer.terrain_image(m_tiles.get_terrain_tile_from_terrain(terrain), image_scale);
+    m_tile_renderer.terrain_image(get_tiles().get_terrain_tile_from_terrain(terrain), image_scale);
     ImGui::SameLine();
     if (ImGui::Selectable(type.name.c_str(), selected == terrain)) {
         selected   = terrain;
@@ -287,7 +321,7 @@ auto Oracle_window::terrain_combo(const char* const name, std::optional<terrain_
     bool                 is_changed = false;
     std::array<char, 64> preview;
     if (terrain.has_value()) {
-        const Terrain_type& type = m_tiles.get_terrain_type(terrain.value());
+        const Terrain_type& type = get_tiles().get_terrain_type(terrain.value());
         *fmt::format_to_n(preview.data(), preview.size() - 1, "{}  x {:.1f}", type.name, 0.1 * type.defence_bonus).out = '\0';
     } else {
         *fmt::format_to_n(preview.data(), preview.size() - 1, "Open terrain").out = '\0';
@@ -302,7 +336,7 @@ auto Oracle_window::terrain_combo(const char* const name, std::optional<terrain_
             }
             ImGui::SetItemTooltip("Open land, open water for ships, and a city where it stands");
         }
-        for (const terrain_t choice : m_explorer.get_terrains()) {
+        for (const terrain_t choice : m_explorer->get_terrains()) {
             terrain_row(choice, terrain, is_changed);
         }
         ImGui::EndCombo();
@@ -352,27 +386,27 @@ void Oracle_window::side_setup_imgui(const Side side, Side_setup& setup, uint32_
 
 void Oracle_window::setup_imgui()
 {
-    Matrix_setup  setup  = m_explorer.get_setup();
-    Matrix_filter filter = m_explorer.get_filter();
+    Matrix_setup  setup  = m_explorer->get_setup();
+    Matrix_filter filter = m_explorer->get_filter();
     ImGui::BeginGroup();
     side_setup_imgui(Side::attacker, setup.attacker, filter.attacker_battle_types);
     side_setup_imgui(Side::defender, setup.defender, filter.defender_battle_types);
     ImGui::EndGroup();
-    if (setup != m_explorer.get_setup()) {
-        m_explorer.set_setup(setup);
+    if (setup != m_explorer->get_setup()) {
+        m_explorer->set_setup(setup);
     }
-    if (filter != m_explorer.get_filter()) {
-        m_explorer.set_filter(filter);
+    if (filter != m_explorer->get_filter()) {
+        m_explorer->set_filter(filter);
     }
     ImGui::SameLine(0.0f, 14.0f);
     ImGui::BeginGroup();
     constexpr ImVec2 button_size{130.0f, 0.0f};
     if (ImGui::Button("Exchange Sides", button_size)) {
-        m_explorer.exchange_sides();
+        m_explorer->exchange_sides();
     }
     ImGui::SetItemTooltip("Attackers become defenders, with their terrain and condition; the chosen pair too");
     if (ImGui::Button("New Units", button_size)) {
-        m_explorer.reset_to_new_units();
+        m_explorer->reset_to_new_units();
     }
     ImGui::SetItemTooltip("Experience %d and all hit points for everyone; the terrains stay", initial_experience);
     ImGui::EndGroup();
@@ -382,11 +416,11 @@ void Oracle_window::view_imgui()
 {
     disabled_label("Color and number");
     ImGui::SetNextItemWidth(236.0f);
-    if (ImGui::BeginCombo("##measure", c_str(m_explorer.get_measure()))) {
+    if (ImGui::BeginCombo("##measure", c_str(m_explorer->get_measure()))) {
         for (std::size_t i = 0; i < matrix_measure_count; ++i) {
             const Matrix_measure measure = static_cast<Matrix_measure>(i);
-            if (ImGui::Selectable(c_str(measure), measure == m_explorer.get_measure())) {
-                m_explorer.set_measure(measure);
+            if (ImGui::Selectable(c_str(measure), measure == m_explorer->get_measure())) {
+                m_explorer->set_measure(measure);
             }
         }
         ImGui::EndCombo();
@@ -397,11 +431,11 @@ void Oracle_window::view_imgui()
     ImGui::SameLine(0.0f, 14.0f);
     disabled_label("Order");
     ImGui::SetNextItemWidth(165.0f);
-    if (ImGui::BeginCombo("##order", c_str(m_explorer.get_order()))) {
+    if (ImGui::BeginCombo("##order", c_str(m_explorer->get_order()))) {
         for (std::size_t i = 0; i < matrix_order_count; ++i) {
             const Matrix_order order = static_cast<Matrix_order>(i);
-            if (ImGui::Selectable(c_str(order), order == m_explorer.get_order())) {
-                m_explorer.set_order(order);
+            if (ImGui::Selectable(c_str(order), order == m_explorer->get_order())) {
+                m_explorer->set_order(order);
             }
         }
         ImGui::EndCombo();
@@ -412,13 +446,13 @@ void Oracle_window::view_imgui()
 
     ImGui::SameLine(0.0f, 14.0f);
     disabled_label("Technology up to");
-    Matrix_filter filter = m_explorer.get_filter();
-    const int     last   = m_explorer.get_matrix().get_last_technology();
+    Matrix_filter filter = m_explorer->get_filter();
+    const int     last   = m_explorer->get_matrix().get_last_technology();
     int           limit  = std::min(last, filter.technology_limit);
     ImGui::SetNextItemWidth(130.0f);
     if (ImGui::SliderInt("##technology", &limit, 0, last, "%d", ImGuiSliderFlags_AlwaysClamp)) {
         filter.technology_limit = limit;
-        m_explorer.set_filter(filter);
+        m_explorer->set_filter(filter);
     }
     name_item("Technology");
     ImGui::SameLine(0.0f, 20.0f);
@@ -427,7 +461,7 @@ void Oracle_window::view_imgui()
 
 void Oracle_window::legend_imgui()
 {
-    const Matrix_measure measure    = m_explorer.get_measure();
+    const Matrix_measure measure    = m_explorer->get_measure();
     const bool           has_chance = is_chance(measure);
     std::array<char, 24> low;
     std::array<char, 24> high;
@@ -435,7 +469,7 @@ void Oracle_window::legend_imgui()
         *fmt::format_to_n(low .data(), low .size() - 1, "0 %"  ).out = '\0';
         *fmt::format_to_n(high.data(), high.size() - 1, "100 %").out = '\0';
     } else {
-        const double scale_end = m_explorer.get_matrix().get_scale_end(measure);
+        const double scale_end = m_explorer->get_matrix().get_scale_end(measure);
         *fmt::format_to_n(low .data(), low .size() - 1, "lost {:.0f}", scale_end).out = '\0';
         *fmt::format_to_n(high.data(), high.size() - 1, "won {:.0f}",  scale_end).out = '\0';
     }
@@ -486,7 +520,7 @@ void Oracle_window::legend_imgui()
 
 void Oracle_window::matrix_imgui(const float width)
 {
-    const Matchup_matrix& matrix       = m_explorer.get_matrix();
+    const Matchup_matrix& matrix       = m_explorer->get_matrix();
     const int             row_count    = static_cast<int>(matrix.get_rows().size());
     const int             column_count = static_cast<int>(matrix.get_columns().size());
     const float           height       = ImGui::GetContentRegionAvail().y;
@@ -534,7 +568,7 @@ void Oracle_window::matrix_imgui(const float width)
 
 void Oracle_window::matrix_header_imgui(const ImVec2 cell_size)
 {
-    const Matchup_matrix& matrix = m_explorer.get_matrix();
+    const Matchup_matrix& matrix = m_explorer->get_matrix();
     ImGui::TableAngledHeadersRow();
     ImGui::TableNextRow(ImGuiTableRowFlags_Headers, image_height + 2.0f);
     ImGui::TableSetColumnIndex(0);
@@ -544,11 +578,11 @@ void Oracle_window::matrix_header_imgui(const ImVec2 cell_size)
         ImGui::TableSetColumnIndex(column + 1);
         ImGui::PushID(defender);
         const ImVec2 position   = ImGui::GetCursorPos();
-        const bool   is_unit    = m_tiles.get_unit_type(defender).city_size == 0;
+        const bool   is_unit    = get_tiles().get_unit_type(defender).city_size == 0;
         const bool   is_pressed = ImGui::Selectable("##defender", m_pointed.column == column, ImGuiSelectableFlags_AllowOverlap, ImVec2{cell_size.x, image_height});
         name_item("against {}", get_name(defender));
         if (ImGui::IsItemHovered()) {
-            average_tooltip(get_name(defender), "attackers shown", m_explorer.get_measure(), matrix.get_column_average(column));
+            average_tooltip(get_name(defender), "attackers shown", m_explorer->get_measure(), matrix.get_column_average(column));
         }
         ImGui::SetCursorPos(ImVec2{position.x + (0.5f * (cell_size.x - 28.0f)), position.y});
         unit_image(defender, Side::defender);
@@ -561,8 +595,8 @@ void Oracle_window::matrix_header_imgui(const ImVec2 cell_size)
 
 void Oracle_window::matrix_row_imgui(const int row, const ImVec2 cell_size)
 {
-    const Matchup_matrix&             matrix       = m_explorer.get_matrix();
-    const std::span<const Shown_cell> cells        = m_explorer.get_shown_cells();
+    const Matchup_matrix&             matrix       = m_explorer->get_matrix();
+    const std::span<const Shown_cell> cells        = m_explorer->get_shown_cells();
     const int                         column_count = static_cast<int>(matrix.get_columns().size());
     const unit_t                      attacker     = matrix.get_rows()[row];
     ImGui::PushID(attacker);
@@ -571,10 +605,10 @@ void Oracle_window::matrix_row_imgui(const int row, const ImVec2 cell_size)
         ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, ImGui::GetColorU32(ImGuiCol_HeaderHovered));
     }
     const ImVec2 position   = ImGui::GetCursorPos();
-    const bool   is_pressed = ImGui::Selectable("##attacker", m_explorer.get_selected_type() == attacker, ImGuiSelectableFlags_AllowOverlap, ImVec2{row_header_width - 4.0f, cell_size.y});
+    const bool   is_pressed = ImGui::Selectable("##attacker", m_explorer->get_selected_type() == attacker, ImGuiSelectableFlags_AllowOverlap, ImVec2{row_header_width - 4.0f, cell_size.y});
     name_item("{}", get_name(attacker));
     if (ImGui::IsItemHovered()) {
-        average_tooltip(get_name(attacker), "defenders shown", m_explorer.get_measure(), matrix.get_row_average(row));
+        average_tooltip(get_name(attacker), "defenders shown", m_explorer->get_measure(), matrix.get_row_average(row));
     }
     const float image_top = 0.5f * (cell_size.y - image_height);
     const float text_top  = 0.5f * (cell_size.y - ImGui::GetTextLineHeight());
@@ -629,8 +663,8 @@ void Oracle_window::cell_imgui(const Shown_cell& cell, const Place place, const 
         draw_list->AddLine(minimum, ImVec2{minimum.x, maximum.y + 1.0f}, line_color);
         draw_list->AddLine(ImVec2{maximum.x, minimum.y}, ImVec2{maximum.x, maximum.y + 1.0f}, line_color);
     }
-    const Duel& pair        = m_explorer.get_attack().duel;
-    const bool  is_the_pair = m_explorer.has_pair() && (pair.attacker.type == cell.attacker) && (pair.defender.type == cell.defender);
+    const Duel& pair        = m_explorer->get_attack().duel;
+    const bool  is_the_pair = m_explorer->has_pair() && (pair.attacker.type == cell.attacker) && (pair.defender.type == cell.defender);
     if (is_the_pair) {
         draw_list->AddRect(minimum, maximum, ImGui::GetColorU32(ImGuiCol_Text), 0.0f, 2.0f);
     }
@@ -644,7 +678,7 @@ void Oracle_window::cell_tooltip(const Shown_cell& cell)
     if (!ImGui::BeginTooltip()) {
         return;
     }
-    const Matrix_cell& values   = m_explorer.get_matrix().get_cell(cell.attacker, cell.defender);
+    const Matrix_cell& values   = m_explorer->get_matrix().get_cell(cell.attacker, cell.defender);
     const char* const  attacker = get_name(cell.attacker);
     const char* const  defender = get_name(cell.defender);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{8.0f, 3.0f});
@@ -660,17 +694,17 @@ void Oracle_window::cell_tooltip(const Shown_cell& cell)
         ImGui::TableNextColumn();
         percent_text(values.attacker_destroyed);
         ImGui::TableNextColumn();
-        ImGui::Text("%.1f of %d", values.attacker_hit_points, m_tiles.get_unit_type(cell.attacker).hit_points);
+        ImGui::Text("%.1f of %d", values.attacker_hit_points, get_tiles().get_unit_type(cell.attacker).hit_points);
         ImGui::TableNextColumn();
-        ImGui::Text("%.2f of %d", values.attacker_loss.get_total(), m_tiles.get_unit_type(cell.attacker).production_time);
+        ImGui::Text("%.2f of %d", values.attacker_loss.get_total(), get_tiles().get_unit_type(cell.attacker).production_time);
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(defender);
         ImGui::TableNextColumn();
         percent_text(values.defender_destroyed);
         ImGui::TableNextColumn();
-        ImGui::Text("%.1f of %d", values.defender_hit_points, m_tiles.get_unit_type(cell.defender).hit_points);
+        ImGui::Text("%.1f of %d", values.defender_hit_points, get_tiles().get_unit_type(cell.defender).hit_points);
         ImGui::TableNextColumn();
-        ImGui::Text("%.2f of %d", values.defender_loss.get_total(), m_tiles.get_unit_type(cell.defender).production_time);
+        ImGui::Text("%.2f of %d", values.defender_loss.get_total(), get_tiles().get_unit_type(cell.defender).production_time);
         ImGui::EndTable();
     }
     ImGui::Text(
@@ -721,7 +755,7 @@ auto Oracle_window::unit_imgui(const Side side, Battle_unit& unit, terrain_t& te
 {
     const bool          is_attacker = side == Side::attacker;
     const char* const   side_name   = is_attacker ? "Attacker" : "Defender";
-    const Battle_types& types       = m_explorer.get_matrix().get_types();
+    const Battle_types& types       = m_explorer->get_matrix().get_types();
     bool                is_changed  = false;
     ImGui::PushID(side_name);
     unit_image(unit.type, side);
@@ -735,7 +769,7 @@ auto Oracle_window::unit_imgui(const Side side, Battle_unit& unit, terrain_t& te
                 ImGui::SameLine();
                 if (ImGui::Selectable(get_name(type), type == unit.type) && (type != unit.type)) {
                     unit.type       = type;
-                    unit.hit_points = m_tiles.get_unit_type(type).hit_points;
+                    unit.hit_points = get_tiles().get_unit_type(type).hit_points;
                     unit.mode       = Unit_mode::normal;
                     is_changed      = true;
                 }
@@ -753,7 +787,7 @@ auto Oracle_window::unit_imgui(const Side side, Battle_unit& unit, terrain_t& te
         is_changed = true;
     }
     ImGui::SameLine();
-    if (has_low_mode(m_tiles.get_unit_type(unit.type))) {
+    if (has_low_mode(get_tiles().get_unit_type(unit.type))) {
         bool is_low = unit.mode == Unit_mode::low;
         if (ImGui::Checkbox("Hidden", &is_low)) {
             unit.mode  = is_low ? Unit_mode::low : Unit_mode::normal;
@@ -765,9 +799,9 @@ auto Oracle_window::unit_imgui(const Side side, Battle_unit& unit, terrain_t& te
     }
     const float slider_width = std::clamp(0.5f * (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x), 60.0f, 160.0f);
     ImGui::SetNextItemWidth(slider_width);
-    is_changed |= ImGui::SliderInt("##hit points", &unit.hit_points, 1, m_tiles.get_unit_type(unit.type).hit_points, "%d hp", ImGuiSliderFlags_AlwaysClamp);
+    is_changed |= ImGui::SliderInt("##hit points", &unit.hit_points, 1, get_tiles().get_unit_type(unit.type).hit_points, "%d hp", ImGuiSliderFlags_AlwaysClamp);
     name_item("{} hit points", side_name);
-    ImGui::SetItemTooltip("Hit points, of %d", m_tiles.get_unit_type(unit.type).hit_points);
+    ImGui::SetItemTooltip("Hit points, of %d", get_tiles().get_unit_type(unit.type).hit_points);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(slider_width);
     is_changed |= ImGui::SliderInt("##experience", &unit.experience, initial_experience, max_experience, "exp. %d", ImGuiSliderFlags_AlwaysClamp);
@@ -779,27 +813,27 @@ auto Oracle_window::unit_imgui(const Side side, Battle_unit& unit, terrain_t& te
 
 void Oracle_window::pair_imgui()
 {
-    if (!m_explorer.has_pair()) {
+    if (!m_explorer->has_pair()) {
         ImGui::TextDisabled("Click a cell of the matrix to see how the fight goes and why.");
         ImGui::TextDisabled("Click the name of a type to see what it beats and what beats it.");
         return;
     }
     push_small_font();
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2{4.0f, 0.0f}); // all of it fits into the window without scrolling
-    Duel       duel                = m_explorer.get_attack().duel;
+    Duel       duel                = m_explorer->get_attack().duel;
     const bool is_attacker_changed = unit_imgui(Side::attacker, duel.attacker, duel.attacker_terrain);
     const bool is_defender_changed = unit_imgui(Side::defender, duel.defender, duel.defender_terrain);
     if (is_attacker_changed || is_defender_changed) {
-        m_explorer.open_pair(duel);
+        m_explorer->open_pair(duel);
     }
     if (ImGui::BeginTable("attacks", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_BordersInnerV)) {
         ImGui::TableNextColumn();
         ImGui::PushID("attack");
-        attack_imgui(m_explorer.get_attack());
+        attack_imgui(m_explorer->get_attack());
         ImGui::PopID();
         ImGui::TableNextColumn();
         ImGui::PushID("counter attack");
-        attack_imgui(m_explorer.get_counter_attack());
+        attack_imgui(m_explorer->get_counter_attack());
         ImGui::PopID();
         ImGui::EndTable();
     }
@@ -835,13 +869,13 @@ void Oracle_window::attack_imgui(const Pair_attack& attack)
         ImGui::TableNextColumn();
         percent_text(result.attacker.destroyed);
         ImGui::TableNextColumn();
-        ImGui::Text("%.2f of %d", attack.prediction.attacker_loss.get_total(), m_tiles.get_unit_type(duel.attacker.type).production_time);
+        ImGui::Text("%.2f of %d", attack.prediction.attacker_loss.get_total(), get_tiles().get_unit_type(duel.attacker.type).production_time);
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(defender);
         ImGui::TableNextColumn();
         percent_text(result.defender.destroyed);
         ImGui::TableNextColumn();
-        ImGui::Text("%.2f of %d", attack.prediction.defender_loss.get_total(), m_tiles.get_unit_type(duel.defender.type).production_time);
+        ImGui::Text("%.2f of %d", attack.prediction.defender_loss.get_total(), get_tiles().get_unit_type(duel.defender.type).production_time);
         ImGui::EndTable();
     }
     const double won = attack.prediction.defender_loss.get_total() - attack.prediction.attacker_loss.get_total();
@@ -944,7 +978,7 @@ void Oracle_window::rounds_imgui(const Pair_attack& attack)
 
 void Oracle_window::strikes_imgui()
 {
-    const Duel& duel = m_explorer.get_attack().duel;
+    const Duel& duel = m_explorer->get_attack().duel;
     ImGui::SeparatorText(is_ranged() ? "Why: one shot of each" : "Why: one strike of each, the same both ways round");
     if (!ImGui::BeginTable("strikes", 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
         return;
@@ -955,7 +989,7 @@ void Oracle_window::strikes_imgui()
     ImGui::Text("%s %s", get_name(duel.attacker.type), verb);
     ImGui::TableNextColumn();
     ImGui::Text("%s %s", get_name(duel.defender.type), verb);
-    const std::array<const Strike_explanation*, 2> strikes{&m_explorer.get_attacker_strike(), &m_explorer.get_defender_strike()};
+    const std::array<const Strike_explanation*, 2> strikes{&m_explorer->get_attacker_strike(), &m_explorer->get_defender_strike()};
     for (std::size_t i = 0; i < strike_row_count; ++i) {
         const Strike_row row      = static_cast<Strike_row>(i);
         const bool       is_mode  = (row == Strike_row::attack_mode) || (row == Strike_row::defense_mode);
@@ -992,13 +1026,13 @@ void Oracle_window::strikes_imgui()
 
 void Oracle_window::type_imgui()
 {
-    const unit_t type = m_explorer.get_selected_type();
+    const unit_t type = m_explorer->get_selected_type();
     if (type == Unit_none) {
         ImGui::TextDisabled("Click the name of a type to see what it beats and what beats it.");
         return;
     }
-    const Unit_type&   unit_type = m_tiles.get_unit_type(type);
-    const Type_report& report    = m_explorer.get_type_report();
+    const Unit_type&   unit_type = get_tiles().get_unit_type(type);
+    const Type_report& report    = m_explorer->get_type_report();
     push_small_font();
     unit_image(type, Side::attacker);
     ImGui::SameLine();

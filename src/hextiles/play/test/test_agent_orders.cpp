@@ -478,7 +478,7 @@ TEST_F(Agent_orders_test, the_move_to_of_a_human_goes_straight_through_the_same_
     set_terrain({0, 6}, peak);
     learn_map();
     tools.set_session(nullptr);
-    Player_control human{get_tiles()};
+    Player_control human;
     session.emplace(state);
     human.set_session(&session.value());
     session->report();
@@ -498,7 +498,7 @@ TEST_F(Agent_orders_test, a_move_to_of_a_human_does_not_stop_before_a_deadly_ste
     set_ring({0, 4}, 1, swamp);
     learn_map();
     tools.set_session(nullptr);
-    Player_control human{get_tiles()};
+    Player_control human;
     session.emplace(state);
     human.set_session(&session.value());
     session->report();

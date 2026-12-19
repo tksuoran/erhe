@@ -1,3 +1,4 @@
+#include "definition_hash.hpp"
 #include "session_fixture.hpp"
 
 #include <algorithm>
@@ -84,7 +85,7 @@ TEST_F(Untrusted_input, a_message_before_joining_that_is_not_a_valid_join_is_ref
         {join_text("a\tb"),                                                              Refusal_reason::bad_name},
         {join_text(std::string(33, 'x')),                                                Refusal_reason::bad_name},
         {join_text("Ann"),                                                               Refusal_reason::name_taken},
-        {R"({"type":"join","version":10,"definition_hash":5,"name":"Bob","kind":3})",     Refusal_reason::bad_message},
+        {R"({"type":"join","version":11,"definition_hash":5,"name":"Bob","kind":3})",     Refusal_reason::bad_message},
         {end_round_text(),                                                               Refusal_reason::not_joined},
         {encode(Note_message{.text = "Hello"}),                                          Refusal_reason::not_joined}
     };
@@ -293,6 +294,11 @@ TEST_F(Untrusted_input, a_client_refuses_a_host_that_sends_something_else)
         {encode(Welcome_message{.token = "x"}), lobby, start_text, encode(Away_message{.away_players = {2}})}, // has two players
         {encode(Welcome_message{.token = "x"}), lobby, encode(Away_message{.away_players = {1}})},
         {encode(Welcome_message{.token = "x"}), lobby, encode(Turn_limit_message{.seconds_left = 5})},              // not playing
+        {encode(Welcome_message{.token = "x"}), encode(Definitions_message{.definition_hash = get_definition_hash(get_tiles()), .texts = get_tiles().get_definition_texts()})}, // too late
+        {R"({"type":"definitions","definition_hash":5})"},
+        {R"({"type":"definitions","definition_hash":5,"definitions":[7]})"},
+        {R"({"type":"definitions","definition_hash":5,"definitions":[{"name":"unit_types_v2.json","text":7}]})"},
+        {encode(Definitions_message{.definition_hash = 5, .texts = std::vector<Definition_text>(17)})},
         {encode(Welcome_message{.token = "x"}), lobby, start_text, R"({"type":"turn_limit","seconds_left":-2})"},
         {encode(Welcome_message{.token = "x"}), lobby, start_text, R"({"type":"turn_limit","seconds_left":86401})"}
     };
@@ -308,7 +314,7 @@ TEST_F(Untrusted_input, a_client_refuses_a_host_that_sends_something_else)
             }
         );
         ASSERT_TRUE(server.listen("127.0.0.1", port));
-        Client_session client{get_tiles()};
+        Client_session client{get_shared_tiles()};
         ASSERT_TRUE(client.connect("127.0.0.1", port, "Bob"));
         ASSERT_TRUE(
             poll_until(
@@ -320,6 +326,42 @@ TEST_F(Untrusted_input, a_client_refuses_a_host_that_sends_something_else)
             )
         );
         EXPECT_EQ(client.get_end(), Session_end::bad_host) << messages.back();
+    }
+}
+
+// The list of what is refused in them is in the tests of the definitions
+TEST_F(Untrusted_input, a_client_tells_why_it_can_not_use_the_definitions_of_a_host)
+{
+    const std::vector<Definition_text> shipped = get_tiles().get_definition_texts();
+    Tiles                              broken  = get_tiles();
+    broken.get_unit_type(infantry_unit_type).battle_type = 77;
+    const std::vector<std::pair<Definitions_message, std::string>> cases{
+        {Definitions_message{.definition_hash = 5, .texts = {}}, "is missing"},
+        {Definitions_message{.definition_hash = 5, .texts = shipped}, "not those that it announced"},
+        {Definitions_message{.definition_hash = get_definition_hash(broken), .texts = broken.get_definition_texts()}, "unit_types_v2.json: unit type 2 (Infantry): battle_type is 77"}
+    };
+    host.close();
+    for (const std::pair<Definitions_message, std::string>& broken_case : cases) {
+        erhe::net::Server server;
+        server.set_connected_handler(
+            [&server, &broken_case](const erhe::net::Connection_id connection, const std::string&) -> void { server.send(connection, encode(broken_case.first)); }
+        );
+        ASSERT_TRUE(server.listen("127.0.0.1", port));
+        Client_session client{get_shared_tiles()};
+        ASSERT_TRUE(client.connect("127.0.0.1", port, "Bob"));
+        ASSERT_TRUE(
+            poll_until(
+                [&server, &client]() -> bool {
+                    server.poll(0);
+                    client.poll(0);
+                    return client.get_session_state() == Session_state::closed;
+                }
+            )
+        );
+        EXPECT_EQ(client.get_end(), Session_end::bad_definitions);
+        EXPECT_NE(std::string{client.get_end_text()}.find(broken_case.second), std::string::npos) << client.get_end_text();
+        EXPECT_EQ(client.get_tiles(), get_shared_tiles());
+        EXPECT_FALSE(client.has_own_definitions());
     }
 }
 

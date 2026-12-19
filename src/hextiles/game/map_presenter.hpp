@@ -28,7 +28,7 @@ class Unit;
 class Map_presenter
 {
 public:
-    Map_presenter(Map_window& map_window, Player_control& control, const Tile_renderer& tile_renderer, const Tiles& tiles, ISound_output& sound_output);
+    Map_presenter(Map_window& map_window, Player_control& control, const Tile_renderer& tile_renderer, ISound_output& sound_output);
 
     // The control is nullptr when nobody commands. Followed by start() when the source has a view.
     void set_source      (Map_view_source& source, const Player_control* control);
@@ -62,7 +62,6 @@ private:
     Map_view_source*               m_source;
     const Player_control*          m_control;
     const Tile_renderer&           m_tile_renderer;
-    const Tiles&                   m_tiles;
     Map_animation                  m_animation;
     Map_sounds                     m_sounds;
     Unit_tile_layer                m_unit_tiles;

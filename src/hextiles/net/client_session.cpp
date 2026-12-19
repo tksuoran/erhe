@@ -3,6 +3,9 @@
 #include "definition_hash.hpp"
 #include "name_text.hpp"
 #include "session_log.hpp"
+#include "tiles.hpp"
+
+#include <fmt/format.h>
 
 #include <algorithm>
 #include <optional>
@@ -21,12 +24,13 @@ auto c_str(const Session_end end) -> const char*
         case Session_end::closed_by_host:  return "The host closed the connection";
         case Session_end::connection_lost: return "The connection to the host was lost";
         case Session_end::bad_host:        return "The host sent something that is not valid";
+        case Session_end::bad_definitions: return "The unit and terrain definitions of the host can not be used";
         default:                           return "?";
     }
 }
 
-Client_session::Client_session(const Tiles& tiles)
-    : m_tiles{tiles}
+Client_session::Client_session(std::shared_ptr<const Tiles> tiles)
+    : Session{std::move(tiles)}
 {
 }
 
@@ -40,6 +44,7 @@ auto Client_session::connect(const std::string& address, const int port, const s
     m_player_name = player_name;
     m_kind        = kind;
     m_token.clear();
+    reset_tiles();
     return open(address, port, Entry::join);
 }
 
@@ -64,6 +69,7 @@ auto Client_session::open(const std::string& address, const int port, const Entr
     m_end           = Session_end::none;
     m_refusal       = Refusal_reason::unknown;
     m_free_names.clear();
+    m_definition_error.clear();
     m_session_state = Session_state::connecting;
     m_pending_requests.clear();
     m_pending_messages.clear();
@@ -165,6 +171,9 @@ auto Client_session::get_free_names() const -> std::span<const std::string>
 
 auto Client_session::get_end_text() const -> const char*
 {
+    if (m_end == Session_end::bad_definitions) {
+        return m_definition_error.c_str();
+    }
     return (m_end == Session_end::refused) ? c_str(m_refusal) : c_str(m_end);
 }
 
@@ -190,7 +199,7 @@ void Client_session::set_alive_timing(const Alive_timing& timing)
 
 void Client_session::on_connected()
 {
-    const uint64_t definition_hash = get_definition_hash(m_tiles);
+    const uint64_t definition_hash = get_definition_hash(*get_tiles());
     m_last_heard = std::chrono::steady_clock::now();
     m_next_alive = m_last_heard.value() + m_alive_timing.interval;
     m_client.send(
@@ -242,6 +251,27 @@ void Client_session::end(const Session_end end)
     }
 }
 
+// The host has the game, so its definitions count; the ones of this program stay as they are
+auto Client_session::handle(const Definitions_message& message) -> bool
+{
+    if ((m_session_state != Session_state::connecting) || ((m_entry == Entry::join) && !m_token.empty())) {
+        return false;
+    }
+    std::string                  error;
+    std::shared_ptr<const Tiles> tiles = make_tiles(message.texts, error);
+    if (tiles && (get_definition_hash(*tiles) != message.definition_hash)) {
+        error = "they are not those that it announced";
+        tiles.reset();
+    }
+    if (!tiles) {
+        m_definition_error = fmt::format("{}: {}", c_str(Session_end::bad_definitions), error);
+        end(Session_end::bad_definitions);
+        return true;
+    }
+    set_tiles(std::move(tiles));
+    return true;
+}
+
 auto Client_session::handle(const Welcome_message& message) -> bool
 {
     if ((m_session_state != Session_state::connecting) || (m_entry != Entry::join) || message.token.empty()) {
@@ -285,7 +315,7 @@ auto Client_session::handle(const Game_start_message& message) -> bool
 
 auto Client_session::handle(const View_message& message) -> bool
 {
-    if ((m_session_state != Session_state::playing) || (apply_view_update(m_tiles, message.update, m_view) != View_update_result::ok)) {
+    if ((m_session_state != Session_state::playing) || (apply_view_update(*get_tiles(), message.update, m_view) != View_update_result::ok)) {
         return false;
     }
     report_view(m_view);

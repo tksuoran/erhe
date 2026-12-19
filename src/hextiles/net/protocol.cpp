@@ -24,7 +24,7 @@ public:
     const char*    name;
 };
 
-constexpr std::array<Refusal_name, 17> refusal_names{{
+constexpr std::array<Refusal_name, 16> refusal_names{{
     {Refusal_reason::bad_message,          "bad_message"},
     {Refusal_reason::wrong_version,        "wrong_version"},
     {Refusal_reason::bad_name,             "bad_name"},
@@ -37,7 +37,6 @@ constexpr std::array<Refusal_name, 17> refusal_names{{
     {Refusal_reason::too_many_connections, "too_many_connections"},
     {Refusal_reason::too_many_messages,    "too_many_messages"},
     {Refusal_reason::join_timeout,         "join_timeout"},
-    {Refusal_reason::wrong_definitions,    "wrong_definitions"},
     {Refusal_reason::bad_token,            "bad_token"},
     {Refusal_reason::replaced,             "replaced"},
     {Refusal_reason::game_ended,           "game_ended"},
@@ -320,7 +319,6 @@ auto c_str(const Refusal_reason reason) -> const char*
         case Refusal_reason::too_many_connections: return "Too many others are connecting";
         case Refusal_reason::too_many_messages:    return "Too many messages were sent at once";
         case Refusal_reason::join_timeout:         return "The player did not join in time";
-        case Refusal_reason::wrong_definitions:    return "The host has other unit or terrain definitions";
         case Refusal_reason::bad_token:            return "The host has no place for you in its game";
         case Refusal_reason::replaced:             return "You came back to the game from another program";
         case Refusal_reason::game_ended:           return "The host has closed the game";
@@ -401,6 +399,11 @@ auto encode(const Turn_limit_message& message) -> std::string
 auto encode(const Command_message& message) -> std::string
 {
     return to_text(Json{{"type", "command"}, {"request", message.request}, {"command", to_json(message.command)}});
+}
+
+auto encode(const Definitions_message& message) -> std::string
+{
+    return to_text(Json{{"type", "definitions"}, {"definition_hash", message.definition_hash}, {"definitions", to_json(std::span<const Definition_text>{message.texts})}});
 }
 
 auto encode(const Welcome_message& message) -> std::string
@@ -555,7 +558,12 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
     Json_reader            reader{json};
     const std::string type = reader.get_string("type");
     Host_message      message;
-    if (type == "welcome") {
+    if (type == "definitions") {
+        Definitions_message definitions;
+        definitions.definition_hash = reader.get_u64("definition_hash");
+        definitions.texts           = read_definition_texts(reader, "definitions");
+        message = std::move(definitions);
+    } else if (type == "welcome") {
         message = Welcome_message{.token = reader.get_string("token")};
     } else if (type == "lobby") {
         Lobby_message lobby_message;

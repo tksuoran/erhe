@@ -1,6 +1,7 @@
 #pragma once
 
 #include "coordinate.hpp"
+#include "definitions.hpp"
 #include "terrain_type.hpp"
 #include "unit_type.hpp"
 #include "types.hpp"
@@ -8,23 +9,20 @@
 #include "etl/vector.h"
 
 #include <filesystem>
+#include <memory>
+#include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace hextiles {
 
-// A definition file as it is on disk
-class Definition_text
-{
-public:
-    std::string name;
-    std::string text;
-};
-
 class Tiles
 {
 public:
-    explicit Tiles(const std::filesystem::path& definitions_directory = "res/hextiles");
+    explicit Tiles(const std::filesystem::path& definitions_directory = "res/hextiles"); // throws when a file can not be read
+    explicit Tiles(Definitions&& definitions); // that find_definition_error() takes, or none at all
 
     // Public API
     auto get_terrain_from_tile             (terrain_tile_t terrain_tile) const -> terrain_t;
@@ -45,7 +43,7 @@ public:
     auto get_terrain_replacement_rule      (size_t replacement_rule) const -> const Terrain_replacement_rule&;
     auto get_terrain_replacement_rule      (size_t replacement_rule) -> Terrain_replacement_rule&;
 
-    // The files the definitions were read from, those that exist
+    // The files as they would be saved now: they always fit get_definition_hash()
     [[nodiscard]] auto get_definition_texts() const -> std::vector<Definition_text>;
 
     void update_terrain_groups();
@@ -69,21 +67,16 @@ public:
     //void make_terrain_type_combo(const char* label, terrain_t& value);
 
 private:
+    template <typename T>
+    using Reader = std::optional<std::string>(std::string_view text, std::vector<T>& out_types);
+
+    template <typename T>
+    void load_file(const char* file_name, Reader<T>* read_types, std::vector<T>& out_types) const;
+
     auto definition_path(const char* file_name) const -> std::string;
-
-    void load_terrain_defs_v4();
-    void load_terrain_defs_v5();
-    void save_terrain_defs_v5();
-
-    void load_terrain_group_defs_v1();
-    void save_terrain_group_defs_v1();
+    void fit_terrain_replacement_rules();
 
     void load_unit_defs_v1();
-    void load_unit_defs_v2();
-    void save_unit_defs_v2();
-
-    void load_terrain_replacement_rule_defs_v1();
-    void save_terrain_replacement_rule_defs_v1();
 
     std::filesystem::path                 m_definitions_directory;
     std::vector<Terrain_type>             m_terrain_types;
@@ -91,6 +84,12 @@ private:
     std::vector<Terrain_replacement_rule> m_terrain_replacement_rules;
     std::vector<Unit_type>                m_unit_types;
 };
+
+// Of untrusted texts, as a recording or a host has them; nullptr when no game can be played with them, and out_error tells why
+[[nodiscard]] auto make_tiles(std::span<const Definition_text> texts, std::string& out_error) -> std::shared_ptr<const Tiles>;
+
+// The definitions of a new game: what the editors do to the tiles does not change them. nullptr as for make_tiles().
+[[nodiscard]] auto copy_for_game(const Tiles& tiles, std::string& out_error) -> std::shared_ptr<const Tiles>;
 
 class Map;
 

@@ -64,6 +64,7 @@ public:
     void set_parameters  (const Game_parameters& parameters);
     void open_lobby      ();
     void on_continue_opened(const std::string& file_name); // the lobby of a game that goes on from this file
+    void on_definitions_refused(const std::string& reason); // no lobby: a game can not have what the editors made
     void on_lobby_opened (Host_result result); // what open_lobby() led to, also when there is no lobby
 
     [[nodiscard]] auto get_parameters() const -> const Game_parameters&;
@@ -92,7 +93,7 @@ private:
     Map_editor&    m_map_editor;
     Menu_window&   m_menu_window;
     Tile_renderer& m_tile_renderer;
-    const Tiles&   m_tiles;
+    const Tiles&   m_tiles; // of the editors, for the next game
 
     Host_settings   m_settings;
     bool            m_is_name_valid{true};
@@ -101,6 +102,7 @@ private:
     Game_parameters m_parameters;
     Host_result     m_host_result{Host_result::ok}; // of the last attempt to open the lobby or start the game
 
+    std::string     m_definition_error; // of the last attempt to open the lobby
     std::string     m_continued_file;
 
     std::vector<std::string> m_addresses; // of this computer, when the lobby was opened

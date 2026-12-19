@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -16,6 +17,7 @@ namespace erhe::imgui { class Imgui_windows; }
 
 namespace hextiles {
 
+class Game;
 class Menu_window;
 class Tile_renderer;
 class Tiles;
@@ -27,9 +29,10 @@ public:
     Oracle_window(
         erhe::imgui::Imgui_renderer& imgui_renderer,
         erhe::imgui::Imgui_windows&  imgui_windows,
+        const Game&                  game,
         Menu_window&                 menu_window,
         Tile_renderer&               tile_renderer,
-        const Tiles&                 tiles
+        const Tiles&                 tiles // of the editors, shown while no game is open
     );
 
     // Implements Imgui_window
@@ -40,7 +43,10 @@ public:
     void open();
     void open(const Duel& duel); // with this pair; the caller decides what to assume of a unit it does not know
 
+    void on_game_changed(); // another game is open, or none
+
     [[nodiscard]] auto get_explorer() const -> const Oracle_explorer&;
+    [[nodiscard]] auto get_tiles   () const -> const Tiles&; // that are shown
 
 private:
     enum class Detail : unsigned int {
@@ -67,6 +73,8 @@ private:
         int row   {-1};
         int column{-1};
     };
+
+    void update_definitions();
 
     // Above the matrix
     void header_imgui    ();
@@ -102,8 +110,10 @@ private:
 
     Menu_window&    m_menu_window;
     Tile_renderer&  m_tile_renderer;
-    const Tiles&    m_tiles;
-    Oracle_explorer m_explorer;
+    const Game&     m_game;
+    const Tiles&    m_program_tiles;
+    std::shared_ptr<const Tiles>     m_game_tiles; // nullptr: those of the program are shown
+    std::unique_ptr<Oracle_explorer> m_explorer;   // of the tiles that are shown
     bool            m_is_shown        {false};
     Detail          m_requested_detail{Detail::none}; // the tab to select in this frame
     Place           m_pointed;                        // in the last frame

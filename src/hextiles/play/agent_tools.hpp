@@ -8,6 +8,7 @@
 #include "player_control.hpp"
 #include "state_text.hpp"
 
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -36,7 +37,7 @@ public:
 class Agent_tools
 {
 public:
-    explicit Agent_tools(const Tiles& tiles);
+    Agent_tools();
     ~Agent_tools() noexcept;
     Agent_tools(const Agent_tools&) = delete;
     auto operator=(const Agent_tools&) -> Agent_tools& = delete;
@@ -72,13 +73,22 @@ private:
     void on_change(Control_change change);
     void take_order_ends();
 
-    const Tiles&               m_tiles;
-    Agent_names                m_names;
+    // All that keeps the definitions of a game, or names made from them
+    class Parts
+    {
+    public:
+        Parts(std::shared_ptr<const Tiles> tiles, Player_control& control);
+
+        std::shared_ptr<const Tiles> tiles;
+        Agent_names                  names;
+        Agent_orders                 agent_orders;
+        Command_batch                batch;
+        State_text                   state_text;
+        Moves_text                   moves_text;
+    };
+
     Player_control             m_control;
-    Agent_orders               m_agent_orders;
-    Command_batch              m_batch;
-    State_text                 m_state_text;
-    Moves_text                 m_moves_text;
+    std::unique_ptr<Parts>     m_parts; // nullptr before the first session; made again for a game with other definitions
     Session*                   m_session{nullptr};
     std::vector<Order_end>     m_order_ends; // scratch
     std::vector<std::string>   m_sentry_news; // scratch

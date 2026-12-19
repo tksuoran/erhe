@@ -1,5 +1,9 @@
 #include "session.hpp"
 
+#include "definition_hash.hpp"
+
+#include "erhe_verify/verify.hpp"
+
 #include <algorithm>
 #include <utility>
 
@@ -16,7 +20,12 @@ auto c_str(const Session_state state) -> const char*
     }
 }
 
-Session::Session() = default;
+Session::Session(std::shared_ptr<const Tiles> tiles)
+    : m_first_tiles{std::move(tiles)}
+    , m_tiles      {m_first_tiles}
+{
+    ERHE_VERIFY(m_first_tiles != nullptr);
+}
 
 Session::~Session() noexcept = default;
 
@@ -48,6 +57,28 @@ void Session::set_message_handler(Message_handler handler)
 void Session::set_message_result_handler(Message_result_handler handler)
 {
     m_message_result_handler = std::move(handler);
+}
+
+auto Session::get_tiles() const -> const std::shared_ptr<const Tiles>&
+{
+    return m_tiles;
+}
+
+auto Session::has_own_definitions() const -> bool
+{
+    return m_has_own_definitions;
+}
+
+void Session::set_tiles(std::shared_ptr<const Tiles> tiles)
+{
+    m_tiles               = std::move(tiles);
+    m_has_own_definitions = get_definition_hash(*m_tiles) != get_definition_hash(*m_first_tiles);
+}
+
+void Session::reset_tiles()
+{
+    m_tiles               = m_first_tiles;
+    m_has_own_definitions = false;
 }
 
 auto Session::get_messages() const -> std::span<const Player_message>

@@ -91,13 +91,13 @@ protected:
     std::vector<Game_state>         states; // of every position
     std::vector<Game_event>         events;
     Random                          random{77};
-    Replay_control                  control{get_tiles()};
+    Replay_control                  control;
     std::vector<Control_change>     changes;
 };
 
 TEST_F(Replay_control_test, a_growing_recording_is_followed_with_the_pace_of_the_given_time)
 {
-    control.open(recording);
+    control.open(get_shared_tiles(), recording);
     EXPECT_TRUE(control.is_open());
     EXPECT_EQ(changes, std::vector<Control_change>{Control_change::view});
     expect_view(0, no_player);
@@ -145,7 +145,7 @@ TEST_F(Replay_control_test, a_growing_recording_is_followed_with_the_pace_of_the
 TEST_F(Replay_control_test, pause_and_live)
 {
     ASSERT_NO_FATAL_FAILURE(grow(30));
-    control.open(recording);
+    control.open(get_shared_tiles(), recording);
     control.update(1.0);
     control.update(9.0);
     EXPECT_EQ(control.get_position(), 0u) << "it opens paused";
@@ -185,7 +185,7 @@ TEST_F(Replay_control_test, pause_and_live)
 TEST_F(Replay_control_test, steps_by_command_round_and_turn)
 {
     ASSERT_NO_FATAL_FAILURE(grow(300));
-    control.open(recording);
+    control.open(get_shared_tiles(), recording);
     const auto get_moment = [this](const std::size_t position, const Replay_unit unit) -> std::vector<int> {
         const Game_state& at = states[position];
         return (unit == Replay_unit::turn) ? std::vector<int>{at.turn} : std::vector<int>{at.turn, at.round, at.current_player};
@@ -239,7 +239,7 @@ TEST_F(Replay_control_test, steps_by_command_round_and_turn)
 TEST_F(Replay_control_test, the_view_and_the_reports_follow_the_chosen_player_and_the_position)
 {
     ASSERT_NO_FATAL_FAILURE(grow(280));
-    control.open(recording);
+    control.open(get_shared_tiles(), recording);
     control.go_to(280);
     const std::vector<std::string> all_reports = get_texts();
     ASSERT_FALSE(all_reports.empty());
@@ -273,7 +273,7 @@ TEST_F(Replay_control_test, the_view_and_the_reports_follow_the_chosen_player_an
 TEST_F(Replay_control_test, the_selection_shows_units_of_everyone_and_follows_them)
 {
     ASSERT_NO_FATAL_FAILURE(end_rounds(1));
-    control.open(recording);
+    control.open(get_shared_tiles(), recording);
     changes.clear();
     for (const int player : {0, 1}) {
         const std::vector<Unit>::const_iterator settler = std::find_if(
@@ -302,7 +302,7 @@ TEST_F(Replay_control_test, the_selection_shows_units_of_everyone_and_follows_th
 TEST_F(Replay_control_test, a_recording_that_does_not_fit_has_no_game)
 {
     ++recording->header.rules_version;
-    control.open(recording);
+    control.open(get_shared_tiles(), recording);
     EXPECT_FALSE(control.is_open());
     EXPECT_EQ(control.get_view(), nullptr);
     EXPECT_FALSE(control.get_error().empty());
@@ -331,7 +331,7 @@ TEST_F(Replay_control_test, a_recording_that_does_not_fit_has_no_game)
 TEST_F(Replay_control_test, the_timeline_of_a_file_is_whole_at_once_and_that_of_a_live_game_follows_the_recording)
 {
     ASSERT_NO_FATAL_FAILURE(grow(1000));
-    control.open(recording, Replay_source::file);
+    control.open(get_shared_tiles(), recording, Replay_source::file);
     EXPECT_EQ(control.get_source(), Replay_source::file);
     EXPECT_EQ(control.get_index_end(), 1000u);
     EXPECT_EQ(control.get_timeline().get_count(), 1000u);
@@ -340,8 +340,8 @@ TEST_F(Replay_control_test, the_timeline_of_a_file_is_whole_at_once_and_that_of_
     EXPECT_EQ(control.get_index_entry(1000), nullptr);
     EXPECT_EQ(control.get_index_entry(0)->turn, 1);
 
-    Replay_control live{get_tiles()};
-    live.open(recording);
+    Replay_control live;
+    live.open(get_shared_tiles(), recording);
     EXPECT_EQ(live.get_source(), Replay_source::live);
     EXPECT_LT(live.get_index_end(), 1000u) << "the part ahead is taken a few commands at a time";
     const std::size_t first_count = live.get_index_end();
@@ -367,7 +367,7 @@ TEST_F(Replay_control_test, the_timeline_of_a_file_is_whole_at_once_and_that_of_
 TEST_F(Replay_control_test, jumps_go_to_the_next_and_the_previous_battle_capture_and_elimination)
 {
     ASSERT_NO_FATAL_FAILURE(grow(1500));
-    control.open(recording, Replay_source::file);
+    control.open(get_shared_tiles(), recording, Replay_source::file);
     struct Kind
     {
         Replay_marker marker;
@@ -420,7 +420,7 @@ TEST_F(Replay_control_test, jumps_go_to_the_next_and_the_previous_battle_capture
 TEST_F(Replay_control_test, a_drag_moves_the_view_at_once_and_makes_the_reports_when_it_ends)
 {
     ASSERT_NO_FATAL_FAILURE(grow(900));
-    control.open(recording, Replay_source::file);
+    control.open(get_shared_tiles(), recording, Replay_source::file);
     control.go_to(450);
     const int builds_before = control.get_report_build_count();
     control.play();
@@ -443,8 +443,8 @@ TEST_F(Replay_control_test, a_drag_moves_the_view_at_once_and_makes_the_reports_
     ASSERT_NO_FATAL_FAILURE(expect_view(300, no_player));
 
     // The same reports as a jump to the position makes
-    Replay_control jumped{get_tiles()};
-    jumped.open(recording, Replay_source::file);
+    Replay_control jumped;
+    jumped.open(get_shared_tiles(), recording, Replay_source::file);
     jumped.go_to(300);
     std::vector<std::string> jumped_texts;
     for (const Report& report : jumped.get_reports().get_reports()) {
@@ -479,7 +479,7 @@ TEST_F(Replay_control_test, messages_appear_for_the_whole_map_and_for_those_who_
         }
         return texts;
     };
-    control.open(recording, Replay_source::file);
+    control.open(get_shared_tiles(), recording, Replay_source::file);
     EXPECT_TRUE(get_texts().empty());
     control.go_to(60);
     EXPECT_EQ(get_texts(), (std::vector<std::string>{"Bob to Ann: Peace? %s", "Ann wrote: I do not trust Bob", "Ann to all: Hello"}));
@@ -507,7 +507,7 @@ TEST_F(Replay_control_test, notes_appear_in_the_reports_of_the_whole_map_in_step
         }
         return texts;
     };
-    control.open(recording, Replay_source::file);
+    control.open(get_shared_tiles(), recording, Replay_source::file);
     EXPECT_EQ(count_notes(), std::vector<std::string>{"Bob wrote: Before the first command"});
     control.go_to(39);
     EXPECT_EQ(count_notes().size(), 1u);
@@ -558,7 +558,7 @@ TEST_F(Replay_control_test, a_click_on_a_report_moves_the_position_to_it)
 {
     ASSERT_NO_FATAL_FAILURE(grow(600));
     recording->notes.push_back(Recorded_note{.player = 0, .position = 500, .text = "Here"});
-    control.open(recording, Replay_source::file);
+    control.open(get_shared_tiles(), recording, Replay_source::file);
     control.go_to(600);
     ASSERT_FALSE(control.get_reports().get_reports().empty());
     for (const Report& report : control.get_reports().get_reports()) {
@@ -596,7 +596,7 @@ TEST_F(Replay_control_test, a_click_on_a_report_moves_the_position_to_it)
 TEST_F(Replay_control_test, the_timeline_draws_from_columns_that_are_made_again_only_when_something_changed)
 {
     ASSERT_NO_FATAL_FAILURE(grow(1200));
-    control.open(recording, Replay_source::file);
+    control.open(get_shared_tiles(), recording, Replay_source::file);
     Replay_timeline& timeline = control.get_timeline();
     EXPECT_EQ(timeline.get_build_count(), 0);
     const std::span<const Timeline_column> columns = timeline.get_columns(300, control.get_end());

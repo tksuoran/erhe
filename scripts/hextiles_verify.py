@@ -37,7 +37,8 @@ Groups; without an --only-* option all of them run:
                  observes: the protocol and the tools before the game, a game of two agents to a winner with a lost connection and a process
                  that is killed and started again, a capture, a refused agent, a bot process; what the results name is compared with the replay
   --only-continue messages between two players; a host that is killed twice and whose game goes on from its recording, from the
-                 Replays window and with --continue; a game that is over, and one of bots
+                 Replays window and with --continue; a game that is over, and one of bots; a game of a program with other unit
+                 types, which a client with the shipped ones joins, and which programs with the shipped ones continue and show
   --only-launcher scripts/hextiles_agents.py with scripts/hextiles_fake_claude.py in place of claude, against a host that observes: the
                  directories and commands of --dry-run, what is refused, a game of two stand-ins of which one ends its session early and
                  is started again, the table at the end, the isolation flags, a game of three with a player who is out, a stop by
@@ -3285,6 +3286,8 @@ def play_continued_games(host, client, players):
     result = subprocess.run([host.executable, "--headless", "--continue", path], cwd=host.working_directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
     check(result.returncode != 0 and "The game is over" in result.stdout, f"and the program ends without a window: {result.stdout.strip().splitlines()[-1]}")
     continue_bots(host)
+    check_own_definitions(host, client, players)
+    check(host.quit() == 0, "the host quits")
 
 
 def continue_bots(host):
@@ -3302,7 +3305,94 @@ def continue_bots(host):
     check(view["is_observer"] and view["bot_count"] == 2 and view["replay"]["position"] >= count, f"the bots take their seats, and the host observes from command {count} on")
     host.screenshot("30_bots_go_on")
     leave_game(host)
-    check(host.quit() == 0, "the host quits")
+
+
+OTHER_SETTLER = {"hitpoints": 21, "production_time": 12}
+
+
+def make_directory_with_other_definitions(path):
+    """A working directory whose res/hextiles is a copy with another Settler; returns the hit points of the shipped one."""
+    make_working_directory(path)
+    resources = os.path.join(path, "res")
+    if os.path.islink(resources):
+        os.unlink(resources)
+        os.makedirs(resources)
+        for name in os.listdir(os.path.join(REPO_ROOT, "res")):
+            if name != "hextiles":
+                os.symlink(os.path.join(REPO_ROOT, "res", name), os.path.join(resources, name))
+    shutil.copytree(os.path.join(REPO_ROOT, "res", "hextiles"), os.path.join(resources, "hextiles"), dirs_exist_ok=True)
+    types_path = os.path.join(resources, "hextiles", "unit_types_v2.json")
+    with open(types_path, encoding="utf-8") as file:
+        types = json.load(file)
+    settler = next(unit for unit in types["unit_types"] if unit["name"] == "Settler")
+    shipped = settler["hitpoints"]
+    settler.update(OTHER_SETTLER)
+    with open(types_path, "w", encoding="utf-8") as file:
+        json.dump(types, file)
+    return shipped
+
+
+def settler_hit_points(player):
+    return [unit["hit_points"] for unit in units_of_type(player.view, "Settler")]
+
+
+def check_own_definitions(host, client, players):
+    """A game of a program with other definitions is played, continued and shown with them by programs with the shipped ones."""
+    directory = host.working_directory + "_definitions"
+    shipped = make_directory_with_other_definitions(directory)
+    other = OTHER_SETTLER["hitpoints"]
+    shutil.rmtree(os.path.join(directory, RECORDING_DIRECTORY), ignore_errors=True)
+    maker = Player("maker", host.executable, directory, "hextiles_verify_definitions")
+    players.append(maker)
+    client.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
+    port = find_free_port()
+    maker.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+    view = join_again(client, "Bob", port, {"wait": {"state": "lobby"}})
+    check(view["has_own_definitions"] and not maker.view["has_own_definitions"], "a player with other definitions joins and gets those of the host")
+    client.screenshot("40_lobby_with_own_definitions")
+    maker.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    client.play({"wait": {"own_turn": False}})
+    check(settler_hit_points(maker) == [other] and settler_hit_points(client) == [other], f"both have settlers with {other} hit points, not with {shipped}")
+    finish_turn(maker, client)
+    finish_turn(client, maker)
+    turn = maker.view["turn"]
+    maker.stop()
+    path = recording_paths(directory)[-1]
+    target = os.path.join(host.working_directory, RECORDING_DIRECTORY)
+    shutil.rmtree(target, ignore_errors=True)
+    os.makedirs(target)
+    shutil.copy(path, target)
+    client.play({"wait": {"state": "closed"}}, click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
+
+    # In a program with the shipped definitions
+    view = host.play(click("Continue Game", "Menu"), {"wait": {"min_replays": 1}})
+    check([row["status"] for row in view["replays"]["rows"]] == ["ok"] and has_item(host, "Continue", "Replays") and not has_item(host, "Open", "Replays"), "Continue Game lists it")
+    host.screenshot("41_continue_game")
+    view = host.play(click("Continue", "Replays"), {"wait": {"state": "lobby"}})
+    check(view["has_own_definitions"] and view["lobby_turn"] == turn, "the lobby of a game with its own definitions opens")
+    host.screenshot("42_lobby_of_the_host")
+    view = join_again(client, "Bob", last_connection(host)["host_port"], {"wait": {"state": "lobby"}})
+    check(view["has_own_definitions"], "the client gets them too")
+    host.play({"wait": {"open_seats": 0}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    client.play({"wait": {"own_turn": False}})
+    check(settler_hit_points(host) == [other] and settler_hit_points(client) == [other], "and it goes on with the old values")
+    host.play(click("Battle Oracle", "Game"), {"wait": {"item": {"item": "Close", "window": "Battle Oracle"}}}, {"screenshot": host._path("43_oracle.png")}, click("Close", "Battle Oracle"))
+    finish_turn(host, client)
+    finish_turn(client, host)
+    check(host.view["turn"] == turn + 1, "for another turn")
+    host.play(click("Leave Game", "Game"), {"wait": {"item": "Stay"}}, {"screenshot": host._path("44_leave.png")}, click("Leave"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
+
+    view = open_replays(host, 2)
+    check([row["status"] for row in view["replays"]["rows"]] == ["ok", "ok"], "Replays lists the old file and the new one")
+    view = host.play(click("Open", "Replays", 0), {"wait": {"reviewing": True, "replay": True}})
+    view = host.play({"replay_to": view["replay"]["end"]}, {"wait": {"replay_at_end": True}})
+    check(view["replay"]["error"] == "" and view["has_own_definitions"] and other in settler_hit_points(host), "the new one is shown to its end with its own definitions")
+    host.play(click("Close Recording", "Game"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
+    client.play({"wait": {"state": "closed"}}, click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
+    start_short_game(host, client)
+    check(not host.view["has_own_definitions"] and not client.view["has_own_definitions"] and settler_hit_points(host) == [shipped] and settler_hit_points(client) == [shipped],
+          "a new game has the definitions of the program again")
+    leave_game(host)
 
 
 # ---- --only-launcher: scripts/hextiles_agents.py with a stand-in for claude ----

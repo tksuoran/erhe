@@ -1,3 +1,4 @@
+#include "definition_hash.hpp"
 #include "session_fixture.hpp"
 
 #include "bot_player.hpp"
@@ -194,7 +195,7 @@ protected:
     void start_bots(const std::vector<std::string>& names)
     {
         for (const std::string& name : names) {
-            bots.push_back(std::make_unique<Bot_player>(get_tiles(), uint64_t{7}));
+            bots.push_back(std::make_unique<Bot_player>(get_shared_tiles(), uint64_t{7}));
             ASSERT_TRUE(bots.back()->connect("127.0.0.1", port, name));
             ASSERT_TRUE(poll_bots_until([this]() -> bool { return bots.back()->get_session().get_session_state() == Session_state::lobby; }));
         }
@@ -225,7 +226,7 @@ TEST_F(Recording_file_test, commands_and_notes_come_back_from_the_file_as_they_w
     ASSERT_FALSE(game.recording.notes.empty());
     const std::filesystem::path path = game.path;
     game.close();
-    const Recording_result read = read_recording_file(get_tiles(), path);
+    const Recording_result read = read_recording_file(get_shared_tiles(), path);
     ASSERT_EQ(read.recording_status, Recording_status::ok) << read.message;
     EXPECT_FALSE(read.dropped_last_line);
     ASSERT_NE(read.recording, nullptr);
@@ -251,17 +252,17 @@ TEST_F(Recording_file_test, a_cut_last_line_is_dropped_and_nothing_before_it_is_
     ASSERT_GT(lines.size(), 3u);
     const std::string complete = join_lines(std::vector<std::string>{lines.begin(), lines.end() - 1});
     for (std::size_t cut = 1; cut < lines.back().size(); cut += 7) {
-        const Recording_result result = read_recording_text(get_tiles(), complete + lines.back().substr(0, cut));
+        const Recording_result result = read_recording_text(get_shared_tiles(), complete + lines.back().substr(0, cut));
         ASSERT_EQ(result.recording_status, Recording_status::ok) << "cut at " << cut << ": " << result.message;
         EXPECT_TRUE(result.dropped_last_line);
-        const Recording_result whole = read_recording_text(get_tiles(), complete);
+        const Recording_result whole = read_recording_text(get_shared_tiles(), complete);
         ASSERT_EQ(whole.recording_status, Recording_status::ok);
         EXPECT_FALSE(whole.dropped_last_line);
         EXPECT_TRUE(*result.recording == *whole.recording);
     }
     // A header that is cut has no game
-    EXPECT_EQ(read_recording_text(get_tiles(), lines.front().substr(0, 100)).recording_status, Recording_status::empty);
-    EXPECT_EQ(read_recording_text(get_tiles(), "").recording_status, Recording_status::empty);
+    EXPECT_EQ(read_recording_text(get_shared_tiles(), lines.front().substr(0, 100)).recording_status, Recording_status::empty);
+    EXPECT_EQ(read_recording_text(get_shared_tiles(), "").recording_status, Recording_status::empty);
 }
 
 TEST_F(Recording_file_test, a_broken_line_in_the_middle_refuses_the_file_and_names_the_line)
@@ -271,7 +272,7 @@ TEST_F(Recording_file_test, a_broken_line_in_the_middle_refuses_the_file_and_nam
     game.close();
     std::vector<std::string> lines = split_lines(read_text(path));
     lines[4] = "{\"type\":\"command\",";
-    const Recording_result result = read_recording_text(get_tiles(), join_lines(lines));
+    const Recording_result result = read_recording_text(get_shared_tiles(), join_lines(lines));
     EXPECT_EQ(result.recording_status, Recording_status::bad_line);
     EXPECT_NE(result.message.find("Line 5"), std::string::npos) << result.message;
     EXPECT_EQ(result.recording, nullptr);
@@ -284,18 +285,18 @@ TEST_F(Recording_file_test, every_refusal_has_its_own_result_and_names_both_valu
     game.close();
     const std::string text = read_text(path);
 
-    Recording_result result = read_recording_text(get_tiles(), replace_first(text, "\"format\":1,", "\"format\":77,"));
+    Recording_result result = read_recording_text(get_shared_tiles(), replace_first(text, "\"format\":1,", "\"format\":77,"));
     EXPECT_EQ(result.recording_status, Recording_status::format_version);
     EXPECT_NE(result.message.find("77"), std::string::npos) << result.message;
     EXPECT_NE(result.message.find(std::to_string(recording_format_version)), std::string::npos) << result.message;
 
-    result = read_recording_text(get_tiles(), replace_first(text, "\"rules_version\":" + std::to_string(rules_version) + ",", "\"rules_version\":55,"));
+    result = read_recording_text(get_shared_tiles(), replace_first(text, "\"rules_version\":" + std::to_string(rules_version) + ",", "\"rules_version\":55,"));
     EXPECT_EQ(result.recording_status, Recording_status::rules_version);
     EXPECT_NE(result.message.find("55"), std::string::npos) << result.message;
     EXPECT_NE(result.message.find(std::to_string(rules_version)), std::string::npos) << result.message;
 
     const std::string hash = std::to_string(game.recording.header.definition_hash);
-    result = read_recording_text(get_tiles(), replace_first(text, "\"definition_hash\":" + hash, "\"definition_hash\":4096"));
+    result = read_recording_text(get_shared_tiles(), replace_first(text, "\"definition_hash\":" + hash, "\"definition_hash\":4096"));
     EXPECT_EQ(result.recording_status, Recording_status::definitions);
     EXPECT_NE(result.message.find("0000000000001000"), std::string::npos) << result.message;
     char expected[32];
@@ -304,11 +305,50 @@ TEST_F(Recording_file_test, every_refusal_has_its_own_result_and_names_both_valu
 
     // The list tells the same of a file that does not open, without reading the rest
     write_text(directory / "2000-01-01_00-00-00_old.jsonl", replace_first(text, "\"format\":1,", "\"format\":77,"));
-    const Recording_summary summary = read_recording_summary(get_tiles(), directory / "2000-01-01_00-00-00_old.jsonl");
+    const Recording_summary summary = read_recording_summary(get_shared_tiles(), directory / "2000-01-01_00-00-00_old.jsonl");
     EXPECT_EQ(summary.recording_status, Recording_status::format_version);
     EXPECT_NE(summary.message.find("77"), std::string::npos);
 
-    EXPECT_EQ(read_recording_file(get_tiles(), directory / "none.jsonl").recording_status, Recording_status::cannot_open);
+    EXPECT_EQ(read_recording_file(get_shared_tiles(), directory / "none.jsonl").recording_status, Recording_status::cannot_open);
+}
+
+TEST_F(Recording_file_test, definitions_that_can_not_be_used_refuse_the_file_and_tell_why)
+{
+    Written_game game{directory, 10};
+    const std::filesystem::path path = game.path;
+    game.close();
+    const std::string text = read_text(path);
+    const Recording_result whole = read_recording_text(get_shared_tiles(), text);
+    ASSERT_EQ(whole.recording_status, Recording_status::ok) << whole.message;
+    EXPECT_EQ(get_definition_hash(*whole.tiles), game.recording.header.definition_hash);
+
+    const auto expect_refused = [this, &path](const std::string& changed, const std::string& reason) -> void {
+        const Recording_result result = read_recording_text(get_shared_tiles(), changed);
+        EXPECT_EQ(result.recording_status, Recording_status::definitions);
+        EXPECT_NE(result.message.find(reason), std::string::npos) << result.message;
+        EXPECT_EQ(result.recording, nullptr);
+        EXPECT_EQ(result.tiles, nullptr);
+        write_text(path, changed);
+        const std::vector<Recording_summary> summaries = list_recordings(get_shared_tiles(), directory);
+        ASSERT_EQ(summaries.size(), 1u);
+        EXPECT_EQ(summaries[0].recording_status, Recording_status::definitions);
+        EXPECT_EQ(summaries[0].message, result.message);
+        EXPECT_EQ(summaries[0].players.size(), 2u);
+    };
+    // Texts that can be used, but are not those of the hash
+    expect_refused(replace_first(text, "\\\"hitpoints\\\":15", "\\\"hitpoints\\\":16"), "and those in it are");
+    expect_refused(replace_first(text, "\\\"hitpoints\\\":15", "\\\"hitpoints\\\":-16"), "unit type 1 (Settler): hitpoints is -16");
+    expect_refused(replace_first(text, "unit_types_v2.json", "unit_types_v1.json"), "does not read the file unit_types_v1.json");
+
+    // Without texts only the own ones can be meant
+    const std::size_t begin = text.find("\"definitions\":[") + 15;
+    const std::size_t end   = text.find("],\"format\":", begin);
+    const std::string none  = text.substr(0, begin) + text.substr(end);
+    const Recording_result own = read_recording_text(get_shared_tiles(), none);
+    ASSERT_EQ(own.recording_status, Recording_status::ok) << own.message;
+    EXPECT_EQ(own.tiles, get_shared_tiles());
+    EXPECT_EQ(read_recording_text(make_other_tiles(), none).recording_status, Recording_status::definitions);
+    EXPECT_EQ(read_recording_text(make_other_tiles(), text).recording_status, Recording_status::ok);
 }
 
 TEST_F(Recording_file_test, a_line_that_no_game_writes_refuses_the_file_before_anything_is_made_of_it)
@@ -339,7 +379,7 @@ TEST_F(Recording_file_test, a_line_that_no_game_writes_refuses_the_file_before_a
         if (command.find(from) == std::string::npos) {
             continue; // the first command is of the other player
         }
-        const Recording_result result = read_recording_text(get_tiles(), with_line(1, replace_first(command, from, to)));
+        const Recording_result result = read_recording_text(get_shared_tiles(), with_line(1, replace_first(command, from, to)));
         EXPECT_EQ(result.recording_status, Recording_status::bad_line) << from << " -> " << to;
         EXPECT_NE(result.message.find("Line 2"), std::string::npos) << result.message;
     }
@@ -367,7 +407,7 @@ TEST_F(Recording_file_test, a_line_that_no_game_writes_refuses_the_file_before_a
         "{\"type\":\"command\",\"player\":0,\"issuer\":0,\"command\":{\"name\":\"end_round\"},\"events\":[],\"text\":\"\xff\xfe\"}"
     };
     for (const std::string& line : hostile_lines) {
-        const Recording_result result = read_recording_text(get_tiles(), with_line(2, line));
+        const Recording_result result = read_recording_text(get_shared_tiles(), with_line(2, line));
         EXPECT_EQ(result.recording_status, Recording_status::bad_line) << line << ": " << result.message;
         EXPECT_EQ(result.recording, nullptr);
     }
@@ -375,13 +415,13 @@ TEST_F(Recording_file_test, a_line_that_no_game_writes_refuses_the_file_before_a
     // After the end of the game only notes follow
     std::vector<std::string> ended = lines;
     ended.insert(ended.begin() + 2, "{\"type\":\"end\",\"winner\":-1,\"turn\":1,\"commands\":1}");
-    EXPECT_EQ(read_recording_text(get_tiles(), join_lines(ended)).recording_status, Recording_status::bad_line);
+    EXPECT_EQ(read_recording_text(get_shared_tiles(), join_lines(ended)).recording_status, Recording_status::bad_line);
 
     // A line that is too long, before it is parsed
     std::string long_line = "{\"type\":\"note\",\"player\":0,\"position\":1,\"text\":\"";
     long_line += std::string(max_recording_line_size, 'x');
     long_line += "\"}";
-    const Recording_result too_long = read_recording_text(get_tiles(), with_line(2, long_line));
+    const Recording_result too_long = read_recording_text(get_shared_tiles(), with_line(2, long_line));
     EXPECT_EQ(too_long.recording_status, Recording_status::line_too_long);
     EXPECT_NE(too_long.message.find("Line 3"), std::string::npos);
 }
@@ -409,7 +449,7 @@ TEST_F(Recording_file_test, a_header_that_no_game_has_is_refused)
         {"\"type\":\"header\"", "\"type\":\"command\""}
     };
     for (const auto& [from, to] : changes) {
-        const Recording_result result = read_recording_text(get_tiles(), replace_first(header, from, to) + "\n" + rest);
+        const Recording_result result = read_recording_text(get_shared_tiles(), replace_first(header, from, to) + "\n" + rest);
         EXPECT_NE(result.recording_status, Recording_status::ok) << from << " -> " << to;
         EXPECT_EQ(result.recording, nullptr);
     }
@@ -417,7 +457,7 @@ TEST_F(Recording_file_test, a_header_that_no_game_has_is_refused)
     // A map with too few tiles for its size, and a tile that is no terrain: the first is refused here, the second by the replay
     const std::size_t tiles_at = header.find("\"tiles\":[");
     ASSERT_NE(tiles_at, std::string::npos);
-    const Recording_result few = read_recording_text(get_tiles(), header.substr(0, tiles_at + 9) + "1,2,3]}" + header.substr(header.find("]}", tiles_at) + 2) + "\n" + rest);
+    const Recording_result few = read_recording_text(get_shared_tiles(), header.substr(0, tiles_at + 9) + "1,2,3]}" + header.substr(header.find("]}", tiles_at) + 2) + "\n" + rest);
     EXPECT_EQ(few.recording_status, Recording_status::bad_header);
 }
 
@@ -430,26 +470,26 @@ TEST_F(Recording_file_test, a_file_over_the_limit_is_refused_before_it_is_read)
         file << "x";
     }
     std::filesystem::resize_file(path, max_recording_file_size + 1); // a hole, no disk is used
-    const Recording_result result = read_recording_file(get_tiles(), path);
+    const Recording_result result = read_recording_file(get_shared_tiles(), path);
     EXPECT_EQ(result.recording_status, Recording_status::too_large);
     EXPECT_NE(result.message.find(std::to_string(max_recording_file_size)), std::string::npos);
-    EXPECT_EQ(read_recording_summary(get_tiles(), path).recording_status, Recording_status::line_too_long) << "no line feed within the limit of a header";
+    EXPECT_EQ(read_recording_summary(get_shared_tiles(), path).recording_status, Recording_status::line_too_long) << "no line feed within the limit of a header";
 }
 
 TEST_F(Recording_file_test, the_lock_of_the_writer_keeps_the_file_from_being_opened_until_it_ends)
 {
     Written_game game{directory, 8};
     const std::filesystem::path path = game.path;
-    EXPECT_EQ(read_recording_file(get_tiles(), path).recording_status, Recording_status::locked);
-    const Recording_summary locked = read_recording_summary(get_tiles(), path);
+    EXPECT_EQ(read_recording_file(get_shared_tiles(), path).recording_status, Recording_status::locked);
+    const Recording_summary locked = read_recording_summary(get_shared_tiles(), path);
     EXPECT_EQ(locked.recording_status, Recording_status::locked);
     EXPECT_FALSE(locked.message.empty());
-    const std::vector<Recording_summary> list = list_recordings(get_tiles(), directory);
+    const std::vector<Recording_summary> list = list_recordings(get_shared_tiles(), directory);
     ASSERT_EQ(list.size(), 1u);
     EXPECT_EQ(list.front().recording_status, Recording_status::locked);
     game.close();
-    EXPECT_EQ(read_recording_file(get_tiles(), path).recording_status, Recording_status::ok);
-    EXPECT_EQ(read_recording_summary(get_tiles(), path).recording_status, Recording_status::ok);
+    EXPECT_EQ(read_recording_file(get_shared_tiles(), path).recording_status, Recording_status::ok);
+    EXPECT_EQ(read_recording_summary(get_shared_tiles(), path).recording_status, Recording_status::ok);
 }
 
 TEST_F(Recording_file_test, a_recording_is_never_overwritten_and_two_games_of_one_second_have_two_files)
@@ -465,7 +505,7 @@ TEST_F(Recording_file_test, a_recording_is_never_overwritten_and_two_games_of_on
     third.close();
     EXPECT_EQ(count_files(), 3);
     int finished_count = 0;
-    for (const Recording_summary& summary : list_recordings(get_tiles(), directory)) {
+    for (const Recording_summary& summary : list_recordings(get_shared_tiles(), directory)) {
         ASSERT_EQ(summary.recording_status, Recording_status::ok) << summary.message;
         ++finished_count;
     }
@@ -508,9 +548,9 @@ TEST_F(Recording_file_test, the_list_reads_the_first_and_the_last_lines_only_and
     std::vector<std::string> lines = split_lines(read_text(old_path));
     lines.insert(lines.begin() + 5, std::string{"garbage"});
     write_text(old_path, join_lines(lines));
-    EXPECT_EQ(read_recording_file(get_tiles(), old_path).recording_status, Recording_status::bad_line);
+    EXPECT_EQ(read_recording_file(get_shared_tiles(), old_path).recording_status, Recording_status::bad_line);
 
-    const std::vector<Recording_summary> list = list_recordings(get_tiles(), directory);
+    const std::vector<Recording_summary> list = list_recordings(get_shared_tiles(), directory);
     ASSERT_EQ(list.size(), 2u);
     EXPECT_EQ(list[0].path, new_path);
     EXPECT_EQ(list[0].started, 1'800'000'000);
@@ -524,7 +564,7 @@ TEST_F(Recording_file_test, the_list_reads_the_first_and_the_last_lines_only_and
     // A cut last line does not make the file unknown to the list
     const std::string text = read_text(new_path);
     write_text(new_path, text.substr(0, text.size() - 20));
-    EXPECT_EQ(read_recording_summary(get_tiles(), new_path).recording_status, Recording_status::ok);
+    EXPECT_EQ(read_recording_summary(get_shared_tiles(), new_path).recording_status, Recording_status::ok);
 }
 
 TEST_F(Recording_file_test, a_file_refused_for_its_rules_or_definitions_still_shows_who_played_and_when)
@@ -534,7 +574,7 @@ TEST_F(Recording_file_test, a_file_refused_for_its_rules_or_definitions_still_sh
     game.close();
     const std::string text = read_text(path);
     write_text(path, replace_first(text, "\"rules_version\":" + std::to_string(rules_version) + ",", "\"rules_version\":55,"));
-    Recording_summary summary = read_recording_summary(get_tiles(), path);
+    Recording_summary summary = read_recording_summary(get_shared_tiles(), path);
     EXPECT_EQ(summary.recording_status, Recording_status::rules_version);
     EXPECT_NE(summary.message.find("55"), std::string::npos) << summary.message;
     EXPECT_EQ(summary.started, 1'750'000'000);
@@ -543,7 +583,7 @@ TEST_F(Recording_file_test, a_file_refused_for_its_rules_or_definitions_still_sh
 
     // A format that is not this one has nothing to trust
     write_text(path, replace_first(text, "\"format\":" + std::to_string(recording_format_version), "\"format\":77"));
-    summary = read_recording_summary(get_tiles(), path);
+    summary = read_recording_summary(get_shared_tiles(), path);
     EXPECT_EQ(summary.recording_status, Recording_status::format_version);
     EXPECT_TRUE(summary.players.empty());
     EXPECT_EQ(summary.started, 0);
@@ -556,16 +596,16 @@ TEST_F(Recording_file_test, a_winner_that_is_not_among_the_players_does_not_end_
     game.close();
     const std::string text = read_text(path);
     write_text(path, text + "{\"commands\":20,\"turn\":3,\"type\":\"end\",\"winner\":2}\n");
-    Recording_summary summary = read_recording_summary(get_tiles(), path);
+    Recording_summary summary = read_recording_summary(get_shared_tiles(), path);
     EXPECT_EQ(summary.recording_status, Recording_status::ok);
     EXPECT_FALSE(summary.is_finished);
     EXPECT_EQ(summary.winner, no_player);
     write_text(path, text + "{\"commands\":20,\"turn\":3,\"type\":\"end\",\"winner\":1}\n");
-    summary = read_recording_summary(get_tiles(), path);
+    summary = read_recording_summary(get_shared_tiles(), path);
     EXPECT_TRUE(summary.is_finished);
     EXPECT_EQ(summary.winner, 1);
     EXPECT_EQ(summary.win_reason, Win_reason::none); // the file does not tell
-    EXPECT_NE(read_recording_file(get_tiles(), path).recording_status, Recording_status::locked);
+    EXPECT_NE(read_recording_file(get_shared_tiles(), path).recording_status, Recording_status::locked);
 }
 
 // Rule R19
@@ -595,13 +635,13 @@ TEST_F(Recording_file_test, a_game_that_the_turn_limit_ends)
     const std::filesystem::path path = writer->get_path();
     writer.reset();
 
-    const Recording_summary summary = read_recording_summary(get_tiles(), path);
+    const Recording_summary summary = read_recording_summary(get_shared_tiles(), path);
     EXPECT_TRUE(summary.is_finished);
     EXPECT_EQ(summary.winner,     1);
     EXPECT_EQ(summary.win_reason, Win_reason::turn_limit);
     EXPECT_EQ(summary.turn,       3);
     const std::string      text   = read_text(path);
-    const Recording_result result = read_recording_text(get_tiles(), text);
+    const Recording_result result = read_recording_text(get_shared_tiles(), text);
     ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
     EXPECT_TRUE(*result.recording == recording);
     Replay replay{get_tiles(), *result.recording};
@@ -609,7 +649,7 @@ TEST_F(Recording_file_test, a_game_that_the_turn_limit_ends)
     EXPECT_EQ(replay.get_state().winner, 1);
 
     // A file of an older program has no such parameter
-    const Recording_result older = read_recording_text(get_tiles(), replace_first(text, "\"max_turn_count\":3,", ""));
+    const Recording_result older = read_recording_text(get_shared_tiles(), replace_first(text, "\"max_turn_count\":3,", ""));
     ASSERT_EQ(older.recording_status, Recording_status::ok) << older.message;
     EXPECT_EQ(older.recording->header.parameters.max_turn_count, 0);
 }
@@ -624,8 +664,8 @@ TEST_F(Recording_file_test, notes_after_the_end_of_the_game_do_not_hide_it_from_
         text += "{\"player\":1,\"position\":20,\"text\":\"" + std::string(max_note_length, 'x') + "\",\"type\":\"note\"}\n";
     }
     write_text(path, text);
-    EXPECT_TRUE(read_recording_file(get_tiles(), path).is_finished);
-    const Recording_summary summary = read_recording_summary(get_tiles(), path);
+    EXPECT_TRUE(read_recording_file(get_shared_tiles(), path).is_finished);
+    const Recording_summary summary = read_recording_summary(get_shared_tiles(), path);
     EXPECT_TRUE(summary.is_finished);
     EXPECT_EQ(summary.winner, 1);
     EXPECT_EQ(summary.turn, 3);
@@ -646,14 +686,14 @@ TEST_F(Recorded_host, every_game_is_written_as_it_is_played_and_the_file_is_the_
     ASSERT_TRUE(poll_bots_until([&recording]() -> bool { return recording->commands.size() >= 5; }));
     ASSERT_TRUE(bots[0]->send_note("I take the road to the north"));
     ASSERT_TRUE(poll_bots_until([&recording]() -> bool { return recording->notes.size() == 1; }));
-    EXPECT_EQ(read_recording_file(get_tiles(), path).recording_status, Recording_status::locked) << "the game runs";
+    EXPECT_EQ(read_recording_file(get_shared_tiles(), path).recording_status, Recording_status::locked) << "the game runs";
     ASSERT_TRUE(poll_bots_until([this]() -> bool { return have_winner(); })) << recording->commands.size() << " commands";
     ASSERT_TRUE(bots[1]->send_note("Good game"));
     ASSERT_TRUE(poll_bots_until([&recording]() -> bool { return recording->notes.size() == 2; }));
-    EXPECT_EQ(read_recording_file(get_tiles(), path).recording_status, Recording_status::locked) << "until the host closes the game";
+    EXPECT_EQ(read_recording_file(get_shared_tiles(), path).recording_status, Recording_status::locked) << "until the host closes the game";
 
     host.close();
-    const Recording_result result = read_recording_file(get_tiles(), path);
+    const Recording_result result = read_recording_file(get_shared_tiles(), path);
     ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
     EXPECT_TRUE(result.is_finished);
     EXPECT_FALSE(result.dropped_last_line);
@@ -665,7 +705,7 @@ TEST_F(Recorded_host, every_game_is_written_as_it_is_played_and_the_file_is_the_
     EXPECT_EQ(replay.get_state().winner, bots[0]->get_session().get_view()->winner);
     EXPECT_EQ(get_state_hash(replay.get_state()), recording->commands.back().state_hash.value());
 
-    const std::vector<Recording_summary> list = list_recordings(get_tiles(), directory);
+    const std::vector<Recording_summary> list = list_recordings(get_shared_tiles(), directory);
     ASSERT_EQ(list.size(), 1u);
     EXPECT_EQ(list[0].recording_status, Recording_status::ok);
     EXPECT_TRUE(list[0].is_finished);
@@ -684,7 +724,7 @@ TEST_F(Recorded_host, names_of_players_do_not_decide_where_the_file_goes)
     EXPECT_FALSE(std::filesystem::exists(directory / "outside"));
     ASSERT_TRUE(poll_bots_until([this]() -> bool { return have_winner(); }));
     host.close();
-    const Recording_result result = read_recording_file(get_tiles(), path);
+    const Recording_result result = read_recording_file(get_shared_tiles(), path);
     ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
     EXPECT_EQ(result.recording->header.players[0].name, "../../outside") << "the names are in the file, as text";
     EXPECT_EQ(result.recording->header.players[1].name, "a/b\\c:d");
@@ -708,7 +748,7 @@ TEST_F(Recorded_host, a_client_can_not_make_the_recording_unreadable_with_the_na
     EXPECT_NE(results[0], Command_result::ok);
     EXPECT_EQ(results[1], Command_result::ok);
     host.close();
-    const Recording_result result = read_recording_file(get_tiles(), path);
+    const Recording_result result = read_recording_file(get_shared_tiles(), path);
     EXPECT_EQ(result.recording_status, Recording_status::ok) << result.message;
 }
 
@@ -762,7 +802,7 @@ TEST(Recorded_games, replay_to_their_end_with_their_hashes)
     }
     int game_count = 0;
     for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{directory}) {
-        const Recording_result result = read_recording_file(get_tiles(), entry.path());
+        const Recording_result result = read_recording_file(get_shared_tiles(), entry.path());
         if (result.recording_status == Recording_status::rules_version) {
             GTEST_LOG_(INFO) << entry.path().filename() << ": " << result.message;
             continue;
@@ -822,7 +862,7 @@ TEST_F(Recording_file_test, the_largest_battle_fits_a_line)
     RecordProperty("bytes", static_cast<int>(size));
     EXPECT_GT(size, 40000u);
     EXPECT_LT(size, max_recording_line_size);
-    const Recording_result result = read_recording_file(get_tiles(), game.path);
+    const Recording_result result = read_recording_file(get_shared_tiles(), game.path);
     ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
     EXPECT_TRUE(result.recording->commands.back().events == command.events);
 }

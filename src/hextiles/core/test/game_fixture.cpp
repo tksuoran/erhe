@@ -6,8 +6,27 @@ namespace hextiles::test {
 
 auto get_tiles() -> const Tiles&
 {
-    static const Tiles tiles{HEXTILES_TEST_RESOURCE_DIR};
+    return *get_shared_tiles();
+}
+
+auto get_shared_tiles() -> const std::shared_ptr<const Tiles>&
+{
+    static const std::shared_ptr<const Tiles> tiles = std::make_shared<const Tiles>(HEXTILES_TEST_RESOURCE_DIR);
     return tiles;
+}
+
+auto make_other_tiles() -> std::shared_ptr<const Tiles>
+{
+    Tiles tiles = get_tiles();
+    tiles.get_unit_type(infantry_unit_type).hit_points      += 7;
+    tiles.get_unit_type(infantry_unit_type).production_time += 2;
+    tiles.get_unit_type(7).attack[1]                        += 4; // Panzer
+    tiles.get_unit_type(7).move_points[0]                   += 15;
+    tiles.get_terrain_type(Terrain_default).move_cost        = 9;
+    std::string                        error;
+    const std::shared_ptr<const Tiles> other = copy_for_game(tiles, error);
+    EXPECT_NE(other, nullptr) << error;
+    return other;
 }
 
 auto make_map(const int width, const int height, const terrain_t terrain) -> Map

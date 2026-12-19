@@ -3,6 +3,7 @@
 #include "session_fixture.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace hextiles::test {
@@ -41,6 +42,7 @@ protected:
     void play    (const Game_command& command); // of the current player
     void end_turn(); // of the current player
 
+    std::shared_ptr<const Tiles>          tiles{get_shared_tiles()}; // of the game
     Game_state                            truth;
     std::vector<Game_event>               events;   // of the last command
     std::vector<Session*>                 sessions; // of the first players; nullptr for one who is away

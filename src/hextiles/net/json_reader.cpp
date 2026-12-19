@@ -126,6 +126,33 @@ auto read_command(Json_reader& reader) -> Game_command
     return End_round_command{};
 }
 
+auto to_json(const std::span<const Definition_text> texts) -> Json
+{
+    Json json = Json::array();
+    for (const Definition_text& text : texts) {
+        json.push_back(Json{{"name", text.name}, {"text", text.text}});
+    }
+    return json;
+}
+
+auto read_definition_texts(Json_reader& reader, const char* const key) -> std::vector<Definition_text>
+{
+    constexpr std::size_t        max_file_count = 16; // more than any version has
+    const Json&                  array          = reader.get_array(key);
+    std::vector<Definition_text> texts;
+    if (array.size() > max_file_count) {
+        reader.fail();
+    }
+    for (std::size_t i = 0; reader.is_ok() && (i < array.size()); ++i) {
+        Json_reader entry{array[i]};
+        texts.push_back(Definition_text{.name = entry.get_string("name"), .text = entry.get_string("text")});
+        if (!entry.is_ok()) {
+            reader.fail();
+        }
+    }
+    return texts;
+}
+
 namespace {
 
 constexpr std::size_t participant_value_count = 4;

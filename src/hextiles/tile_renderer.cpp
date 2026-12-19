@@ -82,12 +82,10 @@ auto Tile_renderer::make_program(erhe::graphics::Shader_stages_prototype&& proto
 Tile_renderer::Tile_renderer(
     erhe::graphics::Device&         graphics_device,
     erhe::graphics::Command_buffer& init_command_buffer,
-    erhe::imgui::Imgui_renderer&    imgui_renderer,
-    Tiles&                          tiles
+    erhe::imgui::Imgui_renderer&    imgui_renderer
 )
     : m_graphics_device      {graphics_device}
     , m_imgui_renderer       {imgui_renderer}
-    , m_tiles                {tiles}
     , m_fragment_outputs{
         erhe::graphics::Fragment_output{
             .name     = "out_color",
@@ -513,14 +511,18 @@ auto Tile_renderer::get_multi_unit_tile(std::array<int, Battle_type::bit_count> 
     return static_cast<unit_tile_t>(tile);
 }
 
-auto Tile_renderer::get_single_unit_tile(int player, unit_t unit, const Unit_mode mode) const -> unit_tile_t
+auto Tile_renderer::get_single_unit_tile(const int player, const unit_t unit) const -> unit_tile_t
 {
-    const unit_t icon = (mode == Unit_mode::low) ? m_tiles.get_unit_type(unit).stealth_version : unit;
     return static_cast<unit_tile_t>(
         s_single_unit_tile_offset +
         player * Unit_group::width * Unit_group::height +
-        icon
+        unit
     );
+}
+
+auto Tile_renderer::get_single_unit_tile(const Tiles& tiles, const int player, const unit_t unit, const Unit_mode mode) const -> unit_tile_t
+{
+    return get_single_unit_tile(player, (mode == Unit_mode::low) ? tiles.get_unit_type(unit).stealth_version : unit);
 }
 
 auto Tile_renderer::get_explosion_shape(const int frame) const -> Pixel_coordinate
@@ -873,17 +875,17 @@ void Tile_renderer::show_texture()
     );
 }
 
-void Tile_renderer::make_terrain_type_combo(const char* label, terrain_t& value)
+void Tile_renderer::make_terrain_type_combo(const Tiles& tiles, const char* label, terrain_t& value)
 {
-    auto&       preview_terrain = m_tiles.get_terrain_type(value);
-    const char* preview_value   = preview_terrain.name.c_str();
+    const Terrain_type& preview_terrain = tiles.get_terrain_type(value);
+    const char* const   preview_value   = preview_terrain.name.c_str();
 
     ImGui::SetNextItemWidth(100.0f);
     if (ImGui::BeginCombo(label, preview_value, ImGuiComboFlags_NoArrowButton | ImGuiComboFlags_HeightLarge)) {
-        const terrain_t end = static_cast<unit_t>(m_tiles.get_terrain_type_count());
+        const terrain_t end = static_cast<unit_t>(tiles.get_terrain_type_count());
         for (terrain_t i = 0; i < end; i++) {
-            terrain_tile_t    terrain_tile = m_tiles.get_terrain_tile_from_terrain(i);
-            Terrain_type&     terrain_type = m_tiles.get_terrain_type(i);
+            terrain_tile_t      terrain_tile = tiles.get_terrain_tile_from_terrain(i);
+            const Terrain_type& terrain_type = tiles.get_terrain_type(i);
             ImGui::PushID(i);
             bool is_selected = (value == i);
             if (terrain_image(terrain_tile, 1)) {
@@ -904,17 +906,17 @@ void Tile_renderer::make_terrain_type_combo(const char* label, terrain_t& value)
     }
 }
 
-void Tile_renderer::make_unit_type_combo(const char* label, unit_t& value, const int player)
+void Tile_renderer::make_unit_type_combo(const Tiles& tiles, const char* label, unit_t& value, const int player)
 {
-    Unit_type&  preview_unit  = m_tiles.get_unit_type(value);
-    const char* preview_value = preview_unit.name.c_str();
+    const Unit_type&  preview_unit  = tiles.get_unit_type(value);
+    const char* const preview_value = preview_unit.name.c_str();
 
     ImGui::SetNextItemWidth(100.0f);
     if (ImGui::BeginCombo(label, preview_value, ImGuiComboFlags_NoArrowButton | ImGuiComboFlags_HeightLarge)) {
-        const unit_t end = static_cast<unit_t>(m_tiles.get_unit_type_count());
+        const unit_t end = static_cast<unit_t>(tiles.get_unit_type_count());
         for (unit_t i = 0; i < end; i++) {
-            unit_tile_t       unit_tile = get_single_unit_tile(player, i);
-            Unit_type&        unit_type = m_tiles.get_unit_type(i);
+            unit_tile_t      unit_tile = get_single_unit_tile(player, i);
+            const Unit_type& unit_type = tiles.get_unit_type(i);
             ImGui::PushID(i);
             bool is_selected = (value == i);
             if (unit_image(unit_tile, 1)) {

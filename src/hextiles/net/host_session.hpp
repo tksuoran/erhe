@@ -83,7 +83,7 @@ public:
 class Host_session : public Session
 {
 public:
-    explicit Host_session(const Tiles& tiles);
+    explicit Host_session(std::shared_ptr<const Tiles> tiles); // the definitions of a new game; one that goes on has its own
     ~Host_session() noexcept override;
 
     // Opens the lobby, with the host in it when it plays
@@ -175,6 +175,7 @@ private:
 
     void refuse            (Peer& peer, Refusal_reason reason, const std::vector<std::string>& free_names = {});
     void send              (erhe::net::Connection_id connection, std::string_view message);
+    void send_definitions  (erhe::net::Connection_id connection, uint64_t definition_hash); // to a client that has others
     void send_lobby        ();
     void add_continued_seats();
     void start_continued   (); // the state, the recording and the away players
@@ -204,7 +205,7 @@ private:
     [[nodiscard]] auto has_limit(int player) const -> bool;
 
     // Checks what joining and rejoining have in common
-    [[nodiscard]] auto find_refusal    (const Peer& peer, int version, uint64_t definition_hash) const -> std::optional<Refusal_reason>;
+    [[nodiscard]] auto find_refusal    (const Peer& peer, int version) const -> std::optional<Refusal_reason>;
     [[nodiscard]] auto find_seat       (const std::string& token) const -> std::optional<int>;
     [[nodiscard]] auto run_command     (int player, Command_issuer issuer, const Game_command& command) -> Command_result;
     [[nodiscard]] auto take_message    (int player, const Send_message_message& message) -> Message_result; // records and delivers it
@@ -215,7 +216,7 @@ private:
     [[nodiscard]] auto get_player_count() const -> int;
     [[nodiscard]] auto is_local        (int player) const -> bool; // the host's own player
 
-    const Tiles&                m_tiles;
+    uint64_t                    m_definition_hash{0}; // of get_tiles(), since open()
     erhe::net::Server           m_server;
     Host_settings               m_settings;
     std::optional<Map>          m_map;

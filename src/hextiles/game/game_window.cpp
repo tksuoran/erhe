@@ -85,6 +85,7 @@ void Game_window::imgui()
     }
     const bool               is_closed = session->get_session_state() == Session_state::closed;
     const Player_view* const view      = is_closed ? nullptr : m_game.get_control().get_view(); // the last one tells nothing of the game now
+    own_definitions_note(m_game);
     if (view != nullptr) {
         turn_imgui(*view);
         commands_imgui();
@@ -127,6 +128,7 @@ void Game_window::observer_imgui(Host_session& host)
             ImGui::TextWrapped("Turn %d, round %d of %s", status.turn, status.round, names[status.current_player].c_str());
         }
     }
+    own_definitions_note(m_game);
     observer_players_imgui(host);
     ImGui::Spacing();
     recording_imgui(host);
@@ -153,6 +155,7 @@ void Game_window::reviewing_imgui()
     big_text("Reviewing", good_color);
     ImGui::TextWrapped("%s", m_game.get_reviewed_path().filename().string().c_str());
     ImGui::TextWrapped("The Replay window has the timeline, the pace and whose eyes you look through.");
+    own_definitions_note(m_game);
     if (!replay.get_error().empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, bad_color);
         ImGui::TextWrapped("%s", replay.get_error().c_str());
@@ -261,7 +264,7 @@ void Game_window::turn_limit_imgui(const Player_view& view)
     ImGui::SetItemTooltip("Then the player with the most cities wins, with equal cities the one with the most units");
     if (view.player != no_player) {
         const std::ptrdiff_t city_count = std::count_if(
-            view.own_units.begin(), view.own_units.end(), [this](const Unit& unit) -> bool { return is_city(m_game.get_tiles(), unit); }
+            view.own_units.begin(), view.own_units.end(), [this](const Unit& unit) -> bool { return is_city(*m_game.get_view_source().get_tiles(), unit); }
         );
         ImGui::Text("You have %d cit%s", static_cast<int>(city_count), (city_count == 1) ? "y" : "ies");
     }
@@ -405,7 +408,8 @@ void Game_window::resign_imgui()
     }
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
     if (ImGui::BeginPopupModal(resign_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextUnformatted("Your units and cities are removed. You can watch the others play on.");
+        ImGui::TextUnformatted("This ends the game for you: your units and cities are removed. You can watch the others play on.");
+        ImGui::TextUnformatted("To go on later, take Leave Game instead.");
         if (ImGui::Button("Give Up", popup_button_size)) {
             m_game.get_control().resign();
             ImGui::CloseCurrentPopup();
@@ -415,6 +419,27 @@ void Game_window::resign_imgui()
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
+    }
+}
+
+// What becomes of the game
+void Game_window::leave_text_imgui()
+{
+    const Host_session* const host = m_game.get_host_session();
+    if (host == nullptr) {
+        ImGui::TextUnformatted("You can come back with Rejoin in the Join Game window while the host plays on.");
+        return;
+    }
+    if (host->get_public_status().winner != no_player) {
+        ImGui::TextUnformatted("The game is over. Menu > Replays shows it again.");
+    } else if (host->get_recording_error().empty() && !host->get_recording_path().empty()) {
+        ImGui::TextUnformatted("The game is saved. Go on later with Menu > Continue Game.");
+    } else {
+        ImGui::TextColored(bad_color, "The game is not saved, and it can not go on later.");
+    }
+    const std::size_t here_count = m_game.get_bot_count() + (m_game.is_observer() ? 0 : 1);
+    if (host->get_lobby().player_names.size() > here_count) {
+        ImGui::TextUnformatted("It stops for the other players too.");
     }
 }
 
@@ -430,7 +455,7 @@ void Game_window::leave_imgui()
     }
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
     if (ImGui::BeginPopupModal("Leave the game?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextUnformatted((m_game.get_host_session() != nullptr) ? "The game ends for all players." : "You can come back with Rejoin in the Join Game window while the host plays on.");
+        leave_text_imgui();
         if (ImGui::Button("Leave", popup_button_size)) {
             ImGui::CloseCurrentPopup();
             m_menu_window.show_menu();

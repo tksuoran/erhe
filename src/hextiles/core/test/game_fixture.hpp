@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,8 @@ namespace hextiles::test {
 constexpr unit_t infantry_unit_type = 2;
 
 [[nodiscard]] auto get_tiles        () -> const Tiles&; // the types of res/hextiles
+[[nodiscard]] auto get_shared_tiles () -> const std::shared_ptr<const Tiles>&; // the same ones
+[[nodiscard]] auto make_other_tiles () -> std::shared_ptr<const Tiles>; // with other values of some units and of the plain
 [[nodiscard]] auto make_map         (int width, int height, terrain_t terrain) -> Map;
 [[nodiscard]] auto find_city_terrain(int city_size) -> terrain_t;
 

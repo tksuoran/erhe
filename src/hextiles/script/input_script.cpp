@@ -671,11 +671,11 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     const std::filesystem::path path{arguments.get<std::string>()};
     std::filesystem::path       partial_path = path;
     partial_path += ".partial";
-    nlohmann::json       summary       = make_view_summary(m_context.tiles, m_context.menu_window.get_game());
+    nlohmann::json       summary       = make_view_summary(m_context.menu_window.get_game());
     summary["items"] = list_items();
     summary["map_window"] = make_map_window_summary(m_context.map_window);
     const Oracle_window& oracle_window = m_context.menu_window.get_oracle_window();
-    summary["oracle"] = oracle_window.is_window_visible() ? make_oracle_summary(m_context.tiles, oracle_window.get_explorer()) : nlohmann::json{};
+    summary["oracle"] = oracle_window.is_window_visible() ? make_oracle_summary(oracle_window.get_tiles(), oracle_window.get_explorer()) : nlohmann::json{};
     {
         std::ofstream file{partial_path};
         file << summary.dump(1, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";

@@ -1,6 +1,7 @@
 #include "game/game.hpp"
 
 #include "continued_game.hpp"
+#include "definition_hash.hpp"
 #include "game_recording.hpp"
 #include "map_window.hpp"
 #include "protocol.hpp"
@@ -62,23 +63,21 @@ Game::Game(
 )
     : m_commands        {commands}
     , m_map_window      {map_window}
-    , m_tiles           {tiles}
-    , m_control         {tiles}
-    , m_replay_control  {tiles}
+    , m_program_tiles   {tiles}
     , m_view_settings_store{c_view_path}
     , m_rejoin_store    {c_rejoin_directory}
     , m_connection_store{c_connection_path}
     , m_recording_directory{c_recording_path}
     , m_sound_player    {sound_device}
-    , m_map_presenter   {map_window, m_control, tile_renderer, tiles, m_sound_player}
+    , m_map_presenter   {map_window, m_control, tile_renderer, m_sound_player}
     , m_game_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
     , m_host_window     {imgui_renderer, imgui_windows, *this, map_editor, menu_window, tile_renderer, tiles}
     , m_join_window     {imgui_renderer, imgui_windows, *this, menu_window, tile_renderer}
     , m_replay_window   {imgui_renderer, imgui_windows, m_replay_control, tile_renderer}
-    , m_replays_window  {imgui_renderer, imgui_windows, *this, menu_window, tiles}
+    , m_replays_window  {imgui_renderer, imgui_windows, *this, menu_window}
     , m_reports_window  {imgui_renderer, imgui_windows, m_control, map_window}
     , m_messages_window {imgui_renderer, imgui_windows, m_control}
-    , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer, tiles}
+    , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer}
 {
     m_control       .set_change_handler([this](const Control_change change) -> void { on_change(change); });
     m_replay_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
@@ -151,6 +150,7 @@ Game::Game(
 
 Game::~Game() noexcept
 {
+    m_definitions_handler = {}; // its owner is gone
     leave();
     if (m_session) {
         m_session->poll(0); // sends what is queued
@@ -204,6 +204,50 @@ void Game::update(const double time_s)
     if (m_is_playing) {
         m_map_presenter.update_sprites();
     }
+}
+
+void Game::update_definitions()
+{
+    const Session_state          state = m_session ? m_session->get_session_state() : Session_state::closed;
+    std::shared_ptr<const Tiles> definitions;
+    if (m_replay_control.is_open()) {
+        definitions = m_replay_control.get_tiles();
+    } else if ((state == Session_state::lobby) || (state == Session_state::playing)) {
+        definitions = m_session->get_tiles();
+    } else if (m_control.get_view() != nullptr) {
+        definitions = m_control.get_tiles(); // the last view of a lost game is still shown
+    }
+    if (definitions == m_definitions) {
+        return;
+    }
+    m_definitions         = std::move(definitions);
+    m_has_own_definitions = m_definitions && (get_definition_hash(*m_definitions) != get_definition_hash(m_program_tiles));
+    if (m_definitions_handler) {
+        m_definitions_handler();
+    }
+}
+
+auto Game::get_definitions() const -> const std::shared_ptr<const Tiles>&
+{
+    return m_definitions;
+}
+
+auto Game::has_own_definitions() const -> bool
+{
+    return m_has_own_definitions;
+}
+
+// None when no game can be played with what the editors made: then a game that comes from elsewhere still has its own
+auto Game::get_program_definitions() const -> std::shared_ptr<const Tiles>
+{
+    std::string                  error;
+    std::shared_ptr<const Tiles> tiles = copy_for_game(m_program_tiles, error);
+    return tiles ? tiles : std::make_shared<const Tiles>(Definitions{});
+}
+
+void Game::set_definitions_handler(std::function<void()> handler)
+{
+    m_definitions_handler = std::move(handler);
 }
 
 auto Game::is_commanding() const -> bool
@@ -336,22 +380,29 @@ auto Game::has_request() const -> bool
 
 void Game::carry_out(const Host_request& request)
 {
+    std::string                  definition_error;
+    std::shared_ptr<const Tiles> tiles = copy_for_game(m_program_tiles, definition_error);
+    if (!tiles) {
+        m_host_window.on_definitions_refused(definition_error);
+        return;
+    }
     m_start_policy = Start_policy::by_hand;
     if (is_valid_player_name(request.settings.player_name)) { // an observer needs none
         m_connection_store.remember_host(request.settings.player_name, request.settings.port);
     }
-    m_host_window.on_lobby_opened(open_host(request.settings));
+    m_host_window.on_lobby_opened(open_host(std::move(tiles), request.settings));
 }
 
-auto Game::open_host(Host_settings settings) -> Host_result
+auto Game::open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings) -> Host_result
 {
-    std::unique_ptr<Host_session> session = std::make_unique<Host_session>(m_tiles);
+    std::unique_ptr<Host_session> session = std::make_unique<Host_session>(std::move(tiles));
     Host_session* const           host    = session.get();
     settings.recording_directory = m_recording_directory;
     set_session(std::move(session));
     m_host_session = host;
     m_session->set_lobby_handler(
         [this](const Lobby_state& lobby) -> void {
+            update_definitions();
             m_host_window.on_lobby_changed();
             const bool is_complete = std::find(lobby.seat_states.begin(), lobby.seat_states.end(), Seat_state::open) == lobby.seat_states.end();
             if ((m_start_policy == Start_policy::when_complete) && is_complete) {
@@ -371,7 +422,8 @@ void Game::carry_out(const Continue_request& request)
     m_replays_window.set_message({});
     const std::string                           file_name = request.path.filename().string();
     std::string                                 error;
-    const std::shared_ptr<const Continued_game> game      = load_continued_game(m_tiles, request.path, error);
+    const std::shared_ptr<const Tiles>          tiles     = get_program_definitions();
+    const std::shared_ptr<const Continued_game> game      = load_continued_game(tiles, request.path, error);
     if (!game) {
         m_replays_window.set_message(fmt::format("{}: {}", file_name, error)); // a game that runs goes on
         return;
@@ -381,7 +433,7 @@ void Game::carry_out(const Continue_request& request)
     settings.turn_limit     = std::chrono::seconds{request.turn_limit_seconds.value_or(static_cast<int>(settings.turn_limit.count()))};
     settings.continued_game = game;
     m_start_policy = request.start_policy;
-    const Host_result result = open_host(settings);
+    const Host_result result = open_host(tiles, settings);
     if (result != Host_result::ok) {
         leave();
         m_replays_window.set_message(fmt::format("{}: {} (port {})", file_name, c_str(result), settings.port));
@@ -410,7 +462,7 @@ void Game::carry_out(const Start_request&)
 
 void Game::carry_out(const Join_request& request)
 {
-    Client_session& client = make_client_session();
+    Client_session& client = make_client_session(get_program_definitions());
     m_connection_store.remember_join(request.player_name, request.address, request.port);
     m_ticket = Rejoin_ticket{.address = request.address, .port = request.port, .player_name = request.player_name}; // the host gives the token
     static_cast<void>(client.connect(request.address, request.port, request.player_name)); // the session has the reason when it fails
@@ -421,7 +473,7 @@ void Game::carry_out(const Rejoin_request& request)
     const Rejoin_ticket& ticket = request.ticket;
     const bool           is_same_game = m_ticket.has_value() && (m_ticket.value().token == ticket.token);
     const int            read_number  = is_same_game ? m_control.get_read_message_number() : 0;
-    Client_session&      client       = make_client_session();
+    Client_session&      client       = make_client_session(get_program_definitions());
     m_control.mark_messages_read(read_number);
     m_ticket = ticket;
     m_join_window.set_address(ticket.address, ticket.port, ticket.player_name);
@@ -450,7 +502,7 @@ void Game::carry_out(const Add_bot_request&)
 void Game::add_bot(const std::string& name)
 {
     const uint64_t seed = m_host_window.get_parameters().seed + static_cast<uint64_t>(++m_bot_count);
-    std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_tiles, seed);
+    std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_host_session->get_tiles(), seed);
     if (bot->connect(c_bot_address, m_host_port, name)) {
         m_bots.push_back(std::move(bot));
     }
@@ -465,7 +517,7 @@ void Game::carry_out(const Observe_request&)
         return; // a human plays; the game window tells it
     }
     show_source(m_replay_control, nullptr);
-    m_replay_control.open(recording); // calls on_change()
+    m_replay_control.open(m_host_session->get_tiles(), recording); // calls on_change()
     if (m_host_session->is_continued()) {
         m_replay_control.go_live(); // what happened before was seen already
     } else {
@@ -476,7 +528,7 @@ void Game::carry_out(const Observe_request&)
 void Game::carry_out(const Open_recording_request& request)
 {
     m_replays_window.set_message({});
-    const Recording_result result = read_recording_file(m_tiles, request.path);
+    const Recording_result result = read_recording_file(get_program_definitions(), request.path);
     if (result.recording_status != Recording_status::ok) {
         m_replays_window.set_message(fmt::format("{}: {}", request.path.filename().string(), result.message)); // a game that runs goes on
         return;
@@ -486,7 +538,7 @@ void Game::carry_out(const Open_recording_request& request)
     m_reviewed_path = request.path;
     m_game_window.start();
     show_source(m_replay_control, nullptr);
-    m_replay_control.open(result.recording, Replay_source::file); // calls on_change()
+    m_replay_control.open(result.tiles, result.recording, Replay_source::file); // calls on_change()
     if (!m_replay_control.is_open()) {
         const std::string reason = m_replay_control.get_error();
         leave();
@@ -504,12 +556,13 @@ void Game::show_source(Map_view_source& source, Player_control* const control)
     m_selection_window.set_source(source, control);
 }
 
-auto Game::make_client_session() -> Client_session&
+auto Game::make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_session&
 {
-    std::unique_ptr<Client_session> session = std::make_unique<Client_session>(m_tiles);
+    std::unique_ptr<Client_session> session = std::make_unique<Client_session>(std::move(tiles));
     Client_session* const           client  = session.get();
     set_session(std::move(session));
     m_client_session = client;
+    m_client_session->set_lobby_handler([this](const Lobby_state&) -> void { update_definitions(); });
     m_client_session->set_start_handler([this]() -> void { save_ticket(); });
     m_client_session->set_end_handler(
         [this](const Session_end end) -> void {
@@ -560,6 +613,7 @@ void Game::leave()
         m_session->close();
     }
     m_bots.clear();
+    update_definitions();
 }
 
 void Game::status_imgui()
@@ -572,7 +626,7 @@ void Game::status_imgui()
     if (position.has_value() && (view != nullptr)) {
         const Known_terrain& known_terrain = view->known_terrain;
         const char* const    terrain_name  = known_terrain.is_known(position.value())
-            ? get_terrain_type_at(m_tiles, known_terrain.terrain, position.value()).name.c_str()
+            ? get_terrain_type_at(*m_source->get_tiles(), known_terrain.terrain, position.value()).name.c_str()
             : "Not explored";
         ImGui::Text("%s (%d, %d)", terrain_name, position.value().x, position.value().y);
     } else {
@@ -604,6 +658,7 @@ void Game::hide_windows()
 void Game::start_play()
 {
     m_is_playing = true;
+    update_definitions();
     m_shown_hex.reset();
     m_map_presenter.start();
     m_map_window.set_zoom(is_commanding() ? game_start_zoom : observer_zoom);
@@ -679,11 +734,6 @@ auto Game::get_replay_control() -> Replay_control&
 auto Game::get_view_source() -> Map_view_source&
 {
     return *m_source;
-}
-
-auto Game::get_tiles() const -> const Tiles&
-{
-    return m_tiles;
 }
 
 auto Game::get_rejoin_store() -> Rejoin_store&

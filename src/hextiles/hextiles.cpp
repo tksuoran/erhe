@@ -136,7 +136,7 @@ public:
         , m_frame_log_window    {m_imgui_renderer, m_imgui_windows, m_logs}
         , m_performance_window  {m_imgui_renderer, m_imgui_windows}
         , m_tiles               {}
-        , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer, m_tiles}
+        , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer}
         , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer}
         , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer, options.sound_device}
     {
@@ -217,7 +217,6 @@ public:
                     .imgui_host       = *m_imgui_windows.get_window_imgui_host(),
                     .map_window       = m_map_window,
                     .menu_window      = m_menu_window,
-                    .tiles            = m_tiles,
                     .write_screenshot = [this](const std::string& path) -> bool { return write_screenshot(path); }
                 },
                 m_options.script_path

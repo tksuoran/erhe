@@ -195,7 +195,7 @@ auto main(int argc, char** argv) -> int
     }
 
     try {
-        const hextiles::Tiles tiles{definitions.value()};
+        const std::shared_ptr<const hextiles::Tiles> tiles = std::make_shared<const hextiles::Tiles>(definitions.value()); // for the hosts that have the same
         if (bot_seed.has_value()) {
             hextiles::Bot_process bot{tiles, settings, bot_seed.value()};
             bot.start();

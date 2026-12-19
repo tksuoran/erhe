@@ -2,6 +2,7 @@
 
 #include "bot_player.hpp"
 #include "continued_game.hpp"
+#include "definition_hash.hpp"
 #include "game_recording.hpp"
 #include "random.hpp"
 #include "recording_file.hpp"
@@ -12,6 +13,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -84,7 +87,7 @@ protected:
     void open_continued(const std::filesystem::path& path)
     {
         std::string error;
-        const std::shared_ptr<const Continued_game> game = load_continued_game(get_tiles(), path, error);
+        const std::shared_ptr<const Continued_game> game = load_continued_game(get_shared_tiles(), path, error);
         ASSERT_NE(game, nullptr) << error;
         open(Host_settings{.recording_directory = directory, .continued_game = game});
     }
@@ -108,13 +111,122 @@ protected:
     [[nodiscard]] auto get_error(const std::filesystem::path& path) const -> std::string
     {
         std::string error;
-        EXPECT_EQ(load_continued_game(get_tiles(), path, error), nullptr);
+        EXPECT_EQ(load_continued_game(get_shared_tiles(), path, error), nullptr);
         return error;
+    }
+
+    // The file that a program with the tiles of the fixture leaves, of a game that it has just begun; the truth is its state
+    [[nodiscard]] auto write_beginning(const std::vector<Recorded_player>& players, const Map& map, const Game_parameters& parameters, const Host_role host_role, const int round_count) -> std::filesystem::path
+    {
+        std::vector<std::string> names;
+        for (const Recorded_player& player : players) {
+            names.push_back(player.name);
+        }
+        Game_recording recording{.header = make_recording_header(*tiles, map, parameters, players)};
+        recording.header.host_role = host_role;
+        EXPECT_EQ(create_game(*tiles, map, parameters, names, truth), Setup_result::ok);
+        Recording_writer writer;
+        EXPECT_TRUE(writer.open(directory, recording.header, tiles->get_definition_texts(), 1'750'000'000)) << writer.get_error();
+        for (int round = 0; round < round_count; ++round) {
+            EXPECT_EQ(execute_and_record(*tiles, truth, truth.current_player, Command_issuer::player, End_round_command{}, recording, events), Command_result::ok);
+            writer.write_command(*tiles, truth, recording.commands.size(), recording.commands.back());
+        }
+        EXPECT_FALSE(writer.has_failed()) << writer.get_error();
+        return writer.get_path();
+    }
+
+    // To the end, by the definitions of the file, which are not those of the program
+    void expect_replays_to(const std::filesystem::path& path, const Game_state& state)
+    {
+        const Recording_result result = read_recording_file(get_shared_tiles(), path);
+        ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
+        EXPECT_EQ(get_definition_hash(*result.tiles), get_definition_hash(*tiles));
+        Replay replay{*result.tiles, *result.recording};
+        ASSERT_EQ(replay.go_to(result.recording->commands.size()), result.recording->commands.size()) << replay.get_error();
+        EXPECT_EQ(get_state_hash(replay.get_state()), get_state_hash(state));
     }
 
     std::filesystem::path directory;
     Random                random{71};
 };
+
+TEST_F(Continue, a_game_with_other_definitions_goes_on_with_them_and_a_new_one_has_those_of_the_program)
+{
+    const std::shared_ptr<const Tiles> own_tiles = make_other_tiles();
+    const uint64_t                     own_hash  = get_definition_hash(*own_tiles);
+    const uint64_t                     hash      = get_definition_hash(get_tiles());
+    ASSERT_NE(own_hash, hash);
+    tiles = own_tiles;
+    const std::vector<Recorded_player> players{{.name = "Host"}, {.name = "Client 1"}};
+    std::filesystem::path path = write_beginning(players, make_random_game_map(Start::without_city), make_fast_parameters(5), Host_role::player, 3);
+    ASSERT_NO_FATAL_FAILURE(expect_replays_to(path, truth));
+
+    // The host and the client are programs with the shipped definitions; the truth goes on without a stop
+    sessions       .resize(2);
+    received_events.resize(2);
+    for (int part = 0; part < 2; ++part) {
+        ASSERT_NO_FATAL_FAILURE(open_continued(path));
+        EXPECT_TRUE(host.has_own_definitions());
+        EXPECT_EQ(get_definition_hash(*host.get_tiles()), own_hash);
+        ASSERT_NO_FATAL_FAILURE(come_back(1, "Client 1"));
+        EXPECT_TRUE(clients.back()->has_own_definitions());
+        EXPECT_EQ(get_definition_hash(*clients.back()->get_tiles()), own_hash);
+        set_session(0, &host);
+        ASSERT_EQ(host.start_game(), Host_result::ok);
+        ASSERT_TRUE(poll_until([this]() -> bool { return has_true_view(0) && has_true_view(1); }));
+        ASSERT_NO_FATAL_FAILURE(play_random(400));
+        const std::filesystem::path next_path = stop();
+        ASSERT_NE(next_path, path);
+        path = next_path;
+        ASSERT_NO_FATAL_FAILURE(expect_replays_to(path, truth));
+    }
+    EXPECT_GT(command_count, 100);
+
+    tiles = get_shared_tiles();
+    open(Host_settings{.recording_directory = directory});
+    EXPECT_FALSE(host.has_own_definitions());
+    ASSERT_NO_FATAL_FAILURE(start_game(make_fast_parameters(5), 1));
+    EXPECT_FALSE(clients.back()->has_own_definitions());
+    EXPECT_EQ(get_definition_hash(*clients.back()->get_tiles()), hash);
+    ASSERT_NO_FATAL_FAILURE(play_random(50));
+    ASSERT_NO_FATAL_FAILURE(expect_replays_to(stop(), truth));
+}
+
+TEST_F(Continue, bots_with_the_shipped_definitions_play_a_game_with_other_ones)
+{
+    tiles = make_other_tiles();
+    const std::vector<Recorded_player> players{{.name = "Bot 1", .kind = Seat_kind::bot}, {.name = "Bot 2", .kind = Seat_kind::bot}};
+    Game_parameters parameters = make_random_game_parameters(1, Start::with_city);
+    parameters.coastal_city_count = 0;
+    const std::filesystem::path path = write_beginning(players, make_random_game_map(Start::with_city), parameters, Host_role::observer, 1);
+    ASSERT_NO_FATAL_FAILURE(open_continued(path));
+    std::vector<std::unique_ptr<Bot_player>> bots;
+    const auto poll_bots_until = [this, &bots](const std::function<bool()>& condition) -> bool {
+        return poll_until(
+            [&bots, &condition]() -> bool {
+                for (const std::unique_ptr<Bot_player>& bot : bots) {
+                    bot->poll(0);
+                }
+                return condition();
+            }
+        );
+    };
+    for (const Recorded_player& player : players) {
+        bots.push_back(std::make_unique<Bot_player>(get_shared_tiles(), uint64_t{7}));
+        ASSERT_TRUE(bots.back()->connect("127.0.0.1", port, player.name));
+        ASSERT_TRUE(poll_bots_until([&bots]() -> bool { return bots.back()->get_session().get_session_state() == Session_state::lobby; }));
+        EXPECT_EQ(get_definition_hash(*bots.back()->get_session().get_tiles()), get_definition_hash(*tiles));
+    }
+    ASSERT_EQ(host.start_game(), Host_result::ok);
+    const std::shared_ptr<const Game_recording> recording = host.get_live_recording();
+    ASSERT_NE(recording, nullptr);
+    ASSERT_TRUE(poll_bots_until([&recording]() -> bool { return recording->commands.size() > 200; }));
+    const std::filesystem::path next_path = host.get_recording_path();
+    host.close();
+    Replay replay{*tiles, *recording};
+    ASSERT_EQ(replay.go_to(recording->commands.size()), recording->commands.size()) << replay.get_error();
+    ASSERT_NO_FATAL_FAILURE(expect_replays_to(next_path, replay.get_state()));
+}
 
 TEST_F(Continue, a_game_that_was_stopped_goes_on_as_the_one_that_was_not)
 {
@@ -151,7 +263,7 @@ TEST_F(Continue, a_game_that_was_stopped_goes_on_as_the_one_that_was_not)
     EXPECT_NE(new_path, old_path);
     EXPECT_EQ(read_text(old_path), old_text) << "the old file is not touched";
     EXPECT_TRUE(get_lines_behind_header(read_text(new_path)).starts_with(get_lines_behind_header(old_text)));
-    const Recording_result result = read_recording_file(get_tiles(), new_path);
+    const Recording_result result = read_recording_file(get_shared_tiles(), new_path);
     ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
     EXPECT_EQ(result.recording->commands.size(), static_cast<std::size_t>(command_count));
     Replay replay{get_tiles(), *result.recording};
@@ -160,7 +272,7 @@ TEST_F(Continue, a_game_that_was_stopped_goes_on_as_the_one_that_was_not)
 
     // And again from the new one
     std::string error;
-    EXPECT_NE(load_continued_game(get_tiles(), new_path, error), nullptr) << error;
+    EXPECT_NE(load_continued_game(get_shared_tiles(), new_path, error), nullptr) << error;
 }
 
 TEST_F(Continue, only_old_names_have_a_seat)
@@ -266,7 +378,7 @@ TEST_F(Continue, a_cut_last_line_is_played_again)
     static_cast<void>(stop());
     write_text(path, read_text(path).substr(0, whole.size() + 20));
     std::string error;
-    const std::shared_ptr<const Continued_game> game = load_continued_game(get_tiles(), path, error);
+    const std::shared_ptr<const Continued_game> game = load_continued_game(get_shared_tiles(), path, error);
     ASSERT_NE(game, nullptr) << error;
     EXPECT_TRUE(game->state == before);
     EXPECT_EQ(game->lines, get_lines_behind_header(whole));
@@ -361,7 +473,7 @@ TEST(Recorded_games, those_without_a_winner_can_go_on)
     }
     for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{recordings}) {
         std::string error;
-        const std::shared_ptr<const Continued_game> game = load_continued_game(get_tiles(), entry.path(), error);
+        const std::shared_ptr<const Continued_game> game = load_continued_game(get_shared_tiles(), entry.path(), error);
         EXPECT_EQ(game != nullptr, error.empty());
         GTEST_LOG_(INFO) << entry.path().filename() << ": " << (game ? "goes on in turn " + std::to_string(game->state.turn) : error);
     }

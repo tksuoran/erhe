@@ -59,7 +59,7 @@ enum class Next_step : unsigned int {
 class Agent_connection
 {
 public:
-    Agent_connection(const Tiles& tiles, Agent_tools& tools, const Agent_settings& settings);
+    Agent_connection(std::shared_ptr<const Tiles> tiles, Agent_tools& tools, const Agent_settings& settings);
     ~Agent_connection() noexcept;
     Agent_connection(const Agent_connection&) = delete;
     auto operator=(const Agent_connection&) -> Agent_connection& = delete;
@@ -84,9 +84,9 @@ private:
     void stop(const std::string& reason);
     [[nodiscard]] auto is_host_there() const -> bool;
     void drop_ticket();
-    [[nodiscard]] auto make_slot() -> std::unique_ptr<Slot>;
+    [[nodiscard]] auto make_slot(Entry_kind entry) -> std::unique_ptr<Slot>;
 
-    const Tiles&   m_tiles;
+    std::shared_ptr<const Tiles> m_tiles; // of this program
     Agent_tools&   m_tools;
     Agent_settings m_settings;
     Rejoin_store   m_store;

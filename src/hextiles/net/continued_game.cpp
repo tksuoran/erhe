@@ -11,7 +11,7 @@
 
 namespace hextiles {
 
-auto load_continued_game(const Tiles& tiles, const std::filesystem::path& path, std::string& out_error) -> std::shared_ptr<const Continued_game>
+auto load_continued_game(const std::shared_ptr<const Tiles>& tiles, const std::filesystem::path& path, std::string& out_error) -> std::shared_ptr<const Continued_game>
 {
     out_error.clear();
     std::string      text;
@@ -24,10 +24,11 @@ auto load_continued_game(const Tiles& tiles, const std::filesystem::path& path, 
         return {};
     }
     std::shared_ptr<Continued_game> game = std::make_shared<Continued_game>();
+    game->tiles     = result.tiles;
     game->recording = std::move(*result.recording);
     {
         const std::size_t end = game->recording.commands.size();
-        Replay            replay{tiles, game->recording};
+        Replay            replay{*game->tiles, game->recording};
         if (!replay.has_game() || (replay.go_to(end) != end)) {
             out_error = replay.get_error();
             return {};

@@ -21,7 +21,8 @@ namespace hextiles {
 
 namespace {
 
-constexpr int player_icon_unit_type = 7; // Panzer
+constexpr int         player_icon_unit_type = 7; // Panzer
+constexpr const char* c_own_definitions     = "This game has its own unit and terrain definitions, which are not those of this program.";
 
 }
 
@@ -61,6 +62,23 @@ void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby,
     const int free_count = lobby.max_player_count - static_cast<int>(lobby.player_names.size());
     if (free_count > 0) {
         ImGui::TextDisabled("%d more can join", free_count);
+    }
+}
+
+void own_definitions_imgui(const Game& game)
+{
+    if (game.has_own_definitions()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
+        ImGui::TextWrapped("%s", c_own_definitions);
+        ImGui::PopStyleColor();
+    }
+}
+
+void own_definitions_note(const Game& game)
+{
+    if (game.has_own_definitions()) {
+        ImGui::TextColored(warning_color, "Own definitions");
+        ImGui::SetItemTooltip("%s", c_own_definitions);
     }
 }
 
@@ -183,6 +201,7 @@ void Join_window::lobby_imgui(const Lobby_state& lobby, const int own_player)
     if (lobby.turn > 0) {
         ImGui::Text("The game goes on in turn %d", lobby.turn);
     }
+    own_definitions_imgui(m_game);
     ImGui::SeparatorText("Players");
     lobby_players_imgui(m_tile_renderer, lobby, own_player);
     ImGui::SeparatorText("Game");

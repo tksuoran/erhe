@@ -31,8 +31,7 @@ public:
         erhe::imgui::Imgui_windows&  imgui_windows,
         Player_control&              control,
         Menu_window&                 menu_window,
-        Tile_renderer&               tile_renderer,
-        const Tiles&                 tiles
+        Tile_renderer&               tile_renderer
     );
 
     void set_source(Map_view_source& source, Player_control* control); // the control is nullptr or the source itself
@@ -73,6 +72,8 @@ private:
     void capture_imgui   (Player_control& control, const Unit& unit);
     void load_imgui      (Player_control& control, const Player_view& view, const Unit& unit);
 
+    [[nodiscard]] auto get_tiles() const -> const Tiles&; // of the game that is shown
+
     void update_city_name   (const Player_view& view, const Unit* city);
     void update_load_options(const Player_view& view, const Unit* carrier);
 
@@ -80,7 +81,6 @@ private:
     Player_control*  m_control; // nullptr: nothing can be commanded
     Menu_window&     m_menu_window;
     Tile_renderer&   m_tile_renderer;
-    const Tiles&     m_tiles;
 
     // Made by on_change()
     Command_result           m_capture_result{Command_result::not_on_city_terrain};

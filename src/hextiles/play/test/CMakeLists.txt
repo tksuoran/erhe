@@ -19,6 +19,7 @@ add_executable(${_target}
     test_bot.cpp
     test_bot_building.cpp
     test_bot_decisions.cpp
+    test_bot_definitions.cpp
     test_bot_transport.cpp
     test_command_batch.cpp
     test_connection_store.cpp
@@ -50,6 +51,7 @@ target_link_libraries(${_target}
         hextiles_net
         hextiles_play
         fmt::fmt
+        nlohmann_json::nlohmann_json
         GTest::gtest
 )
 

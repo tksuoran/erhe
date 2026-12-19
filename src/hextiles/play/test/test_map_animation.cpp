@@ -124,7 +124,7 @@ protected:
     Map                          map {make_map(20, 16, 3)};
     double                       now {100.0};
     View_step                    step;
-    Map_animation                animation{get_tiles()};
+    Map_animation                animation{get_shared_tiles()};
     std::vector<Unit_sprite>     units;
     std::vector<Explosion_sprite> explosions;
 };
@@ -691,7 +691,7 @@ protected:
                 animation.add_step(step, kind);
             }
         );
-        control.open(recording, Replay_source::file);
+        control.open(get_shared_tiles(), recording, Replay_source::file);
         EXPECT_EQ(jump_count, 1);
         jump_count = 0;
     }
@@ -709,8 +709,8 @@ protected:
     }
 
     std::shared_ptr<Game_recording> recording{std::make_shared<Game_recording>()};
-    Replay_control                  control  {get_tiles()};
-    Map_animation                   animation{get_tiles()};
+    Replay_control                  control;
+    Map_animation                   animation{get_shared_tiles()};
     double                          now            {50.0};
     int                             next_count     {0};
     int                             jump_count     {0};
@@ -815,7 +815,7 @@ TEST_F(Replay_animation_test, a_step_over_many_commands_shows_the_last_ones)
         ASSERT_EQ(execute_and_record(get_tiles(), state, state.current_player, Command_issuer::player, command, *long_round, events), Command_result::ok);
     }
     for (const Replay_source source : {Replay_source::file, Replay_source::live}) {
-        control.open(long_round, source);
+        control.open(get_shared_tiles(), long_round, source);
         next_count = jump_count = 0;
         control.step(Replay_unit::round, Search_direction::next);
         EXPECT_EQ(control.get_position(), 501u);

@@ -46,6 +46,7 @@ private:
     void messages_imgui(); // opens the window of the messages, with how many are not read
     void players_imgui (const Player_view& view);
     void leave_imgui   ();
+    void leave_text_imgui();
     void resign_imgui  ();
     void away_imgui    (const std::string& name, int player); // behind the name; the host can resign the player
     void resign_away_player_imgui(const std::string& name);

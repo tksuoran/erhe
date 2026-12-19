@@ -2,11 +2,13 @@
 
 #include "agent_log.hpp"
 
+#include <utility>
+
 namespace hextiles {
 
-Bot_process::Bot_process(const Tiles& tiles, const Agent_settings& settings, const uint64_t seed)
+Bot_process::Bot_process(std::shared_ptr<const Tiles> tiles, const Agent_settings& settings, const uint64_t seed)
     : m_settings{settings}
-    , m_bot     {tiles, seed}
+    , m_bot     {std::move(tiles), seed}
     , m_silence {settings.host_silence_limit}
 {
 }

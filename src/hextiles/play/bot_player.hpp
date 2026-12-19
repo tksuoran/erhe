@@ -7,6 +7,7 @@
 #include "player_view.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -18,7 +19,7 @@ class Tiles;
 class Bot_player
 {
 public:
-    Bot_player(const Tiles& tiles, uint64_t seed, const Bot_settings& settings = Bot_settings{});
+    Bot_player(std::shared_ptr<const Tiles> tiles, uint64_t seed, const Bot_settings& settings = Bot_settings{});
 
     // As in Client_session
     [[nodiscard]] auto connect(const std::string& address, int port, const std::string& player_name) -> bool;
@@ -37,10 +38,10 @@ private:
     void on_view  (const Player_view& view);
     void on_result(uint32_t request, Command_result result);
 
-    const Tiles&       m_tiles;
     uint64_t           m_seed;
     Bot_settings       m_settings;
     Client_session     m_session;
+    std::shared_ptr<const Tiles> m_bot_tiles;        // of the game that the bot plays
     std::optional<Bot> m_bot;                        // from the start of the game; stays when the player comes back
     uint32_t           m_pending_request{no_request};
 };

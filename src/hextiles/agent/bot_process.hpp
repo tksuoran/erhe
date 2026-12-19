@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -19,7 +20,7 @@ class Tiles;
 class Bot_process
 {
 public:
-    Bot_process(const Tiles& tiles, const Agent_settings& settings, uint64_t seed);
+    Bot_process(std::shared_ptr<const Tiles> tiles, const Agent_settings& settings, uint64_t seed);
 
     void start();
     void poll (int timeout_ms);

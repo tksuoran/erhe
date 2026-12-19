@@ -13,11 +13,9 @@
 
 namespace hextiles {
 
-Player_control::Player_control(const Tiles& tiles)
-    : m_tiles          {tiles}
-    , m_odds_calculator{tiles}
-{
-}
+Player_control::Player_control() = default;
+
+Player_control::~Player_control() noexcept = default;
 
 void Player_control::set_session(Session* const session)
 {
@@ -27,6 +25,8 @@ void Player_control::set_session(Session* const session)
         m_session->set_message_result_handler({});
     }
     m_session = session;
+    m_odds_calculator.reset();
+    m_tiles.reset();
     m_orders .clear();
     m_reports.clear();
     m_message.clear();
@@ -34,6 +34,7 @@ void Player_control::set_session(Session* const session)
     m_selected_hex.reset();
     m_enemies         = Enemy_memory{};
     m_has_odds        = false;
+    m_has_terrain_odds = false;
     m_pointed_hex.reset();
     m_odds_target.reset();
     m_selected_unit   = no_unit_id;
@@ -131,6 +132,11 @@ auto Player_control::get_view() const -> const Player_view*
 {
     // Before the first update the view is an empty one
     return ((m_session != nullptr) && m_has_view) ? m_session->get_view() : nullptr;
+}
+
+auto Player_control::get_tiles() const -> const std::shared_ptr<const Tiles>&
+{
+    return m_tiles;
 }
 
 auto Player_control::is_connected() const -> bool
@@ -234,7 +240,7 @@ auto Player_control::get_pointed_odds() const -> const Attack_odds*
 
 auto Player_control::check(const Game_command& command) -> Command_result
 {
-    return is_connected() ? m_known.check(m_tiles, command) : Command_result::not_current_player;
+    return (is_connected() && m_has_view) ? m_known.check(*m_tiles, command) : Command_result::not_current_player;
 }
 
 void Player_control::on_view(const Player_view& view)
@@ -243,6 +249,10 @@ void Player_control::on_view(const Player_view& view)
     const bool was_mine      = m_current_player == view.player;
     const bool turn_started  = is_mine && (!was_mine || (m_turn != view.turn)) && (view.winner == no_player);
     const bool round_started = turn_started || (is_mine && (m_round != view.round));
+    if (!m_has_view) {
+        m_tiles = m_session->get_tiles(); // they do not change after the start
+        m_odds_calculator.emplace(*m_tiles);
+    }
     if (has_step_handler()) {
         make_view_step(view, m_step);
         notify_step(m_step, m_has_view ? Step_kind::next : Step_kind::jump); // the first one after a rejoin too
@@ -252,21 +262,21 @@ void Player_control::on_view(const Player_view& view)
     m_turn           = view.turn;
     m_round          = view.round;
 
-    m_known.update(m_tiles, view);
+    m_known.update(*m_tiles, view);
     if (round_started) {
-        m_enemies.repair(m_tiles, view);
+        m_enemies.repair(*m_tiles, view);
     }
     m_enemies.add_damage(view);
     m_enemies.update(view);
     for (const Known_event& event : view.events) {
-        Report report = make_report(m_tiles, view, event);
+        Report report = make_report(*m_tiles, view, event);
         report.is_new = !was_mine;
         m_reports.add(std::move(report));
     }
     if (round_started) {
         m_orders.start_round();
     }
-    m_orders.update(m_tiles, m_known.get_state(), view.player);
+    m_orders.update(*m_tiles, m_known.get_state(), view.player);
 
     const Unit* const unit = view.find_own_unit(m_selected_unit);
     if (unit != nullptr) {
@@ -320,7 +330,7 @@ void Player_control::take_steps()
     if (!can_command()) {
         return;
     }
-    const std::optional<Move_command> step = m_orders.take_step(m_tiles, m_known.get_state(), m_message);
+    const std::optional<Move_command> step = m_orders.take_step(*m_tiles, m_known.get_state(), m_message);
     if (step.has_value()) {
         m_pending_request = m_session->send_command(step.value());
         m_stepping_unit   = is_busy() ? step.value().unit : no_unit_id;
@@ -363,7 +373,7 @@ auto Player_control::send_command(const Game_command& command) -> uint32_t
     const Unit* const          builder = (build != nullptr) ? m_known.get_state().find_unit(build->unit) : nullptr;
     if ((builder != nullptr) && (build->building != Building::none)) {
         const Game_state& state = m_known.get_state();
-        if (get_build_rounds(build->building, get_terrain_type_at(m_tiles, state.map, builder->location)) > 0) {
+        if (get_build_rounds(build->building, get_terrain_type_at(*m_tiles, state.map, builder->location)) > 0) {
             m_orders.cancel_move_to(builder->id); // its next step would end the building
         }
     }
@@ -428,7 +438,7 @@ auto Player_control::has_visible_enemy(const Tile_coordinate position) const -> 
 auto Player_control::get_attack_kind(const Unit& unit, const Tile_coordinate target) const -> Attack_kind
 {
     const int  distance  = m_known.get_state().map.distance(unit.location, target);
-    const bool is_ranged = is_in_firing_range(m_tiles.get_unit_type(unit.type), unit.mode, distance) && has_visible_enemy(target);
+    const bool is_ranged = is_in_firing_range(m_tiles->get_unit_type(unit.type), unit.mode, distance) && has_visible_enemy(target);
     return is_ranged ? Attack_kind::ranged : Attack_kind::close;
 }
 
@@ -448,7 +458,7 @@ void Player_control::update_odds()
     }
     if ((m_fire_aim == Fire_aim::any_hex) && m_pointed_hex.has_value()) {
         const Command_result now = check(Ranged_attack_command{.unit = unit->id, .target = m_pointed_hex.value()});
-        m_has_terrain_odds = calculate_terrain_odds(m_tiles, m_known.get_state(), *unit, m_pointed_hex.value(), now, m_terrain_odds);
+        m_has_terrain_odds = calculate_terrain_odds(*m_tiles, m_known.get_state(), *unit, m_pointed_hex.value(), now, m_terrain_odds);
     }
     if (!m_odds_target.has_value()) {
         return;
@@ -458,19 +468,19 @@ void Player_control::update_odds()
     const Command_result  now    = (kind == Attack_kind::ranged)
         ? check(Ranged_attack_command{.unit = unit->id, .target = target})
         : check(Move_command         {.unit = unit->id, .target = target});
-    m_has_odds = m_odds_calculator.calculate(m_known.get_state(), m_enemies, *unit, target, kind, now, m_odds);
+    m_has_odds = m_odds_calculator.value().calculate(m_known.get_state(), m_enemies, *unit, target, kind, now, m_odds);
 }
 
 void Player_control::update_fire_range(const Unit& unit)
 {
-    m_can_fire = check_fire(m_tiles, m_known.get_state(), unit) == Command_result::ok;
+    m_can_fire = check_fire(*m_tiles, m_known.get_state(), unit) == Command_result::ok;
     if (m_can_fire) {
         m_fire_range.center   = unit.location;
-        m_fire_range.distance = get_mode_values(m_tiles, unit).range;
-        find_fire_targets(m_tiles, m_known.get_state(), unit, m_fire_range.targets);
+        m_fire_range.distance = get_mode_values(*m_tiles, unit).range;
+        find_fire_targets(*m_tiles, m_known.get_state(), unit, m_fire_range.targets);
         m_fire_range.other_hexes.clear();
         if (m_fire_aim == Fire_aim::any_hex) {
-            find_other_fire_hexes(m_tiles, m_known.get_state(), unit, m_fire_range.other_hexes);
+            find_other_fire_hexes(*m_tiles, m_known.get_state(), unit, m_fire_range.other_hexes);
         }
     }
 }
@@ -484,12 +494,12 @@ void Player_control::update_hints()
     update_odds();
 
     const Unit* const unit = get_selected_unit();
-    if ((unit == nullptr) || is_city(m_tiles, *unit)) {
+    if ((unit == nullptr) || is_city(*m_tiles, *unit)) {
         return;
     }
     const std::optional<Tile_coordinate> target = m_orders.get_move_to(unit->id);
     if (target.has_value()) {
-        static_cast<void>(m_orders.find_way(m_tiles, m_known.get_state(), unit->id, m_path)); // empty when there is none
+        static_cast<void>(m_orders.find_way(*m_tiles, m_known.get_state(), unit->id, m_path)); // empty when there is none
     }
     if (!is_own_turn()) {
         return;
@@ -524,7 +534,7 @@ void Player_control::select_hex(const Tile_coordinate position)
     if (view == nullptr) {
         return;
     }
-    set_selection(position, find_next_unit(m_tiles, *view, position, m_selected_unit));
+    set_selection(position, find_next_unit(*m_tiles, *view, position, m_selected_unit));
 }
 
 void Player_control::select_unit(const unit_id_t unit)
@@ -580,7 +590,7 @@ void Player_control::order_selected(const Tile_coordinate target)
         fire_selected(target);
         return;
     }
-    if (is_city(m_tiles, *unit)) {
+    if (is_city(*m_tiles, *unit)) {
         m_message = c_str(Command_result::city_can_not_move);
         return;
     }
@@ -594,7 +604,7 @@ void Player_control::order_selected(const Tile_coordinate target)
 auto Player_control::order_move_to(const unit_id_t unit, const Tile_coordinate target) -> Path_result
 {
     const Game_state& state  = m_known.get_state();
-    const Path_result result = find_path(m_tiles, state, *state.find_unit(unit), target, m_path_mode, m_path);
+    const Path_result result = find_path(*m_tiles, state, *state.find_unit(unit), target, m_path_mode, m_path);
     m_message = (result == Path_result::ok) ? "" : c_str(result);
     if (result == Path_result::ok) {
         m_orders.wake(unit);
@@ -613,24 +623,24 @@ auto Player_control::order_move_toward(const unit_id_t unit, const Tile_coordina
     std::vector<unit_id_t>         moving; // the order waits for them
     m_orders.find_moving_units(moving);
     if (!state.known_terrain[own_unit.player].is_known(target)) {
-        stage = find_nearest_reachable(m_tiles, state, own_unit, target, m_path_mode);
+        stage = find_nearest_reachable(*m_tiles, state, own_unit, target, m_path_mode);
         // When only a step that could destroy the unit leads on, the order ends at once and tells which
         const bool is_unsafe =
             (m_path_mode == Path_mode::avoid_terrain_damage) &&
             (stage == own_unit.location) &&
-            (find_nearest_reachable(m_tiles, state, own_unit, target, Path_mode::fewest_move_points) != own_unit.location);
+            (find_nearest_reachable(*m_tiles, state, own_unit, target, Path_mode::fewest_move_points) != own_unit.location);
         if ((stage == own_unit.location) && !is_unsafe) {
-            stage = find_nearest_reachable(m_tiles, state, own_unit, target, m_path_mode, {}, moving);
+            stage = find_nearest_reachable(*m_tiles, state, own_unit, target, m_path_mode, {}, moving);
         }
         result = ((stage != own_unit.location) || is_unsafe) ? Path_result::ok : Path_result::target_not_known;
-    } else if ((target != own_unit.location) && is_taken(m_tiles, state, own_unit, target)) {
-        if (find_nearest_reachable(m_tiles, state, own_unit, target, m_path_mode) == own_unit.location) {
+    } else if ((target != own_unit.location) && is_taken(*m_tiles, state, own_unit, target)) {
+        if (find_nearest_reachable(*m_tiles, state, own_unit, target, m_path_mode) == own_unit.location) {
             result = has_visible_enemy(target) ? Path_result::enemy_in_target : Path_result::target_taken;
         }
     } else {
-        result = find_path_toward(m_tiles, state, own_unit, target, m_path_mode, m_path);
+        result = find_path_toward(*m_tiles, state, own_unit, target, m_path_mode, m_path);
         if (result == Path_result::no_way) {
-            result = find_path_toward(m_tiles, state, own_unit, target, m_path_mode, m_path, moving);
+            result = find_path_toward(*m_tiles, state, own_unit, target, m_path_mode, m_path, moving);
         }
     }
     m_message = (result == Path_result::ok) ? "" : c_str(result);
@@ -688,7 +698,7 @@ void Player_control::disband(const unit_id_t unit)
 void Player_control::skip_selected()
 {
     const Unit* const unit = get_selected_unit();
-    if (!is_own_turn() || (unit == nullptr) || is_city(m_tiles, *unit)) {
+    if (!is_own_turn() || (unit == nullptr) || is_city(*m_tiles, *unit)) {
         return;
     }
     m_orders.skip(unit->id);
@@ -699,7 +709,7 @@ void Player_control::skip_selected()
 void Player_control::toggle_sentry_selected()
 {
     const Unit* const unit = get_selected_unit();
-    if (!is_connected() || (unit == nullptr) || is_city(m_tiles, *unit)) {
+    if (!is_connected() || (unit == nullptr) || is_city(*m_tiles, *unit)) {
         return;
     }
     m_orders.toggle_sentry(unit->id);
@@ -729,7 +739,7 @@ void Player_control::skip_unit(const unit_id_t unit)
 {
     const Player_view* const view     = get_view();
     const Unit* const        own_unit = (view != nullptr) ? view->find_own_unit(unit) : nullptr;
-    if (!is_own_turn() || (own_unit == nullptr) || is_city(m_tiles, *own_unit)) {
+    if (!is_own_turn() || (own_unit == nullptr) || is_city(*m_tiles, *own_unit)) {
         return;
     }
     m_orders.skip(unit);
@@ -741,7 +751,7 @@ void Player_control::set_sentry(const unit_id_t unit)
 {
     const Player_view* const view     = get_view();
     const Unit* const        own_unit = (view != nullptr) ? view->find_own_unit(unit) : nullptr;
-    if (!is_connected() || (own_unit == nullptr) || is_city(m_tiles, *own_unit)) {
+    if (!is_connected() || (own_unit == nullptr) || is_city(*m_tiles, *own_unit)) {
         return;
     }
     m_orders.set_sentry(unit);

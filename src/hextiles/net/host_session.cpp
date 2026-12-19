@@ -4,6 +4,7 @@
 #include "definition_hash.hpp"
 #include "name_text.hpp"
 #include "session_log.hpp"
+#include "tiles.hpp"
 
 #include "erhe_verify/verify.hpp"
 
@@ -70,8 +71,8 @@ auto c_str(const Host_result result) -> const char*
     }
 }
 
-Host_session::Host_session(const Tiles& tiles)
-    : m_tiles{tiles}
+Host_session::Host_session(std::shared_ptr<const Tiles> tiles)
+    : Session{std::move(tiles)}
 {
 }
 
@@ -101,10 +102,13 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     m_session_state = Session_state::closed;
     m_settings      = settings;
     m_is_continued  = is_continued;
+    reset_tiles();
     if (is_continued) {
+        set_tiles(settings.continued_game->tiles);
         m_settings.role         = settings.continued_game->host_role;
         m_settings.player_limit = static_cast<int>(settings.continued_game->recording.header.players.size());
     }
+    m_definition_hash = get_definition_hash(*get_tiles());
     m_lobby         = Lobby_state{};
     m_state         = Game_state{};
     m_player        = (m_settings.role == Host_role::player) ? host_player : no_player;
@@ -231,7 +235,7 @@ auto Host_session::start_game() -> Host_result
     if (!m_map.has_value()) {
         return Host_result::no_map;
     }
-    m_setup_result = create_game(m_tiles, m_map.value(), m_parameters, m_lobby.player_names, m_state);
+    m_setup_result = create_game(*get_tiles(), m_map.value(), m_parameters, m_lobby.player_names, m_state);
     if (m_setup_result != Setup_result::ok) {
         return Host_result::setup_failed;
     }
@@ -240,7 +244,7 @@ auto Host_session::start_game() -> Host_result
         recorded_players.push_back(Recorded_player{.name = seat.name, .kind = seat.kind});
     }
     m_recording = std::make_shared<Game_recording>();
-    m_recording->header           = make_recording_header(m_tiles, m_map.value(), m_parameters, recorded_players);
+    m_recording->header           = make_recording_header(*get_tiles(), m_map.value(), m_parameters, recorded_players);
     m_recording->header.host_role = m_settings.role;
     open_recording_file({});
     begin_game();
@@ -274,7 +278,7 @@ void Host_session::open_recording_file(const std::string_view old_lines)
         return;
     }
     m_recording_writer = std::make_unique<Recording_writer>();
-    const std::vector<Definition_text> definitions = m_tiles.get_definition_texts();
+    const std::vector<Definition_text> definitions = get_tiles()->get_definition_texts();
     const std::int64_t                 started     = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     if (m_recording_writer->open(m_settings.recording_directory, m_recording->header, definitions, started)) {
         m_recording_path = m_recording_writer->get_path();
@@ -363,7 +367,7 @@ auto Host_session::get_public_status() const -> Public_status
     status.winner         = m_state.winner;
     status.win_reason     = get_win_reason(m_state);
     if (m_state.winner != no_player) {
-        count_players(m_tiles, m_state, status.player_counts);
+        count_players(*get_tiles(), m_state, status.player_counts);
     }
     for (std::size_t player = 0; player < m_state.players.size(); ++player) {
         status.eliminated[player] = m_state.players[player].eliminated;
@@ -555,7 +559,7 @@ void Host_session::set_connection(const int player, const erhe::net::Connection_
     report_away();
 }
 
-auto Host_session::find_refusal(const Peer& peer, const int version, const uint64_t definition_hash) const -> std::optional<Refusal_reason>
+auto Host_session::find_refusal(const Peer& peer, const int version) const -> std::optional<Refusal_reason>
 {
     if (peer.has_joined) {
         return Refusal_reason::already_joined;
@@ -563,15 +567,12 @@ auto Host_session::find_refusal(const Peer& peer, const int version, const uint6
     if (version != protocol_version) {
         return Refusal_reason::wrong_version;
     }
-    if (definition_hash != get_definition_hash(m_tiles)) {
-        return Refusal_reason::wrong_definitions;
-    }
     return std::nullopt;
 }
 
 void Host_session::handle(Peer& peer, const Join_message& message)
 {
-    const std::optional<Refusal_reason> refusal = find_refusal(peer, message.version, message.definition_hash);
+    const std::optional<Refusal_reason> refusal = find_refusal(peer, message.version);
     if (refusal.has_value()) {
         refuse(peer, refusal.value());
         return;
@@ -608,6 +609,7 @@ void Host_session::handle(Peer& peer, const Join_message& message)
     seat.connection = peer.connection;
     seat.token      = make_token();
     log_session->info("{} has joined", seat.name);
+    send_definitions(seat.connection, message.definition_hash);
     send(seat.connection, encode(Welcome_message{.token = seat.token}));
     send_lobby();
 }
@@ -639,6 +641,7 @@ void Host_session::take_seat(Peer& peer, const Join_message& message)
         // The observing gate stays closed for the moves that a human has made or will make
         seat.kind       = (seat.recorded_kind == Seat_kind::human) ? Seat_kind::human : message.kind;
         log_session->info("{} is back in the game that goes on", seat.name);
+        send_definitions(peer.connection, message.definition_hash);
         send(peer.connection, encode(Welcome_message{.token = seat.token}));
         if (m_session_state == Session_state::lobby) {
             seat.connection = peer.connection;
@@ -669,7 +672,7 @@ void Host_session::enter_game(const int player, const erhe::net::Connection_id c
 
 void Host_session::handle(Peer& peer, const Rejoin_message& message)
 {
-    const std::optional<Refusal_reason> refusal = find_refusal(peer, message.version, message.definition_hash);
+    const std::optional<Refusal_reason> refusal = find_refusal(peer, message.version);
     if (refusal.has_value()) {
         refuse(peer, refusal.value());
         return;
@@ -686,6 +689,7 @@ void Host_session::handle(Peer& peer, const Rejoin_message& message)
     }
     peer.has_joined = true;
     log_session->info("{} is back", m_seats[player.value()].name);
+    send_definitions(peer.connection, message.definition_hash);
     enter_game(player.value(), peer.connection);
 }
 
@@ -871,6 +875,13 @@ void Host_session::send(const erhe::net::Connection_id connection, const std::st
     }
 }
 
+void Host_session::send_definitions(const erhe::net::Connection_id connection, const uint64_t definition_hash)
+{
+    if (definition_hash != m_definition_hash) {
+        send(connection, encode(Definitions_message{.definition_hash = m_definition_hash, .texts = get_tiles()->get_definition_texts()}));
+    }
+}
+
 void Host_session::send_lobby()
 {
     m_lobby.player_names.clear();
@@ -905,11 +916,11 @@ void Host_session::run_local_commands()
 auto Host_session::run_command(const int player, const Command_issuer issuer, const Game_command& command) -> Command_result
 {
     const Command_result result = hide_foreign_unit(
-        execute_and_record(m_tiles, m_state, player, issuer, command, *m_recording, m_events)
+        execute_and_record(*get_tiles(), m_state, player, issuer, command, *m_recording, m_events)
     );
     if (result == Command_result::ok) {
         if (m_recording_writer) {
-            m_recording_writer->write_command(m_tiles, m_state, m_recording->commands.size(), m_recording->commands.back());
+            m_recording_writer->write_command(*get_tiles(), m_state, m_recording->commands.size(), m_recording->commands.back());
             check_recording_writer();
         }
         if (m_recording_handler) {
@@ -1056,7 +1067,7 @@ void Host_session::update_view(const int player)
     if (is_away(player)) {
         return;
     }
-    make_player_view(m_tiles, m_state, player, {}, m_next_view);
+    make_player_view(*get_tiles(), m_state, player, {}, m_next_view);
     m_next_view.events = seat.new_events;
     if (make_view_update(seat.view, m_next_view, m_update) == View_change::none) {
         seat.update_pending = false;
@@ -1065,7 +1076,7 @@ void Host_session::update_view(const int player)
     if (!is_local(player) && (m_server.send(seat.connection, encode(m_update)) != erhe::net::Send_result::queued)) {
         return;
     }
-    const View_update_result result = apply_view_update(m_tiles, m_update, seat.view);
+    const View_update_result result = apply_view_update(*get_tiles(), m_update, seat.view);
     ERHE_VERIFY(result == View_update_result::ok);
     seat.update_pending = false;
     seat.new_events.clear();

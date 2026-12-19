@@ -19,7 +19,6 @@ namespace hextiles {
 
 class Map_window;
 class Menu_window;
-class Tiles;
 
 // Plays a JSON list of steps through the windows; the steps are described in doc/hextiles.md "Script"
 class Input_script
@@ -32,7 +31,6 @@ public:
         erhe::imgui::Imgui_host&                imgui_host;
         Map_window&                             map_window;
         Menu_window&                            menu_window;
-        const Tiles&                            tiles;
         std::function<bool(const std::string&)> write_screenshot; // of the last frame
     };
 

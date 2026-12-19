@@ -23,6 +23,10 @@ constexpr int default_port = 34567;
 // The players of a lobby with their colors and kinds, and whether the host observes
 void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby, int own_player);
 
+// Says it when the open game has other definitions than this program
+void own_definitions_imgui(const Game& game);
+void own_definitions_note (const Game& game); // the same in one short line
+
 class Join_window : public erhe::imgui::Imgui_window
 {
 public:

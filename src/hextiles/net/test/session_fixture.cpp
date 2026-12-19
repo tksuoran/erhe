@@ -83,7 +83,7 @@ auto make_rejoin(const std::string& token) -> Rejoin_message
 
 auto Session_fixture::make_client() const -> std::unique_ptr<Client_session>
 {
-    std::unique_ptr<Client_session> client = std::make_unique<Client_session>(get_tiles());
+    std::unique_ptr<Client_session> client = std::make_unique<Client_session>(get_shared_tiles());
     client->set_alive_timing(alive_timing);
     return client;
 }

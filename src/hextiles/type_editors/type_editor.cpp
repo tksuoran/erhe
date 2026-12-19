@@ -133,7 +133,7 @@ void Type_editor::make_terrain_type_def(
         if (m_current_column < m_value_colors.size()) {
             ImGui::PushStyleColor(ImGuiCol_Text, m_value_colors[m_current_column]);
         }
-        m_tile_renderer.make_terrain_type_combo(label.c_str(), value);
+        m_tile_renderer.make_terrain_type_combo(m_tiles, label.c_str(), value);
         if (m_current_column < m_value_colors.size()) {
             ImGui::PopStyleColor();
         }
@@ -161,7 +161,7 @@ void Type_editor::make_unit_type_def(
         {
             ImGui::PushStyleColor(ImGuiCol_Text, m_value_colors[m_current_column]);
         }
-        m_tile_renderer.make_unit_type_combo(label.c_str(), value, player);
+        m_tile_renderer.make_unit_type_combo(m_tiles, label.c_str(), value, player);
         if (m_current_column < m_value_colors.size()) {
             ImGui::PopStyleColor();
         }
@@ -257,13 +257,13 @@ void Type_editor::terrain_editor_imgui()
 
     m_tile_renderer.terrain_image(m_tiles.get_terrain_tile_from_terrain(m_simulate_terrain_type), 2);
     ImGui::SameLine();
-    m_tile_renderer.make_terrain_type_combo("##Terrain Type", m_simulate_terrain_type);
+    m_tile_renderer.make_terrain_type_combo(m_tiles, "##Terrain Type", m_simulate_terrain_type);
     ImGui::SameLine();
     ImGui::TextUnformatted("vs.");
     ImGui::SameLine();
     m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(0, m_simulate_unit_type), 2);
     ImGui::SameLine();
-    m_tile_renderer.make_unit_type_combo("##Unit Type", m_simulate_unit_type);
+    m_tile_renderer.make_unit_type_combo(m_tiles, "##Unit Type", m_simulate_unit_type);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(50.0f);
     ImGui::DragInt("Move Count", &m_simulate_move_count, drag_speed, 1, 99);
@@ -554,13 +554,13 @@ void Type_editor::unit_editor_imgui()
 
     m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(0, m_simulate_unit_type_a), 2);
     ImGui::SameLine();
-    m_tile_renderer.make_unit_type_combo("##Type A", m_simulate_unit_type_a);
+    m_tile_renderer.make_unit_type_combo(m_tiles, "##Type A", m_simulate_unit_type_a);
     ImGui::SameLine();
     ImGui::TextUnformatted("vs.");
     ImGui::SameLine();
     m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(1, m_simulate_unit_type_b), 2);
     ImGui::SameLine();
-    m_tile_renderer.make_unit_type_combo("##Type B", m_simulate_unit_type_b);
+    m_tile_renderer.make_unit_type_combo(m_tiles, "##Type B", m_simulate_unit_type_b);
     ImGui::SameLine();
 
     if (ImGui::Button("Simulate")) {

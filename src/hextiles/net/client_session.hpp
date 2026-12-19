@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -23,7 +24,8 @@ enum class Session_end : unsigned int {
     refused,        // get_refusal() tells why
     closed_by_host,
     connection_lost,
-    bad_host        // the host sent something that is not valid
+    bad_host,       // the host sent something that is not valid
+    bad_definitions // no game can be played with the definitions of the host; get_end_text() tells why
 };
 
 [[nodiscard]] auto c_str(Session_end end) -> const char*;
@@ -35,7 +37,7 @@ public:
     using Start_handler = std::function<void()>;
     using End_handler   = std::function<void(Session_end end)>;
 
-    explicit Client_session(const Tiles& tiles);
+    explicit Client_session(std::shared_ptr<const Tiles> tiles); // the own definitions; a game of a host with others is played with those
     ~Client_session() noexcept override;
 
     // Connects and joins as soon as poll() has connected; false when the name can not be used or the address is not found
@@ -73,7 +75,7 @@ public:
     [[nodiscard]] auto get_end    () const -> Session_end;
     [[nodiscard]] auto get_refusal() const -> Refusal_reason;
     [[nodiscard]] auto get_free_names() const -> std::span<const std::string>; // the names that Refusal_reason::no_seat asks for
-    [[nodiscard]] auto get_end_text() const -> const char*; // the one of the two that tells more
+    [[nodiscard]] auto get_end_text() const -> const char*; // of the three the one that tells the most
 
     // Seconds left of the turn of this player, counted down from what the host told when the round began; empty when it is
     // not the player's turn, when the seat has no limit or before the host told
@@ -97,6 +99,7 @@ private:
     void keep_alive     ();
 
     // These return false when the message is not valid now
+    [[nodiscard]] auto handle(const Definitions_message& message) -> bool;
     [[nodiscard]] auto handle(const Welcome_message&    message) -> bool;
     [[nodiscard]] auto handle(const Lobby_message&      message) -> bool;
     [[nodiscard]] auto handle(const Game_start_message& message) -> bool;
@@ -109,7 +112,6 @@ private:
     [[nodiscard]] auto handle(const Player_messages_message& message) -> bool;
     [[nodiscard]] auto handle(const Message_result_message&  message) -> bool;
 
-    const Tiles&          m_tiles;
     erhe::net::Client     m_client;
     std::string           m_player_name;
     Seat_kind             m_kind{Seat_kind::human};
@@ -121,6 +123,7 @@ private:
     Session_end           m_end    {Session_end::none};
     Refusal_reason        m_refusal{Refusal_reason::unknown};
     std::vector<std::string> m_free_names;
+    std::string           m_definition_error;
     Start_handler         m_start_handler;
     End_handler           m_end_handler;
     Alive_timing          m_alive_timing;

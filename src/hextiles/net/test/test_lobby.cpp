@@ -79,7 +79,7 @@ TEST_F(Lobby, refusals)
 
 TEST_F(Lobby, the_host_is_told_why_it_can_not_open_or_start)
 {
-    Host_session other{get_tiles()};
+    Host_session other{get_shared_tiles()};
     EXPECT_EQ(other.open(Host_settings{.port = port, .player_name = ""}),                             Host_result::bad_player_name);
     EXPECT_EQ(other.open(Host_settings{.port = port, .player_name = "Other", .player_limit = 5}),     Host_result::bad_player_count);
     EXPECT_EQ(other.open(Host_settings{.address = "127.0.0.1", .port = port, .player_name = "Other"}), Host_result::listen_failed);
@@ -106,7 +106,7 @@ TEST_F(Lobby, a_client_is_told_when_the_host_leaves_or_is_not_there)
     EXPECT_TRUE(poll_until([&late]() -> bool { return late.get_session_state() == Session_state::closed; }));
     EXPECT_EQ(late.get_end(), Session_end::connect_failed);
 
-    Client_session nameless{get_tiles()};
+    Client_session nameless{get_shared_tiles()};
     EXPECT_FALSE(nameless.connect("127.0.0.1", port, " "));
 }
 

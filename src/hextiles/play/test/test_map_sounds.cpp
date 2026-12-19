@@ -134,8 +134,8 @@ protected:
     bool          has_step{false};
     View_settings settings;
     Sound_log     output;
-    Map_animation animation{get_tiles()};
-    Map_sounds    sounds{get_tiles(), output};
+    Map_animation animation{get_shared_tiles()};
+    Map_sounds    sounds{get_shared_tiles(), output};
     Unit          infantry{.id = 1, .type = get_type("Infantry")};
     Unit          settler {.id = 2, .type = get_type("Settler")};
     Unit          bomber  {.id = 3, .type = get_type("Bomber")};

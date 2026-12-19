@@ -2,6 +2,7 @@
 
 // Reading and writing the JSON of the protocol and of recording files
 
+#include "definitions.hpp"
 #include "game_event.hpp"
 #include "game_rules.hpp"
 #include "protocol.hpp"
@@ -13,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -257,6 +259,10 @@ private:
 [[nodiscard]] auto to_json(Tile_coordinate position) -> Json;
 [[nodiscard]] auto to_json(const Game_command& command) -> Json;
 [[nodiscard]] auto read_command(Json_reader& reader) -> Game_command;
+
+// The names and texts of definition files; the reader fails when they are no list of them. make_tiles() checks what is in them.
+[[nodiscard]] auto to_json(std::span<const Definition_text> texts) -> Json;
+[[nodiscard]] auto read_definition_texts(Json_reader& reader, const char* key) -> std::vector<Definition_text>;
 
 // The participants and the strikes of an event as plain numbers, since a battle can have thousands; nothing when there are none
 void add_battle (Json& json, const std::vector<Battle_participant>& participants, const std::vector<Strike>& strikes);

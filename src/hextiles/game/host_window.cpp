@@ -126,6 +126,7 @@ void Host_window::open()
     std::random_device random_device;
     m_parameters.seed = (static_cast<uint64_t>(random_device()) << 32u) | static_cast<uint64_t>(random_device());
     m_host_result     = Host_result::ok;
+    m_definition_error.clear();
     update_layout();
     show_window();
 }
@@ -249,6 +250,7 @@ void Host_window::continued_imgui()
     ImGui::SeparatorText("Continue a Game");
     ImGui::TextWrapped("%s", m_continued_file.c_str());
     ImGui::Text("It goes on in turn %d, and is recorded in a new file", lobby.turn);
+    own_definitions_imgui(m_game);
     addresses_imgui();
     ImGui::SeparatorText("Players");
     lobby_players_imgui(m_tile_renderer, lobby, host.get_player());
@@ -286,8 +288,14 @@ void Host_window::continued_imgui()
     }
 }
 
+void Host_window::on_definitions_refused(const std::string& reason)
+{
+    m_definition_error = reason;
+}
+
 void Host_window::on_lobby_opened(const Host_result result)
 {
+    m_definition_error.clear();
     m_host_result = result;
     if (m_host_result == Host_result::ok) {
         find_addresses(m_addresses);
@@ -315,7 +323,8 @@ void Host_window::update_game()
 void Host_window::update_layout()
 {
     const int player_count = is_lobby_open() ? static_cast<int>(m_game.get_host_session()->get_lobby().player_names.size()) : 0;
-    m_layout_result = make_city_layout(m_tiles, get_map(), m_parameters, std::max(player_count, minimum_player_count), m_layout);
+    const Tiles& tiles = is_lobby_open() ? *m_game.get_host_session()->get_tiles() : m_tiles; // the editors do not change those of the lobby
+    m_layout_result = make_city_layout(tiles, get_map(), m_parameters, std::max(player_count, minimum_player_count), m_layout);
 }
 
 void Host_window::imgui()
@@ -528,6 +537,10 @@ void Host_window::start_imgui()
         ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
     } else if (m_layout_result != Setup_result::ok) {
         ImGui::TextColored(bad_color, "%s", c_str(m_layout_result));
+    } else if (!m_definition_error.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, bad_color);
+        ImGui::TextWrapped("No game can be played with the unit and terrain types as they are now: %s", m_definition_error.c_str());
+        ImGui::PopStyleColor();
     } else if (m_host_result == Host_result::setup_failed) {
         ImGui::TextColored(bad_color, "%s", c_str(m_game.get_host_session()->get_setup_result()));
     } else if (m_host_result != Host_result::ok) {

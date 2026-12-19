@@ -48,7 +48,7 @@ when the host leaves, so a host who is out of the game stays until it is over.
 
 | Window | For |
 | --- | --- |
-| Menu | Host Game, Join Game, the editors, Battle Oracle |
+| Menu | Host Game, Join Game, Continue Game, Replays, the editors, Battle Oracle |
 | Host Game | Name, port, number of players, parameters and map of the game; the lobby |
 | Join Game | Name, address and port; the lobby; the games to come back to |
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
@@ -163,6 +163,8 @@ turn of the player who is away the game waits. The player comes back with Rejoin
 restart of the program in the Join Game window, which lists the last four games. A player who leaves with Leave Game
 can come back too.
 
+Leave Game asks first, and says that the game is saved and goes on with Menu > Continue Game of the host. Resign has its own question, which says that it ends the game for the player.
+
 When the host leaves the game or closes the lobby, the others are told so, and there is nothing to come back to until the host continues the game ("Continuing a game"). A host
 whose program or computer stops can not tell: the others lose the connection and keep Rejoin, as for any lost connection.
 
@@ -216,10 +218,10 @@ and a forest closes where a part of it was cleared. Only shapes change there, so
 The client checks what the host sends as the host checks its clients: `apply_view_update()` refuses an update after which
 the rules could not run on the view, such as a carried unit without its carrier, and the client ends the connection.
 
-Joining and rejoining send `get_definition_hash()`, a hash of the fields of all unit and terrain types. The host refuses a
-player whose definitions differ from its own.
+Joining and rejoining send the hash of the definitions that the client has. When the game of the host has others, the host sends their texts
+(`Definitions_message`) before the welcome, or before the start of the game after a rejoin, and the client plays with them ("Definitions").
 
-The messages have a version (`protocol_version`, now 10); the host refuses a player with another one. `Join_message` has the
+The messages have a version (`protocol_version`, now 11); the host refuses a player with another one. `Join_message` has the
 `Seat_kind` of the player: `human`, `agent` or `bot`. The lobby and the start of the game, also after a rejoin, tell every player the
 kind of each seat and the `Host_role`. A kind is what the client says of itself; the host can not prove it.
 
@@ -288,6 +290,28 @@ does not look for them itself. Playing and the steps forward are animated ("Anim
 change of the eyes show the new position at once. A step forward by round or turn is one way, of which the last 64 commands are animated. Reports are made from the recorded events for the chosen view; after a jump or a step back they cover the last 300
 commands. Every time `Replay_control` opens, it starts at the beginning with the whole map.
 
+## Definitions
+
+The unit types, terrain types, terrain groups and replacement rules are the definitions (`Tiles`, `core/tiles.hpp`), read from the files of `res/hextiles`. There are two kinds of owner:
+
+- The program has the ones of `res/hextiles`. Only the editors, the map editor and the map generator change or use them, and they are what a new game starts from.
+- A game has its own, a `std::shared_ptr<const Tiles>` that nothing changes: `Session::get_tiles()` in a live game, `Recording_result::tiles` of a recording. The rules, the bots, the windows, the map and the
+  battle oracle of an open game use these (`Game::get_definitions()`), and whoever keeps something computed from them makes it again when the pointer is another one.
+
+| Game | Its definitions |
+| --- | --- |
+| New | A copy of those of the program when the lobby opens (`copy_for_game()`); editing a type later does not change the game. Values that no game can be played with refuse the lobby with the reason |
+| Continued or replayed | Those of the texts in the header of the file. A file without texts opens only when its hash is that of the program |
+| Joined | Those of the host |
+
+`get_definition_hash()` is a hash of the fields of all unit and terrain types, and tells whether two programs mean the same. The texts of a game are written from the values that the hash is made of, so they always fit. After reading, the hash of the
+result is compared with the one that came with the texts, and a difference is a refusal.
+
+Texts from a file or a host are untrusted. `read_definitions()` and `find_definition_error()` (`core/definitions.hpp`) check them before a `Tiles` exists: at most 1 MiB of text, the files that are needed and no others, the counts of the lists, and
+every number that the rules use as an index, a size, a divisor or a bound of a loop, with the limits in that file. A refusal names the file, the type, the field and the value. A client that can not use the definitions of its host ends with `Session_end::bad_definitions` and this text.
+
+When the definitions of a game are not those of the program, the lobby, the Game window and the battle oracle say so. `hextiles_sim` always uses the ones of its directory.
+
 ## Reviewing a game
 
 Every game that a `Host_session` runs is written to `state/hextiles/recordings/` as it is played: no setting, no action, for games
@@ -295,10 +319,11 @@ with humans, bots and AI agents alike, and with no directory (tests, `Host_setti
 file name is the local start time and the names of the players (`2026-12-18_17-52-13_Bot_1_Bot_2.jsonl`); a name is cut to 12 characters
 of letters, digits and `-`, and a game of the same second gets a `_2`, `_3` suffix. A recording is never deleted or overwritten.
 
-Menu > Replays lists the files, newest first: the date, the players with their kinds, the winner or "Not finished", and the turns. A game that is not finished has the button Continue too.
+Menu > Replays lists the files, newest first: the date, the players with their kinds, the winner or "Not finished", and the turns. A game that is not finished has the button Continue too. Menu > Continue Game opens the same window with
+only the games without a winner and the one button Continue.
 The list is read when the window opens and on Refresh, and a file costs its first line and the last 192 KiB, so hundreds of
 large files are quick. Only where these are all notes and messages, written after the end of the game, more of the end is read. A file that can not be opened says why instead of Open: the game is still being played (the writer holds
-the lock), the file is not a recording, or its format version, `rules_version` or definitions are not those of this program. Open
+the lock), the file is not a recording, its format version or `rules_version` is not that of this program, or its definitions can not be read ("Definitions"). Open
 shows the game in the windows of observing (Replay, map, Selection, Reports) with no session and no host; Close Recording in the
 Game window, or Back to Menu, returns to the menu. A game that was observed live is in the list when the host has closed it.
 
@@ -326,9 +351,9 @@ number. The rules refuse a name of a city that the reader would refuse (`is_vali
 
 ## Continuing a game
 
-A recording without a winner goes on where it was stopped, whether the host left, crashed or was closed for the night:
+Every game is saved as it is played. A recording without a winner goes on where it was stopped, whether the host left, crashed or was closed for the night, and with its own definitions also when those of the program have changed:
 
-1. The host chooses Continue in Menu > Replays, or starts the program with `--continue <file>`. This opens a lobby at the port of the last hosted game (`--port <p>` with the option), with the old
+1. The host chooses Menu > Continue Game and Continue beside the game (Menu > Replays has the button too), or starts the program with `--continue <file>`. This opens a lobby at the port of the last hosted game (`--port <p>` with the option), with the old
    players and the turn. Who has not come back yet is marked. The host has its old seat, or observes when it observed; the bots are there by themselves.
 2. The others choose Join Game with their old name. Another name is refused with the names that are free. An agent takes its seat in the same way.
 3. Drop stops the wait for a player. The seat starts away, as a lost connection leaves it ("Away players"), and its player can still take it later with Join Game and the old name. Who was out of the game is not waited for.
@@ -337,7 +362,7 @@ A recording without a winner goes on where it was stopped, whether the host left
 The turn goes on at the last command. What the state does not hold starts again: skips, sentries, move-to orders, the messages of the round, the time of the turn, and what a bot remembered of its enemies. The messages of the old
 game are there again, and the counts of notes and messages of a whole game go on.
 
-`load_continued_game()` (`net/continued_game.hpp`) reads the file and replays it to its end. It refuses one that is still being played, has other rules or definitions, has a command or a state hash that does not fit, or has a winner, also when the
+`load_continued_game()` (`net/continued_game.hpp`) reads the file and replays it to its end. It refuses one that is still being played, has other rules, has definitions that can not be read, has a command or a state hash that does not fit, or has a winner, also when the
 line that tells the end is missing. The state after the replay is the truth, with the random numbers where they were, so the same commands give the same game as without the stop. `Host_settings::continued_game` gives it to `Host_session::open()`:
 role, seats, map and parameters come from the recording, and `Lobby_state::seat_states` and `turn` tell everybody about them.
 
@@ -383,8 +408,8 @@ nobody, gives no answer, and drops what a player writes after its 1000th note of
 
 A `Replay` (`core/replay.hpp`) takes the state to any position, a count of commands, of a recording that can still grow. It
 executes the commands again, from the nearest of its keyframes: at most 256 copies of the state, at first one for every 256
-commands, and for twice as many each time the limit is reached. A recording is untrusted. A header that does not fit this
-program gives a replay without a game, and the replay ends before a command that the rules refuse, that causes other
+commands, and for twice as many each time the limit is reached. A recording is untrusted. A header that does not fit the
+definitions it is replayed with, or the rules of this program, gives a replay without a game, and the replay ends before a command that the rules refuse, that causes other
 events than the recorded ones, or after which the state hash differs; `get_error()` tells why. A changed command that
 causes no event can show only in the hash at the end of its turn. The index of a replay has the turn, the round, the current
 player and the kinds of events of each command passed so far.
@@ -714,7 +739,7 @@ socket, and it has the `Player_view` of its seat only. It links no graphics, win
 | `--state <dir>` | Where the rejoin ticket (`Rejoin_store`) and `outcome.txt` are; `state/hextiles/agents/<name>/` of the working directory, with the name made safe for a path |
 | `--give-up-after <seconds>` | How long the host may give no answer before the process makes no more tries; 600 unless given. A lobby that waits is an answer, however long it takes |
 | `--bot <seed>` | A `Bot_player` as a process, with no MCP: it joins as `bot`, rejoins after a lost connection, and the process ends with 0 when the game is over, or with 1 when the host refuses it for good or gives no answer for too long (the reason is in the log) |
-| `--definitions <dir>` | The unit and terrain types; `res/hextiles` of the working directory or one above it, then of the executable's directories |
+| `--definitions <dir>` | The unit and terrain types until the host sends others ("Definitions"); `res/hextiles` of the working directory or one above it, then of the executable's directories |
 
 Add one agent by hand with `claude mcp add hextiles -- <path>/hextiles_agent --address 127.0.0.1 --port 34567 --name Ann`.
 
@@ -754,7 +779,7 @@ this address, port and name; a refused ticket (`bad_token`, `game_ended`) is dro
 is tried again, the time between tries growing from 0.5 to 10 seconds. A lost connection (also a host that stopped) is rejoined with
 the ticket in the same way. The tools keep the last session while a new one connects, so they answer from the last view ("NOT CONNECTED") and
 `Agent_tools::set_session()` takes the new one when its game starts; its news say that the `goto` and `sentry` orders are gone. A refusal that a new try would not change (full,
-another version or definitions, name taken, game running, replaced), a game that the host has ended and a host without an answer for `--give-up-after` end the tries; the tools tell why. The ticket is removed when
+another version, definitions that can not be used, name taken, game running, replaced), a game that the host has ended and a host without an answer for `--give-up-after` end the tries; the tools tell why. The ticket is removed when
 the game is over. The token is in no tool result, in no log and not in `outcome.txt`.
 
 `outcome.txt` (`Outcome_file`) tells the program that started the agent how the game goes for it. The first line is one of these, the second one a detail for people:
@@ -956,7 +981,8 @@ simulation defines them: new units on open terrain, up to the technology limit.
 `Matchup_matrix` has the cells, the filter and the order, `duel_details` the modifiers and the refusals, and `exchange` and
 `battle_terrain` what "beats" means and which terrains stand for open, defensive, city and water, also for `hextiles_sim`. The
 editors write into the types directly and tell nobody, so the window compares `get_definition_hash()` when it comes into
-view, and with the button Read Types Again. `Menu_window::show_battle_oracle(duel)` opens it with a given pair; the caller
+view, and with the button Read Types Again. While a game is open, live or from a recording, the window shows the definitions of the game and says when they are not those of the program;
+an explorer belongs to one set of definitions, and the window makes a new one for another. `Menu_window::show_battle_oracle(duel)` opens it with a given pair; the caller
 decides what it assumes of a unit that it does not know.
 
 ## Attack odds
@@ -1111,7 +1137,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"hold_shift": true}` | Presses Shift and holds it until `false` releases it |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, and `free_names` the names that a refusal offers; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low`; each own unit also has `building` and `build_rounds_left`; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, and `free_names` the names that a refusal offers; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low`; each own unit also has `building` and `build_rounds_left`; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `has_own_definitions` (those of the open game are not those of the program), `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -1128,5 +1154,5 @@ slide, an explosion and the pulse at times that it sets, in a game and in a repl
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
 `--only-agents` plays the agent programs against a host that observes ("Agent program"). `--only-launcher` runs `scripts/hextiles_agents.py` with the stand-in `scripts/hextiles_fake_claude.py`
 in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its session early and is started again, the table, the isolation flags, the refusals, a game of three with a player who is out that is stopped and taken up again, a stop at the time limit, and games with `--host`, one of them with a launcher that is killed, whose game then goes on with `--continue`.
-`--only-continue` lets two players write messages, kills the host twice and continues the game from the Replays window and from the command line, with a refused name, a dropped seat and a player who comes late, refuses a game that is over, and continues a game of bots. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
+`--only-continue` lets two players write messages, kills the host twice and continues the game from the Replays window and from the command line, with a refused name, a dropped seat and a player who comes late, refuses a game that is over, and continues a game of bots; then a program with other unit types hosts a game, which a client with the shipped ones joins and programs with the shipped ones continue and replay. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
 the explosion, the refusal, and what a player is told who does not see the gun; then a unit hides in sight of the other player, comes up and is disbanded, and others build a road, a fortress and a bridge, and the gun breaks the road.

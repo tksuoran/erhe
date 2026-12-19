@@ -62,7 +62,7 @@ protected:
     [[nodiscard]] static auto has(const std::string& text, const std::string& part) -> bool { return text.find(part) != std::string::npos; }
 
     std::optional<Rules_session> session;
-    Agent_tools                  tools{get_tiles()};
+    Agent_tools                  tools;
 };
 
 } // namespace hextiles::test

@@ -51,11 +51,13 @@ enum class Replay_unit : unsigned int {
 class Replay_control : public Map_view_source
 {
 public:
-    explicit Replay_control(const Tiles& tiles);
+    Replay_control();
+    ~Replay_control() noexcept override;
 
     // Paused at the beginning, with the whole map. Without a game when the recording can not be replayed; get_error() tells why.
     // The timeline of a file is made at once, that of a live game follows the recording a few commands in each update().
-    void open (std::shared_ptr<const Game_recording> recording, Replay_source source = Replay_source::live);
+    // The tiles are those that the game was played with.
+    void open (std::shared_ptr<const Tiles> tiles, std::shared_ptr<const Game_recording> recording, Replay_source source = Replay_source::live);
     void close();
 
     // Call it when the recording has a new command, note or message: nothing looks at it without that
@@ -99,6 +101,7 @@ public:
     void select_unit(unit_id_t unit) override;
     void go_to_report(const Report& report) override; // pauses
     [[nodiscard]] auto get_view         () const -> const Player_view* override;
+    [[nodiscard]] auto get_tiles        () const -> const std::shared_ptr<const Tiles>& override;
     [[nodiscard]] auto get_selected_hex () const -> std::optional<Tile_coordinate> override;
     [[nodiscard]] auto get_selected_unit() const -> const Unit* override;
     [[nodiscard]] auto get_neighbors    () const -> std::span<const Neighbor_hex> override;    // none
@@ -120,8 +123,8 @@ private:
     void update_view  (Step_kind kind);
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
 
-    const Tiles&                          m_tiles;
-    std::shared_ptr<const Game_recording> m_recording; // outlives the replay
+    std::shared_ptr<const Tiles>          m_tiles;     // outlives the replays too
+    std::shared_ptr<const Game_recording> m_recording; // outlives the replays
     std::optional<Replay>                 m_replay;
     std::optional<Replay>                 m_index_replay; // runs ahead of m_replay to make the timeline; has no keyframes
     bool                                  m_is_index_behind{false}; // commands wait for extend_index()

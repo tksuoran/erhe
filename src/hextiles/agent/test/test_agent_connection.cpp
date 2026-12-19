@@ -43,7 +43,7 @@ TEST(Agent_connection, what_to_do_after_each_end)
         EXPECT_EQ(decide(running, rejoin, Session_end::refused, reason), Next_step::stop);
     }
     // A refusal that a new try does not change
-    for (const Refusal_reason reason : {Refusal_reason::wrong_version, Refusal_reason::wrong_definitions, Refusal_reason::name_taken, Refusal_reason::game_full,
+    for (const Refusal_reason reason : {Refusal_reason::wrong_version, Refusal_reason::name_taken, Refusal_reason::game_full,
                                         Refusal_reason::game_running, Refusal_reason::bad_name, Refusal_reason::replaced, Refusal_reason::already_joined}) {
         EXPECT_EQ(decide(not_started, join, Session_end::refused, reason), Next_step::stop) << c_str(reason);
         EXPECT_EQ(decide(not_started, rejoin, Session_end::refused, reason), Next_step::stop) << c_str(reason);

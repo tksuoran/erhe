@@ -4,6 +4,7 @@
 #include "types.hpp"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
@@ -73,6 +74,7 @@ public:
     virtual void go_to_report(const Report& report); // a replay moves to the report; the game of a player does nothing
 
     [[nodiscard]] virtual auto get_view         () const -> const Player_view* = 0; // nullptr when there is no game
+    [[nodiscard]] virtual auto get_tiles        () const -> const std::shared_ptr<const Tiles>& = 0; // of the game of the view; nullptr when there is none
     [[nodiscard]] virtual auto get_selected_hex () const -> std::optional<Tile_coordinate> = 0;
     [[nodiscard]] virtual auto get_selected_unit() const -> const Unit* = 0;
     [[nodiscard]] virtual auto get_neighbors    () const -> std::span<const Neighbor_hex> = 0;    // of the selected unit

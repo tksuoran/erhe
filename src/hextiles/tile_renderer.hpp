@@ -50,8 +50,7 @@ public:
     Tile_renderer(
         erhe::graphics::Device&         graphics_device,
         erhe::graphics::Command_buffer& init_command_buffer,
-        erhe::imgui::Imgui_renderer&    imgui_renderer,
-        Tiles&                          tiles
+        erhe::imgui::Imgui_renderer&    imgui_renderer
     );
     ~Tile_renderer() noexcept;
 
@@ -60,7 +59,8 @@ public:
     [[nodiscard]] auto tileset_image  () const -> const Image&;
 
     [[nodiscard]] auto get_multi_unit_tile  (std::array<int, Battle_type::bit_count> battle_type_players) const -> unit_tile_t;
-    [[nodiscard]] auto get_single_unit_tile (int player, unit_t unit, Unit_mode mode = Unit_mode::normal) const -> unit_tile_t;
+    [[nodiscard]] auto get_single_unit_tile (int player, unit_t unit) const -> unit_tile_t; // in its normal mode
+    [[nodiscard]] auto get_single_unit_tile (const Tiles& tiles, int player, unit_t unit, Unit_mode mode) const -> unit_tile_t;
     [[nodiscard]] auto get_player_color     (int player) const -> glm::vec4; // the main color of the units of the player, from the tileset
     [[nodiscard]] auto get_special_unit_tile(int special_unit_tile_index) const -> unit_tile_t;
 
@@ -75,8 +75,8 @@ public:
     auto terrain_image(terrain_tile_t terrain_tile, int scale) -> bool;
     auto unit_image   (unit_tile_t    unit_tile,    int scale) -> bool;
     void show_texture ();
-    void make_terrain_type_combo(const char* label, terrain_t& value);
-    void make_unit_type_combo   (const char* label, unit_t& value, int player = 0);
+    void make_terrain_type_combo(const Tiles& tiles, const char* label, terrain_t& value);
+    void make_unit_type_combo   (const Tiles& tiles, const char* label, unit_t& value, int player = 0);
 
     void blit(
         int      src_x,
@@ -101,7 +101,6 @@ private:
 
     erhe::graphics::Device&      m_graphics_device;
     erhe::imgui::Imgui_renderer& m_imgui_renderer;
-    Tiles&                       m_tiles;
 
     std::span<float>    m_gpu_float_data;
     std::span<uint32_t> m_gpu_uint_data;

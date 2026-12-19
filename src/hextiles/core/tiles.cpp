@@ -8,11 +8,13 @@
 
 #include "erhe_verify/verify.hpp"
 
-#include <algorithm>
+#include <fmt/format.h>
 #include <nlohmann/json.hpp>
 
-#include <cassert>
-#include <sstream>
+#include <algorithm>
+#include <optional>
+#include <stdexcept>
+#include <utility>
 
 namespace hextiles {
 
@@ -26,16 +28,51 @@ Tiles::Tiles(const std::filesystem::path& definitions_directory)
     load_unit_defs();
 }
 
+Tiles::Tiles(Definitions&& definitions)
+    : m_terrain_types            {std::move(definitions.terrain_types)}
+    , m_terrain_groups           {std::move(definitions.terrain_groups)}
+    , m_terrain_replacement_rules{std::move(definitions.terrain_replacement_rules)}
+    , m_unit_types               {std::move(definitions.unit_types)}
+{
+    update_terrain_groups();
+    fit_terrain_replacement_rules();
+}
+
 auto Tiles::get_definition_texts() const -> std::vector<Definition_text>
 {
-    std::vector<Definition_text> texts;
-    for (const char* const name : {"terrain_types_v5.json", "terrain_groups_v1.json", "terrain_replacement_rules_v1.json", "unit_types_v2.json"}) {
-        std::string text = read_file_string(definition_path(name).c_str());
-        if (!text.empty()) {
-            texts.push_back(Definition_text{.name = name, .text = std::move(text)});
-        }
+    return {
+        Definition_text{.name = c_terrain_types_file,             .text = write_terrain_types            (m_terrain_types)},
+        Definition_text{.name = c_terrain_groups_file,            .text = write_terrain_groups           (m_terrain_groups)},
+        Definition_text{.name = c_terrain_replacement_rules_file, .text = write_terrain_replacement_rules(m_terrain_replacement_rules)},
+        Definition_text{.name = c_unit_types_file,                .text = write_unit_types               (m_unit_types)}
+    };
+}
+
+auto make_tiles(const std::span<const Definition_text> texts, std::string& out_error) -> std::shared_ptr<const Tiles>
+{
+    Definitions                      definitions;
+    const std::optional<std::string> error = read_definitions(texts, definitions);
+    out_error = error.value_or(std::string{});
+    return error.has_value() ? nullptr : std::make_shared<const Tiles>(std::move(definitions));
+}
+
+auto copy_for_game(const Tiles& tiles, std::string& out_error) -> std::shared_ptr<const Tiles>
+{
+    return make_tiles(tiles.get_definition_texts(), out_error);
+}
+
+// A file that is missing leaves the types as they are, one that can not be read throws
+template <typename T>
+void Tiles::load_file(const char* const file_name, Reader<T>* const read_types, std::vector<T>& out_types) const
+{
+    const std::string text = read_file_string(definition_path(file_name).c_str());
+    if (text.empty()) {
+        return;
     }
-    return texts;
+    const std::optional<std::string> error = read_types(text, out_types);
+    if (error.has_value()) {
+        throw std::runtime_error{fmt::format("{}: {}", definition_path(file_name), error.value())};
+    }
 }
 
 auto Tiles::definition_path(const char* file_name) const -> std::string
@@ -187,85 +224,12 @@ auto convert_city_size(const int csize) -> int
 
 void Tiles::load_terrain_defs()
 {
-    //load_terrain_defs_v4();
-    //save_terrain_defs_v5();
-    load_terrain_defs_v5();
+    load_file(c_terrain_types_file, read_terrain_types, m_terrain_types);
 }
 
 void Tiles::save_terrain_defs()
 {
-    save_terrain_defs_v5();
-}
-
-void Tiles::load_terrain_defs_v4()
-{
-}
-
-void Tiles::save_terrain_defs_v5()
-{
-    json j;
-    auto json_terrain_types = json::array();
-    for (auto& terrain_type : m_terrain_types) {
-        json json_terrain_type;
-        json_terrain_type["move_type_allow_mask"    ] = terrain_type.move_type_allow_mask;
-        json_terrain_type["move_cost"               ] = terrain_type.move_cost;
-        json_terrain_type["threat"                  ] = terrain_type.threat;
-        json_terrain_type["damaged_version"         ] = terrain_type.damaged_version;
-        json_terrain_type["defence_bonus"           ] = terrain_type.defence_bonus;
-        json_terrain_type["city_size"               ] = terrain_type.city_size;
-        json_terrain_type["strength"                ] = terrain_type.strength;
-        json_terrain_type["move_type_level_mask"    ] = terrain_type.move_type_level_mask;
-        json_terrain_type["flags"                   ] = terrain_type.flags;
-        json_terrain_type["generate_elevation"      ] = terrain_type.generate_elevation;
-        json_terrain_type["generate_priority"       ] = terrain_type.generate_priority;
-        json_terrain_type["generate_base"           ] = terrain_type.generate_base;
-        json_terrain_type["generate_min_temperature"] = terrain_type.generate_min_temperature;
-        json_terrain_type["generate_max_temperature"] = terrain_type.generate_max_temperature;
-        json_terrain_type["generate_min_humidity"   ] = terrain_type.generate_min_humidity;
-        json_terrain_type["generate_max_humidity"   ] = terrain_type.generate_max_humidity;
-        json_terrain_type["generate_ratio"          ] = terrain_type.generate_ratio;
-        json_terrain_type["group"                   ] = terrain_type.group;
-        json_terrain_type["name"                    ] = terrain_type.name;
-        json_terrain_types.push_back(json_terrain_type);
-    }
-    j["terrain_types"] = json_terrain_types;
-
-    std::string json_string = j.dump();
-    write_file(definition_path("terrain_types_v5.json").c_str(), json_string);
-}
-
-void Tiles::load_terrain_defs_v5()
-{
-    const std::string def_data = read_file_string(definition_path("terrain_types_v5.json").c_str());
-    if (def_data.empty()) {
-        return;
-    }
-    const auto  j = json::parse(def_data);
-    const auto& json_terrain_types = j["terrain_types"];
-    m_terrain_types.clear();
-    for (const auto& json_terrain_type : json_terrain_types) {
-        Terrain_type terrain_type;
-        terrain_type.move_type_allow_mask     = json_terrain_type["move_type_allow_mask"    ];
-        terrain_type.move_cost                = json_terrain_type["move_cost"               ];
-        terrain_type.threat                   = json_terrain_type["threat"                  ];
-        terrain_type.damaged_version          = json_terrain_type["damaged_version"         ];
-        terrain_type.defence_bonus            = json_terrain_type["defence_bonus"           ];
-        terrain_type.city_size                = json_terrain_type["city_size"               ];
-        terrain_type.strength                 = json_terrain_type["strength"                ];
-        terrain_type.move_type_level_mask     = json_terrain_type["move_type_level_mask"    ];
-        terrain_type.flags                    = json_terrain_type["flags"                   ];
-        terrain_type.generate_elevation       = json_terrain_type["generate_elevation"      ];
-        terrain_type.generate_priority        = json_terrain_type["generate_priority"       ];
-        terrain_type.generate_base            = json_terrain_type["generate_base"           ];
-        terrain_type.generate_min_temperature = json_terrain_type["generate_min_temperature"];
-        terrain_type.generate_max_temperature = json_terrain_type["generate_max_temperature"];
-        terrain_type.generate_min_humidity    = json_terrain_type["generate_min_humidity"   ];
-        terrain_type.generate_max_humidity    = json_terrain_type["generate_max_humidity"   ];
-        terrain_type.generate_ratio           = json_terrain_type["generate_ratio"          ];
-        terrain_type.group                    = json_terrain_type["group"                   ];
-        terrain_type.name                     = json_terrain_type["name"                    ];
-        m_terrain_types.push_back(terrain_type);
-    }
+    write_file(definition_path(c_terrain_types_file).c_str(), write_terrain_types(m_terrain_types));
 }
 #pragma endregion Terrain type IO
 #pragma region Terrain group IO
@@ -389,73 +353,17 @@ void Tiles::load_terrain_group_defs()
     //m_terrain_groups.emplace_back(  6,  5, -1, -1, 18, -1, -1,  5,  6, -1, -1, -1 ); // 4 Water Low - plain (coast)
     //m_terrain_groups.emplace_back(  4,  3, -1, -1,  4, -1, -1,  6, -1, -1, -1, -1 ); // 5 Water Medium - low
     //m_terrain_groups.emplace_back(  2,  1, -1, -1,  2, -1, -1, -1, -1, -1, -1, -1 ); // 6 Water Deep - medium
-    save_terrain_group_defs_v1();
+    save_terrain_group_defs();
 #endif
 
-    load_terrain_group_defs_v1();
+    load_file(c_terrain_groups_file, read_terrain_groups, m_terrain_groups);
 
     update_terrain_groups();
 }
 
 void Tiles::save_terrain_group_defs()
 {
-    save_terrain_group_defs_v1();
-}
-
-void Tiles::load_terrain_group_defs_v1()
-{
-    const std::string def_data = read_file_string(definition_path("terrain_groups_v1.json").c_str());
-    if (def_data.empty()) {
-        return;
-    }
-    const auto  j = json::parse(def_data);
-    const auto& json_terrain_groups = j["terrain_groups"];
-    m_terrain_groups.clear();
-    for (const auto& json_terrain_group : json_terrain_groups) {
-        Terrain_group terrain_group;
-        terrain_group.enabled           = true;
-        terrain_group.shape_group       = json_terrain_group["shape_group"      ];
-        terrain_group.base_terrain_type = json_terrain_group["base_terrain_type"];
-        terrain_group.link_first[0]     = json_terrain_group["link_first"       ][0];
-        terrain_group.link_first[1]     = json_terrain_group["link_first"       ][1];
-        terrain_group.link_first[2]     = json_terrain_group["link_first"       ][2];
-        terrain_group.link_last[0]      = json_terrain_group["link_last"        ][0];
-        terrain_group.link_last[1]      = json_terrain_group["link_last"        ][1];
-        terrain_group.link_last[2]      = json_terrain_group["link_last"        ][2];
-        terrain_group.link_group[0]     = json_terrain_group["link_group"       ][0];
-        terrain_group.link_group[1]     = json_terrain_group["link_group"       ][1];
-        terrain_group.link_group[2]     = json_terrain_group["link_group"       ][2];
-        terrain_group.promoted          = json_terrain_group["promoted"         ];
-        terrain_group.demoted           = json_terrain_group["demoted"          ];
-        m_terrain_groups.push_back(terrain_group);
-    }
-}
-
-void Tiles::save_terrain_group_defs_v1()
-{
-    json j;
-    auto json_terrain_groups = json::array();
-    for (auto& terrain_group : m_terrain_groups) {
-        json json_terrain_group;
-        json_terrain_group["shape_group"      ]    = terrain_group.shape_group;
-        json_terrain_group["base_terrain_type"]    = terrain_group.base_terrain_type;
-        json_terrain_group["link_first"       ][0] = terrain_group.link_first[0];
-        json_terrain_group["link_first"       ][1] = terrain_group.link_first[1];
-        json_terrain_group["link_first"       ][2] = terrain_group.link_first[2];
-        json_terrain_group["link_last"        ][0] = terrain_group.link_last[0];
-        json_terrain_group["link_last"        ][1] = terrain_group.link_last[1];
-        json_terrain_group["link_last"        ][2] = terrain_group.link_last[2];
-        json_terrain_group["link_group"       ][0] = terrain_group.link_group[0];
-        json_terrain_group["link_group"       ][1] = terrain_group.link_group[1];
-        json_terrain_group["link_group"       ][2] = terrain_group.link_group[2];
-        json_terrain_group["promoted"         ]    = terrain_group.promoted;
-        json_terrain_group["demoted"          ]    = terrain_group.demoted;
-        json_terrain_groups.push_back(json_terrain_group);
-    }
-    j["terrain_groups"] = json_terrain_groups;
-
-    std::string json_string = j.dump();
-    write_file(definition_path("terrain_groups_v1.json").c_str(), json_string);
+    write_file(definition_path(c_terrain_groups_file).c_str(), write_terrain_groups(m_terrain_groups));
 }
 #pragma endregion Terrain group IO
 #pragma region Terrain replacement rule IO
@@ -575,10 +483,15 @@ void Tiles::load_terrain_replacement_rule_defs()
         }
     );
 
-    save_terrain_replacement_rule_defs_v1();
+    save_terrain_replacement_rule_defs();
 #endif
-    load_terrain_replacement_rule_defs_v1();
+    load_file(c_terrain_replacement_rules_file, read_terrain_replacement_rules, m_terrain_replacement_rules);
+    fit_terrain_replacement_rules();
+}
 
+// The editor has three secondary terrains for each rule
+void Tiles::fit_terrain_replacement_rules()
+{
     for (auto& rule : m_terrain_replacement_rules) {
         if (rule.secondary.size() > 3) {
             rule.secondary.erase(rule.secondary.begin() + 3, rule.secondary.end());
@@ -591,50 +504,7 @@ void Tiles::load_terrain_replacement_rule_defs()
 
 void Tiles::save_terrain_replacement_rule_defs()
 {
-    save_terrain_replacement_rule_defs_v1();
-}
-
-void Tiles::load_terrain_replacement_rule_defs_v1()
-{
-    const std::string def_data = read_file_string(definition_path("terrain_replacement_rules_v1.json").c_str());
-    if (def_data.empty()) {
-        return;
-    }
-    const auto  j = json::parse(def_data);
-    const auto& json_rules = j["terrain_replacement_rules"];
-    m_terrain_replacement_rules.clear();
-    for (const auto& json_rule : json_rules) {
-        Terrain_replacement_rule rule;
-        rule.enabled     = json_rule["enabled"   ];
-        rule.equal       = json_rule["equal"     ];
-        rule.primary     = json_rule["primary"   ];
-
-        std::vector<terrain_t> secondary = json_rule["secondary" ].get<std::vector<terrain_t>>();
-        secondary.resize(std::min(secondary.size(), rule.secondary.max_size()));
-        rule.secondary.assign(secondary.begin(), secondary.end());
-
-        rule.replacement = json_rule["replacement"];
-        m_terrain_replacement_rules.push_back(rule);
-    }
-}
-
-void Tiles::save_terrain_replacement_rule_defs_v1()
-{
-    json j;
-    auto json_rules = json::array();
-    for (auto& rule : m_terrain_replacement_rules) {
-        json json_rule;
-        json_rule["enabled"    ] = rule.enabled;
-        json_rule["equal"      ] = rule.equal;
-        json_rule["primary"    ] = rule.primary;
-        json_rule["secondary"  ] = rule.secondary;
-        json_rule["replacement"] = rule.replacement;
-        json_rules.push_back(json_rule);
-    }
-    j["terrain_replacement_rules"] = json_rules;
-
-    std::string json_string = j.dump();
-    write_file(definition_path("terrain_replacement_rules_v1.json").c_str(), json_string);
+    write_file(definition_path(c_terrain_replacement_rules_file).c_str(), write_terrain_replacement_rules(m_terrain_replacement_rules));
 }
 #pragma endregion Terrain replacement rule IO
 #pragma region Unit type IO
@@ -657,13 +527,16 @@ auto convert_btype(const int value) -> uint32_t
 void Tiles::load_unit_defs()
 {
     //load_unit_defs_v1();
-    //save_unit_defs_v2();
-    load_unit_defs_v2();
+    //save_unit_defs();
+    load_file(c_unit_types_file, read_unit_types, m_unit_types);
+    if (m_unit_types.size() > 56) {
+        m_unit_types.erase(m_unit_types.begin() + 56, m_unit_types.end());
+    }
 }
 
 void Tiles::save_unit_defs()
 {
-    save_unit_defs_v2();
+    write_file(definition_path(c_unit_types_file).c_str(), write_unit_types(m_unit_types));
 }
 
 void Tiles::load_unit_defs_v1()
@@ -779,124 +652,6 @@ void Tiles::load_unit_defs_v1()
     }
 }
 
-void Tiles::save_unit_defs_v2()
-{
-    json j;
-    auto json_unit_types = json::array();
-    for (auto& unit_type : m_unit_types) {
-        json json_unit_type;
-
-        json_unit_type["name"                        ]    = unit_type.name;
-        json_unit_type["tech_level"                  ]    = unit_type.tech_level;
-        json_unit_type["production_time"             ]    = unit_type.production_time;
-        json_unit_type["city_size"                   ]    = unit_type.city_size;
-        json_unit_type["flags"                       ]    = unit_type.flags;
-        json_unit_type["hitpoints"                   ]    = unit_type.hit_points;
-        json_unit_type["repair_per_turn"             ]    = unit_type.repair_per_turn;
-        json_unit_type["move_type_bits"              ]    = unit_type.move_type_bits;
-        json_unit_type["moves"                       ][0] = unit_type.move_points[0];
-        json_unit_type["moves"                       ][1] = unit_type.move_points[1];
-        json_unit_type["terrain_defense"             ]    = unit_type.terrain_defense;
-        json_unit_type["fuel"                        ]    = unit_type.fuel;
-        json_unit_type["refuel_per_turn"             ]    = unit_type.refuel_per_turn;
-        json_unit_type["cargo_types"                 ]    = unit_type.cargo_types;
-        json_unit_type["cargo_space"                 ]    = unit_type.cargo_space;
-        json_unit_type["cargo_load_count_per_turn"   ]    = unit_type.cargo_load_count_per_turn;
-        json_unit_type["battle_type"                 ]    = unit_type.battle_type;
-        json_unit_type["attack"                      ][0] = unit_type.attack[0];
-        json_unit_type["attack"                      ][1] = unit_type.attack[1];
-        json_unit_type["attack"                      ][2] = unit_type.attack[2];
-        json_unit_type["attack"                      ][3] = unit_type.attack[3];
-        json_unit_type["defense"                     ][0] = unit_type.defense[0];
-        json_unit_type["defense"                     ][1] = unit_type.defense[1];
-        json_unit_type["defense"                     ][2] = unit_type.defense[2];
-        json_unit_type["defense"                     ][3] = unit_type.defense[3];
-        json_unit_type["city_light_ground_modifier"  ]    = unit_type.city_light_ground_modifier;
-        json_unit_type["city_attack_modifier"        ]    = unit_type.city_attack_modifier;
-        json_unit_type["stealth_attack"              ]    = unit_type.stealth_attack;
-        json_unit_type["stealth_defense"             ]    = unit_type.stealth_defense;
-        json_unit_type["stealth_version"             ]    = unit_type.stealth_version;
-        json_unit_type["vision_range"                ][0] = unit_type.vision_range[0];
-        json_unit_type["vision_range"                ][1] = unit_type.vision_range[1];
-        json_unit_type["visible_from"                ][0] = unit_type.visible_from_range[0];
-        json_unit_type["visible_from"                ][1] = unit_type.visible_from_range[1];
-        json_unit_type["range"                       ][0] = unit_type.range[0];
-        json_unit_type["range"                       ][1] = unit_type.range[1];
-        json_unit_type["ranged_attack_modifier"      ]    = unit_type.ranged_attack_modifier;
-        json_unit_type["ranged_attack_ammo"          ]    = unit_type.ranged_attack_ammo;
-        json_unit_type["ranged_attack_count_per_turn"]    = unit_type.ranged_attack_count_per_turn;
-        json_unit_type["Sfx"                         ]    = unit_type.audio_loop;
-        json_unit_type["Frequ"                       ]    = unit_type.audio_frequency;
-
-        json_unit_types.push_back(json_unit_type);
-    }
-    j["unit_types"] = json_unit_types;
-
-    std::string json_string = j.dump();
-    write_file(definition_path("unit_types_v2.json").c_str(), json_string);
-}
-
-void Tiles::load_unit_defs_v2()
-{
-    const std::string def_data = read_file_string(definition_path("unit_types_v2.json").c_str());
-    if (def_data.empty())
-{
-        return;
-    }
-    const auto  j = json::parse(def_data);
-    const auto& json_unit_types = j["unit_types"];
-    m_unit_types.clear();
-    for (const auto& json_unit_type : json_unit_types) {
-        Unit_type unit_type;
-        unit_type.name                         = json_unit_type["name"                        ];
-        unit_type.tech_level                   = json_unit_type["tech_level"                  ];
-        unit_type.production_time              = json_unit_type["production_time"             ];
-        unit_type.city_size                    = json_unit_type["city_size"                   ];
-        unit_type.flags                        = json_unit_type["flags"                       ];
-        unit_type.hit_points                   = json_unit_type["hitpoints"                   ];
-        unit_type.repair_per_turn              = json_unit_type["repair_per_turn"             ];
-        unit_type.move_type_bits               = json_unit_type["move_type_bits"              ];
-        unit_type.move_points[0]               = json_unit_type["moves"                       ][0];
-        unit_type.move_points[1]               = json_unit_type["moves"                       ][1];
-        unit_type.terrain_defense              = json_unit_type["terrain_defense"             ];
-        unit_type.fuel                         = json_unit_type["fuel"                        ];
-        unit_type.refuel_per_turn              = json_unit_type["refuel_per_turn"             ];
-        unit_type.cargo_types                  = json_unit_type["cargo_types"                 ];
-        unit_type.cargo_space                  = json_unit_type["cargo_space"                 ];
-        unit_type.cargo_load_count_per_turn    = json_unit_type["cargo_load_count_per_turn"   ];
-        //unit_type.battle_type                  = get_bit_position(json_unit_type["battle_type"                 ]);
-        unit_type.battle_type                  = json_unit_type["battle_type"                 ];
-        unit_type.attack[0]                    = json_unit_type["attack"                      ][0];
-        unit_type.attack[1]                    = json_unit_type["attack"                      ][1];
-        unit_type.attack[2]                    = json_unit_type["attack"                      ][2];
-        unit_type.attack[3]                    = json_unit_type["attack"                      ][3];
-        unit_type.defense[0]                   = json_unit_type["defense"                     ][0];
-        unit_type.defense[1]                   = json_unit_type["defense"                     ][1];
-        unit_type.defense[2]                   = json_unit_type["defense"                     ][2];
-        unit_type.defense[3]                   = json_unit_type["defense"                     ][3];
-        unit_type.city_light_ground_modifier   = json_unit_type["city_light_ground_modifier"  ];
-        unit_type.city_attack_modifier         = json_unit_type["city_attack_modifier"        ];
-        unit_type.stealth_attack               = json_unit_type["stealth_attack"              ];
-        unit_type.stealth_defense              = json_unit_type["stealth_defense"             ];
-        unit_type.stealth_version              = json_unit_type["stealth_version"             ];
-        unit_type.vision_range[0]              = json_unit_type["vision_range"                ][0];
-        unit_type.vision_range[1]              = json_unit_type["vision_range"                ][1];
-        unit_type.visible_from_range[0]        = json_unit_type["visible_from"                ][0];
-        unit_type.visible_from_range[1]        = json_unit_type["visible_from"                ][1];
-        unit_type.range[0]                     = json_unit_type["range"                       ][0];
-        unit_type.range[1]                     = json_unit_type["range"                       ][1];
-        unit_type.ranged_attack_modifier       = json_unit_type["ranged_attack_modifier"      ];
-        unit_type.ranged_attack_ammo           = json_unit_type["ranged_attack_ammo"          ];
-        unit_type.ranged_attack_count_per_turn = json_unit_type["ranged_attack_count_per_turn"];
-        unit_type.audio_loop                   = json_unit_type["Sfx"                         ];
-        unit_type.audio_frequency              = json_unit_type["Frequ"                       ];
-        m_unit_types.push_back(unit_type);
-    }
-
-    if (m_unit_types.size() > 56) {
-        m_unit_types.erase(m_unit_types.begin() + 56, m_unit_types.end());
-    }
-}
 #pragma endregion Unit type IO
 
 auto Tiles::remove_terrain_group(int group_id) -> bool

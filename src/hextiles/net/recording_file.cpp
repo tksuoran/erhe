@@ -227,8 +227,8 @@ private:
     return Recording_result{.recording_status = status, .message = std::move(message)};
 }
 
-// Whether the three numbers of the header are the ones of this program; the refusals name both values
-[[nodiscard]] auto find_version_refusal(const Tiles& tiles, const Json& json) -> std::optional<Recording_result>
+// Whether the two versions of the header are the ones of this program; the refusals name both values
+[[nodiscard]] auto find_version_refusal(const Json& json) -> std::optional<Recording_result>
 {
     Json_reader format_reader{json};
     const int   format = format_reader.get_integer("format");
@@ -252,20 +252,63 @@ private:
             fmt::format("The recording has version {} of the rules, this program version {}", rules, rules_version)
         );
     }
-    Json_reader      hash_reader{json};
-    const uint64_t   hash         = hash_reader.get_u64("definition_hash");
-    if (!hash_reader.is_ok()) {
-        return make_result(Recording_status::bad_header, "The first line has no hash of the definitions");
-    }
-    const uint64_t program_hash = get_definition_hash(tiles);
-    if (hash != program_hash) {
-        return make_result(
-            Recording_status::definitions,
-            fmt::format("The recording has the unit and terrain definitions {:016x}, this program {:016x}", hash, program_hash)
-        );
-    }
     return std::nullopt;
 }
+
+// Finds the definitions of one header after the other. The files of a directory mostly have the same ones, which are read once.
+class Definition_finder
+{
+public:
+    explicit Definition_finder(const std::shared_ptr<const Tiles>& program_tiles)
+        : m_program_tiles{program_tiles}
+        , m_program_hash {get_definition_hash(*program_tiles)}
+    {
+    }
+
+    // The result has the tiles or the refusal
+    [[nodiscard]] auto find(const Json& header) -> Recording_result
+    {
+        Json_reader    reader{header};
+        const uint64_t hash = reader.get_u64("definition_hash");
+        if (!reader.is_ok()) {
+            return make_result(Recording_status::bad_header, "The first line has no hash of the definitions");
+        }
+        std::vector<Definition_text> texts = read_definition_texts(reader, "definitions");
+        if (!reader.is_ok()) {
+            return make_result(Recording_status::bad_header, "The first line has no list of the texts of the definitions");
+        }
+        if (texts.empty()) {
+            return (hash == m_program_hash) ? Recording_result{.tiles = m_program_tiles} : make_result(
+                Recording_status::definitions,
+                fmt::format("The recording has no unit and terrain definitions but only their hash {:016x}, and this program has {:016x}", hash, m_program_hash)
+            );
+        }
+        if (!m_tiles || (texts != m_texts)) {
+            std::string                  error;
+            std::shared_ptr<const Tiles> tiles = make_tiles(texts, error);
+            if (!tiles) {
+                return make_result(Recording_status::definitions, fmt::format("The unit and terrain definitions of the recording can not be used: {}", error));
+            }
+            m_tiles = std::move(tiles);
+            m_texts = std::move(texts);
+            m_hash  = get_definition_hash(*m_tiles);
+        }
+        if (hash != m_hash) {
+            return make_result(
+                Recording_status::definitions,
+                fmt::format("The recording says that it has the unit and terrain definitions {:016x}, and those in it are {:016x}", hash, m_hash)
+            );
+        }
+        return Recording_result{.tiles = m_tiles};
+    }
+
+private:
+    std::shared_ptr<const Tiles> m_program_tiles;
+    uint64_t                     m_program_hash{0};
+    std::vector<Definition_text> m_texts; // of the last file that had usable ones
+    std::shared_ptr<const Tiles> m_tiles;
+    uint64_t                     m_hash{0};
+};
 
 // Players and start time of a header, which both the whole reader and the list need
 [[nodiscard]] auto read_players(const Json& json, std::vector<Recorded_player>& out_players) -> bool
@@ -376,25 +419,6 @@ private:
     return reader.is_ok();
 }
 
-// The texts of the definition files are only checked; a recording is replayed with the definitions of the program
-[[nodiscard]] auto is_definitions_array(const Json& json) -> bool
-{
-    Json_reader reader{json};
-    const Json& array = reader.get_array("definitions");
-    if (!reader.is_ok() || (array.size() > 16)) {
-        return false;
-    }
-    for (const Json& value : array) {
-        Json_reader entry{value};
-        static_cast<void>(entry.get_string("name"));
-        static_cast<void>(entry.get_string("text"));
-        if (!entry.is_ok()) {
-            return false;
-        }
-    }
-    return true;
-}
-
 [[nodiscard]] auto read_game_event(Json_reader& reader) -> Game_event
 {
     Game_event event;
@@ -458,9 +482,9 @@ private:
 class Line_reader
 {
 public:
-    Line_reader(const Tiles& tiles, Recording_result& result)
-        : m_tiles {tiles}
-        , m_result{result}
+    Line_reader(const std::shared_ptr<const Tiles>& program_tiles, Recording_result& result)
+        : m_program_tiles{program_tiles}
+        , m_result       {result}
     {
     }
 
@@ -478,9 +502,14 @@ public:
                 return false;
             }
         }
-        const std::optional<Recording_result> refusal = find_version_refusal(m_tiles, json);
+        const std::optional<Recording_result> refusal = find_version_refusal(json);
         if (refusal.has_value()) {
             m_result = refusal.value();
+            return false;
+        }
+        const Recording_result definitions = Definition_finder{m_program_tiles}.find(json);
+        if (definitions.recording_status != Recording_status::ok) {
+            m_result = definitions;
             return false;
         }
         Recording_header header;
@@ -489,14 +518,14 @@ public:
             read_host_role(json, header) &&
             read_parameters_object(json, header.parameters) &&
             read_map_object(json, header.map) &&
-            is_definitions_array(json) &&
             read_started(json, m_started);
         if (!is_ok) {
-            m_result = make_result(Recording_status::bad_header, "The first line has a player, a parameter, the map or the definitions that no game has");
+            m_result = make_result(Recording_status::bad_header, "The first line has a player, a parameter or a map that no game has");
             return false;
         }
-        header.definition_hash = get_definition_hash(m_tiles);
+        header.definition_hash = get_definition_hash(*definitions.tiles);
         header.rules_version   = rules_version;
+        m_result.tiles         = definitions.tiles;
         m_result.recording     = std::make_shared<Game_recording>();
         m_result.recording->header = std::move(header);
         return true;
@@ -636,8 +665,8 @@ private:
         return std::nullopt;
     }
 
-    const Tiles&      m_tiles;
-    Recording_result& m_result;
+    const std::shared_ptr<const Tiles>& m_program_tiles;
+    Recording_result&                   m_result;
     bool              m_is_finished{false};
     std::int64_t      m_started{0};
 };
@@ -768,7 +797,7 @@ auto c_str(const Recording_status status) -> const char*
     }
 }
 
-auto read_recording_text(const Tiles& tiles, const std::string_view text) -> Recording_result
+auto read_recording_text(const std::shared_ptr<const Tiles>& tiles, const std::string_view text) -> Recording_result
 {
     if (text.size() > max_recording_file_size) {
         return make_result(Recording_status::too_large, fmt::format("The file has {} bytes, the limit is {}", text.size(), max_recording_file_size));
@@ -835,14 +864,16 @@ auto read_recording_bytes(const std::filesystem::path& path, std::string& out_te
     return {};
 }
 
-auto read_recording_file(const Tiles& tiles, const std::filesystem::path& path) -> Recording_result
+auto read_recording_file(const std::shared_ptr<const Tiles>& tiles, const std::filesystem::path& path) -> Recording_result
 {
     std::string            text;
     const Recording_result result = read_recording_bytes(path, text);
     return (result.recording_status == Recording_status::ok) ? read_recording_text(tiles, text) : result;
 }
 
-auto read_recording_summary(const Tiles& tiles, const std::filesystem::path& path) -> Recording_summary
+namespace {
+
+[[nodiscard]] auto read_summary(Definition_finder& definition_finder, const std::filesystem::path& path) -> Recording_summary
 {
     Recording_summary summary;
     summary.path = path;
@@ -877,9 +908,10 @@ auto read_recording_summary(const Tiles& tiles, const std::filesystem::path& pat
     if (!json.is_object()) {
         return fail(Recording_status::bad_header, "The first line is not a JSON object");
     }
-    const std::optional<Recording_result> refusal = find_version_refusal(tiles, json);
-    if (refusal.has_value()) {
-        const Recording_status status = refusal.value().recording_status;
+    const std::optional<Recording_result> version_refusal = find_version_refusal(json);
+    const Recording_result                refusal         = version_refusal.has_value() ? version_refusal.value() : definition_finder.find(json);
+    if (refusal.recording_status != Recording_status::ok) {
+        const Recording_status status = refusal.recording_status;
         if ((status == Recording_status::rules_version) || (status == Recording_status::definitions)) {
             // The format is right, so the list can still say who played and when
             if (!read_players(json, summary.players) || !read_started(json, summary.started)) {
@@ -887,7 +919,7 @@ auto read_recording_summary(const Tiles& tiles, const std::filesystem::path& pat
                 summary.started = 0;
             }
         }
-        return fail(status, refusal.value().message);
+        return fail(status, refusal.message);
     }
     if (!read_players(json, summary.players) || !read_started(json, summary.started)) {
         return fail(Recording_status::bad_header, "The first line has no players or no start time");
@@ -923,7 +955,15 @@ auto read_recording_summary(const Tiles& tiles, const std::filesystem::path& pat
     return summary;
 }
 
-auto list_recordings(const Tiles& tiles, const std::filesystem::path& directory) -> std::vector<Recording_summary>
+}
+
+auto read_recording_summary(const std::shared_ptr<const Tiles>& tiles, const std::filesystem::path& path) -> Recording_summary
+{
+    Definition_finder definition_finder{tiles};
+    return read_summary(definition_finder, path);
+}
+
+auto list_recordings(const std::shared_ptr<const Tiles>& tiles, const std::filesystem::path& directory) -> std::vector<Recording_summary>
 {
     std::vector<std::filesystem::path> paths;
     std::error_code                    error;
@@ -937,8 +977,9 @@ auto list_recordings(const Tiles& tiles, const std::filesystem::path& directory)
     std::sort(paths.begin(), paths.end(), [](const std::filesystem::path& lhs, const std::filesystem::path& rhs) -> bool { return lhs.filename() > rhs.filename(); });
     std::vector<Recording_summary> summaries;
     summaries.reserve(paths.size());
+    Definition_finder definition_finder{tiles};
     for (const std::filesystem::path& path : paths) {
-        summaries.push_back(read_recording_summary(tiles, path));
+        summaries.push_back(read_summary(definition_finder, path));
     }
     return summaries;
 }
@@ -1004,10 +1045,6 @@ auto Recording_writer::open(
     header.map.for_each_tile(
         [&header, &tiles](const Tile_coordinate position) -> void { tiles.push_back(header.map.get_terrain_tile(position)); }
     );
-    Json definition_texts = Json::array();
-    for (const Definition_text& definition : definitions) {
-        definition_texts.push_back(Json{{"name", definition.name}, {"text", definition.text}});
-    }
     const Game_parameters& parameters = header.parameters;
     const Json line{
         {"type",            "header"},
@@ -1030,7 +1067,7 @@ auto Recording_writer::open(
             {"max_turn_count",        parameters.max_turn_count}
         }},
         {"map", Json{{"width", header.map.width()}, {"height", header.map.height()}, {"tiles", tiles}}},
-        {"definitions",     definition_texts}
+        {"definitions",     to_json(definitions)}
     };
     write_line(to_line(line), max_recording_header_size);
     return !has_failed();

@@ -8,6 +8,7 @@
 #include <chrono>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,7 +26,7 @@ public:
 
     static constexpr std::size_t max_queued_calls = 16;
 
-    Agent_server(const Tiles& tiles, const Agent_settings& settings, Writer writer);
+    Agent_server(std::shared_ptr<const Tiles> tiles, const Agent_settings& settings, Writer writer);
 
     void start();
     void on_line(std::string_view line);

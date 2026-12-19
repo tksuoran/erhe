@@ -310,7 +310,7 @@ class Network_batch_test : public Session_fixture
 
 TEST_F(Network_batch_test, an_agent_plays_its_turn_and_the_host_ends_the_next_one)
 {
-    Agent_tools tools{get_tiles()};
+    Agent_tools tools;
     add_client("Agent", Seat_kind::agent);
     ASSERT_TRUE(poll_until([this]() -> bool { return host.get_lobby().player_names.size() == 2; }));
     tools.set_session(clients[0].get());

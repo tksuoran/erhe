@@ -42,10 +42,15 @@ auto get_explosion_sound() -> Sound
     return make_sound(explosion_number, explosion_period).value();
 }
 
-Map_sounds::Map_sounds(const Tiles& tiles, ISound_output& output)
-    : m_tiles {tiles}
+Map_sounds::Map_sounds(std::shared_ptr<const Tiles> tiles, ISound_output& output)
+    : m_tiles {std::move(tiles)}
     , m_output{output}
 {
+}
+
+void Map_sounds::set_tiles(std::shared_ptr<const Tiles> tiles)
+{
+    m_tiles = std::move(tiles);
 }
 
 auto Map_sounds::is_audible() const -> bool
@@ -130,7 +135,7 @@ void Map_sounds::update_loop()
         return;
     }
     m_loop       = loop;
-    m_loop_sound = (loop.type != Unit_none) ? get_unit_sound(m_tiles.get_unit_type(loop.type)) : std::nullopt;
+    m_loop_sound = (loop.type != Unit_none) ? get_unit_sound(m_tiles->get_unit_type(loop.type)) : std::nullopt;
     if (m_loop_sound.has_value()) {
         m_output.start_loop(m_loop_sound.value());
         add_played(Sound_use::loop, m_loop_sound.value());

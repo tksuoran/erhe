@@ -69,7 +69,7 @@ protected:
 
     // For open() and make_client(): no signs of life, which would disturb tests that count messages
     Alive_timing                                 alive_timing{.interval = std::chrono::hours{1}, .silence_limit = std::chrono::hours{1}};
-    Host_session                                 host{get_tiles()};
+    Host_session                                 host{get_shared_tiles()};
     std::chrono::steady_clock::duration          clock_offset{};
     int                                          port{0};
     std::vector<std::unique_ptr<Client_session>> clients;

@@ -16,6 +16,8 @@ erhe_target_sources_grouped(
     coordinate.hpp
     core_log.cpp
     core_log.hpp
+    definitions.cpp
+    definitions.hpp
     definition_hash.cpp
     definition_hash.hpp
     file_util.cpp

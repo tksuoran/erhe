@@ -29,9 +29,15 @@ Menu_window::Menu_window(
     , m_map_editor         {commands, imgui_renderer, imgui_windows, m_map_window, *this, m_tile_renderer, m_tiles}
     , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles, sound_device}
     , m_type_editor        {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
-    , m_oracle_window      {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
+    , m_oracle_window      {imgui_renderer, imgui_windows, m_game, *this, m_tile_renderer, m_tiles}
 {
+    m_game.set_definitions_handler([this]() -> void { m_oracle_window.on_game_changed(); });
     show_window();
+}
+
+auto Menu_window::flags() -> ImGuiWindowFlags
+{
+    return ImGuiWindowFlags_AlwaysAutoResize; // all buttons are seen, whatever size a layout file has
 }
 
 void Menu_window::show_menu()
@@ -57,10 +63,10 @@ void Menu_window::show_join_window()
     m_game.get_join_window().open();
 }
 
-void Menu_window::show_replays_window()
+void Menu_window::show_replays_window(const Recording_filter filter)
 {
     hide_window();
-    m_game.get_replays_window().open();
+    m_game.get_replays_window().open(filter);
 }
 
 void Menu_window::continue_recording(
@@ -70,7 +76,7 @@ void Menu_window::continue_recording(
     const Start_policy           start_policy
 )
 {
-    show_replays_window(); // it stays when the game can not go on, with the reason
+    show_replays_window(Recording_filter::unfinished); // it stays when the game can not go on, with the reason
     m_game.request_continue(path, port, turn_limit_seconds, start_policy);
 }
 
@@ -115,8 +121,12 @@ void Menu_window::imgui()
     if (ImGui::Button("Join Game", button_size)) {
         show_join_window();
     }
+    if (ImGui::Button("Continue Game", button_size)) {
+        show_replays_window(Recording_filter::unfinished);
+    }
+    ImGui::SetItemTooltip("Go on with a game that you hosted: each one is saved while it is played");
     if (ImGui::Button("Replays", button_size)) {
-        show_replays_window();
+        show_replays_window(Recording_filter::all);
     }
     ImGui::SetItemTooltip("Watch a game that was recorded");
     if (ImGui::Button("Map Editor", button_size)) {

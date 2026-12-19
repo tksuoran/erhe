@@ -2,6 +2,7 @@
 
 // The JSON messages between Host_session and Client_session (D5 of doc/plans/hextiles_mvp.md)
 
+#include "definitions.hpp"
 #include "game_rules.hpp"
 #include "player_view.hpp"
 #include "types.hpp"
@@ -17,7 +18,7 @@
 
 namespace hextiles {
 
-constexpr int         protocol_version        = 10;
+constexpr int         protocol_version        = 11;
 constexpr std::size_t max_client_message_size = 4 * 1024; // the host takes nothing larger
 constexpr int         max_message_depth       = 8;
 constexpr int         max_pending_commands    = 32;       // commands of one client without a result
@@ -44,7 +45,6 @@ enum class Refusal_reason : unsigned int {
     too_many_connections,
     too_many_messages,
     join_timeout,
-    wrong_definitions, // get_definition_hash() differs
     bad_token,         // no player has it, or the game does not run
     replaced,          // the player came back with another connection
     game_ended,        // the host has closed the lobby or the game; nobody can come back
@@ -83,7 +83,7 @@ class Join_message
 {
 public:
     int         version        {protocol_version};
-    uint64_t    definition_hash{0}; // this and the rest are not read from a message of another version
+    uint64_t    definition_hash{0}; // of the client; this and the rest are not read from a message of another version
     std::string name;
     Seat_kind   kind           {Seat_kind::human};
 };
@@ -93,7 +93,7 @@ class Rejoin_message
 {
 public:
     int         version        {protocol_version};
-    uint64_t    definition_hash{0}; // this and the rest are not read from a message of another version
+    uint64_t    definition_hash{0}; // of the client; this and the rest are not read from a message of another version
     std::string token;
 };
 
@@ -133,6 +133,14 @@ class Welcome_message
 {
 public:
     std::string token; // a secret between the host and this player; never log it
+};
+
+// Before the welcome or the start, to a client whose definition_hash is not that of the game
+class Definitions_message
+{
+public:
+    uint64_t                     definition_hash{0};
+    std::vector<Definition_text> texts; // untrusted: see make_tiles()
 };
 
 class Lobby_message
@@ -228,6 +236,7 @@ public:
 };
 
 using Host_message = std::variant<
+    Definitions_message,
     Welcome_message,
     Lobby_message,
     Game_start_message,
@@ -250,6 +259,7 @@ using Host_message = std::variant<
 [[nodiscard]] auto encode(const Send_message_message&    message) -> std::string;
 [[nodiscard]] auto encode(const Player_messages_message& message) -> std::string;
 [[nodiscard]] auto encode(const Message_result_message&  message) -> std::string;
+[[nodiscard]] auto encode(const Definitions_message& message) -> std::string;
 [[nodiscard]] auto encode(const Welcome_message&    message) -> std::string;
 [[nodiscard]] auto encode(const Lobby_message&      message) -> std::string;
 [[nodiscard]] auto encode(const Game_start_message& message) -> std::string;

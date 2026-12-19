@@ -34,9 +34,14 @@ auto Map_animation::Span::get_done(const double time_s, const double length) con
     return (time_s >= end_s) ? length : (done + ((length - done) * ((time_s - start_s) / (end_s - start_s))));
 }
 
-Map_animation::Map_animation(const Tiles& tiles)
-    : m_tiles{tiles}
+Map_animation::Map_animation(std::shared_ptr<const Tiles> tiles)
+    : m_tiles{std::move(tiles)}
 {
+}
+
+void Map_animation::set_tiles(std::shared_ptr<const Tiles> tiles)
+{
+    m_tiles = std::move(tiles);
 }
 
 void Map_animation::set_settings(const View_settings& settings)
@@ -175,7 +180,7 @@ void Map_animation::try_slide(const View_step& step, const Unit_place& unit)
 
 auto Map_animation::make_explosion(const Unit_place& unit) const -> Explosion
 {
-    const bool is_city = m_tiles.get_unit_type(unit.type).city_size > 0;
+    const bool is_city = m_tiles->get_unit_type(unit.type).city_size > 0;
     // An event tells no mode; the unit had it in the last step
     const Unit_place* const before = find_place(m_places, unit.id);
     Explosion               explosion{.unit = unit, .is_covered = !is_city && has_city(unit.location, unit.id)};
@@ -508,7 +513,7 @@ auto Map_animation::has_city(const Tile_coordinate position, const unit_id_t exc
         m_places.begin(),
         m_places.end(),
         [this, position, except](const Unit_place& unit) -> bool {
-            return (unit.location == position) && (unit.id != except) && (m_tiles.get_unit_type(unit.type).city_size > 0);
+            return (unit.location == position) && (unit.id != except) && (m_tiles->get_unit_type(unit.type).city_size > 0);
         }
     );
 }

@@ -10,10 +10,9 @@
 
 namespace hextiles {
 
-Agent_server::Agent_server(const Tiles& tiles, const Agent_settings& settings, Writer writer)
+Agent_server::Agent_server(std::shared_ptr<const Tiles> tiles, const Agent_settings& settings, Writer writer)
     : m_writer    {std::move(writer)}
-    , m_tools     {tiles}
-    , m_connection{tiles, m_tools, settings}
+    , m_connection{std::move(tiles), m_tools, settings}
 {
 }
 

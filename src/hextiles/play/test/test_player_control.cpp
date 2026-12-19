@@ -52,8 +52,8 @@ protected:
         return nullptr;
     }
 
-    Player_control              host_control  {get_tiles()};
-    Player_control              client_control{get_tiles()};
+    Player_control              host_control;
+    Player_control              client_control;
     std::vector<Control_change> host_changes;
 };
 
@@ -275,6 +275,7 @@ class View_source : public Session
 {
 public:
     View_source()
+        : Session{get_shared_tiles()}
     {
         m_session_state = Session_state::playing;
         view = make_empty_view(0, 4, 4, Public_parameters{}, std::vector<std::string>{"A", "B"});
@@ -296,7 +297,7 @@ public:
 TEST(Player_control_view, there_is_no_view_before_the_first_update)
 {
     View_source    session;
-    Player_control control{get_tiles()};
+    Player_control control;
     control.set_session(&session);
     EXPECT_EQ(control.get_view(), nullptr); // the session has an empty one
     EXPECT_FALSE(control.is_own_turn());
@@ -367,7 +368,7 @@ protected:
     const Tile_coordinate        target{10,  9};
     unit_id_t                    gun{no_unit_id};
     std::optional<Rules_session> session;
-    Player_control               control{get_tiles()};
+    Player_control               control;
 };
 
 TEST_F(Fire_control_test, hiding_keeps_the_orders_of_the_unit_and_disbanding_ends_them)

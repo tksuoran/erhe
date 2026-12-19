@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <memory>
 #include <optional>
 #include <span>
 #include <utility>
@@ -247,11 +248,13 @@ auto make_oracle_summary(const Tiles& tiles, const Oracle_explorer& explorer) ->
     return summary;
 }
 
-auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
+auto make_view_summary(Game& game) -> nlohmann::json
 {
     const Player_control& control = game.get_control();
     const Session* const  session = game.get_session();
-    nlohmann::json        summary;
+    const std::shared_ptr<const Tiles>& tiles = game.get_view_source().get_tiles(); // nullptr without a view
+    nlohmann::json                      summary;
+    summary["has_own_definitions"] = game.has_own_definitions();
     summary["state"]       = (session != nullptr) ? c_str(session->get_session_state()) : "none";
     summary["lobby"]       = (session != nullptr) ? nlohmann::json(session->get_lobby().player_names) : nlohmann::json::array();
     summary["lobby_kinds"] = nlohmann::json::array();
@@ -290,10 +293,10 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     summary["low_mode_hexes"] = nlohmann::json::array(); // known ones where the selected unit can be in low mode
     if (selected_unit != nullptr) {
         const Known_terrain& known = source.get_view()->known_terrain;
-        const Unit_type&     type  = tiles.get_unit_type(selected_unit->type);
+        const Unit_type&     type  = tiles->get_unit_type(selected_unit->type);
         known.terrain.for_each_tile(
             [&tiles, &summary, &known, &type](const Tile_coordinate position) -> void {
-                if (known.is_known(position) && can_be_low(type, get_terrain_type_at(tiles, known.terrain, position))) {
+                if (known.is_known(position) && can_be_low(type, get_terrain_type_at(*tiles, known.terrain, position))) {
                     summary["low_mode_hexes"].push_back(to_json(position));
                 }
             }
@@ -301,7 +304,7 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     }
     summary["can_build"] = nlohmann::json::array(); // what the selected unit can build now
     for (const Building_info& info : get_buildings()) {
-        if ((selected_unit != nullptr) && control.is_own_turn() && (check_build(tiles, control.get_known_state(), *selected_unit, info.building) == Command_result::ok)) {
+        if ((selected_unit != nullptr) && control.is_own_turn() && (check_build(*tiles, control.get_known_state(), *selected_unit, info.building) == Command_result::ok)) {
             summary["can_build"].push_back(info.name);
         }
     }
@@ -332,8 +335,8 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     summary["attack_odds"] = (odds == nullptr) ? nlohmann::json{} : nlohmann::json{
         {"unit",               odds->unit},
         {"target",             to_json(odds->target)},
-        {"attacker",           tiles.get_unit_type(odds->duel.attacker.type).name},
-        {"defender",           tiles.get_unit_type(odds->duel.defender.type).name},
+        {"attacker",           tiles->get_unit_type(odds->duel.attacker.type).name},
+        {"defender",           tiles->get_unit_type(odds->duel.defender.type).name},
         {"defender_hit_points", odds->duel.defender.hit_points},
         {"attacker_count",     odds->attacker_count},
         {"defender_count",     odds->defender_count},
@@ -441,7 +444,7 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
         summary["replays"]["rows"].push_back(std::move(row));
     }
     if (source.get_view() != nullptr) {
-        add_view(tiles, replay.is_open() ? nullptr : &control.get_orders(), *source.get_view(), summary);
+        add_view(*tiles, replay.is_open() ? nullptr : &control.get_orders(), *source.get_view(), summary);
     }
     return summary;
 }

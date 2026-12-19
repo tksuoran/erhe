@@ -64,23 +64,23 @@ auto c_str(const Replay_speed speed) -> const char*
     }
 }
 
-Replay_control::Replay_control(const Tiles& tiles)
-    : m_tiles{tiles}
-{
-}
+Replay_control::Replay_control() = default;
 
-void Replay_control::open(std::shared_ptr<const Game_recording> recording, const Replay_source source)
+Replay_control::~Replay_control() noexcept = default;
+
+void Replay_control::open(std::shared_ptr<const Tiles> tiles, std::shared_ptr<const Game_recording> recording, const Replay_source source)
 {
     close();
+    m_tiles     = std::move(tiles);
     m_recording = std::move(recording);
     m_source    = source;
-    m_replay.emplace(m_tiles, *m_recording);
+    m_replay.emplace(*m_tiles, *m_recording);
     if (!m_replay.value().has_game()) {
         return;
     }
     // Nothing ahead is kept for a jump: it only walks to the end once
     const Replay_settings index_settings{.keyframe_interval = std::numeric_limits<std::size_t>::max() / 4, .max_keyframe_count = 2};
-    m_index_replay.emplace(m_tiles, *m_recording, index_settings);
+    m_index_replay.emplace(*m_tiles, *m_recording, index_settings);
     extend_index((source == Replay_source::file) ? std::numeric_limits<std::size_t>::max() : live_index_step);
     add_texts_up_to(0);
     m_report_view.players.clear();
@@ -97,6 +97,7 @@ void Replay_control::close()
     m_is_index_behind = false;
     m_timeline.clear();
     m_recording.reset();
+    m_tiles.reset();
     m_source            = Replay_source::live;
     m_is_scrubbing      = false;
     m_has_stale_reports = false;
@@ -331,7 +332,7 @@ void Replay_control::show_step(const Step_kind kind)
 {
     if (has_step_handler()) {
         const Replay& replay = m_replay.value();
-        make_view_step(m_tiles, replay.get_state(), m_view_player, replay.get_events(), m_vision, m_step);
+        make_view_step(*m_tiles, replay.get_state(), m_view_player, replay.get_events(), m_vision, m_step);
         notify_step(m_step, kind);
     }
 }
@@ -409,7 +410,7 @@ void Replay_control::add_reports()
     m_report_view.current_player = state.current_player;
     m_report_view.player_counts.clear();
     if (state.winner != no_player) {
-        count_players(m_tiles, state, m_report_view.player_counts);
+        count_players(*m_tiles, state, m_report_view.player_counts);
     }
     m_report_view.own_units.clear();
     for (const Unit& unit : state.units) {
@@ -422,7 +423,7 @@ void Replay_control::add_reports()
             ? std::optional<Known_event>{make_full_event(event)}
             : reduce_event(event, m_view_player);
         if (known_event.has_value()) {
-            Report report = make_report(m_tiles, m_report_view, known_event.value());
+            Report report = make_report(*m_tiles, m_report_view, known_event.value());
             report.position = m_replay.value().get_position();
             m_reports.add(std::move(report));
         }
@@ -436,11 +437,11 @@ void Replay_control::update_view(const Step_kind kind)
     }
     const Replay& replay = m_replay.value();
     if (m_view_player == no_player) {
-        make_full_view(m_tiles, replay.get_state(), replay.get_events(), m_view);
+        make_full_view(*m_tiles, replay.get_state(), replay.get_events(), m_view);
     } else {
-        make_player_view(m_tiles, replay.get_state(), m_view_player, replay.get_events(), m_view);
+        make_player_view(*m_tiles, replay.get_state(), m_view_player, replay.get_events(), m_view);
     }
-    count_players(m_tiles, replay.get_state(), m_player_counts);
+    count_players(*m_tiles, replay.get_state(), m_player_counts);
     const Unit* const unit = m_view.find_own_unit(m_selected_unit);
     if (unit != nullptr) {
         m_selected_hex = unit->location;
@@ -460,7 +461,7 @@ void Replay_control::set_selection(const std::optional<Tile_coordinate> position
 void Replay_control::select_hex(const Tile_coordinate position)
 {
     if (is_open()) {
-        set_selection(position, find_next_unit(m_tiles, m_view, position, m_selected_unit));
+        set_selection(position, find_next_unit(*m_tiles, m_view, position, m_selected_unit));
     }
 }
 
@@ -516,6 +517,11 @@ auto Replay_control::get_error() const -> const std::string&
 auto Replay_control::get_view() const -> const Player_view*
 {
     return is_open() ? &m_view : nullptr;
+}
+
+auto Replay_control::get_tiles() const -> const std::shared_ptr<const Tiles>&
+{
+    return m_tiles;
 }
 
 auto Replay_control::get_selected_hex() const -> std::optional<Tile_coordinate>

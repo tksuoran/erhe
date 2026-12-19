@@ -1,3 +1,4 @@
+#include "definition_hash.hpp"
 #include "network_game_fixture.hpp"
 
 #include "erhe_net/server.hpp"
@@ -349,34 +350,41 @@ TEST_F(Rejoin, the_host_resigns_only_a_player_who_is_away)
     ASSERT_TRUE(poll_until([this]() -> bool { return sessions[1]->get_view()->winner == 0; }));
 }
 
-TEST_F(Rejoin, players_with_other_definitions_are_refused)
+TEST_F(Rejoin, players_with_other_definitions_play_with_those_of_the_host)
 {
-    Tiles other_tiles{HEXTILES_TEST_RESOURCE_DIR};
-    ++other_tiles.get_unit_type(infantry_unit_type).hit_points;
-    const auto expect_client_refused = [this](Client_session& client) -> void {
-        ASSERT_TRUE(
-            poll_until(
-                [&client]() -> bool {
-                    client.poll(0);
-                    return client.get_session_state() == Session_state::closed;
-                }
-            )
-        );
-        EXPECT_EQ(client.get_end(),     Session_end::refused);
-        EXPECT_EQ(client.get_refusal(), Refusal_reason::wrong_definitions);
+    const std::shared_ptr<const Tiles> other_tiles = make_other_tiles();
+    ASSERT_NE(get_definition_hash(*other_tiles), get_definition_hash(get_tiles()));
+    const auto expect_host_definitions = [](const Client_session& client) -> void {
+        EXPECT_TRUE(client.has_own_definitions());
+        EXPECT_EQ(get_definition_hash(*client.get_tiles()), get_definition_hash(get_tiles()));
+        EXPECT_EQ(client.get_tiles()->get_definition_texts(), get_tiles().get_definition_texts());
     };
-    Client_session joining{other_tiles};
-    ASSERT_TRUE(joining.connect("127.0.0.1", port, "Cid"));
-    ASSERT_NO_FATAL_FAILURE(expect_client_refused(joining));
+    clients.push_back(std::make_unique<Client_session>(other_tiles));
+    Client_session& joined = *clients.back();
+    joined.set_alive_timing(alive_timing);
+    ASSERT_TRUE(joined.connect("127.0.0.1", port, "Client 1"));
+    ASSERT_TRUE(poll_until([&joined]() -> bool { return joined.get_session_state() == Session_state::lobby; }));
+    ASSERT_NO_FATAL_FAILURE(expect_host_definitions(joined));
+    ASSERT_NO_FATAL_FAILURE(start_game(make_fast_parameters(1), 0));
+    ASSERT_NO_FATAL_FAILURE(end_turn());
+    const std::string token = joined.get_token();
 
-    ASSERT_NO_FATAL_FAILURE(start_with(1));
-    const std::string token = clients[0]->get_token();
     ASSERT_NO_FATAL_FAILURE(lose(1));
-    Client_session rejoining{other_tiles};
-    ASSERT_TRUE(rejoining.rejoin("127.0.0.1", port, token));
-    ASSERT_NO_FATAL_FAILURE(expect_client_refused(rejoining));
-    EXPECT_TRUE(host.is_away(1));
-    ASSERT_NO_FATAL_FAILURE(come_back(1, token));
+    clients.push_back(std::make_unique<Client_session>(other_tiles));
+    Client_session& back = *clients.back();
+    back.set_alive_timing(alive_timing);
+    set_session(1, &back);
+    ASSERT_TRUE(back.rejoin("127.0.0.1", port, token));
+    ASSERT_TRUE(poll_until([this]() -> bool { return has_true_view(1); }));
+    ASSERT_NO_FATAL_FAILURE(expect_host_definitions(back));
+    ASSERT_NO_FATAL_FAILURE(end_turn());
+
+    // The definitions of the program are there again for another host
+    EXPECT_FALSE(back.connect("127.0.0.1", port, ""));
+    back.close();
+    static_cast<void>(back.connect("127.0.0.1", port, "Cid"));
+    EXPECT_EQ(back.get_tiles(), other_tiles);
+    EXPECT_FALSE(back.has_own_definitions());
 }
 
 TEST_F(Rejoin, a_player_who_is_silent_is_away)
@@ -407,7 +415,7 @@ TEST_F(Rejoin, a_host_that_is_silent_is_lost)
         }
     );
     ASSERT_TRUE(server.listen("127.0.0.1", port));
-    Client_session client{get_tiles()};
+    Client_session client{get_shared_tiles()};
     client.set_alive_timing(Alive_timing{.interval = std::chrono::milliseconds{5}, .silence_limit = std::chrono::milliseconds{300}});
     std::vector<Session_end> ends;
     client.set_end_handler([&ends](const Session_end end) -> void { ends.push_back(end); });
@@ -458,7 +466,7 @@ TEST_F(Rejoin, the_place_in_the_game_is_known_before_the_first_view)
         }
     );
     ASSERT_TRUE(server.listen("127.0.0.1", port));
-    Client_session           client{get_tiles()};
+    Client_session           client{get_shared_tiles()};
     std::vector<std::string> tokens;
     int                      view_count = 0;
     client.set_view_handler ([&view_count](const Player_view&) -> void { ++view_count; });

@@ -79,7 +79,7 @@ auto decide_next_step(
 class Agent_connection::Slot
 {
 public:
-    explicit Slot(const Tiles& tiles) : session{tiles} {}
+    explicit Slot(std::shared_ptr<const Tiles> tiles) : session{std::move(tiles)} {}
 
     Client_session             session;
     Entry_kind                 entry     {Entry_kind::join};
@@ -87,8 +87,8 @@ public:
     std::optional<Session_end> end;               // not yet decided on
 };
 
-Agent_connection::Agent_connection(const Tiles& tiles, Agent_tools& tools, const Agent_settings& settings)
-    : m_tiles   {tiles}
+Agent_connection::Agent_connection(std::shared_ptr<const Tiles> tiles, Agent_tools& tools, const Agent_settings& settings)
+    : m_tiles   {std::move(tiles)}
     , m_tools   {tools}
     , m_settings{settings}
     , m_store   {settings.state_directory}
@@ -102,9 +102,11 @@ Agent_connection::~Agent_connection() noexcept
     m_tools.set_session(nullptr); // before the session goes
 }
 
-auto Agent_connection::make_slot() -> std::unique_ptr<Slot>
+auto Agent_connection::make_slot(const Entry_kind entry) -> std::unique_ptr<Slot>
 {
-    std::unique_ptr<Slot> slot = std::make_unique<Slot>(m_tiles);
+    // With the definitions of the game that it comes back to, the tools keep what they know of it
+    const bool            is_back = (entry == Entry_kind::rejoin) && m_active;
+    std::unique_ptr<Slot> slot    = std::make_unique<Slot>(is_back ? m_active->session.get_tiles() : m_tiles);
     Slot* const           raw  = slot.get();
     slot->session.set_start_handler([this, raw]() -> void { on_session_start(*raw); });
     slot->session.set_end_handler([this, raw](const Session_end end) -> void { on_session_end(*raw, end); });
@@ -138,7 +140,7 @@ void Agent_connection::begin_attempt(const Entry_kind entry)
 {
     const bool is_rejoin = entry == Entry_kind::rejoin;
     m_retry.reset();
-    m_pending = make_slot();
+    m_pending = make_slot(entry);
     m_pending->entry = entry;
     ++m_attempt_count;
     log_agent->info("{} {}:{} as {} (try {})", is_rejoin ? "Rejoining" : "Joining", m_settings.address, m_settings.port, m_settings.name, m_attempt_count);

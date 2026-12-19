@@ -107,8 +107,8 @@ TEST(State_text, the_changes_add_up_to_the_full_text)
         const int     seat = static_cast<int>(seed) - 1;
         Rules_session changes_session{state, seat};
         Rules_session full_session   {state, seat};
-        Agent_tools   changes_tools  {get_tiles()};
-        Agent_tools   full_tools     {get_tiles()};
+        Agent_tools   changes_tools;
+        Agent_tools   full_tools;
         changes_tools.set_session(&changes_session);
         full_tools   .set_session(&full_session);
         changes_session.report();
@@ -194,7 +194,7 @@ protected:
     }
 
     std::optional<Rules_session> session;
-    Agent_tools                  tools{get_tiles()};
+    Agent_tools                  tools;
 };
 
 TEST_F(State_text_test, the_first_text_is_full_and_the_second_one_empty)

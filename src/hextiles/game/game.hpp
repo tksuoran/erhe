@@ -80,7 +80,7 @@ public:
         Map_window&                  map_window,
         Menu_window&                 menu_window,
         Tile_renderer&               tile_renderer,
-        const Tiles&                 tiles,
+        const Tiles&                 tiles, // of the editors: a new game gets a copy
         Sound_device                 sound_device
     );
     ~Game() noexcept;
@@ -113,7 +113,14 @@ public:
     [[nodiscard]] auto get_client_session() -> Client_session*;
     [[nodiscard]] auto get_control       () -> Player_control&;
     [[nodiscard]] auto get_replay_control() -> Replay_control&;    // open while this computer observes a game
-    [[nodiscard]] auto get_tiles         () const -> const Tiles&;
+
+    // The definitions of the open game, of which everything in the windows of the game is (doc/hextiles.md "Definitions"): of its
+    // session from the lobby on, or of the recording that is shown. nullptr when no game is open.
+    [[nodiscard]] auto get_definitions        () const -> const std::shared_ptr<const Tiles>&;
+    [[nodiscard]] auto has_own_definitions    () const -> bool; // not those that this program had when the game was opened
+    [[nodiscard]] auto get_program_definitions() const -> std::shared_ptr<const Tiles>; // a copy of them as they are now
+    void set_definitions_handler(std::function<void()> handler); // after another game was opened, or left
+
     [[nodiscard]] auto get_view_source   () -> Map_view_source&;   // what the windows show: one of these two
     [[nodiscard]] auto get_rejoin_store  () -> Rejoin_store&;
     [[nodiscard]] auto get_connection_store() const -> const Connection_store&;
@@ -203,7 +210,7 @@ private:
     void carry_out  (const Continue_request& request);
     void carry_out  (const Start_request& request);
 
-    [[nodiscard]] auto open_host(Host_settings settings) -> Host_result; // a new host session
+    [[nodiscard]] auto open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings) -> Host_result; // a new host session
     void add_bot    (const std::string& name);
 
     void show_source(Map_view_source& source, Player_control* control);
@@ -211,13 +218,14 @@ private:
 
     void on_change  (Control_change change);
     void start_play ();
+    void update_definitions(); // when a game may have been opened or left
     [[nodiscard]] auto is_commanding() const -> bool; // the windows show the own game, not a replay
     void leave      ();
     void save_ticket();
     void set_session(std::unique_ptr<Session> session);
     void drop_ticket();
 
-    [[nodiscard]] auto make_client_session() -> Client_session&;
+    [[nodiscard]] auto make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_session&;
 
     void finish_others(); // all of the animation but the slide of the selected unit
 
@@ -230,8 +238,11 @@ private:
 
     erhe::commands::Commands& m_commands;
     Map_window&               m_map_window;
-    const Tiles&              m_tiles;
+    const Tiles&              m_program_tiles; // of the editors
 
+    std::shared_ptr<const Tiles> m_definitions; // of the open game
+    bool                      m_has_own_definitions{false};
+    std::function<void()>     m_definitions_handler;
     std::optional<Session_request> m_request;
     std::unique_ptr<Session>  m_session;
     Host_session*             m_host_session  {nullptr};

@@ -34,16 +34,14 @@ Map_presenter::Map_presenter(
     Map_window&          map_window,
     Player_control&      control,
     const Tile_renderer& tile_renderer,
-    const Tiles&         tiles,
     ISound_output&       sound_output
 )
     : m_map_window   {map_window}
     , m_source       {&control}
     , m_control      {&control}
     , m_tile_renderer{tile_renderer}
-    , m_tiles        {tiles}
-    , m_animation    {tiles}
-    , m_sounds       {tiles, sound_output}
+    , m_animation    {}
+    , m_sounds       {nullptr, sound_output}
 {
 }
 
@@ -53,7 +51,9 @@ void Map_presenter::set_source(Map_view_source& source, const Player_control* co
     m_control       = control;
     m_selected_unit = no_unit_id;
     m_animation.clear();
-    m_sounds.start((control != nullptr) ? Listener::player : Listener::observer);
+    m_animation.set_tiles(nullptr);
+    m_sounds   .start((control != nullptr) ? Listener::player : Listener::observer);
+    m_sounds   .set_tiles(nullptr);
 }
 
 void Map_presenter::set_settings(const View_settings& settings)
@@ -66,6 +66,8 @@ void Map_presenter::start()
 {
     const Map& terrain = m_source->get_view()->known_terrain.terrain;
     m_unit_tiles.reset(terrain.width(), terrain.height(), m_tile_renderer.get_special_unit_tile(Special_unit_tiles::fog_of_war));
+    m_animation.set_tiles(m_source->get_tiles());
+    m_sounds   .set_tiles(m_source->get_tiles());
     m_selected_unit   = no_unit_id;
     m_are_sprites_old = true;
     m_map_window.set_map(&terrain, &m_unit_tiles);
@@ -202,7 +204,7 @@ void Map_presenter::add_unit_sprite(
         Map_sprite{
             .position     = position,
             .texel_offset = texel_offset,
-            .shape        = m_tile_renderer.get_unit_shape(m_tile_renderer.get_single_unit_tile(player, type, mode)),
+            .shape        = m_tile_renderer.get_unit_shape(m_tile_renderer.get_single_unit_tile(*m_source->get_tiles(), player, type, mode)),
             .opacity      = opacity
         }
     );
@@ -323,7 +325,8 @@ void Map_presenter::add_range_markers()
 // The city when there is one, the unit when it is alone, and otherwise what kinds of units are there
 auto Map_presenter::get_unit_tile(const Tile_coordinate position) const -> unit_tile_t
 {
-    const Player_view&                      view = *m_source->get_view();
+    const Player_view&                      view  = *m_source->get_view();
+    const Tiles&                            tiles = *m_source->get_tiles();
     int                                     unit_count  {0};
     int                                     first_player{0};
     unit_t                                  first_type  {Unit_none};
@@ -332,7 +335,7 @@ auto Map_presenter::get_unit_tile(const Tile_coordinate position) const -> unit_
     std::array<int, Battle_type::bit_count> battle_type_players{}; // 0 is no player
 
     const auto visit = [&](const int player, const unit_t type, const Unit_mode mode) -> void {
-        const Unit_type& unit_type = m_tiles.get_unit_type(type);
+        const Unit_type& unit_type = tiles.get_unit_type(type);
         if (unit_type.city_size > 0) {
             city_tile = m_tile_renderer.get_single_unit_tile(player, type);
         }
@@ -362,7 +365,7 @@ auto Map_presenter::get_unit_tile(const Tile_coordinate position) const -> unit_
         return m_tile_renderer.get_special_unit_tile(no_unit_tile);
     }
     if (unit_count == 1) {
-        return m_tile_renderer.get_single_unit_tile(first_player, first_type, first_mode);
+        return m_tile_renderer.get_single_unit_tile(tiles, first_player, first_type, first_mode);
     }
     return m_tile_renderer.get_multi_unit_tile(battle_type_players);
 }

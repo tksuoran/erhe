@@ -12,6 +12,7 @@ add_executable(${_target}
     test_combat.cpp
     test_commands.cpp
     test_definition_hash.cpp
+    test_definitions.cpp
     test_disband.cpp
     test_elimination.cpp
     test_full_view.cpp
@@ -41,6 +42,7 @@ target_link_libraries(${_target}
         erhe::file
         erhe::log
         hextiles_core
+        nlohmann_json::nlohmann_json
         GTest::gtest
 )
 

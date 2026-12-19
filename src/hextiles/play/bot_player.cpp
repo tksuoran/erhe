@@ -1,12 +1,13 @@
 #include "bot_player.hpp"
 
+#include <utility>
+
 namespace hextiles {
 
-Bot_player::Bot_player(const Tiles& tiles, const uint64_t seed, const Bot_settings& settings)
-    : m_tiles   {tiles}
-    , m_seed    {seed}
+Bot_player::Bot_player(std::shared_ptr<const Tiles> tiles, const uint64_t seed, const Bot_settings& settings)
+    : m_seed    {seed}
     , m_settings{settings}
-    , m_session {tiles}
+    , m_session {std::move(tiles)}
 {
     m_session.set_start_handler ([this]() -> void { on_start(); });
     m_session.set_view_handler  ([this](const Player_view& view) -> void { on_view(view); });
@@ -30,8 +31,12 @@ auto Bot_player::rejoin(const std::string& address, const int port, const std::s
 void Bot_player::on_start()
 {
     m_pending_request = no_request; // a command from before a rejoin has no result
+    if (m_bot_tiles != m_session.get_tiles()) {
+        m_bot.reset(); // what it knows is of other types
+        m_bot_tiles = m_session.get_tiles();
+    }
     if (!m_bot.has_value()) {
-        m_bot.emplace(m_tiles, m_seed, m_session.get_player(), m_settings);
+        m_bot.emplace(*m_bot_tiles, m_seed, m_session.get_player(), m_settings);
     }
 }
 

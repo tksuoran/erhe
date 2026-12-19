@@ -11,14 +11,17 @@
 
 namespace hextiles {
 
-Agent_tools::Agent_tools(const Tiles& tiles)
-    : m_tiles       {tiles}
-    , m_names       {tiles}
-    , m_control     {tiles}
-    , m_agent_orders{tiles, m_names, m_control}
-    , m_batch       {tiles, m_names, m_control, m_agent_orders}
-    , m_state_text  {tiles, m_names}
-    , m_moves_text  {tiles, m_names}
+Agent_tools::Parts::Parts(std::shared_ptr<const Tiles> game_tiles, Player_control& control)
+    : tiles       {std::move(game_tiles)}
+    , names       {*tiles}
+    , agent_orders{*tiles, names, control}
+    , batch       {*tiles, names, control, agent_orders}
+    , state_text  {*tiles, names}
+    , moves_text  {*tiles, names}
+{
+}
+
+Agent_tools::Agent_tools()
 {
     m_control.set_path_mode(Path_mode::avoid_terrain_damage);
     m_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
@@ -31,20 +34,30 @@ Agent_tools::~Agent_tools() noexcept
 
 void Agent_tools::set_session(Session* const session)
 {
-    m_batch.abort();
+    if (m_parts) {
+        m_parts->batch.abort();
+    }
     m_session = session;
     m_control.set_session(session);
-    m_agent_orders.clear();
-    m_state_text.clear();
+    if ((session != nullptr) && (!m_parts || (m_parts->tiles != session->get_tiles()))) {
+        m_parts = std::make_unique<Parts>(session->get_tiles(), m_control);
+    }
+    if (!m_parts) {
+        return;
+    }
+    m_parts->agent_orders.clear();
+    m_parts->state_text.clear();
     if (m_has_played && (session != nullptr)) {
-        m_state_text.add_news("You are back in the game after a lost connection. All goto and sentry orders are gone: give them again.");
+        m_parts->state_text.add_news("You are back in the game after a lost connection. All goto and sentry orders are gone: give them again.");
     }
 }
 
 void Agent_tools::forget_game()
 {
     m_has_played = false;
-    m_state_text.forget_messages();
+    if (m_parts) {
+        m_parts->state_text.forget_messages();
+    }
 }
 
 void Agent_tools::on_change(const Control_change change)
@@ -55,11 +68,11 @@ void Agent_tools::on_change(const Control_change change)
     }
     if (change == Control_change::view) {
         m_has_played = true;
-        m_state_text.on_view(*view);
+        m_parts->state_text.on_view(*view);
         m_sentry_news.clear();
-        m_agent_orders.on_view(m_sentry_news);
+        m_parts->agent_orders.on_view(m_sentry_news);
         for (std::string& sentence : m_sentry_news) {
-            m_state_text.add_news(std::move(sentence));
+            m_parts->state_text.add_news(std::move(sentence));
         }
     }
     take_order_ends();
@@ -69,12 +82,14 @@ void Agent_tools::take_order_ends()
 {
     m_order_ends.clear();
     m_control.take_order_ends(m_order_ends);
-    m_state_text.on_orders_ended(*m_control.get_view(), m_order_ends);
+    m_parts->state_text.on_orders_ended(*m_control.get_view(), m_order_ends);
 }
 
 void Agent_tools::update()
 {
-    m_batch.update();
+    if (m_parts) {
+        m_parts->batch.update();
+    }
 }
 
 auto Agent_tools::make_error(const Tool_error error, const std::string& values) -> Tool_result
@@ -90,7 +105,7 @@ auto Agent_tools::get_control() const -> const Player_control&
 auto Agent_tools::get_rules() const -> Tool_result
 {
     const Player_view* const view = m_control.get_view();
-    return (view != nullptr) ? Tool_result{.text = make_rules_text(m_tiles, m_names, *view)} : make_error(Tool_error::not_in_game);
+    return (view != nullptr) ? Tool_result{.text = make_rules_text(*m_parts->tiles, m_parts->names, *view)} : make_error(Tool_error::not_in_game);
 }
 
 auto Agent_tools::get_state(const State_detail detail) -> Tool_result
@@ -98,7 +113,7 @@ auto Agent_tools::get_state(const State_detail detail) -> Tool_result
     if (m_control.get_view() == nullptr) {
         return make_error(Tool_error::not_in_game);
     }
-    return Tool_result{.text = m_state_text.make(m_control, m_agent_orders, *m_session, detail)};
+    return Tool_result{.text = m_parts->state_text.make(m_control, m_parts->agent_orders, *m_session, detail)};
 }
 
 auto Agent_tools::get_moves(const std::string_view unit) -> Tool_result
@@ -117,7 +132,7 @@ auto Agent_tools::get_moves(const std::string_view unit) -> Tool_result
             ? make_error(Tool_error::enemy_unit, fmt::format("{} belongs to {}", to_unit_text(enemy->id), to_player_text(enemy->player)))
             : make_error(Tool_error::unknown_unit, to_unit_text(id.value()));
     }
-    return Tool_result{.text = m_moves_text.make(m_control, m_state_text.get_sites(), id.value())};
+    return Tool_result{.text = m_parts->moves_text.make(m_control, m_parts->state_text.get_sites(), id.value())};
 }
 
 auto Agent_tools::look(const std::string_view center, const int radius) const -> Tool_result
@@ -137,13 +152,13 @@ auto Agent_tools::look(const std::string_view center, const int radius) const ->
     if ((radius < 1) || (radius > max_look_radius)) {
         return make_error(Tool_error::bad_radius, fmt::format("{}", radius));
     }
-    return Tool_result{.text = m_moves_text.look(m_control, position.value(), radius)};
+    return Tool_result{.text = m_parts->moves_text.look(m_control, position.value(), radius)};
 }
 
 void Agent_tools::start_commands(const std::span<const std::string> commands)
 {
     m_command_error.reset();
-    if (m_batch.is_running()) {
+    if (m_parts && m_parts->batch.is_running()) {
         m_command_error = make_error(Tool_error::batch_running);
     } else if (m_control.get_view() == nullptr) {
         m_command_error = make_error(Tool_error::not_in_game);
@@ -153,7 +168,7 @@ void Agent_tools::start_commands(const std::span<const std::string> commands)
         m_command_error = make_error(Tool_error::too_many_commands, fmt::format("{} of at most {}", commands.size(), max_batch_size));
     } else {
         m_has_batch = true;
-        m_batch.start(commands);
+        m_parts->batch.start(commands);
     }
 }
 
@@ -162,13 +177,13 @@ auto Agent_tools::take_command_result() -> std::optional<Tool_result>
     if (m_command_error.has_value()) {
         return std::exchange(m_command_error, std::nullopt);
     }
-    if (!m_has_batch || m_batch.is_running()) {
+    if (!m_has_batch || m_parts->batch.is_running()) {
         return std::nullopt;
     }
     m_has_batch = false;
     // After a rejoin there is no view until the host has sent one
-    const std::string changes = (m_control.get_view() != nullptr) ? m_state_text.make(m_control, m_agent_orders, *m_session, State_detail::changes) : std::string{};
-    return Tool_result{.text = m_batch.get_text() + changes};
+    const std::string changes = (m_control.get_view() != nullptr) ? m_parts->state_text.make(m_control, m_parts->agent_orders, *m_session, State_detail::changes) : std::string{};
+    return Tool_result{.text = m_parts->batch.get_text() + changes};
 }
 
 auto Agent_tools::is_wait_over() const -> bool

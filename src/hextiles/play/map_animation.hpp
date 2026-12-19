@@ -70,10 +70,11 @@ public:
     static constexpr double pulse_ramp_s          = 0.15; // down, and up again
     static constexpr float  pulse_lowest          = 1.0f / 3.0f;
 
-    explicit Map_animation(const Tiles& tiles);
+    explicit Map_animation(std::shared_ptr<const Tiles> tiles = {});
 
     void set_settings(const View_settings& settings);
     void clear       (); // the next step has to be a jump
+    void set_tiles   (std::shared_ptr<const Tiles> tiles); // of the game of the steps, after clear() and before a step that is no jump
 
     // Once per frame, before the steps of the frame
     void set_time(double time_s);
@@ -164,7 +165,7 @@ private:
     [[nodiscard]] auto find_slide(unit_id_t unit) const -> const Slide*;
     [[nodiscard]] auto has_city  (Tile_coordinate position, unit_id_t except) const -> bool; // in the last step
 
-    const Tiles&                  m_tiles;
+    std::shared_ptr<const Tiles>  m_tiles;
     View_settings                 m_settings;
     double                        m_time_s        {0.0};
     double                        m_last_arrival_s{0.0};

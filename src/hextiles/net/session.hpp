@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -24,6 +25,8 @@ enum class Session_state : unsigned int {
 [[nodiscard]] auto c_str(Session_state state) -> const char*;
 
 constexpr uint32_t no_request = 0;
+
+class Tiles;
 
 // TCP does not tell that a peer vanished without closing, so both ends send something in each interval
 // and give up a connection that was silent for the limit
@@ -86,6 +89,11 @@ public:
     void set_message_handler       (Message_handler        handler);
     void set_message_result_handler(Message_result_handler handler);
 
+    // What the game is played with: the definitions the session was made with, or from the lobby on those of the recording or of the
+    // host (doc/hextiles.md "Definitions"). They change only before the start; a view belongs to those of its time.
+    [[nodiscard]] auto get_tiles          () const -> const std::shared_ptr<const Tiles>&;
+    [[nodiscard]] auto has_own_definitions() const -> bool; // not those that the session was made with
+
     [[nodiscard]] auto get_messages     () const -> std::span<const Player_message>; // of the game, the oldest first
     [[nodiscard]] auto get_session_state() const -> Session_state;
     [[nodiscard]] auto get_lobby        () const -> const Lobby_state&; // after a rejoin only the names, the kinds and the role
@@ -94,7 +102,10 @@ public:
     [[nodiscard]] auto is_away          (int player) const -> bool;
 
 protected:
-    Session();
+    explicit Session(std::shared_ptr<const Tiles> tiles);
+
+    void set_tiles    (std::shared_ptr<const Tiles> tiles); // of another game
+    void reset_tiles  (); // back to those it was made with
 
     void report_view  (const Player_view& view) const;
     void report_result(uint32_t request, Command_result result) const;
@@ -111,6 +122,10 @@ protected:
     uint32_t         m_last_request {no_request};
 
 private:
+    std::shared_ptr<const Tiles> m_first_tiles; // it was made with
+    std::shared_ptr<const Tiles> m_tiles;
+    bool                         m_has_own_definitions{false};
+
     View_handler   m_view_handler;
     Result_handler m_result_handler;
     Lobby_handler  m_lobby_handler;

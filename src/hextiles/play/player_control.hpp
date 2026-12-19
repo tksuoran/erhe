@@ -47,7 +47,8 @@ public:
 class Player_control : public Map_view_source
 {
 public:
-    explicit Player_control(const Tiles& tiles);
+    Player_control();
+    ~Player_control() noexcept override;
 
     // Takes the view and the result handler of the session; nullptr ends the play.
     // The session must outlive the play or set_session(nullptr).
@@ -110,6 +111,7 @@ public:
     [[nodiscard]] auto get_message_answer      () const -> const Message_answer&;
 
     [[nodiscard]] auto get_view           () const -> const Player_view* override;
+    [[nodiscard]] auto get_tiles          () const -> const std::shared_ptr<const Tiles>& override; // of the session, from the first view on
     [[nodiscard]] auto is_connected       () const -> bool; // the session is not closed
     [[nodiscard]] auto is_own_turn        () const -> bool;
     [[nodiscard]] auto can_command        () const -> bool; // on the own turn, when no command is on its way
@@ -148,12 +150,12 @@ private:
     [[nodiscard]] auto has_visible_enemy(Tile_coordinate position) const -> bool;
     [[nodiscard]] auto get_attack_kind  (const Unit& unit, Tile_coordinate target) const -> Attack_kind; // ranged for an enemy in sight and in range
 
-    const Tiles&   m_tiles;
-    Session*       m_session{nullptr};
+    std::shared_ptr<const Tiles> m_tiles; // for everything below that keeps or is computed from types; nullptr before the first view
+    Session*                     m_session{nullptr};
 
     Known_state                            m_known;
     Enemy_memory                           m_enemies;
-    Attack_odds_calculator                 m_odds_calculator;
+    std::optional<Attack_odds_calculator>  m_odds_calculator; // with the tiles
     Attack_odds                            m_odds;
     bool                                   m_has_odds{false};
     Terrain_odds                           m_terrain_odds;

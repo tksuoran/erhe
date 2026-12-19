@@ -10,7 +10,7 @@ class Oracle_explorer;
 class Tiles;
 
 // What the player of this computer sees of the session and the game, for a script that plays
-[[nodiscard]] auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json;
+[[nodiscard]] auto make_view_summary(Game& game) -> nlohmann::json;
 
 // Where the map window is, what part of the map it shows, and the hex under the pointer
 [[nodiscard]] auto make_map_window_summary(const Map_window& map_window) -> nlohmann::json;

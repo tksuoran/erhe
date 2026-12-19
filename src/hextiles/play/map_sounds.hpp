@@ -87,10 +87,11 @@ public:
     static constexpr double      loop_end_s           = 0.1;  // after a move, so that the moves of one unit join
     static constexpr std::size_t history_size         = 32;
 
-    Map_sounds(const Tiles& tiles, ISound_output& output);
+    Map_sounds(std::shared_ptr<const Tiles> tiles, ISound_output& output);
 
     void set_settings(const View_settings& settings);
     void start       (Listener listener); // another game: nothing is selected and nothing moves
+    void set_tiles   (std::shared_ptr<const Tiles> tiles); // of that game, after start()
     void select      (const Unit* unit);  // that the player can command; nullptr when there is none
 
     // Once per frame: set_time() first, update() after the steps of the frame and before its moments are cleared
@@ -117,7 +118,7 @@ private:
     void end_move       ();
     void add_played     (Sound_use use, const Sound& sound);
 
-    const Tiles&          m_tiles;
+    std::shared_ptr<const Tiles> m_tiles;
     ISound_output&        m_output;
     View_settings         m_settings;
     Listener              m_listener        {Listener::player};
