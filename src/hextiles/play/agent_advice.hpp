@@ -46,6 +46,7 @@ enum class Tool_error : unsigned int {
     already_there,
     unknown_type,
     ambiguous_type,
+    unknown_building,
     bad_name,
     bad_radius,
     orders_missing,

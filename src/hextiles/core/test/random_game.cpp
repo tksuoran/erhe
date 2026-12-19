@@ -1,5 +1,7 @@
 #include "random_game.hpp"
 
+#include "building.hpp"
+
 #include "game_fixture.hpp"
 
 #include <algorithm>
@@ -161,6 +163,10 @@ auto make_random_command_of_any_kind(const Game_state& state, const Start start,
     if ((unit.player == state.current_player) && !is_city(get_tiles(), unit)) {
         if (has_low_mode(get_tiles().get_unit_type(unit.type)) && (random.uniform(3) == 0)) {
             return Set_mode_command{.unit = unit.id, .mode = (unit.mode == Unit_mode::low) ? Unit_mode::normal : Unit_mode::low};
+        }
+        const Building building = static_cast<Building>(1 + random.uniform(building_count));
+        if (can_build(get_tiles().get_unit_type(unit.type), building) && (random.uniform(3) == 0)) {
+            return Build_command{.unit = unit.id, .building = building};
         }
         if (random.uniform(300) == 0) {
             return Disband_command{.unit = unit.id};

@@ -51,8 +51,10 @@ struct Terrain_type
 
 constexpr terrain_t Terrain_field   = 39u; // For city gen
 constexpr terrain_t Terrain_default = 31u;
+constexpr terrain_t Terrain_fortress = 19;
+constexpr terrain_t Terrain_road    = 20;
 
-// Bridges
+// Bridges, by the direction of an end
 constexpr terrain_t Terrain_bridges[] = {
     terrain_t{11},
     terrain_t{12},

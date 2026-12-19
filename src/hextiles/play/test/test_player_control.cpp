@@ -397,6 +397,35 @@ TEST_F(Fire_control_test, hiding_keeps_the_orders_of_the_unit_and_disbanding_end
     EXPECT_FALSE(control.get_orders().is_on_sentry(unit));
 }
 
+TEST_F(Fire_control_test, a_unit_that_builds_for_rounds_is_not_asked_and_has_no_move_to)
+{
+    const unit_id_t unit = add(0, Unit_settler, {15, 5});
+    state.find_unit(unit)->move_points = 0;
+    session->report();
+    control.select_unit(unit);
+    ASSERT_EQ(control.order_move_to(unit, {15, 3}), Path_result::ok);
+    control.build_with_selected(Building::road); // at once, so the way goes on
+    EXPECT_TRUE(session->commands.back() == Game_command{(Build_command{.unit = unit, .building = Building::road})});
+    session->answer();
+    EXPECT_TRUE(control.get_orders().get_move_to(unit).has_value());
+    EXPECT_EQ(control.get_selected_unit()->building, Building::none);
+
+    control.build_with_selected(Building::road);
+    session->answer();
+    EXPECT_EQ(control.get_message(), c_str(Command_result::already_built));
+
+    control.build_with_selected(Building::fortress);
+    session->answer();
+    EXPECT_EQ(control.get_selected_unit()->building, Building::fortress);
+    EXPECT_FALSE(control.get_orders().get_move_to(unit).has_value());
+    state.find_unit(unit)->move_points = 40;
+    session->report();
+    EXPECT_FALSE(control.get_orders().is_waiting(unit));
+    control.move_selected(direction_north);
+    session->answer();
+    EXPECT_EQ(control.get_selected_unit()->building, Building::none);
+}
+
 TEST_F(Fire_control_test, the_range_and_its_targets_are_shown)
 {
     const Fire_range* range = control.get_fire_range();

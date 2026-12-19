@@ -17,7 +17,7 @@
 
 namespace hextiles {
 
-constexpr int         protocol_version        = 6;
+constexpr int         protocol_version        = 7;
 constexpr std::size_t max_client_message_size = 4 * 1024; // the host takes nothing larger
 constexpr int         max_message_depth       = 8;
 constexpr int         max_pending_commands    = 32;       // commands of one client without a result

@@ -1,5 +1,6 @@
 #include "report.hpp"
 
+#include "building.hpp"
 #include "tiles.hpp"
 
 #include <fmt/format.h>
@@ -129,6 +130,23 @@ private:
     }
 }
 
+// The amount can come from another computer
+[[nodiscard]] auto get_building_text(const Known_event& event) -> std::string
+{
+    const bool is_valid = (event.amount > 0) && (event.amount <= building_count);
+    return is_valid ? fmt::format("a {}", get_building_info(static_cast<Building>(event.amount)).name) : std::string{"something"};
+}
+
+[[nodiscard]] auto get_end_reason(const Event_cause cause) -> const char*
+{
+    switch (cause) {
+        case Event_cause::new_order:           return "it got another order";
+        case Event_cause::no_bridge_end:       return "no road, city, fortress or bridge is next to the hex any more";
+        case Event_cause::unit_could_not_stay: return "another unit in the hex could not stay there";
+        default:                               return "the terrain does not allow it any more";
+    }
+}
+
 }
 
 auto make_report(const Tiles& tiles, const Player_view& view, const Known_event& event, const Report_wording wording) -> Report
@@ -175,6 +193,16 @@ auto make_report(const Tiles& tiles, const Player_view& view, const Known_event&
         case Event_type::production_finished: {
             report.text = fmt::format("{}{} is ready.", parts.unit(), parts.place(event.location));
             report.tone = is_own ? Report_tone::good : Report_tone::neutral;
+            break;
+        }
+        case Event_type::building_finished: {
+            report.text = fmt::format("{}{} has built {}.", parts.unit(), parts.place(event.location), get_building_text(event));
+            report.tone = Report_tone::good;
+            break;
+        }
+        case Event_type::building_ended: {
+            report.text = fmt::format("{}{} no longer builds {}: {}.", parts.unit(), parts.place(event.location), get_building_text(event), get_end_reason(event.cause));
+            report.tone = (event.cause == Event_cause::new_order) ? Report_tone::neutral : Report_tone::bad;
             break;
         }
         case Event_type::player_eliminated: {

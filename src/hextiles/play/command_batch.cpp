@@ -2,6 +2,7 @@
 
 #include "agent_format.hpp"
 #include "agent_orders.hpp"
+#include "building.hpp"
 #include "game_state.hpp"
 #include "player_control.hpp"
 #include "path_search.hpp"
@@ -64,6 +65,7 @@ enum class Keyword : unsigned int {
     hide,
     surface,
     disband,
+    build,
     skip,
     sentry,
     rename,
@@ -95,6 +97,7 @@ constexpr Command_form c_forms[]{
     {Keyword::hide,      "hide",      2, any_count, "hide <unit> [more units]"},
     {Keyword::surface,   "surface",   2, any_count, "surface <unit> [more units]"},
     {Keyword::disband,   "disband",   2, any_count, "disband <unit> [more units]"},
+    {Keyword::build,     "build",     3, 3,         "build <unit> <plain, road, field, fortress or bridge>"},
     {Keyword::skip,      "skip",      2, any_count, "skip <unit> [more units]"},
     {Keyword::sentry,    "sentry",    2, any_count, "sentry <unit> [more units]"},
     {Keyword::rename,    "rename",    3, any_count, "rename <city> <name>"},
@@ -107,6 +110,24 @@ constexpr Command_form c_forms[]{
 [[nodiscard]] auto count_rounds_left(const Tiles& tiles, const Map& map, const Unit& unit, const std::vector<Tile_coordinate>& path) -> int
 {
     return std::max(1, count_rounds(tiles, map, unit, path) - 1);
+}
+
+// "plain and road at once, field 1 round (3 on rough terrain), ..."
+[[nodiscard]] auto describe_building_times() -> std::string
+{
+    std::string text;
+    for (const Building_info& info : get_buildings()) {
+        text += fmt::format("{}{}", text.empty() ? "" : ", ", info.name);
+        if (info.rounds > 0) {
+            text += fmt::format(" {} round{}", info.rounds, (info.rounds == 1) ? "" : "s");
+        } else {
+            text += " at once";
+        }
+        if (info.rounds != info.rough_rounds) {
+            text += fmt::format(" ({} on rough terrain)", info.rough_rounds);
+        }
+    }
+    return text;
 }
 
 [[nodiscard]] auto find_form(const std::string_view word) -> const Command_form*
@@ -172,6 +193,8 @@ auto Command_batch::get_command_formats() -> std::string
             "It stays hidden, also on sentry, until you give surface, or until it comes to terrain without h, is loaded or captures a city\n"
         "surface u7: it comes up again; mp that hiding took do not come back in this round\n"
         "disband u7 u9: gives up units for good, with their cargo; this frees places at the unit limit\n"
+        "build u7 road: a type marked b builds in the hex where it stands, for no mp: {}. "
+            "It needs no other order until it is done; move, fire, load or another build ends the work\n"
         "skip u7 u9 u12: these units do nothing more in this round, and one skipped in two rounds in a row goes on sentry; not for cities\n"
         "sentry u7 u9: these stay where they are, also in the next rounds, until one wakes: when an enemy comes into sight within "
             "{} hexes or when it is damaged. cancel wakes one too. The news tell it, and it needs an order again\n"
@@ -179,7 +202,7 @@ auto Command_batch::get_command_formats() -> std::string
         "rename u3 Rome\n"
         "end_round: ends your round, and your turn when it was the last round; refused while a unit needs an order or a city makes nothing\n"
         "resign: gives up the game, also outside your turn\n",
-        max_blocked_count, sentry_wake_distance
+        max_blocked_count, describe_building_times(), sentry_wake_distance
     );
 }
 
@@ -507,7 +530,7 @@ void Command_batch::add_orders(const Game_command& command)
             using Command = std::remove_cvref_t<decltype(concrete_command)>;
             if constexpr (std::is_same_v<Command, Move_command> || std::is_same_v<Command, Unload_command> || std::is_same_v<Command, Ranged_attack_command>) {
                 m_agent_orders.add_order(concrete_command.unit);
-            } else if constexpr (std::is_same_v<Command, Set_mode_command>) {
+            } else if constexpr (std::is_same_v<Command, Set_mode_command> || std::is_same_v<Command, Build_command>) {
                 m_agent_orders.add_order(concrete_command.unit);
             } else if constexpr (std::is_same_v<Command, Load_command>) {
                 m_agent_orders.add_order(concrete_command.carrier);
@@ -560,7 +583,18 @@ void Command_batch::on_answer(const Command_result result)
         on_step_done();
         return;
     }
-    succeed();
+    succeed(describe_building());
+}
+
+// Of m_command after it was carried out; empty when nothing is left to do
+auto Command_batch::describe_building() const -> std::string
+{
+    const Build_command* const command = std::get_if<Build_command>(&m_command);
+    const Unit* const          unit    = (command != nullptr) ? m_control.get_view()->find_own_unit(command->unit) : nullptr;
+    if ((unit == nullptr) || (unit->building == Building::none)) {
+        return {};
+    }
+    return fmt::format("the {} is there after {} more round{}", get_building_info(unit->building).name, unit->build_rounds_left, (unit->build_rounds_left == 1) ? "" : "s");
 }
 
 void Command_batch::on_step_done()
@@ -878,6 +912,22 @@ auto Command_batch::parse_unit_list(const std::vector<std::string_view>& words, 
     return order;
 }
 
+auto Command_batch::parse_build(const std::vector<std::string_view>& words) const -> Parsed_command
+{
+    Build_command                    command;
+    const std::optional<Parse_error> unit_error = find_unit(words[1], command.unit);
+    if (unit_error.has_value()) {
+        return unit_error.value();
+    }
+    for (const Building_info& info : get_buildings()) {
+        if (words[2] == info.name) {
+            command.building = info.building;
+            return Game_command{command};
+        }
+    }
+    return Parse_error{.error = Tool_error::unknown_building, .values = echo_text(words[2])};
+}
+
 // Quotes around the name are not part of it
 auto Command_batch::parse_name(std::string_view text, std::string& out_name) const -> std::optional<Parse_error>
 {
@@ -916,6 +966,7 @@ auto Command_batch::parse(const std::string_view text) const -> Parsed_command
         case Keyword::hide:      return parse_unit_list(words, Unit_action::hide);
         case Keyword::surface:   return parse_unit_list(words, Unit_action::surface);
         case Keyword::disband:   return parse_unit_list(words, Unit_action::disband);
+        case Keyword::build:     return parse_build(words);
         case Keyword::skip:      return parse_pause(words, Pause_kind::skip);
         case Keyword::sentry:    return parse_pause(words, Pause_kind::sentry);
         case Keyword::end_round: return Game_command{End_round_command{}};

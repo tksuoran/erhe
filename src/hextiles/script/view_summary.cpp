@@ -1,6 +1,7 @@
 #include "script/view_summary.hpp"
 
 #include "game/game.hpp"
+#include "building.hpp"
 #include "combat.hpp"
 #include "map_animation.hpp"
 #include "map_sounds.hpp"
@@ -88,6 +89,8 @@ namespace {
         {"hit_points",          unit.hit_points},
         {"move_points",         unit.move_points},
         {"is_low",              unit.mode == Unit_mode::low},
+        {"building",            (unit.building == Building::none) ? std::string{} : std::string{get_building_info(unit.building).name}},
+        {"build_rounds_left",   unit.build_rounds_left},
         {"ammunition",          unit.ammunition},
         {"shots_left",          get_shots_left(tiles.get_unit_type(unit.type), unit)},
         {"carrier",             unit.carrier},
@@ -282,6 +285,12 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
                 }
             }
         );
+    }
+    summary["can_build"] = nlohmann::json::array(); // what the selected unit can build now
+    for (const Building_info& info : get_buildings()) {
+        if ((selected_unit != nullptr) && control.is_own_turn() && (check_build(tiles, control.get_known_state(), *selected_unit, info.building) == Command_result::ok)) {
+            summary["can_build"].push_back(info.name);
+        }
     }
     summary["neighbors"]     = nlohmann::json::array();
     for (const Neighbor_hex& neighbor : source.get_neighbors()) {

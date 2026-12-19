@@ -180,6 +180,11 @@ public:
         return static_cast<Unit_mode>(get_integer(key, 0, static_cast<int>(Unit_mode::low)));
     }
 
+    [[nodiscard]] auto get_building(const char* const key) -> Building
+    {
+        return static_cast<Building>(get_integer(key, 0, static_cast<int>(Building::bridge)));
+    }
+
     [[nodiscard]] auto get_ids(const char* const key) -> std::vector<unit_id_t>
     {
         std::vector<unit_id_t> ids;

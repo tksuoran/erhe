@@ -97,6 +97,11 @@ void Selection_window::on_change()
     m_mode_result = (unit != nullptr)
         ? m_control->check(Set_mode_command{.unit = unit->id, .mode = (unit->mode == Unit_mode::low) ? Unit_mode::normal : Unit_mode::low})
         : Command_result::no_low_mode;
+    for (std::size_t i = 0; i < m_build_results.size(); ++i) {
+        m_build_results[i] = (unit != nullptr)
+            ? check_build(m_tiles, m_control->get_known_state(), *unit, get_buildings()[i].building)
+            : Command_result::unit_can_not_build;
+    }
 }
 
 void Selection_window::update_city_name(const Player_view& view, const Unit* const city)
@@ -369,6 +374,7 @@ void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
         ImGui::SeparatorText(unit_type.name.c_str());
         orders_imgui(*m_control, unit);
         mode_imgui(*m_control, unit);
+        building_imgui(*m_control, unit);
         odds_imgui(*m_control, unit);
         capture_imgui(*m_control, unit);
     }
@@ -523,6 +529,50 @@ void Selection_window::mode_imgui(Player_control& control, const Unit& unit)
     }
     if (is_pressed) {
         control.toggle_mode_selected();
+    }
+}
+
+// Rule R17, for a type that can build
+void Selection_window::building_imgui(Player_control& control, const Unit& unit)
+{
+    constexpr std::array<const char*, building_count> labels{"Plain", "Road", "Field", "Fortress", "Bridge"}; // in the order of Building
+    constexpr std::array<char, building_count>        keys  {'P', 'R', 'C', 'T', 'B'};
+
+    const Unit_type&    unit_type = m_tiles.get_unit_type(unit.type);
+    const Terrain_type& terrain   = get_terrain_type_at(m_tiles, m_source->get_view()->known_terrain.terrain, unit.location);
+    if (unit.building != Building::none) {
+        ImGui::TextColored(
+            waiting_color, "Builds a %s, %d round%s left", get_building_info(unit.building).name, unit.build_rounds_left, (unit.build_rounds_left == 1) ? "" : "s"
+        );
+    }
+    int button_count = 0;
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+        const Building building = get_buildings()[i].building;
+        if (!can_build(unit_type, building)) {
+            continue;
+        }
+        constexpr int button_row_count = 3;
+        if ((button_count++ % button_row_count) != 0) {
+            ImGui::SameLine();
+        }
+        const int            rounds = get_build_rounds(building, terrain);
+        std::array<char, 48> label;
+        *fmt::format_to_n(label.data(), label.size() - 1, "{} {}", labels[i], (rounds > 0) ? fmt::format("({})", rounds) : std::string{"(now)"}).out = '\0';
+        ImGui::BeginDisabled(!control.is_own_turn() || (m_build_results[i] != Command_result::ok));
+        const bool is_pressed = ImGui::Button(label.data(), button_size);
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            if (m_build_results[i] != Command_result::ok) {
+                ImGui::SetTooltip("%s", c_str(m_build_results[i]));
+            } else if (rounds > 0) {
+                ImGui::SetTooltip("Builds a %s in this hex in %d round%s, if it stays and does nothing else (%c)", get_buildings()[i].name, rounds, (rounds == 1) ? "" : "s", keys[i]);
+            } else {
+                ImGui::SetTooltip("Builds a %s in this hex at once (%c)", get_buildings()[i].name, keys[i]);
+            }
+        }
+        if (is_pressed) {
+            control.build_with_selected(building);
+        }
     }
 }
 

@@ -125,6 +125,11 @@ Game::Game(
     add_key(Key_use::other, "Game.skip_unit",            std::array{Key_space}, [this]() -> void { m_control.skip_selected(); });
     add_key(Key_use::other, "Game.sentry",               std::array{Key_f},     [this]() -> void { m_control.toggle_sentry_selected(); });
     add_key(Key_use::other, "Game.toggle_mode",          std::array{Key_h},     [this]() -> void { m_control.toggle_mode_selected(); });
+    add_key(Key_use::other, "Game.build_plain",          std::array{Key_p},     [this]() -> void { m_control.build_with_selected(Building::plain); });
+    add_key(Key_use::other, "Game.build_road",           std::array{Key_r},     [this]() -> void { m_control.build_with_selected(Building::road); });
+    add_key(Key_use::other, "Game.build_field",          std::array{Key_c},     [this]() -> void { m_control.build_with_selected(Building::field); });
+    add_key(Key_use::other, "Game.build_fortress",       std::array{Key_t},     [this]() -> void { m_control.build_with_selected(Building::fortress); });
+    add_key(Key_use::other, "Game.build_bridge",         std::array{Key_b},     [this]() -> void { m_control.build_with_selected(Building::bridge); });
     add_key(Key_use::other, "Game.cancel_orders",        std::array{Key_x},     [this]() -> void { m_control.cancel_selected_orders(); });
 }
 
@@ -480,8 +485,8 @@ void Game::status_imgui()
         return;
     }
     ImGui::TextDisabled(
-        "Left click: select    Right click: move, attack, fire, unload; far away: move there    Right drag: scroll    Wheel: zoom    "
-        "Left / Right: previous / next unit    Keypad: move    Space: skip    F: sentry    H: hide    X: cancel"
+        "Left click: select    Right click: move, attack, fire, unload; far: go there    Right drag: scroll    Wheel: zoom    "
+        "Left / Right: next unit    Keypad: move    Space: skip    F: sentry    H: hide    R T B C P: build    X: cancel"
     );
 }
 

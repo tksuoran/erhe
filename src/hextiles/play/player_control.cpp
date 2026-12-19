@@ -1,5 +1,6 @@
 #include "player_control.hpp"
 
+#include "building.hpp"
 #include "combat.hpp"
 #include "rule_helpers.hpp"
 #include "session.hpp"
@@ -301,6 +302,14 @@ auto Player_control::send_command(const Game_command& command) -> uint32_t
         m_orders.cancel_move_to(unit);
         m_orders.wake(unit);
     }
+    const Build_command* const build   = std::get_if<Build_command>(&command);
+    const Unit* const          builder = (build != nullptr) ? m_known.get_state().find_unit(build->unit) : nullptr;
+    if ((builder != nullptr) && (build->building != Building::none)) {
+        const Game_state& state = m_known.get_state();
+        if (get_build_rounds(build->building, get_terrain_type_at(m_tiles, state.map, builder->location)) > 0) {
+            m_orders.cancel_move_to(builder->id); // its next step would end the building
+        }
+    }
     if (std::holds_alternative<End_round_command>(command)) {
         m_reports.mark_all_read();
     }
@@ -569,6 +578,14 @@ void Player_control::toggle_mode_selected()
     const Unit* const unit = get_selected_unit();
     if (unit != nullptr) {
         send_command(Set_mode_command{.unit = unit->id, .mode = (unit->mode == Unit_mode::low) ? Unit_mode::normal : Unit_mode::low});
+    }
+}
+
+void Player_control::build_with_selected(const Building building)
+{
+    const Unit* const unit = get_selected_unit();
+    if (unit != nullptr) {
+        send_command(Build_command{.unit = unit->id, .building = building});
     }
 }
 

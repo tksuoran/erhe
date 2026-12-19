@@ -68,6 +68,12 @@ constexpr std::array c_command_advice{
     Advice<Command_result>{Command_result::no_low_mode_here,       "no_low_mode_here",       "Go to terrain with h in the table of get_rules first."},
     Advice<Command_result>{Command_result::already_in_mode,        "already_in_mode",        "Nothing has to be done: get_state marks hidden units."},
     Advice<Command_result>{Command_result::city_can_not_be_disbanded, "city_can_not_be_disbanded", "Only units can be given up."},
+    Advice<Command_result>{Command_result::unit_can_not_build,     "unit_can_not_build",     "The b(...) of its type in get_rules has what it can build."},
+    Advice<Command_result>{Command_result::can_not_build_here,     "can_not_build_here",     "Bridges go on coast, the others on open land or forest, not in cities: get_moves tells what is possible where the unit stands."},
+    Advice<Command_result>{Command_result::already_built,          "already_built",          "Nothing has to be done here."},
+    Advice<Command_result>{Command_result::already_building,       "already_building",       "It goes on by itself and needs no order."},
+    Advice<Command_result>{Command_result::no_bridge_end,          "no_bridge_end",          "First let a unit build a road or a fortress in a neighbor hex, or go next to a city."},
+    Advice<Command_result>{Command_result::unit_could_not_stay,    "unit_could_not_stay",    "Move your ship out of the hex first."},
     Advice<Command_result>{Command_result::player_is_out,          "player_is_out",          "There is nothing left to command."},
     Advice<Command_result>{Command_result::game_over,              "game_over",              "Nothing can be commanded any more; note can still send a comment."}
 };
@@ -83,7 +89,7 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::no_commands,       "no_commands",       "Give a list of strings, for example [\"move u7 N\", \"end_round\"]."},
     Advice<Tool_error>{Tool_error::too_many_commands, "too_many_commands", "Nothing was carried out: send fewer in one call."},
     Advice<Tool_error>{Tool_error::batch_running,     "batch_running",     "The commands of the last call are still being carried out: call again."},
-    Advice<Tool_error>{Tool_error::unknown_command,   "unknown_command",   "There are move, goto, capture, produce, fire, load, unload, hide, surface, disband, skip, sentry, rename, cancel, end_round, resign."},
+    Advice<Tool_error>{Tool_error::unknown_command,   "unknown_command",   "There are move, goto, capture, produce, fire, load, unload, hide, surface, disband, build, skip, sentry, rename, cancel, end_round, resign."},
     Advice<Tool_error>{Tool_error::missing_argument,  "missing_argument",  "Give the whole command."},
     Advice<Tool_error>{Tool_error::extra_argument,    "extra_argument",    "Give one command in each string."},
     Advice<Tool_error>{Tool_error::bad_unit,          "bad_unit",          "A unit is its id as in get_state, for example u7."},
@@ -104,6 +110,7 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::already_there,     "already_there",     "Give it something else to do, for example capture."},
     Advice<Tool_error>{Tool_error::unknown_type,      "unknown_type",      "Take a type of the table in get_rules."},
     Advice<Tool_error>{Tool_error::ambiguous_type,    "ambiguous_type",    "Several types begin so: give the whole name."},
+    Advice<Tool_error>{Tool_error::unknown_building,  "unknown_building",  "There are plain, road, field, fortress and bridge."},
     Advice<Tool_error>{Tool_error::bad_name,          "bad_name",          "A name has 1 to 32 bytes of UTF-8 without line breaks and no blank at its ends."},
     Advice<Tool_error>{Tool_error::bad_radius,        "bad_radius",        "Give a whole number from 1 to 8."},
     Advice<Tool_error>{Tool_error::orders_missing,    "orders_missing",    "Command the units, or give them to skip or sentry by their ids; give each city produce <city> <type>; then end_round."},
@@ -184,6 +191,11 @@ public:
             case Command_result::unit_can_not_capture:
             case Command_result::no_low_mode:
             case Command_result::no_low_mode_here:
+            case Command_result::unit_can_not_build:
+            case Command_result::can_not_build_here:
+            case Command_result::already_built:
+            case Command_result::no_bridge_end:
+            case Command_result::unit_could_not_stay:
             case Command_result::no_fire_from_city: return fmt::format("{} is on {}", describe_unit(unit), describe_hex(unit.location));
             default: break;
         }
@@ -360,7 +372,7 @@ auto describe_values(
                 return describe_production(writer, concrete_command, result);
             } else if constexpr (std::is_same_v<Command, Move_command> || std::is_same_v<Command, Ranged_attack_command>) {
                 return describe_one(writer, concrete_command.unit, concrete_command.target, result);
-            } else if constexpr (std::is_same_v<Command, Capture_command> || std::is_same_v<Command, Set_mode_command> || std::is_same_v<Command, Disband_command>) {
+            } else if constexpr (std::is_same_v<Command, Capture_command> || std::is_same_v<Command, Set_mode_command> || std::is_same_v<Command, Disband_command> || std::is_same_v<Command, Build_command>) {
                 return describe_one(writer, concrete_command.unit, std::nullopt, result);
             } else {
                 return std::string{};

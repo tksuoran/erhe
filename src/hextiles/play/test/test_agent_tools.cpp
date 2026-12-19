@@ -56,7 +56,7 @@ TEST_F(Agent_tools_test, the_rules_name_every_type_that_can_be_produced)
     for (const unit_t type : collect_battle_types(get_tiles()).units) {
         EXPECT_TRUE(has(rules.text, "\n" + names.get_unit_type(type) + " tech")) << names.get_unit_type(type);
     }
-    EXPECT_TRUE(has(rules.text, "\nInfantry tech0 6/5/4/3 hp5 mp30 td14 g Ground 1/5/2/1 5/5/8/8 c12 l10 v2/3 h(mp20 a10 d15 v1/1)\n")) << rules.text;
+    EXPECT_TRUE(has(rules.text, "\nInfantry tech0 6/5/4/3 hp5 mp30 td14 g Ground 1/5/2/1 5/5/8/8 c12 l10 v2/3 b(pF) h(mp20 a10 d15 v1/1)\n")) << rules.text;
     EXPECT_TRUE(has(rules.text, " v3/2 h(mp40 a20 d20 v1/1 range3) fuel70 ")) << rules.text; // the submarine
     EXPECT_TRUE(has(rules.text, "\nSwamp1 aAg 30 25 10 hg\n")) << rules.text;
     EXPECT_TRUE(has(rules.text, "2 players on 20x16 hexes"));

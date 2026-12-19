@@ -125,7 +125,9 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         {"production",          unit.production},
         {"production_progress", unit.production_progress},
         {"name",                unit.name},
-        {"mode",                static_cast<unsigned int>(unit.mode)}
+        {"mode",                static_cast<unsigned int>(unit.mode)},
+        {"building",            static_cast<unsigned int>(unit.building)},
+        {"build_rounds_left",   unit.build_rounds_left}
     };
 }
 
@@ -150,7 +152,9 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         .production          = reader.get_integer ("production"),
         .production_progress = reader.get_integer ("production_progress"),
         .name                = reader.get_string  ("name"),
-        .mode                = reader.get_unit_mode("mode")
+        .mode                = reader.get_unit_mode("mode"),
+        .building            = reader.get_building("building"),
+        .build_rounds_left   = reader.get_integer ("build_rounds_left")
     };
 }
 

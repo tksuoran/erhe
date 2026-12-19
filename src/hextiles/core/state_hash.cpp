@@ -100,15 +100,18 @@ void add_value(Content_hash& hash, const Unit& unit)
 {
     const auto& [
         id, player, type, location, experience, hit_points, terrain_defense, fuel, move_points, moved, ammunition, shots_fired,
-        carrier, cargo_used, loading_count, production, production_progress, name, mode
+        carrier, cargo_used, loading_count, production, production_progress, name, mode, building, build_rounds_left
     ] = unit;
     add_all(
         hash,
         id, player, type, location, experience, hit_points, terrain_defense, fuel, move_points, moved, ammunition, shots_fired,
         carrier, cargo_used, loading_count, production, production_progress, name
     );
-    if (mode != Unit_mode::normal) { // the hash of a game without the mode is the one of older recordings
+    if (mode != Unit_mode::normal) { // the hash of a game without the mode and without buildings is the one of older recordings
         hash.add(static_cast<uint32_t>(mode));
+    }
+    if (building != Building::none) {
+        add_all(hash, static_cast<uint32_t>(building), build_rounds_left);
     }
 }
 

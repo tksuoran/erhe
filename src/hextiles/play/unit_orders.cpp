@@ -112,7 +112,7 @@ void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int 
 {
     m_can_act.clear();
     for (const Unit& unit : state.units) {
-        if (unit.player != player) {
+        if ((unit.player != player) || (unit.building != Building::none)) {
             continue;
         }
         find_fire_targets(tiles, state, unit, m_fire_targets);

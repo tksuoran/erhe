@@ -48,6 +48,10 @@ equal cities the one with the most units. While both are equal the game goes on 
 R20. Messages: a player writes to one player or to all, at most 200 characters, at any time. It is no part of the state; the host
 passes it on and keeps it with the recording.
 
+R21. Terrain damage (`_RangedAttack`): a ranged attack may be aimed at any explored hex in range without a visible enemy and without units of the own side. It costs a shot and
+ammunition as in R15 and is refused under protection. Units that the player does not see are struck by R15. A hex without any unit is damaged
+when `strength` is not 0 and a roll of 0 to below `attack[ground] * (experience + 10) / 10` reaches it: it becomes `damaged_version`, with its shape fitted as in R17.
+
 ## Design
 
 F-D1. Recordings made before this plan still replay: the new commands and parameters are additions, so `rules_version` stays 2 and means "an
@@ -72,9 +76,11 @@ end and a lobby for its seats. The continued game writes a new file that starts 
 Step F1 (disband and low mode) is built: `doc/hextiles.md` "Playing", "Texts for agents". An enemy that sees a low unit sees its mode too. A shot that destroys a
 hidden unit gives experience, so the shooter can guess that something was there; R15 leaves it so.
 
-F2. Building (R17). Buttons with the rounds they take in the Selection window, and keys that are free. The shapes use the terrain groups as the map
-editor does; what both need goes to `core/`. Known terrain of every player who sees a changed hex is updated, and only theirs. Agents: `build u7 road`.
-A unit that builds needs no other order. The state text says what is built and for how long.
+Step F2 (building) is built: `doc/hextiles.md` "Playing", "Texts for agents".
+
+F2b. Terrain damage (R21): Shift and a right click fire at any hex in range, also one without a visible enemy; a plain right click there stays a move-to.
+The violet range shows it while Shift is held. Agents: `fire u7 34,12` at such a hex. `get_moves` and the odds say the chance to damage the terrain. The result never
+says that a hidden unit was there unless it was destroyed in sight. The bot does not use it.
 
 F3. Turn limit (R19): the parameter in the Host Game window, the script, `scripts/hextiles_host.py` and `scripts/hextiles_agents.py`; turns left and cities
 of the known players in the Game window and the agents' status line only as far as a player may know them; the reason of the victory.

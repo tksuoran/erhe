@@ -1,0 +1,260 @@
+#include "building.hpp"
+
+#include "game_state.hpp"
+#include "rule_helpers.hpp"
+#include "tiles.hpp"
+
+#include <algorithm>
+#include <cstddef>
+
+namespace hextiles {
+
+namespace {
+
+constexpr std::array<Building_info, building_count> c_buildings{{
+    {
+        .building     = Building::plain,
+        .name         = "plain",
+        .unit_flag    = 1u << Unit_flags::bit_can_build_plain,
+        .terrain_flag = 1u << Terrain_flags::bit_can_place_plain,
+        .terrain      = Terrain_default
+    },
+    {
+        .building     = Building::road,
+        .name         = "road",
+        .unit_flag    = 1u << Unit_flags::bit_can_build_road,
+        .terrain_flag = 1u << Terrain_flags::bit_can_place_plain, // no terrain has bit_can_place_road
+        .terrain      = Terrain_road
+    },
+    {
+        .building     = Building::field,
+        .name         = "field",
+        .unit_flag    = 1u << Unit_flags::bit_can_build_field,
+        .terrain_flag = 1u << Terrain_flags::bit_can_place_field,
+        .terrain      = Terrain_field,
+        .rounds       = 1,
+        .rough_rounds = 3
+    },
+    {
+        .building     = Building::fortress,
+        .name         = "fortress",
+        .unit_flag    = 1u << Unit_flags::bit_can_build_fortress,
+        .terrain_flag = 1u << Terrain_flags::bit_can_place_fortress,
+        .terrain      = Terrain_fortress,
+        .rounds       = 2,
+        .rough_rounds = 2
+    },
+    {
+        .building     = Building::bridge,
+        .name         = "bridge",
+        .unit_flag    = 1u << Unit_flags::bit_can_build_bridge,
+        .terrain_flag = 1u << Terrain_flags::bit_can_place_bridge,
+        .terrain      = Terrain_bridges[0],
+        .rounds       = 3,
+        .rough_rounds = 3
+    }
+}};
+
+// Variants and shapes of a terrain have the same values
+[[nodiscard]] auto plays_the_same(const Terrain_type& lhs, const Terrain_type& rhs) -> bool
+{
+    return
+        (lhs.move_type_allow_mask == rhs.move_type_allow_mask) &&
+        (lhs.move_type_level_mask == rhs.move_type_level_mask) &&
+        (lhs.move_cost            == rhs.move_cost) &&
+        (lhs.threat               == rhs.threat) &&
+        (lhs.defence_bonus        == rhs.defence_bonus) &&
+        (lhs.city_size            == rhs.city_size) &&
+        (lhs.flags                == rhs.flags);
+}
+
+// Without what the unit is doing now
+[[nodiscard]] auto check_place(const Tiles& tiles, const Game_state& state, const Unit& unit, const Building building) -> Command_result
+{
+    const Building_info& info    = get_building_info(building);
+    const Terrain_type&  terrain = get_terrain_type_at(tiles, state.map, unit.location);
+    if (plays_the_same(terrain, tiles.get_terrain_type(info.terrain))) {
+        return Command_result::already_built;
+    }
+    if ((terrain.flags & info.terrain_flag) == 0u) {
+        return Command_result::can_not_build_here;
+    }
+    const std::optional<terrain_t> result = find_building_terrain(tiles, state.map, unit.location, building);
+    if (!result.has_value()) {
+        return Command_result::no_bridge_end;
+    }
+    const uint32_t allow_mask   = tiles.get_terrain_type(result.value()).move_type_allow_mask;
+    const bool     can_all_stay = std::all_of(
+        state.units.begin(),
+        state.units.end(),
+        [&tiles, &unit, allow_mask](const Unit& other) -> bool {
+            return (other.location != unit.location) || (other.carrier != no_unit_id) || ((tiles.get_unit_type(other.type).move_type_bits & allow_mask) != 0u);
+        }
+    );
+    return can_all_stay ? Command_result::ok : Command_result::unit_could_not_stay;
+}
+
+[[nodiscard]] auto get_end_cause(const Command_result result) -> Event_cause
+{
+    switch (result) {
+        case Command_result::no_bridge_end:       return Event_cause::no_bridge_end;
+        case Command_result::unit_could_not_stay: return Event_cause::unit_could_not_stay;
+        default:                                  return Event_cause::terrain;
+    }
+}
+
+// Only the owner learns who builds what
+void add_building_event(Rule_context& context, const Event_type type, const Unit& unit, const Event_cause cause)
+{
+    Game_event& event = add_unit_event(context, type, unit);
+    event.cause   = cause;
+    event.amount  = static_cast<int>(unit.building);
+    event.seen_by = 1u << static_cast<uint32_t>(unit.player);
+}
+
+// Every player who sees the hex now learns its terrain
+void show_terrain(const Tiles& tiles, Game_state& state, const Tile_coordinate position)
+{
+    for (const Unit& unit : state.units) {
+        if ((unit.carrier == no_unit_id) && (state.map.distance(unit.location, position) <= get_mode_values(tiles, unit).vision_range)) {
+            state.known_terrain[static_cast<std::size_t>(unit.player)].learn(position, state.map.get_terrain_tile(position));
+        }
+    }
+}
+
+void place_building(Rule_context& context, const Tile_coordinate position, const terrain_t terrain)
+{
+    const Tiles& tiles = context.tiles;
+    Game_state&  state = context.state;
+    const Placed_hexes changed = place_terrain(tiles, state.map, position, terrain);
+    for (Unit& unit : state.units) {
+        if ((unit.location != position) || (unit.carrier != no_unit_id)) {
+            continue;
+        }
+        const Unit_mode mode = get_mode_on(tiles.get_unit_type(unit.type), tiles.get_terrain_type(terrain), unit.mode);
+        if (mode != unit.mode) {
+            set_mode(tiles, unit, mode);
+            reveal_terrain(tiles, state, unit);
+        }
+    }
+    for (const Tile_coordinate hex : changed) {
+        show_terrain(tiles, state, hex);
+    }
+}
+
+}
+
+auto get_buildings() -> const std::array<Building_info, building_count>&
+{
+    return c_buildings;
+}
+
+auto get_building_info(const Building building) -> const Building_info&
+{
+    return c_buildings.at(static_cast<std::size_t>(building) - 1);
+}
+
+auto can_build(const Unit_type& unit_type, const Building building) -> bool
+{
+    return (unit_type.flags & get_building_info(building).unit_flag) != 0u;
+}
+
+auto get_build_rounds(const Building building, const Terrain_type& terrain) -> int
+{
+    const Building_info& info = get_building_info(building);
+    return ((terrain.flags & (1u << Terrain_flags::bit_can_place_fortress)) != 0u) ? info.rounds : info.rough_rounds;
+}
+
+auto find_building_terrain(const Tiles& tiles, const Map& map, const Tile_coordinate position, const Building building) -> std::optional<terrain_t>
+{
+    if (building != Building::bridge) {
+        return get_building_info(building).terrain;
+    }
+    const auto is_end = [&tiles, &map, position](const direction_t direction) -> bool {
+        return (get_terrain_type_at(tiles, map, map.neighbor(position, direction)).flags & (1u << Terrain_flags::bit_connects_to_bridge)) != 0u;
+    };
+    // One that connects two ends is better than the first one with an end
+    constexpr direction_t half_turn = direction_count / 2;
+    for (direction_t direction = direction_first; direction < half_turn; ++direction) {
+        if (is_end(direction) && is_end(direction + half_turn)) {
+            return Terrain_bridges[direction];
+        }
+    }
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        if (is_end(direction)) {
+            return Terrain_bridges[direction];
+        }
+    }
+    return std::nullopt;
+}
+
+auto check_build(const Tiles& tiles, const Game_state& state, const Unit& unit, const Building building) -> Command_result
+{
+    if ((building == Building::none) || !can_build(tiles.get_unit_type(unit.type), building)) {
+        return Command_result::unit_can_not_build;
+    }
+    if (unit.carrier != no_unit_id) {
+        return Command_result::unit_is_carried;
+    }
+    const Command_result place_check = check_place(tiles, state, unit, building);
+    if (place_check != Command_result::ok) {
+        return place_check;
+    }
+    return (unit.building == building) ? Command_result::already_building : Command_result::ok;
+}
+
+auto execute_command(Rule_context& context, const int player, const Build_command& command) -> Command_result
+{
+    const Tiles&         tiles      = context.tiles;
+    Game_state&          state      = context.state;
+    Unit*                unit       = state.find_unit(command.unit);
+    const Command_result unit_check = check_own_unit(unit, player);
+    if (unit_check != Command_result::ok) {
+        return unit_check;
+    }
+    const Command_result build_check = check_build(tiles, state, *unit, command.building);
+    if (build_check != Command_result::ok) {
+        return build_check;
+    }
+    end_building(context, *unit, Event_cause::new_order);
+    const int rounds = get_build_rounds(command.building, get_terrain_type_at(tiles, state.map, unit->location));
+    if (rounds > 0) {
+        unit->building          = command.building;
+        unit->build_rounds_left = rounds;
+    } else {
+        place_building(context, unit->location, find_building_terrain(tiles, state.map, unit->location, command.building).value());
+    }
+    return Command_result::ok;
+}
+
+void advance_building(Rule_context& context, const unit_id_t id)
+{
+    Unit& unit = *context.state.find_unit(id);
+    if (unit.building == Building::none) {
+        return;
+    }
+    --unit.build_rounds_left;
+    if (unit.build_rounds_left > 0) {
+        return;
+    }
+    const Command_result result = check_place(context.tiles, context.state, unit, unit.building);
+    if (result != Command_result::ok) {
+        end_building(context, unit, get_end_cause(result));
+        return;
+    }
+    place_building(context, unit.location, find_building_terrain(context.tiles, context.state.map, unit.location, unit.building).value());
+    add_building_event(context, Event_type::building_finished, unit, Event_cause::none);
+    unit.building = Building::none;
+}
+
+void end_building(Rule_context& context, Unit& unit, const Event_cause cause)
+{
+    if (unit.building == Building::none) {
+        return;
+    }
+    add_building_event(context, Event_type::building_ended, unit, cause);
+    unit.building          = Building::none;
+    unit.build_rounds_left = 0;
+}
+
+} // namespace hextiles

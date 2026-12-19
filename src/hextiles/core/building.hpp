@@ -1,0 +1,56 @@
+#pragma once
+
+#include "coordinate.hpp"
+#include "game_event.hpp"
+#include "game_rules.hpp"
+#include "types.hpp"
+
+#include <array>
+#include <cstdint>
+#include <optional>
+
+namespace hextiles {
+
+class Game_state;
+class Map;
+class Rule_context;
+class Tiles;
+class Unit;
+struct Terrain_type;
+struct Unit_type;
+
+// Rule R17 for one Building
+class Building_info
+{
+public:
+    Building    building    {Building::none};
+    const char* name        {""};
+    uint32_t    unit_flag   {0}; // a bit of Unit_flags
+    uint32_t    terrain_flag{0}; // a bit of Terrain_flags
+    terrain_t   terrain     {0}; // a bridge is this one or another direction of it
+    int         rounds      {0}; // 0 is at once
+    int         rough_rounds{0}; // where no fortress can be placed
+};
+
+constexpr int building_count = 5; // without none
+
+[[nodiscard]] auto get_buildings    () -> const std::array<Building_info, building_count>&; // in the order of Building
+[[nodiscard]] auto get_building_info(Building building) -> const Building_info&;            // not for none
+[[nodiscard]] auto can_build        (const Unit_type& unit_type, Building building) -> bool;
+[[nodiscard]] auto get_build_rounds (Building building, const Terrain_type& terrain) -> int;
+
+// The terrain that the building would have in the hex now; empty for a bridge without an end
+[[nodiscard]] auto find_building_terrain(const Tiles& tiles, const Map& map, Tile_coordinate position, Building building) -> std::optional<terrain_t>;
+
+// Whether the own unit can begin to build in its hex
+[[nodiscard]] auto check_build(const Tiles& tiles, const Game_state& state, const Unit& unit, Building building) -> Command_result;
+
+[[nodiscard]] auto execute_command(Rule_context& context, int player, const Build_command& command) -> Command_result;
+
+// At the start of an own round: one round less, and after the last one the terrain is there or the owner is told why not
+void advance_building(Rule_context& context, unit_id_t id);
+
+// The unit does something else now; nothing happens to one that does not build
+void end_building(Rule_context& context, Unit& unit, Event_cause cause);
+
+} // namespace hextiles

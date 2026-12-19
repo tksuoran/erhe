@@ -53,7 +53,7 @@ when the host leaves, so a host who is out of the game stays until it is over.
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
 | Game | Whose turn it is, End Round, who is away or out, Resign, Battle Oracle, Leave Game |
 | Replay | For a host that observes: where it is in the game, the pace and whose eyes ("Observing a game") |
-| Selection | The selected hex and its units; production and name of a city; capturing a city, loading and unloading, hiding and disbanding |
+| Selection | The selected hex and its units; production and name of a city; capturing a city, loading and unloading, hiding, building and disbanding |
 | Reports | What happened; a click shows the place |
 | Battle Oracle | What every unit type does to every other one ("Battle oracle window") |
 
@@ -84,6 +84,7 @@ told the names of its own cities only.
 | Left, Right | Previous and next unit that can act: move, attack, or fire at an enemy in sight |
 | Space, F | Skip for this round, sentry until it wakes up |
 | H | Hides or dives, and comes up again |
+| R, T, B, C, P | Builds a road, a fortress, a bridge, a field, plain |
 | Right drag | Moves the map with the pointer: to the right when the mouse goes to the right |
 | W A S D | Scrolls the map |
 | Wheel, comma, period | Zooms |
@@ -105,6 +106,13 @@ Selection window. A hidden unit has a smaller image on the map. An enemy has to 
 It sees one hex itself, has fewer move points, and defends better; a dived Submarine also attacks better and fires less far. Hiding costs no move points but cuts those that are
 left, and coming up gives none back. The unit stays hidden, also on sentry or on its way, and comes up by itself on terrain where it can not
 hide and when it is loaded. A hidden unit on foot has too few move points for forest, swamp and mountains: it comes up first, or leaves over open terrain.
+
+A unit builds in the hex where it stands (rule R17 of [plans/hextiles_features.md](plans/hextiles_features.md)), with the keys above or the buttons of the
+Selection window, which show the rounds it takes; a button that is off tells why. Every ground unit builds a fortress, and all but
+Light AA and Coast Gun plain; a Settler also builds roads and fields, and only Engineers bridges. Roads and plain are there at once, a field after 1 round (3 where no fortress can stand), a fortress after 2 and a bridge after 3 own rounds. Building costs no move
+points. A unit that builds is not asked for orders; hiding and sentry go with it, and moving, attacking, firing, being loaded, capturing or building something else ends the work. Reports tell
+the owner when it is done, when it was ended, and why it could not be finished. A road costs few move points, a fortress doubles the defense of ground units, and a bridge on coast lets heavy ground units pass. A bridge needs a road, city,
+fortress or bridge in a neighbor hex, which gives its direction; two of them opposite to each other come first. Nothing is built in a hex where another unit, such as a ship under a bridge, could not stay.
 
 Disband in the Selection window asks first, and then removes the unit for good with its cargo. It frees a place at the limit of 240 units.
 
@@ -172,13 +180,21 @@ Hiding and coming up (`Set_mode_command`) make no event. Who sees a unit is deci
 seen from and the range of a unit by its `Unit_mode`. An enemy that loses sight of the unit gets its id among `removed_enemy_units` and nothing more, as for one that
 went away; `Enemy_unit::mode` tells who still sees it that it is hidden. `Disband_command` is a `unit_destroyed` event with the cause `disbanded` for those who saw the unit.
 
+What was built is terrain: `Known_terrain` of every player who sees a changed hex at that moment gets it, and everyone else keeps what it knew until it sees the hex again. Who builds, and that
+something is being built, is told to the owner only: `Unit::building` is in no `Enemy_unit`, and the events `building_finished` and `building_ended` (with the `Building` as the amount and
+the reason as the cause) are seen by the owner alone. An enemy sees also the new shape of a visible road that joins one out of its sight.
+
+`core/building.hpp` has the rule and the one table of what is built: the flags, the rounds and the terrain. `place_terrain()` (`core/tiles.hpp`) puts the terrain into the map with the shape that its terrain
+group has for the neighbors, the same one that the map editor makes, and fits those neighbors whose link to the hex changes: roads join roads, cities, fortresses and bridges, also over the edge of the map,
+and a forest closes where a part of it was cleared. Only shapes change there, so no neighbor becomes another terrain, unlike in `update_group_terrain()` of the editor, which can make a peak of a mountain.
+
 The client checks what the host sends as the host checks its clients: `apply_view_update()` refuses an update after which
 the rules could not run on the view, such as a carried unit without its carrier, and the client ends the connection.
 
 Joining and rejoining send `get_definition_hash()`, a hash of the fields of all unit and terrain types. The host refuses a
 player whose definitions differ from its own.
 
-The messages have a version (`protocol_version`, now 6); the host refuses a player with another one. `Join_message` has the
+The messages have a version (`protocol_version`, now 7); the host refuses a player with another one. `Join_message` has the
 `Seat_kind` of the player: `human`, `agent` or `bot`. The lobby and the start of the game, also after a rejoin, tell every player the
 kind of each seat and the `Host_role`. A kind is what the client says of itself; the host can not prove it.
 
@@ -288,7 +304,7 @@ strikes; they are stored as plain numbers, so its line has less than 64 KiB with
 or reads slowly gets the newest strikes only, as many as one battle can have; the older events come without. `execute_and_record()` is `execute()` for a recorded game. The last command of a
 turn and of the game also has `get_state_hash()` of the state after it, which covers every field of `Game_state` with the
 random generator. `rules_version` (`core/game_rules.hpp`) increases when an older recording gives another game. A new command, parameter or state keeps it:
-a game that uses none of them has the same states, and the hash has new state only when that is not at its default, such as the mode of a unit. The test
+a game that uses none of them has the same states, and the hash has new state only when that is not at its default, such as the mode of a unit or what it builds. The test
 `Recorded_games.replay_to_their_end_with_their_hashes` of `hextiles_net_tests` replays every recording of the directory that the environment variable
 `ERHE_HEXTILES_RECORDINGS` names, and only reads them; recordings of another `rules_version` are left out, and without the variable the test is skipped.
 
@@ -319,7 +335,7 @@ of the others, so that the bot knows the damage it did while it defended; `next_
 takes the answer, and a refused command makes its unit done for the round. It checks each command with
 `Known_state::check()` and takes its paths from `find_path()`; its random choices come from its own `Random`, seeded
 from the bot seed and the player. A round ends after at most 8 commands per unit. It uses no cargo, so only aircraft and
-ships leave its island. It never hides or disbands a unit, and counts the mode of the enemies it sees. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
+ships leave its island. It never hides, builds or disbands a unit, and counts the mode of the enemies it sees. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
 the worths and distances they use.
 
 `Bot_player` (`play/bot_player.hpp`) is a `Client_session` and a `Bot`: it joins as a client with the kind `bot`, in the process of
@@ -395,6 +411,8 @@ How the texts are written:
   have ids instead of names.
 - A unit in low mode has `hidden` in its row, also an enemy that is near enough to be seen. `get_moves` tells what hiding would do where it is possible now, and `get_rules` has for each
   type that can hide the values that count then, in `h(...)`, and for each terrain who can hide there.
+- A unit that builds has what and the turn in which it is ready in its row (`builds fortress t14`). `get_moves` tells what a unit can build where it stands, with the rounds, and `get_rules` has in `b(...)` what each type
+  builds, and what the buildings are good for.
 - A player has at most `max_unit_count` (240) units and cities together, and what is ready in a city waits at that limit (`core/game_rules.cpp`). From `near_unit_limit` on the state has a
   row `UNIT LIMIT: 219 units + 21 cities of 240: 180 Infantry, 30 Panzer, 9 Mech_Inf` with the five most numerous types and the count of the others. At the limit it also says that the cities wait, that units which fight free places, the `goto` of many units and `disband`, and
   when the type that most waiting cities make is outdated, how many make it and which type is better. The changes have the row when the player comes near the limit, when it reaches the limit, when the outdated or the better type is another one than told last, and once when the
@@ -417,6 +435,7 @@ a unit that can act (`Unit_orders::is_waiting()`) has no order in this round, or
 
 - a command to it that was carried out in this round, also one of which only some steps were;
 - `hide <units>` and `surface <units>`, commands like the others, for this round; a unit keeps its `sentry` and its `goto` with them, so a hidden unit on sentry stays both;
+- `build <unit> <plain, road, field, fortress or bridge>`, for this round when it is there at once. Otherwise the unit needs no order in any round until it is done, which is news, as is an end without a result; it loses its `goto` and keeps its `sentry`;
 - a `goto` that still runs;
 - `skip <units>`, for this round. A unit that gets it in two own rounds in a row goes on sentry instead, and the line of the command says so and that `cancel` undoes it. Any other
   order or a `cancel` after the first `skip`, or a round without one, starts the count again; a unit with a running `goto` or on sentry is not counted;
@@ -477,7 +496,7 @@ at the target, where the unit can come no nearer or only by a step that could de
 with `hex_not_explored` when the unit stands on the nearest hex already. The row of the unit shows the target with a `?` while it is not explored (`goto 34,12?`). The move-to of a human to such a hex is refused.
 
 `Agent_samples.DISABLED_write_all_texts` of `hextiles_play_tests` plays two bots and writes every text to a directory, to read them as an agent does.
-With the shipped definitions `get_rules` has 12.7 KB; its limit is 14000 bytes. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
+With the shipped definitions `get_rules` has 13.4 KB; its limit is 14000 bytes. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
 0.3 KB on average up to turn 20 and 0.7 KB up to turn 45, `get_moves` 0.5 to 0.9 KB and `look` 0.4 KB (radius 3) to 2.1 KB (radius 8).
 
 ## Agent program
@@ -548,7 +567,7 @@ the game is over. The token is in no tool result, in no log and not in `outcome.
 `hextiles_agent_tests` has the envelope, the line reader, the decisions after an end of the session and an `Agent_server` against a host that observes.
 `scripts/hextiles_verify.py --only-agents` runs the processes (`--only-launcher` the launcher, "Running a game of AI agents"): the envelope and the tools before a host exists, two agents through standard
 input and output that play a game from the lobby to a winner (production, goto, ranged and close attacks, the loss of one connection through a
-proxy, one process that is killed and started again), a game in which a settler captures a free city, a refused third agent, and an agent beside
+proxy, one process that is killed and started again), a game in which a settler captures a free city and the other one builds a road and a fortress, a refused third agent, and an agent beside
 a `--bot` process. It compares the units that each result names with the views of that player in the host's replay, up to the position that the recording file
 had when the result arrived: the host writes a command before it sends what the player sees of it, so a result never knows more. Units seen earlier are legal; what the host did
 while the result was on its way is the slack of the check.
@@ -879,7 +898,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"presentation_time": <seconds>}` | The time of the animation goes on by this and stands still from then on, while the game goes on; `"run"` lets it run again |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit and the hexes it can fire at, or null; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low`; `low_mode_hexes` the known hexes where the selected unit can hide; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit and the hexes it can fire at, or null; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low`; each own unit also has `building` and `build_rounds_left`; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -896,4 +915,4 @@ slide, an explosion and the pulse at times that it sets, in a game and in a repl
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
 `--only-agents` plays the agent programs against a host that observes ("Agent program"). `--only-launcher` runs `scripts/hextiles_agents.py` with the stand-in `scripts/hextiles_fake_claude.py`
 in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its session early and is started again, the table, the isolation flags, the refusals, a game of three with a player who is out that is stopped and taken up again, a stop at the time limit, and games with `--host`, one of them with a launcher that is killed. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
-the explosion, the refusal, and what a player is told who does not see the gun; then a unit hides in sight of the other player, comes up and is disbanded.
+the explosion, the refusal, and what a player is told who does not see the gun; then a unit hides in sight of the other player, comes up and is disbanded, and others build a road, a fortress and a bridge.

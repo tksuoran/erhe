@@ -31,6 +31,16 @@ enum class Unit_mode : unsigned int {
     low
 };
 
+// Rule R17: what a unit can make of the terrain of its hex
+enum class Building : unsigned int {
+    none = 0,
+    plain,
+    road,
+    field,
+    fortress,
+    bridge
+};
+
 constexpr unit_id_t no_unit_id = 0;
 constexpr int       no_player  = -1;
 

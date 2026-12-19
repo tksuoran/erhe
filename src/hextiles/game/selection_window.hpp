@@ -1,5 +1,6 @@
 #pragma once
 
+#include "building.hpp"
 #include "coordinate.hpp"
 #include "game_rules.hpp"
 #include "types.hpp"
@@ -67,6 +68,7 @@ private:
     void orders_imgui    (Player_control& control, const Unit& unit);
     void odds_imgui      (const Player_control& control, const Unit& unit);
     void mode_imgui      (Player_control& control, const Unit& unit);
+    void building_imgui  (Player_control& control, const Unit& unit);
     void disband_popup_imgui(Player_control& control, const Player_view& view);
     void capture_imgui   (Player_control& control, const Unit& unit);
     void load_imgui      (Player_control& control, const Player_view& view, const Unit& unit);
@@ -84,6 +86,7 @@ private:
     Command_result           m_capture_result{Command_result::not_on_city_terrain};
     Command_result           m_mode_result   {Command_result::no_low_mode}; // of the change to the other mode
     std::vector<Load_option> m_load_options;
+    std::array<Command_result, building_count> m_build_results{}; // in the order of get_buildings()
 
     Name_buffer m_city_name         {};
     unit_id_t   m_named_city        {no_unit_id}; // whose name is in the buffer

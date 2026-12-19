@@ -5,6 +5,8 @@
 #include "unit_type.hpp"
 #include "types.hpp"
 
+#include "etl/vector.h"
+
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -94,10 +96,17 @@ class Map;
 
 auto get_terrain_type_at(const Tiles& tiles, const Map& map, Tile_coordinate position) -> const Terrain_type&;
 
+// Fits the terrain of the hex to its neighbors, as maps are made: the terrain itself can change, such as a mountain between mountains to a peak
 void update_group_terrain(
-    Tiles&          tiles,
+    const Tiles&    tiles,
     Map&            map,
     Tile_coordinate position
 );
+
+using Placed_hexes = etl::vector<Tile_coordinate, 1 + direction_count>;
+
+// Puts the terrain into the hex, with the shape that fits its neighbors, and fits the shapes of those neighbors that link to the old terrain
+// and not to the new one, or the other way round. No neighbor becomes another terrain. Returns the hexes that changed.
+auto place_terrain(const Tiles& tiles, Map& map, Tile_coordinate position, terrain_t terrain) -> Placed_hexes;
 
 } // namespace hextiles

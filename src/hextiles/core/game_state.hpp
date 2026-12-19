@@ -56,6 +56,8 @@ public:
     int             production_progress{0};          // cities only
     std::string     name               {};           // cities only
     Unit_mode       mode               {Unit_mode::normal};
+    Building        building           {Building::none};
+    int             build_rounds_left  {0};          // own rounds that have to begin until it is built
 
     auto operator==(const Unit& other) const -> bool = default;
 };

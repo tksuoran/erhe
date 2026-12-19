@@ -1,5 +1,6 @@
 #include "combat.hpp"
 
+#include "building.hpp"
 #include "game_state.hpp"
 #include "movement.hpp"
 #include "rule_helpers.hpp"
@@ -371,6 +372,7 @@ auto execute_command(Rule_context& context, const int player, const Ranged_attac
         return check;
     }
 
+    end_building(context, *unit, Event_cause::new_order);
     Battle_log           log;
     const Fighter        striker  = add_fighter(context, *unit, Battle_side_index::attacker, log);
     std::vector<Fighter> targets  = collect_fighters(context, command.target, Battle_side_index::defender, log);

@@ -5,6 +5,8 @@ erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     battle_oracle.cpp
     battle_oracle.hpp
+    building.cpp
+    building.hpp
     cargo.cpp
     cargo.hpp
     city_names.cpp

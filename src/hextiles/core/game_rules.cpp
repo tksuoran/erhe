@@ -1,5 +1,6 @@
 #include "game_rules.hpp"
 
+#include "building.hpp"
 #include "cargo.hpp"
 #include "combat.hpp"
 #include "game_state.hpp"
@@ -88,6 +89,7 @@ auto execute_command(Rule_context& context, const int player, const Capture_comm
         return Command_result::stack_full;
     }
 
+    end_building(context, *unit, Event_cause::new_order);
     const unit_t     city_type = tiles.get_city_unit_type(city_size);
     const Unit_type& city_info = tiles.get_unit_type(city_type);
     unit->type                = city_type;
@@ -302,6 +304,12 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::no_low_mode_here:       return "The unit can not hide or dive on this terrain";
         case Command_result::already_in_mode:        return "The unit is in that mode already";
         case Command_result::city_can_not_be_disbanded: return "A city can not be disbanded";
+        case Command_result::unit_can_not_build:     return "The unit can not build that";
+        case Command_result::can_not_build_here:     return "That can not be built on this terrain";
+        case Command_result::already_built:          return "That is here already";
+        case Command_result::already_building:       return "The unit builds that already";
+        case Command_result::no_bridge_end:          return "A bridge needs a road, a city, a fortress or a bridge in a neighbor hex";
+        case Command_result::unit_could_not_stay:    return "Another unit in the hex could not stay on the new terrain";
         case Command_result::player_is_out:          return "The player is out of the game";
         case Command_result::game_over:              return "The game is over";
         default:                                  return "?";
@@ -477,6 +485,7 @@ void update_units_of_current_player(Rule_context& context)
         if (city && (unit->production != Unit_none)) {
             produce(context, id);
         }
+        advance_building(context, id);
     }
 }
 

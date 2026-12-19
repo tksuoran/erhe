@@ -31,7 +31,8 @@ Groups; without an --only-* option all of them run:
                  belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
   --only-ranged  ranged attacks: the oracle window in its ranged mode against the values of hextiles_sim, and a game in which
                  a gun fires from the map: the range, the odds before the shot, the explosion, the shot that is refused, and
-                 what the other player is told; a unit that hides in sight of the other player, and is disbanded
+                 what the other player is told; a unit that hides in sight of the other player, and is disbanded;
+                 a road, a fortress and a bridge that are built with the keys and the buttons
   --only-agents  hextiles_agent processes, which have to be beside hextiles, driven through standard input and output against a host that
                  observes: the protocol and the tools before the game, a game of two agents to a winner with a lost connection and a process
                  that is killed and started again, a capture, a refused agent, a bot process; what the results name is compared with the replay
@@ -2026,10 +2027,104 @@ def check_hiding_and_disbanding(host, client):
     check(not any("disbanded" in report["text"] for report in view["reports"]), "the client, which does not see the hidden unit, is told nothing of it")
 
 
+# The numbers of a tile: the terrains, then 64 shapes for each terrain group, a bit for each direction from north on
+GROUP_TILES = 56
+ROAD_GROUP, COAST_GROUP = 0, 4
+FORTRESS_TILE = 19
+BRIDGE_TILES = (11, 12, 13)
+BUILDING_HEXES = ((84, 10), (85, 10), (85, 11))  # a coast hex of the map the program starts with, and two plains next to it and to each other
+
+
+def terrain_tile(player, location):
+    return player.play(point_hex(location))["map_window"]["hover_terrain"]
+
+
+def is_shape_of(tile, group):
+    return tile is not None and GROUP_TILES + group * 64 <= tile < GROUP_TILES + (group + 1) * 64
+
+
+def go_to(player, other, unit_id, target):
+    """With move-to orders, over rounds and, while the target is not explored, by the neighbor hexes nearest to it."""
+    for _ in range(20):
+        unit = own_unit(player.view, unit_id)
+        if unit["location"] == list(target):
+            break
+        select_unit(player, unit)
+        if terrain_tile(player, target) != 0:
+            player.play(click_hex(target, "right"))
+        else:
+            steps = [n["location"] for n in player.view["neighbors"] if n["use"] == "move"]
+            step = min(steps, key=lambda location: distance(player.view, location, target), default=unit["location"])
+            if distance(player.view, step, target) < distance(player.view, unit["location"], target):
+                player.play(click_hex(step, "right"))
+                continue
+        if own_unit(player.view, unit_id)["location"] != list(target):
+            finish_turn(player, other)
+            finish_turn(other, player)
+    check(own_unit(player.view, unit_id)["location"] == list(target), f"unit {unit_id} is in the hex {target}")
+    select_unit(player, own_unit(player.view, unit_id))
+
+
+def check_building(host, client):
+    """A settler builds roads and a fortress, engineers a bridge to the road."""
+    finish_turn(client, host)
+    home = cities(host.view)[0]
+    set_production(host, home, "Engineers")
+    while not units_of_type(host.view, "Engineers"):
+        finish_turn(host, client)
+        finish_turn(client, host)
+    set_production(host, home, "None")
+    settler, engineers = (units_of_type(host.view, type_name)[0]["id"] for type_name in ("Settler", "Engineers"))
+    select_unit(host, own_unit(host.view, settler))
+    view = host.play({"key": "r"})
+    check("can not be built on this terrain" in view["message"] and view["can_build"] == [], f"R in the city says why not: {view['message']}")
+    water, first, second = BUILDING_HEXES
+    report_count = len(client.play()["reports"])
+    go_to(host, client, settler, first)
+    check({"road", "field", "fortress"} <= set(host.view["can_build"]), f"it can build there: {host.view['can_build']}")
+    before = own_unit(host.view, settler)["move_points"]
+    view = host.play({"key": "r"})
+    check(own_unit(view, settler)["move_points"] == before and own_unit(view, settler)["building"] == "" and view["message"] == "", "R builds a road at once, for no move points")
+    check(is_shape_of(terrain_tile(host, first), ROAD_GROUP), "the map shows the road")
+    go_to(host, client, settler, second)
+    old_shape = terrain_tile(host, first)
+    host.play(click("Road (now)", "Selection"))
+    shapes = [terrain_tile(host, hex) for hex in (first, second)]
+    check(is_shape_of(shapes[1], ROAD_GROUP) and shapes[0] != old_shape and bin(shapes[0] - old_shape).count("1") == 1, "the button builds one too, and the road before it joins it")
+
+    view = host.play({"key": "t"})
+    unit = own_unit(view, settler)
+    check((unit["building"], unit["build_rounds_left"], unit["is_waiting"]) == ("fortress", 2, False), "T begins a fortress of 2 rounds, and the unit does not wait for orders")
+    host.screenshot("60_builds")
+    finish_turn(host, client)
+    view = finish_turn(client, host)
+    check(own_unit(view, settler)["build_rounds_left"] == 1 and is_shape_of(terrain_tile(host, second), ROAD_GROUP), "after a round one is left")
+    finish_turn(host, client)
+    view = finish_turn(client, host)
+    check(own_unit(view, settler)["building"] == "" and terrain_tile(host, second) == FORTRESS_TILE, "after two rounds the fortress is there")
+    check(any("has built a fortress" in report["text"] for report in view["reports"]), "and a report tells it")
+
+    go_to(host, client, engineers, water)
+    view = host.play({"key": "b"})
+    check((own_unit(view, engineers)["building"], own_unit(view, engineers)["build_rounds_left"]) == ("bridge", 3), "B begins a bridge of 3 rounds")
+    for _ in range(3):
+        check(is_shape_of(terrain_tile(host, water), COAST_GROUP), "the hex is coast still")
+        finish_turn(host, client)
+        finish_turn(client, host)
+    check(terrain_tile(host, water) in BRIDGE_TILES, "after three rounds the bridge is there")
+    for unit in (settler, engineers):  # off the buildings, for the picture
+        select_unit(host, own_unit(host.view, unit))
+        host.play(click_hex(next(n["location"] for n in host.view["neighbors"] if tuple(n["location"]) not in BUILDING_HEXES), "right"))
+    host.play(map_view(8.0, center=water), {"point_map": {"x": 5, "y": 5}})
+    host.screenshot("61_road_fortress_bridge")
+    check(not any("buil" in report["text"] for report in client.view["reports"][report_count:]), "the client is told nothing of it")
+
+
 def check_ranged(host, client, players):
     check_ranged_oracle(host)
     check_ranged_attack(host, client)
     check_hiding_and_disbanding(host, client)
+    check_building(host, client)
     for player in players:
         check(player.quit() == 0, f"{player.name} ends without a failed step")
 
@@ -2874,6 +2969,43 @@ def check_hide_and_disband(host, agent):
     check(text.startswith("1 ok: but not for 'u9999' (unknown_unit)") and f"Your {unit} " in text and "was disbanded" in text, "disband gives a unit up and names the id that is not there")
 
 
+def check_agent_building(host, agent, other):
+    """A settler builds a road at once and a fortress over rounds, in which it needs no other order."""
+    def play_other():
+        other.call("wait", {"timeout_s": 50})
+        command_and_end_round(other, [], [])
+        return agent.call("wait", {"timeout_s": 50})[1]
+
+    if "YOUR TURN" not in agent.call("get_state")[1]:
+        play_other()
+    state = parse_agent_state(agent.call("get_state", {"full": True})[1])
+    unit, _, start = next(row.split()[:3] for row in state["units"] if row.split()[1] == "Settler")
+    rows = [row for row in agent.call("look", {"center": start.rstrip(";"), "radius": 6})[1].split("\n") if re.match(r"(Field|Forest|Tundra|Desert)\w*: ", row)]
+    places = [(int(steps), place) for row in rows for place, steps in re.findall(r"(\d+,\d+) [NESW]+(\d+);?", row)]
+    commands = [f"goto {unit} {min(places)[1]}"]
+    for _ in range(8):
+        moves = agent.call("get_moves", {"unit": unit})[1]
+        if "possible now: build" in moves:
+            break
+        command_and_end_round(agent, commands, [])
+        commands = []
+        play_other()
+    check("road" in moves and "fortress (2 rounds)" in moves, f"get_moves tells what the settler can build: {re.findall('possible now: build.*', moves)}")
+    text = agent.call("command", {"commands": [f"build {unit} road", f"build {unit} bridge", f"build {unit} fortress"]})[1]
+    lines = text.split("\n")
+    check(lines[0] == "1 ok" and "unit_can_not_build" in lines[1] and lines[2] == "3 ok: the fortress is there after 2 more rounds", f"a road is there at once and a fortress takes rounds: {lines[:3]}")
+    for rounds_left in (2, 1):
+        text = agent.call("command", {"commands": ["end_round"]})[1]
+        check("orders_missing" not in text or unit not in re.findall(r"u\d+", text.partition("\n")[0]), "the unit needs no other order")
+        row = next(row for row in parse_agent_state(agent.call("get_state", {"full": True})[1])["units"] if row.startswith(unit + " "))
+        check(" builds fortress t" in row, f"the state tells what it builds and until when: {row}")
+        text = command_and_end_round(agent, [], [])
+        text += play_other()
+    check(f"Your {unit} Settler at " in text and "has built a fortress." in text, "the news tell that it is done")
+    is_seen = lambda view: any("has built a fortress" in report["text"] for report in view["reports"])
+    check(is_seen(play_until(host, is_seen, timeout_s=60)), "and so does the replay of the host")
+
+
 def play_capture_game(host):
     """A settler takes a free city, which then makes units; the other one resigns."""
     agents, _ = start_agent_game(host, "g2", CAPTURE_PARAMETERS, AGENT_NAMES)
@@ -2890,6 +3022,7 @@ def play_capture_game(host):
         check(re.match(r"(\d+ ok.*\n)+\d+ REFUSED 'end_round' orders_missing: .*cities that make nothing u\d+", captured_text) is not None and "YOUR CITIES new or changed" in captured_text,
               "the capture is ok, the new city is in the changes of the result, and it needs an order")
         loser = next(agent for agent in order if agent is not captor)
+        check_agent_building(host, loser, captor)
         is_error, text = loser.call("command", {"commands": ["resign"]})
         check("REFUSED" not in text, "the other one resigns")
         text = captor.call("wait", {"timeout_s": 20})[1]

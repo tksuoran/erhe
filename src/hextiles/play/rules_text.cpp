@@ -2,6 +2,7 @@
 
 #include "agent_format.hpp"
 #include "battle_terrain.hpp"
+#include "building.hpp"
 #include "combat.hpp"
 #include "command_batch.hpp"
 #include "game_rules.hpp"
@@ -38,6 +39,18 @@ namespace {
 [[nodiscard]] auto has_flag(const Unit_type& type, const uint32_t bit) -> bool
 {
     return (type.flags & (1u << bit)) != 0u;
+}
+
+// " b(prfF)"
+[[nodiscard]] auto describe_buildings(const Unit_type& type) -> std::string
+{
+    std::string letters;
+    for (const Building_info& info : get_buildings()) {
+        if (can_build(type, info.building)) {
+            letters += (info.building == Building::fortress) ? 'F' : (info.building == Building::bridge) ? 'B' : info.name[0];
+        }
+    }
+    return letters.empty() ? letters : fmt::format(" b({})", letters);
 }
 
 // "12 rounds in turn 1, 8 in turn 2, then 1"
@@ -189,7 +202,9 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "Fire: a unit with a range hits a hex 2 or more away where you see an enemy, also with no mp left, with attack x power/10, everyone there once; nobody strikes back.\n"
         "Carriers: take units of the listed movement types from their own or a neighbor hex; a unit needs hp/4 of the space. Their number of loads and unloads in a round is limited. "
         "Cargo is lost with its carrier. From an aircraft units leave only over a city, unless marked p (parachute).\n"
-        "Sight: units and cities see the hexes within their vision. An enemy is seen when it is also near enough to be seen at all: the second number of its type. Explored terrain stays known.\n",
+        "Sight: units and cities see the hexes within their vision. An enemy is seen when it is also near enough to be seen at all: the second number of its type. Explored terrain stays known.\n"
+        "Buildings: a road costs few mp and takes almost no hp, a fortress doubles the defense of ground units, a bridge on coast lets G units cross "
+        "and needs a road, city, fortress or bridge next to it. Enemies can use them too.\n",
         describe_rounds(parameters), parameters.protection_turn_count + 1, fmt::format("{:g}", parameters.technology_factor / 10.0), own_city_stack_limit, max_unit_count, battle_round_count, max_experience
     );
 }
@@ -202,7 +217,7 @@ void write_units(const Tiles& tiles, const Agent_names& names, const Game_parame
         "UNIT TYPES that cities make\n"
         "Columns: type; technology needed; rounds to make in a City1/City2/City3/City4; hp; mp; td; enters (a A aircraft, g light ground, G heavy ground, s S ships, u submarine); "
         "battle type; attack against air/ground/sea/sub; defense against air/ground/sea/sub; factors c city and l light in tenths; v vision/seen from; "
-        "then what it has of: h(what counts while it is hidden: mp, attack and defense factors in tenths, v, range), fuel, range with power in tenths and shots a round and ammo, carries (types, space, loads a round), p, *, no capture\n";
+        "then what it has of: b(what it builds: p plain, r road, f field, F fortress, B bridge), h(what counts while it is hidden: mp, attack and defense factors in tenths, v, range), fuel, range with power in tenths and shots a round and ammo, carries (types, space, loads a round), p, *, no capture\n";
     for (const unit_t unit : types.units) {
         const Unit_type& type = tiles.get_unit_type(unit);
         const Mode_values normal = get_mode_values(type, Unit_mode::normal);
@@ -218,6 +233,7 @@ void write_units(const Tiles& tiles, const Agent_names& names, const Game_parame
             type.defense[0], type.defense[1], type.defense[2], type.defense[3],
             type.city_attack_modifier, type.city_light_ground_modifier, normal.vision_range, normal.visible_from_range
         );
+        out_text += describe_buildings(type);
         if (has_low_mode(type)) {
             const Mode_values low = get_mode_values(type, Unit_mode::low);
             out_text += fmt::format(

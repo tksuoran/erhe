@@ -1,5 +1,6 @@
 #include "cargo.hpp"
 
+#include "building.hpp"
 #include "game_state.hpp"
 #include "movement.hpp"
 #include "rule_helpers.hpp"
@@ -48,6 +49,7 @@ auto execute_command(Rule_context& context, const int player, const Load_command
         return Command_result::no_cargo_space;
     }
 
+    end_building(context, *unit, Event_cause::new_order);
     const Tile_coordinate source = unit->location;
     carrier->cargo_used += cargo_size;
     ++carrier->loading_count;

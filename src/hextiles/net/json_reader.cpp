@@ -72,6 +72,8 @@ auto to_json(const Game_command& command) -> Json
                 return Json{{"name", "set_mode"}, {"unit", concrete_command.unit}, {"mode", static_cast<unsigned int>(concrete_command.mode)}};
             } else if constexpr (std::is_same_v<Command, Disband_command>) {
                 return Json{{"name", "disband"}, {"unit", concrete_command.unit}};
+            } else if constexpr (std::is_same_v<Command, Build_command>) {
+                return Json{{"name", "build"}, {"unit", concrete_command.unit}, {"building", static_cast<unsigned int>(concrete_command.building)}};
             } else {
                 static_assert(std::is_same_v<Command, Resign_command>);
                 return Json::object({{"name", "resign"}});
@@ -113,6 +115,9 @@ auto read_command(Json_reader& reader) -> Game_command
     }
     if (name == "disband") {
         return Disband_command{.unit = reader.get_u32("unit")};
+    }
+    if (name == "build") {
+        return Build_command{.unit = reader.get_u32("unit"), .building = reader.get_building("building")};
     }
     if (name == "resign") {
         return Resign_command{};

@@ -1,5 +1,6 @@
 #include "movement.hpp"
 
+#include "building.hpp"
 #include "combat.hpp"
 #include "game_state.hpp"
 #include "rule_helpers.hpp"
@@ -137,8 +138,8 @@ void enter_hex(Rule_context& context, const unit_id_t id, const Tile_coordinate 
 
 auto execute_command(Rule_context& context, const int player, const Move_command& command) -> Command_result
 {
-    const Game_state&    state      = context.state;
-    const Unit*          unit       = state.find_unit(command.unit);
+    Game_state&          state      = context.state;
+    Unit*                unit       = state.find_unit(command.unit);
     const Command_result unit_check = check_own_unit(unit, player);
     if (unit_check != Command_result::ok) {
         return unit_check;
@@ -154,12 +155,14 @@ auto execute_command(Rule_context& context, const int player, const Move_command
         if (state.turn <= state.parameters.protection_turn_count) {
             return Command_result::protection_in_force;
         }
+        end_building(context, *unit, Event_cause::new_order);
         attack(context, command.unit, command.target);
         return Command_result::ok;
     }
     if (enter_check != Command_result::ok) {
         return enter_check;
     }
+    end_building(context, *unit, Event_cause::new_order);
     const Tile_coordinate source = unit->location;
     enter_hex(context, command.unit, command.target);
     destroy_undefended_city(context, source);

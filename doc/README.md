@@ -503,7 +503,7 @@ flowchart TD
 - [plans/hdr_output.md](plans/hdr_output.md) (in progress): HDR and wide-gamut window output: requirements, steps (all built except the OpenXR mirror; Metal EDR run on macOS), verification on an HDR display and on macOS
 - [plans/hextiles_agents.md](plans/hextiles_agents.md) (in progress): Hextiles: LLM agents as players through MCP (`hextiles_agent`), a scripted bot, the observer on the host, recordings and the replay timeline; design, steps with models, one review before the final pass
 - [plans/hextiles_balance.md](plans/hextiles_balance.md) (proposed): Hextiles: measurable targets for an interesting game, matchup matrix, mass bot games and LLM games as sources, definition variants, the analysis script and the change loop
-- [plans/hextiles_features.md](plans/hextiles_features.md) (in progress): Hextiles: diving and hiding, building, disband, turn limit, messages, continuing a game, and routes, standing orders and transport by sea and air for AI players; rules R16 - R20, steps F1 - F10
+- [plans/hextiles_features.md](plans/hextiles_features.md) (in progress): Hextiles: diving and hiding, building, disband, turn limit, messages, continuing a game, and routes, standing orders and transport by sea and air for AI players; rules R16 - R21, steps F1 - F10
 - [plans/hextiles_mvp.md](plans/hextiles_mvp.md) (in progress): Hextiles MVP: PowerBattle over the network
 - [plans/id_renderer.md](plans/id_renderer.md) (proposed): ID renderer coverage
 - [plans/init_status_display.md](plans/init_status_display.md) (proposed): Multi-threaded init status reporting

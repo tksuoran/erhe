@@ -404,7 +404,6 @@ The work goes on with the recommendations until the user rules otherwise.
 
 - O6. "As they come" on a recording file goes to the end in one frame and animates the last 64 commands only. Recommendation: for a file it
   plays through at about 256 commands per second, since the user wants slides in fast replays too.
-- O7. Firing at a hex where nothing is seen. Recommendation, and built: refused, with the same answer for an empty hex and a hidden enemy.
 - O1. An MCP endpoint over HTTP as well, for a client that can not start a process: `--mcp-port`, bound to
   127.0.0.1 only, with a bearer token. Recommendation: standard input and output only until such a client exists.
 - O3. A second person who only watches, from another computer than the host. It needs the recording sent as it grows

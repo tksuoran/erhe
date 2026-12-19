@@ -945,16 +945,56 @@ auto get_terrain_type_at(const Tiles& tiles, const Map& map, const Tile_coordina
     return tiles.get_terrain_type(tiles.get_terrain_from_tile(map.get_terrain_tile(position)));
 }
 
+namespace {
+
+// Whether a shape of the group joins a neighbor with the terrain
+[[nodiscard]] auto links_to(const Tiles& tiles, const int group, const terrain_t neighbor_terrain) -> bool
+{
+    const Terrain_group& terrain_group  = tiles.get_terrain_group(static_cast<std::size_t>(group));
+    const int            neighbor_group = tiles.get_terrain_type(neighbor_terrain).group;
+    if (neighbor_group == group) {
+        return true;
+    }
+    for (std::size_t i = 0; i < 2; ++i) {
+        const bool is_linked_group = (terrain_group.link_group[i] >= 0) && (neighbor_group == terrain_group.link_group[i]);
+        const bool is_linked_terrain =
+            (terrain_group.link_first[i] > 0) &&
+            (terrain_group.link_last [i] > 0) &&
+            (neighbor_terrain >= terrain_group.link_first[i]) &&
+            (neighbor_terrain <= terrain_group.link_last [i]);
+        if (is_linked_group || is_linked_terrain) {
+            return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] auto get_terrain_at(const Tiles& tiles, const Map& map, const Tile_coordinate position) -> terrain_t
+{
+    return tiles.get_terrain_from_tile(map.get_terrain_tile(position));
+}
+
+// A bit for each direction; the shape of the group
+[[nodiscard]] auto get_link_mask(const Tiles& tiles, const Map& map, const Tile_coordinate position, const int group) -> uint32_t
+{
+    uint32_t mask = 0u;
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        if (links_to(tiles, group, get_terrain_at(tiles, map, map.neighbor(position, direction)))) {
+            mask |= 1u << direction;
+        }
+    }
+    return mask;
+}
+
+}
+
 void update_group_terrain(
-    Tiles&          tiles,
+    const Tiles&    tiles,
     Map&            map,
     Tile_coordinate position
 )
 {
-    const terrain_tile_t terrain_tile = map.get_terrain_tile(position);
-    const terrain_t      terrain      = tiles.get_terrain_from_tile(terrain_tile);
-    const auto&          terrain_type = tiles.get_terrain_type(terrain);
-    int                  group        = terrain_type.group;
+    int group = get_terrain_type_at(tiles, map, position).group;
     if (group < 0) {
         return;
     }
@@ -964,44 +1004,11 @@ void update_group_terrain(
     bool demote;
     size_t counter = 0u;
     do {
-        demote  = false;
         const Terrain_group& terrain_group = tiles.get_terrain_group(group);
-
-        neighbor_mask = 0u;
-        for (
-            direction_t direction = direction_first;
-            direction <= direction_last;
-            ++direction
-        ) {
-            const Tile_coordinate neighbor_position     = map.neighbor(position, direction);
-            const terrain_tile_t  neighbor_terrain_tile = map.get_terrain_tile(neighbor_position);
-            const terrain_t       neighbor_terrain      = tiles.get_terrain_from_tile(neighbor_terrain_tile);
-            const int neighbor_group = tiles.get_terrain_type(neighbor_terrain).group;
-            if (
-                (neighbor_group == group) ||
-                (
-                    (terrain_group.link_group[0] >= 0) &&
-                    (neighbor_group == terrain_group.link_group[0])
-                ) ||
-                (
-                    (terrain_group.link_group[1] >= 0) &&
-                    (neighbor_group == terrain_group.link_group[1])
-                ) ||
-                (
-                    (terrain_group.link_first[0] > 0) &&
-                    (terrain_group.link_last [0] > 0) &&
-                    (neighbor_terrain >= terrain_group.link_first[0]) &&
-                    (neighbor_terrain <= terrain_group.link_last [0])
-                ) ||
-                (
-                    (terrain_group.link_first[1] > 0) &&
-                    (terrain_group.link_last [1] > 0) &&
-                    (neighbor_terrain >= terrain_group.link_first[1]) &&
-                    (neighbor_terrain <= terrain_group.link_last [1])
-                )
-            ) {
-                neighbor_mask = neighbor_mask | (1u << direction);
-            }
+        neighbor_mask = get_link_mask(tiles, map, position, group);
+        demote        = false;
+        for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+            const int neighbor_group = get_terrain_type_at(tiles, map, map.neighbor(position, direction)).group;
             if (
                 (terrain_group.demoted >= 0) &&
                 (neighbor_group != group) &&
@@ -1024,6 +1031,31 @@ void update_group_terrain(
 
     const terrain_tile_t updated_terrain_tile = tiles.get_terrain_group_tile(group, neighbor_mask);
     map.set_terrain_tile(position, updated_terrain_tile);
+}
+
+auto place_terrain(const Tiles& tiles, Map& map, const Tile_coordinate position, const terrain_t terrain) -> Placed_hexes
+{
+    Placed_hexes changed;
+    const auto   set_tile = [&map, &changed](const Tile_coordinate hex, const terrain_tile_t tile) -> void {
+        if (map.get_terrain_tile(hex) != tile) {
+            map.set_terrain_tile(hex, tile);
+            changed.push_back(hex);
+        }
+    };
+    const terrain_t old_terrain = get_terrain_at(tiles, map, position);
+    const int       group       = tiles.get_terrain_type(terrain).group;
+    set_tile(
+        position,
+        (group >= 0) ? tiles.get_terrain_group_tile(group, get_link_mask(tiles, map, position, group)) : tiles.get_terrain_tile_from_terrain(terrain)
+    );
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        const Tile_coordinate neighbor       = map.neighbor(position, direction);
+        const int             neighbor_group = get_terrain_type_at(tiles, map, neighbor).group;
+        if ((neighbor_group >= 0) && (links_to(tiles, neighbor_group, old_terrain) != links_to(tiles, neighbor_group, terrain))) {
+            set_tile(neighbor, tiles.get_terrain_group_tile(neighbor_group, get_link_mask(tiles, map, neighbor, neighbor_group)));
+        }
+    }
+    return changed;
 }
 
 } // namespace hextiles

@@ -6,6 +6,7 @@ add_executable(${_target}
     random_game.cpp
     random_game.hpp
     test_battle_oracle.cpp
+    test_building.cpp
     test_capture.cpp
     test_cargo.cpp
     test_combat.cpp

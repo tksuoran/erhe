@@ -54,6 +54,20 @@ TEST_F(Report_test, a_unit_that_its_owner_disbanded)
     EXPECT_EQ(make_report(get_tiles(), view, event).tone, Report_tone::good);
 }
 
+TEST_F(Report_test, what_became_of_a_building)
+{
+    Known_event event{.type = Event_type::building_finished, .player = 0, .unit = 5, .unit_type = 5, .location = Tile_coordinate{1, 2}, .amount = static_cast<int>(Building::bridge)};
+    EXPECT_EQ(get_text(event), "Your Engineers at (1, 2) has built a bridge.");
+    EXPECT_EQ(make_report(get_tiles(), view, event).tone, Report_tone::good);
+    event.type  = Event_type::building_ended;
+    event.cause = Event_cause::no_bridge_end;
+    EXPECT_EQ(get_text(event), "Your Engineers at (1, 2) no longer builds a bridge: no road, city, fortress or bridge is next to the hex any more.");
+    EXPECT_EQ(make_report(get_tiles(), view, event).tone, Report_tone::bad);
+    event.cause  = Event_cause::new_order;
+    event.amount = 77;
+    EXPECT_EQ(get_text(event), "Your Engineers at (1, 2) no longer builds something: it got another order.");
+}
+
 TEST_F(Report_test, ranged_attacks)
 {
     Known_event event{

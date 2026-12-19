@@ -19,6 +19,9 @@ auto c_str(const Event_cause cause) -> const char*
         case Event_cause::resigned:          return "by resignation";
         case Event_cause::ranged_attack:     return "by a ranged attack";
         case Event_cause::disbanded:         return "by its owner";
+        case Event_cause::new_order:           return "for another order";
+        case Event_cause::no_bridge_end:       return "without a bridge end";
+        case Event_cause::unit_could_not_stay: return "for a unit in the hex";
         default:                             return "?";
     }
 }

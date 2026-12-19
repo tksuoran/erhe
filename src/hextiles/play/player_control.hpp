@@ -64,6 +64,7 @@ public:
     void fire_selected         (Tile_coordinate target); // rule R15; a refusal is the message
     void capture_with_selected (const std::string& name);
     void toggle_mode_selected  (); // rule R16; a refusal is the message
+    void build_with_selected   (Building building); // rule R17; a refusal is the message
     void skip_selected         ();
     void toggle_sentry_selected();
     void cancel_selected_orders();
@@ -77,7 +78,7 @@ public:
     void resign        (); // also outside the own turn; after the command that is on its way
 
     // Without a selection: any command, with the request of its answer, or no_request when the player can not command.
-    // A unit that is told to move, unload or fire forgets its orders.
+    // A unit that is told to move, unload or fire forgets its orders, and its move-to when it builds for some rounds.
     auto send_command (const Game_command& command) -> uint32_t;
     auto order_move_to(unit_id_t unit, Tile_coordinate target) -> Path_result; // on the own turn, for a unit on the map that can move
     auto order_move_toward(unit_id_t unit, Tile_coordinate target) -> Path_result; // as agents go: a target that is not explored or is taken is refused only when the unit can come no nearer

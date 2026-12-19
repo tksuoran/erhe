@@ -122,6 +122,17 @@ TEST_F(View_updates, values_no_unit_can_have_are_refused)
     update.own_units = {*view.find_own_unit(cities[0])}; update.own_units[0].mode = Unit_mode::low;    EXPECT_TRUE(is_refused()); update = valid;
     update.enemy_units = {Enemy_unit{.id = 99, .player = 1, .type = 7, .location = Tile_coordinate{1, 1}, .mode = Unit_mode::low}};
     EXPECT_TRUE(is_refused()); update = valid;
+    const auto set_building = [this, &unit](const Building building, const int rounds) -> void {
+        update.own_units = {unit};
+        update.own_units[0].building          = building;
+        update.own_units[0].build_rounds_left = rounds;
+    };
+    set_building(Building::none,     1); EXPECT_TRUE(is_refused()); update = valid;
+    set_building(Building::fortress, 0); EXPECT_TRUE(is_refused()); update = valid;
+    set_building(Building::fortress, 3); EXPECT_TRUE(is_refused()); update = valid;
+    set_building(Building::plain,    1); EXPECT_TRUE(is_refused()); update = valid; // is there at once
+    set_building(Building::bridge,   1); EXPECT_TRUE(is_refused()); update = valid; // not by an infantry
+    set_building(Building::fortress, 1); update.own_units[0].carrier = cities[0]; EXPECT_TRUE(is_refused()); update = valid;
     for (int i = 0; i < max_unit_count; ++i) {
         update.own_units.push_back(unit);
         update.own_units.back().id = static_cast<unit_id_t>(1000 + i);

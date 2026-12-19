@@ -54,7 +54,7 @@ public:
     // Skipped units are asked again in each round
     void start_round();
 
-    // Finds the units that can move, attack or fire; state is of a Known_state
+    // Finds the units that can move, attack or fire and do not build; state is of a Known_state
     void update(const Tiles& tiles, const Game_state& state, int player);
 
     void skip          (unit_id_t unit);

@@ -2,6 +2,7 @@
 
 #include "agent_advice.hpp"
 #include "agent_format.hpp"
+#include "building.hpp"
 #include "combat.hpp"
 #include "enemy_memory.hpp"
 #include "movement.hpp"
@@ -336,6 +337,21 @@ void Moves_text::write_mode(const Unit& unit, std::string& out_text)
     }
 }
 
+void Moves_text::write_buildings(const Unit& unit, std::string& out_text) const
+{
+    std::string text;
+    for (const Building_info& info : get_buildings()) {
+        if (check_build(m_tiles, m_state, unit, info.building) == Command_result::ok) {
+            const int rounds = get_build_rounds(info.building, get_terrain_type_at(m_tiles, m_state.map, unit.location));
+            text += fmt::format("{} {}", text.empty() ? "" : ",", info.name);
+            text += (rounds > 0) ? fmt::format(" ({} round{})", rounds, (rounds == 1) ? "" : "s") : std::string{};
+        }
+    }
+    if (!text.empty()) {
+        out_text += fmt::format("possible now: build {} with one of:{}\n", to_unit_text(unit.id), text);
+    }
+}
+
 void Moves_text::write_sites(const std::span<const City_site> sites, const Unit& unit, std::string& out_text)
 {
     if (m_tiles.get_unit_type(unit.type).city_attack_modifier <= 0) {
@@ -511,6 +527,9 @@ auto Moves_text::make(const Player_control& control, const std::span<const City_
     if (unit.mode == Unit_mode::low) {
         text += ", hidden";
     }
+    if (unit.building != Building::none) {
+        text += fmt::format(", builds a {}, rounds left {}", get_building_info(unit.building).name, unit.build_rounds_left);
+    }
     if (type.fuel > 0) {
         text += fmt::format(", fuel{}/{}", unit.fuel, type.fuel);
     }
@@ -532,6 +551,7 @@ auto Moves_text::make(const Player_control& control, const std::span<const City_
 
     write_capture  (unit, text);
     write_mode     (unit, text);
+    write_buildings(unit, text);
     write_neighbors(control, unit, text);
     write_cargo    (unit, text);
     if (unit.carrier != no_unit_id) {

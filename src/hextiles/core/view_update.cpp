@@ -1,5 +1,6 @@
 #include "view_update.hpp"
 
+#include "building.hpp"
 #include "combat.hpp"
 #include "name_text.hpp"
 #include "tile_shape.hpp"
@@ -112,7 +113,20 @@ public:
             is_valid_city_name(unit.name) &&
             is_valid_mode(unit.type, unit.mode) &&
             ((unit.mode == Unit_mode::normal) || (unit.carrier == no_unit_id)) &&
+            has_valid_building(unit) &&
             has_valid_condition(unit, tiles.get_unit_type(unit.type));
+    }
+
+    [[nodiscard]] auto has_valid_building(const Unit& unit) const -> bool
+    {
+        if (unit.building == Building::none) {
+            return unit.build_rounds_left == 0;
+        }
+        const Building_info& info = get_building_info(unit.building);
+        return
+            can_build(tiles.get_unit_type(unit.type), unit.building) &&
+            (unit.carrier == no_unit_id) &&
+            is_within(unit.build_rounds_left, 1, std::max(info.rounds, info.rough_rounds));
     }
 
     // The client runs the rules on these, and the random draws of a fight or a move take no value out of range

@@ -1,6 +1,7 @@
 #include "game_fixture.hpp"
 #include "random_game.hpp"
 
+#include "building.hpp"
 #include "rule_helpers.hpp"
 #include "vision.hpp"
 
@@ -48,6 +49,8 @@ void check_units(const Game_state& state, Coverage& coverage)
             ASSERT_EQ(unit.carrier, no_unit_id);
             ++coverage.low_units;
         }
+        ASSERT_EQ(unit.building != Building::none, unit.build_rounds_left > 0);
+        ASSERT_TRUE((unit.building == Building::none) || ((unit.carrier == no_unit_id) && can_build(unit_type, unit.building)));
         ASSERT_LE(unit.experience, 15);
         ASSERT_FALSE(state.players[unit.player].eliminated);
 
@@ -213,7 +216,9 @@ TEST(Random_game, the_state_stays_consistent)
         EXPECT_GT(count, 0);
     }
     for (std::size_t i = 0; i < coverage.causes.size(); ++i) {
-        if (static_cast<Event_cause>(i) != Event_cause::resigned) { // no random command
+        const Event_cause cause = static_cast<Event_cause>(i);
+        // The first is no random command, the others need bridges (test_building.cpp)
+        if ((cause != Event_cause::resigned) && (cause != Event_cause::no_bridge_end) && (cause != Event_cause::unit_could_not_stay)) {
             EXPECT_GT(coverage.causes[i], 0) << i;
         }
     }

@@ -127,7 +127,8 @@ TEST_F(Network_game, commands_out_of_turn_and_for_units_of_others)
             Unload_command        {.unit = id},
             Ranged_attack_command {.unit = id},
             Set_mode_command      {.unit = id, .mode = Unit_mode::low},
-            Disband_command       {.unit = id}
+            Disband_command       {.unit = id},
+            Build_command         {.unit = id, .building = Building::plain}
         };
         for (const Game_command& command : commands) {
             ASSERT_NO_FATAL_FAILURE(play(command));

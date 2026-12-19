@@ -54,6 +54,7 @@ private:
     void write_cargo     (const Unit& unit, std::string& out_text);
     void write_capture   (const Unit& unit, std::string& out_text);
     void write_mode      (const Unit& unit, std::string& out_text);
+    void write_buildings (const Unit& unit, std::string& out_text) const;
     void write_rest      (const Unit& unit, std::string& out_text);
     void write_sites     (std::span<const City_site> sites, const Unit& unit, std::string& out_text);
     void write_enemies   (const Unit& unit, std::string& out_text);

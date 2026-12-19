@@ -16,12 +16,14 @@ enum class Event_type : unsigned int {
     production_finished, // unit is the product
     player_eliminated,
     game_won,
-    ranged_attack        // unit at location fires at other_location
+    ranged_attack,       // unit at location fires at other_location
+    building_finished,   // unit has changed the terrain at location after some rounds; amount is the Building
+    building_ended       // without a result; cause tells why
 };
 
-constexpr int event_type_count = 8;
+constexpr int event_type_count = 10;
 
-// Why a unit was damaged or destroyed
+// Why a unit was damaged or destroyed, or does not go on building
 enum class Event_cause : unsigned int {
     none = 0,
     combat,
@@ -31,10 +33,13 @@ enum class Event_cause : unsigned int {
     city_undefended, // the last other unit left a city without hit points
     resigned,
     ranged_attack,
-    disbanded
+    disbanded,
+    new_order,
+    no_bridge_end,
+    unit_could_not_stay // on the new terrain
 };
 
-constexpr int event_cause_count = 9;
+constexpr int event_cause_count = 12;
 
 enum class Battle_side_index : unsigned int {
     attacker = 0, // in the hex of the unit that attacks

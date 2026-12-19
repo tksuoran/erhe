@@ -110,6 +110,16 @@ public:
     auto operator==(const Disband_command& other) const -> bool = default;
 };
 
+// Rule R17: the unit builds in its hex, at once or in some rounds
+class Build_command
+{
+public:
+    unit_id_t unit    {no_unit_id};
+    Building  building{Building::none};
+
+    auto operator==(const Build_command& other) const -> bool = default;
+};
+
 // Rule R14; the only command that is valid outside the own turn
 class Resign_command
 {
@@ -128,7 +138,8 @@ using Game_command = std::variant<
     Resign_command,
     Ranged_attack_command,
     Set_mode_command,
-    Disband_command
+    Disband_command,
+    Build_command
 >;
 
 enum class Command_result : unsigned int {
@@ -170,6 +181,12 @@ enum class Command_result : unsigned int {
     no_low_mode_here,  // on the terrain of the unit
     already_in_mode,
     city_can_not_be_disbanded,
+    unit_can_not_build,  // of the unit type
+    can_not_build_here,  // on the terrain of the unit
+    already_built,
+    already_building,
+    no_bridge_end,       // no neighbor hex that a bridge connects to
+    unit_could_not_stay, // one in the hex could not be on the new terrain
     player_is_out, // can not resign
     game_over
 };

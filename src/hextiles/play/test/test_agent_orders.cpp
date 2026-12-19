@@ -120,6 +120,36 @@ TEST_F(Agent_orders_test, a_goto_of_a_hidden_unit_tells_that_it_has_to_come_up)
     EXPECT_TRUE(has(text, "more than it ever has while it is hidden: surface " + id + " first")) << text;
 }
 
+TEST_F(Agent_orders_test, a_unit_that_builds_needs_no_other_order_until_it_is_done)
+{
+    const unit_id_t   settler = add(0, Unit_settler, {10, 10});
+    const std::string id      = to_unit_text(settler);
+    connect();
+    EXPECT_TRUE(has(tools.get_moves(id).text, "\npossible now: build " + id + " with one of: road, field (1 round), fortress (2 rounds)\n")) << tools.get_moves(id).text;
+    std::string text = run({"build " + id + " road", "build " + id + " castle", "build " + id + " bridge", "build " + id + " road", "build " + id + " fortress", "skip u2", "produce u1 Infantry", "end_round"});
+    EXPECT_TRUE(text.starts_with("1 ok\n2 REFUSED 'build " + id + " castle' unknown_building: 'castle'")) << text;
+    EXPECT_TRUE(has(text, "\n3 REFUSED 'build " + id + " bridge' unit_can_not_build: " + id + " Settler is on ")) << text;
+    EXPECT_TRUE(has(text, "\n4 REFUSED 'build " + id + " road' already_built: ")) << text;
+    EXPECT_TRUE(has(text, "\n5 ok: the fortress is there after 2 more rounds\n6 ok\n7 ok\n8 ok\n")) << text;
+    EXPECT_TRUE(has(text, "\n" + id + " Settler 10,10 builds fortress t7")) << text;
+
+    end_turn_of_other();
+    poll();
+    text = tools.get_state(State_detail::changes).text;
+    EXPECT_TRUE (has(text, "units that need an order: u2\n")) << text;
+    EXPECT_FALSE(has(text, id)) << text; // the row stays the same
+    EXPECT_TRUE(has(tools.get_moves(id).text, ", builds a fortress, rounds left 1\n")) << tools.get_moves(id).text;
+    EXPECT_TRUE(run({"move u2 S", "end_round"}).starts_with("1 ok\n2 ok\n"));
+    end_turn_of_other();
+    poll();
+    text = tools.get_state(State_detail::changes).text;
+    EXPECT_TRUE(has(text, "Your " + id + " Settler at 10,10 has built a fortress.\n")) << text;
+    EXPECT_TRUE(has(text, "units that need an order: u2 " + id + "\n")) << text;
+
+    text = run({"build " + id + " field", "goto " + id + " 10,5"});
+    EXPECT_TRUE(has(text, "Your " + id + " Settler at 10,10 no longer builds a field: it got another order.")) << text;
+}
+
 TEST_F(Agent_orders_test, disband_takes_many_and_names_those_that_stay)
 {
     const unit_id_t   transport = add(0, 21, {10, 10});
