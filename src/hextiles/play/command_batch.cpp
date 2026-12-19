@@ -115,10 +115,10 @@ constexpr Command_form c_forms[]{
 
 }
 
-void Command_batch::Refused_units::add(const std::string& unit, const char* const reason)
+void Command_batch::Refused_units::add(const std::string& unit, const std::string& reason)
 {
     const std::vector<Group>::iterator group = std::find_if(
-        m_groups.begin(), m_groups.end(), [reason](const Group& entry) -> bool { return std::string_view{entry.reason} == reason; }
+        m_groups.begin(), m_groups.end(), [&reason](const Group& entry) -> bool { return entry.reason == reason; }
     );
     ((group != m_groups.end()) ? *group : m_groups.emplace_back(Group{.reason = reason, .units = {}})).units += " " + unit;
     ++m_count;
@@ -153,9 +153,10 @@ auto Command_batch::get_command_formats() -> std::string
         "goto u7 34,12, or goto u7 u9 u12 34,12 for many: walks there around other units and never attacks; goes on by itself at the start of your next rounds. "
             "When the hex is taken, the unit ends on the nearest free one, so units sent to one hex stand around it. "
             "It goes around terrain that takes hp when that way is not much longer. "
-            "It stops when an enemy comes next to it, the way is blocked or the terrain of the next hex could destroy it, and the news tell it; move still goes there. "
+            "It waits up to {} rounds for own units in its way that have a goto. "
+            "It stops when an enemy comes next to it, the way is blocked or the terrain of the next hex could destroy it, and the news tell why; move still goes there. "
             "The hex can be far away and not explored: the unit explores on its way there, "
-            "in as many rounds as it takes, and stops when it can come no nearer\n"
+            "and stops when it can come no nearer\n"
         "capture u7 [name]: u7 stands on city terrain without a city, becomes the city and is gone as a unit\n"
         "produce u3 Panzer: the city builds this type again and again; another type replaces it\n"
         "fire u7 34,12: one ranged shot at a hex with a seen enemy\n"
@@ -168,7 +169,7 @@ auto Command_batch::get_command_formats() -> std::string
         "rename u3 Rome\n"
         "end_round: ends your round, and your turn when it was the last round; refused while a unit needs an order or a city makes nothing\n"
         "resign: gives up the game, also outside your turn\n",
-        sentry_wake_distance
+        max_blocked_count, sentry_wake_distance
     );
 }
 
@@ -326,12 +327,32 @@ auto Command_batch::begin() -> Progress
     return send(command);
 }
 
-void Command_batch::refuse_goto(Goto_order& order, const unit_id_t unit, const char* const name, std::string&& reason) const
+void Command_batch::refuse_goto(Goto_order& order, const unit_id_t unit, const std::string& name, std::string&& reason) const
 {
     order.refused.add(echo_text(to_unit_text(unit)), name);
     if (order.first_refusal.empty()) {
         order.first_refusal = std::move(reason);
     }
+}
+
+void Command_batch::refuse_blocked_goto(Goto_order& order, const Goto_order::Blocked& blocked) const
+{
+    const Game_state& state       = m_control.get_known_state();
+    const Unit&       unit        = *state.find_unit(blocked.unit);
+    const std::string description = fmt::format("{} to {}", to_unit_text(blocked.unit), to_text(order.target));
+    const bool        has_cause   = (blocked.error == Tool_error::no_way) || (blocked.error == Tool_error::hex_not_explored);
+    const std::optional<No_way_cause> cause = has_cause
+        ? find_no_way_cause(m_tiles, state, unit, order.target, Path_mode::avoid_terrain_damage) // as goto goes
+        : std::nullopt;
+    if (!cause.has_value()) {
+        refuse_goto(order, blocked.unit, get_name(blocked.error), describe_error(blocked.error, description));
+        return;
+    }
+    const Tool_error  error = get_error(cause.value().obstacle);
+    const std::string name  = (cause.value().unit != no_unit_id)
+        ? fmt::format("{} {} at {}", get_name(error), to_unit_text(cause.value().unit), to_text(cause.value().hex))
+        : std::string{get_name(error)};
+    refuse_goto(order, blocked.unit, name, describe_error(error, fmt::format("{}, {}", description, describe_cause(cause.value(), unit, m_control.get_orders()))));
 }
 
 auto Command_batch::start_goto(Goto_order& order, const unit_id_t unit) -> bool
@@ -383,7 +404,7 @@ void Command_batch::go_on_goto()
         order.pass_begin = order.ordered.size();
     }
     for (const Goto_order::Blocked& blocked : order.blocked) {
-        refuse_goto(order, blocked.unit, get_name(blocked.error), describe_error(blocked.error, fmt::format("{} to {}", to_unit_text(blocked.unit), to_text(order.target))));
+        refuse_blocked_goto(order, blocked);
     }
     const Goto_order done = std::move(order);
     m_goto.reset();
@@ -565,14 +586,17 @@ auto Command_batch::describe_goto(const Goto_order& order) const -> std::string
     const Game_state&            state = m_control.get_known_state();
     std::vector<Tile_coordinate> path;
     static_cast<void>(m_control.get_orders().find_way(m_tiles, state, unit_id, path)); // an order without a way has ended
-    const std::string damage = describe_way_damage(get_way_damage(m_tiles, state, *unit, path), unit->hit_points);
+    const unit_id_t   blocker = m_control.get_orders().get_blocker(unit_id);
+    const std::string rest    =
+        describe_way_damage(get_way_damage(m_tiles, state, *unit, path), unit->hit_points) +
+        ((blocker != no_unit_id) ? fmt::format(", waits for your {} in the next hex, which is on its way", to_unit_text(blocker)) : std::string{});
     if (!state.known_terrain[unit->player].is_known(order.target)) {
         return fmt::format(
             "at {}, goes on to {}, {} hexes away and not explored{}",
-            to_text(unit->location), to_text(order.target), state.map.distance(unit->location, order.target), damage
+            to_text(unit->location), to_text(order.target), state.map.distance(unit->location, order.target), rest
         );
     }
-    return fmt::format("at {}, {} hexes to go, {} more rounds{}", to_text(unit->location), path.size(), count_rounds_left(m_tiles, state.map, *unit, path), damage);
+    return fmt::format("at {}, {} hexes to go, {} more rounds{}", to_text(unit->location), path.size(), count_rounds_left(m_tiles, state.map, *unit, path), rest);
 }
 
 void Command_batch::add_line(const std::string& text)

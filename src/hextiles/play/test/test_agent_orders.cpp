@@ -429,10 +429,116 @@ TEST_F(Agent_orders_test, a_goto_of_many_tries_the_blocked_ones_again)
         ids += " " + to_unit_text(add(0, infantry_unit_type, state.map.neighbor({11, 8}, direction)));
     }
     connect();
-    EXPECT_TRUE(has(run({"goto " + to_unit_text(middle) + " 17,8"}), " no_way: "));
+    EXPECT_TRUE(has(run({"goto " + to_unit_text(middle) + " 17,8"}), " own_unit_in_way: "));
     const std::string text = run({"goto" + ids + " 17,8"});
     EXPECT_TRUE(text.starts_with("1 ok: 7 on the way with ")) << text;
     EXPECT_FALSE(has(text, "not for")) << text;
+}
+
+// The only way for infantry is the column 10 from 10,2 to 10,13
+class Corridor_test : public Agent_orders_test
+{
+protected:
+    void SetUp() override
+    {
+        Agent_orders_test::SetUp();
+        state.map.for_each_tile([this](const Tile_coordinate position) -> void { set_terrain(position, 1); });
+        for (coordinate_t y = 2; y <= 13; ++y) {
+            set_terrain({10, y}, Terrain_default);
+        }
+        state.remove_unit(infantry[0]);
+        back  = add(0, infantry_unit_type, {10, 4});
+        front = add(0, infantry_unit_type, {10, 6});
+        learn_map();
+        connect();
+    }
+
+    [[nodiscard]] auto has_goto(const unit_id_t unit) const -> bool { return tools.get_control().get_orders().get_move_to(unit).has_value(); }
+
+    unit_id_t back {no_unit_id};
+    unit_id_t front{no_unit_id};
+};
+
+TEST_F(Corridor_test, a_goto_names_the_own_unit_in_its_way)
+{
+    const std::string order = "goto " + to_unit_text(back) + " 10,12";
+    const std::string who   = "REFUSED '" + order + "' own_unit_in_way: " + to_unit_text(back) + " to 10,12, your " + to_unit_text(front) + " at 10,6 is in the way, ";
+    EXPECT_TRUE(run({order}).starts_with("1 " + who + "without a goto. Move that unit away first, also from sentry, or take another target.\n"));
+    EXPECT_TRUE(has(run({"sentry " + to_unit_text(front), order}), "2 " + who + "on sentry. Move that unit away"));
+    const unit_id_t     third = add(0, infantry_unit_type, {10, 3});
+    session->report();
+    const std::string text = run({"goto " + to_unit_text(back) + " " + to_unit_text(third) + " 10,12"});
+    EXPECT_TRUE(has(text, "none can go: '" + to_unit_text(back) + "' (own_unit_in_way " + to_unit_text(front) + " at 10,6) '" + to_unit_text(third) + "' (own_unit_in_way " + to_unit_text(back) + " at 10,4)")) << text;
+    EXPECT_TRUE(session->commands.empty());
+}
+
+TEST_F(Corridor_test, a_goto_waits_for_an_own_unit_that_is_on_its_way)
+{
+    state.find_unit(front)->move_points = 0;
+    session->report();
+    std::string text = run({"goto " + to_unit_text(front) + " 10,13", "goto " + to_unit_text(back) + " 10,12"});
+    EXPECT_TRUE(has(text, "\n2 ok: at 10,5, 7 hexes to go, 3 more rounds, waits for your " + to_unit_text(front) + " in the next hex, which is on its way\n")) << text;
+    std::string news;
+    for (int round = 0; (round < 10) && has_goto(back); ++round) {
+        news += next_round();
+    }
+    EXPECT_EQ(state.find_unit(back )->location, (Tile_coordinate{10, 12})) << news;
+    EXPECT_EQ(state.find_unit(front)->location, (Tile_coordinate{10, 13})) << news;
+    EXPECT_FALSE(has(news, "gave up")) << news;
+}
+
+// Two units that want to pass each other: both orders end
+TEST_F(Corridor_test, a_goto_does_not_wait_forever)
+{
+    state.find_unit(front)->move_points = 0;
+    session->report();
+    const std::string text = run({"goto " + to_unit_text(front) + " 10,13", "goto " + to_unit_text(back) + " 10,12", "goto " + to_unit_text(front) + " 10,2"});
+    EXPECT_TRUE(has(text, "waits for your")) << text;
+    ASSERT_TRUE(has_goto(back) && has_goto(front)) << text;
+    int         round = 0;
+    std::string news;
+    for (; (round < 30) && (has_goto(back) || has_goto(front)); ++round) {
+        news += next_round();
+    }
+    EXPECT_LE(round, max_blocked_count + 2) << news;
+    EXPECT_TRUE(has(news, " is in the way, ")) << news;
+    EXPECT_TRUE(has(news, ". Move that unit away first, also from sentry, or take another target.\n")) << news;
+}
+
+TEST_F(Corridor_test, a_goto_into_the_unexplored_names_the_own_unit_too)
+{
+    state.known_terrain[0].reset(state.map.width(), state.map.height());
+    reveal_terrain(get_tiles(), state, *state.find_unit(front));
+    reveal_terrain(get_tiles(), state, *state.find_unit(back));
+    state.find_unit(back)->location = {10, 5};
+    connect();
+    const std::string order = "goto " + to_unit_text(back) + " 10,11";
+    std::string       text  = run({order});
+    EXPECT_TRUE(text.starts_with("1 REFUSED '" + order + "' own_unit_in_way: " + to_unit_text(back) + " to 10,11, your " + to_unit_text(front) + " at 10,6 is in the way, without a goto.")) << text;
+    state.find_unit(front)->move_points = 0;
+    session->report();
+    text = run({"goto " + to_unit_text(front) + " 10,12", order});
+    EXPECT_TRUE(has(text, "\n2 ok: at 10,5, goes on to 10,11, 6 hexes away and not explored, waits for your " + to_unit_text(front))) << text;
+    for (int round = 0; (round < 10) && has_goto(back); ++round) {
+        text = next_round();
+    }
+    EXPECT_EQ(state.find_unit(back)->location, (Tile_coordinate{10, 11})) << text;
+}
+
+TEST_F(Corridor_test, a_goto_tells_the_other_causes)
+{
+    const std::string id = to_unit_text(front);
+    EXPECT_TRUE(has(run({"goto " + id + " 11,10"}), " terrain_closed: " + id + " to 11,10, the unit can not enter its terrain, the nearest hex that it can reach is 10,9. Take another target or use a carrier.\n"));
+    set_terrain({15, 10}, Terrain_default);
+    const unit_id_t enemy = add(1, infantry_unit_type, {10, 8});
+    learn_map();
+    connect();
+    EXPECT_TRUE(has(run({"goto " + id + " 15,10"}), " no_way: " + id + " to 15,10, terrain that the unit can not enter is between. Take another target or use a carrier.\n"));
+    EXPECT_TRUE(has(run({"goto " + id + " 10,13"}), " enemy_in_way: " + id + " to 10,13, enemy " + to_unit_text(enemy) + " at 10,8 is in the way. Attack it or take another target.\n"));
+    state.remove_unit(enemy);
+    state.known_terrain[0].known[static_cast<std::size_t>(10 + (11 * state.map.width()))] = false;
+    connect();
+    EXPECT_TRUE(has(run({"goto " + id + " 10,13"}), " way_not_explored: " + id + " to 10,13, the explored hexes do not connect, the first unexplored one on the way is 10,11. Explore there first or take another target.\n"));
 }
 
 TEST_F(Agent_orders_test, a_goto_to_an_enemy_ends_next_to_it_without_an_attack)

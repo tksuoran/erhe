@@ -162,6 +162,32 @@ TEST_F(Agent_tools_test, a_city_to_take_with_enemies_in_it)
     EXPECT_TRUE(has(text, "\n0,8 N1 free, enemies in it: next to you\n")) << text;
 }
 
+TEST_F(Agent_tools_test, a_city_without_hit_points_falls_with_its_last_defender)
+{
+    const Tile_coordinate location = get_city_location(1);
+    const std::string     city     = "u" + std::to_string(cities[1]);
+    const unit_id_t       unit     = add(0, infantry_unit_type, state.map.neighbor(location, direction_south));
+    const unit_id_t       gun      = add(0, artillery, {7, 8});
+    state.find_unit(cities[0])->hit_points = -41;
+    connect();
+    EXPECT_TRUE(has(tools.get_state(State_detail::full).text, "\nu1 0,4 City4 hp0/33 (falls with its last defender) makes nothing\n")) << tools.get_state(State_detail::full).text;
+    EXPECT_TRUE(tools.get_moves("u1").text.starts_with("u1 City4 at 0,4 on City4, hp0/33 (falls with its last defender), xp10\n")) << tools.get_moves("u1").text;
+    EXPECT_FALSE(has(tools.get_moves("u" + std::to_string(unit)).text, "falls with"));
+
+    const std::vector<Game_event> battle{
+        Game_event{.type = Event_type::unit_damaged, .cause = Event_cause::combat, .player = 1, .other_player = 0, .unit = cities[1], .unit_type = state.find_unit(cities[1])->type, .location = location, .amount = 33, .seen_by = 1}
+    };
+    state.find_unit(cities[1])->hit_points = 0;
+    session->show(battle);
+    std::string text = tools.get_state(State_detail::changes).text;
+    EXPECT_TRUE(has(text, "\n" + city + " City4 P2 5,4 hp0/33 (falls with its last defender); ")) << text;
+    text = tools.get_moves("u" + std::to_string(unit)).text;
+    EXPECT_TRUE(has(text, "they ")) << text;
+    EXPECT_TRUE(has(text, "; " + city + " has hp0/33 (falls with its last defender)\n")) << text;
+    text = tools.get_moves("u" + std::to_string(gun)).text;
+    EXPECT_TRUE(has(text.substr(text.find("\nfire ")), "; " + city + " has hp0/33 (falls with its last defender)\n")) << text;
+}
+
 TEST_F(Agent_tools_test, what_a_city_can_make)
 {
     state.find_unit(cities[0])->production_progress = 2;

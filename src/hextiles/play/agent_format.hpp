@@ -61,6 +61,9 @@ private:
 // Rounds that the way takes with the move points the unit has now; 1 is this round
 [[nodiscard]] auto count_rounds(const Tiles& tiles, const Map& map, const Unit& unit, const std::vector<Tile_coordinate>& path) -> int;
 
+// "hp0/33 (falls with its last defender)": of a city without hit points left (rule R9)
+[[nodiscard]] auto describe_worn_city(const Tiles& tiles, unit_t type) -> std::string;
+
 // ", terrain on the way can take up to 4 of its 5 hp", and where the unit may have to stop; empty when the terrain does nothing
 [[nodiscard]] auto describe_way_damage(const Way_damage& damage, int hit_points) -> std::string;
 

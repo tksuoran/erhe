@@ -358,7 +358,11 @@ void State_text::collect_cities(const Player_control& control, const Player_view
             continue;
         }
         std::string text = fmt::format("{} {}", to_text(unit.location), m_names.get_unit_type(unit.type));
-        add_value(text, "hp", unit.hit_points, m_tiles.get_unit_type(unit.type).hit_points);
+        if (unit.hit_points > 0) {
+            add_value(text, "hp", unit.hit_points, m_tiles.get_unit_type(unit.type).hit_points);
+        } else {
+            text += " " + describe_worn_city(m_tiles, unit.type);
+        }
         text += describe_experience(unit);
         if (unit.production == Unit_none) {
             text += " makes nothing";
@@ -424,7 +428,12 @@ void State_text::collect_enemies(const Player_control& control, const Player_vie
     for (const Enemy_unit& enemy : view.enemy_units) {
         std::string text     = fmt::format("{} {} {}", m_names.get_unit_type(enemy.type), to_player_text(enemy.player), to_text(enemy.location));
         int         distance = 0;
-        add_value(text, "hp", control.get_enemy_memory().get_hit_points(m_tiles, enemy.id, enemy.type), m_tiles.get_unit_type(enemy.type).hit_points);
+        const Unit_type& type = m_tiles.get_unit_type(enemy.type);
+        if ((type.city_size > 0) && control.get_enemy_memory().has_lost_all(m_tiles, enemy.id, enemy.type)) {
+            text += " " + describe_worn_city(m_tiles, enemy.type);
+        } else {
+            add_value(text, "hp", control.get_enemy_memory().get_hit_points(m_tiles, enemy.id, enemy.type), type.hit_points);
+        }
         std::string nearest = describe_nearest(m_tiles, view, enemy.location, Unit_filter::all, distance);
         rows.emplace_back(distance, Row{.key = to_unit_text(enemy.id), .text = std::move(text), .round_text = {}, .remark = std::move(nearest)});
     }

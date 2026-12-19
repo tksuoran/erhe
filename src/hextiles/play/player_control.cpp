@@ -510,6 +510,8 @@ auto Player_control::order_move_toward(const unit_id_t unit, const Tile_coordina
     const Unit&                    own_unit = *state.find_unit(unit);
     std::optional<Tile_coordinate> stage;
     Path_result                    result = Path_result::ok;
+    std::vector<unit_id_t>         moving; // the order waits for them
+    m_orders.find_moving_units(moving);
     if (!state.known_terrain[own_unit.player].is_known(target)) {
         stage = find_nearest_reachable(m_tiles, state, own_unit, target, m_path_mode);
         // When only a step that could destroy the unit leads on, the order ends at once and tells which
@@ -517,13 +519,19 @@ auto Player_control::order_move_toward(const unit_id_t unit, const Tile_coordina
             (m_path_mode == Path_mode::avoid_terrain_damage) &&
             (stage == own_unit.location) &&
             (find_nearest_reachable(m_tiles, state, own_unit, target, Path_mode::fewest_move_points) != own_unit.location);
+        if ((stage == own_unit.location) && !is_unsafe) {
+            stage = find_nearest_reachable(m_tiles, state, own_unit, target, m_path_mode, {}, moving);
+        }
         result = ((stage != own_unit.location) || is_unsafe) ? Path_result::ok : Path_result::target_not_known;
     } else if ((target != own_unit.location) && is_taken(m_tiles, state, own_unit, target)) {
         if (find_nearest_reachable(m_tiles, state, own_unit, target, m_path_mode) == own_unit.location) {
             result = has_visible_enemy(target) ? Path_result::enemy_in_target : Path_result::target_taken;
         }
     } else {
-        result = find_path(m_tiles, state, own_unit, target, m_path_mode, m_path);
+        result = find_path_toward(m_tiles, state, own_unit, target, m_path_mode, m_path);
+        if (result == Path_result::no_way) {
+            result = find_path_toward(m_tiles, state, own_unit, target, m_path_mode, m_path, moving);
+        }
     }
     m_message = (result == Path_result::ok) ? "" : c_str(result);
     if (result == Path_result::ok) {

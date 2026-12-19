@@ -3,6 +3,7 @@
 #include "path_search.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 namespace hextiles::test {
@@ -147,6 +148,50 @@ TEST_F(Path_search_test, the_damage_of_a_way_adds_up)
     damage = get_way_damage(get_tiles(), state, *state.find_unit(unit), way);
     EXPECT_EQ(damage.max_damage, 4); // never all
     EXPECT_EQ(damage.stop_hex, (Tile_coordinate{10, 7}));
+}
+
+// Water around the target with one gap, in which units stand
+TEST_F(Path_search_test, finds_what_is_in_the_way)
+{
+    const Tile_coordinate target{14, 10};
+    const Tile_coordinate gap = state.map.neighbor(target, direction_north);
+    const auto            find_cause = [this, target]() -> std::optional<No_way_cause> {
+        return find_no_way_cause(get_tiles(), state, *state.find_unit(unit), target, Path_mode::fewest_move_points);
+    };
+    state.map.hex_circle(target, 1, 1, [this](const Tile_coordinate position) -> void { set_terrain(position, 1); });
+    set_terrain(gap, Terrain_default);
+    learn_all();
+    EXPECT_FALSE(find_cause().has_value());
+
+    const unit_id_t other = add(0, infantry_unit_type, gap);
+    ASSERT_EQ(search(target), Path_result::no_way);
+    EXPECT_EQ(find_cause().value().obstacle, Way_obstacle::own_unit);
+    EXPECT_EQ(find_cause().value().unit,     other);
+    EXPECT_EQ(find_cause().value().hex,      gap);
+
+    const std::vector<unit_id_t> pass_units{other};
+    ASSERT_EQ(find_path_toward(get_tiles(), state, *state.find_unit(unit), target, Path_mode::fewest_move_points, path, pass_units), Path_result::ok);
+    expect_connected(target);
+    const Tile_coordinate beside_gap = find_nearest_reachable(get_tiles(), state, *state.find_unit(unit), gap, Path_mode::fewest_move_points, {}, pass_units);
+    EXPECT_EQ(state.map.distance(beside_gap, gap), 1); // no unit can stay in the gap
+
+    // Own units are preferred to an enemy
+    const Tile_coordinate second_gap = state.map.neighbor(target, direction_south);
+    set_terrain(second_gap, Terrain_default);
+    learn_all();
+    const unit_id_t enemy = add(1, infantry_unit_type, second_gap);
+    EXPECT_EQ(find_cause().value().unit, other);
+    set_terrain(gap, 1);
+    learn_all();
+    EXPECT_EQ(find_cause().value().obstacle, Way_obstacle::enemy_unit);
+    EXPECT_EQ(find_cause().value().unit,     enemy);
+    set_terrain(second_gap, 1);
+    learn_all();
+    EXPECT_EQ(find_cause().value().obstacle, Way_obstacle::terrain);
+    set_terrain(target, 1);
+    learn_all();
+    EXPECT_EQ(find_cause().value().obstacle, Way_obstacle::target_terrain);
+    EXPECT_EQ(state.map.distance(find_cause().value().hex, target), 2);
 }
 
 TEST_F(Path_search_test, tells_why_there_is_no_way)

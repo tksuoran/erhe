@@ -10,6 +10,8 @@ namespace hextiles {
 class Agent_names;
 class Game_state;
 class Tiles;
+class Unit;
+class Unit_orders;
 
 // What a tool for agents answers when the rules were not asked
 enum class Tool_error : unsigned int {
@@ -36,6 +38,10 @@ enum class Tool_error : unsigned int {
     enemy_in_hex,
     hex_taken,
     no_way,
+    terrain_closed,
+    own_unit_in_way,
+    enemy_in_way,
+    way_not_explored,
     already_there,
     unknown_type,
     ambiguous_type,
@@ -54,6 +60,10 @@ enum class Tool_error : unsigned int {
 [[nodiscard]] auto get_advice(Tool_error error) -> const char*;
 
 [[nodiscard]] auto get_error(Path_result result) -> Tool_error; // not for ok
+[[nodiscard]] auto get_error(Way_obstacle obstacle) -> Tool_error;
+
+// What is in the way of the unit, with the order of an own unit that is
+[[nodiscard]] auto describe_cause(const No_way_cause& cause, const Unit& unit, const Unit_orders& orders) -> std::string;
 
 // "name: values; advice", without the values when there are none
 [[nodiscard]] auto describe_error(Tool_error error, const std::string& values = {}) -> std::string;

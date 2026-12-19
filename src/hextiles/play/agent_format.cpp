@@ -310,6 +310,11 @@ auto count_rounds(const Tiles& tiles, const Map& map, const Unit& unit, const st
     return round_count;
 }
 
+auto describe_worn_city(const Tiles& tiles, const unit_t type) -> std::string
+{
+    return fmt::format("hp0/{} (falls with its last defender)", tiles.get_unit_type(type).hit_points);
+}
+
 auto describe_way_damage(const Way_damage& damage, const int hit_points) -> std::string
 {
     std::string text;

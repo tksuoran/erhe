@@ -6,6 +6,7 @@
 #include "movement.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
+#include "unit_orders.hpp"
 
 #include <fmt/format.h>
 
@@ -90,7 +91,11 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::hex_not_explored,  "hex_not_explored",  "The unit is as near to it as explored hexes let it come: take a hex that get_moves lists under explore, or a carrier."},
     Advice<Tool_error>{Tool_error::enemy_in_hex,      "enemy_in_hex",      "goto never attacks, and no free hex is nearer: move into its hex when it is next to the unit."},
     Advice<Tool_error>{Tool_error::hex_taken,         "hex_taken",         "The unit can come no nearer to it: give it something else to do."},
-    Advice<Tool_error>{Tool_error::no_way,            "no_way",            "No explored way leads there for this unit: explore, take another target or use a carrier."},
+    Advice<Tool_error>{Tool_error::no_way,            "no_way",            "Take another target or use a carrier."},
+    Advice<Tool_error>{Tool_error::terrain_closed,    "terrain_closed",    "Take another target or use a carrier."},
+    Advice<Tool_error>{Tool_error::own_unit_in_way,   "own_unit_in_way",   "Move that unit away first, also from sentry, or take another target."},
+    Advice<Tool_error>{Tool_error::enemy_in_way,      "enemy_in_way",      "Attack it or take another target."},
+    Advice<Tool_error>{Tool_error::way_not_explored,  "way_not_explored",  "Explore there first or take another target."},
     Advice<Tool_error>{Tool_error::already_there,     "already_there",     "Give it something else to do, for example capture."},
     Advice<Tool_error>{Tool_error::unknown_type,      "unknown_type",      "Take a type of the table in get_rules."},
     Advice<Tool_error>{Tool_error::ambiguous_type,    "ambiguous_type",    "Several types begin so: give the whole name."},
@@ -277,6 +282,35 @@ auto get_error(const Path_result result) -> Tool_error
         case Path_result::enemy_in_target:  return Tool_error::enemy_in_hex;
         case Path_result::target_taken:     return Tool_error::hex_taken;
         default:                            return Tool_error::no_way;
+    }
+}
+
+auto get_error(const Way_obstacle obstacle) -> Tool_error
+{
+    switch (obstacle) {
+        case Way_obstacle::target_terrain: return Tool_error::terrain_closed;
+        case Way_obstacle::own_unit:       return Tool_error::own_unit_in_way;
+        case Way_obstacle::enemy_unit:     return Tool_error::enemy_in_way;
+        case Way_obstacle::unexplored:     return Tool_error::way_not_explored;
+        default:                           return Tool_error::no_way;
+    }
+}
+
+auto describe_cause(const No_way_cause& cause, const Unit& unit, const Unit_orders& orders) -> std::string
+{
+    switch (cause.obstacle) {
+        case Way_obstacle::target_terrain:
+            return (cause.hex == unit.location)
+                ? "the unit can not enter its terrain, and can come no nearer"
+                : fmt::format("the unit can not enter its terrain, the nearest hex that it can reach is {}", to_text(cause.hex));
+        case Way_obstacle::own_unit:
+            return fmt::format(
+                "your {} at {} is in the way, {}", to_unit_text(cause.unit), to_text(cause.hex),
+                orders.is_on_sentry(cause.unit) ? "on sentry" : orders.get_move_to(cause.unit).has_value() ? "with a goto that does not get on" : "without a goto"
+            );
+        case Way_obstacle::enemy_unit: return fmt::format("enemy {} at {} is in the way", to_unit_text(cause.unit), to_text(cause.hex));
+        case Way_obstacle::unexplored: return fmt::format("the explored hexes do not connect, the first unexplored one on the way is {}", to_text(cause.hex));
+        default:                       return "terrain that the unit can not enter is between";
     }
 }
 

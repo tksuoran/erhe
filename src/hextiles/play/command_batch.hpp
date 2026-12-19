@@ -59,7 +59,7 @@ private:
     class Refused_units
     {
     public:
-        void add(const std::string& unit, const char* reason);
+        void add(const std::string& unit, const std::string& reason);
         [[nodiscard]] auto get_count() const -> int;
         [[nodiscard]] auto get_text () const -> std::string; // " 'u5' 'u6' (enemy_unit) 'u99' (unknown_unit)", empty when there is none
 
@@ -67,7 +67,7 @@ private:
         class Group
         {
         public:
-            const char* reason{nullptr};
+            std::string reason;
             std::string units;
         };
 
@@ -157,7 +157,8 @@ private:
     void on_answer   (Command_result result);
     void on_step_done();
     void go_on_goto  ();                        // the next unit, or the line of the command
-    void refuse_goto (Goto_order& order, unit_id_t unit, const char* name, std::string&& reason) const;
+    void refuse_goto (Goto_order& order, unit_id_t unit, const std::string& name, std::string&& reason) const;
+    void refuse_blocked_goto(Goto_order& order, const Goto_order::Blocked& blocked) const; // with the cause
     [[nodiscard]] auto start_goto(Goto_order& order, unit_id_t unit) -> bool; // false when the unit does not go, or not yet
     void note_way    (Goto_order& order, unit_id_t unit) const;
     [[nodiscard]] auto describe_goto     (const Goto_order& order) const -> std::string; // of one unit

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "coordinate.hpp"
+#include "types.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -42,18 +43,44 @@ enum class Path_mode : unsigned int {
     std::vector<Tile_coordinate>& out_path
 ) -> Path_result;
 
-// The same, and an enemy in the target is no reason to refuse: the way then leads to a hex that the unit can not enter
+// The same, and an enemy in the target is no reason to refuse: the way then leads to a hex that the unit can not enter.
+// It can also lead through the hexes of own units in pass_units, which are expected to leave them.
 [[nodiscard]] auto find_path_toward(
     const Tiles&                  tiles,
     const Game_state&             state, // of a Known_state
     const Unit&                   unit,
     Tile_coordinate               target,
     Path_mode                     mode,
-    std::vector<Tile_coordinate>& out_path
+    std::vector<Tile_coordinate>& out_path,
+    std::span<const unit_id_t>    pass_units = {}
 ) -> Path_result;
 
 // An enemy is there, an own unit of the same battle type, or the own city there is full
 [[nodiscard]] auto is_taken(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) -> bool;
+
+// Who takes it, with the lowest id; nullptr when it is not taken
+[[nodiscard]] auto find_unit_in_the_way(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) -> const Unit*;
+
+enum class Way_obstacle : unsigned int {
+    target_terrain = 0, // the unit can not enter the target itself
+    own_unit,
+    enemy_unit,
+    unexplored,         // explored hexes do not connect, unexplored ones could
+    terrain             // whatever is unexplored
+};
+
+// Why there is no way, as far as the player knows
+class No_way_cause
+{
+public:
+    Way_obstacle    obstacle{Way_obstacle::terrain};
+    unit_id_t       unit{no_unit_id}; // the first one in the way
+    Tile_coordinate hex;              // of that unit; the first unexplored one; for target_terrain the nearest one that the unit can reach
+};
+
+// For an explored target that find_path() has no way to, or one that is not explored when units keep the unit from coming nearer.
+// The way that is looked at has the fewest enemies in it, and then the fewest own units. Empty when nothing is in the way.
+[[nodiscard]] auto find_no_way_cause(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate target, Path_mode mode) -> std::optional<No_way_cause>;
 
 // The terrain can take all hit points that the unit has
 [[nodiscard]] auto is_deadly_step(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) -> bool;
@@ -79,7 +106,8 @@ public:
     const Unit&                      unit,
     Tile_coordinate                  target,
     Path_mode                        mode,
-    std::span<const Tile_coordinate> left_out = {}
+    std::span<const Tile_coordinate> left_out   = {},
+    std::span<const unit_id_t>       pass_units = {} // as for find_path_toward()
 ) -> Tile_coordinate;
 
 // All the ways of one unit, by the rules of find_path()

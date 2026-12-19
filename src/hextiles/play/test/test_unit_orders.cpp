@@ -199,7 +199,7 @@ TEST_F(Unexplored_test, it_ends_when_the_hex_turns_out_to_be_impassable)
     ASSERT_NO_FATAL_FAILURE(order(target));
     ASSERT_NO_FATAL_FAILURE(play(target));
     ASSERT_EQ(ends.size(), 1u);
-    EXPECT_NE(ends[0].reason.find("explored now, and the unit can not enter"), std::string::npos) << ends[0].reason;
+    EXPECT_NE(ends[0].reason.find("explored now: the unit can not enter its terrain"), std::string::npos) << ends[0].reason;
 }
 
 TEST_F(Unexplored_test, it_ends_when_the_hex_turns_out_to_be_behind_water)
@@ -209,7 +209,7 @@ TEST_F(Unexplored_test, it_ends_when_the_hex_turns_out_to_be_behind_water)
     ASSERT_NO_FATAL_FAILURE(order(target));
     ASSERT_NO_FATAL_FAILURE(play(target));
     ASSERT_EQ(ends.size(), 1u);
-    EXPECT_NE(ends[0].reason.find("no explored way leads there"), std::string::npos) << ends[0].reason;
+    EXPECT_NE(ends[0].reason.find("explored now: the explored hexes do not connect"), std::string::npos) << ends[0].reason;
 }
 
 TEST_F(Unexplored_test, a_stage_that_another_unit_took_is_replaced_by_a_nearer_one_only)

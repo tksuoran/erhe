@@ -144,8 +144,7 @@ void write_play(const Tiles& tiles, const Agent_names& names, const Player_view&
         "Decide about every unit in every round: each unit that can act needs an order and each city has to make something, and end_round is refused with the list of their ids until that is so. "
         "An order is a command of this round that was carried out, a goto that still runs, or sentry; skip is for a unit that has nothing useful to do.\n"
         "First things: let every city make something at once and never stop. "
-        "Send each unit to another city to take, capture it, let it make units too. While no free city is known, give units a goto to far unexplored hexes, each in another direction, "
-        "and send units that can capture along.\n",
+        "Send each unit to another city to take, capture it, let it make units too. While no free city is known, give units that can capture a goto to far unexplored hexes, each in another direction.\n",
         view.players.size(), map.width(), map.height()
     );
     write_purposes(tiles, names, out_text);
@@ -178,7 +177,7 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "Cities: a product is ready after the rounds in the table; the bigger the city the faster. The city then makes the next one of the same type. Progress counts for the new type when you change it. "
         "It appears in the city and waits while {} units are there. You can have at most {} units and cities together: at that limit everything that is ready waits in all your cities, and units that fight free places. Cities do not move, defend themselves and see around them. "
         "Any unit that can capture turns into the city: the unit is used up, and the new city has hp 8. "
-        "An enemy city has to be destroyed first, with everyone in it; what is left is free to take.\n"
+        "An enemy city has to be destroyed first: without hp it stays until its last defender is gone. What is left is free to take.\n"
         "Moves: to a neighbor hex that the type can enter, for the mp the terrain costs; aircraft pay 1. Outside own cities a hex holds one unit of each battle type (air, ground, sea, sub). "
         "Units with a tank use 1 fuel a hex. An aircraft at 0 fuel is lost, a ship stays stuck. "
         "Terrain with a threat above the td of a unit, not of aircraft, takes 0 to threat - td - 1 hp and lowers td by 1. Rest in a city brings it back.\n"

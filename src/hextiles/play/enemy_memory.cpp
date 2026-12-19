@@ -65,4 +65,10 @@ auto Enemy_memory::get_hit_points(const Tiles& tiles, const unit_id_t id, const 
     return std::max(1, tiles.get_unit_type(type).hit_points - damage);
 }
 
+auto Enemy_memory::has_lost_all(const Tiles& tiles, const unit_id_t id, const unit_t type) const -> bool
+{
+    const std::map<unit_id_t, Enemy_note>::const_iterator i = m_notes.find(id);
+    return (i != m_notes.end()) && (i->second.damage >= tiles.get_unit_type(type).hit_points);
+}
+
 } // namespace hextiles

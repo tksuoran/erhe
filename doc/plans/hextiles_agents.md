@@ -390,11 +390,13 @@ first one of the fifth game. What it showed:
   defender is gone; the texts do not say it where it is needed.
 - Both notes ask for a disband order and for an end of a decided game (a turn limit or a share of the cities).
 
-10k. Ways that are blocked (`opus`).
-    - Find out from the recording of the sixth game why each `no_way` was refused: terrain, unexplored hexes, own units that stand in the way, or an enemy.
-    - The refusal and the news tell which of these it is, and name the hex and the unit in the way when it is an own one.
-    - When own units are the cause in many cases, agents need a way through or out of their own sentries; decide it from the numbers.
-    - A city with no hit points left is told as such ("falls with its last defender"), for own and enemy cities, in the state, the news and `get_moves`.
+Step 10k (why a `goto` has no way, waiting for own units that are on their way, cities without hit points) is built: `doc/hextiles.md` "Texts for
+agents". Its replay of the sixth game found for the 138 units that were refused with `no_way`: 109 were sent to a hex whose terrain they can not enter, 19 had own units
+in the way (15 of them with a running `goto`), 10 needed unexplored hexes. The first cities of both players are connected by land, for light
+and heavy ground units, so Bob's conclusion was wrong. The next game shows whether naming the nearest hex is enough, or a `goto` to closed
+terrain has to go there by itself.
+
+10l. The seventh game, after the ruling on O8.
 
 ## Open decisions
 

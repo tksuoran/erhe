@@ -146,6 +146,14 @@ auto Moves_text::describe_attack(const Attack_odds& odds) const -> std::string
     );
 }
 
+auto Moves_text::describe_worn_out(const Player_control& control, const Tile_coordinate position) const -> std::string
+{
+    const Unit* const city = find_city_unit(m_tiles, m_state, position);
+    return ((city != nullptr) && (city->player != m_player) && control.get_enemy_memory().has_lost_all(m_tiles, city->id, city->type))
+        ? fmt::format("; {} has {}", to_unit_text(city->id), describe_worn_city(m_tiles, city->type))
+        : std::string{};
+}
+
 void Moves_text::write_city(const Unit& city, std::string& out_text)
 {
     const int technology = get_usable_technology(m_state.players.at(static_cast<std::size_t>(m_player)).technology, m_state.parameters.technology_factor);
@@ -210,7 +218,7 @@ void Moves_text::write_neighbors(const Player_control& control, const Unit& unit
         Attack_odds odds;
         if (!is_carried && !enemies.empty() && m_odds_calculator.calculate(m_state, control.get_enemy_memory(), unit, target, Attack_kind::close, result, odds)) {
             const std::string refusal = (result == Command_result::ok) ? std::string{"attack"} : fmt::format("no attack now ({})", get_name(result));
-            out_text += fmt::format("{} {}: {}\n", refusal, enemies, describe_attack(odds));
+            out_text += fmt::format("{} {}: {}{}\n", refusal, enemies, describe_attack(odds), describe_worn_out(control, target));
             continue;
         }
         if (result == Command_result::ok) {
@@ -251,8 +259,9 @@ void Moves_text::write_fire(const Player_control& control, const Unit& unit, std
     std::stable_sort(odds.begin(), odds.end(), [](const Attack_odds& lhs, const Attack_odds& rhs) -> bool { return lhs.defender_loss > rhs.defender_loss; });
     for (std::size_t i = 0; i < std::min(odds.size(), max_listed_targets); ++i) {
         out_text += fmt::format(
-            "fire {} {} {}: {}: {}\n",
-            to_unit_text(unit.id), to_text(odds[i].target), get_offset(m_state.map, unit.location, odds[i].target), describe_units(odds[i].target, m_player), describe_attack(odds[i])
+            "fire {} {} {}: {}: {}{}\n",
+            to_unit_text(unit.id), to_text(odds[i].target), get_offset(m_state.map, unit.location, odds[i].target), describe_units(odds[i].target, m_player), describe_attack(odds[i]),
+            describe_worn_out(control, odds[i].target)
         );
     }
     if (odds.size() > max_listed_targets) {
@@ -472,8 +481,8 @@ auto Moves_text::make(const Player_control& control, const std::span<const City_
     const Unit       unit = *m_state.find_unit(unit_id);
     const Unit_type& type = m_tiles.get_unit_type(unit.type);
     std::string      text = fmt::format(
-        "{} {} at {} on {}, hp{}/{}, xp{}", to_unit_text(unit.id), m_names.get_unit_type(unit.type), to_text(unit.location), describe_hex(unit.location),
-        unit.hit_points, type.hit_points, unit.experience
+        "{} {} at {} on {}, {}, xp{}", to_unit_text(unit.id), m_names.get_unit_type(unit.type), to_text(unit.location), describe_hex(unit.location),
+        (unit.hit_points > 0) ? fmt::format("hp{}/{}", unit.hit_points, type.hit_points) : describe_worn_city(m_tiles, unit.type), unit.experience
     );
     if (!is_city(m_tiles, unit)) {
         text += fmt::format(", mp{}/{}", unit.move_points, type.move_points[0]);

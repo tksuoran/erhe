@@ -371,6 +371,8 @@ How the texts are written:
   turn of several rounds), which stays the same from round to round.
 - A hex has its direction and distance from the unit in question: `15,6 SE3`. Players are `P1` to `P4`. Types are one word (`Mech_Inf`), and terrains of the
   same name with other values are numbered (`Plain2`) by `Agent_names`.
+- A city without hit points stays until its last defender is gone (`find_undefended_city()`). It is shown as `hp0/33 (falls with its last defender)`, never with a negative number: in the rows of own cities and enemies, in the first line of
+  `get_moves` for an own city, and behind the odds of an attack or a shot at it. Of an enemy city this is known from the damage seen (`Enemy_memory::has_lost_all()`).
 - Names that players chose stand only in the rows of the players and of the own cities, through `quote_name()`: in quotes, and without line
   breaks, quotes, invisible characters and characters that turn the direction of the text. The news (`make_report()` with `Report_wording::ids`)
   have ids instead of names.
@@ -416,8 +418,24 @@ ended the turn keeps the order.
 is searched on the map as it is then and the session is polled between. Units that have no way are tried again after the others, as long as one more goes in each pass, since the units in front of
 them may have left. The line is a summary: how many are on the way and in how many rounds, have arrived or stopped, can be damaged by terrain, or may stop before a hex that could destroy them.
 
+A `goto` that has no way, when it is given or later, names the cause that the player can know (`find_no_way_cause()`), each with its own `Tool_error` and advice:
+
+| Name | Cause |
+| --- | --- |
+| `terrain_closed` | The unit can not enter the target itself; the nearest hex that it can reach is named |
+| `enemy_in_way`, `own_unit_in_way` | Explored terrain leads there, and units stand in it: the first one on the way with the fewest enemies, and then the fewest own units, with its hex. An enemy on that way is named before an own unit. Of an own unit it is told whether it is on sentry, has a `goto` or has none |
+| `way_not_explored` | Only unexplored hexes could connect; the first one is named |
+| `no_way` | Terrain is between, whatever the unexplored hexes are |
+
+For a target that is not explored the own unit or the enemy is named when a hex behind it is nearer to the target than the unit can come. In the line of a `goto` of many units, those with the same blocking unit stand together.
+
+A `goto` of an agent waits for own units that are on their way. When no way is free, the unit takes the one through the hexes of own units that have a `goto`
+(`pass_units` of `find_path_toward()` and `find_nearest_reachable()`), goes up to the first of them and waits beside it, also when that unit is in the target. It searches again when the unit in front has moved or has ended its
+`goto`, and at the start of the next round. `max_blocked_count` (5) bounds it: each round that begins during a wait counts, and each time that such a way has got longer. Then, or when the unit in front stands without a `goto`, the order ends and the news name
+that unit. The answer to `goto` tells for which unit it waits. A unit on sentry or without an order is never waited for, and an aircraft, which would lose fuel, does not wait.
+
 A `goto` of an agent (`Player_control::order_move_toward()`) to a hex that is taken (`is_taken()`: an enemy, an own unit of the same battle type, or a full own city) goes on toward it. When the unit stands next
-to it, or no way leads there, it turns to the nearest free hex that it can reach without a step that could destroy it (`find_nearest_reachable()`), ends there, and the news tell all such units of a target in one
+to it and the unit there is not an own one with a `goto`, or no way leads there, it turns to the nearest free hex that it can reach without a step that could destroy it (`find_nearest_reachable()`), ends there, and the news tell all such units of a target in one
 sentence. A place that is taken meanwhile is replaced in the same way, so units sent to one hex end around it. The order ends because the target and each place that was given up are never tried again, and a new place must be nearer to the target than the unit is.
 It is refused with `enemy_in_hex` or `hex_taken` when the unit stands on the nearest place already, and it never attacks. Next to an enemy that was not there before the unit stops, as with every `goto`.
 The move-to of a human or a bot to a taken hex stops or is refused.
@@ -431,7 +449,7 @@ since it was given, so that the weights only grow and the unit does not go back 
 A `goto` to a hex that is not explored keeps that hex as its target. The unit goes by stages: a stage is the explored hex nearest to the target where
 the unit can go and stay (`find_nearest_reachable()`), without a step that could destroy it. On the stage, or when the way to it is blocked or it is taken, the next one is searched, and it must be nearer to the target than the last one, so
 the order ends after a bounded number of searches. While the unit lacks the move points for its next step nothing is searched. When the target has been explored the unit goes straight to it. The order ends
-at the target, where the unit can come no nearer or only by a step that could destroy it, when the explored target can not be entered or no explored way leads there, and for the reasons of every `goto`; the news tell which. It is refused
+at the target, where the unit can come no nearer or only by a step that could destroy it, when the target turns out to have no way, and for the reasons of every `goto`; the news tell which. It is refused
 with `hex_not_explored` when the unit stands on the nearest hex already. The row of the unit shows the target with a `?` while it is not explored (`goto 34,12?`). The move-to of a human to such a hex is refused.
 
 `Agent_samples.DISABLED_write_all_texts` of `hextiles_play_tests` plays two bots and writes every text to a directory, to read them as an agent does.

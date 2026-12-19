@@ -5,6 +5,8 @@
 #include "path_search.hpp"
 #include "types.hpp"
 
+#include <cstddef>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -14,6 +16,9 @@ namespace hextiles {
 class Game_state;
 class Tiles;
 class Unit;
+
+// A move-to order of an agent ends when own units on their way have blocked it so often: rounds without a step, and ways that got longer
+constexpr int max_blocked_count = 5;
 
 // In the order of the unit ids
 enum class Search_direction : unsigned int {
@@ -58,8 +63,8 @@ public:
     void wake          (unit_id_t unit); // no longer skipped or on sentry
     void set_move_to   (const Game_state& state, unit_id_t unit, Tile_coordinate target);
 
-    // Of agents: ends on the nearest free hex when the target is taken. For a target that is not explored there is a stage,
-    // an explored hex nearer to it, and then the next ones.
+    // Of agents: ends on the nearest free hex when the target is taken, and waits for own units in the way that have an order.
+    // For a target that is not explored there is a stage, an explored hex nearer to it, and then the next ones.
     void set_move_toward(const Game_state& state, unit_id_t unit, Tile_coordinate target, std::optional<Tile_coordinate> stage);
 
     void cancel_move_to(unit_id_t unit);
@@ -68,6 +73,12 @@ public:
     [[nodiscard]] auto is_skipped     (unit_id_t unit) const -> bool;
     [[nodiscard]] auto is_on_sentry   (unit_id_t unit) const -> bool;
     [[nodiscard]] auto get_move_to    (unit_id_t unit) const -> std::optional<Tile_coordinate>;
+
+    // The unit that the move-to order waits for, or no_unit_id
+    [[nodiscard]] auto get_blocker    (unit_id_t unit) const -> unit_id_t;
+
+    // Clears and fills out_units with those that have a move-to order
+    void find_moving_units(std::vector<unit_id_t>& out_units) const;
 
     // The way of the move-to order, up to its stage while the target is not explored; no_way without an order
     [[nodiscard]] auto find_way       (const Tiles& tiles, const Game_state& state, unit_id_t unit, std::vector<Tile_coordinate>& out_path) const -> Path_result;
@@ -110,6 +121,15 @@ private:
         std::optional<Tile_coordinate> place;                   // where it goes since the target was taken
         std::vector<Tile_coordinate>   given_up;                // the target and the places that were taken; none is tried again
         int                            waiting_move_points{-1}; // with these or fewer no step was possible
+        unit_id_t                      blocker{no_unit_id};     // the own unit in the next hex, which is on its way
+        Tile_coordinate                blocker_hex;
+        int                            blocked_count{0};        // see max_blocked_count
+        std::size_t                    blocked_length{std::numeric_limits<std::size_t>::max()}; // of the way through moving units
+    };
+
+    enum class Way_kind : unsigned int {
+        free = 0,
+        through_moving_units
     };
 
     enum class Step : unsigned int {
@@ -120,9 +140,13 @@ private:
     };
 
     [[nodiscard]] static auto get_searched_move_points(const Move_to& order) -> int; // waiting_move_points before the next search
-    [[nodiscard]] auto find_next_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) const -> bool; // false when none is nearer
+    [[nodiscard]] auto find_next_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order, Way_kind kind) const -> bool; // false when none is nearer
     [[nodiscard]] auto find_next_place(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) const -> bool; // false when it stands on the nearest one
-    [[nodiscard]] auto find_order_path(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order, std::vector<Tile_coordinate>& out_path) const -> Path_result;
+    [[nodiscard]] auto find_order_path(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order, Way_kind kind, std::vector<Tile_coordinate>& out_path) const -> Path_result;
+    [[nodiscard]] auto find_way_through_moving_units(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) -> bool; // fills m_path
+    [[nodiscard]] static auto can_wait_for_units(const Tiles& tiles, const Unit& unit, const Move_to& order) -> bool;
+    [[nodiscard]] auto is_waiting_for_blocker(const Game_state& state, const Move_to& order) const -> bool;
+    [[nodiscard]] auto describe_no_way(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order) const -> std::string; // empty when nothing is in the way
     [[nodiscard]] auto must_stop_before(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) const -> bool;
     [[nodiscard]] auto describe_last_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order, Path_result path_result) -> std::string;
     [[nodiscard]] auto can_follow_path(const Tiles& tiles, const Game_state& state, const Unit& unit, Path_result path_result) const -> bool;

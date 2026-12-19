@@ -1,5 +1,6 @@
 #include "unit_orders.hpp"
 
+#include "agent_advice.hpp"
 #include "agent_format.hpp"
 #include "combat.hpp"
 #include "game_state.hpp"
@@ -99,6 +100,12 @@ void Unit_orders::start_round()
 {
     m_skipped.clear();
     m_ends   .clear();
+    for (Move_to& order : m_move_tos) {
+        if (order.blocker != no_unit_id) {
+            ++order.blocked_count;
+            order.blocker = no_unit_id;
+        }
+    }
 }
 
 void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int player)
@@ -229,10 +236,31 @@ auto Unit_orders::find_way(const Tiles& tiles, const Game_state& state, const un
     out_path.clear();
     for (const Move_to& order : m_move_tos) {
         if (order.unit == unit) {
-            return find_order_path(tiles, state, *state.find_unit(unit), order, out_path);
+            const Path_result result = find_order_path(tiles, state, *state.find_unit(unit), order, Way_kind::free, out_path);
+            return ((result == Path_result::no_way) && (order.rule == Target_rule::go_near))
+                ? find_order_path(tiles, state, *state.find_unit(unit), order, Way_kind::through_moving_units, out_path)
+                : result;
         }
     }
     return Path_result::no_way;
+}
+
+auto Unit_orders::get_blocker(const unit_id_t unit) const -> unit_id_t
+{
+    for (const Move_to& order : m_move_tos) {
+        if (order.unit == unit) {
+            return order.blocker;
+        }
+    }
+    return no_unit_id;
+}
+
+void Unit_orders::find_moving_units(std::vector<unit_id_t>& out_units) const
+{
+    out_units.clear();
+    for (const Move_to& order : m_move_tos) {
+        out_units.push_back(order.unit);
+    }
 }
 
 auto Unit_orders::is_waiting(const unit_id_t unit) const -> bool
@@ -273,9 +301,13 @@ auto Unit_orders::find_waiting(const unit_id_t from, const Search_direction dire
 }
 
 // Each stage is nearer to the target than the last one, so an order has a bounded number of searches and ends
-auto Unit_orders::find_next_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) const -> bool
+auto Unit_orders::find_next_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order, const Way_kind kind) const -> bool
 {
-    const Tile_coordinate next = find_nearest_reachable(tiles, state, unit, order.target, m_path_mode);
+    std::vector<unit_id_t> moving;
+    if (kind == Way_kind::through_moving_units) {
+        find_moving_units(moving);
+    }
+    const Tile_coordinate next = find_nearest_reachable(tiles, state, unit, order.target, m_path_mode, {}, moving);
     if (state.map.distance(next, order.target) >= state.map.distance(order.stage.value(), order.target)) {
         return false;
     }
@@ -300,6 +332,7 @@ auto Unit_orders::find_order_path(
     const Game_state&             state,
     const Unit&                   unit,
     const Move_to&                order,
+    const Way_kind                kind,
     std::vector<Tile_coordinate>& out_path
 ) const -> Path_result
 {
@@ -309,7 +342,60 @@ auto Unit_orders::find_order_path(
         return find_path(tiles, state, weakest, order.target, m_path_mode, out_path);
     }
     const Tile_coordinate stage = (order.stage.has_value() && !is_explored) ? order.stage.value() : order.target;
-    return find_path_toward(tiles, state, weakest, order.place.value_or(stage), m_path_mode, out_path);
+    std::vector<unit_id_t> moving;
+    if (kind == Way_kind::through_moving_units) {
+        find_moving_units(moving);
+    }
+    return find_path_toward(tiles, state, weakest, order.place.value_or(stage), m_path_mode, out_path, moving);
+}
+
+// An aircraft loses fuel while it waits
+auto Unit_orders::can_wait_for_units(const Tiles& tiles, const Unit& unit, const Move_to& order) -> bool
+{
+    return (order.rule == Target_rule::go_near) && (order.blocked_count < max_blocked_count) && !is_aircraft(tiles.get_unit_type(unit.type));
+}
+
+// When no way is free. The last hex can be taken too, when the unit there is on its way.
+auto Unit_orders::find_way_through_moving_units(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) -> bool
+{
+    const auto can_follow = [this, &tiles, &state, &unit, &order]() -> bool {
+        const Path_result result = find_order_path(tiles, state, unit, order, Way_kind::through_moving_units, m_path);
+        if ((result != Path_result::ok) || must_stop_before(tiles, state, unit, m_path.front())) {
+            return false;
+        }
+        const Unit* const other = (m_path.size() == 1) ? find_unit_in_the_way(tiles, state, unit, m_path.front()) : nullptr;
+        return (other == nullptr) || ((other->player == unit.player) && get_move_to(other->id).has_value());
+    };
+    if (!can_wait_for_units(tiles, unit, order)) {
+        return false;
+    }
+    const bool has_stage = order.stage.has_value() && !state.known_terrain[unit.player].is_known(order.target);
+    if (!can_follow() && !(has_stage && find_next_stage(tiles, state, unit, order, Way_kind::through_moving_units) && can_follow())) {
+        return false;
+    }
+    // The way gets shorter with each step, or the order comes nearer to its end
+    if (m_path.size() > order.blocked_length) {
+        ++order.blocked_count;
+    }
+    order.blocked_length = m_path.size();
+    return true;
+}
+
+auto Unit_orders::is_waiting_for_blocker(const Game_state& state, const Move_to& order) const -> bool
+{
+    const Unit* const blocker = (order.blocker != no_unit_id) ? state.find_unit(order.blocker) : nullptr;
+    return (blocker != nullptr) && (blocker->location == order.blocker_hex) && get_move_to(order.blocker).has_value();
+}
+
+auto Unit_orders::describe_no_way(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order) const -> std::string
+{
+    const std::optional<No_way_cause> cause = find_no_way_cause(tiles, state, unit, order.target, m_path_mode);
+    if (!cause.has_value()) {
+        return {};
+    }
+    std::string advice{get_advice(get_error(cause.value().obstacle))};
+    advice.pop_back(); // the news end the sentence
+    return fmt::format("{}. {}", describe_cause(cause.value(), unit, *this), advice);
 }
 
 auto Unit_orders::must_stop_before(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate position) const -> bool
@@ -333,6 +419,10 @@ auto Unit_orders::describe_last_stage(const Tiles& tiles, const Game_state& stat
                 }
             }
         }
+    }
+    const std::string no_way = describe_no_way(tiles, state, unit, order);
+    if (!no_way.empty()) {
+        return "it can come no nearer to that hex, which is still not explored: " + no_way;
     }
     return (path_result == Path_result::already_there)
         ? "it can come no nearer to that hex, which is still not explored"
@@ -383,36 +473,54 @@ auto Unit_orders::plan_step(
     order.hit_points      = std::min(order.hit_points,      unit.hit_points);
     order.terrain_defense = std::min(order.terrain_defense, unit.terrain_defense);
 
+    if (is_waiting_for_blocker(state, order)) {
+        return Step::wait; // without a search
+    }
+    order.blocker = no_unit_id;
+
     const bool has_stages = order.stage.has_value();
     if ((order.rule == Target_rule::go_near) && (unit.move_points <= order.waiting_move_points)) {
         return Step::wait; // without a search
     }
-    const bool  is_explored = state.known_terrain[unit.player].is_known(order.target);
-    Path_result path_result = find_order_path(tiles, state, unit, order, m_path);
+    const bool  is_explored         = state.known_terrain[unit.player].is_known(order.target);
+    bool        passes_moving_units = false;
+    Path_result path_result         = find_order_path(tiles, state, unit, order, Way_kind::free, m_path);
     if (has_stages && !is_explored && !can_follow_path(tiles, state, unit, path_result)) {
-        if (!find_next_stage(tiles, state, unit, order)) {
+        if (find_next_stage(tiles, state, unit, order, Way_kind::free)) {
+            path_result = find_order_path(tiles, state, unit, order, Way_kind::free, m_path);
+        } else if (find_way_through_moving_units(tiles, state, unit, order)) {
+            path_result         = Path_result::ok;
+            passes_moving_units = true;
+        } else {
+            path_result     = find_order_path(tiles, state, unit, order, Way_kind::free, m_path);
             out_stop_reason = describe_last_stage(tiles, state, unit, order, path_result);
             return Step::stop;
         }
-        path_result = find_order_path(tiles, state, unit, order, m_path);
     }
     if ((order.rule == Target_rule::go_near) && is_explored) {
-        const bool is_goal_taken = is_taken(tiles, state, unit, order.place.value_or(order.target));
-        const bool can_go        = (path_result == Path_result::ok) && !must_stop_before(tiles, state, unit, m_path.front()) && (!is_goal_taken || (m_path.size() > 1));
+        const Unit* const taker         = find_unit_in_the_way(tiles, state, unit, order.place.value_or(order.target));
+        const bool        is_goal_taken = taker != nullptr;
+        const bool        can_wait      = is_goal_taken && get_move_to(taker->id).has_value() && can_wait_for_units(tiles, unit, order); // an own unit that goes on
+        const bool        can_go        =
+            (path_result == Path_result::ok) && !must_stop_before(tiles, state, unit, m_path.front()) && (!is_goal_taken || (m_path.size() > 1) || can_wait);
         if (!can_go && (is_goal_taken || order.place.has_value())) {
             if (!find_next_place(tiles, state, unit, order)) {
                 return Step::stop_near_target;
             }
-            path_result = find_order_path(tiles, state, unit, order, m_path);
+            path_result = find_order_path(tiles, state, unit, order, Way_kind::free, m_path);
         }
     }
+    if ((path_result == Path_result::no_way) && find_way_through_moving_units(tiles, state, unit, order)) {
+        path_result         = Path_result::ok;
+        passes_moving_units = true;
+    }
     if (path_result != Path_result::ok) {
-        if (has_stages && (path_result == Path_result::no_way)) {
-            out_stop_reason = can_enter_terrain(tiles, state, unit, order.target)
-                ? "that hex is explored now, and no explored way leads there"
-                : "that hex is explored now, and the unit can not enter its terrain";
-        } else {
+        const bool is_of_agent = (path_result == Path_result::no_way) && (order.rule == Target_rule::go_near);
+        out_stop_reason = is_of_agent ? describe_no_way(tiles, state, unit, order) : std::string{};
+        if (out_stop_reason.empty()) {
             out_stop_reason = c_str(path_result);
+        } else if (has_stages) {
+            out_stop_reason = "that hex is explored now: " + out_stop_reason;
         }
         return Step::stop;
     }
@@ -426,6 +534,12 @@ auto Unit_orders::plan_step(
         order.waiting_move_points = unit.move_points;
         return Step::wait;
     }
+    const Unit* const other = (result != Command_result::ok) ? find_unit_in_the_way(tiles, state, unit, out_target) : nullptr;
+    if ((other != nullptr) && (order.rule == Target_rule::go_near) && get_move_to(other->id).has_value()) {
+        order.blocker     = other->id;
+        order.blocker_hex = other->location;
+        return Step::wait;
+    }
     if (result != Command_result::ok) {
         out_stop_reason = c_str(result);
         return Step::stop;
@@ -436,6 +550,9 @@ auto Unit_orders::plan_step(
         return Step::stop;
     }
     order.waiting_move_points = get_searched_move_points(order);
+    if (passes_moving_units) {
+        --order.blocked_length;
+    }
     return Step::take;
 }
 
