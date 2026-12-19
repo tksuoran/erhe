@@ -12,6 +12,7 @@ without planning each hex. The games of AI agents ([hextiles_agents.md](hextiles
   disband order and an optional turn limit and to play the seventh game on the island map. So the game comes after this plan.
 - The turn limit is a game parameter that is off by default.
 - "Stop before AI route planning and other AI additions. Document those as future work. Then I test the game against bot myself." (user, 2026-12-19)
+- "I test after 1-5 is implemented" (user, 2026-12-19): the hold is lifted for F6, B1, B2, F8 and F9, in this order. F7 and the game of AI agents stay held.
 
 ## Harness
 
@@ -88,20 +89,26 @@ mark a received message as written by an opponent, which is information and no i
 F5. Continue a game (F-D5): a button in the Replays window for a recording without a winner, and an option of the command line and of the scripts. The
 lobby has the old names; a player joins the seat with its name, bots take theirs again. The random numbers go on where they were.
 
-F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
-`scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. After the user's own test games against the bot, whose findings come first.
-
-## Future work
-
-Help for AI players, held by the user (ruling of 2026-12-19): nobody starts it before the user says so. The design is F-D4. F8 uses the queries of F6, and F9 the planner of F8.
+The bot and the other features (asked by the user, 2026-12-19: "Can we improve bots so they can use all game features?"). The way queries of F6 are one class in
+`play/` that the bot calls directly and agents get as text ("The path finding previously planned for AI would be useful for bots", user, 2026-12-19). The bot takes its targets, and where to build, by rounds and danger of the way instead of by distance. Each
+is kept only when the new bot wins more than half of 80 games against the bot before it, with sides and seeds swapped, or, where the feature is rare, when it is
+not weaker and a test shows the use.
 
 F6. Way queries for AI players. `get_route {unit or type, from, to}`: rounds, terrain damage, the fuel at the end and whether the way back to an own city or
 carrier is in reach; without a way its cause, the nearest hex that can be reached, and which of the types that can be made now get there, also in a
 carrier (by ship, by air, by parachute). A `goto` to terrain that the unit can not enter goes to the nearest hex that it can, and says so. A `goto` of an aircraft
 that would run out of fuel is refused, with the farthest hex that leaves a way back; `goto! ` overrides it.
+The bot uses the same class from this step on: it goes around terrain that takes hit points (`avoid_terrain_damage`), compares targets by the rounds of the way, and a unit with
+fuel turns back by the way home, where it takes the straight distance now.
 
-F7. Standing orders. `explore u5`: goes to the unexplored hexes that are cheapest to reach, avoids terrain damage, ends when none is left
-in reach, wakes as other orders do. `road u7 34,12`: a `goto` that builds a road in each hex it passes where it can. People have both, with a key each.
+B1. Hide, disband, shell. A unit that stays and is weaker than what can reach it hides where the terrain allows, and submarines dive before they come into range of an
+enemy; a unit comes up when its attack from there is better. At the unit limit the bot disbands the types that are worth least by the oracle, for a city that can
+make a better one. Shots that have no visible target go at bridges and roads that the enemy needs, when the ammunition is refilled soon.
+
+B2. Build. Settlers and engineers of the bot: a fortress in a hex that it holds next to the enemy or beside a city, roads between its cities and the front, a bridge where it
+shortens a way of heavy units that they take often or opens a region (`region_map`). It makes a few builders only, by the number of its cities.
+
+Messages stay unused by the bot.
 
 F8. Transport for AI players, by sea and by air. `transport u7 u9 to 34,12 with u20`, where `with` can be left out. One planner (a class of its own in `play/`)
 compares every way that the rules allow and takes the one with the fewest rounds that is safe enough:
@@ -120,19 +127,14 @@ aircraft that can not is refused unless the order says it may be lost. `get_rout
 F9. The bot crosses water with the planner of F8, when its region (`region_map`) has no city left to take: it makes a ship or an air transport, whichever the planner
 prefers with the units and technology it has, fills it and lands or drops next to a city. Check: on the shipped island map two bots get a winner in most games of 20 seeds, and on One Land Mass the new bot is not weaker than the old one (80 games).
 
-The bot and the other features (asked by the user, 2026-12-19: "Can we improve bots so they can use all game features?"). The way queries of F6 are one class in
-`play/` that the bot calls directly and agents get as text ("The path finding previously planned for AI would be useful for bots", user, 2026-12-19). So the order is F6,
-B1, B2, F8, F9, and F7 for agents and people when wanted; the bot takes its targets, and where to build, by rounds and danger of the way instead of by distance. Each
-is kept only when the new bot wins more than half of 80 games against the bot before it, with sides and seeds swapped, or, where the feature is rare, when it is
-not weaker and a test shows the use.
+F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
+`scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The user's own test games against the bot come before it, and their findings first.
 
-B1. Hide, disband, shell. A unit that stays and is weaker than what can reach it hides where the terrain allows, and submarines dive before they come into range of an
-enemy; a unit comes up when its attack from there is better. At the unit limit the bot disbands the types that are worth least by the oracle, for a city that can
-make a better one. Shots that have no visible target go at bridges and roads that the enemy needs, when the ammunition is refilled soon.
+## Future work
 
-B2. Build. Settlers and engineers of the bot: a fortress in a hex that it holds next to the enemy or beside a city, roads between its cities and the front, a bridge where it
-shortens a way of heavy units that they take often or opens a region (`region_map`). It makes a few builders only, by the number of its cities.
+Held by the user (2026-12-19) until the user says so.
 
-Messages stay unused by the bot.
+F7. Standing orders. `explore u5`: goes to the unexplored hexes that are cheapest to reach, avoids terrain damage, ends when none is left
+in reach, wakes as other orders do. `road u7 34,12`: a `goto` that builds a road in each hex it passes where it can. People have both, with a key each.
 
-After them the seventh game of AI agents, on the island map with a turn limit (`hextiles_agents.md` 10l).
+The seventh game of AI agents, on the island map with a turn limit (`hextiles_agents.md` 10l).

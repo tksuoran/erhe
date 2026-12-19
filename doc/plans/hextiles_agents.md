@@ -396,8 +396,8 @@ in the way (15 of them with a running `goto`), 10 needed unexplored hexes. The f
 and heavy ground units, so Bob's conclusion was wrong. The next game shows whether naming the nearest hex is enough, or a `goto` to closed
 terrain has to go there by itself.
 
-10l. The seventh game, on the island map with a turn limit, after the future work of [hextiles_features.md](hextiles_features.md),
-which the user holds.
+10l. The seventh game, on the island map with a turn limit, after the steps of [hextiles_features.md](hextiles_features.md);
+the user holds it.
 
 ## Open decisions
 
