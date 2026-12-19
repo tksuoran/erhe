@@ -118,21 +118,12 @@ Open: most fortresses of the bot are left before they are done, and its engineer
 
 Messages stay unused by the bot.
 
-F8. Transport by sea and by air. One planner (a class of its own in `play/`), given units, a target and the carriers that may be used,
-compares every way that the rules allow and takes the one with the fewest rounds that is safe enough:
+Step F8 (`Transport_planner`, `Transport`) is built: `doc/hextiles.md` "Transport". By the definitions no tank fits into a helicopter (size 6, space 5).
 
-- by ship: load at a shore, also from the neighbor hex, land at a shore next to land that leads to the target;
-- by air to a city: load in an own city, fly, unload in an own city, for every type that the aircraft carries;
-- by parachute: load in an own city, drop next to or near the target, only types with `has_parachute`; the only way that needs neither a shore
-  nor a city at the target. The terrain of the hex to drop on counts as for any move, and so does what the player knows of enemies in range.
-
-Helicopters (heavy ground units) and aircraft carriers (aircraft that use one as a base) go through the same planner. A transport in progress is an object that gives the next command: it sends the units and the carrier to the
-place to load, loads within the limits of R11, goes, unloads, and the units go on as `goto`. It goes on over rounds, waits for units that are on their
-way, says what it waits for, and tells one reason when it can not go on. Ships and aircraft keep enough fuel to come back to an own city or carrier; an
-aircraft that can not is refused. The planner tells why each way is closed (no carrier, no parachute, no city, not enough fuel).
-
-F9. The bot crosses water with the planner of F8, when its region (`region_map`) has no city left to take: it makes a ship or an air transport, whichever the planner
-prefers with the units and technology it has, fills it and lands or drops next to a city. Check: on the shipped island map two bots get a winner in most games of 20 seeds, and on One Land Mass the new bot is not weaker than the old one (80 games).
+Step F9 (the bot crosses water) is built: `doc/hextiles.md` "Bot"; `make_settings_without_crossing()` is the bot that stays on its land. It wins 75 of 80 island games against that bot and is even with it on land.
+Its check is not met: on the shipped island map 5 of 20 games of the bot against itself have a winner within 300 turns, on generated maps of 6 islands 17 of 20. Next causes: on a shared
+island a hundred units stand for many turns before a few cities with 20 to 50 defenders, since single attacks do not pay and the production has no measure for such stacks; and a ship without fuel for the way
+back does not go. The longest command takes 71 ms in Debug, 7 of 83883 more than 50 ms.
 
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
 `scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The review runs in lane 3 and its fixes come before the user's own test games against the bot; the final pass comes after them.
