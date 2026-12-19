@@ -21,12 +21,19 @@ enum class Search_direction : unsigned int {
     previous
 };
 
+enum class Order_end_kind : unsigned int {
+    arrived = 0,
+    near_target, // on the nearest free hex, since the target was taken
+    stopped
+};
+
 // A move-to order that is no more
 class Order_end
 {
 public:
     unit_id_t       unit{no_unit_id};
     Tile_coordinate target;
+    Order_end_kind  kind{Order_end_kind::arrived};
     std::string     reason; // why the unit stopped on its way; empty when it arrived
 };
 
@@ -51,8 +58,9 @@ public:
     void wake          (unit_id_t unit); // no longer skipped or on sentry
     void set_move_to   (const Game_state& state, unit_id_t unit, Tile_coordinate target);
 
-    // For a target that is not explored: by way of the stage, an explored hex nearer to it, and then of the next ones
-    void set_move_toward(const Game_state& state, unit_id_t unit, Tile_coordinate target, Tile_coordinate stage);
+    // Of agents: ends on the nearest free hex when the target is taken. For a target that is not explored there is a stage,
+    // an explored hex nearer to it, and then the next ones.
+    void set_move_toward(const Game_state& state, unit_id_t unit, Tile_coordinate target, std::optional<Tile_coordinate> stage);
 
     void cancel_move_to(unit_id_t unit);
     void stop_move_to  (unit_id_t unit, const std::string& reason); // as cancel_move_to(), with an Order_end
@@ -78,11 +86,17 @@ public:
     void take_ends(std::vector<Order_end>& out_ends);
 
 private:
+    enum class Target_rule : unsigned int {
+        stop_when_taken = 0,
+        go_near
+    };
+
     class Move_to
     {
     public:
         unit_id_t              unit{no_unit_id};
         Tile_coordinate        target;
+        Target_rule            rule{Target_rule::stop_when_taken};
         std::vector<unit_id_t> near_enemies; // already known to be next to the unit
 
         // The least since the order was given, which weigh the ways: weights that only grow keep a unit from going back and forth
@@ -90,17 +104,24 @@ private:
         int terrain_defense{0};
 
         // Only when the target was not explored at first
-        std::optional<Tile_coordinate> stage;                  // where it goes until the target is explored
-        int                            waiting_move_points{0}; // with these or fewer no step was possible
+        std::optional<Tile_coordinate> stage; // where it goes until the target is explored
+
+        // Only with go_near
+        std::optional<Tile_coordinate> place;                   // where it goes since the target was taken
+        std::vector<Tile_coordinate>   given_up;                // the target and the places that were taken; none is tried again
+        int                            waiting_move_points{-1}; // with these or fewer no step was possible
     };
 
     enum class Step : unsigned int {
         take = 0,
         wait, // for move points
-        stop
+        stop,
+        stop_near_target
     };
 
+    [[nodiscard]] static auto get_searched_move_points(const Move_to& order) -> int; // waiting_move_points before the next search
     [[nodiscard]] auto find_next_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) const -> bool; // false when none is nearer
+    [[nodiscard]] auto find_next_place(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) const -> bool; // false when it stands on the nearest one
     [[nodiscard]] auto find_order_path(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order, std::vector<Tile_coordinate>& out_path) const -> Path_result;
     [[nodiscard]] auto must_stop_before(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) const -> bool;
     [[nodiscard]] auto describe_last_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order, Path_result path_result) -> std::string;

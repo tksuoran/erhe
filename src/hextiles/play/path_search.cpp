@@ -79,6 +79,19 @@ void collect_path(const std::vector<std::size_t>& previous, const std::size_t wi
     return (weight * step_base) + 1;
 }
 
+// The other unit keeps the unit out of its hex
+[[nodiscard]] auto is_in_the_way(const Tiles& tiles, const Game_state& state, const Unit& unit, const Unit& other) -> bool
+{
+    if ((other.carrier != no_unit_id) || (other.id == unit.id)) {
+        return false;
+    }
+    return
+        (other.player != unit.player) ||
+        (has_own_city(tiles, state, unit.player, other.location)
+            ? (count_hex_units(state, other.location) >= own_city_stack_limit)
+            : (tiles.get_unit_type(other.type).battle_type == tiles.get_unit_type(unit.type).battle_type));
+}
+
 class Path_search
 {
 public:
@@ -86,20 +99,11 @@ public:
         : m_tiles    {tiles}
         , m_state    {state}
         , m_unit     {unit}
-        , m_unit_type{tiles.get_unit_type(unit.type)}
         , m_mode     {mode}
         , m_blocked  (static_cast<std::size_t>(state.map.width()) * static_cast<std::size_t>(state.map.height()), false)
     {
         for (const Unit& other : state.units) {
-            if ((other.carrier != no_unit_id) || (other.id == unit.id)) {
-                continue;
-            }
-            const bool is_in_the_way =
-                (other.player != unit.player) ||
-                (has_own_city(tiles, state, unit.player, other.location)
-                    ? (count_hex_units(state, other.location) >= own_city_stack_limit)
-                    : (tiles.get_unit_type(other.type).battle_type == m_unit_type.battle_type));
-            if (is_in_the_way) {
+            if (is_in_the_way(tiles, state, unit, other)) {
                 m_blocked[get_index(other.location)] = true;
             }
         }
@@ -154,7 +158,6 @@ private:
     const Tiles&      m_tiles;
     const Game_state& m_state;
     const Unit&       m_unit;
-    const Unit_type&  m_unit_type;
     const Path_mode   m_mode;
     std::vector<bool> m_blocked; // hexes with a unit that is in the way
 };
@@ -168,12 +171,34 @@ auto c_str(const Path_result result) -> const char*
         case Path_result::already_there:    return "The unit is there already";
         case Path_result::target_not_known: return "The target is not explored";
         case Path_result::enemy_in_target:  return "An enemy is in the target";
+        case Path_result::target_taken:     return "The target is taken";
         case Path_result::no_way:           return "There is no way to the target";
         default:                            return "?";
     }
 }
 
 auto find_path(
+    const Tiles&                  tiles,
+    const Game_state&             state,
+    const Unit&                   unit,
+    const Tile_coordinate         target,
+    const Path_mode               mode,
+    std::vector<Tile_coordinate>& out_path
+) -> Path_result
+{
+    const bool has_enemy = std::any_of(
+        state.units.begin(),
+        state.units.end(),
+        [&unit, target](const Unit& other) -> bool { return (other.player != unit.player) && (other.location == target); }
+    );
+    if (has_enemy && state.known_terrain[unit.player].is_known(target)) {
+        out_path.clear();
+        return Path_result::enemy_in_target;
+    }
+    return find_path_toward(tiles, state, unit, target, mode, out_path);
+}
+
+auto find_path_toward(
     const Tiles&                  tiles,
     const Game_state&             state,
     const Unit&                   unit,
@@ -189,14 +214,6 @@ auto find_path(
     if (!state.known_terrain[unit.player].is_known(target)) {
         return Path_result::target_not_known;
     }
-    const bool has_enemy = std::any_of(
-        state.units.begin(),
-        state.units.end(),
-        [&unit, target](const Unit& other) -> bool { return (other.player != unit.player) && (other.location == target); }
-    );
-    if (has_enemy) {
-        return Path_result::enemy_in_target;
-    }
     const Path_search        search{tiles, state, unit, mode};
     std::vector<uint64_t>    costs;
     std::vector<std::size_t> previous;
@@ -206,6 +223,15 @@ auto find_path(
     }
     collect_path(previous, static_cast<std::size_t>(state.map.width()), search.get_index(unit.location), search.get_index(target), out_path);
     return Path_result::ok;
+}
+
+auto is_taken(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate position) -> bool
+{
+    return std::any_of(
+        state.units.begin(),
+        state.units.end(),
+        [&tiles, &state, &unit, position](const Unit& other) -> bool { return (other.location == position) && is_in_the_way(tiles, state, unit, other); }
+    );
 }
 
 auto can_enter_terrain(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate position) -> bool
@@ -242,11 +268,12 @@ auto get_way_damage(const Tiles& tiles, const Game_state& state, const Unit& uni
 }
 
 auto find_nearest_reachable(
-    const Tiles&          tiles,
-    const Game_state&     state,
-    const Unit&           unit,
-    const Tile_coordinate target,
-    const Path_mode       mode
+    const Tiles&                           tiles,
+    const Game_state&                      state,
+    const Unit&                            unit,
+    const Tile_coordinate                  target,
+    const Path_mode                        mode,
+    const std::span<const Tile_coordinate> left_out
 ) -> Tile_coordinate
 {
     const Path_search        search{tiles, state, unit, mode};
@@ -264,7 +291,8 @@ auto find_nearest_reachable(
         }
         const Tile_coordinate position = get_position(index, width);
         const int             distance = state.map.distance(position, target);
-        if ((distance < best_distance) || ((distance == best_distance) && (costs[index] < best_cost))) {
+        const bool            is_best  = (distance < best_distance) || ((distance == best_distance) && (costs[index] < best_cost));
+        if (is_best && (std::find(left_out.begin(), left_out.end(), position) == left_out.end())) {
             nearest       = position;
             best_distance = distance;
             best_cost     = costs[index];

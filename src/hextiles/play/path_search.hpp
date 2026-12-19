@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace hextiles {
@@ -18,6 +19,7 @@ enum class Path_result : unsigned int {
     already_there,
     target_not_known,
     enemy_in_target,
+    target_taken, // by an own unit, and no free hex is nearer; not of find_path()
     no_way
 };
 
@@ -40,6 +42,19 @@ enum class Path_mode : unsigned int {
     std::vector<Tile_coordinate>& out_path
 ) -> Path_result;
 
+// The same, and an enemy in the target is no reason to refuse: the way then leads to a hex that the unit can not enter
+[[nodiscard]] auto find_path_toward(
+    const Tiles&                  tiles,
+    const Game_state&             state, // of a Known_state
+    const Unit&                   unit,
+    Tile_coordinate               target,
+    Path_mode                     mode,
+    std::vector<Tile_coordinate>& out_path
+) -> Path_result;
+
+// An enemy is there, an own unit of the same battle type, or the own city there is full
+[[nodiscard]] auto is_taken(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) -> bool;
+
 // The terrain can take all hit points that the unit has
 [[nodiscard]] auto is_deadly_step(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) -> bool;
 
@@ -57,13 +72,14 @@ public:
 [[nodiscard]] auto can_enter_terrain(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) -> bool;
 
 // The explored hex nearest to the target that the unit can reach and stay in, by the rules of find_path(); its own location when none is nearer.
-// avoid_terrain_damage leaves out the hexes that only a deadly step reaches.
+// avoid_terrain_damage leaves out the hexes that only a deadly step reaches; left_out names more.
 [[nodiscard]] auto find_nearest_reachable(
-    const Tiles&      tiles,
-    const Game_state& state, // of a Known_state
-    const Unit&       unit,
-    Tile_coordinate   target,
-    Path_mode         mode
+    const Tiles&                     tiles,
+    const Game_state&                state, // of a Known_state
+    const Unit&                      unit,
+    Tile_coordinate                  target,
+    Path_mode                        mode,
+    std::span<const Tile_coordinate> left_out = {}
 ) -> Tile_coordinate;
 
 // All the ways of one unit, by the rules of find_path()

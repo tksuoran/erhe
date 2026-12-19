@@ -55,11 +55,53 @@ private:
         Tile_coordinate          target; // of the step on its way
     };
 
+    // The ids of a list that can not be used, those with the same reason together
+    class Refused_units
+    {
+    public:
+        void add(const std::string& unit, const char* reason);
+        [[nodiscard]] auto get_count() const -> int;
+        [[nodiscard]] auto get_text () const -> std::string; // " 'u5' 'u6' (enemy_unit) 'u99' (unknown_unit)", empty when there is none
+
+    private:
+        class Group
+        {
+        public:
+            const char* reason{nullptr};
+            std::string units;
+        };
+
+        std::vector<Group> m_groups;
+        int                m_count{0};
+    };
+
+    // One unit after the other takes its first steps
     class Goto_order
     {
     public:
-        unit_id_t       unit{no_unit_id};
-        Tile_coordinate target;
+        class Blocked
+        {
+        public:
+            unit_id_t  unit{no_unit_id};
+            Tool_error error{Tool_error::no_way};
+        };
+
+        std::vector<unit_id_t> units;
+        Tile_coordinate        target;
+        std::size_t            next{0};            // of units
+        unit_id_t              moving{no_unit_id}; // its first steps are on their way
+        std::vector<unit_id_t> ordered;
+        std::vector<Blocked>   blocked;            // tried again after the others, as long as one of them goes
+        std::size_t            pass_begin{0};      // the size of ordered then
+        Refused_units          refused;
+        std::string            first_refusal;
+
+        // Of the ways that are left
+        int                min_rounds    {0};
+        int                max_rounds    {0};
+        int                max_damage    {0};
+        int                damaged_count {0};
+        int                may_stop_count{0};
     };
 
     enum class Pause_kind : unsigned int {
@@ -72,7 +114,7 @@ private:
     public:
         Pause_kind             kind{Pause_kind::skip};
         std::vector<unit_id_t> units;
-        std::string            refused; // the others, with the reason
+        Refused_units          refused;
     };
 
     class Cancel_order
@@ -97,6 +139,8 @@ private:
 
     [[nodiscard]] auto parse           (std::string_view text) const -> Parsed_command;
     [[nodiscard]] auto parse_steps     (const std::vector<std::string_view>& words) const -> Parsed_command;
+    [[nodiscard]] auto parse_goto      (const std::vector<std::string_view>& words) const -> Parsed_command;
+    [[nodiscard]] auto parse_map_hex   (std::string_view text, Tile_coordinate& out_hex) const -> std::optional<Parse_error>;
     [[nodiscard]] auto parse_target    (const std::vector<std::string_view>& words) const -> Parsed_command;
     [[nodiscard]] auto parse_production(const std::vector<std::string_view>& words, std::string_view rest) const -> Parsed_command;
     [[nodiscard]] auto parse_pause     (const std::vector<std::string_view>& words, Pause_kind kind) const -> Parsed_command;
@@ -104,15 +148,20 @@ private:
     [[nodiscard]] auto find_unit       (std::string_view text, unit_id_t& out_unit) const -> std::optional<Parse_error>;
 
     [[nodiscard]] auto find_end  () const -> std::optional<Tool_error>; // why no more commands can be given
+    [[nodiscard]] auto is_turn   () const -> bool;                      // still the one in which the batch began
     [[nodiscard]] auto begin     () -> Progress;                        // the next command
     [[nodiscard]] auto send_step () -> Progress;
     [[nodiscard]] auto send      (const Game_command& command) -> Progress;
-    [[nodiscard]] auto begin_goto(const Goto_order& order) -> Progress;
     [[nodiscard]] auto find_missing_orders() const -> std::string; // empty when there is none
     void add_orders  (const Game_command& command);
     void on_answer   (Command_result result);
     void on_step_done();
-    void finish_goto (const Goto_order& order);
+    void go_on_goto  ();                        // the next unit, or the line of the command
+    void refuse_goto (Goto_order& order, unit_id_t unit, const char* name, std::string&& reason) const;
+    [[nodiscard]] auto start_goto(Goto_order& order, unit_id_t unit) -> bool; // false when the unit does not go, or not yet
+    void note_way    (Goto_order& order, unit_id_t unit) const;
+    [[nodiscard]] auto describe_goto     (const Goto_order& order) const -> std::string; // of one unit
+    [[nodiscard]] auto describe_many_goto(const Goto_order& order) const -> std::string;
 
     void add_line(const std::string& text);
     void succeed (const std::string& detail = {}); // the line of the command, and on to the next one
@@ -132,7 +181,7 @@ private:
     Game_command                m_command;                  // on its way
     uint32_t                    m_request{0};               // of m_command; 0 is none
     std::optional<Steps>        m_steps;
-    std::optional<Goto_order>   m_goto;                     // its first steps are on their way
+    std::optional<Goto_order>   m_goto;
 };
 
 } // namespace hextiles

@@ -122,6 +122,7 @@ private:
     };
 
     void write_section(Section& section, State_detail detail, Round_news round_news, std::string& out_text) const;
+    void add_near_news   (Tile_coordinate target, const std::string& unit);
     void write_news      (std::string& out_text);
     void write_unit_limit(const Player_view& view, State_detail detail, std::string& out_text); // near the limit, when it has changed
 

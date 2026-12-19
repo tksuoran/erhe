@@ -88,7 +88,8 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::bad_hex,           "bad_hex",           "A hex is x,y without spaces, for example 12,5."},
     Advice<Tool_error>{Tool_error::hex_not_on_map,    "hex_not_on_map",    "Take x below the width and y below the height of the map."},
     Advice<Tool_error>{Tool_error::hex_not_explored,  "hex_not_explored",  "The unit is as near to it as explored hexes let it come: take a hex that get_moves lists under explore, or a carrier."},
-    Advice<Tool_error>{Tool_error::enemy_in_hex,      "enemy_in_hex",      "goto never attacks: go next to it, then move into its hex."},
+    Advice<Tool_error>{Tool_error::enemy_in_hex,      "enemy_in_hex",      "goto never attacks, and no free hex is nearer: move into its hex when it is next to the unit."},
+    Advice<Tool_error>{Tool_error::hex_taken,         "hex_taken",         "The unit can come no nearer to it: give it something else to do."},
     Advice<Tool_error>{Tool_error::no_way,            "no_way",            "No explored way leads there for this unit: explore, take another target or use a carrier."},
     Advice<Tool_error>{Tool_error::already_there,     "already_there",     "Give it something else to do, for example capture."},
     Advice<Tool_error>{Tool_error::unknown_type,      "unknown_type",      "Take a type of the table in get_rules."},
@@ -274,6 +275,7 @@ auto get_error(const Path_result result) -> Tool_error
         case Path_result::already_there:    return Tool_error::already_there;
         case Path_result::target_not_known: return Tool_error::hex_not_explored;
         case Path_result::enemy_in_target:  return Tool_error::enemy_in_hex;
+        case Path_result::target_taken:     return Tool_error::hex_taken;
         default:                            return Tool_error::no_way;
     }
 }

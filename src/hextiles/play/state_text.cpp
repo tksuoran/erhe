@@ -199,12 +199,31 @@ void State_text::on_orders_ended(const Player_view& view, const std::span<const 
         if (unit == nullptr) {
             continue;
         }
-        add_news(
-            end.reason.empty()
-                ? fmt::format("Your {} arrived at {}.", to_unit_text(end.unit), to_text(end.target))
-                : fmt::format("Your {} gave up its goto {} at {}: {}.", to_unit_text(end.unit), to_text(end.target), to_text(unit->location), end.reason)
-        );
+        switch (end.kind) {
+            case Order_end_kind::arrived:
+                add_news(fmt::format("Your {} arrived at {}.", to_unit_text(end.unit), to_text(end.target)));
+                break;
+            case Order_end_kind::near_target:
+                add_near_news(end.target, fmt::format("{} at {}", to_unit_text(end.unit), to_text(unit->location)));
+                break;
+            default:
+                add_news(fmt::format("Your {} gave up its goto {} at {}: {}.", to_unit_text(end.unit), to_text(end.target), to_text(unit->location), end.reason));
+                break;
+        }
     }
+}
+
+// One sentence for all the units that a target had no room for
+void State_text::add_near_news(const Tile_coordinate target, const std::string& unit)
+{
+    const std::string head = fmt::format("{} was taken, so your units ended their goto on the nearest free hex that they can reach: ", to_text(target));
+    for (std::string& sentence : m_news) {
+        if (sentence.starts_with(head)) {
+            sentence.insert(sentence.size() - 1, fmt::format(", {}", unit));
+            return;
+        }
+    }
+    add_news(fmt::format("{}{}.", head, unit));
 }
 
 void State_text::add_news(std::string sentence)
@@ -496,7 +515,7 @@ void State_text::write_unit_limit(const Player_view& view, const State_detail de
     if (is_near || !m_given_unit_limit.empty()) { // also once when it is no longer near
         text = fmt::format(
             "UNIT LIMIT: {} units + {} cities of {}{}\n",
-            count - city_count, city_count, max_unit_count, (count >= max_unit_count) ? ", your cities wait with what is ready until a unit or a city is gone" : ""
+            count - city_count, city_count, max_unit_count, (count >= max_unit_count) ? ", what is ready waits in your cities. Send units to fight, which frees places: goto u7 u9 u12 <x,y> brings many to an enemy" : ""
         );
     }
     if ((detail == State_detail::full) || (text != m_given_unit_limit)) {

@@ -34,6 +34,7 @@ enum class Tool_error : unsigned int {
     hex_not_on_map,
     hex_not_explored,
     enemy_in_hex,
+    hex_taken,
     no_way,
     already_there,
     unknown_type,

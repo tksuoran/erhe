@@ -375,7 +375,7 @@ How the texts are written:
   breaks, quotes, invisible characters and characters that turn the direction of the text. The news (`make_report()` with `Report_wording::ids`)
   have ids instead of names.
 - A player has at most `max_unit_count` (240) units and cities together, and what is ready in a city waits at that limit (`core/game_rules.cpp`). From `near_unit_limit` on the state has a
-  row `UNIT LIMIT: 219 units + 21 cities of 240`, which at the limit says that the cities wait; the changes have it when it differs from the one told last, and once more when the
+  row `UNIT LIMIT: 219 units + 21 cities of 240`, which at the limit says that the cities wait, that units which fight free places, and the `goto` of many units; the changes have it when it differs from the one told last, and once more when the
   player is no longer near. The row of such a city has `waits, unit limit` in place of the turn.
 - Each section has a limit (`state_text.hpp`). The rows behind it are counted and come with the next text. Equal news are one row with a count.
 - Everything comes from the `Player_view` and what earlier views told: the owner of a city out of sight and the damage seen on an enemy.
@@ -391,7 +391,8 @@ a unit that can act (`Unit_orders::is_waiting()`) has no order in this round, or
 
 - a command to it that was carried out in this round, also one of which only some steps were;
 - a `goto` that still runs;
-- `skip <units>`, for this round;
+- `skip <units>`, for this round. A unit that gets it in two own rounds in a row goes on sentry instead, and the line of the command says so and that `cancel` undoes it. Any other
+  order or a `cancel` after the first `skip`, or a round without one, starts the count again; a unit with a running `goto` or on sentry is not counted;
 - `sentry <units>`, until the unit wakes: when an enemy comes into sight within `sentry_wake_distance` (4) hexes, or when it loses hit points, however many
   rounds that takes. An enemy that was that near when the order was given, or has stayed near since, does not wake it. The news tell why a
   unit woke, and `cancel` wakes one. A sentry is shown behind the row of the unit and is not told again as a change; the status line of an own turn tells how many there are.
@@ -399,12 +400,22 @@ a unit that can act (`Unit_orders::is_waiting()`) has no order in this round, or
 A city of an agent makes something as long as the technology allows any type: `produce <city> none` and `skip <city>` are refused with `city_must_produce`. A city that can
 make nothing at all needs no order, and both are accepted for it.
 
-`skip` and `sentry` take any number of ids and no word for "all"; ids that can not be used are named in the line and the others get the order. `cancel` takes the order of this round back.
+`skip`, `sentry` and `goto` take any number of ids and no word for "all"; ids that can not be used are named in the line, those with the same reason together, and the others get the order. `cancel` takes the order of this round back.
 These are rules of the tools: the host, bots and humans have none of them, the sentry of a human wakes only by hand, and the turn time limit ends a turn without them.
 
 `goto` is a move-to order of `Unit_orders`. `Player_control` takes its steps inside the poll of the session, at the start of each own round and
 after each answer, so it goes on while no tool is called. An order that ends is news, with the reason. A step that the host refuses because it has
 ended the turn keeps the order.
+
+`goto u7 u9 u12 34,12` is one order for each unit. `Command_batch` gives them one after the other: the next unit is asked when the first steps of the last one are done, so each way
+is searched on the map as it is then and the session is polled between. Units that have no way are tried again after the others, as long as one more goes in each pass, since the units in front of
+them may have left. The line is a summary: how many are on the way and in how many rounds, have arrived or stopped, can be damaged by terrain, or may stop before a hex that could destroy them.
+
+A `goto` of an agent (`Player_control::order_move_toward()`) to a hex that is taken (`is_taken()`: an enemy, an own unit of the same battle type, or a full own city) goes on toward it. When the unit stands next
+to it, or no way leads there, it turns to the nearest free hex that it can reach without a step that could destroy it (`find_nearest_reachable()`), ends there, and the news tell all such units of a target in one
+sentence. A place that is taken meanwhile is replaced in the same way, so units sent to one hex end around it. The order ends because the target and each place that was given up are never tried again, and a new place must be nearer to the target than the unit is.
+It is refused with `enemy_in_hex` or `hex_taken` when the unit stands on the nearest place already, and it never attacks. Next to an enemy that was not there before the unit stops, as with every `goto`.
+The move-to of a human or a bot to a taken hex stops or is refused.
 
 The ways of an agent have `Path_mode::avoid_terrain_damage` (`play/path_search.hpp`), set by `Agent_tools`; humans and bots have `fewest_move_points`. A hex then weighs its move points and more
 for the most damage its terrain can do to the unit (`get_max_terrain_damage()`, rule R7): all hit points count as much as the move points of 6 rounds. A step that could destroy the unit
@@ -412,14 +423,14 @@ for the most damage its terrain can do to the unit (`get_max_terrain_damage()`, 
 since it was given, so that the weights only grow and the unit does not go back and forth. The answer to `goto` tells the damage that the rest of the way can do at most
 (`get_way_damage()`; up to the stage for a target that is not explored), and the hex before which the unit may have to stop. `get_moves` describes the same ways with the same words. `move` goes anywhere.
 
-A `goto` to a hex that is not explored (`Player_control::order_move_toward()`) keeps that hex as its target. The unit goes by stages: a stage is the explored hex nearest to the target where
+A `goto` to a hex that is not explored keeps that hex as its target. The unit goes by stages: a stage is the explored hex nearest to the target where
 the unit can go and stay (`find_nearest_reachable()`), without a step that could destroy it. On the stage, or when the way to it is blocked or it is taken, the next one is searched, and it must be nearer to the target than the last one, so
 the order ends after a bounded number of searches. While the unit lacks the move points for its next step nothing is searched. When the target has been explored the unit goes straight to it. The order ends
 at the target, where the unit can come no nearer or only by a step that could destroy it, when the explored target can not be entered or no explored way leads there, and for the reasons of every `goto`; the news tell which. It is refused
 with `hex_not_explored` when the unit stands on the nearest hex already. The row of the unit shows the target with a `?` while it is not explored (`goto 34,12?`). The move-to of a human to such a hex is refused.
 
 `Agent_samples.DISABLED_write_all_texts` of `hextiles_play_tests` plays two bots and writes every text to a directory, to read them as an agent does.
-With the shipped definitions `get_rules` has 10.4 KB. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
+With the shipped definitions `get_rules` has 11.3 KB. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
 0.3 KB on average up to turn 20 and 0.7 KB up to turn 45, `get_moves` 0.5 to 0.9 KB and `look` 0.4 KB (radius 3) to 2.1 KB (radius 8).
 
 ## Agent program

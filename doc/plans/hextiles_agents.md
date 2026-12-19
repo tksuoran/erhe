@@ -348,17 +348,25 @@ What it showed:
 - An agent near its budget ends its session by itself, so the launcher starts it again with a new budget: the limit of a player is
   `--max-budget-usd` times (1 + `--max-restarts`).
 
-10e. What the third game showed (`opus`). Ruling (user, 2026-12-18, to the three recommendations, sentries included): "Apply fixes, iterate".
-    - The unit limit: the rules text tells that a player has at most `max_unit_count` units and cities together, and that production waits at the
-      limit. The state tells the count and the limit near it ("219 units + 21 cities of 240"), and at the limit that the cities wait for a place.
-    - `goto` of an agent takes terrain damage into account: the way costs more for a hex by the damage it can do, so it goes around when a way of
-      reasonable length exists. It stops before a step that could destroy the unit and before a stage or target that only such a step reaches, and
-      the news name the hex and the damage. The answer to a `goto` tells the damage that its way can do. An explicit `move` still goes anywhere.
-      Humans and bots keep their ways.
-    - Sentries of an agent wake for an enemy or damage only, without the 5 rounds. The state tells how many units are on sentry, so that a large
-      idle army is seen; `cancel` wakes one.
+Step 10e (the unit limit is told, `goto` of an agent avoids harmful terrain, sentries of an agent sleep until something happens) is built:
+`doc/hextiles.md` "Texts for agents". Ruling behind it (user, 2026-12-18, to the three recommendations): "Apply fixes, iterate".
 
-10f. The fourth game: as the third one with `--max-restarts 0`, so that it costs at most $6. Its results are stated here, with a step for what it shows.
+Step 10f (the fourth game) was played (2026-12-19) as the third one, with `--max-restarts 0`. Ann's session used up its budget in turn 106
+($2.90). What it showed, up to turn 105 and against the same turns of the third game:
+
+- Terrain destroyed 1 unit instead of 66, and did damage 381 times instead of 725.
+- Both were at or near the limit of 240 by turn 100 (217 units and 23 cities, 196 and 14), 30 turns earlier. Knowing the limit did not make them
+  attack: most units stood idle, and most cities waited with infantry.
+- The agents do not use `sentry`: 3 units of Ann were on sentry, and each player named about 200 units in `skip` in every round. These lists are
+  57 and 64 % of all the text that the agents wrote as commands.
+- 390 `goto` orders gave up: the target was not reachable in the unexplored (151), an enemy came next to the unit (81), the target was taken by an
+  own unit of the same battle type (47), no way (32), a step could destroy the unit (36), an enemy was in the target (19).
+
+Step 10g (a unit that is skipped twice goes on sentry, `goto` with many units, a `goto` to a taken hex ends next to it, what to do at the unit
+limit) is built: `doc/hextiles.md` "Texts for agents". Not solved: in a dense block of units those in the middle have no way and are refused, until
+the others have left; a command has room for about 170 ids.
+
+10h. The fifth game: as the fourth one. Its results are stated here, with a step for what it shows.
 
 ## Open decisions
 

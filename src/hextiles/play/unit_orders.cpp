@@ -33,6 +33,14 @@ void find_near_enemies(const Game_state& state, const Unit& unit, std::vector<un
     }
 }
 
+[[nodiscard]] auto make_weakest(const Unit& unit, const int hit_points, const int terrain_defense) -> Unit
+{
+    Unit weakest = unit;
+    weakest.hit_points      = std::min(unit.hit_points,      hit_points);
+    weakest.terrain_defense = std::min(unit.terrain_defense, terrain_defense);
+    return weakest;
+}
+
 [[nodiscard]] auto describe_deadly_step(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate position) -> std::string
 {
     return fmt::format(
@@ -161,10 +169,19 @@ void Unit_orders::set_move_to(const Game_state& state, const unit_id_t unit, con
     find_near_enemies(state, own_unit, order.near_enemies);
 }
 
-void Unit_orders::set_move_toward(const Game_state& state, const unit_id_t unit, const Tile_coordinate target, const Tile_coordinate stage)
+void Unit_orders::set_move_toward(const Game_state& state, const unit_id_t unit, const Tile_coordinate target, const std::optional<Tile_coordinate> stage)
 {
     set_move_to(state, unit, target);
-    m_move_tos.back().stage = stage;
+    Move_to& order = m_move_tos.back();
+    order.rule                = Target_rule::go_near;
+    order.stage               = stage;
+    order.waiting_move_points = get_searched_move_points(order);
+}
+
+// Toward a stage nothing is searched without move points; elsewhere the order can end then
+auto Unit_orders::get_searched_move_points(const Move_to& order) -> int
+{
+    return order.stage.has_value() ? 0 : -1;
 }
 
 void Unit_orders::cancel_move_to(const unit_id_t unit)
@@ -176,7 +193,7 @@ void Unit_orders::stop_move_to(const unit_id_t unit, const std::string& reason)
 {
     const std::optional<Tile_coordinate> target = get_move_to(unit);
     if (target.has_value()) {
-        m_ends.push_back(Order_end{.unit = unit, .target = target.value(), .reason = reason});
+        m_ends.push_back(Order_end{.unit = unit, .target = target.value(), .kind = Order_end_kind::stopped, .reason = reason});
         cancel_move_to(unit);
     }
 }
@@ -266,6 +283,18 @@ auto Unit_orders::find_next_stage(const Tiles& tiles, const Game_state& state, c
     return true;
 }
 
+// No hex is tried twice in an order, so this happens a bounded number of times
+auto Unit_orders::find_next_place(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) const -> bool
+{
+    order.given_up.push_back(order.place.value_or(order.target));
+    const Tile_coordinate next = find_nearest_reachable(tiles, state, make_weakest(unit, order.hit_points, order.terrain_defense), order.target, m_path_mode, order.given_up);
+    if (next == unit.location) {
+        return false;
+    }
+    order.place = next;
+    return true;
+}
+
 auto Unit_orders::find_order_path(
     const Tiles&                  tiles,
     const Game_state&             state,
@@ -275,10 +304,12 @@ auto Unit_orders::find_order_path(
 ) const -> Path_result
 {
     const bool is_explored = state.known_terrain[unit.player].is_known(order.target);
-    Unit       weakest     = unit;
-    weakest.hit_points      = std::min(unit.hit_points,      order.hit_points);
-    weakest.terrain_defense = std::min(unit.terrain_defense, order.terrain_defense);
-    return find_path(tiles, state, weakest, (order.stage.has_value() && !is_explored) ? order.stage.value() : order.target, m_path_mode, out_path);
+    const Unit weakest     = make_weakest(unit, order.hit_points, order.terrain_defense);
+    if (order.rule == Target_rule::stop_when_taken) {
+        return find_path(tiles, state, weakest, order.target, m_path_mode, out_path);
+    }
+    const Tile_coordinate stage = (order.stage.has_value() && !is_explored) ? order.stage.value() : order.target;
+    return find_path_toward(tiles, state, weakest, order.place.value_or(stage), m_path_mode, out_path);
 }
 
 auto Unit_orders::must_stop_before(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate position) const -> bool
@@ -333,6 +364,9 @@ auto Unit_orders::plan_step(
     if (unit.location == order.target) {
         return Step::stop;
     }
+    if (order.place == unit.location) {
+        return Step::stop_near_target;
+    }
     const Unit_type& unit_type = tiles.get_unit_type(unit.type);
 
     find_near_enemies(state, unit, m_near_enemies);
@@ -350,7 +384,7 @@ auto Unit_orders::plan_step(
     order.terrain_defense = std::min(order.terrain_defense, unit.terrain_defense);
 
     const bool has_stages = order.stage.has_value();
-    if (has_stages && (unit.move_points <= order.waiting_move_points)) {
+    if ((order.rule == Target_rule::go_near) && (unit.move_points <= order.waiting_move_points)) {
         return Step::wait; // without a search
     }
     const bool  is_explored = state.known_terrain[unit.player].is_known(order.target);
@@ -361,6 +395,16 @@ auto Unit_orders::plan_step(
             return Step::stop;
         }
         path_result = find_order_path(tiles, state, unit, order, m_path);
+    }
+    if ((order.rule == Target_rule::go_near) && is_explored) {
+        const bool is_goal_taken = is_taken(tiles, state, unit, order.place.value_or(order.target));
+        const bool can_go        = (path_result == Path_result::ok) && !must_stop_before(tiles, state, unit, m_path.front()) && (!is_goal_taken || (m_path.size() > 1));
+        if (!can_go && (is_goal_taken || order.place.has_value())) {
+            if (!find_next_place(tiles, state, unit, order)) {
+                return Step::stop_near_target;
+            }
+            path_result = find_order_path(tiles, state, unit, order, m_path);
+        }
     }
     if (path_result != Path_result::ok) {
         if (has_stages && (path_result == Path_result::no_way)) {
@@ -391,7 +435,7 @@ auto Unit_orders::plan_step(
         out_stop_reason = "it is almost out of fuel";
         return Step::stop;
     }
-    order.waiting_move_points = 0;
+    order.waiting_move_points = get_searched_move_points(order);
     return Step::take;
 }
 
@@ -405,11 +449,16 @@ auto Unit_orders::take_step(const Tiles& tiles, const Game_state& state, std::st
         if (step == Step::take) {
             return Move_command{.unit = unit, .target = target};
         }
-        if (step == Step::stop) {
+        if (step != Step::wait) {
+            Order_end_kind kind = reason.empty() ? Order_end_kind::arrived : Order_end_kind::stopped;
+            if (step == Step::stop_near_target) {
+                kind   = Order_end_kind::near_target;
+                reason = "that hex was taken, and no free hex that it can reach is nearer";
+            }
             if (!reason.empty()) {
                 out_stop_reason = fmt::format("{} has stopped: {}", tiles.get_unit_type(state.find_unit(unit)->type).name, reason);
             }
-            m_ends.push_back(Order_end{.unit = unit, .target = m_move_tos[i].target, .reason = std::move(reason)});
+            m_ends.push_back(Order_end{.unit = unit, .target = m_move_tos[i].target, .kind = kind, .reason = std::move(reason)});
             m_move_tos.erase(m_move_tos.begin() + static_cast<std::ptrdiff_t>(i));
         } else {
             ++i;

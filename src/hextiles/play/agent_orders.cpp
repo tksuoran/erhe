@@ -35,8 +35,10 @@ void Agent_orders::clear()
 {
     m_ordered .clear();
     m_sentries.clear();
-    m_turn  = 0;
-    m_round = 0;
+    m_skips   .clear();
+    m_round_count = 0;
+    m_turn        = 0;
+    m_round       = 0;
 }
 
 void Agent_orders::on_view(std::vector<std::string>& out_news)
@@ -47,7 +49,9 @@ void Agent_orders::on_view(std::vector<std::string>& out_news)
     if (is_round_start) {
         m_turn  = view.turn;
         m_round = view.round;
+        ++m_round_count;
         m_ordered.clear();
+        std::erase_if(m_skips, [this](const Skip& skip) -> bool { return skip.round < (m_round_count - 1); });
     }
     std::erase_if(m_sentries, [this, &view, &out_news](Sentry& sentry) -> bool { return !update_sentry(view, sentry, out_news); });
 }
@@ -95,10 +99,30 @@ void Agent_orders::find_near_enemies(const Player_view& view, const Unit& unit, 
     }
 }
 
-void Agent_orders::skip(const unit_id_t unit)
+auto Agent_orders::skip(const unit_id_t unit) -> Skip_result
 {
+    const Unit_orders& orders          = m_control.get_orders();
+    const bool         has_other_order = orders.is_on_sentry(unit) || orders.get_move_to(unit).has_value() || is_city(m_tiles, *m_control.get_view()->find_own_unit(unit));
+    const bool         is_second       = std::any_of(
+        m_skips.begin(),
+        m_skips.end(),
+        [this, unit](const Skip& skip) -> bool { return (skip.unit == unit) && (skip.round < m_round_count); }
+    );
+    if (is_second && !has_other_order) {
+        set_sentry(unit);
+        return Skip_result::on_sentry;
+    }
     m_control.skip_unit(unit);
     add_order(unit);
+    if (!has_other_order) {
+        m_skips.push_back(Skip{.unit = unit, .round = m_round_count});
+    }
+    return Skip_result::skipped;
+}
+
+void Agent_orders::forget_skip(const unit_id_t unit)
+{
+    std::erase_if(m_skips, [unit](const Skip& skip) -> bool { return skip.unit == unit; });
 }
 
 void Agent_orders::set_sentry(const unit_id_t unit)
@@ -117,6 +141,7 @@ void Agent_orders::set_sentry(const unit_id_t unit)
 
 void Agent_orders::add_order(const unit_id_t unit)
 {
+    forget_skip(unit);
     if (!contains(m_ordered, unit)) {
         m_ordered.push_back(unit);
     }
@@ -124,6 +149,7 @@ void Agent_orders::add_order(const unit_id_t unit)
 
 void Agent_orders::remove_order(const unit_id_t unit)
 {
+    forget_skip(unit);
     std::erase(m_ordered, unit);
 }
 

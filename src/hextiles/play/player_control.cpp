@@ -506,24 +506,32 @@ auto Player_control::order_move_to(const unit_id_t unit, const Tile_coordinate t
 
 auto Player_control::order_move_toward(const unit_id_t unit, const Tile_coordinate target) -> Path_result
 {
-    const Game_state& state    = m_known.get_state();
-    const Unit&       own_unit = *state.find_unit(unit);
+    const Game_state&              state    = m_known.get_state();
+    const Unit&                    own_unit = *state.find_unit(unit);
+    std::optional<Tile_coordinate> stage;
+    Path_result                    result = Path_result::ok;
     if (!state.known_terrain[own_unit.player].is_known(target)) {
-        const Tile_coordinate stage = find_nearest_reachable(m_tiles, state, own_unit, target, m_path_mode);
+        stage = find_nearest_reachable(m_tiles, state, own_unit, target, m_path_mode);
         // When only a step that could destroy the unit leads on, the order ends at once and tells which
         const bool is_unsafe =
             (m_path_mode == Path_mode::avoid_terrain_damage) &&
             (stage == own_unit.location) &&
             (find_nearest_reachable(m_tiles, state, own_unit, target, Path_mode::fewest_move_points) != own_unit.location);
-        if ((stage != own_unit.location) || is_unsafe) {
-            m_message.clear();
-            m_orders.wake(unit);
-            m_orders.set_move_toward(state, unit, target, stage);
-            take_steps();
-            return Path_result::ok;
+        result = ((stage != own_unit.location) || is_unsafe) ? Path_result::ok : Path_result::target_not_known;
+    } else if ((target != own_unit.location) && is_taken(m_tiles, state, own_unit, target)) {
+        if (find_nearest_reachable(m_tiles, state, own_unit, target, m_path_mode) == own_unit.location) {
+            result = has_visible_enemy(target) ? Path_result::enemy_in_target : Path_result::target_taken;
         }
+    } else {
+        result = find_path(m_tiles, state, own_unit, target, m_path_mode, m_path);
     }
-    return order_move_to(unit, target);
+    m_message = (result == Path_result::ok) ? "" : c_str(result);
+    if (result == Path_result::ok) {
+        m_orders.wake(unit);
+        m_orders.set_move_toward(state, unit, target, stage);
+    }
+    take_steps();
+    return result;
 }
 
 void Player_control::take_order_ends(std::vector<Order_end>& out_ends)

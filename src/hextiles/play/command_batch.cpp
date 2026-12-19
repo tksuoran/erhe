@@ -83,7 +83,7 @@ constexpr std::size_t any_count = 1000;
 
 constexpr Command_form c_forms[]{
     {Keyword::move,      "move",      3, any_count, "move <unit> <direction> [more directions]"},
-    {Keyword::go_to,     "goto",      3, 3,         "goto <unit> <x,y>"},
+    {Keyword::go_to,     "goto",      3, any_count, "goto <unit> [more units] <x,y>"},
     {Keyword::capture,   "capture",   2, any_count, "capture <unit> [name]"},
     {Keyword::produce,   "produce",   3, any_count, "produce <city> <type>"},
     {Keyword::fire,      "fire",      3, 3,         "fire <unit> <x,y>"},
@@ -97,6 +97,12 @@ constexpr Command_form c_forms[]{
     {Keyword::resign,    "resign",    1, 1,         "resign"}
 };
 
+// After the steps of this round
+[[nodiscard]] auto count_rounds_left(const Tiles& tiles, const Map& map, const Unit& unit, const std::vector<Tile_coordinate>& path) -> int
+{
+    return std::max(1, count_rounds(tiles, map, unit, path) - 1);
+}
+
 [[nodiscard]] auto find_form(const std::string_view word) -> const Command_form*
 {
     for (const Command_form& form : c_forms) {
@@ -107,6 +113,29 @@ constexpr Command_form c_forms[]{
     return nullptr;
 }
 
+}
+
+void Command_batch::Refused_units::add(const std::string& unit, const char* const reason)
+{
+    const std::vector<Group>::iterator group = std::find_if(
+        m_groups.begin(), m_groups.end(), [reason](const Group& entry) -> bool { return std::string_view{entry.reason} == reason; }
+    );
+    ((group != m_groups.end()) ? *group : m_groups.emplace_back(Group{.reason = reason, .units = {}})).units += " " + unit;
+    ++m_count;
+}
+
+auto Command_batch::Refused_units::get_count() const -> int
+{
+    return m_count;
+}
+
+auto Command_batch::Refused_units::get_text() const -> std::string
+{
+    std::string text;
+    for (const Group& group : m_groups) {
+        text += fmt::format("{} ({})", group.units, group.reason);
+    }
+    return text;
 }
 
 Command_batch::Command_batch(const Tiles& tiles, const Agent_names& names, Player_control& control, Agent_orders& agent_orders)
@@ -121,7 +150,8 @@ auto Command_batch::get_command_formats() -> std::string
 {
     return fmt::format(
         "move u7 N NE: steps to neighbor hexes. A step into a hex with an enemy, also an unseen one, attacks; the attacker stays where it is\n"
-        "goto u7 34,12: walks there around other units and never attacks; goes on by itself at the start of your next rounds. "
+        "goto u7 34,12, or goto u7 u9 u12 34,12 for many: walks there around other units and never attacks; goes on by itself at the start of your next rounds. "
+            "When the hex is taken, the unit ends on the nearest free one, so units sent to one hex stand around it. "
             "It goes around terrain that takes hp when that way is not much longer. "
             "It stops when an enemy comes next to it, the way is blocked or the terrain of the next hex could destroy it, and the news tell it; move still goes there. "
             "The hex can be far away and not explored: the unit explores on its way there, "
@@ -131,7 +161,7 @@ auto Command_batch::get_command_formats() -> std::string
         "fire u7 34,12: one ranged shot at a hex with a seen enemy\n"
         "load u9 u7: carrier u9 takes u7 from its hex or a neighbor hex\n"
         "unload u7 SE: u7 leaves its carrier; further directions are moves\n"
-        "skip u7 u9 u12: these units do nothing more in this round; not for cities\n"
+        "skip u7 u9 u12: these units do nothing more in this round, and one skipped in two rounds in a row goes on sentry; not for cities\n"
         "sentry u7 u9: these stay where they are, also in the next rounds, until one wakes: when an enemy comes into sight within "
             "{} hexes or when it is damaged. cancel wakes one too. The news tell it, and it needs an order again\n"
         "cancel u7: forgets its goto or sentry; it needs an order again\n"
@@ -209,9 +239,7 @@ void Command_batch::update()
             continue;
         }
         if (m_goto.has_value()) {
-            const Goto_order order = m_goto.value();
-            m_goto.reset();
-            finish_goto(order);
+            go_on_goto();
             continue;
         }
         if (m_index >= m_commands.size()) {
@@ -224,6 +252,12 @@ void Command_batch::update()
     }
 }
 
+// A later own turn can have begun since
+auto Command_batch::is_turn() const -> bool
+{
+    return m_control.is_own_turn() && (m_control.get_view()->turn == m_turn);
+}
+
 auto Command_batch::begin() -> Progress
 {
     const std::optional<Tool_error> end_error = find_end();
@@ -231,9 +265,8 @@ auto Command_batch::begin() -> Progress
         end(describe_error(end_error.value()));
         return Progress::go_on;
     }
-    const bool is_turn   = m_control.is_own_turn() && (m_control.get_view()->turn == m_turn); // a later turn can have begun since
     const bool is_resign = split(m_commands[m_index]) == std::vector<std::string_view>{"resign"};
-    if (!is_turn && !is_resign) {
+    if (!is_turn() && !is_resign) {
         end(describe_error((m_index == 0) ? Tool_error::not_your_turn : Tool_error::turn_over));
         return Progress::go_on;
     }
@@ -252,18 +285,30 @@ auto Command_batch::begin() -> Progress
         succeed();
         return Progress::go_on;
     }
-    if (const Goto_order* const order = std::get_if<Goto_order>(&parsed)) {
-        return begin_goto(*order);
+    if (Goto_order* const order = std::get_if<Goto_order>(&parsed)) {
+        m_goto = std::move(*order);
+        return Progress::go_on;
     }
     if (const Pause_order* const pause = std::get_if<Pause_order>(&parsed)) {
+        std::string sentries;
+        std::size_t sentry_count = 0;
         for (const unit_id_t unit : pause->units) {
-            if (pause->kind == Pause_kind::skip) {
-                m_agent_orders.skip(unit);
-            } else {
+            if (pause->kind == Pause_kind::sentry) {
                 m_agent_orders.set_sentry(unit);
+            } else if (m_agent_orders.skip(unit) == Skip_result::on_sentry) {
+                sentries += " " + to_unit_text(unit);
+                ++sentry_count;
             }
         }
-        succeed(pause->refused.empty() ? std::string{} : fmt::format("but not for{}", pause->refused));
+        const std::string refused = pause->refused.get_text();
+        std::string       detail  = refused.empty() ? std::string{} : "but not for" + refused;
+        if (sentry_count > 0) {
+            detail += fmt::format(
+                "{}skipped in two rounds in a row, so now on sentry: {}; cancel <unit> undoes it",
+                detail.empty() ? "" : "; ", (sentry_count == pause->units.size()) ? std::string{"all"} : sentries.substr(1)
+            );
+        }
+        succeed(detail);
         return Progress::go_on;
     }
     if (Steps* const steps = std::get_if<Steps>(&parsed)) {
@@ -281,15 +326,73 @@ auto Command_batch::begin() -> Progress
     return send(command);
 }
 
-auto Command_batch::begin_goto(const Goto_order& order) -> Progress
+void Command_batch::refuse_goto(Goto_order& order, const unit_id_t unit, const char* const name, std::string&& reason) const
 {
-    m_goto = order;
-    const Path_result result = m_control.order_move_toward(order.unit, order.target);
-    if (result != Path_result::ok) {
-        m_goto.reset();
-        refuse(describe_error(get_error(result), fmt::format("{} to {}", to_unit_text(order.unit), to_text(order.target))));
+    order.refused.add(echo_text(to_unit_text(unit)), name);
+    if (order.first_refusal.empty()) {
+        order.first_refusal = std::move(reason);
     }
-    return Progress::go_on;
+}
+
+auto Command_batch::start_goto(Goto_order& order, const unit_id_t unit) -> bool
+{
+    const Unit* const own = m_control.get_view()->find_own_unit(unit);
+    if (!is_turn() || find_end().has_value() || (own == nullptr)) {
+        const Tool_error error = (own == nullptr) ? Tool_error::unknown_unit : Tool_error::turn_over;
+        refuse_goto(order, unit, get_name(error), describe_error(error, to_unit_text(unit)));
+        return false;
+    }
+    if (is_city(m_tiles, *own) || (own->carrier != no_unit_id)) {
+        const Command_result result = is_city(m_tiles, *own) ? Command_result::city_can_not_move : Command_result::unit_is_carried;
+        const Move_command   command{.unit = unit, .target = order.target};
+        refuse_goto(order, unit, get_name(result), describe_refusal(m_tiles, m_names, m_control.get_known_state(), own->player, command, result));
+        return false;
+    }
+    const Path_result result = m_control.order_move_toward(unit, order.target);
+    if (result != Path_result::ok) {
+        order.blocked.push_back({.unit = unit, .error = get_error(result)});
+        return false;
+    }
+    order.moving = unit;
+    return true;
+}
+
+void Command_batch::go_on_goto()
+{
+    Goto_order& order = m_goto.value();
+    if (order.moving != no_unit_id) {
+        m_agent_orders.add_order(order.moving);
+        order.ordered.push_back(order.moving);
+        note_way(order, order.moving);
+        order.moving = no_unit_id;
+    }
+    for (;;) {
+        while (order.next < order.units.size()) {
+            if (start_goto(order, order.units[order.next++])) {
+                return; // until its first steps are done
+            }
+        }
+        if (order.blocked.empty() || (order.ordered.size() == order.pass_begin)) {
+            break;
+        }
+        // In a dense army the units in front have to leave first
+        for (const Goto_order::Blocked& blocked : order.blocked) {
+            order.units.push_back(blocked.unit);
+        }
+        order.blocked.clear();
+        order.pass_begin = order.ordered.size();
+    }
+    for (const Goto_order::Blocked& blocked : order.blocked) {
+        refuse_goto(order, blocked.unit, get_name(blocked.error), describe_error(blocked.error, fmt::format("{} to {}", to_unit_text(blocked.unit), to_text(order.target))));
+    }
+    const Goto_order done = std::move(order);
+    m_goto.reset();
+    if (done.ordered.empty()) {
+        refuse((done.refused.get_count() == 1) ? done.first_refusal : fmt::format("none can go:{}. The first one: {}", done.refused.get_text(), done.first_refusal));
+        return;
+    }
+    const bool is_one = (done.units.size() == 1) && (done.refused.get_count() == 0);
+    succeed(is_one ? describe_goto(done) : describe_many_goto(done));
 }
 
 // All of them, however many: the agent copies the ids
@@ -383,36 +486,93 @@ void Command_batch::on_step_done()
     }
 }
 
-void Command_batch::finish_goto(const Goto_order& order)
+// After the first steps of the unit; for the answer about many
+void Command_batch::note_way(Goto_order& order, const unit_id_t unit_id) const
 {
-    m_agent_orders.add_order(order.unit);
-    const Unit* const unit = m_control.get_view()->find_own_unit(order.unit);
-    if (unit == nullptr) {
-        succeed(fmt::format("{} is lost", to_unit_text(order.unit)));
-        return;
-    }
-    if (unit->location == order.target) {
-        succeed("arrived");
-        return;
-    }
-    if (!m_control.get_orders().get_move_to(order.unit).has_value()) {
-        succeed(fmt::format("stopped at {}, see news", to_text(unit->location)));
+    const Unit* const unit = m_control.get_view()->find_own_unit(unit_id);
+    if ((order.units.size() == 1) || (unit == nullptr) || !m_control.get_orders().get_move_to(unit_id).has_value()) {
         return;
     }
     const Game_state&            state = m_control.get_known_state();
     std::vector<Tile_coordinate> path;
-    static_cast<void>(m_control.get_orders().find_way(m_tiles, state, order.unit, path)); // an order without a way has ended
+    static_cast<void>(m_control.get_orders().find_way(m_tiles, state, unit_id, path));
+    const Way_damage damage = get_way_damage(m_tiles, state, *unit, path);
+    const int        rounds = count_rounds_left(m_tiles, state.map, *unit, path);
+    order.min_rounds      = (order.min_rounds == 0) ? rounds : std::min(order.min_rounds, rounds);
+    order.max_rounds      = std::max(order.max_rounds, rounds);
+    order.max_damage      = std::max(order.max_damage, damage.max_damage);
+    order.damaged_count  += (damage.max_damage > 0)      ? 1 : 0;
+    order.may_stop_count += damage.stop_hex.has_value() ? 1 : 0;
+}
+
+auto Command_batch::describe_many_goto(const Goto_order& order) const -> std::string
+{
+    // Counted now: an order can have ended while the units after it took their steps
+    int moving_count  = 0;
+    int arrived_count = 0;
+    int stopped_count = 0;
+    int lost_count    = 0;
+    for (const unit_id_t id : order.ordered) {
+        const Unit* const unit = m_control.get_view()->find_own_unit(id);
+        if (unit == nullptr) {
+            ++lost_count;
+        } else if (unit->location == order.target) {
+            ++arrived_count;
+        } else if (m_control.get_orders().get_move_to(id).has_value()) {
+            ++moving_count;
+        } else {
+            ++stopped_count;
+        }
+    }
+    std::string text;
+    const auto  add = [&text](const int count, const std::string& what) -> void {
+        if (count > 0) {
+            text += fmt::format("{}{} {}", text.empty() ? "" : ", ", count, what);
+        }
+    };
+    if (m_control.get_known_state().known_terrain[m_control.get_view()->player].is_known(order.target)) {
+        const std::string rounds = (order.min_rounds == order.max_rounds) ? fmt::format("{}", order.max_rounds) : fmt::format("{}-{}", order.min_rounds, order.max_rounds);
+        add(moving_count, fmt::format("on the way with {} more rounds", rounds));
+    } else {
+        add(moving_count, "on the way, the hex is not explored");
+    }
+    add(arrived_count, "arrived");
+    add(stopped_count, "stopped, see news");
+    add(lost_count,    "lost");
+    if (order.damaged_count > 0) {
+        text += fmt::format("; terrain on the way can take hp of {}, up to {} of one", order.damaged_count, order.max_damage);
+    }
+    if (order.may_stop_count > 0) {
+        text += fmt::format("; {} may stop before a hex that could destroy them", order.may_stop_count);
+    }
+    const std::string refused = order.refused.get_text();
+    return refused.empty() ? text : fmt::format("{}; not for{}", text, refused);
+}
+
+auto Command_batch::describe_goto(const Goto_order& order) const -> std::string
+{
+    const unit_id_t   unit_id = order.ordered.front();
+    const Unit* const unit    = m_control.get_view()->find_own_unit(unit_id);
+    if (unit == nullptr) {
+        return fmt::format("{} is lost", to_unit_text(unit_id));
+    }
+    if (unit->location == order.target) {
+        return "arrived";
+    }
+    if (!m_control.get_orders().get_move_to(unit_id).has_value()) {
+        return fmt::format("stopped at {}, see news", to_text(unit->location));
+    }
+    const Game_state&            state = m_control.get_known_state();
+    std::vector<Tile_coordinate> path;
+    static_cast<void>(m_control.get_orders().find_way(m_tiles, state, unit_id, path)); // an order without a way has ended
     const std::string damage = describe_way_damage(get_way_damage(m_tiles, state, *unit, path), unit->hit_points);
     if (!state.known_terrain[unit->player].is_known(order.target)) {
-        succeed(
-            fmt::format(
-                "at {}, goes on to {}, {} hexes away and not explored{}",
-                to_text(unit->location), to_text(order.target), state.map.distance(unit->location, order.target), damage
-            )
+        return fmt::format(
+            "at {}, goes on to {}, {} hexes away and not explored{}",
+            to_text(unit->location), to_text(order.target), state.map.distance(unit->location, order.target), damage
         );
-        return;
     }
-    succeed(fmt::format("at {}, {} hexes to go, {} more rounds{}", to_text(unit->location), path.size(), std::max(1, count_rounds(m_tiles, state.map, *unit, path) - 1), damage));
+    return fmt::format("at {}, {} hexes to go, {} more rounds{}", to_text(unit->location), path.size(), count_rounds_left(m_tiles, state.map, *unit, path), damage);
 }
 
 void Command_batch::add_line(const std::string& text)
@@ -491,30 +651,56 @@ auto Command_batch::parse_steps(const std::vector<std::string_view>& words) cons
     return steps;
 }
 
-// goto and fire
-auto Command_batch::parse_target(const std::vector<std::string_view>& words) const -> Parsed_command
+auto Command_batch::parse_map_hex(const std::string_view text, Tile_coordinate& out_hex) const -> std::optional<Parse_error>
 {
-    unit_id_t                        unit_id    = no_unit_id;
-    const std::optional<Parse_error> unit_error = find_unit(words[1], unit_id);
-    if (unit_error.has_value()) {
-        return unit_error.value();
-    }
-    const std::optional<Tile_coordinate> target = parse_hex(words[2]);
-    if (!target.has_value()) {
-        return Parse_error{.error = Tool_error::bad_hex, .values = echo_text(words[2])};
+    const std::optional<Tile_coordinate> hex = parse_hex(text);
+    if (!hex.has_value()) {
+        return Parse_error{.error = Tool_error::bad_hex, .values = echo_text(text)};
     }
     const Map& map = m_control.get_known_state().map;
-    if (!map.contains(target.value())) {
-        return Parse_error{.error = Tool_error::hex_not_on_map, .values = fmt::format("{} on a map of {}x{}", to_text(target.value()), map.width(), map.height())};
+    if (!map.contains(hex.value())) {
+        return Parse_error{.error = Tool_error::hex_not_on_map, .values = fmt::format("{} on a map of {}x{}", to_text(hex.value()), map.width(), map.height())};
     }
-    if (words[0] == "fire") {
-        return Game_command{Ranged_attack_command{.unit = unit_id, .target = target.value()}};
+    out_hex = hex.value();
+    return std::nullopt;
+}
+
+// fire
+auto Command_batch::parse_target(const std::vector<std::string_view>& words) const -> Parsed_command
+{
+    Ranged_attack_command      command;
+    std::optional<Parse_error> error = find_unit(words[1], command.unit);
+    if (!error.has_value()) {
+        error = parse_map_hex(words[2], command.target);
     }
-    const Unit& unit = *m_control.get_view()->find_own_unit(unit_id);
-    if (is_city(m_tiles, unit) || (unit.carrier != no_unit_id)) {
-        return Game_command{Move_command{.unit = unit_id, .target = target.value()}}; // the rules refuse it with the reason
+    return error.has_value() ? Parsed_command{error.value()} : Parsed_command{Game_command{command}};
+}
+
+// The units that can go do so also when others of the list can not
+auto Command_batch::parse_goto(const std::vector<std::string_view>& words) const -> Parsed_command
+{
+    Goto_order                 order;
+    std::optional<Parse_error> first_error;
+    for (std::size_t i = 1; (i + 1) < words.size(); ++i) {
+        if (parse_hex(words[i]).has_value() && parse_hex(words.back()).has_value()) {
+            return Parse_error{.error = Tool_error::extra_argument, .values = "one hex, the last word"};
+        }
+        unit_id_t                  unit  = no_unit_id;
+        std::optional<Parse_error> error = find_unit(words[i], unit);
+        if (error.has_value()) {
+            order.refused.add(echo_text(words[i]), get_name(error->error));
+            if (!first_error.has_value()) {
+                first_error = std::move(error);
+            }
+        } else if (std::find(order.units.begin(), order.units.end(), unit) == order.units.end()) {
+            order.units.push_back(unit);
+        }
     }
-    return Goto_order{.unit = unit_id, .target = target.value()};
+    if (order.units.empty()) {
+        return first_error.value();
+    }
+    const std::optional<Parse_error> hex_error = parse_map_hex(words.back(), order.target);
+    return hex_error.has_value() ? Parsed_command{hex_error.value()} : Parsed_command{std::move(order)};
 }
 
 auto Command_batch::parse_production(const std::vector<std::string_view>& words, const std::string_view rest) const -> Parsed_command
@@ -556,7 +742,7 @@ auto Command_batch::parse_pause(const std::vector<std::string_view>& words, cons
             order.units.push_back(unit);
             continue;
         }
-        order.refused += fmt::format(" {} ({})", echo_text(words[i]), get_name(error->error));
+        order.refused.add(echo_text(words[i]), get_name(error->error));
         if (!first_error.has_value()) {
             first_error = std::move(error);
         }
@@ -596,7 +782,7 @@ auto Command_batch::parse(const std::string_view text) const -> Parsed_command
     switch (form->keyword) {
         case Keyword::move:
         case Keyword::unload:    return parse_steps(words);
-        case Keyword::go_to:
+        case Keyword::go_to:     return parse_goto(words);
         case Keyword::fire:      return parse_target(words);
         case Keyword::produce:   return parse_production(words, get_rest(text, 2));
         case Keyword::skip:      return parse_pause(words, Pause_kind::skip);

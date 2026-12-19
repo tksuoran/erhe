@@ -2534,7 +2534,7 @@ def command_and_end_round(agent, commands, notes):
     is_error, last_text = agent.call("command", {"commands": [*orders, "end_round"]})
     notes.append(f"{agent.name} {orders} -> {last_text!r}")
     agent.skip_count += 1
-    if not last_text.startswith("".join(f"{i + 1} ok\n" for i in range(len(orders) + 1))):
+    if not re.match("".join(rf"{i + 1} ok(: skipped in two rounds in a row, .*)?\n" for i in range(len(orders) + 1)), last_text):
         check("GAME OVER" in last_text, f"the ids of a refused end_round are enough for the missing orders: {last_text[:200]!r}")
     return text + last_text
 
