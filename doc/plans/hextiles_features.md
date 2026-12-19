@@ -13,6 +13,8 @@ without planning each hex. The games of AI agents ([hextiles_agents.md](hextiles
 - The turn limit is a game parameter that is off by default.
 - "Stop before AI route planning and other AI additions. Document those as future work. Then I test the game against bot myself." (user, 2026-12-19)
 - "I test after 1-5 is implemented" (user, 2026-12-19): the hold is lifted for F6, B1, B2, F8 and F9, in this order. F7 and the game of AI agents stay held.
+- "We can defer AI/llm support from the features to later time, for now only C++ bots are needed" (user, 2026-12-19): the steps build what the bot needs. What only
+  LLM agents use (tools, orders, texts) is future work; what is built for them stays and keeps working.
 
 ## Harness
 
@@ -90,11 +92,9 @@ The bot and the other features (asked by the user, 2026-12-19: "Can we improve b
 is kept only when the new bot wins more than half of 80 games against the bot before it, with sides and seeds swapped, or, where the feature is rare, when it is
 not weaker and a test shows the use.
 
-F6. Way queries for AI players. `get_route {unit or type, from, to}`: rounds, terrain damage, the fuel at the end and whether the way back to an own city or
-carrier is in reach; without a way its cause, the nearest hex that can be reached, and which of the types that can be made now get there, also in a
-carrier (by ship, by air, by parachute). A `goto` to terrain that the unit can not enter goes to the nearest hex that it can, and says so. A `goto` of an aircraft
-that would run out of fuel is refused, with the farthest hex that leaves a way back; `goto! ` overrides it.
-The bot uses the same class from this step on: it goes around terrain that takes hit points (`avoid_terrain_damage`), compares targets by the rounds of the way, and a unit with
+F6. Way queries. One class in `play/` answers in values: rounds, terrain damage, the fuel at the end and whether the way back to an own city or carrier is in reach;
+without a way its cause and the nearest hex that can be reached; and which ways by carrier are open in principle (by ship, by air, by parachute).
+The bot uses it from this step on: it goes around terrain that takes hit points (`avoid_terrain_damage`), compares targets by the rounds of the way, and a unit with
 fuel turns back by the way home, where it takes the straight distance now.
 
 B1. Hide, disband, shell. A unit that stays and is weaker than what can reach it hides where the terrain allows, and submarines dive before they come into range of an
@@ -106,7 +106,7 @@ shortens a way of heavy units that they take often or opens a region (`region_ma
 
 Messages stay unused by the bot.
 
-F8. Transport for AI players, by sea and by air. `transport u7 u9 to 34,12 with u20`, where `with` can be left out. One planner (a class of its own in `play/`)
+F8. Transport by sea and by air. One planner (a class of its own in `play/`), given units, a target and the carriers that may be used,
 compares every way that the rules allow and takes the one with the fewest rounds that is safe enough:
 
 - by ship: load at a shore, also from the neighbor hex, land at a shore next to land that leads to the target;
@@ -114,11 +114,10 @@ compares every way that the rules allow and takes the one with the fewest rounds
 - by parachute: load in an own city, drop next to or near the target, only types with `has_parachute`; the only way that needs neither a shore
   nor a city at the target. The terrain of the hex to drop on counts as for any move, and so does what the player knows of enemies in range.
 
-Helicopters (heavy ground units) and aircraft carriers (aircraft that use one as a base) go through the same planner. The order sends the units and the carrier to the
+Helicopters (heavy ground units) and aircraft carriers (aircraft that use one as a base) go through the same planner. A transport in progress is an object that gives the next command: it sends the units and the carrier to the
 place to load, loads within the limits of R11, goes, unloads, and the units go on as `goto`. It goes on over rounds, waits for units that are on their
 way, says what it waits for, and tells one reason when it can not go on. Ships and aircraft keep enough fuel to come back to an own city or carrier; an
-aircraft that can not is refused unless the order says it may be lost. `get_route` (F6) names the ways by ship, by air and by parachute, and why each is closed
-(no carrier, no parachute, no city, not enough fuel).
+aircraft that can not is refused. The planner tells why each way is closed (no carrier, no parachute, no city, not enough fuel).
 
 F9. The bot crosses water with the planner of F8, when its region (`region_map`) has no city left to take: it makes a ship or an air transport, whichever the planner
 prefers with the units and technology it has, fills it and lands or drops next to a city. Check: on the shipped island map two bots get a winner in most games of 20 seeds, and on One Land Mass the new bot is not weaker than the old one (80 games).
@@ -132,5 +131,9 @@ Held by the user (2026-12-19) until the user says so.
 
 F7. Standing orders. `explore u5`: goes to the unexplored hexes that are cheapest to reach, avoids terrain damage, ends when none is left
 in reach, wakes as other orders do. `road u7 34,12`: a `goto` that builds a road in each hex it passes where it can. People have both, with a key each.
+
+For LLM agents, on the classes of F6 and F8: `get_route {unit or type, from, to}` with what F6 and F8 tell; a `goto` to terrain that the unit can not enter goes to the
+nearest hex that it can, and says so; a `goto` of an aircraft that would run out of fuel is refused, with the farthest hex that leaves a way back, and `goto! ` overrides it;
+`transport u7 u9 to 34,12 with u20`, where `with` can be left out, with what it waits for and one reason when it can not go on.
 
 The seventh game of AI agents, on the island map with a turn limit (`hextiles_agents.md` 10l).
