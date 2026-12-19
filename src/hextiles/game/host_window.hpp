@@ -63,11 +63,13 @@ public:
     void set_turn_limit  (int seconds);
     void set_parameters  (const Game_parameters& parameters);
     void open_lobby      ();
+    void on_continue_opened(const std::string& file_name); // the lobby of a game that goes on from this file
     void on_lobby_opened (Host_result result); // what open_lobby() led to, also when there is no lobby
 
     [[nodiscard]] auto get_parameters() const -> const Game_parameters&;
 
 private:
+    void continued_imgui (); // in place of everything else
     void settings_imgui  ();
     void role_imgui      ();
     void players_imgui   ();
@@ -82,6 +84,7 @@ private:
     void check_name      (); // after a change of the name
 
     [[nodiscard]] auto is_lobby_open() const -> bool;
+    [[nodiscard]] auto is_continued () const -> bool; // the own lobby is the one of a game that goes on
     [[nodiscard]] auto is_observer  () const -> bool;
     [[nodiscard]] auto get_map      () const -> const Map&;
 
@@ -97,6 +100,8 @@ private:
     Land_map_size   m_land_map_size{Land_map_size::size_64x36};
     Game_parameters m_parameters;
     Host_result     m_host_result{Host_result::ok}; // of the last attempt to open the lobby or start the game
+
+    std::string     m_continued_file;
 
     std::vector<std::string> m_addresses; // of this computer, when the lobby was opened
 

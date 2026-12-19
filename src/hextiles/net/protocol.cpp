@@ -24,7 +24,7 @@ public:
     const char*    name;
 };
 
-constexpr std::array<Refusal_name, 16> refusal_names{{
+constexpr std::array<Refusal_name, 17> refusal_names{{
     {Refusal_reason::bad_message,          "bad_message"},
     {Refusal_reason::wrong_version,        "wrong_version"},
     {Refusal_reason::bad_name,             "bad_name"},
@@ -40,7 +40,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
     {Refusal_reason::wrong_definitions,    "wrong_definitions"},
     {Refusal_reason::bad_token,            "bad_token"},
     {Refusal_reason::replaced,             "replaced"},
-    {Refusal_reason::game_ended,           "game_ended"}
+    {Refusal_reason::game_ended,           "game_ended"},
+    {Refusal_reason::no_seat,              "no_seat"}
 }};
 
 [[nodiscard]] auto to_text(const Json& json) -> std::string
@@ -249,6 +250,20 @@ template <typename T>
     return items;
 }
 
+[[nodiscard]] auto read_player_message(Json_reader& reader) -> Player_message
+{
+    Player_message message{
+        .number   = reader.get_integer("number",   1),
+        .sender   = reader.get_integer("sender",   0, max_player_count - 1),
+        .receiver = reader.get_integer("receiver", no_player, max_player_count - 1),
+        .turn     = reader.get_integer("turn",     0),
+        .text     = reader.get_string("text")
+    };
+    if (!is_valid_player_message(message.text)) {
+        reader.fail();
+    }
+    return message;
+}
 
 [[nodiscard]] auto read_view_update(Json_reader& reader) -> View_update
 {
@@ -309,7 +324,20 @@ auto c_str(const Refusal_reason reason) -> const char*
         case Refusal_reason::bad_token:            return "The host has no place for you in its game";
         case Refusal_reason::replaced:             return "You came back to the game from another program";
         case Refusal_reason::game_ended:           return "The host has closed the game";
+        case Refusal_reason::no_seat:              return "The game goes on with its old players, and no free place has this name";
         default:                                   return "?";
+    }
+}
+
+auto c_str(const Message_result result) -> const char*
+{
+    switch (result) {
+        case Message_result::ok:           return "OK";
+        case Message_result::bad_text:     return "A message has 1 to 200 characters and no line breaks";
+        case Message_result::bad_receiver: return "There is no such other player";
+        case Message_result::round_limit:  return "You have sent 10 messages in this round; wait for the next one";
+        case Message_result::game_limit:   return "You have sent 1000 messages in this game, which is the most";
+        default:                           return "?";
     }
 }
 
@@ -334,6 +362,25 @@ auto encode(const Rejoin_message& message) -> std::string
 auto encode(const Note_message& message) -> std::string
 {
     return to_text(Json{{"type", "note"}, {"text", message.text}});
+}
+
+auto encode(const Send_message_message& message) -> std::string
+{
+    return to_text(Json{{"type", "send_message"}, {"request", message.request}, {"receiver", message.receiver}, {"text", message.text}});
+}
+
+auto encode(const Player_messages_message& message) -> std::string
+{
+    Json messages = Json::array();
+    for (const Player_message& entry : message.messages) {
+        messages.push_back(Json{{"number", entry.number}, {"sender", entry.sender}, {"receiver", entry.receiver}, {"turn", entry.turn}, {"text", entry.text}});
+    }
+    return to_text(Json{{"type", "messages"}, {"messages", std::move(messages)}});
+}
+
+auto encode(const Message_result_message& message) -> std::string
+{
+    return to_text(Json{{"type", "message_result"}, {"request", message.request}, {"result", static_cast<unsigned int>(message.result)}});
 }
 
 auto encode(const Alive_message&) -> std::string
@@ -363,6 +410,10 @@ auto encode(const Welcome_message& message) -> std::string
 
 auto encode(const Lobby_message& message) -> std::string
 {
+    Json seat_states = Json::array();
+    for (const Seat_state state : message.lobby.seat_states) {
+        seat_states.push_back(static_cast<unsigned int>(state));
+    }
     return to_text(
         Json{
             {"type",             "lobby"},
@@ -373,7 +424,9 @@ auto encode(const Lobby_message& message) -> std::string
             {"max_player_count", message.lobby.max_player_count},
             {"map_width",        message.lobby.map_width},
             {"map_height",       message.lobby.map_height},
-            {"parameters",       to_json(message.lobby.parameters)}
+            {"parameters",       to_json(message.lobby.parameters)},
+            {"seat_states",      std::move(seat_states)},
+            {"turn",             message.lobby.turn}
         }
     );
 }
@@ -442,7 +495,11 @@ auto encode(const Refusal_message& message) -> std::string
             name = refusal_name.name;
         }
     }
-    return to_text(Json{{"type", "refusal"}, {"version", protocol_version}, {"reason", name}});
+    Json json{{"type", "refusal"}, {"version", protocol_version}, {"reason", name}};
+    if (!message.free_names.empty()) {
+        json["free_names"] = message.free_names;
+    }
+    return to_text(json);
 }
 
 auto decode_client_message(const std::string_view text) -> std::optional<Client_message>
@@ -471,6 +528,10 @@ auto decode_client_message(const std::string_view text) -> std::optional<Client_
         Note_message message{.text = reader.get_string("text")};
         const bool   is_ok = reader.is_ok() && is_valid_note(message.text);
         return is_ok ? std::optional<Client_message>{std::move(message)} : std::nullopt;
+    }
+    if (type == "send_message") {
+        Send_message_message message{.request = reader.get_u32("request"), .receiver = reader.get_integer("receiver"), .text = reader.get_string("text")};
+        return reader.is_ok() ? std::optional<Client_message>{std::move(message)} : std::nullopt;
     }
     if (type == "alive") {
         return Alive_message{};
@@ -506,6 +567,14 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
         lobby_message.lobby.map_height       = reader.get_integer("map_height", 0, Map::max_tile_count);
         lobby_message.lobby.parameters       = read_parameters(reader, json);
         lobby_message.player                 = reader.get_integer("player", 0, static_cast<int>(lobby_message.lobby.player_names.size()) - 1);
+        lobby_message.lobby.turn             = reader.get_integer("turn", 0);
+        const Json& seat_states = reader.get_array("seat_states");
+        if (!seat_states.empty() && (seat_states.size() != lobby_message.lobby.player_names.size())) {
+            return std::nullopt;
+        }
+        for (const Json& state : seat_states) {
+            lobby_message.lobby.seat_states.push_back(static_cast<Seat_state>(reader.to_integer(state, 0, static_cast<int>(Seat_state::dropped))));
+        }
         message = std::move(lobby_message);
     } else if (type == "game_start") {
         Game_start_message start_message;
@@ -533,6 +602,13 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
             .request = reader.get_u32("request"),
             .result  = static_cast<Command_result>(reader.get_integer("result", 0, static_cast<int>(Command_result::game_over)))
         };
+    } else if (type == "messages") {
+        message = Player_messages_message{.messages = read_list(reader, "messages", read_player_message)};
+    } else if (type == "message_result") {
+        message = Message_result_message{
+            .request = reader.get_u32("request"),
+            .result  = static_cast<Message_result>(reader.get_integer("result", 0, static_cast<int>(Message_result::game_limit)))
+        };
     } else if (type == "refusal") {
         const std::string name = reader.get_string("reason");
         Refusal_message   refusal;
@@ -541,7 +617,10 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
                 refusal.reason = refusal_name.reason;
             }
         }
-        message = refusal;
+        if (reader.has("free_names")) {
+            refusal.free_names = reader.get_player_names("free_names");
+        }
+        message = std::move(refusal);
     } else {
         return std::nullopt;
     }

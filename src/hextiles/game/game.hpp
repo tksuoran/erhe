@@ -4,6 +4,7 @@
 #include "game/host_window.hpp"
 #include "game/join_window.hpp"
 #include "game/map_presenter.hpp"
+#include "game/messages_window.hpp"
 #include "game/replay_window.hpp"
 #include "game/replays_window.hpp"
 #include "game/reports_window.hpp"
@@ -62,6 +63,11 @@ private:
     bool                  m_is_pressed{false};
 };
 
+enum class Start_policy : unsigned int {
+    by_hand = 0,
+    when_complete // as soon as each seat is taken, for a program without a window
+};
+
 // Owns the session of a network game, the bots that play in it from this process, and the windows to host, join, play and observe it
 class Game
 {
@@ -89,10 +95,14 @@ public:
     void request_leave (); // closes the session and hides the windows of the game
     void request_add_bot(); // to the own lobby
     void request_open_recording(const std::filesystem::path& path); // shown with the windows of observing, with no session
+    // Opens the lobby of a recorded game that has no winner; the replays window tells why when it can not go on.
+    // The port of the last hosted game unless given, and 60 seconds for the turns of agents and bots.
+    void request_continue(const std::filesystem::path& path, std::optional<int> port, std::optional<int> turn_limit_seconds, Start_policy start_policy);
     void on_hosted_game_started(); // a host with a seat gets a view, the one that observes is shown the game by the next update()
     [[nodiscard]] auto has_request() const -> bool;
     [[nodiscard]] auto can_add_bot() const -> bool;
     [[nodiscard]] auto get_bot_count() const -> std::size_t; // of this process
+    [[nodiscard]] auto get_host_port() const -> int; // of the last own lobby
     [[nodiscard]] auto is_observer() const -> bool; // this computer hosts and has no seat
     [[nodiscard]] auto is_reviewing() const -> bool; // a recording from a file is shown
     [[nodiscard]] auto get_reviewed_path() const -> const std::filesystem::path&;
@@ -111,6 +121,7 @@ public:
     [[nodiscard]] auto get_host_window   () -> Host_window&;
     [[nodiscard]] auto get_join_window   () -> Join_window&;
     [[nodiscard]] auto get_replays_window() -> Replays_window&;
+    [[nodiscard]] auto get_messages_window() -> Messages_window&;
     [[nodiscard]] auto get_map_presenter () -> Map_presenter&;
 
     void set_view_settings (const View_settings& settings); // takes effect at once
@@ -164,7 +175,22 @@ private:
         std::filesystem::path path;
     };
 
-    using Session_request = std::variant<Host_request, Join_request, Rejoin_request, Leave_request, Add_bot_request, Observe_request, Open_recording_request>;
+    class Continue_request
+    {
+    public:
+        std::filesystem::path path;
+        std::optional<int>    port;
+        std::optional<int>    turn_limit_seconds;
+        Start_policy          start_policy{Start_policy::by_hand};
+    };
+
+    class Start_request
+    {
+    };
+
+    using Session_request = std::variant<
+        Host_request, Join_request, Rejoin_request, Leave_request, Add_bot_request, Observe_request, Open_recording_request, Continue_request, Start_request
+    >;
 
     void carry_out  (const Host_request&   request);
     void carry_out  (const Join_request&   request);
@@ -173,6 +199,12 @@ private:
     void carry_out  (const Add_bot_request& request);
     void carry_out  (const Observe_request& request);
     void carry_out  (const Open_recording_request& request);
+
+    void carry_out  (const Continue_request& request);
+    void carry_out  (const Start_request& request);
+
+    [[nodiscard]] auto open_host(Host_settings settings) -> Host_result; // a new host session
+    void add_bot    (const std::string& name);
 
     void show_source(Map_view_source& source, Player_control* control);
     void poll_bots  ();
@@ -209,7 +241,8 @@ private:
     Replay_control            m_replay_control;
     Map_view_source*          m_source       {&m_control};
     int                       m_bot_count    {0}; // joined so far, for their seeds
-    int                       m_bot_port     {0}; // of the own host session
+    int                       m_host_port    {0}; // of the own host session; the bots use it too
+    Start_policy              m_start_policy {Start_policy::by_hand};
     View_settings_store       m_view_settings_store;
     double                    m_time_s       {0.0};  // of the last update()
     double                    m_time_behind_s{0.0};  // of the animation, after it stood still
@@ -231,6 +264,7 @@ private:
     Replay_window             m_replay_window;
     Replays_window            m_replays_window;
     Reports_window            m_reports_window;
+    Messages_window           m_messages_window;
     Selection_window          m_selection_window;
 
     std::vector<std::unique_ptr<Game_key_command>> m_key_commands;

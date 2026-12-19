@@ -29,7 +29,7 @@ namespace hextiles {
 
 namespace {
 
-constexpr std::size_t   summary_tail_size = 192 * 1024; // the list reads this much of the end of a file, and more while it has notes only
+constexpr std::size_t   summary_tail_size = 192 * 1024; // the list reads this much of the end of a file, and more while it has notes and messages only
 constexpr std::uint64_t max_notes_size    = 32 * 1024 * 1024; // of all players, with the escaped characters of JSON
 constexpr std::size_t   read_chunk_size   = 64 * 1024;
 constexpr int           max_parameter     = 1000;
@@ -310,6 +310,16 @@ private:
     return Win_reason::none;
 }
 
+// Files of older programs do not tell it. Their host has a seat when a human is the first player, as far as the file shows.
+[[nodiscard]] auto read_host_role(const Json& json, Recording_header& header) -> bool
+{
+    Json_reader reader{json};
+    header.host_role = reader.has("host_role")                            ? reader.get_host_role("host_role")
+                     : (header.players.front().kind == Seat_kind::human) ? Host_role::player
+                                                                          : Host_role::observer;
+    return reader.is_ok();
+}
+
 [[nodiscard]] auto read_started(const Json& json, std::int64_t& out_started) -> bool
 {
     Json_reader reader{json};
@@ -476,6 +486,7 @@ public:
         Recording_header header;
         const bool       is_ok =
             read_players(json, header.players) &&
+            read_host_role(json, header) &&
             read_parameters_object(json, header.parameters) &&
             read_map_object(json, header.map) &&
             is_definitions_array(json) &&
@@ -560,6 +571,24 @@ public:
             recording.notes.push_back(std::move(note));
             return std::nullopt;
         }
+        if (type == "message") {
+            Recorded_message message;
+            message.player   = reader.get_integer("player",   0,         player_count - 1);
+            message.receiver = reader.get_integer("receiver", no_player, player_count - 1);
+            message.position = reader.get_u64("position");
+            message.text     = reader.get_string("text");
+            if (!reader.is_ok() || !is_valid_player_message(message.text) || (message.receiver == message.player)) {
+                return "it is no valid message";
+            }
+            if (message.position != recording.commands.size()) {
+                return "its position is not the number of commands before it";
+            }
+            if (recording.messages.size() >= static_cast<std::size_t>(max_game_message_count) * static_cast<std::size_t>(max_player_count)) {
+                return "the recording has too many messages";
+            }
+            recording.messages.push_back(std::move(message));
+            return std::nullopt;
+        }
         if (type == "turn_end") {
             return check_turn_end(json, recording);
         }
@@ -640,14 +669,14 @@ private:
 }
 
 enum class Tail_content : unsigned int {
-    notes_only = 0, // the end of the game can be before them
+    texts_only = 0, // notes and messages: the end of the game can be before them
     other
 };
 
 // Takes the winner and the turn from the last lines of a file, which are complete
 [[nodiscard]] auto read_last_lines(std::string_view lines, Recording_summary& summary) -> Tail_content
 {
-    Tail_content content = Tail_content::notes_only;
+    Tail_content content = Tail_content::texts_only;
     while (!lines.empty()) {
         lines.remove_suffix(1);
         const std::size_t previous = lines.rfind('\n');
@@ -656,7 +685,7 @@ enum class Tail_content : unsigned int {
         const Json        line_json = parse(line);
         Json_reader       reader{line_json};
         const std::string type = reader.get_string("type");
-        if (reader.is_ok() && (type == "note")) {
+        if (reader.is_ok() && ((type == "note") || (type == "message"))) {
             continue;
         }
         content = Tail_content::other;
@@ -782,7 +811,7 @@ auto read_recording_text(const Tiles& tiles, const std::string_view text) -> Rec
     return result;
 }
 
-auto read_recording_file(const Tiles& tiles, const std::filesystem::path& path) -> Recording_result
+auto read_recording_bytes(const std::filesystem::path& path, std::string& out_text) -> Recording_result
 {
     Native_file file;
     std::string error;
@@ -797,13 +826,20 @@ auto read_recording_file(const Tiles& tiles, const std::filesystem::path& path) 
     if (size > max_recording_file_size) {
         return make_result(Recording_status::too_large, fmt::format("The file has {} bytes, the limit is {}", size, max_recording_file_size));
     }
-    std::string text(static_cast<std::size_t>(size), '\0');
+    out_text.assign(static_cast<std::size_t>(size), '\0');
     std::size_t count = 0;
-    if (!file.read(text.data(), text.size(), count)) {
+    if (!file.read(out_text.data(), out_text.size(), count)) {
         return make_result(Recording_status::cannot_open, "The file can not be read");
     }
-    text.resize(count);
-    return read_recording_text(tiles, text);
+    out_text.resize(count);
+    return {};
+}
+
+auto read_recording_file(const Tiles& tiles, const std::filesystem::path& path) -> Recording_result
+{
+    std::string            text;
+    const Recording_result result = read_recording_bytes(path, text);
+    return (result.recording_status == Recording_status::ok) ? read_recording_text(tiles, text) : result;
 }
 
 auto read_recording_summary(const Tiles& tiles, const std::filesystem::path& path) -> Recording_summary
@@ -860,7 +896,7 @@ auto read_recording_summary(const Tiles& tiles, const std::filesystem::path& pat
         return summary;
     }
 
-    // The last lines tell how far the game went. Only notes follow the end of a game, so a tail of notes is read again longer.
+    // The last lines tell how far the game went. Only notes and messages follow the end of a game, so a tail of them is read again longer.
     std::string tail;
     for (std::uint64_t tail_size = summary_tail_size;; tail_size *= 4) {
         const std::uint64_t tail_start = std::max<std::uint64_t>(header_size, (summary.file_size > tail_size) ? (summary.file_size - tail_size) : 0u);
@@ -980,6 +1016,7 @@ auto Recording_writer::open(
         {"definition_hash", header.definition_hash},
         {"started",         started},
         {"players",         players},
+        {"host_role",       static_cast<unsigned int>(header.host_role)},
         {"parameters", Json{
             {"seed",                  parameters.seed},
             {"coastal_city_count",    parameters.coastal_city_count},
@@ -997,6 +1034,14 @@ auto Recording_writer::open(
     };
     write_line(to_line(line), max_recording_header_size);
     return !has_failed();
+}
+
+void Recording_writer::write_lines(const std::string_view lines)
+{
+    std::string error;
+    if (m_error.empty() && m_file && !m_file->write_all(lines, error)) {
+        m_error = fmt::format("The file {} can not be written: {}", m_path.string(), error);
+    }
 }
 
 void Recording_writer::write_line(const std::string& line, const std::size_t limit)
@@ -1071,6 +1116,14 @@ void Recording_writer::write_command(const Tiles& tiles, const Game_state& state
 void Recording_writer::write_note(const Recorded_note& note)
 {
     write_line(to_line(Json{{"type", "note"}, {"player", note.player}, {"position", note.position}, {"text", note.text}}), max_recording_line_size);
+}
+
+void Recording_writer::write_message(const Recorded_message& message)
+{
+    write_line(
+        to_line(Json{{"type", "message"}, {"player", message.player}, {"receiver", message.receiver}, {"position", message.position}, {"text", message.text}}),
+        max_recording_line_size
+    );
 }
 
 auto Recording_writer::has_failed() const -> bool

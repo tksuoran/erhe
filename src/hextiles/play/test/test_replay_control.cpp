@@ -463,6 +463,34 @@ TEST_F(Replay_control_test, a_drag_moves_the_view_at_once_and_makes_the_reports_
     control.end_scrub();
 }
 
+// Rule R20
+TEST_F(Replay_control_test, messages_appear_for_the_whole_map_and_for_those_who_had_them)
+{
+    ASSERT_NO_FATAL_FAILURE(grow(60));
+    recording->messages.push_back(Recorded_message{.player = 1, .receiver = 0,         .position = 10, .text = "Peace? %s"});
+    recording->messages.push_back(Recorded_message{.player = 0, .receiver = no_player, .position = 30, .text = "Hello"});
+    recording->notes   .push_back(Recorded_note   {.player = 0, .position = 20, .text = "I do not trust Bob"});
+    const auto get_texts = [this]() -> std::vector<std::string> {
+        std::vector<std::string> texts;
+        for (const Report& report : control.get_reports().get_reports()) {
+            if (report.tone == Report_tone::note) {
+                texts.push_back(report.text);
+            }
+        }
+        return texts;
+    };
+    control.open(recording, Replay_source::file);
+    EXPECT_TRUE(get_texts().empty());
+    control.go_to(60);
+    EXPECT_EQ(get_texts(), (std::vector<std::string>{"Bob to Ann: Peace? %s", "Ann wrote: I do not trust Bob", "Ann to all: Hello"}));
+    control.set_view_player(1);
+    EXPECT_EQ(get_texts(), (std::vector<std::string>{"Bob to Ann: Peace? %s", "Ann to all: Hello"}));
+    recording->messages.front().receiver = no_player;
+    recording->messages.back() = Recorded_message{.player = 0, .receiver = 1, .position = 30, .text = "Hello"};
+    control.set_view_player(0);
+    EXPECT_EQ(get_texts().size(), 2u);
+}
+
 TEST_F(Replay_control_test, notes_appear_in_the_reports_of_the_whole_map_in_step_with_the_position)
 {
     ASSERT_NO_FATAL_FAILURE(grow(120));

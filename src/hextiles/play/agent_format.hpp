@@ -43,6 +43,9 @@ private:
 // What a player wrote, in quotes and on one line: nothing in it can end the quotes, break the line or be invisible
 [[nodiscard]] auto quote_name(std::string_view name) -> std::string;
 
+// The same for a message of a player, in which nothing can look like the end of the quotes or like a tag either
+[[nodiscard]] auto quote_message(std::string_view text) -> std::string;
+
 // What an agent wrote, cut to max_length characters of ASCII, for an error about it
 [[nodiscard]] auto echo_text(std::string_view text, std::size_t max_length = 40) -> std::string;
 
@@ -54,6 +57,7 @@ private:
 [[nodiscard]] auto to_player_text(int player) -> std::string;                                         // P1 is player 0
 
 // Empty when the text is not exactly that
+[[nodiscard]] auto parse_player   (std::string_view text) -> std::optional<int>; // P1 is 0; the game can have fewer players
 [[nodiscard]] auto parse_direction(std::string_view text) -> std::optional<direction_t>;
 [[nodiscard]] auto parse_unit     (std::string_view text) -> std::optional<unit_id_t>;
 [[nodiscard]] auto parse_hex      (std::string_view text) -> std::optional<Tile_coordinate>; // on any map

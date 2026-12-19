@@ -8,6 +8,7 @@
 #include "map_view_source.hpp"
 #include "path_search.hpp"
 #include "player_view.hpp"
+#include "protocol.hpp"
 #include "report.hpp"
 #include "types.hpp"
 #include "unit_orders.hpp"
@@ -31,6 +32,14 @@ class Command_answer
 public:
     uint32_t       request{0};
     Command_result result {Command_result::ok};
+};
+
+// The same for a message (rule R20)
+class Message_answer
+{
+public:
+    uint32_t       request{0};
+    Message_result result {Message_result::ok};
 };
 
 // How one player plays through a session: the selection, the commands to the selected unit, the orders that go on by
@@ -90,6 +99,15 @@ public:
     void skip_unit    (unit_id_t unit); // on the own turn; not for a city, as the next one
     void set_sentry   (unit_id_t unit);
     void take_order_ends(std::vector<Order_end>& out_ends); // as Unit_orders::take_ends()
+
+    // Messages (rule R20), to one player or to all (no_player), at any time. Returns the request of the answer, or no_request.
+    auto send_message(int receiver, const std::string& text) -> uint32_t;
+    void mark_messages_read(int number); // up to this one; a new session has none read
+    [[nodiscard]] auto get_messages            () const -> std::span<const Player_message>; // the oldest first
+    [[nodiscard]] auto get_read_message_number () const -> int;
+    [[nodiscard]] auto get_unread_message_count() const -> int; // of the others
+    [[nodiscard]] auto is_message_pending      () const -> bool; // no answer yet
+    [[nodiscard]] auto get_message_answer      () const -> const Message_answer&;
 
     [[nodiscard]] auto get_view           () const -> const Player_view* override;
     [[nodiscard]] auto is_connected       () const -> bool; // the session is not closed
@@ -157,6 +175,10 @@ private:
     int                                    m_waiting_count {0};
 
     Command_answer m_last_answer;
+
+    Message_answer m_message_answer;
+    uint32_t       m_pending_message    {0}; // 0 is none
+    int            m_read_message_number{0};
 
     uint32_t  m_pending_request{0};          // 0 is none
     unit_id_t m_stepping_unit  {no_unit_id}; // the pending command is a step of its move-to order

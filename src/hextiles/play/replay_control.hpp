@@ -58,7 +58,7 @@ public:
     void open (std::shared_ptr<const Game_recording> recording, Replay_source source = Replay_source::live);
     void close();
 
-    // Call it when the recording has a new command or note: nothing looks at it without that
+    // Call it when the recording has a new command, note or message: nothing looks at it without that
     void on_recording_grew();
 
     // Playback follows this time; call it once per frame
@@ -114,7 +114,7 @@ private:
     void rebuild      (std::size_t position, Step_kind kind); // the reports too
     void show_step    (Step_kind kind);
     void add_reports  ();
-    void add_notes_up_to(std::size_t position); // the notes that were written before it, for the whole map
+    void add_texts_up_to(std::size_t position); // the notes that were written before it, for the whole map, and the messages that the view has
     void extend_index (std::size_t count);
     [[nodiscard]] auto find_next_start(Replay_unit unit) -> std::size_t;
     void update_view  (Step_kind kind);
@@ -130,6 +130,7 @@ private:
     bool                                  m_is_scrubbing{false};
     bool                                  m_has_stale_reports{false}; // a scrub moved the position without them
     std::size_t                           m_note_cursor{0};           // the next note that has not been reported
+    std::size_t                           m_message_cursor{0};        // the same for messages
     int                                   m_report_build_count{0};
     Replay_speed                          m_speed      {Replay_speed::commands_4};
     int                                   m_view_player{no_player};

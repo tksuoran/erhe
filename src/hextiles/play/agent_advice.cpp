@@ -90,7 +90,7 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::no_commands,       "no_commands",       "Give a list of strings, for example [\"move u7 N\", \"end_round\"]."},
     Advice<Tool_error>{Tool_error::too_many_commands, "too_many_commands", "Nothing was carried out: send fewer in one call."},
     Advice<Tool_error>{Tool_error::batch_running,     "batch_running",     "The commands of the last call are still being carried out: call again."},
-    Advice<Tool_error>{Tool_error::unknown_command,   "unknown_command",   "There are move, goto, capture, produce, fire, load, unload, hide, surface, disband, build, skip, sentry, rename, cancel, end_round, resign."},
+    Advice<Tool_error>{Tool_error::unknown_command,   "unknown_command",   "There are move, goto, capture, produce, fire, load, unload, hide, surface, disband, build, skip, sentry, rename, cancel, tell, end_round, resign."},
     Advice<Tool_error>{Tool_error::missing_argument,  "missing_argument",  "Give the whole command."},
     Advice<Tool_error>{Tool_error::extra_argument,    "extra_argument",    "Give one command in each string."},
     Advice<Tool_error>{Tool_error::bad_unit,          "bad_unit",          "A unit is its id as in get_state, for example u7."},
@@ -117,6 +117,10 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::orders_missing,    "orders_missing",    "Command the units, or give them to skip or sentry by their ids; give each city produce <city> <type>; then end_round."},
     Advice<Tool_error>{Tool_error::not_for_city,      "not_for_city",      "Only units can be on sentry; a city makes something: produce <city> <type>."},
     Advice<Tool_error>{Tool_error::city_must_produce, "city_must_produce", "A city always makes something: produce <city> <type>; get_moves <city> lists what it can make. One that does needs no other order."},
+    Advice<Tool_error>{Tool_error::bad_player,        "bad_player",        "Write to another player by its id in get_state, for example tell P2 <text>, or tell all <text>."},
+    Advice<Tool_error>{Tool_error::bad_message,       "bad_message",       "A message has 1 to 200 characters in one line."},
+    Advice<Tool_error>{Tool_error::round_message_limit, "round_message_limit", "You have sent the 10 messages of this round: the next round, of anyone, allows more."},
+    Advice<Tool_error>{Tool_error::game_message_limit, "game_message_limit", "You have sent the 1000 messages that a game allows."},
     Advice<Tool_error>{Tool_error::not_sent,          "not_sent",          "The command did not go out and nothing happened: send it again."}
 };
 
@@ -350,6 +354,16 @@ auto describe_cause(const No_way_cause& cause, const Unit& unit, const Unit_orde
         case Way_obstacle::unexplored: return fmt::format("the explored hexes do not connect, the first unexplored one on the way is {}", to_text(cause.hex));
         case Way_obstacle::low_mode:   return "the unit is hidden";
         default:                       return "terrain that the unit can not enter is between";
+    }
+}
+
+auto get_error(const Message_result result) -> Tool_error
+{
+    switch (result) {
+        case Message_result::bad_receiver: return Tool_error::bad_player;
+        case Message_result::round_limit:  return Tool_error::round_message_limit;
+        case Message_result::game_limit:   return Tool_error::game_message_limit;
+        default:                           return Tool_error::bad_message;
     }
 }
 

@@ -1,5 +1,6 @@
 #include "game/game.hpp"
 
+#include "continued_game.hpp"
 #include "game_recording.hpp"
 #include "map_window.hpp"
 #include "protocol.hpp"
@@ -76,6 +77,7 @@ Game::Game(
     , m_replay_window   {imgui_renderer, imgui_windows, m_replay_control, tile_renderer}
     , m_replays_window  {imgui_renderer, imgui_windows, *this, menu_window, tiles}
     , m_reports_window  {imgui_renderer, imgui_windows, m_control, map_window}
+    , m_messages_window {imgui_renderer, imgui_windows, m_control}
     , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer, tiles}
 {
     m_control       .set_change_handler([this](const Control_change change) -> void { on_change(change); });
@@ -247,14 +249,14 @@ void Game::poll_bots()
             // A process that stood still for too long loses the connection to itself
             const bool can_return = (m_session->get_session_state() == Session_state::playing) && (client.get_end() == Session_end::connection_lost);
             const std::string token = client.get_token();
-            return !can_return || !bot->rejoin(c_bot_address, m_bot_port, token);
+            return !can_return || !bot->rejoin(c_bot_address, m_host_port, token);
         }
     );
 }
 
 auto Game::can_add_bot() const -> bool
 {
-    if ((m_host_session == nullptr) || (m_host_session->get_session_state() != Session_state::lobby)) {
+    if ((m_host_session == nullptr) || (m_host_session->get_session_state() != Session_state::lobby) || m_host_session->is_continued()) {
         return false;
     }
     const std::ptrdiff_t joining_count = std::count_if(
@@ -305,6 +307,21 @@ void Game::request_add_bot()
     m_request = Add_bot_request{};
 }
 
+void Game::request_continue(
+    const std::filesystem::path& path,
+    const std::optional<int>     port,
+    const std::optional<int>     turn_limit_seconds,
+    const Start_policy           start_policy
+)
+{
+    m_request = Continue_request{.path = path, .port = port, .turn_limit_seconds = turn_limit_seconds, .start_policy = start_policy};
+}
+
+auto Game::get_host_port() const -> int
+{
+    return m_host_port;
+}
+
 void Game::on_hosted_game_started()
 {
     if (is_observer()) {
@@ -319,21 +336,76 @@ auto Game::has_request() const -> bool
 
 void Game::carry_out(const Host_request& request)
 {
-    std::unique_ptr<Host_session> session = std::make_unique<Host_session>(m_tiles);
-    Host_session* const           host    = session.get();
-    Host_settings                 settings = request.settings;
-    settings.recording_directory = m_recording_directory;
-    set_session(std::move(session));
-    m_host_session = host;
-    m_session->set_lobby_handler([this](const Lobby_state&) -> void { m_host_window.on_lobby_changed(); });
-    host->set_recording_handler([this]() -> void { m_replay_control.on_recording_grew(); });
-    m_control.set_session(m_session.get());
-    m_bot_port  = settings.port;
-    m_bot_count = 0;
+    m_start_policy = Start_policy::by_hand;
     if (is_valid_player_name(request.settings.player_name)) { // an observer needs none
         m_connection_store.remember_host(request.settings.player_name, request.settings.port);
     }
-    m_host_window.on_lobby_opened(host->open(settings));
+    m_host_window.on_lobby_opened(open_host(request.settings));
+}
+
+auto Game::open_host(Host_settings settings) -> Host_result
+{
+    std::unique_ptr<Host_session> session = std::make_unique<Host_session>(m_tiles);
+    Host_session* const           host    = session.get();
+    settings.recording_directory = m_recording_directory;
+    set_session(std::move(session));
+    m_host_session = host;
+    m_session->set_lobby_handler(
+        [this](const Lobby_state& lobby) -> void {
+            m_host_window.on_lobby_changed();
+            const bool is_complete = std::find(lobby.seat_states.begin(), lobby.seat_states.end(), Seat_state::open) == lobby.seat_states.end();
+            if ((m_start_policy == Start_policy::when_complete) && is_complete) {
+                m_request = Start_request{};
+            }
+        }
+    );
+    host->set_recording_handler([this]() -> void { m_replay_control.on_recording_grew(); });
+    m_control.set_session(m_session.get());
+    m_host_port = settings.port;
+    m_bot_count = 0;
+    return host->open(settings);
+}
+
+void Game::carry_out(const Continue_request& request)
+{
+    m_replays_window.set_message({});
+    const std::string                           file_name = request.path.filename().string();
+    std::string                                 error;
+    const std::shared_ptr<const Continued_game> game      = load_continued_game(m_tiles, request.path, error);
+    if (!game) {
+        m_replays_window.set_message(fmt::format("{}: {}", file_name, error)); // a game that runs goes on
+        return;
+    }
+    Host_settings settings;
+    settings.port           = request.port.value_or(m_connection_store.get_settings().host_port.value_or(default_port));
+    settings.turn_limit     = std::chrono::seconds{request.turn_limit_seconds.value_or(static_cast<int>(settings.turn_limit.count()))};
+    settings.continued_game = game;
+    m_start_policy = request.start_policy;
+    const Host_result result = open_host(settings);
+    if (result != Host_result::ok) {
+        leave();
+        m_replays_window.set_message(fmt::format("{}: {} (port {})", file_name, c_str(result), settings.port));
+        return;
+    }
+    m_replays_window.hide_window();
+    m_host_window.on_continue_opened(file_name);
+    const Lobby_state lobby = m_host_session->get_lobby();
+    for (std::size_t player = 0; player < lobby.player_names.size(); ++player) {
+        if ((lobby.player_kinds[player] == Seat_kind::bot) && (lobby.seat_states[player] == Seat_state::open)) {
+            add_bot(lobby.player_names[player]);
+        }
+    }
+}
+
+void Game::carry_out(const Start_request&)
+{
+    if ((m_host_session == nullptr) || (m_host_session->get_session_state() != Session_state::lobby)) {
+        return;
+    }
+    const Host_result result = m_host_session->start_game(); // a player can have left since
+    if (result == Host_result::ok) {
+        on_hosted_game_started();
+    }
 }
 
 void Game::carry_out(const Join_request& request)
@@ -347,7 +419,10 @@ void Game::carry_out(const Join_request& request)
 void Game::carry_out(const Rejoin_request& request)
 {
     const Rejoin_ticket& ticket = request.ticket;
-    Client_session&      client = make_client_session();
+    const bool           is_same_game = m_ticket.has_value() && (m_ticket.value().token == ticket.token);
+    const int            read_number  = is_same_game ? m_control.get_read_message_number() : 0;
+    Client_session&      client       = make_client_session();
+    m_control.mark_messages_read(read_number);
     m_ticket = ticket;
     m_join_window.set_address(ticket.address, ticket.port, ticket.player_name);
     m_join_window.show_window();
@@ -369,9 +444,14 @@ void Game::carry_out(const Add_bot_request&)
     for (int number = 1; name.empty() || (std::find(names.begin(), names.end(), name) != names.end()); ++number) {
         name = fmt::format("Bot {}", number);
     }
-    ++m_bot_count;
-    std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_tiles, m_host_window.get_parameters().seed + static_cast<uint64_t>(m_bot_count));
-    if (bot->connect(c_bot_address, m_bot_port, name)) {
+    add_bot(name);
+}
+
+void Game::add_bot(const std::string& name)
+{
+    const uint64_t seed = m_host_window.get_parameters().seed + static_cast<uint64_t>(++m_bot_count);
+    std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_tiles, seed);
+    if (bot->connect(c_bot_address, m_host_port, name)) {
         m_bots.push_back(std::move(bot));
     }
 }
@@ -386,7 +466,11 @@ void Game::carry_out(const Observe_request&)
     }
     show_source(m_replay_control, nullptr);
     m_replay_control.open(recording); // calls on_change()
-    m_replay_control.play();
+    if (m_host_session->is_continued()) {
+        m_replay_control.go_live(); // what happened before was seen already
+    } else {
+        m_replay_control.play();
+    }
 }
 
 void Game::carry_out(const Open_recording_request& request)
@@ -470,6 +554,7 @@ void Game::leave()
     m_replay_window   .stop();
     m_game_window     .hide_window();
     m_reports_window  .hide_window();
+    m_messages_window .stop();
     m_selection_window.hide_window();
     if (m_session) {
         m_session->close();
@@ -512,6 +597,7 @@ void Game::hide_windows()
     m_replay_window   .hide_window();
     m_replays_window  .hide_window();
     m_reports_window  .hide_window();
+    m_messages_window .hide_window();
     m_selection_window.hide_window();
 }
 
@@ -527,7 +613,9 @@ void Game::start_play()
     m_game_window     .start();
     m_reports_window  .show_window();
     m_selection_window.show_window();
-    if (!is_commanding()) {
+    if (is_commanding()) {
+        m_messages_window.start();
+    } else {
         m_replay_window.start();
     }
 }
@@ -622,6 +710,11 @@ auto Game::get_host_window() -> Host_window&
 auto Game::get_join_window() -> Join_window&
 {
     return m_join_window;
+}
+
+auto Game::get_messages_window() -> Messages_window&
+{
+    return m_messages_window;
 }
 
 auto Game::get_map_presenter() -> Map_presenter&

@@ -50,6 +50,7 @@ private:
         std::string result;
         std::string state;
         bool        can_open{false};
+        bool        can_continue{false};
     };
 
     const Tiles&                   m_tiles;

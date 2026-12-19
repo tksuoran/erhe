@@ -5,6 +5,8 @@ erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     client_session.cpp
     client_session.hpp
+    continued_game.cpp
+    continued_game.hpp
     host_session.cpp
     host_session.hpp
     json_reader.cpp

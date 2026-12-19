@@ -1,6 +1,7 @@
 #pragma once
 
 #include "coordinate.hpp"
+#include "protocol.hpp"
 #include "types.hpp"
 #include "unit_orders.hpp"
 #include "unit_type.hpp"
@@ -33,6 +34,7 @@ constexpr std::size_t max_unit_rows  = 80;
 constexpr std::size_t max_enemy_rows = 40;
 constexpr std::size_t max_site_rows  = 20;
 constexpr std::size_t max_news_rows  = 40;
+constexpr std::size_t max_message_rows = max_round_message_count; // the newest of each player; older ones are only counted
 
 // The text tells the unit limit from this many units and cities on
 constexpr int near_unit_limit = max_unit_count - 24;
@@ -72,6 +74,9 @@ public:
 
     // For a new session: the agent has got nothing yet
     void clear();
+
+    // Messages are numbered from the start again; they are told once in a game, also when the agent comes back to it
+    void forget_messages();
 
     // For each view that arrives, with the events as news
     void on_view         (const Player_view& view);
@@ -130,6 +135,7 @@ private:
     void write_section(Section& section, State_detail detail, Round_news round_news, std::string& out_text) const;
     void add_near_news   (Tile_coordinate target, const std::string& unit);
     void write_news      (std::string& out_text);
+    void write_messages  (std::span<const Player_message> messages, int player, std::string& out_text); // rule R20
     void write_unit_limit(const Player_control& control, const Player_view& view, State_detail detail, std::string& out_text);
     void add_new_types   (const Player_view& view); // what the technology allows since the last view, as news
 
@@ -157,6 +163,7 @@ private:
     City_sites              m_sites;
     std::deque<std::string> m_news;
     std::size_t             m_dropped_news_count{0};
+    int                     m_told_message_number{0};
     bool                    m_is_first{true};
     Limit_level             m_given_limit_level{Limit_level::far_away}; // the highest one told since the player came near the limit
     Outdated_product        m_given_outdated;                           // the last one told since then

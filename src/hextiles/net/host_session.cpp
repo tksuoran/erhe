@@ -1,6 +1,8 @@
 #include "host_session.hpp"
 
+#include "continued_game.hpp"
 #include "definition_hash.hpp"
+#include "name_text.hpp"
 #include "session_log.hpp"
 
 #include "erhe_verify/verify.hpp"
@@ -60,6 +62,10 @@ auto c_str(const Host_result result) -> const char*
         case Host_result::not_playing:      return "The game does not run";
         case Host_result::player_not_away:  return "The player is not away";
         case Host_result::player_is_out:    return "The player is out of the game";
+        case Host_result::game_goes_on:     return "The map and the parameters are those of the recording";
+        case Host_result::seats_are_open:   return "The game waits for a player; take all seats or drop them";
+        case Host_result::nobody_is_there:  return "No player is there";
+        case Host_result::seat_not_open:    return "The game does not wait for this player";
         default:                            return "?";
     }
 }
@@ -73,10 +79,11 @@ Host_session::~Host_session() noexcept = default;
 
 auto Host_session::open(const Host_settings& settings) -> Host_result
 {
-    if ((settings.role == Host_role::player) && !is_valid_player_name(settings.player_name)) {
+    const bool is_continued = settings.continued_game != nullptr;
+    if (!is_continued && (settings.role == Host_role::player) && !is_valid_player_name(settings.player_name)) {
         return Host_result::bad_player_name;
     }
-    if ((settings.player_limit < 2) || (settings.player_limit > max_player_count)) {
+    if (!is_continued && ((settings.player_limit < 2) || (settings.player_limit > max_player_count))) {
         return Host_result::bad_player_count;
     }
 
@@ -93,9 +100,14 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     );
     m_session_state = Session_state::closed;
     m_settings      = settings;
+    m_is_continued  = is_continued;
+    if (is_continued) {
+        m_settings.role         = settings.continued_game->host_role;
+        m_settings.player_limit = static_cast<int>(settings.continued_game->recording.header.players.size());
+    }
     m_lobby         = Lobby_state{};
     m_state         = Game_state{};
-    m_player        = (settings.role == Host_role::player) ? host_player : no_player;
+    m_player        = (m_settings.role == Host_role::player) ? host_player : no_player;
     m_recording.reset();
     m_recording_writer.reset();
     m_recording_error.clear();
@@ -103,7 +115,9 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     m_map.reset();
     m_seats.clear();
     m_peers.clear();
+    m_messages.clear();
     m_local_commands.clear();
+    m_local_messages.clear();
     m_resigned_players.clear();
     m_away_players.clear();
     m_clock_player = no_player;
@@ -111,14 +125,68 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     if (!m_server.listen(settings.address.c_str(), settings.port)) {
         return Host_result::listen_failed;
     }
-    if (settings.role == Host_role::player) {
+    if (is_continued) {
+        add_continued_seats();
+    } else if (settings.role == Host_role::player) {
         m_seats.emplace_back().name = settings.player_name;
     }
-    m_lobby.host_role        = settings.role;
-    m_lobby.max_player_count = settings.player_limit;
+    m_lobby.host_role        = m_settings.role;
+    m_lobby.max_player_count = m_settings.player_limit;
     m_session_state          = Session_state::lobby;
     send_lobby();
     log_session->info("Hosting a game at {} port {}", settings.address, settings.port);
+    return Host_result::ok;
+}
+
+void Host_session::add_continued_seats()
+{
+    const Continued_game&   game  = *m_settings.continued_game;
+    const Recording_header& header = game.recording.header;
+    for (std::size_t player = 0; player < header.players.size(); ++player) {
+        Seat& seat = m_seats.emplace_back();
+        seat.name          = header.players[player].name;
+        seat.kind          = header.players[player].kind;
+        seat.recorded_kind = seat.kind;
+        seat.is_dropped    = game.state.players[player].eliminated;
+        // The limits of a whole game go on, those of a round start again
+        for (const Recorded_note& note : game.recording.notes) {
+            seat.note_count += (note.player == static_cast<int>(player)) ? 1 : 0;
+        }
+        for (const Recorded_message& message : game.recording.messages) {
+            seat.message_count  += (message.player == static_cast<int>(player)) ? 1 : 0;
+            seat.message_number += is_message_of(message, static_cast<int>(player)) ? 1 : 0;
+        }
+    }
+    m_lobby.turn       = game.state.turn;
+    m_lobby.map_width  = game.state.map.width();
+    m_lobby.map_height = game.state.map.height();
+    m_lobby.parameters = get_public_parameters(game.state.parameters);
+}
+
+auto Host_session::is_continued() const -> bool
+{
+    return m_is_continued;
+}
+
+auto Host_session::get_seat_state(const int player) const -> Seat_state
+{
+    const Seat& seat = m_seats[player];
+    if (is_local(player) || (seat.connection != erhe::net::Connection_id::none)) {
+        return Seat_state::taken;
+    }
+    return seat.is_dropped ? Seat_state::dropped : Seat_state::open;
+}
+
+auto Host_session::drop_seat(const int player) -> Host_result
+{
+    if ((m_session_state != Session_state::lobby) || !m_is_continued) {
+        return Host_result::not_in_lobby;
+    }
+    if (get_seat_state(player) != Seat_state::open) {
+        return Host_result::seat_not_open;
+    }
+    m_seats[player].is_dropped = true;
+    send_lobby();
     return Host_result::ok;
 }
 
@@ -126,6 +194,9 @@ auto Host_session::set_game(const Map& map, const Game_parameters& parameters) -
 {
     if (m_session_state != Session_state::lobby) {
         return Host_result::not_in_lobby;
+    }
+    if (m_is_continued) {
+        return Host_result::game_goes_on;
     }
     m_map              = map;
     m_parameters       = parameters;
@@ -141,6 +212,22 @@ auto Host_session::start_game() -> Host_result
     if (m_session_state != Session_state::lobby) {
         return Host_result::not_in_lobby;
     }
+    if (m_is_continued) {
+        int taken_count = 0;
+        for (int player = 0; player < get_player_count(); ++player) {
+            const Seat_state seat_state = get_seat_state(player);
+            if (seat_state == Seat_state::open) {
+                return Host_result::seats_are_open;
+            }
+            taken_count += (seat_state == Seat_state::taken) ? 1 : 0;
+        }
+        if (taken_count == 0) {
+            return Host_result::nobody_is_there;
+        }
+        start_continued();
+        begin_game();
+        return Host_result::ok;
+    }
     if (!m_map.has_value()) {
         return Host_result::no_map;
     }
@@ -153,28 +240,65 @@ auto Host_session::start_game() -> Host_result
         recorded_players.push_back(Recorded_player{.name = seat.name, .kind = seat.kind});
     }
     m_recording = std::make_shared<Game_recording>();
-    m_recording->header = make_recording_header(m_tiles, m_map.value(), m_parameters, recorded_players);
+    m_recording->header           = make_recording_header(m_tiles, m_map.value(), m_parameters, recorded_players);
+    m_recording->header.host_role = m_settings.role;
+    open_recording_file({});
+    begin_game();
+    return Host_result::ok;
+}
+
+// The old recording is the beginning of the new one, and its last state goes on
+void Host_session::start_continued()
+{
+    const std::shared_ptr<const Continued_game> game = std::move(m_settings.continued_game); // not needed after this
+    m_settings.continued_game.reset();
+    m_setup_result = Setup_result::ok;
+    m_state        = game->state;
+    m_recording    = std::make_shared<Game_recording>(game->recording);
+    m_recording->header.host_role = m_settings.role;
+    for (int player = 0; player < get_player_count(); ++player) {
+        m_recording->header.players[static_cast<std::size_t>(player)].kind = m_seats[player].kind;
+        if (get_seat_state(player) == Seat_state::dropped) {
+            m_away_players.push_back(player);
+        }
+    }
+    open_recording_file(game->lines);
+}
+
+void Host_session::open_recording_file(const std::string_view old_lines)
+{
     m_recording_writer.reset();
     m_recording_error.clear();
     m_recording_path.clear();
-    if (!m_settings.recording_directory.empty()) {
-        m_recording_writer = std::make_unique<Recording_writer>();
-        const std::vector<Definition_text> definitions = m_tiles.get_definition_texts();
-        const std::int64_t                 started     = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-        if (m_recording_writer->open(m_settings.recording_directory, m_recording->header, definitions, started)) {
-            m_recording_path = m_recording_writer->get_path();
-            log_session->info("Recording the game to {}", m_recording_path.string());
-        } else {
-            check_recording_writer();
-        }
+    if (m_settings.recording_directory.empty()) {
+        return;
     }
+    m_recording_writer = std::make_unique<Recording_writer>();
+    const std::vector<Definition_text> definitions = m_tiles.get_definition_texts();
+    const std::int64_t                 started     = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    if (m_recording_writer->open(m_settings.recording_directory, m_recording->header, definitions, started)) {
+        m_recording_path = m_recording_writer->get_path();
+        log_session->info("Recording the game to {}", m_recording_path.string());
+        m_recording_writer->write_lines(old_lines);
+    }
+    check_recording_writer();
+}
+
+void Host_session::begin_game()
+{
     m_session_state = Session_state::playing;
     for (int player = 0; player < get_player_count(); ++player) {
         send_start(player);
+        resend_messages(player);
+        if (!m_away_players.empty() && !is_local(player) && !is_away(player)) {
+            send(m_seats[player].connection, encode(Away_message{.away_players = m_away_players}));
+        }
+    }
+    if (!m_away_players.empty()) {
+        report_away();
     }
     m_clock_player = no_player;
     on_round_changed();
-    return Host_result::ok;
 }
 
 void Host_session::send_start(const int player)
@@ -191,7 +315,7 @@ void Host_session::send_start(const int player)
     Seat& seat = m_seats[player];
     seat.view           = make_empty_view(player, message.map_width, message.map_height, message.parameters, message.player_names);
     seat.update_pending = true; // sent by poll()
-    if (!is_local(player)) {
+    if (!is_local(player) && !is_away(player)) {
         send(seat.connection, encode(message));
     }
 }
@@ -284,6 +408,7 @@ void Host_session::poll(const int timeout_ms)
     }
     run_resignations();
     run_local_commands();
+    run_local_messages();
     m_server.poll(timeout_ms);
     refuse_late_peers();
     keep_alive();
@@ -306,6 +431,7 @@ void Host_session::close()
     }
     m_session_state = Session_state::closed;
     m_local_commands.clear();
+    m_local_messages.clear();
     m_resigned_players.clear();
     const std::string message = encode(Refusal_message{.reason = Refusal_reason::game_ended});
     for (const Peer& peer : m_peers) {
@@ -325,6 +451,17 @@ auto Host_session::send_command(const Game_command& command) -> uint32_t
     }
     ++m_last_request;
     m_local_commands.push_back(Command_message{.request = m_last_request, .command = command});
+    return m_last_request;
+}
+
+auto Host_session::send_message(const int receiver, const std::string& text) -> uint32_t
+{
+    const bool can_send = (m_session_state == Session_state::playing) && (m_player != no_player) && (m_local_messages.size() < static_cast<std::size_t>(max_pending_commands));
+    if (!can_send || !is_valid_player_message(text)) {
+        return no_request;
+    }
+    ++m_last_request;
+    m_local_messages.push_back(Send_message_message{.request = m_last_request, .receiver = receiver, .text = text});
     return m_last_request;
 }
 
@@ -383,7 +520,12 @@ void Host_session::on_disconnected(const erhe::net::Connection_id connection, co
     }
     Seat& seat = m_seats[player.value()];
     log_session->info("{} has left: {}", seat.name, erhe::net::c_str(reason));
-    if (m_session_state == Session_state::lobby) {
+    if ((m_session_state == Session_state::lobby) && m_is_continued) {
+        seat.connection = erhe::net::Connection_id::none; // the seat waits again
+        seat.kind       = seat.recorded_kind;
+        seat.token.clear();
+        send_lobby();
+    } else if (m_session_state == Session_state::lobby) {
         m_seats.erase(m_seats.begin() + player.value());
         send_lobby();
     } else {
@@ -434,6 +576,10 @@ void Host_session::handle(Peer& peer, const Join_message& message)
         refuse(peer, refusal.value());
         return;
     }
+    if (m_is_continued && (m_session_state != Session_state::closed)) {
+        take_seat(peer, message);
+        return;
+    }
     if (m_session_state != Session_state::lobby) {
         refuse(peer, Refusal_reason::game_running);
         return;
@@ -466,6 +612,61 @@ void Host_session::handle(Peer& peer, const Join_message& message)
     send_lobby();
 }
 
+// A bot takes the seat of a bot and everyone else that of a human or an agent. While the game runs only a seat that nobody has
+// taken since it goes on is free, and not for a human in the place of an agent: the host can be watching the game.
+auto Host_session::is_free_for(const int player, const Seat_kind kind) const -> bool
+{
+    const Seat& seat        = m_seats[player];
+    const bool  is_fitting  = (kind == Seat_kind::bot) == (seat.recorded_kind == Seat_kind::bot);
+    const bool  is_possible = (m_session_state == Session_state::lobby) || (seat.token.empty() && ((kind != Seat_kind::human) || (seat.kind == Seat_kind::human)));
+    return is_fitting && is_possible && (get_seat_state(player) != Seat_state::taken);
+}
+
+void Host_session::take_seat(Peer& peer, const Join_message& message)
+{
+    std::vector<std::string> free_names;
+    for (int player = 0; player < get_player_count(); ++player) {
+        Seat& seat = m_seats[player];
+        if (!is_free_for(player, message.kind)) {
+            continue;
+        }
+        if (seat.name != message.name) {
+            free_names.push_back(seat.name);
+            continue;
+        }
+        peer.has_joined = true;
+        seat.token      = make_token();
+        // The observing gate stays closed for the moves that a human has made or will make
+        seat.kind       = (seat.recorded_kind == Seat_kind::human) ? Seat_kind::human : message.kind;
+        log_session->info("{} is back in the game that goes on", seat.name);
+        send(peer.connection, encode(Welcome_message{.token = seat.token}));
+        if (m_session_state == Session_state::lobby) {
+            seat.connection = peer.connection;
+            send_lobby();
+        } else {
+            send(peer.connection, encode(Lobby_message{.player = player, .lobby = m_lobby})); // a client expects it before the start
+            enter_game(player, peer.connection);
+        }
+        return;
+    }
+    if (m_session_state == Session_state::lobby) {
+        refuse(peer, Refusal_reason::no_seat, free_names);
+    } else {
+        refuse(peer, Refusal_reason::game_running);
+    }
+}
+
+void Host_session::enter_game(const int player, const erhe::net::Connection_id connection)
+{
+    set_connection(player, connection);
+    send_start(player);
+    send(connection, encode(Away_message{.away_players = m_away_players}));
+    if (m_state.current_player == player) {
+        send_turn_limit(player);
+    }
+    resend_messages(player);
+}
+
 void Host_session::handle(Peer& peer, const Rejoin_message& message)
 {
     const std::optional<Refusal_reason> refusal = find_refusal(peer, message.version, message.definition_hash);
@@ -485,12 +686,7 @@ void Host_session::handle(Peer& peer, const Rejoin_message& message)
     }
     peer.has_joined = true;
     log_session->info("{} is back", m_seats[player.value()].name);
-    set_connection(player.value(), peer.connection);
-    send_start(player.value());
-    send(peer.connection, encode(Away_message{.away_players = m_away_players}));
-    if (m_state.current_player == player.value()) {
-        send_turn_limit(player.value());
-    }
+    enter_game(player.value(), peer.connection);
 }
 
 void Host_session::handle(Peer& peer, const Alive_message&)
@@ -549,11 +745,118 @@ void Host_session::handle(Peer& peer, const Note_message& message)
     }
 }
 
-void Host_session::refuse(Peer& peer, const Refusal_reason reason)
+void Host_session::handle(Peer& peer, const Send_message_message& message)
+{
+    const std::optional<int> player = find_seat(peer.connection);
+    if (!player.has_value()) {
+        refuse(peer, Refusal_reason::not_joined);
+        return;
+    }
+    if (m_session_state != Session_state::playing) {
+        refuse(peer, Refusal_reason::game_not_running);
+        return;
+    }
+    const Message_result result = take_message(player.value(), message);
+    send(peer.connection, encode(Message_result_message{.request = message.request, .result = result}));
+}
+
+auto Host_session::take_message(const int player, const Send_message_message& message) -> Message_result
+{
+    Seat& seat = m_seats[player];
+    if (!is_valid_player_message(message.text)) {
+        return Message_result::bad_text;
+    }
+    if ((message.receiver < no_player) || (message.receiver >= get_player_count()) || (message.receiver == player)) {
+        return Message_result::bad_receiver;
+    }
+    if (seat.message_count >= max_game_message_count) {
+        return Message_result::game_limit;
+    }
+    if (seat.round_message_count >= max_round_message_count) {
+        return Message_result::round_limit;
+    }
+    ++seat.message_count;
+    ++seat.round_message_count;
+    const Recorded_message recorded{.player = player, .receiver = message.receiver, .position = m_recording->commands.size(), .text = message.text};
+    m_recording->messages.push_back(recorded);
+    if (m_recording_writer) {
+        m_recording_writer->write_message(recorded);
+        check_recording_writer();
+    }
+    if (m_recording_handler) {
+        m_recording_handler();
+    }
+    for (int other = 0; other < get_player_count(); ++other) {
+        if (is_message_of(recorded, other)) {
+            deliver_message(other, recorded);
+        }
+    }
+    return Message_result::ok;
+}
+
+// One who is away gets it with resend_messages()
+void Host_session::deliver_message(const int player, const Recorded_message& message)
+{
+    Seat& seat = m_seats[player];
+    const Player_message delivered{
+        .number = ++seat.message_number, .sender = message.player, .receiver = message.receiver, .turn = m_state.turn, .text = message.text
+    };
+    if (is_local(player)) {
+        add_message(delivered);
+    } else if (seat.connection != erhe::net::Connection_id::none) {
+        send(seat.connection, encode(Player_messages_message{.messages = {delivered}}));
+    }
+}
+
+void Host_session::resend_messages(const int player)
+{
+    if (is_away(player)) {
+        return;
+    }
+    Player_messages_message message;
+    std::size_t             command = 0;
+    int                     turn    = 1;
+    int                     number  = 0;
+    for (const Recorded_message& recorded : m_recording->messages) {
+        for (; command < recorded.position; ++command) {
+            turn += m_recording->commands[command].state_hash.has_value() ? 1 : 0; // it ended a turn
+        }
+        if (is_message_of(recorded, player)) {
+            message.messages.push_back(
+                Player_message{.number = ++number, .sender = recorded.player, .receiver = recorded.receiver, .turn = std::min(turn, m_state.turn), .text = recorded.text}
+            );
+        }
+    }
+    if (message.messages.empty()) {
+        return;
+    }
+    if (message.messages.size() > max_resent_messages) {
+        message.messages.erase(message.messages.begin(), message.messages.end() - static_cast<std::ptrdiff_t>(max_resent_messages));
+    }
+    if (is_local(player)) {
+        for (const Player_message& entry : message.messages) {
+            add_message(entry);
+        }
+        return;
+    }
+    send(m_seats[player].connection, encode(message));
+}
+
+void Host_session::run_local_messages()
+{
+    const std::size_t count = m_local_messages.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        const Send_message_message message = std::move(m_local_messages.front());
+        m_local_messages.pop_front();
+        report_message_result(message.request, take_message(m_player, message));
+    }
+}
+
+void Host_session::refuse(Peer& peer, const Refusal_reason reason, const std::vector<std::string>& free_names)
 {
     log_session->warn("Refused a connection: {}", c_str(reason));
     peer.is_refused = true;
-    send(peer.connection, encode(Refusal_message{.reason = reason}));
+    send(peer.connection, encode(Refusal_message{.reason = reason, .free_names = free_names}));
     m_server.disconnect(peer.connection);
 }
 
@@ -572,12 +875,16 @@ void Host_session::send_lobby()
 {
     m_lobby.player_names.clear();
     m_lobby.player_kinds.clear();
-    for (const Seat& seat : m_seats) {
-        m_lobby.player_names.push_back(seat.name);
-        m_lobby.player_kinds.push_back(seat.kind);
+    m_lobby.seat_states .clear();
+    for (int player = 0; player < get_player_count(); ++player) {
+        m_lobby.player_names.push_back(m_seats[player].name);
+        m_lobby.player_kinds.push_back(m_seats[player].kind);
+        if (m_is_continued) {
+            m_lobby.seat_states.push_back(get_seat_state(player));
+        }
     }
     for (int player = 0; player < get_player_count(); ++player) {
-        if (!is_local(player)) {
+        if (!is_local(player) && (m_seats[player].connection != erhe::net::Connection_id::none)) {
             send(m_seats[player].connection, encode(Lobby_message{.player = player, .lobby = m_lobby}));
         }
     }
@@ -637,6 +944,9 @@ void Host_session::on_round_changed()
     if ((state.turn != m_clock_turn) || (state.current_player != m_clock_player)) {
         m_turn_began = now();
         m_seats[state.current_player].sent_command = false;
+    }
+    for (Seat& seat : m_seats) {
+        seat.round_message_count = 0;
     }
     m_clock_turn   = state.turn;
     m_clock_player = state.current_player;
@@ -824,7 +1134,7 @@ auto Host_session::find_seat(const std::string& token) const -> std::optional<in
 {
     std::optional<int> result;
     for (int player = 0; player < get_player_count(); ++player) {
-        if (!is_local(player) && is_same_token(m_seats[player].token, token)) {
+        if (!is_local(player) && !m_seats[player].token.empty() && is_same_token(m_seats[player].token, token)) {
             result = player;
         }
     }

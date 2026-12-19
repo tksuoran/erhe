@@ -2,6 +2,7 @@
 
 #include "game_rules.hpp"
 #include "path_search.hpp"
+#include "protocol.hpp"
 
 #include <string>
 
@@ -52,6 +53,10 @@ enum class Tool_error : unsigned int {
     orders_missing,
     not_for_city,
     city_must_produce,
+    bad_player,
+    bad_message,
+    round_message_limit,
+    game_message_limit,
     not_sent             // the last one
 };
 
@@ -63,6 +68,8 @@ enum class Tool_error : unsigned int {
 
 [[nodiscard]] auto get_error(Path_result result) -> Tool_error; // not for ok
 [[nodiscard]] auto get_error(Way_obstacle obstacle) -> Tool_error;
+
+[[nodiscard]] auto get_error(Message_result result) -> Tool_error; // not for ok
 
 // What is in the way of the unit, with the order of an own unit that is
 [[nodiscard]] auto describe_cause(const No_way_cause& cause, const Unit& unit, const Unit_orders& orders) -> std::string;

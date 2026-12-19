@@ -283,6 +283,7 @@ public:
     void poll (int) override {}
     void close() override {}
     [[nodiscard]] auto send_command(const Game_command&) -> uint32_t override { return no_request; }
+    [[nodiscard]] auto send_message(int, const std::string&) -> uint32_t override { return no_request; }
     [[nodiscard]] auto get_view() const -> const Player_view* override { return &view; }
 
     void report() { report_view(view); }

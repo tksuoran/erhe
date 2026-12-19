@@ -63,6 +63,17 @@ void Menu_window::show_replays_window()
     m_game.get_replays_window().open();
 }
 
+void Menu_window::continue_recording(
+    const std::filesystem::path& path,
+    const std::optional<int>     port,
+    const std::optional<int>     turn_limit_seconds,
+    const Start_policy           start_policy
+)
+{
+    show_replays_window(); // it stays when the game can not go on, with the reason
+    m_game.request_continue(path, port, turn_limit_seconds, start_policy);
+}
+
 void Menu_window::show_battle_oracle()
 {
     hide_window();

@@ -224,6 +224,16 @@ public:
             );
         }
 
+        const bool starts_by_itself = !m_options.continue_path.empty() && (m_options.window_mode == erhe::window::Window_mode::headless);
+        if (!m_options.continue_path.empty()) {
+            m_menu_window.continue_recording(
+                m_options.continue_path,
+                (m_options.port != 0) ? std::optional<int>{m_options.port} : std::nullopt,
+                std::nullopt,
+                starts_by_itself ? Start_policy::when_complete : Start_policy::by_hand
+            );
+        }
+
         int64_t timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         while (!m_close_requested) {
             if (m_script) {
@@ -249,6 +259,13 @@ public:
             double dt_s = static_cast<double>(delta_time) / 1'000'000'000.0f;
             tick(static_cast<float>(dt_s), timestamp_ns);
             timestamp_ns = new_timestamp_ns;
+            if (starts_by_itself && (m_frame_number == 0)) { // the first frame has carried the request out; nobody sees the window
+                const std::string& message = m_menu_window.get_game().get_replays_window().get_message();
+                if (!message.empty()) {
+                    log_startup->error("The game can not go on: {}", message);
+                    return EXIT_FAILURE;
+                }
+            }
             ++m_frame_number;
             if ((m_options.frame_count > 0) && (m_frame_number >= m_options.frame_count)) {
                 m_close_requested = true;

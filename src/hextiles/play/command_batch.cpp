@@ -4,6 +4,7 @@
 #include "agent_orders.hpp"
 #include "building.hpp"
 #include "game_state.hpp"
+#include "name_text.hpp"
 #include "player_control.hpp"
 #include "path_search.hpp"
 #include "player_view.hpp"
@@ -70,6 +71,7 @@ enum class Keyword : unsigned int {
     sentry,
     rename,
     cancel,
+    tell,
     end_round,
     resign
 };
@@ -102,6 +104,7 @@ constexpr Command_form c_forms[]{
     {Keyword::sentry,    "sentry",    2, any_count, "sentry <unit> [more units]"},
     {Keyword::rename,    "rename",    3, any_count, "rename <city> <name>"},
     {Keyword::cancel,    "cancel",    2, 2,         "cancel <unit>"},
+    {Keyword::tell,      "tell",      3, any_count, "tell <player or all> <text>"},
     {Keyword::end_round, "end_round", 1, 1,         "end_round"},
     {Keyword::resign,    "resign",    1, 1,         "resign"}
 };
@@ -198,6 +201,7 @@ auto Command_batch::get_command_formats() -> std::string
             "{} hexes, when it is damaged, or by cancel. The news tell it, and it needs an order again\n"
         "cancel u7: forgets its goto or sentry; it needs an order again\n"
         "rename u3 Rome\n"
+        "tell P2 <text>, tell all <text>: a message of up to 200 characters, also outside your turn\n"
         "end_round: ends your round, and your turn when it was the last round\n"
         "resign: gives up the game, also outside your turn\n",
         max_blocked_count, describe_building_times(), sentry_wake_distance
@@ -211,6 +215,8 @@ void Command_batch::start(const std::span<const std::string> commands)
     m_index   = 0;
     m_running = true;
     m_turn    = (view != nullptr) ? view->turn : 0;
+    m_began_in_turn = m_control.is_own_turn();
+    m_is_telling    = false;
     m_request = no_request;
     m_text.clear();
     m_steps.reset();
@@ -261,7 +267,7 @@ void Command_batch::update()
         if (m_control.is_busy()) {
             return; // also while orders take their steps
         }
-        const bool is_waiting = (m_request != no_request) || m_goto.has_value() || m_unit_list.has_value();
+        const bool is_waiting = (m_request != no_request) || m_goto.has_value() || m_unit_list.has_value() || m_is_telling;
         if (is_waiting && !m_control.is_connected()) {
             end(describe_error(Tool_error::connection_lost));
             return;
@@ -269,6 +275,13 @@ void Command_batch::update()
         if (m_request != no_request) {
             m_request = no_request;
             on_answer(m_control.get_last_answer().result);
+            continue;
+        }
+        if (m_is_telling) {
+            if (m_control.is_message_pending()) {
+                return;
+            }
+            on_told();
             continue;
         }
         if (m_goto.has_value()) {
@@ -297,14 +310,26 @@ auto Command_batch::is_turn() const -> bool
 
 auto Command_batch::begin() -> Progress
 {
+    const std::vector<std::string_view> words   = split(m_commands[m_index]);
+    const bool                          is_tell = !words.empty() && (words[0] == "tell");
+    if (is_tell && m_control.is_connected()) { // also outside the turn, for a player who is out, and after the game
+        const Parsed_command parsed = parse(m_commands[m_index]);
+        if (const Tell_order* const order = std::get_if<Tell_order>(&parsed)) {
+            tell(*order);
+        } else {
+            const Parse_error& parse_error = std::get<Parse_error>(parsed);
+            refuse(describe_error(parse_error.error, parse_error.values));
+        }
+        return Progress::go_on;
+    }
     const std::optional<Tool_error> end_error = find_end();
     if (end_error.has_value()) {
         end(describe_error(end_error.value()));
         return Progress::go_on;
     }
-    const bool is_resign = split(m_commands[m_index]) == std::vector<std::string_view>{"resign"};
+    const bool is_resign = words == std::vector<std::string_view>{"resign"};
     if (!is_turn() && !is_resign) {
-        end(describe_error((m_index == 0) ? Tool_error::not_your_turn : Tool_error::turn_over));
+        end(describe_error(!m_began_in_turn ? Tool_error::not_your_turn : Tool_error::turn_over));
         return Progress::go_on;
     }
     if (m_steps.has_value()) {
@@ -539,6 +564,25 @@ void Command_batch::add_orders(const Game_command& command)
     );
 }
 
+void Command_batch::tell(const Tell_order& order)
+{
+    m_is_telling = m_control.send_message(order.receiver, order.text) != no_request;
+    if (!m_is_telling) {
+        refuse(describe_error(Tool_error::not_sent));
+    }
+}
+
+void Command_batch::on_told()
+{
+    m_is_telling = false;
+    const Message_result result = m_control.get_message_answer().result;
+    if (result == Message_result::ok) {
+        succeed();
+    } else {
+        refuse(describe_error(get_error(result)));
+    }
+}
+
 auto Command_batch::send(const Game_command& command) -> Progress
 {
     m_command = command;
@@ -762,8 +806,9 @@ void Command_batch::end(const std::string& reason)
     }
     m_goto.reset();
     m_unit_list.reset();
-    m_request = no_request;
-    m_running = false;
+    m_request    = no_request;
+    m_is_telling = false;
+    m_running    = false;
 }
 
 auto Command_batch::find_unit(const std::string_view text, unit_id_t& out_unit) const -> std::optional<Parse_error>
@@ -951,6 +996,22 @@ auto Command_batch::parse_build(const std::vector<std::string_view>& words) cons
     return Parse_error{.error = Tool_error::unknown_building, .values = echo_text(words[2])};
 }
 
+auto Command_batch::parse_tell(const std::vector<std::string_view>& words, std::string_view rest) const -> Parsed_command
+{
+    const Player_view&       view     = *m_control.get_view();
+    const std::optional<int> receiver = (words[1] == "all") ? std::optional<int>{no_player} : parse_player(words[1]);
+    if (!receiver.has_value() || (receiver.value() >= static_cast<int>(view.players.size())) || (receiver.value() == view.player)) {
+        return Parse_error{.error = Tool_error::bad_player, .values = echo_text(words[1])};
+    }
+    if ((rest.size() >= 2) && (rest.front() == '"') && (rest.back() == '"')) {
+        rest = rest.substr(1, rest.size() - 2);
+    }
+    if (!is_valid_player_message(rest)) {
+        return Parse_error{.error = Tool_error::bad_message, .values = fmt::format("{} characters", count_characters(rest))};
+    }
+    return Tell_order{.receiver = receiver.value(), .text = std::string{rest}};
+}
+
 // Quotes around the name are not part of it
 auto Command_batch::parse_name(std::string_view text, std::string& out_name) const -> std::optional<Parse_error>
 {
@@ -992,6 +1053,7 @@ auto Command_batch::parse(const std::string_view text) const -> Parsed_command
         case Keyword::build:     return parse_build(words);
         case Keyword::skip:      return parse_pause(words, Pause_kind::skip);
         case Keyword::sentry:    return parse_pause(words, Pause_kind::sentry);
+        case Keyword::tell:      return parse_tell(words, get_rest(text, 2));
         case Keyword::end_round: return Game_command{End_round_command{}};
         case Keyword::resign:    return Game_command{Resign_command{}};
         default:                 break;

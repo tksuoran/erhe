@@ -259,6 +259,11 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
         for (const Seat_kind kind : session->get_lobby().player_kinds) {
             summary["lobby_kinds"].push_back((kind == Seat_kind::human) ? "human" : ((kind == Seat_kind::agent) ? "agent" : "bot"));
         }
+        summary["lobby_turn"]  = session->get_lobby().turn;
+        summary["seat_states"] = nlohmann::json::array();
+        for (const Seat_state state : session->get_lobby().seat_states) {
+            summary["seat_states"].push_back((state == Seat_state::taken) ? "taken" : (state == Seat_state::open) ? "open" : "dropped");
+        }
         summary["protection_turn_count"] = session->get_lobby().parameters.protection_turn_count;
     }
     summary["bot_count"]   = game.get_bot_count();
@@ -273,6 +278,7 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     if (game.get_client_session() != nullptr) {
         summary["end"]     = c_str(game.get_client_session()->get_end());
         summary["refusal"] = c_str(game.get_client_session()->get_refusal());
+        summary["free_names"] = std::vector<std::string>{game.get_client_session()->get_free_names().begin(), game.get_client_session()->get_free_names().end()};
     }
 
     const Map_view_source&               source        = game.get_view_source();
@@ -348,6 +354,13 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
         {"notes",              odds->notes}
     };
     summary["odds_on_map"] = control.get_pointed_odds() != nullptr;
+    summary["messages"]             = nlohmann::json::array();
+    summary["unread_message_count"] = control.get_unread_message_count();
+    for (const Player_message& message : control.get_messages()) {
+        summary["messages"].push_back(
+            nlohmann::json{{"number", message.number}, {"sender", message.sender}, {"receiver", message.receiver}, {"turn", message.turn}, {"text", message.text}}
+        );
+    }
     summary["reports"]          = nlohmann::json::array();
     summary["new_report_count"] = control.get_reports().get_new_count();
     for (const Report& report : source.get_reports().get_reports()) {

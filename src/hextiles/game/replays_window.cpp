@@ -11,6 +11,7 @@
 #include <imgui/imgui.h>
 
 #include <ctime>
+#include <optional>
 
 namespace hextiles {
 
@@ -87,6 +88,7 @@ void Replays_window::refresh()
                 row.result = (summary.winner != no_player) ? fmt::format("{} won{}", summary.players[static_cast<std::size_t>(summary.winner)].name, (summary.win_reason == Win_reason::turn_limit) ? " by the turn limit" : "") : std::string{"No winner"};
                 row.state  = (summary.turn > 0) ? fmt::format("Turn {}", summary.turn) : std::string{};
             } else {
+                row.can_continue = true;
                 row.result = "Not finished";
                 row.state  = (summary.turn > 0) ? fmt::format("Ends in turn {}", summary.turn) : std::string{"Ends early"};
             }
@@ -149,7 +151,7 @@ void Replays_window::imgui()
     ImGui::TableSetupColumn("Players", ImGuiTableColumnFlags_WidthStretch, 3.0f);
     ImGui::TableSetupColumn("Result",  ImGuiTableColumnFlags_WidthStretch, 2.0f);
     ImGui::TableSetupColumn("Turns",   ImGuiTableColumnFlags_WidthFixed, 150.0f);
-    ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, 70.0f);
+    ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, 150.0f);
     ImGui::TableHeadersRow();
     for (std::size_t i = 0; i < m_rows.size(); ++i) {
         const Row& row = m_rows[i];
@@ -175,6 +177,13 @@ void Replays_window::imgui()
             m_game.request_open_recording(m_summaries[i].path);
         }
         ImGui::EndDisabled();
+        if (row.can_continue) {
+            ImGui::SameLine();
+            if (ImGui::Button("Continue")) {
+                m_game.request_continue(m_summaries[i].path, std::nullopt, std::nullopt, Start_policy::by_hand);
+            }
+            ImGui::SetItemTooltip("Opens a lobby in which the players take their old places, and the game goes on where it was stopped");
+        }
         ImGui::PopID();
     }
     ImGui::EndTable();

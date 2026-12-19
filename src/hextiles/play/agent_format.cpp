@@ -117,13 +117,37 @@ constexpr std::array c_hidden_characters{
     Character_range{0xe0000u, 0xffffffffu} // tags and everything behind them
 };
 
+// Characters that look like a double quote, or like the brackets of a tag
+constexpr std::array c_quote_like_characters{
+    Character_range{0xabu,    0xabu},
+    Character_range{0xbbu,    0xbbu},
+    Character_range{0x02bau,  0x02bau},
+    Character_range{0x02ddu,  0x02ddu},
+    Character_range{0x02eeu,  0x02eeu},
+    Character_range{0x201cu,  0x201fu},
+    Character_range{0x2033u,  0x2037u},
+    Character_range{0x2039u,  0x203au},
+    Character_range{0x275bu,  0x2760u},
+    Character_range{0x276cu,  0x2771u},
+    Character_range{0x27e8u,  0x27ebu},
+    Character_range{0x3003u,  0x3003u},
+    Character_range{0x3008u,  0x300fu},
+    Character_range{0x301du,  0x301fu},
+    Character_range{0xfe64u,  0xfe65u},
+    Character_range{0xff02u,  0xff02u},
+    Character_range{0xff1cu,  0xff1cu},
+    Character_range{0xff1eu,  0xff1eu}
+};
+
+template <std::size_t Count>
+[[nodiscard]] auto is_in(const std::array<Character_range, Count>& ranges, const uint32_t character) -> bool
+{
+    return std::any_of(ranges.begin(), ranges.end(), [character](const Character_range& range) -> bool { return (character >= range.first) && (character <= range.last); });
+}
+
 [[nodiscard]] auto is_hidden(const uint32_t character) -> bool
 {
-    return std::any_of(
-        c_hidden_characters.begin(),
-        c_hidden_characters.end(),
-        [character](const Character_range& range) -> bool { return (character >= range.first) && (character <= range.last); }
-    );
+    return is_in(c_hidden_characters, character);
 }
 
 [[nodiscard]] auto parse_number(const std::string_view text) -> std::optional<uint32_t>
@@ -211,6 +235,24 @@ auto quote_name(const std::string_view name) -> std::string
     return text;
 }
 
+auto quote_message(const std::string_view text) -> std::string
+{
+    std::string plain;
+    for (std::size_t i = 0; i < text.size();) {
+        uint32_t          character = 0;
+        const std::size_t length    = decode(text.substr(i), character);
+        if ((character == '"') || ((length != 0) && is_in(c_quote_like_characters, character))) {
+            plain += '\'';
+        } else if ((character == '<') || (character == '>')) {
+            plain += (character == '<') ? '(' : ')';
+        } else {
+            plain += text.substr(i, std::max(length, std::size_t{1}));
+        }
+        i += std::max(length, std::size_t{1});
+    }
+    return quote_name(plain);
+}
+
 auto echo_text(const std::string_view text, const std::size_t max_length) -> std::string
 {
     std::string result{'\''};
@@ -272,6 +314,13 @@ auto parse_direction(const std::string_view text) -> std::optional<direction_t>
         }
     }
     return std::nullopt;
+}
+
+auto parse_player(const std::string_view text) -> std::optional<int>
+{
+    const std::optional<uint32_t> number = (!text.empty() && (to_lower(text.front()) == 'p')) ? parse_number(text.substr(1)) : std::nullopt;
+    const bool                    is_ok  = number.has_value() && (number.value() >= 1) && (number.value() <= static_cast<uint32_t>(max_player_count));
+    return is_ok ? std::optional<int>{static_cast<int>(number.value()) - 1} : std::nullopt;
 }
 
 auto parse_unit(const std::string_view text) -> std::optional<unit_id_t>

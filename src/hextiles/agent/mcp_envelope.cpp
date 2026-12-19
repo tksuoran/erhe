@@ -87,8 +87,8 @@ constexpr std::array<const char*, 3> c_supported_versions = {"2025-06-18", "2025
     ));
     tools.push_back(make_tool(
         "command",
-        "Commands in order, in your turn, after wait; a refused one stops no other. Verbs: move u7 N NE, goto u7 u9 34,12, produce u3 Infantry, capture u7, "
-        "load u9 u7, unload u7 SE, fire u7 34,12, skip u7 u9, sentry u7, rename u3 name, cancel u7, end_round, resign. end_round needs an order for every unit and idle city.",
+        "Commands in order, in your turn; a refused one stops no other. Verbs: move u7 N NE, goto u7 u9 34,12, produce u3 Infantry, capture u7, "
+        "load u9 u7, unload u7 SE, fire u7 34,12, skip u7 u9, sentry u7, rename u3 name, cancel u7, tell P2 text, end_round, resign. end_round needs orders for all units and idle cities.",
         make_schema(
             {{"commands", {{"type", "array"}, {"items", {{"type", "string"}}}, {"minItems", 1}, {"maxItems", max_batch_size}}}},
             {"commands"}

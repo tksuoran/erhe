@@ -24,6 +24,7 @@ void Player_control::set_session(Session* const session)
     if (m_session != nullptr) {
         m_session->set_view_handler({});
         m_session->set_result_handler({});
+        m_session->set_message_result_handler({});
     }
     m_session = session;
     m_orders .clear();
@@ -40,6 +41,9 @@ void Player_control::set_session(Session* const session)
     m_can_fire        = false;
     m_waiting_count   = 0;
     m_last_answer     = Command_answer{};
+    m_message_answer  = Message_answer{};
+    m_pending_message = no_request;
+    m_read_message_number = 0;
     m_pending_request = no_request;
     m_stepping_unit   = no_unit_id;
     m_wants_to_resign = false;
@@ -50,6 +54,14 @@ void Player_control::set_session(Session* const session)
     if (m_session != nullptr) {
         m_session->set_view_handler  ([this](const Player_view& view) -> void { on_view(view); });
         m_session->set_result_handler([this](const uint32_t request, const Command_result result) -> void { on_result(request, result); });
+        m_session->set_message_result_handler(
+            [this](const uint32_t request, const Message_result result) -> void {
+                if (request == m_pending_message) {
+                    m_pending_message = no_request;
+                    m_message_answer  = Message_answer{.request = request, .result = result};
+                }
+            }
+        );
     }
 }
 
@@ -68,6 +80,52 @@ void Player_control::on_session_closed()
         update_hints();
         notify(Control_change::selection);
     }
+}
+
+auto Player_control::send_message(const int receiver, const std::string& text) -> uint32_t
+{
+    if ((m_session == nullptr) || is_message_pending()) {
+        return no_request;
+    }
+    m_pending_message = m_session->send_message(receiver, text);
+    return m_pending_message;
+}
+
+void Player_control::mark_messages_read(const int number)
+{
+    m_read_message_number = std::max(m_read_message_number, number);
+}
+
+auto Player_control::get_messages() const -> std::span<const Player_message>
+{
+    return (m_session != nullptr) ? m_session->get_messages() : std::span<const Player_message>{};
+}
+
+auto Player_control::get_read_message_number() const -> int
+{
+    return m_read_message_number;
+}
+
+auto Player_control::get_unread_message_count() const -> int
+{
+    const std::span<const Player_message> messages = get_messages();
+    return static_cast<int>(
+        std::count_if(
+            messages.begin(),
+            messages.end(),
+            [this](const Player_message& message) -> bool { return (message.number > m_read_message_number) && (message.sender != m_session->get_player()); }
+        )
+    );
+}
+
+auto Player_control::is_message_pending() const -> bool
+{
+    return (m_pending_message != no_request) && is_connected(); // a lost connection brings no answer
+}
+
+auto Player_control::get_message_answer() const -> const Message_answer&
+{
+    return m_message_answer;
 }
 
 auto Player_control::get_view() const -> const Player_view*

@@ -66,11 +66,13 @@ public:
     void poll (int timeout_ms) override;
     void close() override;
     [[nodiscard]] auto send_command(const Game_command& command) -> uint32_t override;
+    [[nodiscard]] auto send_message(int receiver, const std::string& text) -> uint32_t override;
     [[nodiscard]] auto get_view    () const -> const Player_view* override;
 
     // Why the session is closed
     [[nodiscard]] auto get_end    () const -> Session_end;
     [[nodiscard]] auto get_refusal() const -> Refusal_reason;
+    [[nodiscard]] auto get_free_names() const -> std::span<const std::string>; // the names that Refusal_reason::no_seat asks for
     [[nodiscard]] auto get_end_text() const -> const char*; // the one of the two that tells more
 
     // Seconds left of the turn of this player, counted down from what the host told when the round began; empty when it is
@@ -104,6 +106,8 @@ private:
     [[nodiscard]] auto handle(const Turn_limit_message& message) -> bool;
     [[nodiscard]] auto handle(const Result_message&     message) -> bool;
     [[nodiscard]] auto handle(const Refusal_message&    message) -> bool;
+    [[nodiscard]] auto handle(const Player_messages_message& message) -> bool;
+    [[nodiscard]] auto handle(const Message_result_message&  message) -> bool;
 
     const Tiles&          m_tiles;
     erhe::net::Client     m_client;
@@ -112,9 +116,11 @@ private:
     std::string           m_token;
     Player_view           m_view;
     std::vector<uint32_t> m_pending_requests;
+    std::vector<uint32_t> m_pending_messages;
     Entry                 m_entry  {Entry::join};
     Session_end           m_end    {Session_end::none};
     Refusal_reason        m_refusal{Refusal_reason::unknown};
+    std::vector<std::string> m_free_names;
     Start_handler         m_start_handler;
     End_handler           m_end_handler;
     Alive_timing          m_alive_timing;

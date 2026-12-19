@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 
@@ -41,6 +42,8 @@ auto main(int argc, char** argv) -> int
             ("headless",   "Run without a window and without a display; no configuration file is written")
             ("frames",     "Exit after this many frames (0: run until closed)", cxxopts::value<int>()->default_value("0"))
             ("screenshot", "With --headless and --frames: write the last frame to this PNG file", cxxopts::value<std::string>()->default_value(""))
+            ("continue",   "Open the lobby of a recorded game without a winner, in which it goes on; with --headless it starts when all players are there (doc/hextiles.md)", cxxopts::value<std::string>()->default_value(""))
+            ("port",       "With --continue: the port of the lobby (0: the one of the last hosted game)", cxxopts::value<int>()->default_value("0"))
             ("script",     "Play the steps of this JSON file and exit; the exit code is 0 when all succeed (doc/hextiles.md)", cxxopts::value<std::string>()->default_value(""))
             ("sound",      "Sound: standard, none, silent (mixed and not played) or missing (as on a computer without a sound device); standard is none with --headless", cxxopts::value<std::string>()->default_value("standard"))
             ("h,help",     "Print usage");
@@ -55,6 +58,13 @@ auto main(int argc, char** argv) -> int
         }
         run_options.frame_count     = result["frames"].as<int>();
         run_options.screenshot_path = result["screenshot"].as<std::string>();
+        if (!result["continue"].as<std::string>().empty()) {
+            run_options.continue_path = std::filesystem::absolute(result["continue"].as<std::string>()).string();
+        }
+        run_options.port            = result["port"].as<int>();
+        if ((run_options.port < 0) || (run_options.port > 65535)) {
+            throw std::runtime_error{"--port is 1 to 65535, or 0"};
+        }
         run_options.script_path     = result["script"].as<std::string>();
         run_options.sound_device    = get_sound_device(result["sound"].as<std::string>(), run_options.window_mode);
     } catch (const std::exception& e) {

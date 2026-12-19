@@ -41,6 +41,12 @@ void Agent_tools::set_session(Session* const session)
     }
 }
 
+void Agent_tools::forget_game()
+{
+    m_has_played = false;
+    m_state_text.forget_messages();
+}
+
 void Agent_tools::on_change(const Control_change change)
 {
     const Player_view* const view = m_control.get_view();

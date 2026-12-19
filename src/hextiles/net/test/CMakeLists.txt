@@ -9,7 +9,9 @@ add_executable(${_target}
     network_game_fixture.hpp
     session_fixture.cpp
     session_fixture.hpp
+    test_continue.cpp
     test_lobby.cpp
+    test_messages.cpp
     test_network_game.cpp
     test_observer.cpp
     test_protocol.cpp

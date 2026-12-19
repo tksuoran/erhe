@@ -88,6 +88,7 @@ void Game_window::imgui()
     if (view != nullptr) {
         turn_imgui(*view);
         commands_imgui();
+        messages_imgui();
         players_imgui(*view);
     }
     if (is_closed) {
@@ -312,6 +313,19 @@ void Game_window::commands_imgui()
         ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
         ImGui::TextWrapped("%s", control.get_message().c_str());
         ImGui::PopStyleColor();
+    }
+}
+
+void Game_window::messages_imgui()
+{
+    if (ImGui::Button("Messages")) {
+        m_game.get_messages_window().open();
+    }
+    ImGui::SetItemTooltip("Write to the other players, and read what they wrote");
+    const int unread_count = m_game.get_control().get_unread_message_count();
+    if (unread_count > 0) {
+        ImGui::SameLine(0.0f, column_spacing);
+        ImGui::TextColored(new_color, "%d new message%s", unread_count, (unread_count == 1) ? "" : "s");
     }
 }
 

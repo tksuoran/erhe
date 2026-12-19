@@ -3,10 +3,12 @@
     python3 scripts/hextiles_host.py --agents 2 [--bots 0] [--port 0] [--map-size 128x72] [--land-cities <n>] [--coastal-cities <n>]
         [--starting-cities <n>] [--city-distance <n>] [--protected-turns <n>] [--turn-limit <n>] [--turn-seconds <n>]
         [--seed <n>] [--hextiles <path>] [--cwd <dir>] [--recordings <dir>] [--stop-at-end-of-input]
+    python3 scripts/hextiles_host.py --continue <recording> [--drop <name> ...] [--port 0] [--turn-seconds <n>] [--hextiles <path>] ...
 
 It starts a headless hextiles in the observer role in a working directory of its own, opens the lobby, adds the bots, starts the game
 when all players are there, and prints the port, each turn as it ends and the winner with the reason. What is not given has the value that Host Game
-shows. It ends when the game is over and the agents have left (they can write a note first), on Ctrl+C and SIGTERM, and with
+shows. With --continue a recorded game without a winner goes on: its players come back with their names, its bots are there by themselves, and --drop
+names those that nobody waits for. It ends when the game is over and the agents have left (they can write a note first), on Ctrl+C and SIGTERM, and with
 --stop-at-end-of-input when its standard input ends: scripts/hextiles_agents.py --host starts it so and is never outlived by it. It stops
 only the hextiles that it started, by pid, and then copies the recording into state/hextiles/recordings/ of the repository, where
 Menu > Replays finds it. The exit code is 0 when there is a recording, else 1.
@@ -29,6 +31,8 @@ REPO_ROOT = hextiles_verify.REPO_ROOT
 MAP_SIZES = ("64x36", "96x54", "128x72")
 DEFAULT_MAP_SIZE = "128x72"
 LOBBY_TEXT = "lobby open on port "  # hextiles_agents.py reads the port from this line
+AGENT_SEATS_TEXT = "seats of agents: "  # and the names from this one, a JSON list, with --continue
+LOAD_TIME_S = 600  # to replay a recorded game to its end
 LOOK_INTERVAL_S = 0.2  # between two looks at a file that the game writes
 NOTE_TIME_S = 300  # how long the agents have for their notes when the game is over
 NO_LIMIT_S = 30 * 24 * 3600
@@ -61,6 +65,8 @@ def add_game_arguments(parser):
     for option, _, text in GAME_PARAMETERS:
         group.add_argument(option, type=int, help=text)
     group.add_argument("--bots", type=int, help="bots that play too, in the process of the host (default: 0)")
+    group.add_argument("--continue", dest="continue_file", metavar="RECORDING", help="go on with this recorded game, in place of a new one")
+    group.add_argument("--drop", nargs="+", metavar="NAME", help="with --continue: players that the game does not wait for; they start away")
     group.add_argument("--recordings", help="where the recording is copied to (default: state/hextiles/recordings of the repository)")
     group.add_argument("--hextiles", help="hextiles (default: beside the editor of the default build tree, or ERHE_HEXTILES)")
 
@@ -72,6 +78,16 @@ def find_turn_limit_error(arguments):
     return None if limit == 0 or protected < limit <= HIGHEST_TURN_LIMIT else f"--turn-limit is 0, or {protected + 1} (one more than the protected turns) to {HIGHEST_TURN_LIMIT}"
 
 
+def find_continue_error(arguments):
+    """What goes not with --continue, or None."""
+    if arguments.continue_file is None:
+        return "--drop is for --continue" if arguments.drop else None
+    for option in ("--map-size", *(option for option, _, _ in GAME_PARAMETERS), "--bots"):
+        if getattr(arguments, option[2:].replace("-", "_")) is not None:
+            return f"{option} does not go with --continue, whose game has its own"
+    return None if os.path.isfile(arguments.continue_file) else f"no recording at {arguments.continue_file}"
+
+
 def get_game_arguments(arguments):
     """The options of add_game_arguments() that were given, as a command line."""
     command = []
@@ -79,6 +95,9 @@ def get_game_arguments(arguments):
         value = getattr(arguments, option[2:].replace("-", "_"))
         if value is not None:
             command += [option, str(value)]
+    if arguments.continue_file is not None:
+        command += ["--continue", os.path.abspath(arguments.continue_file)]
+        command += ["--drop", *arguments.drop] if arguments.drop else []
     return command
 
 
@@ -97,6 +116,8 @@ class Host:
         self.stop_event = stop_event
         self.directory = os.path.abspath(arguments.cwd) if arguments.cwd else tempfile.mkdtemp(prefix="hextiles_host_")
         self.player_count = arguments.agents + arguments.bots
+        self.guest_count = arguments.agents  # who have to leave at the end
+        self.old_line_count = 0  # of the game that goes on, at the beginning of the new file
         self.recording_path = None
         self.recording_offset = 0
         self.last_turn = 1  # as the recording counts: the one that has begun
@@ -134,8 +155,31 @@ class Host:
         if arguments.screenshot:
             self.play({"screenshot": os.path.abspath(arguments.screenshot)})
 
+    def open_continued_lobby(self):
+        arguments = self.arguments
+        view = self.play({"continue": {"path": os.path.abspath(arguments.continue_file), "port": arguments.port, "turn_limit": arguments.turn_seconds}},
+                         {"wait": {}, "timeout_s": LOAD_TIME_S})
+        if view["state"] != "lobby":
+            raise RuntimeError(f"the game can not go on: {view['replays']['message']}")
+        for name in arguments.drop or []:
+            player = view["lobby"].index(name) if name in view["lobby"] else None
+            if player is None or view["seat_states"][player] != "open":
+                raise RuntimeError(f"the game does not wait for {name!r}: its players are {', '.join(view['lobby'])}")
+            view = self.play(hextiles_verify.click(f"Drop {name}", "Host Game"))
+        with open(arguments.continue_file, "rb") as file:
+            self.old_line_count = sum(line.endswith(b"\n") for line in file) - 1
+        seats = list(zip(view["lobby"], view["lobby_kinds"], view["seat_states"]))
+        self.guest_count = sum(kind != "bot" for _, kind, _ in seats)
+        self.last_turn = view["lobby_turn"]
+        say(f"the game goes on in turn {self.last_turn}: " + ", ".join(f"{name} ({kind}{', starts away' if state == 'dropped' else ''})" for name, kind, state in seats))
+        say(AGENT_SEATS_TEXT + json.dumps([name for name, kind, state in seats if kind == "agent" and state == "open"]))
+        if arguments.screenshot:
+            self.play({"screenshot": os.path.abspath(arguments.screenshot)})
+        say(f"{LOBBY_TEXT}{arguments.port}")
+
     def start_game(self):
-        self.play({"wait": {"lobby_players": self.player_count}, "timeout_s": NO_LIMIT_S})
+        condition = {"open_seats": 0} if self.arguments.continue_file else {"lobby_players": self.player_count}
+        self.play({"wait": condition, "timeout_s": NO_LIMIT_S})
         self.play(hextiles_verify.click("Start", "Host Game"), {"wait": {"replay": True}})
         self.wait_until(self.find_recording, "the recording")
 
@@ -155,9 +199,11 @@ class Host:
         complete = data[:data.rfind(b"\n") + 1]
         self.recording_offset += len(complete)
         for text in complete.splitlines():
-            if b'"type":"header"' in text:
+            if self.old_line_count > 0 and b'"type":"header"' not in text:
+                self.old_line_count -= 1  # played before
+            elif b'"type":"header"' in text:
                 line = json.loads(text)
-                say(f"game started: {', '.join(player['name'] for player in line['players'])} on {line['map']['width']}x{line['map']['height']}")
+                say(f"game {'goes on' if self.arguments.continue_file else 'started'}: {', '.join(player['name'] for player in line['players'])} on {line['map']['width']}x{line['map']['height']}")
             elif b'"type":"turn_end"' in text:
                 line = json.loads(text)
                 players = [f"P{index + 1} {player['cities']} cities {sum(player['units'][1::2])} units" for index, player in enumerate(line["players"])]
@@ -172,7 +218,7 @@ class Host:
 
     def wait_for_notes(self):
         deadline = time.monotonic() + NOTE_TIME_S
-        while (time.monotonic() < deadline) and (len(self.play()["away_players"]) < self.arguments.agents):
+        while (time.monotonic() < deadline) and (len(self.play()["away_players"]) < self.guest_count):
             pass
 
     def close(self):
@@ -215,8 +261,13 @@ def parse_arguments():
     parser.add_argument("--stop-at-end-of-input", action="store_true", help="stop when the standard input ends")
     add_game_arguments(parser)
     arguments = parser.parse_args()
+    error = find_continue_error(arguments)
+    if error:
+        parser.error(error)
+    if arguments.continue_file and arguments.agents:
+        parser.error("--agents does not go with --continue, whose game has its players")
     arguments.bots = arguments.bots or 0
-    if not (2 <= arguments.agents + arguments.bots <= 4) or min(arguments.agents, arguments.bots) < 0:
+    if not arguments.continue_file and (not (2 <= arguments.agents + arguments.bots <= 4) or min(arguments.agents, arguments.bots) < 0):
         parser.error("--agents and --bots are 2 to 4 players together")
     if not (0 <= arguments.port <= 65535):
         parser.error("--port is 1 to 65535, or 0 for a free one")
@@ -252,7 +303,10 @@ def main():
     say(f"hextiles has pid {host.player.process.pid} and works in {host.directory}")
     has_failed = False
     try:
-        host.open_lobby()
+        if arguments.continue_file:
+            host.open_continued_lobby()
+        else:
+            host.open_lobby()
         host.start_game()
         host.watch()
         host.wait_for_notes()

@@ -7,6 +7,8 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace hextiles::test {
@@ -38,6 +40,21 @@ public:
         m_result      = execute(get_tiles(), m_state, m_player, command, m_events);
         m_has_command = true;
         return ++m_last_request;
+    }
+
+    // The host answers at the next poll
+    [[nodiscard]] auto send_message(const int receiver, const std::string& text) -> uint32_t override
+    {
+        add_message(Player_message{.number = ++m_message_number, .sender = m_player, .receiver = receiver, .turn = m_state.turn, .text = text});
+        m_message_request = ++m_last_request;
+        return m_message_request;
+    }
+
+    void answer_message(const Message_result result) { report_message_result(std::exchange(m_message_request, no_request), result); }
+
+    void receive_message(const int sender, const int receiver, const std::string& text)
+    {
+        add_message(Player_message{.number = ++m_message_number, .sender = sender, .receiver = receiver, .turn = m_state.turn, .text = text});
     }
 
     // What the host would send now, of the last command
@@ -76,6 +93,8 @@ private:
     std::vector<Game_event> m_events;
     Command_result          m_result{Command_result::ok};
     bool                    m_has_command{false};
+    int                     m_message_number {0};
+    uint32_t                m_message_request{no_request};
 };
 
 } // namespace hextiles::test

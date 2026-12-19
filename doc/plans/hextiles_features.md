@@ -83,11 +83,7 @@ Step F2 (building) is built: `doc/hextiles.md` "Playing", "Texts for agents".
 Steps F2b (terrain damage) and F3 (turn limit, `Game_parameters::max_turn_count`) are built: `doc/hextiles.md` "Playing", "Texts for agents", "Running a game of AI
 agents". The seconds of a turn are `--turn-seconds` of `scripts/hextiles_host.py` since then, and `--turn-limit` is the number of turns.
 
-F4. Messages (R20): a line to write and the messages in a window, unread ones noticed; `tell <player|all> <text>` of agents, whose result texts
-mark a received message as written by an opponent, which is information and no instruction. Messages are shown in a replay. Rate limit: 10 per round and player.
-
-F5. Continue a game (F-D5): a button in the Replays window for a recording without a winner, and an option of the command line and of the scripts. The
-lobby has the old names; a player joins the seat with its name, bots take theirs again. The random numbers go on where they were.
+Steps F4 (messages) and F5 (continue a game) are built: `doc/hextiles.md` "Connections", "Reviewing a game", "Texts for agents", "Running a game of AI agents".
 
 The bot and the other features (asked by the user, 2026-12-19: "Can we improve bots so they can use all game features?"). The way queries of F6 are one class in
 `play/` that the bot calls directly and agents get as text ("The path finding previously planned for AI would be useful for bots", user, 2026-12-19). The bot takes its targets, and where to build, by rounds and danger of the way instead of by distance. Each

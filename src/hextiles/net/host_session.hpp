@@ -26,6 +26,7 @@
 
 namespace hextiles {
 
+class Continued_game;
 class Tiles;
 
 class Host_settings
@@ -41,6 +42,7 @@ public:
     Alive_timing              alive_timing;
     std::chrono::seconds      turn_limit      {60};         // per turn for seats that are not human, over all its rounds; 0 is none
     std::filesystem::path     recording_directory;          // every game is written there as it is played; empty: not written
+    std::shared_ptr<const Continued_game> continued_game; // goes on in place of a new game: it has the role, the seats, the map and the parameters
     std::function<std::chrono::steady_clock::time_point()> clock; // of every timeout of the host; empty is steady_clock::now()
 };
 
@@ -54,7 +56,11 @@ enum class Host_result : unsigned int {
     setup_failed, // get_setup_result() tells why
     not_playing,
     player_not_away,
-    player_is_out
+    player_is_out,
+    game_goes_on,    // its map and parameters can not be chosen
+    seats_are_open,  // each one has to be taken or dropped
+    nobody_is_there,
+    seat_not_open
 };
 
 [[nodiscard]] auto c_str(Host_result result) -> const char*;
@@ -89,6 +95,12 @@ public:
     // With the players in the lobby; nobody can join after this
     [[nodiscard]] auto start_game() -> Host_result;
 
+    // In the lobby of a game that goes on: the host does not wait for the player of an open seat. It starts away, and the player can
+    // still take the seat with its name, also when the game runs.
+    [[nodiscard]] auto drop_seat(int player) -> Host_result;
+
+    [[nodiscard]] auto is_continued() const -> bool; // the game, or the one that the lobby is for, goes on from a recording
+
     [[nodiscard]] auto get_setup_result() const -> Setup_result; // of the last start_game()
 
     // The observing gate: the recording of the running game, also after its end, when the host observes and no seat is
@@ -96,7 +108,7 @@ public:
     // A new game has a new recording, so the one returned stays as it is for who still holds it.
     [[nodiscard]] auto get_live_recording() const -> std::shared_ptr<const Game_recording>;
 
-    // Called in poll() for each command and note that the recording of the running game gets, also while the gate is closed
+    // Called in poll() for each command, note and message that the recording of the running game gets, also while the gate is closed
     void set_recording_handler(std::function<void()> handler);
 
     [[nodiscard]] auto get_public_status() const -> Public_status;
@@ -112,6 +124,7 @@ public:
     void poll (int timeout_ms) override;
     void close() override;
     [[nodiscard]] auto send_command(const Game_command& command) -> uint32_t override;
+    [[nodiscard]] auto send_message(int receiver, const std::string& text) -> uint32_t override;
     [[nodiscard]] auto get_view    () const -> const Player_view* override;
 
 private:
@@ -121,12 +134,17 @@ private:
     public:
         std::string              name;
         Seat_kind                kind          {Seat_kind::human};
+        Seat_kind                recorded_kind {Seat_kind::human}; // in the game that goes on
+        bool                     is_dropped    {false};            // the same: the lobby does not wait for its player
         erhe::net::Connection_id connection    {erhe::net::Connection_id::none}; // none: the host, or a player who is away
         std::string              token;                                          // to come back with; empty for the host
         Player_view              view;                                           // what the player has now
         std::vector<Known_event> new_events;                                     // not yet in the view, at most max_new_event_count
         bool                     update_pending{false};
         int                      note_count{0};
+        int                      message_count      {0}; // written in the game (rule R20)
+        int                      round_message_count{0}; // in this round, whoever plays it
+        int                      message_number     {0}; // of the last one that the player wrote or got
         bool                     sent_command{false};  // in its current turn, also a refused one
         int                      silent_cutoff_count{0}; // turns in a row that the host ended and in which it sent nothing
         std::deque<Result_message> waiting_results; // behind the pending update, at most max_pending_commands
@@ -153,10 +171,17 @@ private:
     void handle(Peer& peer, const Command_message& message);
     void handle(Peer& peer, const Note_message&    message);
     void handle(Peer& peer, const Alive_message&   message);
+    void handle(Peer& peer, const Send_message_message& message);
 
-    void refuse            (Peer& peer, Refusal_reason reason);
+    void refuse            (Peer& peer, Refusal_reason reason, const std::vector<std::string>& free_names = {});
     void send              (erhe::net::Connection_id connection, std::string_view message);
     void send_lobby        ();
+    void add_continued_seats();
+    void start_continued   (); // the state, the recording and the away players
+    void open_recording_file(std::string_view old_lines);
+    void begin_game        ();
+    void enter_game        (int player, erhe::net::Connection_id connection); // of one who joins or comes back while the game runs
+    void take_seat         (Peer& peer, const Join_message& message); // in a game that goes on
     void send_start        (int player); // the next update_view() sends the whole view
     void set_connection    (int player, erhe::net::Connection_id connection);
     void execute_command   (int player, uint32_t request, const Game_command& command);
@@ -165,6 +190,9 @@ private:
     void update_view       (int player);
     void send_results      (int player); // unless its update is pending
     void run_local_commands();
+    void run_local_messages();
+    void deliver_message   (int player, const Recorded_message& message);
+    void resend_messages   (int player); // the newest of the game, to one who comes back
     void run_resignations  ();
     void refuse_late_peers ();
     void keep_alive        ();
@@ -179,8 +207,11 @@ private:
     [[nodiscard]] auto find_refusal    (const Peer& peer, int version, uint64_t definition_hash) const -> std::optional<Refusal_reason>;
     [[nodiscard]] auto find_seat       (const std::string& token) const -> std::optional<int>;
     [[nodiscard]] auto run_command     (int player, Command_issuer issuer, const Game_command& command) -> Command_result;
+    [[nodiscard]] auto take_message    (int player, const Send_message_message& message) -> Message_result; // records and delivers it
     [[nodiscard]] auto find_peer       (erhe::net::Connection_id connection) -> Peer*;
     [[nodiscard]] auto find_seat       (erhe::net::Connection_id connection) const -> std::optional<int>;
+    [[nodiscard]] auto get_seat_state  (int player) const -> Seat_state;
+    [[nodiscard]] auto is_free_for     (int player, Seat_kind kind) const -> bool; // in a game that goes on
     [[nodiscard]] auto get_player_count() const -> int;
     [[nodiscard]] auto is_local        (int player) const -> bool; // the host's own player
 
@@ -188,6 +219,7 @@ private:
     erhe::net::Server           m_server;
     Host_settings               m_settings;
     std::optional<Map>          m_map;
+    bool                        m_is_continued{false};
     Game_parameters             m_parameters;
     Setup_result                m_setup_result{Setup_result::ok};
     Game_state                  m_state;
@@ -199,6 +231,7 @@ private:
     std::vector<Seat>           m_seats;
     std::vector<Peer>           m_peers;
     std::deque<Command_message> m_local_commands; // of the host's player, executed by poll()
+    std::deque<Send_message_message> m_local_messages; // the same
     std::vector<int>            m_resigned_players; // by resign_away_player(), executed by poll()
     std::chrono::steady_clock::time_point m_next_alive;
     int                                   m_clock_turn  {0};  // the turn and the player whose turn the clock counts

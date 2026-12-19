@@ -19,6 +19,17 @@ namespace {
 constexpr std::chrono::milliseconds first_retry_delay{500};
 constexpr std::chrono::milliseconds longest_retry_delay{10000};
 
+// Why a session ended, for a text that an agent reads
+[[nodiscard]] auto describe_end(const Client_session& session) -> std::string
+{
+    std::string text = session.get_end_text();
+    std::string names;
+    for (const std::string& name : session.get_free_names()) {
+        names += (names.empty() ? "" : ", ") + quote_name(name);
+    }
+    return names.empty() ? text : fmt::format("{}; free are {}", text, names);
+}
+
 } // namespace
 
 auto get_retry_delay(const int attempt) -> std::chrono::milliseconds
@@ -147,6 +158,9 @@ void Agent_connection::on_session_start(Slot& slot)
     }
     m_ticket.value().token = token;
     m_store.save(m_ticket.value());
+    if (slot.entry == Entry_kind::join) {
+        m_tools.forget_game();
+    }
     m_tools.set_session(&slot.session);
     m_outcome.set(Agent_outcome::in_game, "the game runs");
     m_attempt_count = 0;
@@ -229,7 +243,7 @@ void Agent_connection::decide(Slot& slot)
             if ((end == Session_end::refused) && ((slot.session.get_refusal() == Refusal_reason::game_ended) || (slot.session.get_refusal() == Refusal_reason::bad_token))) {
                 drop_ticket(); // nothing to come back to
             }
-            stop(slot.session.get_end_text());
+            stop(describe_end(slot.session));
             break;
     }
 }
@@ -326,6 +340,13 @@ auto Agent_connection::get_status_text() const -> std::string
             std::string        names;
             for (const std::string& name : lobby.player_names) {
                 names += (names.empty() ? "" : ", ") + quote_name(name);
+            }
+            if (lobby.turn > 0) {
+                const std::ptrdiff_t open_count = std::count(lobby.seat_states.begin(), lobby.seat_states.end(), Seat_state::open);
+                return fmt::format(
+                    "The game goes on in turn {} from where it was stopped, when its players are back. You are in the lobby of {}; its players are {}, {} missing. Call wait.\n",
+                    lobby.turn, host, names, open_count
+                );
             }
             return fmt::format(
                 "The game has not started. You are in the lobby of {} with {} ({} of {} places); the host starts it. Call wait.\n",

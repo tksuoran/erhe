@@ -141,6 +141,14 @@ private:
         unit_id_t unit{no_unit_id};
     };
 
+    // Rule R20; it commands no unit and needs no turn
+    class Tell_order
+    {
+    public:
+        int         receiver{no_player}; // no_player: all
+        std::string text;
+    };
+
     class Parse_error
     {
     public:
@@ -148,7 +156,7 @@ private:
         std::string values;
     };
 
-    using Parsed_command = std::variant<Parse_error, Game_command, Steps, Goto_order, Pause_order, Unit_list_order, Cancel_order>;
+    using Parsed_command = std::variant<Parse_error, Game_command, Steps, Goto_order, Pause_order, Unit_list_order, Cancel_order, Tell_order>;
 
     enum class Progress : unsigned int {
         wait = 0,
@@ -164,6 +172,7 @@ private:
     [[nodiscard]] auto parse_pause     (const std::vector<std::string_view>& words, Pause_kind kind) const -> Parsed_command;
     [[nodiscard]] auto parse_unit_list (const std::vector<std::string_view>& words, Unit_action action) const -> Parsed_command;
     [[nodiscard]] auto parse_build     (const std::vector<std::string_view>& words) const -> Parsed_command;
+    [[nodiscard]] auto parse_tell      (const std::vector<std::string_view>& words, std::string_view rest) const -> Parsed_command;
     [[nodiscard]] auto parse_name      (std::string_view text, std::string& out_name) const -> std::optional<Parse_error>;
     [[nodiscard]] auto find_unit       (std::string_view text, unit_id_t& out_unit) const -> std::optional<Parse_error>;
 
@@ -176,6 +185,8 @@ private:
     void add_orders  (const Game_command& command);
     void on_answer   (Command_result result);
     void on_step_done();
+    void tell        (const Tell_order& order);
+    void on_told     ();
     void go_on_goto  ();                        // the next unit, or the line of the command
     void refuse_goto (Goto_order& order, unit_id_t unit, const std::string& name, std::string&& reason) const;
     void refuse_blocked_goto(Goto_order& order, const Goto_order::Blocked& blocked) const; // with the cause
@@ -204,6 +215,8 @@ private:
     std::size_t                 m_index  {0};
     bool                        m_running{false};
     int                         m_turn   {0};
+    bool                        m_began_in_turn{false};
+    bool                        m_is_telling   {false};     // the answer to a message is on its way
     std::string                 m_text;
     Game_command                m_command;                  // on its way
     uint32_t                    m_request{0};               // of m_command; 0 is none

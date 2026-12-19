@@ -50,9 +50,11 @@ public:
     bool                            is_finished{false};    // the file has the end of the game
 };
 
-// Of a whole file or of its text. The first line is the header, then commands, notes, ends of turns and the end of the game.
+// Of a whole file or of its text. The first line is the header, then commands, notes, messages, ends of turns and the end of the game.
 // A last line without a line feed was cut and is dropped; a bad line in the middle refuses the file.
 [[nodiscard]] auto read_recording_text(const Tiles& tiles, std::string_view text) -> Recording_result;
+// The bytes of a file that no host writes, for read_recording_text(); ok or why it does not open
+[[nodiscard]] auto read_recording_bytes(const std::filesystem::path& path, std::string& out_text) -> Recording_result;
 [[nodiscard]] auto read_recording_file(const Tiles& tiles, const std::filesystem::path& path) -> Recording_result;
 
 // What the list of recordings shows of one file, found from its first line and its last lines only
@@ -100,6 +102,8 @@ public:
     // The command is the last one of the recording; the state is the one after it. Adds the end of the turn and the end of the game.
     void write_command(const Tiles& tiles, const Game_state& state, std::size_t command_count, const Recorded_command& command);
     void write_note   (const Recorded_note& note);
+    void write_message(const Recorded_message& message);
+    void write_lines  (std::string_view lines); // of the file that this game goes on from, each with its line feed
 
     [[nodiscard]] auto has_failed() const -> bool;
     [[nodiscard]] auto get_error () const -> const std::string&; // of the first failure

@@ -17,19 +17,17 @@
 
 namespace hextiles {
 
-constexpr int         protocol_version        = 8;
+constexpr int         protocol_version        = 10;
 constexpr std::size_t max_client_message_size = 4 * 1024; // the host takes nothing larger
 constexpr int         max_message_depth       = 8;
 constexpr int         max_pending_commands    = 32;       // commands of one client without a result
 constexpr std::size_t max_note_length         = 1000;     // bytes
 constexpr int         max_note_count          = 1000;     // of one player in a game; the host drops the rest
+constexpr int         max_round_message_count = 10;       // of one player in a round of anyone (rule R20)
+constexpr int         max_game_message_count  = 1000;     // of one player in a game, so that a recording stays readable
+constexpr std::size_t max_resent_messages     = 200;      // the newest of the game, for a player who comes back
 constexpr int         max_turn_limit_seconds  = 24 * 60 * 60;
 constexpr int         no_turn_limit           = -1;       // Turn_limit_message::seconds_left of a seat without a limit
-
-enum class Host_role : unsigned int {
-    player = 0, // the host is player 0
-    observer    // the host has no seat and can watch the game (Host_session::get_live_recording())
-};
 
 // Why the host does not serve a connection; it is closed after that
 enum class Refusal_reason : unsigned int {
@@ -49,10 +47,18 @@ enum class Refusal_reason : unsigned int {
     wrong_definitions, // get_definition_hash() differs
     bad_token,         // no player has it, or the game does not run
     replaced,          // the player came back with another connection
-    game_ended         // the host has closed the lobby or the game; nobody can come back
+    game_ended,        // the host has closed the lobby or the game; nobody can come back
+    no_seat            // in the lobby of a game that goes on: no free seat has the name (Refusal_message::free_names)
 };
 
 [[nodiscard]] auto c_str(Refusal_reason reason) -> const char*;
+
+// Of the lobby of a game that goes on (Host_settings::continued_game)
+enum class Seat_state : unsigned int {
+    taken = 0,
+    open,   // the game waits for its player
+    dropped // starts away: the host does not wait for the player, or it was out already
+};
 
 // What players see before the game starts
 class Lobby_state
@@ -65,6 +71,8 @@ public:
     int                      map_width       {0}; // 0 until the host chose a map
     int                      map_height      {0};
     Public_parameters        parameters;
+    std::vector<Seat_state>  seat_states;         // for each name, in a game that goes on; empty for a new one
+    int                      turn            {0}; // where the game goes on; 0 for a new one
 
     auto operator==(const Lobby_state& other) const -> bool = default;
 };
@@ -103,12 +111,21 @@ public:
     std::string text; // see is_valid_note()
 };
 
+// Rule R20: to another player or to all, at any time of the game. The host answers with a Message_result_message.
+class Send_message_message
+{
+public:
+    uint32_t    request {0};
+    int         receiver{no_player}; // no_player: all
+    std::string text;                // not checked by the decoder: the host tells what is wrong with it
+};
+
 // Both ways: nothing but a sign of life (Alive_timing)
 class Alive_message
 {
 };
 
-using Client_message = std::variant<Join_message, Rejoin_message, Command_message, Note_message, Alive_message>;
+using Client_message = std::variant<Join_message, Rejoin_message, Command_message, Note_message, Send_message_message, Alive_message>;
 
 // Host to client
 
@@ -165,10 +182,49 @@ public:
     Command_result result {Command_result::ok};
 };
 
+// Rule R20: one message as its sender and its receivers get it
+class Player_message
+{
+public:
+    int         number  {0};         // from 1, of the messages that this player wrote or got in the game
+    int         sender  {no_player};
+    int         receiver{no_player}; // no_player: all
+    int         turn    {0};         // when it came
+    std::string text;                // see is_valid_player_message()
+
+    auto operator==(const Player_message& other) const -> bool = default;
+};
+
+// New ones, and after a rejoin the newest of the whole game
+class Player_messages_message
+{
+public:
+    std::vector<Player_message> messages;
+};
+
+enum class Message_result : unsigned int {
+    ok = 0,
+    bad_text,
+    bad_receiver, // nobody has the place, or the sender itself
+    round_limit,  // max_round_message_count
+    game_limit    // max_game_message_count
+};
+
+[[nodiscard]] auto c_str(Message_result result) -> const char*;
+
+// Follows the message itself, which the sender gets too
+class Message_result_message
+{
+public:
+    uint32_t       request{0};
+    Message_result result {Message_result::ok};
+};
+
 class Refusal_message
 {
 public:
-    Refusal_reason reason{Refusal_reason::unknown};
+    Refusal_reason           reason{Refusal_reason::unknown};
+    std::vector<std::string> free_names; // of no_seat
 };
 
 using Host_message = std::variant<
@@ -179,6 +235,8 @@ using Host_message = std::variant<
     Away_message,
     Turn_limit_message,
     Result_message,
+    Player_messages_message,
+    Message_result_message,
     Refusal_message,
     Alive_message
 >;
@@ -189,6 +247,9 @@ using Host_message = std::variant<
 [[nodiscard]] auto encode(const Command_message&    message) -> std::string;
 [[nodiscard]] auto encode(const Note_message&       message) -> std::string;
 [[nodiscard]] auto encode(const Alive_message&      message) -> std::string;
+[[nodiscard]] auto encode(const Send_message_message&    message) -> std::string;
+[[nodiscard]] auto encode(const Player_messages_message& message) -> std::string;
+[[nodiscard]] auto encode(const Message_result_message&  message) -> std::string;
 [[nodiscard]] auto encode(const Welcome_message&    message) -> std::string;
 [[nodiscard]] auto encode(const Lobby_message&      message) -> std::string;
 [[nodiscard]] auto encode(const Game_start_message& message) -> std::string;

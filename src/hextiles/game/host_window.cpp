@@ -14,6 +14,7 @@
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_net/local_address.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
@@ -228,6 +229,63 @@ void Host_window::open_lobby()
     m_game.request_host(m_settings);
 }
 
+void Host_window::on_continue_opened(const std::string& file_name)
+{
+    m_continued_file = file_name;
+    m_host_result    = Host_result::ok;
+    find_addresses(m_addresses);
+    show_window();
+}
+
+auto Host_window::is_continued() const -> bool
+{
+    return (m_game.get_host_session() != nullptr) && m_game.get_host_session()->is_continued();
+}
+
+void Host_window::continued_imgui()
+{
+    Host_session&      host  = *m_game.get_host_session();
+    const Lobby_state& lobby = host.get_lobby();
+    ImGui::SeparatorText("Continue a Game");
+    ImGui::TextWrapped("%s", m_continued_file.c_str());
+    ImGui::Text("It goes on in turn %d, and is recorded in a new file", lobby.turn);
+    addresses_imgui();
+    ImGui::SeparatorText("Players");
+    lobby_players_imgui(m_tile_renderer, lobby, host.get_player());
+    ImGui::TextWrapped("Each player comes back with Join Game and the old name; bots are there by themselves.");
+    int open_count = 0;
+    for (int player = 0; player < static_cast<int>(lobby.seat_states.size()); ++player) {
+        if (lobby.seat_states[static_cast<std::size_t>(player)] != Seat_state::open) {
+            continue;
+        }
+        ++open_count;
+        ImGui::PushID(player);
+        if (ImGui::Button(fmt::format("Drop {}", lobby.player_names[static_cast<std::size_t>(player)]).c_str(), button_size)) {
+            m_host_result = host.drop_seat(player);
+        }
+        ImGui::SetItemTooltip("Do not wait: the player starts away, and can still come back with the name");
+        ImGui::PopID();
+    }
+    ImGui::Spacing();
+    ImGui::BeginDisabled(open_count > 0);
+    if (ImGui::Button("Start", button_size)) {
+        m_host_result = host.start_game();
+        if (m_host_result == Host_result::ok) {
+            m_game.on_hosted_game_started();
+        }
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Close Lobby", button_size)) {
+        m_menu_window.show_menu();
+    }
+    if (open_count > 0) {
+        ImGui::TextColored(waiting_color, "Waiting for %d player%s", open_count, (open_count == 1) ? "" : "s");
+    } else if (m_host_result != Host_result::ok) {
+        ImGui::TextColored(bad_color, "%s", c_str(m_host_result));
+    }
+}
+
 void Host_window::on_lobby_opened(const Host_result result)
 {
     m_host_result = result;
@@ -239,6 +297,9 @@ void Host_window::on_lobby_opened(const Host_result result)
 
 void Host_window::on_lobby_changed()
 {
+    if (is_continued()) {
+        return;
+    }
     update_layout(); // the number of players decides the start cities
 }
 
@@ -259,6 +320,10 @@ void Host_window::update_layout()
 
 void Host_window::imgui()
 {
+    if (is_lobby_open() && is_continued()) {
+        continued_imgui();
+        return;
+    }
     ImGui::PushItemWidth(140.0f);
     role_imgui();
     settings_imgui();
@@ -290,7 +355,7 @@ void Host_window::addresses_imgui()
 {
     ImGui::SeparatorText("What the Others Enter in Join Game");
     for (const std::string& address : m_addresses) {
-        ImGui::Text("Address %s   Port %d", address.c_str(), m_settings.port);
+        ImGui::Text("Address %s   Port %d", address.c_str(), m_game.get_host_port());
     }
     if (m_addresses.empty()) {
         ImGui::TextColored(warning_color, "This computer has no network address");

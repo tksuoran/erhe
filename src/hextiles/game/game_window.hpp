@@ -43,6 +43,7 @@ private:
     void turn_limit_imgui(const Player_view& view);
     void count_imgui   (std::span<const Player_count> counts, int player);
     void commands_imgui();
+    void messages_imgui(); // opens the window of the messages, with how many are not read
     void players_imgui (const Player_view& view);
     void leave_imgui   ();
     void resign_imgui  ();

@@ -16,6 +16,7 @@
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string_view>
@@ -189,6 +190,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("view"      )) { return run_view      (step.at("view"      )); }
     if (step.contains("replay_to" )) { return run_replay_to (step.at("replay_to" )); }
     if (step.contains("open_recording")) { return run_open_recording(step.at("open_recording")); }
+    if (step.contains("continue"      )) { return run_continue      (step.at("continue"      )); }
     if (step.contains("drag_timeline" )) { return run_drag_timeline (step.at("drag_timeline" )); }
     if (step.contains("quit"      )) { m_steps.resize(1); return Step_state::done; }
     if (step.contains("run")) {
@@ -251,6 +253,9 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     if (name == "lobby_players") {
         return (session != nullptr) && (static_cast<int>(session->get_lobby().player_names.size()) == value.get<int>());
     }
+    if (name == "open_seats") {
+        return (session != nullptr) && (std::count(session->get_lobby().seat_states.begin(), session->get_lobby().seat_states.end(), Seat_state::open) == value.get<int>());
+    }
     if (name == "own_turn") {
         return (view != nullptr) && (control.is_own_turn() == value.get<bool>());
     }
@@ -271,6 +276,9 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     }
     if (name == "min_new_reports") {
         return static_cast<int>(control.get_reports().get_new_count()) >= value.get<int>();
+    }
+    if (name == "min_messages") {
+        return control.get_messages().size() >= value.get<std::size_t>();
     }
     if (name == "replay") {
         return replay.is_open() == value.get<bool>();
@@ -590,6 +598,15 @@ auto Input_script::run_replay_to(const nlohmann::json& arguments) -> Step_state
 auto Input_script::run_open_recording(const nlohmann::json& arguments) -> Step_state
 {
     m_context.menu_window.get_game().request_open_recording(arguments.get<std::string>());
+    return Step_state::done;
+}
+
+auto Input_script::run_continue(const nlohmann::json& arguments) -> Step_state
+{
+    const auto get_optional = [&arguments](const char* const name) -> std::optional<int> {
+        return arguments.contains(name) ? std::optional<int>{arguments.at(name).get<int>()} : std::nullopt;
+    };
+    m_context.menu_window.continue_recording(arguments.at("path").get<std::string>(), get_optional("port"), get_optional("turn_limit"), Start_policy::by_hand);
     return Step_state::done;
 }
 

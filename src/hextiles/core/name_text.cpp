@@ -49,6 +49,22 @@ auto has_control_character(const std::string_view text) -> bool
     return std::any_of(text.begin(), text.end(), [](const char c) -> bool { return (static_cast<unsigned char>(c) < 0x20u) || (c == 0x7f); });
 }
 
+auto count_characters(const std::string_view text) -> std::size_t
+{
+    return static_cast<std::size_t>(
+        std::count_if(text.begin(), text.end(), [](const char c) -> bool { return (static_cast<unsigned char>(c) & 0xc0u) != 0x80u; })
+    );
+}
+
+auto is_valid_player_message(const std::string_view text) -> bool
+{
+    return
+        (text.find_first_not_of(' ') != std::string_view::npos) &&
+        !has_control_character(text) &&
+        is_utf8(text) &&
+        (count_characters(text) <= static_cast<std::size_t>(max_message_characters));
+}
+
 auto is_valid_city_name(const std::string_view name) -> bool
 {
     return (name.size() <= static_cast<std::size_t>(max_name_length)) && !has_control_character(name) && is_utf8(name);

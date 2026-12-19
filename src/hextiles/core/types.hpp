@@ -25,6 +25,11 @@ enum class Seat_kind : unsigned int {
     bot
 };
 
+enum class Host_role : unsigned int {
+    player = 0, // the host is player 0
+    observer    // the host has no seat and can watch the game (Host_session::get_live_recording())
+};
+
 // Rule R16: the level of a unit. Low is hidden on land and dived at sea.
 enum class Unit_mode : unsigned int {
     normal = 0,
@@ -45,6 +50,7 @@ constexpr unit_id_t no_unit_id = 0;
 constexpr int       no_player  = -1;
 
 constexpr int max_name_length  =  32;
+constexpr int max_message_characters = 200; // rule R20
 constexpr int max_city_count   = 100;
 constexpr int max_unit_count   = 240;
 constexpr int max_player_count = 4;

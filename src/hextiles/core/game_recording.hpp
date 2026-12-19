@@ -35,6 +35,7 @@ public:
     std::vector<Recorded_player> players;
     uint64_t                     definition_hash{0};
     int                          rules_version  {0};
+    Host_role                    host_role      {Host_role::player};
 
     auto operator==(const Recording_header& other) const -> bool = default;
 };
@@ -68,13 +69,29 @@ public:
     auto operator==(const Recorded_note& other) const -> bool = default;
 };
 
-// A whole game (doc/hextiles.md "Recording and replay"). Commands and notes are only ever added.
+// Rule R20: what a player wrote to another one or to all. No part of the game either.
+class Recorded_message
+{
+public:
+    int         player  {no_player}; // who wrote it
+    int         receiver{no_player}; // no_player: all
+    std::size_t position{0};         // how many commands were recorded before it
+    std::string text;
+
+    auto operator==(const Recorded_message& other) const -> bool = default;
+};
+
+// Whether the player wrote it or got it
+[[nodiscard]] auto is_message_of(const Recorded_message& message, int player) -> bool;
+
+// A whole game (doc/hextiles.md "Recording and replay"). Commands, notes and messages are only ever added.
 class Game_recording
 {
 public:
     Recording_header              header;
     std::vector<Recorded_command> commands;
-    std::vector<Recorded_note>    notes; // in the order of their positions
+    std::vector<Recorded_note>    notes;    // in the order of their positions
+    std::vector<Recorded_message> messages; // the same
 
     auto operator==(const Game_recording& other) const -> bool = default;
 };

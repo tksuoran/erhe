@@ -45,6 +45,9 @@ public:
     // session goes. Commands on their way end as connection_lost, and the next state is a full one.
     void set_session(Session* session);
 
+    // Before the session of another game than the last one
+    void forget_game();
+
     // Carries on with the commands
     void update();
 

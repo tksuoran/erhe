@@ -52,6 +52,11 @@ void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby,
             "%s%s%s%s",
             lobby.player_names[player].c_str(), is_host ? " (host)" : "", (player == own_player) ? " (you)" : "", get_note(lobby.player_kinds[player])
         );
+        const Seat_state seat_state = lobby.seat_states.empty() ? Seat_state::taken : lobby.seat_states[static_cast<std::size_t>(player)];
+        if (seat_state != Seat_state::taken) {
+            ImGui::SameLine(0.0f, 16.0f);
+            ImGui::TextColored((seat_state == Seat_state::open) ? waiting_color : warning_color, (seat_state == Seat_state::open) ? "not here yet" : "starts away");
+        }
     }
     const int free_count = lobby.max_player_count - static_cast<int>(lobby.player_names.size());
     if (free_count > 0) {
@@ -175,6 +180,9 @@ void Join_window::rejoin_imgui()
 
 void Join_window::lobby_imgui(const Lobby_state& lobby, const int own_player)
 {
+    if (lobby.turn > 0) {
+        ImGui::Text("The game goes on in turn %d", lobby.turn);
+    }
     ImGui::SeparatorText("Players");
     lobby_players_imgui(m_tile_renderer, lobby, own_player);
     ImGui::SeparatorText("Game");
@@ -205,6 +213,9 @@ void Join_window::end_imgui(const Client_session& client)
     }
     ImGui::PushStyleColor(ImGuiCol_Text, bad_color);
     ImGui::TextWrapped("%s", client.get_end_text());
+    for (const std::string& name : client.get_free_names()) {
+        ImGui::BulletText("%s is free", name.c_str());
+    }
     ImGui::PopStyleColor();
 }
 
