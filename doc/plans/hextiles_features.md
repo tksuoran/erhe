@@ -125,6 +125,9 @@ Its check is not met: on the shipped island map 5 of 20 games of the bot against
 island a hundred units stand for many turns before a few cities with 20 to 50 defenders, since single attacks do not pay and the production has no measure for such stacks; and a ship without fuel for the way
 back does not go. The longest command takes 71 ms in Debug, 7 of 83883 more than 50 ms.
 
+The bot with everything (B1, B2, F9 merged) against `make_plain_settings()`, 2026-12-19: 18 to 19 on the small map (3 without a winner) and 15 to 25 on the continent. With the 109 of 240 of B2 that is 124 of 280
+on the continent, so it may be weaker there: 600 more games (all, building, crossing) decide it. On the shipped island map 7 of 20 games of the bot against itself have a winner within 300 turns.
+
 F11. A game keeps its definitions ("game save should contain all definitions so old games load even when defititions chnage", user, 2026-12-19). A recording has the texts of all definition files in its
 header already. A game, live, continued or replayed, is played and shown with its own definitions: those of its file, those of the host for who joins, those of `res/hextiles` for a new game. The editors
 always have the ones of `res/hextiles`. A recording is refused for its definitions only when they can not be read. Saving is made visible: Menu > Continue Game lists the games without a winner, and Leave Game says that
