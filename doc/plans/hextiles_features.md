@@ -146,6 +146,11 @@ Step F15 (the map shows the product of a city in half size with a completion bar
 
 Step F16 (View > Use SVG Icons; user, 2026-12-19) is built: `doc/hextiles.md` "Playing", "Drawing the map".
 
+Open after F13 - F16, for the user:
+- A city with only water around it makes no land units, also not for a transport to fetch: rule R6 goes by the neighbor hexes alone.
+- The bot was not measured again with R6; it makes ships only in ports anyway.
+- With Use SVG Icons the cities, the hexes with several units and the lists in the windows keep the images of the tileset. There is no vector image for the first two.
+
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
 `scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The review runs in lane 3 and its fixes come before the user's own test games against the bot; the final pass comes after them.
 
