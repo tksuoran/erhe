@@ -130,6 +130,10 @@ header already. A game, live, continued or replayed, is played and shown with it
 always have the ones of `res/hextiles`. A recording is refused for its definitions only when they can not be read. Saving is made visible: Menu > Continue Game lists the games without a winner, and Leave Game says that
 the game is saved and where it goes on.
 
+F12. Finding and reading units on the map (user, 2026-12-19): "When navigating next/prev unit, always center map to the new unit, and add small yellow triangles to top, bottom, left and right edges of the map,
+pointing to currently selected unit. Add move point indicator to corner of each unit that can still move (visibility toggle in menu). Add health bar to (own) units, visibility toggle in menu. For units with fuel, add
+range visualization, visibility toggle in menu." The range shows two borders for the selected unit: the hexes that it reaches with its fuel, and those from where the fuel still brings it back to an own city or carrier.
+
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
 `scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The review runs in lane 3 and its fixes come before the user's own test games against the bot; the final pass comes after them.
 
