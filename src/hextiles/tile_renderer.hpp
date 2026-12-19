@@ -21,6 +21,7 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <optional>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -44,6 +45,14 @@ namespace hextiles {
 
 class Tiles;
 
+// What an image of one unit shows
+class Tile_unit
+{
+public:
+    int player{0};
+    int place {0}; // in the unit tiles: the type, or the stealth_version of it
+};
+
 class Tile_renderer
 {
 public:
@@ -61,6 +70,7 @@ public:
     [[nodiscard]] auto get_multi_unit_tile  (std::array<int, Battle_type::bit_count> battle_type_players) const -> unit_tile_t;
     [[nodiscard]] auto get_single_unit_tile (int player, unit_t unit) const -> unit_tile_t; // in its normal mode
     [[nodiscard]] auto get_single_unit_tile (const Tiles& tiles, int player, unit_t unit, Unit_mode mode) const -> unit_tile_t;
+    [[nodiscard]] auto get_tile_unit        (unit_tile_t unit_tile) const -> std::optional<Tile_unit>; // the reverse; empty for other tiles
     [[nodiscard]] auto get_player_color     (int player) const -> glm::vec4; // the main color of the units of the player, from the tileset
     [[nodiscard]] auto get_special_unit_tile(int special_unit_tile_index) const -> unit_tile_t;
 

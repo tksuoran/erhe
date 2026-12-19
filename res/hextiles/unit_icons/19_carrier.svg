@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Carrier</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M6 47H30L36 22H26V9H63V22H53V47H125L106 84H32Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="7.5" d="M30 47H53M36 22H53"/>
+      <path stroke-width="6" d="M16 59H117"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

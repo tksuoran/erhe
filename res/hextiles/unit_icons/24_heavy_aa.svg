@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Heavy AA</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M27 67 47 46H64L101 9 111 19 74.5 55.5 77.5 58.5 111 25 121 35 89 67H98V81H80V89L108 96V105H25V96L54 89V81H36Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="7.5" d="M65 46 86 67H89M54 81H80"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

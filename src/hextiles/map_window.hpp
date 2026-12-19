@@ -7,6 +7,7 @@
 #include "pixel_lookup.hpp"
 #include "tile_shape.hpp"
 #include "types.hpp"
+#include "unit_icons.hpp"
 #include "zoom_renderer.hpp"
 
 #include "erhe_commands/command.hpp"
@@ -41,6 +42,7 @@ namespace hextiles {
 class Map;
 class Map_window;
 class Tile_renderer;
+class Tile_unit;
 class Unit_tile_layer;
 
 class Map_scroll_command final : public erhe::commands::Command
@@ -130,7 +132,14 @@ public:
     glm::ivec2       size        {Tile_shape::full_width, Tile_shape::height};
     float            opacity     {1.0f};
     uint32_t         fill        {0};          // 0xAABBGGRR of a rectangle, with an alpha of 0xff; 0 is the image
-    float            scale       {1.0f};       // of the image, from its top left corner
+    float            scale       {1.0f};       // of the image, from its top left corner; 1 or 0.5 for a unit
+    unit_tile_t      unit_tile   {0};          // of an image of a unit, which can be an icon then
+};
+
+// How the units are drawn that have both images
+enum class Unit_images : unsigned int {
+    tileset = 0,
+    icons
 };
 
 // A text over the sprites, in the resolution of the window
@@ -193,6 +202,7 @@ public:
     void set_marks        (std::span<const Map_sprite> marks);   // under the sprites
     void set_labels       (std::span<const Map_label> labels);
     void set_sprites      (std::span<const Map_sprite> sprites);
+    void set_unit_images  (Unit_images unit_images);
     void set_pointed_place(const std::optional<Map_place>& place); // the triangles at the edges of the window point to it
     void set_click_handler  (Click_handler handler);
     void set_hover_handler  (Hover_handler handler);
@@ -234,6 +244,7 @@ public:
 
     [[nodiscard]] auto get_hover_window_position() const -> std::optional<glm::vec2>       { return m_hover_window_position; }
     [[nodiscard]] auto get_hover_tile_position  () const -> std::optional<Tile_coordinate> { return m_hover_tile_position; }
+    [[nodiscard]] auto get_icon_zoom() const -> float; // for which the icons were drawn; 0 without them
     [[nodiscard]] auto get_hover_terrain_tile   () const -> std::optional<terrain_tile_t>;
     [[nodiscard]] auto get_zoom                 () const -> float     { return m_projection.get_zoom(); }
     [[nodiscard]] auto get_content_position     () const -> glm::vec2 { return glm::vec2{m_content_rect_x, m_content_rect_y}; }
@@ -252,13 +263,17 @@ private:
     void set_shift   (Shift_key shift_key);
     void set_hover_tile(std::optional<Tile_coordinate> position);
     void draw_markers();
-    void add_quads    (std::span<const Map_sprite> sprites);
     void draw_edge_triangles() const;
     void draw_labels        () const;
     void draw_edge    (const Map_marker& marker, Pixel_coordinate corners) const; // at every copy
     void blit_texels  (Pixel_coordinate shape, glm::ivec2 position, uint32_t color) const; // position in m_texel_texture
     void render_texels(erhe::graphics::Command_buffer& command_buffer);
     void render_zoomed(erhe::graphics::Command_buffer& command_buffer);
+    void add_quads    (std::span<const Map_sprite> sprites);
+    void add_icon     (const Tile_unit& unit, glm::vec2 texel_position, float scale, float opacity);
+    void add_icons    (); // of the units that are tiles, and the markers over them
+
+    [[nodiscard]] auto find_icon(unit_tile_t unit_tile) const -> std::optional<Tile_unit>; // empty when the image of the tileset is drawn
 
     // Commands
     erhe::renderer::Text_renderer& m_text_renderer;
@@ -288,6 +303,8 @@ private:
     std::shared_ptr<erhe::graphics::Texture>     m_texel_texture;
     std::unique_ptr<erhe::graphics::Render_pass> m_texel_render_pass;
     Zoom_renderer                 m_zoom_renderer;
+    Unit_icons                    m_unit_icons;
+    Unit_images                   m_unit_images{Unit_images::tileset};
     std::vector<Zoom_quad>        m_sprite_quads; // of one frame
 
     std::vector<Map_marker>       m_markers;

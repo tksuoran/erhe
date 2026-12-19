@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Coast Gun</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M16 95 25 69H33.48Q35.7 58 46 53.27V35H60V49L100 8 113 21 84 54Q97.2 58.4 101.11 69H108L118 95Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="7.5" d="M46 53Q51 50 60 49M33 69H102"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

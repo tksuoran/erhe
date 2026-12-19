@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="14" height="12" viewBox="0 0 14 12">
+  <title>Fighter</title>
+  <g transform="scale(.1)" fill="#fff" stroke="#000" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M65 14Q74 19 75 38L96 55V64L73 59V69L82 76V85L65 81 48 85V76L57 69V59L34 64V55L55 38Q56 19 65 14Z"/>
+  </g>
+</svg>

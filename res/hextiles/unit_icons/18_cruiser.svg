@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Cruiser</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M6 54H17V42H30V31H38V16H51L54 37H66V26H79L84 41H98V54H125L100 84H32Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="7.5" d="M17 54H98"/>
+      <path stroke-width="5" d="M32 65H97"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

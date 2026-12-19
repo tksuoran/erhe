@@ -4,6 +4,7 @@ layout(location = 2) flat in vec4  v_source;  // position and size of the image 
 layout(location = 3) flat in float v_opacity;
 layout(location = 5) flat in vec4  v_fill;    // with an alpha of 1 a color in place of the image
 layout(location = 6) flat in float v_scale;   // of the image, besides the zoom
+layout(location = 7) flat in vec4  v_tint;    // multiplies the image
 
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
 layout(location = 4) flat in uvec2 v_texture;
@@ -42,6 +43,6 @@ void main(void)
     vec4 t_color = vec4(1.0, 0.0, 1.0, 1.0);
 #endif
 
-    t_color   = mix(t_color, vec4(v_fill.rgb, 1.0), v_fill.a);
+    t_color   = mix(t_color * v_tint, vec4(v_fill.rgb, 1.0), v_fill.a);
     out_color = t_color * (coverage.x * coverage.y * v_opacity); // premultiplied alpha
 }

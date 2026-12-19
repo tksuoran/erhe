@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Missile</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M25 105V93L36 78V38Q36 22 55 6Q60.5 15.9 62.8 24.65Q67.7 20.65 75 17Q85 31 85 43V77L95 94V105Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="7.5" d="M62.8 24.65Q65 32 65 40V105"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

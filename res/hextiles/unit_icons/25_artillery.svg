@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Artillery</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M14 78 27 68 30.4 68 44 51 56 48 94 9 103 18 65 57 63 68H110L99 89H90.05A11.75 11.75 0 1 1 67.95 89H56.05A11.75 11.75 0 1 1 33.95 89H22Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="7.5" d="M30 68H63M34 89H56M68 89H90"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

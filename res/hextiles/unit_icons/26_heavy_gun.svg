@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Heavy Gun</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M15 76 25 65H29L43 43 58 40 94 6 108 20 73 55V65H125L116.05 89A11.75 11.75 0 1 1 93.95 89H81.05A11.75 11.75 0 1 1 58.95 89H46.05A11.75 11.75 0 1 1 23.95 89H21Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="7.5" d="M29 65H73M24 89H46M59 89H81M94 89H116"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

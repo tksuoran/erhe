@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>AtBomber</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M65 15Q69 15 73 22L113 65 116 76 85 69 79 79 65 73 51 79 45 69 14 76 17 65 57 22Q61 15 65 15Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke="none" fill="currentColor" d="M65 32 73 47H57Z"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

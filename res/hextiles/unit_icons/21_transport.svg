@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Transport</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M15 55H31V37H63V27H70V16H83V27H90V42H99V55H125L93 94H29Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="7.5" d="M31 55H99"/>
+      <path stroke-width="5" d="M34 68H98"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

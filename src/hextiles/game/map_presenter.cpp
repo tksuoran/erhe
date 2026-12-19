@@ -72,6 +72,7 @@ void Map_presenter::set_settings(const View_settings& settings)
     m_animation .set_settings(settings);
     m_sounds    .set_settings(settings);
     m_unit_marks.set_settings(settings);
+    m_map_window.set_unit_images((settings.svg_icons == Mark_display::on) ? Unit_images::icons : Unit_images::tileset);
     if (m_source->get_view() == nullptr) {
         return;
     }
@@ -244,6 +245,7 @@ void Map_presenter::update_city_names()
 
 void Map_presenter::add_product_image(const City_product& product, const float opacity, std::vector<Map_sprite>& out_sprites) const
 {
+    const unit_tile_t    unit_tile     = m_tile_renderer.get_single_unit_tile(product.player, product.type);
     constexpr float      scale         = 0.5f;
     constexpr glm::ivec2 plate_position{2, 1}; // over the windows of the city, inside of the outline
     constexpr glm::ivec2 plate_size    {10, 8};
@@ -259,9 +261,10 @@ void Map_presenter::add_product_image(const City_product& product, const float o
         Map_sprite{
             .position     = product.location,
             .texel_offset = glm::vec2{0.5f * (1.0f - scale) * static_cast<float>(Tile_shape::full_width), 1.0f},
-            .shape        = m_tile_renderer.get_unit_shape(m_tile_renderer.get_single_unit_tile(product.player, product.type)),
+            .shape        = m_tile_renderer.get_unit_shape(unit_tile),
             .opacity      = opacity,
-            .scale        = scale
+            .scale        = scale,
+            .unit_tile    = unit_tile
         }
     );
     if (width > 0) {
@@ -386,12 +389,14 @@ void Map_presenter::add_unit_sprite(
     const float           opacity
 )
 {
+    const unit_tile_t unit_tile = m_tile_renderer.get_single_unit_tile(*m_source->get_tiles(), player, type, mode);
     m_sprites.push_back(
         Map_sprite{
             .position     = position,
             .texel_offset = texel_offset,
-            .shape        = m_tile_renderer.get_unit_shape(m_tile_renderer.get_single_unit_tile(*m_source->get_tiles(), player, type, mode)),
-            .opacity      = opacity
+            .shape        = m_tile_renderer.get_unit_shape(unit_tile),
+            .opacity      = opacity,
+            .unit_tile    = unit_tile
         }
     );
 }

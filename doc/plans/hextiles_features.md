@@ -144,6 +144,8 @@ Step F14 (a city produces only types that can move out of it, `Production_rule`)
 
 Step F15 (the map shows the product of a city in half size with a completion bar, and the names of the cities; user, 2026-12-19) is built: `doc/hextiles.md` "Playing", "Drawing the map".
 
+Step F16 (View > Use SVG Icons; user, 2026-12-19) is built: `doc/hextiles.md` "Playing", "Drawing the map".
+
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
 `scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The review runs in lane 3 and its fixes come before the user's own test games against the bot; the final pass comes after them.
 

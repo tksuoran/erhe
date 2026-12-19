@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>HeliChop</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M27.06 16 36 7.06 53.75 24.81Q65 19.2 76.25 24.81L94 7.06 102.94 16 85.15 33.79Q90.8 45 85.15 56.21L102.94 74 94 82.94 75.4 64.34 72 105Q71 113 65 113Q59 113 58 105L54.6 64.34 36 82.94 27.06 74 44.85 56.21Q39.2 45 44.85 33.79Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="6" d="M53 23 65 35 77 23M87 33 75 45 87 57M76 66 65 55 54 66M43 57 55 45 43 33"/>
+      <path stroke-width="7.5" d="M59 67Q65 69 71 67"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

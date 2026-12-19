@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Light AA</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M44 80 37 73 48 62 39 53 49 43 64.5 58.5 91 32 101 42 74.5 68.5 83 77 78 82H71V89L90 96V105H38V96L57 89V80Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="7.5" d="M64.5 58.5 74.5 68.5"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

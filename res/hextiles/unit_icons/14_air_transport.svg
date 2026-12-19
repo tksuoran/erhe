@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Air Transport</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M65 5C77 5 80 17 80 31V39L121 52V65L79 63 75 82 91 93V103L65 99 39 103V93L55 82 51 63 9 65V52L50 39V31C50 17 53 5 65 5Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="6" d="M58 23Q65 18 72 23"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

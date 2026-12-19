@@ -13,6 +13,7 @@
 #include "erhe_commands/input_arguments.hpp"
 #include "erhe_graphics/render_command_encoder.hpp"
 #include "erhe_graphics/device.hpp"
+#include "erhe_math/math_util.hpp"
 #include "erhe_graphics/render_pass.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_renderer/text_renderer.hpp"
@@ -21,9 +22,12 @@
 
 #include <imgui/imgui.h>
 
+#include <glm/gtc/packing.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
 #include <limits>
 #include <utility>
 
@@ -155,6 +159,7 @@ Map_window::Map_window(
     , m_grid_cycle_command  {commands, *this}
     , m_pixel_lookup        {load_tile_mask()}
     , m_zoom_renderer       {graphics_device, *tile_renderer.tileset_texture()}
+    , m_unit_icons          {graphics_device, std::filesystem::path{"res"} / "hextiles" / "unit_icons"}
 {
     commands.register_command(&m_free_zoom_command);
     commands.register_command(&m_mouse_scroll_command);
@@ -392,6 +397,25 @@ void Map_window::set_sprites(const std::span<const Map_sprite> sprites)
 void Map_window::set_marks(const std::span<const Map_sprite> marks)
 {
     m_marks.assign(marks.begin(), marks.end());
+}
+
+void Map_window::set_unit_images(const Unit_images unit_images)
+{
+    m_unit_images = unit_images;
+}
+
+auto Map_window::get_icon_zoom() const -> float
+{
+    return (m_unit_images == Unit_images::icons) ? m_unit_icons.get_render_zoom() : 0.0f;
+}
+
+auto Map_window::find_icon(const unit_tile_t unit_tile) const -> std::optional<Tile_unit>
+{
+    if (m_unit_images == Unit_images::tileset) {
+        return std::nullopt;
+    }
+    const std::optional<Tile_unit> unit = m_tile_renderer.get_tile_unit(unit_tile);
+    return (unit.has_value() && m_unit_icons.has_icon(unit.value().place)) ? unit : std::nullopt;
 }
 
 void Map_window::set_labels(const std::span<const Map_label> labels)
@@ -692,6 +716,9 @@ void Map_window::render(erhe::graphics::Command_buffer& command_buffer)
         return;
     }
     if (m_map != nullptr) {
+        if (m_unit_images == Unit_images::icons) {
+            m_unit_icons.prepare(command_buffer, m_projection.get_zoom());
+        }
         render_texels(command_buffer);
     }
     render_zoomed(command_buffer);
@@ -720,7 +747,7 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
             const glm::ivec2      position      = Map_projection::get_tile_corner(relative_tile) - texels.position;
             const unit_tile_t     unit_tile     = (m_unit_tiles != nullptr) ? m_unit_tiles->get_unit_tile(absolute_tile) : unit_tile_t{0};
             blit_texels(terrain_shapes[m_map->get_terrain_tile(absolute_tile)], position, white);
-            if (unit_tile != 0) {
+            if ((unit_tile != 0) && !find_icon(unit_tile).has_value()) {
                 blit_texels(unit_shapes[unit_tile], position, white);
             }
             if (m_grid > 0) {
@@ -740,9 +767,67 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
     );
 }
 
+// The pixels of an icon are those of the window, so its place is rounded to them
+void Map_window::add_icon(const Tile_unit& unit, const glm::vec2 texel_position, const float scale, const float opacity)
+{
+    const Unit_icon icon         = m_unit_icons.get_icon(unit.place, (scale < 1.0f) ? Icon_size::half : Icon_size::full);
+    const glm::vec4 player_color = m_tile_renderer.get_player_color(unit.player);
+    m_sprite_quads.push_back(
+        Zoom_quad{
+            .window_position = glm::round(m_projection.texel_to_window(texel_position)),
+            .source_position = icon.position,
+            .source_size     = icon.size,
+            .opacity         = opacity,
+            .scale           = 1.0f / m_unit_icons.get_render_zoom(),
+            .tint            = glm::packUnorm4x8(glm::vec4{erhe::math::srgb_to_linear_rgb(glm::vec3{player_color}), 1.0f}),
+            .texture         = Zoom_texture::icons
+        }
+    );
+}
+
+void Map_window::add_icons()
+{
+    if ((m_unit_images == Unit_images::tileset) || (m_unit_tiles == nullptr)) {
+        return;
+    }
+    const Tile_range tiles = m_projection.get_tiles_in_view();
+    for (int x = tiles.first.x; x <= tiles.last.x; ++x) {
+        for (int y = tiles.first.y; y <= tiles.last.y; ++y) {
+            const Tile_coordinate          relative_tile{static_cast<coordinate_t>(x), static_cast<coordinate_t>(y)};
+            const std::optional<Tile_unit> unit = find_icon(m_unit_tiles->get_unit_tile(wrap(m_projection.get_center_tile() + relative_tile)));
+            if (unit.has_value()) {
+                add_icon(unit.value(), glm::vec2{Map_projection::get_tile_corner(relative_tile)}, 1.0f, 1.0f);
+            }
+        }
+    }
+    // The markers are in the texels of the map, under the icons: those of the hexes with icons come once more
+    const std::vector<Pixel_coordinate>& shapes = m_tile_renderer.get_unit_shapes();
+    for (const Map_marker& marker : m_markers) {
+        if ((marker.shape == Map_marker_shape::edge) || !find_icon(m_unit_tiles->get_unit_tile(marker.position)).has_value()) {
+            continue;
+        }
+        const bool             is_dot = marker.shape == Map_marker_shape::dot;
+        const Pixel_coordinate shape  = shapes[m_tile_renderer.get_special_unit_tile(is_dot ? Special_unit_tiles::dot_marker : Special_unit_tiles::corner_marker)];
+        for_each_copy(
+            marker.position, 0,
+            [&](const glm::ivec2 corner) -> void {
+                m_sprite_quads.push_back(
+                    Zoom_quad{
+                        .window_position = m_projection.texel_to_window(glm::vec2{corner}),
+                        .source_position = glm::ivec2{shape.x, shape.y},
+                        .source_size     = glm::ivec2{Tile_shape::full_width, Tile_shape::height},
+                        .tint            = marker.color
+                    }
+                );
+            }
+        );
+    }
+}
+
 void Map_window::add_quads(const std::span<const Map_sprite> sprites)
 {
     for (const Map_sprite& sprite : sprites) {
+        const std::optional<Tile_unit> icon = find_icon(sprite.unit_tile);
         const int margin_in_tiles = 2 + static_cast<int>(std::max(
             std::abs(sprite.texel_offset.x) / static_cast<float>(Tile_shape::interleave_width),
             std::abs(sprite.texel_offset.y) / static_cast<float>(Tile_shape::height)
@@ -750,7 +835,11 @@ void Map_window::add_quads(const std::span<const Map_sprite> sprites)
         for_each_copy(
             sprite.position,
             margin_in_tiles,
-            [this, &sprite](const glm::ivec2 corner) -> void {
+            [this, &sprite, &icon](const glm::ivec2 corner) -> void {
+                if (icon.has_value()) {
+                    add_icon(icon.value(), glm::vec2{corner} + sprite.texel_offset, sprite.scale, sprite.opacity);
+                    return;
+                }
                 m_sprite_quads.push_back(
                     Zoom_quad{
                         .window_position = m_projection.texel_to_window(glm::vec2{corner} + sprite.texel_offset),
@@ -775,6 +864,7 @@ void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
     }
 
     m_sprite_quads.clear();
+    add_icons();
     add_quads(m_marks);
     add_quads(m_sprites);
     const Texel_rectangle      texels = m_projection.get_texels_in_view();
@@ -790,7 +880,8 @@ void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
             .source_position = glm::ivec2{0, 0},
             .source_size     = texels.size
         },
-        m_sprite_quads
+        m_sprite_quads,
+        (m_unit_images == Unit_images::icons) ? m_unit_icons.get_texture() : nullptr
     );
     m_text_renderer.render(encoder, *m_render_pass.get(), viewport, false, 0, 1.0f);
 }

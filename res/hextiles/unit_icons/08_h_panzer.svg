@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>H. Panzer</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M19 60 35 49.6H51.2A5.8 5.8 0 0 0 51.2 38H29Q22 38 22 31Q22 24 29 24H88Q95 24 102 34L120.2 60Q125.1 67 122 73L114 88Q111 95 102 95H35Q27 95 23 87L16 73Q11.83 64.66 19 60Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="7.5" d="M19 60H120.2"/>
+      <path stroke-width="5" d="M34 72H104L99 83H39Z"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

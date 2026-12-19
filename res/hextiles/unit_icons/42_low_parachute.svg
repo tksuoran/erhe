@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Parachute</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#000" stroke-width="5" d="M42 20 57 54M88 20 73 54"/>
+    <path fill="#fff" stroke="#000" stroke-width="6" d="M32 23Q36 4 65 4Q94 4 98 23Q89 16 81 23Q65 15 49 23Q41 16 32 23Z"/>
+    <g fill="#fff"><path id="body" d="M54 63H42Q35 63 35 56Q35 49 42 49H58A9.25 9.25 0 1 1 72 49Q76 51 76 60V68L86 86Q90 94 82 96Q77 97 74 92L65 77 56 92Q53 97 48 96Q40 94 44 86L54 68Z"/></g>
+    <g color="#fff" stroke="currentColor">
+      <path stroke-width="6" d="M55 43A10 10 0 0 0 75 43"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

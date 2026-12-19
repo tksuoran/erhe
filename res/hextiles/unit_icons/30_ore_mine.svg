@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Ore Mine</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M27 85V46H53V59H70V15H92V64H102V85Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path fill="#808080" stroke="none" d="M41 46H53V59H70V15H92V64H102V85H41Z"/>
+      <path stroke-width="5" d="M70 45V62M70 29H90"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>RAN Mine</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M27 86V71H46V16H68V55H91L111 71V86Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path fill="#808080" stroke="none" d="M40 71H46V63H57V16H68V55H91L111 71V86H40Z"/>
+      <path stroke-width="5" d="M68 55V70M46 30H68"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

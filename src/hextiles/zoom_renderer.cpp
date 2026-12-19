@@ -22,7 +22,7 @@ namespace hextiles {
 namespace {
 
 constexpr std::size_t vertices_per_quad   = 6;
-constexpr std::size_t texture_count       = 2; // the map and the tileset
+constexpr std::size_t texture_count       = 3; // the map, the tileset and the icons
 constexpr std::size_t projection_binding  = 0;
 
 }
@@ -46,7 +46,8 @@ Zoom_renderer::Zoom_renderer(erhe::graphics::Device& graphics_device, const erhe
                 { erhe::dataformat::Format::format_32_vec4_float,   erhe::dataformat::Vertex_attribute_usage::tex_coord, 1 },
                 { erhe::dataformat::Format::format_32_scalar_float, erhe::dataformat::Vertex_attribute_usage::custom,    0 },
                 { erhe::dataformat::Format::format_8_vec4_unorm,    erhe::dataformat::Vertex_attribute_usage::color,     0 },
-                { erhe::dataformat::Format::format_32_scalar_float, erhe::dataformat::Vertex_attribute_usage::custom,    1 }
+                { erhe::dataformat::Format::format_32_scalar_float, erhe::dataformat::Vertex_attribute_usage::custom,    1 },
+                { erhe::dataformat::Format::format_8_vec4_unorm,    erhe::dataformat::Vertex_attribute_usage::color,     1 }
             }
         }
     }
@@ -148,7 +149,8 @@ void Zoom_renderer::write_quad(const Zoom_quad& quad, const float zoom, const st
             .source   = glm::vec4{quad.source_position, quad.source_size},
             .opacity  = quad.opacity,
             .fill     = quad.fill,
-            .scale    = quad.scale
+            .scale    = quad.scale,
+            .tint     = quad.tint
         };
     }
 }
@@ -160,7 +162,8 @@ void Zoom_renderer::render(
     const float                             zoom,
     const erhe::graphics::Texture&          map_texture,
     const Zoom_quad&                        map_quad,
-    const std::span<const Zoom_quad>        tile_quads
+    const std::span<const Zoom_quad>        quads,
+    const erhe::graphics::Texture* const    icon_texture
 )
 {
     erhe::graphics::Scoped_debug_group pass_scope{render_encoder.get_command_buffer(), "Zoom_renderer::render()"};
@@ -176,13 +179,13 @@ void Zoom_renderer::render(
         return;
     }
 
-    const std::size_t                 vertex_count        = (1 + tile_quads.size()) * vertices_per_quad;
+    const std::size_t                 vertex_count        = (1 + quads.size()) * vertices_per_quad;
     const std::size_t                 vertex_byte_count   = vertex_count * sizeof(Vertex);
     erhe::graphics::Ring_buffer_range vertex_buffer_range = m_vertex_buffer.acquire(erhe::graphics::Ring_buffer_usage::CPU_write, vertex_byte_count);
     const std::span<Vertex>           vertices{reinterpret_cast<Vertex*>(vertex_buffer_range.get_span().data()), vertex_count};
     write_quad(map_quad, zoom, vertices.first(vertices_per_quad));
-    for (std::size_t i = 0; i < tile_quads.size(); ++i) {
-        write_quad(tile_quads[i], zoom, vertices.subspan((1 + i) * vertices_per_quad, vertices_per_quad));
+    for (std::size_t i = 0; i < quads.size(); ++i) {
+        write_quad(quads[i], zoom, vertices.subspan((1 + i) * vertices_per_quad, vertices_per_quad));
     }
     vertex_buffer_range.bytes_written(vertex_byte_count);
     vertex_buffer_range.close();
@@ -191,6 +194,9 @@ void Zoom_renderer::render(
     m_texture_heap.reset_heap(render_encoder.get_command_buffer());
     static_cast<void>(m_texture_heap.allocate(&map_texture, &m_linear_sampler));
     static_cast<void>(m_texture_heap.allocate(&m_tileset_texture, &m_linear_sampler));
+    if (icon_texture != nullptr) {
+        static_cast<void>(m_texture_heap.allocate(icon_texture, &m_linear_sampler));
+    }
 
     render_encoder.set_bind_group_layout(&m_bind_group_layout);
     render_encoder.set_render_pipeline(*pipeline);
@@ -201,8 +207,16 @@ void Zoom_renderer::render(
 
     const bool is_bottom_first = m_graphics_device.get_info().coordinate_conventions.texture_origin == erhe::math::Texture_origin::bottom_left;
     draw(render_encoder, viewport, zoom, map_texture, is_bottom_first ? Texture_rows::bottom_first : Texture_rows::top_first, 0, 1);
-    if (!tile_quads.empty()) {
-        draw(render_encoder, viewport, zoom, m_tileset_texture, Texture_rows::top_first, 1, tile_quads.size());
+    // One draw for the quads after each other that have the same texture
+    for (std::size_t first = 0; first < quads.size();) {
+        std::size_t end = first + 1;
+        while ((end < quads.size()) && (quads[end].texture == quads[first].texture)) {
+            ++end;
+        }
+        const erhe::graphics::Texture* const texture = (quads[first].texture == Zoom_texture::icons) ? icon_texture : &m_tileset_texture;
+        ERHE_VERIFY(texture != nullptr);
+        draw(render_encoder, viewport, zoom, *texture, Texture_rows::top_first, 1 + first, end - first);
+        first = end;
     }
 
     vertex_buffer_range.release();

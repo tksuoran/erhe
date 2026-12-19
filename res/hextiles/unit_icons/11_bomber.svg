@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="14" height="12" viewBox="0 0 14 12">
+  <title>Bomber</title>
+  <g transform="scale(.1)" fill="#fff" stroke="#000" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M65 5Q74 10 74 26V43L109 49Q114 50 114 55V66L73 65 71 83 82 90V100L65 98 48 100V90L59 83 57 65 16 66V55Q16 50 21 49L56 43V26Q56 10 65 5Z"/>
+  </g>
+</svg>

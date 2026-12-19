@@ -525,6 +525,16 @@ auto Tile_renderer::get_single_unit_tile(const Tiles& tiles, const int player, c
     return get_single_unit_tile(player, (mode == Unit_mode::low) ? tiles.get_unit_type(unit).stealth_version : unit);
 }
 
+auto Tile_renderer::get_tile_unit(const unit_tile_t unit_tile) const -> std::optional<Tile_unit>
+{
+    constexpr int units_per_player = Unit_group::width * Unit_group::height;
+    const int     index            = static_cast<int>(unit_tile) - s_single_unit_tile_offset;
+    if ((index < 0) || (static_cast<int>(unit_tile) >= s_multiple_unit_tile_offset)) {
+        return std::nullopt;
+    }
+    return Tile_unit{.player = index / units_per_player, .place = index % units_per_player};
+}
+
 auto Tile_renderer::get_explosion_shape(const int frame) const -> Pixel_coordinate
 {
     return m_explosion_shapes.at(static_cast<std::size_t>(frame));

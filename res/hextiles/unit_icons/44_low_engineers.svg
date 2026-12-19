@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Engineers</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M54 62 47 69Q42 74 37 69Q32 64 37 59L47 49Q50 46 56 45A9.25 9.25 0 1 1 74 45Q80 46 83 49L93 59Q98 64 93 69Q88 74 83 69L76 62V68L86 86Q90 94 82 96Q77 97 74 92L65 77 56 92Q53 97 48 96Q40 94 44 86L54 68Z"/></g>
+    <g color="#fff" stroke="currentColor">
+      <path stroke-width="6" d="M55 43A10 10 0 0 0 75 43"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

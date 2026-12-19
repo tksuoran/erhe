@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="14" height="12" viewBox="0 0 14 12">
+  <title>Submarine</title>
+  <g transform="scale(.1)" fill="#fff" stroke="#000" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M15 86Q20 76 40 76H46V65Q46 60 51 60H62V76H92Q103 76 115 86Q104 95 91 95H39Q22 95 15 86Z"/>
+  </g>
+</svg>

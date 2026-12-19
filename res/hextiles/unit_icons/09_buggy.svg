@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Buggy</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M6 57 35 26Q38 24 43 24H85Q91 24 95 29L119 55V79H115.6A13.75 13.75 0 1 1 88.4 79H83.6A13.75 13.75 0 1 1 56.4 79H51.6A13.75 13.75 0 1 1 24.4 79H17L6 68Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke-width="7.5" d="M24 79H116"/>
+      <path stroke-width="5" d="M26 56H57V37M71 37V56H101"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

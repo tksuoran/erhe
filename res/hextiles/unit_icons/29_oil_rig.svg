@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>Oil Rig</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M26 87H42.025L60 16H70L87.975 87H104V101H94.6L92 114H79L77.05 101H52.95L51 114H38L35.4 101H26Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path fill="#808080" stroke="none" d="M42 87H104V101H42Z"/>
+      <path stroke-width="7.5" d="M42 87H88M35 101H95"/>
+      <path stroke-width="5" d="M54 42H76L46 74H84L54 42M46 74 70 89M84 74 60 89"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

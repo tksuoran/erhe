@@ -1805,6 +1805,25 @@ def check_products(host):
     toggle_marks(host, "City Names")
 
 
+def check_svg_icons(host):
+    """Use SVG Icons of the View menu: the units change, nothing else, and the icons are drawn again for each zoom."""
+    settler = units_of_type(host.view, "Settler")[0]
+    select_unit(host, cities(host.view)[0])
+    away = {"point_map": {"x": 5, "y": 5}}
+    for zoom in (1.0, 3.0, 4.4, 8.0):
+        before = map_image(host, f"43_pixels_{zoom}", map_view(zoom, center=settler["location"]), away)
+        view = toggle_marks(host, "Use SVG Icons")
+        check(view["map_window"]["icon_zoom"] == view["map_window"]["zoom"], f"the icons are drawn for the zoom {view['map_window']['icon_zoom']:.2f}")
+        after = map_image(host, f"43_icons_{zoom}", away)
+        changed = (before != after).any(axis=2)
+        x, y = map_center(view["map_window"]["size"])
+        reach_x, reach_y = int(7 * zoom) + 1, int(6 * zoom) + 1
+        check(changed[y - reach_y:y + reach_y, x - reach_x:x + reach_x].any(), "which changes the image of a unit")
+        view = host.play({"key": "period"}, away) if zoom == 3.0 else view
+        check(view["map_window"]["icon_zoom"] == view["map_window"]["zoom"], f"and after a key for another zoom too: {view['map_window']['zoom']:.2f}")
+        check(toggle_marks(host, "Use SVG Icons")["map_window"]["icon_zoom"] == 0, "and off again")
+
+
 def check_fuel_range(host):
     select_unit(host, units_of_type(host.view, "Settler")[0])
     check(host.view["marks"]["fuel_range"] is None, "a settler has no fuel range")
@@ -1831,6 +1850,7 @@ def check_marks_game(host):
     check_finding_units(host)
     check_marks(host)
     check_products(host)
+    check_svg_icons(host)
     check_fuel_range(host)
     leave_game(host)
 

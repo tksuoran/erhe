@@ -72,6 +72,8 @@ erhe_target_sources_grouped(
     texture_util.hpp
     tile_renderer.cpp
     tile_renderer.hpp
+    unit_icons.cpp
+    unit_icons.hpp
     unit_tile_layer.cpp
     unit_tile_layer.hpp
     rendering.cpp

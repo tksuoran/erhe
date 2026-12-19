@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="14" height="12" viewBox="0 0 14 12">
+  <title>AtFighter</title>
+  <g transform="scale(.1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff"><path id="body" d="M65 5Q73 12 76 32L82 44 114 63V71L80 68 78 73 91 81V91L65 88 39 91V81L52 73 50 68 16 71V63L48 44 54 32Q57 12 65 5Z"/></g>
+    <g color="#000" stroke="currentColor">
+      <path stroke="none" fill="currentColor" d="M65 25Q72 31 70 45H60Q58 31 65 25Z"/>
+    </g>
+    <use xlink:href="#body" stroke="#000" stroke-width="7.5"/>
+  </g>
+</svg>

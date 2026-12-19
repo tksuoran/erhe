@@ -27,6 +27,11 @@ namespace erhe::graphics {
 
 namespace hextiles {
 
+enum class Zoom_texture : unsigned int {
+    tileset = 0,
+    icons
+};
+
 // A part of a texture in the window, enlarged
 class Zoom_quad
 {
@@ -37,6 +42,8 @@ public:
     float      opacity        {1.0f};
     uint32_t   fill           {0}; // linear 0xAABBGGRR in place of the image; 0 is the image
     float      scale          {1.0f}; // of the image, besides the zoom
+    uint32_t     tint         {0xffffffffu}; // linear 0xAABBGGRR, multiplies the image
+    Zoom_texture texture      {Zoom_texture::tileset};
 };
 
 // Enlarges texels to pixels, each pixel the average of the texels it covers (doc/hextiles.md "Drawing the map")
@@ -45,7 +52,7 @@ class Zoom_renderer
 public:
     Zoom_renderer(erhe::graphics::Device& graphics_device, const erhe::graphics::Texture& tileset_texture);
 
-    // The map from a texture that was rendered to, and over it tiles of the tileset
+    // The map from a texture that was rendered to, and over it the quads in their order. Without a texture of icons no quad may use it.
     void render(
         erhe::graphics::Render_command_encoder& render_encoder,
         const erhe::graphics::Render_pass&      render_pass,
@@ -53,7 +60,8 @@ public:
         float                                   zoom,
         const erhe::graphics::Texture&          map_texture,
         const Zoom_quad&                        map_quad,
-        std::span<const Zoom_quad>              tile_quads
+        std::span<const Zoom_quad>              quads,
+        const erhe::graphics::Texture*          icon_texture
     );
 
 private:
@@ -66,6 +74,7 @@ private:
         float     opacity;
         uint32_t  fill;
         float     scale;
+        uint32_t  tint;
     };
 
     enum class Texture_rows : unsigned int {

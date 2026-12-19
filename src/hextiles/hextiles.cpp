@@ -346,6 +346,7 @@ public:
         mark_menu_item("Health Bars",      "The hit points that units have left; those of enemies when the game shows them",            &View_settings::health_bars);
         mark_menu_item("City Production",  "What a city makes, and how much of it is done",                                             &View_settings::production);
         mark_menu_item("City Names",       "The names of own cities; not at the smallest zoom",                                          &View_settings::city_names);
+        mark_menu_item("Use SVG Icons",    "Smooth images of the units, drawn for each zoom, in place of the pixels",                   &View_settings::svg_icons);
         mark_menu_item("Fuel Range",       "Orange: as far as the fuel of the selected unit goes. Blue: from where it also comes back", &View_settings::fuel_range);
     }
 
