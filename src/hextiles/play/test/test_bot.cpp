@@ -34,6 +34,9 @@ public:
     std::array<double, max_player_count>                decide_times {}; // milliseconds in next_command(), for each player
     std::array<int, max_player_count>                   decide_counts{};
     std::array<std::map<unit_t, int>, max_player_count> built;           // for each player
+    std::array<int, max_player_count>                   terrain_losses{}; // units, for each player
+    std::array<int, max_player_count>                   fuel_losses   {};
+    std::array<int, max_player_count>                   stuck_counts  {}; // ships without fuel at the end
 };
 
 // Each bot gets make_player_view() of its turn and its commands go to execute(); no network
@@ -82,11 +85,19 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
             if (event.type == Event_type::production_finished) {
                 ++out_game.built[static_cast<std::size_t>(event.player)][event.unit_type];
             }
+            if (event.type == Event_type::unit_destroyed) {
+                out_game.terrain_losses[static_cast<std::size_t>(event.player)] += (event.cause == Event_cause::terrain)     ? 1 : 0;
+                out_game.fuel_losses   [static_cast<std::size_t>(event.player)] += (event.cause == Event_cause::out_of_fuel) ? 1 : 0;
+            }
         }
         ASSERT_EQ(out_game.recording.commands.size(), count + 1);
         if ((out_game.recording.commands.size() % 50) == 0) {
             out_game.hashes.push_back(get_state_hash(state));
         }
+    }
+    for (const Unit& unit : state.units) {
+        const bool is_stuck = (get_tiles().get_unit_type(unit.type).fuel > 0) && (unit.fuel == 0);
+        out_game.stuck_counts[static_cast<std::size_t>(unit.player)] += is_stuck ? 1 : 0;
     }
     out_game.winner      = state.winner;
     out_game.turn        = state.turn;
@@ -295,11 +306,14 @@ public:
     std::array<double, 2>                times{}; // old, new
     std::array<int, 2>                   counts{};
     std::array<std::map<unit_t, int>, 2> built;
+    std::array<int, 2>                   terrain_losses{}; // old, new
+    std::array<int, 2>                   fuel_losses   {};
+    std::array<int, 2>                   stuck_counts  {};
 };
 
-void compare(const Map& map, const Map_kind kind, const Bot_settings& opponent, const int seed_count, const int turn_limit, Comparison_result& out, const Bot_settings& challenger = Bot_settings{})
+void compare(const Map& map, const Map_kind kind, const Bot_settings& opponent, const int seed_count, const int turn_limit, Comparison_result& out, const Bot_settings& challenger = Bot_settings{}, const int first_seed = 1)
 {
-    for (int seed = 1; seed <= seed_count; ++seed) {
+    for (int seed = first_seed; seed < (first_seed + seed_count); ++seed) {
         for (int new_seat = 0; new_seat < 2; ++new_seat) {
             std::vector<Bot_settings> settings(2, opponent);
             settings[static_cast<std::size_t>(new_seat)] = challenger;
@@ -316,6 +330,9 @@ void compare(const Map& map, const Map_kind kind, const Bot_settings& opponent, 
                 const std::size_t side = (static_cast<int>(seat) == new_seat) ? 1 : 0;
                 out.times [side] += game.decide_times [seat];
                 out.counts[side] += game.decide_counts[seat];
+                out.terrain_losses[side] += game.terrain_losses[seat];
+                out.fuel_losses   [side] += game.fuel_losses   [seat];
+                out.stuck_counts  [side] += game.stuck_counts  [seat];
                 for (const std::pair<const unit_t, int>& entry : game.built[seat]) {
                     out.built[side][entry.first] += entry.second;
                 }
@@ -330,7 +347,8 @@ void log_comparison(const std::string& name, const Comparison_result& result)
     GTEST_LOG_(INFO) << name << ": the new bot wins " << result.wins[0] << " of " << result.games[0] << " in seat 0 and " << result.wins[1] << " of "
                      << result.games[1] << " in seat 1, " << result.stalemate_count << " without a winner, " << result.refused_count << " refused";
     for (std::size_t side = 0; side < 2; ++side) {
-        GTEST_LOG_(INFO) << name << ", " << ((side == 0) ? "old" : "new") << " bot: " << (result.times[side] / result.counts[side]) << " ms per command, built " << describe_built(result.built[side]);
+        GTEST_LOG_(INFO) << name << ", " << ((side == 0) ? "old" : "new") << " bot: " << (result.times[side] / result.counts[side]) << " ms per command, lost " << result.terrain_losses[side] << " to terrain and "
+                         << result.fuel_losses[side] << " to empty tanks, " << result.stuck_counts[side] << " ships stuck at the end, built " << describe_built(result.built[side]);
     }
 }
 
@@ -384,6 +402,52 @@ TEST(Bot_comparison, DISABLED_firing_against_not_firing)
     log_comparison("Small map", small);
     log_comparison("Continent", continent);
     EXPECT_GT(small.wins[0] + small.wins[1] + continent.wins[0] + continent.wins[1], 40);
+}
+
+// The new bot is the one that looks at ways; the seeds are no others' so that nothing is fitted to them
+TEST(Bot_comparison, DISABLED_ways_against_distances)
+{
+    constexpr int     first_seed = 1001;
+    Comparison_result small;
+    Comparison_result continent;
+    compare(make_small_map(), Map_kind::small_map, make_distance_settings(), 20, 200, small, Bot_settings{}, first_seed);
+    compare(make_continent_map(), Map_kind::continent, make_distance_settings(), 20, 200, continent, Bot_settings{}, first_seed);
+    ASSERT_FALSE(HasFatalFailure());
+    log_comparison("Small map", small);
+    log_comparison("Continent", continent);
+    EXPECT_GT(small.wins[0] + small.wins[1] + continent.wins[0] + continent.wins[1], 40);
+}
+
+// Each of the settings of the ways alone
+TEST(Bot_comparison, DISABLED_each_part_of_the_ways)
+{
+    Bot_settings path_mode_only = make_distance_settings();
+    path_mode_only.path_mode = Path_mode::avoid_terrain_damage;
+    Bot_settings target_only = make_distance_settings();
+    target_only.target = Target_policy::by_way;
+    Bot_settings home_only = make_distance_settings();
+    home_only.home = Home_policy::by_way;
+    const std::vector<std::pair<std::string, Bot_settings>> parts{{"Path mode", path_mode_only}, {"Target", target_only}, {"Home", home_only}, {"All", Bot_settings{}}};
+    for (const std::pair<std::string, Bot_settings>& part : parts) {
+        Comparison_result small;
+        Comparison_result continent;
+        compare(make_small_map(), Map_kind::small_map, make_distance_settings(), 20, 200, small, part.second);
+        compare(make_continent_map(), Map_kind::continent, make_distance_settings(), 20, 200, continent, part.second);
+        ASSERT_FALSE(HasFatalFailure());
+        log_comparison(part.first + ", small map", small);
+        log_comparison(part.first + ", continent", continent);
+    }
+}
+
+TEST(Bot_comparison, DISABLED_games_of_the_bot_of_distances_against_itself)
+{
+    Comparison_result small;
+    Comparison_result continent;
+    compare(make_small_map(), Map_kind::small_map, make_distance_settings(), 10, 200, small, make_distance_settings());
+    compare(make_continent_map(), Map_kind::continent, make_distance_settings(), 10, 200, continent, make_distance_settings());
+    ASSERT_FALSE(HasFatalFailure());
+    log_comparison("Small map", small);
+    log_comparison("Continent", continent);
 }
 
 TEST(Bot_comparison, DISABLED_games_of_the_new_bot_against_itself)

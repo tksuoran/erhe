@@ -1,7 +1,7 @@
 #include "game_fixture.hpp"
 
-#include "agent_format.hpp"
 #include "path_search.hpp"
+#include "route_planner.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -164,7 +164,7 @@ TEST_F(Path_search_test, a_low_unit_goes_where_its_mode_lets_it)
     state.find_unit(unit)->move_points = 20;
     ASSERT_EQ(search(target), Path_result::ok);
     EXPECT_EQ(path.size(), 3u);
-    EXPECT_EQ(count_rounds(get_tiles(), state.map, *state.find_unit(unit), path), 3); // plain with 20; forest with 30; plain
+    EXPECT_EQ(count_rounds(get_tiles(), state, *state.find_unit(unit), path), 3); // plain with 20; forest with 30; plain
 
     state.map.hex_circle(start, 1, 1, [this](const Tile_coordinate position) -> void { set_terrain(position, forest); });
     learn_all();

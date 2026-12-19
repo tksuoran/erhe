@@ -302,8 +302,8 @@ auto Bot::find_firing_hex(const Unit& unit, const Tile_coordinate target) -> std
         return std::nullopt;
     }
     std::optional<Tile_coordinate> best;
-    int                            best_distance = std::numeric_limits<int>::max();
-    const int                      distance      = state.map.distance(unit.location, target);
+    uint64_t                       best_way = std::numeric_limits<uint64_t>::max();
+    const int                      distance = state.map.distance(unit.location, target);
     if ((distance > 1) && (distance <= range) && can_fire_from(unit, unit.location)) {
         return unit.location;
     }
@@ -311,15 +311,34 @@ auto Bot::find_firing_hex(const Unit& unit, const Tile_coordinate target) -> std
         state.map.hex_circle(
             target, radius, radius,
             [&](const Tile_coordinate position) -> void {
-                const int way = state.map.distance(unit.location, position);
-                if ((way < best_distance) && can_fire_from(unit, position)) {
-                    best          = position;
-                    best_distance = way;
+                const uint64_t way = (m_settings.target == Target_policy::by_way)
+                    ? m_routes.get_weight(position).value_or(std::numeric_limits<uint64_t>::max())
+                    : static_cast<uint64_t>(state.map.distance(unit.location, position));
+                if ((way < best_way) && can_fire_from(unit, position)) {
+                    best     = position;
+                    best_way = way;
                 }
             }
         );
     }
     return best;
+}
+
+auto Bot::get_way_rounds(const Unit& unit, const Tile_coordinate target) -> std::optional<int>
+{
+    const Map& map = m_known.get_state().map;
+    if (map.distance(unit.location, target) <= 1) {
+        return 0;
+    }
+    std::optional<Tile_coordinate> best;
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        const Tile_coordinate         position = map.neighbor(target, direction);
+        const std::optional<uint64_t> weight   = m_routes.get_weight(position);
+        if (weight.has_value() && !has_enemy_at(position) && (!best.has_value() || (weight.value() < m_routes.get_weight(best.value()).value()))) {
+            best = position;
+        }
+    }
+    return best.has_value() ? m_routes.get_rounds(best.value()) : std::nullopt;
 }
 
 // The unit together with the own units near the target, each from open land
@@ -382,24 +401,28 @@ auto Bot::plan_approach(const Unit& unit) -> std::optional<Approach>
 
     double                  best_score = 0.0;
     std::optional<Approach> best;
-    const auto              add = [this, &best_score, &best](const double value, const int way, const Approach& approach) -> void {
-        const double score = value / static_cast<double>(way + m_settings.gather_distance);
+    const bool              by_way     = m_settings.target == Target_policy::by_way;
+    const int               first_part = by_way ? m_settings.gather_rounds : m_settings.gather_distance; // of each way, so that the nearest one does not weigh too much
+    const auto              add = [&best_score, &best, first_part](const double value, const int way, const Approach& approach) -> void {
+        const double score = value / static_cast<double>(way + first_part);
         if (score > best_score) {
             best_score = score;
             best       = approach;
         }
     };
     for (const Tile_coordinate target : m_targets) {
-        const double close_value = can_come_next_to(unit, target) ? value_approach(unit, target, Attack_kind::close) : 0.0;
+        const std::optional<int> way = by_way ? get_way_rounds(unit, target) : std::optional<int>{state.map.distance(unit.location, target)};
+        const double close_value = (way.has_value() && can_come_next_to(unit, target)) ? value_approach(unit, target, Attack_kind::close) : 0.0;
         const double shot_value  = (fires(type) && has_ammunition(type, unit)) ? value_approach(unit, target, Attack_kind::ranged) : 0.0;
         if ((shot_value > 0.0) && (shot_value >= close_value)) {
             const std::optional<Tile_coordinate> hex = find_firing_hex(unit, target);
             if (hex.has_value()) {
-                add(shot_value, state.map.distance(unit.location, hex.value()) + 1, Approach{.target = target, .kind = Attack_kind::ranged, .hex = hex.value()});
+                const int hex_way = by_way ? m_routes.get_rounds(hex.value()).value() : (state.map.distance(unit.location, hex.value()) + 1);
+                add(shot_value, hex_way, Approach{.target = target, .kind = Attack_kind::ranged, .hex = hex.value()});
                 continue;
             }
         }
-        add(close_value, state.map.distance(unit.location, target), Approach{.target = target});
+        add(close_value, way.value_or(0), Approach{.target = target}); // the value is 0 without a way
     }
     return best;
 }
@@ -440,7 +463,7 @@ auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optio
         if (is_in_place) {
             return std::nullopt;
         }
-        const std::optional<Move_command> step = is_ranged ? step_along(unit, approach->hex, Fuel_check::apply) : step_next_to(unit, approach->target);
+        const std::optional<Move_command> step = is_ranged ? step_along(unit, approach->hex) : step_next_to(unit, approach->target);
         if (step.has_value()) {
             return step;
         }

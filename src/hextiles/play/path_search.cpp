@@ -11,7 +11,6 @@
 #include <functional>
 #include <limits>
 #include <optional>
-#include <queue>
 #include <utility>
 
 namespace hextiles {
@@ -79,6 +78,9 @@ public:
     if (move_cost > max_move_points) {
         return 0;
     }
+    if (mode == Path_mode::fewest_steps) {
+        return step_base + 1;
+    }
     uint64_t weight = static_cast<uint64_t>(move_cost);
     if (mode == Path_mode::avoid_terrain_damage) {
         if (is_deadly_step(tiles, state, unit, position)) {
@@ -99,7 +101,7 @@ public:
     }
     return
         (other.player != unit.player) ||
-        (has_own_city(tiles, state, unit.player, other.location)
+        (is_city_terrain(tiles, state.map, other.location) && has_own_city(tiles, state, unit.player, other.location)
             ? (count_hex_units(state, other.location) >= own_city_stack_limit)
             : (tiles.get_unit_type(other.type).battle_type == tiles.get_unit_type(unit.type).battle_type));
 }
@@ -148,25 +150,63 @@ public:
         const Passage&                       passage = {}
     ) const
     {
+        out_ways.reset(m_blocks.size(), static_cast<std::size_t>(m_state.map.width()), get_index(m_unit.location), m_unit.mode);
+        go_on(target, out_ways, passage);
+    }
+
+    // To every hex, from all the starts together
+    void run_from(const std::span<const Tile_coordinate> starts, Ways& out_ways) const
+    {
+        out_ways.reset(m_blocks.size(), static_cast<std::size_t>(m_state.map.width()), get_index(starts.front()), Unit_mode::normal);
+        for (const Tile_coordinate position : starts.subspan(1)) {
+            out_ways.add_start(get_index(position));
+        }
+        go_on(std::nullopt, out_ways, Passage{});
+    }
+
+private:
+    void go_on(const std::optional<Tile_coordinate> target, Ways& out_ways, const Passage& passage) const
+    {
         using Entry = std::pair<uint64_t, std::size_t>; // cost, node
 
-        const Unit_type&                                                    unit_type    = m_tiles.get_unit_type(m_unit.type);
-        const std::size_t                                                   width        = static_cast<std::size_t>(m_state.map.width());
-        const std::size_t                                                   hex_count    = m_blocks.size();
-        const std::size_t                                                   start_index  = get_index(m_unit.location);
-        const std::size_t                                                   target_index = target.has_value() ? get_index(target.value()) : m_blocks.size();
-        std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
-        out_ways.reset(hex_count, width, start_index, m_unit.mode);
-        queue.push(Entry{0, out_ways.start});
+        static thread_local std::vector<Entry> queue; // a heap with the lowest cost first
+        const Unit_type&                       unit_type    = m_tiles.get_unit_type(m_unit.type);
+        const std::size_t                      width        = out_ways.width;
+        const std::size_t                      hex_count    = out_ways.hex_count;
+        const std::size_t                      target_index = target.has_value() ? get_index(target.value()) : hex_count;
+        const auto                             push         = [](const Entry& entry) -> void {
+            queue.push_back(entry);
+            std::push_heap(queue.begin(), queue.end(), std::greater<Entry>{});
+        };
+        // The cost of a step depends on the mode of the unit and the terrain; filled when a terrain is met first
+        static thread_local std::vector<uint64_t> step_costs;
+        const std::size_t                         terrain_count = static_cast<std::size_t>(m_tiles.get_terrain_type_count());
+        step_costs.assign(2 * terrain_count, unreached);
+        const Known_terrain& known_terrain = m_state.known_terrain[static_cast<std::size_t>(m_unit.player)];
+        const auto           get_next_cost = [this, &passage, &known_terrain, terrain_count](const Tile_coordinate to, const std::size_t terrain, const Unit_mode unit_mode) -> uint64_t {
+            if (!known_terrain.is_known(to)) {
+                return passage.through_unexplored ? (step_base + 1) : 0;
+            }
+            uint64_t& cost = step_costs[terrain + ((unit_mode == Unit_mode::low) ? terrain_count : 0)];
+            if (cost == unreached) {
+                cost = get_cost(to, unit_mode, passage);
+            }
+            return cost;
+        };
+        queue.clear();
+        for (const std::size_t start : out_ways.starts) {
+            push(Entry{0, start});
+        }
         while (!queue.empty()) {
-            const Entry entry = queue.top();
-            queue.pop();
+            const Entry entry = queue.front();
+            std::pop_heap(queue.begin(), queue.end(), std::greater<Entry>{});
+            queue.pop_back();
             const std::size_t hex_index = entry.second % hex_count;
             const Unit_mode   unit_mode = out_ways.get_mode(entry.second);
             if (hex_index == target_index) {
                 break;
             }
-            const uint64_t block_weight = (hex_index == start_index) ? 0 : get_weight(m_blocks[hex_index]);
+            const uint64_t block_weight = out_ways.is_start(entry.second) ? 0 : get_weight(m_blocks[hex_index]);
             if ((entry.first > out_ways.costs[entry.second]) || ((block_weight > 0) && !passage.through_units)) {
                 continue;
             }
@@ -174,34 +214,31 @@ public:
             const Tile_coordinate position = get_position(hex_index, width);
             for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
                 const Tile_coordinate neighbor = m_state.map.neighbor(position, direction);
-                const uint64_t        cost     = get_cost(neighbor, unit_mode, passage);
+                const std::size_t     terrain  = static_cast<std::size_t>(m_tiles.get_terrain_from_tile(m_state.map.get_terrain_tile(neighbor)));
+                const uint64_t        cost     = get_next_cost(neighbor, terrain, unit_mode);
                 if (cost == 0) {
                     continue;
                 }
-                const Unit_mode   next_mode = get_mode_on(unit_type, get_terrain_type_at(m_tiles, m_state.map, neighbor), unit_mode);
+                const Unit_mode   next_mode = get_mode_on(unit_type, m_tiles.get_terrain_type(static_cast<terrain_t>(terrain)), unit_mode);
                 const std::size_t node      = out_ways.get_node(get_index(neighbor), next_mode);
                 if ((cost_here + cost) >= out_ways.costs[node]) {
                     continue;
                 }
                 out_ways.costs   [node] = cost_here + cost;
                 out_ways.previous[node] = entry.second;
-                queue.push(Entry{out_ways.costs[node], node});
+                push(Entry{out_ways.costs[node], node});
             }
         }
     }
 
-private:
     [[nodiscard]] static auto get_weight(const Hex_block block) -> uint64_t
     {
         return (block == Hex_block::enemy_unit) ? enemy_unit_weight : (block == Hex_block::own_unit) ? own_unit_weight : 0;
     }
 
-    // 0 when the unit can not go there
+    // Of an explored hex; 0 when the unit can not go there
     [[nodiscard]] auto get_cost(const Tile_coordinate position, const Unit_mode unit_mode, const Passage& passage) const -> uint64_t
     {
-        if (passage.through_unexplored && !m_state.known_terrain[m_unit.player].is_known(position)) {
-            return step_base + 1;
-        }
         const uint64_t cost = get_step_cost(m_tiles, m_state, m_unit, unit_mode, position, m_mode);
         return (passage.no_deadly_steps && (cost != 0) && is_deadly_step(m_tiles, m_state, m_unit, position)) ? 0 : cost;
     }
@@ -256,11 +293,24 @@ void Ways::reset(const std::size_t new_hex_count, const std::size_t new_width, c
 {
     hex_count = new_hex_count;
     width     = new_width;
-    start     = start_hex + ((start_mode == Unit_mode::low) ? hex_count : 0);
+    const std::size_t start      = start_hex + ((start_mode == Unit_mode::low) ? hex_count : 0);
     const std::size_t node_count = (start_mode == Unit_mode::low) ? (2 * hex_count) : hex_count;
     costs   .assign(node_count, unreached);
     previous.assign(node_count, start);
     costs[start] = 0;
+    starts.assign(1, start);
+}
+
+void Ways::add_start(const std::size_t start_hex)
+{
+    costs   [start_hex] = 0;
+    previous[start_hex] = start_hex;
+    starts.push_back(start_hex);
+}
+
+auto Ways::is_start(const std::size_t node) const -> bool
+{
+    return previous[node] == node;
 }
 
 auto Ways::get_mode(const std::size_t node) const -> Unit_mode
@@ -287,10 +337,7 @@ auto Ways::get_cost(const std::size_t hex_index) const -> uint64_t
 void Ways::collect_path(const std::size_t target_hex, std::vector<Tile_coordinate>& out_path) const
 {
     out_path.clear();
-    if (target_hex == (start % hex_count)) {
-        return;
-    }
-    for (std::size_t node = find_best_node(target_hex); node != start; node = previous[node]) {
+    for (std::size_t node = find_best_node(target_hex); !is_start(node); node = previous[node]) {
         out_path.push_back(get_position(node % hex_count, width));
     }
     std::reverse(out_path.begin(), out_path.end());
@@ -504,6 +551,38 @@ auto Reach_map::get_weight(const Tile_coordinate position) const -> std::optiona
 void Reach_map::get_path(const Tile_coordinate target, std::vector<Tile_coordinate>& out_path) const
 {
     m_ways.collect_path(get_hex_index(target, m_ways.width), out_path);
+}
+
+void Return_map::update(const Tiles& tiles, const Game_state& state, const Unit& unit, const std::span<const Tile_coordinate> places)
+{
+    if (places.empty()) {
+        m_ways.reset(static_cast<std::size_t>(state.map.width()) * static_cast<std::size_t>(state.map.height()), static_cast<std::size_t>(state.map.width()), 0, Unit_mode::normal);
+        m_ways.costs[0] = unreached;
+        return;
+    }
+    const Path_search search{tiles, state, unit, Path_mode::fewest_steps};
+    search.run_from(places, m_ways);
+}
+
+auto Return_map::get_step_count(const Tile_coordinate position) const -> std::optional<int>
+{
+    const uint64_t cost = m_ways.get_cost(get_hex_index(position, m_ways.width));
+    return (cost == unreached) ? std::nullopt : std::optional<int>{static_cast<int>(cost / step_base)};
+}
+
+void Return_map::get_path(const Tile_coordinate position, std::vector<Tile_coordinate>& out_path) const
+{
+    m_ways.collect_path(get_hex_index(position, m_ways.width), out_path); // as if it began at the place
+    if (out_path.empty()) {
+        return;
+    }
+    std::size_t start = get_hex_index(position, m_ways.width);
+    while (!m_ways.is_start(start)) {
+        start = m_ways.previous[start];
+    }
+    out_path.pop_back();
+    std::reverse(out_path.begin(), out_path.end());
+    out_path.push_back(get_position(start, m_ways.width));
 }
 
 } // namespace hextiles

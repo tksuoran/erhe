@@ -398,13 +398,21 @@ from it.
 `Bot` (`play/bot.hpp`) plays one seat from its `Player_view` only: `on_view()` takes each view that arrives, also during the turns
 of the others, so that the bot knows the damage it did while it defended; `next_command()` gives one command, `on_result()`
 takes the answer, and a refused command makes its unit done for the round. It checks each command with
-`Known_state::check()` and takes its paths from `find_path()`; its random choices come from its own `Random`, seeded
+`Known_state::check()` and takes its ways from a `Route_planner` ("Ways"); its random choices come from its own `Random`, seeded
 from the bot seed and the player. A round ends after at most 8 commands per unit. It uses no cargo, so only aircraft and
 ships leave its island. It never hides, builds or disbands a unit and fires only at enemies it sees, and counts the mode of the enemies it sees. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
 the worths and distances they use.
 
 `Bot_player` (`play/bot_player.hpp`) is a `Client_session` and a `Bot`: it joins as a client with the kind `bot`, in the process of
 the host or in another one, and plays in its `poll()`, at most one command in each. It keeps its bot when it rejoins.
+
+How it uses ways, each a value of `Bot_settings`; `make_distance_settings()` is the bot without them:
+
+- `path_mode`: with `avoid_terrain_damage` it goes around terrain that takes hit points, and a step that could destroy the unit is no step.
+- `target`: with `by_way` the nearest of the free cities, unexplored hexes, hexes beside an enemy and hexes to fire from is the one with the best way, and what has no way is no
+  target. An enemy is worth what the attack promises, divided by the rounds of the way plus `gather_rounds`. With `by_distance` the distance decides.
+- `home`: with `by_way` a unit goes to the own city with the best way that has room for it. A unit with a fuel tank turns back when the next step would leave less than the steps of its way
+  home and 2 more; one that can not get home any more goes on with the fuel it has. With `by_distance` it takes the nearest city and the distance to it.
 
 What the bot knows: `Enemy_memory` keeps where each enemy was seen last, and the damage that the events of the view took from
 it, less what a unit in a city can have repaired. Everything else about an enemy is taken to be as in a new unit.
@@ -422,7 +430,7 @@ Attacks, with `Attack_policy::oracle`:
 - A unit with no attack to make, in this order: in an own city it stays until it is repaired while an enemy within 6 hexes
   would win against it; with less than half of its hit points and such an enemy it goes home; the only defender of a city
   stays while an enemy is within 6 hexes; a unit without ammunition goes home and stays there until it has some; a land unit goes to
-  capture; it goes to the enemy that pays best for its distance, counting on the own units within 4 hexes of it and those that have
+  capture; it goes to the enemy that pays best for its way, counting on the own units within 4 hexes of it and those that have
   it in range; it explores; it gathers 3 hexes from the nearest enemy.
 - A unit that can fire goes next to the enemy only when that promises more than its shots. Otherwise it goes to the nearest hex in range
   with no enemy unit next to it, and stays there. Where no own unit sees the enemy, the range is at most its own vision.
@@ -441,7 +449,25 @@ has an advantage.
 `make_nearest_attack_settings()` is the bot without the oracle: every unit attacks the nearest enemy it can hurt, and a
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
 disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
-firing (`Fire_policy::never`), and log the wins, what was built and the time per command.
+firing (`Fire_policy::never`) and without ways, and log the wins, the units lost to terrain and to empty tanks, what was built and the time per command.
+
+## Ways
+
+`Route_planner` (`play/route_planner.hpp`) answers in values what a unit finds on its ways, from the state of a `Known_state`, so nothing in it tells of an enemy that the player does not
+see. The unit is an own one or one that could be (`make_possible_unit()`). `start()` takes the unit; each search happens when it is first asked for and is kept until the next `start()`,
+and one search (`Reach_map`) has the ways to all hexes.
+
+- `find_route()` gives a `Route`: the hexes, the most damage that the terrain can do (`get_way_damage()`), the rounds and the fuel at the end, and whether the unit can come back from there.
+  Rounds and fuel come from `follow_way()`, which follows the rules R5, R7 and R16 without their chances: the move points of each round in the mode of the unit, fuel for each hex but an own
+  city, fuel from an own city where a round begins, and the fuel that an aircraft loses in a round without a move. Where the tank is empty too early is `dry_hex`.
+- The way back (`find_way_back()`) leads to the nearest own city with room for the unit, and with `Refuel_place::own_city_or_carrier` also to an own carrier that takes its type and has the space.
+  It is measured in steps, which is the fuel it needs (`Return_map`, one search from all these places). `return_hex` is the last hex of a way from where the unit can come back.
+- `get_weight()` and `get_rounds()` compare targets, and `find_path_to_city()` is the way home of the bot.
+
+`Carrier_ways` (`play/carrier_ways.hpp`) tells whether a carrier could bring a unit to a target, by ship, by air from an own city to an own city, or by parachute from an own city
+to a hex near the target, and what closes a way that is closed (`Carrier_obstacle`). It is an estimate by the regions of the explored terrain (`Region_map`) and the fuel of the aircraft, without
+rounds and dangers: for a ship a shore of the region of the unit and one of that of the target at the same water, and an own ship with room or an own city at that water; an aircraft that drops
+has to come back. A carrier is an own one with room, or a type that the technology allows; a unit that is aboard goes with its carrier.
 
 ## Texts for agents
 
@@ -538,7 +564,7 @@ A `goto` that has no way, when it is given or later, names the cause that the pl
 
 | Name | Cause |
 | --- | --- |
-| `terrain_closed` | The unit can not enter the target itself; the nearest hex that it can reach is named |
+| `terrain_closed` | The unit can not enter the target itself, and stands on the nearest hex that it can reach |
 | `enemy_in_way`, `own_unit_in_way` | Explored terrain leads there, and units stand in it: the first one on the way with the fewest enemies, and then the fewest own units, with its hex. An enemy on that way is named before an own unit. Of an own unit it is told whether it is on sentry, has a `goto` or has none |
 | `unit_is_hidden` | The unit would come nearer if it came up first: hidden it has too few move points for the terrain |
 | `way_not_explored` | Only unexplored hexes could connect; the first one is named |
@@ -555,9 +581,15 @@ A `goto` of an agent (`Player_control::order_move_toward()`) to a hex that is ta
 to it and the unit there is not an own one with a `goto`, or no way leads there, it turns to the nearest free hex that it can reach without a step that could destroy it (`find_nearest_reachable()`), ends there, and the news tell all such units of a target in one
 sentence. A place that is taken meanwhile is replaced in the same way, so units sent to one hex end around it. The order ends because the target and each place that was given up are never tried again, and a new place must be nearer to the target than the unit is.
 It is refused with `enemy_in_hex` or `hex_taken` when the unit stands on the nearest place already, and it never attacks. Next to an enemy that was not there before the unit stops, as with every `goto`.
-The move-to of a human or a bot to a taken hex stops or is refused.
+The move-to of a human to a taken hex stops or is refused.
 
-The ways of an agent have `Path_mode::avoid_terrain_damage` (`play/path_search.hpp`), set by `Agent_tools`; humans and bots have `fewest_move_points`. A hex then weighs its move points and more
+A `goto` to explored terrain that the unit can not enter goes to the nearest hex that the unit can reach instead, and its line says so.
+
+A `goto` of an aircraft to a hex from where its fuel does not bring it back to an own city or carrier is refused with `no_way_back`, which tells the fuel and the farthest hex on the way that leaves a way back;
+`goto!` sends it anyway. An order without the `!` also ends before the step that would leave no way back (`Fuel_rule::keep_way_back`), for instance on the way to a hex that is not explored. When the aircraft can
+not come back from where it is, only a target that it does not reach is refused. `get_moves` marks such ways with `no fuel to come back` or `beyond its fuel`.
+
+The ways of an agent have `Path_mode::avoid_terrain_damage` (`play/path_search.hpp`), set by `Agent_tools`; humans have `fewest_move_points`. A hex then weighs its move points and more
 for the most damage its terrain can do to the unit (`get_max_terrain_damage()`, rule R7): all hit points count as much as the move points of 6 rounds. A step that could destroy the unit
 (`is_deadly_step()`) is on a way only when every way has one, and the unit stops before it; the news name the hex and the damage. An order weighs by the least hit points and terrain defense
 since it was given, so that the weights only grow and the unit does not go back and forth. The answer to `goto` tells the damage that the rest of the way can do at most
@@ -570,7 +602,7 @@ at the target, where the unit can come no nearer or only by a step that could de
 with `hex_not_explored` when the unit stands on the nearest hex already. The row of the unit shows the target with a `?` while it is not explored (`goto 34,12?`). The move-to of a human to such a hex is refused.
 
 `Agent_samples.DISABLED_write_all_texts` of `hextiles_play_tests` plays two bots and writes every text to a directory, to read them as an agent does.
-With the shipped definitions `get_rules` has 13.4 KB; its limit is 14000 bytes. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
+With the shipped definitions `get_rules` has 13.5 KB; its limit is 14000 bytes. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
 0.3 KB on average up to turn 20 and 0.7 KB up to turn 45, `get_moves` 0.5 to 0.9 KB and `look` 0.4 KB (radius 3) to 2.1 KB (radius 8).
 
 ## Agent program

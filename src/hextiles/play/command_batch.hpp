@@ -3,7 +3,9 @@
 #include "agent_advice.hpp"
 #include "coordinate.hpp"
 #include "game_rules.hpp"
+#include "route_planner.hpp"
 #include "types.hpp"
+#include "unit_orders.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -86,8 +88,20 @@ private:
             Tool_error error{Tool_error::no_way};
         };
 
+        // Of a unit that can not enter the target: the nearest hex that it can reach
+        class Nearest
+        {
+        public:
+            unit_id_t       unit{no_unit_id};
+            Tile_coordinate hex;
+        };
+
+        [[nodiscard]] auto find_nearest(unit_id_t id) const -> std::optional<Tile_coordinate>;
+
         std::vector<unit_id_t> units;
         Tile_coordinate        target;
+        Fuel_rule              fuel_rule{Fuel_rule::keep_way_back};
+        std::vector<Nearest>   nearest;
         std::size_t            next{0};            // of units
         unit_id_t              moving{no_unit_id}; // its first steps are on their way
         std::vector<unit_id_t> ordered;
@@ -165,7 +179,7 @@ private:
 
     [[nodiscard]] auto parse           (std::string_view text) const -> Parsed_command;
     [[nodiscard]] auto parse_steps     (const std::vector<std::string_view>& words) const -> Parsed_command;
-    [[nodiscard]] auto parse_goto      (const std::vector<std::string_view>& words) const -> Parsed_command;
+    [[nodiscard]] auto parse_goto      (const std::vector<std::string_view>& words, Fuel_rule fuel_rule) const -> Parsed_command;
     [[nodiscard]] auto parse_map_hex   (std::string_view text, Tile_coordinate& out_hex) const -> std::optional<Parse_error>;
     [[nodiscard]] auto parse_target    (const std::vector<std::string_view>& words) const -> Parsed_command;
     [[nodiscard]] auto parse_production(const std::vector<std::string_view>& words, std::string_view rest) const -> Parsed_command;
@@ -191,6 +205,7 @@ private:
     void refuse_goto (Goto_order& order, unit_id_t unit, const std::string& name, std::string&& reason) const;
     void refuse_blocked_goto(Goto_order& order, const Goto_order::Blocked& blocked) const; // with the cause
     [[nodiscard]] auto start_goto(Goto_order& order, unit_id_t unit) -> bool; // false when the unit does not go, or not yet
+    [[nodiscard]] auto describe_no_way_back(unit_id_t unit, Tile_coordinate target) -> std::string; // empty when an aircraft can come back, or could not do so before
     void note_way    (Goto_order& order, unit_id_t unit) const;
     [[nodiscard]] auto describe_goto     (const Goto_order& order) const -> std::string; // of one unit
     [[nodiscard]] auto describe_many_goto(const Goto_order& order) const -> std::string;
@@ -210,6 +225,8 @@ private:
     const Agent_names& m_names;
     Player_control&    m_control;
     Agent_orders&      m_agent_orders;
+    Route_planner      m_routes;
+    Route              m_route; // scratch
 
     std::vector<std::string>    m_commands;
     std::size_t                 m_index  {0};

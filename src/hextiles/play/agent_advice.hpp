@@ -44,6 +44,7 @@ enum class Tool_error : unsigned int {
     enemy_in_way,
     way_not_explored,
     unit_is_hidden,      // and has too few move points for the way
+    no_way_back,         // in the fuel of an aircraft
     already_there,
     unknown_type,
     ambiguous_type,

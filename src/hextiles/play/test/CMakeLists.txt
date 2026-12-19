@@ -28,6 +28,7 @@ add_executable(${_target}
     test_rejoin_store.cpp
     test_replay_control.cpp
     test_report.cpp
+    test_route_planner.cpp
     test_sample_reader.cpp
     test_state_text.cpp
     test_unit_orders.cpp

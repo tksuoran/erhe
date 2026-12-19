@@ -23,6 +23,8 @@ erhe_target_sources_grouped(
     bot_player.cpp
     bot_player.hpp
     bot_settings.hpp
+    carrier_ways.cpp
+    carrier_ways.hpp
     command_batch.cpp
     command_batch.hpp
     connection_store.cpp
@@ -63,6 +65,8 @@ erhe_target_sources_grouped(
     replay_timeline.hpp
     report.cpp
     report.hpp
+    route_planner.cpp
+    route_planner.hpp
     rules_text.cpp
     rules_text.hpp
     sample_reader.cpp

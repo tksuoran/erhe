@@ -58,6 +58,7 @@ constexpr std::string_view c_blanks{" \t\r\n"};
 enum class Keyword : unsigned int {
     move = 0,
     go_to,
+    go_to_for_good,
     capture,
     produce,
     fire,
@@ -91,6 +92,7 @@ constexpr std::size_t any_count = 1000;
 constexpr Command_form c_forms[]{
     {Keyword::move,      "move",      3, any_count, "move <unit> <direction> [more directions]"},
     {Keyword::go_to,     "goto",      3, any_count, "goto <unit> [more units] <x,y>"},
+    {Keyword::go_to_for_good, "goto!", 3, any_count, "goto! <unit> [more units] <x,y>"},
     {Keyword::capture,   "capture",   2, any_count, "capture <unit> [name]"},
     {Keyword::produce,   "produce",   3, any_count, "produce <city> <type>"},
     {Keyword::fire,      "fire",      3, 3,         "fire <unit> <x,y>"},
@@ -110,9 +112,9 @@ constexpr Command_form c_forms[]{
 };
 
 // After the steps of this round
-[[nodiscard]] auto count_rounds_left(const Tiles& tiles, const Map& map, const Unit& unit, const std::vector<Tile_coordinate>& path) -> int
+[[nodiscard]] auto count_rounds_left(const Tiles& tiles, const Game_state& state, const Unit& unit, const std::vector<Tile_coordinate>& path) -> int
 {
-    return std::max(1, count_rounds(tiles, map, unit, path) - 1);
+    return std::max(1, count_rounds(tiles, state, unit, path) - 1);
 }
 
 // "plain and road at once, field 1 round (3 on rough terrain), ..."
@@ -131,6 +133,14 @@ constexpr Command_form c_forms[]{
         }
     }
     return text;
+}
+
+// For an explored hex that the unit can not enter and where nobody is: the nearest one that it can reach, or where it is
+[[nodiscard]] auto find_nearest_to_closed(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate target) -> std::optional<Tile_coordinate>
+{
+    const bool is_closed =
+        state.known_terrain[static_cast<std::size_t>(unit.player)].is_known(target) && !can_enter_terrain(tiles, state, unit, target) && !is_taken(tiles, state, unit, target);
+    return is_closed ? std::optional<Tile_coordinate>{find_nearest_reachable(tiles, state, unit, target, Path_mode::avoid_terrain_damage)} : std::nullopt;
 }
 
 [[nodiscard]] auto find_form(const std::string_view word) -> const Command_form*
@@ -173,6 +183,7 @@ Command_batch::Command_batch(const Tiles& tiles, const Agent_names& names, Playe
     , m_names       {names}
     , m_control     {control}
     , m_agent_orders{agent_orders}
+    , m_routes      {tiles}
 {
 }
 
@@ -181,10 +192,10 @@ auto Command_batch::get_command_formats() -> std::string
     return fmt::format(
         "move u7 N NE: steps to neighbor hexes. A step into a hex with an enemy, also an unseen one, attacks; the attacker stays where it is\n"
         "goto u7 34,12, or goto u7 u9 u12 34,12 for many: walks there around other units and never attacks; goes on by itself at the start of your next rounds. "
-            "When the hex is taken it ends on the nearest free one, so units sent to one hex stand around it. "
+            "When the hex is taken it ends on the nearest free one, so units sent to one hex stand around it; when the unit can not enter it, on the nearest one it can. "
             "It goes around terrain that takes hp when that is not much longer, and waits up to {} rounds for own units in its way that have a goto. "
             "It stops when an enemy comes next to it, the way is blocked or the terrain of the next hex could destroy it, and the news tell why; move still goes there. "
-            "The hex can be far and not explored: the unit explores on its way and stops when it can come no nearer\n"
+            "The hex can be far and not explored: the unit explores on its way and stops when it can come no nearer. No aircraft goes where it has no fuel to come back; goto! sends it\n"
         "capture u7 [name]: on city terrain without a city u7 becomes the city and is gone as a unit\n"
         "produce u3 Panzer: the city builds this type again and again; another type replaces it\n"
         "fire u7 34,12: one shot at an explored hex in range, also where you see no enemy\n"
@@ -420,6 +431,41 @@ void Command_batch::refuse_blocked_goto(Goto_order& order, const Goto_order::Blo
     refuse_goto(order, blocked.unit, name, describe_error(error, fmt::format("{}, {}", description, describe_cause(cause.value(), unit, m_control.get_orders()))));
 }
 
+auto Command_batch::Goto_order::find_nearest(const unit_id_t id) const -> std::optional<Tile_coordinate>
+{
+    for (const Nearest& entry : nearest) {
+        if (entry.unit == id) {
+            return entry.hex;
+        }
+    }
+    return std::nullopt;
+}
+
+auto Command_batch::describe_no_way_back(const unit_id_t unit_id, Tile_coordinate target) -> std::string
+{
+    const Game_state& state = m_control.get_known_state();
+    const Unit&       unit  = *state.find_unit(unit_id);
+    if (!is_aircraft(m_tiles.get_unit_type(unit.type))) {
+        return {};
+    }
+    const std::string target_text = to_text(target);
+    m_routes.start(state, unit, Path_mode::avoid_terrain_damage, Refuel_place::own_city_or_carrier);
+    m_routes.find_route(target, m_route);
+    if ((m_route.path.size() > 1) && is_taken(m_tiles, state, unit, target)) { // it ends beside it
+        target = m_route.path[m_route.path.size() - 2];
+        m_routes.find_route(target, m_route);
+    }
+    const std::optional<Way_back> way_back_now = m_routes.find_way_back(unit.location);
+    const bool                    can_now      = way_back_now.has_value() && (way_back_now.value().steps <= unit.fuel);
+    if ((m_route.result != Path_result::ok) || m_route.can_return || (!can_now && !m_route.progress.dry_hex.has_value())) {
+        return {};
+    }
+    return fmt::format(
+        "{} to {}, {}; the farthest hex on the way from where it can come back {}", to_unit_text(unit_id), target_text, describe_fuel(m_tiles, unit, m_route),
+        m_route.return_hex.has_value() ? "is " + to_text(m_route.return_hex.value()) : std::string{"is the one where it is"}
+    );
+}
+
 auto Command_batch::start_goto(Goto_order& order, const unit_id_t unit) -> bool
 {
     const Unit* const own = m_control.get_view()->find_own_unit(unit);
@@ -434,10 +480,26 @@ auto Command_batch::start_goto(Goto_order& order, const unit_id_t unit) -> bool
         refuse_goto(order, unit, get_name(result), describe_refusal(m_tiles, m_names, m_control.get_known_state(), own->player, command, result));
         return false;
     }
-    const Path_result result = m_control.order_move_toward(unit, order.target);
+    const Game_state&                    state    = m_control.get_known_state();
+    const Unit&                          known    = *state.find_unit(unit);
+    const std::optional<Tile_coordinate> nearest  = find_nearest_to_closed(m_tiles, state, known, order.target);
+    const Tile_coordinate                target   = nearest.value_or(order.target);
+    if (nearest == known.location) {
+        order.blocked.push_back({.unit = unit, .error = Tool_error::no_way});
+        return false;
+    }
+    const std::string no_way_back = (order.fuel_rule == Fuel_rule::keep_way_back) ? describe_no_way_back(unit, target) : std::string{};
+    if (!no_way_back.empty()) {
+        refuse_goto(order, unit, get_name(Tool_error::no_way_back), describe_error(Tool_error::no_way_back, no_way_back));
+        return false;
+    }
+    const Path_result result = m_control.order_move_toward(unit, target, order.fuel_rule);
     if (result != Path_result::ok) {
         order.blocked.push_back({.unit = unit, .error = get_error(result)});
         return false;
+    }
+    if (nearest.has_value()) {
+        order.nearest.push_back({.unit = unit, .hex = target});
     }
     order.moving = unit;
     return true;
@@ -695,7 +757,7 @@ void Command_batch::note_way(Goto_order& order, const unit_id_t unit_id) const
     std::vector<Tile_coordinate> path;
     static_cast<void>(m_control.get_orders().find_way(m_tiles, state, unit_id, path));
     const Way_damage damage = get_way_damage(m_tiles, state, *unit, path);
-    const int        rounds = count_rounds_left(m_tiles, state.map, *unit, path);
+    const int        rounds = count_rounds_left(m_tiles, state, *unit, path);
     order.min_rounds      = (order.min_rounds == 0) ? rounds : std::min(order.min_rounds, rounds);
     order.max_rounds      = std::max(order.max_rounds, rounds);
     order.max_damage      = std::max(order.max_damage, damage.max_damage);
@@ -714,7 +776,7 @@ auto Command_batch::describe_many_goto(const Goto_order& order) const -> std::st
         const Unit* const unit = m_control.get_view()->find_own_unit(id);
         if (unit == nullptr) {
             ++lost_count;
-        } else if (unit->location == order.target) {
+        } else if (unit->location == order.find_nearest(id).value_or(order.target)) {
             ++arrived_count;
         } else if (m_control.get_orders().get_move_to(id).has_value()) {
             ++moving_count;
@@ -743,6 +805,9 @@ auto Command_batch::describe_many_goto(const Goto_order& order) const -> std::st
     if (order.may_stop_count > 0) {
         text += fmt::format("; {} may stop before a hex that could destroy them", order.may_stop_count);
     }
+    if (!order.nearest.empty()) {
+        text += fmt::format("; {} can not enter {} and go to the nearest hex that they can", order.nearest.size(), to_text(order.target));
+    }
     const std::string refused = order.refused.get_text();
     return refused.empty() ? text : fmt::format("{}; not for{}", text, refused);
 }
@@ -754,8 +819,12 @@ auto Command_batch::describe_goto(const Goto_order& order) const -> std::string
     if (unit == nullptr) {
         return fmt::format("{} is lost", to_unit_text(unit_id));
     }
-    if (unit->location == order.target) {
-        return "arrived";
+    const std::optional<Tile_coordinate> nearest = order.find_nearest(unit_id);
+    const std::string closed = nearest.has_value()
+        ? fmt::format("; it can not enter {} and goes to {}, the nearest hex that it can", to_text(order.target), to_text(nearest.value()))
+        : std::string{};
+    if (unit->location == nearest.value_or(order.target)) {
+        return nearest.has_value() ? fmt::format("arrived at {}, the nearest hex to {} that it can enter", to_text(nearest.value()), to_text(order.target)) : std::string{"arrived"};
     }
     if (!m_control.get_orders().get_move_to(unit_id).has_value()) {
         return fmt::format("stopped at {}, see news", to_text(unit->location));
@@ -773,7 +842,7 @@ auto Command_batch::describe_goto(const Goto_order& order) const -> std::string
             to_text(unit->location), to_text(order.target), state.map.distance(unit->location, order.target), rest
         );
     }
-    return fmt::format("at {}, {} hexes to go, {} more rounds{}", to_text(unit->location), path.size(), count_rounds_left(m_tiles, state.map, *unit, path), rest);
+    return fmt::format("at {}, {} hexes to go, {} more rounds{}{}", to_text(unit->location), path.size(), count_rounds_left(m_tiles, state, *unit, path), rest, closed);
 }
 
 void Command_batch::add_line(const std::string& text)
@@ -880,9 +949,9 @@ auto Command_batch::parse_target(const std::vector<std::string_view>& words) con
 }
 
 // The units that can go do so also when others of the list can not
-auto Command_batch::parse_goto(const std::vector<std::string_view>& words) const -> Parsed_command
+auto Command_batch::parse_goto(const std::vector<std::string_view>& words, const Fuel_rule fuel_rule) const -> Parsed_command
 {
-    Goto_order                 order;
+    Goto_order                 order{.fuel_rule = fuel_rule};
     std::optional<Parse_error> first_error;
     for (std::size_t i = 1; (i + 1) < words.size(); ++i) {
         if (parse_hex(words[i]).has_value() && parse_hex(words.back()).has_value()) {
@@ -1044,7 +1113,8 @@ auto Command_batch::parse(const std::string_view text) const -> Parsed_command
     switch (form->keyword) {
         case Keyword::move:
         case Keyword::unload:    return parse_steps(words);
-        case Keyword::go_to:     return parse_goto(words);
+        case Keyword::go_to:     return parse_goto(words, Fuel_rule::keep_way_back);
+        case Keyword::go_to_for_good: return parse_goto(words, Fuel_rule::may_be_lost);
         case Keyword::fire:      return parse_target(words);
         case Keyword::produce:   return parse_production(words, get_rest(text, 2));
         case Keyword::hide:      return parse_unit_list(words, Unit_action::hide);

@@ -27,8 +27,9 @@ enum class Path_result : unsigned int {
 [[nodiscard]] auto c_str(Path_result result) -> const char*;
 
 enum class Path_mode : unsigned int {
-    fewest_move_points = 0, // humans and bots
-    avoid_terrain_damage    // agents: around terrain that takes hit points, when that way is not much longer
+    fewest_move_points = 0, // humans
+    avoid_terrain_damage,   // agents and bots: around terrain that takes hit points, when that way is not much longer
+    fewest_steps            // what a way costs in fuel
 };
 
 // The best way by the mode over terrain the player of the unit knows, around other units and never through an enemy.
@@ -111,23 +112,25 @@ public:
     std::span<const unit_id_t>       pass_units = {} // as for find_path_toward()
 ) -> Tile_coordinate;
 
-// What a search found. A hex is one node, or two for a unit that starts in low mode: the second one is reached in low mode.
+// What a search found from one start or several. A hex is one node, or two for a unit that starts in low mode: the second one is reached in low mode.
 class Ways
 {
 public:
     void reset(std::size_t new_hex_count, std::size_t new_width, std::size_t start_hex, Unit_mode start_mode); // the start alone is reached
+    void add_start(std::size_t start_hex);
     void collect_path(std::size_t target_hex, std::vector<Tile_coordinate>& out_path) const; // the hexes after the start, the target last
 
     [[nodiscard]] auto get_mode      (std::size_t node) const -> Unit_mode;
     [[nodiscard]] auto get_node      (std::size_t hex_index, Unit_mode mode) const -> std::size_t;
     [[nodiscard]] auto find_best_node(std::size_t hex_index) const -> std::size_t;
     [[nodiscard]] auto get_cost      (std::size_t hex_index) const -> uint64_t;
+    [[nodiscard]] auto is_start      (std::size_t node) const -> bool;
 
     std::size_t              hex_count{0};
     std::size_t              width    {0};
-    std::size_t              start    {0}; // a node
+    std::vector<std::size_t> starts;       // nodes
     std::vector<uint64_t>    costs;        // of each node
-    std::vector<std::size_t> previous;     // the node before each node
+    std::vector<std::size_t> previous;     // the node before each node, itself for a start
 };
 
 // All the ways of one unit, by the rules of find_path()
@@ -145,6 +148,22 @@ public:
 
 private:
     Ways m_ways;
+};
+
+// The fewest steps from any hex to the nearest of some places, for the fuel of the unit. Each step but the one into the place is to
+// a hex that the unit can enter in normal mode and that nobody blocks.
+class Return_map
+{
+public:
+    void update(const Tiles& tiles, const Game_state& state, const Unit& unit, std::span<const Tile_coordinate> places); // state is of a Known_state
+
+    [[nodiscard]] auto get_step_count(Tile_coordinate position) const -> std::optional<int>; // 0 in a place, empty when there is no way
+
+    // Clears and fills out_path with the hexes after the position, the place last; only for a hex that has a way
+    void get_path(Tile_coordinate position, std::vector<Tile_coordinate>& out_path) const;
+
+private:
+    Ways m_ways; // from the places to all hexes
 };
 
 } // namespace hextiles

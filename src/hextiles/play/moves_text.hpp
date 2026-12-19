@@ -5,7 +5,7 @@
 #include "game_event.hpp"
 #include "game_rules.hpp"
 #include "game_state.hpp"
-#include "path_search.hpp"
+#include "route_planner.hpp"
 #include "state_text.hpp"
 #include "types.hpp"
 
@@ -64,10 +64,10 @@ private:
     [[nodiscard]] auto describe_hex     (Tile_coordinate position) const -> std::string; // "Plain1"
     [[nodiscard]] auto describe_threat  (const Unit& unit, Tile_coordinate position) const -> std::string;
     [[nodiscard]] auto describe_units   (Tile_coordinate position, int player) const -> std::string; // those of others than the player
-    [[nodiscard]] auto describe_way     (const Unit& unit, Tile_coordinate hex) const -> std::string; // "goto 14,5: 2 rounds"
+    [[nodiscard]] auto describe_way     (const Unit& unit, Tile_coordinate hex) -> std::string; // "goto 14,5: 2 rounds"
     [[nodiscard]] auto describe_worn_out(const Player_control& control, Tile_coordinate position) const -> std::string; // an enemy city without hit points, or empty
     [[nodiscard]] auto describe_attack  (const Attack_odds& odds) const -> std::string;
-    [[nodiscard]] auto find_hex_next_to (Tile_coordinate target, Destination& out_destination) const -> bool;
+    [[nodiscard]] auto find_hex_next_to (Tile_coordinate target, Destination& out_destination) -> bool;
     [[nodiscard]] auto is_explored      (Tile_coordinate position) const -> bool;
 
     const Tiles&            m_tiles;
@@ -77,7 +77,8 @@ private:
     Game_state              m_scratch; // check() executes the command here
     std::vector<Game_event> m_events;
     int                     m_player{no_player};
-    Reach_map               m_reach;   // of the unit
+    Route_planner           m_routes;  // of the unit
+    Route                   m_route;   // scratch
 };
 
 } // namespace hextiles

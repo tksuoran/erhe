@@ -54,6 +54,7 @@ Moves_text::Moves_text(const Tiles& tiles, const Agent_names& names)
     : m_tiles          {tiles}
     , m_names          {names}
     , m_odds_calculator{tiles}
+    , m_routes         {tiles}
 {
 }
 
@@ -116,18 +117,15 @@ auto Moves_text::describe_units(const Tile_coordinate position, const int player
     return (count > max_units_in_hex) ? fmt::format("{} and {} more", text, count - max_units_in_hex) : text;
 }
 
-auto Moves_text::describe_way(const Unit& unit, const Tile_coordinate hex) const -> std::string
+auto Moves_text::describe_way(const Unit& unit, const Tile_coordinate hex) -> std::string
 {
-    std::vector<Tile_coordinate> path;
-    m_reach.get_path(hex, path);
-    const int        round_count = count_rounds(m_tiles, m_state.map, unit, path);
-    const Unit_type& type        = m_tiles.get_unit_type(unit.type);
-    const int        fuel_needed = static_cast<int>(path.size()) + (has_own_city(m_tiles, m_state, m_player, hex) ? 0 : 1); // one must be left outside
-    const bool       is_too_far  = (type.fuel > 0) && (fuel_needed > unit.fuel);
+    m_routes.find_route(hex, m_route);
+    const int         round_count = count_rounds(m_tiles, m_state, unit, m_route.path);
+    const char* const fuel        = m_route.progress.dry_hex.has_value() ? ", beyond its fuel" : m_route.can_return ? "" : ", no fuel to come back";
     return fmt::format(
         "goto {}, {}{}{}",
-        to_text(hex), (round_count == 1) ? std::string{"this round"} : fmt::format("{} rounds", round_count), is_too_far ? ", beyond its fuel" : "",
-        describe_way_damage(get_way_damage(m_tiles, m_state, unit, path), unit.hit_points)
+        to_text(hex), (round_count == 1) ? std::string{"this round"} : fmt::format("{} rounds", round_count), fuel,
+        describe_way_damage(m_route.damage, unit.hit_points)
     );
 }
 
@@ -406,7 +404,7 @@ void Moves_text::write_sites(const std::span<const City_site> sites, const Unit&
             continue;
         }
         Destination                   destination{.hex = site.location, .target = site.location};
-        const std::optional<uint64_t> weight = m_reach.get_weight(site.location);
+        const std::optional<uint64_t> weight = m_routes.get_weight(site.location);
         if (!describe_units(site.location, m_player).empty()) {
             if (!find_hex_next_to(site.location, destination)) {
                 continue;
@@ -446,12 +444,12 @@ void Moves_text::write_sites(const std::span<const City_site> sites, const Unit&
 }
 
 // The best hex beside the target that the unit can stop in
-auto Moves_text::find_hex_next_to(const Tile_coordinate target, Destination& out_destination) const -> bool
+auto Moves_text::find_hex_next_to(const Tile_coordinate target, Destination& out_destination) -> bool
 {
     bool is_found = false;
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
         const Tile_coordinate         hex     = m_state.map.neighbor(target, direction);
-        const std::optional<uint64_t> weight  = m_reach.get_weight(hex);
+        const std::optional<uint64_t> weight  = m_routes.get_weight(hex);
         const bool                    is_free = weight.has_value() && ((weight.value() == 0) || (count_hex_units(m_state, hex) == 0) || has_own_city(m_tiles, m_state, m_player, hex));
         if (is_free && (!is_found || (weight.value() < out_destination.weight))) {
             out_destination.hex    = hex;
@@ -482,7 +480,7 @@ void Moves_text::write_rest(const Unit& unit, std::string& out_text)
         if ((city.player != m_player) || !is_city(m_tiles, city)) {
             continue;
         }
-        const std::optional<uint64_t> weight = m_reach.get_weight(city.location);
+        const std::optional<uint64_t> weight = m_routes.get_weight(city.location);
         if (weight.has_value() && (!best.has_value() || (weight.value() < best.value()))) {
             nearest = &city;
             best    = weight;
@@ -529,7 +527,7 @@ void Moves_text::write_unexplored(const Unit& unit, std::string& out_text)
     std::array<std::optional<Destination>, direction_count> nearest;
     m_state.map.for_each_tile(
         [this, &unit, &nearest](const Tile_coordinate position) -> void {
-            const std::optional<uint64_t> weight = m_reach.get_weight(position);
+            const std::optional<uint64_t> weight = m_routes.get_weight(position);
             if (!weight.has_value() || (position == unit.location) || (count_hex_units(m_state, position) > 0)) {
                 return;
             }
@@ -600,7 +598,7 @@ auto Moves_text::make(const Player_control& control, const std::span<const City_
         return text;
     }
     write_fire(control, unit, text);
-    m_reach.update(m_tiles, m_state, unit, Path_mode::avoid_terrain_damage); // as goto goes
+    m_routes.start(m_state, unit, Path_mode::avoid_terrain_damage, Refuel_place::own_city_or_carrier); // as goto goes
     write_rest      (unit, text);
     write_sites     (sites, unit, text);
     write_enemies   (unit, text);

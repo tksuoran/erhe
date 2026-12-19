@@ -36,6 +36,7 @@ Bot::Bot(const Tiles& tiles, const uint64_t seed, const int player, const Bot_se
     , m_regions   {tiles}
     , m_valuation {tiles, settings, Random{seed ^ static_cast<uint64_t>(player + 1)}}
     , m_production{tiles, settings}
+    , m_routes    {tiles}
 {
 }
 
@@ -167,6 +168,7 @@ auto Bot::next_command(const Player_view& view) -> Game_command
         if ((unit.player != m_player) || (unit.carrier != no_unit_id) || is_city(m_tiles, unit) || (m_done_units.count(unit.id) != 0)) {
             continue;
         }
+        m_routes.start(state, unit, m_settings.path_mode, Refuel_place::own_city);
         std::optional<Game_command> command = decide(unit);
         if (command.has_value() && (m_known.check(m_tiles, command.value()) == Command_result::ok)) {
             m_pending_unit = unit.id;
@@ -296,12 +298,8 @@ auto Bot::decide(const Unit& unit) -> std::optional<Game_command>
         return std::nullopt;
     }
     // A unit with a fuel tank turns back while the fuel still covers the way
-    if (type.fuel > 0) {
-        const std::optional<Tile_coordinate> home = find_home(unit);
-        if (home.has_value() && !has_own_city(m_tiles, state, m_player, unit.location) &&
-            (unit.fuel <= (state.map.distance(unit.location, home.value()) + fuel_margin))) {
-            return step_home(unit);
-        }
+    if ((type.fuel > 0) && !has_own_city(m_tiles, state, m_player, unit.location) && must_turn_back(unit, unit.location, unit.fuel - 1)) {
+        return step_home(unit);
     }
     if (m_settings.attack == Attack_policy::oracle) {
         return decide_by_value(unit, type);
@@ -341,31 +339,58 @@ auto Bot::find_home(const Unit& unit) const -> std::optional<Tile_coordinate>
     return best;
 }
 
-auto Bot::step_home(const Unit& unit) -> std::optional<Move_command>
+auto Bot::find_way_home(const Unit& unit) -> bool
 {
-    const std::optional<Tile_coordinate> home = find_home(unit);
-    if (!home.has_value()) {
-        return std::nullopt;
+    if (m_settings.home == Home_policy::by_way) {
+        return m_routes.find_path_to_city(m_path);
     }
-    return step_along(unit, home.value(), Fuel_check::skip);
+    const std::optional<Tile_coordinate> home = find_home(unit);
+    if (!home.has_value() || (home.value() == unit.location) || !m_routes.get_weight(home.value()).has_value()) {
+        return false;
+    }
+    m_routes.get_path(home.value(), m_path);
+    return true;
 }
 
-auto Bot::step_along(const Unit& unit, const Tile_coordinate target, const Fuel_check fuel_check) -> std::optional<Move_command>
+auto Bot::must_turn_back(const Unit& unit, const Tile_coordinate position, const int fuel) -> bool
 {
-    const Game_state& state = m_known.get_state();
-    if (find_path(m_tiles, state, unit, target, Path_mode::fewest_move_points, m_path) != Path_result::ok) {
+    if (m_settings.home == Home_policy::by_way) {
+        // A unit that can not get home any more does something else with the fuel it has
+        const std::optional<Way_back> way_back     = m_routes.find_way_back(position);
+        const std::optional<Way_back> way_back_now = m_routes.find_way_back(unit.location);
+        const bool                    can_return   = way_back_now.has_value() && (way_back_now.value().steps <= unit.fuel);
+        return can_return && (!way_back.has_value() || (fuel < (way_back.value().steps + fuel_margin)));
+    }
+    const std::optional<Tile_coordinate> home = find_home(unit);
+    return home.has_value() && (fuel < (m_known.get_state().map.distance(position, home.value()) + fuel_margin));
+}
+
+auto Bot::step_home(const Unit& unit) -> std::optional<Move_command>
+{
+    if (!find_way_home(unit) || is_step_refused(unit, m_path.front())) {
         return std::nullopt;
     }
-    Tile_coordinate next = m_path.front();
-    if ((fuel_check == Fuel_check::apply) && (m_tiles.get_unit_type(unit.type).fuel > 0)) {
-        const std::optional<Tile_coordinate> home = find_home(unit);
-        if (home.has_value() && !has_own_city(m_tiles, state, m_player, next) &&
-            ((unit.fuel - 1) < (state.map.distance(next, home.value()) + fuel_margin))) {
-            if (find_path(m_tiles, state, unit, home.value(), Path_mode::fewest_move_points, m_path) != Path_result::ok) {
-                return std::nullopt;
-            }
-            next = m_path.front();
-        }
+    return Move_command{.unit = unit.id, .target = m_path.front()};
+}
+
+auto Bot::is_step_refused(const Unit& unit, const Tile_coordinate position) const -> bool
+{
+    return (m_settings.path_mode == Path_mode::avoid_terrain_damage) && is_deadly_step(m_tiles, m_known.get_state(), unit, position);
+}
+
+auto Bot::step_along(const Unit& unit, const Tile_coordinate target) -> std::optional<Move_command>
+{
+    const Game_state& state = m_known.get_state();
+    if ((target == unit.location) || has_enemy_at(target) || !m_routes.get_weight(target).has_value()) {
+        return std::nullopt;
+    }
+    m_routes.get_path(target, m_path);
+    const Tile_coordinate next = m_path.front();
+    if ((m_tiles.get_unit_type(unit.type).fuel > 0) && !has_own_city(m_tiles, state, m_player, next) && must_turn_back(unit, next, unit.fuel - 1)) {
+        return step_home(unit);
+    }
+    if (is_step_refused(unit, next)) {
+        return std::nullopt;
     }
     return Move_command{.unit = unit.id, .target = next};
 }
@@ -403,16 +428,10 @@ auto Bot::step_next_to(const Unit& unit, const Tile_coordinate enemy_location) -
             m_candidates.push_back(next_to_enemy);
         }
     }
-    std::stable_sort(
-        m_candidates.begin(),
-        m_candidates.end(),
-        [&state, &unit](const Tile_coordinate lhs, const Tile_coordinate rhs) -> bool {
-            return state.map.distance(unit.location, lhs) < state.map.distance(unit.location, rhs);
-        }
-    );
+    sort_by_way(unit);
     const std::size_t try_count = std::min<std::size_t>(m_candidates.size(), 2);
     for (std::size_t i = 0; i < try_count; ++i) {
-        const std::optional<Move_command> step = step_along(unit, m_candidates[i], Fuel_check::apply);
+        const std::optional<Move_command> step = step_along(unit, m_candidates[i]);
         if (step.has_value()) {
             return step;
         }
@@ -453,7 +472,8 @@ void Bot::gather(const Unit& unit, const Goal_kind kind, std::vector<Tile_coordi
         // Without the regions the units of Attack_policy::nearest find out by searching a way
         const bool can_connect = (m_settings.attack == Attack_policy::nearest) ||
             m_regions.can_connect(state, m_player, type.move_type_bits, unit.location, position);
-        if ((position != unit.location) && can_enter_terrain(type, position) && can_connect && !is_blacklisted(unit.id, position)) {
+        const bool is_candidate = (position != unit.location) && can_enter_terrain(type, position) && can_connect && !is_blacklisted(unit.id, position);
+        if (is_candidate && ((m_settings.target == Target_policy::by_distance) || m_routes.get_weight(position).has_value())) {
             out_hexes.push_back(position);
         }
     };
@@ -501,19 +521,31 @@ void Bot::gather(const Unit& unit, const Goal_kind kind, std::vector<Tile_coordi
     }
 }
 
+void Bot::sort_by_way(const Unit& unit)
+{
+    const Map& map = m_known.get_state().map;
+    m_ways.clear();
+    for (const Tile_coordinate position : m_candidates) {
+        const uint64_t way = (m_settings.target == Target_policy::by_way)
+            ? m_routes.get_weight(position).value_or(std::numeric_limits<uint64_t>::max())
+            : static_cast<uint64_t>(map.distance(unit.location, position));
+        m_ways.emplace_back(way, position);
+    }
+    std::stable_sort(
+        m_ways.begin(), m_ways.end(),
+        [](const std::pair<uint64_t, Tile_coordinate>& lhs, const std::pair<uint64_t, Tile_coordinate>& rhs) -> bool { return lhs.first < rhs.first; }
+    );
+    for (std::size_t i = 0; i < m_ways.size(); ++i) {
+        m_candidates[i] = m_ways[i].second;
+    }
+}
+
 auto Bot::pick(const Unit& unit, const Goal_kind kind) -> Tile_coordinate
 {
-    const Game_state& state = m_known.get_state();
     if (kind == Goal_kind::patrol) {
         return m_candidates[static_cast<std::size_t>(m_random.uniform(static_cast<int>(m_candidates.size())))];
     }
-    std::stable_sort(
-        m_candidates.begin(),
-        m_candidates.end(),
-        [&state, &unit](const Tile_coordinate lhs, const Tile_coordinate rhs) -> bool {
-            return state.map.distance(unit.location, lhs) < state.map.distance(unit.location, rhs);
-        }
-    );
+    sort_by_way(unit);
     if (kind == Goal_kind::capture) {
         return m_candidates.front();
     }
@@ -584,7 +616,7 @@ auto Bot::plan_goal_step(const Unit& unit, const Goal_kind first, const Goal_kin
         if (!goal.has_value()) {
             return std::nullopt;
         }
-        const std::optional<Move_command> step = step_along(unit, goal->target, Fuel_check::apply);
+        const std::optional<Move_command> step = step_along(unit, goal->target);
         if (step.has_value()) {
             return step;
         }

@@ -692,7 +692,9 @@ TEST_F(Corridor_test, a_goto_into_the_unexplored_names_the_own_unit_too)
 TEST_F(Corridor_test, a_goto_tells_the_other_causes)
 {
     const std::string id = to_unit_text(front);
-    EXPECT_TRUE(has(run({"goto " + id + " 11,10"}), " terrain_closed: " + id + " to 11,10, the unit can not enter its terrain, the nearest hex that it can reach is 10,9. Take another target or use a carrier.\n"));
+    EXPECT_TRUE(run({"goto " + id + " 11,10"}).starts_with("1 ok: at 10,8, 1 hexes to go, 1 more rounds; it can not enter 11,10 and goes to 10,9, the nearest hex that it can\n"));
+    EXPECT_TRUE(has(run({"goto " + id + " 11,9"}), " terrain_closed: " + id + " to 11,9, the unit can not enter its terrain, and can come no nearer. Take another target or use a carrier.\n"));
+    state.find_unit(front)->location = {10, 6};
     set_terrain({15, 10}, Terrain_default);
     const unit_id_t enemy = add(1, infantry_unit_type, {10, 8});
     learn_map();
@@ -904,6 +906,64 @@ TEST_F(Agent_orders_test, a_type_that_the_technology_newly_allows_is_news_once)
     connect(); // a rejoin
     EXPECT_FALSE(has(tools.get_state(State_detail::full).text, "You can make"));
     EXPECT_TRUE(has(next_round(), "\nYou can make Coast_Gun now: ")); // 42
+}
+
+// An aircraft that has used most of its fuel, 6 hexes from the only own city at 0,4
+class Aircraft_goto_test : public Agent_orders_test
+{
+protected:
+    void SetUp() override
+    {
+        Agent_orders_test::SetUp();
+        state.turn = state.parameters.protection_turn_count + 1;
+        aircraft   = add(0, 10, {0, 10});
+        state.find_unit(aircraft)->fuel = 9;
+        learn_map();
+        connect();
+        id = to_unit_text(aircraft);
+    }
+
+    unit_id_t   aircraft{no_unit_id};
+    std::string id;
+};
+
+TEST_F(Aircraft_goto_test, is_refused_when_it_could_not_come_back)
+{
+    std::string text = run({"goto " + id + " 0,12", "goto " + id + " 10,10"});
+    EXPECT_TRUE(has(
+        text, "1 REFUSED 'goto " + id + " 0,12' no_way_back: " + id + " to 0,12, fuel 7 of 22 at the end, 8 needed to your city at 0,4; "
+        "the farthest hex on the way from where it can come back is 0,11. Take a nearer hex, or send it for good: goto! <unit> <x,y>.\n"
+    )) << text;
+    EXPECT_TRUE(has(text, "its fuel 9 is used up at ")) << text;
+    EXPECT_TRUE(session->commands.empty());
+    set_terrain({0, 13}, find_city_terrain(2)); // free
+    learn_map();
+    connect();
+    EXPECT_TRUE(has(tools.get_moves(id).text, ", no fuel to come back\n")) << tools.get_moves(id).text;
+    EXPECT_TRUE(run({"goto " + id + " 0,11"}).starts_with("1 ok: arrived"));
+
+    EXPECT_TRUE(run({"goto! " + id + " 0,12"}).starts_with("1 ok: arrived"));
+    EXPECT_TRUE(run({"goto " + id + " 0,15"}).starts_with("1 ok: ")); // it can not come back from where it is
+}
+
+TEST_F(Aircraft_goto_test, into_the_unexplored_ends_where_it_would_not_come_back)
+{
+    state.find_unit(aircraft)->fuel = 13;
+    state.known_terrain[0].known.assign(state.known_terrain[0].known.size(), false);
+    for (const Unit& unit : std::vector<Unit>{state.units}) {
+        if (unit.player == 0) {
+            reveal_terrain(get_tiles(), state, unit);
+        }
+    }
+    connect();
+    std::string text = run({"goto " + id + " 10,12"});
+    for (int round = 0; (round < 5) && tools.get_control().get_orders().get_move_to(aircraft).has_value(); ++round) {
+        text = next_round();
+    }
+    EXPECT_TRUE(has(text, "farther on its fuel would not bring it back to an own city or carrier")) << text;
+    ASSERT_NE(state.find_unit(aircraft), nullptr);
+    EXPECT_GE(state.find_unit(aircraft)->fuel, state.map.distance(state.find_unit(aircraft)->location, get_city_location(0)));
+    EXPECT_TRUE(run({"goto " + id + " 0,4"}).starts_with("1 ok: "));
 }
 
 } // namespace hextiles::test

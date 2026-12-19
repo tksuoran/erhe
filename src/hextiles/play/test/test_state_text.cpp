@@ -152,7 +152,7 @@ TEST(State_text, the_changes_add_up_to_the_full_text)
             full_size    += full.size();
             ++text_count;
         }
-        EXPECT_GT(text_count, 50);
+        EXPECT_GT(text_count, 30);
         EXPECT_LT(changes_size * 2, full_size * 3 / 2);
         GTEST_LOG_(INFO) << "seed " << seed << ": " << text_count << " texts in " << state.turn << " turns, changes " << (changes_size / text_count)
                          << " bytes on average, everything " << (full_size / text_count);

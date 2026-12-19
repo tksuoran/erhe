@@ -11,6 +11,7 @@
 namespace hextiles {
 
 class Map;
+class Route;
 class Tiles;
 class Unit;
 class Way_damage;
@@ -62,11 +63,11 @@ private:
 [[nodiscard]] auto parse_unit     (std::string_view text) -> std::optional<unit_id_t>;
 [[nodiscard]] auto parse_hex      (std::string_view text) -> std::optional<Tile_coordinate>; // on any map
 
-// Rounds that the way takes with the move points the unit has now; 1 is this round
-[[nodiscard]] auto count_rounds(const Tiles& tiles, const Map& map, const Unit& unit, const std::vector<Tile_coordinate>& path) -> int;
-
 // "hp0/33 (falls with its last defender)": of a city without hit points left (rule R9)
 [[nodiscard]] auto describe_worn_city(const Tiles& tiles, unit_t type) -> std::string;
+
+// "its fuel 5 is used up at 3,4 and it is lost", or what it has left at the end and what the way back takes; for a type with a tank
+[[nodiscard]] auto describe_fuel(const Tiles& tiles, const Unit& unit, const Route& route) -> std::string;
 
 // ", terrain on the way can take up to 4 of its 5 hp", and where the unit may have to stop; empty when the terrain does nothing
 [[nodiscard]] auto describe_way_damage(const Way_damage& damage, int hit_points) -> std::string;

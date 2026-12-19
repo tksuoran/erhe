@@ -94,7 +94,7 @@ public:
     // A unit that is told to move, unload or fire forgets its orders, and its move-to when it builds for some rounds.
     auto send_command (const Game_command& command) -> uint32_t;
     auto order_move_to(unit_id_t unit, Tile_coordinate target) -> Path_result; // on the own turn, for a unit on the map that can move
-    auto order_move_toward(unit_id_t unit, Tile_coordinate target) -> Path_result; // as agents go: a target that is not explored or is taken is refused only when the unit can come no nearer
+    auto order_move_toward(unit_id_t unit, Tile_coordinate target, Fuel_rule fuel_rule = Fuel_rule::keep_way_back) -> Path_result; // as agents go: a target that is not explored or is taken is refused only when the unit can come no nearer
     void cancel_orders(unit_id_t unit);
     void skip_unit    (unit_id_t unit); // on the own turn; not for a city, as the next one
     void set_sentry   (unit_id_t unit);

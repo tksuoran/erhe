@@ -9,6 +9,7 @@
 #include "production_planner.hpp"
 #include "random.hpp"
 #include "region_map.hpp"
+#include "route_planner.hpp"
 #include "types.hpp"
 #include "unit_type.hpp"
 
@@ -69,11 +70,6 @@ private:
         any
     };
 
-    enum class Fuel_check : unsigned int {
-        apply = 0,
-        skip
-    };
-
     void start_round        (const Player_view& view);
     void scan_map           ();
     auto end_round          () -> Game_command;
@@ -82,12 +78,16 @@ private:
     auto attack_nearest     (const Unit& unit, const Unit_type& type) -> std::optional<Move_command>;
     auto step_next_to       (const Unit& unit, Tile_coordinate enemy_location) -> std::optional<Move_command>;
     auto plan_goal_step     (const Unit& unit, Goal_kind first, Goal_kind last) -> std::optional<Move_command>;
-    auto step_along         (const Unit& unit, Tile_coordinate target, Fuel_check fuel_check) -> std::optional<Move_command>;
+    auto step_along         (const Unit& unit, Tile_coordinate target) -> std::optional<Move_command>; // home when the fuel would not last
     auto step_home          (const Unit& unit) -> std::optional<Move_command>;
     auto get_goal           (const Unit& unit, Goal_kind first, Goal_kind last) -> std::optional<Goal>;
     void forget_goal        (const Unit& unit, Tile_coordinate target);
     void gather             (const Unit& unit, Goal_kind kind, std::vector<Tile_coordinate>& out_hexes);
     auto pick               (const Unit& unit, Goal_kind kind) -> Tile_coordinate; // from m_candidates
+    void sort_by_way        (const Unit& unit);                                    // m_candidates, the nearest first; by Target_policy
+    auto is_step_refused    (const Unit& unit, Tile_coordinate position) const -> bool; // the terrain could destroy it
+    auto find_way_home      (const Unit& unit) -> bool;                            // in m_path; by Home_policy
+    auto must_turn_back     (const Unit& unit, Tile_coordinate position, int fuel) -> bool; // that it has at the position
     auto choose_production  (const Unit& city, Production_goal goal) -> unit_t;
     auto choose_by_need     (const Unit& city) -> unit_t;
 
@@ -96,6 +96,7 @@ private:
     auto decide_by_value    (const Unit& unit, const Unit_type& type) -> std::optional<Game_command>;
     auto plan_approach      (const Unit& unit) -> std::optional<Approach>;        // to the target worth going to
     auto value_approach     (const Unit& unit, Tile_coordinate target, Attack_kind kind) -> double; // of the group; 0 when it does not pay
+    auto get_way_rounds     (const Unit& unit, Tile_coordinate target) -> std::optional<int>; // to the best hex next to it
     auto find_firing_hex    (const Unit& unit, Tile_coordinate target) -> std::optional<Tile_coordinate>;
     auto can_fire_from      (const Unit& unit, Tile_coordinate position) -> bool; // and no enemy is next to it
     auto fires              (const Unit_type& type) const -> bool;
@@ -130,6 +131,7 @@ private:
     Region_map         m_regions;    // as at the start of the round
     Attack_valuation   m_valuation;
     Production_planner m_production;
+    Route_planner      m_routes;     // of the unit that decides
 
     // The last own round that on_view() has seen
     int m_seen_turn {0};
@@ -159,6 +161,7 @@ private:
     std::vector<Tile_coordinate> m_path;       // scratch
     std::vector<Tile_coordinate> m_candidates; // scratch
     std::vector<Tile_coordinate> m_targets;    // scratch
+    std::vector<std::pair<uint64_t, Tile_coordinate>> m_ways; // scratch, by the weight of the way
     std::vector<Force>           m_forces;     // scratch
     std::vector<Attacker>        m_attackers;  // scratch
     std::vector<unit_id_t>       m_attacker_ids; // scratch, of m_attackers

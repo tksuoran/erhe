@@ -6,6 +6,7 @@
 #include "game_state.hpp"
 #include "movement.hpp"
 #include "path_search.hpp"
+#include "route_planner.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
 
@@ -193,11 +194,12 @@ void Unit_orders::set_move_to(const Game_state& state, const unit_id_t unit, con
     find_near_enemies(state, own_unit, order.near_enemies);
 }
 
-void Unit_orders::set_move_toward(const Game_state& state, const unit_id_t unit, const Tile_coordinate target, const std::optional<Tile_coordinate> stage)
+void Unit_orders::set_move_toward(const Game_state& state, const unit_id_t unit, const Tile_coordinate target, const std::optional<Tile_coordinate> stage, const Fuel_rule fuel_rule)
 {
     set_move_to(state, unit, target);
     Move_to& order = m_move_tos.back();
     order.rule                = Target_rule::go_near;
+    order.fuel_rule           = fuel_rule;
     order.stage               = stage;
     order.waiting_move_points = get_searched_move_points(order);
 }
@@ -420,6 +422,16 @@ auto Unit_orders::must_stop_before(const Tiles& tiles, const Game_state& state, 
     return (m_path_mode == Path_mode::avoid_terrain_damage) && is_deadly_step(tiles, state, unit, position);
 }
 
+auto Unit_orders::loses_way_back(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate position) -> bool
+{
+    find_refuel_places(tiles, state, unit, Refuel_place::own_city_or_carrier, m_places);
+    m_return_map.update(tiles, state, unit, m_places);
+    const std::optional<int> steps_now  = m_return_map.get_step_count(unit.location);
+    const std::optional<int> steps_then = m_return_map.get_step_count(position);
+    const int                fuel_then  = unit.fuel - (has_own_city(tiles, state, unit.player, position) ? 0 : 1);
+    return steps_now.has_value() && (steps_now.value() <= unit.fuel) && (!steps_then.has_value() || (steps_then.value() > fuel_then));
+}
+
 // Why a unit that found no next stage stops; path_result and m_path are of the way to the last one
 auto Unit_orders::describe_last_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order, const Path_result path_result) -> std::string
 {
@@ -564,6 +576,11 @@ auto Unit_orders::plan_step(
     // The step would take the last fuel, and the aircraft with it
     if (is_aircraft(unit_type) && (unit.fuel <= 1) && !has_own_city(tiles, state, unit.player, out_target)) {
         out_stop_reason = "it is almost out of fuel";
+        return Step::stop;
+    }
+    const bool keeps_way_back = (order.rule == Target_rule::go_near) && (order.fuel_rule == Fuel_rule::keep_way_back);
+    if (keeps_way_back && is_aircraft(unit_type) && loses_way_back(tiles, state, unit, out_target)) {
+        out_stop_reason = "farther on its fuel would not bring it back to an own city or carrier";
         return Step::stop;
     }
     order.waiting_move_points = get_searched_move_points(order);

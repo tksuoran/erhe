@@ -92,10 +92,8 @@ The bot and the other features (asked by the user, 2026-12-19: "Can we improve b
 is kept only when the new bot wins more than half of 80 games against the bot before it, with sides and seeds swapped, or, where the feature is rare, when it is
 not weaker and a test shows the use.
 
-F6. Way queries. One class in `play/` answers in values: rounds, terrain damage, the fuel at the end and whether the way back to an own city or carrier is in reach;
-without a way its cause and the nearest hex that can be reached; and which ways by carrier are open in principle (by ship, by air, by parachute).
-The bot uses it from this step on: it goes around terrain that takes hit points (`avoid_terrain_damage`), compares targets by the rounds of the way, and a unit with
-fuel turns back by the way home, where it takes the straight distance now.
+Step F6 (`Route_planner`, `Carrier_ways`; the bot goes by them) is built: `doc/hextiles.md` "Ways", "Bot". The bot loses no unit to terrain any more (31 in 80 games before), and wins 42
+of 80 games against the bot before it, 165 of 320 on other seeds: not stronger beyond chance. Nothing calls `Carrier_ways` before F8.
 
 B1. Hide, disband, shell. A unit that stays and is weaker than what can reach it hides where the terrain allows, and submarines dive before they come into range of an
 enemy; a unit comes up when its attack from there is better. At the unit limit the bot disbands the types that are worth least by the oracle, for a city that can
@@ -132,8 +130,7 @@ Held by the user (2026-12-19) until the user says so.
 F7. Standing orders. `explore u5`: goes to the unexplored hexes that are cheapest to reach, avoids terrain damage, ends when none is left
 in reach, wakes as other orders do. `road u7 34,12`: a `goto` that builds a road in each hex it passes where it can. People have both, with a key each.
 
-For LLM agents, on the classes of F6 and F8: `get_route {unit or type, from, to}` with what F6 and F8 tell; a `goto` to terrain that the unit can not enter goes to the
-nearest hex that it can, and says so; a `goto` of an aircraft that would run out of fuel is refused, with the farthest hex that leaves a way back, and `goto! ` overrides it;
+For LLM agents, on the classes of F6 and F8: `get_route {unit or type, from, to}` with what F6 and F8 tell;
 `transport u7 u9 to 34,12 with u20`, where `with` can be left out, with what it waits for and one reason when it can not go on.
 
 The seventh game of AI agents, on the island map with a turn limit (`hextiles_agents.md` 10l).

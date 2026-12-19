@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace hextiles::test {
 
@@ -365,6 +366,97 @@ TEST_F(Bot_fire, remembers_the_damage_of_its_shots)
     memory.add_damage(view);
     memory.update(view);
     EXPECT_EQ(memory.get_hit_points(get_tiles(), enemy, panzer), state.find_unit(enemy)->hit_points);
+}
+
+// Where the first move of the unit goes
+class Bot_way : public Bot_decision
+{
+protected:
+    void SetUp() override
+    {
+        Bot_decision::SetUp();
+        for (const Unit& unit : std::vector<Unit>{state.units}) { // the cities stay
+            if (!is_city(get_tiles(), unit)) {
+                state.remove_unit(unit.id);
+            }
+        }
+    }
+
+    void set_known_terrain(const Tile_coordinate position, const terrain_t terrain)
+    {
+        set_terrain(position, terrain);
+        state.known_terrain[0].learn(position, state.map.get_terrain_tile(position));
+    }
+
+    [[nodiscard]] auto find_first_step(const unit_id_t unit, const Bot_settings& settings = Bot_settings{}) -> std::optional<Tile_coordinate>
+    {
+        Bot         bot{get_tiles(), 1, 0, settings};
+        Player_view view;
+        make_player_view(get_tiles(), state, 0, {}, view);
+        bot.on_view(view);
+        for (int i = 0; i < 20; ++i) {
+            const Game_command  command = bot.next_command(view);
+            const Move_command* move    = std::get_if<Move_command>(&command);
+            if ((move != nullptr) && (move->unit == unit)) {
+                return move->target;
+            }
+            if (std::holds_alternative<End_round_command>(command)) {
+                return std::nullopt;
+            }
+            bot.on_result(Command_result::not_enough_move_points); // whatever the others want to do
+        }
+        return std::nullopt;
+    }
+
+    static constexpr terrain_t water   = 1;
+    static constexpr terrain_t swamp   = 8;
+    static constexpr unit_t    fighter = 10;
+};
+
+TEST_F(Bot_way, takes_the_free_city_that_is_nearer_by_the_way)
+{
+    const Tile_coordinate behind_water{10, 9};
+    const Tile_coordinate in_the_open {10, 15};
+    const unit_id_t       unit = add(0, infantry_unit_type, field); // 10,12
+    set_known_terrain(behind_water, find_city_terrain(2));
+    set_known_terrain(in_the_open,  find_city_terrain(2));
+    for (const coordinate_t x : {7, 8, 9, 10, 11, 12, 13}) {
+        set_known_terrain({x, 10}, water);
+        set_known_terrain({x, 11}, water);
+    }
+    state.find_unit(unit)->location = {10, 12};
+    EXPECT_EQ(find_first_step(unit), (Tile_coordinate{10, 13}));
+}
+
+TEST_F(Bot_way, goes_around_a_swamp_and_not_through_it)
+{
+    const unit_id_t unit = add(0, infantry_unit_type, field);
+    set_known_terrain({10, 9}, find_city_terrain(2));
+    set_known_terrain({10, 11}, swamp); // 0 to 10 of its 5 hit points
+    const std::optional<Tile_coordinate> step = find_first_step(unit);
+    ASSERT_TRUE(step.has_value());
+    EXPECT_NE(step.value(), (Tile_coordinate{10, 11}));
+
+    // Where only such a step leads on it stays
+    state.map.hex_circle(field, 1, 1, [this](const Tile_coordinate position) -> void { set_known_terrain(position, swamp); });
+    EXPECT_FALSE(find_first_step(unit).has_value());
+    EXPECT_TRUE(find_first_step(unit, make_distance_settings()).has_value());
+}
+
+// The nearest city is full, so that the way home leads to another one
+TEST_F(Bot_way, an_aircraft_turns_back_by_the_way_to_a_city_with_room)
+{
+    const Tile_coordinate full_city = get_city_location(0);             // 0,4
+    const Tile_coordinate other_city{0, 14};
+    set_known_terrain(other_city, find_city_terrain(4));
+    static_cast<void>(add(0, get_tiles().get_city_unit_type(4), other_city));
+    for (int i = 0; i < 13; ++i) {
+        static_cast<void>(add(0, infantry_unit_type, full_city));
+    }
+    const unit_id_t aircraft = add(0, fighter, {0, 8});
+    state.find_unit(aircraft)->fuel = 8; // 4 to the full city, 6 to the other one and 2 to spare
+    EXPECT_EQ(find_first_step(aircraft), (Tile_coordinate{0, 9}));
+    EXPECT_EQ(find_first_step(aircraft, make_distance_settings()).value_or(Tile_coordinate{0, 7}), (Tile_coordinate{0, 7}));
 }
 
 } // namespace hextiles::test

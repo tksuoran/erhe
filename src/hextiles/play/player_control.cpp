@@ -605,7 +605,7 @@ auto Player_control::order_move_to(const unit_id_t unit, const Tile_coordinate t
     return result;
 }
 
-auto Player_control::order_move_toward(const unit_id_t unit, const Tile_coordinate target) -> Path_result
+auto Player_control::order_move_toward(const unit_id_t unit, const Tile_coordinate target, const Fuel_rule fuel_rule) -> Path_result
 {
     const Game_state&              state    = m_known.get_state();
     const Unit&                    own_unit = *state.find_unit(unit);
@@ -637,7 +637,7 @@ auto Player_control::order_move_toward(const unit_id_t unit, const Tile_coordina
     m_message = (result == Path_result::ok) ? "" : c_str(result);
     if (result == Path_result::ok) {
         m_orders.wake(unit);
-        m_orders.set_move_toward(state, unit, target, stage);
+        m_orders.set_move_toward(state, unit, target, stage, fuel_rule);
     }
     take_steps();
     return result;

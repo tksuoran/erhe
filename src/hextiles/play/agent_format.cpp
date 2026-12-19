@@ -3,6 +3,7 @@
 #include "game_state.hpp"
 #include "map.hpp"
 #include "path_search.hpp"
+#include "route_planner.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
 
@@ -343,28 +344,27 @@ auto parse_hex(const std::string_view text) -> std::optional<Tile_coordinate>
     return Tile_coordinate{static_cast<coordinate_t>(x.value()), static_cast<coordinate_t>(y.value())};
 }
 
-auto count_rounds(const Tiles& tiles, const Map& map, const Unit& unit, const std::vector<Tile_coordinate>& path) -> int
-{
-    const Unit_type& unit_type   = tiles.get_unit_type(unit.type);
-    int              round_count = 1;
-    int              move_points = unit.move_points;
-    Unit_mode        mode        = unit.mode;
-    for (const Tile_coordinate position : path) {
-        const Terrain_type& terrain = get_terrain_type_at(tiles, map, position);
-        const int           cost    = is_aircraft(unit_type) ? 1 : terrain.move_cost;
-        if (move_points < cost) {
-            ++round_count;
-            move_points = get_mode_values(unit_type, mode).move_points;
-        }
-        move_points -= cost;
-        mode         = get_mode_on(unit_type, terrain, mode);
-    }
-    return round_count;
-}
-
 auto describe_worn_city(const Tiles& tiles, const unit_t type) -> std::string
 {
     return fmt::format("hp0/{} (falls with its last defender)", tiles.get_unit_type(type).hit_points);
+}
+
+auto describe_fuel(const Tiles& tiles, const Unit& unit, const Route& route) -> std::string
+{
+    if (route.progress.dry_hex.has_value()) {
+        return fmt::format(
+            "its fuel {} is used up at {} and it is {}", unit.fuel, to_text(route.progress.dry_hex.value()), is_aircraft(tiles.get_unit_type(unit.type)) ? "lost" : "stuck"
+        );
+    }
+    const std::string left = fmt::format("fuel {} of {} at the end", route.progress.fuel, tiles.get_unit_type(unit.type).fuel);
+    if (!route.way_back.has_value()) {
+        return left + ", no explored way from there to an own city or carrier";
+    }
+    const Way_back& way_back = route.way_back.value();
+    const std::string place  = (way_back.carrier != no_unit_id) ? "your carrier " + to_unit_text(way_back.carrier) : std::string{"your city"};
+    return (way_back.steps == 0)
+        ? fmt::format("{}, at {}", left, place)
+        : fmt::format("{}, {} needed to {} at {}", left, way_back.steps, place, to_text(way_back.place));
 }
 
 auto describe_way_damage(const Way_damage& damage, const int hit_points) -> std::string

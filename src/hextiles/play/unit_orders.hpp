@@ -32,6 +32,12 @@ enum class Order_end_kind : unsigned int {
     stopped
 };
 
+// For the move-to orders of aircraft
+enum class Fuel_rule : unsigned int {
+    keep_way_back = 0, // stops where the next step would leave too little fuel for the way to an own city or carrier
+    may_be_lost
+};
+
 // A move-to order that is no more
 class Order_end
 {
@@ -65,7 +71,7 @@ public:
 
     // Of agents: ends on the nearest free hex when the target is taken, and waits for own units in the way that have an order.
     // For a target that is not explored there is a stage, an explored hex nearer to it, and then the next ones.
-    void set_move_toward(const Game_state& state, unit_id_t unit, Tile_coordinate target, std::optional<Tile_coordinate> stage);
+    void set_move_toward(const Game_state& state, unit_id_t unit, Tile_coordinate target, std::optional<Tile_coordinate> stage, Fuel_rule fuel_rule = Fuel_rule::keep_way_back);
 
     void cancel_move_to(unit_id_t unit);
     void stop_move_to  (unit_id_t unit, const std::string& reason); // as cancel_move_to(), with an Order_end
@@ -118,6 +124,7 @@ private:
         std::optional<Tile_coordinate> stage; // where it goes until the target is explored
 
         // Only with go_near
+        Fuel_rule                      fuel_rule{Fuel_rule::keep_way_back};
         std::optional<Tile_coordinate> place;                   // where it goes since the target was taken
         std::vector<Tile_coordinate>   given_up;                // the target and the places that were taken; none is tried again
         int                            waiting_move_points{-1}; // with these or fewer no step was possible
@@ -148,6 +155,7 @@ private:
     [[nodiscard]] auto is_waiting_for_blocker(const Game_state& state, const Move_to& order) const -> bool;
     [[nodiscard]] auto describe_no_way(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order) const -> std::string; // empty when nothing is in the way
     [[nodiscard]] auto must_stop_before(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) const -> bool;
+    [[nodiscard]] auto loses_way_back(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) -> bool; // it has one now and not after the step
     [[nodiscard]] auto describe_last_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order, Path_result path_result) -> std::string;
     [[nodiscard]] auto can_follow_path(const Tiles& tiles, const Game_state& state, const Unit& unit, Path_result path_result) const -> bool;
     [[nodiscard]] auto plan_step(const Tiles& tiles, const Game_state& state, Move_to& order, Tile_coordinate& out_target, std::string& out_stop_reason) -> Step;
@@ -161,6 +169,8 @@ private:
     std::vector<Tile_coordinate> m_path;         // scratch
     std::vector<unit_id_t>       m_near_enemies; // scratch
     std::vector<Tile_coordinate> m_fire_targets; // scratch
+    std::vector<Tile_coordinate> m_places;       // scratch
+    Return_map                   m_return_map;   // scratch
 };
 
 // The unit can move to or attack a neighbor hex now; cities and carried units can not
