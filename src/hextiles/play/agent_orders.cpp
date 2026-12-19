@@ -160,12 +160,13 @@ auto Agent_orders::get_sentry_count() const -> int
     return static_cast<int>(std::count_if(m_sentries.begin(), m_sentries.end(), [&orders](const Sentry& sentry) -> bool { return orders.is_on_sentry(sentry.unit); }));
 }
 
-auto Agent_orders::can_make_something() const -> bool
+auto Agent_orders::can_make_something(const Unit& city) const -> bool
 {
+    const Game_state& state = m_control.get_known_state();
     const int technology = get_usable_technology(m_control.get_view()->technology, m_control.get_known_state().parameters.technology_factor);
     for (unit_t type = 0; type < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++type) {
         const Unit_type& product = m_tiles.get_unit_type(type);
-        if (can_be_produced(product) && (product.tech_level <= technology)) {
+        if (can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, product, city.location) && (product.tech_level <= technology)) {
             return true;
         }
     }
@@ -175,7 +176,7 @@ auto Agent_orders::can_make_something() const -> bool
 auto Agent_orders::needs_order(const Unit& unit) const -> bool
 {
     return is_city(m_tiles, unit)
-        ? ((unit.production == Unit_none) && can_make_something())
+        ? ((unit.production == Unit_none) && can_make_something(unit))
         : (!contains(m_ordered, unit.id) && m_control.get_orders().is_waiting(unit.id));
 }
 

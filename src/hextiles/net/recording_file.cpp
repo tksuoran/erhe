@@ -395,6 +395,9 @@ private:
     if (reader.has("enemy_health")) { // not in the files of older programs
         out_parameters.enemy_health = static_cast<Enemy_health>(reader.get_integer("enemy_health", 0, 1));
     }
+    out_parameters.production_rule = reader.has("production_rule")
+        ? static_cast<Production_rule>(reader.get_integer("production_rule", 0, 1))
+        : Production_rule::any_type;
     return reader.is_ok();
 }
 
@@ -1068,7 +1071,8 @@ auto Recording_writer::open(
             {"technology_factor",     parameters.technology_factor},
             {"production_factor",     parameters.production_factor},
             {"max_turn_count",        parameters.max_turn_count},
-            {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)}
+            {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)},
+            {"production_rule",       static_cast<unsigned int>(parameters.production_rule)}
         }},
         {"map", Json{{"width", header.map.width()}, {"height", header.map.height()}, {"tiles", tiles}}},
         {"definitions",     to_json(definitions)}

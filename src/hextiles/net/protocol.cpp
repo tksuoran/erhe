@@ -79,7 +79,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         {"technology_factor",     parameters.technology_factor},
         {"production_factor",     parameters.production_factor},
         {"max_turn_count",        parameters.max_turn_count},
-        {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)}
+        {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)},
+        {"production_rule",       static_cast<unsigned int>(parameters.production_rule)}
     };
 }
 
@@ -100,7 +101,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         .technology_factor     = reader.get_integer("technology_factor"),
         .production_factor     = reader.get_integer("production_factor"),
         .max_turn_count        = reader.get_integer("max_turn_count"),
-        .enemy_health          = static_cast<Enemy_health>(reader.get_integer("enemy_health", 0, 1))
+        .enemy_health          = static_cast<Enemy_health>(reader.get_integer("enemy_health", 0, 1)),
+        .production_rule       = static_cast<Production_rule>(reader.get_integer("production_rule", 0, 1))
     };
     if (!reader.is_ok()) {
         parent.fail();

@@ -251,7 +251,7 @@ auto Production_planner::choose(
     double          best_score   = 0.0;
     for (unit_t type_id = 1; type_id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++type_id) {
         const Unit_type& type = m_tiles.get_unit_type(type_id);
-        if (!can_be_produced(type) || (type.hit_points <= 0) || (type.tech_level > technology) || (type.cargo_space > 0)) {
+        if (!can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, type, city.location) || (type.hit_points <= 0) || (type.tech_level > technology) || (type.cargo_space > 0)) {
             continue;
         }
         if (((need == Production_need::capturer) && !is_capturer(type)) || ((need == Production_need::defender) && !is_city_defender(type))) {

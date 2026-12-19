@@ -48,6 +48,7 @@ constexpr std::array c_command_advice{
     Advice<Command_result>{Command_result::not_a_city,             "not_a_city",             "Use the id of a city: get_state lists your cities."},
     Advice<Command_result>{Command_result::bad_unit_type,          "bad_unit_type",          "Take a type of the table in get_rules."},
     Advice<Command_result>{Command_result::production_not_allowed, "production_not_allowed", "Take a type of the table in get_rules."},
+    Advice<Command_result>{Command_result::product_can_not_leave,  "product_can_not_leave",  "Take a type that get_moves of the city lists."},
     Advice<Command_result>{Command_result::technology_too_low,     "technology_too_low",     "Build something else now; technology grows with every round you end."},
     Advice<Command_result>{Command_result::name_not_valid,         "name_not_valid",         "Take a name of at most 32 bytes without control characters."},
     Advice<Command_result>{Command_result::unit_can_not_capture,   "unit_can_not_capture",   "Send a unit of a type that can capture: see get_rules."},

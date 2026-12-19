@@ -983,7 +983,8 @@ auto Command_batch::parse_production(const std::vector<std::string_view>& words,
         return unit_error.value();
     }
     if (rest == "none") {
-        if (is_city(m_tiles, *m_control.get_view()->find_own_unit(command.city)) && m_agent_orders.can_make_something()) {
+        const Unit& city = *m_control.get_view()->find_own_unit(command.city);
+        if (is_city(m_tiles, city) && m_agent_orders.can_make_something(city)) {
             return Parse_error{.error = Tool_error::city_must_produce, .values = to_unit_text(command.city)};
         }
         return Game_command{command};
@@ -1006,7 +1007,7 @@ auto Command_batch::parse_pause(const std::vector<std::string_view>& words, cons
         if (!error.has_value() && is_city(m_tiles, *m_control.get_view()->find_own_unit(unit))) {
             if (kind == Pause_kind::sentry) {
                 error = Parse_error{.error = Tool_error::not_for_city, .values = to_unit_text(unit)};
-            } else if (m_agent_orders.can_make_something()) {
+            } else if (m_agent_orders.can_make_something(*m_control.get_view()->find_own_unit(unit))) {
                 error = Parse_error{.error = Tool_error::city_must_produce, .values = to_unit_text(unit)};
             }
         }

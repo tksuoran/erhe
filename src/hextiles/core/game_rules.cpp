@@ -45,6 +45,9 @@ auto execute_command(Rule_context& context, const int player, const Set_producti
         if (!can_be_produced(product)) {
             return Command_result::production_not_allowed;
         }
+        if (!can_be_produced_at(tiles, state.map, state.parameters.production_rule, product, unit->location)) {
+            return Command_result::product_can_not_leave;
+        }
         if (product.tech_level > get_usable_technology(state.players[player].technology, state.parameters.technology_factor)) {
             return Command_result::technology_too_low;
         }
@@ -317,6 +320,7 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::not_a_city:             return "The unit is not a city";
         case Command_result::bad_unit_type:          return "There is no such unit type";
         case Command_result::production_not_allowed: return "That unit type can not be produced";
+        case Command_result::product_can_not_leave:  return "A unit of that type could not move out of the city";
         case Command_result::technology_too_low:     return "The technology is too low for that unit type";
         case Command_result::name_not_valid:         return "The name is too long or is not plain text";
         case Command_result::unit_can_not_capture:   return "The unit can not capture a city";
@@ -432,6 +436,21 @@ auto get_usable_technology(const int technology, const int technology_factor) ->
 auto can_be_produced(const Unit_type& unit_type) -> bool
 {
     return (unit_type.production_time > 0) && (unit_type.city_size == 0);
+}
+
+auto can_be_produced_at(const Tiles& tiles, const Map& map, const Production_rule rule, const Unit_type& unit_type, const Tile_coordinate location) -> bool
+{
+    return can_be_produced(unit_type) && ((rule == Production_rule::any_type) || can_leave(tiles, map, unit_type, location));
+}
+
+auto can_leave(const Tiles& tiles, const Map& map, const Unit_type& unit_type, const Tile_coordinate location) -> bool
+{
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        if ((get_terrain_type_at(tiles, map, map.neighbor(location, direction)).move_type_allow_mask & unit_type.move_type_bits) != 0u) {
+            return true;
+        }
+    }
+    return false;
 }
 
 auto get_production_time(const Tiles& tiles, const unit_t city_type, const unit_t product, const int production_factor) -> int

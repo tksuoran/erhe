@@ -218,7 +218,7 @@ TEST_F(Agent_tools_test, what_a_city_can_make)
     connect();
     const std::string text = tools.get_moves("u1").text;
     EXPECT_TRUE(has(text, "Settler 3, Infantry 1,")) << text;
-    EXPECT_TRUE(has(text, "\nuseless here, no neighbor hex takes them: T_Boat")) << text;
+    EXPECT_TRUE(has(text, "\nnot here, no neighbor hex takes them: T_Boat")) << text;
     EXPECT_TRUE(has(text, "\nnext with technology 35: ")) << text;
 }
 

@@ -527,7 +527,8 @@ def check_keys_of_the_windows(player):
 
 def use_transport(player):
     """A transport in a city takes the settler that is there and sets it down on a neighbor hex."""
-    city = cities(player.view)[1]
+    settlers = [unit["location"] for unit in units_of_type(player.view, "Settler")]
+    city = next(city for city in cities(player.view) if "Transport" in city["can_produce"] and city["location"] in settlers)
     set_production(player, city, "Transport")
     while player.view["is_own_turn"] and not units_of_type(player.view, "Transport"):
         player.play(click("End Round", "Game"))
@@ -586,7 +587,9 @@ def run(host, client, port):
     view = finish_turn(host, client)
     check(view["turn"] == 1 and view["current_player"] == 1 and view["selected_unit"] != 0, "the turn goes to the client with a unit selected")
     client.screenshot("08_client_turn")
-    set_production(client, cities(client.view)[0], "T.Boat")
+    inland = [city for city in cities(client.view) if "T.Boat" not in city["can_produce"]]
+    check(all("Transport" not in city["can_produce"] and "Infantry" in city["can_produce"] for city in inland), f"{len(inland)} cities without water make no ships")
+    set_production(client, next(city for city in cities(client.view) if city not in inland), "T.Boat")
     move_settler(client)
     skip_unit(client)
     use_transport(client)

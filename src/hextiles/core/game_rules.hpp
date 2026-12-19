@@ -12,6 +12,7 @@ namespace hextiles {
 
 class Game_parameters;
 class Game_state;
+class Map;
 class Tiles;
 struct Unit_type;
 
@@ -161,6 +162,7 @@ enum class Command_result : unsigned int {
     not_a_city,
     bad_unit_type,
     production_not_allowed,
+    product_can_not_leave, // rule R6: no neighbor hex of the city takes the type
     technology_too_low,
     name_not_valid, // see is_valid_city_name()
     unit_can_not_capture,
@@ -220,6 +222,12 @@ enum class Command_result : unsigned int {
 // Rule R6: a type is available from the technology level it has
 [[nodiscard]] auto get_usable_technology(int technology, int technology_factor) -> int;
 [[nodiscard]] auto can_be_produced      (const Unit_type& unit_type) -> bool;
+
+// The same for a city at the location, under the production rule of the game, but for the technology
+[[nodiscard]] auto can_be_produced_at(const Tiles& tiles, const Map& map, Production_rule rule, const Unit_type& unit_type, Tile_coordinate location) -> bool;
+
+// A neighbor hex has terrain that the type can enter
+[[nodiscard]] auto can_leave(const Tiles& tiles, const Map& map, const Unit_type& unit_type, Tile_coordinate location) -> bool;
 
 // Rounds a city of this type takes for the product (rule R5)
 [[nodiscard]] auto get_production_time(const Tiles& tiles, unit_t city_type, unit_t product, int production_factor) -> int;

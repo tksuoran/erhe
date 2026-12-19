@@ -163,11 +163,6 @@ auto Moves_text::describe_worn_out(const Player_control& control, const Tile_coo
 void Moves_text::write_city(const Unit& city, std::string& out_text)
 {
     const int technology = get_usable_technology(m_state.players.at(static_cast<std::size_t>(m_player)).technology, m_state.parameters.technology_factor);
-    // A product that no neighbor hex takes can never leave
-    std::array<uint32_t, direction_count> masks{};
-    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
-        masks[static_cast<std::size_t>(direction)] = get_terrain_type_at(m_tiles, m_state.map, m_state.map.neighbor(city.location, direction)).move_type_allow_mask;
-    }
     std::string products;
     std::string stuck;
     std::string next_type;
@@ -184,8 +179,7 @@ void Moves_text::write_city(const Unit& city, std::string& out_text)
             }
             continue;
         }
-        const bool can_leave = std::any_of(masks.begin(), masks.end(), [&unit_type](const uint32_t mask) -> bool { return (mask & unit_type.move_type_bits) != 0u; });
-        if (can_leave) {
+        if (can_leave(m_tiles, m_state.map, unit_type, city.location)) {
             const int time = get_production_time(m_tiles, city.type, type, m_state.parameters.production_factor) - city.production_progress;
             products += fmt::format("{}{} {}", products.empty() ? " " : ", ", m_names.get_unit_type(type), std::max(1, time));
         } else {
@@ -196,7 +190,9 @@ void Moves_text::write_city(const Unit& city, std::string& out_text)
         "can make, and rounds until the next one ({} rounds of progress are done and count for any type):{}\n", city.production_progress, products.empty() ? " nothing" : products
     );
     if (!stuck.empty()) {
-        out_text += fmt::format("useless here, no neighbor hex takes them:{}\n", stuck);
+        out_text += fmt::format(
+            "{}, no neighbor hex takes them:{}\n", (m_state.parameters.production_rule == Production_rule::any_type) ? "useless here" : "not here", stuck
+        );
     }
     if (!next_type.empty()) {
         out_text += fmt::format("next with technology {}: {} (you have {})\n", next_level, next_type, technology);

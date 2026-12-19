@@ -17,6 +17,8 @@ without planning each hex. The games of AI agents ([hextiles_agents.md](hextiles
   LLM agents use (tools, orders, texts) is future work; what is built for them stays and keeps working.
 - Showing health bars for all units, also of enemies, is a rule that is set when a new game starts and is stored with the game (user, 2026-12-19). The distance from the
   active unit to the hex under the pointer is always shown.
+- "City should only allow production of units that can move out of the city - to prevent production of sea units in land city, for example" (user, 2026-12-19): R6 of `hextiles_mvp.md`
+  has it, for people, bots and agents. Being carried out does not count.
 
 ## Harness
 
@@ -137,6 +139,8 @@ Steps F11 (a game keeps its definitions, Menu > Continue Game) and F12 (the map 
 "Definitions", "Reviewing a game", "Drawing the map". The definition hash does not cover all fields of the terrain groups and the replacement rules, so a client that joins is not told of a difference only there.
 
 Step F13 (Show Enemy Health, rule R22; the distance to the hex under the pointer) is built: `doc/hextiles.md` "Playing", "Attack odds".
+
+Step F14 (a city produces only types that can move out of it, `Production_rule`) is built: `doc/hextiles.md` "Playing". Games recorded before it keep the old rule.
 
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
 `scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The review runs in lane 3 and its fixes come before the user's own test games against the bot; the final pass comes after them.

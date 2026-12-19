@@ -73,7 +73,7 @@ TEST_F(Untrusted_input, a_message_before_joining_that_is_not_a_valid_join_is_ref
         {"",                                                                             Refusal_reason::bad_message},
         {"{\"type\":\"join\"",                                                           Refusal_reason::bad_message},
         {R"({"type":"join","version":"1","name":"Bob"})",                                Refusal_reason::bad_message},
-        {R"({"type":"join","version":123456789012345678901234567890,"name":"Bob"})",     Refusal_reason::bad_message},
+        {R"({"type":"join","version":133456789012345678901234567890,"name":"Bob"})",     Refusal_reason::bad_message},
         {std::string(4000, '['),                                                         Refusal_reason::bad_message},
         {std::string(1024 * 1024, '['),                                                  Refusal_reason::bad_message},
         {join_text(std::string(5000, 'x')),                                              Refusal_reason::bad_message},
@@ -85,7 +85,7 @@ TEST_F(Untrusted_input, a_message_before_joining_that_is_not_a_valid_join_is_ref
         {join_text("a\tb"),                                                              Refusal_reason::bad_name},
         {join_text(std::string(33, 'x')),                                                Refusal_reason::bad_name},
         {join_text("Ann"),                                                               Refusal_reason::name_taken},
-        {R"({"type":"join","version":12,"definition_hash":5,"name":"Bob","kind":3})",     Refusal_reason::bad_message},
+        {R"({"type":"join","version":13,"definition_hash":5,"name":"Bob","kind":3})",     Refusal_reason::bad_message},
         {end_round_text(),                                                               Refusal_reason::not_joined},
         {encode(Note_message{.text = "Hello"}),                                          Refusal_reason::not_joined}
     };

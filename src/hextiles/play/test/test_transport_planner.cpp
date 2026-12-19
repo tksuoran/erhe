@@ -16,7 +16,7 @@ TEST_F(Transport_planner_test, each_closed_way_has_its_reason)
     EXPECT_STREQ(c_str(planner.plan(Transport_request{}, Transport_way::by_ship).obstacle), c_str(Transport_obstacle::no_units));
     expect_obstacle(Transport_way::by_parachute, infantry_unit, target, Transport_obstacle::no_parachute);
     expect_obstacle(Transport_way::by_air,       infantry_unit, target, Transport_obstacle::no_city_there);
-    expect_obstacle(Transport_way::by_ship,      infantry_unit, target, Transport_obstacle::no_way_for_carrier); // the city has no port
+    expect_obstacle(Transport_way::by_ship,      infantry_unit, target, Transport_obstacle::no_carrier); // the city has no port, so it makes no ship
     expect_obstacle(Transport_way::by_ship,      infantry_unit, {8, 8}, Transport_obstacle::target_terrain);
 
     state.players[0].technology = 10;

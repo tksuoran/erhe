@@ -54,7 +54,8 @@ R5. Start of a round, for each unit of the player:
   is reduced by that time. With the stack (R7) or the player's unit list (240) full, it waits.
 
 R6. Production choice: a unit type with `production_time > 0` that is not a city, with
-`tech_level <= technology * factor / 10`.
+`tech_level <= technology * factor / 10`, that can enter the terrain of at least one neighbor hex of the city, so
+that it can move out. Games recorded before this condition go on without it (`Production_rule`).
 
 R7. A move goes to a neighbor hex. All of these hold:
 

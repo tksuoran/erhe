@@ -45,7 +45,7 @@ public:
     [[nodiscard]] auto get_sentry_count() const -> int;
 
     // A city that makes nothing, or is skipped, is refused while this is true
-    [[nodiscard]] auto can_make_something() const -> bool;
+    [[nodiscard]] auto can_make_something(const Unit& city) const -> bool;
 
 private:
     class Sentry

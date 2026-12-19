@@ -650,10 +650,11 @@ TEST_F(Recording_file_test, a_game_that_the_turn_limit_ends)
     EXPECT_EQ(replay.get_state().winner, 1);
 
     // A file of an older program has no such parameters
-    const Recording_result older = read_recording_text(get_shared_tiles(), replace_first(replace_first(text, "\"max_turn_count\":3,", ""), "\"enemy_health\":1,", ""));
+    const Recording_result older = read_recording_text(get_shared_tiles(), replace_first(replace_first(replace_first(text, "\"max_turn_count\":3,", ""), "\"enemy_health\":1,", ""), "\"production_rule\":1,", ""));
     ASSERT_EQ(older.recording_status, Recording_status::ok) << older.message;
     EXPECT_EQ(older.recording->header.parameters.max_turn_count, 0);
     EXPECT_EQ(older.recording->header.parameters.enemy_health, Enemy_health::hidden);
+    EXPECT_EQ(older.recording->header.parameters.production_rule, Production_rule::any_type);
 }
 
 TEST_F(Recording_file_test, notes_after_the_end_of_the_game_do_not_hide_it_from_the_list)

@@ -204,7 +204,7 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "Round start: cities make progress; each round you end raises your technology by {}. A unit in an own city or in a carrier, and a city that makes nothing (yours never do), "
         "gets td +2, hp, fuel and full ammo. Any other aircraft that did not move in the last round loses 1 fuel.\n"
         "Cities: a product is ready after the rounds in the table; the bigger the city the faster. The city then makes the next one of the same type. Progress counts for the new type when you change it. "
-        "It appears in the city and waits while {} units are there. You can have at most {} units and cities together: at that limit what is ready waits in all your cities, and units that fight free places. Cities do not move, defend themselves and see around them. "
+        "A city makes only types that can enter one of its neighbor hexes. A product appears in the city and waits while {} units are there. You can have at most {} units and cities together: at that limit what is ready waits in all your cities, and units that fight free places. Cities do not move, defend themselves and see around them. "
         "Any unit that can capture turns into the city: the unit is used up, and the new city has hp 8. "
         "An enemy city has to be destroyed first: without hp it stays until its last defender is gone. What is left is free to take.\n"
         "Moves: to a neighbor hex that the type can enter, for the mp the terrain costs; aircraft pay 1. Outside own cities a hex holds one unit of each battle type (air, ground, sea, sub). "

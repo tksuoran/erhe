@@ -293,6 +293,9 @@ auto Bot::choose_by_need(const Unit& city) -> unit_t
     }
     if (wanted == Unit_none) {
         wanted = choose_overseas(city);
+        if (!can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, m_tiles.get_unit_type(wanted), city.location)) {
+            wanted = Unit_none; // such as land units of a city that only ships leave
+        }
     }
     if (wanted == Unit_none) {
         // Those that other cities are building count too

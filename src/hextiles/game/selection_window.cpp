@@ -332,7 +332,8 @@ void Selection_window::product_imgui(Player_control& control, const Player_view&
             if (!can_be_produced(unit_type)) {
                 continue;
             }
-            const bool is_available = unit_type.tech_level <= technology;
+            const bool has_way_out  = can_be_produced_at(get_tiles(), view.known_terrain.terrain, view.parameters.production_rule, unit_type, city.location);
+            const bool is_available = has_way_out && (unit_type.tech_level <= technology);
             ImGui::PushID(type);
             m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city.player, type), image_scale);
             ImGui::SameLine();
@@ -344,6 +345,8 @@ void Selection_window::product_imgui(Player_control& control, const Player_view&
             ImGui::SameLine(180.0f);
             if (is_available) {
                 ImGui::TextDisabled("%d rounds", get_production_time(get_tiles(), city.type, type, factor));
+            } else if (!has_way_out) {
+                ImGui::TextDisabled("no way out of the city");
             } else {
                 ImGui::TextDisabled("technology %d", unit_type.tech_level);
             }

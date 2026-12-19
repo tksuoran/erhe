@@ -29,7 +29,8 @@ public:
     int production_factor    {0};
     int max_turn_count       {0};
 
-    Enemy_health enemy_health{Enemy_health::hidden};
+    Enemy_health    enemy_health   {Enemy_health::hidden};
+    Production_rule production_rule{Production_rule::can_leave};
 
     auto operator==(const Public_parameters& other) const -> bool = default;
 };

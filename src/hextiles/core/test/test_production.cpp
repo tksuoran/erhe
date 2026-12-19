@@ -6,6 +6,7 @@ namespace {
 
 constexpr unit_t fighter_type   = 10; // tech level 38
 constexpr unit_t anti_tank_type = 4;  // tech level 22
+constexpr unit_t t_boat_type    = 17;
 constexpr unit_t missile_type   = 28; // production time 0
 constexpr unit_t city_4_type    = 32;
 
@@ -66,6 +67,27 @@ TEST_F(Production, the_tech_level_is_compared_to_technology_times_factor_over_te
     state.parameters.technology_factor     = 11;
     EXPECT_EQ(production(fighter_type), Command_result::technology_too_low);
     state.parameters.technology_factor     = 12;
+    EXPECT_EQ(production(fighter_type), Command_result::ok);
+}
+
+// Rule R6
+TEST_F(Production, a_type_that_can_not_move_out_of_the_city_is_refused)
+{
+    const Tile_coordinate location = state.find_unit(cities[0])->location;
+    EXPECT_EQ(production(t_boat_type), Command_result::product_can_not_leave);
+    EXPECT_EQ(state.find_unit(cities[0])->production, Unit_none);
+    state.parameters.production_rule = Production_rule::any_type;
+    EXPECT_EQ(production(t_boat_type), Command_result::ok);
+    state.parameters.production_rule = Production_rule::can_leave;
+
+    set_terrain(state.map.neighbor(location, direction_south), 1); // water
+    EXPECT_EQ(production(t_boat_type),        Command_result::ok);
+    EXPECT_EQ(production(infantry_unit_type), Command_result::ok);
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        set_terrain(state.map.neighbor(location, direction), 1);
+    }
+    EXPECT_EQ(production(infantry_unit_type), Command_result::product_can_not_leave);
+    state.players[0].technology = 38;
     EXPECT_EQ(production(fighter_type), Command_result::ok);
 }
 

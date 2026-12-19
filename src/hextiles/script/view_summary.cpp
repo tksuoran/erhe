@@ -130,6 +130,16 @@ void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_
     summary["own_units"] = nlohmann::json::array();
     for (const Unit& unit : view.own_units) {
         summary["own_units"].push_back(to_json(tiles, orders, unit));
+        if (is_city(tiles, unit)) {
+            nlohmann::json& can_produce = summary["own_units"].back()["can_produce"]; // at any technology
+            can_produce = nlohmann::json::array();
+            for (unit_t type = Unit_none + 1; type < static_cast<unit_t>(tiles.get_unit_type_count()); ++type) {
+                const Unit_type& unit_type = tiles.get_unit_type(type);
+                if (can_be_produced_at(tiles, view.known_terrain.terrain, view.parameters.production_rule, unit_type, unit.location)) {
+                    can_produce.push_back(unit_type.name);
+                }
+            }
+        }
     }
     summary["enemy_units"] = nlohmann::json::array();
     for (const Enemy_unit& unit : view.enemy_units) {

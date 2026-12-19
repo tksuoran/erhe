@@ -24,6 +24,7 @@ void set_parameters(const Public_parameters& from, Game_parameters& to)
     to.production_factor     = from.production_factor;
     to.max_turn_count        = from.max_turn_count;
     to.enemy_health          = from.enemy_health;
+    to.production_rule       = from.production_rule;
 }
 
 }

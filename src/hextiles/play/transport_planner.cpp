@@ -310,7 +310,10 @@ void Transport_planner::find_carriers(const std::span<const Unit> units, std::ve
             continue;
         }
         for (const Unit& city : m_state->units) {
-            if ((city.player == m_player) && is_city(m_tiles, city)) {
+            if (
+                (city.player == m_player) && is_city(m_tiles, city) &&
+                can_be_produced_at(m_tiles, m_state->map, m_state->parameters.production_rule, type, city.location)
+            ) {
                 const int time = get_production_time(m_tiles, city.type, id, m_state->parameters.production_factor);
                 out_carriers.push_back(Transport_carrier{.type = id, .city = city.location, .rounds = std::max(1, time - city.production_progress)});
             }

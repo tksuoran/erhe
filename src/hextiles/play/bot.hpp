@@ -208,7 +208,7 @@ private:
     void set_free           (Expedition& expedition);                             // the units that the transport does not need any more
     auto choose_overseas    (const Unit& city) -> unit_t;                         // a carrier, a scout or cargo; Unit_none for none of them
     auto choose_cargo       (const Unit& city) -> unit_t;
-    auto find_cheap_capturer() const -> unit_t;
+    auto find_cheap_capturer(Tile_coordinate city) const -> unit_t;
     auto needs_capturer     (const Unit& city, std::ptrdiff_t capturer_count) -> bool;
     auto is_landing_expected(const Unit& city) const -> bool;
     auto decide_at_port     (const Unit& unit, bool& out_is_decided) -> std::optional<Game_command>; // idle carriers, and units that wait for one

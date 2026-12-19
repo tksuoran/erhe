@@ -274,7 +274,7 @@ auto Bot::choose_builder(const Unit& city) -> unit_t
     const auto choose = [this, &state, &city, technology](const Building building, const double value) -> unit_t {
         for (unit_t type_id = 1; type_id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++type_id) {
             const Unit_type& type = m_tiles.get_unit_type(type_id);
-            if (!can_be_produced(type) || (type.tech_level > technology) || !can_build(type, building)) {
+            if (!can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, type, city.location) || (type.tech_level > technology) || !can_build(type, building)) {
                 continue;
             }
             const bool is_begun = city.production == type_id;

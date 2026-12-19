@@ -630,7 +630,7 @@ void Bot::ask_for_carrier()
             for (const Tile_coordinate other : m_crossings.ports) {
                 port = (state.map.distance(other, option.targets.front()) < state.map.distance(port, option.targets.front())) ? other : port;
             }
-            m_crossings.units.push_back(make_possible_unit(m_tiles, m_player, find_cheap_capturer(), port));
+            m_crossings.units.push_back(make_possible_unit(m_tiles, m_player, find_cheap_capturer(port), port));
         }
         m_crossings.planner.find_carriers(m_crossings.units, m_crossings.carriers);
         std::erase_if(
@@ -833,7 +833,7 @@ auto Bot::needs_capturer(const Unit& city, const std::ptrdiff_t capturer_count) 
     return target_count > count;
 }
 
-auto Bot::find_cheap_capturer() const -> unit_t
+auto Bot::find_cheap_capturer(const Tile_coordinate city) const -> unit_t
 {
     const Game_state& state      = m_known.get_state();
     const int         technology = get_usable_technology(state.players[static_cast<std::size_t>(m_player)].technology, state.parameters.technology_factor);
@@ -841,7 +841,7 @@ auto Bot::find_cheap_capturer() const -> unit_t
     const auto        can_drop   = [this](const unit_t id) -> bool { return (m_tiles.get_unit_type(id).flags & (1u << Unit_flags::bit_has_parachute)) != 0u; };
     for (unit_t id = 1; id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++id) {
         const Unit_type& type = m_tiles.get_unit_type(id);
-        if (!can_be_produced(type) || !is_capturer(type) || (type.tech_level > technology)) {
+        if (!can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, type, city) || !is_capturer(type) || (type.tech_level > technology)) {
             continue;
         }
         const int time      = type.production_time;
@@ -884,7 +884,7 @@ auto Bot::choose_overseas(const Unit& city) -> unit_t
             for (unit_t id = 1; id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++id) {
                 const Unit_type& type  = m_tiles.get_unit_type(id);
                 const double     score = static_cast<double>(((2 * type.vision_range[0]) + 1) * type.move_points[0]) / static_cast<double>(std::max(1, type.production_time));
-                if (can_be_produced(type) && is_ship(id) && (type.tech_level <= technology) && (score > best_score)) {
+                if (can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, type, city.location) && is_ship(id) && (type.tech_level <= technology) && (score > best_score)) {
                     best       = id;
                     best_score = score;
                 }
@@ -926,7 +926,7 @@ auto Bot::choose_cargo(const Unit& city) -> unit_t
         demand -= (expedition.goal == Crossing_goal::colonize) ? static_cast<int>(expedition.units.size()) : 0;
     }
     if (cargo_count < std::min(demand, largest_group)) {
-        return find_cheap_capturer();
+        return find_cheap_capturer(city.location);
     }
     if (enemy_place.has_value() && ((cargo_count < (cargo_per_transport * count_wanted_transports())) || is_short_of_land_units())) {
         const std::map<Tile_coordinate, unit_t>::const_iterator known = m_crossings.land_counters.find(enemy_place.value());

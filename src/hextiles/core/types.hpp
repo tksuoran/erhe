@@ -52,6 +52,12 @@ enum class Enemy_health : unsigned int {
     shown
 };
 
+// Rule R6: what a city can produce
+enum class Production_rule : unsigned int {
+    any_type = 0, // of games that were recorded before there was the other one
+    can_leave     // only types that can move to a neighbor hex of the city
+};
+
 constexpr unit_id_t no_unit_id = 0;
 constexpr int       no_player  = -1;
 
