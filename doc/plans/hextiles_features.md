@@ -93,8 +93,7 @@ F10. Review by Fable (medium effort) of the steps that are built, its fixes by o
 
 ## Future work
 
-Help for AI players, held by the user (ruling of 2026-12-19): nobody starts it before the user says so. The design is F-D4. The steps are in order, since F8 uses
-the queries of F6 and F9 the planner of F8.
+Help for AI players, held by the user (ruling of 2026-12-19): nobody starts it before the user says so. The design is F-D4. F8 uses the queries of F6, and F9 the planner of F8.
 
 F6. Way queries for AI players. `get_route {unit or type, from, to}`: rounds, terrain damage, the fuel at the end and whether the way back to an own city or
 carrier is in reach; without a way its cause, the nearest hex that can be reached, and which of the types that can be made now get there, also in a
@@ -121,7 +120,9 @@ aircraft that can not is refused unless the order says it may be lost. `get_rout
 F9. The bot crosses water with the planner of F8, when its region (`region_map`) has no city left to take: it makes a ship or an air transport, whichever the planner
 prefers with the units and technology it has, fills it and lands or drops next to a city. Check: on the shipped island map two bots get a winner in most games of 20 seeds, and on One Land Mass the new bot is not weaker than the old one (80 games).
 
-The bot and the other features (asked by the user, 2026-12-19: "Can we improve bots so they can use all game features?"). Independent of F6 - F9 and of each other. Each
+The bot and the other features (asked by the user, 2026-12-19: "Can we improve bots so they can use all game features?"). The way queries of F6 are one class in
+`play/` that the bot calls directly and agents get as text ("The path finding previously planned for AI would be useful for bots", user, 2026-12-19). So the order is F6,
+B1, B2, F8, F9, and F7 for agents and people when wanted; the bot takes its targets, and where to build, by rounds and danger of the way instead of by distance. Each
 is kept only when the new bot wins more than half of 80 games against the bot before it, with sides and seeds swapped, or, where the feature is rare, when it is
 not weaker and a test shows the use.
 
