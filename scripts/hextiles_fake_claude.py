@@ -6,7 +6,8 @@ two assistant messages with one id for each tool call (as claude does for a mess
 session are written to fake_claude_arguments_<n>.json, the pids of the stand-in and of its server to fake_claude_pids.txt.
 
 Environment: FAKE_CLAUDE_MODE=hang waits for a signal after the init message; FAKE_CLAUDE_EARLY_NAME=<name> makes the first
-session of that player end after two turns while the game goes on; FAKE_CLAUDE_RESIGN_NAME=<name> resigns after four turns.
+session of that player end after two turns while the game goes on; FAKE_CLAUDE_RESIGN_NAME=<name> resigns after four turns;
+FAKE_CLAUDE_DISBAND_NAME=<name> gives up a unit in the first turn.
 A file "resign" in the working directory makes the stand-in resign in its next turn. One whose player is out ends its session.
 """
 
@@ -86,9 +87,11 @@ def say_call(statistics, tool):
         say({"type": "assistant", "message": {**message, "content": [block]}})
 
 
-def make_orders(text):
+def make_orders(text, gives_one_up):
     """Orders for all that the status of the text lists: end_round is refused without them."""
-    orders = [f"skip {ids}" for ids in re.findall(r"^units that need an order: ([u\d ]+)$", text, re.M)]
+    units = " ".join(re.findall(r"^units that need an order: ([u\d ]+)$", text, re.M)).split()
+    orders = [f"disband {units.pop(0)}"] if gives_one_up and units else []
+    orders += [f"skip {' '.join(units)}"] if units else []
     for ids in re.findall(r"^cities that make nothing and need produce: ([u\d ]+)$", text, re.M):
         orders += [f"produce {city} Infantry" for city in ids.split()]
     return orders
@@ -121,7 +124,8 @@ def play(server, name, session_number, directory, statistics):
         if (resigns and (turns_done >= TURNS_BEFORE_RESIGNING)) or os.path.exists(os.path.join(directory, "resign")):
             server.call("command", {"commands": ["resign"]})
             continue
-        text = server.call("command", {"commands": [*make_orders(text), "end_round"]})
+        gives_one_up = (os.environ.get("FAKE_CLAUDE_DISBAND_NAME") == name) and (turns_done == 0)
+        text = server.call("command", {"commands": [*make_orders(text, gives_one_up), "end_round"]})
         if "orders_missing" in text:
             raise RuntimeError(f"the orders were not enough: {text}")
         statistics["turns"] += 1

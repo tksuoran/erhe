@@ -47,6 +47,31 @@ public:
     std::vector<std::string> notes; // why not now, not adjacent, estimate; the most important first
 };
 
+// What a shot at a hex without an enemy in sight can do to its terrain (rule R21)
+class Terrain_odds
+{
+public:
+    Tile_coordinate target{0, 0};
+    unit_id_t       unit  {no_unit_id};
+    double          chance{0.0};
+    Command_result  now   {Command_result::ok};
+
+    // Made with the numbers
+    std::string chance_text;
+    std::string shots_text;
+    std::string note;
+};
+
+// False when the hex is out of the range of the unit or not explored, or has an own unit or an enemy in sight
+[[nodiscard]] auto calculate_terrain_odds(
+    const Tiles&      tiles,
+    const Game_state& state,
+    const Unit&       unit,
+    Tile_coordinate   target,
+    Command_result    now,
+    Terrain_odds&     out_odds
+) -> bool;
+
 enum class Odds_tone : unsigned int {
     neutral = 0, // nobody can be expected to lose anything
     good,

@@ -68,6 +68,28 @@ TEST_F(Agent_tools_test, the_rules_name_every_type_that_can_be_produced)
     GTEST_LOG_(INFO) << "get_rules has " << rules.text.size() << " bytes";
 }
 
+// Rule R19: the player learns its own number of cities and nothing of the others, until the end
+TEST_F(Agent_tools_test, the_turn_limit_in_the_texts)
+{
+    state.turn = 5;
+    connect();
+    EXPECT_FALSE(has(tools.get_rules().text, "Turn limit"));
+    EXPECT_FALSE(has(tools.get_state(State_detail::full).text, "Turn limit"));
+    state.parameters.max_turn_count = 6;
+    add(1, infantry_unit_type, {10, 8});
+    connect();
+    EXPECT_TRUE(has(tools.get_rules().text, " Turn limit: after turn 6 the player with the most cities wins, ")) << tools.get_rules().text;
+    EXPECT_LT(tools.get_rules().text.size(), 14000u);
+    EXPECT_TRUE(has(tools.get_state(State_detail::full).text, " Turn limit 6: 2 left with this one, you have 1 city.\n")) << tools.get_state(State_detail::full).text;
+    state.turn = 7;
+    connect();
+    EXPECT_TRUE(has(tools.get_state(State_detail::full).text, " The turn limit 6 ended in a tie: ")) << tools.get_state(State_detail::full).text;
+    ASSERT_EQ(execute(get_tiles(), state, 0, End_round_command{}, events), Command_result::ok);
+    ASSERT_EQ(execute(get_tiles(), state, 1, End_round_command{}, events), Command_result::ok);
+    connect();
+    EXPECT_TRUE(has(tools.get_state(State_detail::full).text, "turn 7: GAME OVER, P2 won by the turn limit: P1 1 city 1 unit, P2 1 city 2 units\n")) << tools.get_state(State_detail::full).text;
+}
+
 TEST_F(Agent_tools_test, the_moves_of_a_unit)
 {
     set_terrain({0, 5}, 8);                    // swamp, threat 25

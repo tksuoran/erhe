@@ -150,6 +150,54 @@ TEST_F(Agent_orders_test, a_unit_that_builds_needs_no_other_order_until_it_is_do
     EXPECT_TRUE(has(text, "Your " + id + " Settler at 10,10 no longer builds a field: it got another order.")) << text;
 }
 
+// Rule R21: the text of a shot is the same whether a hidden unit was struck or nobody was there
+TEST_F(Agent_orders_test, a_shot_at_terrain_tells_what_the_player_sees)
+{
+    const unit_id_t   gun = add(0, 25, {10, 13});
+    const std::string id  = to_unit_text(gun);
+    set_terrain({10, 9}, 41);                                // forest
+    static_cast<void>(add(0, infantry_unit_type, {10, 11})); // sees the target
+    connect();
+    EXPECT_TRUE(has(tools.get_moves(id).text, "\na shot where nobody is can damage terrain, the nearest of each kind: Plain2 at ")) << tools.get_moves(id).text;
+    EXPECT_TRUE(has(tools.get_moves(id).text, " Forest at 10,9 38% to Plain")) << tools.get_moves(id).text;
+    const Game_state         before = state;
+    std::vector<std::string> misses;
+    std::string              hit;
+    for (uint64_t seed = 1; seed < 20; ++seed) {
+        state        = before;
+        state.random = Random{seed};
+        connect();
+        const std::string text = run({"fire " + id + " 10,9"});
+        if (get_tiles().get_terrain_from_tile(state.map.get_terrain_tile({10, 9})) == 41) {
+            misses.push_back(text);
+        } else {
+            hit = text;
+        }
+    }
+    ASSERT_FALSE(misses.empty());
+    EXPECT_TRUE(misses.front().starts_with("1 ok: 10,9 is Forest as before\n")) << misses.front();
+    EXPECT_TRUE(has(misses.front(), "Your " + id + " Artillery at 10,13 fired at the terrain at 10,9.")) << misses.front();
+    EXPECT_TRUE(hit.starts_with("1 ok: 10,9 is Plain")) << hit;
+    EXPECT_TRUE(has(hit, "The terrain at 10,9 was damaged by your shot and is a broken plain now.")) << hit;
+    EXPECT_FALSE(has(hit, "as before")) << hit;
+
+    state = before;
+    const unit_id_t hidden = add(1, infantry_unit_type, {10, 9});
+    state.find_unit(hidden)->mode       = Unit_mode::low;
+    state.find_unit(hidden)->hit_points = 100;
+    connect();
+    EXPECT_EQ(run({"fire " + id + " 10,9"}), misses.front());
+    EXPECT_LT(state.find_unit(hidden)->hit_points, 101);
+
+    state = before;
+    state.find_unit(gun)->location = {10, 12};
+    state.units.back().location    = {12, 14}; // out of sight of the target
+    connect();
+    const std::string unseen = run({"fire " + id + " 10,9"});
+    EXPECT_TRUE(unseen.starts_with("1 ok: you do not see 10,9 now, so the effect is not known\n")) << unseen;
+    EXPECT_TRUE(has(run({"fire " + id + " 12,14"}), "1 REFUSED 'fire " + id + " 12,14' own_unit_in_target: ")) ;
+}
+
 TEST_F(Agent_orders_test, disband_takes_many_and_names_those_that_stay)
 {
     const unit_id_t   transport = add(0, 21, {10, 10});

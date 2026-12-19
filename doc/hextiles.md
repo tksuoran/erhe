@@ -51,7 +51,7 @@ when the host leaves, so a host who is out of the game stays until it is over.
 | Host Game | Name, port, number of players, parameters and map of the game; the lobby |
 | Join Game | Name, address and port; the lobby; the games to come back to |
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
-| Game | Whose turn it is, End Round, who is away or out, Resign, Battle Oracle, Leave Game |
+| Game | Whose turn it is, the turns left, End Round, who is away or out, Resign, Battle Oracle, Leave Game |
 | Replay | For a host that observes: where it is in the game, the pace and whose eyes ("Observing a game") |
 | Selection | The selected hex and its units; production and name of a city; capturing a city, loading and unloading, hiding, building and disbanding |
 | Reports | What happened; a click shows the place |
@@ -78,6 +78,7 @@ told the names of its own cities only.
 | Left click | Selects the hex; again: the next own unit in it, the city first |
 | Right click on a neighbor hex | Moves, attacks (red marker) or unloads a carried unit |
 | Right click on an enemy in range (violet hex) | Fires at it; a shot that the rules refuse gives the reason and moves nobody |
+| Shift and right click | Fires at any explored hex in range, also without an enemy in sight |
 | Right click on another hex | Move-to: goes there step by step, also in the next rounds |
 | Right click on the hex of the unit, X | Cancels the move-to, wakes the unit |
 | Keypad 7 8 9 1 2 3, or Insert Home Page Up Delete End Page Down | Moves in that direction |
@@ -99,6 +100,11 @@ A selected unit that can fire now (rule R15 of [plans/hextiles_mvp.md](plans/hex
 each hex in it with an enemy in sight has a violet border and dot. An enemy next to the unit is attacked as before, with the red
 marker. A shot costs no move points, so a unit can fire and then go. One with a shot but without move points waits for the player only
 while it has a target.
+
+While Shift is held every hex that the unit can fire at has a violet dot (rule R21 of [plans/hextiles_features.md](plans/hextiles_features.md)), and pointing at one without an
+enemy in sight shows the chance that a shot damages its terrain. A road, a bridge, a field and plain become broken ones, jungle becomes forest, and forest
+broken plain; a fortress, a city, water and mountains can not be damaged. A broken road costs more move points, a broken bridge lets no ground unit pass, and roads, bridges,
+fields and plain can be built again. A unit that stands there unseen is struck in place of the terrain, and the one who fired is not told: the reports say only that it fired and, when it sees the hex, what became of the terrain.
 
 Infantry, Parachute, AntiTank, Engineers and Settler can hide in swamp, forest, jungle, mountains and on bridges, and a Submarine can dive in all water but that
 near the coast (rule R16 of [plans/hextiles_features.md](plans/hextiles_features.md)): key H, or the button Hide or Dive and then Come Up of the
@@ -125,6 +131,10 @@ Pulse Selected Unit, without which the unit blinks. Mute Sound and Volume are th
 
 A player without units and cities is out and can watch what it knows of the map while the others play on. The last
 player left wins.
+
+Turn Limit of Host Game ends the game earlier (rule R19 of [plans/hextiles_features.md](plans/hextiles_features.md)); 0 is no limit, and a limit is above Protected Turns. When the last player has ended that turn,
+the living player with the most cities wins, with equal cities the one with the most units. While the best two are equal in both, the game goes on and ends after the first later turn with a difference.
+The Game window shows the turns left and how many cities the player has itself; who has the most is not told while the game runs. At the end everybody sees the reason and the cities and units of each player. Who observes sees them always.
 
 ### Bots
 
@@ -173,18 +183,22 @@ view update and up to `max_pending_commands` results behind it; a lost connectio
 
 What a player learns of an attack is what it sees of the two hexes (`reduce_event()`): the units and the strikes there. Who is struck by a
 ranged attack learns the damage, and who fired only when one of its units sees the unit that fired (rule R12); otherwise the events have no
-id, type, place or owner of it. That it was fired at is told also when the shot does no damage. Whose turn it is stays public. A third
+id, type, place or owner of it. Who fires knows the hex it fired at, and whose units are there only when it sees one of them. That it was fired at is told also when the shot does no damage. Whose turn it is stays public. A third
 player gets the strikes on units it sees without their damage.
 
 Hiding and coming up (`Set_mode_command`) make no event. Who sees a unit is decided by `get_mode_values()`, the one place that gives the move points, the vision, the distance it is
 seen from and the range of a unit by its `Unit_mode`. An enemy that loses sight of the unit gets its id among `removed_enemy_units` and nothing more, as for one that
 went away; `Enemy_unit::mode` tells who still sees it that it is hidden. `Disband_command` is a `unit_destroyed` event with the cause `disbanded` for those who saw the unit.
 
+A shot at a hex without an enemy in sight is accepted or refused by what the shooter knows, and its `ranged_attack` event says the same whether units are hidden there or not. What it does to
+the terrain is an event of its own, `terrain_damaged` (the hex, and the new terrain type as the amount), for everybody who sees the hex, with the player only for who knows that one; a shooter that does not see the hex gets neither
+the event nor the terrain. Two things can still make a shooter guess that somebody was there: its unit gains experience when the shot destroys one, and the terrain stays as it was however often it fires.
+
 What was built is terrain: `Known_terrain` of every player who sees a changed hex at that moment gets it, and everyone else keeps what it knew until it sees the hex again. Who builds, and that
 something is being built, is told to the owner only: `Unit::building` is in no `Enemy_unit`, and the events `building_finished` and `building_ended` (with the `Building` as the amount and
 the reason as the cause) are seen by the owner alone. An enemy sees also the new shape of a visible road that joins one out of its sight.
 
-`core/building.hpp` has the rule and the one table of what is built: the flags, the rounds and the terrain. `place_terrain()` (`core/tiles.hpp`) puts the terrain into the map with the shape that its terrain
+`core/building.hpp` has the rule and the one table of what is built: the flags, the rounds and the terrain; `change_terrain()` is the one place where the terrain of a running game changes, for buildings and for damage. `place_terrain()` (`core/tiles.hpp`) puts the terrain into the map with the shape that its terrain
 group has for the neighbors, the same one that the map editor makes, and fits those neighbors whose link to the hex changes: roads join roads, cities, fortresses and bridges, also over the edge of the map,
 and a forest closes where a part of it was cleared. Only shapes change there, so no neighbor becomes another terrain, unlike in `update_group_terrain()` of the editor, which can make a peak of a mountain.
 
@@ -194,7 +208,7 @@ the rules could not run on the view, such as a carried unit without its carrier,
 Joining and rejoining send `get_definition_hash()`, a hash of the fields of all unit and terrain types. The host refuses a
 player whose definitions differ from its own.
 
-The messages have a version (`protocol_version`, now 7); the host refuses a player with another one. `Join_message` has the
+The messages have a version (`protocol_version`, now 8); the host refuses a player with another one. `Join_message` has the
 `Seat_kind` of the player: `human`, `agent` or `bot`. The lobby and the start of the game, also after a rejoin, tell every player the
 kind of each seat and the `Host_role`. A kind is what the client says of itself; the host can not prove it.
 
@@ -202,9 +216,12 @@ kind of each seat and the `Host_role`. A kind is what the client says of itself;
 commands, needs no name, and every player is a connection, so player 0 is the first who joined. Host Game has both roles, and Join Game
 joins as `human`.
 
+A game is over when `Game_state::winner` is set. `get_win_reason()` tells why (`last_player` or `turn_limit`: then somebody else is still in), and `Player_view::player_counts` has the cities and units of
+each player from that moment on and is empty before; only `make_full_view()` has them always. The event `game_won` has the cause `turn_limit` when the limit decided. The game stays in the turn that the limit ended: no other round begins.
+
 ## Turn time limit
 
-`Host_settings::turn_limit` is the time of one turn for a seat whose kind is not `human`: 60 seconds, 0 is none. It covers all
+`Host_settings::turn_limit` is the time of one turn (`Game_parameters::max_turn_count` is the turn limit of the game) for a seat whose kind is not `human`: 60 seconds, 0 is none. It covers all
 the rounds of the turn (rule R4) together and counts from the first round. When it has run out, `poll()` ends the current round
 and every later round of that turn at once, each with `End_round_command` issued as `Command_issuer::host`, so the recording
 marks them. A seat that sent no command message in three such turns in a row is resigned with `Resign_command` issued by the
@@ -273,9 +290,9 @@ for the drawing are made again only when the width, the end or the count of the 
 
 The file is JSON Lines, one object per line with a `type`, flushed after each line, in the format `recording_format_version`
 (`net/recording_file.hpp`): `header` (the format version, `rules_version`, the hash of the definitions, the start time, the players,
-the parameters, the map and the text of the definition files), `command` (the player, who issued it, the command, its events),
+the parameters, the map and the text of the definition files; a file without `max_turn_count` has no turn limit), `command` (the player, who issued it, the command, its events),
 `note`, `turn_end` (the number of the command, the turn, the state hash and the counts of cities and units of each player) and `end`
-(the winner, the turn, the number of commands). The file mode is 0600 and the writer holds an exclusive OS lock (`flock`;
+(the winner, the `reason`, which is `last_player` or `turn_limit`, the turn, the number of commands). The file mode is 0600 and the writer holds an exclusive OS lock (`flock`;
 `LockFileEx` on Windows, whose code is not compiled on Linux) for as long as the host session is open; the lock of a killed process
 vanishes, and such a file is opened up to its last complete line. A write error is logged once and shown to the host in the Game
 window; the game goes on.
@@ -304,7 +321,7 @@ strikes; they are stored as plain numbers, so its line has less than 64 KiB with
 or reads slowly gets the newest strikes only, as many as one battle can have; the older events come without. `execute_and_record()` is `execute()` for a recorded game. The last command of a
 turn and of the game also has `get_state_hash()` of the state after it, which covers every field of `Game_state` with the
 random generator. `rules_version` (`core/game_rules.hpp`) increases when an older recording gives another game. A new command, parameter or state keeps it:
-a game that uses none of them has the same states, and the hash has new state only when that is not at its default, such as the mode of a unit or what it builds. The test
+a game that uses none of them has the same states, and the hash has new state only when that is not at its default, such as the mode of a unit, what it builds or the turn limit. The test
 `Recorded_games.replay_to_their_end_with_their_hashes` of `hextiles_net_tests` replays every recording of the directory that the environment variable
 `ERHE_HEXTILES_RECORDINGS` names, and only reads them; recordings of another `rules_version` are left out, and without the variable the test is skipped.
 
@@ -335,7 +352,7 @@ of the others, so that the bot knows the damage it did while it defended; `next_
 takes the answer, and a refused command makes its unit done for the round. It checks each command with
 `Known_state::check()` and takes its paths from `find_path()`; its random choices come from its own `Random`, seeded
 from the bot seed and the player. A round ends after at most 8 commands per unit. It uses no cargo, so only aircraft and
-ships leave its island. It never hides, builds or disbands a unit, and counts the mode of the enemies it sees. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
+ships leave its island. It never hides, builds or disbands a unit and fires only at enemies it sees, and counts the mode of the enemies it sees. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
 the worths and distances they use.
 
 `Bot_player` (`play/bot_player.hpp`) is a `Client_session` and a `Bot`: it joins as a client with the kind `bot`, in the process of
@@ -411,6 +428,9 @@ How the texts are written:
   have ids instead of names.
 - A unit in low mode has `hidden` in its row, also an enemy that is near enough to be seen. `get_moves` tells what hiding would do where it is possible now, and `get_rules` has for each
   type that can hide the values that count then, in `h(...)`, and for each terrain who can hide there.
+- With a turn limit the status line tells the turns left and how many cities the player has itself, `get_rules` who wins then, and the status line of a game that is over the reason and the counts of all players.
+- `get_moves` of a unit that can fire has the chance of a shot to damage terrain, for the nearest hex of each kind in range where the player sees nobody. The line of such a `fire` tells the terrain of the hex after the shot,
+  or that the player does not see the hex; it is the same text for a shot that did nothing and for one that struck somebody unseen.
 - A unit that builds has what and the turn in which it is ready in its row (`builds fortress t14`). `get_moves` tells what a unit can build where it stands, with the rounds, and `get_rules` has in `b(...)` what each type
   builds, and what the buildings are good for.
 - A player has at most `max_unit_count` (240) units and cities together, and what is ready in a city waits at that limit (`core/game_rules.cpp`). From `near_unit_limit` on the state has a
@@ -496,7 +516,7 @@ at the target, where the unit can come no nearer or only by a step that could de
 with `hex_not_explored` when the unit stands on the nearest hex already. The row of the unit shows the target with a `?` while it is not explored (`goto 34,12?`). The move-to of a human to such a hex is refused.
 
 `Agent_samples.DISABLED_write_all_texts` of `hextiles_play_tests` plays two bots and writes every text to a directory, to read them as an agent does.
-With the shipped definitions `get_rules` has 13.4 KB; its limit is 14000 bytes. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
+With the shipped definitions `get_rules` has 13.3 KB; its limit is 14000 bytes. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
 0.3 KB on average up to turn 20 and 0.7 KB up to turn 45, `get_moves` 0.5 to 0.9 KB and `look` 0.4 KB (radius 3) to 2.1 KB (radius 8).
 
 ## Agent program
@@ -567,8 +587,8 @@ the game is over. The token is in no tool result, in no log and not in `outcome.
 `hextiles_agent_tests` has the envelope, the line reader, the decisions after an end of the session and an `Agent_server` against a host that observes.
 `scripts/hextiles_verify.py --only-agents` runs the processes (`--only-launcher` the launcher, "Running a game of AI agents"): the envelope and the tools before a host exists, two agents through standard
 input and output that play a game from the lobby to a winner (production, goto, ranged and close attacks, the loss of one connection through a
-proxy, one process that is killed and started again), a game in which a settler captures a free city and the other one builds a road and a fortress, a refused third agent, and an agent beside
-a `--bot` process. It compares the units that each result names with the views of that player in the host's replay, up to the position that the recording file
+proxy, one process that is killed and started again), a game in which a settler captures a free city and the other one builds a road and a fortress, a refused third agent, an agent beside
+a `--bot` process, and a game that the turn limit ends. It compares the units that each result names with the views of that player in the host's replay, up to the position that the recording file
 had when the result arrived: the host writes a command before it sends what the player sees of it, so a result never knows more. Units seen earlier are legal; what the host did
 while the result was on its way is the slack of the check.
 
@@ -597,13 +617,14 @@ A person who watches the game live runs it as follows:
 ### The host without a window
 
 `scripts/hextiles_host.py --agents <count>` starts `hextiles --headless` in the observer role in a working directory of its own, opens the lobby, starts the game when the agents are
-there, and prints the port, each turn as it ends with the cities and units of each player, and the winner. It reads these from the recording file as the game writes it.
+there, and prints the port, each turn as it ends with the cities and units of each player, and the winner with the reason. It reads these from the recording file as the game writes it.
 
 | Argument | Meaning |
 | --- | --- |
 | `--map-size` | `64x36`, `96x54` or `128x72` (the default) of One Land Mass |
 | `--land-cities`, `--coastal-cities`, `--starting-cities`, `--city-distance`, `--protected-turns`, `--seed` | The fields of Host Game, which has the defaults; the seed is a new one unless given |
-| `--turn-limit` | Seconds of a turn, 60 unless given |
+| `--turn-limit` | The turn after which the player with the most cities wins: 0 for none, which is the default, or at least 1 more than the protected turns (2 unless given) |
+| `--turn-seconds` | Seconds of a turn, 60 unless given |
 | `--bots` | Bots in the process of the host, besides the agents |
 | `--hextiles` | The executable: beside the editor of the default build tree, or `ERHE_HEXTILES`, unless given |
 | `--recordings` | Where the recording goes; `state/hextiles/recordings/` of the repository unless given |
@@ -687,7 +708,7 @@ Each session writes `stream-json` (`--output-format stream-json --verbose`), one
 message, from which the launcher takes `usage` (input, output, cache read and cache write tokens), `total_cost_usd`, `num_turns` and the duration. A session that is stopped writes no result. Its tokens are those of its messages, each message id once since every block of a message repeats the usage; the
 output tokens in them are the count at the moment of streaming, so they and the cost made from them (`PRICES`) are too low. The table marks both with `~`, and the cost is `unknown` for a model without prices. The last column of the table is how the agent ended:
 `game over`, `out`, `stopped` (Ctrl+C, SIGTERM or the time limit), `budget used up`, `restarts used up`, `isolation violated`, `never played`, `the session did not start`, or `ended` with the reason of the
-agent program, such as a full lobby. The launcher ends with 0 when every agent has `game over` or `out`, else with 1. On Ctrl+C, on SIGTERM and at the time limit it
+agent program, such as a full lobby. A line behind the table tells who has won and why. The launcher ends with 0 when every agent has `game over` or `out`, else with 1. On Ctrl+C, on SIGTERM and at the time limit it
 sends SIGTERM to the sessions that it started, by pid, and SIGKILL to one that has not ended after 15 seconds; it never stops another process.
 
 ## Battle oracle
@@ -773,6 +794,8 @@ when nobody has a chance (`get_tone()`). When nothing is lost on either side it 
 
 A hidden unit and a hidden enemy have the factors of their low mode in the odds.
 
+With Shift held a hex in range without anyone in sight has the chance that a shot damages its terrain (`Terrain_odds`): `get_terrain_damage_chance()` of `core/combat.hpp`, from the terrain that the player knows.
+
 An enemy in range and not next to the unit gets the odds of one shot: the unit alone strikes and nobody strikes back, with the shots
 left in the round and the ammunition. Of several units there, each is struck once; the odds are those of the strongest one, and exact.
 
@@ -830,6 +853,7 @@ frame changes nothing.
 - Each strike of an attack or a ranged attack is an explosion on the unit that is struck, in order, also when it does no damage. A unit that
   is destroyed stays until the last strike on it has exploded. The `unit_damaged` and `unit_destroyed` events of such a unit make no explosion
   of their own; those of the terrain, the fuel and the like do. Cargo and a disbanded unit have none, and the units of a player who resigns explode together.
+- A shot that shows its viewer no strike is one explosion in its hex, whatever is there; damaged terrain is one for who sees only that.
 - The explosions of one attack take 2 s at most: the more strikes, the more they overlap. Those that look the same at a time are drawn once.
 - A hex takes 0.12 s for an own unit of the player and 0.24 s for others, an explosion 0.28 s. Steps that come faster share the time since the
   last one, with what is left of the earlier ones, down to 0.1 s for a slide and for an explosion. Below that they overlap, and the moves
@@ -880,7 +904,7 @@ step has another value). The log names each step and the reason when one fails.
 
 | Step | Does |
 | --- | --- |
-| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed` too. Also `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`) and `map_size` of One Land Mass (`64x36`, `96x54`, `128x72`) |
+| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed` and `max_turn_count` too. Also `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`) and `map_size` of One Land Mass (`64x36`, `96x54`, `128x72`) |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
 | `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message) |
 | `{"replay_to": <position>}` | Pauses the replay and goes to the position, a count of commands, once the recording has it |
@@ -897,8 +921,9 @@ step has another value). The log names each step and the reason when one fails.
 | `{"map_sprites": [{"x", "y", "offset": [x, y], "shape": [x, y], "opacity"}]}` | Replaces the sprites of "Drawing the map": the hex, the offset from it in texels, and the place of the image in the tileset |
 | `{"presentation_time": <seconds>}` | The time of the animation goes on by this and stands still from then on, while the game goes on; `"run"` lets it run again |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
+| `{"hold_shift": true}` | Presses Shift and holds it until `false` releases it |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit and the hexes it can fire at, or null; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low`; each own unit also has `building` and `build_rounds_left`; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low`; each own unit also has `building` and `build_rounds_left`; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -915,4 +940,4 @@ slide, an explosion and the pulse at times that it sets, in a game and in a repl
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
 `--only-agents` plays the agent programs against a host that observes ("Agent program"). `--only-launcher` runs `scripts/hextiles_agents.py` with the stand-in `scripts/hextiles_fake_claude.py`
 in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its session early and is started again, the table, the isolation flags, the refusals, a game of three with a player who is out that is stopped and taken up again, a stop at the time limit, and games with `--host`, one of them with a launcher that is killed. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
-the explosion, the refusal, and what a player is told who does not see the gun; then a unit hides in sight of the other player, comes up and is disbanded, and others build a road, a fortress and a bridge.
+the explosion, the refusal, and what a player is told who does not see the gun; then a unit hides in sight of the other player, comes up and is disbanded, and others build a road, a fortress and a bridge, and the gun breaks the road.

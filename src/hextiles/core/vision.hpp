@@ -31,4 +31,7 @@ void compute_vision(const Tiles& tiles, const Game_state& state, int player, Pla
 // A bit for each player who sees the unit now, its owner included
 [[nodiscard]] auto get_witness_mask(const Tiles& tiles, const Game_state& state, const Unit& unit) -> uint32_t;
 
+// A bit for each player who sees the hex now
+[[nodiscard]] auto get_hex_witness_mask(const Tiles& tiles, const Game_state& state, Tile_coordinate position) -> uint32_t;
+
 } // namespace hextiles

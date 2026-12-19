@@ -69,7 +69,7 @@ protected:
         const std::vector<Game_event> no_events;
         const std::vector<Game_event>& last_events = (position > 0) ? recording->commands[position - 1].events : no_events;
         if (player == no_player) {
-            make_full_view(states[position], last_events, expected);
+            make_full_view(get_tiles(), states[position], last_events, expected);
         } else {
             make_player_view(get_tiles(), states[position], player, last_events, expected);
         }

@@ -49,6 +49,9 @@ struct Terrain_type
     int         group = -1;
 };
 
+// Its name in a sentence: "Road %" is "broken road", "Bridge |" is "bridge"
+[[nodiscard]] auto describe_terrain(const Terrain_type& terrain) -> std::string;
+
 constexpr terrain_t Terrain_field   = 39u; // For city gen
 constexpr terrain_t Terrain_default = 31u;
 constexpr terrain_t Terrain_fortress = 19;

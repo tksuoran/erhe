@@ -27,7 +27,7 @@ auto make_full_event(const Game_event& event) -> Known_event
     return known;
 }
 
-void make_full_view(const Game_state& state, const std::span<const Game_event> events, Player_view& out_view)
+void make_full_view(const Tiles& tiles, const Game_state& state, const std::span<const Game_event> events, Player_view& out_view)
 {
     const std::size_t hex_count = static_cast<std::size_t>(state.map.width()) * static_cast<std::size_t>(state.map.height());
 
@@ -47,6 +47,7 @@ void make_full_view(const Game_state& state, const std::span<const Game_event> e
     out_view.known_terrain.known.assign(hex_count, true);
     out_view.visible.assign(hex_count, true);
     out_view.own_units = state.units;
+    count_players(tiles, state, out_view.player_counts);
     out_view.enemy_units.clear();
     out_view.events.clear();
     for (const Game_event& event : events) {

@@ -137,6 +137,14 @@ void Script_input::press_key(const erhe::window::Keycode key, const erhe::window
     end_gesture();
 }
 
+void Script_input::hold_shift(const erhe::window::Key_modifier_mask modifier_mask)
+{
+    begin_gesture();
+    add_key(erhe::window::Key_left_shift, modifier_mask, (modifier_mask != 0u) ? Press_state::pressed : Press_state::released);
+    ++m_end_frame;
+    end_gesture();
+}
+
 void Script_input::enter_text(const std::string_view utf8_text)
 {
     begin_gesture();

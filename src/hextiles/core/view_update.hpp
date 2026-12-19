@@ -31,6 +31,7 @@ public:
     int                          winner        {no_player};
     int                          technology    {0};
     std::vector<int>             eliminated_players; // all of them
+    std::vector<Player_count>    player_counts;      // of the later view
     std::vector<Terrain_change>  terrain;
     std::vector<Tile_coordinate> shown;              // hexes that became visible
     std::vector<Tile_coordinate> hidden;             // hexes that are no longer visible

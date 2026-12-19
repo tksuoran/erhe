@@ -219,17 +219,40 @@ auto Map_presenter::is_standing(const Unit& unit) const -> bool
     return true;
 }
 
-void Map_presenter::odds_imgui(const Attack_odds& odds, const glm::vec2 center, const float half_height)
-{
-    constexpr float gap = 6.0f;
+namespace {
 
-    // Beside the hex, on the side with more room
-    const bool is_above = center.y > (0.5f * ImGui::GetIO().DisplaySize.y);
+// Beside the hex, on the side with more room
+void set_tooltip_position(const glm::vec2 center, const float half_height)
+{
+    constexpr float gap      = 6.0f;
+    const bool      is_above = center.y > (0.5f * ImGui::GetIO().DisplaySize.y);
     ImGui::SetNextWindowPos(
         ImVec2{center.x, is_above ? (center.y - half_height - gap) : (center.y + half_height + gap)},
         ImGuiCond_Always,
         ImVec2{0.5f, is_above ? 1.0f : 0.0f}
     );
+}
+
+}
+
+void Map_presenter::terrain_odds_imgui(const Terrain_odds& odds, const glm::vec2 center, const float half_height)
+{
+    set_tooltip_position(center, half_height);
+    if (ImGui::BeginTooltip()) {
+        ImGui::TextUnformatted(odds.chance_text.c_str());
+        ImGui::TextUnformatted(odds.shots_text.c_str());
+        if (odds.now != Command_result::ok) {
+            ImGui::TextColored(warning_color, "%s", odds.note.c_str());
+        } else {
+            ImGui::TextDisabled("%s", odds.note.c_str());
+        }
+        ImGui::EndTooltip();
+    }
+}
+
+void Map_presenter::odds_imgui(const Attack_odds& odds, const glm::vec2 center, const float half_height)
+{
+    set_tooltip_position(center, half_height);
     if (ImGui::BeginTooltip()) {
         ImGui::TextUnformatted(odds.chance_text.c_str());
         ImGui::TextUnformatted(odds.left_text.c_str());
@@ -291,6 +314,9 @@ void Map_presenter::add_range_markers()
             m_markers.push_back(Map_marker{.position = target, .shape = Map_marker_shape::edge, .color = range_color, .side = side});
         }
         m_markers.push_back(Map_marker{.position = target, .shape = Map_marker_shape::dot, .color = range_color});
+    }
+    for (const Tile_coordinate position : range->other_hexes) {
+        m_markers.push_back(Map_marker{.position = position, .shape = Map_marker_shape::dot, .color = range_color});
     }
 }
 

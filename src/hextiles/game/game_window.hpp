@@ -2,6 +2,7 @@
 
 #include "erhe_imgui/imgui_window.hpp"
 
+#include <span>
 #include <string>
 
 namespace erhe::imgui { class Imgui_windows; }
@@ -11,6 +12,7 @@ namespace hextiles {
 class Game;
 class Host_session;
 class Menu_window;
+class Player_count;
 class Player_view;
 class Tile_renderer;
 
@@ -38,6 +40,8 @@ private:
     void reviewing_imgui(); // a recording from a file, with no session
     void recording_imgui(const Host_session& host); // where the game is written, or why it is not
     void turn_imgui    (const Player_view& view);
+    void turn_limit_imgui(const Player_view& view);
+    void count_imgui   (std::span<const Player_count> counts, int player);
     void commands_imgui();
     void players_imgui (const Player_view& view);
     void leave_imgui   ();
@@ -45,6 +49,7 @@ private:
     void away_imgui    (const std::string& name, int player); // behind the name; the host can resign the player
     void resign_away_player_imgui(const std::string& name);
     void outcome_imgui (const Player_view* view);
+    void outcome_counts_imgui(const Player_view& view);
     void rejoin_button ();
 
     Game&          m_game;

@@ -178,29 +178,27 @@ auto Command_batch::get_command_formats() -> std::string
     return fmt::format(
         "move u7 N NE: steps to neighbor hexes. A step into a hex with an enemy, also an unseen one, attacks; the attacker stays where it is\n"
         "goto u7 34,12, or goto u7 u9 u12 34,12 for many: walks there around other units and never attacks; goes on by itself at the start of your next rounds. "
-            "When the hex is taken, the unit ends on the nearest free one, so units sent to one hex stand around it. "
-            "It goes around terrain that takes hp when that way is not much longer. "
-            "It waits up to {} rounds for own units in its way that have a goto. "
+            "When the hex is taken it ends on the nearest free one, so units sent to one hex stand around it. "
+            "It goes around terrain that takes hp when that is not much longer, and waits up to {} rounds for own units in its way that have a goto. "
             "It stops when an enemy comes next to it, the way is blocked or the terrain of the next hex could destroy it, and the news tell why; move still goes there. "
-            "The hex can be far away and not explored: the unit explores on its way there, "
-            "and stops when it can come no nearer\n"
-        "capture u7 [name]: u7 stands on city terrain without a city, becomes the city and is gone as a unit\n"
+            "The hex can be far and not explored: the unit explores on its way and stops when it can come no nearer\n"
+        "capture u7 [name]: on city terrain without a city u7 becomes the city and is gone as a unit\n"
         "produce u3 Panzer: the city builds this type again and again; another type replaces it\n"
-        "fire u7 34,12: one ranged shot at a hex with a seen enemy\n"
+        "fire u7 34,12: one shot at an explored hex in range, also where you see no enemy\n"
         "load u9 u7: carrier u9 takes u7 from its hex or a neighbor hex\n"
         "unload u7 SE: u7 leaves its carrier; further directions are moves\n"
         "hide u7 u9: a type marked h hides, or dives, on terrain marked h, for no mp. Then the values in its h(...) count, so enemies see it from 1 or 2 hexes only. "
-            "It stays hidden, also on sentry, until you give surface, or until it comes to terrain without h, is loaded or captures a city\n"
-        "surface u7: it comes up again; mp that hiding took do not come back in this round\n"
-        "disband u7 u9: gives up units for good, with their cargo; this frees places at the unit limit\n"
+            "It stays hidden, also on sentry, until surface, or until it comes to terrain without h, is loaded or captures a city\n"
+        "surface u7: comes up again; mp that hiding took stay lost in this round\n"
+        "disband u7 u9: gives up units for good, with their cargo; frees places at the unit limit\n"
         "build u7 road: a type marked b builds in the hex where it stands, for no mp: {}. "
             "It needs no other order until it is done; move, fire, load or another build ends the work\n"
-        "skip u7 u9 u12: these units do nothing more in this round, and one skipped in two rounds in a row goes on sentry; not for cities\n"
-        "sentry u7 u9: these stay where they are, also in the next rounds, until one wakes: when an enemy comes into sight within "
-            "{} hexes or when it is damaged. cancel wakes one too. The news tell it, and it needs an order again\n"
+        "skip u7 u9 u12: these do nothing more in this round; one skipped in two rounds in a row goes on sentry; not for cities\n"
+        "sentry u7 u9: these stay, also in the next rounds, until one wakes: when an enemy comes into sight within "
+            "{} hexes, when it is damaged, or by cancel. The news tell it, and it needs an order again\n"
         "cancel u7: forgets its goto or sentry; it needs an order again\n"
         "rename u3 Rome\n"
-        "end_round: ends your round, and your turn when it was the last round; refused while a unit needs an order or a city makes nothing\n"
+        "end_round: ends your round, and your turn when it was the last round\n"
         "resign: gives up the game, also outside your turn\n",
         max_blocked_count, describe_building_times(), sentry_wake_distance
     );
@@ -583,7 +581,32 @@ void Command_batch::on_answer(const Command_result result)
         on_step_done();
         return;
     }
-    succeed(describe_building());
+    succeed(std::holds_alternative<Ranged_attack_command>(m_command) ? describe_shot() : describe_building());
+}
+
+// Of a shot at a hex where no enemy was seen; empty for another one. It says only what the player sees, so a unit that was struck unseen
+// gives the same text as a shot that did nothing.
+auto Command_batch::describe_shot() const -> std::string
+{
+    const Tile_coordinate target   = std::get<Ranged_attack_command>(m_command).target;
+    const Player_view&    view     = *m_control.get_view();
+    const auto            has_shot = [&view, target](const Event_type type, const std::optional<Tile_coordinate> Known_event::* const place) -> bool {
+        return std::any_of(
+            view.events.begin(), view.events.end(), [&view, target, type, place](const Known_event& event) -> bool {
+                return (event.type == type) && (event.player == view.player) && (event.other_player == no_player) && (event.*place == target);
+            }
+        );
+    };
+    if (!has_shot(Event_type::ranged_attack, &Known_event::other_location)) {
+        return {};
+    }
+    const std::string& terrain = m_names.get_terrain_type(m_tiles.get_terrain_from_tile(view.known_terrain.terrain.get_terrain_tile(target)));
+    if (has_shot(Event_type::terrain_damaged, &Known_event::location)) {
+        return fmt::format("{} is {} now", to_text(target), terrain);
+    }
+    return view.is_visible(target)
+        ? fmt::format("{} is {} as before", to_text(target), terrain)
+        : fmt::format("you do not see {} now, so the effect is not known", to_text(target));
 }
 
 // Of m_command after it was carried out; empty when nothing is left to do

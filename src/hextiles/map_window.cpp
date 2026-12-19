@@ -221,8 +221,21 @@ void Map_window::imgui()
 {
     update_render_pass();
     Framebuffer_window::imgui();
+    const ImGuiIO& io = ImGui::GetIO();
+    set_shift((io.KeyShift && !io.WantTextInput) ? Shift_key::pressed : Shift_key::released);
     if (m_texture) {
         handle_mouse();
+    }
+}
+
+void Map_window::set_shift(const Shift_key shift_key)
+{
+    if (shift_key == m_shift_key) {
+        return;
+    }
+    m_shift_key = shift_key;
+    if (m_shift_handler) {
+        m_shift_handler(shift_key);
     }
 }
 
@@ -284,6 +297,7 @@ void Map_window::hidden()
     m_owns_mouse = false;
     m_hover_window_position.reset();
     set_hover_tile(std::nullopt);
+    set_shift(Shift_key::released);
 }
 
 auto Map_window::want_keyboard_events() const -> bool
@@ -374,6 +388,11 @@ void Map_window::set_sprites(const std::span<const Map_sprite> sprites)
 void Map_window::set_click_handler(Click_handler handler)
 {
     m_click_handler = std::move(handler);
+}
+
+void Map_window::set_shift_handler(Shift_handler handler)
+{
+    m_shift_handler = std::move(handler);
 }
 
 void Map_window::set_hover_handler(Hover_handler handler)

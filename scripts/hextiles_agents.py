@@ -60,7 +60,8 @@ The loop: call get_rules once and read it. Then call wait. When it is your turn,
 # The first line of outcome.txt (src/hextiles/agent/outcome_file.hpp)
 OUTCOME_WAITING = "waiting"
 OUTCOME_IN_GAME = "in_game"
-FINISHED_OUTCOMES = {"game_over": "game over", "out": "out"}  # and what the table says
+OUTCOME_GAME_OVER = "game_over"
+FINISHED_OUTCOMES = {OUTCOME_GAME_OVER: "game over", "out": "out"}  # and what the table says
 
 START_TEXT = "Begin: call get_rules, then wait."
 RESTART_TEXT = "Your earlier session ended while the game goes on. Call get_rules and get_state with full set to true, then wait and play on."
@@ -420,6 +421,9 @@ def parse_arguments():
     if arguments.host:
         if arguments.dry_run or (arguments.address != "127.0.0.1"):
             parser.error("--host goes with neither --dry-run nor --address")
+        error = hextiles_host.find_turn_limit_error(arguments)
+        if error:
+            parser.error(error)
         arguments.port = arguments.port or hextiles_host.hextiles_verify.find_free_port()
     elif hextiles_host.get_game_arguments(arguments):
         parser.error(f"{hextiles_host.get_game_arguments(arguments)[0]} is for the host: give --host")
@@ -561,6 +565,9 @@ def run_sessions(arguments, agents, stop_event, stop_reasons, host):
     for thread in threads:
         thread.join()
     print("\n" + make_table(agents), flush=True)
+    winner = next((detail for outcome, detail in (agent.read_outcome() for agent in agents) if outcome == OUTCOME_GAME_OVER), None)
+    if winner:
+        print(f"the game is over: {winner}", flush=True)  # who, and whether by the turn limit
     return 0 if all(agent.ended in FINISHED_OUTCOMES.values() for agent in agents) else 1
 
 

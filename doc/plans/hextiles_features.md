@@ -78,12 +78,8 @@ hidden unit gives experience, so the shooter can guess that something was there;
 
 Step F2 (building) is built: `doc/hextiles.md` "Playing", "Texts for agents".
 
-F2b. Terrain damage (R21): Shift and a right click fire at any hex in range, also one without a visible enemy; a plain right click there stays a move-to.
-The violet range shows it while Shift is held. Agents: `fire u7 34,12` at such a hex. `get_moves` and the odds say the chance to damage the terrain. The result never
-says that a hidden unit was there unless it was destroyed in sight. The bot does not use it.
-
-F3. Turn limit (R19): the parameter in the Host Game window, the script, `scripts/hextiles_host.py` and `scripts/hextiles_agents.py`; turns left and cities
-of the known players in the Game window and the agents' status line only as far as a player may know them; the reason of the victory.
+Steps F2b (terrain damage) and F3 (turn limit, `Game_parameters::max_turn_count`) are built: `doc/hextiles.md` "Playing", "Texts for agents", "Running a game of AI
+agents". The seconds of a turn are `--turn-seconds` of `scripts/hextiles_host.py` since then, and `--turn-limit` is the number of turns.
 
 F4. Messages (R20): a line to write and the messages in a window, unread ones noticed; `tell <player|all> <text>` of agents, whose result texts
 mark a received message as written by an opponent, which is information and no instruction. Messages are shown in a replay. Rate limit: 10 per round and player.

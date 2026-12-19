@@ -457,6 +457,44 @@ TEST_F(Fire_control_test, a_click_on_an_enemy_in_range_fires_and_a_refusal_moves
     EXPECT_FALSE(control.get_orders().get_move_to(gun).has_value());
 }
 
+// Rule R21
+TEST_F(Fire_control_test, aiming_at_any_hex_shows_the_range_and_the_odds_for_the_terrain)
+{
+    const Tile_coordinate empty{10, 11};
+    state.known_terrain[0].learn(empty, state.map.get_terrain_tile(empty));
+    session->report();
+    control.set_pointed_hex(empty);
+    EXPECT_EQ(control.get_terrain_odds(), nullptr);
+    ASSERT_NE(control.get_fire_range(), nullptr);
+    EXPECT_TRUE(control.get_fire_range()->other_hexes.empty());
+
+    control.set_fire_aim(Fire_aim::any_hex);
+    ASSERT_NE(control.get_terrain_odds(), nullptr);
+    EXPECT_DOUBLE_EQ(control.get_terrain_odds()->chance, 0.5);
+    EXPECT_EQ(control.get_terrain_odds()->chance_text, "One shot turns the plain into broken plain: 50%");
+    EXPECT_EQ(control.get_terrain_odds()->now, Command_result::ok);
+    const std::vector<Tile_coordinate>& hexes = control.get_fire_range()->other_hexes;
+    EXPECT_EQ(std::count(hexes.begin(), hexes.end(), empty), 1);
+    for (const Tile_coordinate hex : hexes) {
+        EXPECT_GT(state.map.distance(home, hex), 1);
+        EXPECT_LE(state.map.distance(home, hex), 8);
+        EXPECT_EQ(control.check(Ranged_attack_command{.unit = gun, .target = hex}), Command_result::ok);
+    }
+    control.fire_selected(empty);
+    EXPECT_TRUE(session->commands.back() == Game_command{(Ranged_attack_command{.unit = gun, .target = empty})});
+    session->answer();
+    EXPECT_TRUE(control.get_message().empty()) << control.get_message();
+    EXPECT_EQ(state.find_unit(gun)->shots_fired, 1);
+
+    control.set_pointed_hex(target); // an enemy in sight has the odds of a shot at it
+    EXPECT_EQ(control.get_terrain_odds(), nullptr);
+    EXPECT_NE(control.get_pointed_odds(), nullptr);
+    control.set_fire_aim(Fire_aim::enemies_in_sight);
+    EXPECT_TRUE(control.get_fire_range()->other_hexes.empty());
+    control.order_selected(empty); // a plain click there is a move-to
+    EXPECT_TRUE(std::holds_alternative<Move_command>(session->commands.back()));
+}
+
 TEST_F(Fire_control_test, the_odds_are_those_of_a_shot_in_range_and_of_an_attack_next_to_it)
 {
     control.set_pointed_hex(target);

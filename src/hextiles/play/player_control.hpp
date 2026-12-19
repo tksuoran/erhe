@@ -58,10 +58,14 @@ public:
     // The hex under the pointer of the player; empty when none. The odds of an attack on a visible enemy there follow.
     void set_pointed_hex(std::optional<Tile_coordinate> position);
 
+    // With any_hex the fire range has every hex that the unit can fire at, and a pointed hex without an enemy has odds for its terrain
+    void set_fire_aim(Fire_aim aim);
+    [[nodiscard]] auto get_fire_aim() const -> Fire_aim;
+
     // Commands to the selected unit; nothing happens when the player can not command
     void move_selected         (direction_t direction); // or attack, or unload
     void order_selected        (Tile_coordinate target); // the same for a neighbor hex, a shot at an enemy in range, a move-to for others
-    void fire_selected         (Tile_coordinate target); // rule R15; a refusal is the message
+    void fire_selected         (Tile_coordinate target); // rules R15 and R21, at any hex; a refusal is the message
     void capture_with_selected (const std::string& name);
     void toggle_mode_selected  (); // rule R16; a refusal is the message
     void build_with_selected   (Building building); // rule R17; a refusal is the message
@@ -109,6 +113,7 @@ public:
     // The odds of the selected unit against the enemies of the last pointed hex that had one, while they are visible; nullptr when none
     [[nodiscard]] auto get_attack_odds    () const -> const Attack_odds*;
     [[nodiscard]] auto get_pointed_odds   () const -> const Attack_odds*; // the same, when the pointer is on that hex
+    [[nodiscard]] auto get_terrain_odds   () const -> const Terrain_odds*; // of the pointed hex, while the player aims at any hex; nullptr when none
 
     // What the rules say to a command now; without a connection nobody has the turn
     [[nodiscard]] auto check(const Game_command& command) -> Command_result;
@@ -133,6 +138,9 @@ private:
     Attack_odds_calculator                 m_odds_calculator;
     Attack_odds                            m_odds;
     bool                                   m_has_odds{false};
+    Terrain_odds                           m_terrain_odds;
+    bool                                   m_has_terrain_odds{false};
+    Fire_aim                               m_fire_aim{Fire_aim::enemies_in_sight};
     std::optional<Tile_coordinate>         m_pointed_hex;
     std::optional<Tile_coordinate>         m_odds_target; // the last pointed hex with a visible enemy
     Path_mode                              m_path_mode{Path_mode::fewest_move_points};

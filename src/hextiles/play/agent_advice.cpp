@@ -63,7 +63,8 @@ constexpr std::array c_command_advice{
     Advice<Command_result>{Command_result::no_shot_left,           "no_shot_left",           "It can fire again next round."},
     Advice<Command_result>{Command_result::out_of_ammunition,      "out_of_ammunition",      "It gets new ammunition at the start of a round in an own city or inside a carrier."},
     Advice<Command_result>{Command_result::no_fire_from_city,      "no_fire_from_city",      "Move it out of the city first."},
-    Advice<Command_result>{Command_result::no_enemy_seen,          "no_enemy_seen",          "Fire at a hex that get_moves lists under fire; another unit can come near and look."},
+    Advice<Command_result>{Command_result::target_not_explored,    "target_not_explored",    "Fire at a hex that get_moves lists under FIRE; another unit can come near and look."},
+    Advice<Command_result>{Command_result::own_unit_in_target,     "own_unit_in_target",     "A shot strikes everyone there: move the own unit away first."},
     Advice<Command_result>{Command_result::no_low_mode,            "no_low_mode",            "Only types with h in the table of get_rules can hide."},
     Advice<Command_result>{Command_result::no_low_mode_here,       "no_low_mode_here",       "Go to terrain with h in the table of get_rules first."},
     Advice<Command_result>{Command_result::already_in_mode,        "already_in_mode",        "Nothing has to be done: get_state marks hidden units."},
@@ -207,6 +208,12 @@ public:
             case Command_result::terrain_not_passable: return fmt::format("{} can not enter {}", describe_unit(unit), describe_hex(target.value()));
             case Command_result::not_enough_move_points:
                 return describe_move_points(unit, target.value());
+            case Command_result::own_unit_in_target: {
+                const std::vector<Unit>::const_iterator own = std::find_if(
+                    state.units.begin(), state.units.end(), [this, &target](const Unit& other) -> bool { return (other.player == player) && (other.location == target.value()); }
+                );
+                return (own != state.units.end()) ? fmt::format("{} is at {}", describe_unit(*own), to_text(target.value())) : std::string{};
+            }
             case Command_result::target_not_in_range:
                 return fmt::format("{} is {} away, the range of {} is 2 to {}", to_text(target.value()), state.map.distance(unit.location, target.value()), id, get_mode_values(type, unit.mode).range);
             case Command_result::battle_type_taken: {

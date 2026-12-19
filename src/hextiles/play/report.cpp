@@ -6,6 +6,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
 
 namespace hextiles {
@@ -130,6 +131,16 @@ private:
     }
 }
 
+// "a broken road"; the event was checked by apply_view_update() or by the replay
+[[nodiscard]] auto get_terrain_text(const Tiles& tiles, const Known_event& event) -> std::string
+{
+    const std::string terrain = describe_terrain(tiles.get_terrain_type(event.amount));
+    if (terrain.empty()) {
+        return "something else";
+    }
+    return fmt::format("{} {}", (std::string_view{"aeiou"}.find(terrain.front()) != std::string_view::npos) ? "an" : "a", terrain);
+}
+
 // The amount can come from another computer
 [[nodiscard]] auto get_building_text(const Known_event& event) -> std::string
 {
@@ -149,6 +160,28 @@ private:
 
 }
 
+auto describe_win_reason(const Win_reason reason) -> const char*
+{
+    switch (reason) {
+        case Win_reason::last_player: return "as the last player left";
+        case Win_reason::turn_limit:  return "by the turn limit";
+        default:                      return "";
+    }
+}
+
+auto describe_player_counts(const Player_view& view, const Report_wording wording) -> std::string
+{
+    std::string text;
+    for (std::size_t player = 0; player < view.player_counts.size(); ++player) {
+        const Player_count& count = view.player_counts[player];
+        text += fmt::format(
+            "{}{} {} cit{} {} unit{}", text.empty() ? "" : ", ", (wording == Report_wording::ids) ? fmt::format("P{}", player + 1) : view.players.at(player).name,
+            count.cities, (count.cities == 1) ? "y" : "ies", count.units, (count.units == 1) ? "" : "s"
+        );
+    }
+    return text;
+}
+
 auto make_report(const Tiles& tiles, const Player_view& view, const Known_event& event, const Report_wording wording) -> Report
 {
     const Sentence_parts parts{.tiles = tiles, .view = view, .event = event, .wording = wording};
@@ -164,7 +197,10 @@ auto make_report(const Tiles& tiles, const Player_view& view, const Known_event&
         case Event_type::ranged_attack: {
             // A third player can see only one of the two hexes
             const char* const verb   = (event.type == Event_type::attack) ? "attacked" : "fired at";
-            const std::string target = (event.other_player == no_player) ? std::string{"another player"} : parts.player_object(event.other_player);
+            const std::string target =
+                (event.other_player != no_player)  ? parts.player_object(event.other_player) :
+                (event.type == Event_type::attack) ? std::string{"another player"} :
+                event.other_location.has_value()   ? std::string{"the terrain"} : std::string{"something that you do not see"};
             report.text = fmt::format("{}{} {} {}{}.", parts.unit(), parts.place(event.location), verb, target, parts.place(event.other_location));
             report.tone = (event.other_player == view.player) ? Report_tone::bad : Report_tone::neutral;
             if (event.other_location.has_value()) {
@@ -205,13 +241,23 @@ auto make_report(const Tiles& tiles, const Player_view& view, const Known_event&
             report.tone = (event.cause == Event_cause::new_order) ? Report_tone::neutral : Report_tone::bad;
             break;
         }
+        case Event_type::terrain_damaged: {
+            const std::string who = (event.player == no_player) ? std::string{"a shot from out of sight"} : is_own ? std::string{"your shot"} : fmt::format("a shot of {}", parts.player_subject(event.player));
+            report.text = fmt::format("The terrain{} was damaged by {} and is {} now.", parts.place(event.location), who, get_terrain_text(tiles, event));
+            report.tone = is_own ? Report_tone::good : Report_tone::neutral;
+            break;
+        }
         case Event_type::player_eliminated: {
             report.text = fmt::format("{} out of the game.", is_own ? std::string{"You are"} : parts.player_subject(event.player) + " is");
             report.tone = is_own ? Report_tone::bad : Report_tone::good;
             break;
         }
         case Event_type::game_won: {
-            report.text = fmt::format("{} won the game!", is_own ? std::string{"You have"} : parts.player_subject(event.player) + " has");
+            const Win_reason  reason = (event.cause == Event_cause::turn_limit) ? Win_reason::turn_limit : Win_reason::last_player;
+            const std::string counts = describe_player_counts(view, wording);
+            report.text = fmt::format(
+                "{} won the game {}!{}{}", is_own ? std::string{"You have"} : parts.player_subject(event.player) + " has", describe_win_reason(reason), counts.empty() ? "" : " ", counts
+            );
             report.tone = is_own ? Report_tone::good : Report_tone::bad;
             break;
         }

@@ -22,14 +22,16 @@ auto c_str(const Event_cause cause) -> const char*
         case Event_cause::new_order:           return "for another order";
         case Event_cause::no_bridge_end:       return "without a bridge end";
         case Event_cause::unit_could_not_stay: return "for a unit in the hex";
+        case Event_cause::turn_limit:          return "by the turn limit";
         default:                             return "?";
     }
 }
 
 auto is_known_to(const Game_event& event, const int player) -> bool
 {
+    const bool is_shot_at_terrain = event.type == Event_type::terrain_damaged; // whoever fired learns only what it sees
     return
-        (player == event.player) ||
+        ((player == event.player) && !is_shot_at_terrain) ||
         (player == event.other_player) ||
         ((event.seen_by & (1u << static_cast<uint32_t>(player))) != 0u);
 }

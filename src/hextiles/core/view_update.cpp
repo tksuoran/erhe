@@ -92,6 +92,11 @@ public:
         return (type >= 0) && (type < static_cast<unit_t>(tiles.get_unit_type_count()));
     }
 
+    [[nodiscard]] auto is_terrain_type(const int type) const -> bool
+    {
+        return is_within(type, 0, static_cast<int>(tiles.get_terrain_type_count()) - 1);
+    }
+
     [[nodiscard]] auto is_valid_mode(const unit_t type, const Unit_mode mode) const -> bool
     {
         return (mode == Unit_mode::normal) || has_low_mode(tiles.get_unit_type(type));
@@ -158,10 +163,12 @@ public:
 
     [[nodiscard]] auto is_valid(const Known_event& event) const -> bool
     {
-        // Only who attacks can be unknown, and then its unit and its place are too
+        // Only who attacks or damages terrain can be unknown, and then its unit and its place are too
         const bool is_unseen_attack = is_battle(event.type) && (event.player == no_player) && (event.unit == no_unit_id) && !event.location.has_value();
+        const bool is_unseen_shot   = (event.type == Event_type::terrain_damaged) && (event.player == no_player) && (event.unit == no_unit_id);
         return
-            (is_player(event.player) || is_unseen_attack) &&
+            (is_player(event.player) || is_unseen_attack || is_unseen_shot) &&
+            ((event.type != Event_type::terrain_damaged) || (event.location.has_value() && is_terrain_type(event.amount))) &&
             is_player_or_none(event.other_player) &&
             is_unit_type(event.unit_type) &&
             (!event.location.has_value() || is_on_map(event.location.value())) &&
@@ -198,6 +205,18 @@ public:
             (event.strikes.size() <= static_cast<std::size_t>(max_strike_count)) &&
             std::all_of(event.participants.begin(), event.participants.end(), is_valid_participant) &&
             std::all_of(event.strikes     .begin(), event.strikes     .end(), is_valid_strike);
+    }
+
+    // All of them with the winner, and none before
+    [[nodiscard]] auto has_valid_counts(const View_update& update) const -> bool
+    {
+        return
+            (update.player_counts.size() == ((update.winner != no_player) ? view.players.size() : std::size_t{0})) &&
+            std::all_of(
+                update.player_counts.begin(),
+                update.player_counts.end(),
+                [](const Player_count& count) -> bool { return is_within(count.cities, 0, max_unit_count) && is_within(count.units, 0, max_unit_count); }
+            );
     }
 
     [[nodiscard]] auto is_valid(const Terrain_change& change) const -> bool
@@ -298,7 +317,8 @@ auto make_view_update(const Player_view& before, const Player_view& after, View_
     out_update.removed_own_units  .clear();
     out_update.enemy_units        .clear();
     out_update.removed_enemy_units.clear();
-    out_update.events = after.events;
+    out_update.events        = after.events;
+    out_update.player_counts = after.player_counts;
 
     for (std::size_t player = 0; player < after.players.size(); ++player) {
         if (after.players[player].eliminated) {
@@ -331,6 +351,7 @@ auto make_view_update(const Player_view& before, const Player_view& after, View_
         (before.winner         == after.winner) &&
         (before.technology     == after.technology) &&
         (before.players        == after.players) &&
+        (before.player_counts  == after.player_counts) &&
         out_update.terrain            .empty() &&
         out_update.shown              .empty() &&
         out_update.hidden             .empty() &&
@@ -350,6 +371,7 @@ auto apply_view_update(const Tiles& tiles, const View_update& update, Player_vie
         Update_check::is_within(update.round, 1, open_limit) &&
         check.is_player(update.current_player) &&
         check.is_player_or_none(update.winner) &&
+        check.has_valid_counts(update) &&
         std::all_of(
             update.eliminated_players.begin(),
             update.eliminated_players.end(),
@@ -405,7 +427,8 @@ auto apply_view_update(const Tiles& tiles, const View_update& update, Player_vie
     }
     view.own_units   = std::move(own_units);
     view.enemy_units = std::move(enemy_units);
-    view.events      = update.events;
+    view.events        = update.events;
+    view.player_counts = update.player_counts;
     return View_update_result::ok;
 }
 

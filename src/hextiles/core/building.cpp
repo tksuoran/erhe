@@ -3,6 +3,7 @@
 #include "game_state.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
+#include "vision.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -115,14 +116,19 @@ void add_building_event(Rule_context& context, const Event_type type, const Unit
 // Every player who sees the hex now learns its terrain
 void show_terrain(const Tiles& tiles, Game_state& state, const Tile_coordinate position)
 {
-    for (const Unit& unit : state.units) {
-        if ((unit.carrier == no_unit_id) && (state.map.distance(unit.location, position) <= get_mode_values(tiles, unit).vision_range)) {
-            state.known_terrain[static_cast<std::size_t>(unit.player)].learn(position, state.map.get_terrain_tile(position));
+    const uint32_t witnesses = get_hex_witness_mask(tiles, state, position);
+    for (std::size_t player = 0; player < state.players.size(); ++player) {
+        // The state that one player knows has nothing of what the others know (Known_state)
+        const bool has_knowledge = !state.known_terrain[player].known.empty();
+        if (has_knowledge && ((witnesses & (1u << player)) != 0u)) {
+            state.known_terrain[player].learn(position, state.map.get_terrain_tile(position));
         }
     }
 }
 
-void place_building(Rule_context& context, const Tile_coordinate position, const terrain_t terrain)
+}
+
+void change_terrain(Rule_context& context, const Tile_coordinate position, const terrain_t terrain)
 {
     const Tiles& tiles = context.tiles;
     Game_state&  state = context.state;
@@ -140,8 +146,6 @@ void place_building(Rule_context& context, const Tile_coordinate position, const
     for (const Tile_coordinate hex : changed) {
         show_terrain(tiles, state, hex);
     }
-}
-
 }
 
 auto get_buildings() -> const std::array<Building_info, building_count>&
@@ -222,7 +226,7 @@ auto execute_command(Rule_context& context, const int player, const Build_comman
         unit->building          = command.building;
         unit->build_rounds_left = rounds;
     } else {
-        place_building(context, unit->location, find_building_terrain(tiles, state.map, unit->location, command.building).value());
+        change_terrain(context, unit->location, find_building_terrain(tiles, state.map, unit->location, command.building).value());
     }
     return Command_result::ok;
 }
@@ -242,7 +246,7 @@ void advance_building(Rule_context& context, const unit_id_t id)
         end_building(context, unit, get_end_cause(result));
         return;
     }
-    place_building(context, unit.location, find_building_terrain(context.tiles, context.state.map, unit.location, unit.building).value());
+    change_terrain(context, unit.location, find_building_terrain(context.tiles, context.state.map, unit.location, unit.building).value());
     add_building_event(context, Event_type::building_finished, unit, Event_cause::none);
     unit.building = Building::none;
 }

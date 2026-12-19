@@ -289,6 +289,27 @@ private:
     return true;
 }
 
+[[nodiscard]] auto c_str(const Win_reason reason) -> const char*
+{
+    return (reason == Win_reason::turn_limit) ? "turn_limit" : (reason == Win_reason::last_player) ? "last_player" : "none";
+}
+
+// Of the line of the end; files of older programs have none
+[[nodiscard]] auto read_win_reason(Json_reader& reader) -> Win_reason
+{
+    if (!reader.has("reason")) {
+        return Win_reason::none;
+    }
+    const std::string text = reader.get_string("reason");
+    for (const Win_reason reason : {Win_reason::last_player, Win_reason::turn_limit}) {
+        if (text == c_str(reason)) {
+            return reason;
+        }
+    }
+    reader.fail();
+    return Win_reason::none;
+}
+
 [[nodiscard]] auto read_started(const Json& json, std::int64_t& out_started) -> bool
 {
     Json_reader reader{json};
@@ -315,6 +336,9 @@ private:
     out_parameters.starting_technology   = reader.get_integer("starting_technology",   0, max_parameter);
     out_parameters.technology_factor     = reader.get_integer("technology_factor",     0, max_parameter);
     out_parameters.production_factor     = reader.get_integer("production_factor",     0, max_parameter);
+    if (reader.has("max_turn_count")) { // not in the files of older programs
+        out_parameters.max_turn_count = reader.get_integer("max_turn_count", 0, highest_max_turn_count);
+    }
     return reader.is_ok();
 }
 
@@ -546,6 +570,7 @@ public:
             static_cast<void>(reader.get_integer("winner", no_player, player_count - 1));
             const std::uint64_t count = reader.get_u64("commands");
             static_cast<void>(reader.get_integer("turn", 0, max_parameter * 100));
+            static_cast<void>(read_win_reason(reader));
             if (!reader.is_ok() || (count != recording.commands.size())) {
                 return "it is no valid end of the game";
             }
@@ -642,6 +667,7 @@ enum class Tail_content : unsigned int {
             Json_reader end_reader{line_json};
             summary.winner      = end_reader.get_integer("winner", no_player, static_cast<int>(summary.players.size()) - 1);
             summary.turn        = end_reader.get_integer("turn", 0, max_parameter * 100);
+            summary.win_reason  = read_win_reason(end_reader);
             summary.is_finished = end_reader.is_ok();
             if (!summary.is_finished) {
                 summary.winner = no_player; // an end line that no game of these players writes
@@ -963,7 +989,8 @@ auto Recording_writer::open(
             {"protection_turn_count", parameters.protection_turn_count},
             {"starting_technology",   parameters.starting_technology},
             {"technology_factor",     parameters.technology_factor},
-            {"production_factor",     parameters.production_factor}
+            {"production_factor",     parameters.production_factor},
+            {"max_turn_count",        parameters.max_turn_count}
         }},
         {"map", Json{{"width", header.map.width()}, {"height", header.map.height()}, {"tiles", tiles}}},
         {"definitions",     definition_texts}
@@ -1034,7 +1061,10 @@ void Recording_writer::write_command(const Tiles& tiles, const Game_state& state
         );
     }
     if (state.winner != no_player) {
-        write_line(to_line(Json{{"type", "end"}, {"winner", state.winner}, {"turn", state.turn}, {"commands", command_count}}), max_recording_line_size);
+        write_line(
+            to_line(Json{{"type", "end"}, {"winner", state.winner}, {"reason", c_str(get_win_reason(state))}, {"turn", state.turn}, {"commands", command_count}}),
+            max_recording_line_size
+        );
     }
 }
 

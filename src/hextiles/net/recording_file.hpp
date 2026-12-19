@@ -66,6 +66,7 @@ public:
     std::vector<Recorded_player> players;
     bool                         is_finished{false};
     int                          winner{no_player};
+    Win_reason                   win_reason{Win_reason::none}; // none in a file that does not tell
     int                          turn{0};       // at the end as far as the file goes; 0 when not known
     std::uint64_t                file_size{0};
 };

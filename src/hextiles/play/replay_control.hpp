@@ -104,6 +104,7 @@ public:
     [[nodiscard]] auto get_neighbors    () const -> std::span<const Neighbor_hex> override;    // none
     [[nodiscard]] auto get_move_to_path () const -> std::span<const Tile_coordinate> override; // none
     [[nodiscard]] auto get_fire_range   () const -> const Fire_range* override;               // none
+    [[nodiscard]] auto get_player_counts() const -> std::span<const Player_count>;            // at the position, whosever eyes are chosen
     [[nodiscard]] auto get_reports      () const -> const Report_log& override; // up to the position, for the view
 
 private:
@@ -136,6 +137,7 @@ private:
     std::optional<double>                 m_last_time_s;        // of update() while it plays
     double                                m_due_count  {0.0};   // commands to show, with the part of the next one
     Player_view                           m_view;
+    std::vector<Player_count>             m_player_counts;
     Player_view                           m_report_view;        // only what make_report() reads
     Report_log                            m_reports;
     View_step                             m_step;   // of the last command that was shown

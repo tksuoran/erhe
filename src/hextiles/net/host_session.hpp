@@ -67,7 +67,9 @@ public:
     int                                round         {0};
     int                                current_player{no_player};
     int                                winner        {no_player};
+    Win_reason                         win_reason    {Win_reason::none};
     std::array<bool, max_player_count> eliminated    {};
+    std::vector<Player_count>          player_counts; // when the game is over, as in Player_view
 };
 
 // Has the only full state of the game, executes the commands of all players and sends each its view.

@@ -150,6 +150,7 @@ private:
     void find_slides    (const View_step& step);
     void find_explosions(const View_step& step);
     void find_strikes   (const Known_event& event);
+    void explode_hex    (Tile_coordinate position);
     [[nodiscard]] auto make_explosion   (const Unit_place& unit) const -> Explosion;
     [[nodiscard]] auto find_last_strike (unit_id_t unit) -> Explosion*; // of the step
     void drop_slides    (const View_step& step); // of units that are elsewhere now

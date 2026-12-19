@@ -27,6 +27,7 @@ public:
     void drag      (glm::vec2 from, glm::vec2 to, erhe::window::Mouse_button button); // presses at from, moves in steps, releases at to
     void wheel     (float steps); // where the pointer is
     void press_key (erhe::window::Keycode key, erhe::window::Key_modifier_mask modifier_mask = 0);
+    void hold_shift(erhe::window::Key_modifier_mask modifier_mask); // Key_modifier_bit_shift presses it and 0 releases it
     void enter_text(std::string_view utf8_text);
 
     // Before the window polls its events, once per frame

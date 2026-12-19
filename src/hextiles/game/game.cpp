@@ -93,7 +93,11 @@ Game::Game(
                 m_source->select_hex(position);
             } else if (m_source == &m_control) {
                 finish_others();
-                m_control.order_selected(position);
+                if (m_control.get_fire_aim() == Fire_aim::any_hex) {
+                    m_control.fire_selected(position);
+                } else {
+                    m_control.order_selected(position);
+                }
             }
         }
     );
@@ -106,7 +110,17 @@ Game::Game(
             const Attack_odds* const odds = is_commanding() ? m_control.get_pointed_odds() : nullptr;
             if (odds != nullptr) {
                 m_map_presenter.odds_imgui(*odds, center, half_height);
+                return;
             }
+            const Terrain_odds* const terrain_odds = is_commanding() ? m_control.get_terrain_odds() : nullptr;
+            if (terrain_odds != nullptr) {
+                m_map_presenter.terrain_odds_imgui(*terrain_odds, center, half_height);
+            }
+        }
+    );
+    m_map_window.set_shift_handler(
+        [this](const Shift_key shift_key) -> void {
+            m_control.set_fire_aim((shift_key == Shift_key::pressed) ? Fire_aim::any_hex : Fire_aim::enemies_in_sight);
         }
     );
 
@@ -485,7 +499,7 @@ void Game::status_imgui()
         return;
     }
     ImGui::TextDisabled(
-        "Left click: select    Right click: move, attack, fire, unload; far: go there    Right drag: scroll    Wheel: zoom    "
+        "Left click: select    Right click: go, attack, fire, unload; Shift: fire at any hex    Right drag: scroll    Wheel: zoom    "
         "Left / Right: next unit    Keypad: move    Space: skip    F: sentry    H: hide    R T B C P: build    X: cancel"
     );
 }
@@ -577,6 +591,11 @@ auto Game::get_replay_control() -> Replay_control&
 auto Game::get_view_source() -> Map_view_source&
 {
     return *m_source;
+}
+
+auto Game::get_tiles() const -> const Tiles&
+{
+    return m_tiles;
 }
 
 auto Game::get_rejoin_store() -> Rejoin_store&

@@ -49,6 +49,7 @@ constexpr int max_city_count   = 100;
 constexpr int max_unit_count   = 240;
 constexpr int max_player_count = 4;
 constexpr int max_biome_count  = 32;
+constexpr int highest_max_turn_count = 1000; // rule R19
 
 } // namespace hextiles
 

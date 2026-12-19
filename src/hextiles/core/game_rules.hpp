@@ -81,7 +81,7 @@ public:
     auto operator==(const Unload_command& other) const -> bool = default;
 };
 
-// Rule R15: one shot of the unit at a hex with an enemy that the player sees
+// Rules R15 and R21: one shot of the unit at an explored hex. Whoever is there is struck, also unseen; without anyone the terrain can be damaged.
 class Ranged_attack_command
 {
 public:
@@ -176,7 +176,8 @@ enum class Command_result : unsigned int {
     no_shot_left,
     out_of_ammunition,
     no_fire_from_city,
-    no_enemy_seen,     // in the target
+    target_not_explored,
+    own_unit_in_target,
     no_low_mode,       // of the unit type
     no_low_mode_here,  // on the terrain of the unit
     already_in_mode,

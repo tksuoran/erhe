@@ -184,6 +184,7 @@ private:
     [[nodiscard]] auto describe_goto     (const Goto_order& order) const -> std::string; // of one unit
     [[nodiscard]] auto describe_many_goto(const Goto_order& order) const -> std::string;
     [[nodiscard]] auto describe_building () const -> std::string;
+    [[nodiscard]] auto describe_shot     () const -> std::string;
 
     void go_on_unit_list(); // the command for the next unit, or the line of the command
     static void refuse_unit(Unit_list_order& order, unit_id_t unit, const char* name, std::string&& reason);

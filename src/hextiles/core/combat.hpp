@@ -110,7 +110,12 @@ void count_rolls(int numerator, int denominator, std::vector<int64_t>& out_count
 // Everyone in the hex of the unit fights everyone in the target hex; the caller has checked that the unit may attack
 void attack(Rule_context& context, unit_id_t unit, Tile_coordinate target);
 
-// Rule R15: the unit alone strikes everyone in the target hex once
+// Rule R21: a uniform draw from [0, get_terrain_attack()) that is not below get_terrain_strength() damages the terrain; both are in tenths
+[[nodiscard]] auto get_terrain_attack       (const Unit_type& unit_type, int experience) -> int;
+[[nodiscard]] auto get_terrain_strength     (const Tiles& tiles, terrain_t terrain) -> int; // 0: it can not be damaged
+[[nodiscard]] auto get_terrain_damage_chance(const Tiles& tiles, const Unit_type& unit_type, int experience, terrain_t terrain) -> double; // of one shot at a hex without units
+
+// Rule R15: the unit alone strikes everyone in the target hex once. Rule R21: without anyone there it can damage the terrain.
 [[nodiscard]] auto execute_command(Rule_context& context, int player, const Ranged_attack_command& command) -> Command_result;
 
 } // namespace hextiles

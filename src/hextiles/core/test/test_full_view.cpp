@@ -10,7 +10,7 @@ namespace {
 [[nodiscard]] auto full_view_of(const Game_state& state, const std::vector<Game_event>& events = {}) -> Player_view
 {
     Player_view view;
-    make_full_view(state, events, view);
+    make_full_view(get_tiles(), state, events, view);
     return view;
 }
 
@@ -76,7 +76,7 @@ TEST_F(Full_view, keeps_nothing_of_what_the_view_held)
 {
     Player_view view;
     make_player_view(get_tiles(), state, 0, {}, view);
-    make_full_view(state, {}, view);
+    make_full_view(get_tiles(), state, {}, view);
     EXPECT_TRUE(view == full_view_of(state));
 }
 

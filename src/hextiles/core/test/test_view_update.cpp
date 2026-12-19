@@ -85,6 +85,11 @@ TEST_F(View_updates, an_update_that_does_not_fit_changes_nothing)
     update.enemy_units = {enemy}; update.enemy_units[0].type   = -1;                      EXPECT_TRUE(is_refused()); update = valid;
     update.events = {Known_event{.player = 7}};                                           EXPECT_TRUE(is_refused()); update = valid;
     update.events = {Known_event{.player = 0, .location = Tile_coordinate{50, 50}}};      EXPECT_TRUE(is_refused()); update = valid;
+    const Known_event damage{.type = Event_type::terrain_damaged, .location = Tile_coordinate{1, 1}, .amount = 22};
+    update.events = {damage}; update.events[0].location.reset();                          EXPECT_TRUE(is_refused()); update = valid;
+    update.events = {damage}; update.events[0].amount = 1000;                             EXPECT_TRUE(is_refused()); update = valid;
+    update.events = {damage}; update.events[0].amount = -1;                               EXPECT_TRUE(is_refused()); update = valid;
+    update.events = {damage}; update.events[0].unit   = 5;                                EXPECT_TRUE(is_refused()); update = valid;
     update.turn  = 0;                                                                     EXPECT_TRUE(is_refused()); update = valid;
     update.round = 0;                                                                     EXPECT_TRUE(is_refused()); update = valid;
     update.enemy_units = {enemy}; update.enemy_units[0].id       = unit.id;               EXPECT_TRUE(is_refused()); update = valid;

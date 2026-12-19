@@ -168,6 +168,14 @@ auto make_random_command_of_any_kind(const Game_state& state, const Start start,
         if (can_build(get_tiles().get_unit_type(unit.type), building) && (random.uniform(3) == 0)) {
             return Build_command{.unit = unit.id, .building = building};
         }
+        const int range = get_mode_values(get_tiles(), unit).range;
+        if ((range > 1) && (random.uniform(4) == 0)) { // often at a hex without units, or where nothing is seen
+            Tile_coordinate target = unit.location;
+            for (int i = 0; i < 2 + random.uniform(range - 1); ++i) {
+                target = state.map.neighbor(target, random.uniform(direction_count));
+            }
+            return Ranged_attack_command{.unit = unit.id, .target = target};
+        }
         if (random.uniform(300) == 0) {
             return Disband_command{.unit = unit.id};
         }

@@ -77,7 +77,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         {"protection_turn_count", parameters.protection_turn_count},
         {"starting_technology",   parameters.starting_technology},
         {"technology_factor",     parameters.technology_factor},
-        {"production_factor",     parameters.production_factor}
+        {"production_factor",     parameters.production_factor},
+        {"max_turn_count",        parameters.max_turn_count}
     };
 }
 
@@ -96,7 +97,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         .protection_turn_count = reader.get_integer("protection_turn_count"),
         .starting_technology   = reader.get_integer("starting_technology"),
         .technology_factor     = reader.get_integer("technology_factor"),
-        .production_factor     = reader.get_integer("production_factor")
+        .production_factor     = reader.get_integer("production_factor"),
+        .max_turn_count        = reader.get_integer("max_turn_count")
     };
     if (!reader.is_ok()) {
         parent.fail();
@@ -257,6 +259,15 @@ template <typename T>
     update.winner             = reader.get_integer("winner");
     update.technology         = reader.get_integer("technology");
     update.eliminated_players = reader.get_players("eliminated_players");
+    const Json& counts = reader.get_groups("player_counts", 2);
+    for (std::size_t i = 0; reader.is_ok() && (i < counts.size()); i += 2) {
+        update.player_counts.push_back(
+            Player_count{
+                .cities = static_cast<int>(reader.to_integer(counts[i],     0, max_unit_count)),
+                .units  = static_cast<int>(reader.to_integer(counts[i + 1], 0, max_unit_count))
+            }
+        );
+    }
     const Json& terrain = reader.get_groups("terrain", 3);
     for (std::size_t i = 0; reader.is_ok() && (i < terrain.size()); i += 3) {
         update.terrain.push_back(
@@ -391,6 +402,11 @@ auto encode(const View_update& update) -> std::string
         terrain.push_back(change.position.y);
         terrain.push_back(change.terrain_tile);
     }
+    Json counts = Json::array();
+    for (const Player_count& count : update.player_counts) {
+        counts.push_back(count.cities);
+        counts.push_back(count.units);
+    }
     return to_text(
         Json{
             {"type",                "view"},
@@ -400,6 +416,7 @@ auto encode(const View_update& update) -> std::string
             {"winner",              update.winner},
             {"technology",          update.technology},
             {"eliminated_players",  update.eliminated_players},
+            {"player_counts",       std::move(counts)},
             {"terrain",             std::move(terrain)},
             {"shown",               to_json(update.shown)},
             {"hidden",              to_json(update.hidden)},

@@ -247,7 +247,16 @@ TEST(Game_setup, refusals)
     parameters.land_city_count = max_city_count;
     EXPECT_EQ(create_game(tiles, map, parameters, player_names, state), Setup_result::bad_parameters);
 
+    // A turn with attacks comes before the turn limit
+    for (const int max_turn_count : {-1, 1, parameters.protection_turn_count, 1001}) {
+        parameters = make_parameters();
+        parameters.max_turn_count = max_turn_count;
+        EXPECT_EQ(create_game(tiles, map, parameters, player_names, state), Setup_result::bad_parameters) << max_turn_count;
+    }
+
     EXPECT_TRUE(state == before);
+    parameters.max_turn_count = parameters.protection_turn_count + 1;
+    EXPECT_EQ(create_game(tiles, map, parameters, player_names, state), Setup_result::ok);
 }
 
 } // namespace hextiles::test

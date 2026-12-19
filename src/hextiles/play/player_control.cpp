@@ -336,6 +336,28 @@ void Player_control::set_pointed_hex(const std::optional<Tile_coordinate> positi
     update_odds();
 }
 
+void Player_control::set_fire_aim(const Fire_aim aim)
+{
+    if (aim == m_fire_aim) {
+        return;
+    }
+    m_fire_aim = aim;
+    if (get_view() != nullptr) {
+        update_hints();
+        notify(Control_change::selection);
+    }
+}
+
+auto Player_control::get_fire_aim() const -> Fire_aim
+{
+    return m_fire_aim;
+}
+
+auto Player_control::get_terrain_odds() const -> const Terrain_odds*
+{
+    return m_has_terrain_odds ? &m_terrain_odds : nullptr;
+}
+
 auto Player_control::has_visible_enemy(const Tile_coordinate position) const -> bool
 {
     const Player_view* const view = get_view();
@@ -355,7 +377,8 @@ auto Player_control::get_attack_kind(const Unit& unit, const Tile_coordinate tar
 
 void Player_control::update_odds()
 {
-    m_has_odds = false;
+    m_has_odds         = false;
+    m_has_terrain_odds = false;
     if (m_pointed_hex.has_value() && has_visible_enemy(m_pointed_hex.value())) {
         m_odds_target = m_pointed_hex;
     }
@@ -363,7 +386,14 @@ void Player_control::update_odds()
         m_odds_target.reset();
     }
     const Unit* const unit = get_selected_unit();
-    if (!is_connected() || !m_odds_target.has_value() || (unit == nullptr)) {
+    if (!is_connected() || (unit == nullptr)) {
+        return;
+    }
+    if ((m_fire_aim == Fire_aim::any_hex) && m_pointed_hex.has_value()) {
+        const Command_result now = check(Ranged_attack_command{.unit = unit->id, .target = m_pointed_hex.value()});
+        m_has_terrain_odds = calculate_terrain_odds(m_tiles, m_known.get_state(), *unit, m_pointed_hex.value(), now, m_terrain_odds);
+    }
+    if (!m_odds_target.has_value()) {
         return;
     }
     const Tile_coordinate target = m_odds_target.value();
@@ -381,6 +411,10 @@ void Player_control::update_fire_range(const Unit& unit)
         m_fire_range.center   = unit.location;
         m_fire_range.distance = get_mode_values(m_tiles, unit).range;
         find_fire_targets(m_tiles, m_known.get_state(), unit, m_fire_range.targets);
+        m_fire_range.other_hexes.clear();
+        if (m_fire_aim == Fire_aim::any_hex) {
+            find_other_fire_hexes(m_tiles, m_known.get_state(), unit, m_fire_range.other_hexes);
+        }
     }
 }
 

@@ -47,6 +47,13 @@ public:
     Tile_coordinate              center;
     int                          distance{0};
     std::vector<Tile_coordinate> targets;     // hexes with enemies in sight
+    std::vector<Tile_coordinate> other_hexes; // rule R21: the others that it can fire at, while the player aims at any hex
+};
+
+// Which hexes the player means with a shot
+enum class Fire_aim : unsigned int {
+    enemies_in_sight = 0,
+    any_hex // rule R21
 };
 
 // What the map, the selection and the reports show: the game of a player or a replay. Nothing here commands.

@@ -169,4 +169,7 @@ private:
 // The hexes with enemies that the unit can fire at now, each once; state is of a Known_state. Clears and fills out_targets.
 void find_fire_targets(const Tiles& tiles, const Game_state& state, const Unit& unit, std::vector<Tile_coordinate>& out_targets);
 
+// Rule R21: the explored hexes in range without anyone that the player sees, for a unit that can fire now. Clears and fills out_hexes.
+void find_other_fire_hexes(const Tiles& tiles, const Game_state& state, const Unit& unit, std::vector<Tile_coordinate>& out_hexes);
+
 } // namespace hextiles

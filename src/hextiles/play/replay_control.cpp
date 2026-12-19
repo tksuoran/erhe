@@ -389,6 +389,10 @@ void Replay_control::add_reports()
     m_report_view.turn           = state.turn;
     m_report_view.round          = state.round;
     m_report_view.current_player = state.current_player;
+    m_report_view.player_counts.clear();
+    if (state.winner != no_player) {
+        count_players(m_tiles, state, m_report_view.player_counts);
+    }
     m_report_view.own_units.clear();
     for (const Unit& unit : state.units) {
         if ((m_view_player == no_player) || (unit.player == m_view_player)) {
@@ -414,10 +418,11 @@ void Replay_control::update_view(const Step_kind kind)
     }
     const Replay& replay = m_replay.value();
     if (m_view_player == no_player) {
-        make_full_view(replay.get_state(), replay.get_events(), m_view);
+        make_full_view(m_tiles, replay.get_state(), replay.get_events(), m_view);
     } else {
         make_player_view(m_tiles, replay.get_state(), m_view_player, replay.get_events(), m_view);
     }
+    count_players(m_tiles, replay.get_state(), m_player_counts);
     const Unit* const unit = m_view.find_own_unit(m_selected_unit);
     if (unit != nullptr) {
         m_selected_hex = unit->location;
@@ -552,6 +557,11 @@ auto Replay_control::get_index_entry(const std::size_t command) const -> const R
 auto Replay_control::get_report_build_count() const -> int
 {
     return m_report_build_count;
+}
+
+auto Replay_control::get_player_counts() const -> std::span<const Player_count>
+{
+    return m_player_counts;
 }
 
 auto Replay_control::get_fire_range() const -> const Fire_range*

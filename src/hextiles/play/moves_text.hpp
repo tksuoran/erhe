@@ -51,6 +51,7 @@ private:
     void write_city      (const Unit& city, std::string& out_text);
     void write_neighbors (const Player_control& control, const Unit& unit, std::string& out_text);
     void write_fire      (const Player_control& control, const Unit& unit, std::string& out_text);
+    void write_terrain_fire(const Unit& unit, std::string& out_text) const;
     void write_cargo     (const Unit& unit, std::string& out_text);
     void write_capture   (const Unit& unit, std::string& out_text);
     void write_mode      (const Unit& unit, std::string& out_text);

@@ -66,6 +66,7 @@ void read_parameters(const nlohmann::json& json, Game_parameters& parameters)
     parameters.starting_technology   = json.value("starting_technology",   parameters.starting_technology);
     parameters.technology_factor     = json.value("technology_factor",     parameters.technology_factor);
     parameters.production_factor     = json.value("production_factor",     parameters.production_factor);
+    parameters.max_turn_count        = json.value("max_turn_count",        parameters.max_turn_count);
 }
 
 }
@@ -182,6 +183,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("drag_map"  )) { return run_drag_map  (step.at("drag_map"  )); }
     if (step.contains("wheel"     )) { return run_wheel     (step.at("wheel"     )); }
     if (step.contains("key"       )) { return run_key       (step.at("key"       )); }
+    if (step.contains("hold_shift")) { return run_hold_shift(step.at("hold_shift")); }
     if (step.contains("presentation_time")) { return run_presentation_time(step.at("presentation_time")); }
     if (step.contains("screenshot")) { return run_screenshot(step.at("screenshot")); }
     if (step.contains("view"      )) { return run_view      (step.at("view"      )); }
@@ -552,6 +554,12 @@ auto Input_script::run_drag_map(const nlohmann::json& arguments) -> Step_state
 auto Input_script::run_wheel(const nlohmann::json& arguments) -> Step_state
 {
     m_input.wheel(arguments.get<float>());
+    return Step_state::done;
+}
+
+auto Input_script::run_hold_shift(const nlohmann::json& arguments) -> Step_state
+{
+    m_input.hold_shift(arguments.get<bool>() ? erhe::window::Key_modifier_bit_shift : 0);
     return Step_state::done;
 }
 

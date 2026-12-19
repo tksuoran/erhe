@@ -263,7 +263,7 @@ TEST_F(Agent_server_test, the_outcome_file_tells_how_the_game_goes_for_the_agent
     EXPECT_EQ(read_outcome(directory).at(0), "out");
     ASSERT_NE(clients[0]->send_command(Resign_command{}), no_request);
     ASSERT_TRUE(run_until([this]() -> bool { return read_outcome(directory).at(0) != "out"; }));
-    EXPECT_EQ(read_outcome(directory), (std::vector<std::string>{"game_over", "Bot has won"}));
+    EXPECT_EQ(read_outcome(directory), (std::vector<std::string>{"game_over", "Bot has won as the last player left"}));
     host.close();
     ASSERT_TRUE(run_until([this]() -> bool { return server->get_connection().get_state() == Connection_state::ended; }));
     EXPECT_EQ(read_outcome(directory).at(0), "game_over");

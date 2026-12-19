@@ -237,6 +237,10 @@ auto Host_session::get_public_status() const -> Public_status
     status.round          = m_state.round;
     status.current_player = m_state.current_player;
     status.winner         = m_state.winner;
+    status.win_reason     = get_win_reason(m_state);
+    if (m_state.winner != no_player) {
+        count_players(m_tiles, m_state, status.player_counts);
+    }
     for (std::size_t player = 0; player < m_state.players.size(); ++player) {
         status.eliminated[player] = m_state.players[player].eliminated;
     }

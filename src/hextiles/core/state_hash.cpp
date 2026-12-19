@@ -87,13 +87,16 @@ void add_value(Content_hash& hash, const Game_parameters& parameters)
 {
     const auto& [
         seed, coastal_city_count, land_city_count, minimum_city_distance, starting_city_count, protection_turn_count,
-        starting_technology, technology_factor, production_factor
+        starting_technology, technology_factor, production_factor, max_turn_count
     ] = parameters;
     add_all(
         hash,
         seed, coastal_city_count, land_city_count, minimum_city_distance, starting_city_count, protection_turn_count,
         starting_technology, technology_factor, production_factor
     );
+    if (max_turn_count != 0) { // the hash of a game without one is that of older recordings
+        hash.add(max_turn_count);
+    }
 }
 
 void add_value(Content_hash& hash, const Unit& unit)

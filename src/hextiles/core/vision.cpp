@@ -89,4 +89,15 @@ auto get_witness_mask(const Tiles& tiles, const Game_state& state, const Unit& u
     return mask;
 }
 
+auto get_hex_witness_mask(const Tiles& tiles, const Game_state& state, const Tile_coordinate position) -> uint32_t
+{
+    uint32_t mask = 0u;
+    for (const Unit& unit : state.units) {
+        if ((unit.carrier == no_unit_id) && (state.map.distance(unit.location, position) <= get_mode_values(tiles, unit).vision_range)) {
+            mask |= 1u << static_cast<uint32_t>(unit.player);
+        }
+    }
+    return mask;
+}
+
 } // namespace hextiles

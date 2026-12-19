@@ -9,6 +9,7 @@
 #include "oracle_explorer.hpp"
 #include "player_control.hpp"
 #include "replay_control.hpp"
+#include "report.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
 
@@ -111,6 +112,12 @@ void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_
     summary["current_player"] = view.current_player;
     summary["winner"]         = view.winner;
     summary["technology"]     = view.technology;
+    summary["win_reason"]     = describe_win_reason(get_win_reason(view));
+    summary["max_turn_count"] = view.parameters.max_turn_count;
+    summary["player_counts"]  = nlohmann::json::array(); // as Player_view has them
+    for (const Player_count& count : view.player_counts) {
+        summary["player_counts"].push_back(nlohmann::json{{"cities", count.cities}, {"units", count.units}});
+    }
     summary["map"]            = nlohmann::json::array({view.known_terrain.terrain.width(), view.known_terrain.terrain.height()});
 
     summary["players"] = nlohmann::json::array();
@@ -303,7 +310,18 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
         for (const Tile_coordinate target : fire_range->targets) {
             summary["fire_range"]["targets"].push_back(to_json(target));
         }
+        summary["fire_range"]["other_hexes"] = nlohmann::json::array();
+        for (const Tile_coordinate position : fire_range->other_hexes) {
+            summary["fire_range"]["other_hexes"].push_back(to_json(position));
+        }
     }
+    const Terrain_odds* const terrain_odds = control.get_terrain_odds();
+    summary["terrain_odds"] = (terrain_odds == nullptr) ? nlohmann::json{} : nlohmann::json{
+        {"target",      to_json(terrain_odds->target)},
+        {"chance",      terrain_odds->chance},
+        {"chance_text", terrain_odds->chance_text},
+        {"note",        terrain_odds->note}
+    };
     const Attack_odds* const odds = control.get_attack_odds();
     summary["attack_odds"] = (odds == nullptr) ? nlohmann::json{} : nlohmann::json{
         {"unit",               odds->unit},
@@ -399,6 +417,7 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
             {"message",     recording.message},
             {"is_finished", recording.is_finished},
             {"winner",      recording.winner},
+            {"win_reason",  describe_win_reason(recording.win_reason)},
             {"turn",        recording.turn},
             {"file_size",   recording.file_size},
             {"players",     nlohmann::json::array()}

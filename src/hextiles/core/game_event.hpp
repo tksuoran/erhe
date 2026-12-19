@@ -18,10 +18,11 @@ enum class Event_type : unsigned int {
     game_won,
     ranged_attack,       // unit at location fires at other_location
     building_finished,   // unit has changed the terrain at location after some rounds; amount is the Building
-    building_ended       // without a result; cause tells why
+    building_ended,      // without a result; cause tells why
+    terrain_damaged      // by a shot of the player at the hex at location, which is the terrain type amount now; about no unit
 };
 
-constexpr int event_type_count = 10;
+constexpr int event_type_count = 11;
 
 // Why a unit was damaged or destroyed, or does not go on building
 enum class Event_cause : unsigned int {
@@ -36,10 +37,11 @@ enum class Event_cause : unsigned int {
     disbanded,
     new_order,
     no_bridge_end,
-    unit_could_not_stay // on the new terrain
+    unit_could_not_stay, // on the new terrain
+    turn_limit           // of a game that was won by it
 };
 
-constexpr int event_cause_count = 12;
+constexpr int event_cause_count = 13;
 
 enum class Battle_side_index : unsigned int {
     attacker = 0, // in the hex of the unit that attacks
@@ -89,8 +91,8 @@ public:
     Tile_coordinate location      {0, 0};
     Tile_coordinate other_location{0, 0};
     int             amount        {0};
-    uint32_t        seen_by       {0};          // a bit for each player who saw the unit at the moment of the event
-    uint32_t        other_seen_by {0};          // the same for the opponent, when the cause is a ranged attack
+    uint32_t        seen_by       {0};          // a bit for each player who saw the unit, or the damaged terrain, at the moment of the event
+    uint32_t        other_seen_by {0};          // the same for the opponent, when the cause is a ranged attack, or for who damaged the terrain
 
     // Of an attack and a ranged attack only: who took part, and every strike in order
     std::vector<Battle_participant> participants;
@@ -104,7 +106,7 @@ public:
 
 [[nodiscard]] auto c_str(Event_cause cause) -> const char*;
 
-// The player takes part in the event or saw its unit
+// The player takes part in the event or saw its unit, or the damaged terrain
 [[nodiscard]] auto is_known_to(const Game_event& event, int player) -> bool;
 
 } // namespace hextiles

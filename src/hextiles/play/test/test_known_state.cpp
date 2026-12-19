@@ -95,7 +95,9 @@ TEST_F(Known_state_test, answers_for_a_ranged_attack_as_far_as_the_player_sees)
         return known.check(get_tiles(), command);
     };
     EXPECT_EQ(check(artillery, target),    Command_result::ok);
-    EXPECT_EQ(check(artillery, submerged), Command_result::no_enemy_seen);
+    EXPECT_EQ(check(artillery, submerged), Command_result::target_not_explored);
+    EXPECT_EQ(check(artillery, Tile_coordinate{10, 10}), Command_result::ok);
+    EXPECT_EQ(check(artillery, Tile_coordinate{ 9, 10}), Command_result::own_unit_in_target);
     EXPECT_EQ(check(artillery, home),      Command_result::target_not_in_range);
     EXPECT_EQ(check(spotter,   target),    Command_result::no_ranged_attack);
     EXPECT_EQ(known.get_state().find_unit(artillery)->shots_fired, 0);

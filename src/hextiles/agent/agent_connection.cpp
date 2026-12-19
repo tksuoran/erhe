@@ -4,6 +4,7 @@
 #include "agent_log.hpp"
 #include "agent_tools.hpp"
 #include "protocol.hpp"
+#include "report.hpp"
 #include "tiles.hpp"
 
 #include <fmt/format.h>
@@ -188,7 +189,7 @@ void Agent_connection::follow_game(const Player_view& view)
     if (view.winner != no_player) {
         drop_ticket(); // the game is over: nothing to come back to
         if (m_outcome.get() != Agent_outcome::game_over) {
-            m_outcome.set(Agent_outcome::game_over, fmt::format("{} has won", view.players[static_cast<std::size_t>(view.winner)].name));
+            m_outcome.set(Agent_outcome::game_over, fmt::format("{} has won {}", view.players[static_cast<std::size_t>(view.winner)].name, describe_win_reason(get_win_reason(view))));
         }
     } else if (view.players[static_cast<std::size_t>(view.player)].eliminated && (m_outcome.get() != Agent_outcome::out)) {
         m_outcome.set(Agent_outcome::out, "the player is out and the game goes on");

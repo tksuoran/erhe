@@ -89,7 +89,20 @@ TEST_F(Report_test, ranged_attacks)
 
     // A third player who sees only the unit that fires
     event = Known_event{.type = Event_type::ranged_attack, .player = 1, .unit = 5, .unit_type = 25, .location = Tile_coordinate{1, 2}};
-    EXPECT_EQ(get_text(event), "Bob's Artillery at (1, 2) fired at another player.");
+    EXPECT_EQ(get_text(event), "Bob's Artillery at (1, 2) fired at something that you do not see.");
+
+    // At terrain (rule R21)
+    event = Known_event{
+        .type = Event_type::ranged_attack, .player = 0, .unit = 5, .unit_type = 25, .location = Tile_coordinate{1, 2}, .other_location = Tile_coordinate{1, 6}
+    };
+    EXPECT_EQ(get_text(event), "Your Artillery at (1, 2) fired at the terrain at (1, 6).");
+    event = Known_event{.type = Event_type::terrain_damaged, .player = 0, .location = Tile_coordinate{1, 6}, .amount = 22};
+    EXPECT_EQ(get_text(event), "The terrain at (1, 6) was damaged by your shot and is a broken road now.");
+    event.player = 1;
+    EXPECT_EQ(get_text(event), "The terrain at (1, 6) was damaged by a shot of Bob and is a broken road now.");
+    event.player = no_player;
+    event.amount = 41;
+    EXPECT_EQ(get_text(event), "The terrain at (1, 6) was damaged by a shot from out of sight and is a forest now.");
 
     event = Known_event{
         .type = Event_type::unit_damaged, .cause = Event_cause::ranged_attack, .player = 0, .unit = 5, .unit_type = 2, .location = Tile_coordinate{1, 2}, .amount = 2
@@ -140,7 +153,11 @@ TEST_F(Report_test, cities_and_the_end)
     );
     EXPECT_EQ(get_text(Known_event{.type = Event_type::player_eliminated, .player = 0}), "You are out of the game.");
     EXPECT_EQ(get_text(Known_event{.type = Event_type::player_eliminated, .player = 1}), "Bob is out of the game.");
-    EXPECT_EQ(get_text(Known_event{.type = Event_type::game_won,          .player = 1}), "Bob has won the game!");
+    EXPECT_EQ(get_text(Known_event{.type = Event_type::game_won,          .player = 1}), "Bob has won the game as the last player left!");
+    view.player_counts = {Player_count{.cities = 1, .units = 12}, Player_count{.cities = 3, .units = 1}};
+    const Known_event by_limit{.type = Event_type::game_won, .cause = Event_cause::turn_limit, .player = 0};
+    EXPECT_EQ(get_text(by_limit), "You have won the game by the turn limit! Ann 1 city 12 units, Bob 3 cities 1 unit");
+    EXPECT_EQ(make_report(get_tiles(), view, by_limit, Report_wording::ids).text, "You have won the game by the turn limit! P1 1 city 12 units, P2 3 cities 1 unit");
 }
 
 TEST_F(Report_test, a_city_without_a_name_is_told_by_its_place)

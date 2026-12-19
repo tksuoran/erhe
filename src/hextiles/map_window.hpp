@@ -129,12 +129,18 @@ public:
     float            opacity     {1.0f};
 };
 
+enum class Shift_key : unsigned int {
+    released = 0,
+    pressed
+};
+
 class Map_window : public erhe::imgui::Framebuffer_window
 {
 public:
     // For a click of the left or the right button on a hex; a drag is no click
     using Click_handler   = std::function<void(Tile_coordinate position, erhe::window::Mouse_button button)>;
     using Hover_handler   = std::function<void(std::optional<Tile_coordinate> position)>;  // when the hex under the pointer changes
+    using Shift_handler   = std::function<void(Shift_key shift_key)>; // when the key changes while no text is entered; released when the window is hidden
     using Tooltip_handler = std::function<void(Tile_coordinate position, glm::vec2 center, float half_height)>; // in the window of the application
 
     Map_window(
@@ -166,6 +172,7 @@ public:
     void set_sprites      (std::span<const Map_sprite> sprites);
     void set_click_handler  (Click_handler handler);
     void set_hover_handler  (Hover_handler handler);
+    void set_shift_handler  (Shift_handler handler);
     void set_tooltip_handler(Tooltip_handler handler); // called inside the window while the pointer is on a hex
 
     // Commands
@@ -213,6 +220,7 @@ private:
     [[nodiscard]] auto find_tile_center(Tile_coordinate tile) const -> glm::vec2;  // in the content, from its top left
 
     void handle_mouse();
+    void set_shift   (Shift_key shift_key);
     void set_hover_tile(std::optional<Tile_coordinate> position);
     void draw_markers();
     void draw_edge    (const Map_marker& marker, Pixel_coordinate corners) const; // at every copy
@@ -254,6 +262,8 @@ private:
     std::vector<Map_sprite>       m_sprites;
     Click_handler                 m_click_handler;
     Hover_handler                 m_hover_handler;
+    Shift_handler                 m_shift_handler;
+    Shift_key                     m_shift_key{Shift_key::released};
     Tooltip_handler               m_tooltip_handler;
 
     bool                          m_is_hovered    {false};

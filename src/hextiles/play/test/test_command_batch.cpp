@@ -211,7 +211,7 @@ TEST_F(Command_batch_test, the_end_of_the_game_ends_the_batch)
 {
     const std::string text = run({"resign", "end_round"});
     EXPECT_TRUE(text.starts_with("1 ok\n2 REFUSED 'end_round' game_over: ")) << text;
-    EXPECT_TRUE(has(text, "GAME OVER, P2 won")) << text;
+    EXPECT_TRUE(has(text, "GAME OVER, P2 won as the last player left: P1 0 cities 0 units, P2 1 city 1 unit\n")) << text;
     EXPECT_TRUE(tools.is_wait_over());
 }
 

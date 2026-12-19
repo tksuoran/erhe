@@ -29,6 +29,7 @@ public:
     int      starting_technology  {33};
     int      technology_factor    {10};
     int      production_factor    {10};
+    int      max_turn_count       {0}; // rule R19: after this turn the cities decide; 0 is none, else more than protection_turn_count
 
     auto operator==(const Game_parameters& other) const -> bool = default;
 };
@@ -60,6 +61,23 @@ public:
     int             build_rounds_left  {0};          // own rounds that have to begin until it is built
 
     auto operator==(const Unit& other) const -> bool = default;
+};
+
+// What decides at the turn limit (rule R19)
+class Player_count
+{
+public:
+    int cities{0};
+    int units {0}; // without the cities
+
+    auto operator==(const Player_count& other) const -> bool = default;
+};
+
+// Why the game is over
+enum class Win_reason : unsigned int {
+    none = 0, // it is not
+    last_player,
+    turn_limit
 };
 
 class Player
@@ -118,6 +136,16 @@ public:
 
 [[nodiscard]] auto is_city        (const Tiles& tiles, const Unit& unit) -> bool;
 [[nodiscard]] auto get_mode_values(const Tiles& tiles, const Unit& unit) -> Mode_values;
+
+// For each player; clears and fills out_counts. Secret while the game runs: who has the most cities is for the players to guess.
+void count_players(const Tiles& tiles, const Game_state& state, std::vector<Player_count>& out_counts);
+
+// With the turn limit somebody else is still in the game
+[[nodiscard]] auto get_win_reason(const Game_state& state) -> Win_reason;
+[[nodiscard]] auto get_win_reason(int winner, int living_player_count) -> Win_reason;
+
+// How many turns the game has until its limit, the given one included; 0 without a limit and after it
+[[nodiscard]] auto get_turns_left(int max_turn_count, int turn) -> int;
 
 // The player of the unit learns the terrain within the vision range of the unit; a carried unit sees nothing
 void reveal_terrain(const Tiles& tiles, Game_state& state, const Unit& unit);

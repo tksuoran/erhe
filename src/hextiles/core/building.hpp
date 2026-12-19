@@ -50,6 +50,10 @@ constexpr int building_count = 5; // without none
 // At the start of an own round: one round less, and after the last one the terrain is there or the owner is told why not
 void advance_building(Rule_context& context, unit_id_t id);
 
+// Puts the terrain into the hex, with a shape that fits (place_terrain()). Units there come up where it does not hide them, and
+// every player who sees a changed hex now learns it.
+void change_terrain(Rule_context& context, Tile_coordinate position, terrain_t terrain);
+
 // The unit does something else now; nothing happens to one that does not build
 void end_building(Rule_context& context, Unit& unit, Event_cause cause);
 

@@ -270,6 +270,20 @@ auto State_text::get_sites() const -> const std::vector<City_site>&
     return m_sites.get_sites();
 }
 
+// Rule R19; how many cities the others have is not told
+auto State_text::describe_turn_limit(const Player_view& view) const -> std::string
+{
+    const int max_turn_count = view.parameters.max_turn_count;
+    if (max_turn_count == 0) {
+        return {};
+    }
+    const std::ptrdiff_t city_count = std::count_if(view.own_units.begin(), view.own_units.end(), [this](const Unit& unit) -> bool { return is_city(m_tiles, unit); });
+    const int            turns_left = get_turns_left(max_turn_count, view.turn);
+    return (turns_left > 0)
+        ? fmt::format(" Turn limit {}: {} left with this one, you have {} cit{}.", max_turn_count, turns_left, city_count, (city_count == 1) ? "y" : "ies")
+        : fmt::format(" The turn limit {} ended in a tie: the game ends with the first turn that breaks it, you have {} cit{}.", max_turn_count, city_count, (city_count == 1) ? "y" : "ies");
+}
+
 auto State_text::make_status(const Player_control& control, const Agent_orders& agent_orders, const Session& session) const -> std::string
 {
     const Player_view&     view       = *control.get_view();
@@ -284,7 +298,10 @@ auto State_text::make_status(const Player_control& control, const Agent_orders& 
         text += fmt::format(" round {} of {}", view.round, get_round_count(parameters, view.turn));
     }
     if (view.winner != no_player) {
-        return text + fmt::format(": GAME OVER, {}\n", (view.winner == view.player) ? std::string{"you won"} : to_player_text(view.winner) + " won");
+        return text + fmt::format(
+            ": GAME OVER, {} won {}: {}\n", (view.winner == view.player) ? std::string{"you"} : to_player_text(view.winner),
+            describe_win_reason(get_win_reason(view)), describe_player_counts(view, Report_wording::ids)
+        );
     }
     if (view.players.at(static_cast<std::size_t>(view.player)).eliminated) {
         return text + ": you are out of the game\n";
@@ -298,7 +315,7 @@ auto State_text::make_status(const Player_control& control, const Agent_orders& 
     if (view.turn <= parameters.protection_turn_count) {
         text += fmt::format(" No attacks before turn {}.", parameters.protection_turn_count + 1);
     }
-    text += '\n';
+    text += describe_turn_limit(view) + '\n';
     if (!is_own) {
         return text;
     }

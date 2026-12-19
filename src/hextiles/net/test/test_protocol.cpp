@@ -104,7 +104,7 @@ TEST(Protocol, a_full_view_update_comes_back_from_its_text)
 
 TEST(Protocol, the_other_host_messages_come_back_from_their_text)
 {
-    const Public_parameters parameters{1, 2, 3, 4, 5, 6, 7, 8};
+    const Public_parameters parameters{1, 2, 3, 4, 5, 6, 7, 8, 9};
     const std::vector<std::string> names{"A", "B"};
     const std::vector<Seat_kind>   kinds{Seat_kind::agent, Seat_kind::bot};
 
@@ -172,9 +172,9 @@ TEST(Protocol, a_join_of_another_version_is_read_whatever_else_it_has)
     const std::optional<Client_message> message = decode_client_message(R"({"type":"join","version":1,"nickname":[]})");
     ASSERT_TRUE(message.has_value());
     EXPECT_EQ(std::get<Join_message>(message.value()).version, 1);
-    const std::optional<Client_message> rejoin = decode_client_message(R"({"type":"rejoin","version":8,"token":[]})");
+    const std::optional<Client_message> rejoin = decode_client_message(R"({"type":"rejoin","version":9,"token":[]})");
     ASSERT_TRUE(rejoin.has_value());
-    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).version, 8);
+    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).version, 9);
 }
 
 TEST(Protocol, bad_client_messages_are_refused)
@@ -194,33 +194,33 @@ TEST(Protocol, bad_client_messages_are_refused)
         std::string("\0\0\0", 3),
         "\xff\xfe",
         "{\"type\":\"join\",\"version\":7,\"definition_hash\":5,\"name\":\"\xff\",\"kind\":0}",
-        R"({"type":"join","version":7,"definition_hash":5,"name":"\ud800","kind":0})",
+        R"({"type":"join","version":8,"definition_hash":5,"name":"\ud800","kind":0})",
         R"({"type":"welcome","token":"x"})",
         R"({"type":1})",
         R"({"type":["join"]})",
         R"({"type":"join"})",
-        R"({"type":"join","version":7})",
-        R"({"type":"join","version":7,"name":"A","kind":0})",
-        R"({"type":"join","version":7,"definition_hash":-5,"name":"A","kind":0})",
-        R"({"type":"join","version":7,"definition_hash":"5","name":"A","kind":0})",
-        R"({"type":"join","version":7,"definition_hash":18446744073709551616,"name":"A","kind":0})",
-        R"({"type":"join","version":7,"definition_hash":5,"name":"A"})",
+        R"({"type":"join","version":8})",
+        R"({"type":"join","version":8,"name":"A","kind":0})",
+        R"({"type":"join","version":8,"definition_hash":-5,"name":"A","kind":0})",
+        R"({"type":"join","version":8,"definition_hash":"5","name":"A","kind":0})",
+        R"({"type":"join","version":8,"definition_hash":18446744073709551616,"name":"A","kind":0})",
+        R"({"type":"join","version":8,"definition_hash":5,"name":"A"})",
         R"({"type":"rejoin"})",
-        R"({"type":"rejoin","version":7})",
-        R"({"type":"rejoin","version":7,"definition_hash":5})",
-        R"({"type":"rejoin","version":7,"token":"x"})",
-        R"({"type":"rejoin","version":7,"definition_hash":5,"token":5})",
-        R"({"type":"rejoin","version":7,"definition_hash":5,"token":null})",
-        R"({"type":"rejoin","version":7,"definition_hash":5.0,"token":"x"})",
+        R"({"type":"rejoin","version":8})",
+        R"({"type":"rejoin","version":8,"definition_hash":5})",
+        R"({"type":"rejoin","version":8,"token":"x"})",
+        R"({"type":"rejoin","version":8,"definition_hash":5,"token":5})",
+        R"({"type":"rejoin","version":8,"definition_hash":5,"token":null})",
+        R"({"type":"rejoin","version":8,"definition_hash":5.0,"token":"x"})",
         R"({"type":"away","away_players":[1]})",
         R"({"type":"join","version":"1","name":"A"})",
-        R"({"type":"join","version":7.0,"name":"A","kind":0})",
+        R"({"type":"join","version":8.0,"name":"A","kind":0})",
         R"({"type":"join","version":-1,"name":"A"})",
         R"({"type":"join","version":1e999,"name":"A"})",
         R"({"type":"join","version":18446744073709551615,"name":"A"})",
         R"({"type":"join","version":99999999999999999999999999,"name":"A"})",
-        R"({"type":"join","version":7,"definition_hash":5,"name":{"a":1},"kind":0})",
-        R"({"type":"join","version":7,"definition_hash":5,"name":null,"kind":0})",
+        R"({"type":"join","version":8,"definition_hash":5,"name":{"a":1},"kind":0})",
+        R"({"type":"join","version":8,"definition_hash":5,"name":null,"kind":0})",
         R"({"type":"command"})",
         R"({"type":"command","request":1})",
         R"({"type":"command","request":-1,"command":{"name":"end_round"}})",
@@ -272,6 +272,7 @@ TEST(Protocol, every_message_with_one_bad_field_is_refused)
     const std::string start = encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .player_names = {"A"}, .player_kinds = {Seat_kind::human}});
     const std::string view  = encode(
         View_update{
+            .player_counts = {Player_count{.cities = 3, .units = 4}},
             .own_units   = {Unit{.id = 1}},
             .enemy_units = {Enemy_unit{.id = 2}},
             .events      = {Known_event{.location = Tile_coordinate{1, 1}, .participants = {Battle_participant{.unit = 1}}, .strikes = {Strike{}}}}
@@ -327,7 +328,7 @@ TEST(Protocol, kinds_and_the_role_of_the_host_are_in_range)
         EXPECT_EQ(std::get<Join_message>(join.value()).kind, kind);
     }
     for (const std::string& kind : {"-1", "3", "\"bot\"", "1.0", "null", "[1]", "18446744073709551615"}) {
-        EXPECT_FALSE(decode_client_message(R"({"type":"join","version":7,"definition_hash":5,"name":"A","kind":)" + kind + "}").has_value()) << kind;
+        EXPECT_FALSE(decode_client_message(R"({"type":"join","version":8,"definition_hash":5,"name":"A","kind":)" + kind + "}").has_value()) << kind;
     }
     const std::vector<std::string> names{"A", "B"};
     const auto is_taken = [&names](const std::vector<Seat_kind>& kinds, const Host_role role) -> bool {

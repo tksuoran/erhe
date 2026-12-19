@@ -22,6 +22,7 @@ void set_parameters(const Public_parameters& from, Game_parameters& to)
     to.starting_technology   = from.starting_technology;
     to.technology_factor     = from.technology_factor;
     to.production_factor     = from.production_factor;
+    to.max_turn_count        = from.max_turn_count;
 }
 
 }

@@ -3,6 +3,8 @@
 #include "game/game.hpp"
 #include "game/ui_style.hpp"
 #include "game_recording.hpp"
+#include "game_rules.hpp"
+#include "game_state.hpp"
 #include "menu_window.hpp"
 #include "tile_renderer.hpp"
 
@@ -11,6 +13,8 @@
 #include <fmt/format.h>
 #include <imgui/imgui.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -117,7 +121,7 @@ void Game_window::observer_imgui(Host_session& host)
         ImGui::Spacing();
         const std::vector<std::string>& names = host.get_lobby().player_names;
         if (status.winner != no_player) {
-            ImGui::TextWrapped("%s has won the game", names[status.winner].c_str());
+            ImGui::TextWrapped("%s has won the game %s", names[status.winner].c_str(), describe_win_reason(status.win_reason));
         } else {
             ImGui::TextWrapped("Turn %d, round %d of %s", status.turn, status.round, names[status.current_player].c_str());
         }
@@ -161,10 +165,13 @@ void Game_window::reviewing_imgui()
             const bool    is_out = view->players[static_cast<std::size_t>(player)].eliminated;
             const ImVec4& color  = ImGui::GetStyle().Colors[(player == view->current_player) ? ImGuiCol_Text : ImGuiCol_TextDisabled];
             ImGui::TextColored(color, "%s%s%s", recording->header.players[static_cast<std::size_t>(player)].name.c_str(), get_note(recording->header.players[static_cast<std::size_t>(player)].kind), is_out ? " (out of the game)" : "");
+            count_imgui(replay.get_player_counts(), player);
         }
         if (replay.is_finished() && (view->winner != no_player)) {
             ImGui::Spacing();
-            ImGui::TextWrapped("%s has won the game", view->players[static_cast<std::size_t>(view->winner)].name.c_str());
+            ImGui::TextWrapped("%s has won the game %s", view->players[static_cast<std::size_t>(view->winner)].name.c_str(), describe_win_reason(get_win_reason(*view)));
+        } else {
+            turn_limit_imgui(*view);
         }
     }
     ImGui::Spacing();
@@ -191,6 +198,7 @@ void Game_window::observer_players_imgui(Host_session& host)
         ImGui::SameLine();
         const ImVec4& color = ImGui::GetStyle().Colors[(player == current_player) ? ImGuiCol_Text : ImGuiCol_TextDisabled];
         ImGui::TextColored(color, "%s%s%s", lobby.player_names[player].c_str(), get_note(lobby.player_kinds[player]), is_out ? " (out of the game)" : "");
+        count_imgui((view != nullptr) ? m_game.get_replay_control().get_player_counts() : std::span<const Player_count>{status.player_counts}, player);
         if (!status.eliminated[player] && host.is_away(player)) {
             away_imgui(lobby.player_names[player], player);
         }
@@ -215,6 +223,7 @@ void Game_window::turn_imgui(const Player_view& view)
         if (!has_won) {
             ImGui::TextWrapped("%s has won the game", view.players[view.winner].name.c_str());
         }
+        ImGui::TextWrapped("The game ended %s", describe_win_reason(get_win_reason(view)));
     } else if (view.current_player == view.player) {
         big_text("Your turn", good_color);
     } else {
@@ -231,6 +240,38 @@ void Game_window::turn_imgui(const Player_view& view)
     ImGui::Text("Technology %d", view.technology);
     if (view.turn <= view.parameters.protection_turn_count) {
         ImGui::TextDisabled("No attacks until turn %d", view.parameters.protection_turn_count + 1);
+    }
+    turn_limit_imgui(view);
+}
+
+// Rule R19. Who has the most cities is not told while the game runs, only the own count.
+void Game_window::turn_limit_imgui(const Player_view& view)
+{
+    const int max_turn_count = view.parameters.max_turn_count;
+    if ((max_turn_count == 0) || (view.winner != no_player)) {
+        return;
+    }
+    const int turns_left = get_turns_left(max_turn_count, view.turn);
+    if (turns_left > 0) {
+        ImGui::Text("%d turn%s left of %d", turns_left, (turns_left == 1) ? "" : "s", max_turn_count);
+    } else {
+        ImGui::TextWrapped("The turn limit %d ended in a tie: the first turn that breaks it is the last", max_turn_count);
+    }
+    ImGui::SetItemTooltip("Then the player with the most cities wins, with equal cities the one with the most units");
+    if (view.player != no_player) {
+        const std::ptrdiff_t city_count = std::count_if(
+            view.own_units.begin(), view.own_units.end(), [this](const Unit& unit) -> bool { return is_city(m_game.get_tiles(), unit); }
+        );
+        ImGui::Text("You have %d cit%s", static_cast<int>(city_count), (city_count == 1) ? "y" : "ies");
+    }
+}
+
+// Nothing without the counts
+void Game_window::count_imgui(const std::span<const Player_count> counts, const int player)
+{
+    if (static_cast<std::size_t>(player) < counts.size()) {
+        const Player_count& count = counts[static_cast<std::size_t>(player)];
+        ImGui::TextDisabled("      %d cit%s, %d unit%s", count.cities, (count.cities == 1) ? "y" : "ies", count.units, (count.units == 1) ? "" : "s");
     }
 }
 
@@ -289,6 +330,7 @@ void Game_window::players_imgui(const Player_view& view)
         } else {
             ImGui::TextDisabled("%s%s", public_player.name.c_str(), note);
         }
+        count_imgui(view.player_counts, player);
         if (is_away) {
             away_imgui(public_player.name, player);
         }
@@ -387,6 +429,14 @@ void Game_window::leave_imgui()
     }
 }
 
+void Game_window::outcome_counts_imgui(const Player_view& view)
+{
+    for (int player = 0; player < static_cast<int>(view.player_counts.size()); ++player) {
+        const Player_count& count = view.player_counts[static_cast<std::size_t>(player)];
+        ImGui::BulletText("%s: %d cit%s, %d unit%s", view.players[static_cast<std::size_t>(player)].name.c_str(), count.cities, (count.cities == 1) ? "y" : "ies", count.units, (count.units == 1) ? "" : "s");
+    }
+}
+
 void Game_window::outcome_imgui(const Player_view* const view)
 {
     if (!m_has_shown_outcome) {
@@ -408,11 +458,13 @@ void Game_window::outcome_imgui(const Player_view* const view)
         }
     } else if (view->winner == view->player) {
         big_text("Victory!", good_color);
-        ImGui::TextUnformatted("You are the last player in the game.");
+        ImGui::Text("You have won %s.", describe_win_reason(get_win_reason(*view)));
+        outcome_counts_imgui(*view);
     } else {
         big_text("Defeat", bad_color);
         if (view->winner != no_player) {
-            ImGui::Text("%s has won the game.", view->players[view->winner].name.c_str());
+            ImGui::Text("%s has won the game %s.", view->players[view->winner].name.c_str(), describe_win_reason(get_win_reason(*view)));
+            outcome_counts_imgui(*view);
         } else {
             ImGui::TextUnformatted("You have lost your last unit and city. The others play on.");
             if (m_game.get_host_session() != nullptr) {

@@ -145,22 +145,28 @@ TEST_F(Ranged_attack, the_distance_is_above_one_and_up_to_the_range_also_over_th
     EXPECT_EQ(position, (Tile_coordinate{10, 13}));
 }
 
-TEST_F(Ranged_attack, a_hidden_enemy_gets_the_answer_of_an_empty_hex)
+TEST_F(Ranged_attack, an_enemy_out_of_sight_gets_the_answer_of_an_empty_hex)
 {
     place();
     const Tile_coordinate empty    {12, 10};
     const Tile_coordinate submerged{10,  8};
     const Tile_coordinate aside    { 8, 11};
     add(1, submarine_type, submerged);
-    EXPECT_EQ(fire(artillery, empty), Command_result::no_enemy_seen);
+    state.known_terrain[0].learn(empty,     state.map.get_terrain_tile(empty));
+    state.known_terrain[0].learn(submerged, state.map.get_terrain_tile(submerged));
+    state.find_unit(artillery)->shots_fired = -2; // more shots than a round has
+    EXPECT_EQ(fire(artillery, empty), Command_result::ok);
     ASSERT_LE(state.map.distance(beside_target, submerged), 2);
     EXPECT_EQ(fire(artillery, submerged), Command_result::ok);
     state.find_unit(spotter)->location = aside;
     ASSERT_GT(state.map.distance(aside, submerged), 2);
-    EXPECT_EQ(fire(artillery, submerged), Command_result::no_enemy_seen);
+    EXPECT_EQ(fire(artillery, submerged), Command_result::ok);
+    for (const Known_event& event : reduce_all(0)) {
+        EXPECT_EQ(event.other_player, no_player);
+    }
     state.remove_unit(spotter);
-    EXPECT_EQ(fire(artillery, target), Command_result::no_enemy_seen); // the artillery sees 2 hexes
-    EXPECT_EQ(state.find_unit(artillery)->shots_fired, 1);
+    EXPECT_EQ(fire(artillery, target), Command_result::ok); // the artillery sees 2 hexes
+    EXPECT_EQ(state.find_unit(artillery)->shots_fired, 2);
 }
 
 TEST_F(Ranged_attack, strike_values)

@@ -131,7 +131,11 @@ void check_events(const Game_state& state, const std::vector<Game_event>& events
         ++coverage.events[static_cast<std::size_t>(event.type)];
         ++coverage.causes[static_cast<std::size_t>(event.cause)];
         ASSERT_NE(event.player, no_player);
-        ASSERT_TRUE(is_known_to(event, event.player));
+        ASSERT_TRUE(is_known_to(event, event.player) || (event.type == Event_type::terrain_damaged));
+        if (event.type == Event_type::terrain_damaged) {
+            ASSERT_EQ(count_hex_units(state, event.location), 0);
+            ASSERT_EQ(get_tiles().get_terrain_from_tile(state.map.get_terrain_tile(event.location)), event.amount);
+        }
         if (event.type == Event_type::unit_destroyed) {
             ASSERT_EQ(state.find_unit(event.unit), nullptr);
             ASSERT_NE(event.cause, Event_cause::none);
@@ -217,8 +221,8 @@ TEST(Random_game, the_state_stays_consistent)
     }
     for (std::size_t i = 0; i < coverage.causes.size(); ++i) {
         const Event_cause cause = static_cast<Event_cause>(i);
-        // The first is no random command, the others need bridges (test_building.cpp)
-        if ((cause != Event_cause::resigned) && (cause != Event_cause::no_bridge_end) && (cause != Event_cause::unit_could_not_stay)) {
+        // The first is no random command, the second needs the parameter (test_turn_limit.cpp), the others need bridges (test_building.cpp)
+        if ((cause != Event_cause::resigned) && (cause != Event_cause::turn_limit) && (cause != Event_cause::no_bridge_end) && (cause != Event_cause::unit_could_not_stay)) {
             EXPECT_GT(coverage.causes[i], 0) << i;
         }
     }

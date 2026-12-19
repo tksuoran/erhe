@@ -103,6 +103,7 @@ public:
     [[nodiscard]] auto get_client_session() -> Client_session*;
     [[nodiscard]] auto get_control       () -> Player_control&;
     [[nodiscard]] auto get_replay_control() -> Replay_control&;    // open while this computer observes a game
+    [[nodiscard]] auto get_tiles         () const -> const Tiles&;
     [[nodiscard]] auto get_view_source   () -> Map_view_source&;   // what the windows show: one of these two
     [[nodiscard]] auto get_rejoin_store  () -> Rejoin_store&;
     [[nodiscard]] auto get_connection_store() const -> const Connection_store&;

@@ -17,6 +17,52 @@ constexpr uint64_t odds_seed       = 0x0dd5;
 constexpr double   smallest_chance = 0.005; // is shown as 1 %
 constexpr double   smallest_loss   = 0.05;  // is shown as 0.1
 
+[[nodiscard]] auto describe_shots(const Unit_type& type, const Unit& unit) -> std::string
+{
+    std::string text = fmt::format("Shots left: {} of {}", get_shots_left(type, unit), type.ranged_attack_count_per_turn);
+    if (type.ranged_attack_ammo > 0) {
+        text += fmt::format(", ammunition {} of {}", unit.ammunition, type.ranged_attack_ammo);
+    }
+    return text;
+}
+
+}
+
+auto calculate_terrain_odds(
+    const Tiles&          tiles,
+    const Game_state&     state,
+    const Unit&           unit,
+    const Tile_coordinate target,
+    const Command_result  now,
+    Terrain_odds&         out_odds
+) -> bool
+{
+    const Unit_type& type = tiles.get_unit_type(unit.type);
+    if (
+        (unit.carrier != no_unit_id) ||
+        !is_in_firing_range(type, unit.mode, state.map.distance(unit.location, target)) ||
+        !state.known_terrain[static_cast<std::size_t>(unit.player)].is_known(target) ||
+        std::any_of(state.units.begin(), state.units.end(), [target](const Unit& other) -> bool { return other.location == target; })
+    ) {
+        return false;
+    }
+    const terrain_t     terrain      = tiles.get_terrain_from_tile(state.map.get_terrain_tile(target));
+    const Terrain_type& terrain_type = tiles.get_terrain_type(terrain);
+    out_odds.target      = target;
+    out_odds.unit        = unit.id;
+    out_odds.now         = now;
+    out_odds.chance      = get_terrain_damage_chance(tiles, type, unit.experience, terrain);
+    out_odds.chance_text = (out_odds.chance > 0.0)
+        ? fmt::format(
+            "One shot turns the {} into {}: {:.0f}%",
+            describe_terrain(terrain_type), describe_terrain(tiles.get_terrain_type(terrain_type.damaged_version)), 100.0 * out_odds.chance
+        )
+        : fmt::format("A shot of this unit can not damage the {}", describe_terrain(terrain_type));
+    out_odds.shots_text  = describe_shots(type, unit);
+    out_odds.note        = (now != Command_result::ok)
+        ? fmt::format("Not now: {}", c_str(now))
+        : "No enemy is seen there; one that is there unseen is struck in place of the terrain";
+    return true;
 }
 
 auto get_tone(const Attack_odds& odds) -> Odds_tone
@@ -107,10 +153,7 @@ auto Attack_odds_calculator::calculate(
         : "Assumed: new enemy units, no damage seen";
     out_odds.shots_text.clear();
     if (is_ranged) {
-        out_odds.shots_text = fmt::format("Shots left: {} of {}", out_odds.shots_left, attacker_type.ranged_attack_count_per_turn);
-        if (attacker_type.ranged_attack_ammo > 0) {
-            out_odds.shots_text += fmt::format(", ammunition {} of {}", unit.ammunition, attacker_type.ranged_attack_ammo);
-        }
+        out_odds.shots_text = describe_shots(attacker_type, unit);
     }
     add_notes(out_odds);
     return true;

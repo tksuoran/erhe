@@ -3,6 +3,7 @@
 #include "game/game.hpp"
 #include "game/ui_style.hpp"
 #include "menu_window.hpp"
+#include "game_state.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 
@@ -83,7 +84,7 @@ void Replays_window::refresh()
         if (summary.recording_status == Recording_status::ok) {
             row.can_open = true;
             if (summary.is_finished) {
-                row.result = (summary.winner != no_player) ? fmt::format("{} won", summary.players[static_cast<std::size_t>(summary.winner)].name) : std::string{"No winner"};
+                row.result = (summary.winner != no_player) ? fmt::format("{} won{}", summary.players[static_cast<std::size_t>(summary.winner)].name, (summary.win_reason == Win_reason::turn_limit) ? " by the turn limit" : "") : std::string{"No winner"};
                 row.state  = (summary.turn > 0) ? fmt::format("Turn {}", summary.turn) : std::string{};
             } else {
                 row.result = "Not finished";

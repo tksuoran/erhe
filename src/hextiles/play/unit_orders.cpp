@@ -82,6 +82,23 @@ void find_fire_targets(const Tiles& tiles, const Game_state& state, const Unit& 
     }
 }
 
+void find_other_fire_hexes(const Tiles& tiles, const Game_state& state, const Unit& unit, std::vector<Tile_coordinate>& out_hexes)
+{
+    out_hexes.clear();
+    const Known_terrain& known_terrain = state.known_terrain[static_cast<std::size_t>(unit.player)];
+    const int            range         = get_mode_values(tiles, unit).range;
+    state.map.hex_circle(
+        unit.location, 2, range,
+        [&state, &unit, &known_terrain, &out_hexes](const Tile_coordinate position) -> void {
+            const bool is_free = std::none_of(state.units.begin(), state.units.end(), [position](const Unit& other) -> bool { return other.location == position; });
+            const bool is_new  = std::find(out_hexes.begin(), out_hexes.end(), position) == out_hexes.end(); // a small torus has a hex twice
+            if (is_free && is_new && known_terrain.is_known(position) && (state.map.distance(unit.location, position) > 1)) {
+                out_hexes.push_back(position);
+            }
+        }
+    );
+}
+
 void Unit_orders::clear()
 {
     m_skipped .clear();

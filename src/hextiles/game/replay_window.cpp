@@ -3,6 +3,7 @@
 #include "tile_renderer.hpp"
 
 #include "game/ui_style.hpp"
+#include "report.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -121,6 +122,15 @@ void Replay_window::status_imgui(const Player_view& view)
         ImGui::SameLine(0.0f, 2.0f * column_spacing);
         beside_title();
         ImGui::TextDisabled("No attacks until turn %d", view.parameters.protection_turn_count + 1);
+    }
+    if (view.winner != no_player) {
+        ImGui::SameLine(0.0f, 2.0f * column_spacing);
+        beside_title();
+        ImGui::Text("The game ended %s", describe_win_reason(get_win_reason(view)));
+    } else if (view.parameters.max_turn_count > 0) {
+        ImGui::SameLine(0.0f, 2.0f * column_spacing);
+        beside_title();
+        ImGui::TextDisabled("Turn limit %d", view.parameters.max_turn_count);
     }
     if (!m_control.get_error().empty()) {
         ImGui::TextColored(bad_color, "%s", m_control.get_error().c_str());

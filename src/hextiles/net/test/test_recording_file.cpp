@@ -359,6 +359,8 @@ TEST_F(Recording_file_test, a_line_that_no_game_writes_refuses_the_file_before_a
         "{\"type\":\"turn_end\",\"position\":1}",
         "{\"type\":\"end\",\"winner\":1,\"turn\":1,\"commands\":77}",
         "{\"type\":\"end\",\"winner\":9,\"turn\":1,\"commands\":1}",
+        "{\"type\":\"end\",\"winner\":1,\"reason\":\"luck\",\"turn\":1,\"commands\":1}",
+        "{\"type\":\"end\",\"winner\":1,\"reason\":7,\"turn\":1,\"commands\":1}",
         "[1,2,3]",
         "42",
         "not json at all",
@@ -562,7 +564,54 @@ TEST_F(Recording_file_test, a_winner_that_is_not_among_the_players_does_not_end_
     summary = read_recording_summary(get_tiles(), path);
     EXPECT_TRUE(summary.is_finished);
     EXPECT_EQ(summary.winner, 1);
+    EXPECT_EQ(summary.win_reason, Win_reason::none); // the file does not tell
     EXPECT_NE(read_recording_file(get_tiles(), path).recording_status, Recording_status::locked);
+}
+
+// Rule R19
+TEST_F(Recording_file_test, a_game_that_the_turn_limit_ends)
+{
+    const std::vector<Recorded_player> players{{.name = "Ann", .kind = Seat_kind::bot}, {.name = "Bob", .kind = Seat_kind::agent}};
+    const std::vector<std::string>     names{"Ann", "Bob"};
+    const Map                          map        = make_random_game_map(Start::with_city);
+    Game_parameters                    parameters = make_random_game_parameters(3, Start::with_city);
+    parameters.max_turn_count = 3;
+    Game_recording recording{.header = make_recording_header(get_tiles(), map, parameters, players)};
+    Game_state     state;
+    ASSERT_EQ(create_game(get_tiles(), map, parameters, names, state), Setup_result::ok);
+    std::unique_ptr<Recording_writer> writer = std::make_unique<Recording_writer>();
+    ASSERT_TRUE(writer->open(directory, recording.header, get_tiles().get_definition_texts(), 1'750'000'000));
+    std::vector<Game_event> events;
+    const unit_id_t         unit = std::find_if(state.units.begin(), state.units.end(), [](const Unit& u) -> bool { return (u.player == 0) && !is_city(get_tiles(), u); })->id;
+    ASSERT_EQ(execute_and_record(get_tiles(), state, 0, Command_issuer::player, Disband_command{.unit = unit}, recording, events), Command_result::ok); // no tie
+    writer->write_command(get_tiles(), state, recording.commands.size(), recording.commands.back());
+    while ((state.winner == no_player) && (recording.commands.size() < 100)) {
+        ASSERT_EQ(execute_and_record(get_tiles(), state, state.current_player, Command_issuer::player, End_round_command{}, recording, events), Command_result::ok);
+        writer->write_command(get_tiles(), state, recording.commands.size(), recording.commands.back());
+    }
+    EXPECT_EQ(state.winner, 1);
+    EXPECT_EQ(state.turn,   3);
+    EXPECT_FALSE(writer->has_failed()) << writer->get_error();
+    const std::filesystem::path path = writer->get_path();
+    writer.reset();
+
+    const Recording_summary summary = read_recording_summary(get_tiles(), path);
+    EXPECT_TRUE(summary.is_finished);
+    EXPECT_EQ(summary.winner,     1);
+    EXPECT_EQ(summary.win_reason, Win_reason::turn_limit);
+    EXPECT_EQ(summary.turn,       3);
+    const std::string      text   = read_text(path);
+    const Recording_result result = read_recording_text(get_tiles(), text);
+    ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
+    EXPECT_TRUE(*result.recording == recording);
+    Replay replay{get_tiles(), *result.recording};
+    EXPECT_EQ(replay.go_to(recording.commands.size()), recording.commands.size()) << replay.get_error();
+    EXPECT_EQ(replay.get_state().winner, 1);
+
+    // A file of an older program has no such parameter
+    const Recording_result older = read_recording_text(get_tiles(), replace_first(text, "\"max_turn_count\":3,", ""));
+    ASSERT_EQ(older.recording_status, Recording_status::ok) << older.message;
+    EXPECT_EQ(older.recording->header.parameters.max_turn_count, 0);
 }
 
 TEST_F(Recording_file_test, notes_after_the_end_of_the_game_do_not_hide_it_from_the_list)

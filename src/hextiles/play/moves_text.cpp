@@ -278,6 +278,48 @@ void Moves_text::write_fire(const Player_control& control, const Unit& unit, std
     if (odds.empty()) {
         out_text += "no enemy in sight in range\n";
     }
+    if (now == Command_result::ok) {
+        write_terrain_fire(unit, out_text);
+    }
+}
+
+// Rule R21: the nearest hex of each terrain that a shot can damage, the likeliest first
+void Moves_text::write_terrain_fire(const Unit& unit, std::string& out_text) const
+{
+    class Target
+    {
+    public:
+        Tile_coordinate hex;
+        terrain_t       terrain{0};
+        double          chance {0.0};
+    };
+    const Unit_type&             type = m_tiles.get_unit_type(unit.type);
+    std::vector<Tile_coordinate> hexes; // nearest first
+    find_other_fire_hexes(m_tiles, m_state, unit, hexes);
+    std::vector<Target> targets;
+    for (const Tile_coordinate hex : hexes) {
+        const terrain_t terrain   = m_tiles.get_terrain_from_tile(m_state.map.get_terrain_tile(hex));
+        const double    chance    = get_terrain_damage_chance(m_tiles, type, unit.experience, terrain);
+        const bool      is_listed = std::any_of(
+            targets.begin(), targets.end(),
+            [this, terrain](const Target& other) -> bool { return m_names.get_terrain_type(other.terrain) == m_names.get_terrain_type(terrain); }
+        );
+        if ((chance > 0.0) && !is_listed) {
+            targets.push_back(Target{.hex = hex, .terrain = terrain, .chance = chance});
+        }
+    }
+    if (targets.empty()) {
+        return;
+    }
+    std::stable_sort(targets.begin(), targets.end(), [](const Target& lhs, const Target& rhs) -> bool { return lhs.chance > rhs.chance; });
+    std::string text;
+    for (const Target& target : targets) {
+        text += fmt::format(
+            "{} {} at {} {} to {}", text.empty() ? "" : ",", m_names.get_terrain_type(target.terrain), to_text(target.hex), to_percent(target.chance),
+            m_names.get_terrain_type(m_tiles.get_terrain_type(target.terrain).damaged_version)
+        );
+    }
+    out_text += fmt::format("a shot where nobody is can damage terrain, the nearest of each kind:{}\n", text);
 }
 
 // Who can take the unit, and whom it can take

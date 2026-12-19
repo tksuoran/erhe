@@ -27,6 +27,7 @@ public:
     int starting_technology  {0};
     int technology_factor    {0};
     int production_factor    {0};
+    int max_turn_count       {0};
 
     auto operator==(const Public_parameters& other) const -> bool = default;
 };
@@ -100,7 +101,10 @@ public:
     std::vector<Unit>          own_units;         // in the order of their ids, cargo included
     std::vector<Enemy_unit>    enemy_units;       // in the order of their ids
     std::vector<Known_event>   events;            // news of the last update, oldest first
+    std::vector<Player_count>  player_counts;     // when the game is over, for each player; empty while it runs, but for make_full_view()
 };
+
+[[nodiscard]] auto get_win_reason(const Player_view& view) -> Win_reason;
 
 // What a view is before its first update: an unknown map
 [[nodiscard]] auto make_empty_view(

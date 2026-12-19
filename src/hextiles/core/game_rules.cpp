@@ -10,6 +10,7 @@
 #include "tiles.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -226,25 +227,57 @@ void eliminate_players(Rule_context& context)
     }
 }
 
+// Rule R19; no_player while the best two are equal in both
+auto find_turn_limit_winner(const Tiles& tiles, const Game_state& state) -> int
+{
+    std::vector<Player_count> counts;
+    count_players(tiles, state, counts);
+    int  winner  = no_player;
+    bool is_tied = false;
+    for (int player = 0; player < state.get_player_count(); ++player) {
+        if (state.players[player].eliminated) {
+            continue;
+        }
+        const std::pair<int, int> count{counts[player].cities, counts[player].units};
+        const std::pair<int, int> best = (winner != no_player) ? std::pair<int, int>{counts[winner].cities, counts[winner].units} : std::pair<int, int>{-1, -1};
+        is_tied = (count == best) || (is_tied && (count < best));
+        winner  = (count > best) ? player : winner;
+    }
+    return is_tied ? no_player : winner;
+}
+
 // The current player is out and the game goes on without it
 auto must_skip_current_player(const Game_state& state) -> bool
 {
     return (state.winner == no_player) && state.players[state.current_player].eliminated;
 }
 
-void advance_player(Game_state& state)
+// The first round of the next player; at the end of a turn the turn limit can end the game instead, in that turn
+void advance_player(Rule_context& context)
 {
-    const int previous_player = state.current_player;
+    Game_state& state       = context.state;
+    int         next_player = state.current_player;
+    bool        is_turn_end = false;
     do {
-        ++state.current_player;
-        if (state.current_player == state.get_player_count()) {
-            state.current_player = 0;
-            ++state.turn;
+        ++next_player;
+        if (next_player == state.get_player_count()) {
+            next_player = 0;
+            is_turn_end = true;
         }
-    } while (
-        state.players[state.current_player].eliminated &&
-        (state.current_player != previous_player)
-    );
+    } while (state.players[next_player].eliminated && (next_player != state.current_player));
+
+    const int max_turn_count = state.parameters.max_turn_count;
+    if (is_turn_end && (max_turn_count > 0) && (state.turn >= max_turn_count)) {
+        state.winner = find_turn_limit_winner(context.tiles, state);
+        if (state.winner != no_player) {
+            add_player_event(context, Event_type::game_won, state.winner);
+            context.events.back().cause = Event_cause::turn_limit;
+            return;
+        }
+    }
+    state.current_player = next_player;
+    state.turn          += is_turn_end ? 1 : 0;
+    state.round          = 1;
 }
 
 auto execute_command(Rule_context& context, const int player, const End_round_command&) -> Command_result
@@ -254,10 +287,11 @@ auto execute_command(Rule_context& context, const int player, const End_round_co
     if (state.round < get_round_count(state.parameters, state.turn)) {
         ++state.round;
     } else {
-        advance_player(state);
-        state.round = 1;
+        advance_player(context);
     }
-    begin_round(context.tiles, state, context.events);
+    if (state.winner == no_player) {
+        begin_round(context.tiles, state, context.events);
+    }
     return Command_result::ok;
 }
 
@@ -299,7 +333,8 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::no_shot_left:           return "The unit can not fire again in this round";
         case Command_result::out_of_ammunition:      return "The unit is out of ammunition";
         case Command_result::no_fire_from_city:      return "The unit can not fire from a city";
-        case Command_result::no_enemy_seen:          return "No enemy is seen in the target";
+        case Command_result::target_not_explored:    return "The target is not explored";
+        case Command_result::own_unit_in_target:     return "An own unit is in the target";
         case Command_result::no_low_mode:            return "The unit can not hide or dive";
         case Command_result::no_low_mode_here:       return "The unit can not hide or dive on this terrain";
         case Command_result::already_in_mode:        return "The unit is in that mode already";
@@ -365,9 +400,10 @@ auto execute(
     }
     eliminate_players(context);
     if (must_skip_current_player(state)) {
-        advance_player(state);
-        state.round = 1;
-        begin_round(tiles, state, out_events);
+        advance_player(context);
+        if (state.winner == no_player) {
+            begin_round(tiles, state, out_events);
+        }
     }
     return result;
 }
@@ -500,8 +536,10 @@ void begin_round(const Tiles& tiles, Game_state& state, std::vector<Game_event>&
         if (!must_skip_current_player(state)) {
             return;
         }
-        advance_player(state);
-        state.round = 1;
+        advance_player(context);
+        if (state.winner != no_player) {
+            return;
+        }
     }
 }
 

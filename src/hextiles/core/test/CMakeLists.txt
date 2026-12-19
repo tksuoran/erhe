@@ -29,6 +29,8 @@ add_executable(${_target}
     test_resign.cpp
     test_round_start.cpp
     test_state_hash.cpp
+    test_terrain_damage.cpp
+    test_turn_limit.cpp
     test_turn_order.cpp
     test_view_update.cpp
     test_vision.cpp

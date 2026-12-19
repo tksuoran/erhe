@@ -188,6 +188,11 @@ void Join_window::lobby_imgui(const Lobby_state& lobby, const int own_player)
         ImGui::Text("Technology at the start: %d",          p.starting_technology);
         ImGui::Text("Technology factor: %d",                p.technology_factor);
         ImGui::Text("Production factor: %d",                p.production_factor);
+        if (p.max_turn_count > 0) {
+            ImGui::Text("Turn limit: %d, then the most cities win", p.max_turn_count);
+        } else {
+            ImGui::TextUnformatted("No turn limit");
+        }
     }
     ImGui::Spacing();
     ImGui::TextColored(waiting_color, "Waiting for the host to start the game");

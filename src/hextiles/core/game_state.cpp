@@ -114,6 +114,31 @@ auto get_mode_values(const Tiles& tiles, const Unit& unit) -> Mode_values
     return get_mode_values(tiles.get_unit_type(unit.type), unit.mode);
 }
 
+void count_players(const Tiles& tiles, const Game_state& state, std::vector<Player_count>& out_counts)
+{
+    out_counts.assign(state.players.size(), Player_count{});
+    for (const Unit& unit : state.units) {
+        Player_count& count = out_counts[static_cast<std::size_t>(unit.player)];
+        ++(is_city(tiles, unit) ? count.cities : count.units);
+    }
+}
+
+auto get_win_reason(const Game_state& state) -> Win_reason
+{
+    const auto is_living = [](const Player& player) -> bool { return !player.eliminated; };
+    return get_win_reason(state.winner, static_cast<int>(std::count_if(state.players.begin(), state.players.end(), is_living)));
+}
+
+auto get_win_reason(const int winner, const int living_player_count) -> Win_reason
+{
+    return (winner == no_player) ? Win_reason::none : (living_player_count > 1) ? Win_reason::turn_limit : Win_reason::last_player;
+}
+
+auto get_turns_left(const int max_turn_count, const int turn) -> int
+{
+    return std::max(0, max_turn_count - turn + 1);
+}
+
 void reveal_terrain(const Tiles& tiles, Game_state& state, const Unit& unit)
 {
     if (unit.carrier != no_unit_id) {

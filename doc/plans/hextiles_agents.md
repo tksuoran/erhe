@@ -296,7 +296,7 @@ Step 6b, second commit (A20, sound) is built: `doc/hextiles.md` "Sound". It was 
 user.
 
 Step 5b, first commit (the rule R15 of `hextiles_mvp.md` with network and tests, every strike in the events) is built: `doc/hextiles.md`
-"Connections", "Recording and replay", "Animation". A player fires only at a hex where it sees an enemy (O7).
+"Connections", "Recording and replay", "Animation".
 
 Step 5b, second commit (firing from the map, odds, oracle, matchups, bot) is built: `doc/hextiles.md` "Playing", "Attack odds", "Battle
 oracle", "Bot". For step 7: `check_fire()` and `find_fire_targets()` (`play/unit_orders.hpp`) tell what a unit can fire at.

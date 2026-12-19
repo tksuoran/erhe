@@ -389,6 +389,29 @@ TEST_F(Map_animation_test, a_shot_from_out_of_sight_shows_only_the_target)
     EXPECT_EQ(animation.get_moments().size(), 1u);
 }
 
+// Rule R21: a shot that shows no strike explodes once in its hex, whatever the viewer learns of the terrain
+TEST_F(Map_animation_test, a_shot_at_terrain_explodes_in_the_hex)
+{
+    const Known_event shot{
+        .type = Event_type::ranged_attack, .player = 0, .unit = unit_a, .unit_type = 25, .location = Tile_coordinate{5, 5}, .other_location = Tile_coordinate{5, 9},
+        .participants = {Battle_participant{.unit = unit_a, .unit_type = 25}}
+    };
+    const Known_event damage{.type = Event_type::terrain_damaged, .location = Tile_coordinate{5, 9}, .amount = 22};
+    add(unit_a, 0, Tile_coordinate{5, 5}, 25);
+    jump();
+    for (const std::vector<Known_event>& events : {std::vector<Known_event>{shot}, std::vector<Known_event>{shot, damage}, std::vector<Known_event>{damage}}) {
+        wait(1.0);
+        animation.clear_moments();
+        step.events = events;
+        next();
+        ASSERT_EQ(get_explosions().size(), 1u);
+        EXPECT_EQ(get_explosions()[0].position, (Tile_coordinate{5, 9}));
+        ASSERT_EQ(animation.get_moments().size(), 1u);
+        EXPECT_EQ(animation.get_moments()[0].kind, Moment_kind::explosion);
+        EXPECT_NEAR(get_length(), Map_animation::explosion_s, 0.003);
+    }
+}
+
 TEST_F(Map_animation_test, terrain_damage_comes_after_the_slide)
 {
     for (const Event_type type : {Event_type::unit_damaged, Event_type::unit_destroyed}) {

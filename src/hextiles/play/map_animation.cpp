@@ -193,9 +193,19 @@ auto Map_animation::find_last_strike(const unit_id_t unit) -> Explosion*
     return (i != m_new_explosions.rend()) ? &*i : nullptr;
 }
 
+// For a shot that shows no strike: the same when a unit that the viewer does not see was struck as when nobody is there
+void Map_animation::explode_hex(const Tile_coordinate position)
+{
+    m_new_explosions.push_back(Explosion{.unit = Unit_place{.location = position}});
+}
+
 // Each strike is an explosion on the unit that it strikes
 void Map_animation::find_strikes(const Known_event& event)
 {
+    if (event.strikes.empty() && (event.type == Event_type::ranged_attack) && event.other_location.has_value()) {
+        explode_hex(event.other_location.value());
+        return;
+    }
     const double share = std::min(1.0, longest_battle_s / (explosion_s * static_cast<double>(std::max<std::size_t>(1, event.strikes.size()))));
     for (const Strike& strike : event.strikes) {
         const Battle_participant& target      = event.participants[static_cast<std::size_t>(strike.target)];
@@ -219,6 +229,17 @@ void Map_animation::find_explosions(const View_step& step)
     for (const Known_event& event : step.events) {
         if (is_battle(event.type)) {
             find_strikes(event);
+            continue;
+        }
+        if (event.type == Event_type::terrain_damaged) {
+            const bool has_exploded = std::any_of(
+                m_new_explosions.begin(),
+                m_new_explosions.end(),
+                [&event](const Explosion& explosion) -> bool { return explosion.unit.location == event.location.value(); }
+            );
+            if (!has_exploded) { // for who does not know of the shot
+                explode_hex(event.location.value());
+            }
             continue;
         }
         const bool is_destroyed = event.type == Event_type::unit_destroyed;

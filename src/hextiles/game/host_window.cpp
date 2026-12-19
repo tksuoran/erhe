@@ -353,6 +353,13 @@ void Host_window::parameters_imgui()
         drag("Starting Technology",      p.starting_technology,   0, 66);
         drag("Technology Factor",        p.technology_factor,     5, 20);
         drag("Production Factor",        p.production_factor,     5, 20);
+        const int old_max_turn_count = p.max_turn_count;
+        drag("Turn Limit",               p.max_turn_count,        0, highest_max_turn_count);
+        ImGui::SetItemTooltip("After this turn the player with the most cities wins, with equal cities the one with the most units. 0 is no limit.");
+        // A limit has at least one turn with attacks; below that a drag goes on to 0 or comes from it
+        if ((p.max_turn_count > 0) && (p.max_turn_count <= p.protection_turn_count)) {
+            p.max_turn_count = (p.max_turn_count < old_max_turn_count) ? 0 : (p.protection_turn_count + 1);
+        }
         ImGui::EndTable();
     }
     ImGui::SetNextItemWidth(220.0f);

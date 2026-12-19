@@ -32,7 +32,7 @@ Groups; without an --only-* option all of them run:
   --only-ranged  ranged attacks: the oracle window in its ranged mode against the values of hextiles_sim, and a game in which
                  a gun fires from the map: the range, the odds before the shot, the explosion, the shot that is refused, and
                  what the other player is told; a unit that hides in sight of the other player, and is disbanded;
-                 a road, a fortress and a bridge that are built with the keys and the buttons
+                 a road, a fortress and a bridge that are built with the keys and the buttons; a gun that breaks the road
   --only-agents  hextiles_agent processes, which have to be beside hextiles, driven through standard input and output against a host that
                  observes: the protocol and the tools before the game, a game of two agents to a winner with a lost connection and a process
                  that is killed and started again, a capture, a refused agent, a bot process; what the results name is compared with the replay
@@ -1925,7 +1925,7 @@ def check_ranged_attack(host, client):
     gun = bring_gun(host, client)
     select_unit(host, gun)
     view = host.play({"point_map": {"x": 5, "y": 5}})
-    check(distance(view, gun["location"], target) == 5 and view["fire_range"] == {"distance": 10, "targets": [target]}, f"the map shows the range and the target {view['fire_range']}")
+    check(distance(view, gun["location"], target) == 5 and view["fire_range"] == {"distance": 10, "targets": [target], "other_hexes": []}, f"the map shows the range and the target {view['fire_range']}")
     host.play(map_view(3.0, center=gun["location"]), {"point_map": {"x": 5, "y": 5}})
     host.screenshot("51_range")
     check_odds_of_a_shot(host, gun, target)
@@ -2031,6 +2031,7 @@ def check_hiding_and_disbanding(host, client):
 GROUP_TILES = 56
 ROAD_GROUP, COAST_GROUP = 0, 4
 FORTRESS_TILE = 19
+BROKEN_ROAD_TILE = 22
 BRIDGE_TILES = (11, 12, 13)
 BUILDING_HEXES = ((84, 10), (85, 10), (85, 11))  # a coast hex of the map the program starts with, and two plains next to it and to each other
 
@@ -2120,11 +2121,43 @@ def check_building(host, client):
     check(not any("buil" in report["text"] for report in client.view["reports"][report_count:]), "the client is told nothing of it")
 
 
+def check_terrain_damage(host, client):
+    """The gun of the host breaks its own road with Shift and a right click (rule R21); without Shift the gun goes there."""
+    road = list(BUILDING_HEXES[1])
+    gun = units_of_type(host.view, "Coast Gun")[0]
+    select_unit(host, gun)
+    report_count = len(client.play()["reports"])
+    view = host.play({"hold_shift": True}, map_view(3.0, center=gun["location"]), point_hex(road))
+    host.screenshot("62_shift_range")
+    check(road in view["fire_range"]["other_hexes"] and view["fire_range"]["targets"] == [], f"with Shift the map shows {len(view['fire_range']['other_hexes'])} hexes to fire at, the road too")
+    check(view["terrain_odds"]["chance_text"] == "One shot turns the road into broken road: 38%", f"and the odds of a shot at it: {view['terrain_odds']}")
+    old_tile = view["map_window"]["hover_terrain"]
+    shots = 0
+    while terrain_tile(host, road) == old_tile and shots < 60:
+        if own_unit(host.view, gun["id"])["shots_left"] == 0:
+            host.play({"hold_shift": False})
+            finish_turn(host, client)
+            finish_turn(client, host)
+            select_unit(host, own_unit(host.view, gun["id"]))
+            host.play({"hold_shift": True})
+        view = host.play(click_hex(road, "right"))
+        shots += 1
+    check(view["message"] == "" and terrain_tile(host, road) == BROKEN_ROAD_TILE, f"after {shots} shots the road is broken")
+    view = host.play({"hold_shift": False}, {"point_map": {"x": 5, "y": 5}})
+    texts = [report["text"] for report in view["reports"]]
+    check(view["fire_range"] is None or view["fire_range"]["other_hexes"] == [], "without Shift only enemies are marked")
+    check(any("fired at the terrain at (85, 10)" in text for text in texts) and "The terrain at (85, 10) was damaged by your shot and is a broken road now." in texts, f"and the reports say it: {texts[-2:]}")
+    host.play(map_view(8.0, center=road), {"point_map": {"x": 5, "y": 5}}, {"wait": {"animating": False}})
+    host.screenshot("63_broken_road")
+    check(len(client.play()["reports"]) == report_count, "the client, which sees neither, is told nothing")
+
+
 def check_ranged(host, client, players):
     check_ranged_oracle(host)
     check_ranged_attack(host, client)
     check_hiding_and_disbanding(host, client)
     check_building(host, client)
+    check_terrain_damage(host, client)
     for player in players:
         check(player.quit() == 0, f"{player.name} ends without a failed step")
 
@@ -2912,6 +2945,7 @@ def play_agent_games(host, players):
         proxy.close()
     play_capture_game(host)
     play_bot_game(host)
+    play_turn_limit_game(host)
 
 
 def start_agent_game(host, tag, parameters, names, extra=None, with_full_lobby=None):
@@ -3077,6 +3111,45 @@ def play_bot_game(host):
         check(bot.process.wait(timeout=60) == 0, "the bot process ends with 0 when the game is over")
         check(ann.end_input() == 0, "and the agent at the end of its input")
         check(bot.stdout_lines == [], "the bot process writes nothing to standard output")
+    finally:
+        for agent in agents:
+            agent.stop()
+
+
+def play_turn_limit_game(host):
+    """Rule R19: two agents play to the turn limit, and the one that has given up a unit loses."""
+    limit = 4
+    agents, view = start_agent_game(host, "g4", dict(SHORT_GAME_PARAMETERS, protection_turn_count=2, max_turn_count=limit), AGENT_NAMES)
+    try:
+        ann, bob = agents
+        check("after turn 4 the player with the most cities wins" in ann.call("get_rules")[1], "the rules tell the turn limit")
+        ann.skip_count = bob.skip_count = 0  # of command_and_end_round()
+        texts = {}
+        for turn in range(1, limit + 1):
+            for agent in agents:
+                _, text = agent.call("wait", {"timeout_s": 50})
+                texts[agent.name, turn] = text
+                unit = re.search(r"need an order: (u\d+)", text)
+                commands = [f"disband {unit.group(1)}"] if (turn == 1 and agent is bob) else []
+                texts[agent.name, "last"] = command_and_end_round(agent, commands, [])
+        check(all(f"Turn limit 4: {limit + 1 - turn} left with this one, you have 1 city." in texts[name, turn] for name in AGENT_NAMES for turn in range(1, limit + 1)),
+              f"the status line has the turns left and the own cities: {texts['Ann', 3].splitlines()[0]}")
+        running = "".join(text for (_, key), text in texts.items() if key != "last")
+        check(re.search(r"P[12] \d+ cit", running) is None, "nobody is told how many cities the other one has")
+        ends = [agent.call("get_state")[1] for agent in agents]
+        result = re.search(r"turn 4: GAME OVER, you won by the turn limit: (P1 1 city \d+ units?, P2 1 city \d+ units?)", ends[0])
+        check(result is not None and f"P1 won by the turn limit: {result.group(1)}" in ends[1], f"after turn 4 both are told who has won, why and the counts: {ends[1].splitlines()[0]}")
+        view = host.play(*choose_in_replay("Speed", "As they come"), {"wait": {"game_over": True}})
+        host.screenshot("80_turn_limit")
+        counts = [count["units"] for count in view["player_counts"]]
+        check(view["winner"] == 0 and view["win_reason"] == "by the turn limit" and not any(player["eliminated"] for player in view["players"]) and counts[0] == counts[1] + 1,
+              f"the observer sees the winner, the reason and the counts {view['player_counts']}")
+        check(any(report["text"].startswith("Ann has won the game by the turn limit! Ann 1 city") for report in view["reports"]), "and so does a report")
+        end = read_recording(os.path.join(host.working_directory, view["recording_path"]))[2][-1]
+        check(end["type"] == "end" and end["reason"] == "turn_limit" and end["turn"] == limit, f"the recording has the reason: {end}")
+        with open(os.path.join(bob.state_directory, "outcome.txt"), encoding="utf-8") as file:
+            check(file.read().split("\n")[:2] == ["game_over", "Ann has won by the turn limit"], "and the outcome of an agent")
+        leave_game(host)
     finally:
         for agent in agents:
             agent.stop()
@@ -3397,6 +3470,23 @@ def check_launcher_with_a_host(host, directory):
     check(wait_for_no_process(read_fake_pids(directory)) == [], "no process is left")
 
 
+def check_launcher_turn_limit(host, directory):
+    """--turn-limit: a game that ends by it, with the winner in the output."""
+    recordings = directory + "_recordings"
+    shutil.rmtree(recordings, ignore_errors=True)
+    process, output_path = run_launcher(host, directory, 0, "--host", "--agents", "2", "--map-size", "64x36", "--turn-limit", "2", keep=True)
+    code, text = finish_launcher(process, output_path)
+    check(code != 0 and "--turn-limit is 0, or 3 " in text, f"a turn limit inside the protection is refused: {text.strip().splitlines()[-1]}")
+    process, output_path = run_launcher(host, directory, 0, "--host", "--agents", "2", "--map-size", "64x36", "--turn-limit", "4", "--turn-seconds", "50", "--recordings", recordings,
+                                        "--time-limit-minutes", "5", environment={"FAKE_CLAUDE_DISBAND_NAME": "Ann"})
+    code, text = finish_launcher(process, output_path)
+    print(text, flush=True)
+    check(code == 0 and re.search(r"host: game over in turn 4: P\d has won by the turn limit", text) is not None, "the host tells the winner and the reason")
+    check("the game is over: Bob has won by the turn limit" in text, "and so does the launcher")
+    paths = [os.path.join(recordings, name) for name in os.listdir(recordings)]
+    check(len(paths) == 1 and read_recording(paths[0])[0]["parameters"]["max_turn_count"] == 4, "the recording has the parameter")
+
+
 def play_launcher_games(host, players):
     base = host.working_directory + "_launcher"
     check_dry_run(host, base + "_dry")
@@ -3406,6 +3496,7 @@ def play_launcher_games(host, players):
     check_launcher_out_and_stop(host, base + "_out")
     check_launcher_time_limit(host, base + "_limit")
     check_launcher_with_a_host(host, base + "_host")
+    check_launcher_turn_limit(host, base + "_turns")
 
 
 def main():

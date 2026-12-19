@@ -287,19 +287,12 @@ void attack(Rule_context& context, const unit_id_t unit_id, const Tile_coordinat
 
 namespace {
 
-[[nodiscard]] auto sees_enemy_at(const Tiles& tiles, const Game_state& state, const int player, const Tile_coordinate position) -> bool
+[[nodiscard]] auto has_own_unit_at(const Game_state& state, const int player, const Tile_coordinate position) -> bool
 {
-    const uint32_t player_bit = 1u << static_cast<uint32_t>(player);
     return std::any_of(
         state.units.begin(),
         state.units.end(),
-        [&tiles, &state, player, position, player_bit](const Unit& unit) -> bool {
-            return
-                (unit.player != player) &&
-                (unit.location == position) &&
-                (unit.carrier == no_unit_id) &&
-                ((get_witness_mask(tiles, state, unit) & player_bit) != 0u);
-        }
+        [player, position](const Unit& unit) -> bool { return (unit.player == player) && (unit.location == position); }
     );
 }
 
@@ -329,7 +322,7 @@ namespace {
     return Command_result::ok;
 }
 
-// A hidden enemy gets the same answer as an empty hex
+// The answer is the same whether an enemy that the player does not see is in the target or not
 [[nodiscard]] auto check_ranged_attack(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate target) -> Command_result
 {
     const Unit_type&     unit_type  = tiles.get_unit_type(unit.type);
@@ -347,9 +340,55 @@ namespace {
     if (ready_check != Command_result::ok) {
         return ready_check;
     }
-    return sees_enemy_at(tiles, state, unit.player, target) ? Command_result::ok : Command_result::no_enemy_seen;
+    if (!state.known_terrain[static_cast<std::size_t>(unit.player)].is_known(target)) {
+        return Command_result::target_not_explored;
+    }
+    return has_own_unit_at(state, unit.player, target) ? Command_result::own_unit_in_target : Command_result::ok;
 }
 
+void damage_terrain(Rule_context& context, const unit_id_t unit_id, const Tile_coordinate target)
+{
+    const Tiles&        tiles    = context.tiles;
+    Game_state&         state    = context.state;
+    const Unit&         unit     = *state.find_unit(unit_id);
+    const terrain_t     terrain  = tiles.get_terrain_from_tile(state.map.get_terrain_tile(target));
+    const int           attack   = get_terrain_attack(tiles.get_unit_type(unit.type), unit.experience);
+    const int           strength = get_terrain_strength(tiles, terrain);
+    if ((strength == 0) || (attack <= 0) || (state.random.uniform(attack) < strength)) {
+        return;
+    }
+    const terrain_t damaged = tiles.get_terrain_type(terrain).damaged_version;
+    change_terrain(context, target, damaged);
+    context.events.push_back(
+        Game_event{
+            .type          = Event_type::terrain_damaged,
+            .player        = unit.player,
+            .location      = target,
+            .amount        = damaged,
+            .seen_by       = get_hex_witness_mask(tiles, state, target),
+            .other_seen_by = get_witness_mask(tiles, state, unit)
+        }
+    );
+}
+
+}
+
+auto get_terrain_attack(const Unit_type& unit_type, const int experience) -> int
+{
+    return unit_type.attack[Battle_type::bit_ground] * (experience + 10);
+}
+
+auto get_terrain_strength(const Tiles& tiles, const terrain_t terrain) -> int
+{
+    const Terrain_type& type = tiles.get_terrain_type(terrain);
+    return (type.damaged_version != terrain) ? (type.strength * 10) : 0; // a fortress has a strength and becomes itself
+}
+
+auto get_terrain_damage_chance(const Tiles& tiles, const Unit_type& unit_type, const int experience, const terrain_t terrain) -> double
+{
+    const int attack   = get_terrain_attack(unit_type, experience);
+    const int strength = get_terrain_strength(tiles, terrain);
+    return ((strength > 0) && (attack > strength)) ? (static_cast<double>(attack - strength) / static_cast<double>(attack)) : 0.0;
 }
 
 auto check_fire(const Tiles& tiles, const Game_state& state, const Unit& unit) -> Command_result
@@ -376,7 +415,8 @@ auto execute_command(Rule_context& context, const int player, const Ranged_attac
     Battle_log           log;
     const Fighter        striker  = add_fighter(context, *unit, Battle_side_index::attacker, log);
     std::vector<Fighter> targets  = collect_fighters(context, command.target, Battle_side_index::defender, log);
-    const int            opponent = state.find_unit(targets.front().id)->player;
+    const bool           is_empty = targets.empty();
+    const int            opponent = is_empty ? no_player : state.find_unit(targets.front().id)->player;
     const uint32_t       seen_by  = get_witness_mask(context.tiles, state, *unit); // before the shot, which can destroy who sees the unit
     const std::size_t    first    = context.events.size();
 
@@ -401,6 +441,9 @@ auto execute_command(Rule_context& context, const int player, const Ranged_attac
         if (context.events[i].cause == Event_cause::ranged_attack) {
             context.events[i].other_seen_by = seen_by;
         }
+    }
+    if (is_empty) {
+        damage_terrain(context, command.unit, command.target);
     }
     return Command_result::ok;
 }

@@ -82,6 +82,7 @@ public:
     [[nodiscard]] auto make(const Player_control& control, const Agent_orders& agent_orders, const Session& session, State_detail detail) -> std::string;
 
     // Whose turn it is and what can be done in it
+    [[nodiscard]] auto describe_turn_limit(const Player_view& view) const -> std::string;
     [[nodiscard]] auto make_status(const Player_control& control, const Agent_orders& agent_orders, const Session& session) const -> std::string;
 
     [[nodiscard]] auto get_sites() const -> const std::vector<City_site>&;

@@ -50,6 +50,7 @@ TEST_F(State_hash, changes_with_every_field)
         0, p.seed, p.coastal_city_count, p.land_city_count, p.minimum_city_distance, p.starting_city_count, p.protection_turn_count,
         p.starting_technology, p.technology_factor, p.production_factor
     );
+    check(p.max_turn_count, 40, 9);
     check_numbers(100, state.next_unit_id, state.turn, state.round, state.current_player, state.winner);
     Unit& u = state.units[1];
     check_numbers(

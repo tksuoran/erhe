@@ -42,6 +42,12 @@ public:
 // The view is the one that came with the event
 [[nodiscard]] auto make_report(const Tiles& tiles, const Player_view& view, const Known_event& event, Report_wording wording = Report_wording::names) -> Report;
 
+// "by the turn limit"; empty while the game runs
+[[nodiscard]] auto describe_win_reason(Win_reason reason) -> const char*;
+
+// "Ann 3 cities 10 units, Bob ..." of Player_view::player_counts; empty while the game runs
+[[nodiscard]] auto describe_player_counts(const Player_view& view, Report_wording wording) -> std::string;
+
 class Report_log
 {
 public:

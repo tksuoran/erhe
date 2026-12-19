@@ -20,6 +20,7 @@ class Map_window;
 class Map_view_source;
 class Player_control;
 class Tile_renderer;
+class Terrain_odds;
 class Tiles;
 class Unit;
 
@@ -44,7 +45,8 @@ public:
     [[nodiscard]] auto get_sounds   () const -> const Map_sounds&;
 
     // The odds of an attack on the hex under the pointer, beside it; inside the map window
-    void odds_imgui(const Attack_odds& odds, glm::vec2 center, float half_height);
+    void odds_imgui        (const Attack_odds&  odds, glm::vec2 center, float half_height);
+    void terrain_odds_imgui(const Terrain_odds& odds, glm::vec2 center, float half_height); // of a shot at a hex without an enemy in sight
 
 private:
     [[nodiscard]] auto get_unit_tile(Tile_coordinate position) const -> unit_tile_t; // of the units that are no sprites

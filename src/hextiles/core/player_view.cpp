@@ -18,7 +18,8 @@ auto get_public_parameters(const Game_parameters& parameters) -> Public_paramete
         .protection_turn_count = parameters.protection_turn_count,
         .starting_technology   = parameters.starting_technology,
         .technology_factor     = parameters.technology_factor,
-        .production_factor     = parameters.production_factor
+        .production_factor     = parameters.production_factor,
+        .max_turn_count        = parameters.max_turn_count
     };
 }
 
@@ -52,6 +53,12 @@ auto Player_view::find_enemy_unit(const unit_id_t id) const -> const Enemy_unit*
         [id](const Enemy_unit& unit) -> bool { return unit.id == id; }
     );
     return (i != enemy_units.end()) ? &*i : nullptr;
+}
+
+auto get_win_reason(const Player_view& view) -> Win_reason
+{
+    const auto is_living = [](const Public_player& player) -> bool { return !player.eliminated; };
+    return get_win_reason(view.winner, static_cast<int>(std::count_if(view.players.begin(), view.players.end(), is_living)));
 }
 
 auto make_empty_view(
@@ -94,7 +101,9 @@ namespace {
         );
     };
     const bool knows_attacker = sees_unit || sees_side(Battle_side_index::attacker);
-    const bool knows_defender = is_owner || is_opponent || sees_side(Battle_side_index::defender);
+    const bool is_shot        = event.type == Event_type::ranged_attack;
+    const bool sees_defender  = sees_side(Battle_side_index::defender);
+    const bool knows_defender = (is_owner && !is_shot) || is_opponent || sees_defender;
     if (!knows_attacker && !knows_defender) {
         return std::nullopt;
     }
@@ -112,7 +121,10 @@ namespace {
         known.player = event.player;
     }
     if (knows_defender) {
-        known.other_player   = event.other_player;
+        known.other_player = event.other_player;
+    }
+    // Who fires knows where, but not that somebody unseen is there
+    if (knows_defender || is_owner) {
         known.other_location = event.other_location;
     }
 
@@ -149,6 +161,17 @@ auto reduce_event(const Game_event& event, const int player) -> std::optional<Kn
     }
     Known_event known{.type = event.type, .cause = event.cause, .player = event.player};
     if ((event.type == Event_type::player_eliminated) || (event.type == Event_type::game_won)) {
+        return known; // for everybody, with the cause
+    }
+
+    if (event.type == Event_type::terrain_damaged) {
+        if (!has_player(event.seen_by, player)) {
+            return std::nullopt; // also for who fired
+        }
+        const bool knows_who = (event.player == player) || has_player(event.other_seen_by, player);
+        known.player   = knows_who ? event.player : no_player;
+        known.location = event.location;
+        known.amount   = event.amount;
         return known;
     }
 
@@ -196,6 +219,10 @@ void make_player_view(
     out_view.winner         = state.winner;
     out_view.technology     = state.players[player].technology;
     out_view.known_terrain  = state.known_terrain.at(player);
+    out_view.player_counts.clear();
+    if (state.winner != no_player) {
+        count_players(tiles, state, out_view.player_counts);
+    }
     out_view.visible        = vision.visible;
 
     out_view.own_units.clear();

@@ -1,5 +1,8 @@
 #include "terrain_type.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 namespace hextiles {
 
 auto Terrain_flags::c_char(const uint32_t value) -> char
@@ -30,6 +33,18 @@ auto Terrain_flags::c_str(const uint32_t value) -> const char*
         case bit_connects_to_bridge    : return "Connects to bridge";
         default                        : return "?";
     }
+}
+
+auto describe_terrain(const Terrain_type& terrain) -> std::string
+{
+    std::string       name  = terrain.name;
+    const std::size_t space = name.rfind(' ');
+    const bool        is_broken = name.ends_with(" %");
+    if ((space != std::string::npos) && ((space + 2) == name.size()) && (std::isalpha(static_cast<unsigned char>(name.back())) == 0)) {
+        name.resize(space); // a mark of the shape or the damage
+    }
+    std::transform(name.begin(), name.end(), name.begin(), [](const char c) -> char { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
+    return is_broken ? ("broken " + name) : name;
 }
 
 } // namespace hextiles

@@ -33,7 +33,9 @@ auto check_parameters(const Map& map, const Game_parameters& parameters, const i
         (parameters.protection_turn_count < 0) || (parameters.protection_turn_count > 100) ||
         (parameters.starting_technology   < 0) || (parameters.starting_technology   > 100) ||
         (parameters.technology_factor     < 1) || (parameters.technology_factor     > 100) ||
-        (parameters.production_factor     < 1) || (parameters.production_factor     > 100)
+        (parameters.production_factor     < 1) || (parameters.production_factor     > 100) ||
+        (parameters.max_turn_count        < 0) || (parameters.max_turn_count        > highest_max_turn_count) ||
+        ((parameters.max_turn_count != 0) && (parameters.max_turn_count <= parameters.protection_turn_count)) // a turn with attacks comes first
     ) {
         return Setup_result::bad_parameters;
     }

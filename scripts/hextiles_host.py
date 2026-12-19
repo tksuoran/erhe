@@ -1,11 +1,11 @@
 """Hosts one Hextiles game of AI agents and bots without a window, and keeps its recording.
 
     python3 scripts/hextiles_host.py --agents 2 [--bots 0] [--port 0] [--map-size 128x72] [--land-cities <n>] [--coastal-cities <n>]
-        [--starting-cities <n>] [--city-distance <n>] [--protected-turns <n>] [--turn-limit <seconds>] [--seed <n>]
-        [--hextiles <path>] [--cwd <dir>] [--recordings <dir>] [--stop-at-end-of-input]
+        [--starting-cities <n>] [--city-distance <n>] [--protected-turns <n>] [--turn-limit <n>] [--turn-seconds <n>]
+        [--seed <n>] [--hextiles <path>] [--cwd <dir>] [--recordings <dir>] [--stop-at-end-of-input]
 
 It starts a headless hextiles in the observer role in a working directory of its own, opens the lobby, adds the bots, starts the game
-when all players are there, and prints the port, each turn as it ends and the winner. What is not given has the value that Host Game
+when all players are there, and prints the port, each turn as it ends and the winner with the reason. What is not given has the value that Host Game
 shows. It ends when the game is over and the agents have left (they can write a note first), on Ctrl+C and SIGTERM, and with
 --stop-at-end-of-input when its standard input ends: scripts/hextiles_agents.py --host starts it so and is never outlived by it. It stops
 only the hextiles that it started, by pid, and then copies the recording into state/hextiles/recordings/ of the repository, where
@@ -33,6 +33,10 @@ LOOK_INTERVAL_S = 0.2  # between two looks at a file that the game writes
 NOTE_TIME_S = 300  # how long the agents have for their notes when the game is over
 NO_LIMIT_S = 30 * 24 * 3600
 
+WIN_REASONS = {"last_player": "as the last player left", "turn_limit": "by the turn limit"}  # of the line "end" of a recording
+OBSERVER_PROTECTED_TURNS = 2  # what Host Game has for a host that observes
+HIGHEST_TURN_LIMIT = 1000  # highest_max_turn_count of src/hextiles/core/types.hpp
+
 # The option, the field of Game_parameters and the help
 GAME_PARAMETERS = (
     ("--land-cities", "land_city_count", "cities inside the land"),
@@ -40,6 +44,7 @@ GAME_PARAMETERS = (
     ("--starting-cities", "starting_city_count", "cities of each player at the start"),
     ("--city-distance", "minimum_city_distance", "the least distance between two cities"),
     ("--protected-turns", "protection_turn_count", "turns without attacks at the start"),
+    ("--turn-limit", "max_turn_count", "the turn after which the player with the most cities wins, at least 1 more than the protected turns; 0 is none"),
     ("--seed", "seed", "seed of the game: the places of the cities, the starts and the battles"),
 )
 
@@ -52,7 +57,7 @@ def add_game_arguments(parser):
     """The options that say what game it is; hextiles_agents.py --host has them too."""
     group = parser.add_argument_group("the game of the host")
     group.add_argument("--map-size", choices=MAP_SIZES, help=f"size of One Land Mass (default: {DEFAULT_MAP_SIZE})")
-    group.add_argument("--turn-limit", type=int, help="seconds of a turn of an agent or bot (default: 60)")
+    group.add_argument("--turn-seconds", type=int, help="the time of a turn of an agent or bot (default: 60)")
     for option, _, text in GAME_PARAMETERS:
         group.add_argument(option, type=int, help=text)
     group.add_argument("--bots", type=int, help="bots that play too, in the process of the host (default: 0)")
@@ -60,10 +65,17 @@ def add_game_arguments(parser):
     group.add_argument("--hextiles", help="hextiles (default: beside the editor of the default build tree, or ERHE_HEXTILES)")
 
 
+def find_turn_limit_error(arguments):
+    """Why the host would refuse --turn-limit, or None."""
+    limit = arguments.turn_limit or 0
+    protected = OBSERVER_PROTECTED_TURNS if arguments.protected_turns is None else arguments.protected_turns
+    return None if limit == 0 or protected < limit <= HIGHEST_TURN_LIMIT else f"--turn-limit is 0, or {protected + 1} (one more than the protected turns) to {HIGHEST_TURN_LIMIT}"
+
+
 def get_game_arguments(arguments):
     """The options of add_game_arguments() that were given, as a command line."""
     command = []
-    for option in ("--map-size", "--turn-limit", *(option for option, _, _ in GAME_PARAMETERS), "--bots", "--recordings", "--hextiles"):
+    for option in ("--map-size", "--turn-seconds", *(option for option, _, _ in GAME_PARAMETERS), "--bots", "--recordings", "--hextiles"):
         value = getattr(arguments, option[2:].replace("-", "_"))
         if value is not None:
             command += [option, str(value)]
@@ -113,7 +125,7 @@ class Host:
         parameters = {field: getattr(arguments, option[2:].replace("-", "_")) for option, field, _ in GAME_PARAMETERS}
         self.play(
             {"host": {"port": arguments.port, "role": "observer", "player_limit": self.player_count, "map": "one_land_mass", "map_size": arguments.map_size,
-                      "turn_limit": arguments.turn_limit, "parameters": {field: value for field, value in parameters.items() if value is not None}}},
+                      "turn_limit": arguments.turn_seconds, "parameters": {field: value for field, value in parameters.items() if value is not None}}},
             {"wait": {"state": "lobby"}},
         )
         say(f"{LOBBY_TEXT}{arguments.port}")
@@ -154,7 +166,7 @@ class Host:
                 say(f"turn {turn} ended: {', '.join(players)}")
             elif b'"type":"end"' in text:
                 line = json.loads(text)
-                say(f"game over in turn {line['turn']}: P{line['winner'] + 1} has won")
+                say(f"game over in turn {line['turn']}: P{line['winner'] + 1} has won {WIN_REASONS[line['reason']]}")
                 self.is_over = True
         return self.is_over
 
@@ -210,7 +222,10 @@ def parse_arguments():
         parser.error("--port is 1 to 65535, or 0 for a free one")
     arguments.port = arguments.port or hextiles_verify.find_free_port()
     arguments.map_size = arguments.map_size or DEFAULT_MAP_SIZE
-    arguments.turn_limit = 60 if arguments.turn_limit is None else arguments.turn_limit
+    arguments.turn_seconds = 60 if arguments.turn_seconds is None else arguments.turn_seconds
+    error = find_turn_limit_error(arguments)
+    if error:
+        parser.error(error)
     arguments.recordings = os.path.abspath(arguments.recordings or os.path.join(REPO_ROOT, "state", "hextiles", "recordings"))
     arguments.hextiles = os.path.join(REPO_ROOT, hextiles_verify.default_hextiles()) if arguments.hextiles is None else os.path.abspath(arguments.hextiles)
     if not os.path.isfile(arguments.hextiles):
