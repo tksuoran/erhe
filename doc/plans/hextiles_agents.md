@@ -366,7 +366,19 @@ Step 10g (a unit that is skipped twice goes on sentry, `goto` with many units, a
 limit) is built: `doc/hextiles.md` "Texts for agents". Not solved: in a dense block of units those in the middle have no way and are refused, until
 the others have left; a command has room for about 170 ids.
 
-10h. The fifth game: as the fourth one. Its results are stated here, with a step for what it shows.
+Step 10h (the fifth game) was played (2026-12-19) as the fourth one. Ann's session used up its budget in turn 113 ($2.84). What it showed, against
+the fourth game:
+
+- The armies are cheap to command: the text of `skip` and `sentry` orders fell from 55000 to 7500 characters for both, and `sentry` is used (194 and 215 units in turn 100).
+  The cost of a turn is the same all the same, since most of it is writing the prompt cache.
+- No `goto` gave up because an own unit was in its target (48 before). 217 attacks instead of 135, and 98 units lost in combat instead of 56, up to turn 105.
+- The front stood still again at the limit, from turn 90 on. The armies are infantry: 180 of 214 units of Ann, 149 of 223 of Bob. Infantry takes 1 to 2 of
+  the 33 hit points of a city. A city got `produce Infantry` when it was taken and never another type; no text tells when the technology allows a new one.
+
+Step 10i (news of types that the technology allows, what the units are near the limit, advice on what to make, the prompt cache of 5 minutes) is built:
+`doc/hextiles.md` "Texts for agents", "Running a game of AI agents".
+
+10j. The sixth game: as the fifth one. Its results are stated here, with a step for what it shows.
 
 ## Open decisions
 

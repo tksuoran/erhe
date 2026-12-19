@@ -9,6 +9,7 @@
 #include "player_view.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
+#include "unit_purpose.hpp"
 
 #include <fmt/format.h>
 
@@ -16,13 +17,12 @@
 #include <cstdint>
 #include <set>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace hextiles {
 
 namespace {
-
-constexpr int largest_city_size = 4;
 
 [[nodiscard]] auto describe_movement(const uint32_t bits) -> std::string
 {
@@ -51,7 +51,87 @@ constexpr int largest_city_size = 4;
     return text.empty() ? std::string{"1 in every turn"} : text + "then 1";
 }
 
-void write_play(const Player_view& view, const Game_parameters& parameters, std::string& out_text)
+// The quickest type that can capture, of those the first in technology
+[[nodiscard]] auto find_quickest_type(const Tiles& tiles) -> unit_t
+{
+    unit_t best = Unit_none;
+    for (const unit_t type_id : collect_battle_types(tiles).units) {
+        const Unit_type& type = tiles.get_unit_type(type_id);
+        if (type.city_attack_modifier <= 0) {
+            continue;
+        }
+        const Unit_type& best_type = tiles.get_unit_type(best);
+        if ((best == Unit_none) || (std::pair{type.production_time, type.tech_level} < std::pair{best_type.production_time, best_type.tech_level})) {
+            best = type_id;
+        }
+    }
+    return best;
+}
+
+// The most that a strike of a new unit does to a new city: rule R8 rolls integers from 1/4 of a value up to less than the value
+[[nodiscard]] auto get_most_city_damage(const Unit_type& type, const Unit_type& city) -> int
+{
+    constexpr int denominator = City_attack::denominator;
+    const int     attack      = (get_city_attack(type).numerator + denominator - 1) / denominator;
+    return std::max(0, attack - 1 - (city.defense[1] / 4));
+}
+
+class Best_attacker
+{
+public:
+    unit_t type      {Unit_none};
+    int    technology{0};
+};
+
+// Each type that is the best against cities from its technology on
+[[nodiscard]] auto find_best_city_attackers(const Tiles& tiles) -> std::vector<Best_attacker>
+{
+    std::set<int> levels;
+    for (const unit_t type : collect_battle_types(tiles).units) {
+        levels.insert(tiles.get_unit_type(type).tech_level);
+    }
+    std::vector<Best_attacker> result;
+    for (const int level : levels) {
+        const unit_t best = find_best_city_attacker(tiles, level);
+        if ((best != Unit_none) && (result.empty() || (best != result.back().type))) {
+            result.push_back(Best_attacker{.type = best, .technology = level});
+        }
+    }
+    return result;
+}
+
+void write_purposes(const Tiles& tiles, const Agent_names& names, std::string& out_text)
+{
+    const unit_t                     quickest      = find_quickest_type(tiles);
+    const Unit_type&                 quickest_type = tiles.get_unit_type(quickest);
+    const Unit_type&                 city          = tiles.get_unit_type(tiles.get_city_unit_type(largest_city_size));
+    const std::vector<Best_attacker> attackers     = find_best_city_attackers(tiles);
+    out_text += fmt::format(
+        "What to make: first the quickest type, {}, to explore and to take free cities. It is weak against a defended city: its attack there is {}, and a City{} has defense {} and hp {}, "
+        "so a strike takes at most {} hp",
+        names.get_unit_type(quickest), describe_city_attack(quickest_type), largest_city_size, city.defense[1], city.hit_points, get_most_city_damage(quickest_type, city)
+    );
+    const std::vector<Best_attacker>::const_iterator strong = std::find_if(
+        attackers.begin(), attackers.end(), [&tiles, quickest](const Best_attacker& attacker) -> bool { return is_outdated(tiles, quickest, attacker.technology); }
+    );
+    if (strong != attackers.end()) {
+        const Unit_type& type = tiles.get_unit_type(strong->type);
+        out_text += fmt::format(", one of {} with {} up to {}", names.get_unit_type(strong->type), describe_city_attack(type), get_most_city_damage(type, city));
+    }
+    out_text +=
+        ". So when no free city is near, change every city with produce to strong attackers and units with range, also each city you take: you need many at one target, "
+        "and at the unit limit weak units hold the places of strong ones. The best attack on a city of a land or air type:";
+    for (const Best_attacker& attacker : attackers) {
+        const Unit_type& type = tiles.get_unit_type(attacker.type);
+        out_text += fmt::format(
+            "{} {} {}{} (tech{})", (attacker.type == attackers.front().type) ? "" : ",", names.get_unit_type(attacker.type), describe_city_attack(type),
+            get_city_attack(type).is_fired ? " by fire" : "", attacker.technology
+        );
+    }
+    out_text += ". When the news name a new type that your technology allows, decide again what each city makes, also against the enemy types you see.\n";
+}
+
+void write_play(const Tiles& tiles, const Agent_names& names, const Player_view& view, const Game_parameters& parameters, std::string& out_text)
 {
     const Map& map = view.known_terrain.terrain;
     out_text += fmt::format(
@@ -59,20 +139,23 @@ void write_play(const Player_view& view, const Game_parameters& parameters, std:
         "\n"
         "HOW TO PLAY\n"
         "wait returns when your round begins and tells what has changed. Then give the orders of the round in one call of command, end_round last, "
-        "and call wait again. When you need to know more about a unit first, call get_moves. The status line tells the seconds left of your turn; "
-        "when they run out, the turn ends by itself.\n"
+        "and call wait again. When you need to know more about a unit first, call get_moves. The turn ends by itself "
+        "when the seconds in the status line run out.\n"
         "Decide about every unit in every round: each unit that can act needs an order and each city has to make something, and end_round is refused with the list of their ids until that is so. "
-        "An order is a command of this round that was carried out, a goto that still runs, or sentry; skip is for a unit that has nothing useful to do. "
-        "Units that can not act need none.\n"
-        "First things: let every city make something at once, early on a type that is quick to make, and never stop: more units are worth their orders. "
+        "An order is a command of this round that was carried out, a goto that still runs, or sentry; skip is for a unit that has nothing useful to do.\n"
+        "First things: let every city make something at once and never stop. "
         "Send each unit to another city to take, capture it, let it make units too. While no free city is known, give units a goto to far unexplored hexes, each in another direction, "
-        "and send units that can capture along. When your technology allows better types, do not make only the first one.\n"
+        "and send units that can capture along.\n",
+        view.players.size(), map.width(), map.height()
+    );
+    write_purposes(tiles, names, out_text);
+    out_text += fmt::format(
         "Cities win the game: they make the units. From turn {} on take those of the enemy. Attack with superior numbers: bring several units next to one target with one goto, "
         "fire the guns first, attack in the same round where the odds are good and finish what is damaged. A few at a time are lost, and a city heals. "
         "Keep a unit in cities near enemies; the others belong to the front, not on sentry.\n"
         "Commands, each one string; they run in order, and one that is refused does not stop the others:\n"
         "{}",
-        view.players.size(), map.width(), map.height(), parameters.protection_turn_count + 1, Command_batch::get_command_formats()
+        parameters.protection_turn_count + 1, Command_batch::get_command_formats()
     );
     out_text +=
         "\n"
@@ -188,7 +271,7 @@ auto make_rules_text(const Tiles& tiles, const Agent_names& names, const Player_
     parameters.technology_factor     = view.parameters.technology_factor;
     parameters.production_factor     = view.parameters.production_factor;
     std::string text;
-    write_play    (view, parameters, text);
+    write_play    (tiles, names, view, parameters, text);
     write_rules   (parameters, text);
     write_units   (tiles, names, parameters, text);
     write_terrains(tiles, names, text);

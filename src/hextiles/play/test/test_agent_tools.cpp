@@ -60,7 +60,10 @@ TEST_F(Agent_tools_test, the_rules_name_every_type_that_can_be_produced)
     EXPECT_TRUE(has(rules.text, "2 players on 20x16 hexes"));
     EXPECT_TRUE(has(rules.text, "12 in turn 1, 8 in turn 2, then 1"));
     EXPECT_EQ(std::count_if(rules.text.begin(), rules.text.end(), [](const char c) -> bool { return (static_cast<unsigned char>(c) > 126u); }), 0);
+    EXPECT_TRUE(has(rules.text, "its attack there is 6, and a City4 has defense 15 and hp 33, so a strike takes at most 2 hp, one of AntiTank with 12 up to 8.")) << rules.text;
+    EXPECT_TRUE(has(rules.text, " Mech_Inf 8.8 (tech0), AntiTank 12 (tech22), Artillery 12 by fire (tech40), Bomber 14 (tech43), Heavy_AA 16 by fire (tech46), AtBomber 18 (tech66).")) << rules.text;
     EXPECT_LT(rules.text.size(), 12000u);
+    GTEST_LOG_(INFO) << "get_rules has " << rules.text.size() << " bytes";
 }
 
 TEST_F(Agent_tools_test, the_moves_of_a_unit)

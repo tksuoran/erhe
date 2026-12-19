@@ -71,6 +71,8 @@ erhe_target_sources_grouped(
     state_text.hpp
     unit_orders.cpp
     unit_orders.hpp
+    unit_purpose.cpp
+    unit_purpose.hpp
     view_settings_store.cpp
     view_settings_store.hpp
     view_step.cpp

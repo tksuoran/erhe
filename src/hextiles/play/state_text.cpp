@@ -2,6 +2,7 @@
 
 #include "agent_format.hpp"
 #include "agent_orders.hpp"
+#include "battle_terrain.hpp"
 #include "combat.hpp"
 #include "enemy_memory.hpp"
 #include "game_rules.hpp"
@@ -12,6 +13,7 @@
 #include "rule_helpers.hpp"
 #include "session.hpp"
 #include "tiles.hpp"
+#include "unit_purpose.hpp"
 
 #include <fmt/format.h>
 
@@ -25,7 +27,8 @@ namespace hextiles {
 
 namespace {
 
-constexpr std::size_t max_kept_news = 200;
+constexpr std::size_t max_kept_news   = 200;
+constexpr std::size_t max_limit_types = 5; // in the row of the unit limit
 
 enum class Unit_filter : unsigned int {
     all = 0,
@@ -56,6 +59,12 @@ void add_value(std::string& text, const char* const name, const int value, const
     if (value != full_value) {
         text += fmt::format(" {}{}/{}", name, value, full_value);
     }
+}
+
+// Until the product of the city is ready; 0 or less when it waits
+[[nodiscard]] auto get_rounds_left(const Tiles& tiles, const Game_state& state, const Unit& city) -> int
+{
+    return get_production_time(tiles, city.type, city.production, state.parameters.production_factor) - city.production_progress;
 }
 
 [[nodiscard]] auto describe_experience(const Unit& unit) -> std::string
@@ -171,7 +180,9 @@ void State_text::clear()
     m_news .clear();
     m_dropped_news_count = 0;
     m_is_first           = true;
-    m_given_unit_limit.clear();
+    m_given_limit_level  = Limit_level::far_away;
+    m_given_outdated     = {};
+    m_known_technology.reset();
     m_round_count        = 0;
     m_given_round_count  = 0;
     m_turn               = 0;
@@ -189,6 +200,24 @@ void State_text::on_view(const Player_view& view)
     m_sites.update(m_tiles, view);
     for (const Known_event& event : view.events) {
         add_news(make_report(m_tiles, view, event, Report_wording::ids).text);
+    }
+    add_new_types(view);
+}
+
+// Not for the first view of a session: those types are no news
+void State_text::add_new_types(const Player_view& view)
+{
+    const int technology = get_usable_technology(view.technology, view.parameters.technology_factor);
+    const int known      = m_known_technology.value_or(technology);
+    m_known_technology   = std::max(known, technology);
+    if (technology <= known) {
+        return;
+    }
+    for (const unit_t type : collect_battle_types(m_tiles).units) {
+        const int needed = m_tiles.get_unit_type(type).tech_level;
+        if ((needed > known) && (needed <= technology)) {
+            add_news(describe_new_type(m_tiles, m_names, type, view.parameters.production_factor, technology));
+        }
     }
 }
 
@@ -334,7 +363,7 @@ void State_text::collect_cities(const Player_control& control, const Player_view
         if (unit.production == Unit_none) {
             text += " makes nothing";
         } else {
-            const int  time_left = get_production_time(m_tiles, unit.type, unit.production, state.parameters.production_factor) - unit.production_progress;
+            const int  time_left = get_rounds_left(m_tiles, state, unit);
             const bool has_room  = count_hex_units(state, unit.location) < own_city_stack_limit;
             const bool has_place = view.own_units.size() < static_cast<std::size_t>(max_unit_count);
             text += fmt::format(
@@ -506,22 +535,93 @@ void State_text::write_news(std::string& out_text)
     m_dropped_news_count = 0;
 }
 
-void State_text::write_unit_limit(const Player_view& view, const State_detail detail, std::string& out_text)
+auto State_text::describe_unit_types(const Player_view& view) const -> std::string
 {
-    const int   count      = static_cast<int>(view.own_units.size());
-    const int   city_count = static_cast<int>(std::count_if(view.own_units.begin(), view.own_units.end(), [this](const Unit& unit) -> bool { return is_city(m_tiles, unit); }));
-    const bool  is_near    = count >= near_unit_limit;
+    std::map<unit_t, int> counts;
+    for (const Unit& unit : view.own_units) {
+        if (!is_city(m_tiles, unit)) {
+            ++counts[unit.type];
+        }
+    }
+    std::vector<std::pair<unit_t, int>> sorted{counts.begin(), counts.end()};
+    std::stable_sort(
+        sorted.begin(), sorted.end(),
+        [](const std::pair<unit_t, int>& lhs, const std::pair<unit_t, int>& rhs) -> bool { return lhs.second > rhs.second; }
+    );
     std::string text;
-    if (is_near || !m_given_unit_limit.empty()) { // also once when it is no longer near
-        text = fmt::format(
-            "UNIT LIMIT: {} units + {} cities of {}{}\n",
-            count - city_count, city_count, max_unit_count, (count >= max_unit_count) ? ", what is ready waits in your cities. Send units to fight, which frees places: goto u7 u9 u12 <x,y> brings many to an enemy" : ""
+    int         other_count = 0;
+    for (std::size_t i = 0; i < sorted.size(); ++i) {
+        if (i < max_limit_types) {
+            text += fmt::format("{}{} {}", text.empty() ? "" : ", ", sorted[i].second, m_names.get_unit_type(sorted[i].first));
+        } else {
+            other_count += sorted[i].second;
+        }
+    }
+    return (other_count > 0) ? fmt::format("{}, {} others", text, other_count) : text;
+}
+
+auto State_text::find_outdated_product(const Player_control& control, const Player_view& view, std::string& out_text) const -> Outdated_product
+{
+    const Game_state&     state         = control.get_known_state();
+    int                   waiting_count = 0;
+    std::map<unit_t, int> counts;
+    for (const Unit& unit : view.own_units) {
+        if (is_city(m_tiles, unit) && (unit.production != Unit_none) && (get_rounds_left(m_tiles, state, unit) <= 0)) {
+            ++waiting_count;
+            ++counts[unit.production];
+        }
+    }
+    const std::map<unit_t, int>::const_iterator most = std::max_element(
+        counts.begin(), counts.end(),
+        [](const std::pair<const unit_t, int>& lhs, const std::pair<const unit_t, int>& rhs) -> bool { return lhs.second < rhs.second; }
+    );
+    const int technology = get_usable_technology(view.technology, state.parameters.technology_factor);
+    if ((most == counts.end()) || !is_outdated(m_tiles, most->first, technology)) {
+        return {};
+    }
+    const Outdated_product result{.type = most->first, .better = find_best_city_attacker(m_tiles, technology)};
+    out_text = fmt::format(
+        ". Waiting cities that make {}: {} of {}. Its attack on a city is {}, that of {} {}: change them with produce",
+        m_names.get_unit_type(result.type), most->second, waiting_count, describe_city_attack(m_tiles.get_unit_type(result.type)),
+        m_names.get_unit_type(result.better), describe_city_attack(m_tiles.get_unit_type(result.better))
+    );
+    return result;
+}
+
+void State_text::write_unit_limit(const Player_control& control, const Player_view& view, const State_detail detail, std::string& out_text)
+{
+    const int         count = static_cast<int>(view.own_units.size());
+    const Limit_level level =
+        (count >= max_unit_count)  ? Limit_level::at_limit :
+        (count >= near_unit_limit) ? Limit_level::close_to_limit :
+                                     Limit_level::far_away;
+    const bool        has_left = (m_given_limit_level != Limit_level::far_away) && (count < left_unit_limit); // told once
+    std::string       advice;
+    Outdated_product  outdated;
+    if (level == Limit_level::at_limit) {
+        outdated = find_outdated_product(control, view, advice);
+    }
+    const bool is_new_product = (outdated.type != Unit_none) && (outdated != m_given_outdated);
+    const bool is_news        = (level > m_given_limit_level) || has_left || is_new_product;
+    if (is_news || ((detail == State_detail::full) && (level != Limit_level::far_away))) {
+        const int city_count = static_cast<int>(std::count_if(view.own_units.begin(), view.own_units.end(), [this](const Unit& unit) -> bool { return is_city(m_tiles, unit); }));
+        out_text += fmt::format(
+            "UNIT LIMIT: {} units + {} cities of {}: {}{}{}\n",
+            count - city_count, city_count, max_unit_count, describe_unit_types(view),
+            (level == Limit_level::at_limit)
+                ? ". What is ready waits in your cities. Send units to fight, which frees places: goto u7 u9 u12 <x,y> brings many to an enemy" : "",
+            advice
         );
     }
-    if ((detail == State_detail::full) || (text != m_given_unit_limit)) {
-        out_text += text;
+    if (has_left) {
+        m_given_limit_level = Limit_level::far_away;
+        m_given_outdated    = {};
+        return;
     }
-    m_given_unit_limit = is_near ? std::move(text) : std::string{};
+    m_given_limit_level = std::max(m_given_limit_level, level);
+    if (is_new_product) {
+        m_given_outdated = outdated;
+    }
 }
 
 auto State_text::make(const Player_control& control, const Agent_orders& agent_orders, const Session& session, const State_detail detail) -> std::string
@@ -539,7 +639,7 @@ auto State_text::make(const Player_control& control, const Agent_orders& agent_o
     collect_enemies(control, view);
     collect_sites  (view);
     const std::size_t status_size = text.size();
-    write_unit_limit(view, written, text);
+    write_unit_limit(control, view, written, text);
     for (Section* const section : {&m_players, &m_cities, &m_units, &m_enemies, &m_open_sites}) {
         write_section(*section, written, round_news, text);
     }

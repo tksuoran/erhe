@@ -533,7 +533,7 @@ TEST_F(Agent_orders_test, the_unit_limit_is_told_when_it_changes_only)
     }
     session->report();
     std::string text = tools.get_state(State_detail::changes).text;
-    EXPECT_TRUE(has(text, "\nUNIT LIMIT: 215 units + 1 cities of 240\n")) << text;
+    EXPECT_TRUE(has(text, "\nUNIT LIMIT: 215 units + 1 cities of 240: 215 Infantry\n")) << text;
 
     while (state.get_unit_count(0) < max_unit_count) {
         added.push_back(add(0, infantry_unit_type, {10, 10}));
@@ -541,14 +541,19 @@ TEST_F(Agent_orders_test, the_unit_limit_is_told_when_it_changes_only)
     state.find_unit(cities[0])->production = infantry_unit_type;
     session->report();
     text = tools.get_state(State_detail::changes).text;
-    EXPECT_TRUE(has(text, "\nUNIT LIMIT: 239 units + 1 cities of 240, what is ready waits in your cities. Send units to fight, which frees places: goto u7 u9 u12 <x,y> brings many to an enemy\n")) << text;
+    EXPECT_TRUE(has(text, "\nUNIT LIMIT: 239 units + 1 cities of 240: 239 Infantry. What is ready waits in your cities. Send units to fight, which frees places: goto u7 u9 u12 <x,y> brings many to an enemy\n")) << text;
     int waiting_row_count = 0;
-    for (int round = 0; round < 10; ++round) {
+    int limit_row_count   = 0;
+    for (int round = 0; round < 6; ++round) {
         text = next_round();
-        EXPECT_FALSE(has(text, "UNIT LIMIT")) << text;
-        waiting_row_count += has(text, "Infantry waits, unit limit") ? 1 : 0;
+        const bool is_waiting = has(text, "Infantry waits, unit limit");
+        EXPECT_EQ(has(text, "UNIT LIMIT"), is_waiting) << text;
+        EXPECT_EQ(has(text, " Waiting cities that make Infantry: 1 of 1. Its attack on a city is 6, that of AntiTank 12: change them with produce\n"), is_waiting) << text;
+        waiting_row_count += is_waiting ? 1 : 0;
+        limit_row_count   += has(text, "UNIT LIMIT") ? 1 : 0;
     }
     EXPECT_EQ(waiting_row_count, 1);
+    EXPECT_EQ(limit_row_count, 1);
     EXPECT_TRUE(has(tools.get_state(State_detail::full).text, "UNIT LIMIT: 239 units"));
 
     for (int i = 0; i < 40; ++i) {
@@ -556,8 +561,79 @@ TEST_F(Agent_orders_test, the_unit_limit_is_told_when_it_changes_only)
     }
     session->report();
     text = tools.get_state(State_detail::changes).text;
-    EXPECT_TRUE(has(text, "\nUNIT LIMIT: 199 units + 1 cities of 240\n")) << text;
+    EXPECT_TRUE(has(text, "\nUNIT LIMIT: 199 units + 1 cities of 240: 199 Infantry\n")) << text;
     EXPECT_FALSE(has(next_round(), "UNIT LIMIT"));
+}
+
+// A fight changes the counts in every round, which is nothing to act on
+TEST_F(Agent_orders_test, the_unit_limit_is_not_told_for_other_counts)
+{
+    constexpr unit_t panzer = 7;
+    std::vector<unit_id_t> added;
+    while (state.get_unit_count(0) < max_unit_count) {
+        added.push_back(add(0, ((added.size() % 4) == 0) ? panzer : infantry_unit_type, {10, 10}));
+    }
+    session->report();
+    EXPECT_TRUE(has(tools.get_state(State_detail::changes).text, " units + 1 cities of 240: 179 Infantry, 60 Panzer. What is ready"));
+    for (int round = 0; round < 4; ++round) {
+        for (int i = 0; i < 10; ++i) {
+            state.remove_unit(added.back());
+            added.pop_back();
+        }
+        session->report();
+        EXPECT_FALSE(has(tools.get_state(State_detail::changes).text, "UNIT LIMIT")) << (state.get_unit_count(0));
+        while (state.get_unit_count(0) < max_unit_count) {
+            added.push_back(add(0, infantry_unit_type, {10, 10}));
+        }
+        session->report();
+        EXPECT_FALSE(has(tools.get_state(State_detail::changes).text, "UNIT LIMIT"));
+    }
+}
+
+// Only a much better type makes a product outdated, and another better type is told again
+TEST_F(Agent_orders_test, the_unit_limit_names_an_outdated_product_once_for_each_better_type)
+{
+    constexpr unit_t panzer = 7;
+    while (state.get_unit_count(0) < max_unit_count) {
+        static_cast<void>(add(0, infantry_unit_type, {10, 10}));
+    }
+    Unit& city = *state.find_unit(cities[0]);
+    city.production          = panzer;
+    city.production_progress = 100;
+    session->report();
+    EXPECT_FALSE(has(tools.get_state(State_detail::changes).text, "Waiting cities"));
+    city.production = infantry_unit_type;
+    session->report();
+    EXPECT_TRUE(has(tools.get_state(State_detail::changes).text, "that of AntiTank 12"));
+    session->report();
+    EXPECT_FALSE(has(tools.get_state(State_detail::changes).text, "Waiting cities"));
+    state.players[0].technology = 43;
+    session->report();
+    EXPECT_TRUE(has(tools.get_state(State_detail::changes).text, "that of Bomber 14"));
+}
+
+TEST_F(Agent_orders_test, a_type_that_the_technology_newly_allows_is_news_once)
+{
+    EXPECT_FALSE(has(tools.get_state(State_detail::full).text, "You can make"));
+    state.players[0].technology = 39;
+    session->report();
+    std::string text = tools.get_state(State_detail::changes).text;
+    EXPECT_TRUE(has(text, "\nYou can make Submarine now: ")) << text; // 35
+    EXPECT_TRUE(has(text, "\nYou can make Fighter now: "))   << text; // 38
+    EXPECT_FALSE(has(text, "Artillery"))                     << text;
+
+    text = next_round();
+    EXPECT_TRUE(has(
+        text,
+        "\nYou can make Artillery now: attack air 1 ground 4 sea 3 sub 3 city 4, fires 3 a round up to 8 hexes with attack x3, "
+        "defense against ground 5, 10 rounds in a City4; your best land or air type against cities, 12 by fire.\n"
+    )) << text;
+    EXPECT_FALSE(has(text, "You can make Fighter")) << text;
+    EXPECT_FALSE(has(next_round(), "You can make")); // 41 allows nothing new
+
+    connect(); // a rejoin
+    EXPECT_FALSE(has(tools.get_state(State_detail::full).text, "You can make"));
+    EXPECT_TRUE(has(next_round(), "\nYou can make Coast_Gun now: ")); // 42
 }
 
 } // namespace hextiles::test

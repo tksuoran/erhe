@@ -49,7 +49,7 @@ The loop: call get_rules once and read it. Then call wait. When it is your turn,
 
 - Decide about every unit in every turn. end_round is refused until each unit that can act has an order and each city makes something; the status line and the refusal list their ids. Give a unit a useful order first: attack, take a city, explore, or go where the next attack is. Use skip and sentry only for units that really have nothing better to do, never to get rid of the list; a unit skipped in two rounds in a row goes on sentry by itself.
 - Win by attacking: take every city you can, free ones first, then those of the enemy. Gather several units next to one target (one goto takes many: goto u7 u9 u12 34,12) and attack it with all of them in the same turn, where the odds are good; single attackers are lost.
-- Never stop production: every city always makes something, and more units are worth their orders. Make other types than infantry as soon as your technology allows them, and mix them.
+- Never stop production: every city always makes something, and it makes the same type until you change it. Quick cheap units are for exploring and for taking free cities. They hardly hurt a defended city: that needs strong attackers and units with range, several at one city. When no free city is near, change every city to such a type, and do the same in each city you take. When the news name a new type that your technology allows, decide again what each city makes.
 - While you know no free city, explore: send units with goto to hexes far away, each in a different direction, and settlers with them. A goto to a hex that is not explored keeps going by itself over as many turns as it needs; when the news say that it gave up, send the unit another way.
 - A refused command does not stop the others of the call. Read what its line says to do, and do not repeat it.
 - If wait says that it is not your turn yet, or that the connection is lost, call wait again.
@@ -183,6 +183,7 @@ def make_environment():
     environment = {key: value for key, value in os.environ.items()
                    if (not key.startswith("CLAUDE_CODE_")) and (key not in CLAUDE_VARIABLES)}
     environment["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+    environment["FORCE_PROMPT_CACHING_5M"] = "1"  # calls are seconds apart, and the one hour cache costs 60 % more to write
     return environment
 
 
@@ -520,7 +521,7 @@ def run(arguments, root, agents, stop_event, stop_reasons):
     print(f"directory {root}", flush=True)
 
     if arguments.dry_run:
-        print(f"environment: the one of this process without {', '.join(['CLAUDE_CODE_*', *CLAUDE_VARIABLES])}, and CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", flush=True)
+        print(f"environment: the one of this process without {', '.join(['CLAUDE_CODE_*', *CLAUDE_VARIABLES])}, with CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 and FORCE_PROMPT_CACHING_5M=1", flush=True)
         for agent in agents:
             print(f"\n{agent.name}: working directory {agent.directory}; MCP configuration {agent.config_path}", flush=True)
             print_command(agent.make_command(START_TEXT), prompt_path)

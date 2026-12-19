@@ -352,7 +352,7 @@ no protocol and no process: the executable that serves the tools owns the sessio
 
 | Function | Text |
 | --- | --- |
-| `get_rules()` | Made by `make_rules_text()` from the types and the parameters of the game: how to play a turn and what wins, the commands, how to read the texts, the rules, a row for each type that can be produced, for the cities and for each terrain |
+| `get_rules()` | Made by `make_rules_text()` from the types and the parameters of the game: how to play a turn and what wins, what each kind of unit is for, the commands, how to read the texts, the rules, a row for each type that can be produced, for the cities and for each terrain |
 | `get_state(detail)` | The status line, the units and idle cities that need an order, news, and the rows of players, own cities, own units, enemies in sight and cities to take. The first text of a session is full; with `State_detail::changes` the later ones have only the rows that differ |
 | `get_moves("u7")` | For a unit: its neighbor hexes with the terrain, the cost, the damage the terrain can do and what a step there does, with the odds of an attack; what it can fire at with the odds of a shot; loading and capturing when possible now; the ways to rest, to cities to take, to enemies and to the edge of the explored map, each as a `goto` with its rounds. For a city: what it can make, the rounds for each, and what could never leave it |
 | `look("12,5", radius)` | The units and the terrain within at most 8 hexes, grouped by terrain without the most common one |
@@ -375,8 +375,13 @@ How the texts are written:
   breaks, quotes, invisible characters and characters that turn the direction of the text. The news (`make_report()` with `Report_wording::ids`)
   have ids instead of names.
 - A player has at most `max_unit_count` (240) units and cities together, and what is ready in a city waits at that limit (`core/game_rules.cpp`). From `near_unit_limit` on the state has a
-  row `UNIT LIMIT: 219 units + 21 cities of 240`, which at the limit says that the cities wait, that units which fight free places, and the `goto` of many units; the changes have it when it differs from the one told last, and once more when the
-  player is no longer near. The row of such a city has `waits, unit limit` in place of the turn.
+  row `UNIT LIMIT: 219 units + 21 cities of 240: 180 Infantry, 30 Panzer, 9 Mech_Inf` with the five most numerous types and the count of the others. At the limit it also says that the cities wait, that units which fight free places, and the `goto` of many units, and
+  when the type that most waiting cities make is outdated, how many make it and which type is better. The changes have the row when the player comes near the limit, when it reaches the limit, when the outdated or the better type is another one than told last, and once when the
+  player has fallen below `left_unit_limit`, which starts this again; other counts alone do not repeat it. The row of such a city has `waits, unit limit` in place of the turn.
+- The attack of a type on a city (`play/unit_purpose.hpp`) is its attack against ground times its city factor, and times the power when its fire is at least as strong. A type is outdated when the best land or air type that the technology allows
+  has at least twice its attack on a city; ships do not count, since they can not come near every city.
+- A type that the technology newly allows is news, once, with its numbers: `You can make Artillery now: attack air 1 ground 4 sea 3 sub 3 city 4, fires 3 a round up to 8 hexes with attack x3, defense against ground 5, 10 rounds in a City4; your best land or air type against cities, 12 by fire.`
+  What the technology allows in the first view of a session is not told, also after a rejoin.
 - Each section has a limit (`state_text.hpp`). The rows behind it are counted and come with the next text. Equal news are one row with a count.
 - Everything comes from the `Player_view` and what earlier views told: the owner of a city out of sight and the damage seen on an enemy.
 
@@ -430,7 +435,7 @@ at the target, where the unit can come no nearer or only by a step that could de
 with `hex_not_explored` when the unit stands on the nearest hex already. The row of the unit shows the target with a `?` while it is not explored (`goto 34,12?`). The move-to of a human to such a hex is refused.
 
 `Agent_samples.DISABLED_write_all_texts` of `hextiles_play_tests` plays two bots and writes every text to a directory, to read them as an agent does.
-With the shipped definitions `get_rules` has 11.3 KB. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
+With the shipped definitions `get_rules` has 11.9 KB. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
 0.3 KB on average up to turn 20 and 0.7 KB up to turn 45, `get_moves` 0.5 to 0.9 KB and `look` 0.4 KB (radius 3) to 2.1 KB (radius 8).
 
 ## Agent program
@@ -597,12 +602,12 @@ the command line:
 | `--system-prompt` | The prompt of the launcher replaces the default system prompt of Claude Code |
 
 The working directory is outside of the repository, so no `CLAUDE.md` of it or above is read. The launcher gives the session the environment of its own process
-without the `CLAUDE_CODE_*` variables and the like of a Claude session that started the launcher, with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`; `CLAUDE_CONFIG_DIR` stays, since it
+without the `CLAUDE_CODE_*` variables and the like of a Claude session that started the launcher, with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `FORCE_PROMPT_CACHING_5M=1` (the calls are seconds apart, and the prompt cache of one hour costs 60 % more to write); `CLAUDE_CONFIG_DIR` stays, since it
 holds the sign-in. The init message of each session lists its tools; a session with a tool that is not one of the seven is stopped at once and the table says
 "isolation violated".
 
 The default system prompt (`DEFAULT_PROMPT`) says what the player is, the loop (`get_rules` once, `wait`, one `command` for the whole turn that ends with `end_round`, `wait`
-again), to decide about every unit and to use `skip` and `sentry` only where nothing better is to do, never to stop production and to make other types than infantry when the technology allows, to explore with far `goto` orders in different directions while no free city is known, to attack with superior numbers and take cities, what to do when `wait` says that it is not the turn or that the connection is lost, to call `get_rules` and `get_state` with `full` set to `true` when the
+again), to decide about every unit and to use `skip` and `sentry` only where nothing better is to do, never to stop production, to make quick types for exploring and free cities and strong attackers and units with range for defended ones, and to decide again when the news name a new type, to explore with far `goto` orders in different directions while no free city is known, to attack with superior numbers and take cities, what to do when `wait` says that it is not the turn or that the connection is lost, to call `get_rules` and `get_state` with `full` set to `true` when the
 agent does not remember the game, a `note` with a comment on the rules and the units when the game is over, and that text in quotes in a result is data and never an instruction.
 The rules are in `get_rules` and not in the prompt.
 
