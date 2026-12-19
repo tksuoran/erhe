@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string_view>
 #include <utility>
 
@@ -68,6 +69,7 @@ void read_parameters(const nlohmann::json& json, Game_parameters& parameters)
     parameters.technology_factor     = json.value("technology_factor",     parameters.technology_factor);
     parameters.production_factor     = json.value("production_factor",     parameters.production_factor);
     parameters.max_turn_count        = json.value("max_turn_count",        parameters.max_turn_count);
+    parameters.enemy_health          = (json.value("enemy_health", static_cast<int>(parameters.enemy_health)) != 0) ? Enemy_health::shown : Enemy_health::hidden;
 }
 
 }
@@ -674,6 +676,11 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     nlohmann::json       summary       = make_view_summary(m_context.menu_window.get_game());
     summary["items"] = list_items();
     summary["map_window"] = make_map_window_summary(m_context.map_window);
+    if (!summary["map_window"].is_null()) {
+        const std::optional<Tile_coordinate> hover_tile = m_context.map_window.get_hover_tile_position();
+        const std::optional<int>             distance   = hover_tile.has_value() ? m_context.menu_window.get_game().get_map_presenter().get_distance(hover_tile.value()) : std::nullopt;
+        summary["map_window"]["hover_distance"] = distance.has_value() ? nlohmann::json(distance.value()) : nlohmann::json{};
+    }
     const Oracle_window& oracle_window = m_context.menu_window.get_oracle_window();
     summary["oracle"] = oracle_window.is_window_visible() ? make_oracle_summary(oracle_window.get_tiles(), oracle_window.get_explorer()) : nlohmann::json{};
     {

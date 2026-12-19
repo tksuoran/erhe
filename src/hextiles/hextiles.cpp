@@ -343,7 +343,7 @@ public:
     void view_menu()
     {
         mark_menu_item("Move Point Marks", "A light blue dot on own units that can still move in this round",                              &View_settings::move_marks);
-        mark_menu_item("Health Bars",      "The hit points that own units have left",                                                 &View_settings::health_bars);
+        mark_menu_item("Health Bars",      "The hit points that units have left; those of enemies when the game shows them",            &View_settings::health_bars);
         mark_menu_item("Fuel Range",       "Orange: as far as the fuel of the selected unit goes. Blue: from where it also comes back", &View_settings::fuel_range);
     }
 

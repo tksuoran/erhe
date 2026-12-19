@@ -267,7 +267,7 @@ void Player_control::on_view(const Player_view& view)
         m_enemies.repair(*m_tiles, view);
     }
     m_enemies.add_damage(view);
-    m_enemies.update(view);
+    m_enemies.update(*m_tiles, view);
     for (const Known_event& event : view.events) {
         Report report = make_report(*m_tiles, view, event);
         report.is_new = !was_mine;

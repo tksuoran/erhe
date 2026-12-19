@@ -51,6 +51,7 @@ TEST_F(State_hash, changes_with_every_field)
         p.starting_technology, p.technology_factor, p.production_factor
     );
     check(p.max_turn_count, 40, 9);
+    check(p.enemy_health, Enemy_health::shown, 10);
     check_numbers(100, state.next_unit_id, state.turn, state.round, state.current_player, state.winner);
     Unit& u = state.units[1];
     check_numbers(

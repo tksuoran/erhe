@@ -116,6 +116,7 @@ void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_
     summary["technology"]     = view.technology;
     summary["win_reason"]     = describe_win_reason(get_win_reason(view));
     summary["max_turn_count"] = view.parameters.max_turn_count;
+    summary["enemy_health"]   = (view.parameters.enemy_health == Enemy_health::shown) ? "shown" : "hidden";
     summary["player_counts"]  = nlohmann::json::array(); // as Player_view has them
     for (const Player_count& count : view.player_counts) {
         summary["player_counts"].push_back(nlohmann::json{{"cities", count.cities}, {"units", count.units}});
@@ -138,7 +139,8 @@ void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_
                 {"player",   unit.player},
                 {"type",     tiles.get_unit_type(unit.type).name},
                 {"location", to_json(unit.location)},
-                {"is_low",   unit.mode == Unit_mode::low}
+                {"is_low",   unit.mode == Unit_mode::low},
+                {"hit_points", unit.hit_points.has_value() ? nlohmann::json(unit.hit_points.value()) : nlohmann::json{}}
             }
         );
     }

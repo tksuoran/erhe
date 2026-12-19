@@ -392,6 +392,9 @@ private:
     if (reader.has("max_turn_count")) { // not in the files of older programs
         out_parameters.max_turn_count = reader.get_integer("max_turn_count", 0, highest_max_turn_count);
     }
+    if (reader.has("enemy_health")) { // not in the files of older programs
+        out_parameters.enemy_health = static_cast<Enemy_health>(reader.get_integer("enemy_health", 0, 1));
+    }
     return reader.is_ok();
 }
 
@@ -1064,7 +1067,8 @@ auto Recording_writer::open(
             {"starting_technology",   parameters.starting_technology},
             {"technology_factor",     parameters.technology_factor},
             {"production_factor",     parameters.production_factor},
-            {"max_turn_count",        parameters.max_turn_count}
+            {"max_turn_count",        parameters.max_turn_count},
+            {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)}
         }},
         {"map", Json{{"width", header.map.width()}, {"height", header.map.height()}, {"tiles", tiles}}},
         {"definitions",     to_json(definitions)}

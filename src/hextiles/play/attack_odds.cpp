@@ -148,7 +148,9 @@ auto Attack_odds_calculator::calculate(
     };
     predict(unit_index, strongest_index, out_odds);
     make_texts(out_odds);
-    out_odds.assumption_text = has_damage
+    out_odds.assumption_text = (state.parameters.enemy_health == Enemy_health::shown)
+        ? "Assumed: the experience of new enemy units"
+        : has_damage
         ? "Assumed: new enemy units, less the damage you have seen"
         : "Assumed: new enemy units, no damage seen";
     out_odds.shots_text.clear();

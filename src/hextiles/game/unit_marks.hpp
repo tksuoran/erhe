@@ -13,6 +13,7 @@
 
 namespace hextiles {
 
+class Enemy_unit;
 class Map_animation;
 class Player_control;
 class Player_view;
@@ -35,6 +36,8 @@ public:
     // Appends those of a unit that is a sprite
     void add_unit_marks(const Unit& unit, const Map_place& place, float opacity, std::vector<Map_sprite>& out_sprites) const;
 
+    void add_enemy_marks(const Enemy_unit& unit, const Map_place& place, std::vector<Map_sprite>& out_sprites) const;
+
     [[nodiscard]] auto get_moving_units() const -> std::span<const unit_id_t>; // who has a move mark, alone or with others of its hex
 
 private:
@@ -43,11 +46,14 @@ private:
     {
     public:
         Tile_coordinate position;
-        const Unit*     shown_unit{nullptr}; // the city, or else the one with the least health
-        bool            can_move  {false};   // any of the units
+        float           health  {1.0f};  // of the city, or else the least of the units
+        bool            has_city{false};
+        bool            can_move{false}; // any of the units
     };
 
-    [[nodiscard]] auto get_health(const Unit& unit) const -> float; // 1 is without damage
+    [[nodiscard]] auto get_health(unit_t type, int hit_points) const -> float; // 1 is without damage
+
+    void add_to_hex(const Player_view& view, Tile_coordinate position, unit_t type, int hit_points, bool can_move);
 
     void add_health_bar(float health, const Map_place& place, float opacity, std::vector<Map_sprite>& out_sprites) const;
     void add_move_mark (const Map_place& place, float opacity, std::vector<Map_sprite>& out_sprites) const;

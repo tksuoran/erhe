@@ -19,7 +19,8 @@ auto get_public_parameters(const Game_parameters& parameters) -> Public_paramete
         .starting_technology   = parameters.starting_technology,
         .technology_factor     = parameters.technology_factor,
         .production_factor     = parameters.production_factor,
-        .max_turn_count        = parameters.max_turn_count
+        .max_turn_count        = parameters.max_turn_count,
+        .enemy_health          = parameters.enemy_health
     };
 }
 
@@ -233,11 +234,12 @@ void make_player_view(
         } else if (vision.is_enemy_visible(unit.id)) {
             out_view.enemy_units.push_back(
                 Enemy_unit{
-                    .id       = unit.id,
-                    .player   = unit.player,
-                    .type     = unit.type,
-                    .location = unit.location,
-                    .mode     = unit.mode
+                    .id         = unit.id,
+                    .player     = unit.player,
+                    .type       = unit.type,
+                    .location   = unit.location,
+                    .mode       = unit.mode,
+                    .hit_points = (state.parameters.enemy_health == Enemy_health::shown) ? std::optional<int>{unit.hit_points} : std::nullopt
                 }
             );
         }

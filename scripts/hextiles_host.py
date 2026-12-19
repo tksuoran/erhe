@@ -49,6 +49,7 @@ GAME_PARAMETERS = (
     ("--city-distance", "minimum_city_distance", "the least distance between two cities"),
     ("--protected-turns", "protection_turn_count", "turns without attacks at the start"),
     ("--turn-limit", "max_turn_count", "the turn after which the player with the most cities wins, at least 1 more than the protected turns; 0 is none"),
+    ("--enemy-health", "enemy_health", "1 shows every player the hit points of the enemy units in sight (default: 0)"),
     ("--seed", "seed", "seed of the game: the places of the cities, the starts and the battles"),
 )
 

@@ -31,7 +31,7 @@ protected:
     {
         make_player_view(get_tiles(), state, 0, {}, view);
         known.update(get_tiles(), view);
-        memory.update(view);
+        memory.update(get_tiles(), view);
     }
 
     [[nodiscard]] auto calculate(const unit_id_t unit, const Tile_coordinate at) -> bool

@@ -220,6 +220,7 @@ void Join_window::lobby_imgui(const Lobby_state& lobby, const int own_player)
         } else {
             ImGui::TextUnformatted("No turn limit");
         }
+        ImGui::TextUnformatted((p.enemy_health == Enemy_health::shown) ? "The health of enemies in sight is shown" : "The health of enemies is hidden");
     }
     ImGui::Spacing();
     ImGui::TextColored(waiting_color, "Waiting for the host to start the game");

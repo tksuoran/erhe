@@ -103,6 +103,16 @@ TEST_F(Player_views, an_enemy_is_in_the_view_only_while_it_is_seen)
     EXPECT_TRUE(view_of(state, 0).enemy_units.empty());
 }
 
+// Rule R22
+TEST_F(Player_views, the_hit_points_of_an_enemy_in_sight_are_told_when_the_game_shows_them)
+{
+    const unit_id_t enemy = add(1, infantry_unit_type, Tile_coordinate{3, 4});
+    state.find_unit(enemy)->hit_points = 2;
+    EXPECT_FALSE(view_of(state, 0).enemy_units.at(0).hit_points.has_value());
+    state.parameters.enemy_health = Enemy_health::shown;
+    EXPECT_EQ(view_of(state, 0).enemy_units.at(0).hit_points, std::optional<int>{2});
+}
+
 TEST_F(Player_views, an_attack_by_an_unseen_unit_does_not_tell_where_it_is)
 {
     const Game_event event{

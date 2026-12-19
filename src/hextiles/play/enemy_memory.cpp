@@ -20,12 +20,15 @@ void Enemy_memory::repair(const Tiles& tiles, const Player_view& view)
     }
 }
 
-void Enemy_memory::update(const Player_view& view)
+void Enemy_memory::update(const Tiles& tiles, const Player_view& view)
 {
     for (const Enemy_unit& enemy : view.enemy_units) {
         Enemy_note& note = m_notes[enemy.id];
         if (note.type != enemy.type) {
             note.damage = 0; // it has become a city
+        }
+        if (enemy.hit_points.has_value()) {
+            note.damage = tiles.get_unit_type(enemy.type).hit_points - enemy.hit_points.value();
         }
         note.location = enemy.location;
         note.type     = enemy.type;

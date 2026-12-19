@@ -31,6 +31,8 @@ public:
     int      production_factor    {10};
     int      max_turn_count       {0}; // rule R19: after this turn the cities decide; 0 is none, else more than protection_turn_count
 
+    Enemy_health enemy_health{Enemy_health::hidden}; // rule R22
+
     auto operator==(const Game_parameters& other) const -> bool = default;
 };
 

@@ -78,7 +78,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         {"starting_technology",   parameters.starting_technology},
         {"technology_factor",     parameters.technology_factor},
         {"production_factor",     parameters.production_factor},
-        {"max_turn_count",        parameters.max_turn_count}
+        {"max_turn_count",        parameters.max_turn_count},
+        {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)}
     };
 }
 
@@ -98,7 +99,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         .starting_technology   = reader.get_integer("starting_technology"),
         .technology_factor     = reader.get_integer("technology_factor"),
         .production_factor     = reader.get_integer("production_factor"),
-        .max_turn_count        = reader.get_integer("max_turn_count")
+        .max_turn_count        = reader.get_integer("max_turn_count"),
+        .enemy_health          = static_cast<Enemy_health>(reader.get_integer("enemy_health", 0, 1))
     };
     if (!reader.is_ok()) {
         parent.fail();
@@ -162,23 +164,28 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
 
 [[nodiscard]] auto to_json(const Enemy_unit& unit) -> Json
 {
-    return Json{
+    Json json{
         {"id",       unit.id},
         {"player",   unit.player},
         {"type",     unit.type},
         {"location", to_json(unit.location)},
         {"mode",     static_cast<unsigned int>(unit.mode)}
     };
+    if (unit.hit_points.has_value()) {
+        json["hit_points"] = unit.hit_points.value();
+    }
+    return json;
 }
 
 [[nodiscard]] auto read_enemy_unit(Json_reader& reader) -> Enemy_unit
 {
     return Enemy_unit{
-        .id       = reader.get_u32("id"),
-        .player   = reader.get_integer("player"),
-        .type     = reader.get_integer("type"),
-        .location = reader.get_coordinate("location"),
-        .mode     = reader.get_unit_mode("mode")
+        .id         = reader.get_u32("id"),
+        .player     = reader.get_integer("player"),
+        .type       = reader.get_integer("type"),
+        .location   = reader.get_coordinate("location"),
+        .mode       = reader.get_unit_mode("mode"),
+        .hit_points = reader.has("hit_points") ? std::optional<int>{reader.get_integer("hit_points")} : std::nullopt
     };
 }
 

@@ -152,7 +152,7 @@ void Bot::on_view(const Player_view& view)
         m_enemies.repair(m_tiles, view);
     }
     m_enemies.add_damage(view);
-    m_enemies.update(view);
+    m_enemies.update(m_tiles, view);
 }
 
 auto Bot::next_command(const Player_view& view) -> Game_command

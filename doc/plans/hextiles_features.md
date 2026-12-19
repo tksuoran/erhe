@@ -15,6 +15,8 @@ without planning each hex. The games of AI agents ([hextiles_agents.md](hextiles
 - "I test after 1-5 is implemented" (user, 2026-12-19): the hold is lifted for F6, B1, B2, F8 and F9, in this order. F7 and the game of AI agents stay held.
 - "We can defer AI/llm support from the features to later time, for now only C++ bots are needed" (user, 2026-12-19): the steps build what the bot needs. What only
   LLM agents use (tools, orders, texts) is future work; what is built for them stays and keeps working.
+- Showing health bars for all units, also of enemies, is a rule that is set when a new game starts and is stored with the game (user, 2026-12-19). The distance from the
+  active unit to the hex under the pointer is always shown.
 
 ## Harness
 
@@ -68,6 +70,8 @@ passes it on and keeps it with the recording.
 R21. Terrain damage (`_RangedAttack`): a ranged attack may be aimed at any explored hex in range without a visible enemy and without units of the own side. It costs a shot and
 ammunition as in R15 and is refused under protection. Units that the player does not see are struck by R15. A hex without any unit is damaged
 when `strength` is not 0 and a roll of 0 to below `attack[ground] * (experience + 10) / 10` reaches it: it becomes `damaged_version`, with its shape fitted as in R17.
+
+R22. Health of enemies: a game parameter, hidden by default. When it is shown, the view of a player has the current hit points of each enemy unit that it sees; nothing else of an enemy is told.
 
 ## Design
 
@@ -131,6 +135,8 @@ confirm it: with everything 103 of 200, with building alone 104 of 200, with cro
 
 Steps F11 (a game keeps its definitions, Menu > Continue Game) and F12 (the map centers on the next unit and points to the selected one; move marks, health bars, fuel range) are built: `doc/hextiles.md`
 "Definitions", "Reviewing a game", "Drawing the map". The definition hash does not cover all fields of the terrain groups and the replacement rules, so a client that joins is not told of a difference only there.
+
+Step F13 (Show Enemy Health, rule R22; the distance to the hex under the pointer) is built: `doc/hextiles.md` "Playing", "Attack odds".
 
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
 `scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The review runs in lane 3 and its fixes come before the user's own test games against the bot; the final pass comes after them.

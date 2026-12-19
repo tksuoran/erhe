@@ -434,6 +434,13 @@ void Host_window::parameters_imgui()
         if ((p.max_turn_count > 0) && (p.max_turn_count <= p.protection_turn_count)) {
             p.max_turn_count = (p.max_turn_count < old_max_turn_count) ? 0 : (p.protection_turn_count + 1);
         }
+        ImGui::TableNextColumn();
+        bool is_health_shown = p.enemy_health == Enemy_health::shown;
+        if (ImGui::Checkbox("Show Enemy Health", &is_health_shown)) {
+            p.enemy_health = is_health_shown ? Enemy_health::shown : Enemy_health::hidden;
+            changed        = true;
+        }
+        ImGui::SetItemTooltip("Every player sees the hit points of the enemy units in sight, also as health bars on the map");
         ImGui::EndTable();
     }
     ImGui::SetNextItemWidth(220.0f);

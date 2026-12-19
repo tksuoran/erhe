@@ -94,6 +94,11 @@ TEST_F(View_updates, an_update_that_does_not_fit_changes_nothing)
     update.round = 0;                                                                     EXPECT_TRUE(is_refused()); update = valid;
     update.enemy_units = {enemy}; update.enemy_units[0].id       = unit.id;               EXPECT_TRUE(is_refused()); update = valid;
     update.enemy_units = {enemy}; update.enemy_units[0].location = unit.location;         EXPECT_TRUE(is_refused()); update = valid;
+    update.enemy_units = {enemy}; update.enemy_units[0].hit_points = 1;                   EXPECT_TRUE(is_refused()); update = valid; // the game hides them
+    view.parameters.enemy_health = Enemy_health::shown;
+    update.enemy_units = {enemy};                                                         EXPECT_TRUE(is_refused()); update = valid;
+    update.enemy_units = {enemy}; update.enemy_units[0].hit_points = 1000;                EXPECT_TRUE(is_refused()); update = valid;
+    view.parameters.enemy_health = Enemy_health::hidden;
     update.enemy_units = {enemy};
     EXPECT_EQ(apply_view_update(get_tiles(), update, view), View_update_result::ok);
 }

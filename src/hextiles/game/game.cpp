@@ -107,16 +107,18 @@ Game::Game(
         [this](const std::optional<Tile_coordinate> position) -> void { m_control.set_pointed_hex(is_commanding() ? position : std::nullopt); }
     );
     m_map_window.set_tooltip_handler(
-        [this](const Tile_coordinate, const glm::vec2 center, const float half_height) -> void {
+        [this](const Tile_coordinate position, const glm::vec2 center, const float half_height) -> void {
             const Attack_odds* const odds = is_commanding() ? m_control.get_pointed_odds() : nullptr;
             if (odds != nullptr) {
-                m_map_presenter.odds_imgui(*odds, center, half_height);
+                m_map_presenter.odds_imgui(*odds, position, center, half_height);
                 return;
             }
             const Terrain_odds* const terrain_odds = is_commanding() ? m_control.get_terrain_odds() : nullptr;
             if (terrain_odds != nullptr) {
-                m_map_presenter.terrain_odds_imgui(*terrain_odds, center, half_height);
+                m_map_presenter.terrain_odds_imgui(*terrain_odds, position, center, half_height);
+                return;
             }
+            m_map_presenter.distance_imgui(position, center, half_height);
         }
     );
     m_map_window.set_shift_handler(

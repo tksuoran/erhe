@@ -102,7 +102,7 @@ void Transport_fixture::look()
 {
     make_player_view(get_tiles(), state, 0, events, view);
     known .update(get_tiles(), view);
-    memory.update(view);
+    memory.update(get_tiles(), view);
     planner.update(known.get_state(), 0, memory);
 }
 

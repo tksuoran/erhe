@@ -625,6 +625,7 @@ def check_attack_odds(player, unit, strike):
         return
     print(f"     {player._path('11_attack_odds.png')}", flush=True)
     check(view["odds_on_map"], "the tooltip is on the map while the pointer is on the enemy")
+    check(view["map_window"]["hover_distance"] == 1, "with the distance")
     check(odds["is_adjacent"] and odds["now"] == "OK", "an adjacent enemy that can be attacked now has no reason against it")
     check(odds["is_estimate"] == (odds["attacker_count"] > 1 or odds["defender_count"] > 1)
           and (not odds["is_estimate"] or any(note.startswith("Estimate") for note in odds["notes"])), "a stack is an estimate and says so")
@@ -634,6 +635,7 @@ def check_attack_odds(player, unit, strike):
     enemies = [enemy["type"] for enemy in view["enemy_units"] if enemy["location"] == list(strike)]
     check(odds["defender"] in enemies and odds["defender_count"] == len(enemies), f"the enemies of the odds are the visible ones: {enemies}")
     view = player.play(point_hex(unit["location"]))
+    check(view["map_window"]["hover_distance"] is None, "the hex of the unit has no distance")
     check(view["attack_odds"] is not None and not view["odds_on_map"], "the odds stay in the Selection window when the pointer leaves the enemy")
     view = player.play(click("Open in Oracle", "Selection"), {"wait": {"item": {"item": "Close", "window": "Battle Oracle"}}})
     pair = (view["oracle"] or {}).get("attack")
@@ -679,17 +681,37 @@ def start_short_game(host, client):
     return port
 
 
-def start_short_game_at(host, port, client, *join_steps):
+def start_short_game_at(host, port, client, *join_steps, lobby_steps=()):
     host.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
     client.play(*join_steps, {"wait": {"state": "lobby"}})
-    host.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    host.play({"wait": {"lobby_players": 2}}, *lobby_steps, click("Start", "Host Game"), {"wait": {"own_turn": True}})
     client.play({"wait": {"own_turn": False}})
+
+
+def check_enemy_health(host, client):
+    """Rule R22: each side sees what the other one has left; the bars of enemies are on the map."""
+    own = {unit["id"]: unit["hit_points"] for player in (host, client) for unit in player.view["own_units"]}
+    seen = [unit for player in (host, client) for unit in player.view["enemy_units"]]
+    check(len(seen) > 0 and all(unit["hit_points"] == own[unit["id"]] for unit in seen), f"both see the hit points of {len(seen)} enemies")
+    place = host.view["enemy_units"][0]["location"]
+    away = {"point_map": {"x": 5, "y": 5}}
+    before = map_image(host, "11_enemy_health", map_view(1.0, center=place), away)
+    toggle_marks(host, "Health Bars")
+    after = map_image(host, "11_no_enemy_health", away)
+    toggle_marks(host, "Health Bars")
+    x, y = map_center(host.view["map_window"]["size"])
+    bar = (slice(y - 6 + 9, y - 6 + 11), slice(x - 7 + 2, x - 7 + 12))
+    check((before[bar] != after[bar]).any(), "an enemy has a health bar on the map")
 
 
 def play_short_game(host, client):
     """The host takes the only city of the client, so that both see the end of a game."""
-    start_short_game(host, client)
+    port = find_free_port()
+    start_short_game_at(host, port, client, {"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, lobby_steps=(click("Show Enemy Health", "Host Game"),))
     check(host.view["turn"] == 1 and len(cities(host.view)) == 1, "a second game starts in the same processes")
+    check(host.view["enemy_health"] == client.view["enemy_health"] == "shown", "in which the health of enemies is shown, as chosen in the lobby")
+    paths = recording_paths(host.working_directory)
+    check(read_recording(max(paths, key=os.path.getmtime))[0]["parameters"]["enemy_health"] == 1, "the recording has the choice")
     target = cities(client.view)[0]["location"]
     set_production(host, cities(host.view)[0], "H. Panzer")
     has_attacked = False
@@ -699,6 +721,7 @@ def play_short_game(host, client):
             has_attacked = True
             host.screenshot("11_attack")
             client.play({"wait": {"min_new_reports": 1}})
+            check_enemy_health(host, client)
             client.screenshot("11_attacked")
             check(any("attacked you" in report["text"] for report in client.view["reports"]), "the waiting player gets a report of the attack")
             check(client.view["new_report_count"] > 0, "the report is marked as new")
@@ -1700,10 +1723,11 @@ def check_finding_units(host):
 
 
 def check_marks(host):
-    """The marks and the bars on the units, the fuel range, and the View menu."""
+    """The marks and the bars on the units, the distance, the fuel range, and the View menu."""
     import numpy
     marks = host.view["marks"]
     settlers = units_of_type(host.view, "Settler")
+    check(host.view["enemy_health"] == "hidden", "a new game hides the health of enemies")
     check(all(marks[name] for name in ("has_move_marks", "has_health_bars", "has_fuel_range")), "all marks are on at first")
     check(marks["moving_units"] == [unit["id"] for unit in settlers], f"the settlers can move, in their cities and skipped: {marks['moving_units']}")
 
@@ -1737,6 +1761,12 @@ def check_marks(host):
         host.play(click_hex(target, "right"), {"wait": {"animating": False}})
     check(target is None and settlers[0]["id"] not in host.view["marks"]["moving_units"], "a settler that has gone as far as it can has no move mark")
     host.screenshot("41_settler_without_move_points")
+    start = own_unit(host.view, settlers[0]["id"])["location"]
+    for offset in ((3, 2), (-4, 1), (0, -3)):
+        target = [(start[0] + offset[0]) % host.view["map"][0], (start[1] + offset[1]) % host.view["map"][1]]
+        shown = host.play(map_view(3.0, center=start), point_hex(target))["map_window"]["hover_distance"]
+        check(shown == distance(host.view, start, target), f"the pointer on {target} tells the distance {shown} from the selected unit at {start}")
+    host.screenshot("41_distance")
 
 
 def check_fuel_range(host):

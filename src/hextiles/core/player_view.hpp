@@ -29,6 +29,8 @@ public:
     int production_factor    {0};
     int max_turn_count       {0};
 
+    Enemy_health enemy_health{Enemy_health::hidden};
+
     auto operator==(const Public_parameters& other) const -> bool = default;
 };
 
@@ -52,6 +54,8 @@ public:
     unit_t          type    {0};
     Tile_coordinate location{0, 0};
     Unit_mode       mode    {Unit_mode::normal}; // who sees the unit sees this too
+
+    std::optional<int> hit_points; // as in Unit; with Enemy_health::shown only
 
     auto operator==(const Enemy_unit& other) const -> bool = default;
 };

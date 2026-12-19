@@ -106,7 +106,7 @@ The View menu of the menu bar has what else the map shows of units, all on at fi
 | View | Shows |
 | --- | --- |
 | Move Point Marks | A light blue dot in the upper left corner of each own unit that can still move in this round: it has the move points for a step, or an attack, that it could take now, and does not build. Skipped units and those on sentry or on their way have it too. A hex with several units has it when any of them can. Nobody has one during the rounds of others |
-| Health Bars | The hit points of each own unit, from green over yellow to red. A hex with a city has the bar of the city, and one with several units that of the one with the smallest share left. An observer and a replay show the bars of all units whose hit points the view has; those of enemies are not told |
+| Health Bars | The hit points of each own unit, from green over yellow to red. A hex with a city has the bar of the city, and one with several units that of the one with the smallest share left. Enemies in sight have bars in a game with Show Enemy Health. An observer and a replay show the bars of all units whose hit points the view has |
 | Fuel Range | For the selected unit, when its type has a fuel tank: an orange line around the hexes that it can reach with the fuel it has now, and a light blue one around those from where what is left brings it back to an own city or an own carrier with room ("Ways"). Where both lines are the same the blue one is seen. The Selection window says so too |
 
 A move-to goes over explored terrain around other units and never attacks. It stops when an enemy comes next to the
@@ -151,6 +151,9 @@ player left wins.
 Turn Limit of Host Game ends the game earlier (rule R19 of [plans/hextiles_features.md](plans/hextiles_features.md)); 0 is no limit, and a limit is above Protected Turns. When the last player has ended that turn,
 the living player with the most cities wins, with equal cities the one with the most units. While the best two are equal in both, the game goes on and ends after the first later turn with a difference.
 The Game window shows the turns left and how many cities the player has itself; who has the most is not told while the game runs. At the end everybody sees the reason and the cities and units of each player. Who observes sees them always.
+
+Show Enemy Health of Host Game, off at first, is rule R22 of [plans/hextiles_features.md](plans/hextiles_features.md): every player sees the hit points of the enemy units in sight, as health bars on the map and as
+numbers in the Selection window, and the odds and the bot count with them. The lobby tells it to the players. It is a parameter of the game (`Game_parameters::enemy_health`), so a game that goes on from its recording keeps it.
 
 ### Messages
 
@@ -235,7 +238,7 @@ the rules could not run on the view, such as a carried unit without its carrier,
 Joining and rejoining send the hash of the definitions that the client has. When the game of the host has others, the host sends their texts
 (`Definitions_message`) before the welcome, or before the start of the game after a rejoin, and the client plays with them ("Definitions").
 
-The messages have a version (`protocol_version`, now 11); the host refuses a player with another one. `Join_message` has the
+The messages have a version (`protocol_version`, now 12); the host refuses a player with another one. `Join_message` has the
 `Seat_kind` of the player: `human`, `agent` or `bot`. The lobby and the start of the game, also after a rejoin, tell every player the
 kind of each seat and the `Host_role`. A kind is what the client says of itself; the host can not prove it.
 
@@ -351,7 +354,7 @@ for the drawing are made again only when the width, the end or the count of the 
 
 The file is JSON Lines, one object per line with a `type`, flushed after each line, in the format `recording_format_version`
 (`net/recording_file.hpp`): `header` (the format version, `rules_version`, the hash of the definitions, the start time, the players, the role of the host,
-the parameters, the map and the text of the definition files; a file without `max_turn_count` has no turn limit), `command` (the player, who issued it, the command, its events),
+the parameters, the map and the text of the definition files; a file without `max_turn_count` has no turn limit, one without `enemy_health` hides the health of enemies), `command` (the player, who issued it, the command, its events),
 `note`, `message` (the player, the receiver, the position, the text), `turn_end` (the number of the command, the turn, the state hash and the counts of cities and units of each player) and `end`
 (the winner, the `reason`, which is `last_player` or `turn_limit`, the turn, the number of commands). The file mode is 0600 and the writer holds an exclusive OS lock (`flock`;
 `LockFileEx` on Windows, whose code is not compiled on Linux) for as long as the host session is open; the lock of a killed process
@@ -408,7 +411,7 @@ strikes; they are stored as plain numbers, so its line has less than 64 KiB with
 or reads slowly gets the newest strikes only, as many as one battle can have; the older events come without. `execute_and_record()` is `execute()` for a recorded game. The last command of a
 turn and of the game also has `get_state_hash()` of the state after it, which covers every field of `Game_state` with the
 random generator. `rules_version` (`core/game_rules.hpp`) increases when an older recording gives another game. A new command, parameter or state keeps it:
-a game that uses none of them has the same states, and the hash has new state only when that is not at its default, such as the mode of a unit, what it builds or the turn limit. The test
+a game that uses none of them has the same states, and the hash has new state only when that is not at its default, such as the mode of a unit, what it builds, the turn limit or the shown health of enemies. The test
 `Recorded_games.replay_to_their_end_with_their_hashes` of `hextiles_net_tests` replays every recording of the directory that the environment variable
 `ERHE_HEXTILES_RECORDINGS` names, and only reads them; recordings of another `rules_version` are left out, and without the variable the test is skipped.
 
@@ -849,6 +852,7 @@ there, and prints the port, each turn as it ends with the cities and units of ea
 | `--map-size` | `64x36`, `96x54` or `128x72` (the default) of One Land Mass |
 | `--land-cities`, `--coastal-cities`, `--starting-cities`, `--city-distance`, `--protected-turns`, `--seed` | The fields of Host Game, which has the defaults; the seed is a new one unless given |
 | `--turn-limit` | The turn after which the player with the most cities wins: 0 for none, which is the default, or at least 1 more than the protected turns (2 unless given) |
+| `--enemy-health` | 1 shows every player the hit points of the enemy units in sight (Show Enemy Health), 0 does not, which is the default |
 | `--turn-seconds` | Seconds of a turn, 60 unless given |
 | `--bots` | Bots in the process of the host, besides the agents |
 | `--hextiles` | The executable: beside the editor of the default build tree, or `ERHE_HEXTILES`, unless given |
@@ -1004,6 +1008,9 @@ decides what it assumes of a unit that it does not know.
 
 ## Attack odds
 
+While a unit is selected, a tooltip beside the hex under the pointer tells the distance in hexes from the unit, by the shorter way around the map, on every hex but its own
+(`Map_presenter::get_distance()`). It is the straight distance that ranges count with, not the way that the unit would go. Where there are odds it is their first line.
+
 With an own unit selected, the pointer on a hex with a visible enemy shows what an attack of the unit would do. A tooltip beside
 the hex (above it in the lower half of the window, so that it never covers the hex, and without taking clicks or keys) and the
 Selection window show the chance to destroy and to be destroyed, the hit points left of the unit and of the strongest enemy
@@ -1013,7 +1020,7 @@ last pointed enemy while it stays visible, and its button Open in Oracle opens t
 
 `Attack_odds_calculator` (`play/attack_odds.hpp`) makes the numbers from the known state of the player and an `Enemy_memory`,
 which `Player_control` keeps like the bot does, so that damage seen in the own reports counts and the odds improve after an
-attack; the rest of an enemy is assumed as a new unit, and the text says so. Every uncarried own unit in the hex of the unit
+attack. Under rule R22 the hit points of an enemy in sight are exact. The rest of an enemy is assumed as a new unit, and the text says so. Every uncarried own unit in the hex of the unit
 fights, and every visible enemy in the target (rule R8). One against one is `predict()`; a stack is `estimate()` with 500 samples
 and a `Random` of its own with a fixed seed, so the numbers do not flicker and the game is untouched, and a note says that it is an
 estimate. A city and a carried unit have no odds. `Player_control` computes them when the pointed hex (`set_pointed_hex()`,
@@ -1139,7 +1146,7 @@ step has another value). The log names each step and the reason when one fails.
 
 | Step | Does |
 | --- | --- |
-| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed` and `max_turn_count` too. Also `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`) and `map_size` of One Land Mass (`64x36`, `96x54`, `128x72`) |
+| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`) and `map_size` of One Land Mass (`64x36`, `96x54`, `128x72`) |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
 | `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `open_seats` (how many players the lobby of a game that goes on waits for), `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `min_messages`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message) |
 | `{"replay_to": <position>}` | Pauses the replay and goes to the position, a count of commands, once the recording has it |
@@ -1159,7 +1166,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"hold_shift": true}` | Presses Shift and holds it until `false` releases it |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, and `free_names` the names that a refusal offers; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low`; each own unit also has `building` and `build_rounds_left`; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `has_own_definitions` (those of the open game are not those of the program), `recording_path`, `recording_error`, `marks` the three settings of the View menu (`has_move_marks`, `has_health_bars`, `has_fuel_range`), the `moving_units` that have a move point mark, and `fuel_range` with its `unit`, `reach_count` and `return_count` (hexes without that of the unit) or null; `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex in its center (`center_tile`), the tips of the `triangles` at the top, the bottom, the left and the right edge, in pixels of the map window, or null, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, and `free_names` the names that a refusal offers; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low` and `hit_points`, which are null unless `enemy_health` is `shown`; each own unit also has `building` and `build_rounds_left`; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `has_own_definitions` (those of the open game are not those of the program), `recording_path`, `recording_error`, `marks` the three settings of the View menu (`has_move_marks`, `has_health_bars`, `has_fuel_range`), the `moving_units` that have a move point mark, and `fuel_range` with its `unit`, `reach_count` and `return_count` (hexes without that of the unit) or null; `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex in its center (`center_tile`), the tips of the `triangles` at the top, the bottom, the left and the right edge, in pixels of the map window, or null, the hex under the pointer, its terrain tile and its distance from the selected unit (`hover_distance`), or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 

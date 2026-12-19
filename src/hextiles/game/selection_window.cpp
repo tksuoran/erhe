@@ -269,6 +269,10 @@ void Selection_window::stack_imgui(const Player_view& view, const Tile_coordinat
         m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(get_tiles(), unit.player, unit.type, unit.mode), image_scale);
         ImGui::SameLine();
         ImGui::TextColored(bad_color, "%s of %s", get_tiles().get_unit_type(unit.type).name.c_str(), view.players[unit.player].name.c_str());
+        if (unit.hit_points.has_value()) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("hp %d of %d", unit.hit_points.value(), get_tiles().get_unit_type(unit.type).hit_points);
+        }
     }
     if (is_empty) {
         ImGui::TextDisabled("None");

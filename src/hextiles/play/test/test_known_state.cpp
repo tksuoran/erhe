@@ -110,13 +110,13 @@ TEST_F(Known_state_test, answers_for_a_ranged_attack_as_far_as_the_player_sees)
     state.find_unit(enemy)    ->hit_points  = 100;
     update();
     Enemy_memory memory;
-    memory.update(view);
+    memory.update(get_tiles(), view);
     int damage = 0;
     for (int shot = 0; shot < 3; ++shot) {
         ASSERT_EQ(send(0, Ranged_attack_command{.unit = artillery, .target = target}), Command_result::ok);
         make_player_view(get_tiles(), state, 0, events, view);
         memory.add_damage(view);
-        memory.update(view);
+        memory.update(get_tiles(), view);
         damage += events[0].strikes[0].damage;
     }
     EXPECT_GT(damage, 0);

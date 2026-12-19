@@ -195,7 +195,7 @@ TEST_F(Bot_decision, remembers_the_damage_of_an_enemy)
     view.events.push_back(Known_event{.type = Event_type::unit_damaged, .player = 1, .unit = enemy, .unit_type = panzer, .amount = 9});
 
     Enemy_memory memory;
-    memory.update(view);
+    memory.update(get_tiles(), view);
     EXPECT_EQ(memory.get_hit_points(get_tiles(), enemy, panzer), 24);
     memory.add_damage(view);
     EXPECT_EQ(memory.get_hit_points(get_tiles(), enemy, panzer), 15);
@@ -203,8 +203,27 @@ TEST_F(Bot_decision, remembers_the_damage_of_an_enemy)
     EXPECT_EQ(memory.get_hit_points(get_tiles(), enemy, panzer), 15);
 
     view.enemy_units.clear(); // gone from where it was, which is in sight
-    memory.update(view);
+    memory.update(get_tiles(), view);
     EXPECT_TRUE(memory.get_notes().empty());
+}
+
+// Rule R22
+TEST_F(Bot_decision, knows_the_hit_points_that_the_game_shows)
+{
+    const unit_id_t enemy = add(1, panzer, field);
+    static_cast<void>(add(0, infantry_unit_type, state.map.neighbor(field, direction_south)));
+    state.find_unit(enemy)->hit_points = 7;
+    state.parameters.enemy_health      = Enemy_health::shown;
+    Player_view view;
+    make_player_view(get_tiles(), state, 0, {}, view);
+    Enemy_memory memory;
+    memory.update(get_tiles(), view);
+    EXPECT_EQ(memory.get_hit_points(get_tiles(), enemy, panzer), 7);
+    view.events.push_back(Known_event{.type = Event_type::unit_damaged, .player = 1, .unit = enemy, .unit_type = panzer, .amount = 3});
+    view.enemy_units.at(0).hit_points = 4;
+    memory.add_damage(view);
+    memory.update(get_tiles(), view);
+    EXPECT_EQ(memory.get_hit_points(get_tiles(), enemy, panzer), 4); // the damage of the event counts once
 }
 
 TEST_F(Bot_decision, uses_the_damage_it_did_in_the_turn_of_the_enemy)
@@ -357,7 +376,7 @@ TEST_F(Bot_fire, remembers_the_damage_of_its_shots)
     Player_view     view;
     Enemy_memory    memory;
     make_player_view(get_tiles(), state, 0, {}, view);
-    memory.update(view);
+    memory.update(get_tiles(), view);
     while (state.find_unit(enemy)->hit_points == 24) {
         state.find_unit(gun)->shots_fired = 0;
         ASSERT_EQ(execute(get_tiles(), state, 0, Ranged_attack_command{.unit = gun, .target = target}, events), Command_result::ok);
@@ -365,7 +384,7 @@ TEST_F(Bot_fire, remembers_the_damage_of_its_shots)
     }
     make_player_view(get_tiles(), state, 0, events, view);
     memory.add_damage(view);
-    memory.update(view);
+    memory.update(get_tiles(), view);
     EXPECT_EQ(memory.get_hit_points(get_tiles(), enemy, panzer), state.find_unit(enemy)->hit_points);
 }
 

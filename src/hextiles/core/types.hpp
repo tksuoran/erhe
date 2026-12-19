@@ -46,6 +46,12 @@ enum class Building : unsigned int {
     bridge
 };
 
+// Rule R22: whether the players see the hit points of the enemy units in sight
+enum class Enemy_health : unsigned int {
+    hidden = 0,
+    shown
+};
+
 constexpr unit_id_t no_unit_id = 0;
 constexpr int       no_player  = -1;
 

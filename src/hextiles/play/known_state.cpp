@@ -23,6 +23,7 @@ void set_parameters(const Public_parameters& from, Game_parameters& to)
     to.technology_factor     = from.technology_factor;
     to.production_factor     = from.production_factor;
     to.max_turn_count        = from.max_turn_count;
+    to.enemy_health          = from.enemy_health;
 }
 
 }
@@ -57,7 +58,7 @@ void Known_state::update(const Tiles& tiles, const Player_view& view)
                 .type            = enemy.type,
                 .location        = enemy.location,
                 .experience      = new_unit_experience,
-                .hit_points      = unit_type.hit_points,
+                .hit_points      = enemy.hit_points.value_or(unit_type.hit_points),
                 .terrain_defense = unit_type.terrain_defense,
                 .fuel            = unit_type.fuel,
                 .move_points     = get_mode_values(unit_type, enemy.mode).move_points,

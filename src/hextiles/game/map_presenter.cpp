@@ -248,6 +248,10 @@ void Map_presenter::update_sprites()
         if (own_unit != nullptr) {
             m_unit_marks.add_unit_marks(*own_unit, Map_place{.position = sprite.position, .texel_offset = sprite.texel_offset}, 1.0f, m_sprites);
         }
+        const Enemy_unit* const enemy_unit = m_source->get_view()->find_enemy_unit(sprite.unit);
+        if (enemy_unit != nullptr) {
+            m_unit_marks.add_enemy_marks(*enemy_unit, Map_place{.position = sprite.position, .texel_offset = sprite.texel_offset}, m_sprites);
+        }
     }
     constexpr glm::ivec2 explosion_size{2 * Tile_shape::full_width, 2 * Tile_shape::height};
     for (const Explosion_sprite& sprite : m_explosion_sprites) {
@@ -332,10 +336,40 @@ void set_tooltip_position(const glm::vec2 center, const float half_height)
 
 }
 
-void Map_presenter::terrain_odds_imgui(const Terrain_odds& odds, const glm::vec2 center, const float half_height)
+auto Map_presenter::get_distance(const Tile_coordinate position) const -> std::optional<int>
+{
+    const Unit* const unit = (m_source != nullptr) ? m_source->get_selected_unit() : nullptr;
+    if ((unit == nullptr) || (unit->location == position)) {
+        return std::nullopt;
+    }
+    return m_source->get_view()->known_terrain.terrain.distance(unit->location, position);
+}
+
+void Map_presenter::distance_text(const Tile_coordinate position) const
+{
+    const std::optional<int> distance = get_distance(position);
+    if (distance.has_value()) {
+        ImGui::Text("Distance %d", distance.value());
+    }
+}
+
+void Map_presenter::distance_imgui(const Tile_coordinate position, const glm::vec2 center, const float half_height)
+{
+    if (!get_distance(position).has_value()) {
+        return;
+    }
+    set_tooltip_position(center, half_height);
+    if (ImGui::BeginTooltip()) {
+        distance_text(position);
+        ImGui::EndTooltip();
+    }
+}
+
+void Map_presenter::terrain_odds_imgui(const Terrain_odds& odds, const Tile_coordinate position, const glm::vec2 center, const float half_height)
 {
     set_tooltip_position(center, half_height);
     if (ImGui::BeginTooltip()) {
+        distance_text(position);
         ImGui::TextUnformatted(odds.chance_text.c_str());
         ImGui::TextUnformatted(odds.shots_text.c_str());
         if (odds.now != Command_result::ok) {
@@ -347,10 +381,11 @@ void Map_presenter::terrain_odds_imgui(const Terrain_odds& odds, const glm::vec2
     }
 }
 
-void Map_presenter::odds_imgui(const Attack_odds& odds, const glm::vec2 center, const float half_height)
+void Map_presenter::odds_imgui(const Attack_odds& odds, const Tile_coordinate position, const glm::vec2 center, const float half_height)
 {
     set_tooltip_position(center, half_height);
     if (ImGui::BeginTooltip()) {
+        distance_text(position);
         ImGui::TextUnformatted(odds.chance_text.c_str());
         ImGui::TextUnformatted(odds.left_text.c_str());
         for (const std::string* const text : {&odds.loss_text, &odds.shots_text}) {

@@ -158,6 +158,8 @@ public:
             (unit.player != view.player) &&
             is_unit_type(unit.type) &&
             is_valid_mode(unit.type, unit.mode) &&
+            (unit.hit_points.has_value() == (view.parameters.enemy_health == Enemy_health::shown)) &&
+            (!unit.hit_points.has_value() || is_within(unit.hit_points.value(), -open_limit, tiles.get_unit_type(unit.type).hit_points)) &&
             is_on_map(unit.location);
     }
 

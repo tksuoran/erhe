@@ -74,6 +74,12 @@ namespace {
     );
 }
 
+// Rule R22; empty when the health is hidden
+[[nodiscard]] auto describe_enemy_health(const Player_view& view) -> const char*
+{
+    return (view.parameters.enemy_health == Enemy_health::shown) ? " The hp of enemies in sight are exact, also without a battle." : "";
+}
+
 // The quickest type that can capture, of those the first in technology
 [[nodiscard]] auto find_quickest_type(const Tiles& tiles) -> unit_t
 {
@@ -158,7 +164,7 @@ void write_play(const Tiles& tiles, const Agent_names& names, const Player_view&
 {
     const Map& map = view.known_terrain.terrain;
     out_text += fmt::format(
-        "HEXTILES: {} players on {}x{} hexes. The last player with a unit or a city wins.{}\n"
+        "HEXTILES: {} players on {}x{} hexes. The last player with a unit or a city wins.{}{}\n"
         "\n"
         "HOW TO PLAY\n"
         "wait returns when your round begins and tells what has changed. Then give the orders of the round in one call of command, end_round last, "
@@ -168,7 +174,7 @@ void write_play(const Tiles& tiles, const Agent_names& names, const Player_view&
         "An order is a command of this round that was carried out, a goto that still runs, or sentry; skip is for a unit with nothing useful to do.\n"
         "First things: let every city make something at once and never stop. "
         "Send each unit to another city to take, capture it, let it make units too. While no free city is known, give units that can capture a goto to far unexplored hexes in different directions.\n",
-        view.players.size(), map.width(), map.height(), describe_turn_limit(view)
+        view.players.size(), map.width(), map.height(), describe_turn_limit(view), describe_enemy_health(view)
     );
     write_purposes(tiles, names, out_text);
     out_text += fmt::format(

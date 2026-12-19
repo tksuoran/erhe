@@ -18,7 +18,7 @@ public:
     int             player{no_player};
     Unit_mode       mode  {Unit_mode::normal};
     int             turn  {0}; // when it was seen last
-    int             damage{0}; // hit points that events of the view took from it, less what it can have repaired
+    int             damage{0}; // hit points that events of the view took from it, less what it can have repaired; exact for a unit in sight under rule R22
 };
 
 // What a bot remembers of the enemy units its views have shown
@@ -29,9 +29,9 @@ public:
     void repair(const Tiles& tiles, const Player_view& view);
 
     // Where each enemy was seen last; an enemy that is no longer where it was seen is forgotten
-    void update(const Player_view& view);
+    void update(const Tiles& tiles, const Player_view& view);
 
-    // For the events of an update that was not given before
+    // For the events of an update that was not given before; before update(), which has the exact damage under rule R22
     void add_damage(const Player_view& view);
 
     [[nodiscard]] auto get_notes     () const -> const std::map<unit_id_t, Enemy_note>&;
