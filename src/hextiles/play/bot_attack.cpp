@@ -31,7 +31,8 @@ auto Bot::get_worth(const Unit& unit) const -> double
 {
     const Unit_type& type  = m_tiles.get_unit_type(unit.type);
     const double     worth = (type.city_size > 0) ? m_settings.city_worth : static_cast<double>(type.production_time);
-    return worth + ((m_known.get_state().get_unit_count(unit.player) == 1) ? m_settings.last_unit_worth : 0.0);
+    const double     share = ((unit.player == m_player) && is_crowded()) ? m_settings.crowded_worth : 1.0;
+    return (share * worth) + ((m_known.get_state().get_unit_count(unit.player) == 1) ? m_settings.last_unit_worth : 0.0);
 }
 
 void Bot::add_own(const Tile_coordinate location, Force& out_force) const

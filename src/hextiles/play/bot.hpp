@@ -4,6 +4,7 @@
 #include "bot_settings.hpp"
 #include "bridge_planner.hpp"
 #include "coordinate.hpp"
+#include "crossing.hpp"
 #include "delay_valuation.hpp"
 #include "enemy_memory.hpp"
 #include "game_rules.hpp"
@@ -188,6 +189,49 @@ private:
     auto get_saved_move_points(Tile_coordinate position, Building building) const -> int;   // by a road or a plain
     void start_traffic      ();                                                   // once in a round
 
+    // Crossing water (bot_transport.cpp)
+    auto next_crossing      () -> std::optional<Game_command>;                    // of a transport; asks the planner one question
+    auto retry_crossings    () -> std::optional<Game_command>;                    // at the end of the round, when others have made room
+    auto next_of_expeditions(std::size_t count) -> std::optional<Game_command>;   // asks so many of them
+    void on_crossing_result (Command_result result);
+    void start_crossings    ();                                                   // once in a round
+    void update_order       ();
+    void find_ports         ();
+    void collect_cargo      ();                                                   // units that have nothing to do on their land
+    void collect_options    ();
+    void add_sink_options   (std::size_t source, Tile_coordinate port, std::size_t sink, const std::vector<unit_id_t>& units);
+    auto has_crossing_question() const -> bool;
+    void ask_about_option   ();
+    void keep_nearest_carriers(Tile_coordinate start);
+    void ask_for_carrier    ();
+    void launch             (const Crossing_option& option, const Transport_plan& plan, Tile_coordinate target);
+    void set_free           (Expedition& expedition);                             // the units that the transport does not need any more
+    auto choose_overseas    (const Unit& city) -> unit_t;                         // a carrier, a scout or cargo; Unit_none for none of them
+    auto choose_cargo       (const Unit& city) -> unit_t;
+    auto find_cheap_capturer() const -> unit_t;
+    auto needs_capturer     (const Unit& city, std::ptrdiff_t capturer_count) -> bool;
+    auto is_landing_expected(const Unit& city) const -> bool;
+    auto decide_at_port     (const Unit& unit, bool& out_is_decided) -> std::optional<Game_command>; // idle carriers, and units that wait for one
+    auto pick_unknown_sea   (const Unit& unit) const -> Tile_coordinate;          // from m_candidates
+    auto is_transport       (const Unit_type& type) const -> bool;                // carries land units
+    auto is_kept_transport  (const Unit_type& type) const -> bool;                // not disbanded
+    auto is_assigned        (unit_id_t unit) const -> bool;                       // to a transport
+    auto is_short_of_land_units() const -> bool;
+    auto get_crossing_risk  () const -> double;
+    auto is_crowded         () const -> bool;                                     // so near to the unit limit that a loss makes room
+    auto is_free_cargo      (unit_id_t id, unit_id_t carrier) const -> bool;      // aboard the carrier, or of none
+    auto get_enemy_worth    (const Land_region& region) const -> double;
+    auto is_source          (const Land_region& region) const -> bool;            // has more units than it needs
+    auto is_sink            (const Land_region& region) const -> bool;            // has cities to take
+    auto is_port            (Tile_coordinate city) const -> bool;
+    auto find_port          (std::size_t source) const -> std::optional<Tile_coordinate>;
+    auto is_colony          (std::size_t region) const -> bool;                   // over water from more of the own cities
+    auto count_settlers_wanted(const Land_region& region) const -> int;
+    auto count_transports   (Transport_kind kind) const -> int;
+    auto count_wanted_transports() const -> int;
+    auto get_threat_at      (Tile_coordinate target) const -> double;             // the enemies around it, in production time
+    auto get_unit_worth     (const std::vector<unit_id_t>& units) const -> double;
+
     auto find_home          (const Unit& unit) const -> std::optional<Tile_coordinate>;
     auto is_goal_valid      (const Unit& unit, const Goal& goal) const -> bool;
     auto is_blacklisted     (unit_id_t unit, Tile_coordinate target) -> bool;
@@ -210,9 +254,9 @@ private:
     Production_planner m_production;
     Route_planner      m_routes;     // of the unit that decides
     Delay_valuation    m_delays;
-
     Way_traffic        m_traffic;
     Bridge_planner     m_bridge_planner;
+    Crossings          m_crossings;
 
     // The last own round that on_view() has seen
     int m_seen_turn {0};

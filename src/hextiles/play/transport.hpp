@@ -46,11 +46,24 @@ public:
     Transport_end               end {Transport_end::none};
 };
 
+// What a transport does with the units that it has set down
+enum class Landed_units : unsigned int {
+    go_to_target = 0,
+    are_free // somebody else moves them
+};
+
 // Brings units to a target with one own carrier, over as many rounds and trips as it takes (doc/hextiles.md "Transport")
 class Transport
 {
 public:
-    Transport(const Tiles& tiles, unit_id_t carrier, const std::vector<unit_id_t>& units, Tile_coordinate target, double max_risk);
+    Transport(
+        const Tiles&                  tiles,
+        unit_id_t                     carrier,
+        const std::vector<unit_id_t>& units,
+        Tile_coordinate               target,
+        double                        max_risk,
+        Landed_units                  landed_units = Landed_units::go_to_target
+    );
 
     // In the own round: the next command, or why there is none. The planner has the state after the last command.
     [[nodiscard]] auto next(Transport_planner& planner) -> Transport_step;
@@ -64,6 +77,7 @@ public:
     [[nodiscard]] auto get_plan       () const -> const Transport_plan&;         // the last one
     [[nodiscard]] auto get_left_behind() const -> const std::vector<unit_id_t>&; // units that were not carried, after the end also those that are still aboard
     [[nodiscard]] auto needs_carrier  () const -> bool;                          // false when it can do something else, though units are still on their way
+    [[nodiscard]] auto has_member     (unit_id_t unit) const -> bool;            // false for units that are free again
 
 private:
     enum class Phase : unsigned int {
@@ -126,6 +140,7 @@ private:
     unit_id_t              m_carrier;
     Tile_coordinate        m_target;
     double                 m_max_risk;
+    Landed_units           m_landed_units;
     int                    m_player{no_player};
     std::vector<Member>    m_members;
     std::vector<unit_id_t> m_left_behind;

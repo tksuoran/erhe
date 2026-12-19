@@ -64,6 +64,11 @@ enum class Bridge_policy : unsigned int {
     for_heavy_units // where a bridge opens or shortens their ways
 };
 
+enum class Crossing_policy : unsigned int {
+    never = 0,
+    when_land_is_taken // ships and aircraft carry units to other land when the own one has no city left to take
+};
+
 // How a Bot decides (doc/hextiles.md "Bot"). Worths are in production time.
 class Bot_settings
 {
@@ -80,6 +85,7 @@ public:
     Digging_policy    digging          {Digging_policy::when_waiting};
     Road_policy       roads            {Road_policy::on_ways_of_many};
     Bridge_policy     bridges          {Bridge_policy::for_heavy_units};
+    Crossing_policy   crossing         {Crossing_policy::when_land_is_taken};
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this
@@ -101,7 +107,16 @@ public:
     int               cities_per_builder{4};   // of roads
     int               builder_rounds    {20};   // between two builders that the cities begin
     int               bridge_rounds     {12};   // after which a bridge that nobody has begun is planned again
+    double            crowded_worth    {0.2};  // of an own unit while products wait for a place among the units, with Crossing_policy::when_land_is_taken
+    double            crossing_risk    {0.5};  // the most chance to lose a carrier on its way, or a unit where it lands
+    double            crowded_risk     {0.8};  // the same while products wait for a place among the units
 };
+
+// The bot that stays on its land
+[[nodiscard]] inline auto make_settings_without_crossing() -> Bot_settings
+{
+    return Bot_settings{.crossing = Crossing_policy::never};
+}
 
 // The bot that builds nothing but units
 [[nodiscard]] inline auto make_settings_without_building() -> Bot_settings
@@ -109,10 +124,11 @@ public:
     return Bot_settings{.digging = Digging_policy::never, .roads = Road_policy::never, .bridges = Bridge_policy::never};
 }
 
-// The same that never hides, disbands a unit or damages terrain
+// The same that never hides, disbands a unit, damages terrain or crosses water
 [[nodiscard]] inline auto make_plain_settings() -> Bot_settings
 {
     Bot_settings settings = make_settings_without_building();
+    settings.crossing = Crossing_policy::never;
     settings.stealth  = Stealth_policy::never;
     settings.disband  = Disband_policy::never;
     settings.shelling = Shelling_policy::never;

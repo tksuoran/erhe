@@ -48,11 +48,19 @@ auto c_str(const Transport_end end) -> const char*
     }
 }
 
-Transport::Transport(const Tiles& tiles, const unit_id_t carrier, const std::vector<unit_id_t>& units, const Tile_coordinate target, const double max_risk)
-    : m_tiles   {tiles}
-    , m_carrier {carrier}
-    , m_target  {target}
-    , m_max_risk{max_risk}
+Transport::Transport(
+    const Tiles&                  tiles,
+    const unit_id_t               carrier,
+    const std::vector<unit_id_t>& units,
+    const Tile_coordinate         target,
+    const double                  max_risk,
+    const Landed_units            landed_units
+)
+    : m_tiles       {tiles}
+    , m_carrier     {carrier}
+    , m_target      {target}
+    , m_max_risk    {max_risk}
+    , m_landed_units{landed_units}
 {
     for (const unit_id_t unit : units) {
         m_members.push_back(Member{.unit = unit});
@@ -90,6 +98,11 @@ auto Transport::get_left_behind() const -> const std::vector<unit_id_t>&
 auto Transport::needs_carrier() const -> bool
 {
     return (m_end == Transport_end::none) && (m_phase != Phase::done);
+}
+
+auto Transport::has_member(const unit_id_t unit) const -> bool
+{
+    return std::any_of(m_members.begin(), m_members.end(), [unit](const Member& member) -> bool { return member.unit == unit; });
 }
 
 auto Transport::find_unit(const Game_state& state, const unit_id_t id) const -> const Unit*
@@ -191,8 +204,11 @@ void Transport::update_members(const Game_state& state)
                 (unit->carrier == m_carrier)           ? Member_state::aboard :
                 (member.state == Member_state::aboard) ? Member_state::landed :
                                                          member.state;
-            ++i;
-            continue;
+            if ((member.state != Member_state::landed) || (m_landed_units == Landed_units::go_to_target)) {
+                ++i;
+                continue;
+            }
+            m_has_arrived = true; // for this transport
         }
         m_members.erase(m_members.begin() + static_cast<std::ptrdiff_t>(i));
     }

@@ -25,12 +25,14 @@ erhe_target_sources_grouped(
     bot_player.cpp
     bot_player.hpp
     bot_settings.hpp
+    bot_transport.cpp
     bridge_planner.cpp
     bridge_planner.hpp
     command_batch.cpp
     command_batch.hpp
     connection_store.cpp
     connection_store.hpp
+    crossing.hpp
     danger_map.cpp
     danger_map.hpp
     delay_valuation.cpp
@@ -44,6 +46,8 @@ erhe_target_sources_grouped(
     goal_costs.hpp
     known_state.cpp
     known_state.hpp
+    land_regions.cpp
+    land_regions.hpp
     map_animation.cpp
     map_animation.hpp
     map_sounds.cpp

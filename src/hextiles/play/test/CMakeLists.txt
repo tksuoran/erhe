@@ -19,6 +19,7 @@ add_executable(${_target}
     test_bot.cpp
     test_bot_building.cpp
     test_bot_decisions.cpp
+    test_bot_transport.cpp
     test_command_batch.cpp
     test_connection_store.cpp
     test_known_state.cpp

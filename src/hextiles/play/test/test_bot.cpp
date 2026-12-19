@@ -319,7 +319,7 @@ TEST(Bot, four_bots_play_to_a_winner)
     }
 }
 
-// The shipped map is islands and the bots use no cargo, so there is no winner: the game must go on without refusals
+// The shipped map is three large islands, so a game takes long: here it must go on without refusals
 TEST(Bot, two_bots_play_the_shipped_map_without_refused_commands)
 {
     Game_parameters parameters;
@@ -823,6 +823,16 @@ TEST_P(Bot_feature_comparison, DISABLED_bridges)
     Bot_settings settings = make_settings_without_building();
     settings.bridges = Bridge_policy::for_heavy_units;
     compare_with("Bridges", make_settings_without_building(), settings);
+}
+
+// Crossing water, where there is nothing to cross for
+TEST_P(Bot_feature_comparison, DISABLED_crossing)
+{
+    Comparison_result result;
+    compare(GetParam(), make_settings_without_crossing(), get_number("HEXTILES_SEED_COUNT", 20), result, Bot_settings{}, get_number("HEXTILES_FIRST_SEED", 2001));
+    ASSERT_FALSE(HasFatalFailure());
+    log_comparison(std::string{"Crossing, "} + c_str(GetParam()), result);
+    EXPECT_EQ(result.refused_count, 0);
 }
 
 INSTANTIATE_TEST_SUITE_P(

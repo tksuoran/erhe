@@ -1,6 +1,7 @@
 #include "bot.hpp"
 
 #include "combat.hpp"
+#include "danger_map.hpp"
 #include "player_view.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
@@ -11,18 +12,9 @@ namespace hextiles {
 
 namespace {
 
-constexpr int land_move_cost       = 15; // typical ones, for how far an enemy comes in a round
-constexpr int sea_move_cost        = 20;
 constexpr int fresh_turns          = 1;  // an enemy that was seen this many turns ago is still about where it was
 constexpr int longest_way_to_refill = 2; // rounds
 constexpr int ammunition_reserve   = 2;  // the share that is kept is one of so many
-
-[[nodiscard]] auto get_steps_in_round(const Unit_type& type, const Unit_mode mode) -> int
-{
-    const int  move_points = get_mode_values(type, mode).move_points;
-    const bool is_ship     = (type.battle_type == Battle_type::bit_sea) || (type.battle_type == Battle_type::bit_underwater);
-    return is_aircraft(type) ? move_points : (move_points / (is_ship ? sea_move_cost : land_move_cost));
-}
 
 }
 
@@ -31,7 +23,7 @@ auto Bot::can_change_mode(const Unit& unit) const -> bool
     const Game_state& state = m_known.get_state();
     if (
         (m_settings.stealth == Stealth_policy::never) || (unit.player != m_player) || (unit.carrier != no_unit_id) || (unit.building != Building::none) ||
-        m_refused_units.contains(unit.id) || !can_be_low(m_tiles.get_unit_type(unit.type), get_terrain_type_at(m_tiles, state.map, unit.location))
+        m_refused_units.contains(unit.id) || is_assigned(unit.id) || !can_be_low(m_tiles.get_unit_type(unit.type), get_terrain_type_at(m_tiles, state.map, unit.location))
     ) {
         return false;
     }
@@ -195,7 +187,7 @@ auto Bot::is_dispensable(const Unit& unit, const int capturer_count) const -> bo
     const Unit_type&  type  = m_tiles.get_unit_type(unit.type);
     if (
         (unit.player != m_player) || (type.city_size > 0) || (unit.carrier != no_unit_id) || (unit.cargo_used > 0) || (unit.building != Building::none) ||
-        m_refused_units.contains(unit.id) || (is_capturer(type) && (capturer_count <= 1))
+        m_refused_units.contains(unit.id) || is_assigned(unit.id) || is_kept_transport(type) || (is_capturer(type) && (capturer_count <= 1))
     ) {
         return false;
     }
@@ -255,10 +247,11 @@ auto Bot::next_disbanding() -> std::optional<Game_command>
             state.units.begin(), state.units.end(), [this](const Unit& unit) -> bool { return (unit.player == m_player) && is_capturer(m_tiles.get_unit_type(unit.type)); }
         )
     );
+    const bool  is_land_short = is_short_of_land_units(); // ships and aircraft make room for them
     const Unit* weakest       = nullptr;
     double      weakest_value = 0.0;
     for (const Unit& unit : state.units) {
-        if (!is_dispensable(unit, capturer_count)) {
+        if (!is_dispensable(unit, capturer_count) || (is_land_short && (m_tiles.get_unit_type(unit.type).battle_type == Battle_type::bit_ground))) {
             continue;
         }
         const double value = m_production.get_unit_value(state, m_player, unit.type, unit.location, m_regions);
@@ -267,7 +260,7 @@ auto Bot::next_disbanding() -> std::optional<Game_command>
             weakest_value = value;
         }
     }
-    if ((weakest == nullptr) || (m_product_values[place_count] <= (m_settings.disband_ratio * weakest_value))) {
+    if ((weakest == nullptr) || (!is_land_short && (m_product_values[place_count] <= (m_settings.disband_ratio * weakest_value)))) {
         return std::nullopt;
     }
     m_is_disbanding_over = false;

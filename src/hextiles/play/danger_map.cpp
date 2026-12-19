@@ -16,13 +16,13 @@ constexpr int land_move_cost   = 15; // typical ones, for how far an enemy comes
 constexpr int sea_move_cost    = 20;
 constexpr int remembered_turns = 1;  // an enemy that was seen earlier can be anywhere
 
-[[nodiscard]] auto get_steps_in_round(const Unit_type& type, const Unit_mode mode) -> int
+}
+
+auto get_steps_in_round(const Unit_type& type, const Unit_mode mode) -> int
 {
     const int  move_points = get_mode_values(type, mode).move_points;
     const bool is_ship     = (type.battle_type == Battle_type::bit_sea) || (type.battle_type == Battle_type::bit_underwater);
     return is_aircraft(type) ? move_points : (move_points / (is_ship ? sea_move_cost : land_move_cost));
-}
-
 }
 
 Danger_map::Danger_map(const Tiles& tiles)

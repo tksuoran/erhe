@@ -257,6 +257,9 @@ auto Production_planner::choose(
         if (((need == Production_need::capturer) && !is_capturer(type)) || ((need == Production_need::defender) && !is_city_defender(type))) {
             continue;
         }
+        if ((need == Production_need::land_counter) && (type.battle_type != Battle_type::bit_ground)) {
+            continue;
+        }
         double score = 0.0;
         if (need == Production_need::defender) {
             for (const Opponent& opponent : m_opponents) {

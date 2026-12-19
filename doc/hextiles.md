@@ -399,14 +399,13 @@ from it.
 of the others, so that the bot knows the damage it did while it defended; `next_command()` gives one command, `on_result()`
 takes the answer, and a refused command makes its unit done for the round. It checks each command with
 `Known_state::check()` and takes its ways from a `Route_planner` ("Ways"); its random choices come from its own `Random`, seeded
-from the bot seed and the player. A round ends after at most 8 commands per unit. It uses no cargo, so only aircraft and
-ships leave its island. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
+from the bot seed and the player. A round ends after at most 8 commands per unit. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
 the worths and distances they use.
 
 `Bot_player` (`play/bot_player.hpp`) is a `Client_session` and a `Bot`: it joins as a client with the kind `bot`, in the process of
 the host or in another one, and plays in its `poll()`, at most one command in each. It keeps its bot when it rejoins.
 
-How it uses ways, each a value of `Bot_settings`; `make_distance_settings()` is the bot without them, and without hiding, disbanding and shelling:
+How it uses ways, each a value of `Bot_settings`; `make_distance_settings()` is the bot without them, and without hiding, disbanding, shelling and crossing water:
 
 - `path_mode`: with `avoid_terrain_damage` it goes around terrain that takes hit points, and a step that could destroy the unit is no step.
 - `target`: with `by_way` the nearest of the free cities, unexplored hexes, hexes beside an enemy and hexes to fire from is the one with the best way, and what has no way is no
@@ -446,7 +445,7 @@ better of the two counts. While no enemy was seen, all types count the same. The
 pays for any type and what is left over stays (rule R5), so neither the type in production nor the one that would be ready first
 has an advantage.
 
-Hiding, disbanding and shelling are values of `Bot_settings` too; `make_plain_settings()` is the bot without them.
+Hiding, disbanding and shelling are values of `Bot_settings` too; `make_plain_settings()` is the bot without them, and without crossing water.
 
 - Hiding, with `Stealth_policy::when_it_pays` (rule R16). After the moves of the round a unit hides, or a submarine dives, when the terrain allows it and an enemy that was seen in this turn or
   the last one can come next to it or fire at it in its next round and wins against it by the oracle. A unit that alone sees an enemy in the range of an own gun stays up. Terrain with
@@ -483,6 +482,29 @@ Building (rule R17) has three values of `Bot_settings`, `digging`, `roads` and `
 - Fields are left out, since they cost the same move points as plains and give no cover, and so are fortresses beside a city that nobody stands in, since the attacker of the city
   would use them.
 
+Crossing water, with `Crossing_policy::when_land_is_taken` (`play/bot_transport.cpp`); `make_settings_without_crossing()` is the bot that stays on its land, which ships and aircraft leave and land units do not:
+
+- `Land_regions` (`play/land_regions.hpp`) has the islands as far as the bot knows them, each with its own, free and enemy cities, the worth of the units there and its hexes beside unknown ones. Other land counts as
+  overseas when the way there leads over known water, or over so many unknown hexes that they are hardly all land; the more of the known map is land, the more it takes.
+- Land has more units than it needs when its units are enough for its free cities, and when no enemy is there or the own units are worth three times as much. Its land units are cargo then, but for a guard, one for
+  each free city, up to 4 explorers, and those nearest to the enemies there, worth three times as much as they. Cargo gathers at the port, which is the own city nearest to other land that has something to take, as soon as a
+  carrier is there or in production. A city asks for units that capture only for the free cities of its own land.
+- Where cargo goes, in this order: to free cities without an enemy near, also one or two units, and to land whose cities nobody has found yet; to an own city on land where enemies are, with 10 units, or with 4 after 5 rounds;
+  in groups of at least 8, worth at least 1.5 times the enemies around the target, to land where enemies and no own city are; and when the way to all these is shorter from another own port, to that port. `Transport_planner`
+  ("Transport") compares ship, flight and parachute with the 2 nearest ships and the 2 nearest aircraft that are free, for the 3 nearest targets, and the fewest rounds win. One carrier takes at most 14 units, a crossing may take 30 rounds and a risk of
+  0.5, and a target whose way is closed is left alone for 10 rounds.
+- Each crossing is a `Transport`, which gives its commands before the other units decide. Units that have landed are ordinary units of the bot again. Units that are still aboard when a way closes get another target; without
+  one they stay aboard for 6 rounds while the carrier goes to a port, and then get out. Units of a transport are not disbanded, do not hide and do not attack; carriers are never disbanded.
+- A city makes the carrier that the planner prefers. The bot wants one ship and one aircraft, and one more of each for 5 cities as long as 12 units wait for each, at most 10. An idle carrier goes to the nearest port and
+  waits there.
+- What a city makes on land with more units than it needs: one of 2 ships that look for other land, while not all cities of the game are known; the cheapest type that captures, while more free cities are known overseas than
+  units can go to them; and the best land unit against the enemies there while less than 12 units for each wanted carrier wait, or less than 0.65 of the units are land units. Ships and aircraft explore away from the own
+  cities and from each other.
+- Within 10 units of the unit limit a lost unit makes room for a waiting product. An own unit then counts 0.2 of its production time in attacks, a crossing may have a risk of 0.8, and ships and aircraft are disbanded while
+  land units are less than 0.65.
+- A coastal city without a defender makes one while a transport of an enemy was seen within 12 hexes in the last 3 turns.
+- In each command the bot asks either one transport or the planner one question, since each takes time, and at the end of a round all transports that still wait and at most two more questions. What is left waits for the next round.
+
 `make_nearest_attack_settings()` is the bot without the oracle: every unit attacks the nearest enemy it can hurt, and a
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
 disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
@@ -490,7 +512,8 @@ firing (`Fire_policy::never`) and without ways, and log the wins, the units lost
 `Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. They have maps for what is rare: a
 sea with ports on both shores, the same with submarines and large ships from the start, rivers with bridges, and a start with 230 units for each player. `building`, `digging`, `roads` and `bridges`
 play against `make_settings_without_building()`; `Strait` has shallow water that heavy units need a bridge for. `File` is the map that `HEXTILES_MAP` names. `HEXTILES_FIRST_SEED` and
-`HEXTILES_SEED_COUNT` divide the games among processes.
+`HEXTILES_SEED_COUNT` divide the games among processes. The disabled tests `Bot_crossing_comparison.*` play the shipped islands and generated ones, the bot against itself and against the bot that stays on its land, and log
+what was carried and lost, the cities that landed units took and the longest command. `HEXTILES_TURN_LIMIT` is the last turn, and `HEXTILES_TRACE` the number of turns between two lines about who has what where.
 
 ## Ways
 
@@ -536,7 +559,7 @@ With an enemy in the target the way ends beside it.
 - A closed way has a `Transport_obstacle`, the one that is nearest to a way among the carriers: no parachute, no carrier, no shore or city here or there, no connection, not enough fuel. A way that is
   `too_dangerous` has its values all the same.
 
-`Transport` gets an own carrier and the units. `next()` gives a command, what it waits for in this round (`Transport_wait`), or its end (`Transport_end`); `get_text()` has the words. It sends the units and the
+`Transport` gets an own carrier and the units, and what becomes of the units that are ashore (`Landed_units`): it takes them to the target, or they are free at once, as for the bot. `next()` gives a command, what it waits for in this round (`Transport_wait`), or its end (`Transport_end`); `get_text()` has the words. It sends the units and the
 carrier to the place to load, loads whoever is there, goes, unloads, comes back for those that did not fit, and takes the units ashore to the target, or as near as there is room. It plans again
 in each round and keeps its place to load unless another one is clearly better. Units that can not come are left behind (`get_left_behind()`). `needs_carrier()` is false when the carrier is free while units are still on their way on land;
 an aircraft flies home before that. When the way is closed, an aircraft goes home with its cargo, and a ship stays where it is, so that the caller can ask for another target: the planner takes units

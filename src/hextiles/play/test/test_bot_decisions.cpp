@@ -799,13 +799,13 @@ TEST_F(Bot_limit, keeps_its_last_capturer)
 // Rule R9: the city falls when the last other unit leaves it without hit points
 TEST_F(Bot_limit, keeps_the_last_unit_in_a_city_without_hit_points)
 {
-    constexpr unit_t air_transport = 14; // the least worth, and no defender of a city
-    const unit_id_t  aircraft = add_resting(air_transport, get_city_location(0));
+    constexpr unit_t torpedo_boat = 16; // the least worth, and no defender of a city
+    const unit_id_t  boat         = add_resting(torpedo_boat, get_city_location(0));
     fill_with_best();
     const Game_state start = state;
     const std::vector<Disband_command> disbanded = find_commands<Disband_command>(play_round_of());
     ASSERT_EQ(disbanded.size(), 1u);
-    EXPECT_EQ(disbanded.front().unit, aircraft);
+    EXPECT_EQ(disbanded.front().unit, boat);
 
     state = start;
     state.find_unit(cities[0])->hit_points = 0;

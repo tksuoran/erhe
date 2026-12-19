@@ -40,6 +40,7 @@ Bot::Bot(const Tiles& tiles, const uint64_t seed, const int player, const Bot_se
     , m_delays    {tiles}
     , m_traffic   {tiles}
     , m_bridge_planner{tiles}
+    , m_crossings {tiles}
 {
 }
 
@@ -180,6 +181,9 @@ auto Bot::next_command(const Player_view& view) -> Game_command
     if (!first.has_value()) {
         first = next_paving();
     }
+    if (!first.has_value()) {
+        first = next_crossing();
+    }
     if (!first.has_value() && (m_settings.attack == Attack_policy::oracle)) {
         first = next_attack();
     }
@@ -217,6 +221,9 @@ auto Bot::next_command(const Player_view& view) -> Game_command
     if (!last.has_value()) {
         last = next_digging();
     }
+    if (!last.has_value()) {
+        last = retry_crossings();
+    }
     if (last.has_value()) {
         ++m_command_count;
         return last.value();
@@ -226,6 +233,7 @@ auto Bot::next_command(const Player_view& view) -> Game_command
 
 void Bot::on_result(const Command_result result)
 {
+    on_crossing_result(result);
     if (m_pending_end) {
         m_round_over = (result == Command_result::ok);
     } else if ((result != Command_result::ok) && (m_pending_unit != no_unit_id)) {
@@ -280,8 +288,11 @@ auto Bot::choose_by_need(const Unit& city) -> unit_t
         }
     );
     unit_t wanted = Unit_none;
-    if (!has_defender && has_enemy_within(city.location, m_settings.threat_distance)) {
+    if (!has_defender && (has_enemy_within(city.location, m_settings.threat_distance) || is_landing_expected(city))) {
         wanted = m_production.choose(state, m_player, city, m_enemies, m_regions, Production_need::defender);
+    }
+    if (wanted == Unit_none) {
+        wanted = choose_overseas(city);
     }
     if (wanted == Unit_none) {
         // Those that other cities are building count too
@@ -293,7 +304,7 @@ auto Bot::choose_by_need(const Unit& city) -> unit_t
                 return (unit.player == m_player) && (unit.id != city.id) && is_capturer(m_tiles.get_unit_type(type));
             }
         );
-        const Production_need need = (count_capture_targets() > capturer_count) ? Production_need::capturer : Production_need::counter;
+        const Production_need need = needs_capturer(city, capturer_count) ? Production_need::capturer : Production_need::counter;
         const unit_t          builder = (need == Production_need::counter) ? choose_builder(city) : Unit_none;
         if (builder != Unit_none) {
             return builder;
@@ -352,6 +363,11 @@ auto Bot::decide(const Unit& unit) -> std::optional<Game_command>
     // A unit with a fuel tank turns back while the fuel still covers the way
     if ((type.fuel > 0) && !has_own_city(m_tiles, state, m_player, unit.location) && must_turn_back(unit, unit.location, unit.fuel - 1)) {
         return step_home(unit);
+    }
+    bool                              is_decided = false;
+    const std::optional<Game_command> port_step  = decide_at_port(unit, is_decided);
+    if (is_decided) {
+        return port_step;
     }
     if (m_settings.attack == Attack_policy::oracle) {
         return decide_by_value(unit, type);
@@ -600,6 +616,9 @@ auto Bot::pick(const Unit& unit, const Goal_kind kind) -> Tile_coordinate
     sort_by_way(unit);
     if (kind == Goal_kind::capture) {
         return m_candidates.front();
+    }
+    if ((kind == Goal_kind::explore) && (m_settings.crossing != Crossing_policy::never) && (m_tiles.get_unit_type(unit.type).fuel > 0)) {
+        return pick_unknown_sea(unit);
     }
     const int count = std::min(nearest_goal_count, static_cast<int>(m_candidates.size()));
     return m_candidates[static_cast<std::size_t>(m_random.uniform(count))];

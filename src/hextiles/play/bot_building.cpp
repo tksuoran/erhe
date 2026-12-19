@@ -318,7 +318,7 @@ auto Bot::next_digging() -> std::optional<Game_command>
         const bool has_shots = fires(m_tiles.get_unit_type(unit.type)) && (unit.ammunition > 0); // firing ends the work
         const bool is_again  = (last != m_diggings.end()) && (last->second.location == unit.location) && ((m_serial - last->second.serial) < digging_wait);
         if (
-            is_way || can_hide || has_shots || is_again || (unit.building != Building::none) || m_refused_units.contains(unit.id) ||
+            is_way || can_hide || has_shots || is_again || is_assigned(unit.id) || (unit.building != Building::none) || m_refused_units.contains(unit.id) ||
             (check_build(m_tiles, state, unit, Building::fortress) != Command_result::ok)
         ) {
             continue;
