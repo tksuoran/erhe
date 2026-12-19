@@ -135,6 +135,43 @@ From games of the bot with the oracle (2026-12-18; 80 games against the simple b
   Settler, Parachute, Light AA and the guns never.
 - The second player won most games of the bot against itself (8 of 10 on the small map, 4 of 10 on the continent): too few to tell.
 
+## First proposal
+
+Made on 2026-12-19 at the user's request ("Evaluate the battle oracle data. Suggest balancing improvements."), for the user to approve; nothing of it is shipped. Sources: the matchup matrix, and 20
+games of the bot on the continent with each set of values on the same seeds. 20 games are provisional (B3).
+
+What is wrong, by the matrix of the shipped values:
+
+- Carrier beats all 26 others, also BattleShip, and BattleShip all but Carrier. Cruiser beats everything that the start technology (33) gives, and is there from the first turn.
+- Mech Inf, there from the start for 9, beats Infantry, AntiTank and Panzer, so it breaks their cycle. Panzer can not hurt it: its modifier against light ground halves its attack.
+- Heavy AA is the best gun against the ground too, since its modifier against light ground is 20. One of them destroys every Infantry, AntiTank and Mech Inf in a packed city in a single round (97 to 100 % for
+  each unit, since a shot strikes everyone in the hex). Artillery does it with 4 % for Infantry and 0 % for the others.
+- Submarine has no use: dived it takes 14 to 16 % of its own cost from a Carrier or BattleShip in a round, and up it takes 2 %.
+- AtFighter beats every type that is no large ship. Bombers do not stop large ships.
+
+| Type | Change |
+| --- | --- |
+| Mech Inf | time 9 to 11, attack on ground 8 to 7, defense against ground 8 to 6 |
+| AntiTank | time 7 to 9 |
+| Panzer, H. Panzer | time 16 to 13, 18 to 15 |
+| Light AA, Heavy AA | light ground modifier 20 to 10; attack on air 4 to 5, 5 to 6; Heavy AA attack on ground 8 to 4 |
+| Artillery, Heavy Gun | attack on ground 4 to 6, 5 to 7; Artillery time 17 to 15 |
+| Submarine | attack on sea 4 to 6, time 27 to 20 |
+| Carrier | attack on ground 12 to 6, on sea 24 to 8 |
+| Cruiser, BattleShip | technology 30 to 42, 40 to 52 |
+| Bomber, AtBomber | attack on sea 7 to 11, 9 to 18 |
+| AtFighter | attack on ground 8 to 5, on sea 8 to 5 |
+
+What it gives in the matrix: no type beats all others in any technology band; Infantry, AntiTank, Panzer and Mech Inf are in one web of cycles; Carrier is beaten by 7 types; Cruiser by AtBomber; a dived Submarine
+takes 41 to 46 % of its cost from a Carrier or BattleShip in a round and 8 % from a Destroyer; Artillery destroys Infantry in a packed city with 49 % each and is the best gun against Panzer. Left: no type beats
+BattleShip in a close attack (Submarine and Coast Gun wear it down), and Cruiser still beats all others from technology 42 to 48.
+
+In the games of the bot, share of the production time (shipped, proposed; the proposed run also had Buggy at 18 instead of 20, which is left out of the table because Buggy then beats every ground type):
+AntiTank 29, 26 %; AtBomber 19, 23 %; AtFighter 18, 8 %; Mech Inf 15, 14 %; Heavy AA 5, 7 %; H. Panzer 0, 5 %; Buggy 0, 4 %. Raising the attack of AntiTank to 12 instead made it
+36 %, so that is not proposed. The bot still builds no Artillery and no Submarine. The first seat won about 27 of 40 and 26 of 40, to be looked at with more games.
+
+A change of the definitions changes their hash: recordings and stopped games made before it do not open any more.
+
 ## Steps
 
 Each step is one commit; checks are the step's own test cases and script runs.
