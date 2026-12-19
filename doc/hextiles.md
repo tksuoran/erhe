@@ -54,7 +54,7 @@ when the host leaves, so a host who is out of the game stays until it is over.
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
 | Game | Whose turn it is, the turns left, End Round, who is away or out, Resign, Battle Oracle, Leave Game |
 | Replay | For a host that observes: where it is in the game, the pace and whose eyes ("Observing a game") |
-| Selection | The selected hex and its units; production and name of a city; capturing a city, loading and unloading, hiding, building and disbanding |
+| Selection | The selected hex and its units, also the carried ones, with hit points (hp), move points (mp) and fuel (fu); production and name of a city; capturing a city, loading and unloading, hiding, building and disbanding |
 | Reports | What happened; a click shows the place |
 | Messages | What the players write to each other ("Messages") |
 | Battle Oracle | What every unit type does to every other one ("Battle oracle window") |

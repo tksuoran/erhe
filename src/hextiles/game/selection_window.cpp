@@ -216,6 +216,9 @@ void Selection_window::own_unit_row(const Unit& unit)
     ImGui::SameLine(150.0f);
     if (city) {
         ImGui::TextDisabled("hp %d", unit.hit_points);
+    } else if (unit_type.fuel > 0) {
+        ImGui::TextDisabled("hp %d  mp %d  fu %d  %s", unit.hit_points, unit.move_points, unit.fuel, state);
+        ImGui::SetItemTooltip("Fuel %d of %d", unit.fuel, unit_type.fuel);
     } else {
         ImGui::TextDisabled("hp %d  mp %d  %s", unit.hit_points, unit.move_points, state);
     }
