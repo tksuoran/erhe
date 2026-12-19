@@ -121,4 +121,17 @@ aircraft that can not is refused unless the order says it may be lost. `get_rout
 F9. The bot crosses water with the planner of F8, when its region (`region_map`) has no city left to take: it makes a ship or an air transport, whichever the planner
 prefers with the units and technology it has, fills it and lands or drops next to a city. Check: on the shipped island map two bots get a winner in most games of 20 seeds, and on One Land Mass the new bot is not weaker than the old one (80 games).
 
+The bot and the other features (asked by the user, 2026-12-19: "Can we improve bots so they can use all game features?"). Independent of F6 - F9 and of each other. Each
+is kept only when the new bot wins more than half of 80 games against the bot before it, with sides and seeds swapped, or, where the feature is rare, when it is
+not weaker and a test shows the use.
+
+B1. Hide, disband, shell. A unit that stays and is weaker than what can reach it hides where the terrain allows, and submarines dive before they come into range of an
+enemy; a unit comes up when its attack from there is better. At the unit limit the bot disbands the types that are worth least by the oracle, for a city that can
+make a better one. Shots that have no visible target go at bridges and roads that the enemy needs, when the ammunition is refilled soon.
+
+B2. Build. Settlers and engineers of the bot: a fortress in a hex that it holds next to the enemy or beside a city, roads between its cities and the front, a bridge where it
+shortens a way of heavy units that they take often or opens a region (`region_map`). It makes a few builders only, by the number of its cities.
+
+Messages stay unused by the bot.
+
 After them the seventh game of AI agents, on the island map with a turn limit (`hextiles_agents.md` 10l).
