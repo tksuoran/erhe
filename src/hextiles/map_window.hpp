@@ -18,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace erhe::commands {
@@ -129,6 +130,16 @@ public:
     glm::ivec2       size        {Tile_shape::full_width, Tile_shape::height};
     float            opacity     {1.0f};
     uint32_t         fill        {0};          // 0xAABBGGRR of a rectangle, with an alpha of 0xff; 0 is the image
+    float            scale       {1.0f};       // of the image, from its top left corner
+};
+
+// A text over the sprites, in the resolution of the window
+class Map_label
+{
+public:
+    Tile_coordinate position;
+    glm::vec2       texel_top{0.0f, 0.0f}; // the middle of its upper edge, from the place of a tile at the position
+    std::string     text;
 };
 
 // Where something is on the map, also between two hexes
@@ -180,6 +191,7 @@ public:
     void set_map          (const Map* map, const Unit_tile_layer* unit_tiles = nullptr); // without a map the window is empty
     void set_markers      (std::span<const Map_marker> markers);
     void set_marks        (std::span<const Map_sprite> marks);   // under the sprites
+    void set_labels       (std::span<const Map_label> labels);
     void set_sprites      (std::span<const Map_sprite> sprites);
     void set_pointed_place(const std::optional<Map_place>& place); // the triangles at the edges of the window point to it
     void set_click_handler  (Click_handler handler);
@@ -242,6 +254,7 @@ private:
     void draw_markers();
     void add_quads    (std::span<const Map_sprite> sprites);
     void draw_edge_triangles() const;
+    void draw_labels        () const;
     void draw_edge    (const Map_marker& marker, Pixel_coordinate corners) const; // at every copy
     void blit_texels  (Pixel_coordinate shape, glm::ivec2 position, uint32_t color) const; // position in m_texel_texture
     void render_texels(erhe::graphics::Command_buffer& command_buffer);
@@ -279,6 +292,7 @@ private:
 
     std::vector<Map_marker>       m_markers;
     std::vector<Map_sprite>       m_marks;
+    std::vector<Map_label>        m_labels;
     std::vector<Map_sprite>       m_sprites;
     std::optional<Map_place>      m_pointed_place;
     Click_handler                 m_click_handler;

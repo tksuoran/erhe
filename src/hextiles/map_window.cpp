@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace hextiles {
@@ -226,6 +227,7 @@ void Map_window::imgui()
     set_shift((io.KeyShift && !io.WantTextInput) ? Shift_key::pressed : Shift_key::released);
     if (m_texture) {
         handle_mouse();
+        draw_labels();
         draw_edge_triangles();
     }
 }
@@ -392,6 +394,11 @@ void Map_window::set_marks(const std::span<const Map_sprite> marks)
     m_marks.assign(marks.begin(), marks.end());
 }
 
+void Map_window::set_labels(const std::span<const Map_label> labels)
+{
+    m_labels.assign(labels.begin(), labels.end());
+}
+
 void Map_window::set_pointed_place(const std::optional<Map_place>& place)
 {
     m_pointed_place = place;
@@ -415,6 +422,37 @@ auto Map_window::get_edge_triangles() const -> std::optional<Edge_triangles>
         find_tile_center(m_pointed_place.value().position) + (zoom * m_pointed_place.value().texel_offset),
         map_size
     );
+}
+
+void Map_window::draw_labels() const
+{
+    constexpr float font_texels       = 6.0f;
+    constexpr float largest_font      = 22.0f;
+    constexpr float smallest_font     = 9.0f; // in pixels: smaller ones can not be read
+    constexpr ImU32 text_color        = IM_COL32(255, 255, 255, 255);
+    constexpr ImU32 outline_color     = IM_COL32(0, 0, 0, 255);
+    const float     font_size         = std::min(std::round(font_texels * m_projection.get_zoom()), largest_font);
+    if ((m_map == nullptr) || (font_size < smallest_font)) {
+        return;
+    }
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    ImFont* const     font      = ImGui::GetFont();
+    const float       outline   = std::max(1.0f, std::round(0.08f * font_size));
+    for (const Map_label& label : m_labels) {
+        const char* const text = label.text.c_str();
+        const ImVec2      size = font->CalcTextSizeA(font_size, std::numeric_limits<float>::max(), 0.0f, text);
+        for_each_copy(
+            label.position, 1,
+            [&](const glm::ivec2 corner) -> void {
+                const glm::vec2 top = get_content_position() + m_projection.texel_to_window(glm::vec2{corner} + label.texel_top);
+                const ImVec2    place{std::round(top.x - (0.5f * size.x)), std::round(top.y)};
+                for (const ImVec2 offset : {ImVec2{-outline, 0.0f}, ImVec2{outline, 0.0f}, ImVec2{0.0f, -outline}, ImVec2{0.0f, outline}}) {
+                    draw_list->AddText(font, font_size, ImVec2{place.x + offset.x, place.y + offset.y}, outline_color, text);
+                }
+                draw_list->AddText(font, font_size, place, text_color, text);
+            }
+        );
+    }
 }
 
 void Map_window::draw_edge_triangles() const
@@ -607,6 +645,7 @@ void Map_window::set_map(const Map* map, const Unit_tile_layer* unit_tiles)
     m_unit_tiles = unit_tiles;
     m_markers.clear();
     m_marks.clear();
+    m_labels.clear();
     m_sprites.clear();
     m_pointed_place.reset();
     m_hover_window_position.reset();
@@ -718,7 +757,8 @@ void Map_window::add_quads(const std::span<const Map_sprite> sprites)
                         .source_position = glm::ivec2{sprite.shape.x, sprite.shape.y},
                         .source_size     = sprite.size,
                         .opacity         = sprite.opacity,
-                        .fill            = sprite.fill
+                        .fill            = sprite.fill,
+                        .scale           = sprite.scale
                     }
                 );
             }

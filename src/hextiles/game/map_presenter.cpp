@@ -2,6 +2,7 @@
 
 #include "game/ui_style.hpp"
 #include "attack_odds.hpp"
+#include "game_rules.hpp"
 #include "game_state.hpp"
 #include "map_view_source.hpp"
 #include "map_window.hpp"
@@ -13,6 +14,7 @@
 
 #include <imgui/imgui.h>
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <span>
@@ -58,6 +60,7 @@ void Map_presenter::set_source(Map_view_source& source, const Player_control* co
     m_sounds   .start((control != nullptr) ? Listener::player : Listener::observer);
     m_sounds   .set_tiles(nullptr);
     m_unit_marks.set_tiles(nullptr);
+    m_products.clear();
     m_map_window.set_marks({});
     m_fuel_range.set_tiles(nullptr);
 }
@@ -190,8 +193,87 @@ auto Map_presenter::get_fuel_range() const -> const Fuel_range&
 void Map_presenter::update_unit_marks()
 {
     m_unit_marks.update(*m_source->get_view(), m_control, m_animation, m_selected_unit);
-    m_map_window.set_marks(m_unit_marks.get_hex_marks());
+    m_mark_sprites.clear();
+    update_products();
+    update_city_names();
+    for (const City_product& product : m_products) {
+        if (product.city != m_selected_unit) { // that one is a sprite, and so is its product
+            add_product_image(product, 1.0f, m_mark_sprites);
+        }
+    }
+    const std::span<const Map_sprite> hex_marks = m_unit_marks.get_hex_marks();
+    m_mark_sprites.insert(m_mark_sprites.end(), hex_marks.begin(), hex_marks.end());
+    m_map_window.set_marks(m_mark_sprites);
     m_are_sprites_old = true; // they have marks too
+}
+
+void Map_presenter::update_products()
+{
+    m_products.clear();
+    if (m_settings.production == Mark_display::off) {
+        return;
+    }
+    const Player_view& view     = *m_source->get_view();
+    const Tiles&       tiles    = *m_source->get_tiles();
+    const Unit* const  selected = m_source->get_selected_unit();
+    for (const Unit& city : view.own_units) {
+        const bool is_covered = (selected != nullptr) && (selected->id != city.id) && (selected->location == city.location);
+        if (!is_city(tiles, city) || (city.production == Unit_none) || is_covered) {
+            continue;
+        }
+        const int time    = get_production_time(tiles, city.type, city.production, view.parameters.production_factor);
+        const int percent = std::clamp((100 * city.production_progress) / std::max(1, time), 0, 100);
+        m_products.push_back(City_product{.city = city.id, .location = city.location, .player = city.player, .type = city.production, .percent = percent});
+    }
+}
+
+void Map_presenter::update_city_names()
+{
+    constexpr glm::vec2 below_the_hex{0.5f * static_cast<float>(Tile_shape::full_width), static_cast<float>(Tile_shape::height)};
+
+    m_labels.clear();
+    if (m_settings.city_names == Mark_display::on) {
+        for (const Unit& city : m_source->get_view()->own_units) {
+            if (is_city(*m_source->get_tiles(), city)) {
+                m_labels.push_back(Map_label{.position = city.location, .texel_top = below_the_hex, .text = city.name});
+            }
+        }
+    }
+    m_map_window.set_labels(m_labels);
+}
+
+void Map_presenter::add_product_image(const City_product& product, const float opacity, std::vector<Map_sprite>& out_sprites) const
+{
+    constexpr float      scale         = 0.5f;
+    constexpr glm::ivec2 plate_position{2, 1}; // over the windows of the city, inside of the outline
+    constexpr glm::ivec2 plate_size    {10, 8};
+    constexpr uint32_t   plate_color   = 0xff000000u;
+    constexpr glm::ivec2 bar_position  {3, 7};  // above the health bar, as wide
+    constexpr int        bar_width     {8};
+    constexpr uint32_t   bar_color     = 0xff0078ffu; // linear 0xAABBGGRR: amber, as in the Selection window
+    const int            width         = (product.percent > 0) ? std::max(1, (bar_width * product.percent) / 100) : 0;
+    out_sprites.push_back(
+        Map_sprite{.position = product.location, .texel_offset = glm::vec2{plate_position}, .size = plate_size, .opacity = opacity, .fill = plate_color}
+    );
+    out_sprites.push_back(
+        Map_sprite{
+            .position     = product.location,
+            .texel_offset = glm::vec2{0.5f * (1.0f - scale) * static_cast<float>(Tile_shape::full_width), 1.0f},
+            .shape        = m_tile_renderer.get_unit_shape(m_tile_renderer.get_single_unit_tile(product.player, product.type)),
+            .opacity      = opacity,
+            .scale        = scale
+        }
+    );
+    if (width > 0) {
+        out_sprites.push_back(
+            Map_sprite{.position = product.location, .texel_offset = glm::vec2{bar_position}, .size = glm::ivec2{width, 1}, .opacity = opacity, .fill = bar_color}
+        );
+    }
+}
+
+auto Map_presenter::get_products() const -> std::span<const City_product>
+{
+    return m_products;
 }
 
 void Map_presenter::update_fuel_range()
@@ -239,6 +321,11 @@ void Map_presenter::update_sprites()
     m_sprites.clear();
     if (has_sprite && (opacity > 0.0f)) {
         add_unit_sprite(unit->player, unit->type, unit->mode, unit->location, glm::vec2{0.0f, 0.0f}, opacity);
+        for (const City_product& product : m_products) {
+            if (product.city == unit->id) {
+                add_product_image(product, opacity, m_sprites);
+            }
+        }
         m_unit_marks.add_unit_marks(*unit, Map_place{.position = unit->location}, opacity, m_sprites);
     }
     m_animation.get_sprites(m_unit_sprites, m_explosion_sprites);

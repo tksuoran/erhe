@@ -422,11 +422,19 @@ auto make_view_summary(Game& game) -> nlohmann::json
         {"has_move_marks",  settings.move_marks  == Mark_display::on},
         {"has_health_bars", settings.health_bars == Mark_display::on},
         {"has_fuel_range",  settings.fuel_range  == Mark_display::on},
+        {"has_production",  settings.production  == Mark_display::on},
+        {"has_city_names",  settings.city_names  == Mark_display::on},
+        {"products",        nlohmann::json::array()},
         {"moving_units",    nlohmann::json::array()},
         {"fuel_range",      nullptr}
     };
     for (const unit_id_t unit : presenter.get_unit_marks().get_moving_units()) {
         summary["marks"]["moving_units"].push_back(unit);
+    }
+    for (const City_product& product : presenter.get_products()) {
+        summary["marks"]["products"].push_back(
+            nlohmann::json{{"city", product.city}, {"type", tiles->get_unit_type(product.type).name}, {"percent", product.percent}}
+        );
     }
     if (fuel_range.get_unit() != no_unit_id) {
         summary["marks"]["fuel_range"] = nlohmann::json{

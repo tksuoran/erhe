@@ -36,6 +36,8 @@ public:
     Mark_display    move_marks {Mark_display::on}; // on units that can still move
     Mark_display    health_bars{Mark_display::on};
     Mark_display    fuel_range {Mark_display::on}; // of the selected unit
+    Mark_display    production {Mark_display::on}; // of cities
+    Mark_display    city_names {Mark_display::on};
 
     auto operator==(const View_settings& other) const -> bool = default;
 };

@@ -45,7 +45,8 @@ Zoom_renderer::Zoom_renderer(erhe::graphics::Device& graphics_device, const erhe
                 { erhe::dataformat::Format::format_32_vec2_float,   erhe::dataformat::Vertex_attribute_usage::tex_coord, 0 },
                 { erhe::dataformat::Format::format_32_vec4_float,   erhe::dataformat::Vertex_attribute_usage::tex_coord, 1 },
                 { erhe::dataformat::Format::format_32_scalar_float, erhe::dataformat::Vertex_attribute_usage::custom,    0 },
-                { erhe::dataformat::Format::format_8_vec4_unorm,    erhe::dataformat::Vertex_attribute_usage::color,     0 }
+                { erhe::dataformat::Format::format_8_vec4_unorm,    erhe::dataformat::Vertex_attribute_usage::color,     0 },
+                { erhe::dataformat::Format::format_32_scalar_float, erhe::dataformat::Vertex_attribute_usage::custom,    1 }
             }
         }
     }
@@ -138,7 +139,7 @@ auto Zoom_renderer::make_shader_stages() -> erhe::graphics::Shader_stages
 void Zoom_renderer::write_quad(const Zoom_quad& quad, const float zoom, const std::span<Vertex> vertices)
 {
     const glm::vec2 p0 = quad.window_position - 1.0f;
-    const glm::vec2 p1 = quad.window_position + (zoom * glm::vec2{quad.source_size}) + 1.0f;
+    const glm::vec2 p1 = quad.window_position + (zoom * quad.scale * glm::vec2{quad.source_size}) + 1.0f;
     const std::array<glm::vec2, vertices_per_quad> positions{p0, glm::vec2{p1.x, p0.y}, p1, p0, p1, glm::vec2{p0.x, p1.y}};
     for (std::size_t i = 0; i < vertices_per_quad; ++i) {
         vertices[i] = Vertex{
@@ -146,7 +147,8 @@ void Zoom_renderer::write_quad(const Zoom_quad& quad, const float zoom, const st
             .origin   = quad.window_position,
             .source   = glm::vec4{quad.source_position, quad.source_size},
             .opacity  = quad.opacity,
-            .fill     = quad.fill
+            .fill     = quad.fill,
+            .scale    = quad.scale
         };
     }
 }

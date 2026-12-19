@@ -36,6 +36,7 @@ public:
     glm::ivec2 source_size    {0, 0};
     float      opacity        {1.0f};
     uint32_t   fill           {0}; // linear 0xAABBGGRR in place of the image; 0 is the image
+    float      scale          {1.0f}; // of the image, besides the zoom
 };
 
 // Enlarges texels to pixels, each pixel the average of the texels it covers (doc/hextiles.md "Drawing the map")
@@ -64,6 +65,7 @@ private:
         glm::vec4 source;
         float     opacity;
         uint32_t  fill;
+        float     scale;
     };
 
     enum class Texture_rows : unsigned int {

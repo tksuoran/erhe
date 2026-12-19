@@ -12,11 +12,13 @@
 #include <glm/glm.hpp>
 
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace hextiles {
 
 class Attack_odds;
+class Map_label;
 class Map_marker;
 class Map_sprite;
 class Map_window;
@@ -26,6 +28,17 @@ class Tile_renderer;
 class Terrain_odds;
 class Tiles;
 class Unit;
+
+// What a city makes
+class City_product
+{
+public:
+    unit_id_t       city    {no_unit_id};
+    Tile_coordinate location{0, 0};
+    int             player  {0};
+    unit_t          type    {0};
+    int             percent {0}; // done; 100 while the product waits for room
+};
 
 // Turns the view of the player into the tiles, the markers and the sprites of the map window, when they change
 class Map_presenter
@@ -49,6 +62,8 @@ public:
     [[nodiscard]] auto get_unit_marks() const -> const Unit_marks&;
     [[nodiscard]] auto get_fuel_range() const -> const Fuel_range&; // of the selected unit of a player, while it is shown
 
+    [[nodiscard]] auto get_products() const -> std::span<const City_product>; // those that the map shows
+
     // The odds of an attack on the hex under the pointer, beside it; inside the map window
     void odds_imgui        (const Attack_odds&  odds, Tile_coordinate position, glm::vec2 center, float half_height);
     void terrain_odds_imgui(const Terrain_odds& odds, Tile_coordinate position, glm::vec2 center, float half_height); // of a shot at a hex without an enemy in sight
@@ -66,6 +81,9 @@ private:
     void add_fuel_markers  ();
     void update_fuel_range ();
     void update_unit_marks ();
+    void update_products   (); // into m_products
+    void update_city_names ();
+    void add_product_image (const City_product& product, float opacity, std::vector<Map_sprite>& out_sprites) const;
     void point_to_selection(); // after m_unit_sprites
     void update_unit_tile  (Tile_coordinate position);
     void follow_selection  ();
@@ -83,6 +101,9 @@ private:
     Fuel_range                     m_fuel_range;
     std::vector<Map_marker>        m_markers;
     std::vector<Map_sprite>        m_sprites;
+    std::vector<City_product>      m_products;
+    std::vector<Map_sprite>        m_mark_sprites; // scratch
+    std::vector<Map_label>         m_labels;       // scratch
     std::vector<Unit_sprite>       m_unit_sprites;
     std::vector<Explosion_sprite>  m_explosion_sprites;
     unit_id_t                      m_selected_unit    {no_unit_id};  // a sprite too, so that its opacity can change

@@ -719,6 +719,11 @@ def play_short_game(host, client):
     set_production(host, cities(host.view)[0], "H. Panzer")
     has_attacked = False
     while host.view["winner"] == -1 and host.view["turn"] < SHORT_GAME_TURN_LIMIT:
+        if host.view["turn"] == 2:
+            city = cities(host.view)[0]
+            select_unit(host, city)
+            products = host.view["marks"]["products"]
+            check(len(products) == 1 and products[0]["type"] == "H. Panzer" and 0 < products[0]["percent"] < 100, f"the map shows how much of a panzer is done: {products}")
         is_ready = has_attacked or len(units_of_type(host.view, "H. Panzer")) >= ATTACKER_COUNT
         if is_ready and attack(host, target, odds_pending=not has_attacked) and not has_attacked:
             has_attacked = True
@@ -1772,6 +1777,34 @@ def check_marks(host):
     host.screenshot("41_distance")
 
 
+def check_products(host):
+    """What the cities make, on the map: the image in half size and the completion bar; and the names of the cities."""
+    check(host.view["marks"]["products"] == [], "cities that make nothing show no product")
+    first, second = cities(host.view)[:2]
+    set_production(host, first, "Infantry")
+    set_production(host, second, "H. Panzer")
+    view = host.play(click("End Round", "Game"), {"wait": {"own_turn": True}})
+    away = {"point_map": {"x": 5, "y": 5}}
+    select_unit(host, first)
+    for zoom in (1.0, 3.0, 6.0):
+        host.play(map_view(zoom, center=first["location"]), away)
+        host.screenshot(f"41_products_{zoom:.0f}")
+    products = {product["city"]: product for product in host.view["marks"]["products"]}
+    check({first["id"], second["id"]} == set(products) and products[second["id"]]["type"] == "H. Panzer", f"the map shows what the cities make: {products}")
+    before = map_image(host, "41_with_products", map_view(3.0, center=second["location"]), away)
+    check(toggle_marks(host, "City Production")["marks"]["products"] == [], "the View menu switches them off")
+    after = map_image(host, "41_without_products", away)
+    x, y = map_center(host.view["map_window"]["size"])
+    check((before[y - 18:y + 9, x - 15:x + 15] != after[y - 18:y + 9, x - 15:x + 15]).any(), "which changes the hex of the city")
+    toggle_marks(host, "City Production")
+    before = map_image(host, "41_with_names", away)
+    check(not toggle_marks(host, "City Names")["marks"]["has_city_names"], "the names of the cities can be switched off")
+    after = map_image(host, "41_without_names", away)
+    changed = (before != after).any(axis=2)
+    check(changed[y + 18:y + 40, x - 60:x + 60].any() and not changed[y - 18:y + 17, x - 15:x + 15].any(), "a name is below the hex of its city")
+    toggle_marks(host, "City Names")
+
+
 def check_fuel_range(host):
     select_unit(host, units_of_type(host.view, "Settler")[0])
     check(host.view["marks"]["fuel_range"] is None, "a settler has no fuel range")
@@ -1797,6 +1830,7 @@ def check_marks_game(host):
     host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
     check_finding_units(host)
     check_marks(host)
+    check_products(host)
     check_fuel_range(host)
     leave_game(host)
 

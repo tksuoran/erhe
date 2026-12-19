@@ -3,6 +3,7 @@ layout(location = 1) flat in vec2  v_origin;  // window position of the top left
 layout(location = 2) flat in vec4  v_source;  // position and size of the image in the texture, in texels
 layout(location = 3) flat in float v_opacity;
 layout(location = 5) flat in vec4  v_fill;    // with an alpha of 1 a color in place of the image
+layout(location = 6) flat in float v_scale;   // of the image, besides the zoom
 
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
 layout(location = 4) flat in uvec2 v_texture;
@@ -17,7 +18,7 @@ layout(location = 4) flat in uint v_texture_index;
 // The average of the texels under the pixel: get_texel_sample() and get_texel_coverage() of map_projection.cpp
 void main(void)
 {
-    vec2  zoom       = projection.zoom;
+    vec2  zoom       = projection.zoom * v_scale;
     vec2  pixel      = floor(v_window) + vec2(0.5); // without the error of the interpolation
     vec2  texel      = (pixel - v_origin) / zoom;
     vec2  boundary   = floor(texel + vec2(0.5));

@@ -52,6 +52,8 @@ View_settings_store::View_settings_store(const std::filesystem::path& path)
     read_display(json, "move_point_marks", m_settings.move_marks);
     read_display(json, "health_bars",      m_settings.health_bars);
     read_display(json, "fuel_range",       m_settings.fuel_range);
+    read_display(json, "city_production",  m_settings.production);
+    read_display(json, "city_names",       m_settings.city_names);
     m_saved_settings = m_settings;
 }
 
@@ -73,7 +75,9 @@ void View_settings_store::save()
         {"volume",    m_settings.volume},
         {"move_point_marks", m_settings.move_marks  == Mark_display::on},
         {"health_bars",      m_settings.health_bars == Mark_display::on},
-        {"fuel_range",       m_settings.fuel_range  == Mark_display::on}
+        {"fuel_range",       m_settings.fuel_range  == Mark_display::on},
+        {"city_production",  m_settings.production  == Mark_display::on},
+        {"city_names",       m_settings.city_names  == Mark_display::on}
     };
     std::error_code error;
     std::filesystem::create_directories(m_path.parent_path(), error);
