@@ -11,6 +11,7 @@
 
 namespace hextiles {
 
+class Mode_values;
 class Tiles;
 
 constexpr int initial_experience = 10; // of a new unit
@@ -54,6 +55,7 @@ public:
     unit_t          production         {0};          // cities only
     int             production_progress{0};          // cities only
     std::string     name               {};           // cities only
+    Unit_mode       mode               {Unit_mode::normal};
 
     auto operator==(const Unit& other) const -> bool = default;
 };
@@ -112,7 +114,8 @@ public:
     Random              random;
 };
 
-[[nodiscard]] auto is_city(const Tiles& tiles, const Unit& unit) -> bool;
+[[nodiscard]] auto is_city        (const Tiles& tiles, const Unit& unit) -> bool;
+[[nodiscard]] auto get_mode_values(const Tiles& tiles, const Unit& unit) -> Mode_values;
 
 // The player of the unit learns the terrain within the vision range of the unit; a carried unit sees nothing
 void reveal_terrain(const Tiles& tiles, Game_state& state, const Unit& unit);

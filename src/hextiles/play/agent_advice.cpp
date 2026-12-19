@@ -64,6 +64,10 @@ constexpr std::array c_command_advice{
     Advice<Command_result>{Command_result::out_of_ammunition,      "out_of_ammunition",      "It gets new ammunition at the start of a round in an own city or inside a carrier."},
     Advice<Command_result>{Command_result::no_fire_from_city,      "no_fire_from_city",      "Move it out of the city first."},
     Advice<Command_result>{Command_result::no_enemy_seen,          "no_enemy_seen",          "Fire at a hex that get_moves lists under fire; another unit can come near and look."},
+    Advice<Command_result>{Command_result::no_low_mode,            "no_low_mode",            "Only types with h in the table of get_rules can hide."},
+    Advice<Command_result>{Command_result::no_low_mode_here,       "no_low_mode_here",       "Go to terrain with h in the table of get_rules first."},
+    Advice<Command_result>{Command_result::already_in_mode,        "already_in_mode",        "Nothing has to be done: get_state marks hidden units."},
+    Advice<Command_result>{Command_result::city_can_not_be_disbanded, "city_can_not_be_disbanded", "Only units can be given up."},
     Advice<Command_result>{Command_result::player_is_out,          "player_is_out",          "There is nothing left to command."},
     Advice<Command_result>{Command_result::game_over,              "game_over",              "Nothing can be commanded any more; note can still send a comment."}
 };
@@ -79,7 +83,7 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::no_commands,       "no_commands",       "Give a list of strings, for example [\"move u7 N\", \"end_round\"]."},
     Advice<Tool_error>{Tool_error::too_many_commands, "too_many_commands", "Nothing was carried out: send fewer in one call."},
     Advice<Tool_error>{Tool_error::batch_running,     "batch_running",     "The commands of the last call are still being carried out: call again."},
-    Advice<Tool_error>{Tool_error::unknown_command,   "unknown_command",   "There are move, goto, capture, produce, fire, load, unload, skip, sentry, rename, cancel, end_round, resign."},
+    Advice<Tool_error>{Tool_error::unknown_command,   "unknown_command",   "There are move, goto, capture, produce, fire, load, unload, hide, surface, disband, skip, sentry, rename, cancel, end_round, resign."},
     Advice<Tool_error>{Tool_error::missing_argument,  "missing_argument",  "Give the whole command."},
     Advice<Tool_error>{Tool_error::extra_argument,    "extra_argument",    "Give one command in each string."},
     Advice<Tool_error>{Tool_error::bad_unit,          "bad_unit",          "A unit is its id as in get_state, for example u7."},
@@ -96,6 +100,7 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::own_unit_in_way,   "own_unit_in_way",   "Move that unit away first, also from sentry, or take another target."},
     Advice<Tool_error>{Tool_error::enemy_in_way,      "enemy_in_way",      "Attack it or take another target."},
     Advice<Tool_error>{Tool_error::way_not_explored,  "way_not_explored",  "Explore there first or take another target."},
+    Advice<Tool_error>{Tool_error::unit_is_hidden,    "unit_is_hidden",    "Hidden it has too few move points for the terrain on the way: surface <unit> first."},
     Advice<Tool_error>{Tool_error::already_there,     "already_there",     "Give it something else to do, for example capture."},
     Advice<Tool_error>{Tool_error::unknown_type,      "unknown_type",      "Take a type of the table in get_rules."},
     Advice<Tool_error>{Tool_error::ambiguous_type,    "ambiguous_type",    "Several types begin so: give the whole name."},
@@ -149,6 +154,17 @@ public:
         return nullptr;
     }
 
+    [[nodiscard]] auto describe_move_points(const Unit& unit, const Tile_coordinate target) const -> std::string
+    {
+        const int   max_move_points = get_mode_values(tiles, unit).move_points;
+        const int   cost            = get_move_cost(tiles, state, unit, target);
+        const bool  is_too_much     = (unit.mode == Unit_mode::low) && (cost > max_move_points);
+        return fmt::format(
+            "{} has {} of {}, {} costs {}{}", to_unit_text(unit.id), unit.move_points, max_move_points, describe_hex(target), cost,
+            is_too_much ? ", more than it ever has while it is hidden: surface " + to_unit_text(unit.id) + " first" : ""
+        );
+    }
+
     // For the results that depend on the unit, and on the hex it was sent to
     [[nodiscard]] auto describe(const Unit& unit, const std::optional<Tile_coordinate>& target, const Command_result result) const -> std::string
     {
@@ -166,6 +182,8 @@ public:
             case Command_result::not_on_city_terrain:
             case Command_result::no_ranged_attack:
             case Command_result::unit_can_not_capture:
+            case Command_result::no_low_mode:
+            case Command_result::no_low_mode_here:
             case Command_result::no_fire_from_city: return fmt::format("{} is on {}", describe_unit(unit), describe_hex(unit.location));
             default: break;
         }
@@ -176,9 +194,9 @@ public:
             case Command_result::target_not_neighbor:  return fmt::format("{} is {} away", to_text(target.value()), state.map.distance(unit.location, target.value()));
             case Command_result::terrain_not_passable: return fmt::format("{} can not enter {}", describe_unit(unit), describe_hex(target.value()));
             case Command_result::not_enough_move_points:
-                return fmt::format("{} has {} of {}, {} costs {}", id, unit.move_points, type.move_points[0], describe_hex(target.value()), get_move_cost(tiles, state, unit, target.value()));
+                return describe_move_points(unit, target.value());
             case Command_result::target_not_in_range:
-                return fmt::format("{} is {} away, the range of {} is 2 to {}", to_text(target.value()), state.map.distance(unit.location, target.value()), id, type.range[0]);
+                return fmt::format("{} is {} away, the range of {} is 2 to {}", to_text(target.value()), state.map.distance(unit.location, target.value()), id, get_mode_values(type, unit.mode).range);
             case Command_result::battle_type_taken: {
                 const Unit* const other = find_same_battle_type(unit, target.value());
                 return (other != nullptr) ? fmt::format("{} is at {}", describe_unit(*other), to_text(target.value())) : std::string{};
@@ -292,6 +310,7 @@ auto get_error(const Way_obstacle obstacle) -> Tool_error
         case Way_obstacle::own_unit:       return Tool_error::own_unit_in_way;
         case Way_obstacle::enemy_unit:     return Tool_error::enemy_in_way;
         case Way_obstacle::unexplored:     return Tool_error::way_not_explored;
+        case Way_obstacle::low_mode:       return Tool_error::unit_is_hidden;
         default:                           return Tool_error::no_way;
     }
 }
@@ -310,6 +329,7 @@ auto describe_cause(const No_way_cause& cause, const Unit& unit, const Unit_orde
             );
         case Way_obstacle::enemy_unit: return fmt::format("enemy {} at {} is in the way", to_unit_text(cause.unit), to_text(cause.hex));
         case Way_obstacle::unexplored: return fmt::format("the explored hexes do not connect, the first unexplored one on the way is {}", to_text(cause.hex));
+        case Way_obstacle::low_mode:   return "the unit is hidden";
         default:                       return "terrain that the unit can not enter is between";
     }
 }
@@ -340,7 +360,7 @@ auto describe_values(
                 return describe_production(writer, concrete_command, result);
             } else if constexpr (std::is_same_v<Command, Move_command> || std::is_same_v<Command, Ranged_attack_command>) {
                 return describe_one(writer, concrete_command.unit, concrete_command.target, result);
-            } else if constexpr (std::is_same_v<Command, Capture_command>) {
+            } else if constexpr (std::is_same_v<Command, Capture_command> || std::is_same_v<Command, Set_mode_command> || std::is_same_v<Command, Disband_command>) {
                 return describe_one(writer, concrete_command.unit, std::nullopt, result);
             } else {
                 return std::string{};

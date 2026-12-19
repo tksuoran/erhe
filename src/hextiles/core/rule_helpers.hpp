@@ -15,6 +15,7 @@ class Game_state;
 class Map;
 class Tiles;
 class Unit;
+struct Terrain_type;
 struct Unit_type;
 
 constexpr int own_city_stack_limit = max_stack_size;
@@ -41,6 +42,15 @@ public:
 [[nodiscard]] auto count_hex_units(const Game_state& state, Tile_coordinate position) -> int; // without carried units
 [[nodiscard]] auto find_city_unit (const Tiles& tiles, const Game_state& state, Tile_coordinate position) -> const Unit*;
 [[nodiscard]] auto has_own_city   (const Tiles& tiles, const Game_state& state, int player, Tile_coordinate position) -> bool;
+
+// Rule R16: the unit can be low on the terrain
+[[nodiscard]] auto can_be_low(const Unit_type& unit_type, const Terrain_type& terrain) -> bool;
+
+// The mode of a unit in the given mode after it came to the terrain
+[[nodiscard]] auto get_mode_on(const Unit_type& unit_type, const Terrain_type& terrain, Unit_mode mode) -> Unit_mode;
+
+// Move points above the most that the mode allows are lost; nothing gives them back in the round
+void set_mode(const Tiles& tiles, Unit& unit, Unit_mode mode);
 
 // An event about the unit as it is now; the caller fills in the rest
 auto add_unit_event(Rule_context& context, Event_type type, const Unit& unit) -> Game_event&;

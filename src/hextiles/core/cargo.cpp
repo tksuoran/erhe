@@ -7,13 +7,9 @@
 
 namespace hextiles {
 
-namespace {
-
 auto get_cargo_size(const Tiles& tiles, const Unit& unit) -> int
 {
     return tiles.get_unit_type(unit.type).hit_points / 4;
-}
-
 }
 
 auto execute_command(Rule_context& context, const int player, const Load_command& command) -> Command_result
@@ -56,6 +52,7 @@ auto execute_command(Rule_context& context, const int player, const Load_command
     carrier->cargo_used += cargo_size;
     ++carrier->loading_count;
     unit->carrier = carrier->id;
+    set_mode(tiles, *unit, Unit_mode::normal);
     set_location(state, *unit, carrier->location);
     destroy_undefended_city(context, source);
     return Command_result::ok;

@@ -13,8 +13,8 @@ namespace {
 auto can_see(const Tiles& tiles, const Map& map, const Unit& observer, const Unit& unit) -> bool
 {
     const int range = std::min(
-        tiles.get_unit_type(observer.type).vision_range[0],
-        tiles.get_unit_type(unit.type).visible_from_range[0]
+        get_mode_values(tiles, observer).vision_range,
+        get_mode_values(tiles, unit).visible_from_range
     );
     return (observer.carrier == no_unit_id) && (map.distance(observer.location, unit.location) <= range);
 }
@@ -48,7 +48,7 @@ void compute_vision(const Tiles& tiles, const Game_state& state, const int playe
         state.map.hex_circle(
             unit.location,
             0,
-            tiles.get_unit_type(unit.type).vision_range[0],
+            get_mode_values(tiles, unit).vision_range,
             [&out_vision](const Tile_coordinate position) -> void {
                 out_vision.visible[
                     static_cast<std::size_t>(position.x) + static_cast<std::size_t>(position.y) * static_cast<std::size_t>(out_vision.width)

@@ -37,7 +37,10 @@ TEST(Protocol, every_command_comes_back_from_its_text)
         Load_command          {.carrier = 9, .unit = 10},
         Unload_command        {.unit = 11, .target = Tile_coordinate{32767, -32768}},
         Resign_command        {},
-        Ranged_attack_command {.unit = 12, .target = Tile_coordinate{5, 6}}
+        Ranged_attack_command {.unit = 12, .target = Tile_coordinate{5, 6}},
+        Set_mode_command      {.unit = 13, .mode = Unit_mode::low},
+        Set_mode_command      {.unit = 14, .mode = Unit_mode::normal},
+        Disband_command       {.unit = 15}
     };
     for (const Game_command& command : commands) {
         const std::string                   text    = encode(Command_message{.request = 17, .command = command});
@@ -45,7 +48,7 @@ TEST(Protocol, every_command_comes_back_from_its_text)
         ASSERT_TRUE(message.has_value()) << text;
         const Command_message& command_message = std::get<Command_message>(message.value());
         EXPECT_EQ(command_message.request, 17u);
-        EXPECT_EQ(command_message.command.index(), command.index());
+        EXPECT_TRUE(command_message.command == command);
         EXPECT_EQ(encode(command_message), text);
     }
     const std::optional<Client_message> capture = decode_client_message(encode(Command_message{.command = commands[3]}));
@@ -68,11 +71,11 @@ TEST(Protocol, a_full_view_update_comes_back_from_its_text)
             Unit{
                 .id = 1, .player = 2, .type = 3, .location = Tile_coordinate{4, 5}, .experience = 6, .hit_points = 7, .terrain_defense = 8,
                 .fuel = 9, .move_points = 10, .moved = true, .ammunition = 30, .shots_fired = 31, .carrier = 11, .cargo_used = 12, .loading_count = 13, .production = 14,
-                .production_progress = 15, .name = "City"
+                .production_progress = 15, .name = "City", .mode = Unit_mode::low
             }
         },
         .removed_own_units   = {16},
-        .enemy_units         = {Enemy_unit{.id = 17, .player = 1, .type = 18, .location = Tile_coordinate{19, 20}}},
+        .enemy_units         = {Enemy_unit{.id = 17, .player = 1, .type = 18, .location = Tile_coordinate{19, 20}, .mode = Unit_mode::low}},
         .removed_enemy_units = {21, 22},
         .events              = {
             Known_event{
@@ -167,9 +170,9 @@ TEST(Protocol, a_join_of_another_version_is_read_whatever_else_it_has)
     const std::optional<Client_message> message = decode_client_message(R"({"type":"join","version":1,"nickname":[]})");
     ASSERT_TRUE(message.has_value());
     EXPECT_EQ(std::get<Join_message>(message.value()).version, 1);
-    const std::optional<Client_message> rejoin = decode_client_message(R"({"type":"rejoin","version":6,"token":[]})");
+    const std::optional<Client_message> rejoin = decode_client_message(R"({"type":"rejoin","version":7,"token":[]})");
     ASSERT_TRUE(rejoin.has_value());
-    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).version, 6);
+    EXPECT_EQ(std::get<Rejoin_message>(rejoin.value()).version, 7);
 }
 
 TEST(Protocol, bad_client_messages_are_refused)
@@ -188,34 +191,34 @@ TEST(Protocol, bad_client_messages_are_refused)
         "{'type':'join'}",
         std::string("\0\0\0", 3),
         "\xff\xfe",
-        "{\"type\":\"join\",\"version\":5,\"definition_hash\":5,\"name\":\"\xff\",\"kind\":0}",
-        R"({"type":"join","version":5,"definition_hash":5,"name":"\ud800","kind":0})",
+        "{\"type\":\"join\",\"version\":6,\"definition_hash\":5,\"name\":\"\xff\",\"kind\":0}",
+        R"({"type":"join","version":6,"definition_hash":5,"name":"\ud800","kind":0})",
         R"({"type":"welcome","token":"x"})",
         R"({"type":1})",
         R"({"type":["join"]})",
         R"({"type":"join"})",
-        R"({"type":"join","version":5})",
-        R"({"type":"join","version":5,"name":"A","kind":0})",
-        R"({"type":"join","version":5,"definition_hash":-5,"name":"A","kind":0})",
-        R"({"type":"join","version":5,"definition_hash":"5","name":"A","kind":0})",
-        R"({"type":"join","version":5,"definition_hash":18446744073709551616,"name":"A","kind":0})",
-        R"({"type":"join","version":5,"definition_hash":5,"name":"A"})",
+        R"({"type":"join","version":6})",
+        R"({"type":"join","version":6,"name":"A","kind":0})",
+        R"({"type":"join","version":6,"definition_hash":-5,"name":"A","kind":0})",
+        R"({"type":"join","version":6,"definition_hash":"5","name":"A","kind":0})",
+        R"({"type":"join","version":6,"definition_hash":18446744073709551616,"name":"A","kind":0})",
+        R"({"type":"join","version":6,"definition_hash":5,"name":"A"})",
         R"({"type":"rejoin"})",
-        R"({"type":"rejoin","version":5})",
-        R"({"type":"rejoin","version":5,"definition_hash":5})",
-        R"({"type":"rejoin","version":5,"token":"x"})",
-        R"({"type":"rejoin","version":5,"definition_hash":5,"token":5})",
-        R"({"type":"rejoin","version":5,"definition_hash":5,"token":null})",
-        R"({"type":"rejoin","version":5,"definition_hash":5.0,"token":"x"})",
+        R"({"type":"rejoin","version":6})",
+        R"({"type":"rejoin","version":6,"definition_hash":5})",
+        R"({"type":"rejoin","version":6,"token":"x"})",
+        R"({"type":"rejoin","version":6,"definition_hash":5,"token":5})",
+        R"({"type":"rejoin","version":6,"definition_hash":5,"token":null})",
+        R"({"type":"rejoin","version":6,"definition_hash":5.0,"token":"x"})",
         R"({"type":"away","away_players":[1]})",
         R"({"type":"join","version":"1","name":"A"})",
-        R"({"type":"join","version":5.0,"name":"A","kind":0})",
+        R"({"type":"join","version":6.0,"name":"A","kind":0})",
         R"({"type":"join","version":-1,"name":"A"})",
         R"({"type":"join","version":1e999,"name":"A"})",
         R"({"type":"join","version":18446744073709551615,"name":"A"})",
         R"({"type":"join","version":99999999999999999999999999,"name":"A"})",
-        R"({"type":"join","version":5,"definition_hash":5,"name":{"a":1},"kind":0})",
-        R"({"type":"join","version":5,"definition_hash":5,"name":null,"kind":0})",
+        R"({"type":"join","version":6,"definition_hash":5,"name":{"a":1},"kind":0})",
+        R"({"type":"join","version":6,"definition_hash":5,"name":null,"kind":0})",
         R"({"type":"command"})",
         R"({"type":"command","request":1})",
         R"({"type":"command","request":-1,"command":{"name":"end_round"}})",
@@ -238,6 +241,11 @@ TEST(Protocol, bad_client_messages_are_refused)
         command_text(R"({"name":"capture","unit":1})"),
         command_text(R"({"name":"capture","unit":1,"city_name":5})"),
         command_text(R"({"name":"load","carrier":1})"),
+        command_text(R"({"name":"disband"})"),
+        command_text(R"({"name":"disband","unit":-1})"),
+        command_text(R"({"name":"set_mode","unit":1})"),
+        command_text(R"({"name":"set_mode","unit":1,"mode":2})"),
+        command_text(R"({"name":"set_mode","unit":1,"mode":true})"),
         command_text(R"({"name":"ranged_attack"})"),
         command_text(R"({"name":"ranged_attack","unit":1})"),
         command_text(R"({"name":"ranged_attack","unit":-1,"target":[1,1]})"),
@@ -312,7 +320,7 @@ TEST(Protocol, kinds_and_the_role_of_the_host_are_in_range)
         EXPECT_EQ(std::get<Join_message>(join.value()).kind, kind);
     }
     for (const std::string& kind : {"-1", "3", "\"bot\"", "1.0", "null", "[1]", "18446744073709551615"}) {
-        EXPECT_FALSE(decode_client_message(R"({"type":"join","version":5,"definition_hash":5,"name":"A","kind":)" + kind + "}").has_value()) << kind;
+        EXPECT_FALSE(decode_client_message(R"({"type":"join","version":6,"definition_hash":5,"name":"A","kind":)" + kind + "}").has_value()) << kind;
     }
     const std::vector<std::string> names{"A", "B"};
     const auto is_taken = [&names](const std::vector<Seat_kind>& kinds, const Host_role role) -> bool {

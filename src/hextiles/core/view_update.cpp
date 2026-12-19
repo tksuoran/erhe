@@ -91,6 +91,11 @@ public:
         return (type >= 0) && (type < static_cast<unit_t>(tiles.get_unit_type_count()));
     }
 
+    [[nodiscard]] auto is_valid_mode(const unit_t type, const Unit_mode mode) const -> bool
+    {
+        return (mode == Unit_mode::normal) || has_low_mode(tiles.get_unit_type(type));
+    }
+
     [[nodiscard]] static auto is_within(const int value, const int min_value, const int max_value) -> bool
     {
         return (value >= min_value) && (value <= max_value);
@@ -105,6 +110,8 @@ public:
             is_unit_type(unit.production) &&
             is_on_map(unit.location) &&
             is_valid_city_name(unit.name) &&
+            is_valid_mode(unit.type, unit.mode) &&
+            ((unit.mode == Unit_mode::normal) || (unit.carrier == no_unit_id)) &&
             has_valid_condition(unit, tiles.get_unit_type(unit.type));
     }
 
@@ -116,7 +123,7 @@ public:
             is_within(unit.hit_points,          -open_limit, unit_type.hit_points) && // a defended city can be below 0
             is_within(unit.terrain_defense,     0,           unit_type.terrain_defense) &&
             is_within(unit.fuel,                0,           unit_type.fuel) &&
-            is_within(unit.move_points,         0,           unit_type.move_points[0]) &&
+            is_within(unit.move_points,         0,           get_mode_values(unit_type, unit.mode).move_points) &&
             is_within(unit.ammunition,          0,           unit_type.ranged_attack_ammo) &&
             is_within(unit.shots_fired,         0,           unit_type.ranged_attack_count_per_turn) &&
             is_within(unit.cargo_used,          0,           unit_type.cargo_space) &&
@@ -131,6 +138,7 @@ public:
             is_player(unit.player) &&
             (unit.player != view.player) &&
             is_unit_type(unit.type) &&
+            is_valid_mode(unit.type, unit.mode) &&
             is_on_map(unit.location);
     }
 

@@ -252,7 +252,7 @@ private:
             const Unit_type& t = get_type(type);
             add(
                 "{:>2} {:<14} {:<10} {:>4} {:>4} {:>3} {:>4}  {:>2} {:>2} {:>2} {:>2}  {:>2} {:>2} {:>2} {:>2}  {:>2} {:>2}  {}\n",
-                type, t.name, Battle_type::c_str(t.battle_type), t.tech_level, t.production_time, t.hit_points, t.move_points[0],
+                type, t.name, Battle_type::c_str(t.battle_type), t.tech_level, t.production_time, t.hit_points, get_mode_values(t, Unit_mode::normal).move_points,
                 t.attack[0], t.attack[1], t.attack[2], t.attack[3], t.defense[0], t.defense[1], t.defense[2], t.defense[3],
                 t.city_light_ground_modifier, t.city_attack_modifier,
                 ((t.flags & (1u << Unit_flags::bit_city_defense)) != 0u) ? "yes" : "no"
@@ -565,9 +565,9 @@ private:
         add("{:<15} {:>5} {:>5} {:>6} {:>4} {:>8} {:>6}\n", "", "range", "shots", "rounds", "time", "modifier", "vision");
         for (const unit_t type : m_matchups.ranged_types) {
             const Unit_type& t      = get_type(type);
-            const int        shots  = std::max(1, get_shots_in_round(t));
+            const int        shots  = std::max(1, get_shots_in_round(t, Unit_mode::normal));
             const int        rounds = t.ranged_attack_ammo / shots;
-            add("{:<15} {:>5} {:>5} {:>6} {:>4} {:>8.1f} {:>6}\n", t.name, t.range[0], shots, rounds, t.production_time, 0.1 * t.ranged_attack_modifier, t.vision_range[0]);
+            add("{:<15} {:>5} {:>5} {:>6} {:>4} {:>8.1f} {:>6}\n", t.name, get_mode_values(t, Unit_mode::normal).range, shots, rounds, t.production_time, 0.1 * t.ranged_attack_modifier, get_mode_values(t, Unit_mode::normal).vision_range);
         }
         add("\nRounds: how many the ammunition lasts. Vision: how far the type sees, so that a longer range needs another unit.\n\n");
 

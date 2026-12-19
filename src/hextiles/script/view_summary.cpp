@@ -87,6 +87,7 @@ namespace {
         {"location",            to_json(unit.location)},
         {"hit_points",          unit.hit_points},
         {"move_points",         unit.move_points},
+        {"is_low",              unit.mode == Unit_mode::low},
         {"ammunition",          unit.ammunition},
         {"shots_left",          get_shots_left(tiles.get_unit_type(unit.type), unit)},
         {"carrier",             unit.carrier},
@@ -124,7 +125,8 @@ void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_
                 {"id",       unit.id},
                 {"player",   unit.player},
                 {"type",     tiles.get_unit_type(unit.type).name},
-                {"location", to_json(unit.location)}
+                {"location", to_json(unit.location)},
+                {"is_low",   unit.mode == Unit_mode::low}
             }
         );
     }
@@ -163,6 +165,8 @@ void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_
         {"defender_terrain",     attack.duel.defender_terrain},
         {"attacker_hit_points",  attack.duel.attacker.hit_points},
         {"defender_hit_points",  attack.duel.defender.hit_points},
+        {"is_attacker_low",      attack.duel.attacker.mode == Unit_mode::low},
+        {"is_defender_low",      attack.duel.defender.mode == Unit_mode::low},
         {"attacker_experience",  attack.duel.attacker.experience},
         {"defender_experience",  attack.duel.defender.experience},
         {"attacker_destroyed",   result.attacker.destroyed},
@@ -267,6 +271,18 @@ auto make_view_summary(const Tiles& tiles, Game& game) -> nlohmann::json
     summary["selected_hex"]  = selected_hex.has_value() ? to_json(selected_hex.value()) : nlohmann::json{};
     summary["selected_unit"] = (selected_unit != nullptr) ? selected_unit->id : no_unit_id;
     summary["waiting_count"] = control.get_waiting_count();
+    summary["low_mode_hexes"] = nlohmann::json::array(); // known ones where the selected unit can be in low mode
+    if (selected_unit != nullptr) {
+        const Known_terrain& known = source.get_view()->known_terrain;
+        const Unit_type&     type  = tiles.get_unit_type(selected_unit->type);
+        known.terrain.for_each_tile(
+            [&tiles, &summary, &known, &type](const Tile_coordinate position) -> void {
+                if (known.is_known(position) && can_be_low(type, get_terrain_type_at(tiles, known.terrain, position))) {
+                    summary["low_mode_hexes"].push_back(to_json(position));
+                }
+            }
+        );
+    }
     summary["neighbors"]     = nlohmann::json::array();
     for (const Neighbor_hex& neighbor : source.get_neighbors()) {
         summary["neighbors"].push_back(nlohmann::json{{"location", to_json(neighbor.position)}, {"use", c_str(neighbor.use)}});

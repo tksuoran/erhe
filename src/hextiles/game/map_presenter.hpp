@@ -54,7 +54,7 @@ private:
     void add_range_markers ();
     void update_unit_tile  (Tile_coordinate position);
     void follow_selection  ();
-    void add_unit_sprite   (int player, unit_t type, Tile_coordinate position, glm::vec2 texel_offset, float opacity);
+    void add_unit_sprite   (int player, unit_t type, Unit_mode mode, Tile_coordinate position, glm::vec2 texel_offset, float opacity);
 
     Map_window&                    m_map_window;
     Map_view_source*               m_source;

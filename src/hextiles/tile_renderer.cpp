@@ -513,12 +513,13 @@ auto Tile_renderer::get_multi_unit_tile(std::array<int, Battle_type::bit_count> 
     return static_cast<unit_tile_t>(tile);
 }
 
-auto Tile_renderer::get_single_unit_tile(int player, unit_t unit) const -> unit_tile_t
+auto Tile_renderer::get_single_unit_tile(int player, unit_t unit, const Unit_mode mode) const -> unit_tile_t
 {
+    const unit_t icon = (mode == Unit_mode::low) ? m_tiles.get_unit_type(unit).stealth_version : unit;
     return static_cast<unit_tile_t>(
         s_single_unit_tile_offset +
         player * Unit_group::width * Unit_group::height +
-        unit
+        icon
     );
 }
 

@@ -15,7 +15,8 @@ class Game_state;
 class Tiles;
 struct Unit_type;
 
-// Increased by every change of the rules, after which older recordings do not replay (game_recording.hpp)
+// A recording of an older version gives another game (game_recording.hpp). What only adds commands, parameters or state keeps
+// the version: with none of them used, the game and its state hashes are the same.
 constexpr int rules_version = 2;
 
 // An attack when an enemy is in the target
@@ -90,6 +91,25 @@ public:
     auto operator==(const Ranged_attack_command& other) const -> bool = default;
 };
 
+// Rule R16: hides or dives, or comes up
+class Set_mode_command
+{
+public:
+    unit_id_t unit{no_unit_id};
+    Unit_mode mode{Unit_mode::normal};
+
+    auto operator==(const Set_mode_command& other) const -> bool = default;
+};
+
+// Rule R18: the unit is gone, with its cargo
+class Disband_command
+{
+public:
+    unit_id_t unit{no_unit_id};
+
+    auto operator==(const Disband_command& other) const -> bool = default;
+};
+
 // Rule R14; the only command that is valid outside the own turn
 class Resign_command
 {
@@ -106,7 +126,9 @@ using Game_command = std::variant<
     Load_command,
     Unload_command,
     Resign_command,
-    Ranged_attack_command
+    Ranged_attack_command,
+    Set_mode_command,
+    Disband_command
 >;
 
 enum class Command_result : unsigned int {
@@ -144,6 +166,10 @@ enum class Command_result : unsigned int {
     out_of_ammunition,
     no_fire_from_city,
     no_enemy_seen,     // in the target
+    no_low_mode,       // of the unit type
+    no_low_mode_here,  // on the terrain of the unit
+    already_in_mode,
+    city_can_not_be_disbanded,
     player_is_out, // can not resign
     game_over
 };

@@ -209,7 +209,8 @@ void make_player_view(
                     .id       = unit.id,
                     .player   = unit.player,
                     .type     = unit.type,
-                    .location = unit.location
+                    .location = unit.location,
+                    .mode     = unit.mode
                 }
             );
         }

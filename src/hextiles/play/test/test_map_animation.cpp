@@ -129,6 +129,29 @@ protected:
     std::vector<Explosion_sprite> explosions;
 };
 
+TEST_F(Map_animation_test, a_low_unit_keeps_its_image_and_a_disbanded_one_only_vanishes)
+{
+    add(unit_a, 0, {5, 5});
+    find(unit_a)->mode = Unit_mode::low;
+    jump();
+    move(unit_a, direction_south);
+    next();
+    ASSERT_TRUE(get_sprite(unit_a).has_value());
+    EXPECT_EQ(get_sprite(unit_a)->mode, Unit_mode::low);
+    wait(1.0);
+    add(unit_b, 1, {8, 5});
+    next();
+    add_event(Event_type::unit_destroyed, unit_b, Event_cause::disbanded);
+    next();
+    EXPECT_FALSE(animation.is_running());
+    EXPECT_FALSE(get_sprite(unit_b).has_value());
+
+    add_event(Event_type::unit_destroyed, unit_a, Event_cause::terrain); // an event tells no mode
+    next();
+    ASSERT_TRUE(get_sprite(unit_a).has_value());
+    EXPECT_EQ(get_sprite(unit_a)->mode, Unit_mode::low);
+}
+
 TEST_F(Map_animation_test, a_move_slides_to_the_neighbor)
 {
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {

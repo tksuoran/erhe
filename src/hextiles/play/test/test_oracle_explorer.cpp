@@ -240,6 +240,23 @@ TEST(Duel_details, issues_tell_what_the_rules_refuse)
 }
 
 // Three types in a circle, and a fourth that nobody hurts
+TEST(Duel_details, a_hidden_unit_has_its_factors_and_needs_its_terrain)
+{
+    constexpr terrain_t forest = 41;
+    Duel_checker        checker{get_tiles()};
+    Duel                duel = make_duel(7, Terrain_default, 2, forest); // a panzer attacks infantry
+    duel.defender.mode = Unit_mode::low;
+    const Strike_explanation strike = explain(duel);
+    EXPECT_EQ(strike.entries[static_cast<std::size_t>(Strike_row::defense_mode)].value, "x 1.5");
+    EXPECT_TRUE(strike.entries[static_cast<std::size_t>(Strike_row::attack_mode)].is_neutral);
+    EXPECT_TRUE(checker.check(duel).is_possible());
+    duel.defender_terrain = Terrain_default;
+    const Duel_issues issues = checker.check(duel);
+    EXPECT_TRUE(issues.defender_can_not_hide);
+    EXPECT_FALSE(issues.is_possible());
+    EXPECT_EQ(get_issue_texts(get_tiles(), duel, issues).size(), 1u);
+}
+
 TEST(Exchange_table, beats_counters_and_report)
 {
     constexpr unit_t a = 2;
@@ -364,7 +381,7 @@ TEST(Oracle_pair, ranged_attacks_show_who_can_fire_and_each_shot)
     EXPECT_EQ(matrix.get_rows().size(),    14u);
     EXPECT_EQ(matrix.get_columns().size(), 27u);
     for (const unit_t type : matrix.get_rows()) {
-        EXPECT_TRUE(has_ranged_attack(get_tiles().get_unit_type(type)));
+        EXPECT_TRUE(has_ranged_attack(get_tiles().get_unit_type(type), Unit_mode::normal));
         EXPECT_EQ(matrix.get_cell(type, infantry).attacker_loss.get_total(), 0.0);
     }
     const Pair_attack& attack = explorer.get_attack();

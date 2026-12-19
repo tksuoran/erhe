@@ -61,6 +61,9 @@ enum class Keyword : unsigned int {
     fire,
     load,
     unload,
+    hide,
+    surface,
+    disband,
     skip,
     sentry,
     rename,
@@ -89,6 +92,9 @@ constexpr Command_form c_forms[]{
     {Keyword::fire,      "fire",      3, 3,         "fire <unit> <x,y>"},
     {Keyword::load,      "load",      3, 3,         "load <carrier> <unit>"},
     {Keyword::unload,    "unload",    3, any_count, "unload <unit> <direction> [more directions]"},
+    {Keyword::hide,      "hide",      2, any_count, "hide <unit> [more units]"},
+    {Keyword::surface,   "surface",   2, any_count, "surface <unit> [more units]"},
+    {Keyword::disband,   "disband",   2, any_count, "disband <unit> [more units]"},
     {Keyword::skip,      "skip",      2, any_count, "skip <unit> [more units]"},
     {Keyword::sentry,    "sentry",    2, any_count, "sentry <unit> [more units]"},
     {Keyword::rename,    "rename",    3, any_count, "rename <city> <name>"},
@@ -162,6 +168,10 @@ auto Command_batch::get_command_formats() -> std::string
         "fire u7 34,12: one ranged shot at a hex with a seen enemy\n"
         "load u9 u7: carrier u9 takes u7 from its hex or a neighbor hex\n"
         "unload u7 SE: u7 leaves its carrier; further directions are moves\n"
+        "hide u7 u9: a type marked h hides, or dives, on terrain marked h, for no mp. Then the values in its h(...) count, so enemies see it from 1 or 2 hexes only. "
+            "It stays hidden, also on sentry, until you give surface, or until it comes to terrain without h, is loaded or captures a city\n"
+        "surface u7: it comes up again; mp that hiding took do not come back in this round\n"
+        "disband u7 u9: gives up units for good, with their cargo; this frees places at the unit limit\n"
         "skip u7 u9 u12: these units do nothing more in this round, and one skipped in two rounds in a row goes on sentry; not for cities\n"
         "sentry u7 u9: these stay where they are, also in the next rounds, until one wakes: when an enemy comes into sight within "
             "{} hexes or when it is damaged. cancel wakes one too. The news tell it, and it needs an order again\n"
@@ -184,6 +194,7 @@ void Command_batch::start(const std::span<const std::string> commands)
     m_text.clear();
     m_steps.reset();
     m_goto .reset();
+    m_unit_list.reset();
     update();
 }
 
@@ -229,7 +240,7 @@ void Command_batch::update()
         if (m_control.is_busy()) {
             return; // also while orders take their steps
         }
-        const bool is_waiting = (m_request != no_request) || m_goto.has_value();
+        const bool is_waiting = (m_request != no_request) || m_goto.has_value() || m_unit_list.has_value();
         if (is_waiting && !m_control.is_connected()) {
             end(describe_error(Tool_error::connection_lost));
             return;
@@ -241,6 +252,10 @@ void Command_batch::update()
         }
         if (m_goto.has_value()) {
             go_on_goto();
+            continue;
+        }
+        if (m_unit_list.has_value()) {
+            go_on_unit_list();
             continue;
         }
         if (m_index >= m_commands.size()) {
@@ -288,6 +303,10 @@ auto Command_batch::begin() -> Progress
     }
     if (Goto_order* const order = std::get_if<Goto_order>(&parsed)) {
         m_goto = std::move(*order);
+        return Progress::go_on;
+    }
+    if (Unit_list_order* const order = std::get_if<Unit_list_order>(&parsed)) {
+        m_unit_list = std::move(*order);
         return Progress::go_on;
     }
     if (const Pause_order* const pause = std::get_if<Pause_order>(&parsed)) {
@@ -416,6 +435,53 @@ void Command_batch::go_on_goto()
     succeed(is_one ? describe_goto(done) : describe_many_goto(done));
 }
 
+auto Command_batch::make_command(const Unit_action action, const unit_id_t unit) -> Game_command
+{
+    switch (action) {
+        case Unit_action::hide:    return Set_mode_command{.unit = unit, .mode = Unit_mode::low};
+        case Unit_action::surface: return Set_mode_command{.unit = unit, .mode = Unit_mode::normal};
+        default:                   return Disband_command{.unit = unit};
+    }
+}
+
+void Command_batch::refuse_unit(Unit_list_order& order, const unit_id_t unit, const char* const name, std::string&& reason)
+{
+    order.refused.add(echo_text(to_unit_text(unit)), name);
+    if (order.first_refusal.empty()) {
+        order.first_refusal = std::move(reason);
+    }
+}
+
+void Command_batch::go_on_unit_list()
+{
+    Unit_list_order& order = m_unit_list.value();
+    while (order.next < order.units.size()) {
+        const unit_id_t unit = order.units[order.next++];
+        if (!is_turn() || find_end().has_value()) {
+            refuse_unit(order, unit, get_name(Tool_error::turn_over), describe_error(Tool_error::turn_over, to_unit_text(unit)));
+            continue;
+        }
+        if (m_control.get_view()->find_own_unit(unit) == nullptr) { // it was cargo of one before it
+            refuse_unit(order, unit, get_name(Tool_error::unknown_unit), describe_error(Tool_error::unknown_unit, to_unit_text(unit)));
+            continue;
+        }
+        m_command = make_command(order.action, unit);
+        m_request = m_control.send_command(m_command);
+        if (m_request != no_request) {
+            return; // until its answer
+        }
+        refuse_unit(order, unit, get_name(Tool_error::not_sent), describe_error(Tool_error::not_sent, to_unit_text(unit)));
+    }
+    const Unit_list_order done = std::move(order);
+    m_unit_list.reset();
+    const std::string refused = done.refused.get_text();
+    if (done.done_count > 0) {
+        succeed(refused.empty() ? std::string{} : "but not for" + refused);
+    } else {
+        refuse((done.refused.get_count() == 1) ? done.first_refusal : fmt::format("for none:{}. The first one: {}", refused, done.first_refusal));
+    }
+}
+
 // All of them, however many: the agent copies the ids
 auto Command_batch::find_missing_orders() const -> std::string
 {
@@ -440,6 +506,8 @@ void Command_batch::add_orders(const Game_command& command)
         [this](const auto& concrete_command) -> void {
             using Command = std::remove_cvref_t<decltype(concrete_command)>;
             if constexpr (std::is_same_v<Command, Move_command> || std::is_same_v<Command, Unload_command> || std::is_same_v<Command, Ranged_attack_command>) {
+                m_agent_orders.add_order(concrete_command.unit);
+            } else if constexpr (std::is_same_v<Command, Set_mode_command>) {
                 m_agent_orders.add_order(concrete_command.unit);
             } else if constexpr (std::is_same_v<Command, Load_command>) {
                 m_agent_orders.add_order(concrete_command.carrier);
@@ -474,12 +542,20 @@ auto Command_batch::send_step() -> Progress
 void Command_batch::on_answer(const Command_result result)
 {
     if (result != Command_result::ok) {
-        const std::string reason = describe_refusal(m_tiles, m_names, m_control.get_known_state(), m_control.get_view()->player, m_command, result);
+        std::string reason = describe_refusal(m_tiles, m_names, m_control.get_known_state(), m_control.get_view()->player, m_command, result);
+        if (m_unit_list.has_value()) {
+            refuse_unit(m_unit_list.value(), m_unit_list->units[m_unit_list->next - 1], get_name(result), std::move(reason));
+            return;
+        }
         const bool        is_late_step = m_steps.has_value() && (m_steps->next > 0);
         refuse(is_late_step ? fmt::format("step {}, {} steps were made: {}", m_steps->next + 1, m_steps->next, reason) : reason);
         return;
     }
     add_orders(m_command);
+    if (m_unit_list.has_value()) {
+        ++m_unit_list->done_count;
+        return;
+    }
     if (m_steps.has_value()) {
         on_step_done();
         return;
@@ -628,6 +704,7 @@ void Command_batch::end(const std::string& reason)
         m_text += fmt::format("{}-{} not carried out\n", m_index + 1, m_commands.size());
     }
     m_goto.reset();
+    m_unit_list.reset();
     m_request = no_request;
     m_running = false;
 }
@@ -774,6 +851,33 @@ auto Command_batch::parse_pause(const std::vector<std::string_view>& words, cons
     return order.units.empty() ? Parsed_command{first_error.value()} : Parsed_command{std::move(order)};
 }
 
+auto Command_batch::parse_unit_list(const std::vector<std::string_view>& words, const Unit_action action) const -> Parsed_command
+{
+    Unit_list_order            order{.action = action};
+    std::optional<Parse_error> first_error;
+    for (std::size_t i = 1; i < words.size(); ++i) {
+        unit_id_t                  unit  = no_unit_id;
+        std::optional<Parse_error> error = find_unit(words[i], unit);
+        if (!error.has_value()) {
+            if (std::find(order.units.begin(), order.units.end(), unit) == order.units.end()) {
+                order.units.push_back(unit);
+            }
+            continue;
+        }
+        order.refused.add(echo_text(words[i]), get_name(error->error));
+        if (!first_error.has_value()) {
+            first_error = std::move(error);
+        }
+    }
+    if (order.units.empty()) {
+        return first_error.value();
+    }
+    if (first_error.has_value()) {
+        order.first_refusal = describe_error(first_error->error, first_error->values);
+    }
+    return order;
+}
+
 // Quotes around the name are not part of it
 auto Command_batch::parse_name(std::string_view text, std::string& out_name) const -> std::optional<Parse_error>
 {
@@ -809,6 +913,9 @@ auto Command_batch::parse(const std::string_view text) const -> Parsed_command
         case Keyword::go_to:     return parse_goto(words);
         case Keyword::fire:      return parse_target(words);
         case Keyword::produce:   return parse_production(words, get_rest(text, 2));
+        case Keyword::hide:      return parse_unit_list(words, Unit_action::hide);
+        case Keyword::surface:   return parse_unit_list(words, Unit_action::surface);
+        case Keyword::disband:   return parse_unit_list(words, Unit_action::disband);
         case Keyword::skip:      return parse_pause(words, Pause_kind::skip);
         case Keyword::sentry:    return parse_pause(words, Pause_kind::sentry);
         case Keyword::end_round: return Game_command{End_round_command{}};

@@ -63,6 +63,7 @@ public:
     void order_selected        (Tile_coordinate target); // the same for a neighbor hex, a shot at an enemy in range, a move-to for others
     void fire_selected         (Tile_coordinate target); // rule R15; a refusal is the message
     void capture_with_selected (const std::string& name);
+    void toggle_mode_selected  (); // rule R16; a refusal is the message
     void skip_selected         ();
     void toggle_sentry_selected();
     void cancel_selected_orders();
@@ -71,6 +72,7 @@ public:
     void load          (unit_id_t carrier, unit_id_t unit);
     void set_production(unit_id_t city, unit_t type);
     void rename_city   (unit_id_t city, const std::string& name);
+    void disband       (unit_id_t unit);
     void end_round     ();
     void resign        (); // also outside the own turn; after the command that is on its way
 

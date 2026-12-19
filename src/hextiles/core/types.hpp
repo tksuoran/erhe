@@ -25,6 +25,12 @@ enum class Seat_kind : unsigned int {
     bot
 };
 
+// Rule R16: the level of a unit. Low is hidden on land and dived at sea.
+enum class Unit_mode : unsigned int {
+    normal = 0,
+    low
+};
+
 constexpr unit_id_t no_unit_id = 0;
 constexpr int       no_player  = -1;
 

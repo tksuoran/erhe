@@ -11,9 +11,11 @@ add_executable(${_target}
     test_combat.cpp
     test_commands.cpp
     test_definition_hash.cpp
+    test_disband.cpp
     test_elimination.cpp
     test_full_view.cpp
     test_game_setup.cpp
+    test_low_mode.cpp
     test_map.cpp
     test_map_projection.cpp
     test_movement.cpp

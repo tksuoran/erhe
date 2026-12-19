@@ -30,6 +30,7 @@ void Enemy_memory::update(const Player_view& view)
         note.location = enemy.location;
         note.type     = enemy.type;
         note.player   = enemy.player;
+        note.mode     = enemy.mode;
     }
     std::erase_if(
         m_notes,

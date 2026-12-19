@@ -66,6 +66,7 @@ enum class Way_obstacle : unsigned int {
     own_unit,
     enemy_unit,
     unexplored,         // explored hexes do not connect, unexplored ones could
+    low_mode,           // hidden, the unit has too few move points for the terrain
     terrain             // whatever is unexplored
 };
 
@@ -95,7 +96,7 @@ public:
 
 [[nodiscard]] auto get_way_damage(const Tiles& tiles, const Game_state& state, const Unit& unit, const std::vector<Tile_coordinate>& path) -> Way_damage;
 
-// The terrain of an explored hex lets the unit in, with all its move points
+// The terrain of an explored hex lets the unit in, with all its move points in normal mode
 [[nodiscard]] auto can_enter_terrain(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) -> bool;
 
 // The explored hex nearest to the target that the unit can reach and stay in, by the rules of find_path(); its own location when none is nearer.
@@ -109,6 +110,25 @@ public:
     std::span<const Tile_coordinate> left_out   = {},
     std::span<const unit_id_t>       pass_units = {} // as for find_path_toward()
 ) -> Tile_coordinate;
+
+// What a search found. A hex is one node, or two for a unit that starts in low mode: the second one is reached in low mode.
+class Ways
+{
+public:
+    void reset(std::size_t new_hex_count, std::size_t new_width, std::size_t start_hex, Unit_mode start_mode); // the start alone is reached
+    void collect_path(std::size_t target_hex, std::vector<Tile_coordinate>& out_path) const; // the hexes after the start, the target last
+
+    [[nodiscard]] auto get_mode      (std::size_t node) const -> Unit_mode;
+    [[nodiscard]] auto get_node      (std::size_t hex_index, Unit_mode mode) const -> std::size_t;
+    [[nodiscard]] auto find_best_node(std::size_t hex_index) const -> std::size_t;
+    [[nodiscard]] auto get_cost      (std::size_t hex_index) const -> uint64_t;
+
+    std::size_t              hex_count{0};
+    std::size_t              width    {0};
+    std::size_t              start    {0}; // a node
+    std::vector<uint64_t>    costs;        // of each node
+    std::vector<std::size_t> previous;     // the node before each node
+};
 
 // All the ways of one unit, by the rules of find_path()
 class Reach_map
@@ -124,10 +144,7 @@ public:
     void get_path(Tile_coordinate target, std::vector<Tile_coordinate>& out_path) const;
 
 private:
-    std::size_t              m_width{0};
-    std::size_t              m_start{0};
-    std::vector<uint64_t>    m_costs;
-    std::vector<std::size_t> m_previous;
+    Ways m_ways;
 };
 
 } // namespace hextiles

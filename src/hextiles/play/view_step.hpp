@@ -28,6 +28,7 @@ public:
     int             player  {no_player};
     unit_t          type    {0};
     Tile_coordinate location{0, 0};
+    Unit_mode       mode    {Unit_mode::normal};
 };
 
 // What Map_animation needs of a view: the places of the units and the events that led to it

@@ -59,8 +59,9 @@ void Known_state::update(const Tiles& tiles, const Player_view& view)
                 .hit_points      = unit_type.hit_points,
                 .terrain_defense = unit_type.terrain_defense,
                 .fuel            = unit_type.fuel,
-                .move_points     = unit_type.move_points[0],
-                .ammunition      = unit_type.ranged_attack_ammo
+                .move_points     = get_mode_values(unit_type, enemy.mode).move_points,
+                .ammunition      = unit_type.ranged_attack_ammo,
+                .mode            = enemy.mode
             }
         );
     }

@@ -1,6 +1,24 @@
 #include "unit_type.hpp"
 
+#include <cstddef>
+
 namespace hextiles {
+
+auto get_mode_values(const Unit_type& unit_type, const Unit_mode mode) -> Mode_values
+{
+    const std::size_t index = static_cast<std::size_t>(mode);
+    return Mode_values{
+        .move_points        = unit_type.move_points       [index],
+        .vision_range       = unit_type.vision_range      [index],
+        .visible_from_range = unit_type.visible_from_range[index],
+        .range              = unit_type.range             [index]
+    };
+}
+
+auto has_low_mode(const Unit_type& unit_type) -> bool
+{
+    return (unit_type.flags & (1u << Unit_flags::bit_has_stealth_mode)) != 0u;
+}
 
 auto Unit_flags::c_char(const uint32_t value) -> char
 {

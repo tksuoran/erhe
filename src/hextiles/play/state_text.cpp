@@ -397,6 +397,9 @@ void State_text::collect_units(const Player_control& control, const Agent_orders
         const Unit_type&                     type   = m_tiles.get_unit_type(unit.type);
         const std::optional<Tile_coordinate> target = orders.get_move_to(unit.id);
         std::string                          text   = fmt::format("{} {}", m_names.get_unit_type(unit.type), to_text(unit.location));
+        if (unit.mode == Unit_mode::low) {
+            text += " hidden";
+        }
         if (unit.carrier != no_unit_id) {
             text += fmt::format(" in {}", to_unit_text(unit.carrier));
         }
@@ -412,7 +415,7 @@ void State_text::collect_units(const Player_control& control, const Agent_orders
             text += fmt::format(" goto {}{}", to_text(target.value()), view.known_terrain.is_known(target.value()) ? "" : "?");
         }
         Row row{.key = to_unit_text(unit.id), .text = std::move(text), .round_text = {}, .remark = orders.is_on_sentry(unit.id) ? "sentry" : ""};
-        add_value(row.round_text, "mp", unit.move_points, type.move_points[0]);
+        add_value(row.round_text, "mp", unit.move_points, get_mode_values(type, unit.mode).move_points);
         if (unit.shots_fired > 0) {
             row.round_text += fmt::format(" shots{}/{}", get_shots_left(type, unit), type.ranged_attack_count_per_turn);
         }
@@ -428,6 +431,9 @@ void State_text::collect_enemies(const Player_control& control, const Player_vie
     for (const Enemy_unit& enemy : view.enemy_units) {
         std::string text     = fmt::format("{} {} {}", m_names.get_unit_type(enemy.type), to_player_text(enemy.player), to_text(enemy.location));
         int         distance = 0;
+        if (enemy.mode == Unit_mode::low) {
+            text += " hidden";
+        }
         const Unit_type& type = m_tiles.get_unit_type(enemy.type);
         if ((type.city_size > 0) && control.get_enemy_memory().has_lost_all(m_tiles, enemy.id, enemy.type)) {
             text += " " + describe_worn_city(m_tiles, enemy.type);
@@ -618,7 +624,7 @@ void State_text::write_unit_limit(const Player_control& control, const Player_vi
             "UNIT LIMIT: {} units + {} cities of {}: {}{}{}\n",
             count - city_count, city_count, max_unit_count, describe_unit_types(view),
             (level == Limit_level::at_limit)
-                ? ". What is ready waits in your cities. Send units to fight, which frees places: goto u7 u9 u12 <x,y> brings many to an enemy" : "",
+                ? ". What is ready waits in your cities. Send units to fight, which frees places: goto u7 u9 u12 <x,y> brings many to an enemy; or give up weak ones: disband u7 u9" : "",
             advice
         );
     }

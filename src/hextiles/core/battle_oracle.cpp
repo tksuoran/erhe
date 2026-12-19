@@ -129,7 +129,8 @@ void add_units(const Battle_side& side, const int player, const Tile_coordinate 
                 .type       = unit.type,
                 .location   = location,
                 .experience = unit.experience,
-                .hit_points = unit.hit_points
+                .hit_points = unit.hit_points,
+                .mode       = unit.mode
             }
         );
     }
@@ -207,11 +208,11 @@ void Battle_oracle::predict_strike(
 )
 {
     const Unit_type& striker_type = m_tiles.get_unit_type(striker.type);
-    out.can_strike = can_strike(striker_type, m_tiles.get_terrain_type(striker_terrain)) && ((kind == Attack_kind::close) || has_ranged_attack(striker_type));
+    out.can_strike = can_strike(striker_type, m_tiles.get_terrain_type(striker_terrain)) && ((kind == Attack_kind::close) || has_ranged_attack(striker_type, striker.mode));
     out.factors    = get_strike_factors(m_tiles, striker, target, m_tiles.get_terrain_type(target_terrain), kind);
     out.values     = get_strike_values(out.factors);
     count_rolls(out.values.attack_numerator,  out.values.attack_denominator,  m_attack_counts);
-    count_rolls(out.values.defense_numerator, Strike_values::defense_denominator, m_defense_counts);
+    count_rolls(out.values.defense_numerator, out.values.defense_denominator, m_defense_counts);
 
     int64_t attack_draws  = 0;
     int64_t defense_draws = 0;

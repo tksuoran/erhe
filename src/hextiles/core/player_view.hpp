@@ -50,6 +50,7 @@ public:
     int             player  {0};
     unit_t          type    {0};
     Tile_coordinate location{0, 0};
+    Unit_mode       mode    {Unit_mode::normal}; // who sees the unit sees this too
 
     auto operator==(const Enemy_unit& other) const -> bool = default;
 };

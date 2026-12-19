@@ -145,7 +145,7 @@ auto make_random_command(const Game_state& state, const Start start, Random& ran
     if ((get_tiles().get_unit_type(unit.type).cargo_space > 0) && (random.uniform(4) != 0)) {
         return Load_command{.carrier = unit.id, .unit = find_near_unit(state, unit, random)};
     }
-    const int range = get_tiles().get_unit_type(unit.type).range[0];
+    const int range = get_mode_values(get_tiles(), unit).range;
     if ((range > 0) && (random.uniform(3) == 0)) {
         return Ranged_attack_command{.unit = unit.id, .target = find_near_enemy_hex(state, unit, range + 1, random)};
     }
@@ -153,6 +153,20 @@ auto make_random_command(const Game_state& state, const Start start, Random& ran
         return Capture_command{.unit = unit.id, .name = "City"};
     }
     return Move_command{.unit = unit.id, .target = (random.uniform(3) == 0) ? neighbor : find_neighbor_toward_enemy(state, unit)};
+}
+
+auto make_random_command_of_any_kind(const Game_state& state, const Start start, Random& random) -> Game_command
+{
+    const Unit& unit = state.units[static_cast<std::size_t>(random.uniform(static_cast<int>(state.units.size())))];
+    if ((unit.player == state.current_player) && !is_city(get_tiles(), unit)) {
+        if (has_low_mode(get_tiles().get_unit_type(unit.type)) && (random.uniform(3) == 0)) {
+            return Set_mode_command{.unit = unit.id, .mode = (unit.mode == Unit_mode::low) ? Unit_mode::normal : Unit_mode::low};
+        }
+        if (random.uniform(300) == 0) {
+            return Disband_command{.unit = unit.id};
+        }
+    }
+    return make_random_command(state, start, random);
 }
 
 } // namespace hextiles::test

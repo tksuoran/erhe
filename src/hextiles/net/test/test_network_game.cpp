@@ -125,7 +125,9 @@ TEST_F(Network_game, commands_out_of_turn_and_for_units_of_others)
             Load_command          {.carrier = id, .unit = own},
             Load_command          {.carrier = own, .unit = id},
             Unload_command        {.unit = id},
-            Ranged_attack_command {.unit = id}
+            Ranged_attack_command {.unit = id},
+            Set_mode_command      {.unit = id, .mode = Unit_mode::low},
+            Disband_command       {.unit = id}
         };
         for (const Game_command& command : commands) {
             ASSERT_NO_FATAL_FAILURE(play(command));
@@ -203,7 +205,7 @@ TEST_F(Network_game, what_a_client_is_sent_never_tells_of_units_it_can_not_see)
                 ASSERT_EQ(unit["player"], raw_player) << text;
             }
             for (const Json& unit : message["enemy_units"]) {
-                ASSERT_EQ(get_keys(unit), (std::set<std::string>{"id", "location", "player", "type"})) << text;
+                ASSERT_EQ(get_keys(unit), (std::set<std::string>{"id", "location", "mode", "player", "type"})) << text;
                 ASSERT_NE(unit["player"], raw_player);
                 ASSERT_TRUE(vision.is_enemy_visible(unit["id"].get<unit_id_t>())) << text;
                 ++enemy_count;

@@ -8,6 +8,7 @@
 #include "state_hash.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -703,6 +704,34 @@ TEST_F(Recording_file_test, a_write_that_fails_in_the_middle_stops_the_writer_an
 }
 
 // 14 units against 14, each with the most digits that a game can give, and all the cargo a player can lose with them
+// The recordings of real games, which are in no clone: ERHE_HEXTILES_RECORDINGS names their directory. They are only read.
+TEST(Recorded_games, replay_to_their_end_with_their_hashes)
+{
+    const char* const directory = std::getenv("ERHE_HEXTILES_RECORDINGS");
+    if (directory == nullptr) {
+        GTEST_SKIP() << "ERHE_HEXTILES_RECORDINGS is not set";
+    }
+    int game_count = 0;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{directory}) {
+        const Recording_result result = read_recording_file(get_tiles(), entry.path());
+        if (result.recording_status == Recording_status::rules_version) {
+            GTEST_LOG_(INFO) << entry.path().filename() << ": " << result.message;
+            continue;
+        }
+        ASSERT_EQ(result.recording_status, Recording_status::ok) << entry.path() << ": " << result.message;
+        const std::size_t end = result.recording->commands.size();
+        Replay            replay{get_tiles(), *result.recording};
+        EXPECT_EQ(replay.go_to(end), end) << entry.path() << ": " << replay.get_error();
+        const std::ptrdiff_t hash_count = std::count_if(
+            result.recording->commands.begin(), result.recording->commands.end(), [](const Recorded_command& command) -> bool { return command.state_hash.has_value(); }
+        );
+        EXPECT_GT(hash_count, 0);
+        GTEST_LOG_(INFO) << entry.path().filename() << ": " << replay.get_position() << " of " << end << " commands, " << hash_count << " state hashes";
+        ++game_count;
+    }
+    EXPECT_GT(game_count, 0);
+}
+
 TEST_F(Recording_file_test, the_largest_battle_fits_a_line)
 {
     Written_game game{directory, 5};

@@ -273,7 +273,7 @@ void Player_control::take_steps()
 
 namespace {
 
-// Whom the command sends away or lets fire; no_unit_id for the other commands
+// Whom the command sends away or lets fire; no_unit_id for the other commands, which leave the orders as they are
 [[nodiscard]] auto get_acting_unit(const Game_command& command) -> unit_id_t
 {
     return std::visit(
@@ -340,7 +340,7 @@ auto Player_control::has_visible_enemy(const Tile_coordinate position) const -> 
 auto Player_control::get_attack_kind(const Unit& unit, const Tile_coordinate target) const -> Attack_kind
 {
     const int  distance  = m_known.get_state().map.distance(unit.location, target);
-    const bool is_ranged = is_in_firing_range(m_tiles.get_unit_type(unit.type), distance) && has_visible_enemy(target);
+    const bool is_ranged = is_in_firing_range(m_tiles.get_unit_type(unit.type), unit.mode, distance) && has_visible_enemy(target);
     return is_ranged ? Attack_kind::ranged : Attack_kind::close;
 }
 
@@ -370,7 +370,7 @@ void Player_control::update_fire_range(const Unit& unit)
     m_can_fire = check_fire(m_tiles, m_known.get_state(), unit) == Command_result::ok;
     if (m_can_fire) {
         m_fire_range.center   = unit.location;
-        m_fire_range.distance = m_tiles.get_unit_type(unit.type).range[0];
+        m_fire_range.distance = get_mode_values(m_tiles, unit).range;
         find_fire_targets(m_tiles, m_known.get_state(), unit, m_fire_range.targets);
     }
 }
@@ -562,6 +562,19 @@ void Player_control::capture_with_selected(const std::string& name)
     if (unit != nullptr) {
         send_command(Capture_command{.unit = unit->id, .name = name});
     }
+}
+
+void Player_control::toggle_mode_selected()
+{
+    const Unit* const unit = get_selected_unit();
+    if (unit != nullptr) {
+        send_command(Set_mode_command{.unit = unit->id, .mode = (unit->mode == Unit_mode::low) ? Unit_mode::normal : Unit_mode::low});
+    }
+}
+
+void Player_control::disband(const unit_id_t unit)
+{
+    send_command(Disband_command{.unit = unit});
 }
 
 void Player_control::skip_selected()

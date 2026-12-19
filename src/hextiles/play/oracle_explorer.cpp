@@ -158,7 +158,7 @@ void Oracle_explorer::predict(const Duel& duel, Pair_attack& out_attack)
 {
     out_attack.duel = duel;
     if (duel.kind == Attack_kind::ranged) {
-        out_attack.duel.shots = get_shots_in_round(m_tiles.get_unit_type(duel.attacker.type));
+        out_attack.duel.shots = get_shots_in_round(m_tiles.get_unit_type(duel.attacker.type), duel.attacker.mode);
     }
     m_oracle.predict(out_attack.duel, out_attack.prediction);
     out_attack.issues      = m_checker.check(duel);

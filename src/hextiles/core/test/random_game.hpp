@@ -23,4 +23,7 @@ enum class Start : unsigned int {
 // For the current player, which must have a unit; often an illegal one
 [[nodiscard]] auto make_random_command(const Game_state& state, Start start, Random& random) -> Game_command;
 
+// The same with the rules R16 and R18
+[[nodiscard]] auto make_random_command_of_any_kind(const Game_state& state, Start start, Random& random) -> Game_command;
+
 } // namespace hextiles::test

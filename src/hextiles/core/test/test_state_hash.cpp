@@ -58,6 +58,7 @@ TEST_F(State_hash, changes_with_every_field)
     );
     check(u.moved, !u.moved, 300);
     check(u.name,  "Name",   301);
+    check(u.mode,  Unit_mode::low, 312);
     Player& player = state.players[1];
     check(player.name,       "Name",                302);
     check(player.technology, player.technology + 1, 303);

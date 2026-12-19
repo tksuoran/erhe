@@ -18,6 +18,7 @@ auto c_str(const Event_cause cause) -> const char*
         case Event_cause::city_undefended:   return "without defenders";
         case Event_cause::resigned:          return "by resignation";
         case Event_cause::ranged_attack:     return "by a ranged attack";
+        case Event_cause::disbanded:         return "by its owner";
         default:                             return "?";
     }
 }

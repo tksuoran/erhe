@@ -124,7 +124,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         {"loading_count",       unit.loading_count},
         {"production",          unit.production},
         {"production_progress", unit.production_progress},
-        {"name",                unit.name}
+        {"name",                unit.name},
+        {"mode",                static_cast<unsigned int>(unit.mode)}
     };
 }
 
@@ -148,7 +149,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         .loading_count       = reader.get_integer ("loading_count"),
         .production          = reader.get_integer ("production"),
         .production_progress = reader.get_integer ("production_progress"),
-        .name                = reader.get_string  ("name")
+        .name                = reader.get_string  ("name"),
+        .mode                = reader.get_unit_mode("mode")
     };
 }
 
@@ -158,7 +160,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         {"id",       unit.id},
         {"player",   unit.player},
         {"type",     unit.type},
-        {"location", to_json(unit.location)}
+        {"location", to_json(unit.location)},
+        {"mode",     static_cast<unsigned int>(unit.mode)}
     };
 }
 
@@ -168,7 +171,8 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         .id       = reader.get_u32("id"),
         .player   = reader.get_integer("player"),
         .type     = reader.get_integer("type"),
-        .location = reader.get_coordinate("location")
+        .location = reader.get_coordinate("location"),
+        .mode     = reader.get_unit_mode("mode")
     };
 }
 

@@ -1,6 +1,7 @@
 #include "game_fixture.hpp"
 #include "random_game.hpp"
 
+#include "rule_helpers.hpp"
 #include "vision.hpp"
 
 #include <algorithm>
@@ -19,6 +20,7 @@ public:
     int                loads   {0};
     int                unloads {0};
     int                nested  {0};
+    int                low_units    {0}; // times one was seen
     int                fallen_cities{0}; // times one was seen standing
     std::array<int, event_type_count> events  {};       // for each Event_type
     std::array<int, event_cause_count> causes  {};       // for each Event_cause
@@ -40,6 +42,12 @@ void check_units(const Game_state& state, Coverage& coverage)
         ASSERT_LE(unit.ammunition,  unit_type.ranged_attack_ammo);
         ASSERT_LE(unit.shots_fired, unit_type.ranged_attack_count_per_turn);
         ASSERT_LE(unit.hit_points, unit_type.hit_points);
+        ASSERT_LE(unit.move_points, get_mode_values(unit_type, unit.mode).move_points);
+        if (unit.mode == Unit_mode::low) {
+            ASSERT_TRUE(can_be_low(unit_type, get_terrain_type_at(tiles, state.map, unit.location)));
+            ASSERT_EQ(unit.carrier, no_unit_id);
+            ++coverage.low_units;
+        }
         ASSERT_LE(unit.experience, 15);
         ASSERT_FALSE(state.players[unit.player].eliminated);
 
@@ -141,7 +149,7 @@ void play(const uint64_t seed, const int player_count, const Start start, Game_s
     std::vector<Game_event> events;
     Player_vision           vision;
     for (int attempt = 0; (attempt < attempt_count) && (state.winner == no_player); ++attempt) {
-        const Game_command command = make_random_command(state, start, random);
+        const Game_command command = make_random_command_of_any_kind(state, start, random);
         const bool         compare = (attempt % 50) == 0;
         const Game_state   before  = compare ? state : Game_state{};
         if (execute(get_tiles(), state, state.current_player, command, events) != Command_result::ok) {
@@ -187,6 +195,7 @@ TEST(Random_game, the_state_stays_consistent)
     RecordProperty("unloads",       coverage.unloads);
     RecordProperty("nested",        coverage.nested);
     RecordProperty("fallen_cities", coverage.fallen_cities);
+    RecordProperty("low_units",     coverage.low_units);
     for (std::size_t i = 0; i < coverage.events.size(); ++i) {
         RecordProperty("event_" + std::to_string(i), coverage.events[i]);
     }
@@ -199,6 +208,7 @@ TEST(Random_game, the_state_stays_consistent)
     EXPECT_GT(coverage.unloads,       0);
     EXPECT_GT(coverage.nested,        0);
     EXPECT_GT(coverage.fallen_cities, 0);
+    EXPECT_GT(coverage.low_units,     0);
     for (const int count : coverage.events) {
         EXPECT_GT(count, 0);
     }

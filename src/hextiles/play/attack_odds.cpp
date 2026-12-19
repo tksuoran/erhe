@@ -57,7 +57,7 @@ auto Attack_odds_calculator::calculate(
             if (other.id == unit.id) {
                 unit_index = m_attackers.size();
             }
-            m_attackers.push_back(Battle_unit{.type = other.type, .experience = other.experience, .hit_points = other.hit_points});
+            m_attackers.push_back(to_battle_unit(other));
         }
     }
     m_defenders.clear();
@@ -77,7 +77,7 @@ auto Attack_odds_calculator::calculate(
             strongest_time  = type.production_time;
             strongest_hp    = hit_points;
         }
-        m_defenders.push_back(Battle_unit{.type = enemy.type, .experience = initial_experience, .hit_points = hit_points});
+        m_defenders.push_back(Battle_unit{.type = enemy.type, .experience = initial_experience, .hit_points = hit_points, .mode = enemy.mode});
     }
     if (m_defenders.empty()) {
         return false;

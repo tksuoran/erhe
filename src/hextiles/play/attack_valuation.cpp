@@ -50,6 +50,7 @@ void Attack_valuation::add_to_key(const Force_state& force, std::vector<int>& ke
             key.push_back(static_cast<int>(state.valued.unit.type));
             key.push_back(state.valued.unit.experience);
             key.push_back(state.valued.unit.hit_points);
+            key.push_back(static_cast<int>(state.valued.unit.mode));
         }
     }
     key.push_back(-1);

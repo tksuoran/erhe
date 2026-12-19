@@ -123,6 +123,7 @@ private:
         case Event_cause::carrier_destroyed: return fmt::format("{}{} was lost with its carrier.", unit, place);
         case Event_cause::city_undefended:   return fmt::format("{}{} fell when its last defender left.", unit, place);
         case Event_cause::resigned:          return fmt::format("{}{} was given up.", unit, place);
+        case Event_cause::disbanded:         return fmt::format("{}{} was disbanded.", unit, place);
         case Event_cause::ranged_attack:     return fmt::format("{}{} was destroyed by {}.", unit, place, parts.fire());
         default:                             return fmt::format("{}{} was lost.", unit, place);
     }
@@ -160,7 +161,7 @@ auto make_report(const Tiles& tiles, const Player_view& view, const Known_event&
         }
         case Event_type::unit_destroyed: {
             report.text = describe_loss(parts);
-            report.tone = is_own ? Report_tone::bad : Report_tone::good;
+            report.tone = !is_own ? Report_tone::good : (event.cause == Event_cause::disbanded) ? Report_tone::neutral : Report_tone::bad;
             break;
         }
         case Event_type::city_captured: {

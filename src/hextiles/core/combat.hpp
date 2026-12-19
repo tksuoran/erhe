@@ -29,6 +29,8 @@ public:
     int    experience{0};
     int    hit_points{0};
 
+    Unit_mode mode{Unit_mode::normal};
+
     auto operator==(const Battle_unit& other) const -> bool = default;
 };
 
@@ -37,7 +39,9 @@ enum class Attack_kind : unsigned int {
     ranged     // rule R15
 };
 
-// Everything that makes A and D of one strike (rules R8 and R15); modifiers and experience are in tenths
+[[nodiscard]] auto to_battle_unit(const Unit& unit) -> Battle_unit;
+
+// Everything that makes A and D of one strike (rules R8, R15 and R16); modifiers and experience are in tenths
 class Strike_factors
 {
 public:
@@ -48,22 +52,25 @@ public:
     int light_ground_modifier{neutral_modifier};
     int city_modifier        {neutral_modifier};
     int ranged_modifier      {neutral_modifier};
+    int attack_mode_modifier {neutral_modifier}; // of a striker in low mode
     int defense              {0};
     int defense_experience   {0};
     int terrain_modifier     {neutral_modifier};
+    int defense_mode_modifier{neutral_modifier}; // of a target in low mode
 };
 
 // The exact values A and D of one strike (rule R8) as fractions
 class Strike_values
 {
 public:
-    static constexpr int close_denominator   = 10 * 10 * 10;           // experience and two modifiers
-    static constexpr int ranged_denominator  = 10 * close_denominator; // and the ranged modifier, unless it is neutral
-    static constexpr int defense_denominator = 10 * 10;                // experience and the terrain
+    // Without the factors that are left out when they are neutral: the ranged one and those of the mode
+    static constexpr int base_attack_denominator  = 10 * 10 * 10; // experience and two modifiers
+    static constexpr int base_defense_denominator = 10 * 10;      // experience and the terrain
 
-    int attack_numerator  {0};
-    int attack_denominator{close_denominator};
-    int defense_numerator {0};
+    int attack_numerator   {0};
+    int attack_denominator {base_attack_denominator};
+    int defense_numerator  {0};
+    int defense_denominator{base_defense_denominator};
 };
 
 [[nodiscard]] auto get_strike_factors(
@@ -86,10 +93,10 @@ public:
 [[nodiscard]] auto can_strike(const Unit_type& striker_type, const Terrain_type& striker_terrain) -> bool;
 
 // Rule R15
-[[nodiscard]] auto has_ranged_attack (const Unit_type& unit_type) -> bool;
-[[nodiscard]] auto is_in_firing_range(const Unit_type& unit_type, int distance) -> bool;
-[[nodiscard]] auto get_shots_left    (const Unit_type& unit_type, const Unit& unit) -> int; // in this round, with its ammunition
-[[nodiscard]] auto get_shots_in_round(const Unit_type& unit_type) -> int;                   // of a new unit
+[[nodiscard]] auto has_ranged_attack (const Unit_type& unit_type, Unit_mode mode) -> bool;
+[[nodiscard]] auto is_in_firing_range(const Unit_type& unit_type, Unit_mode mode, int distance) -> bool;
+[[nodiscard]] auto get_shots_left    (const Unit_type& unit_type, const Unit& unit) -> int;      // in this round, with its ammunition
+[[nodiscard]] auto get_shots_in_round(const Unit_type& unit_type, Unit_mode mode) -> int;        // with full ammunition
 
 // Whether the unit can fire now, whatever the target is
 [[nodiscard]] auto check_fire(const Tiles& tiles, const Game_state& state, const Unit& unit) -> Command_result;

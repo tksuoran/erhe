@@ -68,6 +68,10 @@ auto to_json(const Game_command& command) -> Json
                 return Json{{"name", "unload"}, {"unit", concrete_command.unit}, {"target", to_json(concrete_command.target)}};
             } else if constexpr (std::is_same_v<Command, Ranged_attack_command>) {
                 return Json{{"name", "ranged_attack"}, {"unit", concrete_command.unit}, {"target", to_json(concrete_command.target)}};
+            } else if constexpr (std::is_same_v<Command, Set_mode_command>) {
+                return Json{{"name", "set_mode"}, {"unit", concrete_command.unit}, {"mode", static_cast<unsigned int>(concrete_command.mode)}};
+            } else if constexpr (std::is_same_v<Command, Disband_command>) {
+                return Json{{"name", "disband"}, {"unit", concrete_command.unit}};
             } else {
                 static_assert(std::is_same_v<Command, Resign_command>);
                 return Json::object({{"name", "resign"}});
@@ -103,6 +107,12 @@ auto read_command(Json_reader& reader) -> Game_command
     }
     if (name == "ranged_attack") {
         return Ranged_attack_command{.unit = reader.get_u32("unit"), .target = reader.get_coordinate("target")};
+    }
+    if (name == "set_mode") {
+        return Set_mode_command{.unit = reader.get_u32("unit"), .mode = reader.get_unit_mode("mode")};
+    }
+    if (name == "disband") {
+        return Disband_command{.unit = reader.get_u32("unit")};
     }
     if (name == "resign") {
         return Resign_command{};

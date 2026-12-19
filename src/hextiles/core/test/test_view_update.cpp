@@ -115,6 +115,13 @@ TEST_F(View_updates, values_no_unit_can_have_are_refused)
     update.own_units = {unit}; update.own_units[0].shots_fired         = 1;                            EXPECT_TRUE(is_refused()); update = valid;
     update.own_units = {unit}; update.own_units[0].production_progress = -1;                           EXPECT_TRUE(is_refused()); update = valid;
     update.own_units = {unit}; update.own_units[0].name                = std::string(33, 'x');         EXPECT_TRUE(is_refused()); update = valid;
+    const Mode_values low = get_mode_values(type, Unit_mode::low);
+    update.own_units = {unit}; update.own_units[0].mode                = Unit_mode::low;               EXPECT_TRUE(is_refused()); update = valid; // with the move points of normal mode
+    update.own_units = {unit}; update.own_units[0].mode = Unit_mode::low; update.own_units[0].move_points = low.move_points;
+    update.own_units[0].carrier = cities[0];                                                           EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {*view.find_own_unit(cities[0])}; update.own_units[0].mode = Unit_mode::low;    EXPECT_TRUE(is_refused()); update = valid;
+    update.enemy_units = {Enemy_unit{.id = 99, .player = 1, .type = 7, .location = Tile_coordinate{1, 1}, .mode = Unit_mode::low}};
+    EXPECT_TRUE(is_refused()); update = valid;
     for (int i = 0; i < max_unit_count; ++i) {
         update.own_units.push_back(unit);
         update.own_units.back().id = static_cast<unit_id_t>(1000 + i);
@@ -243,7 +250,7 @@ TEST(View_updates_of_a_game, the_updates_of_a_random_game_give_the_full_views)
             View_update update;
             int         unnoticed_count = 0;
             for (int attempt = 0; (attempt < 8000) && (state.winner == no_player); ++attempt) {
-                const Game_command command = make_random_command(state, start, random);
+                const Game_command command = make_random_command_of_any_kind(state, start, random);
                 if (execute(get_tiles(), state, state.current_player, command, events) != Command_result::ok) {
                     continue;
                 }

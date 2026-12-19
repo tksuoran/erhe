@@ -38,7 +38,7 @@ constexpr std::size_t ground_index = 1; // of Unit_type::attack and defense; a c
 auto get_city_attack(const Unit_type& type) -> City_attack
 {
     const int close = get_close_city_attack(type);
-    const int fired = has_ranged_attack(type) ? (type.attack[ground_index] * type.city_attack_modifier * type.ranged_attack_modifier) : 0;
+    const int fired = has_ranged_attack(type, Unit_mode::normal) ? (type.attack[ground_index] * type.city_attack_modifier * type.ranged_attack_modifier) : 0;
     return ((fired > 0) && (fired >= close)) ? City_attack{.numerator = fired, .is_fired = true} : City_attack{.numerator = close};
 }
 
@@ -81,9 +81,9 @@ auto describe_new_type(const Tiles& tiles, const Agent_names& names, const unit_
         "You can make {} now: attack air {} ground {} sea {} sub {} city {}",
         names.get_unit_type(type_id), type.attack[0], type.attack[1], type.attack[2], type.attack[3], to_decimal(get_close_city_attack(type))
     );
-    if (has_ranged_attack(type)) {
+    if (has_ranged_attack(type, Unit_mode::normal)) {
         text += fmt::format(
-            ", fires {} a round up to {} hexes with attack x{:g}", type.ranged_attack_count_per_turn, type.range[0],
+            ", fires {} a round up to {} hexes with attack x{:g}", type.ranged_attack_count_per_turn, get_mode_values(type, Unit_mode::normal).range,
             static_cast<double>(type.ranged_attack_modifier) / static_cast<double>(Strike_factors::neutral_modifier)
         );
     }

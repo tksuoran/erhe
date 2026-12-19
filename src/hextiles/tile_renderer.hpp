@@ -60,7 +60,7 @@ public:
     [[nodiscard]] auto tileset_image  () const -> const Image&;
 
     [[nodiscard]] auto get_multi_unit_tile  (std::array<int, Battle_type::bit_count> battle_type_players) const -> unit_tile_t;
-    [[nodiscard]] auto get_single_unit_tile (int player, unit_t unit) const -> unit_tile_t;
+    [[nodiscard]] auto get_single_unit_tile (int player, unit_t unit, Unit_mode mode = Unit_mode::normal) const -> unit_tile_t;
     [[nodiscard]] auto get_player_color     (int player) const -> glm::vec4; // the main color of the units of the player, from the tileset
     [[nodiscard]] auto get_special_unit_tile(int special_unit_tile_index) const -> unit_tile_t;
 

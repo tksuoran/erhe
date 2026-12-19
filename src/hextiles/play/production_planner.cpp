@@ -74,7 +74,7 @@ auto Production_planner::get_exchange(const unit_t type, const unit_t enemy_type
         exchange.destroyed += exchange.reply_destroyed;
         exchange.lost      += exchange.reply_lost;
     }
-    if ((m_settings.fire == Fire_policy::when_it_pays) && (need != Production_need::defender) && has_ranged_attack(own_info)) {
+    if ((m_settings.fire == Fire_policy::when_it_pays) && (need != Production_need::defender) && has_ranged_attack(own_info, Unit_mode::normal)) {
         m_oracle.predict(
             Duel{
                 .attacker         = own,
@@ -82,7 +82,7 @@ auto Production_planner::get_exchange(const unit_t type, const unit_t enemy_type
                 .attacker_terrain = Terrain_default,
                 .defender_terrain = enemy_terrain,
                 .kind             = Attack_kind::ranged,
-                .shots            = get_shots_in_round(own_info)
+                .shots            = get_shots_in_round(own_info, Unit_mode::normal)
             },
             m_prediction
         );
@@ -98,7 +98,7 @@ auto Production_planner::get_fire_return(const Unit_type& type, const Exchange& 
         return 0.0;
     }
     const double rounds_of_ammunition = (type.ranged_attack_ammo > 0)
-        ? (static_cast<double>(type.ranged_attack_ammo) / static_cast<double>(get_shots_in_round(type)))
+        ? (static_cast<double>(type.ranged_attack_ammo) / static_cast<double>(get_shots_in_round(type, Unit_mode::normal)))
         : fight_rounds;
     const double destroyed = exchange.shot + (exposed_share * exchange.reply_destroyed);
     const double lost      = exposed_share * exchange.reply_lost;
@@ -111,11 +111,12 @@ auto Production_planner::get_fire_return(const Unit_type& type, const Exchange& 
 // What a unit destroys for its production time until it is lost, or until it finds no more fights
 auto Production_planner::get_return(const unit_t type_id, const Opponent& opponent, const Production_need need) -> double
 {
-    const Unit_type& type     = m_tiles.get_unit_type(type_id);
-    const Exchange&  exchange = get_exchange(type_id, opponent.type, opponent.terrain, need);
-    const double     attacks  = static_cast<double>(is_aircraft(type) ? type.move_points[0] : std::max(1, type.move_points[0] / typical_move_cost));
-    const double     fights   = fight_rounds * attacks;
-    const double     close    = std::min(
+    const Unit_type& type        = m_tiles.get_unit_type(type_id);
+    const Exchange&  exchange    = get_exchange(type_id, opponent.type, opponent.terrain, need);
+    const int        move_points = get_mode_values(type, Unit_mode::normal).move_points;
+    const double     attacks     = static_cast<double>(is_aircraft(type) ? move_points : std::max(1, move_points / typical_move_cost));
+    const double     fights      = fight_rounds * attacks;
+    const double     close       = std::min(
         fights * exchange.destroyed / static_cast<double>(type.production_time),
         exchange.destroyed / std::max(exchange.lost, smallest_loss)
     );

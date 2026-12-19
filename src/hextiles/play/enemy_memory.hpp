@@ -16,6 +16,7 @@ public:
     Tile_coordinate location;
     unit_t          type  {0};
     int             player{no_player};
+    Unit_mode       mode  {Unit_mode::normal};
     int             damage{0}; // hit points that events of the view took from it, less what it can have repaired
 };
 

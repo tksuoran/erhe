@@ -91,6 +91,7 @@ auto execute_command(Rule_context& context, const int player, const Capture_comm
     const unit_t     city_type = tiles.get_city_unit_type(city_size);
     const Unit_type& city_info = tiles.get_unit_type(city_type);
     unit->type                = city_type;
+    unit->mode                = Unit_mode::normal;
     unit->hit_points          = std::min(capture_hit_points, city_info.hit_points);
     unit->terrain_defense     = 0;
     unit->move_points         = 0;
@@ -143,6 +144,53 @@ auto execute_command(Rule_context& context, const int player, const Resign_comma
         }
         destroy_unit(context, i->id, Event_cause::resigned, no_player); // with its cargo
     }
+}
+
+auto execute_command(Rule_context& context, const int player, const Set_mode_command& command) -> Command_result
+{
+    const Tiles&         tiles      = context.tiles;
+    Game_state&          state      = context.state;
+    Unit*                unit       = state.find_unit(command.unit);
+    const Command_result unit_check = check_own_unit(unit, player);
+    if (unit_check != Command_result::ok) {
+        return unit_check;
+    }
+    const Unit_type& unit_type = tiles.get_unit_type(unit->type);
+    if (!has_low_mode(unit_type)) {
+        return Command_result::no_low_mode;
+    }
+    if (unit->carrier != no_unit_id) {
+        return Command_result::unit_is_carried;
+    }
+    if (unit->mode == command.mode) {
+        return Command_result::already_in_mode;
+    }
+    if (!can_be_low(unit_type, get_terrain_type_at(tiles, state.map, unit->location))) {
+        return Command_result::no_low_mode_here;
+    }
+    set_mode(tiles, *unit, command.mode);
+    reveal_terrain(tiles, state, *unit);
+    return Command_result::ok;
+}
+
+auto execute_command(Rule_context& context, const int player, const Disband_command& command) -> Command_result
+{
+    Game_state&          state      = context.state;
+    const Unit*          unit       = state.find_unit(command.unit);
+    const Command_result unit_check = check_own_unit(unit, player);
+    if (unit_check != Command_result::ok) {
+        return unit_check;
+    }
+    if (is_city(context.tiles, *unit)) {
+        return Command_result::city_can_not_be_disbanded;
+    }
+    const Tile_coordinate location = unit->location;
+    if (unit->carrier != no_unit_id) {
+        state.find_unit(unit->carrier)->cargo_used -= get_cargo_size(context.tiles, *unit);
+    }
+    destroy_unit(context, command.unit, Event_cause::disbanded, no_player);
+    destroy_undefended_city(context, location);
+    return Command_result::ok;
 }
 
 void add_player_event(Rule_context& context, const Event_type type, const int player)
@@ -250,6 +298,10 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::out_of_ammunition:      return "The unit is out of ammunition";
         case Command_result::no_fire_from_city:      return "The unit can not fire from a city";
         case Command_result::no_enemy_seen:          return "No enemy is seen in the target";
+        case Command_result::no_low_mode:            return "The unit can not hide or dive";
+        case Command_result::no_low_mode_here:       return "The unit can not hide or dive on this terrain";
+        case Command_result::already_in_mode:        return "The unit is in that mode already";
+        case Command_result::city_can_not_be_disbanded: return "A city can not be disbanded";
         case Command_result::player_is_out:          return "The player is out of the game";
         case Command_result::game_over:              return "The game is over";
         default:                                  return "?";
@@ -414,7 +466,7 @@ void update_units_of_current_player(Rule_context& context)
             }
         }
 
-        unit->move_points   = unit_type.move_points[0];
+        unit->move_points   = get_mode_values(unit_type, unit->mode).move_points;
         unit->loading_count = 0;
         unit->shots_fired   = 0;
         unit->moved         = false;

@@ -41,6 +41,7 @@ public:
     unit_t          type        {0};
     Tile_coordinate position    {0, 0};
     glm::vec2       texel_offset{0.0f, 0.0f}; // from the place of the unit at the position
+    Unit_mode       mode        {Unit_mode::normal};
 };
 
 class Explosion_sprite

@@ -202,26 +202,34 @@ void write_units(const Tiles& tiles, const Agent_names& names, const Game_parame
         "UNIT TYPES that cities make\n"
         "Columns: type; technology needed; rounds to make in a City1/City2/City3/City4; hp; mp; td; enters (a A aircraft, g light ground, G heavy ground, s S ships, u submarine); "
         "battle type; attack against air/ground/sea/sub; defense against air/ground/sea/sub; factors c city and l light in tenths; v vision/seen from; "
-        "then what it has of: fuel, range with power in tenths and shots a round and ammo, carries (types, space, loads a round), p, *, no capture\n";
+        "then what it has of: h(what counts while it is hidden: mp, attack and defense factors in tenths, v, range), fuel, range with power in tenths and shots a round and ammo, carries (types, space, loads a round), p, *, no capture\n";
     for (const unit_t unit : types.units) {
         const Unit_type& type = tiles.get_unit_type(unit);
+        const Mode_values normal = get_mode_values(type, Unit_mode::normal);
         std::string      times;
         for (int city_size = 1; city_size <= largest_city_size; ++city_size) {
             times += fmt::format("{}{}", times.empty() ? "" : "/", get_production_time(tiles, tiles.get_city_unit_type(city_size), unit, parameters.production_factor));
         }
         out_text += fmt::format(
             "{} tech{} {} hp{} mp{} td{} {} {} {}/{}/{}/{} {}/{}/{}/{} c{} l{} v{}/{}",
-            names.get_unit_type(unit), type.tech_level, times, type.hit_points, type.move_points[0], type.terrain_defense, describe_movement(type.move_type_bits),
+            names.get_unit_type(unit), type.tech_level, times, type.hit_points, normal.move_points, type.terrain_defense, describe_movement(type.move_type_bits),
             (type.battle_type == Battle_type::bit_underwater) ? "Sub" : Battle_type::c_str(type.battle_type),
             type.attack [0], type.attack [1], type.attack [2], type.attack [3],
             type.defense[0], type.defense[1], type.defense[2], type.defense[3],
-            type.city_attack_modifier, type.city_light_ground_modifier, type.vision_range[0], type.visible_from_range[0]
+            type.city_attack_modifier, type.city_light_ground_modifier, normal.vision_range, normal.visible_from_range
         );
+        if (has_low_mode(type)) {
+            const Mode_values low = get_mode_values(type, Unit_mode::low);
+            out_text += fmt::format(
+                " h(mp{} a{} d{} v{}/{}{})", low.move_points, type.stealth_attack, type.stealth_defense, low.vision_range, low.visible_from_range,
+                has_ranged_attack(type, Unit_mode::low) ? fmt::format(" range{}", low.range) : std::string{}
+            );
+        }
         if (type.fuel > 0) {
             out_text += fmt::format(" fuel{}", type.fuel);
         }
-        if (has_ranged_attack(type)) {
-            out_text += fmt::format(" range{} power{} shots{}", type.range[0], type.ranged_attack_modifier, type.ranged_attack_count_per_turn);
+        if (has_ranged_attack(type, Unit_mode::normal)) {
+            out_text += fmt::format(" range{} power{} shots{}", normal.range, type.ranged_attack_modifier, type.ranged_attack_count_per_turn);
             out_text += (type.ranged_attack_ammo > 0) ? fmt::format(" ammo{}", type.ranged_attack_ammo) : std::string{};
         }
         if ((type.cargo_space > 0) && (type.cargo_types != 0u)) {
@@ -237,11 +245,12 @@ void write_units(const Tiles& tiles, const Agent_names& names, const Game_parame
     }
     out_text += "Cities, which nobody makes: type; hp; attack; defense; vision\n";
     for (const unit_t unit : types.cities) {
-        const Unit_type& type = tiles.get_unit_type(unit);
+        const Unit_type&  type   = tiles.get_unit_type(unit);
+        const Mode_values normal = get_mode_values(type, Unit_mode::normal);
         out_text += fmt::format(
             "{} hp{} {}/{}/{}/{} {}/{}/{}/{} v{}/{}\n",
             names.get_unit_type(unit), type.hit_points, type.attack[0], type.attack[1], type.attack[2], type.attack[3],
-            type.defense[0], type.defense[1], type.defense[2], type.defense[3], type.vision_range[0], type.visible_from_range[0]
+            type.defense[0], type.defense[1], type.defense[2], type.defense[3], normal.vision_range, normal.visible_from_range
         );
     }
 }
@@ -250,13 +259,22 @@ void write_terrains(const Tiles& tiles, const Agent_names& names, std::string& o
 {
     out_text +=
         "\n"
-        "TERRAIN: name; who enters; mp; threat; terrain defense in tenths\n";
+        "TERRAIN: name; who enters; mp; threat; terrain defense in tenths; h who can hide there\n";
+    uint32_t hiding_bits = 0;
+    for (const unit_t unit : collect_battle_types(tiles).units) {
+        const Unit_type& type = tiles.get_unit_type(unit);
+        hiding_bits |= has_low_mode(type) ? type.move_type_bits : 0u;
+    }
     std::set<std::string_view> written;
     for (terrain_t terrain = 0; terrain < static_cast<terrain_t>(tiles.get_terrain_type_count()); ++terrain) {
         const Terrain_type&    type = tiles.get_terrain_type(terrain);
         const std::string_view name = names.get_terrain_type(terrain);
         if ((type.move_type_allow_mask != 0u) && written.insert(name).second) {
-            out_text += fmt::format("{} {} {} {} {}\n", name, describe_movement(type.move_type_allow_mask), type.move_cost, type.threat, type.defence_bonus);
+            const uint32_t hides = type.move_type_level_mask & type.move_type_allow_mask & hiding_bits;
+            out_text += fmt::format(
+                "{} {} {} {} {}{}\n", name, describe_movement(type.move_type_allow_mask), type.move_cost, type.threat, type.defence_bonus,
+                (hides != 0u) ? " h" + describe_movement(hides) : std::string{}
+            );
         }
     }
 }

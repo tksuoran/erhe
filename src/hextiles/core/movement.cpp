@@ -108,6 +108,7 @@ void enter_hex(Rule_context& context, const unit_id_t id, const Tile_coordinate 
     unit->move_points -= get_move_cost(tiles, state, *unit, target);
     unit->moved        = true;
     set_location(state, *unit, target);
+    set_mode(tiles, *unit, get_mode_on(unit_type, get_terrain_type_at(tiles, state.map, target), unit->mode));
     reveal_terrain(tiles, state, *unit);
 
     if ((unit_type.fuel > 0) && !into_city) {

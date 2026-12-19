@@ -75,7 +75,7 @@ void find_fire_targets(const Tiles& tiles, const Game_state& state, const Unit& 
     }
     const Unit_type& unit_type = tiles.get_unit_type(unit.type);
     for (const Unit& other : state.units) {
-        const bool is_target = (other.player != unit.player) && is_in_firing_range(unit_type, state.map.distance(unit.location, other.location));
+        const bool is_target = (other.player != unit.player) && is_in_firing_range(unit_type, unit.mode, state.map.distance(unit.location, other.location));
         if (is_target && (std::find(out_targets.begin(), out_targets.end(), other.location) == out_targets.end())) {
             out_targets.push_back(other.location);
         }

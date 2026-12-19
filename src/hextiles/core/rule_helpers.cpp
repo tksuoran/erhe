@@ -84,6 +84,22 @@ auto has_own_city(const Tiles& tiles, const Game_state& state, const int player,
     return (city != nullptr) && (city->player == player);
 }
 
+auto can_be_low(const Unit_type& unit_type, const Terrain_type& terrain) -> bool
+{
+    return has_low_mode(unit_type) && ((terrain.move_type_level_mask & unit_type.move_type_bits) != 0u);
+}
+
+auto get_mode_on(const Unit_type& unit_type, const Terrain_type& terrain, const Unit_mode mode) -> Unit_mode
+{
+    return can_be_low(unit_type, terrain) ? mode : Unit_mode::normal;
+}
+
+void set_mode(const Tiles& tiles, Unit& unit, const Unit_mode mode)
+{
+    unit.mode        = mode;
+    unit.move_points = std::min(unit.move_points, get_mode_values(tiles, unit).move_points);
+}
+
 auto add_unit_event(Rule_context& context, const Event_type type, const Unit& unit) -> Game_event&
 {
     context.events.push_back(

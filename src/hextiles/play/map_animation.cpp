@@ -141,7 +141,7 @@ void Map_animation::find_slides(const View_step& step)
         if ((event.type == Event_type::unit_destroyed) && event.location.has_value()) {
             const Unit_place* const before = find_place(m_places, event.unit);
             if ((before != nullptr) && (before->location != event.location.value())) {
-                try_slide(step, Unit_place{.id = event.unit, .player = event.player, .type = event.unit_type, .location = event.location.value()});
+                try_slide(step, Unit_place{.id = event.unit, .player = event.player, .type = event.unit_type, .location = event.location.value(), .mode = before->mode});
             }
         }
     }
@@ -176,7 +176,11 @@ void Map_animation::try_slide(const View_step& step, const Unit_place& unit)
 auto Map_animation::make_explosion(const Unit_place& unit) const -> Explosion
 {
     const bool is_city = m_tiles.get_unit_type(unit.type).city_size > 0;
-    return Explosion{.unit = unit, .is_covered = !is_city && has_city(unit.location, unit.id)};
+    // An event tells no mode; the unit had it in the last step
+    const Unit_place* const before = find_place(m_places, unit.id);
+    Explosion               explosion{.unit = unit, .is_covered = !is_city && has_city(unit.location, unit.id)};
+    explosion.unit.mode = (before != nullptr) ? before->mode : unit.mode;
+    return explosion;
 }
 
 auto Map_animation::find_last_strike(const unit_id_t unit) -> Explosion*
@@ -219,7 +223,7 @@ void Map_animation::find_explosions(const View_step& step)
         }
         const bool is_destroyed = event.type == Event_type::unit_destroyed;
         const bool is_damaged   = event.type == Event_type::unit_damaged;
-        if ((!is_destroyed && !is_damaged) || (event.cause == Event_cause::carrier_destroyed) || !event.location.has_value()) {
+        if ((!is_destroyed && !is_damaged) || (event.cause == Event_cause::carrier_destroyed) || (event.cause == Event_cause::disbanded) || !event.location.has_value()) {
             continue;
         }
         // The strikes of the battle have exploded already; the last one takes the unit with it
@@ -429,7 +433,7 @@ void Map_animation::get_sprites(std::vector<Unit_sprite>& out_units, std::vector
     // Of several in a hex the next one to explode is on top
     for (std::vector<Explosion>::const_reverse_iterator i = m_explosions.rbegin(); i != m_explosions.rend(); ++i) {
         if (i->is_destroyed && !i->is_covered && !is_sliding(i->unit.id)) {
-            out_units.push_back(Unit_sprite{.unit = i->unit.id, .player = i->unit.player, .type = i->unit.type, .position = i->unit.location});
+            out_units.push_back(Unit_sprite{.unit = i->unit.id, .player = i->unit.player, .type = i->unit.type, .position = i->unit.location, .mode = i->unit.mode});
         }
     }
     for (const Slide& slide : m_slides) {
@@ -445,7 +449,8 @@ void Map_animation::get_sprites(std::vector<Unit_sprite>& out_units, std::vector
                 .player       = slide.path.unit.player,
                 .type         = slide.path.unit.type,
                 .position     = hop.from,
-                .texel_offset = static_cast<float>(done - static_cast<double>(index)) * get_texel_distance(hop.from, hop.direction)
+                .texel_offset = static_cast<float>(done - static_cast<double>(index)) * get_texel_distance(hop.from, hop.direction),
+                .mode         = slide.path.unit.mode
             }
         );
     }

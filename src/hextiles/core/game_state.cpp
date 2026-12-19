@@ -80,7 +80,7 @@ auto Game_state::add_unit(
             .hit_points      = unit_type.hit_points,
             .terrain_defense = unit_type.terrain_defense,
             .fuel            = unit_type.fuel,
-            .move_points     = unit_type.move_points[0],
+            .move_points     = get_mode_values(unit_type, Unit_mode::normal).move_points,
             .ammunition      = unit_type.ranged_attack_ammo
         }
     );
@@ -109,6 +109,11 @@ auto is_city(const Tiles& tiles, const Unit& unit) -> bool
     return tiles.get_unit_type(unit.type).city_size > 0;
 }
 
+auto get_mode_values(const Tiles& tiles, const Unit& unit) -> Mode_values
+{
+    return get_mode_values(tiles.get_unit_type(unit.type), unit.mode);
+}
+
 void reveal_terrain(const Tiles& tiles, Game_state& state, const Unit& unit)
 {
     if (unit.carrier != no_unit_id) {
@@ -124,7 +129,7 @@ void reveal_terrain(const Tiles& tiles, Game_state& state, const Unit& unit)
     map.hex_circle(
         unit.location,
         0,
-        tiles.get_unit_type(unit.type).vision_range[0],
+        get_mode_values(tiles, unit).vision_range,
         [&known_terrain, &map](const Tile_coordinate position) -> void {
             known_terrain.learn(position, map.get_terrain_tile(position));
         }

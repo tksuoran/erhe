@@ -27,6 +27,8 @@ namespace {
 constexpr int    image_scale = 2;
 constexpr ImVec2 button_size{100.0f, 0.0f};
 
+constexpr const char* disband_popup = "Disband the unit?";
+
 void copy_name(const std::string& name, std::array<char, max_name_length + 1>& out_buffer)
 {
     const std::size_t length = std::min(name.size(), static_cast<std::size_t>(max_name_length));
@@ -83,6 +85,7 @@ void Selection_window::on_change()
     if ((view == nullptr) || (m_control == nullptr)) {
         m_load_options.clear();
         m_capture_result = Command_result::not_on_city_terrain;
+        m_mode_result    = Command_result::no_low_mode;
         return;
     }
     const bool has_city = (unit != nullptr) && is_city(m_tiles, *unit);
@@ -91,6 +94,9 @@ void Selection_window::on_change()
     m_capture_result = ((unit != nullptr) && !has_city)
         ? m_control->check(Capture_command{.unit = unit->id})
         : Command_result::not_on_city_terrain;
+    m_mode_result = (unit != nullptr)
+        ? m_control->check(Set_mode_command{.unit = unit->id, .mode = (unit->mode == Unit_mode::low) ? Unit_mode::normal : Unit_mode::low})
+        : Command_result::no_low_mode;
 }
 
 void Selection_window::update_city_name(const Player_view& view, const Unit* const city)
@@ -136,6 +142,9 @@ void Selection_window::update_load_options(const Player_view& view, const Unit* 
 void Selection_window::imgui()
 {
     const Player_view* const             view     = m_source->get_view();
+    if ((view != nullptr) && (m_control != nullptr)) {
+        disband_popup_imgui(*m_control, *view);
+    }
     const std::optional<Tile_coordinate> position = m_source->get_selected_hex();
     if ((view == nullptr) || !position.has_value()) {
         ImGui::TextDisabled("Click a hex to select it");
@@ -183,7 +192,7 @@ void Selection_window::own_unit_row(const Unit& unit)
     if (indent > 0.0f) {
         ImGui::Indent(indent);
     }
-    m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(unit.player, unit.type), image_scale);
+    m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(unit.player, unit.type, unit.mode), image_scale);
     ImGui::SameLine();
 
     std::array<char, 96> label;
@@ -243,7 +252,7 @@ void Selection_window::stack_imgui(const Player_view& view, const Tile_coordinat
             continue;
         }
         is_empty = false;
-        m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(unit.player, unit.type), image_scale);
+        m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(unit.player, unit.type, unit.mode), image_scale);
         ImGui::SameLine();
         ImGui::TextColored(bad_color, "%s of %s", m_tiles.get_unit_type(unit.type).name.c_str(), view.players[unit.player].name.c_str());
     }
@@ -359,6 +368,7 @@ void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
     if (m_control != nullptr) {
         ImGui::SeparatorText(unit_type.name.c_str());
         orders_imgui(*m_control, unit);
+        mode_imgui(*m_control, unit);
         odds_imgui(*m_control, unit);
         capture_imgui(*m_control, unit);
     }
@@ -366,7 +376,7 @@ void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
     ImGui::SeparatorText("Condition");
     if (ImGui::BeginTable("unit", 2, ImGuiTableFlags_SizingFixedFit)) {
         value_row("Hit points",      unit.hit_points,      unit_type.hit_points);
-        value_row("Move points",     unit.move_points,     unit_type.move_points[0]);
+        value_row("Move points",     unit.move_points,     get_mode_values(unit_type, unit.mode).move_points);
         value_row("Terrain defense", unit.terrain_defense, unit_type.terrain_defense);
         if (unit_type.fuel > 0) {
             value_row("Fuel", unit.fuel, unit_type.fuel);
@@ -470,7 +480,81 @@ void Selection_window::orders_imgui(Player_control& control, const Unit& unit)
         control.toggle_sentry_selected();
     }
     ImGui::SetItemTooltip("Not again until it wakes up (F)");
+    ImGui::SameLine();
+    if (ImGui::Button("Disband", button_size)) {
+        m_disbanding_unit     = unit.id;
+        m_opens_disband_popup = true; // the popup belongs to the window, whatever is selected
+    }
+    ImGui::SetItemTooltip("Give the unit up for good");
     ImGui::EndDisabled();
+}
+
+// Rule R16, for a type that has both modes
+void Selection_window::mode_imgui(Player_control& control, const Unit& unit)
+{
+    const Unit_type& unit_type = m_tiles.get_unit_type(unit.type);
+    if (!has_low_mode(unit_type)) {
+        return;
+    }
+    const bool        is_low    = unit.mode == Unit_mode::low;
+    const bool        is_diver  = unit_type.battle_type == Battle_type::bit_underwater;
+    const Mode_values low       = get_mode_values(unit_type, Unit_mode::low);
+    ImGui::BeginDisabled(m_mode_result != Command_result::ok);
+    const bool is_pressed = ImGui::Button(is_low ? "Come Up" : (is_diver ? "Dive" : "Hide"), button_size);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        if (m_mode_result != Command_result::ok) {
+            ImGui::SetTooltip("%s", c_str(m_mode_result));
+        } else if (is_low) {
+            ImGui::SetTooltip(
+                "Now attack x %.1f, defense x %.1f. Lost move points do not come back in this round (H)",
+                0.1 * unit_type.stealth_attack, 0.1 * unit_type.stealth_defense
+            );
+        } else {
+            ImGui::SetTooltip(
+                "Then it is seen from %d, sees %d, has %d move points, attack x %.1f, defense x %.1f (H)",
+                low.visible_from_range, low.vision_range, low.move_points, 0.1 * unit_type.stealth_attack, 0.1 * unit_type.stealth_defense
+            );
+        }
+    }
+    if (is_low) {
+        ImGui::SameLine();
+        ImGui::TextColored(waiting_color, "Hidden, seen from %d", low.visible_from_range);
+    }
+    if (is_pressed) {
+        control.toggle_mode_selected();
+    }
+}
+
+void Selection_window::disband_popup_imgui(Player_control& control, const Player_view& view)
+{
+    constexpr ImVec2 popup_button_size{150.0f, 0.0f};
+    if (m_opens_disband_popup) {
+        m_opens_disband_popup = false;
+        ImGui::OpenPopup(disband_popup);
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+    if (!ImGui::BeginPopupModal(disband_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        return;
+    }
+    const Unit* const unit = view.find_own_unit(m_disbanding_unit);
+    if ((unit == nullptr) || !control.is_own_turn()) { // the question is over
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(unit->player, unit->type, unit->mode), image_scale);
+    ImGui::SameLine();
+    ImGui::Text("The %s is removed for good%s.", m_tiles.get_unit_type(unit->type).name.c_str(), (unit->cargo_used > 0) ? ", with all that it carries" : "");
+    if (ImGui::Button("Disband Unit", popup_button_size)) {
+        control.disband(unit->id);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Keep Unit", popup_button_size)) {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
 }
 
 void Selection_window::capture_imgui(Player_control& control, const Unit& unit)

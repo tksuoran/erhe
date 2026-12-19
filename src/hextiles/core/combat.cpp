@@ -66,11 +66,6 @@ auto get_attack_index(const Unit_type& unit_type) -> std::size_t
     return fighters;
 }
 
-auto to_battle_unit(const Unit& unit) -> Battle_unit
-{
-    return Battle_unit{.type = unit.type, .experience = unit.experience, .hit_points = unit.hit_points};
-}
-
 // roll() is the integer part of x / divisor for x uniform in [numerator, 4 * numerator): equal steps over [v / 4, v)
 auto get_roll_divisor(const int denominator) -> int
 {
@@ -102,7 +97,7 @@ void strike(Rule_context& context, const Attack_kind kind, const Fighter& strike
     Unit&               target   = *state.find_unit(target_id);
     const Strike_values values   = get_strike_values(context.tiles, state.map, striker, target, kind);
     const int           attack   = roll(state.random, values.attack_numerator,  values.attack_denominator);
-    const int           defense  = roll(state.random, values.defense_numerator, Strike_values::defense_denominator);
+    const int           defense  = roll(state.random, values.defense_numerator, values.defense_denominator);
     const int           damage   = std::max(0, attack - defense);
     if (context.battle_detail == Battle_detail::strikes) {
         log.strikes.push_back(Strike{.striker = striker_fighter.participant, .target = target_fighter.participant, .damage = damage});
@@ -137,6 +132,11 @@ void add_damage_events(Rule_context& context, const Attack_kind kind, const std:
 
 }
 
+auto to_battle_unit(const Unit& unit) -> Battle_unit
+{
+    return Battle_unit{.type = unit.type, .experience = unit.experience, .hit_points = unit.hit_points, .mode = unit.mode};
+}
+
 auto get_strike_factors(
     const Tiles&        tiles,
     const Battle_unit&  striker,
@@ -156,22 +156,31 @@ auto get_strike_factors(
         .light_ground_modifier = is_light_ground                ? striker_type.city_light_ground_modifier : neutral,
         .city_modifier         = (target_terrain.city_size > 0) ? striker_type.city_attack_modifier       : neutral,
         .ranged_modifier       = (kind == Attack_kind::ranged)  ? striker_type.ranged_attack_modifier     : neutral,
+        .attack_mode_modifier  = (striker.mode == Unit_mode::low) ? striker_type.stealth_attack           : neutral,
         .defense               = target_type.defense[get_attack_index(striker_type)],
         .defense_experience    = target.experience,
-        .terrain_modifier      = has_terrain_bonus              ? target_terrain.defence_bonus            : neutral
+        .terrain_modifier      = has_terrain_bonus              ? target_terrain.defence_bonus            : neutral,
+        .defense_mode_modifier = (target.mode == Unit_mode::low)  ? target_type.stealth_defense           : neutral
     };
 }
 
 auto get_strike_values(const Strike_factors& factors) -> Strike_values
 {
-    // The draws of roll() depend on the numerator, so a battle without the ranged modifier must not have it there
-    const bool is_neutral = factors.ranged_modifier == Strike_factors::neutral_modifier;
-    const int  attack     = factors.attack * factors.attack_experience * factors.light_ground_modifier * factors.city_modifier;
-    return Strike_values{
-        .attack_numerator   = is_neutral ? attack : (attack * factors.ranged_modifier),
-        .attack_denominator = is_neutral ? Strike_values::close_denominator : Strike_values::ranged_denominator,
-        .defense_numerator  = factors.defense * factors.defense_experience * factors.terrain_modifier
+    Strike_values values{
+        .attack_numerator  = factors.attack * factors.attack_experience * factors.light_ground_modifier * factors.city_modifier,
+        .defense_numerator = factors.defense * factors.defense_experience * factors.terrain_modifier
     };
+    // The draws of roll() depend on the numerator, so a neutral factor must not be in it
+    const auto multiply = [](const int modifier, int& numerator, int& denominator) -> void {
+        if (modifier != Strike_factors::neutral_modifier) {
+            numerator   *= modifier;
+            denominator *= Strike_factors::neutral_modifier;
+        }
+    };
+    multiply(factors.ranged_modifier,       values.attack_numerator,  values.attack_denominator);
+    multiply(factors.attack_mode_modifier,  values.attack_numerator,  values.attack_denominator);
+    multiply(factors.defense_mode_modifier, values.defense_numerator, values.defense_denominator);
+    return values;
 }
 
 auto get_strike_values(const Tiles& tiles, const Map& map, const Unit& striker, const Unit& target, const Attack_kind kind) -> Strike_values
@@ -186,25 +195,25 @@ auto can_strike(const Unit_type& striker_type, const Terrain_type& striker_terra
     return ((striker_type.flags & (1u << Unit_flags::bit_city_defense)) != 0u) || (striker_terrain.city_size <= 0);
 }
 
-auto has_ranged_attack(const Unit_type& unit_type) -> bool
+auto has_ranged_attack(const Unit_type& unit_type, const Unit_mode mode) -> bool
 {
-    return (unit_type.range[0] > 1) && (unit_type.ranged_attack_count_per_turn > 0);
+    return (get_mode_values(unit_type, mode).range > 1) && (unit_type.ranged_attack_count_per_turn > 0);
 }
 
-auto is_in_firing_range(const Unit_type& unit_type, const int distance) -> bool
+auto is_in_firing_range(const Unit_type& unit_type, const Unit_mode mode, const int distance) -> bool
 {
-    return has_ranged_attack(unit_type) && (distance > 1) && (distance <= unit_type.range[0]);
+    return has_ranged_attack(unit_type, mode) && (distance > 1) && (distance <= get_mode_values(unit_type, mode).range);
 }
 
 auto get_shots_left(const Unit_type& unit_type, const Unit& unit) -> int
 {
     const int ammunition = (unit_type.ranged_attack_ammo > 0) ? unit.ammunition : std::numeric_limits<int>::max();
-    return has_ranged_attack(unit_type) ? std::max(0, std::min(unit_type.ranged_attack_count_per_turn - unit.shots_fired, ammunition)) : 0;
+    return has_ranged_attack(unit_type, unit.mode) ? std::max(0, std::min(unit_type.ranged_attack_count_per_turn - unit.shots_fired, ammunition)) : 0;
 }
 
-auto get_shots_in_round(const Unit_type& unit_type) -> int
+auto get_shots_in_round(const Unit_type& unit_type, const Unit_mode mode) -> int
 {
-    return get_shots_left(unit_type, Unit{.ammunition = unit_type.ranged_attack_ammo});
+    return get_shots_left(unit_type, Unit{.ammunition = unit_type.ranged_attack_ammo, .mode = mode});
 }
 
 auto roll(Random& random, const int numerator, const int denominator) -> int
@@ -298,7 +307,7 @@ namespace {
     if (unit.carrier != no_unit_id) {
         return Command_result::unit_is_carried;
     }
-    return has_ranged_attack(unit_type) ? Command_result::ok : Command_result::no_ranged_attack;
+    return has_ranged_attack(unit_type, unit.mode) ? Command_result::ok : Command_result::no_ranged_attack;
 }
 
 // For a unit with a ranged attack
@@ -330,7 +339,7 @@ namespace {
     if (!state.map.contains(target)) {
         return Command_result::target_not_on_map;
     }
-    if (!is_in_firing_range(unit_type, state.map.distance(unit.location, target))) {
+    if (!is_in_firing_range(unit_type, unit.mode, state.map.distance(unit.location, target))) {
         return Command_result::target_not_in_range;
     }
     const Command_result ready_check = check_ready_to_fire(tiles, state, unit, unit_type);

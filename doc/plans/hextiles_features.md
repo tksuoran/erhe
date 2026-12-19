@@ -69,10 +69,8 @@ end and a lobby for its seats. The continued game writes a new file that starts 
 
 ## Steps
 
-F1. Disband and low mode (R16, R18). Keys: H hides or dives and comes up; Disband is a button with a question. The map shows the own low
-units with the icon `stealth_version`. The battle oracle and the odds count the mode. `visible_from_range` decides who sees the unit, also when the mode
-changes next to an enemy. Agents: `disband u7 u9`, `hide u7`, `surface u7`; the advice at the unit limit names `disband`; `get_state` marks low units.
-The bot does not use either.
+Step F1 (disband and low mode) is built: `doc/hextiles.md` "Playing", "Texts for agents". An enemy that sees a low unit sees its mode too. A shot that destroys a
+hidden unit gives experience, so the shooter can guess that something was there; R15 leaves it so.
 
 F2. Building (R17). Buttons with the rounds they take in the Selection window, and keys that are free. The shapes use the terrain groups as the map
 editor does; what both need goes to `core/`. Known terrain of every player who sees a changed hex is updated, and only theirs. Agents: `build u7 road`.

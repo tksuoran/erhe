@@ -127,4 +127,17 @@ struct Unit_type
     int         audio_frequency             {0};
 };
 
+// The values of a type that depend on the mode of the unit
+class Mode_values
+{
+public:
+    int move_points       {0};
+    int vision_range      {0};
+    int visible_from_range{0};
+    int range             {0}; // of the ranged attack
+};
+
+[[nodiscard]] auto get_mode_values(const Unit_type& unit_type, Unit_mode mode) -> Mode_values;
+[[nodiscard]] auto has_low_mode   (const Unit_type& unit_type) -> bool;
+
 } // namespace hextiles

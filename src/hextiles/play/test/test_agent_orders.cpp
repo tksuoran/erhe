@@ -76,6 +76,92 @@ TEST_F(Agent_orders_test, end_round_needs_an_order_for_every_unit_and_idle_city)
     EXPECT_FALSE(has(text, "cities that make nothing")) << text;
 }
 
+TEST_F(Agent_orders_test, a_hidden_unit_has_an_order_for_the_round_and_keeps_its_sentry)
+{
+    set_terrain({10, 10}, swamp);
+    const std::string id = to_unit_text(add(0, infantry_unit_type, {10, 10}));
+    connect();
+    EXPECT_TRUE(has(tools.get_moves(id).text, "\npossible now: hide " + id + ", then mp20 vision 1, seen from 1, attack x1.0, defense x1.5\n")) << tools.get_moves(id).text;
+    std::string text = run({"skip u2", "produce u1 Infantry", "hide " + id, "end_round"});
+    EXPECT_TRUE(text.starts_with("1 ok\n2 ok\n3 ok\n4 ok\n")) << text;
+    EXPECT_TRUE(has(text, "\n" + id + " Infantry 10,10 hidden")) << text;
+
+    end_turn_of_other();
+    poll();
+    text = tools.get_state(State_detail::changes).text;
+    EXPECT_TRUE(has(text, "units that need an order: u2 " + id + "\n")) << text; // the order was for one round
+    EXPECT_TRUE(has(tools.get_moves(id).text, ", mp20/20, hidden\npossible now: surface " + id + "\n")) << tools.get_moves(id).text;
+    text = run({"sentry " + id + " u2", "end_round"});
+    EXPECT_TRUE(text.starts_with("1 ok\n2 ok\n")) << text;
+    end_turn_of_other();
+    poll();
+    EXPECT_EQ(state.find_unit(*parse_unit(id))->mode, Unit_mode::low);
+    EXPECT_TRUE(is_on_sentry(*parse_unit(id)));
+
+    // Both ways the sentry goes on
+    EXPECT_TRUE(run({"surface " + id}).starts_with("1 ok\n"));
+    EXPECT_TRUE(is_on_sentry(*parse_unit(id)));
+    EXPECT_EQ(state.find_unit(*parse_unit(id))->mode, Unit_mode::normal);
+    EXPECT_TRUE(run({"hide " + id}).starts_with("1 ok\n"));
+    EXPECT_TRUE(is_on_sentry(*parse_unit(id)));
+}
+
+TEST_F(Agent_orders_test, a_goto_of_a_hidden_unit_tells_that_it_has_to_come_up)
+{
+    const unit_id_t unit = add(0, infantry_unit_type, {10, 10});
+    set_terrain({10, 10}, swamp);
+    set_ring({10, 10}, 1, 41); // forest, which costs 30
+    learn_map();
+    connect();
+    const std::string id   = to_unit_text(unit);
+    const std::string text = run({"hide " + id, "goto " + id + " 10,5", "move " + id + " N"});
+    EXPECT_TRUE(has(text, "\n2 REFUSED 'goto " + id + " 10,5' unit_is_hidden: " + id + " to 10,5, the unit is hidden. Hidden it has too few")) << text;
+    EXPECT_TRUE(has(text, "\n3 REFUSED 'move " + id + " N' not_enough_move_points: " + id + " has 20 of 20, ")) << text;
+    EXPECT_TRUE(has(text, "more than it ever has while it is hidden: surface " + id + " first")) << text;
+}
+
+TEST_F(Agent_orders_test, disband_takes_many_and_names_those_that_stay)
+{
+    const unit_id_t   transport = add(0, 21, {10, 10});
+    const unit_id_t   cargo     = add(0, infantry_unit_type, {10, 10});
+    const unit_id_t   enemy     = add(1, infantry_unit_type, {10, 12});
+    const std::string a = to_unit_text(transport);
+    const std::string b = to_unit_text(cargo);
+    load(transport, cargo);
+    connect();
+    std::string text = run({"disband " + a + " " + b + " u1 " + to_unit_text(enemy) + " u999", "disband u1", "produce u1 Infantry", "disband u2", "end_round"});
+    EXPECT_TRUE(text.starts_with("1 ok: but not for ")) << text;
+    EXPECT_TRUE(has(text, "'" + b + "' ")) << text; // it went with its carrier
+    EXPECT_TRUE(has(text, "'u1' (city_can_not_be_disbanded)")) << text;
+    EXPECT_TRUE(has(text, "'u999' ")) << text;
+    EXPECT_TRUE(has(text, "\n2 REFUSED 'disband u1' city_can_not_be_disbanded: Only units")) << text;
+    EXPECT_TRUE(has(text, "\n4 ok\n5 ok\n")) << text;
+    EXPECT_TRUE(has(text, "Your u2 Infantry at 0,4 was disbanded.")) << text;
+    EXPECT_EQ(state.find_unit(transport), nullptr);
+    EXPECT_EQ(state.find_unit(cargo),     nullptr);
+    EXPECT_EQ(state.find_unit(infantry[0]), nullptr);
+}
+
+// The agent is player 0 here, and the enemy hides
+TEST_F(Agent_orders_test, a_unit_that_hides_is_in_no_text_for_an_enemy_that_lost_sight_of_it)
+{
+    set_terrain({0, 7}, swamp);
+    const unit_id_t   enemy = add(1, infantry_unit_type, {0, 7}); // 3 from the city, which sees 4
+    const std::string id    = to_unit_text(enemy);
+    connect();
+    EXPECT_TRUE(has(tools.get_state(State_detail::full).text, id + " Infantry P2 0,7")) << tools.get_state(State_detail::full).text;
+    static_cast<void>(run({"skip u2", "produce u1 Infantry", "end_round"}));
+    std::vector<Game_event> other_events;
+    ASSERT_EQ(execute(get_tiles(), state, 1, Set_mode_command{.unit = enemy, .mode = Unit_mode::low}, other_events), Command_result::ok);
+    session->show(other_events);
+    std::string text = tools.get_state(State_detail::changes).text;
+    EXPECT_TRUE(has(text, "ENEMIES gone or out of sight: " + id + "\n")) << text;
+    end_turn_of_other();
+    poll();
+    text = tools.get_state(State_detail::full).text + tools.get_moves("u2").text + tools.look("0,7", 3).text + run({"goto u2 0,1"});
+    EXPECT_FALSE(has(text, id)) << text;
+}
+
 TEST_F(Agent_orders_test, a_captured_city_needs_a_product)
 {
     set_terrain({0, 5}, find_city_terrain(2));
@@ -647,7 +733,7 @@ TEST_F(Agent_orders_test, the_unit_limit_is_told_when_it_changes_only)
     state.find_unit(cities[0])->production = infantry_unit_type;
     session->report();
     text = tools.get_state(State_detail::changes).text;
-    EXPECT_TRUE(has(text, "\nUNIT LIMIT: 239 units + 1 cities of 240: 239 Infantry. What is ready waits in your cities. Send units to fight, which frees places: goto u7 u9 u12 <x,y> brings many to an enemy\n")) << text;
+    EXPECT_TRUE(has(text, "\nUNIT LIMIT: 239 units + 1 cities of 240: 239 Infantry. What is ready waits in your cities. Send units to fight, which frees places: goto u7 u9 u12 <x,y> brings many to an enemy; or give up weak ones: disband u7 u9\n")) << text;
     int waiting_row_count = 0;
     int limit_row_count   = 0;
     for (int round = 0; round < 6; ++round) {

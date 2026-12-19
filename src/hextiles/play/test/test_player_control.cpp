@@ -369,6 +369,34 @@ protected:
     Player_control               control{get_tiles()};
 };
 
+TEST_F(Fire_control_test, hiding_keeps_the_orders_of_the_unit_and_disbanding_ends_them)
+{
+    set_terrain({15, 5}, 41); // forest
+    const unit_id_t unit = add(0, infantry_unit_type, {15, 5});
+    session->report();
+    control.select_unit(unit);
+    control.toggle_sentry_selected();
+    control.select_unit(unit);
+    control.toggle_mode_selected();
+    EXPECT_TRUE(session->commands.back() == Game_command{(Set_mode_command{.unit = unit, .mode = Unit_mode::low})});
+    session->answer();
+    EXPECT_EQ(control.get_selected_unit()->mode, Unit_mode::low);
+    EXPECT_TRUE(control.get_orders().is_on_sentry(unit));
+    control.toggle_mode_selected();
+    session->answer();
+    EXPECT_EQ(control.get_selected_unit()->mode, Unit_mode::normal);
+
+    control.select_unit(gun);
+    control.toggle_mode_selected();
+    session->answer();
+    EXPECT_EQ(control.get_message(), c_str(Command_result::no_low_mode));
+
+    control.disband(unit);
+    session->answer();
+    EXPECT_EQ(state.find_unit(unit), nullptr);
+    EXPECT_FALSE(control.get_orders().is_on_sentry(unit));
+}
+
 TEST_F(Fire_control_test, the_range_and_its_targets_are_shown)
 {
     const Fire_range* range = control.get_fire_range();

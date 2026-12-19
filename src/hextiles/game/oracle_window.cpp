@@ -736,6 +736,7 @@ auto Oracle_window::unit_imgui(const Side side, Battle_unit& unit, terrain_t& te
                 if (ImGui::Selectable(get_name(type), type == unit.type) && (type != unit.type)) {
                     unit.type       = type;
                     unit.hit_points = m_tiles.get_unit_type(type).hit_points;
+                    unit.mode       = Unit_mode::normal;
                     is_changed      = true;
                 }
                 ImGui::PopID();
@@ -752,6 +753,16 @@ auto Oracle_window::unit_imgui(const Side side, Battle_unit& unit, terrain_t& te
         is_changed = true;
     }
     ImGui::SameLine();
+    if (has_low_mode(m_tiles.get_unit_type(unit.type))) {
+        bool is_low = unit.mode == Unit_mode::low;
+        if (ImGui::Checkbox("Hidden", &is_low)) {
+            unit.mode  = is_low ? Unit_mode::low : Unit_mode::normal;
+            is_changed = true;
+        }
+        name_item("{} hidden", side_name);
+        ImGui::SetItemTooltip("Hidden or dived, with other factors for attack and defense");
+        ImGui::SameLine();
+    }
     const float slider_width = std::clamp(0.5f * (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x), 60.0f, 160.0f);
     ImGui::SetNextItemWidth(slider_width);
     is_changed |= ImGui::SliderInt("##hit points", &unit.hit_points, 1, m_tiles.get_unit_type(unit.type).hit_points, "%d hp", ImGuiSliderFlags_AlwaysClamp);
@@ -947,6 +958,10 @@ void Oracle_window::strikes_imgui()
     const std::array<const Strike_explanation*, 2> strikes{&m_explorer.get_attacker_strike(), &m_explorer.get_defender_strike()};
     for (std::size_t i = 0; i < strike_row_count; ++i) {
         const Strike_row row      = static_cast<Strike_row>(i);
+        const bool       is_mode  = (row == Strike_row::attack_mode) || (row == Strike_row::defense_mode);
+        if (is_mode && std::all_of(strikes.begin(), strikes.end(), [i](const Strike_explanation* const strike) -> bool { return strike->entries[i].is_neutral; })) {
+            continue; // few fights have it
+        }
         const bool       is_total = (row == Strike_row::attack_value) || (row == Strike_row::defense_value) || (row >= Strike_row::hit_chance);
         ImGui::TableNextRow();
         ImGui::TableNextColumn();

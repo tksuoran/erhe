@@ -175,6 +175,11 @@ public:
         return static_cast<Host_role>(get_integer(key, 0, static_cast<int>(Host_role::observer)));
     }
 
+    [[nodiscard]] auto get_unit_mode(const char* const key) -> Unit_mode
+    {
+        return static_cast<Unit_mode>(get_integer(key, 0, static_cast<int>(Unit_mode::low)));
+    }
+
     [[nodiscard]] auto get_ids(const char* const key) -> std::vector<unit_id_t>
     {
         std::vector<unit_id_t> ids;

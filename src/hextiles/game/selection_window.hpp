@@ -66,6 +66,8 @@ private:
     void product_imgui   (Player_control& control, const Player_view& view, const Unit& city);
     void orders_imgui    (Player_control& control, const Unit& unit);
     void odds_imgui      (const Player_control& control, const Unit& unit);
+    void mode_imgui      (Player_control& control, const Unit& unit);
+    void disband_popup_imgui(Player_control& control, const Player_view& view);
     void capture_imgui   (Player_control& control, const Unit& unit);
     void load_imgui      (Player_control& control, const Player_view& view, const Unit& unit);
 
@@ -80,12 +82,16 @@ private:
 
     // Made by on_change()
     Command_result           m_capture_result{Command_result::not_on_city_terrain};
+    Command_result           m_mode_result   {Command_result::no_low_mode}; // of the change to the other mode
     std::vector<Load_option> m_load_options;
 
     Name_buffer m_city_name         {};
     unit_id_t   m_named_city        {no_unit_id}; // whose name is in the buffer
     bool        m_is_name_edited    {false};
     Name_buffer m_captured_city_name{};
+
+    unit_id_t m_disbanding_unit    {no_unit_id}; // whom the question is about
+    bool      m_opens_disband_popup{false};
 };
 
 } // namespace hextiles

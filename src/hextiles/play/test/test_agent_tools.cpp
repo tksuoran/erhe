@@ -56,13 +56,15 @@ TEST_F(Agent_tools_test, the_rules_name_every_type_that_can_be_produced)
     for (const unit_t type : collect_battle_types(get_tiles()).units) {
         EXPECT_TRUE(has(rules.text, "\n" + names.get_unit_type(type) + " tech")) << names.get_unit_type(type);
     }
-    EXPECT_TRUE(has(rules.text, "\nInfantry tech0 6/5/4/3 hp5 mp30 td14 g Ground 1/5/2/1 5/5/8/8 c12 l10 v2/3\n")) << rules.text;
+    EXPECT_TRUE(has(rules.text, "\nInfantry tech0 6/5/4/3 hp5 mp30 td14 g Ground 1/5/2/1 5/5/8/8 c12 l10 v2/3 h(mp20 a10 d15 v1/1)\n")) << rules.text;
+    EXPECT_TRUE(has(rules.text, " v3/2 h(mp40 a20 d20 v1/1 range3) fuel70 ")) << rules.text; // the submarine
+    EXPECT_TRUE(has(rules.text, "\nSwamp1 aAg 30 25 10 hg\n")) << rules.text;
     EXPECT_TRUE(has(rules.text, "2 players on 20x16 hexes"));
     EXPECT_TRUE(has(rules.text, "12 in turn 1, 8 in turn 2, then 1"));
     EXPECT_EQ(std::count_if(rules.text.begin(), rules.text.end(), [](const char c) -> bool { return (static_cast<unsigned char>(c) > 126u); }), 0);
     EXPECT_TRUE(has(rules.text, "its attack there is 6, and a City4 has defense 15 and hp 33, so a strike takes at most 2 hp, one of AntiTank with 12 up to 8.")) << rules.text;
     EXPECT_TRUE(has(rules.text, " Mech_Inf 8.8 (tech0), AntiTank 12 (tech22), Artillery 12 by fire (tech40), Bomber 14 (tech43), Heavy_AA 16 by fire (tech46), AtBomber 18 (tech66).")) << rules.text;
-    EXPECT_LT(rules.text.size(), 12000u);
+    EXPECT_LT(rules.text.size(), 14000u);
     GTEST_LOG_(INFO) << "get_rules has " << rules.text.size() << " bytes";
 }
 

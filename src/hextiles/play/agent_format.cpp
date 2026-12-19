@@ -299,13 +299,16 @@ auto count_rounds(const Tiles& tiles, const Map& map, const Unit& unit, const st
     const Unit_type& unit_type   = tiles.get_unit_type(unit.type);
     int              round_count = 1;
     int              move_points = unit.move_points;
+    Unit_mode        mode        = unit.mode;
     for (const Tile_coordinate position : path) {
-        const int cost = is_aircraft(unit_type) ? 1 : get_terrain_type_at(tiles, map, position).move_cost;
+        const Terrain_type& terrain = get_terrain_type_at(tiles, map, position);
+        const int           cost    = is_aircraft(unit_type) ? 1 : terrain.move_cost;
         if (move_points < cost) {
             ++round_count;
-            move_points = unit_type.move_points[0];
+            move_points = get_mode_values(unit_type, mode).move_points;
         }
         move_points -= cost;
+        mode         = get_mode_on(unit_type, terrain, mode);
     }
     return round_count;
 }

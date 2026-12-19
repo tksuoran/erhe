@@ -1,5 +1,6 @@
 #include "game_fixture.hpp"
 
+#include "agent_format.hpp"
 #include "path_search.hpp"
 
 #include <algorithm>
@@ -148,6 +149,31 @@ TEST_F(Path_search_test, the_damage_of_a_way_adds_up)
     damage = get_way_damage(get_tiles(), state, *state.find_unit(unit), way);
     EXPECT_EQ(damage.max_damage, 4); // never all
     EXPECT_EQ(damage.stop_hex, (Tile_coordinate{10, 7}));
+}
+
+// Low infantry has 20 move points: it can not enter a forest (30), but it comes up on plain and can go on from there
+TEST_F(Path_search_test, a_low_unit_goes_where_its_mode_lets_it)
+{
+    constexpr terrain_t   forest = 41;
+    const Tile_coordinate start  = state.find_unit(unit)->location;
+    const Tile_coordinate target = state.map.neighbor(state.map.neighbor(state.map.neighbor(start, direction_south), direction_south), direction_south);
+    set_terrain(start, forest);
+    state.map.hex_circle(target, 1, 1, [this](const Tile_coordinate position) -> void { set_terrain(position, forest); });
+    learn_all();
+    state.find_unit(unit)->mode        = Unit_mode::low;
+    state.find_unit(unit)->move_points = 20;
+    ASSERT_EQ(search(target), Path_result::ok);
+    EXPECT_EQ(path.size(), 3u);
+    EXPECT_EQ(count_rounds(get_tiles(), state.map, *state.find_unit(unit), path), 3); // plain with 20; forest with 30; plain
+
+    state.map.hex_circle(start, 1, 1, [this](const Tile_coordinate position) -> void { set_terrain(position, forest); });
+    learn_all();
+    EXPECT_EQ(search(target), Path_result::no_way);
+    const std::optional<No_way_cause> cause = find_no_way_cause(get_tiles(), state, *state.find_unit(unit), target, Path_mode::fewest_move_points);
+    ASSERT_TRUE(cause.has_value());
+    EXPECT_EQ(cause.value().obstacle, Way_obstacle::low_mode);
+    state.find_unit(unit)->mode = Unit_mode::normal;
+    EXPECT_EQ(search(target), Path_result::ok);
 }
 
 // Water around the target with one gap, in which units stand

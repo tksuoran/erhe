@@ -44,6 +44,16 @@ TEST_F(Report_test, attacks)
     EXPECT_EQ(get_text(event), "An unseen unit of Bob attacked you in Rome.");
 }
 
+TEST_F(Report_test, a_unit_that_its_owner_disbanded)
+{
+    Known_event event{.type = Event_type::unit_destroyed, .cause = Event_cause::disbanded, .player = 0, .unit = 5, .unit_type = 7, .location = Tile_coordinate{1, 2}};
+    EXPECT_EQ(get_text(event), "Your Panzer at (1, 2) was disbanded.");
+    EXPECT_EQ(make_report(get_tiles(), view, event).tone, Report_tone::neutral);
+    event.player = 1;
+    EXPECT_EQ(get_text(event), "Bob's Panzer at (1, 2) was disbanded.");
+    EXPECT_EQ(make_report(get_tiles(), view, event).tone, Report_tone::good);
+}
+
 TEST_F(Report_test, ranged_attacks)
 {
     Known_event event{

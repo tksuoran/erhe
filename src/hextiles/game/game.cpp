@@ -124,6 +124,7 @@ Game::Game(
     add_key(Key_use::other, "Game.select_next_unit",     std::array{Key_right}, [this]() -> void { m_control.select_next(Search_direction::next); });
     add_key(Key_use::other, "Game.skip_unit",            std::array{Key_space}, [this]() -> void { m_control.skip_selected(); });
     add_key(Key_use::other, "Game.sentry",               std::array{Key_f},     [this]() -> void { m_control.toggle_sentry_selected(); });
+    add_key(Key_use::other, "Game.toggle_mode",          std::array{Key_h},     [this]() -> void { m_control.toggle_mode_selected(); });
     add_key(Key_use::other, "Game.cancel_orders",        std::array{Key_x},     [this]() -> void { m_control.cancel_selected_orders(); });
 }
 
@@ -480,7 +481,7 @@ void Game::status_imgui()
     }
     ImGui::TextDisabled(
         "Left click: select    Right click: move, attack, fire, unload; far away: move there    Right drag: scroll    Wheel: zoom    "
-        "Left / Right: previous / next unit    Keypad: move    Space: skip    F: sentry    X: cancel"
+        "Left / Right: previous / next unit    Keypad: move    Space: skip    F: sentry    H: hide    X: cancel"
     );
 }
 

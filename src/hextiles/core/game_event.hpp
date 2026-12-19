@@ -30,10 +30,11 @@ enum class Event_cause : unsigned int {
     carrier_destroyed,
     city_undefended, // the last other unit left a city without hit points
     resigned,
-    ranged_attack
+    ranged_attack,
+    disbanded
 };
 
-constexpr int event_cause_count = 8;
+constexpr int event_cause_count = 9;
 
 enum class Battle_side_index : unsigned int {
     attacker = 0, // in the hex of the unit that attacks

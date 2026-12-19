@@ -29,6 +29,11 @@ constexpr std::size_t max_listed_enemies = 4;
 constexpr std::size_t max_units_in_hex   = 4;
 constexpr std::size_t max_listed_cargo   = 8;
 
+[[nodiscard]] auto describe_mode(const Unit_mode mode) -> const char*
+{
+    return (mode == Unit_mode::low) ? " hidden" : "";
+}
+
 // Chances that are not certain are never shown as 0 or 100
 [[nodiscard]] auto to_percent(const double probability) -> std::string
 {
@@ -63,7 +68,7 @@ void Moves_text::prepare_state(const Player_control& control)
     }
     m_state.current_player = m_player;
     for (Unit& unit : m_state.units) {
-        unit.move_points   = m_tiles.get_unit_type(unit.type).move_points[0];
+        unit.move_points   = get_mode_values(m_tiles, unit).move_points;
         unit.shots_fired   = 0;
         unit.loading_count = 0;
     }
@@ -102,7 +107,9 @@ auto Moves_text::describe_units(const Tile_coordinate position, const int player
         }
         ++count;
         if (count <= max_units_in_hex) {
-            text += fmt::format("{}{} {} {}", text.empty() ? "" : ", ", to_unit_text(unit.id), m_names.get_unit_type(unit.type), to_player_text(unit.player));
+            text += fmt::format(
+                "{}{} {} {}{}", text.empty() ? "" : ", ", to_unit_text(unit.id), m_names.get_unit_type(unit.type), to_player_text(unit.player), describe_mode(unit.mode)
+            );
         }
     }
     return (count > max_units_in_hex) ? fmt::format("{} and {} more", text, count - max_units_in_hex) : text;
@@ -234,10 +241,10 @@ void Moves_text::write_neighbors(const Player_control& control, const Unit& unit
 void Moves_text::write_fire(const Player_control& control, const Unit& unit, std::string& out_text)
 {
     const Unit_type& type = m_tiles.get_unit_type(unit.type);
-    if (!has_ranged_attack(type)) {
+    if (!has_ranged_attack(type, unit.mode)) {
         return;
     }
-    out_text += fmt::format("FIRE: range 2 to {}, shots left {} of {}", type.range[0], get_shots_left(type, unit), type.ranged_attack_count_per_turn);
+    out_text += fmt::format("FIRE: range 2 to {}, shots left {} of {}", get_mode_values(type, unit.mode).range, get_shots_left(type, unit), type.ranged_attack_count_per_turn);
     if (type.ranged_attack_ammo > 0) {
         out_text += fmt::format(", ammo {} of {}", unit.ammunition, type.ranged_attack_ammo);
     }
@@ -249,7 +256,7 @@ void Moves_text::write_fire(const Player_control& control, const Unit& unit, std
 
     std::vector<Attack_odds> odds; // by what a shot is expected to destroy
     for (const Unit& enemy : m_state.units) {
-        const bool is_target = (enemy.player != m_player) && is_in_firing_range(type, m_state.map.distance(unit.location, enemy.location));
+        const bool is_target = (enemy.player != m_player) && is_in_firing_range(type, unit.mode, m_state.map.distance(unit.location, enemy.location));
         const bool is_listed = std::any_of(odds.begin(), odds.end(), [&enemy](const Attack_odds& other) -> bool { return other.target == enemy.location; });
         Attack_odds entry;
         if (is_target && !is_listed && m_odds_calculator.calculate(m_state, control.get_enemy_memory(), unit, enemy.location, Attack_kind::ranged, now, entry)) {
@@ -312,6 +319,20 @@ void Moves_text::write_capture(const Unit& unit, std::string& out_text)
 {
     if (check(Capture_command{.unit = unit.id, .name = {}}) == Command_result::ok) {
         out_text += fmt::format("possible now: capture {} [name], which turns it into this city\n", to_unit_text(unit.id));
+    }
+}
+
+void Moves_text::write_mode(const Unit& unit, std::string& out_text)
+{
+    const Unit_type& type = m_tiles.get_unit_type(unit.type);
+    if (unit.mode == Unit_mode::low) {
+        out_text += fmt::format("possible now: surface {}\n", to_unit_text(unit.id));
+    } else if (check(Set_mode_command{.unit = unit.id, .mode = Unit_mode::low}) == Command_result::ok) {
+        const Mode_values low = get_mode_values(type, Unit_mode::low);
+        out_text += fmt::format(
+            "possible now: hide {}, then mp{} vision {}, seen from {}, attack x{:.1f}, defense x{:.1f}\n",
+            to_unit_text(unit.id), low.move_points, low.vision_range, low.visible_from_range, type.stealth_attack / 10.0, type.stealth_defense / 10.0
+        );
     }
 }
 
@@ -485,7 +506,10 @@ auto Moves_text::make(const Player_control& control, const std::span<const City_
         (unit.hit_points > 0) ? fmt::format("hp{}/{}", unit.hit_points, type.hit_points) : describe_worn_city(m_tiles, unit.type), unit.experience
     );
     if (!is_city(m_tiles, unit)) {
-        text += fmt::format(", mp{}/{}", unit.move_points, type.move_points[0]);
+        text += fmt::format(", mp{}/{}", unit.move_points, get_mode_values(type, unit.mode).move_points);
+    }
+    if (unit.mode == Unit_mode::low) {
+        text += ", hidden";
     }
     if (type.fuel > 0) {
         text += fmt::format(", fuel{}/{}", unit.fuel, type.fuel);
@@ -507,6 +531,7 @@ auto Moves_text::make(const Player_control& control, const std::span<const City_
     }
 
     write_capture  (unit, text);
+    write_mode     (unit, text);
     write_neighbors(control, unit, text);
     write_cargo    (unit, text);
     if (unit.carrier != no_unit_id) {
@@ -551,12 +576,15 @@ auto Moves_text::look(const Player_control& control, const Tile_coordinate cente
     for (const Tile_coordinate position : hexes) {
         for (const Unit& unit : view.own_units) {
             if ((unit.location == position) && (unit.carrier == no_unit_id)) {
-                text += fmt::format("{} {}: {} {} yours\n", to_text(position), get_offset(map, center, position), to_unit_text(unit.id), m_names.get_unit_type(unit.type));
+                text += fmt::format("{} {}: {} {} yours{}\n", to_text(position), get_offset(map, center, position), to_unit_text(unit.id), m_names.get_unit_type(unit.type), describe_mode(unit.mode));
             }
         }
         for (const Enemy_unit& enemy : view.enemy_units) {
             if (enemy.location == position) {
-                text += fmt::format("{} {}: {} {} {}\n", to_text(position), get_offset(map, center, position), to_unit_text(enemy.id), m_names.get_unit_type(enemy.type), to_player_text(enemy.player));
+                text += fmt::format(
+                    "{} {}: {} {} {}{}\n", to_text(position), get_offset(map, center, position), to_unit_text(enemy.id), m_names.get_unit_type(enemy.type),
+                    to_player_text(enemy.player), describe_mode(enemy.mode)
+                );
             }
         }
     }

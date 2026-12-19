@@ -282,7 +282,7 @@ auto run_matchups(const Tiles& tiles, const int fight_count, const uint64_t seed
     result.city_types = std::move(battle_types.cities);
     std::copy_if(
         result.types.begin(), result.types.end(), std::back_inserter(result.ranged_types),
-        [&tiles](const unit_t type) -> bool { return has_ranged_attack(tiles.get_unit_type(type)); }
+        [&tiles](const unit_t type) -> bool { return has_ranged_attack(tiles.get_unit_type(type), Unit_mode::normal); }
     );
 
     Arena           arena       {tiles, seed};
@@ -310,11 +310,11 @@ auto run_matchups(const Tiles& tiles, const int fight_count, const uint64_t seed
                 Matchup matchup = make_matchup(terrain_class, duel, tiles, prediction);
                 simulate(arena, fight_count, matchup);
                 result.matchups.push_back(matchup);
-                if (!has_ranged_attack(tiles.get_unit_type(attacker))) {
+                if (!has_ranged_attack(tiles.get_unit_type(attacker), Unit_mode::normal)) {
                     continue;
                 }
                 duel.kind  = Attack_kind::ranged;
-                duel.shots = get_shots_in_round(tiles.get_unit_type(attacker));
+                duel.shots = get_shots_in_round(tiles.get_unit_type(attacker), Unit_mode::normal);
                 oracle.predict(duel, prediction);
                 Matchup ranged_matchup = make_matchup(terrain_class, duel, tiles, prediction);
                 simulate(ranged_arena, fight_count, ranged_matchup);

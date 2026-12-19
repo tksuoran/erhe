@@ -169,11 +169,11 @@ void Map_presenter::update_sprites()
 
     m_sprites.clear();
     if (has_sprite && (opacity > 0.0f)) {
-        add_unit_sprite(unit->player, unit->type, unit->location, glm::vec2{0.0f, 0.0f}, opacity);
+        add_unit_sprite(unit->player, unit->type, unit->mode, unit->location, glm::vec2{0.0f, 0.0f}, opacity);
     }
     m_animation.get_sprites(m_unit_sprites, m_explosion_sprites);
     for (const Unit_sprite& sprite : m_unit_sprites) {
-        add_unit_sprite(sprite.player, sprite.type, sprite.position, sprite.texel_offset, 1.0f);
+        add_unit_sprite(sprite.player, sprite.type, sprite.mode, sprite.position, sprite.texel_offset, 1.0f);
     }
     constexpr glm::ivec2 explosion_size{2 * Tile_shape::full_width, 2 * Tile_shape::height};
     for (const Explosion_sprite& sprite : m_explosion_sprites) {
@@ -189,13 +189,20 @@ void Map_presenter::update_sprites()
     m_map_window.set_sprites(m_sprites);
 }
 
-void Map_presenter::add_unit_sprite(const int player, const unit_t type, const Tile_coordinate position, const glm::vec2 texel_offset, const float opacity)
+void Map_presenter::add_unit_sprite(
+    const int             player,
+    const unit_t          type,
+    const Unit_mode       mode,
+    const Tile_coordinate position,
+    const glm::vec2       texel_offset,
+    const float           opacity
+)
 {
     m_sprites.push_back(
         Map_sprite{
             .position     = position,
             .texel_offset = texel_offset,
-            .shape        = m_tile_renderer.get_unit_shape(m_tile_renderer.get_single_unit_tile(player, type)),
+            .shape        = m_tile_renderer.get_unit_shape(m_tile_renderer.get_single_unit_tile(player, type, mode)),
             .opacity      = opacity
         }
     );
@@ -294,10 +301,11 @@ auto Map_presenter::get_unit_tile(const Tile_coordinate position) const -> unit_
     int                                     unit_count  {0};
     int                                     first_player{0};
     unit_t                                  first_type  {Unit_none};
+    Unit_mode                               first_mode  {Unit_mode::normal};
     std::optional<unit_tile_t>              city_tile;
     std::array<int, Battle_type::bit_count> battle_type_players{}; // 0 is no player
 
-    const auto visit = [&](const int player, const unit_t type) -> void {
+    const auto visit = [&](const int player, const unit_t type, const Unit_mode mode) -> void {
         const Unit_type& unit_type = m_tiles.get_unit_type(type);
         if (unit_type.city_size > 0) {
             city_tile = m_tile_renderer.get_single_unit_tile(player, type);
@@ -306,17 +314,18 @@ auto Map_presenter::get_unit_tile(const Tile_coordinate position) const -> unit_
         if (unit_count == 0) {
             first_player = player;
             first_type   = type;
+            first_mode   = mode;
         }
         ++unit_count;
     };
     for (const Unit& unit : view.own_units) {
         if ((unit.location == position) && (unit.carrier == no_unit_id) && (unit.id != m_selected_unit) && !m_animation.is_sliding(unit.id)) {
-            visit(unit.player, unit.type);
+            visit(unit.player, unit.type, unit.mode);
         }
     }
     for (const Enemy_unit& unit : view.enemy_units) {
         if ((unit.location == position) && !m_animation.is_sliding(unit.id)) {
-            visit(unit.player, unit.type);
+            visit(unit.player, unit.type, unit.mode);
         }
     }
 
@@ -327,7 +336,7 @@ auto Map_presenter::get_unit_tile(const Tile_coordinate position) const -> unit_
         return m_tile_renderer.get_special_unit_tile(no_unit_tile);
     }
     if (unit_count == 1) {
-        return m_tile_renderer.get_single_unit_tile(first_player, first_type);
+        return m_tile_renderer.get_single_unit_tile(first_player, first_type, first_mode);
     }
     return m_tile_renderer.get_multi_unit_tile(battle_type_players);
 }

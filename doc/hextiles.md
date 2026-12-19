@@ -3,7 +3,7 @@
 Stability: experimental
 
 `src/hextiles` is a turn based strategy game for 2 - 4 players on a hex map, each on their own computer. Its rules and
-design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md).
+design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md), the rules from R16 on in [plans/hextiles_features.md](plans/hextiles_features.md).
 
 ## Sources
 
@@ -53,7 +53,7 @@ when the host leaves, so a host who is out of the game stays until it is over.
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
 | Game | Whose turn it is, End Round, who is away or out, Resign, Battle Oracle, Leave Game |
 | Replay | For a host that observes: where it is in the game, the pace and whose eyes ("Observing a game") |
-| Selection | The selected hex and its units; production and name of a city; capturing a city, loading and unloading |
+| Selection | The selected hex and its units; production and name of a city; capturing a city, loading and unloading, hiding and disbanding |
 | Reports | What happened; a click shows the place |
 | Battle Oracle | What every unit type does to every other one ("Battle oracle window") |
 
@@ -83,6 +83,7 @@ told the names of its own cities only.
 | Keypad 7 8 9 1 2 3, or Insert Home Page Up Delete End Page Down | Moves in that direction |
 | Left, Right | Previous and next unit that can act: move, attack, or fire at an enemy in sight |
 | Space, F | Skip for this round, sentry until it wakes up |
+| H | Hides or dives, and comes up again |
 | Right drag | Moves the map with the pointer: to the right when the mouse goes to the right |
 | W A S D | Scrolls the map |
 | Wheel, comma, period | Zooms |
@@ -97,6 +98,15 @@ A selected unit that can fire now (rule R15 of [plans/hextiles_mvp.md](plans/hex
 each hex in it with an enemy in sight has a violet border and dot. An enemy next to the unit is attacked as before, with the red
 marker. A shot costs no move points, so a unit can fire and then go. One with a shot but without move points waits for the player only
 while it has a target.
+
+Infantry, Parachute, AntiTank, Engineers and Settler can hide in swamp, forest, jungle, mountains and on bridges, and a Submarine can dive in all water but that
+near the coast (rule R16 of [plans/hextiles_features.md](plans/hextiles_features.md)): key H, or the button Hide or Dive and then Come Up of the
+Selection window. A hidden unit has a smaller image on the map. An enemy has to be next to it to see it (a Settler is seen from 2 hexes) and then sees that it is hidden.
+It sees one hex itself, has fewer move points, and defends better; a dived Submarine also attacks better and fires less far. Hiding costs no move points but cuts those that are
+left, and coming up gives none back. The unit stays hidden, also on sentry or on its way, and comes up by itself on terrain where it can not
+hide and when it is loaded. A hidden unit on foot has too few move points for forest, swamp and mountains: it comes up first, or leaves over open terrain.
+
+Disband in the Selection window asks first, and then removes the unit for good with its cargo. It frees a place at the limit of 240 units.
 
 Reports marked New came during the turns of the others; End Round marks them as read.
 
@@ -158,13 +168,17 @@ ranged attack learns the damage, and who fired only when one of its units sees t
 id, type, place or owner of it. That it was fired at is told also when the shot does no damage. Whose turn it is stays public. A third
 player gets the strikes on units it sees without their damage.
 
+Hiding and coming up (`Set_mode_command`) make no event. Who sees a unit is decided by `get_mode_values()`, the one place that gives the move points, the vision, the distance it is
+seen from and the range of a unit by its `Unit_mode`. An enemy that loses sight of the unit gets its id among `removed_enemy_units` and nothing more, as for one that
+went away; `Enemy_unit::mode` tells who still sees it that it is hidden. `Disband_command` is a `unit_destroyed` event with the cause `disbanded` for those who saw the unit.
+
 The client checks what the host sends as the host checks its clients: `apply_view_update()` refuses an update after which
 the rules could not run on the view, such as a carried unit without its carrier, and the client ends the connection.
 
 Joining and rejoining send `get_definition_hash()`, a hash of the fields of all unit and terrain types. The host refuses a
 player whose definitions differ from its own.
 
-The messages have a version (`protocol_version`, now 5); the host refuses a player with another one. `Join_message` has the
+The messages have a version (`protocol_version`, now 6); the host refuses a player with another one. `Join_message` has the
 `Seat_kind` of the player: `human`, `agent` or `bot`. The lobby and the start of the game, also after a rejoin, tell every player the
 kind of each seat and the `Host_role`. A kind is what the client says of itself; the host can not prove it.
 
@@ -273,7 +287,10 @@ beside the `unit_damaged` events, which have the sum for each survivor. The larg
 strikes; they are stored as plain numbers, so its line has less than 64 KiB with all cargo that can be lost in it. A player who is away
 or reads slowly gets the newest strikes only, as many as one battle can have; the older events come without. `execute_and_record()` is `execute()` for a recorded game. The last command of a
 turn and of the game also has `get_state_hash()` of the state after it, which covers every field of `Game_state` with the
-random generator. Every change of the rules increases `rules_version` (`core/game_rules.hpp`).
+random generator. `rules_version` (`core/game_rules.hpp`) increases when an older recording gives another game. A new command, parameter or state keeps it:
+a game that uses none of them has the same states, and the hash has new state only when that is not at its default, such as the mode of a unit. The test
+`Recorded_games.replay_to_their_end_with_their_hashes` of `hextiles_net_tests` replays every recording of the directory that the environment variable
+`ERHE_HEXTILES_RECORDINGS` names, and only reads them; recordings of another `rules_version` are left out, and without the variable the test is skipped.
 
 `Host_session` keeps the recording of every game in memory, behind the gate. Each game has an object of its own, shared with who
 holds it, so a `Replay` that follows a game stays valid when the host opens the next one.
@@ -302,7 +319,7 @@ of the others, so that the bot knows the damage it did while it defended; `next_
 takes the answer, and a refused command makes its unit done for the round. It checks each command with
 `Known_state::check()` and takes its paths from `find_path()`; its random choices come from its own `Random`, seeded
 from the bot seed and the player. A round ends after at most 8 commands per unit. It uses no cargo, so only aircraft and
-ships leave its island. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
+ships leave its island. It never hides or disbands a unit, and counts the mode of the enemies it sees. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
 the worths and distances they use.
 
 `Bot_player` (`play/bot_player.hpp`) is a `Client_session` and a `Bot`: it joins as a client with the kind `bot`, in the process of
@@ -376,8 +393,10 @@ How the texts are written:
 - Names that players chose stand only in the rows of the players and of the own cities, through `quote_name()`: in quotes, and without line
   breaks, quotes, invisible characters and characters that turn the direction of the text. The news (`make_report()` with `Report_wording::ids`)
   have ids instead of names.
+- A unit in low mode has `hidden` in its row, also an enemy that is near enough to be seen. `get_moves` tells what hiding would do where it is possible now, and `get_rules` has for each
+  type that can hide the values that count then, in `h(...)`, and for each terrain who can hide there.
 - A player has at most `max_unit_count` (240) units and cities together, and what is ready in a city waits at that limit (`core/game_rules.cpp`). From `near_unit_limit` on the state has a
-  row `UNIT LIMIT: 219 units + 21 cities of 240: 180 Infantry, 30 Panzer, 9 Mech_Inf` with the five most numerous types and the count of the others. At the limit it also says that the cities wait, that units which fight free places, and the `goto` of many units, and
+  row `UNIT LIMIT: 219 units + 21 cities of 240: 180 Infantry, 30 Panzer, 9 Mech_Inf` with the five most numerous types and the count of the others. At the limit it also says that the cities wait, that units which fight free places, the `goto` of many units and `disband`, and
   when the type that most waiting cities make is outdated, how many make it and which type is better. The changes have the row when the player comes near the limit, when it reaches the limit, when the outdated or the better type is another one than told last, and once when the
   player has fallen below `left_unit_limit`, which starts this again; other counts alone do not repeat it. The row of such a city has `waits, unit limit` in place of the turn.
 - The attack of a type on a city (`play/unit_purpose.hpp`) is its attack against ground times its city factor, and times the power when its fire is at least as strong. A type is outdated when the best land or air type that the technology allows
@@ -397,6 +416,7 @@ the rest is "not carried out". A step that attacks ends the steps of its `move`,
 a unit that can act (`Unit_orders::is_waiting()`) has no order in this round, or a city makes nothing and could make something. An order is:
 
 - a command to it that was carried out in this round, also one of which only some steps were;
+- `hide <units>` and `surface <units>`, commands like the others, for this round; a unit keeps its `sentry` and its `goto` with them, so a hidden unit on sentry stays both;
 - a `goto` that still runs;
 - `skip <units>`, for this round. A unit that gets it in two own rounds in a row goes on sentry instead, and the line of the command says so and that `cancel` undoes it. Any other
   order or a `cancel` after the first `skip`, or a round without one, starts the count again; a unit with a running `goto` or on sentry is not counted;
@@ -414,6 +434,9 @@ These are rules of the tools: the host, bots and humans have none of them, the s
 after each answer, so it goes on while no tool is called. An order that ends is news, with the reason. A step that the host refuses because it has
 ended the turn keeps the order.
 
+`hide`, `surface` and `disband` take many units, each with a command of its own, one after the other. The line names the ids that were refused with their reasons; cargo that went with a carrier
+earlier in the list is `unknown_unit`.
+
 `goto u7 u9 u12 34,12` is one order for each unit. `Command_batch` gives them one after the other: the next unit is asked when the first steps of the last one are done, so each way
 is searched on the map as it is then and the session is polled between. Units that have no way are tried again after the others, as long as one more goes in each pass, since the units in front of
 them may have left. The line is a summary: how many are on the way and in how many rounds, have arrived or stopped, can be damaged by terrain, or may stop before a hex that could destroy them.
@@ -424,6 +447,7 @@ A `goto` that has no way, when it is given or later, names the cause that the pl
 | --- | --- |
 | `terrain_closed` | The unit can not enter the target itself; the nearest hex that it can reach is named |
 | `enemy_in_way`, `own_unit_in_way` | Explored terrain leads there, and units stand in it: the first one on the way with the fewest enemies, and then the fewest own units, with its hex. An enemy on that way is named before an own unit. Of an own unit it is told whether it is on sentry, has a `goto` or has none |
+| `unit_is_hidden` | The unit would come nearer if it came up first: hidden it has too few move points for the terrain |
 | `way_not_explored` | Only unexplored hexes could connect; the first one is named |
 | `no_way` | Terrain is between, whatever the unexplored hexes are |
 
@@ -453,7 +477,7 @@ at the target, where the unit can come no nearer or only by a step that could de
 with `hex_not_explored` when the unit stands on the nearest hex already. The row of the unit shows the target with a `?` while it is not explored (`goto 34,12?`). The move-to of a human to such a hex is refused.
 
 `Agent_samples.DISABLED_write_all_texts` of `hextiles_play_tests` plays two bots and writes every text to a directory, to read them as an agent does.
-With the shipped definitions `get_rules` has 11.9 KB. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
+With the shipped definitions `get_rules` has 12.7 KB; its limit is 14000 bytes. In such a game on One Land Mass the full state has 0.6 to 1 KB, the changes at the start of a turn
 0.3 KB on average up to turn 20 and 0.7 KB up to turn 45, `get_moves` 0.5 to 0.9 KB and `look` 0.4 KB (radius 3) to 2.1 KB (radius 8).
 
 ## Agent program
@@ -650,7 +674,7 @@ sends SIGTERM to the sessions that it started, by pid, and SIGKILL to one that h
 ## Battle oracle
 
 `Battle_oracle` (`core/battle_oracle.hpp`) predicts an attack (rule R8). `predict()` is exact for one unit against one
-(`Duel`: type, experience and hit points of both, and their terrains): for each side the probability of each number of hit
+(`Duel`: type, experience, hit points and mode of both, and their terrains): for each side the probability of each number of hit
 points after each battle round, where 0 is destroyed, the strike values with every modifier, the distribution of the damage
 of one strike, and the expected loss. It takes the values, the battle rounds and the counts of the equally likely rolls from
 `core/combat.hpp`, where the rule itself has them. While both units live, the damage to one is independent of the damage to
@@ -693,11 +717,11 @@ The matrix has the attackers as rows and the defenders as columns. Above it:
 - Order and the technology limit. "Average result" has the best attackers on top and the weakest defenders on the left.
 
 A cell with an orange corner is a fight that the rules refuse, because a unit can not stand there, the attacker has too few
-move points or it does not fire from a city; it is computed all the same.
+move points or it does not fire from a city; it is computed all the same. The pair also says when a unit can not hide on its terrain.
 
 A click on a cell opens the pair, both ways round: the chance that each side is destroyed, the distribution of the hit points
-it keeps, what is left after each battle round, and the calculation of one strike with every modifier. The type, terrain, hit points
-and experience of the two can be changed there without the matrix; a change above the matrix applies to the pair too. A
+it keeps, what is left after each battle round, and the calculation of one strike with every modifier. The type, terrain, hit points,
+experience and, for a type that can hide, the mode of the two can be changed there without the matrix; a change above the matrix applies to the pair too. A
 click on the name of a type lists what it beats and what beats it, with the best counters, as the summary of the matchup
 simulation defines them: new units on open terrain, up to the technology limit.
 
@@ -727,6 +751,8 @@ which `Map_window` reports when the hex under the pointer changes), the selectio
 
 The text is green when the enemy has the higher chance to be destroyed, red when the unit has, and the production time decides
 when nobody has a chance (`get_tone()`). When nothing is lost on either side it has no color.
+
+A hidden unit and a hidden enemy have the factors of their low mode in the odds.
 
 An enemy in range and not next to the unit gets the odds of one shot: the unit alone strikes and nobody strikes back, with the shots
 left in the round and the ammunition. Of several units there, each is struck once; the odds are those of the strongest one, and exact.
@@ -784,7 +810,7 @@ frame changes nothing.
   was produced, loaded, unloaded) does not slide. A unit that its move destroyed slides to the hex in its event.
 - Each strike of an attack or a ranged attack is an explosion on the unit that is struck, in order, also when it does no damage. A unit that
   is destroyed stays until the last strike on it has exploded. The `unit_damaged` and `unit_destroyed` events of such a unit make no explosion
-  of their own; those of the terrain, the fuel and the like do. Cargo has none, and the units of a player who resigns explode together.
+  of their own; those of the terrain, the fuel and the like do. Cargo and a disbanded unit have none, and the units of a player who resigns explode together.
 - The explosions of one attack take 2 s at most: the more strikes, the more they overlap. Those that look the same at a time are drawn once.
 - A hex takes 0.12 s for an own unit of the player and 0.24 s for others, an explosion 0.28 s. Steps that come faster share the time since the
   last one, with what is left of the earlier ones, down to 0.1 s for a slide and for an explosion. Below that they overlap, and the moves
@@ -853,7 +879,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"presentation_time": <seconds>}` | The time of the animation goes on by this and stands still from then on, while the game goes on; `"run"` lets it run again |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit and the hexes it can fire at, or null; each own unit has `ammunition` and `shots_left`; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit and the hexes it can fire at, or null; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low`; `low_mode_hexes` the known hexes where the selected unit can hide; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -870,4 +896,4 @@ slide, an explosion and the pulse at times that it sets, in a game and in a repl
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
 `--only-agents` plays the agent programs against a host that observes ("Agent program"). `--only-launcher` runs `scripts/hextiles_agents.py` with the stand-in `scripts/hextiles_fake_claude.py`
 in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its session early and is started again, the table, the isolation flags, the refusals, a game of three with a player who is out that is stopped and taken up again, a stop at the time limit, and games with `--host`, one of them with a launcher that is killed. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map: the range, the odds,
-the explosion, the refusal, and what a player is told who does not see the gun.
+the explosion, the refusal, and what a player is told who does not see the gun; then a unit hides in sight of the other player, comes up and is disbanded.

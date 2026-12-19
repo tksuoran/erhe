@@ -41,7 +41,7 @@ void play(const uint64_t seed, const int attempts, const Start start, Game_state
     Random                  random{seed + 1000};
     std::vector<Game_event> events;
     for (int attempt = 0; (attempt < attempts) && (state.winner == no_player); ++attempt) {
-        const Game_command   command = make_random_command(state, start, random);
+        const Game_command   command = make_random_command_of_any_kind(state, start, random);
         const std::size_t    count   = recording.commands.size();
         const Command_result result  = execute_and_record(
             get_tiles(), state, state.current_player, Command_issuer::player, command, recording, events

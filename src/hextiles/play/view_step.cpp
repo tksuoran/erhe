@@ -15,7 +15,7 @@ namespace {
 void add_unit(const Unit& unit, View_step& out_step)
 {
     if (unit.carrier == no_unit_id) {
-        out_step.units.push_back(Unit_place{.id = unit.id, .player = unit.player, .type = unit.type, .location = unit.location});
+        out_step.units.push_back(Unit_place{.id = unit.id, .player = unit.player, .type = unit.type, .location = unit.location, .mode = unit.mode});
     }
 }
 
@@ -52,7 +52,7 @@ void make_view_step(const Player_view& view, View_step& out_step)
         add_unit(unit, out_step);
     }
     for (const Enemy_unit& unit : view.enemy_units) {
-        out_step.units.push_back(Unit_place{.id = unit.id, .player = unit.player, .type = unit.type, .location = unit.location});
+        out_step.units.push_back(Unit_place{.id = unit.id, .player = unit.player, .type = unit.type, .location = unit.location, .mode = unit.mode});
     }
     std::sort(out_step.units.begin(), out_step.units.end(), [](const Unit_place& lhs, const Unit_place& rhs) -> bool { return lhs.id < rhs.id; });
 }

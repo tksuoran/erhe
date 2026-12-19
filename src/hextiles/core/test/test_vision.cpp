@@ -151,8 +151,14 @@ TEST(Vision_of_the_definitions, every_unit_sees_the_enemies_next_to_it)
         if (!is_in_games) {
             continue;
         }
-        EXPECT_GE(unit_type.visible_from_range[0], 1) << unit_type.name << " is not visible from the next hex" << reason;
-        EXPECT_GE(unit_type.vision_range      [0], 1) << unit_type.name << " does not see the next hex"        << reason;
+        for (const Unit_mode mode : {Unit_mode::normal, Unit_mode::low}) {
+            if ((mode == Unit_mode::low) && !has_low_mode(unit_type)) {
+                continue;
+            }
+            const Mode_values values = get_mode_values(unit_type, mode);
+            EXPECT_GE(values.visible_from_range, 1) << unit_type.name << " is not visible from the next hex" << reason;
+            EXPECT_GE(values.vision_range,       1) << unit_type.name << " does not see the next hex"        << reason;
+        }
     }
     EXPECT_TRUE(can_be_produced(tiles.get_unit_type(Unit_settler))); // the units of the start are among them
 }

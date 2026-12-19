@@ -42,6 +42,7 @@ enum class Tool_error : unsigned int {
     own_unit_in_way,
     enemy_in_way,
     way_not_explored,
+    unit_is_hidden,      // and has too few move points for the way
     already_there,
     unknown_type,
     ambiguous_type,

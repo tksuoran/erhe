@@ -117,6 +117,24 @@ private:
         Refused_units          refused;
     };
 
+    enum class Unit_action : unsigned int {
+        hide = 0,
+        surface,
+        disband
+    };
+
+    // One command for each unit, one after the other
+    class Unit_list_order
+    {
+    public:
+        Unit_action            action{Unit_action::hide};
+        std::vector<unit_id_t> units;
+        std::size_t            next      {0}; // of units
+        int                    done_count{0};
+        Refused_units          refused;
+        std::string            first_refusal;
+    };
+
     class Cancel_order
     {
     public:
@@ -130,7 +148,7 @@ private:
         std::string values;
     };
 
-    using Parsed_command = std::variant<Parse_error, Game_command, Steps, Goto_order, Pause_order, Cancel_order>;
+    using Parsed_command = std::variant<Parse_error, Game_command, Steps, Goto_order, Pause_order, Unit_list_order, Cancel_order>;
 
     enum class Progress : unsigned int {
         wait = 0,
@@ -144,6 +162,7 @@ private:
     [[nodiscard]] auto parse_target    (const std::vector<std::string_view>& words) const -> Parsed_command;
     [[nodiscard]] auto parse_production(const std::vector<std::string_view>& words, std::string_view rest) const -> Parsed_command;
     [[nodiscard]] auto parse_pause     (const std::vector<std::string_view>& words, Pause_kind kind) const -> Parsed_command;
+    [[nodiscard]] auto parse_unit_list (const std::vector<std::string_view>& words, Unit_action action) const -> Parsed_command;
     [[nodiscard]] auto parse_name      (std::string_view text, std::string& out_name) const -> std::optional<Parse_error>;
     [[nodiscard]] auto find_unit       (std::string_view text, unit_id_t& out_unit) const -> std::optional<Parse_error>;
 
@@ -164,6 +183,10 @@ private:
     [[nodiscard]] auto describe_goto     (const Goto_order& order) const -> std::string; // of one unit
     [[nodiscard]] auto describe_many_goto(const Goto_order& order) const -> std::string;
 
+    void go_on_unit_list(); // the command for the next unit, or the line of the command
+    static void refuse_unit(Unit_list_order& order, unit_id_t unit, const char* name, std::string&& reason);
+    [[nodiscard]] static auto make_command(Unit_action action, unit_id_t unit) -> Game_command;
+
     void add_line(const std::string& text);
     void succeed (const std::string& detail = {}); // the line of the command, and on to the next one
     void refuse  (const std::string& reason);      // the same for one that was not carried out
@@ -183,6 +206,7 @@ private:
     uint32_t                    m_request{0};               // of m_command; 0 is none
     std::optional<Steps>        m_steps;
     std::optional<Goto_order>   m_goto;
+    std::optional<Unit_list_order> m_unit_list;
 };
 
 } // namespace hextiles

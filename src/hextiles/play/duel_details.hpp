@@ -28,6 +28,8 @@ public:
     bool attacker_lacks_move_points {false}; // also with all the move points of its type
     bool attacker_has_no_range      {false}; // for a ranged attack
     bool attacker_is_silent_in_city {false}; // the same
+    bool attacker_can_not_hide      {false}; // on its terrain, in low mode
+    bool defender_can_not_hide      {false};
 };
 
 class Duel_checker
@@ -45,22 +47,24 @@ private:
 // One sentence for each issue
 [[nodiscard]] auto get_issue_texts(const Tiles& tiles, const Duel& duel, const Duel_issues& issues) -> std::vector<std::string>;
 
-// What makes the strikes of one side on the other, one below the other as in a calculation (rules R8 and R15)
+// What makes the strikes of one side on the other, one below the other as in a calculation (rules R8, R15 and R16)
 enum class Strike_row : unsigned int {
     attack = 0,
     attack_experience,
     light_ground,
     city,
     ranged,
+    attack_mode,
     attack_value,
     defense,
     defense_experience,
     terrain,
+    defense_mode,
     defense_value,
     hit_chance,
     average_damage
 };
-constexpr std::size_t strike_row_count = 12;
+constexpr std::size_t strike_row_count = 14;
 
 [[nodiscard]] auto c_str(Strike_row row) -> const char*;
 

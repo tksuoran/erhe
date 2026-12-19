@@ -31,7 +31,7 @@ Groups; without an --only-* option all of them run:
                  belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
   --only-ranged  ranged attacks: the oracle window in its ranged mode against the values of hextiles_sim, and a game in which
                  a gun fires from the map: the range, the odds before the shot, the explosion, the shot that is refused, and
-                 what the other player is told
+                 what the other player is told; a unit that hides in sight of the other player, and is disbanded
   --only-agents  hextiles_agent processes, which have to be beside hextiles, driven through standard input and output against a host that
                  observes: the protocol and the tools before the game, a game of two agents to a winner with a lost connection and a process
                  that is killed and started again, a capture, a refused agent, a bot process; what the results name is compared with the replay
@@ -1960,9 +1960,76 @@ def check_ranged_attack(host, client):
     check(after["shots_left"] == 3 and after["ammunition"] == 18, "the next round brings the shots back, and the city the ammunition")
 
 
+def play_until(player, condition, timeout_s=10):
+    """The view of the player once it meets the condition, or the last one: what another process did arrives when it arrives."""
+    deadline = time.monotonic() + timeout_s
+    view = player.play()
+    while not condition(view) and time.monotonic() < deadline:
+        view = player.play()
+    return view
+
+
+def check_hiding_and_disbanding(host, client):
+    """The infantry of the host hides in sight of the city of the client, which loses it, and comes up again; then it is disbanded."""
+    def is_seen(view):
+        return any(enemy["id"] == infantry for enemy in view["enemy_units"])
+
+    target = cities(client.view)[0]["location"]
+    infantry = units_of_type(host.view, "Infantry")[0]["id"]
+    select_unit(host, own_unit(host.view, infantry))
+    start = own_unit(host.view, infantry)["location"]
+    places = [place for place in host.view["low_mode_hexes"] if distance(host.view, place, target) in (2, 3)]  # seen from 3, and hidden from 1
+    check(len(places) > 0, f"there are {len(places)} hexes to hide in near the city")
+    place = min(places, key=lambda hex: distance(host.view, hex, start))
+    if start != place:
+        view = host.play({"key": "h"})
+        check(not own_unit(view, infantry)["is_low"] and "can not hide or dive on this terrain" in view["message"], f"H on open terrain says why not: {view['message']}")
+        host.play(click_hex(place, "right"))
+    for _ in range(8):
+        if own_unit(host.view, infantry)["location"] == place:
+            break
+        finish_turn(host, client)
+        finish_turn(client, host)
+    check(own_unit(host.view, infantry)["location"] == place, f"the infantry is in the hex {place}")
+    finish_turn(host, client)
+    view = finish_turn(client, host)
+    before = own_unit(view, infantry)["move_points"]
+    check(is_seen(play_until(client, is_seen)), "the client sees it")
+    report_count = len(client.view["reports"])
+
+    select_unit(host, own_unit(host.view, infantry))
+    view = host.play({"key": "h"}, map_view(4.0, center=place), {"point_map": {"x": 5, "y": 5}})
+    hidden = own_unit(view, infantry)
+    check(hidden["is_low"] and (before, hidden["move_points"]) == (30, 20) and view["message"] == "", "H hides it and cuts its move points")
+    host.screenshot("58_hidden")
+    view = play_until(client, lambda view: not is_seen(view))
+    check(not is_seen(view) and len(view["reports"]) == report_count, "the client loses it and is told nothing")
+    client.screenshot("58_lost_sight")
+    view = host.play(click("Come Up", "Selection"))
+    check(not own_unit(view, infantry)["is_low"] and own_unit(view, infantry)["move_points"] == 20, "the button brings it up, without the lost move points")
+    check(is_seen(play_until(client, is_seen)), "and the client sees it again")
+    view = host.play(click("Hide", "Selection"))
+    check(own_unit(view, infantry)["is_low"], "the button hides it too")
+    finish_turn(host, client)
+    view = finish_turn(client, host)
+    check(own_unit(view, infantry)["is_low"] and own_unit(view, infantry)["move_points"] == 20, "it stays hidden in the next round")
+
+    select_unit(host, own_unit(host.view, infantry))
+    view = host.play(click("Disband", "Selection"), {"wait": {"item": "Keep Unit"}})
+    host.screenshot("59_disband")
+    view = host.play(click("Keep Unit"))
+    check(own_unit(view, infantry) is not None, "Keep Unit keeps it")
+    view = host.play(click("Disband", "Selection"), {"wait": {"item": "Disband Unit"}}, click("Disband Unit"))
+    check(own_unit(view, infantry) is None and any("was disbanded" in report["text"] for report in view["reports"]), "Disband Unit removes it, with a report")
+    check(not view["animation"]["explosions"], "and no explosion")
+    view = finish_turn(host, client)  # the client has everything that came before its turn
+    check(not any("disbanded" in report["text"] for report in view["reports"]), "the client, which does not see the hidden unit, is told nothing of it")
+
+
 def check_ranged(host, client, players):
     check_ranged_oracle(host)
     check_ranged_attack(host, client)
+    check_hiding_and_disbanding(host, client)
     for player in players:
         check(player.quit() == 0, f"{player.name} ends without a failed step")
 
@@ -2775,6 +2842,38 @@ def count_commands(host, agents):
         agent.command_counter = counter
 
 
+def check_hide_and_disband(host, agent):
+    """A unit goes to terrain where it can hide, hides, which is an order, and comes up; then one is given up."""
+    agent.skip_count = 0  # of command_and_end_round()
+    state = parse_agent_state(agent.call("get_state", {"full": True})[1])
+    unit, _, start = next(row.split()[:3] for row in state["units"] if row.split()[1] == "Infantry")
+    text = agent.call("command", {"commands": [f"hide {unit}"]})[1]
+    check("no_low_mode_here: " in text, f"hide on other terrain is refused with the reason: {text.splitlines()[0]}")
+    terrains = re.findall(r"^(\w+) .* hg$", agent.call("get_rules")[1], re.M)
+    rows = [row for row in agent.call("look", {"center": start, "radius": 6})[1].split("\n") if row.split(":")[0] in terrains]
+    places = [(int(steps), place) for row in rows for place, steps in re.findall(r"(\d+,\d+) [NESW]+(\d+);?", row)]
+    check(len(places) > 0, f"the rules and look tell where it can hide: {terrains}, {len(places)} hexes")
+    commands = [f"goto {unit} {min(places)[1]}"]
+    for _ in range(8):
+        if "possible now: hide" in agent.call("get_moves", {"unit": unit})[1]:
+            break
+        command_and_end_round(agent, commands, [])
+        commands = []
+        agent.call("wait", {"timeout_s": 50})
+    text = agent.call("command", {"commands": [f"hide {unit}", f"surface {unit}", f"hide {unit}"]})[1]
+    row = next(row for row in parse_agent_state(agent.call("get_state", {"full": True})[1])["units"] if row.startswith(unit + " "))
+    check(text.startswith("1 ok\n2 ok\n3 ok\n") and " hidden" in row, f"hide and surface are carried out and the state marks the unit: {row}")
+    def is_shown_low(view):
+        shown = own_unit(view, int(unit[1:]))
+        return shown is not None and shown["is_low"]
+
+    check(is_shown_low(play_until(host, is_shown_low, timeout_s=60)), "the host, which watches, sees the mode when its replay is there")
+    text = agent.call("command", {"commands": ["end_round"]})[1]
+    check("orders_missing" in text and unit not in re.findall(r"u\d+", text.partition("\n")[0]), "a hidden unit is not asked for an order")
+    text = agent.call("command", {"commands": [f"disband {unit} u9999"]})[1]
+    check(text.startswith("1 ok: but not for 'u9999' (unknown_unit)") and f"Your {unit} " in text and "was disbanded" in text, "disband gives a unit up and names the id that is not there")
+
+
 def play_capture_game(host):
     """A settler takes a free city, which then makes units; the other one resigns."""
     agents, _ = start_agent_game(host, "g2", CAPTURE_PARAMETERS, AGENT_NAMES)
@@ -2834,6 +2933,7 @@ def play_bot_game(host):
             text = ann.call("command", {"commands": [*orders, "end_round"]})[1]
             check("REFUSED" not in text, "a skip for its units and a product for its cities end its round")
         ann.call("wait", {"timeout_s": 50})
+        check_hide_and_disband(host, ann)
         city = next(row.split()[0] for row in parse_agent_state(ann.call("get_state", {"full": True})[1])["cities"])
         text = ann.call("command", {"commands": [f"skip {city}", f"produce {city} none"]})[1]
         check(text.count(" city_must_produce: ") == 2, "a city can not be skipped and not told to make nothing")

@@ -78,6 +78,29 @@ TEST_F(Attack_odds_test, one_against_one_equals_the_oracle)
     EXPECT_FALSE(odds.assumption_text.empty());
 }
 
+TEST_F(Attack_odds_test, the_mode_of_both_sides_counts)
+{
+    constexpr terrain_t forest = 41;
+    set_terrain(field,  forest);
+    set_terrain(target, forest);
+    const unit_id_t attacker = add(0, infantry_unit_type, field);
+    const unit_id_t enemy    = add(1, infantry_unit_type, target);
+    update();
+    ASSERT_TRUE(calculate(attacker, target));
+    const double normal_chance = odds.defender_destroyed;
+    const double normal_risk   = odds.attacker_destroyed;
+    state.find_unit(enemy)->mode = Unit_mode::low;
+    update();
+    ASSERT_TRUE(calculate(attacker, target));
+    EXPECT_EQ(odds.duel.defender.mode, Unit_mode::low);
+    EXPECT_LT(odds.defender_destroyed, normal_chance);
+    state.find_unit(enemy)->mode    = Unit_mode::normal;
+    state.find_unit(attacker)->mode = Unit_mode::low;
+    update();
+    ASSERT_TRUE(calculate(attacker, target));
+    EXPECT_LT(odds.attacker_destroyed, normal_risk);
+}
+
 TEST_F(Attack_odds_test, damage_the_player_has_seen_is_used)
 {
     const unit_id_t attacker = add(0, panzer, field);
