@@ -30,6 +30,24 @@ enum class Home_policy : unsigned int {
     by_way
 };
 
+// Rule R16
+enum class Stealth_policy : unsigned int {
+    never = 0,
+    when_it_pays // hides from stronger enemies, and attacks in the mode that the oracle prefers
+};
+
+// Rule R18
+enum class Disband_policy : unsigned int {
+    never = 0,
+    at_unit_limit // units that are worth little make room for better ones
+};
+
+// Rule R21
+enum class Shelling_policy : unsigned int {
+    never = 0,
+    bridges // that the enemies need more than the own units, with shots that have no other use
+};
+
 // How a Bot decides (doc/hextiles.md "Bot"). Worths are in production time.
 class Bot_settings
 {
@@ -40,6 +58,9 @@ public:
     Path_mode         path_mode        {Path_mode::avoid_terrain_damage}; // also stops before a step that could destroy the unit
     Target_policy     target           {Target_policy::by_way};
     Home_policy       home             {Home_policy::by_way};
+    Stealth_policy    stealth          {Stealth_policy::when_it_pays};
+    Disband_policy    disband          {Disband_policy::at_unit_limit};
+    Shelling_policy   shelling         {Shelling_policy::bridges};
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this
@@ -49,21 +70,37 @@ public:
     int               gather_rounds    {2};    // with Target_policy::by_way added to the rounds of the way to an enemy
     int               wait_distance    {3};    // from an enemy that does not pay to attack yet
     int               threat_distance  {6};    // an enemy this near makes a city keep a defender
+    int               mode_rounds      {3};    // a unit that has hidden looks around after so many rounds, then after twice as many
+    int               remembered_turns {3};    // an enemy that was seen this many turns ago counts for where the enemies need a bridge
+    double            disband_ratio    {1.5};  // a product has to be worth more than this many of the unit that makes room for it
+    double            delay_worth      {0.1};  // of the production time of a unit, for each round that its way becomes longer
+    int               shell_limit      {12};   // shots at one bridge in a game
 };
 
-// The bot without the oracle
-[[nodiscard]] inline auto make_nearest_attack_settings() -> Bot_settings
+// The bot that never hides, disbands a unit or damages terrain
+[[nodiscard]] inline auto make_plain_settings() -> Bot_settings
 {
-    return Bot_settings{
-        .attack = Attack_policy::nearest, .production = Production_policy::attack_per_time, .fire = Fire_policy::never,
-        .path_mode = Path_mode::fewest_move_points, .target = Target_policy::by_distance, .home = Home_policy::by_distance
-    };
+    return Bot_settings{.stealth = Stealth_policy::never, .disband = Disband_policy::never, .shelling = Shelling_policy::never};
 }
 
-// The bot that measures distances and not ways
+// The plain bot that measures distances and not ways
 [[nodiscard]] inline auto make_distance_settings() -> Bot_settings
 {
-    return Bot_settings{.path_mode = Path_mode::fewest_move_points, .target = Target_policy::by_distance, .home = Home_policy::by_distance};
+    Bot_settings settings = make_plain_settings();
+    settings.path_mode = Path_mode::fewest_move_points;
+    settings.target    = Target_policy::by_distance;
+    settings.home      = Home_policy::by_distance;
+    return settings;
+}
+
+// The same without the oracle
+[[nodiscard]] inline auto make_nearest_attack_settings() -> Bot_settings
+{
+    Bot_settings settings = make_distance_settings();
+    settings.attack     = Attack_policy::nearest;
+    settings.production = Production_policy::attack_per_time;
+    settings.fire       = Fire_policy::never;
+    return settings;
 }
 
 } // namespace hextiles

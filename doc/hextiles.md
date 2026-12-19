@@ -400,13 +400,13 @@ of the others, so that the bot knows the damage it did while it defended; `next_
 takes the answer, and a refused command makes its unit done for the round. It checks each command with
 `Known_state::check()` and takes its ways from a `Route_planner` ("Ways"); its random choices come from its own `Random`, seeded
 from the bot seed and the player. A round ends after at most 8 commands per unit. It uses no cargo, so only aircraft and
-ships leave its island. It never hides, builds or disbands a unit and fires only at enemies it sees, and counts the mode of the enemies it sees. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
+ships leave its island, and it builds nothing but units. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
 the worths and distances they use.
 
 `Bot_player` (`play/bot_player.hpp`) is a `Client_session` and a `Bot`: it joins as a client with the kind `bot`, in the process of
 the host or in another one, and plays in its `poll()`, at most one command in each. It keeps its bot when it rejoins.
 
-How it uses ways, each a value of `Bot_settings`; `make_distance_settings()` is the bot without them:
+How it uses ways, each a value of `Bot_settings`; `make_distance_settings()` is the bot without them, and without hiding, disbanding and shelling:
 
 - `path_mode`: with `avoid_terrain_damage` it goes around terrain that takes hit points, and a step that could destroy the unit is no step.
 - `target`: with `by_way` the nearest of the free cities, unexplored hexes, hexes beside an enemy and hexes to fire from is the one with the best way, and what has no way is no
@@ -446,10 +446,34 @@ better of the two counts. While no enemy was seen, all types count the same. The
 pays for any type and what is left over stays (rule R5), so neither the type in production nor the one that would be ready first
 has an advantage.
 
+Hiding, disbanding and shelling are values of `Bot_settings` too; `make_plain_settings()` is the bot without them.
+
+- Hiding, with `Stealth_policy::when_it_pays` (rule R16). After the moves of the round a unit hides, or a submarine dives, when the terrain allows it and an enemy that was seen in this turn or
+  the last one can come next to it or fire at it in its next round and wins against it by the oracle. A unit that alone sees an enemy in the range of an own gun stays up. Terrain with
+  a city allows no hiding, so the guards of cities are never low.
+- A hidden unit comes up at the start of a round when no enemy that it remembers is a danger any more, so that it sees and moves further. It remembers an enemy for 3 rounds. When it comes
+  up and finds the enemy still there, it hides again in the same round and waits twice as long before it looks again. While an enemy that was seen in this turn or the last one is a danger, a unit hidden on land leaves its hex only to
+  capture a city or to go home; it still attacks from where it is.
+- The bot values each attack and shot also with one of the units in its other mode, with the move points and the range of that mode, and changes the mode first when that promises at least 0.1 more. So a submarine
+  dives before it fires at a ship in range 3. Dived it sees only one hex, and it fires at enemies that were seen earlier in the same round, since they do not move in the round of the
+  bot. A submarine counts as dived when the bot looks for targets to go to and for what to produce. It also dives before a step that begins or ends in the reach of a stronger enemy.
+- Disbanding, with `Disband_policy::at_unit_limit` (rule R18). With 240 units a city whose product is ready waits. The bot then disbands the unit that is worth least where it is, one for each city that
+  waits, when the product is worth more than 1.5 times as much. The worth is what the type destroys in the fights of `Production_planner`, not divided by its production time, because places are
+  scarce then and not time; at the limit the cities choose what they build by the same measure. The last unit that can capture, the only defender of a city, a unit next to an
+  enemy, one that builds and carriers with cargo stay.
+- Shelling, with `Shelling_policy::bridges` (rule R21). With the shots that are left after the moves it fires at a bridge that it sees and nobody is seen on, when the enemies lose more by it than the own
+  units. `Delay_valuation` (`play/delay_valuation.hpp`) measures this in rounds: for each land unit within 8 rounds of its goal, how much longer the way becomes without the bridge, at most 4 rounds,
+  times a tenth of its production time. The goals of the enemies are the cities of the bot, those of its own units the enemies it remembers. A shot counts by its chance (`get_terrain_damage_chance()`).
+  Only a unit in an own city fires, or one with more than half of its ammunition and an own city within 2 rounds, and at most 12 shots go at one bridge in a game. Roads are left alone: a broken
+  one costs a unit a third of a round.
+
 `make_nearest_attack_settings()` is the bot without the oracle: every unit attacks the nearest enemy it can hurt, and a
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
 disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
-firing (`Fire_policy::never`) and without ways, and log the wins, the units lost to terrain and to empty tanks, what was built and the time per command.
+firing (`Fire_policy::never`) and without ways, and log the wins, the units lost to terrain and to empty tanks, what was built and the time per command. The disabled tests
+`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. They have maps for what is rare: a
+sea with ports on both shores, the same with submarines and large ships from the start, rivers with bridges, and a start with 230 units for each player. `File` is the map that `HEXTILES_MAP` names. `HEXTILES_FIRST_SEED` and
+`HEXTILES_SEED_COUNT` divide the games among processes.
 
 ## Ways
 

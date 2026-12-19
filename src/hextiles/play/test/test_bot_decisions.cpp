@@ -4,6 +4,7 @@
 #include "bot.hpp"
 #include "enemy_memory.hpp"
 #include "player_view.hpp"
+#include "rule_helpers.hpp"
 
 #include <optional>
 #include <span>
@@ -457,6 +458,454 @@ TEST_F(Bot_way, an_aircraft_turns_back_by_the_way_to_a_city_with_room)
     state.find_unit(aircraft)->fuel = 8; // 4 to the full city, 6 to the other one and 2 to spare
     EXPECT_EQ(find_first_step(aircraft), (Tile_coordinate{0, 9}));
     EXPECT_EQ(find_first_step(aircraft, make_distance_settings()).value_or(Tile_coordinate{0, 7}), (Tile_coordinate{0, 7}));
+}
+
+// Hiding, disbanding and shelling. Only the units that a test adds and the cities are there.
+class Bot_feature : public Bot_way
+{
+protected:
+    [[nodiscard]] auto add_resting(const unit_t type, const Tile_coordinate position) -> unit_id_t
+    {
+        const unit_id_t unit = add(0, type, position);
+        state.find_unit(unit)->move_points = 0;
+        return unit;
+    }
+
+    // The round of player 0, and then that of player 1 without commands
+    [[nodiscard]] auto play_round_of(Bot& bot) -> std::vector<Game_command>
+    {
+        std::vector<Game_command> commands;
+        Player_view               view;
+        events.clear();
+        for (int i = 0; i < 1000; ++i) {
+            make_player_view(get_tiles(), state, 0, events, view);
+            bot.on_view(view);
+            const Game_command   command = bot.next_command(view);
+            const Command_result result  = execute(get_tiles(), state, 0, command, events);
+            EXPECT_EQ(result, Command_result::ok) << c_str(result);
+            bot.on_result(result);
+            if (std::holds_alternative<End_round_command>(command)) {
+                break;
+            }
+            commands.push_back(command);
+        }
+        EXPECT_EQ(execute(get_tiles(), state, 1, End_round_command{}, events), Command_result::ok);
+        return commands;
+    }
+
+    [[nodiscard]] auto play_round_of() -> std::vector<Game_command>
+    {
+        Bot bot{get_tiles(), 1, 0};
+        return play_round_of(bot);
+    }
+
+    template <typename T>
+    [[nodiscard]] static auto find_commands(const std::vector<Game_command>& commands) -> std::vector<T>
+    {
+        std::vector<T> found;
+        for (const Game_command& command : commands) {
+            if (const T* const of_type = std::get_if<T>(&command)) {
+                found.push_back(*of_type);
+            }
+        }
+        return found;
+    }
+
+    [[nodiscard]] static auto is_hiding(const std::vector<Game_command>& commands, const unit_id_t unit) -> bool
+    {
+        const std::vector<Set_mode_command> changes = find_commands<Set_mode_command>(commands);
+        return std::find(changes.begin(), changes.end(), Set_mode_command{.unit = unit, .mode = Unit_mode::low}) != changes.end();
+    }
+
+    static constexpr terrain_t forest     = 41;
+    static constexpr terrain_t river      = 5;
+    static constexpr unit_t    heavy_aa   = 24; // sees 4 hexes
+    static constexpr unit_t    submarine  = 22;
+    static constexpr unit_t    destroyer  = 17;
+    static constexpr unit_t    battleship = 20;
+    static constexpr unit_t    settler    = 1;
+
+    const Tile_coordinate two_south  {10, 14};
+    const Tile_coordinate three_south{10, 15};
+};
+
+TEST_F(Bot_feature, a_resting_unit_hides_from_a_stronger_enemy)
+{
+    set_known_terrain(field, forest);
+    const unit_id_t unit = add_resting(infantry_unit_type, field);
+    static_cast<void>(add(1, mech_inf, two_south));
+    const Game_state start = state;
+    EXPECT_TRUE(is_hiding(play_round_of(), unit));
+
+    state = start;
+    Bot plain_bot{get_tiles(), 1, 0, make_plain_settings()};
+    EXPECT_TRUE(find_commands<Set_mode_command>(play_round_of(plain_bot)).empty());
+
+    state = start;
+    state.turn = state.parameters.protection_turn_count - 1; // nobody attacks before the next turn of the unit
+    EXPECT_FALSE(is_hiding(play_round_of(), unit));
+}
+
+TEST_F(Bot_feature, a_unit_stays_up_without_a_stronger_enemy_in_reach)
+{
+    set_known_terrain(field, forest);
+    const unit_id_t  unit  = add_resting(infantry_unit_type, field);
+    const Game_state start = state;
+    EXPECT_FALSE(is_hiding(play_round_of(), unit));
+
+    static_cast<void>(add(1, settler, two_south)); // loses against it
+    EXPECT_FALSE(is_hiding(play_round_of(), unit));
+
+    state = start;
+    static_cast<void>(add_resting(heavy_aa, {11, 12}));
+    static_cast<void>(add(1, mech_inf, {10, 0}));  // 4 hexes away over the edge of the map
+    EXPECT_FALSE(is_hiding(play_round_of(), unit));
+}
+
+TEST_F(Bot_feature, the_eyes_of_a_gun_stay_up)
+{
+    set_known_terrain(field, forest);
+    const unit_id_t eyes = add_resting(infantry_unit_type, field);
+    static_cast<void>(add(1, mech_inf, two_south));
+    const Game_state start = state;
+    static_cast<void>(add_resting(artillery, {10, 9})); // 5 hexes from the enemy, sees 2
+    EXPECT_FALSE(is_hiding(play_round_of(), eyes));
+
+    state = start;
+    static_cast<void>(add_resting(artillery, {0, 6})); // out of range
+    EXPECT_TRUE(is_hiding(play_round_of(), eyes));
+}
+
+// An enemy that stays, or comes and goes. The unit looks whether the enemy is still there, each time after twice as many rounds.
+TEST_F(Bot_feature, a_unit_does_not_go_up_and_down)
+{
+    state.map.hex_circle(field, 0, 1, [this](const Tile_coordinate position) -> void { set_known_terrain(position, forest); }); // no way out while hidden
+    for (const int period : {100, 1, 3, 5}) {
+        const Game_state start = state;
+        const unit_id_t  unit  = add(0, infantry_unit_type, field);
+        const unit_id_t  enemy = add(1, mech_inf, two_south);
+        Bot              bot{get_tiles(), 1, 0};
+        int              change_count = 0;
+        for (int round = 0; round < 60; ++round) {
+            for (const Unit& other : std::vector<Unit>{state.units}) { // what the city has built
+                if ((other.player == 0) && (other.id != unit) && !is_city(get_tiles(), other)) {
+                    state.remove_unit(other.id);
+                }
+            }
+            state.find_unit(unit)->move_points = 0;
+            state.find_unit(enemy)->location   = ((round / period) % 2 == 0) ? two_south : Tile_coordinate{10, 2};
+            change_count += static_cast<int>(find_commands<Set_mode_command>(play_round_of(bot)).size());
+            EXPECT_TRUE((period != 100) || (state.find_unit(unit)->mode == Unit_mode::low)) << round; // whenever the enemy can come
+        }
+        EXPECT_GE(change_count, 1) << period;
+        EXPECT_LE(change_count, 9) << period;
+        GTEST_LOG_(INFO) << "period " << period << ": " << change_count << " changes in 60 rounds";
+        state = start;
+    }
+}
+
+TEST_F(Bot_feature, a_hidden_unit_in_danger_stays_but_for_a_free_city)
+{
+    set_known_terrain(field, forest);
+    const unit_id_t unit = add(0, infantry_unit_type, field);
+    state.find_unit(unit)->mode        = Unit_mode::low;
+    state.find_unit(unit)->move_points = 20;
+    static_cast<void>(add(1, mech_inf, two_south));
+    static_cast<void>(add_resting(fighter, {12, 13})); // sees the enemy
+    state.remove_unit(cities[1]); // out of sight it looks like a free one
+    set_known_terrain(get_city_location(1), Terrain_default);
+    const Game_state start = state;
+    static_cast<void>(play_round_of());
+    EXPECT_EQ(state.find_unit(unit)->location, field);
+
+    state = start;
+    set_known_terrain({10, 11}, find_city_terrain(2));
+    static_cast<void>(play_round_of());
+    EXPECT_NE(state.find_unit(unit), nullptr);
+    EXPECT_TRUE(has_own_city(get_tiles(), state, 0, {10, 11}) || (state.find_unit(unit)->location == Tile_coordinate{10, 11}));
+}
+
+TEST_F(Bot_feature, a_hidden_unit_comes_up_when_the_enemy_is_gone)
+{
+    set_known_terrain(field, forest);
+    const unit_id_t unit  = add_resting(infantry_unit_type, field);
+    const unit_id_t enemy = add(1, mech_inf, two_south);
+    Bot             bot{get_tiles(), 1, 0};
+    EXPECT_TRUE(is_hiding(play_round_of(bot), unit));
+    state.remove_unit(enemy);
+    for (int round = 0; round < 6; ++round) {
+        static_cast<void>(play_round_of(bot));
+    }
+    EXPECT_EQ(state.find_unit(unit)->mode, Unit_mode::normal);
+}
+
+class Bot_submarine : public Bot_feature
+{
+protected:
+    void SetUp() override
+    {
+        Bot_feature::SetUp();
+        state.map.for_each_tile(
+            [this](const Tile_coordinate position) -> void {
+                if ((position.y >= 7) && (position.y <= 15)) {
+                    set_known_terrain(position, water);
+                }
+            }
+        );
+    }
+};
+
+TEST_F(Bot_submarine, dives_before_it_fires_and_hits_what_it_does_not_see_any_more)
+{
+    const unit_id_t boat = add_resting(submarine, {10, 9});
+    static_cast<void>(add(1, battleship, {10, 12}));
+    const Game_state                start    = state;
+    const std::vector<Game_command> commands = play_round_of();
+    ASSERT_GE(commands.size(), 1u);
+    EXPECT_TRUE(is_hiding(commands, boat));
+    const std::vector<Ranged_attack_command> shots = find_commands<Ranged_attack_command>(commands);
+    ASSERT_EQ(shots.size(), 2u);
+    EXPECT_EQ(shots.front(), (Ranged_attack_command{.unit = boat, .target = {10, 12}}));
+    EXPECT_EQ(state.find_unit(boat)->mode, Unit_mode::low);
+
+    state = start;
+    Bot plain_bot{get_tiles(), 1, 0, make_plain_settings()};
+    EXPECT_FALSE(is_hiding(play_round_of(plain_bot), boat));
+}
+
+TEST_F(Bot_submarine, stays_up_where_only_that_reaches_the_enemy)
+{
+    const unit_id_t boat = add_resting(submarine, {10, 8});
+    static_cast<void>(add_resting(destroyer, {0, 8}));
+    static_cast<void>(add(1, battleship, {10, 12})); // 4 hexes away, and nobody who could come
+    state.units.back().mode = Unit_mode::normal;
+    static_cast<void>(add_resting(destroyer, {11, 9})); // sees it
+    const std::vector<Game_command> commands = play_round_of();
+    const std::vector<Ranged_attack_command> shots = find_commands<Ranged_attack_command>(commands);
+    EXPECT_TRUE(std::any_of(shots.begin(), shots.end(), [boat](const Ranged_attack_command& shot) -> bool { return shot.unit == boat; }));
+}
+
+TEST_F(Bot_submarine, dives_before_it_comes_into_the_reach_of_an_enemy)
+{
+    const unit_id_t boat = add(0, submarine, {10, 8});
+    static_cast<void>(add_resting(destroyer, {12, 9})); // sees 4 hexes
+    static_cast<void>(add(1, destroyer, {10, 12}));
+    const std::vector<Game_command> commands = play_round_of();
+    bool is_low = false;
+    for (const Game_command& command : commands) {
+        const Set_mode_command* const mode = std::get_if<Set_mode_command>(&command);
+        const Move_command* const     move = std::get_if<Move_command>(&command);
+        is_low = is_low || ((mode != nullptr) && (mode->unit == boat));
+        EXPECT_FALSE((move != nullptr) && (move->unit == boat) && !is_low);
+    }
+    EXPECT_TRUE(is_low);
+}
+
+TEST_F(Bot_submarine, stays_up_without_an_enemy)
+{
+    const unit_id_t boat = add(0, submarine, {10, 9});
+    EXPECT_FALSE(is_hiding(play_round_of(), boat));
+}
+
+class Bot_limit : public Bot_feature
+{
+protected:
+    void SetUp() override
+    {
+        Bot_feature::SetUp();
+        state.players[0].technology = 60;
+        Unit& city = *state.find_unit(cities[0]);
+        city.production          = heavy_panzer;
+        city.production_progress = 100;
+        static_cast<void>(add(1, heavy_panzer, {10, 12}));
+        static_cast<void>(add(1, heavy_panzer, {12, 12}));
+        eyes = add_resting(heavy_panzer, {11, 10});
+    }
+
+    // With the type that the city prefers at the limit
+    void fill_with_best()
+    {
+        const Game_state start = state;
+        fill(infantry_unit_type);
+        static_cast<void>(play_round_of());
+        const unit_t best = state.find_unit(cities[0])->production;
+        state = start;
+        state.find_unit(eyes)->type = best;
+        fill(best);
+    }
+
+    unit_id_t eyes{no_unit_id}; // sees the enemies
+
+    void fill(const unit_t type)
+    {
+        // Two in each hex count for the limit only
+        state.map.for_each_tile(
+            [this, type](const Tile_coordinate position) -> void {
+                for (int i = 0; i < 2; ++i) {
+                    const bool is_free = (position.x >= 15) && (position.y >= 2) && (position.y <= 14);
+                    if (is_free && (state.get_unit_count(0) < max_unit_count)) {
+                        static_cast<void>(add_resting(type, position));
+                    }
+                }
+            }
+        );
+        for (int i = 0; state.get_unit_count(0) < max_unit_count; ++i) {
+            static_cast<void>(add_resting(type, {static_cast<coordinate_t>(i % 5), static_cast<coordinate_t>(8 + ((i / 5) % 7))}));
+        }
+    }
+};
+
+TEST_F(Bot_limit, makes_room_for_a_better_unit)
+{
+    fill(infantry_unit_type);
+    const Game_state start = state;
+    const std::vector<Disband_command> disbanded = find_commands<Disband_command>(play_round_of());
+    ASSERT_EQ(disbanded.size(), 1u); // one city waits
+    EXPECT_EQ(start.find_unit(disbanded.front().unit)->type, infantry_unit_type);
+
+    state = start;
+    Bot plain_bot{get_tiles(), 1, 0, make_plain_settings()};
+    EXPECT_TRUE(find_commands<Disband_command>(play_round_of(plain_bot)).empty());
+}
+
+TEST_F(Bot_limit, keeps_its_units_while_there_is_room)
+{
+    fill(infantry_unit_type);
+    state.remove_unit(state.units.back().id);
+    EXPECT_TRUE(find_commands<Disband_command>(play_round_of()).empty());
+}
+
+TEST_F(Bot_limit, keeps_its_units_when_the_city_has_nothing_better)
+{
+    fill_with_best();
+    EXPECT_TRUE(find_commands<Disband_command>(play_round_of()).empty());
+}
+
+TEST_F(Bot_limit, keeps_its_last_capturer)
+{
+    const unit_id_t  first = add_resting(infantry_unit_type, {15, 1});
+    const Game_state start = state;
+    fill_with_best();
+    EXPECT_TRUE(find_commands<Disband_command>(play_round_of()).empty());
+
+    state = start;
+    const unit_id_t second = add_resting(infantry_unit_type, {16, 1});
+    fill_with_best();
+    const std::vector<Disband_command> disbanded = find_commands<Disband_command>(play_round_of());
+    ASSERT_EQ(disbanded.size(), 1u);
+    EXPECT_TRUE((disbanded.front().unit == first) || (disbanded.front().unit == second));
+}
+
+TEST_F(Bot_limit, keeps_the_guard_of_a_city_and_who_is_next_to_an_enemy)
+{
+    static_cast<void>(add_resting(infantry_unit_type, get_city_location(0)));
+    static_cast<void>(add_resting(infantry_unit_type, {10, 11}));
+    fill_with_best();
+    EXPECT_TRUE(find_commands<Disband_command>(play_round_of()).empty());
+}
+
+class Bot_shelling : public Bot_feature
+{
+protected:
+    // A river around the world between the cities in the north and an enemy in the south, with one bridge
+    void SetUp() override
+    {
+        Bot_feature::SetUp();
+        for (coordinate_t x = 0; x < 20; ++x) {
+            set_known_terrain({x, 8},  river);
+            set_known_terrain({x, 15}, river);
+        }
+        set_known_terrain(bridge, Terrain_bridges[direction_north]);
+        gun = add(0, heavy_gun, get_city_location(0));     // 4 hexes from the bridge
+        static_cast<void>(add_resting(heavy_aa, {2, 6})); // sees the bridge, but not the enemies
+        for (coordinate_t x = 0; x < 4; ++x) {
+            static_cast<void>(add(1, heavy_panzer, {x, 13}));
+        }
+        state.remove_unit(cities[1]); // nothing in the north for the own units to go to
+        state.parameters.protection_turn_count = 0;
+    }
+
+    // The bot has seen the enemies, and does not see them any more
+    void show_enemies(Bot& bot)
+    {
+        const unit_id_t eyes = add(0, fighter, {2, 11});
+        Player_view     view;
+        make_player_view(get_tiles(), state, 0, {}, view);
+        EXPECT_GE(view.enemy_units.size(), 4u);
+        bot.on_view(view);
+        state.remove_unit(eyes);
+    }
+
+    // Until the bridge is broken, but not for longer than the bot remembers the enemies
+    [[nodiscard]] auto count_shells(Bot& bot, const int round_count) -> int
+    {
+        int count = 0;
+        show_enemies(bot);
+        for (int round = 0; round < round_count; ++round) {
+            for (const Ranged_attack_command& shot : find_commands<Ranged_attack_command>(play_round_of(bot))) {
+                count += (shot.target == bridge) ? 1 : 0;
+            }
+            show_enemies(bot);
+        }
+        return count;
+    }
+
+    [[nodiscard]] auto is_bridge_broken() const -> bool
+    {
+        return get_terrain_type_at(get_tiles(), state.map, bridge).strength == 0;
+    }
+
+    const Tile_coordinate bridge{0, 8};
+    unit_id_t             gun{no_unit_id};
+};
+
+TEST_F(Bot_shelling, breaks_the_bridge_that_stronger_enemies_need_and_stops)
+{
+    const Game_state start = state;
+    Bot              bot{get_tiles(), 1, 0};
+    EXPECT_GT(count_shells(bot, 4), 0);
+    EXPECT_TRUE(is_bridge_broken());
+    EXPECT_EQ(count_shells(bot, 2), 0);
+
+    state = start;
+    Bot plain_bot{get_tiles(), 1, 0, make_plain_settings()};
+    EXPECT_EQ(count_shells(plain_bot, 4), 0);
+}
+
+TEST_F(Bot_shelling, keeps_the_bridge_that_own_units_need)
+{
+    for (coordinate_t x = 4; x < 10; ++x) {
+        static_cast<void>(add_resting(heavy_panzer, {x, 5}));
+    }
+    Bot bot{get_tiles(), 1, 0};
+    EXPECT_EQ(count_shells(bot, 2), 0);
+}
+
+TEST_F(Bot_shelling, keeps_its_ammunition_away_from_a_city)
+{
+    Unit& unit = *state.find_unit(gun);
+    unit.location    = {0, 5};
+    unit.move_points = 0;
+    unit.ammunition  = get_tiles().get_unit_type(heavy_gun).ranged_attack_ammo / 2;
+    Bot bot{get_tiles(), 1, 0};
+    EXPECT_EQ(count_shells(bot, 1), 0);
+}
+
+// Terrain with a unit on it is not damaged, and the bot is not told why
+TEST_F(Bot_shelling, gives_up_when_nothing_happens)
+{
+    const unit_id_t hidden = add(1, infantry_unit_type, bridge);
+    Bot             bot{get_tiles(), 1, 0};
+    state.find_unit(hidden)->mode = Unit_mode::low;
+    int count = 0;
+    for (int round = 0; round < 12; ++round) {
+        state.find_unit(hidden)->hit_points = 1000;
+        for (Unit& unit : state.units) {
+            unit.move_points = 0; // nobody goes next to it and sees it
+        }
+        count += count_shells(bot, 1);
+    }
+    EXPECT_EQ(count, Bot_settings{}.shell_limit);
 }
 
 } // namespace hextiles::test

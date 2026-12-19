@@ -4,6 +4,7 @@
 #include "bot.hpp"
 #include "game_recording.hpp"
 #include "player_view.hpp"
+#include "rule_helpers.hpp"
 #include "replay.hpp"
 #include "state_hash.hpp"
 #include "stream.hpp"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdlib>
 #include <map>
 #include <string>
 #include <vector>
@@ -21,6 +23,47 @@ namespace {
 
 constexpr int small_turn_limit   = 150;
 constexpr int shipped_turn_limit = 40;
+
+// How often a player used what a bot can leave out
+class Feature_uses
+{
+public:
+    void add(const Feature_uses& other)
+    {
+        hide_count           += other.hide_count;
+        rise_count           += other.rise_count;
+        disband_count        += other.disband_count;
+        terrain_shot_count   += other.terrain_shot_count;
+        terrain_damage_count += other.terrain_damage_count;
+        blind_shot_count     += other.blind_shot_count;
+        low_attack_count     += other.low_attack_count;
+        for (std::size_t mode = 0; mode < 2; ++mode) {
+            covered_counts [mode] += other.covered_counts [mode];
+            survivor_counts[mode] += other.survivor_counts[mode];
+        }
+    }
+
+    int hide_count          {0};
+    int rise_count          {0};
+    int disband_count       {0};
+    int terrain_shot_count  {0};
+    int terrain_damage_count{0};
+    int blind_shot_count    {0}; // at a unit that the player does not see
+    int low_attack_count    {0}; // and shots
+
+    // By Unit_mode: units on terrain where they can be low with an enemy unit nearby at the end of a round, and those that live 3 turns later
+    std::array<int, 2> covered_counts {};
+    std::array<int, 2> survivor_counts{};
+};
+
+class Covered_unit
+{
+public:
+    unit_id_t unit  {no_unit_id};
+    int       player{0};
+    int       turn  {0};
+    Unit_mode mode  {Unit_mode::normal};
+};
 
 class Bot_game
 {
@@ -37,10 +80,101 @@ public:
     std::array<int, max_player_count>                   terrain_losses{}; // units, for each player
     std::array<int, max_player_count>                   fuel_losses   {};
     std::array<int, max_player_count>                   stuck_counts  {}; // ships without fuel at the end
+    std::array<Feature_uses, max_player_count>          uses;
 };
 
+constexpr int covered_distance = 4;
+constexpr int covered_turns    = 3;
+
+void add_covered_units(const Game_state& state, const int player, std::vector<Covered_unit>& covered_units)
+{
+    for (const Unit& unit : state.units) {
+        if ((unit.player != player) || (unit.carrier != no_unit_id) || !can_be_low(get_tiles().get_unit_type(unit.type), get_terrain_type_at(get_tiles(), state.map, unit.location))) {
+            continue;
+        }
+        const bool has_enemy = std::any_of(
+            state.units.begin(), state.units.end(),
+            [&state, &unit](const Unit& other) -> bool {
+                return (other.player != unit.player) && !is_city(get_tiles(), other) && (state.map.distance(unit.location, other.location) <= covered_distance);
+            }
+        );
+        if (has_enemy) {
+            covered_units.push_back(Covered_unit{.unit = unit.id, .player = player, .turn = state.turn, .mode = unit.mode});
+        }
+    }
+}
+
+void count_survivors(const Game_state& state, std::vector<Covered_unit>& covered_units, std::array<Feature_uses, max_player_count>& uses)
+{
+    std::erase_if(
+        covered_units,
+        [&state, &uses](const Covered_unit& covered) -> bool {
+            if ((state.turn - covered.turn) < covered_turns) {
+                return false;
+            }
+            Feature_uses& player_uses = uses[static_cast<std::size_t>(covered.player)];
+            player_uses.covered_counts [static_cast<std::size_t>(covered.mode)] += 1;
+            player_uses.survivor_counts[static_cast<std::size_t>(covered.mode)] += (state.find_unit(covered.unit) != nullptr) ? 1 : 0;
+            return true;
+        }
+    );
+}
+
+void count_use(const Game_state& state, const Player_view& view, const Game_command& command, Feature_uses& uses)
+{
+    const auto has_enemy = [&state, &view](const Tile_coordinate position) -> bool {
+        return std::any_of(state.units.begin(), state.units.end(), [&view, position](const Unit& unit) -> bool { return (unit.player != view.player) && (unit.location == position); });
+    };
+    const auto count_attack = [&state, &uses](const unit_id_t unit) -> void { uses.low_attack_count += (state.find_unit(unit)->mode == Unit_mode::low) ? 1 : 0; };
+    if (const Set_mode_command* mode = std::get_if<Set_mode_command>(&command)) {
+        uses.hide_count += (mode->mode == Unit_mode::low)    ? 1 : 0;
+        uses.rise_count += (mode->mode == Unit_mode::normal) ? 1 : 0;
+    } else if (std::holds_alternative<Disband_command>(command)) {
+        ++uses.disband_count;
+    } else if (const Move_command* move = std::get_if<Move_command>(&command)) {
+        if (has_enemy(move->target)) {
+            count_attack(move->unit);
+        }
+    } else if (const Ranged_attack_command* shot = std::get_if<Ranged_attack_command>(&command)) {
+        const bool is_seen = std::any_of(view.enemy_units.begin(), view.enemy_units.end(), [shot](const Enemy_unit& enemy) -> bool { return enemy.location == shot->target; });
+        uses.terrain_shot_count += has_enemy(shot->target) ? 0 : 1;
+        uses.blind_shot_count   += (has_enemy(shot->target) && !is_seen) ? 1 : 0;
+        count_attack(shot->unit);
+    }
+}
+
+// Units that each player has from the start
+class Crowd
+{
+public:
+    unit_t type {0};
+    int    count{0};
+};
+
+void add_crowd(const Crowd& crowd, Game_state& state)
+{
+    const Unit_type& type = get_tiles().get_unit_type(crowd.type);
+    for (int player = 0; player < state.get_player_count(); ++player) {
+        const Tile_coordinate center = std::find_if(state.units.begin(), state.units.end(), [player](const Unit& unit) -> bool { return unit.player == player; })->location;
+        int                   count  = 0;
+        for (int radius = 1; (count < crowd.count) && (radius < 15); ++radius) {
+            state.map.hex_circle(
+                center, radius, radius,
+                [&crowd, &type, &state, &count, player](const Tile_coordinate position) -> void {
+                    const Terrain_type& terrain   = get_terrain_type_at(get_tiles(), state.map, position);
+                    const bool          can_stand = ((terrain.move_type_allow_mask & type.move_type_bits) != 0u) && (terrain.threat <= type.terrain_defense); // and can leave
+                    if ((count < crowd.count) && can_stand && !is_city_terrain(get_tiles(), state.map, position) && (count_hex_units(state, position) == 0)) {
+                        state.add_unit(get_tiles(), player, crowd.type, position);
+                        ++count;
+                    }
+                }
+            );
+        }
+    }
+}
+
 // Each bot gets make_player_view() of its turn and its commands go to execute(); no network
-void play_bots(const Map& map, const Game_parameters& parameters, const int player_count, const uint64_t bot_seed, const int turn_limit, Bot_game& out_game, const std::vector<Bot_settings>& settings = {})
+void play_bots(const Map& map, const Game_parameters& parameters, const int player_count, const uint64_t bot_seed, const int turn_limit, Bot_game& out_game, const std::vector<Bot_settings>& settings = {}, const std::vector<Crowd>& crowds = {})
 {
     std::vector<std::string>     names;
     std::vector<Recorded_player> players;
@@ -52,6 +186,10 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
     out_game.recording = Game_recording{.header = make_recording_header(get_tiles(), map, parameters, players)};
     Game_state state;
     ASSERT_EQ(create_game(get_tiles(), map, parameters, names, state), Setup_result::ok);
+    for (const Crowd& crowd : crowds) {
+        add_crowd(crowd, state); // the recording does not have these units
+    }
+    std::vector<Covered_unit> covered_units;
     std::vector<Bot> bots;
     bots.reserve(static_cast<std::size_t>(player_count));
     for (int player = 0; player < player_count; ++player) {
@@ -72,6 +210,10 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
         const Game_command                          command = bots[static_cast<std::size_t>(player)].next_command(view);
         out_game.decide_times[static_cast<std::size_t>(player)]  += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         out_game.decide_counts[static_cast<std::size_t>(player)] += 1;
+        count_use(state, view, command, out_game.uses[static_cast<std::size_t>(player)]);
+        if (std::holds_alternative<End_round_command>(command)) {
+            add_covered_units(state, player, covered_units);
+        }
         const std::size_t    count   = out_game.recording.commands.size();
         const Command_result result  = execute_and_record(get_tiles(), state, player, Command_issuer::player, command, out_game.recording, events);
         bots[static_cast<std::size_t>(player)].on_result(result);
@@ -81,7 +223,11 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
             ASSERT_LT(out_game.refused_count, 100000) << "the bots keep sending refused commands";
             continue;
         }
+        count_survivors(state, covered_units, out_game.uses);
         for (const Game_event& event : events) {
+            if (event.type == Event_type::terrain_damaged) {
+                ++out_game.uses[static_cast<std::size_t>(event.player)].terrain_damage_count;
+            }
             if (event.type == Event_type::production_finished) {
                 ++out_game.built[static_cast<std::size_t>(event.player)][event.unit_type];
             }
@@ -136,10 +282,10 @@ void expect_winner(const Map& map, const Game_parameters& parameters, const int 
     return parameters;
 }
 
-[[nodiscard]] auto read_shipped_map() -> Map
+[[nodiscard]] auto read_map(const std::string& path) -> Map
 {
     Map              map;
-    File_read_stream file{std::string{HEXTILES_TEST_RESOURCE_DIR} + "/map_new"};
+    File_read_stream file{path};
     map.read(file);
     return map;
 }
@@ -166,7 +312,7 @@ TEST(Bot, two_bots_play_the_shipped_map_without_refused_commands)
     Game_parameters parameters;
     parameters.seed = 7;
     Bot_game        game;
-    play_bots(read_shipped_map(), parameters, 2, 7, shipped_turn_limit, game);
+    play_bots(read_map(std::string{HEXTILES_TEST_RESOURCE_DIR} + "/map_new"), parameters, 2, 7, shipped_turn_limit, game);
     ASSERT_FALSE(HasFatalFailure());
     GTEST_LOG_(INFO) << "shipped map: " << game.recording.commands.size() << " commands, " << game.refused_count << " refused, turn " << game.turn;
     for (std::size_t player = 0; player < 2; ++player) {
@@ -291,10 +437,122 @@ TEST(Bot, a_refused_command_makes_its_unit_done_for_the_round)
     return parameters;
 }
 
+// Land around a sea with ports on both shores, so that ships meet and the game can be won on land
+[[nodiscard]] auto make_sea_map() -> Map
+{
+    constexpr terrain_t coast      = 6;
+    constexpr terrain_t deep_water = 1;
+    Map map = make_map(36, 30, Terrain_default);
+    map.for_each_tile(
+        [&map](const Tile_coordinate position) -> void {
+            if ((position.y >= 9) && (position.y <= 21)) {
+                const bool is_coast = (position.y <= 10) || (position.y >= 20);
+                map.set_terrain_tile(position, get_tiles().get_terrain_tile_from_terrain(is_coast ? coast : deep_water));
+            }
+        }
+    );
+    return map;
+}
+
+// Two rivers that only bridges cross
+[[nodiscard]] auto make_river_map() -> Map
+{
+    constexpr terrain_t river = 5;
+    Map map = make_map(36, 30, Terrain_default);
+    map.for_each_tile(
+        [&map](const Tile_coordinate position) -> void {
+            if ((position.x % 18) == 9) {
+                const bool is_bridge = (position.y % 10) == 5;
+                map.set_terrain_tile(position, get_tiles().get_terrain_tile_from_terrain(is_bridge ? Terrain_bridges[direction_north_east] : river));
+            }
+        }
+    );
+    return map;
+}
+
 enum class Map_kind : unsigned int {
     small_map = 0,
-    continent
+    continent,
+    sea,
+    river,
+    crowd, // the continent, with nearly as many units as a player can have
+    fleet, // the sea, with submarines and large ships from the start
+    file   // HEXTILES_MAP names the file of a map whose land is connected
 };
+
+[[nodiscard]] auto c_str(const Map_kind kind) -> const char*
+{
+    switch (kind) {
+        case Map_kind::small_map: return "Small map";
+        case Map_kind::continent: return "Continent";
+        case Map_kind::sea:       return "Sea";
+        case Map_kind::river:     return "River";
+        case Map_kind::crowd:     return "Crowd";
+        case Map_kind::fleet:     return "Fleet";
+        case Map_kind::file:      return "File";
+    }
+    return "?";
+}
+
+[[nodiscard]] auto make_comparison_map(const Map_kind kind) -> Map
+{
+    switch (kind) {
+        case Map_kind::small_map: return make_small_map();
+        case Map_kind::sea:       return make_sea_map();
+        case Map_kind::fleet:     return make_sea_map();
+        case Map_kind::river:     return make_river_map();
+        case Map_kind::file:      return read_map(std::getenv("HEXTILES_MAP"));
+        default:                  return make_continent_map();
+    }
+}
+
+[[nodiscard]] auto make_comparison_parameters(const Map_kind kind, const uint64_t seed) -> Game_parameters
+{
+    if (kind == Map_kind::small_map) {
+        return make_small_parameters(seed, 2);
+    }
+    Game_parameters parameters = make_continent_parameters(seed);
+    if ((kind == Map_kind::crowd) || (kind == Map_kind::fleet)) {
+        parameters.starting_technology = 50;
+    }
+    if (kind == Map_kind::crowd) {
+        parameters.max_turn_count = 60; // then the cities decide, so that no game goes on for long with so many units
+    }
+    if ((kind == Map_kind::sea) || (kind == Map_kind::fleet)) {
+        parameters.coastal_city_count = 12;
+        parameters.land_city_count    = 2;
+    }
+    return parameters;
+}
+
+[[nodiscard]] auto make_comparison_crowds(const Map_kind kind) -> std::vector<Crowd>
+{
+    constexpr unit_t cruiser    = 18;
+    constexpr unit_t carrier    = 19;
+    constexpr unit_t battleship = 20;
+    constexpr unit_t submarine  = 22;
+    switch (kind) {
+        case Map_kind::crowd: return {Crowd{.type = infantry_unit_type, .count = 230}};
+        case Map_kind::fleet: return {Crowd{.type = submarine, .count = 8}, Crowd{.type = battleship, .count = 2}, Crowd{.type = cruiser, .count = 2}, Crowd{.type = carrier, .count = 2}};
+        default:              return {};
+    }
+}
+
+// The cities and units that each player has left, and those of them that are hidden
+[[nodiscard]] auto describe_players(const Game_state& state) -> std::string
+{
+    std::vector<Player_count> counts;
+    count_players(get_tiles(), state, counts);
+    std::string text;
+    for (int player = 0; player < state.get_player_count(); ++player) {
+        const Player_count&  count     = counts[static_cast<std::size_t>(player)];
+        const std::ptrdiff_t low_count = std::count_if(
+            state.units.begin(), state.units.end(), [player](const Unit& unit) -> bool { return (unit.player == player) && (unit.mode == Unit_mode::low); }
+        );
+        text += "; player " + std::to_string(player) + " has " + std::to_string(count.cities) + " cities, " + std::to_string(count.units) + " units, " + std::to_string(low_count) + " hidden";
+    }
+    return text;
+}
 
 class Comparison_result
 {
@@ -309,18 +567,22 @@ public:
     std::array<int, 2>                   terrain_losses{}; // old, new
     std::array<int, 2>                   fuel_losses   {};
     std::array<int, 2>                   stuck_counts  {};
+    std::array<Feature_uses, 2>          uses;
 };
 
-void compare(const Map& map, const Map_kind kind, const Bot_settings& opponent, const int seed_count, const int turn_limit, Comparison_result& out, const Bot_settings& challenger = Bot_settings{}, const int first_seed = 1)
+void compare(const Map_kind kind, const Bot_settings& opponent, const int seed_count, Comparison_result& out, const Bot_settings& challenger = Bot_settings{}, const int first_seed = 1)
 {
+    constexpr int turn_limit = 200;
+    const Map     map        = make_comparison_map(kind);
+    const std::vector<Crowd> crowds = make_comparison_crowds(kind);
     for (int seed = first_seed; seed < (first_seed + seed_count); ++seed) {
         for (int new_seat = 0; new_seat < 2; ++new_seat) {
             std::vector<Bot_settings> settings(2, opponent);
             settings[static_cast<std::size_t>(new_seat)] = challenger;
             const uint64_t        game_seed  = static_cast<uint64_t>(seed);
-            const Game_parameters parameters = (kind == Map_kind::continent) ? make_continent_parameters(game_seed) : make_small_parameters(game_seed, 2);
+            const Game_parameters parameters = make_comparison_parameters(kind, game_seed);
             Bot_game              game;
-            play_bots(map, parameters, 2, game_seed, turn_limit, game, settings);
+            play_bots(map, parameters, 2, game_seed, turn_limit, game, settings, crowds);
             ASSERT_FALSE(testing::Test::HasFatalFailure());
             ++out.games[static_cast<std::size_t>(new_seat)];
             out.wins[static_cast<std::size_t>(new_seat)] += (game.winner == new_seat) ? 1 : 0;
@@ -333,13 +595,25 @@ void compare(const Map& map, const Map_kind kind, const Bot_settings& opponent, 
                 out.terrain_losses[side] += game.terrain_losses[seat];
                 out.fuel_losses   [side] += game.fuel_losses   [seat];
                 out.stuck_counts  [side] += game.stuck_counts  [seat];
+                out.uses          [side].add(game.uses[seat]);
                 for (const std::pair<const unit_t, int>& entry : game.built[seat]) {
                     out.built[side][entry.first] += entry.second;
                 }
             }
-            GTEST_LOG_(INFO) << "seed " << seed << ", new bot in seat " << new_seat << ": winner " << game.winner << " in turn " << game.turn;
+            GTEST_LOG_(INFO) << "seed " << seed << ", new bot in seat " << new_seat << ": winner " << game.winner << " in turn " << game.turn << describe_players(game.final_state);
         }
     }
+}
+
+[[nodiscard]] auto describe_uses(const Feature_uses& uses) -> std::string
+{
+    const auto describe_survivors = [&uses](const Unit_mode mode) -> std::string {
+        const std::size_t index = static_cast<std::size_t>(mode);
+        return std::to_string(uses.survivor_counts[index]) + " of " + std::to_string(uses.covered_counts[index]);
+    };
+    return "hid " + std::to_string(uses.hide_count) + ", came up " + std::to_string(uses.rise_count) + ", attacked hidden " + std::to_string(uses.low_attack_count) +
+        " (" + std::to_string(uses.blind_shot_count) + " without sight), disbanded " + std::to_string(uses.disband_count) + ", fired at terrain " + std::to_string(uses.terrain_shot_count) +
+        " and damaged it " + std::to_string(uses.terrain_damage_count) + "; near an enemy lived on " + describe_survivors(Unit_mode::low) + " hidden and " + describe_survivors(Unit_mode::normal) + " others";
 }
 
 void log_comparison(const std::string& name, const Comparison_result& result)
@@ -347,15 +621,24 @@ void log_comparison(const std::string& name, const Comparison_result& result)
     GTEST_LOG_(INFO) << name << ": the new bot wins " << result.wins[0] << " of " << result.games[0] << " in seat 0 and " << result.wins[1] << " of "
                      << result.games[1] << " in seat 1, " << result.stalemate_count << " without a winner, " << result.refused_count << " refused";
     for (std::size_t side = 0; side < 2; ++side) {
-        GTEST_LOG_(INFO) << name << ", " << ((side == 0) ? "old" : "new") << " bot: " << (result.times[side] / result.counts[side]) << " ms per command, lost " << result.terrain_losses[side] << " to terrain and "
+        const std::string bot = name + ", " + ((side == 0) ? "old" : "new") + " bot: ";
+        GTEST_LOG_(INFO) << bot << (result.times[side] / result.counts[side]) << " ms per command, lost " << result.terrain_losses[side] << " to terrain and "
                          << result.fuel_losses[side] << " to empty tanks, " << result.stuck_counts[side] << " ships stuck at the end, built " << describe_built(result.built[side]);
+        GTEST_LOG_(INFO) << bot << describe_uses(result.uses[side]);
     }
+}
+
+// For runs side by side: HEXTILES_FIRST_SEED and HEXTILES_SEED_COUNT
+[[nodiscard]] auto get_number(const char* const name, const int fallback) -> int
+{
+    const char* const text = std::getenv(name);
+    return (text != nullptr) ? std::atoi(text) : fallback;
 }
 
 TEST(Bot_comparison, the_new_bot_beats_the_old_one_in_a_few_games)
 {
     Comparison_result result;
-    compare(make_small_map(), Map_kind::small_map, make_nearest_attack_settings(), 4, 200, result);
+    compare(Map_kind::small_map, make_nearest_attack_settings(), 4, result);
     ASSERT_FALSE(HasFatalFailure());
     log_comparison("Small map", result);
     EXPECT_GE(result.wins[0] + result.wins[1], 6);
@@ -366,8 +649,8 @@ TEST(Bot_comparison, DISABLED_the_new_bot_beats_the_old_one)
 {
     Comparison_result small;
     Comparison_result continent;
-    compare(make_small_map(), Map_kind::small_map, make_nearest_attack_settings(), 20, 200, small);
-    compare(make_continent_map(), Map_kind::continent, make_nearest_attack_settings(), 20, 200, continent);
+    compare(Map_kind::small_map, make_nearest_attack_settings(), 20, small);
+    compare(Map_kind::continent, make_nearest_attack_settings(), 20, continent);
     ASSERT_FALSE(HasFatalFailure());
     log_comparison("Small map", small);
     log_comparison("Continent", continent);
@@ -384,7 +667,7 @@ TEST(Bot_comparison, DISABLED_each_part_against_the_old_one)
     attack_only.attack = Attack_policy::oracle;
     for (const Bot_settings& settings : {attack_only, production_only}) {
         Comparison_result result;
-        compare(make_continent_map(), Map_kind::continent, make_nearest_attack_settings(), 10, 200, result, settings);
+        compare(Map_kind::continent, make_nearest_attack_settings(), 10, result, settings);
         ASSERT_FALSE(HasFatalFailure());
         log_comparison((settings.attack == Attack_policy::oracle) ? "Attacks only" : "Production only", result);
     }
@@ -396,8 +679,8 @@ TEST(Bot_comparison, DISABLED_firing_against_not_firing)
     const Bot_settings without_fire{.fire = Fire_policy::never};
     Comparison_result  small;
     Comparison_result  continent;
-    compare(make_small_map(), Map_kind::small_map, without_fire, 20, 200, small);
-    compare(make_continent_map(), Map_kind::continent, without_fire, 20, 200, continent);
+    compare(Map_kind::small_map, without_fire, 20, small);
+    compare(Map_kind::continent, without_fire, 20, continent);
     ASSERT_FALSE(HasFatalFailure());
     log_comparison("Small map", small);
     log_comparison("Continent", continent);
@@ -410,8 +693,8 @@ TEST(Bot_comparison, DISABLED_ways_against_distances)
     constexpr int     first_seed = 1001;
     Comparison_result small;
     Comparison_result continent;
-    compare(make_small_map(), Map_kind::small_map, make_distance_settings(), 20, 200, small, Bot_settings{}, first_seed);
-    compare(make_continent_map(), Map_kind::continent, make_distance_settings(), 20, 200, continent, Bot_settings{}, first_seed);
+    compare(Map_kind::small_map, make_distance_settings(), 20, small, make_plain_settings(), first_seed);
+    compare(Map_kind::continent, make_distance_settings(), 20, continent, make_plain_settings(), first_seed);
     ASSERT_FALSE(HasFatalFailure());
     log_comparison("Small map", small);
     log_comparison("Continent", continent);
@@ -427,24 +710,81 @@ TEST(Bot_comparison, DISABLED_each_part_of_the_ways)
     target_only.target = Target_policy::by_way;
     Bot_settings home_only = make_distance_settings();
     home_only.home = Home_policy::by_way;
-    const std::vector<std::pair<std::string, Bot_settings>> parts{{"Path mode", path_mode_only}, {"Target", target_only}, {"Home", home_only}, {"All", Bot_settings{}}};
+    const std::vector<std::pair<std::string, Bot_settings>> parts{{"Path mode", path_mode_only}, {"Target", target_only}, {"Home", home_only}, {"All", make_plain_settings()}};
     for (const std::pair<std::string, Bot_settings>& part : parts) {
         Comparison_result small;
         Comparison_result continent;
-        compare(make_small_map(), Map_kind::small_map, make_distance_settings(), 20, 200, small, part.second);
-        compare(make_continent_map(), Map_kind::continent, make_distance_settings(), 20, 200, continent, part.second);
+        compare(Map_kind::small_map, make_distance_settings(), 20, small, part.second);
+        compare(Map_kind::continent, make_distance_settings(), 20, continent, part.second);
         ASSERT_FALSE(HasFatalFailure());
         log_comparison(part.first + ", small map", small);
         log_comparison(part.first + ", continent", continent);
     }
 }
 
+// Hiding, disbanding and shelling, each alone and all of them, against the bot without them
+class Bot_feature_comparison : public testing::TestWithParam<Map_kind>
+{
+protected:
+    void compare_with_plain(const std::string& name, const Bot_settings& settings)
+    {
+        Comparison_result result;
+        compare(GetParam(), make_plain_settings(), get_number("HEXTILES_SEED_COUNT", 20), result, settings, get_number("HEXTILES_FIRST_SEED", 2001));
+        ASSERT_FALSE(HasFatalFailure());
+        log_comparison(name + ", " + c_str(GetParam()), result);
+        EXPECT_EQ(result.refused_count, 0);
+    }
+};
+
+TEST_P(Bot_feature_comparison, DISABLED_all)
+{
+    compare_with_plain("All", Bot_settings{});
+}
+
+// What chance and the maps give: the games without a winner
+TEST_P(Bot_feature_comparison, DISABLED_none)
+{
+    compare_with_plain("None", make_plain_settings());
+}
+
+TEST_P(Bot_feature_comparison, DISABLED_stealth)
+{
+    Bot_settings settings = make_plain_settings();
+    settings.stealth = Stealth_policy::when_it_pays;
+    compare_with_plain("Stealth", settings);
+}
+
+TEST_P(Bot_feature_comparison, DISABLED_disband)
+{
+    Bot_settings settings = make_plain_settings();
+    settings.disband = Disband_policy::at_unit_limit;
+    compare_with_plain("Disband", settings);
+}
+
+TEST_P(Bot_feature_comparison, DISABLED_shelling)
+{
+    Bot_settings settings = make_plain_settings();
+    settings.shelling = Shelling_policy::bridges;
+    compare_with_plain("Shelling", settings);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Maps,
+    Bot_feature_comparison,
+    testing::Values(Map_kind::small_map, Map_kind::continent, Map_kind::sea, Map_kind::river, Map_kind::crowd, Map_kind::fleet, Map_kind::file),
+    [](const testing::TestParamInfo<Map_kind>& info) -> std::string {
+        std::string name = c_str(info.param);
+        std::replace(name.begin(), name.end(), ' ', '_');
+        return name;
+    }
+);
+
 TEST(Bot_comparison, DISABLED_games_of_the_bot_of_distances_against_itself)
 {
     Comparison_result small;
     Comparison_result continent;
-    compare(make_small_map(), Map_kind::small_map, make_distance_settings(), 10, 200, small, make_distance_settings());
-    compare(make_continent_map(), Map_kind::continent, make_distance_settings(), 10, 200, continent, make_distance_settings());
+    compare(Map_kind::small_map, make_distance_settings(), 10, small, make_distance_settings());
+    compare(Map_kind::continent, make_distance_settings(), 10, continent, make_distance_settings());
     ASSERT_FALSE(HasFatalFailure());
     log_comparison("Small map", small);
     log_comparison("Continent", continent);
@@ -454,8 +794,8 @@ TEST(Bot_comparison, DISABLED_games_of_the_new_bot_against_itself)
 {
     Comparison_result small;
     Comparison_result continent;
-    compare(make_small_map(), Map_kind::small_map, Bot_settings{}, 10, 200, small);
-    compare(make_continent_map(), Map_kind::continent, Bot_settings{}, 10, 200, continent);
+    compare(Map_kind::small_map, Bot_settings{}, 10, small);
+    compare(Map_kind::continent, Bot_settings{}, 10, continent);
     ASSERT_FALSE(HasFatalFailure());
     log_comparison("Small map", small);
     log_comparison("Continent", continent);

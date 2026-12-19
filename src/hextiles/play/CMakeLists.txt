@@ -20,6 +20,7 @@ erhe_target_sources_grouped(
     bot.cpp
     bot.hpp
     bot_attack.cpp
+    bot_features.cpp
     bot_player.cpp
     bot_player.hpp
     bot_settings.hpp
@@ -29,6 +30,8 @@ erhe_target_sources_grouped(
     command_batch.hpp
     connection_store.cpp
     connection_store.hpp
+    delay_valuation.cpp
+    delay_valuation.hpp
     duel_details.cpp
     duel_details.hpp
     enemy_memory.cpp

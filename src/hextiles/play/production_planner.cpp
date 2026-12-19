@@ -26,6 +26,11 @@ auto is_capturer(const Unit_type& unit_type) -> bool
     return (unit_type.battle_type == Battle_type::bit_ground) && (unit_type.fuel == 0) && (unit_type.city_attack_modifier > 0) && (unit_type.city_size == 0);
 }
 
+auto is_submarine(const Unit_type& unit_type) -> bool
+{
+    return has_low_mode(unit_type) && ((unit_type.move_type_bits & (1u << Movement_type::bit_underwater)) != 0u);
+}
+
 auto is_city_defender(const Unit_type& unit_type) -> bool
 {
     return (unit_type.city_size == 0) && ((unit_type.flags & (1u << Unit_flags::bit_city_defense)) != 0u);
@@ -36,6 +41,12 @@ Production_planner::Production_planner(const Tiles& tiles, const Bot_settings& s
     , m_settings{settings}
     , m_oracle  {tiles}
 {
+}
+
+// A submarine fights dived
+auto Production_planner::get_mode(const Unit_type& type) const -> Unit_mode
+{
+    return ((m_settings.stealth == Stealth_policy::when_it_pays) && is_submarine(type)) ? Unit_mode::low : Unit_mode::normal;
 }
 
 auto Production_planner::get_worth(const Unit_type& type) const -> double
@@ -59,7 +70,9 @@ auto Production_planner::get_exchange(const unit_t type, const unit_t enemy_type
     Exchange&         exchange   = m_exchanges[key];
     const Unit_type&  own_info   = m_tiles.get_unit_type(type);
     const Unit_type&  enemy_info = m_tiles.get_unit_type(enemy_type);
-    const Battle_unit own        = make_new_battle_unit(m_tiles, type);
+    const Unit_mode   own_mode   = get_mode(own_info);
+    Battle_unit       own        = make_new_battle_unit(m_tiles, type);
+    own.mode = own_mode;
     const Battle_unit enemy      = make_new_battle_unit(m_tiles, enemy_type);
     if (need != Production_need::defender) {
         m_oracle.predict(Duel{.attacker = own, .defender = enemy, .attacker_terrain = Terrain_default, .defender_terrain = enemy_terrain}, m_prediction);
@@ -74,7 +87,7 @@ auto Production_planner::get_exchange(const unit_t type, const unit_t enemy_type
         exchange.destroyed += exchange.reply_destroyed;
         exchange.lost      += exchange.reply_lost;
     }
-    if ((m_settings.fire == Fire_policy::when_it_pays) && (need != Production_need::defender) && has_ranged_attack(own_info, Unit_mode::normal)) {
+    if ((m_settings.fire == Fire_policy::when_it_pays) && (need != Production_need::defender) && has_ranged_attack(own_info, own_mode)) {
         m_oracle.predict(
             Duel{
                 .attacker         = own,
@@ -82,7 +95,7 @@ auto Production_planner::get_exchange(const unit_t type, const unit_t enemy_type
                 .attacker_terrain = Terrain_default,
                 .defender_terrain = enemy_terrain,
                 .kind             = Attack_kind::ranged,
-                .shots            = get_shots_in_round(own_info, Unit_mode::normal)
+                .shots            = get_shots_in_round(own_info, own_mode)
             },
             m_prediction
         );
@@ -98,7 +111,7 @@ auto Production_planner::get_fire_return(const Unit_type& type, const Exchange& 
         return 0.0;
     }
     const double rounds_of_ammunition = (type.ranged_attack_ammo > 0)
-        ? (static_cast<double>(type.ranged_attack_ammo) / static_cast<double>(get_shots_in_round(type, Unit_mode::normal)))
+        ? (static_cast<double>(type.ranged_attack_ammo) / static_cast<double>(get_shots_in_round(type, get_mode(type))))
         : fight_rounds;
     const double destroyed = exchange.shot + (exposed_share * exchange.reply_destroyed);
     const double lost      = exposed_share * exchange.reply_lost;
@@ -113,7 +126,7 @@ auto Production_planner::get_return(const unit_t type_id, const Opponent& oppone
 {
     const Unit_type& type        = m_tiles.get_unit_type(type_id);
     const Exchange&  exchange    = get_exchange(type_id, opponent.type, opponent.terrain, need);
-    const int        move_points = get_mode_values(type, Unit_mode::normal).move_points;
+    const int        move_points = get_mode_values(type, get_mode(type)).move_points;
     const double     attacks     = static_cast<double>(is_aircraft(type) ? move_points : std::max(1, move_points / typical_move_cost));
     const double     fights      = fight_rounds * attacks;
     const double     close       = std::min(
@@ -173,15 +186,15 @@ void Production_planner::weigh_opponents(const Game_state& state, const int play
 
 // The share of the opponents that the type can come next to from the city, or of the map while none was seen
 auto Production_planner::get_reach(
-    const Game_state& state,
-    const int         player,
-    const Unit&       city,
-    const Unit_type&  type,
-    const Opponent&   opponent,
-    Region_map&       regions
+    const Game_state&     state,
+    const int             player,
+    const Tile_coordinate location,
+    const Unit_type&      type,
+    const Opponent&       opponent,
+    Region_map&           regions
 ) const -> double
 {
-    const std::optional<int> region = regions.find_region(state, player, type.move_type_bits, city.location);
+    const std::optional<int> region = regions.find_region(state, player, type.move_type_bits, location);
     if (!region.has_value()) {
         return 0.0;
     }
@@ -191,21 +204,43 @@ auto Production_planner::get_reach(
     const std::ptrdiff_t reached_count = std::count_if(
         opponent.locations.begin(),
         opponent.locations.end(),
-        [&](const Tile_coordinate location) -> bool {
-            const bool is_too_far = is_aircraft(type) && ((2 * state.map.distance(city.location, location)) > type.fuel);
-            return !is_too_far && regions.can_come_next_to(state, player, type.move_type_bits, city.location, location);
+        [&](const Tile_coordinate target) -> bool {
+            const bool is_too_far = is_aircraft(type) && ((2 * state.map.distance(location, target)) > type.fuel);
+            return !is_too_far && regions.can_come_next_to(state, player, type.move_type_bits, location, target);
         }
     );
     return static_cast<double>(reached_count) / static_cast<double>(opponent.locations.size());
 }
 
+auto Production_planner::get_score(const Game_state& state, const int player, const Tile_coordinate location, const unit_t type_id, Region_map& regions) -> double
+{
+    double score = 0.0;
+    for (const Opponent& opponent : m_opponents) {
+        const double reach = get_reach(state, player, location, m_tiles.get_unit_type(type_id), opponent, regions);
+        score += (reach > 0.0) ? (reach * opponent.weight * get_return(type_id, opponent, Production_need::counter)) : 0.0;
+    }
+    return score;
+}
+
+void Production_planner::start_unit_values(const Game_state& state, const int player, const Enemy_memory& enemies)
+{
+    gather_opponents(state, player, enemies);
+    weigh_opponents(state, player);
+}
+
+auto Production_planner::get_unit_value(const Game_state& state, const int player, const unit_t type, const Tile_coordinate location, Region_map& regions) -> double
+{
+    return get_score(state, player, location, type, regions) * static_cast<double>(m_tiles.get_unit_type(type).production_time);
+}
+
 auto Production_planner::choose(
-    const Game_state&     state,
-    const int             player,
-    const Unit&           city,
-    const Enemy_memory&   enemies,
-    Region_map&           regions,
-    const Production_need need
+    const Game_state&        state,
+    const int                player,
+    const Unit&              city,
+    const Enemy_memory&      enemies,
+    Region_map&              regions,
+    const Production_need    need,
+    const Production_measure measure
 ) -> unit_t
 {
     gather_opponents(state, player, enemies);
@@ -223,17 +258,17 @@ auto Production_planner::choose(
             continue;
         }
         double score = 0.0;
-        for (const Opponent& opponent : m_opponents) {
-            if (need == Production_need::defender) {
+        if (need == Production_need::defender) {
+            for (const Opponent& opponent : m_opponents) {
                 const bool is_city_opponent = m_tiles.get_unit_type(opponent.type).city_size > 0;
                 if (!is_city_opponent) {
                     score += opponent.weight * get_return(type_id, Opponent{.type = opponent.type, .terrain = city_terrain}, need);
                 }
-            } else {
-                const double reach = get_reach(state, player, city, type, opponent, regions);
-                score += (reach > 0.0) ? (reach * opponent.weight * get_return(type_id, opponent, need)) : 0.0;
             }
+        } else {
+            score = get_score(state, player, city.location, type_id, regions);
         }
+        score *= (measure == Production_measure::per_unit) ? static_cast<double>(type.production_time) : 1.0;
         // The progress of the city pays for any type and the rest of it stays (rule R5), so it favors none
         if (score > best_score) {
             best       = type_id;

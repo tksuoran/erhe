@@ -3,6 +3,7 @@
 #include "attack_valuation.hpp"
 #include "bot_settings.hpp"
 #include "coordinate.hpp"
+#include "delay_valuation.hpp"
 #include "enemy_memory.hpp"
 #include "game_rules.hpp"
 #include "known_state.hpp"
@@ -65,6 +66,25 @@ private:
         Tile_coordinate hex; // of a ranged attack
     };
 
+    // An attack or a shot that is possible now, or the change of mode that comes before it
+    class Planned_attack
+    {
+    public:
+        double       value{0.0};
+        unit_id_t    unit {no_unit_id};
+        Game_command command;
+    };
+
+    // The last change of the mode of a unit that the bot made
+    class Mode_change
+    {
+    public:
+        Unit_mode       mode  {Unit_mode::normal};
+        int             serial{0}; // of the round
+        Tile_coordinate location;
+        int             wait  {0}; // rounds until the next change in the same hex
+    };
+
     enum class Production_goal : unsigned int {
         capture = 0, // types that can take a city
         any
@@ -98,8 +118,14 @@ private:
     auto value_approach     (const Unit& unit, Tile_coordinate target, Attack_kind kind) -> double; // of the group; 0 when it does not pay
     auto get_way_rounds     (const Unit& unit, Tile_coordinate target) -> std::optional<int>; // to the best hex next to it
     auto find_firing_hex    (const Unit& unit, Tile_coordinate target) -> std::optional<Tile_coordinate>;
+    auto is_known_to_be_at  (const Unit& unit, Tile_coordinate target) const -> bool; // an enemy that the unit could fire at
     auto can_fire_from      (const Unit& unit, Tile_coordinate position) -> bool; // and no enemy is next to it
     auto fires              (const Unit_type& type) const -> bool;
+    auto value_attack       (Tile_coordinate target) -> std::optional<Planned_attack>; // of everyone who can attack it now
+    auto value_mode_changes (Tile_coordinate target, double least_value) -> std::optional<Planned_attack>; // one of them changes its mode before
+    auto get_planned        (const Unit& unit) const -> Unit;                     // in the other mode when it is m_changed_unit
+    auto get_approach_mode  (const Unit_type& type) const -> Unit_mode;           // in which it attacks after it has moved
+    void gather_attack_targets();                                                 // to m_targets
     void add_attackers_near (Tile_coordinate target);                             // to m_attackers and m_forces
     void add_shooters       (Tile_coordinate target);                             // the same
     auto can_come_next_to   (const Unit& unit, Tile_coordinate target) -> bool;
@@ -111,6 +137,24 @@ private:
     void add_remembered     (Tile_coordinate location, Force& out_force) const;
     void add_own            (Tile_coordinate location, Force& out_force) const;
     void add_one            (const Unit& unit, terrain_t terrain, Force& out_force) const;
+
+    // Hiding, disbanding and damaging terrain (bot_features.cpp)
+    auto next_rise          () -> std::optional<Game_command>;                    // before the moves
+    auto next_hiding        () -> std::optional<Game_command>;                    // after the moves
+    auto next_disbanding    () -> std::optional<Game_command>;
+    auto next_shelling      (const Player_view& view) -> std::optional<Game_command>; // with the shots that are left
+    auto change_mode        (const Unit& unit) -> Game_command;                   // to the other one
+    auto can_change_mode    (const Unit& unit) const -> bool;                     // and has not done so lately
+    auto must_dive_before   (const Unit& unit, const Game_command& command) -> bool;
+    auto is_in_danger       (const Unit& unit, Tile_coordinate position, int remembered_turns) -> bool; // an enemy can come and would win against it in normal mode
+    auto is_safer_hidden    (const Unit& unit) -> bool;                           // than on open land; a dived unit takes its cover along
+    auto is_watching        (const Unit& unit) const -> bool;                     // the only one who sees an enemy that an own unit can fire at
+    auto count_free_places  () const -> int;
+    auto is_dispensable     (const Unit& unit, int capturer_count) const -> bool;
+    auto is_refilled_soon   (const Unit& unit, const Unit_type& type) -> bool;
+    auto is_bridge          (Tile_coordinate position) const -> bool;
+    void start_delays       ();
+
     auto find_home          (const Unit& unit) const -> std::optional<Tile_coordinate>;
     auto is_goal_valid      (const Unit& unit, const Goal& goal) const -> bool;
     auto is_blacklisted     (unit_id_t unit, Tile_coordinate target) -> bool;
@@ -132,6 +176,7 @@ private:
     Attack_valuation   m_valuation;
     Production_planner m_production;
     Route_planner      m_routes;     // of the unit that decides
+    Delay_valuation    m_delays;
 
     // The last own round that on_view() has seen
     int m_seen_turn {0};
@@ -147,16 +192,27 @@ private:
     bool                         m_scan_valid   {false};
     std::set<unit_id_t>          m_done_units;
     std::set<unit_id_t>          m_produced_cities;
+    std::set<unit_id_t>          m_refused_units;
+    std::set<unit_id_t>          m_seen_enemies;             // enemies do not move in the own round, so they are still there
+    std::set<unit_id_t>          m_exposed_units;            // those that were asked whether they hide, and did not
+    bool                         m_is_rising_over    {false};
+    bool                         m_is_disbanding_over{false};
+    bool                         m_is_shelling_over  {false};
     std::vector<Tile_coordinate> m_frontier;
     std::vector<Tile_coordinate> m_city_hexes;
+    std::vector<Tile_coordinate> m_bridges;
 
     // Of the game
     std::map<unit_id_t, Goal>                           m_goals;
     std::map<std::pair<unit_id_t, Tile_coordinate>, int> m_blacklist;   // goals with no way, and the turn
+    std::map<unit_id_t, Mode_change>                    m_mode_changes;
+    std::map<Tile_coordinate, int>                      m_shells;      // shots at the terrain of a hex
 
     // Of the command that is on its way
     unit_id_t m_pending_unit{no_unit_id};
     bool      m_pending_end {false};
+
+    unit_id_t m_changed_unit{no_unit_id}; // while an attack is valued
 
     std::vector<Tile_coordinate> m_path;       // scratch
     std::vector<Tile_coordinate> m_candidates; // scratch
@@ -166,6 +222,10 @@ private:
     std::vector<Attacker>        m_attackers;  // scratch
     std::vector<unit_id_t>       m_attacker_ids; // scratch, of m_attackers
     Force                        m_target;     // scratch
+    std::vector<unit_id_t>       m_changeable; // scratch, units that can change their mode now
+    std::vector<const Unit*>     m_waiting_cities;  // scratch
+    Travelers                    m_enemy_travelers; // scratch
+    Travelers                    m_own_travelers;   // scratch
 };
 
 } // namespace hextiles

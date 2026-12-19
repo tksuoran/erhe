@@ -24,6 +24,11 @@ enum class Production_need : unsigned int {
     counter       // any type
 };
 
+enum class Production_measure : unsigned int {
+    per_production_time = 0,
+    per_unit // at the unit limit, where places are what is missing
+};
+
 // Chooses what a city builds from single fights of new units by the battle oracle (doc/hextiles.md "Bot")
 class Production_planner
 {
@@ -37,8 +42,13 @@ public:
         const Unit&         city,
         const Enemy_memory& enemies,
         Region_map&         regions,
-        Production_need     need
+        Production_need     need,
+        Production_measure  measure = Production_measure::per_production_time
     ) -> unit_t;
+
+    // What a new unit is worth where it is, to compare units and not production times; start_unit_values() comes first
+    void start_unit_values(const Game_state& state, int player, const Enemy_memory& enemies);
+    [[nodiscard]] auto get_unit_value(const Game_state& state, int player, unit_t type, Tile_coordinate location, Region_map& regions) -> double;
 
 private:
     // Expected production time lost in fights of two new units
@@ -65,12 +75,14 @@ private:
     void gather_opponents(const Game_state& state, int player, const Enemy_memory& enemies);
     void weigh_opponents (const Game_state& state, int player);
 
+    [[nodiscard]] auto get_mode    (const Unit_type& type) const -> Unit_mode; // in which it fights
+    [[nodiscard]] auto get_score   (const Game_state& state, int player, Tile_coordinate location, unit_t type, Region_map& regions) -> double; // as a counter
     [[nodiscard]] auto get_worth   (const Unit_type& type) const -> double;
     [[nodiscard]] auto get_loss    (const Duel_side_state& side, const Unit_type& type) const -> double;
     [[nodiscard]] auto get_exchange(unit_t type, unit_t enemy_type, terrain_t enemy_terrain, Production_need need) -> const Exchange&;
     [[nodiscard]] auto get_return  (unit_t type, const Opponent& opponent, Production_need need) -> double;
     [[nodiscard]] auto get_fire_return(const Unit_type& type, const Exchange& exchange) const -> double;
-    [[nodiscard]] auto get_reach   (const Game_state& state, int player, const Unit& city, const Unit_type& type, const Opponent& opponent, Region_map& regions) const -> double;
+    [[nodiscard]] auto get_reach   (const Game_state& state, int player, Tile_coordinate location, const Unit_type& type, const Opponent& opponent, Region_map& regions) const -> double;
 
     const Tiles&  m_tiles;
     Bot_settings  m_settings;
@@ -85,6 +97,9 @@ private:
 
 // Land units that take cities, as opposed to ships and aircraft
 [[nodiscard]] auto is_capturer(const Unit_type& unit_type) -> bool;
+
+// Dives, as opposed to the types that hide on land
+[[nodiscard]] auto is_submarine(const Unit_type& unit_type) -> bool;
 
 // Strikes from inside a city, and is no city itself
 [[nodiscard]] auto is_city_defender(const Unit_type& unit_type) -> bool;

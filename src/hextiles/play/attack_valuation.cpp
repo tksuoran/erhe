@@ -74,7 +74,7 @@ auto Attack_valuation::get_outcome(const Force_state& force, const Attacker& att
 auto Attack_valuation::get_shot(const Force_state& force, const std::size_t shooter, const Force_state& defender) -> const Battle_outcome&
 {
     const Battle_unit& unit = force.units[shooter].valued.unit;
-    m_key.assign({shot_key, static_cast<int>(force.terrain), static_cast<int>(unit.type), unit.experience});
+    m_key.assign({shot_key, static_cast<int>(force.terrain), static_cast<int>(unit.type), unit.experience, static_cast<int>(unit.mode)});
     add_to_key(defender, m_key);
     const std::map<std::vector<int>, Battle_outcome>::const_iterator i = m_outcomes.find(m_key);
     if (i != m_outcomes.end()) {

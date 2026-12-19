@@ -37,6 +37,7 @@ Bot::Bot(const Tiles& tiles, const uint64_t seed, const int player, const Bot_se
     , m_valuation {tiles, settings, Random{seed ^ static_cast<uint64_t>(player + 1)}}
     , m_production{tiles, settings}
     , m_routes    {tiles}
+    , m_delays    {tiles}
 {
 }
 
@@ -51,6 +52,12 @@ void Bot::start_round(const Player_view& view)
     ++m_serial;
     m_done_units.clear();
     m_produced_cities.clear();
+    m_refused_units  .clear();
+    m_seen_enemies   .clear();
+    m_exposed_units  .clear();
+    m_is_rising_over     = false;
+    m_is_disbanding_over = false;
+    m_is_shelling_over   = false;
     m_valuation.start_round();
     m_regions.clear();
 }
@@ -62,6 +69,7 @@ void Bot::scan_map()
     }
     m_frontier.clear();
     m_city_hexes.clear();
+    m_bridges   .clear();
     const Game_state&    state = m_known.get_state();
     const Known_terrain& known = state.known_terrain[m_player];
     state.map.for_each_tile(
@@ -71,6 +79,9 @@ void Bot::scan_map()
             }
             if (is_city_terrain(m_tiles, state.map, position)) {
                 m_city_hexes.push_back(position);
+            }
+            if (is_bridge(position)) {
+                m_bridges.push_back(position);
             }
             if (is_frontier(position)) {
                 m_frontier.push_back(position);
@@ -151,17 +162,23 @@ auto Bot::next_command(const Player_view& view) -> Game_command
         return end_round();
     }
 
-    std::optional<Game_command> production = next_production();
-    if (production.has_value()) {
-        ++m_command_count;
-        return production.value();
+    for (const Enemy_unit& enemy : view.enemy_units) {
+        m_seen_enemies.insert(enemy.id);
     }
-    if (m_settings.attack == Attack_policy::oracle) {
-        const std::optional<Game_command> attack = next_attack();
-        if (attack.has_value()) {
-            ++m_command_count;
-            return attack.value();
-        }
+
+    std::optional<Game_command> first = next_production();
+    if (!first.has_value()) {
+        first = next_disbanding();
+    }
+    if (!first.has_value()) {
+        first = next_rise();
+    }
+    if (!first.has_value() && (m_settings.attack == Attack_policy::oracle)) {
+        first = next_attack();
+    }
+    if (first.has_value()) {
+        ++m_command_count;
+        return first.value();
     }
     const Game_state& state = m_known.get_state();
     for (const Unit& unit : state.units) {
@@ -170,12 +187,23 @@ auto Bot::next_command(const Player_view& view) -> Game_command
         }
         m_routes.start(state, unit, m_settings.path_mode, Refuel_place::own_city);
         std::optional<Game_command> command = decide(unit);
+        if (command.has_value() && must_dive_before(unit, command.value())) {
+            command = change_mode(unit);
+        }
         if (command.has_value() && (m_known.check(m_tiles, command.value()) == Command_result::ok)) {
             m_pending_unit = unit.id;
             ++m_command_count;
             return command.value();
         }
         m_done_units.insert(unit.id);
+    }
+    std::optional<Game_command> last = next_shelling(view);
+    if (!last.has_value()) {
+        last = next_hiding();
+    }
+    if (last.has_value()) {
+        ++m_command_count;
+        return last.value();
     }
     return end_round();
 }
@@ -185,7 +213,8 @@ void Bot::on_result(const Command_result result)
     if (m_pending_end) {
         m_round_over = (result == Command_result::ok);
     } else if ((result != Command_result::ok) && (m_pending_unit != no_unit_id)) {
-        m_done_units.insert(m_pending_unit);
+        m_done_units   .insert(m_pending_unit);
+        m_refused_units.insert(m_pending_unit);
     }
 }
 
@@ -249,7 +278,10 @@ auto Bot::choose_by_need(const Unit& city) -> unit_t
             }
         );
         const Production_need need = (count_capture_targets() > capturer_count) ? Production_need::capturer : Production_need::counter;
-        wanted = m_production.choose(state, m_player, city, m_enemies, m_regions, need);
+        const bool is_at_limit = (m_settings.disband == Disband_policy::at_unit_limit) && (count_free_places() <= 0);
+        wanted = m_production.choose(
+            state, m_player, city, m_enemies, m_regions, need, is_at_limit ? Production_measure::per_unit : Production_measure::per_production_time
+        );
     }
     return wanted;
 }

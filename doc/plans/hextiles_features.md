@@ -108,9 +108,9 @@ not weaker and a test shows the use.
 Step F6 (`Route_planner`, `Carrier_ways`; the bot goes by them) is built: `doc/hextiles.md` "Ways", "Bot". The bot loses no unit to terrain any more (31 in 80 games before), and wins 42
 of 80 games against the bot before it, 165 of 320 on other seeds: not stronger beyond chance. Nothing calls `Carrier_ways` before F8.
 
-B1. Hide, disband, shell. A unit that stays and is weaker than what can reach it hides where the terrain allows, and submarines dive before they come into range of an
-enemy; a unit comes up when its attack from there is better. At the unit limit the bot disbands the types that are worth least by the oracle, for a city that can
-make a better one. Shots that have no visible target go at bridges and roads that the enemy needs, when the ammunition is refilled soon.
+Step B1 (hide and dive, disband, shell bridges) is built: `doc/hextiles.md` "Bot"; `make_plain_settings()` is the bot without it. Against that bot: 84 of 160 on the two usual maps, which is chance;
+65 of 80 at the unit limit, by disbanding; 114 of 160 with submarines, by diving. On One Land Mass 64 x 36 it is even (62 to 57), and 41 of 160 games had no winner after 200 turns.
+Open: the bot almost never builds submarines, and it takes an enemy city that is out of sight for a free one and walks to it.
 
 B2. Build. Settlers and engineers of the bot: a fortress in a hex that it holds next to the enemy or beside a city, roads between its cities and the front, a bridge where it
 shortens a way of heavy units that they take often or opens a region (`region_map`). It makes a few builders only, by the number of its cities.
