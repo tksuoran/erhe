@@ -108,14 +108,13 @@ auto Player_control::get_read_message_number() const -> int
 
 auto Player_control::get_unread_message_count() const -> int
 {
+    // The numbers grow, so only the unread ones at the end are looked at
     const std::span<const Player_message> messages = get_messages();
-    return static_cast<int>(
-        std::count_if(
-            messages.begin(),
-            messages.end(),
-            [this](const Player_message& message) -> bool { return (message.number > m_read_message_number) && (message.sender != m_session->get_player()); }
-        )
-    );
+    int                                   count    = 0;
+    for (std::size_t i = messages.size(); (i > 0) && (messages[i - 1].number > m_read_message_number); --i) {
+        count += (messages[i - 1].sender != m_session->get_player()) ? 1 : 0;
+    }
+    return count;
 }
 
 auto Player_control::is_message_pending() const -> bool

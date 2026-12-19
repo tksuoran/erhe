@@ -269,6 +269,8 @@ private:
     Force                        m_target;     // scratch
     std::vector<unit_id_t>       m_changeable; // scratch, units that can change their mode now
     std::vector<const Unit*>     m_waiting_cities;  // scratch
+    std::vector<double>          m_product_values;  // scratch, of the waiting cities
+    std::vector<std::optional<double>> m_bridge_delays; // scratch, of m_candidates
     Travelers                    m_enemy_travelers; // scratch
     Travelers                    m_own_travelers;   // scratch
     std::vector<Tile_coordinate> m_homes;           // scratch

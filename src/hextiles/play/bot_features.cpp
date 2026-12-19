@@ -212,7 +212,14 @@ auto Bot::is_dispensable(const Unit& unit, const int capturer_count) const -> bo
             return (other.id != unit.id) && (other.location == unit.location) && (other.carrier == no_unit_id) && is_city_defender(m_tiles.get_unit_type(other.type));
         }
     );
-    return !is_only_guard;
+    // A city without hit points falls with the last other unit in it (rule R9)
+    const bool is_in_worn_city = std::any_of(
+        state.units.begin(), state.units.end(),
+        [this, &unit](const Unit& other) -> bool {
+            return (other.player == m_player) && (other.location == unit.location) && (other.hit_points <= 0) && is_city(m_tiles, other);
+        }
+    );
+    return !is_only_guard && !(is_in_worn_city && (count_hex_units(state, unit.location) <= 2)); // the city is one of them
 }
 
 // A city whose product is ready waits for a place among the units of the player
@@ -237,11 +244,11 @@ auto Bot::next_disbanding() -> std::optional<Game_command>
     }
 
     m_production.start_unit_values(state, m_player, m_enemies);
-    std::vector<double> products;
+    m_product_values.clear();
     for (const Unit* const city : m_waiting_cities) {
-        products.push_back(m_production.get_unit_value(state, m_player, city->production, city->location, m_regions));
+        m_product_values.push_back(m_production.get_unit_value(state, m_player, city->production, city->location, m_regions));
     }
-    std::sort(products.begin(), products.end(), [](const double lhs, const double rhs) -> bool { return lhs > rhs; });
+    std::sort(m_product_values.begin(), m_product_values.end(), [](const double lhs, const double rhs) -> bool { return lhs > rhs; });
 
     const int capturer_count = static_cast<int>(
         std::count_if(
@@ -260,7 +267,7 @@ auto Bot::next_disbanding() -> std::optional<Game_command>
             weakest_value = value;
         }
     }
-    if ((weakest == nullptr) || (products[place_count] <= (m_settings.disband_ratio * weakest_value))) {
+    if ((weakest == nullptr) || (m_product_values[place_count] <= (m_settings.disband_ratio * weakest_value))) {
         return std::nullopt;
     }
     m_is_disbanding_over = false;
@@ -347,19 +354,20 @@ auto Bot::next_shelling(const Player_view& view) -> std::optional<Game_command>
         return std::nullopt;
     }
 
-    bool                              has_delays = false;
-    double                            best_value = m_settings.least_shot_value;
-    const Unit*                       best_unit  = nullptr;
-    Tile_coordinate                   best_target;
-    std::map<Tile_coordinate, double> delays;
+    bool            has_delays = false;
+    double          best_value = m_settings.least_shot_value;
+    const Unit*     best_unit  = nullptr;
+    Tile_coordinate best_target;
+    m_bridge_delays.assign(m_candidates.size(), std::nullopt);
     for (const Unit& unit : state.units) {
         const Unit_type& type = m_tiles.get_unit_type(unit.type);
         if ((unit.player != m_player) || !fires(type) || m_refused_units.contains(unit.id) || (check_fire(m_tiles, state, unit) != Command_result::ok)) {
             continue;
         }
         std::optional<bool> is_refilled;
-        for (const Tile_coordinate target : m_candidates) {
-            const double chance = get_terrain_damage_chance(m_tiles, type, unit.experience, m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(target)));
+        for (std::size_t i = 0; i < m_candidates.size(); ++i) {
+            const Tile_coordinate target = m_candidates[i];
+            const double          chance = get_terrain_damage_chance(m_tiles, type, unit.experience, m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(target)));
             if ((chance <= 0.0) || !is_in_firing_range(type, unit.mode, state.map.distance(unit.location, target))) {
                 continue;
             }
@@ -373,8 +381,10 @@ auto Bot::next_shelling(const Player_view& view) -> std::optional<Game_command>
                 start_delays();
                 has_delays = true;
             }
-            const std::map<Tile_coordinate, double>::const_iterator known = delays.find(target);
-            const double delay = (known != delays.end()) ? known->second : delays.emplace(target, m_delays.get_value(target)).first->second;
+            if (!m_bridge_delays[i].has_value()) {
+                m_bridge_delays[i] = m_delays.get_value(target);
+            }
+            const double delay = m_bridge_delays[i].value();
             if ((chance * delay) > best_value) {
                 best_value  = chance * delay;
                 best_unit   = &unit;

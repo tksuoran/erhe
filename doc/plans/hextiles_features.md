@@ -137,14 +137,8 @@ prefers with the units and technology it has, fills it and lands or drops next t
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
 `scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The review runs in lane 3 and its fixes come before the user's own test games against the bot; the final pass comes after them.
 
-F10a. The fixes of the review (Fable, 2026-12-19, F1 - F6 and B1 at 83a85bf49; no defect in rules, compatibility and untrusted input), one unit after the merge of the lanes, each
-with a test:
-
-- `is_in_danger()` of `bot_features.cpp` ends the protection one turn early (`<`, the rules have `<=`), so units hide and dive for nothing in that turn.
-- `is_dispensable()` has to keep the only other unit in an own city that has no hit points left, since the city falls without it (R9).
-- The Game window counts the unread messages and the own cities in every frame; the counts belong where a message arrives or is read, and where the view changes.
-- `next_disbanding()` and `next_shelling()` allocate locals for each command; they become members.
-- `Route_planner::find_path_to_city()` can end at a carrier: lane 2 fixes it.
+F10a (fixes of the review by Fable, 2026-12-19, F1 - F6 and B1) is built; `Route_planner::find_path_to_city()` is fixed in lane 2. Its finding that the bot hides one turn early at the end of
+the protection was wrong: an enemy who plays before it in the next turn can attack then.
 
 Left as it is: shots that never break a bridge hint at a hidden unit there (R21 as written).
 
