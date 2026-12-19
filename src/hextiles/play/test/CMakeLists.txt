@@ -9,6 +9,8 @@ add_executable(${_target}
     ../../net/test/session_fixture.hpp
     agent_batch_fixture.hpp
     rules_session.hpp
+    transport_fixture.cpp
+    transport_fixture.hpp
     test_agent_advice.cpp
     test_agent_format.cpp
     test_agent_orders.cpp
@@ -32,6 +34,8 @@ add_executable(${_target}
     test_route_planner.cpp
     test_sample_reader.cpp
     test_state_text.cpp
+    test_transport.cpp
+    test_transport_planner.cpp
     test_unit_orders.cpp
     test_view_settings_store.cpp
 )

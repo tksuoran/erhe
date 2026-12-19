@@ -503,12 +503,45 @@ and one search (`Reach_map`) has the ways to all hexes.
   city, fuel from an own city where a round begins, and the fuel that an aircraft loses in a round without a move. Where the tank is empty too early is `dry_hex`.
 - The way back (`find_way_back()`) leads to the nearest own city with room for the unit, and with `Refuel_place::own_city_or_carrier` also to an own carrier that takes its type and has the space.
   It is measured in steps, which is the fuel it needs (`Return_map`, one search from all these places). `return_hex` is the last hex of a way from where the unit can come back.
-- `get_weight()` and `get_rounds()` compare targets, and `find_path_to_city()` is the way home of the bot.
+- `get_weight()` and `get_rounds()` compare targets, and `find_path_to_city()` is the way home of the bot, which never ends at a carrier.
 
-`Carrier_ways` (`play/carrier_ways.hpp`) tells whether a carrier could bring a unit to a target, by ship, by air from an own city to an own city, or by parachute from an own city
-to a hex near the target, and what closes a way that is closed (`Carrier_obstacle`). It is an estimate by the regions of the explored terrain (`Region_map`) and the fuel of the aircraft, without
-rounds and dangers: for a ship a shore of the region of the unit and one of that of the target at the same water, and an own ship with room or an own city at that water; an aircraft that drops
-has to come back. A carrier is an own one with room, or a type that the technology allows; a unit that is aboard goes with its carrier.
+## Transport
+
+`Transport_planner` (`play/transport_planner.hpp`) answers in values how carriers can bring units to a target, and `Transport` (`play/transport.hpp`) does it, one command at a time. Both know
+only a `Known_state` and an `Enemy_memory`.
+
+`update()` gets the state after each change. The planner keeps its searches while the turn, the round, the enemies, the own cities and the known terrain stay the same, so the same question for many targets
+and carriers is cheap. `find_carriers()` collects the carriers that may be used: own ones that are free, and each type that the technology allows in each own city with the rounds until it is
+made. `plan()` looks at one way, `plan_all()` at all three, and `find_best()` takes the open one with the fewest rounds and then the least risk.
+
+- By ship: the units load anywhere beside water that the ship can be in, and land in a hex beside the ship from where the target can be reached. Aircraft use a ship as a base in the same way: they
+  start when it is there, and it goes so near that they can fly to the target and back.
+- By air: from an own city to a city, where the units get out into a hex beside it. The city can be an own one or one without an owner; from the latter the aircraft needs the fuel to come back.
+- By parachute: from an own city to any hex, with a drop beside it.
+
+A helicopter takes 5 of cargo space: light and heavy anti-aircraft guns, artillery and heavy guns fit, tanks do not.
+
+A `Transport_plan` has the carrier, where it loads (`load_hex`) and unloads (`unload_hex`), where the first unit lands, how many units a trip takes and how many trips there are. `landing_rounds`,
+`first_rounds` and `rounds` count until the last unit is ashore, the first one is at the target and the last one is; 1 is this round. They include the production of a carrier that has to be made, the
+loading limit of rule R11, stops for fuel and the move points that a unit has left after it was loaded or unloaded: loading costs none, and a unit can walk, be loaded, be unloaded and
+walk on in one round. For one unit they are right while nothing happens on the way; in a group units get in the way of each other, so the last one can be later.
+With an enemy in the target the way ends beside it.
+
+- Ways come from `Travel_field` (`play/travel_field.hpp`): the fewest rounds, with more for terrain that takes hit points and never into a hex that could destroy the unit.
+- `risk` is the higher one of two chances: to lose the carrier on a trip, by the terrain and by enemies in the worst hex of its way, and to lose the first unit where it lands. `Danger_map` (`play/danger_map.hpp`)
+  has the chance for each hex: each enemy that was seen in this turn or the last one, and that can come next to the hex or fire at it in a round, attacks a new unit once, by the battle oracle. The caller
+  gives the most risk that it takes; ways go around hexes with more.
+- Ships and aircraft keep the fuel to come back to an own city, and an aircraft for a ship to that ship. A ship with too little goes to a port first. Where its water has no own port, `can_return` is false and the
+  fuel has to last for the way.
+- A closed way has a `Transport_obstacle`, the one that is nearest to a way among the carriers: no parachute, no carrier, no shore or city here or there, no connection, not enough fuel. A way that is
+  `too_dangerous` has its values all the same.
+
+`Transport` gets an own carrier and the units. `next()` gives a command, what it waits for in this round (`Transport_wait`), or its end (`Transport_end`); `get_text()` has the words. It sends the units and the
+carrier to the place to load, loads whoever is there, goes, unloads, comes back for those that did not fit, and takes the units ashore to the target, or as near as there is room. It plans again
+in each round and keeps its place to load unless another one is clearly better. Units that can not come are left behind (`get_left_behind()`). `needs_carrier()` is false when the carrier is free while units are still on their way on land;
+an aircraft flies home before that. When the way is closed, an aircraft goes home with its cargo, and a ship stays where it is, so that the caller can ask for another target: the planner takes units
+that are aboard as they are. It ends after 3 rounds without a move, and in any case after three times the rounds of its plan and 12 more. After a command that the host refused, `on_refused()` closes the hex
+for the round.
 
 ## Texts for agents
 

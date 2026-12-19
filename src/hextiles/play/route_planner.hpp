@@ -27,7 +27,12 @@ public:
     int                            rounds{1}; // 1 is this round
     int                            fuel  {0}; // at the end, when the type has a tank
     std::optional<Tile_coordinate> dry_hex;   // where the tank is empty too early: an aircraft is lost there, a ship is stuck
+    int                            move_points{0}; // at the end, unless dry_hex
+    bool                           has_moved  {false}; // in the last round
 };
+
+// Rule R5 for a unit that is not carried: its move points and its fuel, whatever the fuel comes to
+void start_next_round(const Tiles& tiles, const Game_state& state, Unit& unit);
 
 [[nodiscard]] auto follow_way(const Tiles& tiles, const Game_state& state, const Unit& unit, std::span<const Tile_coordinate> path) -> Way_progress;
 
@@ -92,6 +97,7 @@ public:
 private:
     [[nodiscard]] auto get_reach     () -> const Reach_map&;
     [[nodiscard]] auto get_return_map() -> const Return_map&;
+    [[nodiscard]] auto get_city_map  () -> const Return_map&;
     [[nodiscard]] auto can_return_from(Tile_coordinate position, const Way_progress& progress) -> bool;
 
     const Tiles&      m_tiles;
@@ -102,8 +108,10 @@ private:
 
     Reach_map  m_reach;
     Return_map m_return_map;
+    Return_map m_city_map;   // when the return map is not for cities only
     bool       m_has_reach     {false};
     bool       m_has_return_map{false};
+    bool       m_has_city_map  {false};
 
     std::vector<Tile_coordinate> m_path;   // scratch
     std::vector<Tile_coordinate> m_cities; // scratch

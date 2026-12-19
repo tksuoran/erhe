@@ -23,45 +23,51 @@ namespace {
 
 }
 
+void start_next_round(const Tiles& tiles, const Game_state& state, Unit& unit)
+{
+    const Unit_type& type = tiles.get_unit_type(unit.type);
+    if (has_own_city(tiles, state, unit.player, unit.location)) {
+        unit.fuel = std::min(type.fuel, unit.fuel + type.refuel_per_turn);
+    } else if (is_aircraft(type) && !unit.moved) {
+        --unit.fuel;
+    }
+    unit.move_points = get_mode_values(type, unit.mode).move_points;
+    unit.moved       = false;
+}
+
 auto follow_way(const Tiles& tiles, const Game_state& state, const Unit& unit, const std::span<const Tile_coordinate> path) -> Way_progress
 {
-    const Unit_type& unit_type   = tiles.get_unit_type(unit.type);
-    const bool       aircraft    = is_aircraft(unit_type);
-    const bool       has_tank    = unit_type.fuel > 0;
-    Way_progress     progress{.fuel = unit.fuel};
-    Tile_coordinate  location    = unit.location;
-    Unit_mode        mode        = unit.mode;
-    int              move_points = unit.move_points;
-    bool             has_moved   = unit.moved;
+    const Unit_type& unit_type = tiles.get_unit_type(unit.type);
+    const bool       aircraft  = is_aircraft(unit_type);
+    const bool       has_tank  = unit_type.fuel > 0;
+    Way_progress     progress;
+    Unit             traveler  = unit;
     for (const Tile_coordinate position : path) {
         const Terrain_type& terrain = get_terrain_type_at(tiles, state.map, position);
         const int           cost    = aircraft ? 1 : terrain.move_cost;
-        if (move_points < cost) {
+        if (traveler.move_points < cost) {
             ++progress.rounds;
-            move_points = get_mode_values(unit_type, mode).move_points;
-            if (has_own_city(tiles, state, unit.player, location)) {
-                progress.fuel = std::min(unit_type.fuel, progress.fuel + unit_type.refuel_per_turn);
-            } else if (aircraft && !has_moved) {
-                --progress.fuel;
-            }
-            has_moved = false;
+            start_next_round(tiles, state, traveler);
         }
-        if (has_tank && (progress.fuel <= 0)) {
-            progress.dry_hex = location;
-            return progress;
+        if (has_tank && (traveler.fuel <= 0)) {
+            progress.dry_hex = traveler.location;
+            break;
         }
-        move_points -= cost;
-        mode         = get_mode_on(unit_type, terrain, mode);
-        has_moved    = true;
-        location     = position;
+        traveler.move_points -= cost;
+        traveler.mode         = get_mode_on(unit_type, terrain, traveler.mode);
+        traveler.moved        = true;
+        traveler.location     = position;
         if (has_tank && !has_own_city(tiles, state, unit.player, position)) {
-            --progress.fuel;
-            if (aircraft && (progress.fuel <= 0)) {
+            --traveler.fuel;
+            if (aircraft && (traveler.fuel <= 0)) {
                 progress.dry_hex = position;
-                return progress;
+                break;
             }
         }
     }
+    progress.fuel        = traveler.fuel;
+    progress.move_points = traveler.move_points;
+    progress.has_moved   = traveler.moved;
     return progress;
 }
 
@@ -114,6 +120,7 @@ void Route_planner::start(const Game_state& state, const Unit& unit, const Path_
     m_refuel_place   = refuel_place;
     m_has_reach      = false;
     m_has_return_map = false;
+    m_has_city_map   = false;
 }
 
 auto Route_planner::get_reach() -> const Reach_map&
@@ -133,6 +140,20 @@ auto Route_planner::get_return_map() -> const Return_map&
         m_has_return_map = true;
     }
     return m_return_map;
+}
+
+// m_return_map can lead to carriers
+auto Route_planner::get_city_map() -> const Return_map&
+{
+    if (m_refuel_place == Refuel_place::own_city) {
+        return get_return_map();
+    }
+    if (!m_has_city_map) {
+        find_refuel_places(m_tiles, *m_state, m_unit, Refuel_place::own_city, m_cities);
+        m_city_map.update(m_tiles, *m_state, m_unit, m_cities);
+        m_has_city_map = true;
+    }
+    return m_city_map;
 }
 
 auto Route_planner::get_weight(const Tile_coordinate target) -> std::optional<uint64_t>
@@ -233,8 +254,11 @@ auto Route_planner::find_path_to_city(std::vector<Tile_coordinate>& out_path) ->
     }
     get_path(best.value(), out_path);
     const bool has_tank = m_tiles.get_unit_type(m_unit.type).fuel > 0;
-    if (has_tank && (static_cast<int>(out_path.size()) > m_unit.fuel) && get_return_map().get_step_count(m_unit.location).has_value()) {
-        m_return_map.get_path(m_unit.location, out_path);
+    if (has_tank && (static_cast<int>(out_path.size()) > m_unit.fuel)) {
+        const Return_map& city_map = get_city_map();
+        if (city_map.get_step_count(m_unit.location).has_value()) {
+            city_map.get_path(m_unit.location, out_path);
+        }
     }
     return !out_path.empty();
 }

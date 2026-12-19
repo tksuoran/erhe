@@ -27,12 +27,12 @@ erhe_target_sources_grouped(
     bot_settings.hpp
     bridge_planner.cpp
     bridge_planner.hpp
-    carrier_ways.cpp
-    carrier_ways.hpp
     command_batch.cpp
     command_batch.hpp
     connection_store.cpp
     connection_store.hpp
+    danger_map.cpp
+    danger_map.hpp
     delay_valuation.cpp
     delay_valuation.hpp
     duel_details.cpp
@@ -80,6 +80,12 @@ erhe_target_sources_grouped(
     sample_reader.hpp
     state_text.cpp
     state_text.hpp
+    transport.cpp
+    transport.hpp
+    transport_planner.cpp
+    transport_planner.hpp
+    travel_field.cpp
+    travel_field.hpp
     unit_orders.cpp
     unit_orders.hpp
     unit_purpose.cpp

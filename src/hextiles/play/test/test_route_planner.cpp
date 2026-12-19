@@ -1,4 +1,3 @@
-#include "carrier_ways.hpp"
 #include "game_fixture.hpp"
 #include "random.hpp"
 #include "route_planner.hpp"
@@ -16,11 +15,8 @@ constexpr unit_t    settler        = 1;
 constexpr unit_t    heavy_panzer   = 8;
 constexpr unit_t    fighter        = 10;
 constexpr unit_t    at_fighter     = 12;
-constexpr unit_t    air_transport  = 14;
 constexpr unit_t    torpedo_boat   = 16;
 constexpr unit_t    ship_carrier   = 19;
-constexpr unit_t    transport_ship = 21;
-constexpr terrain_t deep_water     = 1;
 constexpr terrain_t low_water      = 5; // threat 5
 constexpr terrain_t forest         = 41;
 
@@ -217,126 +213,23 @@ TEST_F(Route_planner_test, a_ship_finds_its_way_back_by_water)
     EXPECT_GT(way.value().steps, 3);
 }
 
-// Two islands of plain in deep water: x 0 to 6 with the city of player 0, and x 11 to 15
-class Carrier_ways_test : public Route_planner_test
+// Without the fuel for the best way home it takes the shortest one to a city, never one to a carrier
+TEST_F(Route_planner_test, a_path_to_a_city_does_not_end_at_a_carrier)
 {
-protected:
-    void SetUp() override
-    {
-        Route_planner_test::SetUp();
-        for (const Unit& unit : std::vector<Unit>{state.units}) {
-            state.remove_unit(unit.id);
-        }
-        state.map.for_each_tile(
-            [this](const Tile_coordinate position) -> void {
-                set_terrain(position, ((position.x <= 6) || ((position.x >= 11) && (position.x <= 15))) ? terrain_t{24} : deep_water);
-            }
-        );
-        inland = add_city({3, 8});
-        learn_all();
-        state.players[0].technology = 60;
-        traveller = add(0, infantry_unit_type, {4, 8});
+    const Tile_coordinate city = get_city_location(0);
+    const Tile_coordinate start_hex{static_cast<coordinate_t>(city.x + 8), city.y};
+    const Tile_coordinate ship_hex {static_cast<coordinate_t>(city.x + 9), city.y};
+    static_cast<void>(add(0, ship_carrier, ship_hex));
+    const unit_id_t aircraft = add(0, at_fighter, start_hex);
+    state.find_unit(aircraft)->fuel = 3; // less than to the city
+    std::vector<Tile_coordinate> path;
+    for (const Refuel_place place : {Refuel_place::own_city, Refuel_place::own_city_or_carrier}) {
+        start(aircraft, place);
+        ASSERT_TRUE(planner.find_path_to_city(path));
+        ASSERT_FALSE(path.empty());
+        EXPECT_EQ(path.back(), city);
     }
-
-    auto add_city(const Tile_coordinate position) -> unit_id_t
-    {
-        set_terrain(position, find_city_terrain(4));
-        const unit_id_t city = add(0, get_tiles().get_city_unit_type(4), position);
-        learn_all();
-        return city;
-    }
-
-    [[nodiscard]] auto find(const Carrier_way way) -> Carrier_option
-    {
-        carrier_ways.start(state, 0);
-        return carrier_ways.find_option(*state.find_unit(traveller), way, target);
-    }
-
-    void expect_obstacle(const Carrier_way way, const Carrier_obstacle obstacle)
-    {
-        EXPECT_EQ(static_cast<int>(find(way).obstacle), static_cast<int>(obstacle));
-    }
-
-    const Tile_coordinate target{13, 8};
-    Carrier_ways          carrier_ways{get_tiles()};
-    unit_id_t             inland   {no_unit_id};
-    unit_id_t             traveller{no_unit_id};
-};
-
-TEST_F(Carrier_ways_test, by_ship)
-{
-    expect_obstacle(Carrier_way::by_ship, Carrier_obstacle::no_port);
-    const unit_id_t ship = add(0, transport_ship, {8, 8});
-    Carrier_option  option = find(Carrier_way::by_ship);
-    EXPECT_EQ(option.obstacle, Carrier_obstacle::none);
-    EXPECT_EQ(option.carrier, ship);
-    EXPECT_EQ(option.load_hex.x, 6);
-    EXPECT_EQ(option.unload_hex.x, 11);
-
-    // Without room in it a port has to make one
-    state.find_unit(ship)->cargo_used = get_tiles().get_unit_type(transport_ship).cargo_space;
-    expect_obstacle(Carrier_way::by_ship, Carrier_obstacle::no_port);
-    static_cast<void>(add_city({6, 8}));
-    option = find(Carrier_way::by_ship);
-    EXPECT_EQ(option.obstacle, Carrier_obstacle::none);
-    EXPECT_EQ(option.carrier, no_unit_id);
-    EXPECT_EQ(option.type, transport_ship);
-    state.players[0].technology = 10;
-    expect_obstacle(Carrier_way::by_ship, Carrier_obstacle::no_technology);
-
-    // Nobody knows the water between
-    state.players[0].technology = 60;
-    state.map.for_each_tile(
-        [this](const Tile_coordinate position) -> void {
-            if ((position.x >= 8) && (position.x <= 9)) {
-                state.known_terrain[0].known[static_cast<std::size_t>(position.x + (position.y * state.map.width()))] = false;
-            }
-            if (position.x >= 17) {
-                state.known_terrain[0].known[static_cast<std::size_t>(position.x + (position.y * state.map.width()))] = false;
-            }
-        }
-    );
-    expect_obstacle(Carrier_way::by_ship, Carrier_obstacle::no_common_water);
-}
-
-TEST_F(Carrier_ways_test, by_air_and_by_parachute)
-{
-    expect_obstacle(Carrier_way::by_air,       Carrier_obstacle::no_city_there);
-    expect_obstacle(Carrier_way::by_parachute, Carrier_obstacle::no_parachute);
-    const unit_id_t city = add_city({12, 3});
-    Carrier_option option = find(Carrier_way::by_air);
-    EXPECT_EQ(option.obstacle, Carrier_obstacle::none);
-    EXPECT_EQ(option.type, air_transport);
-    EXPECT_EQ(option.load_hex,   (Tile_coordinate{3, 8}));
-    EXPECT_EQ(option.unload_hex, (Tile_coordinate{12, 3}));
-    state.remove_unit(city);
-
-    state.remove_unit(traveller);
-    traveller = add(0, 3, {4, 8}); // a parachute, which needs no city there
-    option = find(Carrier_way::by_parachute);
-    EXPECT_EQ(option.obstacle, Carrier_obstacle::none);
-    EXPECT_EQ(option.load_hex,   (Tile_coordinate{3, 8}));
-    EXPECT_EQ(option.unload_hex, target);
-    const unit_id_t enemy = add(1, infantry_unit_type, target);
-    EXPECT_EQ(state.map.distance(find(Carrier_way::by_parachute).unload_hex, target), 1);
-    state.remove_unit(enemy);
-    state.players[0].technology = 10;
-    expect_obstacle(Carrier_way::by_parachute, Carrier_obstacle::no_technology);
-
-    // Aboard an aircraft without much fuel it comes not far
-    state.players[0].technology = 60;
-    const unit_id_t aircraft = add(0, air_transport, {3, 8});
-    state.find_unit(traveller)->location = {3, 8};
-    load(aircraft, traveller);
-    EXPECT_EQ(find(Carrier_way::by_parachute).carrier, aircraft);
-    state.find_unit(aircraft)->fuel = 12;
-    expect_obstacle(Carrier_way::by_parachute, Carrier_obstacle::out_of_range);
-
-    // Nothing to load in here
-    state.remove_unit(aircraft);
-    state.remove_unit(inland);
-    traveller = add(0, 3, {4, 8});
-    expect_obstacle(Carrier_way::by_parachute, Carrier_obstacle::no_city_here);
+    EXPECT_EQ(planner.find_way_back(start_hex).value().place, ship_hex); // that one can be a carrier
 }
 
 } // namespace hextiles::test
