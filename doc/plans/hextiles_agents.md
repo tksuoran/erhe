@@ -348,11 +348,17 @@ What it showed:
 - An agent near its budget ends its session by itself, so the launcher starts it again with a new budget: the limit of a player is
   `--max-budget-usd` times (1 + `--max-restarts`).
 
-10e. What the third game showed (`opus`); the recommendations wait for the user.
-    - The rules text and the status line tell the limit and the count ("219 units + 21 cities of 240"); at the limit the cities that wait are told.
-    - `goto` takes terrain damage into account: it goes around damaging terrain when a way exists, and stops before a step that could destroy the unit.
-    - Sentries of an agent wake for an enemy or damage only, without the 5 rounds; the status tells how many are on sentry. It loosens
-      "Require agents to choose orders for all units", so the user rules on it.
+10e. What the third game showed (`opus`). Ruling (user, 2026-12-18, to the three recommendations, sentries included): "Apply fixes, iterate".
+    - The unit limit: the rules text tells that a player has at most `max_unit_count` units and cities together, and that production waits at the
+      limit. The state tells the count and the limit near it ("219 units + 21 cities of 240"), and at the limit that the cities wait for a place.
+    - `goto` of an agent takes terrain damage into account: the way costs more for a hex by the damage it can do, so it goes around when a way of
+      reasonable length exists. It stops before a step that could destroy the unit and before a stage or target that only such a step reaches, and
+      the news name the hex and the damage. The answer to a `goto` tells the damage that its way can do. An explicit `move` still goes anywhere.
+      Humans and bots keep their ways.
+    - Sentries of an agent wake for an enemy or damage only, without the 5 rounds. The state tells how many units are on sentry, so that a large
+      idle army is seen; `cancel` wakes one.
+
+10f. The fourth game: as the third one with `--max-restarts 0`, so that it costs at most $6. Its results are stated here, with a step for what it shows.
 
 ## Open decisions
 

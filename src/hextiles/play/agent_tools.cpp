@@ -20,6 +20,7 @@ Agent_tools::Agent_tools(const Tiles& tiles)
     , m_state_text  {tiles, m_names}
     , m_moves_text  {tiles, m_names}
 {
+    m_control.set_path_mode(Path_mode::avoid_terrain_damage);
     m_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
 }
 

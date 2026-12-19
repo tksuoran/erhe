@@ -32,6 +32,9 @@ constexpr std::size_t max_enemy_rows = 40;
 constexpr std::size_t max_site_rows  = 20;
 constexpr std::size_t max_news_rows  = 40;
 
+// The text tells the unit limit from this many units and cities on
+constexpr int near_unit_limit = max_unit_count - 24;
+
 // City terrain where the player has no city, as it was when last seen
 class City_site
 {
@@ -119,7 +122,8 @@ private:
     };
 
     void write_section(Section& section, State_detail detail, Round_news round_news, std::string& out_text) const;
-    void write_news   (std::string& out_text);
+    void write_news      (std::string& out_text);
+    void write_unit_limit(const Player_view& view, State_detail detail, std::string& out_text); // near the limit, when it has changed
 
     const Tiles&            m_tiles;
     const Agent_names&      m_names;
@@ -127,6 +131,7 @@ private:
     std::deque<std::string> m_news;
     std::size_t             m_dropped_news_count{0};
     bool                    m_is_first{true};
+    std::string             m_given_unit_limit; // empty when the agent need not think of it
 
     Section m_players;
     Section m_cities;

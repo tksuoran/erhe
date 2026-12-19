@@ -48,15 +48,8 @@ void Agent_orders::on_view(std::vector<std::string>& out_news)
         m_turn  = view.turn;
         m_round = view.round;
         m_ordered.clear();
-        for (Sentry& sentry : m_sentries) {
-            ++sentry.round_count;
-        }
     }
-    m_timed_out.clear();
     std::erase_if(m_sentries, [this, &view, &out_news](Sentry& sentry) -> bool { return !update_sentry(view, sentry, out_news); });
-    if (!m_timed_out.empty()) {
-        out_news.push_back(fmt::format("After {} rounds on sentry these are awake again:{}.", sentry_round_count, m_timed_out));
-    }
 }
 
 auto Agent_orders::update_sentry(const Player_view& view, Sentry& sentry, std::vector<std::string>& out_news) -> bool
@@ -89,12 +82,6 @@ auto Agent_orders::update_sentry(const Player_view& view, Sentry& sentry, std::v
         }
     }
     std::swap(sentry.near_enemies, m_near_enemies);
-
-    if (sentry.round_count >= sentry_round_count) {
-        m_timed_out += " " + to_unit_text(unit->id);
-        m_control.cancel_orders(sentry.unit);
-        return false;
-    }
     return true;
 }
 
@@ -138,6 +125,13 @@ void Agent_orders::add_order(const unit_id_t unit)
 void Agent_orders::remove_order(const unit_id_t unit)
 {
     std::erase(m_ordered, unit);
+}
+
+// Of the orders themselves: a sentry that got another order leaves m_sentries with the next view only
+auto Agent_orders::get_sentry_count() const -> int
+{
+    const Unit_orders& orders = m_control.get_orders();
+    return static_cast<int>(std::count_if(m_sentries.begin(), m_sentries.end(), [&orders](const Sentry& sentry) -> bool { return orders.is_on_sentry(sentry.unit); }));
 }
 
 auto Agent_orders::can_make_something() const -> bool

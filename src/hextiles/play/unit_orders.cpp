@@ -1,5 +1,6 @@
 #include "unit_orders.hpp"
 
+#include "agent_format.hpp"
 #include "combat.hpp"
 #include "game_state.hpp"
 #include "movement.hpp"
@@ -30,6 +31,14 @@ void find_near_enemies(const Game_state& state, const Unit& unit, std::vector<un
             out_enemies.push_back(other.id);
         }
     }
+}
+
+[[nodiscard]] auto describe_deadly_step(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate position) -> std::string
+{
+    return fmt::format(
+        "the terrain of {} on its way could destroy it, it takes 0-{} hp and the unit has {}",
+        to_text(position), get_max_terrain_damage(tiles, state, unit, position), unit.hit_points
+    );
 }
 
 }
@@ -71,6 +80,11 @@ void Unit_orders::clear()
     m_can_act .clear();
     m_move_tos.clear();
     m_ends    .clear();
+}
+
+void Unit_orders::set_path_mode(const Path_mode mode)
+{
+    m_path_mode = mode;
 }
 
 void Unit_orders::start_round()
@@ -138,10 +152,13 @@ void Unit_orders::wake(const unit_id_t unit)
 void Unit_orders::set_move_to(const Game_state& state, const unit_id_t unit, const Tile_coordinate target)
 {
     cancel_move_to(unit);
-    Move_to& order = m_move_tos.emplace_back();
-    order.unit   = unit;
-    order.target = target;
-    find_near_enemies(state, *state.find_unit(unit), order.near_enemies);
+    const Unit& own_unit = *state.find_unit(unit);
+    Move_to&    order    = m_move_tos.emplace_back();
+    order.unit            = unit;
+    order.target          = target;
+    order.hit_points      = own_unit.hit_points;
+    order.terrain_defense = own_unit.terrain_defense;
+    find_near_enemies(state, own_unit, order.near_enemies);
 }
 
 void Unit_orders::set_move_toward(const Game_state& state, const unit_id_t unit, const Tile_coordinate target, const Tile_coordinate stage)
@@ -190,6 +207,17 @@ auto Unit_orders::get_move_to(const unit_id_t unit) const -> std::optional<Tile_
     return std::nullopt;
 }
 
+auto Unit_orders::find_way(const Tiles& tiles, const Game_state& state, const unit_id_t unit, std::vector<Tile_coordinate>& out_path) const -> Path_result
+{
+    out_path.clear();
+    for (const Move_to& order : m_move_tos) {
+        if (order.unit == unit) {
+            return find_order_path(tiles, state, *state.find_unit(unit), order, out_path);
+        }
+    }
+    return Path_result::no_way;
+}
+
 auto Unit_orders::is_waiting(const unit_id_t unit) const -> bool
 {
     return contains(m_can_act, unit) && !is_skipped(unit) && !is_on_sentry(unit) && !get_move_to(unit).has_value();
@@ -230,7 +258,7 @@ auto Unit_orders::find_waiting(const unit_id_t from, const Search_direction dire
 // Each stage is nearer to the target than the last one, so an order has a bounded number of searches and ends
 auto Unit_orders::find_next_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) const -> bool
 {
-    const Tile_coordinate next = find_nearest_reachable(tiles, state, unit, order.target);
+    const Tile_coordinate next = find_nearest_reachable(tiles, state, unit, order.target, m_path_mode);
     if (state.map.distance(next, order.target) >= state.map.distance(order.stage.value(), order.target)) {
         return false;
     }
@@ -238,10 +266,52 @@ auto Unit_orders::find_next_stage(const Tiles& tiles, const Game_state& state, c
     return true;
 }
 
-// Whether m_path leads to a hex that has room for the unit now
+auto Unit_orders::find_order_path(
+    const Tiles&                  tiles,
+    const Game_state&             state,
+    const Unit&                   unit,
+    const Move_to&                order,
+    std::vector<Tile_coordinate>& out_path
+) const -> Path_result
+{
+    const bool is_explored = state.known_terrain[unit.player].is_known(order.target);
+    Unit       weakest     = unit;
+    weakest.hit_points      = std::min(unit.hit_points,      order.hit_points);
+    weakest.terrain_defense = std::min(unit.terrain_defense, order.terrain_defense);
+    return find_path(tiles, state, weakest, (order.stage.has_value() && !is_explored) ? order.stage.value() : order.target, m_path_mode, out_path);
+}
+
+auto Unit_orders::must_stop_before(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate position) const -> bool
+{
+    return (m_path_mode == Path_mode::avoid_terrain_damage) && is_deadly_step(tiles, state, unit, position);
+}
+
+// Why a unit that found no next stage stops; path_result and m_path are of the way to the last one
+auto Unit_orders::describe_last_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order, const Path_result path_result) -> std::string
+{
+    if ((path_result == Path_result::ok) && must_stop_before(tiles, state, unit, m_path.front())) {
+        return describe_deadly_step(tiles, state, unit, m_path.front());
+    }
+    if (m_path_mode == Path_mode::avoid_terrain_damage) {
+        const Tile_coordinate nearest = find_nearest_reachable(tiles, state, unit, order.target, Path_mode::fewest_move_points);
+        const bool            is_next = state.map.distance(nearest, order.target) < state.map.distance(order.stage.value(), order.target);
+        if (is_next && (find_path(tiles, state, unit, nearest, m_path_mode, m_path) == Path_result::ok)) {
+            for (const Tile_coordinate position : m_path) {
+                if (is_deadly_step(tiles, state, unit, position)) {
+                    return describe_deadly_step(tiles, state, unit, position);
+                }
+            }
+        }
+    }
+    return (path_result == Path_result::already_there)
+        ? "it can come no nearer to that hex, which is still not explored"
+        : "its way is blocked, and it can come no nearer to that hex, which is still not explored";
+}
+
+// Whether m_path leads to a hex that has room for the unit now, and its first step is not one to stop before
 auto Unit_orders::can_follow_path(const Tiles& tiles, const Game_state& state, const Unit& unit, const Path_result path_result) const -> bool
 {
-    if (path_result != Path_result::ok) {
+    if ((path_result != Path_result::ok) || must_stop_before(tiles, state, unit, m_path.front())) {
         return false;
     }
     if (m_path.size() > 1) {
@@ -275,22 +345,22 @@ auto Unit_orders::plan_step(
         out_stop_reason = "an enemy is next to it";
         return Step::stop;
     }
-    order.near_enemies = m_near_enemies;
+    order.near_enemies    = m_near_enemies;
+    order.hit_points      = std::min(order.hit_points,      unit.hit_points);
+    order.terrain_defense = std::min(order.terrain_defense, unit.terrain_defense);
 
     const bool has_stages = order.stage.has_value();
     if (has_stages && (unit.move_points <= order.waiting_move_points)) {
         return Step::wait; // without a search
     }
     const bool  is_explored = state.known_terrain[unit.player].is_known(order.target);
-    Path_result path_result = find_path(tiles, state, unit, (has_stages && !is_explored) ? order.stage.value() : order.target, m_path);
+    Path_result path_result = find_order_path(tiles, state, unit, order, m_path);
     if (has_stages && !is_explored && !can_follow_path(tiles, state, unit, path_result)) {
         if (!find_next_stage(tiles, state, unit, order)) {
-            out_stop_reason = (path_result == Path_result::already_there)
-                ? "it can come no nearer to that hex, which is still not explored"
-                : "its way is blocked, and it can come no nearer to that hex, which is still not explored";
+            out_stop_reason = describe_last_stage(tiles, state, unit, order, path_result);
             return Step::stop;
         }
-        path_result = find_path(tiles, state, unit, order.stage.value(), m_path);
+        path_result = find_order_path(tiles, state, unit, order, m_path);
     }
     if (path_result != Path_result::ok) {
         if (has_stages && (path_result == Path_result::no_way)) {
@@ -303,6 +373,10 @@ auto Unit_orders::plan_step(
         return Step::stop;
     }
     out_target = m_path.front();
+    if (must_stop_before(tiles, state, unit, out_target)) {
+        out_stop_reason = describe_deadly_step(tiles, state, unit, out_target);
+        return Step::stop;
+    }
     const Command_result result = check_enter_hex(tiles, state, unit, out_target);
     if (result == Command_result::not_enough_move_points) {
         order.waiting_move_points = unit.move_points;

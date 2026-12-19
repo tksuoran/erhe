@@ -353,7 +353,7 @@ auto Bot::step_home(const Unit& unit) -> std::optional<Move_command>
 auto Bot::step_along(const Unit& unit, const Tile_coordinate target, const Fuel_check fuel_check) -> std::optional<Move_command>
 {
     const Game_state& state = m_known.get_state();
-    if (find_path(m_tiles, state, unit, target, m_path) != Path_result::ok) {
+    if (find_path(m_tiles, state, unit, target, Path_mode::fewest_move_points, m_path) != Path_result::ok) {
         return std::nullopt;
     }
     Tile_coordinate next = m_path.front();
@@ -361,7 +361,7 @@ auto Bot::step_along(const Unit& unit, const Tile_coordinate target, const Fuel_
         const std::optional<Tile_coordinate> home = find_home(unit);
         if (home.has_value() && !has_own_city(m_tiles, state, m_player, next) &&
             ((unit.fuel - 1) < (state.map.distance(next, home.value()) + fuel_margin))) {
-            if (find_path(m_tiles, state, unit, home.value(), m_path) != Path_result::ok) {
+            if (find_path(m_tiles, state, unit, home.value(), Path_mode::fewest_move_points, m_path) != Path_result::ok) {
                 return std::nullopt;
             }
             next = m_path.front();

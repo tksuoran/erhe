@@ -141,7 +141,7 @@ protected:
     void order(const Tile_coordinate target)
     {
         const Unit&           unit  = *state.find_unit(infantry[0]);
-        const Tile_coordinate stage = find_nearest_reachable(get_tiles(), state, unit, target);
+        const Tile_coordinate stage = find_nearest_reachable(get_tiles(), state, unit, target, Path_mode::fewest_move_points);
         ASSERT_FALSE(state.known_terrain[0].is_known(target));
         ASSERT_NE(stage, unit.location);
         orders.set_move_toward(state, infantry[0], target, stage);
@@ -215,7 +215,7 @@ TEST_F(Unexplored_test, it_ends_when_the_hex_turns_out_to_be_behind_water)
 TEST_F(Unexplored_test, a_stage_that_another_unit_took_is_replaced_by_a_nearer_one_only)
 {
     const Tile_coordinate target{0, 12};
-    const Tile_coordinate stage = find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), target);
+    const Tile_coordinate stage = find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), target, Path_mode::fewest_move_points);
     ASSERT_NO_FATAL_FAILURE(order(target));
     static_cast<void>(add(0, infantry_unit_type, stage));
     ASSERT_NO_FATAL_FAILURE(play(target));
@@ -226,7 +226,7 @@ TEST_F(Unexplored_test, a_stage_that_another_unit_took_is_replaced_by_a_nearer_o
 TEST_F(Unexplored_test, it_ends_when_its_stage_is_taken_and_none_is_nearer)
 {
     const Tile_coordinate target{0, 12};
-    const Tile_coordinate stage = find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), target);
+    const Tile_coordinate stage = find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), target, Path_mode::fewest_move_points);
     set_water_ring(target, state.map.distance(stage, target) - 1);
     ASSERT_NO_FATAL_FAILURE(order(target));
     static_cast<void>(add(0, infantry_unit_type, stage));

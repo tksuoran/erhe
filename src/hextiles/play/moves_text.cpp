@@ -88,8 +88,8 @@ auto Moves_text::describe_hex(const Tile_coordinate position) const -> std::stri
 // Rule R7
 auto Moves_text::describe_threat(const Unit& unit, const Tile_coordinate position) const -> std::string
 {
-    const int damage = get_terrain_type_at(m_tiles, m_state.map, position).threat - unit.terrain_defense - 1;
-    return (!is_aircraft(m_tiles.get_unit_type(unit.type)) && (damage > 0)) ? fmt::format(", terrain takes 0-{} hp", damage) : std::string{};
+    const int damage = get_max_terrain_damage(m_tiles, m_state, unit, position);
+    return (damage > 0) ? fmt::format(", terrain takes 0-{} hp", damage) : std::string{};
 }
 
 auto Moves_text::describe_units(const Tile_coordinate position, const int player) const -> std::string
@@ -116,7 +116,11 @@ auto Moves_text::describe_way(const Unit& unit, const Tile_coordinate hex) const
     const Unit_type& type        = m_tiles.get_unit_type(unit.type);
     const int        fuel_needed = static_cast<int>(path.size()) + (has_own_city(m_tiles, m_state, m_player, hex) ? 0 : 1); // one must be left outside
     const bool       is_too_far  = (type.fuel > 0) && (fuel_needed > unit.fuel);
-    return fmt::format("goto {}, {}{}", to_text(hex), (round_count == 1) ? std::string{"this round"} : fmt::format("{} rounds", round_count), is_too_far ? ", beyond its fuel" : "");
+    return fmt::format(
+        "goto {}, {}{}{}",
+        to_text(hex), (round_count == 1) ? std::string{"this round"} : fmt::format("{} rounds", round_count), is_too_far ? ", beyond its fuel" : "",
+        describe_way_damage(get_way_damage(m_tiles, m_state, unit, path), unit.hit_points)
+    );
 }
 
 auto Moves_text::describe_attack(const Attack_odds& odds) const -> std::string
@@ -313,14 +317,14 @@ void Moves_text::write_sites(const std::span<const City_site> sites, const Unit&
         if (site.location == unit.location) {
             continue;
         }
-        Destination              destination{.hex = site.location, .target = site.location};
-        const std::optional<int> cost = m_reach.get_move_cost(site.location);
+        Destination                   destination{.hex = site.location, .target = site.location};
+        const std::optional<uint64_t> weight = m_reach.get_weight(site.location);
         if (!describe_units(site.location, m_player).empty()) {
             if (!find_hex_next_to(site.location, destination)) {
                 continue;
             }
-        } else if (cost.has_value()) {
-            destination.cost = cost.value();
+        } else if (weight.has_value()) {
+            destination.weight = weight.value();
         } else {
             const int distance = m_state.map.distance(unit.location, site.location);
             if ((nearest_without_way == nullptr) || (distance < m_state.map.distance(unit.location, nearest_without_way->location))) {
@@ -335,7 +339,7 @@ void Moves_text::write_sites(const std::span<const City_site> sites, const Unit&
         return;
     }
     using Found_site = std::pair<Destination, const City_site*>;
-    std::stable_sort(found.begin(), found.end(), [](const Found_site& lhs, const Found_site& rhs) -> bool { return lhs.first.cost < rhs.first.cost; });
+    std::stable_sort(found.begin(), found.end(), [](const Found_site& lhs, const Found_site& rhs) -> bool { return lhs.first.weight < rhs.first.weight; });
     out_text += "CITIES TO TAKE, nearest first\n";
     for (std::size_t i = 0; i < std::min(found.size(), max_listed_sites); ++i) {
         const City_site&  site  = *found[i].second;
@@ -358,13 +362,13 @@ auto Moves_text::find_hex_next_to(const Tile_coordinate target, Destination& out
 {
     bool is_found = false;
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
-        const Tile_coordinate    hex     = m_state.map.neighbor(target, direction);
-        const std::optional<int> cost    = m_reach.get_move_cost(hex);
-        const bool               is_free = cost.has_value() && ((cost.value() == 0) || (count_hex_units(m_state, hex) == 0) || has_own_city(m_tiles, m_state, m_player, hex));
-        if (is_free && (!is_found || (cost.value() < out_destination.cost))) {
+        const Tile_coordinate         hex     = m_state.map.neighbor(target, direction);
+        const std::optional<uint64_t> weight  = m_reach.get_weight(hex);
+        const bool                    is_free = weight.has_value() && ((weight.value() == 0) || (count_hex_units(m_state, hex) == 0) || has_own_city(m_tiles, m_state, m_player, hex));
+        if (is_free && (!is_found || (weight.value() < out_destination.weight))) {
             out_destination.hex    = hex;
             out_destination.target = target;
-            out_destination.cost   = cost.value();
+            out_destination.weight = weight.value();
             is_found               = true;
         }
     }
@@ -384,16 +388,16 @@ void Moves_text::write_rest(const Unit& unit, std::string& out_text)
         out_text += "REST: it gets back more at the start of each round here\n";
         return;
     }
-    const Unit*        nearest = nullptr;
-    std::optional<int> best;
+    const Unit*             nearest = nullptr;
+    std::optional<uint64_t> best;
     for (const Unit& city : m_state.units) {
         if ((city.player != m_player) || !is_city(m_tiles, city)) {
             continue;
         }
-        const std::optional<int> cost = m_reach.get_move_cost(city.location);
-        if (cost.has_value() && (!best.has_value() || (cost.value() < best.value()))) {
+        const std::optional<uint64_t> weight = m_reach.get_weight(city.location);
+        if (weight.has_value() && (!best.has_value() || (weight.value() < best.value()))) {
             nearest = &city;
-            best    = cost;
+            best    = weight;
         }
     }
     out_text += "REST, nearest own city: ";
@@ -437,17 +441,17 @@ void Moves_text::write_unexplored(const Unit& unit, std::string& out_text)
     std::array<std::optional<Destination>, direction_count> nearest;
     m_state.map.for_each_tile(
         [this, &unit, &nearest](const Tile_coordinate position) -> void {
-            const std::optional<int> cost = m_reach.get_move_cost(position);
-            if (!cost.has_value() || (position == unit.location) || (count_hex_units(m_state, position) > 0)) {
+            const std::optional<uint64_t> weight = m_reach.get_weight(position);
+            if (!weight.has_value() || (position == unit.location) || (count_hex_units(m_state, position) > 0)) {
                 return;
             }
             std::optional<Destination>& entry = nearest[static_cast<std::size_t>(get_direction(m_state.map, unit.location, position))];
-            if (entry.has_value() && (entry.value().cost <= cost.value())) {
+            if (entry.has_value() && (entry.value().weight <= weight.value())) {
                 return;
             }
             for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
                 if (!is_explored(m_state.map.neighbor(position, direction))) {
-                    entry = Destination{.hex = position, .target = position, .cost = cost.value()};
+                    entry = Destination{.hex = position, .target = position, .weight = weight.value()};
                     return;
                 }
             }
@@ -500,7 +504,7 @@ auto Moves_text::make(const Player_control& control, const std::span<const City_
         return text;
     }
     write_fire(control, unit, text);
-    m_reach.update(m_tiles, m_state, unit);
+    m_reach.update(m_tiles, m_state, unit, Path_mode::avoid_terrain_damage); // as goto goes
     write_rest      (unit, text);
     write_sites     (sites, unit, text);
     write_enemies   (unit, text);

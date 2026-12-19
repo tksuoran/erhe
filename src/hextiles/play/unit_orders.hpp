@@ -34,7 +34,10 @@ public:
 class Unit_orders
 {
 public:
-    void clear();
+    void clear(); // the path mode stays
+
+    // For the move-to orders. With avoid_terrain_damage a unit also stops before a step that could destroy it.
+    void set_path_mode(Path_mode mode);
 
     // Skipped units are asked again in each round
     void start_round();
@@ -58,6 +61,9 @@ public:
     [[nodiscard]] auto is_on_sentry   (unit_id_t unit) const -> bool;
     [[nodiscard]] auto get_move_to    (unit_id_t unit) const -> std::optional<Tile_coordinate>;
 
+    // The way of the move-to order, up to its stage while the target is not explored; no_way without an order
+    [[nodiscard]] auto find_way       (const Tiles& tiles, const Game_state& state, unit_id_t unit, std::vector<Tile_coordinate>& out_path) const -> Path_result;
+
     // Units that can still move, attack or fire at something and wait for the player
     [[nodiscard]] auto is_waiting       (unit_id_t unit) const -> bool;
     [[nodiscard]] auto get_waiting_count() const -> int;
@@ -79,6 +85,10 @@ private:
         Tile_coordinate        target;
         std::vector<unit_id_t> near_enemies; // already known to be next to the unit
 
+        // The least since the order was given, which weigh the ways: weights that only grow keep a unit from going back and forth
+        int hit_points     {0};
+        int terrain_defense{0};
+
         // Only when the target was not explored at first
         std::optional<Tile_coordinate> stage;                  // where it goes until the target is explored
         int                            waiting_move_points{0}; // with these or fewer no step was possible
@@ -91,9 +101,13 @@ private:
     };
 
     [[nodiscard]] auto find_next_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) const -> bool; // false when none is nearer
+    [[nodiscard]] auto find_order_path(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order, std::vector<Tile_coordinate>& out_path) const -> Path_result;
+    [[nodiscard]] auto must_stop_before(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) const -> bool;
+    [[nodiscard]] auto describe_last_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order, Path_result path_result) -> std::string;
     [[nodiscard]] auto can_follow_path(const Tiles& tiles, const Game_state& state, const Unit& unit, Path_result path_result) const -> bool;
     [[nodiscard]] auto plan_step(const Tiles& tiles, const Game_state& state, Move_to& order, Tile_coordinate& out_target, std::string& out_stop_reason) -> Step;
 
+    Path_mode                    m_path_mode{Path_mode::fewest_move_points};
     std::vector<unit_id_t>       m_skipped;
     std::vector<unit_id_t>       m_sentries;
     std::vector<unit_id_t>       m_can_act;      // in the order of the ids, also those that do not wait

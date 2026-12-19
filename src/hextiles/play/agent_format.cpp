@@ -2,6 +2,7 @@
 
 #include "game_state.hpp"
 #include "map.hpp"
+#include "path_search.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
 
@@ -307,6 +308,18 @@ auto count_rounds(const Tiles& tiles, const Map& map, const Unit& unit, const st
         move_points -= cost;
     }
     return round_count;
+}
+
+auto describe_way_damage(const Way_damage& damage, const int hit_points) -> std::string
+{
+    std::string text;
+    if (damage.max_damage > 0) {
+        text += fmt::format(", terrain on the way can take up to {} of its {} hp", damage.max_damage, hit_points);
+    }
+    if (damage.stop_hex.has_value()) {
+        text += fmt::format(", it stops before {} if that hex could destroy it then", to_text(damage.stop_hex.value()));
+    }
+    return text;
 }
 
 } // namespace hextiles

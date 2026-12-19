@@ -39,6 +39,16 @@ auto get_move_cost(const Tiles& tiles, const Game_state& state, const Unit& unit
     return is_aircraft(tiles.get_unit_type(unit.type)) ? 1 : get_terrain_type_at(tiles, state.map, target).move_cost;
 }
 
+auto get_terrain_excess(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate target) -> int
+{
+    return is_aircraft(tiles.get_unit_type(unit.type)) ? 0 : std::max(0, get_terrain_type_at(tiles, state.map, target).threat - unit.terrain_defense);
+}
+
+auto get_max_terrain_damage(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate target) -> int
+{
+    return std::max(0, get_terrain_excess(tiles, state, unit, target) - 1);
+}
+
 auto check_enter_hex(const Tiles& tiles, const Game_state& state, const Unit& unit, const Tile_coordinate target) -> Command_result
 {
     if (!state.map.contains(target)) {
@@ -94,7 +104,6 @@ void enter_hex(Rule_context& context, const unit_id_t id, const Tile_coordinate 
     const Unit_type& unit_type = tiles.get_unit_type(unit->type);
     const bool       aircraft  = is_aircraft(unit_type);
     const bool       into_city = has_own_city(tiles, state, unit->player, target);
-    const int        threat    = get_terrain_type_at(tiles, state.map, target).threat;
 
     unit->move_points -= get_move_cost(tiles, state, *unit, target);
     unit->moved        = true;
@@ -108,8 +117,9 @@ void enter_hex(Rule_context& context, const unit_id_t id, const Tile_coordinate 
             return;
         }
     }
-    if (!aircraft && (threat > unit->terrain_defense)) {
-        const int damage = state.random.uniform(threat - unit->terrain_defense);
+    const int terrain_excess = get_terrain_excess(tiles, state, *unit, target);
+    if (terrain_excess > 0) {
+        const int damage = state.random.uniform(terrain_excess);
         if (damage > 0) {
             unit->hit_points -= damage;
             unit->terrain_defense = std::max(0, unit->terrain_defense - 1);

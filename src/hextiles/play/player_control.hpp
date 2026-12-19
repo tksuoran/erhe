@@ -44,6 +44,9 @@ public:
     // The session must outlive the play or set_session(nullptr).
     void set_session(Session* session);
 
+    // Of the move-to orders; fewest_move_points when not set. It stays for the next sessions.
+    void set_path_mode(Path_mode mode);
+
     // For a lost connection: the view, the selection and the reports stay, and nothing can be commanded
     void on_session_closed();
 
@@ -129,6 +132,7 @@ private:
     bool                                   m_has_odds{false};
     std::optional<Tile_coordinate>         m_pointed_hex;
     std::optional<Tile_coordinate>         m_odds_target; // the last pointed hex with a visible enemy
+    Path_mode                              m_path_mode{Path_mode::fewest_move_points};
     Unit_orders                            m_orders;
     Report_log                             m_reports;
     std::string                            m_message;

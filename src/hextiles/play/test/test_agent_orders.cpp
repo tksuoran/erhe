@@ -2,10 +2,12 @@
 #include "agent_orders.hpp"
 #include "movement.hpp"
 #include "path_search.hpp"
+#include "player_control.hpp"
 #include "player_view.hpp"
 
 #include <sstream>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace hextiles::test {
@@ -33,6 +35,15 @@ protected:
         poll();
         return tools.get_state(State_detail::changes).text;
     }
+
+    void set_ring(const Tile_coordinate center, const int distance, const terrain_t terrain)
+    {
+        state.map.hex_circle(center, distance, distance, [this, terrain](const Tile_coordinate position) -> void { set_terrain(position, terrain); });
+    }
+
+    // Infantry has 5 hit points and terrain defense 14
+    static constexpr terrain_t peak  = 28; // threat 19: 0 to 4 hit points
+    static constexpr terrain_t swamp = 8;  // threat 25: 0 to 10
 
     [[nodiscard]] auto is_on_sentry(const unit_id_t unit) const -> bool { return tools.get_control().get_orders().is_on_sentry(unit); }
 };
@@ -147,17 +158,18 @@ TEST_F(Agent_orders_test, skip_and_sentry_take_the_units_that_they_can)
     EXPECT_TRUE(is_on_sentry(infantry[0]));
 }
 
-TEST_F(Agent_orders_test, a_sentry_wakes_after_its_rounds)
+TEST_F(Agent_orders_test, a_sentry_sleeps_until_it_is_cancelled)
 {
-    static_cast<void>(run({"produce u1 Infantry", "sentry u2"}));
-    for (int round = 1; round < sentry_round_count; ++round) {
+    static_cast<void>(run({"produce u1 H_Panzer", "sentry u2"}));
+    for (int round = 1; round < 20; ++round) {
         const std::string text = next_round();
         EXPECT_TRUE(is_on_sentry(infantry[0])) << round;
-        EXPECT_FALSE(has(text, "sentry")) << text;
+        EXPECT_FALSE(has(text, "woke from sentry")) << text;
+        EXPECT_TRUE(has(text, "\nunits on sentry: 1, cancel wakes one\n")) << text;
     }
-    const std::string text = next_round();
+    const std::string text = run({"cancel u2"});
     EXPECT_FALSE(is_on_sentry(infantry[0]));
-    EXPECT_TRUE(has(text, "\nAfter 5 rounds on sentry these are awake again: u2.\n")) << text;
+    EXPECT_FALSE(has(text, "sentry")) << text;
     EXPECT_TRUE(has(text, "\nunits that need an order: u2")) << text;
 }
 
@@ -227,12 +239,143 @@ TEST_F(Agent_orders_test, the_nearest_reachable_hex_is_one_where_the_unit_can_st
 {
     learn_map();
     const unit_id_t other = add(0, infantry_unit_type, {0, 9});
-    EXPECT_EQ(find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), {0, 12}), (Tile_coordinate{0, 12}));
+    EXPECT_EQ(find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), {0, 12}, Path_mode::fewest_move_points), (Tile_coordinate{0, 12}));
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
         set_terrain(state.map.neighbor({0, 8}, direction), 1);
     }
-    EXPECT_NE(find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), {0, 8}), (Tile_coordinate{0, 8})); // behind water
-    EXPECT_NE(find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), {0, 9}), state.find_unit(other)->location);
+    EXPECT_NE(find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), {0, 8}, Path_mode::fewest_move_points), (Tile_coordinate{0, 8})); // behind water
+    EXPECT_NE(find_nearest_reachable(get_tiles(), state, *state.find_unit(infantry[0]), {0, 9}, Path_mode::fewest_move_points), state.find_unit(other)->location);
+}
+
+TEST_F(Agent_orders_test, a_goto_goes_around_terrain_that_takes_hit_points)
+{
+    set_terrain({0, 6}, peak);
+    set_terrain({0, 8}, find_city_terrain(2));
+    learn_map();
+    connect();
+    const std::string moves = tools.get_moves("u2").text;
+    EXPECT_TRUE(has(moves, "\n0,8 S4 free: goto 0,8, 3 rounds\n")) << moves; // the same way, without damage
+    const std::string text = run({"goto u2 0,8"});
+    EXPECT_TRUE(text.starts_with("1 ok: at ")) << text;
+    EXPECT_FALSE(has(text, "terrain on the way")) << text;
+    for (int round = 0; (round < 5) && (state.find_unit(infantry[0])->location != Tile_coordinate{0, 8}); ++round) {
+        static_cast<void>(next_round());
+    }
+    EXPECT_EQ(state.find_unit(infantry[0])->location, (Tile_coordinate{0, 8}));
+    for (const Game_command& command : session->commands) {
+        EXPECT_NE(std::get<Move_command>(command).target, (Tile_coordinate{0, 6}));
+    }
+}
+
+TEST_F(Agent_orders_test, the_move_to_of_a_human_goes_straight_through_the_same_terrain)
+{
+    set_terrain({0, 6}, peak);
+    learn_map();
+    tools.set_session(nullptr);
+    Player_control human{get_tiles()};
+    session.emplace(state);
+    human.set_session(&session.value());
+    session->report();
+    human.select_unit(infantry[0]);
+    ASSERT_EQ(human.order_move_to(infantry[0], {0, 8}), Path_result::ok);
+    const std::vector<Tile_coordinate> way{human.get_move_to_path().begin(), human.get_move_to_path().end()};
+    EXPECT_EQ(way, (std::vector<Tile_coordinate>{{0, 5}, {0, 6}, {0, 7}, {0, 8}}));
+    for (int i = 0; (i < 10) && session->has_command(); ++i) {
+        session->answer();
+    }
+    human.set_session(nullptr);
+}
+
+// A human takes the step that an agent stops before
+TEST_F(Agent_orders_test, a_move_to_of_a_human_does_not_stop_before_a_deadly_step)
+{
+    set_ring({0, 4}, 1, swamp);
+    learn_map();
+    tools.set_session(nullptr);
+    Player_control human{get_tiles()};
+    session.emplace(state);
+    human.set_session(&session.value());
+    session->report();
+    ASSERT_EQ(human.order_move_to(infantry[0], {0, 6}), Path_result::ok);
+    EXPECT_EQ(session->commands.size(), 1u);
+    human.set_session(nullptr);
+}
+
+TEST_F(Agent_orders_test, the_answer_to_goto_tells_the_damage_of_its_way)
+{
+    set_ring({0, 8}, 1, peak);
+    learn_map();
+    connect();
+    const std::string text = run({"goto u2 0,8"});
+    EXPECT_TRUE(text.starts_with("1 ok: at 0,6, 2 hexes to go, 2 more rounds, terrain on the way can take up to 4 of its 5 hp\n")) << text;
+}
+
+TEST_F(Agent_orders_test, a_goto_stops_before_a_step_that_could_destroy_the_unit)
+{
+    set_ring({0, 8}, 1, swamp);
+    learn_map();
+    connect();
+    std::string text = run({"goto u2 0,8"});
+    EXPECT_TRUE(text.starts_with("1 ok: stopped at 0,6, see news\n")) << text; // without a wait for move points
+    EXPECT_TRUE(has(text, "Your u2 gave up its goto 0,8 at 0,6: the terrain of ")) << text;
+    EXPECT_TRUE(has(text, " on its way could destroy it, it takes 0-10 hp and the unit has 5.\n")) << text;
+    EXPECT_EQ(state.find_unit(infantry[0])->hit_points, 5);
+    static_cast<void>(next_round());
+    text = run({"move u2 S"});
+    EXPECT_TRUE(text.starts_with("1 ok")) << text; // an explicit move goes there
+    EXPECT_EQ(std::get<Move_command>(session->commands.back()).target, (Tile_coordinate{0, 7}));
+}
+
+TEST_F(Agent_orders_test, a_goto_toward_an_unexplored_hex_takes_no_stage_behind_a_deadly_step)
+{
+    set_ring({0, 4}, 2, swamp);
+    state.map.hex_circle({0, 4}, 0, 4, [this](const Tile_coordinate position) -> void { state.known_terrain[0].learn(position, state.map.get_terrain_tile(position)); });
+    connect();
+    std::string text = run({"goto u2 0,11"});
+    EXPECT_TRUE(text.starts_with("1 ok: stopped at 0,5, see news\n")) << text;
+    EXPECT_TRUE(has(text, "Your u2 gave up its goto 0,11 at 0,5: the terrain of ")) << text;
+    EXPECT_TRUE(has(text, "could destroy it, it takes 0-10 hp and the unit has 5.\n")) << text;
+    const std::size_t command_count = session->commands.size();
+    text = run({"goto u2 0,11"}); // where it stands already
+    EXPECT_TRUE(text.starts_with("1 ok: stopped at 0,5, see news\n")) << text;
+    EXPECT_TRUE(has(text, "could destroy it")) << text;
+    EXPECT_EQ(session->commands.size(), command_count);
+}
+
+TEST_F(Agent_orders_test, the_unit_limit_is_told_when_it_changes_only)
+{
+    EXPECT_FALSE(has(tools.get_state(State_detail::full).text, "UNIT LIMIT"));
+    std::vector<unit_id_t> added;
+    while (state.get_unit_count(0) < near_unit_limit) {
+        added.push_back(add(0, infantry_unit_type, {10, 10}));
+    }
+    session->report();
+    std::string text = tools.get_state(State_detail::changes).text;
+    EXPECT_TRUE(has(text, "\nUNIT LIMIT: 215 units + 1 cities of 240\n")) << text;
+
+    while (state.get_unit_count(0) < max_unit_count) {
+        added.push_back(add(0, infantry_unit_type, {10, 10}));
+    }
+    state.find_unit(cities[0])->production = infantry_unit_type;
+    session->report();
+    text = tools.get_state(State_detail::changes).text;
+    EXPECT_TRUE(has(text, "\nUNIT LIMIT: 239 units + 1 cities of 240, your cities wait with what is ready until a unit or a city is gone\n")) << text;
+    int waiting_row_count = 0;
+    for (int round = 0; round < 10; ++round) {
+        text = next_round();
+        EXPECT_FALSE(has(text, "UNIT LIMIT")) << text;
+        waiting_row_count += has(text, "Infantry waits, unit limit") ? 1 : 0;
+    }
+    EXPECT_EQ(waiting_row_count, 1);
+    EXPECT_TRUE(has(tools.get_state(State_detail::full).text, "UNIT LIMIT: 239 units"));
+
+    for (int i = 0; i < 40; ++i) {
+        state.remove_unit(added[static_cast<std::size_t>(i)]);
+    }
+    session->report();
+    text = tools.get_state(State_detail::changes).text;
+    EXPECT_TRUE(has(text, "\nUNIT LIMIT: 199 units + 1 cities of 240\n")) << text;
+    EXPECT_FALSE(has(next_round(), "UNIT LIMIT"));
 }
 
 } // namespace hextiles::test

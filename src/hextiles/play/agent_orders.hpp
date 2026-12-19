@@ -14,7 +14,6 @@ class Tiles;
 class Unit;
 
 constexpr int sentry_wake_distance = 4; // hexes to an enemy that comes into sight; what the biggest city sees
-constexpr int sentry_round_count   = 5; // own rounds that a sentry lasts
 
 // Which units and cities of an agent have an order in this round, and the sentries of an agent, which wake by themselves
 // (doc/hextiles.md "Texts for agents"). Humans and bots have no such rules.
@@ -38,6 +37,8 @@ public:
     // The unit can act and the agent has not decided about it in this round, or the city makes nothing and could make something
     [[nodiscard]] auto needs_order(const Unit& unit) const -> bool;
 
+    [[nodiscard]] auto get_sentry_count() const -> int;
+
     // A city that makes nothing, or is skipped, is refused while this is true
     [[nodiscard]] auto can_make_something() const -> bool;
 
@@ -45,10 +46,9 @@ private:
     class Sentry
     {
     public:
-        unit_id_t              unit       {no_unit_id};
-        int                    round_count{0}; // own rounds that have begun since
-        int                    hit_points {0};
-        std::vector<unit_id_t> near_enemies;   // which do not wake it
+        unit_id_t              unit      {no_unit_id};
+        int                    hit_points{0};
+        std::vector<unit_id_t> near_enemies; // which do not wake it
     };
 
     void find_near_enemies(const Player_view& view, const Unit& unit, std::vector<unit_id_t>& out_enemies) const;
@@ -60,7 +60,6 @@ private:
     std::vector<unit_id_t> m_ordered; // in this round
     std::vector<Sentry>    m_sentries;
     std::vector<unit_id_t> m_near_enemies; // scratch
-    std::string            m_timed_out;    // scratch: " u7 u9"
     int                    m_turn {0};     // of the last own round
     int                    m_round{0};
 };

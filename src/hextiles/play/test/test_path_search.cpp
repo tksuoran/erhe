@@ -2,6 +2,7 @@
 
 #include "path_search.hpp"
 
+#include <algorithm>
 #include <vector>
 
 namespace hextiles::test {
@@ -26,7 +27,7 @@ protected:
 
     [[nodiscard]] auto search(const Tile_coordinate target) -> Path_result
     {
-        return find_path(get_tiles(), state, *state.find_unit(unit), target, path);
+        return find_path(get_tiles(), state, *state.find_unit(unit), target, Path_mode::fewest_move_points, path);
     }
 
     void expect_connected(const Tile_coordinate target)
@@ -92,6 +93,60 @@ TEST_F(Path_search_test, prefers_a_road_over_a_short_way_through_a_swamp)
     for (const Tile_coordinate position : path) {
         EXPECT_NE(get_tiles().get_terrain_from_tile(state.map.get_terrain_tile(position)), swamp);
     }
+}
+
+// Infantry has 5 hit points and terrain defense 14
+TEST_F(Path_search_test, the_mode_decides_about_a_way_around_damage)
+{
+    constexpr terrain_t     peak  = 28; // threat 19: 0 to 4 hit points
+    constexpr terrain_t     swamp = 8;  // threat 25: 0 to 10
+    const Tile_coordinate   target{10, 6};
+    const Tile_coordinate   middle{10, 8};
+    const Unit&             infantry_unit = *state.find_unit(unit);
+    const auto              has_middle    = [this, middle]() -> bool { return std::find(path.begin(), path.end(), middle) != path.end(); };
+    set_terrain(middle, peak);
+    learn_all();
+    ASSERT_EQ(find_path(get_tiles(), state, infantry_unit, target, Path_mode::fewest_move_points, path), Path_result::ok);
+    EXPECT_TRUE(has_middle());
+    EXPECT_EQ(get_way_damage(get_tiles(), state, infantry_unit, path).max_damage, 4);
+    ASSERT_EQ(find_path(get_tiles(), state, infantry_unit, target, Path_mode::avoid_terrain_damage, path), Path_result::ok);
+    EXPECT_FALSE(has_middle());
+    expect_connected(target);
+    EXPECT_EQ(get_way_damage(get_tiles(), state, infantry_unit, path).max_damage, 0);
+
+    // Around the whole ring there is no way: the peak is taken, and never the swamp beside it
+    state.map.hex_circle(target, 1, 1, [this](const Tile_coordinate position) -> void { set_terrain(position, swamp); });
+    set_terrain({10, 5}, peak); // behind the target
+    learn_all();
+    ASSERT_EQ(find_path(get_tiles(), state, infantry_unit, target, Path_mode::avoid_terrain_damage, path), Path_result::ok);
+    EXPECT_EQ(path[path.size() - 2], (Tile_coordinate{10, 5}));
+    EXPECT_FALSE(get_way_damage(get_tiles(), state, infantry_unit, path).stop_hex.has_value());
+
+    // Only a deadly step leads there: the hexes before it are the nearest ones
+    set_terrain({10, 5}, swamp);
+    learn_all();
+    ASSERT_EQ(find_path(get_tiles(), state, infantry_unit, target, Path_mode::avoid_terrain_damage, path), Path_result::ok);
+    EXPECT_EQ(get_way_damage(get_tiles(), state, infantry_unit, path).stop_hex, path[path.size() - 2]);
+    EXPECT_EQ(state.map.distance(find_nearest_reachable(get_tiles(), state, infantry_unit, target, Path_mode::avoid_terrain_damage), target), 2);
+    EXPECT_EQ(find_nearest_reachable(get_tiles(), state, infantry_unit, target, Path_mode::fewest_move_points), target);
+}
+
+// Each damage lowers the terrain defense, and the unit stops before a step that is deadly then
+TEST_F(Path_search_test, the_damage_of_a_way_adds_up)
+{
+    constexpr terrain_t tundra = 25; // threat 16
+    constexpr terrain_t peak   = 28;
+    set_terrain({10, 9}, tundra);
+    set_terrain({10, 8}, tundra);
+    learn_all();
+    const std::vector<Tile_coordinate> way{{10, 9}, {10, 8}, {10, 7}};
+    Way_damage                         damage = get_way_damage(get_tiles(), state, *state.find_unit(unit), way);
+    EXPECT_EQ(damage.max_damage, 3); // 1 + 2
+    EXPECT_FALSE(damage.stop_hex.has_value());
+    set_terrain({10, 7}, peak);
+    damage = get_way_damage(get_tiles(), state, *state.find_unit(unit), way);
+    EXPECT_EQ(damage.max_damage, 4); // never all
+    EXPECT_EQ(damage.stop_hex, (Tile_coordinate{10, 7}));
 }
 
 TEST_F(Path_search_test, tells_why_there_is_no_way)

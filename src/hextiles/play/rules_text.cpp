@@ -93,7 +93,7 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "Round start: cities make progress; each round you end raises your technology by {}. A unit in an own city or in a carrier, and a city that makes nothing (yours never do), "
         "gets td +2, hp, fuel and full ammo. Any other aircraft that did not move in the last round loses 1 fuel.\n"
         "Cities: a product is ready after the rounds in the table; the bigger the city the faster. The city then makes the next one of the same type. Progress counts for the new type when you change it. "
-        "It appears in the city and waits while {} units are there. Cities do not move, defend themselves and see around them. "
+        "It appears in the city and waits while {} units are there. You can have at most {} units and cities together: at that limit everything that is ready waits in all your cities until a unit or a city is gone. Cities do not move, defend themselves and see around them. "
         "Any unit that can capture turns into the city: the unit is used up, and the new city has hp 8. "
         "An enemy city has to be destroyed first, with everyone in it; what is left is free to take.\n"
         "Moves: to a neighbor hex that the type can enter, for the mp the terrain costs; aircraft pay 1. Outside own cities a hex holds one unit of each battle type (air, ground, sea, sub). "
@@ -108,7 +108,7 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "Carriers: take units of the listed movement types from their own or a neighbor hex; a unit needs hp/4 of the space. Their number of loads and unloads in a round is limited. "
         "Cargo is lost with its carrier. From an aircraft units leave only over a city, unless marked p (parachute).\n"
         "Sight: units and cities see the hexes within their vision. An enemy is seen when it is also near enough to be seen at all: the second number of its type. Explored terrain stays known.\n",
-        describe_rounds(parameters), parameters.protection_turn_count + 1, fmt::format("{:g}", parameters.technology_factor / 10.0), own_city_stack_limit, battle_round_count, max_experience
+        describe_rounds(parameters), parameters.protection_turn_count + 1, fmt::format("{:g}", parameters.technology_factor / 10.0), own_city_stack_limit, max_unit_count, battle_round_count, max_experience
     );
 }
 

@@ -52,6 +52,12 @@ void Player_control::set_session(Session* const session)
     }
 }
 
+void Player_control::set_path_mode(const Path_mode mode)
+{
+    m_path_mode = mode;
+    m_orders.set_path_mode(mode);
+}
+
 void Player_control::on_session_closed()
 {
     m_pending_request = no_request;
@@ -383,7 +389,7 @@ void Player_control::update_hints()
     }
     const std::optional<Tile_coordinate> target = m_orders.get_move_to(unit->id);
     if (target.has_value()) {
-        static_cast<void>(find_path(m_tiles, m_known.get_state(), *unit, target.value(), m_path)); // empty when there is none
+        static_cast<void>(m_orders.find_way(m_tiles, m_known.get_state(), unit->id, m_path)); // empty when there is none
     }
     if (!is_own_turn()) {
         return;
@@ -488,7 +494,7 @@ void Player_control::order_selected(const Tile_coordinate target)
 auto Player_control::order_move_to(const unit_id_t unit, const Tile_coordinate target) -> Path_result
 {
     const Game_state& state  = m_known.get_state();
-    const Path_result result = find_path(m_tiles, state, *state.find_unit(unit), target, m_path);
+    const Path_result result = find_path(m_tiles, state, *state.find_unit(unit), target, m_path_mode, m_path);
     m_message = (result == Path_result::ok) ? "" : c_str(result);
     if (result == Path_result::ok) {
         m_orders.wake(unit);
@@ -503,8 +509,13 @@ auto Player_control::order_move_toward(const unit_id_t unit, const Tile_coordina
     const Game_state& state    = m_known.get_state();
     const Unit&       own_unit = *state.find_unit(unit);
     if (!state.known_terrain[own_unit.player].is_known(target)) {
-        const Tile_coordinate stage = find_nearest_reachable(m_tiles, state, own_unit, target);
-        if (stage != own_unit.location) {
+        const Tile_coordinate stage = find_nearest_reachable(m_tiles, state, own_unit, target, m_path_mode);
+        // When only a step that could destroy the unit leads on, the order ends at once and tells which
+        const bool is_unsafe =
+            (m_path_mode == Path_mode::avoid_terrain_damage) &&
+            (stage == own_unit.location) &&
+            (find_nearest_reachable(m_tiles, state, own_unit, target, Path_mode::fewest_move_points) != own_unit.location);
+        if ((stage != own_unit.location) || is_unsafe) {
             m_message.clear();
             m_orders.wake(unit);
             m_orders.set_move_toward(state, unit, target, stage);

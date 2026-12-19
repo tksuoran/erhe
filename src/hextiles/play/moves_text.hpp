@@ -9,6 +9,7 @@
 #include "state_text.hpp"
 #include "types.hpp"
 
+#include <cstdint>
 #include <span>
 #include <string>
 #include <vector>
@@ -41,7 +42,7 @@ private:
     public:
         Tile_coordinate hex;
         Tile_coordinate target;
-        int             cost{0};
+        uint64_t        weight{0}; // of Reach_map
     };
 
     void prepare_state(const Player_control& control); // m_state

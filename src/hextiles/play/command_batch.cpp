@@ -122,7 +122,9 @@ auto Command_batch::get_command_formats() -> std::string
     return fmt::format(
         "move u7 N NE: steps to neighbor hexes. A step into a hex with an enemy, also an unseen one, attacks; the attacker stays where it is\n"
         "goto u7 34,12: walks there around other units and never attacks; goes on by itself at the start of your next rounds. "
-            "It stops when an enemy comes next to it or the way is blocked, and the news tell it. The hex can be far away and not explored: the unit explores on its way there, "
+            "It goes around terrain that takes hp when that way is not much longer. "
+            "It stops when an enemy comes next to it, the way is blocked or the terrain of the next hex could destroy it, and the news tell it; move still goes there. "
+            "The hex can be far away and not explored: the unit explores on its way there, "
             "in as many rounds as it takes, and stops when it can come no nearer\n"
         "capture u7 [name]: u7 stands on city terrain without a city, becomes the city and is gone as a unit\n"
         "produce u3 Panzer: the city builds this type again and again; another type replaces it\n"
@@ -131,12 +133,12 @@ auto Command_batch::get_command_formats() -> std::string
         "unload u7 SE: u7 leaves its carrier; further directions are moves\n"
         "skip u7 u9 u12: these units do nothing more in this round; not for cities\n"
         "sentry u7 u9: these stay where they are, also in the next rounds, until one wakes: when an enemy comes into sight within "
-            "{} hexes, when it is damaged, or after {} rounds. The news tell it, and it needs an order again\n"
+            "{} hexes or when it is damaged. cancel wakes one too. The news tell it, and it needs an order again\n"
         "cancel u7: forgets its goto or sentry; it needs an order again\n"
         "rename u3 Rome\n"
         "end_round: ends your round, and your turn when it was the last round; refused while a unit needs an order or a city makes nothing\n"
         "resign: gives up the game, also outside your turn\n",
-        sentry_wake_distance, sentry_round_count
+        sentry_wake_distance
     );
 }
 
@@ -397,14 +399,20 @@ void Command_batch::finish_goto(const Goto_order& order)
         succeed(fmt::format("stopped at {}, see news", to_text(unit->location)));
         return;
     }
-    const Game_state& state = m_control.get_known_state();
+    const Game_state&            state = m_control.get_known_state();
+    std::vector<Tile_coordinate> path;
+    static_cast<void>(m_control.get_orders().find_way(m_tiles, state, order.unit, path)); // an order without a way has ended
+    const std::string damage = describe_way_damage(get_way_damage(m_tiles, state, *unit, path), unit->hit_points);
     if (!state.known_terrain[unit->player].is_known(order.target)) {
-        succeed(fmt::format("at {}, goes on to {}, {} hexes away and not explored", to_text(unit->location), to_text(order.target), state.map.distance(unit->location, order.target)));
+        succeed(
+            fmt::format(
+                "at {}, goes on to {}, {} hexes away and not explored{}",
+                to_text(unit->location), to_text(order.target), state.map.distance(unit->location, order.target), damage
+            )
+        );
         return;
     }
-    std::vector<Tile_coordinate> path;
-    static_cast<void>(find_path(m_tiles, state, *unit, order.target, path)); // an order without a way has ended
-    succeed(fmt::format("at {}, {} hexes to go, {} more rounds", to_text(unit->location), path.size(), std::max(1, count_rounds(m_tiles, state.map, *unit, path) - 1)));
+    succeed(fmt::format("at {}, {} hexes to go, {} more rounds{}", to_text(unit->location), path.size(), std::max(1, count_rounds(m_tiles, state.map, *unit, path) - 1), damage));
 }
 
 void Command_batch::add_line(const std::string& text)

@@ -171,6 +171,7 @@ void State_text::clear()
     m_news .clear();
     m_dropped_news_count = 0;
     m_is_first           = true;
+    m_given_unit_limit.clear();
     m_round_count        = 0;
     m_given_round_count  = 0;
     m_turn               = 0;
@@ -276,6 +277,10 @@ auto State_text::make_status(const Player_control& control, const Agent_orders& 
     if ((unit_count == 0) && cities.empty()) {
         text += "all have an order: end_round\n";
     }
+    const int sentry_count = agent_orders.get_sentry_count();
+    if (sentry_count > 0) {
+        text += fmt::format("units on sentry: {}, cancel wakes one\n", sentry_count);
+    }
     return text;
 }
 
@@ -312,10 +317,13 @@ void State_text::collect_cities(const Player_control& control, const Player_view
         } else {
             const int  time_left = get_production_time(m_tiles, unit.type, unit.production, state.parameters.production_factor) - unit.production_progress;
             const bool has_room  = count_hex_units(state, unit.location) < own_city_stack_limit;
+            const bool has_place = view.own_units.size() < static_cast<std::size_t>(max_unit_count);
             text += fmt::format(
                 " {} {}",
                 m_names.get_unit_type(unit.production),
-                ((time_left <= 0) && !has_room) ? std::string{"waits for room"} : describe_later_round(view, state.parameters, std::max(1, time_left))
+                ((time_left <= 0) && !has_room)  ? std::string{"waits for room"} :
+                ((time_left <= 0) && !has_place) ? std::string{"waits, unit limit"} :
+                                                   describe_later_round(view, state.parameters, std::max(1, time_left))
             );
         }
         if (!unit.name.empty()) {
@@ -479,6 +487,24 @@ void State_text::write_news(std::string& out_text)
     m_dropped_news_count = 0;
 }
 
+void State_text::write_unit_limit(const Player_view& view, const State_detail detail, std::string& out_text)
+{
+    const int   count      = static_cast<int>(view.own_units.size());
+    const int   city_count = static_cast<int>(std::count_if(view.own_units.begin(), view.own_units.end(), [this](const Unit& unit) -> bool { return is_city(m_tiles, unit); }));
+    const bool  is_near    = count >= near_unit_limit;
+    std::string text;
+    if (is_near || !m_given_unit_limit.empty()) { // also once when it is no longer near
+        text = fmt::format(
+            "UNIT LIMIT: {} units + {} cities of {}{}\n",
+            count - city_count, city_count, max_unit_count, (count >= max_unit_count) ? ", your cities wait with what is ready until a unit or a city is gone" : ""
+        );
+    }
+    if ((detail == State_detail::full) || (text != m_given_unit_limit)) {
+        out_text += text;
+    }
+    m_given_unit_limit = is_near ? std::move(text) : std::string{};
+}
+
 auto State_text::make(const Player_control& control, const Agent_orders& agent_orders, const Session& session, const State_detail detail) -> std::string
 {
     const Player_view& view         = *control.get_view();
@@ -494,6 +520,7 @@ auto State_text::make(const Player_control& control, const Agent_orders& agent_o
     collect_enemies(control, view);
     collect_sites  (view);
     const std::size_t status_size = text.size();
+    write_unit_limit(view, written, text);
     for (Section* const section : {&m_players, &m_cities, &m_units, &m_enemies, &m_open_sites}) {
         write_section(*section, written, round_news, text);
     }
