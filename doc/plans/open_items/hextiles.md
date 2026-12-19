@@ -9,7 +9,8 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 
 ## An agent can close
 
-- The steps of `doc/plans/hextiles_features.md` (missing features, movement help for AI players), in order, before anything else here.
+- The steps of `doc/plans/hextiles_features.md` (missing features), in order, before anything else here. Its "Future work" (routes, standing
+  orders and transport for AI players, the bot over water, the seventh game of AI agents) waits for the user's word.
 - The steps of `doc/plans/hextiles_agents.md` (LLM agents as players, observing, recording, replay), in order; a step that is
   done is removed from the plan. From its step 6 on `doc/plans/hextiles_balance.md` (what the games teach about rules and definitions).
 - Unit ids are one global sequence, so gaps in a player's own ids hint at how many units others made. Accepted
@@ -23,6 +24,8 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - The shipped map has room for 32 of the 40 default land cities at distance 7.
 
 ## Needs the user
+
+- Play against the bot and say what to change (user, 2026-12-19: "Then I test the game against bot myself"); on One Land Mass, since the bot does not cross water.
 
 - Rule on the open decisions of `hextiles_agents.md` (MCP over HTTP, a second person who watches from another
   computer) and `hextiles_balance.md` (target numbers); the work uses the recommendations.

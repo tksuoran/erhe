@@ -11,12 +11,13 @@ without planning each hex. The games of AI agents ([hextiles_agents.md](hextiles
 - "First complete all features. Ai also needs utilities like path finding" (user, 2026-12-19), in answer to the question whether to add a
   disband order and an optional turn limit and to play the seventh game on the island map. So the game comes after this plan.
 - The turn limit is a game parameter that is off by default.
+- "Stop before AI route planning and other AI additions. Document those as future work. Then I test the game against bot myself." (user, 2026-12-19)
 
 ## Harness
 
 `doc/agents/orchestration_harness.md`; the rules for coders and briefs of the "Harness" section of `hextiles_agents.md` apply. One coder at a
 time, a fresh `opus` agent for each step. The orchestrator reads each diff, runs the four hextiles test programs and the verify groups that
-the step names, commits with explicit paths, reduces the step here to a line. One review by Fable at medium effort after F9, before the final pass.
+the step names, commits with explicit paths, reduces the step here to a line. One review by Fable at medium effort in F10, before the final pass.
 
 ## Rules
 
@@ -87,6 +88,14 @@ mark a received message as written by an opponent, which is information and no i
 F5. Continue a game (F-D5): a button in the Replays window for a recording without a winner, and an option of the command line and of the scripts. The
 lobby has the old names; a player joins the seat with its name, bots take theirs again. The random numbers go on where they were.
 
+F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
+`scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. After the user's own test games against the bot, whose findings come first.
+
+## Future work
+
+Help for AI players, held by the user (ruling of 2026-12-19): nobody starts it before the user says so. The design is F-D4. The steps are in order, since F8 uses
+the queries of F6 and F9 the planner of F8.
+
 F6. Way queries for AI players. `get_route {unit or type, from, to}`: rounds, terrain damage, the fuel at the end and whether the way back to an own city or
 carrier is in reach; without a way its cause, the nearest hex that can be reached, and which of the types that can be made now get there, also in a
 carrier (by ship, by air, by parachute). A `goto` to terrain that the unit can not enter goes to the nearest hex that it can, and says so. A `goto` of an aircraft
@@ -112,5 +121,4 @@ aircraft that can not is refused unless the order says it may be lost. `get_rout
 F9. The bot crosses water with the planner of F8, when its region (`region_map`) has no city left to take: it makes a ship or an air transport, whichever the planner
 prefers with the units and technology it has, fills it and lands or drops next to a city. Check: on the shipped island map two bots get a winner in most games of 20 seeds, and on One Land Mass the new bot is not weaker than the old one (80 games).
 
-F10. Review by Fable (medium effort), its fixes by one coder, then the final pass: the four test programs, the whole `scripts/hextiles_verify.py`,
-`ctest`, `check_doc_links.py`. Then the seventh game of AI agents, on the island map with a turn limit (`hextiles_agents.md` 10l).
+After them the seventh game of AI agents, on the island map with a turn limit (`hextiles_agents.md` 10l).
