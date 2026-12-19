@@ -78,7 +78,7 @@ public:
     if (move_cost > max_move_points) {
         return 0;
     }
-    if (mode == Path_mode::fewest_steps) {
+    if ((mode == Path_mode::fewest_steps) || (mode == Path_mode::least_fuel)) {
         return step_base + 1;
     }
     uint64_t weight = static_cast<uint64_t>(move_cost);
@@ -130,6 +130,14 @@ public:
                                                                                                       Hex_block::pass;
                 Hex_block& hex_block = m_blocks[get_index(other.location)];
                 hex_block = std::max(hex_block, block);
+            }
+        }
+        if (mode == Path_mode::least_fuel) {
+            m_own_cities.assign(m_blocks.size(), false);
+            for (const Unit& other : state.units) {
+                if ((other.player == unit.player) && is_city(tiles, other)) {
+                    m_own_cities[get_index(other.location)] = true;
+                }
             }
         }
     }
@@ -193,6 +201,7 @@ private:
             }
             return cost;
         };
+        const bool is_one_mode = out_ways.costs.size() == hex_count;
         queue.clear();
         for (const std::size_t start : out_ways.starts) {
             push(Entry{0, start});
@@ -214,13 +223,20 @@ private:
             const Tile_coordinate position = get_position(hex_index, width);
             for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
                 const Tile_coordinate neighbor = m_state.map.neighbor(position, direction);
+                const std::size_t     index    = get_index(neighbor);
+                if (is_one_mode && (out_ways.costs[index] <= cost_here)) {
+                    continue; // no step is free
+                }
                 const std::size_t     terrain  = static_cast<std::size_t>(m_tiles.get_terrain_from_tile(m_state.map.get_terrain_tile(neighbor)));
-                const uint64_t        cost     = get_next_cost(neighbor, terrain, unit_mode);
+                uint64_t              cost     = get_next_cost(neighbor, terrain, unit_mode);
                 if (cost == 0) {
                     continue;
                 }
+                if (!m_own_cities.empty() && m_own_cities[index]) {
+                    cost = 1; // a step without weight
+                }
                 const Unit_mode   next_mode = get_mode_on(unit_type, m_tiles.get_terrain_type(static_cast<terrain_t>(terrain)), unit_mode);
-                const std::size_t node      = out_ways.get_node(get_index(neighbor), next_mode);
+                const std::size_t node      = out_ways.get_node(index, next_mode);
                 if ((cost_here + cost) >= out_ways.costs[node]) {
                     continue;
                 }
@@ -247,7 +263,8 @@ private:
     const Game_state&      m_state;
     const Unit&            m_unit;
     const Path_mode        m_mode;
-    std::vector<Hex_block> m_blocks; // the worst one of each hex
+    std::vector<Hex_block> m_blocks;     // the worst one of each hex
+    std::vector<bool>      m_own_cities; // for each hex, with Path_mode::least_fuel only
 };
 
 // The first enemy on the way, or else the first own unit; the target does not count

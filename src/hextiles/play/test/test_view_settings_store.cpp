@@ -18,17 +18,20 @@ TEST(View_settings_store, keeps_the_settings_and_ignores_what_it_can_not_read)
     EXPECT_EQ(store.get().animation, Animation_mode::on);
     EXPECT_EQ(store.get().selection, Selection_style::pulse);
     EXPECT_EQ(store.get().sound, Sound_mode::on);
+    EXPECT_EQ(store.get().move_marks,  Mark_display::on);
+    EXPECT_EQ(store.get().health_bars, Mark_display::on);
+    EXPECT_EQ(store.get().fuel_range,  Mark_display::on);
     store.set(store.get());
     store.save();
     EXPECT_FALSE(std::filesystem::exists(path)); // written on a change only
 
-    const View_settings changed{.animation = Animation_mode::off, .selection = Selection_style::blink, .sound = Sound_mode::off, .volume = 35};
+    const View_settings changed{.animation = Animation_mode::off, .selection = Selection_style::blink, .sound = Sound_mode::off, .volume = 35, .move_marks = Mark_display::off, .health_bars = Mark_display::on, .fuel_range = Mark_display::off};
     store.set(changed);
     EXPECT_TRUE(store.get() == changed);
     EXPECT_FALSE(std::filesystem::exists(path));
     store.save();
     EXPECT_TRUE(View_settings_store{path}.get() == changed);
-    for (const std::string& text : {"", "{", "[]", "{\"animation\":1,\"selection\":false}", "{\"selection\":\"?\"}", "{\"sound\":1,\"volume\":\"9\"}"}) {
+    for (const std::string& text : {"", "{", "[]", "{\"animation\":1,\"selection\":false}", "{\"selection\":\"?\"}", "{\"sound\":1,\"volume\":\"9\"}", "{\"health_bars\":0,\"fuel_range\":\"off\"}"}) {
         std::ofstream{path} << text;
         EXPECT_TRUE(View_settings_store{path}.get() == View_settings{}) << text;
     }

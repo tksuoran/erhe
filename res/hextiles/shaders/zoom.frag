@@ -2,6 +2,7 @@ layout(location = 0) in vec2       v_window;
 layout(location = 1) flat in vec2  v_origin;  // window position of the top left corner of the image
 layout(location = 2) flat in vec4  v_source;  // position and size of the image in the texture, in texels
 layout(location = 3) flat in float v_opacity;
+layout(location = 5) flat in vec4  v_fill;    // with an alpha of 1 a color in place of the image
 
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
 layout(location = 4) flat in uvec2 v_texture;
@@ -40,5 +41,6 @@ void main(void)
     vec4 t_color = vec4(1.0, 0.0, 1.0, 1.0);
 #endif
 
+    t_color   = mix(t_color, vec4(v_fill.rgb, 1.0), v_fill.a);
     out_color = t_color * (coverage.x * coverage.y * v_opacity); // premultiplied alpha
 }

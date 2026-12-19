@@ -89,6 +89,9 @@ public:
     // The way of the move-to order, up to its stage while the target is not explored; no_way without an order
     [[nodiscard]] auto find_way       (const Tiles& tiles, const Game_state& state, unit_id_t unit, std::vector<Tile_coordinate>& out_path) const -> Path_result;
 
+    // As can_act(), for those that do not build
+    [[nodiscard]] auto can_move         (unit_id_t unit) const -> bool;
+
     // Units that can still move, attack or fire at something and wait for the player
     [[nodiscard]] auto is_waiting       (unit_id_t unit) const -> bool;
     [[nodiscard]] auto get_waiting_count() const -> int;
@@ -164,6 +167,7 @@ private:
     std::vector<unit_id_t>       m_skipped;
     std::vector<unit_id_t>       m_sentries;
     std::vector<unit_id_t>       m_can_act;      // in the order of the ids, also those that do not wait
+    std::vector<unit_id_t>       m_can_move;     // those of them that can do more than fire
     std::vector<Move_to>         m_move_tos;
     std::vector<Order_end>       m_ends;
     std::vector<Tile_coordinate> m_path;         // scratch

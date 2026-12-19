@@ -27,6 +27,8 @@ constexpr uint32_t move_color        = 0xff40ff40u;
 constexpr uint32_t attack_color      = 0xff3030ffu;
 constexpr uint32_t path_color        = 0xffffffffu;
 constexpr uint32_t range_color       = 0xffff10ffu; // of the border of the range and of the hexes with enemies in it
+constexpr uint32_t fuel_reach_color  = 0xff0060ffu; // orange; fuel_reach_text_color and fuel_return_text_color are the same for texts
+constexpr uint32_t fuel_return_color = 0xffffff48u; // light blue
 
 }
 
@@ -50,16 +52,31 @@ void Map_presenter::set_source(Map_view_source& source, const Player_control* co
     m_source        = &source;
     m_control       = control;
     m_selected_unit = no_unit_id;
+    m_is_fuel_range_old = false;
     m_animation.clear();
     m_animation.set_tiles(nullptr);
     m_sounds   .start((control != nullptr) ? Listener::player : Listener::observer);
     m_sounds   .set_tiles(nullptr);
+    m_unit_marks.set_tiles(nullptr);
+    m_map_window.set_marks({});
+    m_fuel_range.set_tiles(nullptr);
 }
 
 void Map_presenter::set_settings(const View_settings& settings)
 {
-    m_animation.set_settings(settings);
-    m_sounds   .set_settings(settings);
+    const bool is_new_fuel_range = settings.fuel_range != m_settings.fuel_range;
+    m_settings = settings;
+    m_animation .set_settings(settings);
+    m_sounds    .set_settings(settings);
+    m_unit_marks.set_settings(settings);
+    if (m_source->get_view() == nullptr) {
+        return;
+    }
+    update_unit_marks();
+    if (is_new_fuel_range) {
+        update_fuel_range();
+        update_markers();
+    }
 }
 
 void Map_presenter::start()
@@ -68,6 +85,9 @@ void Map_presenter::start()
     m_unit_tiles.reset(terrain.width(), terrain.height(), m_tile_renderer.get_special_unit_tile(Special_unit_tiles::fog_of_war));
     m_animation.set_tiles(m_source->get_tiles());
     m_sounds   .set_tiles(m_source->get_tiles());
+    m_unit_marks.set_tiles(m_source->get_tiles());
+    m_fuel_range.set_tiles(m_source->get_tiles());
+    m_is_fuel_range_old = false;
     m_selected_unit   = no_unit_id;
     m_are_sprites_old = true;
     m_map_window.set_map(&terrain, &m_unit_tiles);
@@ -92,6 +112,12 @@ void Map_presenter::update_view()
     for (const Enemy_unit& unit : view.enemy_units) {
         m_unit_tiles.set_unit_tile(unit.location, get_unit_tile(unit.location));
     }
+    update_unit_marks();
+    if ((m_selected_unit != no_unit_id) && (m_selected_unit == m_fuel_range.get_unit())) {
+        m_is_fuel_range_old = true; // of the same unit: update_sprites() makes it once for all views of a slide
+    } else {
+        update_fuel_range();
+    }
     update_markers();
 }
 
@@ -105,6 +131,10 @@ void Map_presenter::update_selection()
     }
     if (m_selected_unit != no_unit_id) {
         update_unit_tile(m_selected_position);
+    }
+    update_unit_marks();
+    if (m_selected_unit != old_unit) {
+        update_fuel_range(); // everything else that it depends on comes with a view
     }
     update_markers();
 }
@@ -147,14 +177,51 @@ auto Map_presenter::get_sounds() const -> const Map_sounds&
     return m_sounds;
 }
 
+auto Map_presenter::get_unit_marks() const -> const Unit_marks&
+{
+    return m_unit_marks;
+}
+
+auto Map_presenter::get_fuel_range() const -> const Fuel_range&
+{
+    return m_fuel_range;
+}
+
+void Map_presenter::update_unit_marks()
+{
+    m_unit_marks.update(*m_source->get_view(), m_control, m_animation, m_selected_unit);
+    m_map_window.set_marks(m_unit_marks.get_hex_marks());
+    m_are_sprites_old = true; // they have marks too
+}
+
+void Map_presenter::update_fuel_range()
+{
+    const Unit* const unit = m_source->get_selected_unit();
+    m_is_fuel_range_old = false;
+    if ((unit != nullptr) && (m_control != nullptr) && (m_settings.fuel_range == Mark_display::on)) {
+        m_fuel_range.update(m_control->get_known_state(), *unit);
+    } else {
+        m_fuel_range.clear();
+    }
+}
+
 void Map_presenter::update_sprites()
 {
     // A unit that has come to its hex is a tile again
+    bool has_move_end = false;
     for (const Animation_moment& moment : m_animation.get_moments()) {
         if (moment.kind == Moment_kind::move_end) {
             update_unit_tile(moment.position);
+            has_move_end = true;
         }
         m_are_sprites_old = true;
+    }
+    if (has_move_end) {
+        update_unit_marks();
+    }
+    if (m_is_fuel_range_old && !m_animation.is_running()) {
+        update_fuel_range();
+        update_markers();
     }
     m_sounds.update(m_animation);
     m_animation.clear_moments();
@@ -172,10 +239,15 @@ void Map_presenter::update_sprites()
     m_sprites.clear();
     if (has_sprite && (opacity > 0.0f)) {
         add_unit_sprite(unit->player, unit->type, unit->mode, unit->location, glm::vec2{0.0f, 0.0f}, opacity);
+        m_unit_marks.add_unit_marks(*unit, Map_place{.position = unit->location}, opacity, m_sprites);
     }
     m_animation.get_sprites(m_unit_sprites, m_explosion_sprites);
     for (const Unit_sprite& sprite : m_unit_sprites) {
         add_unit_sprite(sprite.player, sprite.type, sprite.mode, sprite.position, sprite.texel_offset, 1.0f);
+        const Unit* const own_unit = m_source->get_view()->find_own_unit(sprite.unit); // not one that is destroyed
+        if (own_unit != nullptr) {
+            m_unit_marks.add_unit_marks(*own_unit, Map_place{.position = sprite.position, .texel_offset = sprite.texel_offset}, 1.0f, m_sprites);
+        }
     }
     constexpr glm::ivec2 explosion_size{2 * Tile_shape::full_width, 2 * Tile_shape::height};
     for (const Explosion_sprite& sprite : m_explosion_sprites) {
@@ -189,6 +261,29 @@ void Map_presenter::update_sprites()
         );
     }
     m_map_window.set_sprites(m_sprites);
+    point_to_selection();
+}
+
+void Map_presenter::point_to_selection()
+{
+    const Player_view& view = *m_source->get_view();
+    const Unit* const  unit = m_source->get_selected_unit();
+    if (unit == nullptr) {
+        m_map_window.set_pointed_place(std::nullopt);
+        return;
+    }
+    for (const Unit* i = unit; i != nullptr; i = view.find_own_unit(i->carrier)) {
+        if (!m_animation.is_sliding(i->id)) {
+            continue;
+        }
+        for (const Unit_sprite& sprite : m_unit_sprites) {
+            if (sprite.unit == i->id) {
+                m_map_window.set_pointed_place(Map_place{.position = sprite.position, .texel_offset = sprite.texel_offset});
+            }
+        }
+        return; // under a city that it has not left yet it has no sprite: the triangles stay
+    }
+    m_map_window.set_pointed_place(Map_place{.position = unit->location});
 }
 
 void Map_presenter::add_unit_sprite(
@@ -274,6 +369,7 @@ void Map_presenter::odds_imgui(const Attack_odds& odds, const glm::vec2 center, 
 void Map_presenter::update_markers()
 {
     m_markers.clear();
+    add_fuel_markers();
     add_range_markers();
     for (const Neighbor_hex& neighbor : m_source->get_neighbors()) {
         const uint32_t color = (neighbor.use == Neighbor_use::attack) ? attack_color : move_color;
@@ -292,6 +388,16 @@ void Map_presenter::update_markers()
         m_markers.push_back(Map_marker{.position = selected_hex.value(), .color = selection_color});
     }
     m_map_window.set_markers(m_markers);
+}
+
+void Map_presenter::add_fuel_markers()
+{
+    for (const Area_edge& edge : m_fuel_range.get_reach_edges()) {
+        m_markers.push_back(Map_marker{.position = edge.position, .shape = Map_marker_shape::edge, .color = fuel_reach_color, .side = edge.side});
+    }
+    for (const Area_edge& edge : m_fuel_range.get_return_edges()) {
+        m_markers.push_back(Map_marker{.position = edge.position, .shape = Map_marker_shape::edge, .color = fuel_return_color, .side = edge.side});
+    }
 }
 
 void Map_presenter::add_range_markers()

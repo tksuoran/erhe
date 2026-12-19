@@ -23,6 +23,7 @@ add_executable(${_target}
     test_bot_transport.cpp
     test_command_batch.cpp
     test_connection_store.cpp
+    test_fuel_range.cpp
     test_known_state.cpp
     test_map_animation.cpp
     test_map_sounds.cpp

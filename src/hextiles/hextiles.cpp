@@ -328,6 +328,25 @@ public:
         }
     }
 
+    void mark_menu_item(const char* const label, const char* const tooltip, Mark_display View_settings::* const display)
+    {
+        Game&         game     = m_menu_window.get_game();
+        View_settings settings = game.get_view_settings();
+        if (ImGui::MenuItem(label, nullptr, (settings.*display) == Mark_display::on)) {
+            settings.*display = ((settings.*display) == Mark_display::on) ? Mark_display::off : Mark_display::on;
+            game.set_view_settings(settings);
+            game.save_view_settings();
+        }
+        ImGui::SetItemTooltip("%s", tooltip);
+    }
+
+    void view_menu()
+    {
+        mark_menu_item("Move Point Marks", "A light blue dot on own units that can still move in this round",                              &View_settings::move_marks);
+        mark_menu_item("Health Bars",      "The hit points that own units have left",                                                 &View_settings::health_bars);
+        mark_menu_item("Fuel Range",       "Orange: as far as the fuel of the selected unit goes. Blue: from where it also comes back", &View_settings::fuel_range);
+    }
+
     void viewport_menu()
     {
         erhe::imgui::Imgui_host* imgui_host_ = m_imgui_windows.get_window_imgui_host().get(); // get window hosted viewport
@@ -402,6 +421,11 @@ public:
                         }
                     }
                 }
+            }
+
+            if (ImGui::BeginMenu("View")) {
+                view_menu();
+                ImGui::EndMenu();
             }
 
             if (ImGui::BeginMenu("Options")) {

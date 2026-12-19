@@ -37,6 +37,12 @@ void Map_view_source::go_to_report(const Report&)
 {
 }
 
+void Map_view_source::pick_unit(const unit_id_t unit)
+{
+    select_unit(unit);
+    notify(Control_change::unit_picked);
+}
+
 void Map_view_source::notify(const Control_change change) const
 {
     if (m_change_handler) {

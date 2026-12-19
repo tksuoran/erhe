@@ -44,7 +44,8 @@ Zoom_renderer::Zoom_renderer(erhe::graphics::Device& graphics_device, const erhe
                 { erhe::dataformat::Format::format_32_vec2_float,   erhe::dataformat::Vertex_attribute_usage::position     },
                 { erhe::dataformat::Format::format_32_vec2_float,   erhe::dataformat::Vertex_attribute_usage::tex_coord, 0 },
                 { erhe::dataformat::Format::format_32_vec4_float,   erhe::dataformat::Vertex_attribute_usage::tex_coord, 1 },
-                { erhe::dataformat::Format::format_32_scalar_float, erhe::dataformat::Vertex_attribute_usage::custom,    0 }
+                { erhe::dataformat::Format::format_32_scalar_float, erhe::dataformat::Vertex_attribute_usage::custom,    0 },
+                { erhe::dataformat::Format::format_8_vec4_unorm,    erhe::dataformat::Vertex_attribute_usage::color,     0 }
             }
         }
     }
@@ -144,7 +145,8 @@ void Zoom_renderer::write_quad(const Zoom_quad& quad, const float zoom, const st
             .position = positions[i],
             .origin   = quad.window_position,
             .source   = glm::vec4{quad.source_position, quad.source_size},
-            .opacity  = quad.opacity
+            .opacity  = quad.opacity,
+            .fill     = quad.fill
         };
     }
 }

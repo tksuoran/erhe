@@ -29,7 +29,8 @@ enum class Path_result : unsigned int {
 enum class Path_mode : unsigned int {
     fewest_move_points = 0, // humans
     avoid_terrain_damage,   // agents and bots: around terrain that takes hit points, when that way is not much longer
-    fewest_steps            // what a way costs in fuel
+    fewest_steps,           // what a way back costs in fuel
+    least_fuel              // the same, but a step into an own city costs none
 };
 
 // The best way by the mode over terrain the player of the unit knows, around other units and never through an enemy.

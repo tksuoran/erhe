@@ -170,7 +170,7 @@ In the games of the bot, share of the production time (shipped, proposed; the pr
 AntiTank 29, 26 %; AtBomber 19, 23 %; AtFighter 18, 8 %; Mech Inf 15, 14 %; Heavy AA 5, 7 %; H. Panzer 0, 5 %; Buggy 0, 4 %. Raising the attack of AntiTank to 12 instead made it
 36 %, so that is not proposed. The bot still builds no Artillery and no Submarine. The first seat won about 27 of 40 and 26 of 40, to be looked at with more games.
 
-A change of the definitions changes their hash: recordings and stopped games made before it do not open any more.
+Recordings and stopped games keep the definitions that they were made with (`doc/hextiles.md` "Definitions"), so a change reaches new games only.
 
 ## Steps
 

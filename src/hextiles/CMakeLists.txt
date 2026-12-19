@@ -61,6 +61,8 @@ erhe_target_sources_grouped(
     game/sound_player.hpp
     game/ui_style.cpp
     game/ui_style.hpp
+    game/unit_marks.cpp
+    game/unit_marks.hpp
     main.cpp
     map_window.cpp
     map_window.hpp

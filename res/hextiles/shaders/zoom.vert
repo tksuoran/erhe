@@ -2,6 +2,7 @@ layout(location = 0) out vec2       v_window;
 layout(location = 1) flat out vec2  v_origin;
 layout(location = 2) flat out vec4  v_source;
 layout(location = 3) flat out float v_opacity;
+layout(location = 5) flat out vec4  v_fill;
 
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
 layout(location = 4) flat out uvec2 v_texture;
@@ -31,4 +32,5 @@ void main()
     v_origin  = a_texcoord_0;
     v_source  = a_texcoord_1;
     v_opacity = a_custom_0;
+    v_fill    = a_color_0;
 }

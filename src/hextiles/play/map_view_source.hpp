@@ -23,7 +23,8 @@ enum class Step_kind : unsigned int;
 enum class Control_change : unsigned int {
     selection = 0,
     view,         // the selection can have changed too
-    turn_started  // follows the view; the first unit that can act is selected
+    turn_started, // follows the view; the first unit that can act is selected
+    unit_picked   // follows the selection, also of the unit that was selected before: the map goes to it, as for turn_started
 };
 
 // What the selected unit can do with a neighbor hex
@@ -71,6 +72,7 @@ public:
 
     virtual void select_hex (Tile_coordinate position) = 0; // again: the next unit in the hex
     virtual void select_unit(unit_id_t unit) = 0;
+    void pick_unit(unit_id_t unit); // select_unit() for a unit that the player has not pointed at
     virtual void go_to_report(const Report& report); // a replay moves to the report; the game of a player does nothing
 
     [[nodiscard]] virtual auto get_view         () const -> const Player_view* = 0; // nullptr when there is no game

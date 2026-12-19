@@ -14,6 +14,17 @@
 
 namespace hextiles {
 
+namespace {
+
+void read_display(const nlohmann::json& json, const char* const key, Mark_display& out_display)
+{
+    if (json.contains(key) && json[key].is_boolean()) {
+        out_display = json[key].get<bool>() ? Mark_display::on : Mark_display::off;
+    }
+}
+
+}
+
 View_settings_store::View_settings_store(const std::filesystem::path& path)
     : m_path{path}
 {
@@ -38,6 +49,9 @@ View_settings_store::View_settings_store(const std::filesystem::path& path)
     if (json.contains("volume") && json["volume"].is_number_integer()) {
         m_settings.volume = static_cast<int>(std::clamp<int64_t>(json["volume"].get<int64_t>(), 0, 100));
     }
+    read_display(json, "move_point_marks", m_settings.move_marks);
+    read_display(json, "health_bars",      m_settings.health_bars);
+    read_display(json, "fuel_range",       m_settings.fuel_range);
     m_saved_settings = m_settings;
 }
 
@@ -56,7 +70,10 @@ void View_settings_store::save()
         {"animation", m_settings.animation == Animation_mode::on},
         {"selection", (m_settings.selection == Selection_style::blink) ? "blink" : "pulse"},
         {"sound",     m_settings.sound == Sound_mode::on},
-        {"volume",    m_settings.volume}
+        {"volume",    m_settings.volume},
+        {"move_point_marks", m_settings.move_marks  == Mark_display::on},
+        {"health_bars",      m_settings.health_bars == Mark_display::on},
+        {"fuel_range",       m_settings.fuel_range  == Mark_display::on}
     };
     std::error_code error;
     std::filesystem::create_directories(m_path.parent_path(), error);

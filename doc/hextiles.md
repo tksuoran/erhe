@@ -84,7 +84,7 @@ told the names of its own cities only.
 | Right click on another hex | Move-to: goes there step by step, also in the next rounds |
 | Right click on the hex of the unit, X | Cancels the move-to, wakes the unit |
 | Keypad 7 8 9 1 2 3, or Insert Home Page Up Delete End Page Down | Moves in that direction |
-| Left, Right | Previous and next unit that can act: move, attack, or fire at an enemy in sight |
+| Left, Right | Previous and next unit that can act: move, attack, or fire at an enemy in sight; the map centers on it |
 | Space, F | Skip for this round, sentry until it wakes up |
 | H | Hides or dives, and comes up again |
 | R, T, B, C, P | Builds a road, a fortress, a bridge, a field, plain |
@@ -94,6 +94,20 @@ told the names of its own cities only.
 | G | Grid |
 
 A key acts on the game when it is pressed and released while no popup is open and no text field is edited.
+
+The map centers on each unit that the program picks, at any zoom and also when it is in view already: with Left and Right, the buttons Previous Unit and Next Unit, the first
+unit of a turn, the next one after Skip and Sentry, and Select Carrier. A click on the map or in the list of units leaves the map where it is.
+
+Four yellow triangles at the edges of the map point to the selected unit: those at the top and the bottom are in its column, those at the left and the right in its row. When the unit is out of
+view they are at the end of their edge that is nearest to it, by the shorter way around the map, and the one at the edge that it is behind points out of the window.
+
+The View menu of the menu bar has what else the map shows of units, all on at first:
+
+| View | Shows |
+| --- | --- |
+| Move Point Marks | A light blue dot in the upper left corner of each own unit that can still move in this round: it has the move points for a step, or an attack, that it could take now, and does not build. Skipped units and those on sentry or on their way have it too. A hex with several units has it when any of them can. Nobody has one during the rounds of others |
+| Health Bars | The hit points of each own unit, from green over yellow to red. A hex with a city has the bar of the city, and one with several units that of the one with the smallest share left. An observer and a replay show the bars of all units whose hit points the view has; those of enemies are not told |
+| Fuel Range | For the selected unit, when its type has a fuel tank: an orange line around the hexes that it can reach with the fuel it has now, and a light blue one around those from where what is left brings it back to an own city or an own carrier with room ("Ways"). Where both lines are the same the blue one is seen. The Selection window says so too |
 
 A move-to goes over explored terrain around other units and never attacks. It stops when an enemy comes next to the
 unit, when the way is blocked, and before an aircraft uses its last fuel. Giving the unit another command cancels it.
@@ -129,7 +143,7 @@ Reports marked New came during the turns of the others; End Round marks them as 
 Units slide from hex to hex, and an explosion plays on each unit that was damaged or destroyed. Nothing waits for that: a click on the
 map or a key of the game ends what still runs, and the next move of a unit joins its slide. The selected unit pulses: full opacity
 for 0.7 seconds, then down to a third and back within 0.3. The Options menu of the menu bar has both: Animate Moves and Battles, and
-Pulse Selected Unit, without which the unit blinks. Mute Sound and Volume are there too. All are kept in `state/hextiles/view.json` (`View_settings_store`).
+Pulse Selected Unit, without which the unit blinks. Mute Sound and Volume are there too. All are kept, with the View menu, in `state/hextiles/view.json` (`View_settings_store`).
 
 A player without units and cities is out and can watch what it knows of the map while the others play on. The last
 player left wins.
@@ -551,6 +565,9 @@ and one search (`Reach_map`) has the ways to all hexes.
   city, fuel from an own city where a round begins, and the fuel that an aircraft loses in a round without a move. Where the tank is empty too early is `dry_hex`.
 - The way back (`find_way_back()`) leads to the nearest own city with room for the unit, and with `Refuel_place::own_city_or_carrier` also to an own carrier that takes its type and has the space.
   It is measured in steps, which is the fuel it needs (`Return_map`, one search from all these places). `return_hex` is the last hex of a way from where the unit can come back.
+- `Fuel_range` (`play/fuel_range.hpp`) has the two areas of the View menu, from one search with `Path_mode::least_fuel`, in which a step into an own city is free, and the `Return_map` to own cities and
+  carriers. A ship comes as far as its fuel, an aircraft one hex less, since it is lost with the last of it. Fuel that the unit would take on its way does not count, nor what an aircraft loses when it stands still. A
+  hex where another unit stands counts, and what is behind it only by a way around it. Unexplored hexes are outside. A carrier has room for the unit that it carries.
 - `get_weight()` and `get_rounds()` compare targets, and `find_path_to_city()` is the way home of the bot, which never ends at a carrier.
 
 ## Transport
@@ -1043,8 +1060,13 @@ hex under the pointer (with `Pixel_lookup`), the markers, the sprites, the text 
 from the top left of the window; texels count from the middle of the center tile. The hex under the pointer is the one at the center of the pixel. The wheel
 zooms around the pointer, the keys `.` and `,` around the center of the window.
 
+The health bars and the move point marks (`Unit_marks`, `game/unit_marks.hpp`) are sprites too, rectangles of whole texels with a color in place of the image. Those of a unit that is a sprite have its place and
+its opacity and come right after it; those of the hexes (`Map_window::set_marks()`) are made when the view, the selection or the settings change and when a slide ends. They are inside of the outline of the hex, which the markers use.
+The lines of the fuel range are markers like that of the firing range. They are made when the selected unit changes, and for a new view of the same unit once nothing slides or explodes. The
+triangles (`place_edge_triangles()`, `core/edge_triangles.hpp`) have the same size at each zoom and are drawn by ImGui over the map; they are no items, so a click goes to the map.
+
 A map smaller than the window shows its hexes more than once; markers and sprites are drawn at every copy in view
-(`for_each_copy()`), text at the one nearest to the center.
+(`for_each_copy()`), text and the triangles belong to the one nearest to the center.
 
 ## Animation
 
@@ -1137,7 +1159,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"hold_shift": true}` | Presses Shift and holds it until `false` releases it |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, and `free_names` the names that a refusal offers; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low`; each own unit also has `building` and `build_rounds_left`; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `has_own_definitions` (those of the open game are not those of the program), `recording_path`, `recording_error`, `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, and `free_names` the names that a refusal offers; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low`; each own unit also has `building` and `build_rounds_left`; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `is_reviewing`, `has_own_definitions` (those of the open game are not those of the program), `recording_path`, `recording_error`, `marks` the three settings of the View menu (`has_move_marks`, `has_health_bars`, `has_fuel_range`), the `moving_units` that have a move point mark, and `fuel_range` with its `unit`, `reach_count` and `return_count` (hexes without that of the unit) or null; `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the hex in its center (`center_tile`), the tips of the `triangles` at the top, the bottom, the left and the right edge, in pixels of the map window, or null, the hex under the pointer and its terrain tile, or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -1149,8 +1171,8 @@ compares the battle oracle window with the matrix of `hextiles_sim` (`--only-ora
 (`--only-observe`). `--only-replay` plays a game of bots into a file, kills the host in the middle of another, opens its file in a
 new process (the timeline, scrub, drag, jumps, a click on a report), opens the complete game from the menu without a host, and
 checks that the file of a game with a human is refused while it runs. `--only-zoom` compares the pixels of the map at whole and fractional
-zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, the drag and the wheel. `--only-animation` looks at a
-slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
+zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, the drag and the wheel. `--only-animation` looks at the
+centering on units, the triangles, the marks, the fuel range and the View menu, then at a slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
 `--only-agents` plays the agent programs against a host that observes ("Agent program"). `--only-launcher` runs `scripts/hextiles_agents.py` with the stand-in `scripts/hextiles_fake_claude.py`
 in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its session early and is started again, the table, the isolation flags, the refusals, a game of three with a player who is out that is stopped and taken up again, a stop at the time limit, and games with `--host`, one of them with a launcher that is killed, whose game then goes on with `--continue`.

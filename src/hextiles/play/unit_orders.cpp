@@ -105,6 +105,7 @@ void Unit_orders::clear()
     m_skipped .clear();
     m_sentries.clear();
     m_can_act .clear();
+    m_can_move.clear();
     m_move_tos.clear();
     m_ends    .clear();
 }
@@ -128,13 +129,18 @@ void Unit_orders::start_round()
 
 void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int player)
 {
-    m_can_act.clear();
+    m_can_act .clear();
+    m_can_move.clear();
     for (const Unit& unit : state.units) {
         if ((unit.player != player) || (unit.building != Building::none)) {
             continue;
         }
         find_fire_targets(tiles, state, unit, m_fire_targets);
-        if (!m_fire_targets.empty() || can_act(tiles, state, unit)) {
+        const bool has_move = can_act(tiles, state, unit);
+        if (has_move) {
+            m_can_move.push_back(unit.id);
+        }
+        if (has_move || !m_fire_targets.empty()) {
             m_can_act.push_back(unit.id);
         }
     }
@@ -280,6 +286,11 @@ void Unit_orders::find_moving_units(std::vector<unit_id_t>& out_units) const
     for (const Move_to& order : m_move_tos) {
         out_units.push_back(order.unit);
     }
+}
+
+auto Unit_orders::can_move(const unit_id_t unit) const -> bool
+{
+    return std::binary_search(m_can_move.begin(), m_can_move.end(), unit);
 }
 
 auto Unit_orders::is_waiting(const unit_id_t unit) const -> bool

@@ -550,7 +550,7 @@ void Player_control::select_next(const Search_direction direction)
 {
     const unit_id_t unit = m_orders.find_waiting(m_selected_unit, direction);
     if (is_own_turn() && (unit != no_unit_id)) {
-        select_unit(unit);
+        pick_unit(unit);
     }
 }
 

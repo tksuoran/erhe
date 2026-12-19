@@ -1,6 +1,7 @@
 #include "game/selection_window.hpp"
 
 #include "game/ui_style.hpp"
+#include "fuel_range.hpp"
 #include "game_state.hpp"
 #include "map_view_source.hpp"
 #include "menu_window.hpp"
@@ -51,13 +52,15 @@ Selection_window::Selection_window(
     erhe::imgui::Imgui_windows&  imgui_windows,
     Player_control&              control,
     Menu_window&                 menu_window,
-    Tile_renderer&               tile_renderer
+    Tile_renderer&               tile_renderer,
+    const Fuel_range&            fuel_range
 )
     : Imgui_window   {imgui_renderer, imgui_windows, "Selection", "selection"}
     , m_source       {&control}
     , m_control      {&control}
     , m_menu_window  {menu_window}
     , m_tile_renderer{tile_renderer}
+    , m_fuel_range   {fuel_range}
 {
     hide_window();
 }
@@ -385,6 +388,7 @@ void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
         capture_imgui(*m_control, unit);
     }
     cargo_imgui(view, unit);
+    fuel_imgui(unit);
     ImGui::SeparatorText("Condition");
     if (ImGui::BeginTable("unit", 2, ImGuiTableFlags_SizingFixedFit)) {
         value_row("Hit points",      unit.hit_points,      unit_type.hit_points);
@@ -406,6 +410,19 @@ void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
         ImGui::EndTable();
     }
     strength_imgui(unit);
+}
+
+// What the borders on the map are
+void Selection_window::fuel_imgui(const Unit& unit)
+{
+    if (m_fuel_range.get_unit() != unit.id) {
+        return;
+    }
+    const bool has_way_back = m_fuel_range.get_return_count() > 0;
+    ImGui::TextColored(fuel_reach_text_color, "Orange line: as far as its fuel goes");
+    ImGui::SetItemTooltip("%d hexes, by its ways over explored terrain. Options in the View menu", m_fuel_range.get_reach_count());
+    ImGui::TextColored(fuel_return_text_color, "%s", has_way_back ? "Blue line: from here it comes back to fuel" : "No fuel for the way back to a city");
+    ImGui::SetItemTooltip("%d hexes, from where the fuel that is left brings it to an own city or an own carrier with room", m_fuel_range.get_return_count());
 }
 
 void Selection_window::odds_imgui(const Player_control& control, const Unit& unit)
@@ -649,7 +666,7 @@ void Selection_window::cargo_imgui(const Player_view& view, const Unit& unit)
             const char* const hint = (m_control != nullptr) ? " Right click a marked hex to unload." : "";
             ImGui::TextWrapped("In %s.%s", get_tiles().get_unit_type(carrier->type).name.c_str(), hint);
             if (ImGui::Button("Select Carrier")) {
-                m_source->select_unit(carrier->id);
+                m_source->pick_unit(carrier->id);
             }
         }
         return;

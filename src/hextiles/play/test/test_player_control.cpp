@@ -84,6 +84,21 @@ TEST_F(Player_control_test, clicks_cycle_the_units_of_a_hex)
     host_control.select_hex({static_cast<coordinate_t>((position.x + 8) % 20), position.y});
     EXPECT_EQ(host_control.get_selected_unit(), nullptr);
     EXPECT_TRUE(host_control.get_selected_hex().has_value());
+    EXPECT_EQ(std::count(host_changes.begin(), host_changes.end(), Control_change::unit_picked), 0);
+}
+
+TEST_F(Player_control_test, the_map_is_told_when_the_program_picks_the_unit)
+{
+    const unit_id_t settler = find_unit(host_control, Unit_settler)->id;
+    EXPECT_TRUE(host_control.get_orders().can_move(settler));
+    EXPECT_FALSE(host_control.get_orders().can_move(find_city(host_control)->id));
+    host_control.select_next(Search_direction::next); // the only one, which is selected already
+    EXPECT_EQ(host_control.get_selected_unit()->id, settler);
+    EXPECT_EQ(std::count(host_changes.begin(), host_changes.end(), Control_change::unit_picked), 1);
+    EXPECT_EQ(host_changes.back(), Control_change::unit_picked);
+    host_control.skip_selected(); // none is left to pick
+    EXPECT_EQ(std::count(host_changes.begin(), host_changes.end(), Control_change::unit_picked), 1);
+    EXPECT_TRUE(host_control.get_orders().can_move(settler)) << "a skipped unit can still move";
 }
 
 TEST_F(Player_control_test, only_the_player_of_the_turn_commands)

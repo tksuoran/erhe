@@ -14,6 +14,7 @@ namespace erhe::imgui { class Imgui_windows; }
 
 namespace hextiles {
 
+class Fuel_range;
 class Map_view_source;
 class Menu_window;
 class Player_control;
@@ -31,7 +32,8 @@ public:
         erhe::imgui::Imgui_windows&  imgui_windows,
         Player_control&              control,
         Menu_window&                 menu_window,
-        Tile_renderer&               tile_renderer
+        Tile_renderer&               tile_renderer,
+        const Fuel_range&            fuel_range // of the map
     );
 
     void set_source(Map_view_source& source, Player_control* control); // the control is nullptr or the source itself
@@ -59,6 +61,7 @@ private:
     void production_imgui(const Player_view& view, const Unit& city);
     void unit_imgui      (const Player_view& view, const Unit& unit);
     void strength_imgui  (const Unit& unit);
+    void fuel_imgui      (const Unit& unit);
     void cargo_imgui     (const Player_view& view, const Unit& unit);
 
     // Only with a control
@@ -81,6 +84,7 @@ private:
     Player_control*  m_control; // nullptr: nothing can be commanded
     Menu_window&     m_menu_window;
     Tile_renderer&   m_tile_renderer;
+    const Fuel_range& m_fuel_range;
 
     // Made by on_change()
     Command_result           m_capture_result{Command_result::not_on_city_terrain};

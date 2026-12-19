@@ -19,6 +19,12 @@ enum class Sound_mode : unsigned int {
     on
 };
 
+// Of what is drawn on the map besides the units
+enum class Mark_display : unsigned int {
+    off = 0,
+    on
+};
+
 // How this user wants to see and hear the map
 class View_settings
 {
@@ -27,6 +33,9 @@ public:
     Selection_style selection{Selection_style::pulse};
     Sound_mode      sound    {Sound_mode::on};
     int             volume   {70}; // in percent
+    Mark_display    move_marks {Mark_display::on}; // on units that can still move
+    Mark_display    health_bars{Mark_display::on};
+    Mark_display    fuel_range {Mark_display::on}; // of the selected unit
 
     auto operator==(const View_settings& other) const -> bool = default;
 };

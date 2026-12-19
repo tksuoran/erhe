@@ -20,6 +20,8 @@ erhe_target_sources_grouped(
     definitions.hpp
     definition_hash.cpp
     definition_hash.hpp
+    edge_triangles.cpp
+    edge_triangles.hpp
     file_util.cpp
     file_util.hpp
     full_view.cpp

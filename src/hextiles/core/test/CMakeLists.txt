@@ -14,6 +14,7 @@ add_executable(${_target}
     test_definition_hash.cpp
     test_definitions.cpp
     test_disband.cpp
+    test_edge_triangles.cpp
     test_elimination.cpp
     test_full_view.cpp
     test_game_setup.cpp

@@ -129,14 +129,8 @@ The bot with everything (B1, B2, F9 merged) against `make_plain_settings()`, 202
 on the continent, which looked weaker; 600 new games there do not
 confirm it: with everything 103 of 200, with building alone 104 of 200, with crossing alone 97 of 200. So it is as strong on land as before, and nothing is switched off. On the shipped island map 7 of 20 games of the bot against itself have a winner within 300 turns.
 
-F11. A game keeps its definitions ("game save should contain all definitions so old games load even when defititions chnage", user, 2026-12-19). A recording has the texts of all definition files in its
-header already. A game, live, continued or replayed, is played and shown with its own definitions: those of its file, those of the host for who joins, those of `res/hextiles` for a new game. The editors
-always have the ones of `res/hextiles`. A recording is refused for its definitions only when they can not be read. Saving is made visible: Menu > Continue Game lists the games without a winner, and Leave Game says that
-the game is saved and where it goes on.
-
-F12. Finding and reading units on the map (user, 2026-12-19): "When navigating next/prev unit, always center map to the new unit, and add small yellow triangles to top, bottom, left and right edges of the map,
-pointing to currently selected unit. Add move point indicator to corner of each unit that can still move (visibility toggle in menu). Add health bar to (own) units, visibility toggle in menu. For units with fuel, add
-range visualization, visibility toggle in menu." The range shows two borders for the selected unit: the hexes that it reaches with its fuel, and those from where the fuel still brings it back to an own city or carrier.
+Steps F11 (a game keeps its definitions, Menu > Continue Game) and F12 (the map centers on the next unit and points to the selected one; move marks, health bars, fuel range) are built: `doc/hextiles.md`
+"Definitions", "Reviewing a game", "Drawing the map". The definition hash does not cover all fields of the terrain groups and the replacement rules, so a client that joins is not told of a difference only there.
 
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
 `scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The review runs in lane 3 and its fixes come before the user's own test games against the bot; the final pass comes after them.

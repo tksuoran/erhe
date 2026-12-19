@@ -15,6 +15,7 @@
 #include <glm/glm.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 
 namespace erhe::graphics {
@@ -34,6 +35,7 @@ public:
     glm::ivec2 source_position{0, 0};       // in texels
     glm::ivec2 source_size    {0, 0};
     float      opacity        {1.0f};
+    uint32_t   fill           {0}; // linear 0xAABBGGRR in place of the image; 0 is the image
 };
 
 // Enlarges texels to pixels, each pixel the average of the texels it covers (doc/hextiles.md "Drawing the map")
@@ -61,6 +63,7 @@ private:
         glm::vec2 origin;
         glm::vec4 source;
         float     opacity;
+        uint32_t  fill;
     };
 
     enum class Texture_rows : unsigned int {

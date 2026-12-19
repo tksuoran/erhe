@@ -43,6 +43,8 @@ erhe_target_sources_grouped(
     enemy_memory.hpp
     exchange.cpp
     exchange.hpp
+    fuel_range.cpp
+    fuel_range.hpp
     goal_costs.hpp
     known_state.cpp
     known_state.hpp

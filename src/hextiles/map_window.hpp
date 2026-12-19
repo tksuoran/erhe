@@ -2,6 +2,7 @@
 
 #include "hextiles.hpp"
 #include "coordinate.hpp"
+#include "edge_triangles.hpp"
 #include "map_projection.hpp"
 #include "pixel_lookup.hpp"
 #include "tile_shape.hpp"
@@ -118,7 +119,7 @@ public:
     direction_t      side {direction_north}; // of an edge
 };
 
-// An image of the tileset over the map, at a fractional place and with an opacity
+// An image of the tileset over the map, or a rectangle of one color, at a fractional place and with an opacity
 class Map_sprite
 {
 public:
@@ -127,6 +128,15 @@ public:
     Pixel_coordinate shape;                    // in the tileset
     glm::ivec2       size        {Tile_shape::full_width, Tile_shape::height};
     float            opacity     {1.0f};
+    uint32_t         fill        {0};          // 0xAABBGGRR of a rectangle, with an alpha of 0xff; 0 is the image
+};
+
+// Where something is on the map, also between two hexes
+class Map_place
+{
+public:
+    Tile_coordinate position;
+    glm::vec2       texel_offset{0.0f, 0.0f};
 };
 
 enum class Shift_key : unsigned int {
@@ -169,7 +179,9 @@ public:
     // Public API
     void set_map          (const Map* map, const Unit_tile_layer* unit_tiles = nullptr); // without a map the window is empty
     void set_markers      (std::span<const Map_marker> markers);
+    void set_marks        (std::span<const Map_sprite> marks);   // under the sprites
     void set_sprites      (std::span<const Map_sprite> sprites);
+    void set_pointed_place(const std::optional<Map_place>& place); // the triangles at the edges of the window point to it
     void set_click_handler  (Click_handler handler);
     void set_hover_handler  (Hover_handler handler);
     void set_shift_handler  (Shift_handler handler);
@@ -190,6 +202,11 @@ public:
     void render       (erhe::graphics::Command_buffer& command_buffer);
     void blit         (Pixel_coordinate shape, Tile_coordinate tile_location, uint32_t color = 0xffffffff) const; // at every copy
     void print        (std::string_view text, Tile_coordinate tile_location, uint32_t color = 0xffffffff) const;
+
+    // The hex in the center of the window
+    [[nodiscard]] auto get_center_tile   () const -> Tile_coordinate;
+    // At the edges of the content, from its top left; empty without a pointed place
+    [[nodiscard]] auto get_edge_triangles() const -> std::optional<Edge_triangles>;
 
     [[nodiscard]] auto wrap         (Tile_coordinate in) const -> Tile_coordinate;
     [[nodiscard]] auto wrap_center  (Tile_coordinate in) const -> Tile_coordinate;
@@ -223,6 +240,8 @@ private:
     void set_shift   (Shift_key shift_key);
     void set_hover_tile(std::optional<Tile_coordinate> position);
     void draw_markers();
+    void add_quads    (std::span<const Map_sprite> sprites);
+    void draw_edge_triangles() const;
     void draw_edge    (const Map_marker& marker, Pixel_coordinate corners) const; // at every copy
     void blit_texels  (Pixel_coordinate shape, glm::ivec2 position, uint32_t color) const; // position in m_texel_texture
     void render_texels(erhe::graphics::Command_buffer& command_buffer);
@@ -259,7 +278,9 @@ private:
     std::vector<Zoom_quad>        m_sprite_quads; // of one frame
 
     std::vector<Map_marker>       m_markers;
+    std::vector<Map_sprite>       m_marks;
     std::vector<Map_sprite>       m_sprites;
+    std::optional<Map_place>      m_pointed_place;
     Click_handler                 m_click_handler;
     Hover_handler                 m_hover_handler;
     Shift_handler                 m_shift_handler;

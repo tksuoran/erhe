@@ -91,6 +91,9 @@ public:
     // To the nearest place with fuel and room for the unit, by steps; empty when none has a way
     [[nodiscard]] auto find_way_back(Tile_coordinate from) -> std::optional<Way_back>;
 
+    // The steps of that way, which are the fuel that it needs
+    [[nodiscard]] auto get_steps_back(Tile_coordinate from) -> std::optional<int>;
+
     // To the own city with the best way, or the fewest steps when the fuel is too little for that; false without a way
     [[nodiscard]] auto find_path_to_city(std::vector<Tile_coordinate>& out_path) -> bool;
 

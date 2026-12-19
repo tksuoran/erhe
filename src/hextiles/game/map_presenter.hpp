@@ -1,6 +1,8 @@
 #pragma once
 
+#include "game/unit_marks.hpp"
 #include "coordinate.hpp"
+#include "fuel_range.hpp"
 #include "map_animation.hpp"
 #include "map_sounds.hpp"
 #include "types.hpp"
@@ -43,6 +45,8 @@ public:
 
     [[nodiscard]] auto get_animation() -> Map_animation&;
     [[nodiscard]] auto get_sounds   () const -> const Map_sounds&;
+    [[nodiscard]] auto get_unit_marks() const -> const Unit_marks&;
+    [[nodiscard]] auto get_fuel_range() const -> const Fuel_range&; // of the selected unit of a player, while it is shown
 
     // The odds of an attack on the hex under the pointer, beside it; inside the map window
     void odds_imgui        (const Attack_odds&  odds, glm::vec2 center, float half_height);
@@ -54,6 +58,10 @@ private:
 
     void update_markers    ();
     void add_range_markers ();
+    void add_fuel_markers  ();
+    void update_fuel_range ();
+    void update_unit_marks ();
+    void point_to_selection(); // after m_unit_sprites
     void update_unit_tile  (Tile_coordinate position);
     void follow_selection  ();
     void add_unit_sprite   (int player, unit_t type, Unit_mode mode, Tile_coordinate position, glm::vec2 texel_offset, float opacity);
@@ -65,6 +73,9 @@ private:
     Map_animation                  m_animation;
     Map_sounds                     m_sounds;
     Unit_tile_layer                m_unit_tiles;
+    View_settings                  m_settings;
+    Unit_marks                     m_unit_marks;
+    Fuel_range                     m_fuel_range;
     std::vector<Map_marker>        m_markers;
     std::vector<Map_sprite>        m_sprites;
     std::vector<Unit_sprite>       m_unit_sprites;
@@ -73,6 +84,7 @@ private:
     Tile_coordinate                m_selected_position{0, 0};
     float                          m_shown_opacity    {1.0f};        // of the selected unit in m_sprites
     bool                           m_are_sprites_old  {false};
+    bool                           m_is_fuel_range_old{false};
 };
 
 } // namespace hextiles

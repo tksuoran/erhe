@@ -77,7 +77,7 @@ Game::Game(
     , m_replays_window  {imgui_renderer, imgui_windows, *this, menu_window}
     , m_reports_window  {imgui_renderer, imgui_windows, m_control, map_window}
     , m_messages_window {imgui_renderer, imgui_windows, m_control}
-    , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer}
+    , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer, m_map_presenter.get_fuel_range()}
 {
     m_control       .set_change_handler([this](const Control_change change) -> void { on_change(change); });
     m_replay_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
@@ -692,16 +692,20 @@ void Game::on_change(const Control_change change)
         drop_ticket();
     }
     const std::optional<Tile_coordinate> selected_hex = m_source->get_selected_hex();
+    if ((change == Control_change::turn_started) || (change == Control_change::unit_picked)) {
+        if (selected_hex.has_value()) {
+            m_map_window.scroll_to(selected_hex.value());
+        }
+        return; // the map and the windows have the selection since the change before
+    }
     if (change == Control_change::view) {
         m_map_presenter.update_view();
     } else {
         m_map_presenter.update_selection();
     }
     m_selection_window.on_change();
-    if (selected_hex.has_value() && (change == Control_change::turn_started)) {
-        m_map_window.scroll_to(selected_hex.value());
-    } else if (selected_hex.has_value() && (selected_hex != m_shown_hex)) {
-        m_map_window.show_tile(selected_hex.value()); // another unit, or one that went out of the view
+    if (selected_hex.has_value() && (selected_hex != m_shown_hex) && (change == Control_change::view)) {
+        m_map_window.show_tile(selected_hex.value()); // the unit has moved; what the player points at stays where it is
     }
     m_shown_hex = selected_hex;
 }

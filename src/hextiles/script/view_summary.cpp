@@ -3,6 +3,7 @@
 #include "game/game.hpp"
 #include "building.hpp"
 #include "combat.hpp"
+#include "fuel_range.hpp"
 #include "map_animation.hpp"
 #include "map_sounds.hpp"
 #include "map_window.hpp"
@@ -402,6 +403,26 @@ auto make_view_summary(Game& game) -> nlohmann::json
     for (const Explosion_sprite& explosion : explosions) {
         animation_summary["explosions"].push_back(nlohmann::json{{"location", to_json(explosion.position)}, {"frame", explosion.frame}});
     }
+    const View_settings& settings = game.get_view_settings();
+    const Map_presenter& presenter = game.get_map_presenter();
+    const Fuel_range&    fuel_range = presenter.get_fuel_range();
+    summary["marks"] = nlohmann::json{
+        {"has_move_marks",  settings.move_marks  == Mark_display::on},
+        {"has_health_bars", settings.health_bars == Mark_display::on},
+        {"has_fuel_range",  settings.fuel_range  == Mark_display::on},
+        {"moving_units",    nlohmann::json::array()},
+        {"fuel_range",      nullptr}
+    };
+    for (const unit_id_t unit : presenter.get_unit_marks().get_moving_units()) {
+        summary["marks"]["moving_units"].push_back(unit);
+    }
+    if (fuel_range.get_unit() != no_unit_id) {
+        summary["marks"]["fuel_range"] = nlohmann::json{
+            {"unit",         fuel_range.get_unit()},
+            {"reach_count",  fuel_range.get_reach_count()},
+            {"return_count", fuel_range.get_return_count()}
+        };
+    }
     summary["sounds"] = make_sound_summary(game);
     const Replay_control& replay = game.get_replay_control();
     summary["is_observer"] = game.is_observer();
@@ -458,7 +479,16 @@ auto make_map_window_summary(const Map_window& map_window) -> nlohmann::json
     const glm::vec2                      size          = map_window.get_content_size();
     const std::optional<Tile_coordinate> hover_tile    = map_window.get_hover_tile_position();
     const std::optional<terrain_tile_t>  hover_terrain = map_window.get_hover_terrain_tile();
+    const std::optional<Edge_triangles>  triangles     = map_window.get_edge_triangles();
+    nlohmann::json                       triangle_tips;
+    if (triangles.has_value()) {
+        for (const Edge_triangle& triangle : triangles.value()) {
+            triangle_tips.push_back(nlohmann::json::array({triangle.corners[0].x, triangle.corners[0].y}));
+        }
+    }
     return nlohmann::json{
+        {"center_tile",   to_json(map_window.get_center_tile())},
+        {"triangles",     triangle_tips},
         {"position",      nlohmann::json::array({position.x, position.y})},
         {"size",          nlohmann::json::array({size.x, size.y})},
         {"zoom",          map_window.get_zoom()},

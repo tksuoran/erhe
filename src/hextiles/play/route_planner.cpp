@@ -13,12 +13,14 @@ namespace {
 
 [[nodiscard]] auto has_room_for(const Tiles& tiles, const Unit& carrier, const Unit& unit) -> bool
 {
-    const Unit_type& type = tiles.get_unit_type(carrier.type);
+    const Unit_type& type      = tiles.get_unit_type(carrier.type);
+    const int        size      = get_cargo_size(tiles, unit);
+    const int        left_free = (unit.carrier == carrier.id) ? size : 0; // when the unit leaves it
     return
         (carrier.player == unit.player) && (carrier.id != unit.id) && (carrier.carrier == no_unit_id) &&
         ((type.cargo_types & tiles.get_unit_type(unit.type).move_type_bits) != 0u) &&
         ((type.flags & (1u << Unit_flags::bit_city_load)) == 0u) && // it would have to be in a city, which is a place by itself
-        ((carrier.cargo_used + get_cargo_size(tiles, unit)) <= type.cargo_space);
+        (((carrier.cargo_used - left_free) + size) <= type.cargo_space);
 }
 
 }
@@ -237,6 +239,11 @@ auto Route_planner::find_way_back(const Tile_coordinate from) -> std::optional<W
         way.carrier = carrier->id;
     }
     return way;
+}
+
+auto Route_planner::get_steps_back(const Tile_coordinate from) -> std::optional<int>
+{
+    return get_return_map().get_step_count(from);
 }
 
 auto Route_planner::find_path_to_city(std::vector<Tile_coordinate>& out_path) -> bool

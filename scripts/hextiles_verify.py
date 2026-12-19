@@ -405,6 +405,7 @@ def check_waiting_player(client):
     view = client.play(click_hex(unit["location"]), click_hex(unit["location"]), {"key": "end"}, {"key": "keypad 8"})
     check(view["own_units"] == before["own_units"] and view["round"] == before["round"], "a waiting player can look but not move")
     check(view["selected_unit"] != 0 and view["neighbors"] == [], "a waiting player can select")
+    check(view["marks"]["has_move_marks"] and view["marks"]["moving_units"] == [], "and none of its units has a move mark")
 
 
 def set_production(player, city, type_name):
@@ -1379,7 +1380,7 @@ def observe(host, client, players):
     host.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": PARAMETERS}}, {"wait": {"state": "lobby"}})
     view = host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
     check(view["player"] == 0 and not view["is_observer"] and view["replay"] is None and view["known_hex_count"] < view["map"][0] * view["map"][1], "a host with a seat has the view of its player")
-    check(not any(record[0] == "Replay" or record[1] in NO_REPLAY_ITEMS for record in view["items"]), "there is no observer control")
+    check(not any(record[0] == "Replay" or (record[1] in NO_REPLAY_ITEMS and record != ["", "View"]) for record in view["items"]), "there is no observer control")
     check_window_menu(host, "Replay", False)
     host.screenshot("10_player_against_a_bot")
     leave_game(host)
@@ -1649,6 +1650,124 @@ def is_sound(sound, effect, rate):
     return sound is not None and sound["effect"] == effect and abs(sound["sample_rate"] - rate) < 0.01
 
 
+def toggle_marks(player, *items):
+    for item in items:
+        player.play(click("View"), {"wait": {"item": item}}, click(item))
+    return player.play({"key": "escape"}, {"key": "escape"})
+
+
+def check_center(view, text):
+    check(view["selected_hex"] is not None and view["map_window"]["center_tile"] == view["selected_hex"], f"{text}: the map is centered on {view['selected_hex']}")
+
+
+def check_finding_units(host):
+    """The map goes to the units that the program picks, and the triangles at its edges point to the selected one."""
+    elsewhere = [(host.view["selected_hex"][0] + 40) % host.view["map"][0], (host.view["selected_hex"][1] + 25) % host.view["map"][1]]
+    check_center(host.play(), "the first unit of the turn")
+    for zoom, step, text in ((3.0, {"key": "right"}, "key Right"), (1.0, {"key": "left"}, "key Left"), (4.83, click("Next Unit", "Game"), "Next Unit"),
+                             (2.0, click("Previous Unit", "Game"), "Previous Unit"), (3.0, {"key": "space"}, "the unit after a skipped one")):
+        before = host.play(map_view(zoom, (13, 7), elsewhere))["selected_unit"]
+        check_center(host.play(step), f"{text} at zoom {zoom}")
+        check(host.view["selected_unit"] != before, f"which is another unit than {before}")
+    view = host.play(map_view(3.0, (20, 10), host.view["selected_hex"]), {"key": "right"})
+    check_center(view, "a unit that was in view already")
+
+    settler = units_of_type(view, "Settler")[0]
+    place = settler["location"]
+    columns, rows = view["map"]
+    width, height = view["map_window"]["size"]
+    center_x, center_y = map_center(view["map_window"]["size"])
+    near_the_edge = center_x // 33 - 1
+    near_the_edge -= near_the_edge % 2  # in an even distance the hexes are at the same height
+    host.play(map_view(3.0, center=((place[0] - near_the_edge) % columns, place[1])))
+    center = host.view["map_window"]["center_tile"]
+    host.play(click_hex(place))
+    select_unit(host, settler)
+    view = host.play(click("Settler", "Selection"))
+    check(view["selected_unit"] == settler["id"] and view["map_window"]["center_tile"] == center, "clicks on the map near its edge and in the list do not move it")
+    tips = view["map_window"]["triangles"]
+    x = center_x + near_the_edge * 33
+    check([tips[0][0], tips[1][0]] == [x, x] and abs(tips[2][1] - center_y) <= 1 and tips[2][1] == tips[3][1], f"the triangles are in its column {x} and its row {center_y}: {tips}")
+    check(tips[0][1] > 0 and tips[3][0] < width, "and point into the window")
+    host.screenshot("40_triangles")
+    # 40 columns to the left and 25 rows up, by the shorter way around the map
+    view = host.play(map_view(3.0, center=((place[0] + 40) % columns, (place[1] + 25) % rows)))
+    tips = view["map_window"]["triangles"]
+    check(tips[0][0] == tips[1][0] < 30 and tips[2][1] == tips[3][1] < 30 and tips[0][1] == 0 and tips[2][0] == 0, f"for a unit outside they are at the nearest ends: {tips}")
+    host.screenshot("40_triangles_outside")
+    free_hex = [(place[0] + 40) % columns, (place[1] + 25) % rows]
+    check(host.play(click_hex(free_hex))["map_window"]["triangles"] is None, "without a selected unit there are none")
+
+
+def check_marks(host):
+    """The marks and the bars on the units, the fuel range, and the View menu."""
+    import numpy
+    marks = host.view["marks"]
+    settlers = units_of_type(host.view, "Settler")
+    check(all(marks[name] for name in ("has_move_marks", "has_health_bars", "has_fuel_range")), "all marks are on at first")
+    check(marks["moving_units"] == [unit["id"] for unit in settlers], f"the settlers can move, in their cities and skipped: {marks['moving_units']}")
+
+    # A city that is not selected, with a settler in it: only the texels of the marks change
+    place = settlers[0]["location"]
+    images = [map_image(host, "41_marks", map_view(1.0, center=place), {"point_map": {"x": 5, "y": 5}})]
+    for item in ("Health Bars", "Move Point Marks"):
+        toggle_marks(host, item)
+        images.append(map_image(host, f"41_without_{item.split()[0]}", {"point_map": {"x": 5, "y": 5}}))
+    view = host.view
+    check(not view["marks"]["has_health_bars"] and not view["marks"]["has_move_marks"] and view["marks"]["moving_units"] == [], "the View menu switches them off")
+    x, y = map_center(view["map_window"]["size"])
+    for before, after, left, top, columns, rows, text in ((images[0], images[1], 2, 9, 10, 2, "the health bar"), (images[1], images[2], 2, 1, 3, 3, "the move mark")):
+        changed_rows, changed_columns = numpy.nonzero((after[y - 6:y + 6, x - 7:x + 7] != before[y - 6:y + 6, x - 7:x + 7]).any(axis=2))
+        inside = changed_rows.size > 0 and changed_rows.min() >= top and changed_rows.max() < top + rows and changed_columns.min() >= left and changed_columns.max() < left + columns
+        check(inside, f"{text} of the city is inside of its {columns} x {rows} texels: {changed_rows.size} change")
+    bar = images[0][y - 6 + 9, x - 7 + 3:x - 7 + 11]
+    check((bar == (0, 255, 0)).all(), "the bar of a city without damage is green over its whole length")
+    with open(os.path.join(host.working_directory, "state", "hextiles", "view.json"), encoding="utf-8") as file:
+        stored = json.load(file)
+    check((stored["health_bars"], stored["move_point_marks"], stored["fuel_range"]) == (False, False, True), "the file of the view settings has them")
+    view = toggle_marks(host, "Health Bars", "Move Point Marks")
+    check(view["marks"]["moving_units"] == [unit["id"] for unit in settlers], "and on again")
+
+    # A unit without move points has no mark
+    select_unit(host, own_unit(host.view, settlers[0]["id"]))
+    for _ in range(12):
+        target = next((n["location"] for n in host.view["neighbors"] if n["use"] == "move"), None)
+        if target is None:
+            break
+        host.play(click_hex(target, "right"), {"wait": {"animating": False}})
+    check(target is None and settlers[0]["id"] not in host.view["marks"]["moving_units"], "a settler that has gone as far as it can has no move mark")
+    host.screenshot("41_settler_without_move_points")
+
+
+def check_fuel_range(host):
+    select_unit(host, units_of_type(host.view, "Settler")[0])
+    check(host.view["marks"]["fuel_range"] is None, "a settler has no fuel range")
+    set_production(host, cities(host.view)[0], "Fighter")
+    while not units_of_type(host.view, "Fighter"):
+        host.play(click("End Round", "Game"), {"wait": {"own_turn": True}})
+    fighter = units_of_type(host.view, "Fighter")[0]
+    select_unit(host, fighter)
+    fuel_range = host.view["marks"]["fuel_range"]
+    check(fuel_range["unit"] == fighter["id"] and 0 < fuel_range["return_count"] <= fuel_range["reach_count"] < host.view["known_hex_count"] + 1, f"a fighter has one, over known terrain: {fuel_range}")
+    host.play(map_view(3.0, center=fighter["location"]), {"point_map": {"x": 5, "y": 5}})
+    host.screenshot("42_fuel_range")
+    check(toggle_marks(host, "Fuel Range")["marks"]["fuel_range"] is None, "the View menu switches it off")
+    check(toggle_marks(host, "Fuel Range")["marks"]["fuel_range"] == fuel_range, "and on")
+    target = max((n["location"] for n in host.view["neighbors"] if n["use"] == "move"), key=lambda hex: min(distance(host.view, hex, city["location"]) for city in cities(host.view)))
+    view = host.play(click_hex(target, "right"), {"wait": {"animating": False}})
+    check(view["marks"]["fuel_range"]["unit"] == fighter["id"] and view["marks"]["fuel_range"] != fuel_range, f"after a step it is another one: {view['marks']['fuel_range']}")
+
+
+def check_marks_game(host):
+    parameters = dict(PARAMETERS, starting_technology=66, production_factor=1)
+    host.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": parameters}}, {"wait": {"state": "lobby"}})
+    host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    check_finding_units(host)
+    check_marks(host)
+    check_fuel_range(host)
+    leave_game(host)
+
+
 def check_animated_player(host):
     """The time of the animation stands still at the moments that are looked at."""
     settler = units_of_type(host.view, "Settler")[0]
@@ -1825,6 +1944,7 @@ def check_animated_replay(host):
 
 
 def check_animation(host, client, players):
+    check_marks_game(host)
     port = find_free_port()
     host.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": PARAMETERS}}, {"wait": {"state": "lobby"}})
     host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})

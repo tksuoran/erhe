@@ -22,6 +22,7 @@
 #include <imgui/imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 
@@ -225,6 +226,7 @@ void Map_window::imgui()
     set_shift((io.KeyShift && !io.WantTextInput) ? Shift_key::pressed : Shift_key::released);
     if (m_texture) {
         handle_mouse();
+        draw_edge_triangles();
     }
 }
 
@@ -383,6 +385,56 @@ void Map_window::set_markers(const std::span<const Map_marker> markers)
 void Map_window::set_sprites(const std::span<const Map_sprite> sprites)
 {
     m_sprites.assign(sprites.begin(), sprites.end());
+}
+
+void Map_window::set_marks(const std::span<const Map_sprite> marks)
+{
+    m_marks.assign(marks.begin(), marks.end());
+}
+
+void Map_window::set_pointed_place(const std::optional<Map_place>& place)
+{
+    m_pointed_place = place;
+}
+
+auto Map_window::get_center_tile() const -> Tile_coordinate
+{
+    const glm::vec2 center = m_projection.get_window_center();
+    return pixel_to_tile(Pixel_coordinate{static_cast<pixel_t>(center.x), static_cast<pixel_t>(center.y)});
+}
+
+auto Map_window::get_edge_triangles() const -> std::optional<Edge_triangles>
+{
+    if (!m_pointed_place.has_value() || (m_map == nullptr) || !m_texture) {
+        return std::nullopt;
+    }
+    const float     zoom = m_projection.get_zoom();
+    const glm::vec2 map_size = zoom * glm::vec2{m_map->width() * Tile_shape::interleave_width, m_map->height() * Tile_shape::height};
+    return place_edge_triangles(
+        glm::vec2{m_projection.get_window_size()},
+        find_tile_center(m_pointed_place.value().position) + (zoom * m_pointed_place.value().texel_offset),
+        map_size
+    );
+}
+
+void Map_window::draw_edge_triangles() const
+{
+    constexpr ImU32                     fill_color    = IM_COL32(255, 224, 0, 255);
+    constexpr ImU32                     outline_color = IM_COL32(0, 0, 0, 255);
+    const std::optional<Edge_triangles> triangles     = get_edge_triangles();
+    if (!triangles.has_value()) {
+        return;
+    }
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    for (const Edge_triangle& triangle : triangles.value()) {
+        std::array<ImVec2, 3> corners;
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+            const glm::vec2 corner = get_content_position() + triangle.corners[i];
+            corners[i] = ImVec2{corner.x, corner.y};
+        }
+        draw_list->AddTriangleFilled(corners[0], corners[1], corners[2], fill_color);
+        draw_list->AddTriangle      (corners[0], corners[1], corners[2], outline_color);
+    }
 }
 
 void Map_window::set_click_handler(Click_handler handler)
@@ -554,7 +606,9 @@ void Map_window::set_map(const Map* map, const Unit_tile_layer* unit_tiles)
     m_map        = map;
     m_unit_tiles = unit_tiles;
     m_markers.clear();
+    m_marks.clear();
     m_sprites.clear();
+    m_pointed_place.reset();
     m_hover_window_position.reset();
     set_hover_tile(std::nullopt);
 }
@@ -647,16 +701,9 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
     );
 }
 
-void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
+void Map_window::add_quads(const std::span<const Map_sprite> sprites)
 {
-    erhe::graphics::Render_command_encoder encoder = m_graphics_device.make_render_command_encoder(command_buffer);
-    erhe::graphics::Scoped_render_pass     scoped_render_pass{*m_render_pass.get(), command_buffer};
-    if (m_map == nullptr) {
-        return; // the render pass has cleared the window
-    }
-
-    m_sprite_quads.clear();
-    for (const Map_sprite& sprite : m_sprites) {
+    for (const Map_sprite& sprite : sprites) {
         const int margin_in_tiles = 2 + static_cast<int>(std::max(
             std::abs(sprite.texel_offset.x) / static_cast<float>(Tile_shape::interleave_width),
             std::abs(sprite.texel_offset.y) / static_cast<float>(Tile_shape::height)
@@ -670,12 +717,26 @@ void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
                         .window_position = m_projection.texel_to_window(glm::vec2{corner} + sprite.texel_offset),
                         .source_position = glm::ivec2{sprite.shape.x, sprite.shape.y},
                         .source_size     = sprite.size,
-                        .opacity         = sprite.opacity
+                        .opacity         = sprite.opacity,
+                        .fill            = sprite.fill
                     }
                 );
             }
         );
     }
+}
+
+void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
+{
+    erhe::graphics::Render_command_encoder encoder = m_graphics_device.make_render_command_encoder(command_buffer);
+    erhe::graphics::Scoped_render_pass     scoped_render_pass{*m_render_pass.get(), command_buffer};
+    if (m_map == nullptr) {
+        return; // the render pass has cleared the window
+    }
+
+    m_sprite_quads.clear();
+    add_quads(m_marks);
+    add_quads(m_sprites);
     const Texel_rectangle      texels = m_projection.get_texels_in_view();
     const erhe::math::Viewport viewport{0, 0, m_texture->get_width(), m_texture->get_height()};
     m_zoom_renderer.render(
