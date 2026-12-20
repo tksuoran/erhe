@@ -230,6 +230,9 @@ void Tile_renderer::compose_tileset_texture(erhe::graphics::Command_buffer& comm
         std::filesystem::path{"hextiles"} /
         std::filesystem::path{"hextiles.png"};
     m_tileset_image = load_png(texture_path);
+    if (m_tileset_image.data.empty()) {
+        ERHE_FATAL("The tileset can not be read");
+    }
 
     // Tile layout:
     // -     7 : base terrain tiles 8 x 7
@@ -747,7 +750,7 @@ auto Tile_renderer::has_requested_terrain_set() const -> bool
 auto Tile_renderer::apply_requested_terrain_set(erhe::graphics::Command_buffer& command_buffer) -> bool
 {
     if (!m_requested_terrain_set.has_value()) {
-        return false;
+        return reload_saved_terrain_set(command_buffer);
     }
     ERHE_VERIFY(!m_can_blit && !m_vertex_buffer_range.has_value()); // no quads refer to the textures of the old set
     const std::string name = std::move(m_requested_terrain_set.value());
@@ -759,14 +762,35 @@ auto Tile_renderer::apply_requested_terrain_set(erhe::graphics::Command_buffer& 
     return true;
 }
 
+auto Tile_renderer::get_terrain_reload_count() const -> int
+{
+    return m_terrain_reload_count;
+}
+
+auto Tile_renderer::reload_saved_terrain_set(erhe::graphics::Command_buffer& command_buffer) -> bool
+{
+    if (!m_terrain_set_watcher.take_change()) {
+        return false;
+    }
+    ERHE_VERIFY(!m_can_blit && !m_vertex_buffer_range.has_value()); // no quads refer to the old textures
+    if (!load_terrain_textures(command_buffer, m_terrain_set_name)) {
+        log_tile_renderer->error("The saved images of terrain set '{}' can not be used, keeping those before", m_terrain_set_name);
+        return false;
+    }
+    ++m_terrain_reload_count;
+    return true;
+}
+
 void Tile_renderer::load_terrain_set(erhe::graphics::Command_buffer& command_buffer, const std::string& name)
 {
+    m_terrain_set_watcher.watch(get_terrain_sets_directory() / name);
     if (load_terrain_textures(command_buffer, name)) {
         m_terrain_set_name = name;
         return;
     }
     if (name != c_default_terrain_set) {
         log_tile_renderer->warn("Terrain set '{}' can not be read, using '{}'", name, c_default_terrain_set);
+        m_terrain_set_watcher.watch(get_terrain_sets_directory() / c_default_terrain_set);
         if (load_terrain_textures(command_buffer, c_default_terrain_set)) {
             m_terrain_set_name = c_default_terrain_set;
             return;

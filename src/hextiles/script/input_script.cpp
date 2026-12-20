@@ -808,6 +808,7 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     summary["disabled_items"] = list_items(Item_filter::disabled);
     summary["map_window"] = make_map_window_summary(m_context.map_window);
     summary["tile_set"]   = m_context.tile_renderer.terrain_set_name();
+    summary["tile_set_reload_count"] = m_context.tile_renderer.get_terrain_reload_count();
     summary["tile_sets"]  = nlohmann::json::array();
     for (const Terrain_set_entry& set : m_context.tile_renderer.get_terrain_sets()) {
         summary["tile_sets"].push_back(set.directory);

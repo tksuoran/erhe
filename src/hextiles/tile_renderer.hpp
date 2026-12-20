@@ -1,6 +1,7 @@
 #pragma once
 
 #include "coordinate.hpp"
+#include "terrain_set_watcher.hpp"
 #include "texture_util.hpp"
 #include "types.hpp"
 #include "tile_shape.hpp"
@@ -91,10 +92,12 @@ public:
 
     [[nodiscard]] auto get_terrain_sets() const -> const std::vector<Terrain_set_entry>&; // found at the start, by directory name
 
+    [[nodiscard]] auto get_terrain_reload_count() const -> int; // how often saved images were loaded again
+
     // The set changes in apply_requested_terrain_set() at the start of the next frame (doc/hextiles.md "Drawing the map")
     void request_terrain_set(const std::string& name);
     [[nodiscard]] auto has_requested_terrain_set() const -> bool;
-    auto apply_requested_terrain_set(erhe::graphics::Command_buffer& command_buffer) -> bool; // true when a set was loaded
+    auto apply_requested_terrain_set(erhe::graphics::Command_buffer& command_buffer) -> bool; // true when a set was loaded, also again after its images were saved
 
     [[nodiscard]] auto get_multi_unit_tile  (std::array<int, Battle_type::bit_count> battle_type_players) const -> unit_tile_t;
     [[nodiscard]] auto get_single_unit_tile (int player, unit_t unit) const -> unit_tile_t; // in its normal mode
@@ -161,6 +164,7 @@ private:
     ) -> bool;
     // Loads res/hextiles/tilesets/<name>/; a name with no readable set gives "classic". Outside of a render pass.
     void load_terrain_set     (erhe::graphics::Command_buffer& command_buffer, const std::string& name);
+    auto reload_saved_terrain_set(erhe::graphics::Command_buffer& command_buffer) -> bool; // images that can not be read change nothing
     auto load_terrain_textures(erhe::graphics::Command_buffer& command_buffer, const std::string& name) -> bool;
     void scan_terrain_sets    ();
     void write_quad(
@@ -227,6 +231,8 @@ private:
     std::vector<int>                                  m_terrain_scales;
     std::vector<Terrain_set_entry>                    m_terrain_sets;
     std::optional<std::string>                        m_requested_terrain_set;
+    Terrain_set_watcher                               m_terrain_set_watcher;
+    int                                               m_terrain_reload_count{0};
     int                                               m_drawn_terrain_scale{1}; // of the quads since begin()
 
     // The quads of one frame in order, as runs that sample the same texture

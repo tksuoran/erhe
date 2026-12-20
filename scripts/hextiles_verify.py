@@ -32,7 +32,8 @@ Groups; without an --only-* option all of them run:
                  that the zoom chooses: terrain and grid, markers, sprites, and units at the start of a game; a set made with
                  --mark shows the scale that is sampled, also in the terrain images of the windows; Tile Set of the Settings window
                  and the script step switch a running process, which then draws as a fresh one; an unknown set gives classic;
-                 the setting is kept for the next start; the sets are written into the working directories of the run and
+                 the setting is kept for the next start; a saved image is drawn without a restart and a broken one is refused;
+                 the sets are written into the working directories of the run and
                  removed after it
   --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
                  script sets; the options; a map that the window shows more than once (needs numpy and Pillow); the sounds that
@@ -2856,6 +2857,17 @@ TILESET_MARKERS = ([{"x": 57, "y": 40, "shape": "corners", "color": 0xff40c0ff},
 TILESET_SPRITES = [{"x": 56, "y": 40, "offset": [3.37, -2.81], "shape": [42, 0], "opacity": 1.0}, {"x": 59, "y": 41, "offset": [0.5, 4.2], "shape": [84, 36], "opacity": 0.4}]
 
 
+def use_first_scale_of_classic(sets):
+    """The set classic of the run has scale 1 only, the reference for the sets that enlarge.py makes from it."""
+    directory = os.path.join(sets, "classic")
+    if os.path.islink(directory):
+        os.unlink(directory)
+    os.makedirs(directory, exist_ok=True)
+    shutil.copyfile(os.path.join(REPO_ROOT, "res", "hextiles", "tilesets", "classic", "terrain_1.png"), os.path.join(directory, "terrain_1.png"))
+    with open(os.path.join(directory, "tileset.json"), "w", encoding="ascii") as file:
+        json.dump({"name": "Classic", "scales": [1]}, file)
+
+
 def make_tileset(sets, name, *arguments):
     """Runs enlarge.py into the directory of sets; a failure is a failed check with its message."""
     command = [sys.executable, os.path.join(REPO_ROOT, "scripts", "hextiles_tileset", "enlarge.py"), "classic", name,
@@ -3003,6 +3015,59 @@ def check_tileset_marks(marked):
     check(not any(counts["classic"].values()), f"and after the switch to classic none of the marked colors: {counts['classic']}")
 
 
+def wait_for_reloads(player, count):
+    """Plays views until the process has loaded saved images this often."""
+    end = time.monotonic() + 30
+    while player.play()["tile_set_reload_count"] < count and time.monotonic() < end:
+        pass
+    return player.view["tile_set_reload_count"]
+
+
+def check_tileset_reload(marked, directory):
+    """A saved terrain_2.png is drawn by the running process; a broken one leaves the old images."""
+    from PIL import Image
+    marked.play({"tile_set": TILESET_MARKED}, map_view(2.0))
+    path = os.path.join(directory, "terrain_2.png")
+    with Image.open(path) as file:
+        alpha = file.convert("RGBA").getchannel("A")
+    count = marked.view["tile_set_reload_count"]
+
+    def save(color):
+        image = Image.new("RGBA", alpha.size, color + (255,))
+        image.putalpha(alpha)
+        image.save(path, format="PNG")
+
+    def center_color(name):
+        image = map_image(marked, name, map_view(2.0))
+        x, y = map_center(marked.view["map_window"]["size"])
+        return tuple(int(value) for value in image[y, x])
+
+    save((255, 0, 255))
+    shown = wait_for_reloads(marked, count + 1)
+    color = center_color("reload_saved")
+    check(shown == count + 1 and color == (255, 0, 255), f"a saved terrain_2.png is drawn without a restart: {shown - count} reload, {color}")
+
+    with open(path, "rb") as file:
+        data = file.read()
+    log_path = marked.log
+    for text, broken in (("half a file", data[:len(data) // 2]), ("no PNG", b"not an image")):
+        def refusals():
+            with open(log_path, encoding="utf-8", errors="replace") as file:
+                return file.read().count("keeping those before")
+        before = refusals()
+        with open(path, "wb") as file:
+            file.write(broken)
+        end = time.monotonic() + 30
+        while refusals() == before and time.monotonic() < end:
+            marked.play()
+        color = center_color("reload_broken")
+        check(refusals() > before and color == (255, 0, 255), f"{text} is refused and the images before stay: {color}")
+    save((0, 255, 255))
+    shown = wait_for_reloads(marked, count + 2)
+    color = center_color("reload_again")
+    check(shown == count + 2 and color == (0, 255, 255), f"and the next good save is drawn: {shown - count} reloads, {color}")
+
+
 def preset_tile_set(working_directory, name):
     """The view settings of the working directory hold this set only, whatever an earlier run stored; returns the directory."""
     path = os.path.join(working_directory, "state", "hextiles", "view.json")
@@ -3048,6 +3113,8 @@ def check_tileset(executable, base_directory, players):
     if os.path.islink(os.path.join(classic_directory, "res")):  # of a run before it had sets of its own
         os.unlink(os.path.join(classic_directory, "res"))
     classic_sets = make_tileset_working_directory(classic_directory)
+    for directory_of_sets in (sets, classic_sets):
+        use_first_scale_of_classic(directory_of_sets)
     links = [os.path.join(classic_sets, os.path.basename(target)) for target in targets]
     try:
         if not (make_tileset(sets, TILESET_NAME) and make_tileset(sets, TILESET_MARKED, "--mark")):
@@ -3074,6 +3141,7 @@ def check_tileset(executable, base_directory, players):
         marked = Player("marked", executable, preset_tile_set(directory, TILESET_MARKED), "hextiles_verify_tileset_marked")
         players.append(marked)
         check_tileset_marks(marked)
+        check_tileset_reload(marked, os.path.join(sets, TILESET_MARKED))
         check(marked.quit() == 0, f"{marked.name} ends without a failed step")
     finally:
         for link in links:

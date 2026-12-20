@@ -76,6 +76,8 @@ erhe_target_sources_grouped(
     menu_window.hpp
     settings_window.cpp
     settings_window.hpp
+    terrain_set_watcher.cpp
+    terrain_set_watcher.hpp
     texture_util.cpp
     texture_util.hpp
     tile_renderer.cpp
