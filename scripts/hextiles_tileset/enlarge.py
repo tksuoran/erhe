@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes a terrain set of hextiles whose scale S is scale 1 of another set enlarged S times with the nearest texel.
 
-doc/plans/hextiles_tilesets.md "D1 Terrain set"; scripts/hextiles_verify.py --only-tileset draws such a set beside the source.
+doc/hextiles.md "Drawing the map"; scripts/hextiles_verify.py --only-tileset draws such a set beside the source.
 
     python3 scripts/hextiles_tileset/enlarge.py <source set> <target name> [--scales 1 2 4 8] [--out <directory of sets>]
 

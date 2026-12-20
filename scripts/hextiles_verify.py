@@ -3099,7 +3099,7 @@ def check_tileset_settings(classic):
 
 
 def check_tileset(executable, base_directory, players):
-    """G2 of doc/plans/hextiles_tilesets.md: a set of classic enlarged with the nearest texel draws the map as classic does."""
+    """A set of classic enlarged with the nearest texel draws the map as classic does."""
     directory = base_directory + "_tileset"
     sets = make_tileset_working_directory(directory)
     targets = [os.path.join(sets, name) for name in (TILESET_NAME, TILESET_MARKED)]

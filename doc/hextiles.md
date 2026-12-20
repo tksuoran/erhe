@@ -1132,7 +1132,8 @@ now (protection, no move points, the turn of another player) still shows its odd
 ## Drawing the map
 
 The terrain has a set of its own, the directory `res/hextiles/tilesets/<name>/` with `tileset.json` (`name`, `scales`) and `terrain_<scale>.png`
-for each scale: the 63 rows of terrain tiles of the sheet. The scales are 1, 2, 4, ...: each is twice the one before it, and the loader refuses
+for each scale: the 63 rows of terrain tiles of the sheet. At scale S a tile has 14 S x 12 S pixels, 8 in a row, with alpha 255 inside
+the hexagon with the corners (3,0) (11,0) (14,6) (11,12) (3,12) (0,6) times S, sampled at the centers of the pixels, and 0 outside. The scales are 1, 2, 4, ...: each is twice the one before it, and the loader refuses
 other lists. `Tile_renderer::load_terrain_set()` loads one by name into a texture for each scale; a
 name with no readable set gives `classic`, with a line in the log.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the terrain set `classic` of hextiles from the sheet res/hextiles/hextiles.png.
 
-doc/plans/hextiles_tilesets.md "D1 Terrain set". `--check` writes nothing and exits 1 when the files differ.
+doc/hextiles.md "Drawing the map". `--check` writes nothing and exits 1 when the files differ.
 """
 import argparse
 import io
