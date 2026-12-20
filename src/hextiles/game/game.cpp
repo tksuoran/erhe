@@ -80,6 +80,8 @@ Game::Game(
     , m_replays_window  {imgui_renderer, imgui_windows, *this, menu_window}
     , m_reports_window  {imgui_renderer, imgui_windows, *this, m_control, map_window}
     , m_messages_window {imgui_renderer, imgui_windows, m_control}
+    , m_units_window    {imgui_renderer, imgui_windows, m_control, tile_renderer}
+    , m_cities_window   {imgui_renderer, imgui_windows, m_control, tile_renderer}
     , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer, m_map_presenter.get_fuel_range()}
 {
     m_control       .set_change_handler([this](const Control_change change) -> void { on_control_change(change); });
@@ -619,6 +621,8 @@ void Game::show_source(Map_view_source& source, Player_control* const control)
     m_source = &source;
     m_map_presenter   .set_source(source, control);
     m_reports_window  .set_source(source);
+    m_units_window    .set_source(source, control);
+    m_cities_window   .set_source(source);
     m_selection_window.set_source(source, control);
 }
 
@@ -675,6 +679,8 @@ void Game::leave()
     m_game_window     .hide_window();
     m_reports_window  .hide_window();
     m_messages_window .stop();
+    m_units_window    .hide_window();
+    m_cities_window   .hide_window();
     m_selection_window.hide_window();
     m_internet_port.close();
     if (m_session) {
@@ -796,6 +802,8 @@ void Game::hide_windows()
     m_replays_window  .hide_window();
     m_reports_window  .hide_window();
     m_messages_window .hide_window();
+    m_units_window    .hide_window();
+    m_cities_window   .hide_window();
     m_selection_window.hide_window();
 }
 
@@ -848,6 +856,8 @@ void Game::on_change(const Control_change change)
         m_map_presenter.update_selection();
     }
     m_selection_window.on_change();
+    m_units_window    .on_change();
+    m_cities_window   .on_change();
     if (selected_hex.has_value() && (selected_hex != m_shown_hex) && (change == Control_change::view)) {
         m_map_window.show_tile(selected_hex.value()); // the unit has moved; what the player points at stays where it is
     }
@@ -913,6 +923,16 @@ auto Game::get_join_window() -> Join_window&
 auto Game::get_messages_window() -> Messages_window&
 {
     return m_messages_window;
+}
+
+auto Game::get_units_window() -> Units_window&
+{
+    return m_units_window;
+}
+
+auto Game::get_cities_window() -> Cities_window&
+{
+    return m_cities_window;
 }
 
 auto Game::get_map_presenter() -> Map_presenter&

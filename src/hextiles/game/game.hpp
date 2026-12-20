@@ -4,12 +4,14 @@
 #include "game/host_window.hpp"
 #include "game/join_window.hpp"
 #include "game/map_presenter.hpp"
+#include "game/cities_window.hpp"
 #include "game/messages_window.hpp"
 #include "game/replay_window.hpp"
 #include "game/replays_window.hpp"
 #include "game/reports_window.hpp"
 #include "game/selection_window.hpp"
 #include "game/sound_player.hpp"
+#include "game/units_window.hpp"
 
 #include "bot_player.hpp"
 #include "client_session.hpp"
@@ -151,6 +153,8 @@ public:
     [[nodiscard]] auto get_join_window   () -> Join_window&;
     [[nodiscard]] auto get_replays_window() -> Replays_window&;
     [[nodiscard]] auto get_messages_window() -> Messages_window&;
+    [[nodiscard]] auto get_units_window   () -> Units_window&;
+    [[nodiscard]] auto get_cities_window  () -> Cities_window&;
     [[nodiscard]] auto get_map_presenter () -> Map_presenter&;
 
     void set_view_settings (const View_settings& settings); // takes effect at once
@@ -306,6 +310,8 @@ private:
     Replays_window            m_replays_window;
     Reports_window            m_reports_window;
     Messages_window           m_messages_window;
+    Units_window              m_units_window;
+    Cities_window             m_cities_window;
     Selection_window          m_selection_window;
 
     std::vector<std::unique_ptr<Game_key_command>> m_key_commands;

@@ -35,6 +35,8 @@ erhe_target_sources_grouped(
     hextiles_log.hpp
     hextiles_settings.cpp
     hextiles_settings.hpp
+    game/cities_window.cpp
+    game/cities_window.hpp
     game/game.cpp
     game/game.hpp
     game/game_window.cpp
@@ -61,8 +63,12 @@ erhe_target_sources_grouped(
     game/sound_player.hpp
     game/ui_style.cpp
     game/ui_style.hpp
+    game/unit_list.cpp
+    game/unit_list.hpp
     game/unit_marks.cpp
     game/unit_marks.hpp
+    game/units_window.cpp
+    game/units_window.hpp
     main.cpp
     map_window.cpp
     map_window.hpp

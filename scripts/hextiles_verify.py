@@ -471,6 +471,19 @@ def check_idle_cities(player):
     check(view["selected_unit"] == idle[-1]["id"] and not is_round_over(before, view), f"a click on {idle[-1]['name']} selects the city")
 
 
+def check_lists(player):
+    """The windows of the units and the cities: what they show, the order by a header, and a click on a row."""
+    city = cities(player.view)[0]
+    settler = units_of_type(player.view, "Settler")[-1]
+    view = player.play(click("Cities", "Game"), {"wait": {"item": {"item": "Progress", "window": "Cities"}}}, click("Progress", "Cities"), click(city["name"], "Cities"),
+                       {"screenshot": player._path("05_cities.png")})
+    check(view["selected_unit"] == city["id"], f"a click on {city['name']} in the Cities window selects it")
+    view = player.play(click("Cities", "Game"), click("Units", "Game"), {"wait": {"item": {"item": "Settler", "window": "Units"}}}, click("Hex", "Units"), click("Settler", "Units"),
+                       {"screenshot": player._path("05_units.png")})
+    check(own_unit(view, view["selected_unit"])["type"] == settler["type"], "a click on a settler in the Units window selects it")
+    player.play(click("Units", "Game"))
+
+
 def end_round(player):
     before = player.view
     view = player.play(*press_end_round(player.view))
@@ -620,6 +633,7 @@ def run(host, client, port):
     move_settler(host)
     skip_unit(host)
     check_idle_cities(host)
+    check_lists(host)
     end_round(host)
     check_keys_of_the_windows(host)
     capture_city(host)

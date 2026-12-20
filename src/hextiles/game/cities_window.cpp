@@ -1,0 +1,198 @@
+#include "game/cities_window.hpp"
+
+#include "game/ui_style.hpp"
+#include "game_rules.hpp"
+#include "game_state.hpp"
+#include "map_view_source.hpp"
+#include "player_view.hpp"
+#include "tile_renderer.hpp"
+#include "tiles.hpp"
+#include "ui_scale.hpp"
+
+#include "erhe_imgui/imgui_windows.hpp"
+
+#include <fmt/format.h>
+#include <imgui/imgui.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <limits>
+
+namespace hextiles {
+
+namespace {
+
+constexpr int image_scale = 2;
+
+enum class Column : int {
+    city = 0,
+    owner,
+    place,
+    size,
+    hit_points,
+    product,
+    progress,
+    ready
+};
+constexpr int column_count = 8;
+
+}
+
+Cities_window::Cities_window(
+    erhe::imgui::Imgui_renderer& imgui_renderer,
+    erhe::imgui::Imgui_windows&  imgui_windows,
+    Map_view_source&             source,
+    Tile_renderer&               tile_renderer
+)
+    : Imgui_window   {imgui_renderer, imgui_windows, "Cities", "cities"}
+    , m_source       {&source}
+    , m_tile_renderer{tile_renderer}
+    , m_list         {
+        [this](const Unit& unit) -> bool { return is_city(*m_source->get_tiles(), unit); },
+        [this](const Unit& a, const Unit& b, const int column) -> int { return compare(a, b, column); }
+    }
+{
+    set_initial_placement("", 0.4f, 0.4f);
+    hide_window();
+}
+
+void Cities_window::set_source(Map_view_source& source)
+{
+    m_source = &source;
+    m_list.on_change();
+}
+
+void Cities_window::on_change()
+{
+    m_list.on_change();
+}
+
+auto Cities_window::flags() -> ImGuiWindowFlags
+{
+    return ImGuiWindowFlags_NoNavInputs; // the keys are those of the map
+}
+
+auto Cities_window::is_available() const -> bool
+{
+    return m_source->get_view() != nullptr;
+}
+
+auto Cities_window::get_time(const Unit& city) const -> int
+{
+    return std::max(1, get_production_time(*m_source->get_tiles(), city.type, city.production, m_source->get_view()->parameters.production_factor));
+}
+
+auto Cities_window::get_rounds_left(const Unit& city) const -> int
+{
+    return (city.production == Unit_none) ? std::numeric_limits<int>::max() : std::max(1, get_time(city) - city.production_progress);
+}
+
+auto Cities_window::compare(const Unit& a, const Unit& b, const int column) const -> int
+{
+    const Tiles& tiles = *m_source->get_tiles();
+    switch (static_cast<Column>(column)) {
+        case Column::city:       return a.name.compare(b.name);
+        case Column::owner:      return a.player - b.player;
+        case Column::place:      return (a.location.x != b.location.x) ? (a.location.x - b.location.x) : (a.location.y - b.location.y);
+        case Column::size:       return tiles.get_unit_type(a.type).city_size - tiles.get_unit_type(b.type).city_size;
+        case Column::hit_points: return a.hit_points - b.hit_points;
+        case Column::product:    return tiles.get_unit_type(a.production).name.compare(tiles.get_unit_type(b.production).name);
+        case Column::progress: {
+            const int64_t left  = (a.production == Unit_none) ? -1 : (static_cast<int64_t>(a.production_progress) * 1000 / get_time(a));
+            const int64_t right = (b.production == Unit_none) ? -1 : (static_cast<int64_t>(b.production_progress) * 1000 / get_time(b));
+            return (left < right) ? -1 : ((left > right) ? 1 : 0);
+        }
+        case Column::ready: {
+            const int left  = get_rounds_left(a);
+            const int right = get_rounds_left(b);
+            return (left < right) ? -1 : ((left > right) ? 1 : 0);
+        }
+        default: return 0;
+    }
+}
+
+void Cities_window::city_row(const Player_view& view, const Unit& city)
+{
+    const Tiles&      tiles         = *m_source->get_tiles();
+    const Unit_type&  type          = tiles.get_unit_type(city.type);
+    const Unit* const selected_unit = m_source->get_selected_unit();
+    ImGui::PushID(static_cast<int>(city.id));
+    ImGui::TableNextRow(ImGuiTableRowFlags_None, Tile_renderer::get_image_size(image_scale).y);
+    ImGui::TableNextColumn();
+    const bool is_selected = (selected_unit != nullptr) && (selected_unit->id == city.id);
+    if (ImGui::Selectable(city.name.empty() ? "City" : city.name.c_str(), is_selected, ImGuiSelectableFlags_SpanAllColumns)) {
+        m_source->pick_unit(city.id);
+    }
+    if (ImGui::TableNextColumn()) {
+        ImGui::TextUnformatted(view.players[static_cast<std::size_t>(city.player)].name.c_str());
+    }
+    ImGui::TableNextColumn();
+    ImGui::Text("%d, %d", city.location.x, city.location.y);
+    ImGui::TableNextColumn();
+    ImGui::Text("%d", type.city_size);
+    ImGui::TableNextColumn();
+    ImGui::Text("%d / %d", city.hit_points, type.hit_points);
+    ImGui::TableNextColumn();
+    if (city.production == Unit_none) {
+        ImGui::TextColored(warning_color, "Nothing");
+        ImGui::TableNextColumn();
+        ImGui::TableNextColumn();
+        ImGui::PopID();
+        return;
+    }
+    m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city.player, city.production), image_scale);
+    ImGui::SameLine();
+    ImGui::TextUnformatted(tiles.get_unit_type(city.production).name.c_str());
+    ImGui::TableNextColumn();
+    const int time = get_time(city);
+    std::array<char, 32> overlay;
+    *fmt::format_to_n(overlay.data(), overlay.size() - 1, "{} / {}", city.production_progress, time).out = '\0';
+    ImGui::ProgressBar(static_cast<float>(city.production_progress) / static_cast<float>(time), ImVec2{scaled(160.0f), 0.0f}, overlay.data());
+    ImGui::TableNextColumn();
+    if (city.production_progress >= time) {
+        ImGui::TextColored(warning_color, "waits for room");
+    } else {
+        const int rounds_left = get_rounds_left(city);
+        ImGui::Text("%d round%s", rounds_left, (rounds_left == 1) ? "" : "s");
+    }
+    ImGui::PopID();
+}
+
+void Cities_window::imgui()
+{
+    const Player_view& view = *m_source->get_view();
+    constexpr ImGuiTableFlags table_flags =
+        ImGuiTableFlags_Sortable | ImGuiTableFlags_Resizable | ImGuiTableFlags_Reorderable | ImGuiTableFlags_Hideable | ImGuiTableFlags_RowBg |
+        ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit;
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2{scaled(8.0f), scaled(2.0f)});
+    if (!ImGui::BeginTable("cities", column_count, table_flags)) {
+        ImGui::PopStyleVar();
+        return;
+    }
+    const auto setup_column = [](const char* const name, const Column column) -> void {
+        ImGui::TableSetupColumn(name, ImGuiTableColumnFlags_None, 0.0f, static_cast<ImGuiID>(column));
+    };
+    ImGui::TableSetupScrollFreeze(1, 1);
+    setup_column("City",     Column::city);
+    setup_column("Player",   Column::owner);
+    setup_column("Hex",      Column::place);
+    setup_column("Size",     Column::size);
+    setup_column("HP",       Column::hit_points);
+    setup_column("Product",  Column::product);
+    setup_column("Progress", Column::progress);
+    setup_column("Ready in", Column::ready);
+    ImGui::TableSetColumnEnabled(static_cast<int>(Column::owner), view.player == no_player); // a player sees only its own here
+    ImGui::TableHeadersRow();
+    m_list.update(view);
+    for (const unit_id_t id : m_list.get_ids()) {
+        const Unit* const city = view.find_own_unit(id);
+        if (city != nullptr) {
+            city_row(view, *city);
+        }
+    }
+    ImGui::EndTable();
+    ImGui::PopStyleVar();
+}
+
+} // namespace hextiles

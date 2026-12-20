@@ -57,6 +57,8 @@ when the host leaves, so a host who is out of the game stays until it is over.
 | Replay | For a host that observes: where it is in the game, the pace and whose eyes ("Observing a game") |
 | Selection | The selected hex and its units, also the carried ones, with hit points (hp), move points (mp) and fuel (fu); production and name of a city; capturing a city, loading and unloading, hiding, building and disbanding |
 | Reports | What happened; a click shows the place |
+| Units | All units but the cities, with their condition and the values of their types; a click on a header sorts, a click on a unit goes there. The Units button of the Game window opens it |
+| Cities | All cities with what they produce, how much of it is done and the rounds until it is ready; the Cities button opens it |
 | Messages | What the players write to each other ("Messages") |
 | Battle Oracle | What every unit type does to every other one ("Battle oracle window") |
 

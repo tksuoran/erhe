@@ -96,6 +96,7 @@ void Game_window::imgui()
     if (view != nullptr) {
         turn_imgui(*view);
         commands_imgui(*view);
+        lists_imgui();
         messages_imgui();
         players_imgui(*view);
     }
@@ -395,6 +396,20 @@ void Game_window::commands_imgui(const Player_view& view)
         ImGui::TextWrapped("%s", control.get_message().c_str());
         ImGui::PopStyleColor();
     }
+}
+
+void Game_window::lists_imgui()
+{
+    if (ImGui::Button("Units")) {
+        m_game.get_units_window().toggle_window_visibility();
+    }
+    ImGui::SetItemTooltip("All units with their condition and their values");
+    ImGui::SameLine();
+    if (ImGui::Button("Cities")) {
+        m_game.get_cities_window().toggle_window_visibility();
+    }
+    ImGui::SetItemTooltip("All cities with what they produce");
+    ImGui::SameLine();
 }
 
 void Game_window::messages_imgui()
