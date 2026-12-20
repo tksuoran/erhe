@@ -93,7 +93,7 @@ public:
     [[nodiscard]] auto find_own_unit  (unit_id_t id) const -> const Unit*;
     [[nodiscard]] auto find_enemy_unit(unit_id_t id) const -> const Enemy_unit*;
 
-    // That of the own city there, else the one of the place; empty when the player knows none. A name that an enemy chose is not told.
+    // As it was when the player last saw the hex; empty when the player knows none
     [[nodiscard]] auto get_city_name(Tile_coordinate position) const -> const std::string&;
 
     auto operator==(const Player_view& other) const -> bool = default;
@@ -110,7 +110,6 @@ public:
     std::vector<bool>          visible;           // for each hex
     std::vector<Unit>          own_units;         // in the order of their ids, cargo included
     std::vector<Enemy_unit>    enemy_units;       // in the order of their ids
-    std::vector<City_name>     city_names;        // of the known places, in the order of is_location_before()
     std::vector<Known_event>   events;            // news of the last update, oldest first
     std::vector<Player_count>  player_counts;     // when the game is over, for each player; empty while it runs, but for make_full_view()
 };

@@ -8,6 +8,7 @@
 #include "name_text.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
+#include "vision.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -25,11 +26,28 @@ auto check_name(const std::string& name) -> Command_result
     return is_valid_city_name(name) ? Command_result::ok : Command_result::name_not_valid;
 }
 
-// An empty name stands for the one that the place has from the start of the game
-auto choose_name(const Game_state& state, const Tile_coordinate location, const std::string& name) -> std::string
+// With an empty name the city has the one of the place. Every player who sees the hex now learns a new one.
+void name_city(Rule_context& context, Unit& city, const std::string& name)
 {
-    const std::string* const place_name = name.empty() ? find_city_name(state.city_names, location) : nullptr;
-    return (place_name != nullptr) ? *place_name : name;
+    Game_state&              state      = context.state;
+    const std::string* const place_name = find_city_name(state.city_names, city.location);
+    if (place_name == nullptr) { // a game of an older program, where a place has no name
+        city.name = name;
+        return;
+    }
+    if (name.empty()) {
+        city.name = *place_name;
+        return;
+    }
+    city.name = name;
+    const City_name city_name{.location = city.location, .name = name};
+    set_city_name(state.city_names, city_name);
+    const uint32_t witnesses = get_hex_witness_mask(context.tiles, state, city.location);
+    for (std::size_t player = 0; player < state.known_terrain.size(); ++player) {
+        if ((witnesses & (1u << player)) != 0u) {
+            set_city_name(state.known_terrain[player].city_names, city_name);
+        }
+    }
 }
 
 auto execute_command(Rule_context& context, const int player, const Set_production_command& command) -> Command_result
@@ -116,7 +134,7 @@ auto execute_command(Rule_context& context, const int player, const Capture_comm
     unit->loading_count       = 0;
     unit->production          = Unit_none;
     unit->production_progress = 0;
-    unit->name                = choose_name(state, unit->location, command.name);
+    name_city(context, *unit, command.name);
     reveal_terrain(tiles, state, *unit);
     for (Unit& other : state.units) {
         if (other.carrier == unit->id) {
@@ -142,7 +160,7 @@ auto execute_command(Rule_context& context, const int player, const Rename_city_
     if (name_check != Command_result::ok) {
         return name_check;
     }
-    unit->name = choose_name(context.state, unit->location, command.name);
+    name_city(context, *unit, command.name);
     return Command_result::ok;
 }
 

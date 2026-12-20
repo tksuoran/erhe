@@ -70,6 +70,21 @@ auto find_city_name(const std::span<const City_name> city_names, const Tile_coor
     return ((i != city_names.end()) && (i->location == location)) ? &i->name : nullptr;
 }
 
+void set_city_name(std::vector<City_name>& city_names, const City_name& city_name)
+{
+    const std::vector<City_name>::iterator i = std::lower_bound(
+        city_names.begin(),
+        city_names.end(),
+        city_name.location,
+        [](const City_name& lhs, const Tile_coordinate value) -> bool { return is_location_before(lhs.location, value); }
+    );
+    if ((i != city_names.end()) && (i->location == city_name.location)) {
+        i->name = city_name.name;
+    } else {
+        city_names.insert(i, city_name);
+    }
+}
+
 auto draw_city_names(Random& random, const int count) -> std::vector<std::string>
 {
     ERHE_VERIFY((count >= 0) && (count <= max_city_count));

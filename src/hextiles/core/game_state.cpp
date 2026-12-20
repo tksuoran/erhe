@@ -12,6 +12,7 @@ void Known_terrain::reset(const int width, const int height)
 {
     terrain.reset(width, height);
     known.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), false);
+    city_names.clear();
 }
 
 void Known_terrain::learn(const Tile_coordinate position, const terrain_tile_t terrain_tile)
@@ -155,8 +156,12 @@ void reveal_terrain(const Tiles& tiles, Game_state& state, const Unit& unit)
         unit.location,
         0,
         get_mode_values(tiles, unit).vision_range,
-        [&known_terrain, &map](const Tile_coordinate position) -> void {
+        [&known_terrain, &map, &state](const Tile_coordinate position) -> void {
             known_terrain.learn(position, map.get_terrain_tile(position));
+            const std::string* const city_name = find_city_name(state.city_names, position);
+            if (city_name != nullptr) {
+                set_city_name(known_terrain.city_names, City_name{.location = position, .name = *city_name});
+            }
         }
     );
 }

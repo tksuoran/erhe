@@ -231,15 +231,20 @@ public:
         return
             is_on_map(city_name.location) &&
             !city_name.name.empty() &&
-            is_valid_city_name(city_name.name) &&
-            (find_city_name(view.city_names, city_name.location) == nullptr);
+            is_valid_city_name(city_name.name);
     }
 
     // In order and each place once
     [[nodiscard]] auto has_valid_city_names(const View_update& update) const -> bool
     {
+        const std::vector<City_name>& known     = view.known_terrain.city_names;
+        const std::ptrdiff_t          new_count = std::count_if(
+            update.city_names.begin(),
+            update.city_names.end(),
+            [&known](const City_name& city_name) -> bool { return find_city_name(known, city_name.location) == nullptr; }
+        );
         return
-            ((view.city_names.size() + update.city_names.size()) <= static_cast<std::size_t>(max_city_count)) &&
+            ((known.size() + static_cast<std::size_t>(new_count)) <= static_cast<std::size_t>(max_city_count)) &&
             are_valid(update.city_names) &&
             (std::adjacent_find(
                 update.city_names.begin(),
@@ -350,8 +355,9 @@ auto make_view_update(const Player_view& before, const Player_view& after, View_
             out_update.eliminated_players.push_back(static_cast<int>(player));
         }
     }
-    for (const City_name& city_name : after.city_names) {
-        if (find_city_name(before.city_names, city_name.location) == nullptr) {
+    for (const City_name& city_name : after.known_terrain.city_names) {
+        const std::string* const old_name = find_city_name(before.known_terrain.city_names, city_name.location);
+        if ((old_name == nullptr) || (*old_name != city_name.name)) {
             out_update.city_names.push_back(city_name);
         }
     }
@@ -459,12 +465,9 @@ auto apply_view_update(const Tiles& tiles, const View_update& update, Player_vie
     }
     view.own_units   = std::move(own_units);
     view.enemy_units = std::move(enemy_units);
-    view.city_names.insert(view.city_names.end(), update.city_names.begin(), update.city_names.end());
-    std::sort(
-        view.city_names.begin(),
-        view.city_names.end(),
-        [](const City_name& lhs, const City_name& rhs) -> bool { return is_location_before(lhs.location, rhs.location); }
-    );
+    for (const City_name& city_name : update.city_names) {
+        set_city_name(view.known_terrain.city_names, city_name);
+    }
     view.events        = update.events;
     view.player_counts = update.player_counts;
     return View_update_result::ok;

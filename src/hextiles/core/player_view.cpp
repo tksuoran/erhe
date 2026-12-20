@@ -66,7 +66,7 @@ auto Player_view::get_city_name(const Tile_coordinate position) const -> const s
             return unit.name;
         }
     }
-    const std::string* const name = find_city_name(city_names, position);
+    const std::string* const name = find_city_name(known_terrain.city_names, position);
     return (name != nullptr) ? *name : no_name;
 }
 
@@ -239,13 +239,6 @@ void make_player_view(
         count_players(tiles, state, out_view.player_counts);
     }
     out_view.visible        = vision.visible;
-
-    out_view.city_names.clear();
-    for (const City_name& city_name : state.city_names) {
-        if (out_view.known_terrain.is_known(city_name.location)) {
-            out_view.city_names.push_back(city_name);
-        }
-    }
 
     out_view.own_units.clear();
     out_view.enemy_units.clear();

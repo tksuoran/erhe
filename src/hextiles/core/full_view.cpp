@@ -46,8 +46,8 @@ void make_full_view(const Tiles& tiles, const Game_state& state, const std::span
     out_view.known_terrain.terrain = state.map;
     out_view.known_terrain.known.assign(hex_count, true);
     out_view.visible.assign(hex_count, true);
-    out_view.own_units  = state.units;
-    out_view.city_names = state.city_names;
+    out_view.known_terrain.city_names = state.city_names;
+    out_view.own_units = state.units;
     count_players(tiles, state, out_view.player_counts);
     out_view.enemy_units.clear();
     out_view.events.clear();

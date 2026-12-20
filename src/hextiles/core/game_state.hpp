@@ -96,7 +96,7 @@ public:
     auto operator==(const Player& other) const -> bool = default;
 };
 
-// Terrain a player has seen, as it was when seen
+// Terrain a player has seen and the names of the cities there, as they were when seen
 class Known_terrain
 {
 public:
@@ -108,6 +108,7 @@ public:
 
     Map               terrain;
     std::vector<bool> known;
+    std::vector<City_name> city_names; // in the order of is_location_before()
 };
 
 // The full truth of one game. After setup only execute() changes it (game_rules.hpp).
@@ -138,7 +139,7 @@ public:
     int                 current_player{0};
     int                 winner        {no_player}; // the game is over when there is one
     Random              random;
-    std::vector<City_name> city_names; // of all city places, in the order of is_location_before(); they never change
+    std::vector<City_name> city_names; // of all city places as they are now, in the order of is_location_before()
 };
 
 [[nodiscard]] auto is_city        (const Tiles& tiles, const Unit& unit) -> bool;

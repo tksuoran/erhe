@@ -88,6 +88,10 @@ TEST_F(State_hash, changes_with_every_field)
     changed_terrain.known.back() = !changed_terrain.known.back();
     check(state.known_terrain[1], changed_terrain, 310);
 
+    changed_terrain = state.known_terrain[1];
+    changed_terrain.city_names = {City_name{.location = Tile_coordinate{1, 2}, .name = "Oulu"}};
+    check(state.known_terrain[1], changed_terrain, 316);
+
     std::vector<Unit> fewer_units = state.units;
     fewer_units.pop_back();
     check(state.units, fewer_units, 311);

@@ -155,8 +155,8 @@ void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_
         );
     }
 
-    summary["city_names"] = nlohmann::json::array(); // of the known places, without what the players chose
-    for (const City_name& city_name : view.city_names) {
+    summary["city_names"] = nlohmann::json::array(); // as they were when the player last saw them
+    for (const City_name& city_name : view.known_terrain.city_names) {
         summary["city_names"].push_back(nlohmann::json{{"location", to_json(city_name.location)}, {"name", city_name.name}});
     }
 

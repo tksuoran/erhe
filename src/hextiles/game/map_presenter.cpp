@@ -244,7 +244,7 @@ void Map_presenter::update_city_names()
             }
         }
         const std::size_t own_count = m_labels.size();
-        for (const City_name& place : view.city_names) { // those that are free or of others
+        for (const City_name& place : view.known_terrain.city_names) { // those that are free or of others
             const auto is_here = [&place](const Map_label& label) -> bool { return label.position == place.location; };
             if (std::none_of(m_labels.begin(), m_labels.begin() + static_cast<std::ptrdiff_t>(own_count), is_here)) {
                 m_labels.push_back(Map_label{.position = place.location, .texel_top = below_the_hex, .text = place.name});

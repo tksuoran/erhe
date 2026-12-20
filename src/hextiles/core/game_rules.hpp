@@ -59,7 +59,7 @@ class Rename_city_command
 {
 public:
     unit_id_t   city{no_unit_id};
-    std::string name; // empty: the city gets back the name of the place
+    std::string name; // empty: the city keeps its name
 
     auto operator==(const Rename_city_command& other) const -> bool = default;
 };

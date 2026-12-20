@@ -965,8 +965,11 @@ def find_view_error(viewer, others, ranges):
     text = json.dumps(view)
     for other in others:
         for city in cities(other.view):
+            is_seen = any(distance(view, own["location"], city["location"]) <= ranges[own["type"]][0] for own in observers)
             place_name = next((place["name"] for place in view["city_names"] if place["location"] == city["location"]), None)
-            if city["name"] and city["name"] != place_name and city["name"] in text:
+            if is_seen and place_name != city["name"]:
+                return f"{viewer.name} sees the city {city['name']} of {other.name} and takes it for {place_name}"
+            if city["name"] != place_name and city["name"] in text:
                 return f"{viewer.name} knows the name {city['name']} of a city of {other.name}"
     if not view["own_units"] and view["visible_hex_count"] != 0:
         return f"{viewer.name} is out and sees {view['visible_hex_count']} hexes"

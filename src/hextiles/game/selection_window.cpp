@@ -318,7 +318,7 @@ void Selection_window::city_name_imgui(Player_control& control, const Unit& city
         }
         m_is_name_edited = false;
     }
-    ImGui::SetItemTooltip("Type another name to rename the city; empty gives back the name it had at the start");
+    ImGui::SetItemTooltip("Type another name to rename the city. The others see it when they see the city");
     ImGui::EndDisabled();
 }
 

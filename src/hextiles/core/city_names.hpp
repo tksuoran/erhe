@@ -10,7 +10,7 @@ namespace hextiles {
 
 class Random;
 
-// The name that a place has from the start of the game; a player who renames the own city changes only Unit::name
+// The name of a place; it stays when the city there is destroyed
 class City_name
 {
 public:
@@ -25,6 +25,9 @@ public:
 
 // In such a list; nullptr when the place has no name
 [[nodiscard]] auto find_city_name(std::span<const City_name> city_names, Tile_coordinate location) -> const std::string*;
+
+// Adds the place or changes its name; the list stays in order
+void set_city_name(std::vector<City_name>& city_names, const City_name& city_name);
 
 // Different names for the cities of a new game; count is at most max_city_count
 [[nodiscard]] auto draw_city_names(Random& random, int count) -> std::vector<std::string>;

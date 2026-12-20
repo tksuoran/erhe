@@ -322,7 +322,6 @@ auto create_game(
         }
     }
     const std::vector<std::string> city_names = draw_city_names(random, static_cast<int>(named_cities.size()));
-    share_cities(tiles, player_cities, city_names, state);
     if (parameters.city_name_rule == City_name_rule::all_cities) {
         for (std::size_t i = 0; i < named_cities.size(); ++i) {
             state.city_names.push_back(City_name{.location = named_cities[i], .name = city_names[i]});
@@ -333,6 +332,7 @@ auto create_game(
             [](const City_name& lhs, const City_name& rhs) -> bool { return is_location_before(lhs.location, rhs.location); }
         );
     }
+    share_cities(tiles, player_cities, city_names, state); // after the names, which the new units see
     state.random = random;
     std::vector<Game_event> events; // nothing happens to the new units
     begin_round(tiles, state, events);

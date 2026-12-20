@@ -163,8 +163,12 @@ TEST_F(Network_game, what_a_client_is_sent_never_tells_of_units_it_can_not_see)
     make_player_view(get_tiles(), truth, raw_player, {}, known);
     int expected_view_message_count = 1; // the start
 
+    bool is_secret_seen = false;
     const auto add_seen = [&]() -> void {
         compute_vision(get_tiles(), truth, raw_player, vision);
+        for (const City_name& city_name : truth.city_names) {
+            is_secret_seen = is_secret_seen || ((city_name.name == secret) && vision.is_visible(city_name.location));
+        }
         seen_ids.insert(vision.enemy_units.begin(), vision.enemy_units.end());
         for (const Unit& unit : truth.units) {
             (unit.player == raw_player ? own_ids : enemy_ids).insert(unit.id);
@@ -194,7 +198,7 @@ TEST_F(Network_game, what_a_client_is_sent_never_tells_of_units_it_can_not_see)
     const auto check_messages = [&]() -> void {
         for (; checked_count < raw->received.size(); ++checked_count) {
             const std::string& text = raw->received[checked_count];
-            ASSERT_EQ(text.find(secret),               std::string::npos) << text;
+            ASSERT_TRUE(is_secret_seen || (text.find(secret) == std::string::npos)) << text;
             ASSERT_EQ(text.find(std::to_string(seed)), std::string::npos) << text;
             ASSERT_EQ(text.find("seed"),               std::string::npos) << text;
             const Json message = Json::parse(text);
@@ -240,9 +244,9 @@ TEST_F(Network_game, what_a_client_is_sent_never_tells_of_units_it_can_not_see)
     Random random{2};
     for (int attempt = 0; (attempt < 6000) && (truth.winner == no_player); ++attempt) {
         Game_command command = make_active_command(truth, random);
-        // The cities of the others get a name the player must never see
+        // Cities of the others that are out of sight get a name that the player must not see before their hex
         for (const Unit& unit : truth.units) {
-            if ((unit.player == truth.current_player) && (unit.player != raw_player) && is_city(get_tiles(), unit) && (unit.name != secret)) {
+            if ((unit.player == truth.current_player) && (unit.player != raw_player) && is_city(get_tiles(), unit) && (unit.name != secret) && !vision.is_visible(unit.location)) {
                 command = Rename_city_command{.city = unit.id, .name = secret};
             }
         }

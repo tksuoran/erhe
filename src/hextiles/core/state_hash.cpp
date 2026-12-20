@@ -139,8 +139,11 @@ void add_value(Content_hash& hash, const Player& player)
 
 void add_value(Content_hash& hash, const Known_terrain& known_terrain)
 {
-    const auto& [terrain, known] = known_terrain;
+    const auto& [terrain, known, city_names] = known_terrain;
     add_all(hash, terrain, known);
+    if (!city_names.empty()) { // older recordings have none
+        add_value(hash, city_names);
+    }
 }
 
 void add_value(Content_hash& hash, const City_name& city_name)
