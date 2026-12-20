@@ -196,7 +196,7 @@ auto Command_batch::get_command_formats() -> std::string
             "It goes around terrain that takes hp when that is not much longer, and waits up to {} rounds for own units in its way that have a goto. "
             "It stops when an enemy comes next to it, the way is blocked or the terrain of the next hex could destroy it, and the news tell why; move still goes there. "
             "The hex can be far and not explored: the unit explores on its way and stops when it can come no nearer. No aircraft goes where it has no fuel to come back; goto! sends it\n"
-        "capture u7 [name]: on city terrain without a city u7 becomes the city and is gone as a unit\n"
+        "capture u7 [name]: on city terrain without a city u7 becomes the city and is gone as a unit; without a name it keeps the one of the place\n"
         "produce u3 Panzer: the city builds this type again and again; another type replaces it\n"
         "fire u7 34,12: one shot at an explored hex in range, also where you see no enemy\n"
         "load u9 u7: carrier u9 takes u7 from its hex or a neighbor hex\n"

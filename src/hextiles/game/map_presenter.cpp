@@ -237,9 +237,17 @@ void Map_presenter::update_city_names()
 
     m_labels.clear();
     if (m_settings.city_names == Mark_display::on) {
-        for (const Unit& city : m_source->get_view()->own_units) {
+        const Player_view& view = *m_source->get_view();
+        for (const Unit& city : view.own_units) {
             if (is_city(*m_source->get_tiles(), city)) {
                 m_labels.push_back(Map_label{.position = city.location, .texel_top = below_the_hex, .text = city.name});
+            }
+        }
+        const std::size_t own_count = m_labels.size();
+        for (const City_name& place : view.city_names) { // those that are free or of others
+            const auto is_here = [&place](const Map_label& label) -> bool { return label.position == place.location; };
+            if (std::none_of(m_labels.begin(), m_labels.begin() + static_cast<std::ptrdiff_t>(own_count), is_here)) {
+                m_labels.push_back(Map_label{.position = place.location, .texel_top = below_the_hex, .text = place.name});
             }
         }
     }

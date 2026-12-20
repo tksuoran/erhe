@@ -25,6 +25,13 @@ auto check_name(const std::string& name) -> Command_result
     return is_valid_city_name(name) ? Command_result::ok : Command_result::name_not_valid;
 }
 
+// An empty name stands for the one that the place has from the start of the game
+auto choose_name(const Game_state& state, const Tile_coordinate location, const std::string& name) -> std::string
+{
+    const std::string* const place_name = name.empty() ? find_city_name(state.city_names, location) : nullptr;
+    return (place_name != nullptr) ? *place_name : name;
+}
+
 auto execute_command(Rule_context& context, const int player, const Set_production_command& command) -> Command_result
 {
     const Tiles&         tiles      = context.tiles;
@@ -109,7 +116,7 @@ auto execute_command(Rule_context& context, const int player, const Capture_comm
     unit->loading_count       = 0;
     unit->production          = Unit_none;
     unit->production_progress = 0;
-    unit->name                = command.name;
+    unit->name                = choose_name(state, unit->location, command.name);
     reveal_terrain(tiles, state, *unit);
     for (Unit& other : state.units) {
         if (other.carrier == unit->id) {
@@ -135,7 +142,7 @@ auto execute_command(Rule_context& context, const int player, const Rename_city_
     if (name_check != Command_result::ok) {
         return name_check;
     }
-    unit->name = command.name;
+    unit->name = choose_name(context.state, unit->location, command.name);
     return Command_result::ok;
 }
 

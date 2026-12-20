@@ -3,7 +3,9 @@
 #include "player_view.hpp"
 #include "view_update.hpp"
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 namespace hextiles::test {
 
@@ -68,6 +70,60 @@ TEST_F(Capture, a_name_is_optional)
     ASSERT_EQ(send(0, Move_command{.unit = infantry[0], .target = free_city}), Command_result::ok);
     EXPECT_EQ(send(0, Capture_command{.unit = infantry[0]}), Command_result::ok);
     EXPECT_TRUE(state.find_unit(infantry[0])->name.empty());
+}
+
+TEST_F(Capture, a_captured_city_keeps_the_name_of_the_place_until_it_is_renamed)
+{
+    state.city_names = {City_name{.location = free_city, .name = "Oulu"}};
+    ASSERT_EQ(send(0, Move_command{.unit = infantry[0], .target = free_city}), Command_result::ok);
+    ASSERT_EQ(send(0, Capture_command{.unit = infantry[0]}), Command_result::ok);
+    EXPECT_EQ(state.find_unit(infantry[0])->name, "Oulu");
+    EXPECT_EQ(send(0, Rename_city_command{.city = infantry[0], .name = "Kemi"}), Command_result::ok);
+    EXPECT_EQ(state.find_unit(infantry[0])->name, "Kemi");
+
+    // The other player is told the name of the place, not the new one
+    Player_view view;
+    state.known_terrain[1].learn(free_city, state.map.get_terrain_tile(free_city));
+    make_player_view(get_tiles(), state, 1, {}, view);
+    EXPECT_EQ(view.get_city_name(free_city), "Oulu");
+    make_player_view(get_tiles(), state, 0, {}, view);
+    EXPECT_EQ(view.get_city_name(free_city), "Kemi");
+
+    EXPECT_EQ(send(0, Rename_city_command{.city = infantry[0], .name = ""}), Command_result::ok);
+    EXPECT_EQ(state.find_unit(infantry[0])->name, "Oulu");
+}
+
+TEST_F(Capture, the_name_of_a_place_comes_with_its_terrain)
+{
+    const Tile_coordinate last{19, 15};
+    state.city_names = {City_name{.location = free_city, .name = "Oulu"}, City_name{.location = last, .name = "Kemi"}};
+    std::sort(
+        state.city_names.begin(), state.city_names.end(), [](const City_name& a, const City_name& b) -> bool { return is_location_before(a.location, b.location); }
+    );
+    Player_view before;
+    Player_view after;
+    make_player_view(get_tiles(), state, 0, {}, before);
+    ASSERT_FALSE(before.known_terrain.is_known(last));
+    EXPECT_EQ(before.get_city_name(free_city), "Oulu");
+    EXPECT_TRUE(before.get_city_name(last).empty());
+
+    state.known_terrain[0].learn(last, state.map.get_terrain_tile(last));
+    make_player_view(get_tiles(), state, 0, {}, after);
+    View_update update;
+    ASSERT_EQ(make_view_update(before, after, update), View_change::changed);
+    ASSERT_EQ(update.city_names, (std::vector<City_name>{{.location = last, .name = "Kemi"}}));
+    Player_view client = before;
+    EXPECT_EQ(apply_view_update(get_tiles(), update, client), View_update_result::ok);
+    EXPECT_TRUE(client == after);
+    EXPECT_EQ(apply_view_update(get_tiles(), update, client), View_update_result::does_not_fit); // it has the name already
+
+    for (const City_name& bad : {City_name{.location = last, .name = ""}, City_name{.location = last, .name = "a\nb"}, City_name{.location = Tile_coordinate{500, 1}, .name = "x"}}) {
+        update.city_names = {bad};
+        client = before;
+        EXPECT_EQ(apply_view_update(get_tiles(), update, client), View_update_result::does_not_fit);
+    }
+    update.city_names = {City_name{.location = last, .name = "x"}, City_name{.location = last, .name = "y"}};
+    EXPECT_EQ(apply_view_update(get_tiles(), update, client), View_update_result::does_not_fit);
 }
 
 TEST_F(Capture, refusals)

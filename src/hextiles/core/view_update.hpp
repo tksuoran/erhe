@@ -1,5 +1,6 @@
 #pragma once
 
+#include "city_names.hpp"
 #include "coordinate.hpp"
 #include "player_view.hpp"
 #include "types.hpp"
@@ -39,6 +40,7 @@ public:
     std::vector<unit_id_t>       removed_own_units;
     std::vector<Enemy_unit>      enemy_units;        // new or changed
     std::vector<unit_id_t>       removed_enemy_units;
+    std::vector<City_name>       city_names;         // of places that became known
     std::vector<Known_event>     events;             // all events of the later view
 };
 

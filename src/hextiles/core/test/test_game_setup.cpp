@@ -217,6 +217,42 @@ TEST(Game_setup, the_cities_have_different_names)
     EXPECT_NE(get_city_names(same), names);
 }
 
+TEST(Game_setup, the_free_cities_have_names_too)
+{
+    const Tiles&    tiles      = get_tiles();
+    const Map       map        = make_setup_map();
+    Game_parameters parameters = make_parameters();
+    Game_state      state;
+    ASSERT_EQ(create_game(tiles, map, parameters, player_names, state), Setup_result::ok);
+    std::set<std::string> names;
+    int                   city_count = 0;
+    state.map.for_each_tile(
+        [&](const Tile_coordinate position) -> void {
+            const std::string* const name = find_city_name(state.city_names, position);
+            ASSERT_EQ(name != nullptr, get_terrain_type_at(tiles, state.map, position).city_size > 0);
+            if (name != nullptr) {
+                ++city_count;
+                EXPECT_FALSE(name->empty());
+                names.insert(*name);
+            }
+        }
+    );
+    EXPECT_GT(city_count, state.get_player_count() * parameters.starting_city_count);
+    EXPECT_EQ(names.size(), static_cast<std::size_t>(city_count));
+    for (const Unit& unit : state.units) {
+        if (is_city(tiles, unit)) {
+            EXPECT_EQ(unit.name, *find_city_name(state.city_names, unit.location));
+        }
+    }
+
+    // The games of older programs name only the cities of the players
+    parameters.city_name_rule = City_name_rule::start_cities;
+    Game_state older;
+    ASSERT_EQ(create_game(tiles, map, parameters, player_names, older), Setup_result::ok);
+    EXPECT_TRUE(older.city_names.empty());
+    EXPECT_EQ(get_city_names(older), get_city_names(state));
+}
+
 TEST(Game_setup, there_are_names_for_all_cities_of_a_game)
 {
     Random                         random{1};

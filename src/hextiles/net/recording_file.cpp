@@ -401,6 +401,9 @@ private:
     out_parameters.progress_rule = reader.has("progress_rule")
         ? static_cast<Progress_rule>(reader.get_integer("progress_rule", 0, 1))
         : Progress_rule::keeps_all;
+    out_parameters.city_name_rule = reader.has("city_name_rule")
+        ? static_cast<City_name_rule>(reader.get_integer("city_name_rule", 0, 1))
+        : City_name_rule::start_cities;
     return reader.is_ok();
 }
 
@@ -1076,7 +1079,8 @@ auto Recording_writer::open(
             {"max_turn_count",        parameters.max_turn_count},
             {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)},
             {"production_rule",       static_cast<unsigned int>(parameters.production_rule)},
-            {"progress_rule",         static_cast<unsigned int>(parameters.progress_rule)}
+            {"progress_rule",         static_cast<unsigned int>(parameters.progress_rule)},
+            {"city_name_rule",        static_cast<unsigned int>(parameters.city_name_rule)}
         }},
         {"map", Json{{"width", header.map.width()}, {"height", header.map.height()}, {"tiles", tiles}}},
         {"definitions",     to_json(definitions)}

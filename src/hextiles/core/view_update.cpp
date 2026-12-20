@@ -226,6 +226,28 @@ public:
         return is_on_map(change.position) && tiles.is_terrain_tile(change.terrain_tile);
     }
 
+    [[nodiscard]] auto is_valid(const City_name& city_name) const -> bool
+    {
+        return
+            is_on_map(city_name.location) &&
+            !city_name.name.empty() &&
+            is_valid_city_name(city_name.name) &&
+            (find_city_name(view.city_names, city_name.location) == nullptr);
+    }
+
+    // In order and each place once
+    [[nodiscard]] auto has_valid_city_names(const View_update& update) const -> bool
+    {
+        return
+            ((view.city_names.size() + update.city_names.size()) <= static_cast<std::size_t>(max_city_count)) &&
+            are_valid(update.city_names) &&
+            (std::adjacent_find(
+                update.city_names.begin(),
+                update.city_names.end(),
+                [](const City_name& lhs, const City_name& rhs) -> bool { return !is_location_before(lhs.location, rhs.location); }
+            ) == update.city_names.end());
+    }
+
     [[nodiscard]] auto is_valid(const Tile_coordinate position) const -> bool
     {
         return is_on_map(position);
@@ -319,12 +341,18 @@ auto make_view_update(const Player_view& before, const Player_view& after, View_
     out_update.removed_own_units  .clear();
     out_update.enemy_units        .clear();
     out_update.removed_enemy_units.clear();
+    out_update.city_names         .clear();
     out_update.events        = after.events;
     out_update.player_counts = after.player_counts;
 
     for (std::size_t player = 0; player < after.players.size(); ++player) {
         if (after.players[player].eliminated) {
             out_update.eliminated_players.push_back(static_cast<int>(player));
+        }
+    }
+    for (const City_name& city_name : after.city_names) {
+        if (find_city_name(before.city_names, city_name.location) == nullptr) {
+            out_update.city_names.push_back(city_name);
         }
     }
     const Map& terrain = after.known_terrain.terrain;
@@ -361,6 +389,7 @@ auto make_view_update(const Player_view& before, const Player_view& after, View_
         out_update.removed_own_units  .empty() &&
         out_update.enemy_units        .empty() &&
         out_update.removed_enemy_units.empty() &&
+        out_update.city_names         .empty() &&
         out_update.events             .empty();
     return is_same ? View_change::none : View_change::changed;
 }
@@ -385,6 +414,7 @@ auto apply_view_update(const Tiles& tiles, const View_update& update, Player_vie
         check.are_valid(update.own_units) &&
         check.are_valid(update.enemy_units) &&
         check.are_valid(update.events) &&
+        check.has_valid_city_names(update) &&
         std::all_of(
             update.removed_own_units.begin(),
             update.removed_own_units.end(),
@@ -429,6 +459,12 @@ auto apply_view_update(const Tiles& tiles, const View_update& update, Player_vie
     }
     view.own_units   = std::move(own_units);
     view.enemy_units = std::move(enemy_units);
+    view.city_names.insert(view.city_names.end(), update.city_names.begin(), update.city_names.end());
+    std::sort(
+        view.city_names.begin(),
+        view.city_names.end(),
+        [](const City_name& lhs, const City_name& rhs) -> bool { return is_location_before(lhs.location, rhs.location); }
+    );
     view.events        = update.events;
     view.player_counts = update.player_counts;
     return View_update_result::ok;

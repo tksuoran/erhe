@@ -412,6 +412,7 @@ void Replay_control::add_reports()
     if (state.winner != no_player) {
         count_players(*m_tiles, state, m_report_view.player_counts);
     }
+    m_report_view.city_names = state.city_names; // the events are only about places that the player knows
     m_report_view.own_units.clear();
     for (const Unit& unit : state.units) {
         if ((m_view_player == no_player) || (unit.player == m_view_player)) {

@@ -62,18 +62,10 @@ public:
         return city_name.empty() ? fmt::format(" at ({}, {})", location.value().x, location.value().y) : fmt::format(" in {}", city_name);
     }
 
-    // Empty when the player has no city there or it has no name, and when names are not wanted
+    // Empty when the player knows no name for the place, and when names are not wanted
     [[nodiscard]] auto find_city_name(const Tile_coordinate location) const -> std::string
     {
-        if (wording == Report_wording::ids) {
-            return {};
-        }
-        for (const Unit& own_unit : view.own_units) {
-            if ((own_unit.location == location) && !own_unit.name.empty()) {
-                return own_unit.name;
-            }
-        }
-        return {};
+        return (wording == Report_wording::ids) ? std::string{} : view.get_city_name(location);
     }
 
     [[nodiscard]] auto combat() const -> std::string

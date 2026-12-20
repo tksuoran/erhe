@@ -29,6 +29,7 @@ TEST(State_hash_value, is_the_same_on_every_platform)
     state.random = Random{0x123456789abcdef0u};
     state.parameters.production_rule = Production_rule::any_type; // as in the recordings of older programs
     state.parameters.progress_rule   = Progress_rule::keeps_all;
+    state.parameters.city_name_rule  = City_name_rule::start_cities;
     EXPECT_EQ(get_state_hash(state), 0x13c63f58195bf6f6u);
 }
 
@@ -56,6 +57,7 @@ TEST_F(State_hash, changes_with_every_field)
     check(p.enemy_health, Enemy_health::shown, 10);
     check(p.production_rule, Production_rule::any_type, 11);
     check(p.progress_rule,   Progress_rule::keeps_all,  12);
+    check(p.city_name_rule,  City_name_rule::start_cities, 13);
     check_numbers(100, state.next_unit_id, state.turn, state.round, state.current_player, state.winner);
     Unit& u = state.units[1];
     check_numbers(
@@ -89,6 +91,9 @@ TEST_F(State_hash, changes_with_every_field)
     std::vector<Unit> fewer_units = state.units;
     fewer_units.pop_back();
     check(state.units, fewer_units, 311);
+    check(state.city_names, std::vector<City_name>{{.location = Tile_coordinate{1, 2}, .name = "Oulu"}}, 313);
+    check(state.city_names, std::vector<City_name>{{.location = Tile_coordinate{2, 1}, .name = "Oulu"}}, 314);
+    check(state.city_names, std::vector<City_name>{{.location = Tile_coordinate{1, 2}, .name = "Kemi"}}, 315);
 }
 
 } // namespace hextiles::test

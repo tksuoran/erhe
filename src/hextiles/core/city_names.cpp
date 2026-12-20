@@ -54,6 +54,22 @@ static_assert(c_city_names.size() >= static_cast<std::size_t>(max_city_count));
 
 }
 
+auto is_location_before(const Tile_coordinate lhs, const Tile_coordinate rhs) -> bool
+{
+    return (lhs.y < rhs.y) || ((lhs.y == rhs.y) && (lhs.x < rhs.x));
+}
+
+auto find_city_name(const std::span<const City_name> city_names, const Tile_coordinate location) -> const std::string*
+{
+    const std::span<const City_name>::iterator i = std::lower_bound(
+        city_names.begin(),
+        city_names.end(),
+        location,
+        [](const City_name& city_name, const Tile_coordinate value) -> bool { return is_location_before(city_name.location, value); }
+    );
+    return ((i != city_names.end()) && (i->location == location)) ? &i->name : nullptr;
+}
+
 auto draw_city_names(Random& random, const int count) -> std::vector<std::string>
 {
     ERHE_VERIFY((count >= 0) && (count <= max_city_count));

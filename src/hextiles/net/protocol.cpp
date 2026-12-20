@@ -193,6 +193,16 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
     };
 }
 
+[[nodiscard]] auto to_json(const City_name& city_name) -> Json
+{
+    return Json{{"location", to_json(city_name.location)}, {"name", city_name.name}};
+}
+
+[[nodiscard]] auto read_city_name(Json_reader& reader) -> City_name
+{
+    return City_name{.location = reader.get_coordinate("location"), .name = reader.get_string("name")};
+}
+
 [[nodiscard]] auto to_json(const Known_event& event) -> Json
 {
     Json json{
@@ -308,6 +318,7 @@ template <typename T>
     update.removed_own_units   = reader.get_ids("removed_own_units");
     update.enemy_units         = read_list(reader, "enemy_units", read_enemy_unit);
     update.removed_enemy_units = reader.get_ids("removed_enemy_units");
+    update.city_names          = read_list(reader, "city_names", read_city_name);
     update.events              = read_list(reader, "events", read_event);
     return update;
 }
@@ -491,6 +502,7 @@ auto encode(const View_update& update) -> std::string
             {"removed_own_units",   update.removed_own_units},
             {"enemy_units",         list_to_json(update.enemy_units)},
             {"removed_enemy_units", update.removed_enemy_units},
+            {"city_names",          list_to_json(update.city_names)},
             {"events",              list_to_json(update.events)}
         }
     );

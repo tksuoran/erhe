@@ -313,8 +313,26 @@ auto create_game(
         all_player_cities.insert(all_player_cities.end(), cities.begin(), cities.end());
     }
     add_city_terrains(tiles, random, layout.cities, all_player_cities, state.map);
-    const std::vector<std::string> city_names = draw_city_names(random, static_cast<int>(all_player_cities.size()));
+    std::vector<Tile_coordinate> named_cities = all_player_cities;
+    if (parameters.city_name_rule == City_name_rule::all_cities) {
+        for (const Tile_coordinate city : layout.cities) {
+            if (std::find(all_player_cities.begin(), all_player_cities.end(), city) == all_player_cities.end()) {
+                named_cities.push_back(city);
+            }
+        }
+    }
+    const std::vector<std::string> city_names = draw_city_names(random, static_cast<int>(named_cities.size()));
     share_cities(tiles, player_cities, city_names, state);
+    if (parameters.city_name_rule == City_name_rule::all_cities) {
+        for (std::size_t i = 0; i < named_cities.size(); ++i) {
+            state.city_names.push_back(City_name{.location = named_cities[i], .name = city_names[i]});
+        }
+        std::sort(
+            state.city_names.begin(),
+            state.city_names.end(),
+            [](const City_name& lhs, const City_name& rhs) -> bool { return is_location_before(lhs.location, rhs.location); }
+        );
+    }
     state.random = random;
     std::vector<Game_event> events; // nothing happens to the new units
     begin_round(tiles, state, events);

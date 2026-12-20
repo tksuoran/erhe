@@ -237,7 +237,7 @@ TEST_F(Network_game, what_a_client_is_sent_never_tells_of_units_it_can_not_see)
         }
     };
 
-    Random random{66};
+    Random random{2};
     for (int attempt = 0; (attempt < 6000) && (truth.winner == no_player); ++attempt) {
         Game_command command = make_active_command(truth, random);
         // The cities of the others get a name the player must never see

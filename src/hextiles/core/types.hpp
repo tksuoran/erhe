@@ -64,6 +64,12 @@ enum class Progress_rule : unsigned int {
     by_move_type   // half of it for a product that moves in the same way (air, ground, sea, underwater), else nothing
 };
 
+// Which cities have a name from the start of the game
+enum class City_name_rule : unsigned int {
+    start_cities = 0, // only those of the players, of games that were recorded before there was the other one
+    all_cities
+};
+
 constexpr unit_id_t no_unit_id = 0;
 constexpr int       no_player  = -1;
 

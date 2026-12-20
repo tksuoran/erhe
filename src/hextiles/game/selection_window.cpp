@@ -189,6 +189,10 @@ void Selection_window::hex_imgui(const Player_view& view, const Tile_coordinate 
     m_tile_renderer.terrain_image(terrain_tile, image_scale);
     ImGui::SameLine();
     ImGui::Text("%s (%d, %d)", terrain.name.c_str(), position.x, position.y);
+    const std::string& city_name = view.get_city_name(position);
+    if (!city_name.empty()) {
+        ImGui::TextUnformatted(city_name.c_str());
+    }
     if (!view.is_visible(position)) {
         ImGui::TextDisabled("Out of sight, as it was last seen");
         return;
@@ -314,6 +318,7 @@ void Selection_window::city_name_imgui(Player_control& control, const Unit& city
         }
         m_is_name_edited = false;
     }
+    ImGui::SetItemTooltip("Type another name to rename the city; empty gives back the name it had at the start");
     ImGui::EndDisabled();
 }
 
@@ -671,7 +676,8 @@ void Selection_window::capture_imgui(Player_control& control, const Unit& unit)
         return;
     }
     ImGui::SetNextItemWidth(scaled(200.0f));
-    ImGui::InputText("City Name", m_captured_city_name.data(), m_captured_city_name.size());
+    ImGui::InputTextWithHint("City Name", m_source->get_view()->get_city_name(unit.location).c_str(), m_captured_city_name.data(), m_captured_city_name.size());
+    ImGui::SetItemTooltip("Empty: the city keeps its name. It can be renamed later too");
     if (ImGui::Button("Capture City")) {
         control.capture_with_selected(std::string{m_captured_city_name.data()});
         m_captured_city_name[0] = '\0';

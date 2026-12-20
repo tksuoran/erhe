@@ -1,5 +1,6 @@
 #pragma once
 
+#include "city_names.hpp"
 #include "coordinate.hpp"
 #include "map.hpp"
 #include "random.hpp"
@@ -34,6 +35,7 @@ public:
     Enemy_health    enemy_health   {Enemy_health::hidden};       // rule R22
     Production_rule production_rule{Production_rule::can_leave}; // rule R6
     Progress_rule   progress_rule  {Progress_rule::by_move_type}; // rule R6
+    City_name_rule  city_name_rule {City_name_rule::all_cities};
 
     auto operator==(const Game_parameters& other) const -> bool = default;
 };
@@ -136,6 +138,7 @@ public:
     int                 current_player{0};
     int                 winner        {no_player}; // the game is over when there is one
     Random              random;
+    std::vector<City_name> city_names; // of all city places, in the order of is_location_before(); they never change
 };
 
 [[nodiscard]] auto is_city        (const Tiles& tiles, const Unit& unit) -> bool;

@@ -58,6 +58,18 @@ auto Player_view::find_enemy_unit(const unit_id_t id) const -> const Enemy_unit*
     return (i != enemy_units.end()) ? &*i : nullptr;
 }
 
+auto Player_view::get_city_name(const Tile_coordinate position) const -> const std::string&
+{
+    static const std::string no_name;
+    for (const Unit& unit : own_units) {
+        if ((unit.location == position) && !unit.name.empty()) {
+            return unit.name;
+        }
+    }
+    const std::string* const name = find_city_name(city_names, position);
+    return (name != nullptr) ? *name : no_name;
+}
+
 auto get_win_reason(const Player_view& view) -> Win_reason
 {
     const auto is_living = [](const Public_player& player) -> bool { return !player.eliminated; };
@@ -227,6 +239,13 @@ void make_player_view(
         count_players(tiles, state, out_view.player_counts);
     }
     out_view.visible        = vision.visible;
+
+    out_view.city_names.clear();
+    for (const City_name& city_name : state.city_names) {
+        if (out_view.known_terrain.is_known(city_name.location)) {
+            out_view.city_names.push_back(city_name);
+        }
+    }
 
     out_view.own_units.clear();
     out_view.enemy_units.clear();

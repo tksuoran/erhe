@@ -66,6 +66,7 @@ void add_value(Content_hash& hash, const Game_parameters& parameters);
 void add_value(Content_hash& hash, const Unit&            unit);
 void add_value(Content_hash& hash, const Player&          player);
 void add_value(Content_hash& hash, const Known_terrain&   known_terrain);
+void add_value(Content_hash& hash, const City_name&       city_name);
 
 template <typename T>
 void add_value(Content_hash& hash, const std::vector<T>& values)
@@ -87,7 +88,7 @@ void add_value(Content_hash& hash, const Game_parameters& parameters)
 {
     const auto& [
         seed, coastal_city_count, land_city_count, minimum_city_distance, starting_city_count, protection_turn_count,
-        starting_technology, technology_factor, production_factor, max_turn_count, enemy_health, production_rule, progress_rule
+        starting_technology, technology_factor, production_factor, max_turn_count, enemy_health, production_rule, progress_rule, city_name_rule
     ] = parameters;
     add_all(
         hash,
@@ -105,6 +106,9 @@ void add_value(Content_hash& hash, const Game_parameters& parameters)
     }
     if (progress_rule != Progress_rule::keeps_all) {
         add_all(hash, 0, 0, 0, static_cast<uint32_t>(progress_rule));
+    }
+    if (city_name_rule != City_name_rule::start_cities) {
+        add_all(hash, 0, 0, 0, 0, static_cast<uint32_t>(city_name_rule));
     }
 }
 
@@ -139,15 +143,24 @@ void add_value(Content_hash& hash, const Known_terrain& known_terrain)
     add_all(hash, terrain, known);
 }
 
+void add_value(Content_hash& hash, const City_name& city_name)
+{
+    const auto& [location, name] = city_name;
+    add_all(hash, location, name);
+}
+
 }
 
 auto get_state_hash(const Game_state& state) -> uint64_t
 {
     const auto& [
-        parameters, map, players, units, known_terrain, next_unit_id, turn, round, current_player, winner, random
+        parameters, map, players, units, known_terrain, next_unit_id, turn, round, current_player, winner, random, city_names
     ] = state;
     Content_hash hash;
     add_all(hash, parameters, map, players, units, known_terrain, next_unit_id, turn, round, current_player, winner, random);
+    if (!city_names.empty()) { // older recordings have none
+        add_value(hash, city_names);
+    }
     return hash.get();
 }
 

@@ -505,6 +505,7 @@ def capture_city(player):
         if arrived is not None:
             select_unit(player, arrived)
             player.screenshot("06_free_city")
+            check(any(place["location"] == arrived["location"] and place["name"] for place in view["city_names"]), "the free city has a name before it is captured")
             player.play({"enter": {"item": "City Name", "window": "Selection", "text": "New Rome"}})
             view = player.play(click("Capture City", "Selection"))
             city = own_unit(view, arrived["id"])
@@ -512,6 +513,9 @@ def capture_city(player):
             check(any("captured the city New Rome" in report["text"] for report in view["reports"]), "there is a report of the capture")
             check(ordered is not None, "a far right click brought the settler there")
             player.screenshot("07_captured")
+            view = player.play({"enter": {"item": "Name", "window": "Selection", "text": "Oldtown"}})
+            check(own_unit(view, arrived["id"])["name"] == "Oldtown", "the captured city can be renamed")
+            player.screenshot("07_renamed")
             return True
         if ordered is None or own_unit(view, ordered)["move_to"] is None:
             for (length, settler_id, city) in choices:
@@ -955,12 +959,14 @@ def find_view_error(viewer, others, ranges):
                 expected.append({"id": unit["id"], "player": other.view["player"], "type": unit["type"], "location": unit["location"]})
     def by_id(unit):
         return unit["id"]
-    if sorted(view["enemy_units"], key=by_id) != sorted(expected, key=by_id):
-        return f"{viewer.name} sees {view['enemy_units']} and should see {expected}"
+    seen = [{key: unit[key] for key in ("id", "player", "type", "location")} for unit in view["enemy_units"]]
+    if sorted(seen, key=by_id) != sorted(expected, key=by_id):
+        return f"{viewer.name} sees {seen} and should see {expected}"
     text = json.dumps(view)
     for other in others:
         for city in cities(other.view):
-            if city["name"] and city["name"] in text:
+            place_name = next((place["name"] for place in view["city_names"] if place["location"] == city["location"]), None)
+            if city["name"] and city["name"] != place_name and city["name"] in text:
                 return f"{viewer.name} knows the name {city['name']} of a city of {other.name}"
     if not view["own_units"] and view["visible_hex_count"] != 0:
         return f"{viewer.name} is out and sees {view['visible_hex_count']} hexes"
