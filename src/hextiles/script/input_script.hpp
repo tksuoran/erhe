@@ -71,6 +71,7 @@ private:
     [[nodiscard]] auto run_wait      (const nlohmann::json& conditions) -> Step_state;
     [[nodiscard]] auto run_click     (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_enter     (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_drag_item (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_paste     (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_load_clipboard(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_save_clipboard(const nlohmann::json& arguments) -> Step_state;

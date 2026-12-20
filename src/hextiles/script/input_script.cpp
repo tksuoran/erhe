@@ -184,6 +184,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("wait"      )) { return run_wait      (step.at("wait"      )); }
     if (step.contains("click"     )) { return run_click     (step.at("click"     )); }
     if (step.contains("enter"     )) { return run_enter     (step.at("enter"     )); }
+    if (step.contains("drag_item" )) { return run_drag_item (step.at("drag_item" )); }
     if (step.contains("paste"     )) { return run_paste     (step.at("paste"     )); }
     if (step.contains("load_clipboard")) { return run_load_clipboard(step.at("load_clipboard")); }
     if (step.contains("save_clipboard")) { return run_save_clipboard(step.at("save_clipboard")); }
@@ -448,6 +449,17 @@ auto Input_script::run_click(const nlohmann::json& arguments) -> Step_state
     return Step_state::done;
 }
 
+auto Input_script::run_drag_item(const nlohmann::json& arguments) -> Step_state
+{
+    m_status = "the item is not shown or disabled";
+    const std::optional<glm::vec2> position = find_item(arguments);
+    if (!position.has_value()) {
+        return Step_state::running;
+    }
+    m_input.drag(position.value(), position.value() + glm::vec2{arguments.at("by").get<float>(), 0.0f}, erhe::window::Mouse_button_left);
+    return Step_state::done;
+}
+
 // Replaces the value of a text or number field
 auto Input_script::run_enter(const nlohmann::json& arguments) -> Step_state
 {
@@ -455,13 +467,13 @@ auto Input_script::run_enter(const nlohmann::json& arguments) -> Step_state
     if (m_phase == 0) {
         const std::optional<glm::vec2> position = find_item(arguments);
         if (position.has_value()) {
-            m_input.click(position.value(), erhe::window::Mouse_button_left, erhe::window::Key_modifier_bit_ctrl);
+            m_input.click(position.value(), erhe::window::Mouse_button_left, imgui_shortcut_modifier);
             m_phase = 1;
         }
         return Step_state::running;
     }
     if (m_phase == 1) {
-        m_input.press_key(erhe::window::Key_a, erhe::window::Key_modifier_bit_ctrl);
+        m_input.press_key(erhe::window::Key_a, imgui_shortcut_modifier);
         m_phase = 2;
         return Step_state::running;
     }
@@ -487,11 +499,11 @@ auto Input_script::run_paste(const nlohmann::json& arguments) -> Step_state
         return Step_state::running;
     }
     if (m_phase == 1) {
-        m_input.press_key(erhe::window::Key_a, erhe::window::Key_modifier_bit_ctrl);
+        m_input.press_key(erhe::window::Key_a, imgui_shortcut_modifier);
         m_phase = 2;
         return Step_state::running;
     }
-    m_input.press_key(erhe::window::Key_v, erhe::window::Key_modifier_bit_ctrl);
+    m_input.press_key(erhe::window::Key_v, imgui_shortcut_modifier);
     return Step_state::done;
 }
 

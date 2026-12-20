@@ -1258,6 +1258,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"drag_timeline": {"from", "to"}}` | Drags on the timeline of the Replay window from one position to another, a count of commands |
 | `{"click": {"item", "window", "index"}}`, `{"click": "<item>"}` | Left click on an ImGui item by the label it shows |
 | `{"enter": {"item", "window", "index", "text"}}` | Replaces the text of a field |
+| `{"drag_item": {"item", "window", "index", "by"}}` | Drags from an item to the right by this many pixels, for a number field |
 | `{"paste": {"item", "window", "index"}}` | Replaces the text of a field with the clipboard. Use it for an invitation: the log has the text of `enter` |
 | `{"save_clipboard": "<path>"}`, `{"load_clipboard": "<path>"}` | Writes the clipboard to a file, or the text of a file to the clipboard; with `--headless` the clipboard is one of the process |
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |

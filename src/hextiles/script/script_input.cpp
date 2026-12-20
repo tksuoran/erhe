@@ -85,17 +85,17 @@ void Script_input::move(const glm::vec2 position)
 void Script_input::click(const glm::vec2 position, const erhe::window::Mouse_button button, const erhe::window::Key_modifier_mask modifier_mask)
 {
     move(position);
-    const bool has_ctrl = (modifier_mask & erhe::window::Key_modifier_bit_ctrl) != 0u;
-    if (has_ctrl) {
-        add_key(erhe::window::Key_left_control, modifier_mask, Press_state::pressed);
+    const bool has_shortcut = (modifier_mask & imgui_shortcut_modifier) != 0u;
+    if (has_shortcut) {
+        add_key(imgui_shortcut_key, modifier_mask, Press_state::pressed);
         ++m_end_frame;
     }
     add_button(button, modifier_mask, Press_state::pressed);
     ++m_end_frame;
     add_button(button, modifier_mask, Press_state::released);
     ++m_end_frame;
-    if (has_ctrl) {
-        add_key(erhe::window::Key_left_control, 0, Press_state::released);
+    if (has_shortcut) {
+        add_key(imgui_shortcut_key, 0, Press_state::released);
     }
     end_gesture();
 }
@@ -132,7 +132,7 @@ void Script_input::press_key(const erhe::window::Keycode key, const erhe::window
     add_key(key, modifier_mask, Press_state::released);
     if (modifier_mask != 0u) {
         ++m_end_frame;
-        add_key(erhe::window::Key_left_control, 0, Press_state::released); // takes the modifiers back
+        add_key(imgui_shortcut_key, 0, Press_state::released); // takes the modifiers back
     }
     end_gesture();
 }

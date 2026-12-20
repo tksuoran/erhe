@@ -15,6 +15,15 @@ namespace erhe::window { class Context_window; }
 
 namespace hextiles {
 
+// What ImGui takes for Ctrl: it exchanges Ctrl and Cmd on macOS (doc/agents/macos.md)
+#if defined(__APPLE__)
+constexpr erhe::window::Key_modifier_mask imgui_shortcut_modifier = erhe::window::Key_modifier_bit_super;
+constexpr erhe::window::Keycode           imgui_shortcut_key      = erhe::window::Key_left_super;
+#else
+constexpr erhe::window::Key_modifier_mask imgui_shortcut_modifier = erhe::window::Key_modifier_bit_ctrl;
+constexpr erhe::window::Keycode           imgui_shortcut_key      = erhe::window::Key_left_control;
+#endif
+
 // Injects the mouse and keyboard events of one gesture into the window, spread over frames
 // (doc/agents/mcp_ui_driving.md has the reasons for the frames between them)
 class Script_input
