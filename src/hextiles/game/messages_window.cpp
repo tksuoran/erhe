@@ -6,6 +6,7 @@
 #include "player_view.hpp"
 #include "protocol.hpp"
 #include "session.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -91,7 +92,7 @@ void Messages_window::receiver_imgui()
 {
     const Player_view& view = *m_control.get_view();
     const auto get_name = [&view](const int player) -> const char* { return (player == no_player) ? "All" : view.players[static_cast<std::size_t>(player)].name.c_str(); };
-    ImGui::SetNextItemWidth(110.0f);
+    ImGui::SetNextItemWidth(scaled(110.0f));
     if (ImGui::BeginCombo("##receiver", get_name(m_receiver))) {
         for (int player = no_player; player < static_cast<int>(view.players.size()); ++player) {
             if (player == view.player) {
@@ -164,7 +165,7 @@ void Messages_window::imgui()
                                                 view.players[static_cast<std::size_t>(message.receiver)].name.c_str();
         if (!is_own && (message.number > read_number)) {
             ImGui::TextColored(new_color, "New");
-            ImGui::SameLine(0.0f, 8.0f);
+            ImGui::SameLine(0.0f, scaled(8.0f));
         }
         ImGui::TextDisabled("%s to %s, turn %d", sender, receiver, message.turn);
         ImGui::PushStyleColor(ImGuiCol_Text, is_own ? ImGui::GetStyle().Colors[ImGuiCol_Text] : waiting_color);

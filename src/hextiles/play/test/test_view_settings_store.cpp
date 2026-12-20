@@ -28,18 +28,20 @@ TEST(View_settings_store, keeps_the_settings_and_ignores_what_it_can_not_read)
     store.save();
     EXPECT_FALSE(std::filesystem::exists(path)); // written on a change only
 
-    const View_settings changed{.animation = Animation_mode::off, .selection = Selection_style::blink, .sound = Sound_mode::off, .volume = 35, .move_marks = Mark_display::off, .health_bars = Mark_display::on, .fuel_range = Mark_display::off, .production = Mark_display::off, .city_names = Mark_display::off, .svg_icons = Mark_display::on, .recap_start = Recap_start::at_once, .recap_speed = Recap_speed::half};
+    const View_settings changed{.animation = Animation_mode::off, .selection = Selection_style::blink, .sound = Sound_mode::off, .volume = 35, .move_marks = Mark_display::off, .health_bars = Mark_display::on, .fuel_range = Mark_display::off, .production = Mark_display::off, .city_names = Mark_display::off, .svg_icons = Mark_display::on, .recap_start = Recap_start::at_once, .recap_speed = Recap_speed::half, .ui_font_size = 18.5f};
     store.set(changed);
     EXPECT_TRUE(store.get() == changed);
     EXPECT_FALSE(std::filesystem::exists(path));
     store.save();
     EXPECT_TRUE(View_settings_store{path}.get() == changed);
-    for (const std::string& text : {"", "{", "[]", "{\"animation\":1,\"selection\":false}", "{\"selection\":\"?\"}", "{\"sound\":1,\"volume\":\"9\"}", "{\"recap_speed\":2,\"recap_at_turn_start\":1}", "{\"recap_speed\":\"?\"}", "{\"health_bars\":0,\"fuel_range\":\"off\"}"}) {
+    for (const std::string& text : {"", "{", "[]", "{\"animation\":1,\"selection\":false}", "{\"selection\":\"?\"}", "{\"sound\":1,\"volume\":\"9\"}", "{\"recap_speed\":2,\"recap_at_turn_start\":1}", "{\"recap_speed\":\"?\"}", "{\"ui_font_size\":\"18\"}", "{\"health_bars\":0,\"fuel_range\":\"off\"}"}) {
         std::ofstream{path} << text;
         EXPECT_TRUE(View_settings_store{path}.get() == View_settings{}) << text;
     }
     std::ofstream{path} << "{\"volume\":1000}";
     EXPECT_EQ(View_settings_store{path}.get().volume, 100);
+    std::ofstream{path} << "{\"ui_font_size\":1}";
+    EXPECT_EQ(View_settings_store{path}.get().ui_font_size, smallest_ui_font_size);
     std::filesystem::remove_all(directory);
 }
 

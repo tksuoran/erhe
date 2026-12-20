@@ -1,14 +1,13 @@
 #include "hextiles_settings.hpp"
 
-#include "erhe_window/window.hpp"
+#include "ui_scale.hpp"
 
 namespace hextiles {
 
-Hextiles_settings::Hextiles_settings(
-    erhe::window::Context_window&
-)
+void Hextiles_settings::apply_ui_font(erhe::imgui::Imgui_renderer& imgui_renderer)
 {
-    // TODO load hextiles settings from JSON config
+    imgui_renderer.on_font_config_changed(imgui);
+    set_ui_font_size(imgui.scale_factor * imgui.font_size);
 }
 
 }

@@ -15,6 +15,7 @@
 #include "session_log.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_codegen/config_io.hpp"
 #include "erhe_commands/commands.hpp"
@@ -48,8 +49,10 @@
 #include "erhe_window/window_event_handler.hpp"
 #include "erhe_ui/ui_log.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <memory>
 
@@ -88,7 +91,6 @@ public:
                 .initialize_frame_capture = m_graphics_config.renderdoc_capture_support
             }
         }
-        , m_settings{m_window}
         , m_commands{}
 
         , m_graphics_device{
@@ -137,7 +139,7 @@ public:
             return cb;
         }()}
 
-        , m_text_renderer       {m_graphics_device, m_init_command_buffer}
+        , m_text_renderer       {m_graphics_device, m_init_command_buffer, true, get_map_text_font_size()}
         , m_rendergraph         {m_graphics_device}
         , m_imgui_renderer      {m_graphics_device, m_init_command_buffer, m_settings.imgui}
         , m_imgui_windows       {m_imgui_renderer, m_graphics_device, m_rendergraph, &m_window, "config/hextiles/"}
@@ -149,8 +151,12 @@ public:
         , m_tiles               {}
         , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer}
         , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer}
-        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer, options.sound_device, make_router_settings(get_run_kind(options))}
+        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options))}
     {
+        m_settings.imgui.font_size    = m_menu_window.get_game().get_view_settings().ui_font_size;
+        m_settings.imgui.scale_factor = m_window.get_scale_factor();
+        m_settings.apply_ui_font(m_imgui_renderer);
+
         m_window.set_title(
             erhe::window::format_window_title("erhe HexTiles by Timo Suoranta", m_graphics_device.get_info().api_info)
         );
@@ -216,6 +222,21 @@ public:
     {
         m_window_resize_event = input_event;
         return true;
+    }
+
+    // The window has come to a display with another scale, or the scale of the display was changed
+    auto on_window_scale_event(const erhe::window::Input_event& input_event) -> bool override
+    {
+        m_settings.imgui.scale_factor = input_event.u.window_scale_event.scale;
+        m_settings.apply_ui_font(m_imgui_renderer);
+        m_is_text_font_old = true;
+        return true;
+    }
+
+    [[nodiscard]] auto get_map_text_font_size() const -> int
+    {
+        constexpr float font_size = 14.0f;
+        return std::max(1, static_cast<int>(std::lround(font_size * m_window.get_scale_factor())));
     }
 
     std::mutex m_mutex;
@@ -337,7 +358,7 @@ public:
             game.set_view_settings(settings);
             game.save_view_settings();
         }
-        ImGui::SetNextItemWidth(160.0f);
+        ImGui::SetNextItemWidth(scaled(160.0f));
         if (ImGui::SliderInt("Volume", &settings.volume, 0, 100, "%d %%", ImGuiSliderFlags_AlwaysClamp)) {
             game.set_view_settings(settings);
         }
@@ -544,6 +565,11 @@ public:
 
         if (should_render) {
             command_buffer.begin();
+            if (m_is_text_font_old) {
+                m_is_text_font_old = false;
+                m_text_renderer.set_font_size(command_buffer, get_map_text_font_size());
+            }
+            m_tile_renderer.prepare_unit_icons(command_buffer);
 
             std::vector<erhe::window::Input_event>& input_events = m_window.get_input_events();
 
@@ -604,6 +630,7 @@ public:
     Graphics_config                  m_graphics_config;
     erhe::window::Context_window     m_window;
     Hextiles_settings                m_settings;
+    bool                             m_is_text_font_old{false};
     erhe::commands::Commands         m_commands;
     erhe::graphics::Device           m_graphics_device;
     bool                             m_shader_error_callback_set{false};

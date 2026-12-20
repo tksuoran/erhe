@@ -7,6 +7,7 @@
 #include "menu_window.hpp"
 #include "tiles.hpp"
 #include "tile_renderer.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
@@ -37,7 +38,7 @@ Map_tool_window::Map_tool_window(
 
 void Map_tool_window::imgui()
 {
-    constexpr ImVec2 button_size{100.0f, 0.0f};
+    const ImVec2 button_size{scaled(100.0f), 0.0f};
 
     if (ImGui::Button("Back to Menu", button_size)) {
         m_menu_window.show_menu();

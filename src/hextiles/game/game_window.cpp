@@ -7,6 +7,7 @@
 #include "game_state.hpp"
 #include "menu_window.hpp"
 #include "tile_renderer.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 
@@ -27,8 +28,12 @@ constexpr const char* outcome_popup         = "Game Over###outcome"; // one popu
 constexpr const char* disconnected_popup    = "Disconnected###outcome";
 constexpr const char* resign_popup          = "Resign the game?";
 constexpr const char* resign_other_popup    = "Resign another player?";
-constexpr ImVec2      popup_button_size{150.0f, 0.0f};
 constexpr float       column_spacing = 16.0f; // between two texts in one line
+
+[[nodiscard]] auto get_popup_button_size() -> ImVec2
+{
+    return ImVec2{scaled(150.0f), 0.0f};
+}
 
 // Keeps the next text or button in the line when it fits into the window
 void same_line_if_fits(const char* const label)
@@ -36,7 +41,7 @@ void same_line_if_fits(const char* const label)
     const float width = ImGui::CalcTextSize(label).x + (2.0f * ImGui::GetStyle().FramePadding.x);
     const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     if ((ImGui::GetItemRectMax().x + column_spacing + width) <= right) {
-        ImGui::SameLine(0.0f, column_spacing);
+        ImGui::SameLine(0.0f, scaled(column_spacing));
     }
 }
 
@@ -221,7 +226,7 @@ void Game_window::observer_players_imgui(Host_session& host)
 void Game_window::rejoin_button()
 {
     const Rejoin_ticket* const ticket = m_game.get_rejoin_ticket();
-    if ((ticket != nullptr) && ImGui::Button("Rejoin", popup_button_size)) {
+    if ((ticket != nullptr) && ImGui::Button("Rejoin", get_popup_button_size())) {
         m_game.request_rejoin(*ticket); // hides this window
         ImGui::CloseCurrentPopup();     // nothing happens outside the popup
     }
@@ -248,7 +253,7 @@ void Game_window::turn_imgui(const Player_view& view)
     Game_parameters parameters;
     parameters.protection_turn_count = view.parameters.protection_turn_count;
     ImGui::Text("Turn %d, round %d of %d", view.turn, view.round, get_round_count(parameters, view.turn));
-    ImGui::SameLine(0.0f, column_spacing);
+    ImGui::SameLine(0.0f, scaled(column_spacing));
     ImGui::Text("Technology %d", view.technology);
     if (view.turn <= view.parameters.protection_turn_count) {
         ImGui::TextDisabled("No attacks until turn %d", view.parameters.protection_turn_count + 1);
@@ -317,7 +322,7 @@ void Game_window::commands_imgui()
     }
     if (new_count > 0) {
         if (has_waiting_unit) {
-            ImGui::SameLine(0.0f, column_spacing);
+            ImGui::SameLine(0.0f, scaled(column_spacing));
         }
         ImGui::TextColored(new_color, "%d new report%s", new_count, (new_count == 1) ? "" : "s");
     } else if (!has_waiting_unit) {
@@ -338,7 +343,7 @@ void Game_window::messages_imgui()
     ImGui::SetItemTooltip("Write to the other players, and read what they wrote");
     const int unread_count = m_game.get_control().get_unread_message_count();
     if (unread_count > 0) {
-        ImGui::SameLine(0.0f, column_spacing);
+        ImGui::SameLine(0.0f, scaled(column_spacing));
         ImGui::TextColored(new_color, "%d new message%s", unread_count, (unread_count == 1) ? "" : "s");
     }
 }
@@ -396,13 +401,13 @@ void Game_window::resign_away_player_imgui(const std::string& name)
     }
     ImGui::Text("The units and cities of %s are removed, and %s can not play on.", name.c_str(), name.c_str());
     const bool is_away = m_game.get_session()->is_away(m_resigning_player);
-    if (is_away && ImGui::Button("Resign Player", popup_button_size)) {
+    if (is_away && ImGui::Button("Resign Player", get_popup_button_size())) {
         static_cast<void>(m_game.get_host_session()->resign_away_player(m_resigning_player)); // the next view shows it
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
     // The question is over when the player is back
-    if (ImGui::Button("Keep Waiting", popup_button_size) || !is_away) {
+    if (ImGui::Button("Keep Waiting", get_popup_button_size()) || !is_away) {
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
@@ -421,12 +426,12 @@ void Game_window::resign_imgui()
     if (ImGui::BeginPopupModal(resign_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextUnformatted("This ends the game for you: your units and cities are removed. You can watch the others play on.");
         ImGui::TextUnformatted("To go on later, take Leave Game instead.");
-        if (ImGui::Button("Give Up", popup_button_size)) {
+        if (ImGui::Button("Give Up", get_popup_button_size())) {
             m_game.get_control().resign();
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Play On", popup_button_size)) {
+        if (ImGui::Button("Play On", get_popup_button_size())) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -467,12 +472,12 @@ void Game_window::leave_imgui()
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
     if (ImGui::BeginPopupModal("Leave the game?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         leave_text_imgui();
-        if (ImGui::Button("Leave", popup_button_size)) {
+        if (ImGui::Button("Leave", get_popup_button_size())) {
             ImGui::CloseCurrentPopup();
             m_menu_window.show_menu();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Stay", popup_button_size)) {
+        if (ImGui::Button("Stay", get_popup_button_size())) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -524,12 +529,12 @@ void Game_window::outcome_imgui(const Player_view* const view)
     }
     ImGui::Spacing();
     rejoin_button();
-    if (ImGui::Button("Back to Menu", popup_button_size)) {
+    if (ImGui::Button("Back to Menu", get_popup_button_size())) {
         ImGui::CloseCurrentPopup();
         m_menu_window.show_menu();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Look at the Map", popup_button_size)) {
+    if (ImGui::Button("Look at the Map", get_popup_button_size())) {
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();

@@ -9,6 +9,7 @@
 #include "protocol.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -28,9 +29,13 @@ namespace hextiles {
 
 namespace {
 
-constexpr ImVec2      button_size{140.0f, 0.0f};
 constexpr int         minimum_player_count = 2;
 constexpr std::size_t max_shown_addresses  = 4;
+
+[[nodiscard]] auto get_button_size() -> ImVec2
+{
+    return ImVec2{scaled(140.0f), 0.0f};
+}
 
 class Land_map_dimensions
 {
@@ -304,7 +309,7 @@ void Host_window::continued_imgui()
         }
         ++open_count;
         ImGui::PushID(player);
-        if (ImGui::Button(fmt::format("Drop {}", lobby.player_names[static_cast<std::size_t>(player)]).c_str(), button_size)) {
+        if (ImGui::Button(fmt::format("Drop {}", lobby.player_names[static_cast<std::size_t>(player)]).c_str(), get_button_size())) {
             m_host_result = host.drop_seat(player);
         }
         ImGui::SetItemTooltip("Do not wait: the player starts away, and can still come back with the name");
@@ -312,7 +317,7 @@ void Host_window::continued_imgui()
     }
     ImGui::Spacing();
     ImGui::BeginDisabled(open_count > 0);
-    if (ImGui::Button("Start", button_size)) {
+    if (ImGui::Button("Start", get_button_size())) {
         m_host_result = host.start_game();
         if (m_host_result == Host_result::ok) {
             m_game.on_hosted_game_started();
@@ -320,7 +325,7 @@ void Host_window::continued_imgui()
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Close Lobby", button_size)) {
+    if (ImGui::Button("Close Lobby", get_button_size())) {
         m_menu_window.show_menu();
     }
     if (open_count > 0) {
@@ -377,7 +382,7 @@ void Host_window::imgui()
         continued_imgui();
         return;
     }
-    ImGui::PushItemWidth(140.0f);
+    ImGui::PushItemWidth(scaled(140.0f));
     role_imgui();
     settings_imgui();
     parameters_imgui();
@@ -397,7 +402,7 @@ void Host_window::players_imgui()
     ImGui::SeparatorText("Players");
     lobby_players_imgui(m_tile_renderer, host.get_lobby(), host.get_player());
     ImGui::BeginDisabled(!m_game.can_add_bot());
-    if (ImGui::Button("Add Bot", button_size)) {
+    if (ImGui::Button("Add Bot", get_button_size())) {
         m_game.request_add_bot();
     }
     ImGui::EndDisabled();
@@ -479,7 +484,7 @@ void Host_window::router_imgui(const erhe::net::Shared_key& key)
     switch (status.state) {
         case Port_mapping_state::closed:
         case Port_mapping_state::closing: {
-            if (ImGui::Button("Open Port in Router", ImVec2{180.0f, 0.0f})) {
+            if (ImGui::Button("Open Port in Router", ImVec2{scaled(180.0f), 0.0f})) {
                 m_game.open_to_internet();
             }
             ImGui::SetItemTooltip("Asks the router to let players elsewhere connect to this game, until you leave it");
@@ -526,24 +531,24 @@ void Host_window::role_imgui()
         set_role(Host_role::observer);
     }
     ImGui::EndDisabled();
-    ImGui::SameLine(0.0f, 16.0f);
+    ImGui::SameLine(0.0f, scaled(16.0f));
     ImGui::TextDisabled(is_observer() ? "You watch a game of AI agents and bots" : "You are the first player");
 }
 
 void Host_window::settings_imgui()
 {
     ImGui::BeginDisabled(is_lobby_open());
-    ImGui::SetNextItemWidth(220.0f);
+    ImGui::SetNextItemWidth(scaled(220.0f));
     if (!is_observer() && ImGui::InputText("Your Name", &m_settings.player_name)) {
         check_name();
     }
-    ImGui::SetNextItemWidth(80.0f);
+    ImGui::SetNextItemWidth(scaled(80.0f));
     ImGui::InputInt("Port", &m_settings.port, 0, 0);
-    ImGui::SameLine(0.0f, 16.0f);
-    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SameLine(0.0f, scaled(16.0f));
+    ImGui::SetNextItemWidth(scaled(100.0f));
     ImGui::SliderInt("Player Limit", &m_settings.player_limit, minimum_player_count, max_player_count, "%d", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SameLine(0.0f, 16.0f);
-    ImGui::SetNextItemWidth(60.0f);
+    ImGui::SameLine(0.0f, scaled(16.0f));
+    ImGui::SetNextItemWidth(scaled(60.0f));
     int turn_limit = static_cast<int>(m_settings.turn_limit.count());
     if (ImGui::InputInt("Seconds for a Turn", &turn_limit, 0, 0)) {
         set_turn_limit(turn_limit);
@@ -579,7 +584,7 @@ void Host_window::reach_imgui()
     }};
     for (const Choice& choice : c_choices) {
         if (choice.reach != c_choices.front().reach) {
-            ImGui::SameLine(0.0f, 16.0f);
+            ImGui::SameLine(0.0f, scaled(16.0f));
         }
         if (ImGui::RadioButton(choice.label, m_settings.reach == choice.reach)) {
             set_reach(choice.reach);
@@ -590,7 +595,7 @@ void Host_window::reach_imgui()
 
 void Host_window::public_address_imgui()
 {
-    ImGui::SetNextItemWidth(320.0f);
+    ImGui::SetNextItemWidth(scaled(320.0f));
     if (ImGui::InputTextWithHint("Public Address", "Address or address:port", &m_settings.public_address)) {
         check_public_address();
     }
@@ -612,7 +617,7 @@ void Host_window::parameters_imgui()
     bool             changed = false;
     const auto drag = [&changed](const char* const label, int& value, const int min_value, const int max_value) -> void {
         ImGui::TableNextColumn();
-        ImGui::SetNextItemWidth(60.0f);
+        ImGui::SetNextItemWidth(scaled(60.0f));
         changed |= ImGui::DragInt(label, &value, drag_speed, min_value, max_value, "%d", ImGuiSliderFlags_AlwaysClamp);
     };
     if (ImGui::BeginTable("parameters", 2)) {
@@ -640,7 +645,7 @@ void Host_window::parameters_imgui()
         ImGui::SetItemTooltip("Every player sees the hit points of the enemy units in sight, also as health bars on the map");
         ImGui::EndTable();
     }
-    ImGui::SetNextItemWidth(220.0f);
+    ImGui::SetNextItemWidth(scaled(220.0f));
     changed |= ImGui::InputScalar("Seed", ImGuiDataType_U64, &p.seed);
     if (changed) {
         update_game();
@@ -649,7 +654,7 @@ void Host_window::parameters_imgui()
 
 void Host_window::land_map_size_imgui()
 {
-    ImGui::SetNextItemWidth(90.0f);
+    ImGui::SetNextItemWidth(scaled(90.0f));
     if (ImGui::BeginCombo("##map_size", c_land_map_sizes[static_cast<std::size_t>(m_land_map_size)].name)) {
         for (std::size_t i = 0; i < c_land_map_sizes.size(); ++i) {
             const Land_map_size size = static_cast<Land_map_size>(i);
@@ -666,7 +671,7 @@ void Host_window::land_map_size_imgui()
 void Host_window::layout_imgui()
 {
     ImGui::SeparatorText("Map");
-    ImGui::SetNextItemWidth(220.0f);
+    ImGui::SetNextItemWidth(scaled(220.0f));
     if (ImGui::BeginCombo("##map", c_map_choices[static_cast<std::size_t>(m_map_choice)])) {
         for (std::size_t i = 0; i < c_map_choices.size(); ++i) {
             const Map_choice choice = static_cast<Map_choice>(i);
@@ -717,7 +722,7 @@ void Host_window::start_imgui()
         const int  player_count = static_cast<int>(m_game.get_host_session()->get_lobby().player_names.size());
         const bool can_start    = (player_count >= minimum_player_count) && (m_layout_result == Setup_result::ok);
         ImGui::BeginDisabled(!can_start);
-        if (ImGui::Button("Start", button_size)) {
+        if (ImGui::Button("Start", get_button_size())) {
             m_host_result = m_game.get_host_session()->start_game();
             if (m_host_result == Host_result::ok) {
                 m_game.on_hosted_game_started();
@@ -725,18 +730,18 @@ void Host_window::start_imgui()
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button("Close Lobby", button_size)) {
+        if (ImGui::Button("Close Lobby", get_button_size())) {
             m_game.request_leave();
         }
     } else {
         ImGui::BeginDisabled(!is_name_ok || !is_reach_ok);
-        if (ImGui::Button("Open Lobby", button_size)) {
+        if (ImGui::Button("Open Lobby", get_button_size())) {
             open_lobby();
         }
         ImGui::EndDisabled();
     }
     ImGui::SameLine();
-    const bool back_pressed = ImGui::Button("Back to Menu", button_size);
+    const bool back_pressed = ImGui::Button("Back to Menu", get_button_size());
 
     if (!is_name_ok) {
         ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);

@@ -68,10 +68,14 @@ erhe_target_sources_grouped(
     map_window.hpp
     menu_window.cpp
     menu_window.hpp
+    settings_window.cpp
+    settings_window.hpp
     texture_util.cpp
     texture_util.hpp
     tile_renderer.cpp
     tile_renderer.hpp
+    ui_scale.cpp
+    ui_scale.hpp
     unit_icons.cpp
     unit_icons.hpp
     unit_tile_layer.cpp

@@ -21,6 +21,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <system_error>
 
@@ -39,14 +40,17 @@ constexpr int   unit_count          = Unit_group::width * Unit_group::height;
 }
 
 #if defined(ERHE_SVG_LIBRARY_PLUTOSVG)
-// The texture is premultiplied like the output of the zoom shader, and the sampler decodes sRGB, so the product is made in linear light
-[[nodiscard]] auto premultiply(const unsigned int premultiplied_srgb, const unsigned int alpha) -> uint8_t
+// plutovg multiplies sRGB values by alpha. The sampler decodes sRGB, so the product for the zoom shader is made in linear light
+[[nodiscard]] auto convert_color(const unsigned int premultiplied_srgb, const unsigned int alpha, const Icon_alpha icon_alpha) -> uint8_t
 {
     if ((alpha == 0u) || (alpha == 255u)) {
         return static_cast<uint8_t>(premultiplied_srgb);
     }
     const float a     = static_cast<float>(alpha) / 255.0f;
     const float color = std::min(static_cast<float>(premultiplied_srgb) / static_cast<float>(alpha), 1.0f);
+    if (icon_alpha == Icon_alpha::straight) {
+        return static_cast<uint8_t>(std::lround(255.0f * color));
+    }
     return static_cast<uint8_t>(std::lround(255.0f * erhe::dataformat::linear_rgb_to_srgb(a * erhe::dataformat::srgb_to_linear(color))));
 }
 #endif
@@ -62,13 +66,15 @@ void Unit_icons::Document_deleter::operator()(plutosvg_document* const document)
 #endif
 }
 
-Unit_icons::Unit_icons(erhe::graphics::Device& graphics_device, const std::filesystem::path& directory)
+Unit_icons::Unit_icons(erhe::graphics::Device& graphics_device, const Icon_alpha alpha)
     : m_graphics_device{graphics_device}
+    , m_alpha          {alpha}
     , m_upload_buffer  {graphics_device, erhe::graphics::Buffer_target::transfer_src, "Unit_icons::m_upload_buffer"}
     , m_documents      (static_cast<std::size_t>(unit_count))
 {
 #if defined(ERHE_SVG_LIBRARY_PLUTOSVG)
-    std::error_code error;
+    const std::filesystem::path directory = std::filesystem::path{"res"} / "hextiles" / "unit_icons";
+    std::error_code             error;
     for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{directory, error}) {
         const std::string name = entry.path().filename().string();
         int               unit = 0;
@@ -86,8 +92,6 @@ Unit_icons::Unit_icons(erhe::graphics::Device& graphics_device, const std::files
     if (error) {
         log_tiles->warn("No unit icons at {}: {}", directory.string(), error.message());
     }
-#else
-    static_cast<void>(directory);
 #endif
 }
 
@@ -112,9 +116,9 @@ auto Unit_icons::get_render_zoom() const -> float
     return m_zoom;
 }
 
-auto Unit_icons::get_texture() const -> const erhe::graphics::Texture*
+auto Unit_icons::get_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&
 {
-    return m_texture.get();
+    return m_texture;
 }
 
 void Unit_icons::draw_icon(const int unit, const Icon_size size)
@@ -137,9 +141,9 @@ void Unit_icons::draw_icon(const int unit, const Icon_size size)
             std::memcpy(&argb, data + (y * stride) + (x * 4), sizeof(argb));
             const unsigned int alpha = argb >> 24u;
             uint8_t* const     pixel = m_pixels.data() + (4 * (((icon.position.y + y) * m_texture_size.x) + icon.position.x + x));
-            pixel[0] = premultiply((argb >> 16u) & 0xffu, alpha);
-            pixel[1] = premultiply((argb >>  8u) & 0xffu, alpha);
-            pixel[2] = premultiply( argb         & 0xffu, alpha);
+            pixel[0] = convert_color((argb >> 16u) & 0xffu, alpha, m_alpha);
+            pixel[1] = convert_color((argb >>  8u) & 0xffu, alpha, m_alpha);
+            pixel[2] = convert_color( argb         & 0xffu, alpha, m_alpha);
             pixel[3] = static_cast<uint8_t>(alpha);
         }
     }

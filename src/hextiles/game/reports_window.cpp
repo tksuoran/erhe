@@ -6,6 +6,7 @@
 #include "map_window.hpp"
 #include "player_view.hpp"
 #include "report.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -169,7 +170,7 @@ void Reports_window::reports_imgui()
             ImGui::PushID(static_cast<int>(i - round.begin));
             if (report.is_new) {
                 ImGui::TextColored(new_color, "New");
-                ImGui::SameLine(0.0f, 8.0f);
+                ImGui::SameLine(0.0f, scaled(8.0f));
             }
             const bool is_to_come = recap.is_open() && (report.position.value_or(0) > position);
             if (wrapped_selectable(report.text.c_str(), is_to_come ? ImGui::GetStyle().Colors[ImGuiCol_TextDisabled] : get_color(report.tone))) {

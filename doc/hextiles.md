@@ -1159,11 +1159,20 @@ With Use SVG Icons (`Map_window::set_unit_images()`) the units of one hex are le
 `res/hextiles/unit_icons/<place>_<name>.svg` with plutosvg, where the place is that of the image in the unit tiles of the tileset: the number of the type, or its `stealth_version` for the hidden unit. `prepare()` draws all of them into one
 texture when the zoom has changed, in full and in half size, with one texel for each pixel of the window; above a zoom of 16 they are enlarged. The icons are white with black lines, and `Zoom_quad::tint` gives them the color of the player.
 Markers on a hex with an icon are drawn once more over it. Without plutosvg (`ERHE_SVG_LIBRARY=none`) the images of the tileset stay.
+The windows show the same icons: `Tile_renderer::unit_image()` takes them from a `Unit_icons` of its own, which is drawn for the size of the images in the windows and has straight alpha for ImGui.
 
-The products of the cities (`Map_presenter::update_products()`) are made with the marks: the image is a sprite with `Map_sprite::scale`. The name of a city is a `Map_label`, which ImGui draws over the map with a font that grows with the zoom up to 22 pixels.
+The products of the cities (`Map_presenter::update_products()`) are made with the marks: the image is a sprite with `Map_sprite::scale`. The name of a city is a `Map_label`, which ImGui draws over the map with a font that grows with the zoom up to a limit ("Size of the user interface").
 
 A map smaller than the window shows its hexes more than once; markers, sprites and labels are drawn at every copy in view
 (`for_each_copy()`), text and the triangles belong to the one nearest to the center.
+
+## Size of the user interface
+
+Menu > Settings has UI Font Size, 16 unless changed, which is kept with the other view settings (`View_settings::ui_font_size`). The font has this size times the scale of the display
+(`Context_window::get_scale_factor()`), also after the window has come to a display with another scale. `Hextiles_settings::apply_ui_font()` gives it to ImGui and to `ui_scale.hpp`.
+
+The widths, gaps and buttons in the code of the windows are written for a font of 24 pixels and go through `scaled()`. The images of tiles and units have a whole number of pixels for each texel
+(`get_image_texel_size()`, rounded up), so ask `Tile_renderer::get_image_size()` for their size. The names of cities on the map grow with the zoom up to a size that follows the font. The zoom of the map does not depend on the scale.
 
 ## The turn recap
 

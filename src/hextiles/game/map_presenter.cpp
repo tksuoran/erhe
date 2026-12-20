@@ -11,6 +11,7 @@
 #include "tile_renderer.hpp"
 #include "tile_shape.hpp"
 #include "tiles.hpp"
+#include "ui_scale.hpp"
 
 #include <imgui/imgui.h>
 
@@ -37,7 +38,7 @@ constexpr uint32_t fuel_return_color = 0xffffff48u; // light blue
 Map_presenter::Map_presenter(
     Map_window&          map_window,
     Player_control&      control,
-    const Tile_renderer& tile_renderer,
+    Tile_renderer&       tile_renderer,
     ISound_output&       sound_output
 )
     : m_map_window   {map_window}
@@ -72,7 +73,9 @@ void Map_presenter::set_settings(const View_settings& settings)
     m_animation .set_settings(settings);
     m_sounds    .set_settings(settings);
     m_unit_marks.set_settings(settings);
-    m_map_window.set_unit_images((settings.svg_icons == Mark_display::on) ? Unit_images::icons : Unit_images::tileset);
+    const Unit_images unit_images = (settings.svg_icons == Mark_display::on) ? Unit_images::icons : Unit_images::tileset;
+    m_map_window   .set_unit_images(unit_images);
+    m_tile_renderer.set_unit_images(unit_images);
     if (m_source->get_view() == nullptr) {
         return;
     }
@@ -417,7 +420,7 @@ namespace {
 // Beside the hex, on the side with more room
 void set_tooltip_position(const glm::vec2 center, const float half_height)
 {
-    constexpr float gap      = 6.0f;
+    const float     gap      = scaled(6.0f);
     const bool      is_above = center.y > (0.5f * ImGui::GetIO().DisplaySize.y);
     ImGui::SetNextWindowPos(
         ImVec2{center.x, is_above ? (center.y - half_height - gap) : (center.y + half_height + gap)},

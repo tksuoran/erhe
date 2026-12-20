@@ -4,6 +4,7 @@
 #include "game/ui_style.hpp"
 #include "menu_window.hpp"
 #include "game_state.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 
@@ -184,10 +185,10 @@ void Replays_window::unfinished_imgui()
         return;
     }
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, 150.0f);
+    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, scaled(150.0f));
     ImGui::TableSetupColumn("Players", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("Turn",    ImGuiTableColumnFlags_WidthFixed, 60.0f);
-    ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, 100.0f);
+    ImGui::TableSetupColumn("Turn",    ImGuiTableColumnFlags_WidthFixed, scaled(60.0f));
+    ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, scaled(100.0f));
     ImGui::TableHeadersRow();
     for (std::size_t i = 0; i < m_rows.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
@@ -216,11 +217,11 @@ void Replays_window::table_imgui()
         return;
     }
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, 150.0f);
+    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, scaled(150.0f));
     ImGui::TableSetupColumn("Players", ImGuiTableColumnFlags_WidthStretch, 3.0f);
     ImGui::TableSetupColumn("Result",  ImGuiTableColumnFlags_WidthStretch, 2.0f);
-    ImGui::TableSetupColumn("Turns",   ImGuiTableColumnFlags_WidthFixed, 150.0f);
-    ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, 150.0f);
+    ImGui::TableSetupColumn("Turns",   ImGuiTableColumnFlags_WidthFixed, scaled(150.0f));
+    ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, scaled(150.0f));
     ImGui::TableHeadersRow();
     for (std::size_t i = 0; i < m_rows.size(); ++i) {
         const Row& row = m_rows[i];

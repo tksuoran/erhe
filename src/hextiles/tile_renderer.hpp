@@ -4,6 +4,7 @@
 #include "texture_util.hpp"
 #include "types.hpp"
 #include "tile_shape.hpp"
+#include "unit_icons.hpp"
 #include "unit_type.hpp"
 
 #include "erhe_dataformat/vertex_format.hpp"
@@ -19,6 +20,7 @@
 #include "erhe_math/viewport.hpp"
 
 #include <glm/glm.hpp>
+#include <imgui/imgui.h>
 
 #include <array>
 #include <optional>
@@ -82,8 +84,12 @@ public:
 
     [[nodiscard]] auto get_explosion_shape(int frame) const -> Pixel_coordinate; // two tiles wide and high
 
-    auto terrain_image(terrain_tile_t terrain_tile, int scale) -> bool;
-    auto unit_image   (unit_tile_t    unit_tile,    int scale) -> bool;
+    // Images in the windows; image_scale: ui_scale.hpp
+    void set_unit_images   (Unit_images unit_images);
+    void prepare_unit_icons(erhe::graphics::Command_buffer& command_buffer); // outside of a render pass, before the windows are drawn
+    [[nodiscard]] static auto get_image_size(int image_scale) -> ImVec2;
+    auto terrain_image(terrain_tile_t terrain_tile, int image_scale) -> bool;
+    auto unit_image   (unit_tile_t    unit_tile,    int image_scale) -> bool;
     void show_texture ();
     void make_terrain_type_combo(const Tiles& tiles, const char* label, terrain_t& value);
     void make_unit_type_combo   (const Tiles& tiles, const char* label, unit_t& value, int player = 0);
@@ -106,6 +112,9 @@ public:
     void render   (erhe::graphics::Render_command_encoder& render_encoder, const erhe::graphics::Render_pass& render_pass, erhe::math::Viewport viewport);
 
 private:
+    auto tile_image(const Pixel_coordinate& texel, int image_scale, const char* debug_label) -> bool;
+    auto icon_image(const Tile_unit& unit, int image_scale) -> bool;
+
     [[nodiscard]] auto make_prototype(erhe::graphics::Device& graphics_device) const -> erhe::graphics::Shader_stages_prototype;
     [[nodiscard]] auto make_program  (erhe::graphics::Shader_stages_prototype&& prototype) const -> erhe::graphics::Shader_stages;
 
@@ -157,6 +166,10 @@ private:
     erhe::graphics::Ring_buffer_client        m_projection_buffer;
     erhe::graphics::Vertex_input_state        m_vertex_input;
     erhe::graphics::Base_render_pipeline      m_pipeline;
+
+    static constexpr int usual_image_scale = 2; // the one that most windows use
+    Unit_icons                                m_unit_icons; // for the windows; the map has its own for its zoom
+    Unit_images                               m_unit_images{Unit_images::tileset};
 
     std::optional<erhe::graphics::Ring_buffer_range> m_vertex_buffer_range;
     size_t                                           m_index_count        {0};

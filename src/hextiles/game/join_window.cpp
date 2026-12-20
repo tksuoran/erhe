@@ -9,6 +9,7 @@
 #include "protocol.hpp"
 #include "rejoin_store.hpp"
 #include "tile_renderer.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 
@@ -56,7 +57,7 @@ void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby,
         );
         const Seat_state seat_state = lobby.seat_states.empty() ? Seat_state::taken : lobby.seat_states[static_cast<std::size_t>(player)];
         if (seat_state != Seat_state::taken) {
-            ImGui::SameLine(0.0f, 16.0f);
+            ImGui::SameLine(0.0f, scaled(16.0f));
             ImGui::TextColored((seat_state == Seat_state::open) ? waiting_color : warning_color, (seat_state == Seat_state::open) ? "not here yet" : "starts away");
         }
     }
@@ -159,13 +160,13 @@ void Join_window::connect()
 
 void Join_window::imgui()
 {
-    constexpr ImVec2 button_size{130.0f, 0.0f};
+    const ImVec2 button_size{scaled(130.0f), 0.0f};
 
     const Client_session* const client  = m_game.get_client_session();
     const Session_state         state   = (client != nullptr) ? client->get_session_state() : Session_state::closed;
     const bool                  is_open = state != Session_state::closed;
 
-    ImGui::PushItemWidth(200.0f);
+    ImGui::PushItemWidth(scaled(200.0f));
     ImGui::BeginDisabled(is_open);
     if (ImGui::InputText("Your Name", &m_player_name)) {
         check_name();

@@ -4,6 +4,7 @@
 
 #include "game/ui_style.hpp"
 #include "report.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -112,23 +113,23 @@ void Replay_window::status_imgui(const Player_view& view)
     }
     const float text_y       = ImGui::GetItemRectMin().y + (0.25f * ImGui::GetFontSize()); // in the middle of the big text
     const auto  beside_title = [text_y]() -> void { ImGui::SetCursorScreenPos(ImVec2{ImGui::GetCursorScreenPos().x, text_y}); };
-    ImGui::SameLine(340.0f);
+    ImGui::SameLine(scaled(340.0f));
     beside_title();
     ImGui::Text("Turn %d, round %d of %s", view.turn, view.round, view.players[view.current_player].name.c_str());
-    ImGui::SameLine(0.0f, 2.0f * column_spacing);
+    ImGui::SameLine(0.0f, scaled(2.0f * column_spacing));
     beside_title();
     ImGui::TextDisabled("Command %d of %d", static_cast<int>(m_control.get_position()), static_cast<int>(m_control.get_end()));
     if (view.turn <= view.parameters.protection_turn_count) {
-        ImGui::SameLine(0.0f, 2.0f * column_spacing);
+        ImGui::SameLine(0.0f, scaled(2.0f * column_spacing));
         beside_title();
         ImGui::TextDisabled("No attacks until turn %d", view.parameters.protection_turn_count + 1);
     }
     if (view.winner != no_player) {
-        ImGui::SameLine(0.0f, 2.0f * column_spacing);
+        ImGui::SameLine(0.0f, scaled(2.0f * column_spacing));
         beside_title();
         ImGui::Text("The game ended %s", describe_win_reason(get_win_reason(view)));
     } else if (view.parameters.max_turn_count > 0) {
-        ImGui::SameLine(0.0f, 2.0f * column_spacing);
+        ImGui::SameLine(0.0f, scaled(2.0f * column_spacing));
         beside_title();
         ImGui::TextDisabled("Turn limit %d", view.parameters.max_turn_count);
     }
@@ -188,8 +189,8 @@ void Replay_window::transport_imgui()
 
 void Replay_window::speed_imgui()
 {
-    ImGui::SameLine(0.0f, 2.0f * column_spacing);
-    ImGui::SetNextItemWidth(140.0f);
+    ImGui::SameLine(0.0f, scaled(2.0f * column_spacing));
+    ImGui::SetNextItemWidth(scaled(140.0f));
     if (ImGui::BeginCombo("##speed", c_str(m_control.get_speed()))) {
         for (int i = 0; i < replay_speed_count; ++i) {
             const Replay_speed speed = static_cast<Replay_speed>(i);
@@ -333,8 +334,8 @@ void Replay_window::view_imgui(const Player_view& view)
         return label.data();
     };
     int selected_player = m_control.get_view_player();
-    ImGui::SameLine(0.0f, column_spacing);
-    ImGui::SetNextItemWidth(200.0f);
+    ImGui::SameLine(0.0f, scaled(column_spacing));
+    ImGui::SetNextItemWidth(scaled(200.0f));
     if (ImGui::BeginCombo("##view", get_label(selected_player))) {
         for (int player = no_player; player < static_cast<int>(view.players.size()); ++player) {
             ImGui::PushID(player);

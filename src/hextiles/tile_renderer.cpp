@@ -3,6 +3,7 @@
 #include "tiles.hpp"
 #include "core_log.hpp"
 #include "hextiles_log.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_graphics/blit_command_encoder.hpp"
@@ -172,6 +173,7 @@ Tile_renderer::Tile_renderer(
             .depth_stencil  = erhe::graphics::Depth_stencil_state::depth_test_disabled_stencil_test_disabled,
         }
     }
+    , m_unit_icons{graphics_device, Icon_alpha::straight}
 {
     {
         std::vector<uint32_t> index_buffer_data(index_count);
@@ -823,52 +825,77 @@ void Tile_renderer::render(erhe::graphics::Render_command_encoder& render_encode
     m_vertex_buffer_range.reset();
 }
 
-auto Tile_renderer::terrain_image(const terrain_tile_t terrain_tile, const int scale) -> bool
+void Tile_renderer::set_unit_images(const Unit_images unit_images)
 {
-    const Pixel_coordinate& texel = get_terrain_shape(terrain_tile);
-    const glm::vec2 uv0{
-        static_cast<float>(texel.x) / static_cast<float>(m_tileset_texture->get_width()),
-        static_cast<float>(texel.y) / static_cast<float>(m_tileset_texture->get_height()),
-    };
-    const glm::vec2 uv1 = uv0 + glm::vec2{
-        static_cast<float>(Tile_shape::full_width) / static_cast<float>(m_tileset_texture->get_width()),
-        static_cast<float>(Tile_shape::height    ) / static_cast<float>(m_tileset_texture->get_height()),
-    };
+    m_unit_images = unit_images;
+}
 
+void Tile_renderer::prepare_unit_icons(erhe::graphics::Command_buffer& command_buffer)
+{
+    if (m_unit_images == Unit_images::icons) {
+        m_unit_icons.prepare(command_buffer, static_cast<float>(get_image_texel_size(usual_image_scale))); // does nothing for the same size
+    }
+}
+
+auto Tile_renderer::get_image_size(const int image_scale) -> ImVec2
+{
+    const int texel_size = get_image_texel_size(image_scale);
+    return ImVec2{static_cast<float>(Tile_shape::full_width * texel_size), static_cast<float>(Tile_shape::height * texel_size)};
+}
+
+auto Tile_renderer::tile_image(const Pixel_coordinate& texel, const int image_scale, const char* const debug_label) -> bool
+{
+    const ImVec2    size = get_image_size(image_scale);
+    const glm::vec2 texture_size{m_tileset_texture->get_width(), m_tileset_texture->get_height()};
+    const glm::vec2 uv0 = glm::vec2{texel.x, texel.y} / texture_size;
+    const glm::vec2 uv1 = uv0 + (glm::vec2{Tile_shape::full_width, Tile_shape::height} / texture_size);
     return m_imgui_renderer.image(
         erhe::imgui::Draw_texture_parameters{
             .texture_reference = m_tileset_texture,
-            .width             = Tile_shape::full_width * scale,
-            .height            = Tile_shape::height * scale,
+            .width             = static_cast<int>(size.x),
+            .height            = static_cast<int>(size.y),
             .uv0               = uv0,
             .uv1               = uv1,
-            .debug_label       = "Tile_renderer::terrain_image()"
+            .debug_label       = debug_label
         }
     );
 }
 
-auto Tile_renderer::unit_image(const unit_tile_t unit_tile, const int scale) -> bool
+auto Tile_renderer::icon_image(const Tile_unit& unit, const int image_scale) -> bool
 {
-    const auto&     texel = get_unit_shape(unit_tile);
-    const glm::vec2 uv0{
-        static_cast<float>(texel.x) / static_cast<float>(m_tileset_texture->get_width()),
-        static_cast<float>(texel.y) / static_cast<float>(m_tileset_texture->get_height()),
-    };
-    const glm::vec2 uv1 = uv0 + glm::vec2{
-        static_cast<float>(Tile_shape::full_width) / static_cast<float>(m_tileset_texture->get_width()),
-        static_cast<float>(Tile_shape::height    ) / static_cast<float>(m_tileset_texture->get_height()),
-    };
-
+    const std::shared_ptr<erhe::graphics::Texture>& texture = m_unit_icons.get_texture();
+    const ImVec2    size = get_image_size(image_scale);
+    const Unit_icon half = m_unit_icons.get_icon(unit.place, Icon_size::half);
+    const Unit_icon icon = (static_cast<int>(size.x) <= half.size.x) ? half : m_unit_icons.get_icon(unit.place, Icon_size::full);
+    const glm::vec2 texture_size{texture->get_width(), texture->get_height()};
     return m_imgui_renderer.image(
         erhe::imgui::Draw_texture_parameters{
-            .texture_reference = m_tileset_texture,
-            .width             = Tile_shape::full_width * scale,
-            .height            = Tile_shape::height * scale,
-            .uv0               = uv0,
-            .uv1               = uv1,
-            .debug_label       = "Tile_renderer::unit_image()"
+            .texture_reference = texture,
+            .width             = static_cast<int>(size.x),
+            .height            = static_cast<int>(size.y),
+            .uv0               = glm::vec2{icon.position} / texture_size,
+            .uv1               = glm::vec2{icon.position + icon.size} / texture_size,
+            .tint_color        = get_player_color(unit.player),
+            .filter            = erhe::graphics::Filter::linear,
+            .debug_label       = "Tile_renderer::icon_image()"
         }
     );
+}
+
+auto Tile_renderer::terrain_image(const terrain_tile_t terrain_tile, const int image_scale) -> bool
+{
+    return tile_image(get_terrain_shape(terrain_tile), image_scale, "Tile_renderer::terrain_image()");
+}
+
+auto Tile_renderer::unit_image(const unit_tile_t unit_tile, const int image_scale) -> bool
+{
+    if ((m_unit_images == Unit_images::icons) && m_unit_icons.get_texture()) {
+        const std::optional<Tile_unit> unit = get_tile_unit(unit_tile);
+        if (unit.has_value() && m_unit_icons.has_icon(unit.value().place)) {
+            return icon_image(unit.value(), image_scale);
+        }
+    }
+    return tile_image(get_unit_shape(unit_tile), image_scale, "Tile_renderer::unit_image()");
 }
 
 void Tile_renderer::show_texture()
@@ -890,7 +917,7 @@ void Tile_renderer::make_terrain_type_combo(const Tiles& tiles, const char* labe
     const Terrain_type& preview_terrain = tiles.get_terrain_type(value);
     const char* const   preview_value   = preview_terrain.name.c_str();
 
-    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SetNextItemWidth(scaled(100.0f));
     if (ImGui::BeginCombo(label, preview_value, ImGuiComboFlags_NoArrowButton | ImGuiComboFlags_HeightLarge)) {
         const terrain_t end = static_cast<unit_t>(tiles.get_terrain_type_count());
         for (terrain_t i = 0; i < end; i++) {
@@ -921,7 +948,7 @@ void Tile_renderer::make_unit_type_combo(const Tiles& tiles, const char* label, 
     const Unit_type&  preview_unit  = tiles.get_unit_type(value);
     const char* const preview_value = preview_unit.name.c_str();
 
-    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SetNextItemWidth(scaled(100.0f));
     if (ImGui::BeginCombo(label, preview_value, ImGuiComboFlags_NoArrowButton | ImGuiComboFlags_HeightLarge)) {
         const unit_t end = static_cast<unit_t>(tiles.get_unit_type_count());
         for (unit_t i = 0; i < end; i++) {

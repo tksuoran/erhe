@@ -39,12 +39,15 @@ enum class Recap_speed : unsigned int {
     four_times
 };
 
-constexpr int recap_speed_count = 5;
+constexpr int   recap_speed_count     = 5;
+constexpr float smallest_ui_font_size = 6.0f;
+constexpr float largest_ui_font_size  = 100.0f;
+constexpr float default_ui_font_size  = 16.0f;
 
 [[nodiscard]] auto c_str   (Recap_speed speed) -> const char*;
 [[nodiscard]] auto get_rate(Recap_speed speed) -> double;
 
-// How this user wants to see and hear the map
+// How this user wants to see and hear the program
 class View_settings
 {
 public:
@@ -60,6 +63,7 @@ public:
     Mark_display    svg_icons  {Mark_display::off}; // for the units, in place of the images of the tileset
     Recap_start     recap_start{Recap_start::by_hand};
     Recap_speed     recap_speed{Recap_speed::normal};
+    float           ui_font_size{default_ui_font_size}; // of all windows, before the scale of the display
 
     auto operator==(const View_settings& other) const -> bool = default;
 };

@@ -5,6 +5,7 @@
 #include "tiles.hpp"
 #include "tile_renderer.hpp"
 #include "tile_shape.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
@@ -199,7 +200,7 @@ void Type_editor::make_column(
     const ImVec4 color
 )
 {
-    ImGui::TableSetupColumn(label, ImGuiTableColumnFlags_WidthFixed, width);
+    ImGui::TableSetupColumn(label, ImGuiTableColumnFlags_WidthFixed, scaled(width));
     m_header_colors.push_back(color);
     m_value_colors.push_back(
         ImVec4{
@@ -246,13 +247,13 @@ void Type_editor::terrain_editor_imgui()
     float font_size =
         m_imgui_renderer.get_imgui_settings().scale_factor *
         m_imgui_renderer.get_imgui_settings().font_size; // TODO mono font size
-    constexpr ImVec2 button_size{110.0f, 0.0f};
+    const ImVec2 button_size{scaled(110.0f), 0.0f};
 
     static int show_tile = 0;
 
     m_tile_renderer.terrain_image(static_cast<terrain_tile_t>(show_tile), 4);
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SetNextItemWidth(scaled(100.0f));
     ImGui::InputInt("Show tile", &show_tile);
 
     m_tile_renderer.terrain_image(m_tiles.get_terrain_tile_from_terrain(m_simulate_terrain_type), 2);
@@ -265,7 +266,7 @@ void Type_editor::terrain_editor_imgui()
     ImGui::SameLine();
     m_tile_renderer.make_unit_type_combo(m_tiles, "##Unit Type", m_simulate_unit_type);
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(50.0f);
+    ImGui::SetNextItemWidth(scaled(50.0f));
     ImGui::DragInt("Move Count", &m_simulate_move_count, drag_speed, 1, 99);
     ImGui::SameLine();
 
@@ -323,7 +324,7 @@ void Type_editor::terrain_editor_imgui()
 
             // Icon and name
             if (ImGui::TableNextColumn()) {
-                ImGui::SetNextItemWidth(20.0f);
+                ImGui::SetNextItemWidth(scaled(20.0f));
                 ImGui::PushFont        (m_imgui_renderer.mono_font(), font_size);
                 const auto row_label = fmt::format("{:>2}", m_current_row);
                 ImGui::TextUnformatted (row_label.c_str());
@@ -332,7 +333,7 @@ void Type_editor::terrain_editor_imgui()
                 const auto name_label = fmt::format("##name-{}", m_current_terrain_id);
                 m_tile_renderer.terrain_image(m_tiles.get_terrain_tile_from_terrain(m_current_terrain_id), 2);
                 ImGui::SameLine        ();
-                ImGui::SetNextItemWidth(80.0f);
+                ImGui::SetNextItemWidth(scaled(80.0f));
                 ImGui::InputText       (name_label.c_str(), &terrain.name);
             }
             m_current_column = 1;
@@ -409,7 +410,7 @@ void Type_editor::terrain_group_editor_imgui()
 
             // Icon and name
             if (ImGui::TableNextColumn()) {
-                ImGui::SetNextItemWidth(20.0f);
+                ImGui::SetNextItemWidth(scaled(20.0f));
                 ImGui::PushFont        (m_imgui_renderer.mono_font(), font_size);
                 const auto row_label = fmt::format("{:>2}", m_current_row);
                 ImGui::TextUnformatted (row_label.c_str());
@@ -495,7 +496,7 @@ void Type_editor::terrain_replacement_rule_editor_imgui()
 
             // Icon and name
             if (ImGui::TableNextColumn()) {
-                ImGui::SetNextItemWidth(20.0f);
+                ImGui::SetNextItemWidth(scaled(20.0f));
                 ImGui::PushFont        (m_imgui_renderer.mono_font(), font_size);
                 const auto row_label = fmt::format("{:>2}", m_current_row);
                 ImGui::TextUnformatted (row_label.c_str());
@@ -541,12 +542,12 @@ void Type_editor::unit_editor_imgui()
     static int show_tile = 0;
     m_tile_renderer.unit_image(static_cast<unit_tile_t>(show_tile), 4);
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SetNextItemWidth(scaled(100.0f));
     ImGui::InputInt("Show tile", &show_tile);
 
     static int player_base_one = 1;
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SetNextItemWidth(scaled(100.0f));
     ImGui::SliderInt("Player", &player_base_one, 1, max_player_count);
     const int player = player_base_one - 1;
 
@@ -643,7 +644,7 @@ void Type_editor::unit_editor_imgui()
 
             // 0 Icon and name
             if (ImGui::TableNextColumn()) {
-                ImGui::SetNextItemWidth(20.0f);
+                ImGui::SetNextItemWidth(scaled(20.0f));
                 ImGui::PushFont        (m_imgui_renderer.mono_font(), font_size);
                 const auto row_label = fmt::format("{:>2}", m_current_row);
                 ImGui::TextUnformatted (row_label.c_str());
@@ -652,7 +653,7 @@ void Type_editor::unit_editor_imgui()
                 const auto name_label = fmt::format("##name-{}", m_current_row);
                 m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(player, m_current_unit_id), 2);
                 ImGui::SameLine        ();
-                ImGui::SetNextItemWidth(80.0f);
+                ImGui::SetNextItemWidth(scaled(80.0f));
                 ImGui::InputText       (name_label.c_str(), &unit.name);
             }
             m_current_column = 1;

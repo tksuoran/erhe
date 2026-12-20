@@ -136,12 +136,6 @@ public:
     unit_tile_t      unit_tile   {0};          // of an image of a unit, which can be an icon then
 };
 
-// How the units are drawn that have both images
-enum class Unit_images : unsigned int {
-    tileset = 0,
-    icons
-};
-
 // A text over the sprites, in the resolution of the window
 class Map_label
 {

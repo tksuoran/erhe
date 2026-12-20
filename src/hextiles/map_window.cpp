@@ -7,6 +7,7 @@
 #include "texture_util.hpp"
 #include "tile_shape.hpp"
 #include "unit_tile_layer.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_commands/commands.hpp"
@@ -159,7 +160,7 @@ Map_window::Map_window(
     , m_grid_cycle_command  {commands, *this}
     , m_pixel_lookup        {load_tile_mask()}
     , m_zoom_renderer       {graphics_device, *tile_renderer.tileset_texture()}
-    , m_unit_icons          {graphics_device, std::filesystem::path{"res"} / "hextiles" / "unit_icons"}
+    , m_unit_icons          {graphics_device, Icon_alpha::premultiplied}
 {
     commands.register_command(&m_free_zoom_command);
     commands.register_command(&m_mouse_scroll_command);
@@ -451,8 +452,8 @@ auto Map_window::get_edge_triangles() const -> std::optional<Edge_triangles>
 void Map_window::draw_labels() const
 {
     constexpr float font_texels       = 6.0f;
-    constexpr float largest_font      = 22.0f;
     constexpr float smallest_font     = 9.0f; // in pixels: smaller ones can not be read
+    const float     largest_font      = std::max(scaled(22.0f), smallest_font);
     constexpr ImU32 text_color        = IM_COL32(255, 255, 255, 255);
     constexpr ImU32 outline_color     = IM_COL32(0, 0, 0, 255);
     const float     font_size         = std::min(std::round(font_texels * m_projection.get_zoom()), largest_font);
@@ -633,34 +634,10 @@ auto Map_window::get_hover_terrain_tile() const -> std::optional<terrain_tile_t>
 
 auto Map_window::tile_image(terrain_tile_t terrain_tile, const int scale) -> bool
 {
-    const auto& terrain_shapes = m_tile_renderer.get_terrain_shapes();
-    if (terrain_tile >= terrain_shapes.size()) {
+    if (terrain_tile >= m_tile_renderer.get_terrain_shapes().size()) {
         return false;
     }
-
-    const auto&     texel           = terrain_shapes.at(terrain_tile);
-    const auto&     tileset_texture = m_tile_renderer.tileset_texture();
-    const glm::vec2 uv0{
-        static_cast<float>(texel.x) / static_cast<float>(tileset_texture->get_width()),
-        static_cast<float>(texel.y) / static_cast<float>(tileset_texture->get_height()),
-    };
-    const glm::vec2 uv1 = uv0 + glm::vec2{
-        static_cast<float>(Tile_shape::full_width) / static_cast<float>(tileset_texture->get_width()),
-        static_cast<float>(Tile_shape::height    ) / static_cast<float>(tileset_texture->get_height()),
-    };
-
-    return m_imgui_renderer.image(
-        erhe::imgui::Draw_texture_parameters{
-            .texture_reference = tileset_texture,
-            .width             = Tile_shape::full_width * scale,
-            .height            = Tile_shape::height     * scale,
-            .uv0               = uv0,
-            .uv1               = uv1,
-            .filter            = erhe::graphics::Filter::nearest,
-            .mipmap_mode       = erhe::graphics::Sampler_mipmap_mode::not_mipmapped,
-            .debug_label       = "Map_window::tile_image()"
-        }
-    );
+    return m_tile_renderer.terrain_image(terrain_tile, scale);
 }
 
 void Map_window::set_map(const Map* map, const Unit_tile_layer* unit_tiles)
@@ -881,7 +858,7 @@ void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
             .source_size     = texels.size
         },
         m_sprite_quads,
-        (m_unit_images == Unit_images::icons) ? m_unit_icons.get_texture() : nullptr
+        (m_unit_images == Unit_images::icons) ? m_unit_icons.get_texture().get() : nullptr
     );
     m_text_renderer.render(encoder, *m_render_pass.get(), viewport, false, 0, 1.0f);
 }

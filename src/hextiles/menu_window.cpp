@@ -4,6 +4,7 @@
 #include "tiles.hpp"
 #include "game/game.hpp"
 #include "map_editor/map_editor.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 
@@ -19,6 +20,7 @@ Menu_window::Menu_window(
     Map_window&                        map_window,
     Tiles&                             tiles,
     Tile_renderer&                     tile_renderer,
+    Hextiles_settings&                 settings,
     const Sound_device                 sound_device,
     const Router_settings&             router_settings
 )
@@ -31,6 +33,7 @@ Menu_window::Menu_window(
     , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles, sound_device, router_settings}
     , m_type_editor        {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
     , m_oracle_window      {imgui_renderer, imgui_windows, m_game, *this, m_tile_renderer, m_tiles}
+    , m_settings_window    {imgui_renderer, imgui_windows, m_game, settings}
 {
     m_game.set_definitions_handler([this]() -> void { m_oracle_window.on_game_changed(); });
     show_window();
@@ -115,7 +118,7 @@ auto Menu_window::get_oracle_window() -> Oracle_window&
 
 void Menu_window::imgui()
 {
-    constexpr ImVec2 button_size{130.0f, 0.0f};
+    const ImVec2 button_size{scaled(130.0f), 0.0f};
 
     if (ImGui::Button("Host Game", button_size)) {
         show_host_window();
@@ -148,6 +151,9 @@ void Menu_window::imgui()
     }
     if (ImGui::Button("Battle Oracle", button_size)) {
         show_battle_oracle();
+    }
+    if (ImGui::Button("Settings", button_size)) {
+        m_settings_window.toggle_window_visibility();
     }
     if (ImGui::Button("Quit", button_size)) {
         m_input_event_handler.on_window_close_event(

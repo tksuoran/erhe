@@ -580,7 +580,23 @@ def close_lobby(host, client):
         player.play(click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
 
 
+def check_settings(player):
+    """UI Font Size is changed at once and kept in the file of the view settings."""
+    path = os.path.join(player.working_directory, "state", "hextiles", "view.json")
+
+    def stored():
+        with open(path, encoding="utf-8") as file:
+            return json.load(file)["ui_font_size"]
+
+    player.play(click("Settings", "Menu"), {"drag_item": {"item": "UI Font Size", "window": "Settings", "by": 60}})
+    player.screenshot("00_settings")
+    check(stored() > 16.0, f"a drag makes the font larger: {stored():.1f}")
+    player.play(click("Reset", "Settings"), click("Settings", "Menu"))
+    check(stored() == 16.0, "Reset brings the size of the font back")
+
+
 def run(host, client, port):
+    check_settings(host)
     open_lobby(host, client, port)
     check_waiting_player(client)
     set_production(host, cities(host.view)[0], "Infantry")

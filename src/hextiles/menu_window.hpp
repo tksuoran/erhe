@@ -3,6 +3,7 @@
 #include "game/game.hpp"
 #include "game/oracle_window.hpp"
 #include "map_editor/map_editor.hpp"
+#include "settings_window.hpp"
 #include "type_editors/type_editor.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
@@ -15,6 +16,7 @@ namespace erhe::window   { class Input_event_handler; }
 
 namespace hextiles {
 
+class Hextiles_settings;
 class Tiles;
 class Tile_renderer;
 class Map_window;
@@ -30,6 +32,7 @@ public:
         Map_window&                        map_window,
         Tiles&                             tiles,
         Tile_renderer&                     tile_renderer,
+        Hextiles_settings&                 settings,
         Sound_device                       sound_device,
         const Router_settings&             router_settings
     );
@@ -59,6 +62,7 @@ private:
     Game                               m_game;
     Type_editor                        m_type_editor;
     Oracle_window                      m_oracle_window;
+    Settings_window                    m_settings_window;
 };
 
 } // namespace hextiles

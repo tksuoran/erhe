@@ -3,6 +3,7 @@
 #include "menu_window.hpp"
 #include "tiles.hpp"
 #include "type_editors/type_editor.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 
@@ -28,7 +29,7 @@ Terrain_replacement_rule_editor_window::Terrain_replacement_rule_editor_window(
 
 void Terrain_replacement_rule_editor_window::imgui()
 {
-    constexpr ImVec2 button_size{110.0f, 0.0f};
+    const ImVec2 button_size{scaled(110.0f), 0.0f};
 
     if (ImGui::Button("Back to Menu", button_size)) {
         m_menu_window.show_menu();

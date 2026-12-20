@@ -6,6 +6,7 @@
 #include "map_window.hpp"
 #include "protocol.hpp"
 #include "tiles.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_commands/commands.hpp"
 #include "erhe_commands/input_arguments.hpp"
@@ -771,7 +772,7 @@ void Game::status_imgui()
     } else {
         ImGui::TextUnformatted("");
     }
-    ImGui::SameLine(260.0f);
+    ImGui::SameLine(scaled(260.0f));
     if (m_recap.is_open()) {
         ImGui::TextDisabled("Looking back: a right click or a key of the game goes back to now    Left click: select    Right drag: scroll    Wheel: zoom    G: grid");
         return;

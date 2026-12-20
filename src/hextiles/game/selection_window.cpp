@@ -9,6 +9,7 @@
 #include "rule_helpers.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -25,10 +26,13 @@ namespace hextiles {
 
 namespace {
 
-constexpr int    image_scale = 2;
-constexpr ImVec2 button_size{100.0f, 0.0f};
-
+constexpr int         image_scale   = 2;
 constexpr const char* disband_popup = "Disband the unit?";
+
+[[nodiscard]] auto get_button_size() -> ImVec2
+{
+    return ImVec2{scaled(100.0f), 0.0f};
+}
 
 void copy_name(const std::string& name, std::array<char, max_name_length + 1>& out_buffer)
 {
@@ -198,7 +202,7 @@ void Selection_window::own_unit_row(const Unit& unit)
 {
     const Unit_type&   unit_type = get_tiles().get_unit_type(unit.type);
     const bool         city      = unit_type.city_size > 0;
-    const float        indent    = (unit.carrier != no_unit_id) ? 20.0f : 0.0f;
+    const float        indent    = (unit.carrier != no_unit_id) ? scaled(20.0f) : 0.0f;
     ImGui::PushID(static_cast<int>(unit.id));
     if (indent > 0.0f) {
         ImGui::Indent(indent);
@@ -219,7 +223,7 @@ void Selection_window::own_unit_row(const Unit& unit)
         orders->is_on_sentry(unit.id)            ? "sentry" :
         orders->get_move_to(unit.id).has_value() ? "moving" :
         orders->is_skipped(unit.id)              ? "skip"   : "";
-    ImGui::SameLine(150.0f);
+    ImGui::SameLine(scaled(150.0f));
     if (city) {
         ImGui::TextDisabled("hp %d", unit.hit_points);
     } else if (unit_type.fuel > 0) {
@@ -300,7 +304,7 @@ void Selection_window::city_imgui(const Player_view& view, const Unit& city)
 void Selection_window::city_name_imgui(Player_control& control, const Unit& city)
 {
     ImGui::BeginDisabled(!control.is_own_turn());
-    ImGui::SetNextItemWidth(200.0f);
+    ImGui::SetNextItemWidth(scaled(200.0f));
     if (ImGui::InputText("Name", m_city_name.data(), m_city_name.size())) {
         m_is_name_edited = true;
     }
@@ -321,7 +325,7 @@ void Selection_window::product_imgui(Player_control& control, const Player_view&
     const char* const name = is_idle ? "None" : get_tiles().get_unit_type(city.production).name.c_str();
 
     ImGui::BeginDisabled(!control.is_own_turn());
-    ImGui::SetNextItemWidth(200.0f);
+    ImGui::SetNextItemWidth(scaled(200.0f));
     if (ImGui::BeginCombo("Product", name, ImGuiComboFlags_HeightLargest)) {
         if (ImGui::Selectable("None", is_idle)) {
             control.set_production(city.id, Unit_none);
@@ -342,7 +346,7 @@ void Selection_window::product_imgui(Player_control& control, const Player_view&
                 control.set_production(city.id, type);
             }
             ImGui::EndDisabled();
-            ImGui::SameLine(180.0f);
+            ImGui::SameLine(scaled(180.0f));
             if (is_available) {
                 ImGui::TextDisabled("%d rounds", get_production_time(get_tiles(), city.type, type, factor));
             } else if (!has_way_out) {
@@ -507,17 +511,17 @@ void Selection_window::orders_imgui(Player_control& control, const Unit& unit)
         ImGui::EndDisabled();
     }
     ImGui::BeginDisabled(!control.is_own_turn());
-    if (ImGui::Button("Skip", button_size)) {
+    if (ImGui::Button("Skip", get_button_size())) {
         control.skip_selected();
     }
     ImGui::SetItemTooltip("Not again in this round (Space)");
     ImGui::SameLine();
-    if (ImGui::Button(orders.is_on_sentry(unit.id) ? "Wake Up" : "Sentry", button_size)) {
+    if (ImGui::Button(orders.is_on_sentry(unit.id) ? "Wake Up" : "Sentry", get_button_size())) {
         control.toggle_sentry_selected();
     }
     ImGui::SetItemTooltip("Not again until it wakes up (F)");
     ImGui::SameLine();
-    if (ImGui::Button("Disband", button_size)) {
+    if (ImGui::Button("Disband", get_button_size())) {
         m_disbanding_unit     = unit.id;
         m_opens_disband_popup = true; // the popup belongs to the window, whatever is selected
     }
@@ -536,7 +540,7 @@ void Selection_window::mode_imgui(Player_control& control, const Unit& unit)
     const bool        is_diver  = unit_type.battle_type == Battle_type::bit_underwater;
     const Mode_values low       = get_mode_values(unit_type, Unit_mode::low);
     ImGui::BeginDisabled(m_mode_result != Command_result::ok);
-    const bool is_pressed = ImGui::Button(is_low ? "Come Up" : (is_diver ? "Dive" : "Hide"), button_size);
+    const bool is_pressed = ImGui::Button(is_low ? "Come Up" : (is_diver ? "Dive" : "Hide"), get_button_size());
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         if (m_mode_result != Command_result::ok) {
@@ -589,7 +593,7 @@ void Selection_window::building_imgui(Player_control& control, const Unit& unit)
         std::array<char, 48> label;
         *fmt::format_to_n(label.data(), label.size() - 1, "{} {}", labels[i], (rounds > 0) ? fmt::format("({})", rounds) : std::string{"(now)"}).out = '\0';
         ImGui::BeginDisabled(!control.is_own_turn() || (m_build_results[i] != Command_result::ok));
-        const bool is_pressed = ImGui::Button(label.data(), button_size);
+        const bool is_pressed = ImGui::Button(label.data(), get_button_size());
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             if (m_build_results[i] != Command_result::ok) {
@@ -608,7 +612,7 @@ void Selection_window::building_imgui(Player_control& control, const Unit& unit)
 
 void Selection_window::disband_popup_imgui(Player_control& control, const Player_view& view)
 {
-    constexpr ImVec2 popup_button_size{150.0f, 0.0f};
+    const ImVec2 popup_button_size{scaled(150.0f), 0.0f};
     if (m_opens_disband_popup) {
         m_opens_disband_popup = false;
         ImGui::OpenPopup(disband_popup);
@@ -655,7 +659,7 @@ void Selection_window::capture_imgui(Player_control& control, const Unit& unit)
         ImGui::PopStyleColor();
         return;
     }
-    ImGui::SetNextItemWidth(200.0f);
+    ImGui::SetNextItemWidth(scaled(200.0f));
     ImGui::InputText("City Name", m_captured_city_name.data(), m_captured_city_name.size());
     if (ImGui::Button("Capture City")) {
         control.capture_with_selected(std::string{m_captured_city_name.data()});
