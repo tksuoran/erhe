@@ -1,5 +1,6 @@
 #include "fake_router.hpp"
 
+#include "erhe_net/local_address.hpp"
 #include "erhe_net/net_os.hpp"
 #include "erhe_net/port_mapping.hpp"
 #include "erhe_net/upnp_router.hpp"
@@ -96,12 +97,17 @@ TEST(Public_address, is_not_private_shared_or_special)
 {
     for (const char* const text : {"1.1.1.1", "9.255.255.255", "11.0.0.0", "100.63.255.255", "100.128.0.0", "172.15.0.1", "172.32.0.0", "192.167.0.1", "203.0.113.7", "223.255.255.255"}) {
         EXPECT_TRUE(is_public_address(make_address(text))) << text;
+        EXPECT_EQ(get_ipv4_scope(text), Ipv4_scope::internet) << text;
     }
     for (const char* const text : {
         "0.0.0.0", "0.1.2.3", "10.0.0.1", "10.255.255.255", "100.64.0.0", "100.127.255.255", "127.0.0.1", "169.254.1.1", "172.16.0.1", "172.31.255.255",
         "192.0.0.2", "192.168.1.1", "224.0.0.1", "240.0.0.1", "255.255.255.255"
     }) {
         EXPECT_FALSE(is_public_address(make_address(text))) << text;
+        EXPECT_EQ(get_ipv4_scope(text), Ipv4_scope::local) << text;
+    }
+    for (const char* const text : {"", "1.1.1", "1.1.1.256", "1.1.1.1.", "example.org", "::1"}) {
+        EXPECT_EQ(get_ipv4_scope(text), Ipv4_scope::not_ipv4) << text;
     }
 }
 

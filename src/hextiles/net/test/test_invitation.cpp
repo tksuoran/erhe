@@ -111,6 +111,38 @@ TEST(Invitation, what_is_no_invitation_is_refused)
     EXPECT_TRUE(parse_invitation("10.0.0.1:5" + key).has_value());
 }
 
+TEST(Public_address, is_a_name_or_an_ipv4_address_with_or_without_a_port)
+{
+    EXPECT_TRUE(parse_public_address("203.0.113.7") == (Public_address{.address = "203.0.113.7"}));
+    EXPECT_TRUE(parse_public_address(" 203.0.113.7:40000\n") == (Public_address{.address = "203.0.113.7", .port = 40000}));
+    EXPECT_TRUE(parse_public_address("my-game.example.org") == (Public_address{.address = "my-game.example.org"}));
+    EXPECT_TRUE(parse_public_address("game.example.org:1") == (Public_address{.address = "game.example.org", .port = 1}));
+    EXPECT_TRUE(parse_public_address("192.168.1.5:65535") == (Public_address{.address = "192.168.1.5", .port = 65535})); // of a VPN
+    EXPECT_TRUE(parse_public_address(std::string(253, 'a') + ":65535").has_value());
+}
+
+TEST(Public_address, what_an_invitation_could_not_have_is_refused)
+{
+    const std::vector<std::string> texts{
+        "", " ", ":", ":34567", "203.0.113.7:", "203.0.113.7:0", "203.0.113.7:65536", "203.0.113.7:-1", "203.0.113.7:80x", "203.0.113.7:1:2", "203.0.113.7 34567",
+        "203.0.113.7 :34567", "203.0.113", "203.0.113.256", "203.0.113.7.", "2030", "::1", "[::1]", "[::1]:34567", "[203.0.113.7]:34567", "[", "]", "[]", "2001:db8::1",
+        "http://example.org", "example.org/", "a;b", "user@example.org", "\xc3\xb6.example.org", std::string{"a\0b", 3}, std::string(254, 'a'), std::string(100000, 'a'),
+        "hextiles 203.0.113.7:34567 0123-4567-89AB-CDEF-GHJK-MNPQ-RR"
+    };
+    for (const std::string& text : texts) {
+        EXPECT_FALSE(parse_public_address(text).has_value()) << text.substr(0, 60);
+    }
+}
+
+TEST(Host_reach, players_elsewhere_need_an_invitation)
+{
+    for (const Host_access access : {Host_access::open, Host_access::by_invitation}) {
+        EXPECT_EQ(get_required_access(Host_reach::local_network,     access), access);
+        EXPECT_EQ(get_required_access(Host_reach::opened_by_router,  access), Host_access::by_invitation);
+        EXPECT_EQ(get_required_access(Host_reach::forwarded_by_hand, access), Host_access::by_invitation);
+    }
+}
+
 class Invited_game : public Session_fixture
 {
 protected:

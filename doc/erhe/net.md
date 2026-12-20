@@ -16,7 +16,7 @@ use it. The editor's MCP server is HTTP and uses `cpp-httplib` instead.
   used again.
 - `connection.hpp`: `Connection_state`, `Connection_id`, `Send_result`,
   `Disconnect_reason`, and `to_bytes()` / `to_string_view()` for text.
-- `local_address.hpp`: `get_local_addresses()`.
+- `local_address.hpp`: `get_local_addresses()`, `get_ipv4_scope()`.
 - `port_mapping.hpp`: `Port_mapping`, which asks the router to let others
   connect from the Internet ("Port mapping"). Not on Android.
 - `shared_key.hpp`: `Shared_key`, a secret that both ends have.
@@ -64,6 +64,9 @@ Call `initialize_logging()` (`net_log.hpp`) and `initialize_net()`
   link-local ones, IPv4 first. It asks the system at each call, so call it when
   the list is needed and not per frame. A firewall or a router can still be in
   the way, and the addresses of virtual networks are in the list too.
+- `get_ipv4_scope()` tells whether a numeric IPv4 address can be one of the
+  Internet, by the same table as "Port mapping". It asks nobody; a name is
+  `not_ipv4`.
 
 ## Encryption
 

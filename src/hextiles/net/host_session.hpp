@@ -40,6 +40,7 @@ public:
     Host_role                 role            {Host_role::player};
     Host_access               access          {Host_access::open};
     Host_reach                reach           {Host_reach::local_network}; // the session does not open the port: see Internet_port
+    std::string               public_address;               // as typed, of Host_reach::forwarded_by_hand; for invitations, the session does not use it
     int                       player_limit    {max_player_count};
     int                       waiting_limit   {8};          // connections that have not joined
     std::chrono::milliseconds join_timeout    {std::chrono::seconds{10}};
@@ -65,7 +66,8 @@ enum class Host_result : unsigned int {
     seats_are_open,  // each one has to be taken or dropped
     nobody_is_there,
     seat_not_open,
-    no_key
+    no_key,
+    bad_public_address
 };
 
 [[nodiscard]] auto c_str(Host_result result) -> const char*;

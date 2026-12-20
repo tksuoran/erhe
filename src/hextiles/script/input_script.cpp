@@ -229,7 +229,12 @@ auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
         host_window.set_map_choice((arguments.at("map").get<std::string>() == "one_land_mass") ? Map_choice::one_land_mass : Map_choice::map_editor);
     }
     host_window.set_turn_limit(arguments.value("turn_limit", 60));
-    host_window.set_reach(arguments.value("open_to_internet", false) ? Host_reach::internet : Host_reach::local_network);
+    host_window.set_public_address(arguments.value("public_address", ""));
+    host_window.set_reach(
+        arguments.contains("public_address")       ? Host_reach::forwarded_by_hand :
+        arguments.value("open_to_internet", false) ? Host_reach::opened_by_router :
+                                                     Host_reach::local_network
+    );
     host_window.set_access(get_access(arguments));
     host_window.set_settings(arguments.value("name", "Player 1"), arguments.at("port").get<int>(), arguments.value("player_limit", 2));
     if (arguments.contains("parameters")) {
@@ -402,11 +407,14 @@ auto Input_script::find_item_now(const nlohmann::json& arguments) const -> std::
     return glm::vec2{0.5f * (record->x0 + record->x1), 0.5f * (record->y0 + record->y1)};
 }
 
-auto Input_script::list_items() const -> nlohmann::json
+auto Input_script::list_items(const Item_filter filter) const -> nlohmann::json
 {
     const erhe::imgui::Imgui_item_recorder& recorder = m_context.imgui_host.get_item_recorder();
     nlohmann::json                          items    = nlohmann::json::array();
     for (const erhe::imgui::Item_record& record : recorder.get_records()) {
+        if ((filter == Item_filter::disabled) && ((record.item_flags & ImGuiItemFlags_Disabled) == 0)) {
+            continue;
+        }
         const ImGuiWindow* const window = find_window(*m_context.imgui_host.get_imgui_context(), record.window_id);
         const std::string_view   label  = get_shown_label(recorder.get_label(record));
         if ((window != nullptr) && !label.empty()) {
@@ -747,7 +755,8 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     std::filesystem::path       partial_path = path;
     partial_path += ".partial";
     nlohmann::json       summary       = make_view_summary(m_context.menu_window.get_game());
-    summary["items"] = list_items();
+    summary["items"]          = list_items(Item_filter::all);
+    summary["disabled_items"] = list_items(Item_filter::disabled);
     summary["map_window"] = make_map_window_summary(m_context.map_window);
     if (!summary["map_window"].is_null()) {
         const std::optional<Tile_coordinate> hover_tile = m_context.map_window.get_hover_tile_position();

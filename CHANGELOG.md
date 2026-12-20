@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::net`: `get_ipv4_scope()` (`local_address.hpp`) tells whether an IPv4 address is private or one of the Internet (`doc/erhe/net.md` "Addresses").
 - `erhe::net`: `Port_mapping` (`port_mapping.hpp`) opens a port in the router by NAT-PMP or UPnP, renews it and closes it; not on Android (`doc/erhe/net.md` "Port mapping"). New dependencies miniupnpc and libnatpmp, from vcpkg.
 - `erhe::net`: encrypted connections with a key that both ends have and without certificates: `Shared_key` (`shared_key.hpp`), `Server::listen()` and `Client::connect()` with one; a server keeps at most `Server::max_handshake_count` connections without a finished TLS handshake and drops the oldest for one more (`doc/erhe/net.md` "Shared key", "Encryption").
 - `erhe::net`: `get_local_addresses()` (`local_address.hpp`) lists the addresses of this computer that others can connect to (`doc/erhe/net.md` "Addresses").

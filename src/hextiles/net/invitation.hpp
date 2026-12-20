@@ -18,8 +18,11 @@ enum class Host_access : unsigned int {
 // Where the players of a host can be
 enum class Host_reach : unsigned int {
     local_network = 0,
-    internet // the router opens the port; only with Host_access::by_invitation
+    opened_by_router, // hextiles asks the router for the port; only with Host_access::by_invitation, as the next one
+    forwarded_by_hand // the host has set up the router and gives the public address
 };
+
+[[nodiscard]] auto get_required_access(Host_reach reach, Host_access access) -> Host_access; // the access, or the one that the reach needs
 
 constexpr std::size_t max_invitation_length = 400; // bytes
 
@@ -34,6 +37,19 @@ public:
 
     [[nodiscard]] auto operator==(const Invitation& other) const -> bool = default;
 };
+
+// Where players elsewhere find a host whose port is forwarded by hand
+class Public_address
+{
+public:
+    std::string        address; // a name or an IPv4 address
+    std::optional<int> port;    // of the router, when it is another one than that of the lobby
+
+    [[nodiscard]] auto operator==(const Public_address& other) const -> bool = default;
+};
+
+// "<address>" or "<address>:<port>", by the rules of an invitation, but without IPv6, which a lobby does not listen to
+[[nodiscard]] auto parse_public_address(std::string_view text) -> std::optional<Public_address>;
 
 // 26 digits and letters (Crockford base32: no I, L, O and U) in groups of 4
 [[nodiscard]] auto make_key_text (const erhe::net::Shared_key& key) -> std::string;

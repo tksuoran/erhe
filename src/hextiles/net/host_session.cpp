@@ -68,6 +68,7 @@ auto c_str(const Host_result result) -> const char*
         case Host_result::nobody_is_there:  return "No player is there";
         case Host_result::seat_not_open:    return "The game does not wait for this player";
         case Host_result::no_key:           return "The computer could not make a key for the invitation";
+        case Host_result::bad_public_address: return "The public address is no name or IPv4 address";
         default:                            return "?";
     }
 }

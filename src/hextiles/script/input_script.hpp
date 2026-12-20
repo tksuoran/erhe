@@ -49,6 +49,11 @@ private:
         failed
     };
 
+    enum class Item_filter : unsigned int {
+        all = 0,
+        disabled
+    };
+
     // Items are found in a frame that was recorded on request
     enum class Item_phase : unsigned int {
         record = 0,
@@ -94,7 +99,7 @@ private:
 
     // The center of an item that can be clicked and has stayed at its place for a frame
     [[nodiscard]] auto find_item      (const nlohmann::json& arguments) -> std::optional<glm::vec2>;
-    [[nodiscard]] auto list_items     () const -> nlohmann::json; // the window and the label of each item of the recorded frame
+    [[nodiscard]] auto list_items     (Item_filter filter) const -> nlohmann::json; // the window and the label of each item of the recorded frame
     [[nodiscard]] auto find_item_now  (const nlohmann::json& arguments) const -> std::optional<glm::vec2>;
     [[nodiscard]] auto find_record_now(const nlohmann::json& arguments) const -> const erhe::imgui::Item_record*;
 

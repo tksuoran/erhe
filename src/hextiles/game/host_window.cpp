@@ -74,6 +74,15 @@ void change_default(int& value, const int from, const int to)
     return fmt::format("{}:{}", address, port);
 }
 
+void local_address_warning(const Public_address& public_address)
+{
+    if (erhe::net::get_ipv4_scope(public_address.address) == erhe::net::Ipv4_scope::local) {
+        ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
+        ImGui::TextWrapped("This is a private address: players elsewhere can not reach it, except in the same VPN");
+        ImGui::PopStyleColor();
+    }
+}
+
 // The lobby listens to IPv4 only (Host_settings::address)
 void find_addresses(std::vector<std::string>& out_addresses)
 {
@@ -116,7 +125,7 @@ Host_window::Host_window(
     m_settings.player_name  = "Player 1";
     m_settings.port         = default_port;
     m_settings.player_limit = minimum_player_count;
-    set_initial_placement("", 0.36f, 0.88f);
+    set_initial_placement("", 0.36f, 0.94f);
     hide_window();
 }
 
@@ -127,6 +136,7 @@ void Host_window::open()
     m_settings.port        = last.host_port  .value_or(m_settings.port);
     m_settings.access      = last.host_access.value_or(m_settings.access);
 
+    set_public_address(last.public_address.value_or(m_settings.public_address));
     set_reach(last.host_reach.value_or(m_settings.reach));
 
     check_name();
@@ -208,13 +218,24 @@ void Host_window::set_turn_limit(const int seconds)
 
 void Host_window::set_access(const Host_access access)
 {
-    m_settings.access = (m_settings.reach == Host_reach::internet) ? Host_access::by_invitation : access;
+    m_settings.access = get_required_access(m_settings.reach, access);
 }
 
 void Host_window::set_reach(const Host_reach reach)
 {
     m_settings.reach = reach;
     set_access(m_settings.access);
+}
+
+void Host_window::set_public_address(const std::string& text)
+{
+    m_settings.public_address = text;
+    check_public_address();
+}
+
+void Host_window::check_public_address()
+{
+    m_public_address = parse_public_address(m_settings.public_address);
 }
 
 auto Host_window::is_observer() const -> bool
@@ -427,9 +448,34 @@ auto Host_window::invitation_imgui(const std::string& address, const int port, c
 
 void Host_window::internet_imgui(const erhe::net::Shared_key& key)
 {
+    ImGui::SeparatorText("For Players Elsewhere, over the Internet");
+    ImGui::PushID("internet"); // the address can be one of those above
+    const std::optional<Public_address>& public_address = m_game.get_public_address();
+    if (public_address.has_value()) {
+        forwarded_imgui(public_address.value(), key);
+    } else {
+        router_imgui(key);
+    }
+    ImGui::PopID();
+}
+
+void Host_window::forwarded_imgui(const Public_address& public_address, const erhe::net::Shared_key& key)
+{
+    const int lobby_port  = m_game.get_host_port();
+    const int router_port = public_address.port.value_or(lobby_port);
+    static_cast<void>(invitation_imgui(public_address.address, router_port, key));
+    if (router_port == lobby_port) {
+        ImGui::TextWrapped("Your router has to forward TCP port %d to this computer. Hextiles does not check it.", lobby_port);
+    } else {
+        ImGui::TextWrapped("Your router has to forward its TCP port %d to port %d of this computer. Hextiles does not check it.", router_port, lobby_port);
+    }
+    local_address_warning(public_address);
+}
+
+void Host_window::router_imgui(const erhe::net::Shared_key& key)
+{
     using erhe::net::Port_mapping_state;
     const erhe::net::Port_mapping_status status = m_game.get_internet_status();
-    ImGui::SeparatorText("For Players Elsewhere, over the Internet");
     switch (status.state) {
         case Port_mapping_state::closed:
         case Port_mapping_state::closing: {
@@ -491,27 +537,69 @@ void Host_window::settings_imgui()
     if (!is_observer() && ImGui::InputText("Your Name", &m_settings.player_name)) {
         check_name();
     }
+    ImGui::SetNextItemWidth(80.0f);
     ImGui::InputInt("Port", &m_settings.port, 0, 0);
+    ImGui::SameLine(0.0f, 16.0f);
+    ImGui::SetNextItemWidth(100.0f);
     ImGui::SliderInt("Player Limit", &m_settings.player_limit, minimum_player_count, max_player_count, "%d", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SameLine(0.0f, 16.0f);
+    ImGui::SetNextItemWidth(60.0f);
     int turn_limit = static_cast<int>(m_settings.turn_limit.count());
     if (ImGui::InputInt("Seconds for a Turn", &turn_limit, 0, 0)) {
         set_turn_limit(turn_limit);
     }
     ImGui::SetItemTooltip("For AI agents and bots; a human has no limit. 0 is no limit.");
-    bool is_open_to_internet = m_settings.reach == Host_reach::internet;
-    if (ImGui::Checkbox("Open to Internet", &is_open_to_internet)) {
-        set_reach(is_open_to_internet ? Host_reach::internet : Host_reach::local_network);
-    }
-    ImGui::SetItemTooltip("Asks the router to let players elsewhere connect to this game, until you leave it. They need an invitation.");
-    ImGui::SameLine(0.0f, 16.0f);
-    ImGui::BeginDisabled(is_open_to_internet);
+    reach_imgui();
+    ImGui::BeginDisabled(m_settings.reach != Host_reach::local_network);
     bool is_invitation_required = m_settings.access == Host_access::by_invitation;
     if (ImGui::Checkbox("Require Invitation", &is_invitation_required)) {
         set_access(is_invitation_required ? Host_access::by_invitation : Host_access::open);
     }
     ImGui::SetItemTooltip("Only who has the invitation from the lobby can join, and the connection is encrypted. hextiles_agent can not join such a game.");
     ImGui::EndDisabled();
+    if ((m_settings.reach == Host_reach::forwarded_by_hand) && !is_lobby_open()) { // the lobby shows it with the invitations
+        public_address_imgui();
+    }
     ImGui::EndDisabled();
+}
+
+void Host_window::reach_imgui()
+{
+    class Choice
+    {
+    public:
+        Host_reach  reach;
+        const char* label;
+        const char* tooltip;
+    };
+    constexpr std::array<Choice, 3> c_choices{{
+        {Host_reach::local_network,     "Own Network",       "For players in the same network"},
+        {Host_reach::opened_by_router,  "Open to Internet",  "Asks the router to let players elsewhere connect to this game, until you leave it. They need an invitation."},
+        {Host_reach::forwarded_by_hand, "Port Forwarded by Hand", "For players elsewhere, when you have forwarded the port in the settings of your router. The router is not asked. They need an invitation."}
+    }};
+    for (const Choice& choice : c_choices) {
+        if (choice.reach != c_choices.front().reach) {
+            ImGui::SameLine(0.0f, 16.0f);
+        }
+        if (ImGui::RadioButton(choice.label, m_settings.reach == choice.reach)) {
+            set_reach(choice.reach);
+        }
+        ImGui::SetItemTooltip("%s", choice.tooltip);
+    }
+}
+
+void Host_window::public_address_imgui()
+{
+    ImGui::SetNextItemWidth(320.0f);
+    if (ImGui::InputTextWithHint("Public Address", "Address or address:port", &m_settings.public_address)) {
+        check_public_address();
+    }
+    ImGui::SetItemTooltip("The address of your router on the Internet, or a name that leads to it. With a port when the router forwards another one than that of the lobby.");
+    if (m_public_address.has_value()) {
+        local_address_warning(m_public_address.value());
+    } else if (!m_settings.public_address.empty()) {
+        ImGui::TextColored(warning_color, "Not a host name or an IPv4 address, alone or with :port");
+    }
 }
 
 void Host_window::parameters_imgui()
@@ -624,6 +712,7 @@ void Host_window::start_imgui()
 {
     const bool is_open    = is_lobby_open();
     const bool is_name_ok = m_is_name_valid || is_observer();
+    const bool is_reach_ok = (m_settings.reach != Host_reach::forwarded_by_hand) || m_public_address.has_value();
     if (is_open) {
         const int  player_count = static_cast<int>(m_game.get_host_session()->get_lobby().player_names.size());
         const bool can_start    = (player_count >= minimum_player_count) && (m_layout_result == Setup_result::ok);
@@ -640,7 +729,7 @@ void Host_window::start_imgui()
             m_game.request_leave();
         }
     } else {
-        ImGui::BeginDisabled(!is_name_ok);
+        ImGui::BeginDisabled(!is_name_ok || !is_reach_ok);
         if (ImGui::Button("Open Lobby", button_size)) {
             open_lobby();
         }
@@ -651,6 +740,8 @@ void Host_window::start_imgui()
 
     if (!is_name_ok) {
         ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
+    } else if (!is_open && !is_reach_ok) {
+        ImGui::TextColored(warning_color, "Enter the public address, or choose Own Network");
     } else if (m_layout_result != Setup_result::ok) {
         ImGui::TextColored(bad_color, "%s", c_str(m_layout_result));
     } else if (!m_definition_error.empty()) {

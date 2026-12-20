@@ -71,6 +71,15 @@ auto is_public_address(const in_addr& address) -> bool
     );
 }
 
+auto get_ipv4_scope(const std::string& address) -> Ipv4_scope
+{
+    in_addr ipv4{};
+    if (inet_pton(AF_INET, address.c_str(), &ipv4) != 1) {
+        return Ipv4_scope::not_ipv4;
+    }
+    return is_public_address(ipv4) ? Ipv4_scope::internet : Ipv4_scope::local;
+}
+
 auto get_local_addresses() -> std::vector<Local_address>
 {
     std::vector<Local_address> addresses;

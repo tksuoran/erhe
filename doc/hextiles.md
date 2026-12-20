@@ -36,7 +36,7 @@ leave (`Game::request_join()` and the like), and the next `update()` carries the
 2. The computer of the host lets others in at TCP port 34567. Windows asks for this when the first lobby opens: allow
    private networks. On Linux open the port in the firewall when one is on, for example `sudo ufw allow 34567/tcp`. The
    others need no open port.
-   For players elsewhere see "Open to the Internet".
+   For players elsewhere see "Forwarding a port by hand" and "Open to the Internet".
 3. The host chooses Host Game, sets Player Limit to 2 - 4 and opens the lobby, which shows the addresses of the
    computer.
 4. The others choose Join Game, enter one of these addresses and the port, and connect.
@@ -50,7 +50,7 @@ when the host leaves, so a host who is out of the game stays until it is over.
 | Window | For |
 | --- | --- |
 | Menu | Host Game, Join Game, Continue Game, Replays, the editors, Battle Oracle |
-| Host Game | Name, port, number of players, whether an invitation is required and the game is open to the Internet, parameters and map of the game; the lobby |
+| Host Game | Name, port, number of players, whether an invitation is required and how players elsewhere reach the game, parameters and map of the game; the lobby |
 | Join Game | Name, address and port, or an invitation; the lobby; the games to come back to |
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
 | Game | Whose turn it is, the turns left, End Round, who is away or out, Resign, Battle Oracle, Leave Game |
@@ -268,28 +268,64 @@ game is meant to be. For a person who can only hear it, each field can be filled
 
 - `Host_session::open()` makes a key of 128 random bits for each lobby (`Host_settings::access`, `get_key()`), and a game that goes on gets a new one. Every connection to it is encrypted and needs the key
   ("Shared key" in [erhe/net.md](erhe/net.md)), also those of the bots of the host and of a player who comes back, whose key is in the rejoin file beside the token.
-- The key is a secret like the token: it is in no log, recording, message or view, the lobby does not show it, and Join Game shows it as dots. `connection.json` has only whether an invitation is required.
-- `parse_invitation()` (`net/invitation.hpp`) takes any text and refuses what is longer than 400 bytes, has a port outside 1 to 65535, an address with other characters than those of a name or an IPv4 address, or a key that is
+- The key is a secret like the token: it is in no log, recording, message or view, the lobby does not show it, and Join Game shows it as dots. `connection.json` has no key, only whether an invitation is required.
+- `parse_invitation()` (`net/invitation.hpp`) takes any text, and refuses what is longer than 400 bytes, has a port outside 1 to 65535, an address with other characters than those of a name or an IPv4 address, or a key that is
   not complete. An IPv6 address stands in brackets.
 - A wrong key looks the same to a client as a wrong address or port, and the message names all three. A client without a key is disconnected before the host sends anything; its message says
   that the host can require an invitation.
 - Continue Game requires an invitation when the last hosted game did. A game that starts by itself (`--headless --continue`) is open, since it has no window to copy an invitation from.
 - `hextiles_agent` joins only games without a key.
 
+## Players elsewhere
+
+Host Game has one choice for who can reach the game, stored like Require Invitation (`Host_reach`):
+
+| Choice | For |
+| --- | --- |
+| Own Network | The first one. Players in the same network |
+| Open to Internet | Hextiles asks the router to open the port while the game is there ("Open to the Internet") |
+| Port Forwarded by Hand | The host has forwarded the port in the settings of the router and enters the public address ("Forwarding a port by hand") |
+
+The last two turn Require Invitation on and keep it on (`get_required_access()`); `Game::open_host()` sees to it whatever asks for the lobby. With each of them the lobby has a part For Players Elsewhere below its own addresses.
+Players in the same network take one of the other invitations in each case.
+
+## Forwarding a port by hand
+
+This is safer than UPnP. With UPnP on, every program and every device in the network can open any port of the router without being asked: a camera, a television, or malware. A rule made by hand opens one
+port to one computer, and UPnP and NAT-PMP can stay off for the whole network. The names of the settings differ between routers; look for "port forwarding", "virtual server" or "NAT".
+
+1. Give the computer of the host a fixed address: in the settings of the router, at DHCP, reserve the address that the computer has now. Otherwise the rule leads to another computer one day.
+2. Add one rule: protocol TCP only, external port 34567, to the address of this computer, internal port 34567 (the port in Host Game). Forward no range of ports, and do not make the computer the "DMZ" or "exposed host".
+   The external port can be another one.
+3. Let the port in at the firewall of the computer, as for players in the same network ("Playing on two or more computers"). With Windows this can need the same for public networks when the network is marked as one.
+4. Look up the public address of the router in its settings, at the Internet or WAN status. When that address starts with 10, 192.168, 172.16 - 172.31 or 100.64 - 100.127, or is not the one that the Internet sees, the router is behind another one
+   or the provider shares one address among its customers, and forwarding does not help: ask the provider for a public address, or let a player elsewhere host.
+5. In Host Game choose Port Forwarded by Hand and enter the address in Public Address, with `:port` when the external port is another one than that of the lobby. A name from a dynamic DNS service works too, and stays right when the address changes.
+   Open the lobby, and send the invitation of the part For Players Elsewhere.
+6. Keep Require Invitation in mind when you host for the own network only: as long as the rule is on, a game without a key at this port is open to everybody on the Internet.
+7. Turn the rule off in the router, or remove it, when nobody plays.
+
+- `parse_public_address()` (`net/invitation.hpp`) takes a name or an IPv4 address by the rules of an invitation, alone or with a port, and refuses IPv6, which the lobby does not listen to. With any other text Open Lobby is disabled.
+- Hextiles asks no router and no service on the Internet, neither for the address nor whether the port is open: the lobby says what the router has to forward, and that nobody has checked it. A port is not tested well
+  from the own network, since many routers do not lead their own public address back into it; ask a player elsewhere to connect.
+- A private address gets a warning and is taken all the same: in a VPN it is the right one.
+- Continue Game shows the invitation for players elsewhere too when the last hosted game was forwarded by hand and the game has a key. This opens nothing: the rule is in the router already.
+- The public address is stored in `connection.json`, also while another choice is made. It is in no log, view, recording or message; who joins with it has it in the own `connection.json` and rejoin file.
+
 ## Open to the Internet
 
-Host Game has the option Open to Internet, off at first and stored like Require Invitation, which it turns on and keeps on. When the lobby is open, hextiles asks the router to lead a port of
-its public address to the lobby, and the lobby has a part For Players Elsewhere that shows how it goes: the address and the port with a Copy Invitation of their own, or why the port is not open and what to do about it, with
-Try Again. The port of the router can be another one than that of the lobby. Players in the same network take one of the other invitations in each case.
+With Open to Internet the host sets up nothing by hand but UPnP or NAT-PMP. When the lobby is open, hextiles asks the router to lead a port of
+its public address to the lobby, and the part For Players Elsewhere shows how it goes: the address and the port with a Copy Invitation of their own, or why the port is not open and what to do about it, with
+Try Again. The port of the router can be another one than that of the lobby.
 
 - The router has to allow it: turn on UPnP or NAT-PMP in its settings. A firewall on the computer of the host has to let the port of the lobby in, as for players in the same network.
-- Without UPnP and NAT-PMP forward the port by hand in the router, Require Invitation, and put the public address in place of the own one in the text of the invitation.
+- Without UPnP and NAT-PMP forward the port by hand ("Forwarding a port by hand").
 - The port is closed by Close Lobby, Leave Game, Back to Menu and the end of the program. A game with a winner keeps it until the host leaves. After a crash it stays open until the lease of an hour ends;
   do not host a game without a key at this port in that time.
 - Only a game with a key is ever opened: `Internet_port::open()` (`net/internet_port.hpp`) takes the `Host_session` and refuses one that has none or does not listen.
 - The lobby of Continue Game never opens the port by itself, whatever is stored, so that nobody is surprised by an open port. When the game has a key its lobby has the button Open Port in Router, as has
-  every lobby with a key that is not open to the Internet. The button is for this lobby only and stores nothing.
-- The Game window says Open to the Internet, or that it is not any more. A changed public address is shown in the lobby, where the old invitation stops being right. The public address is in no log, view, recording or setting of the host;
+  every other lobby with a key, but for one whose port is forwarded by hand. The button is for this lobby only and stores nothing.
+- The Game window says Open to the Internet, or that it is not any more. A changed public address is shown in the lobby, where the old invitation stops being right. The public address that the router tells is in no log, view, recording or setting of the host;
   who joins with it has it in the rejoin file.
 - A run with `--script`, `--headless`, `--frames` or the environment variable `ERHE_AUTOMATED_TEST` never asks the router of the network. It asks the test router of `ERHE_TEST_ROUTER`
   (`<SSDP port>,<NAT-PMP port>[,<lease in seconds>]` at 127.0.0.1), which is asked in every run that has the variable, or fails with "no test router". `scripts/hextiles_fake_router.py` plays one.
@@ -1213,7 +1249,7 @@ step has another value). The log names each step and the reason when one fails.
 
 | Step | Does |
 | --- | --- |
-| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `require_invitation` and `open_to_internet` (false unless given, whatever is stored), `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`) and `map_size` of One Land Mass (`64x36`, `96x54`, `128x72`) |
+| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `require_invitation` and `open_to_internet` (false unless given, whatever is stored), `public_address` (chooses Port Forwarded by Hand; the log has the step), `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`) and `map_size` of One Land Mass (`64x36`, `96x54`, `128x72`) |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
 | `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `open_seats` (how many players the lobby of a game that goes on waits for), `internet` (the state of "Open to the Internet": `closed`, `asking`, `open`, `failed`, `lost`, `closing`), `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `min_messages`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message), `recap` (the recap is shown), `recap_playing`, `min_recap_position` |
 | `{"replay_to": <position>}` | Pauses the replay and goes to the position, a count of commands, once the recording has it |
@@ -1235,7 +1271,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"hold_shift": true}` | Presses Shift and holds it until `false` releases it |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, `free_names` the names that a refusal offers, and `end_text` why the session ended as Join Game tells it; `internet` the state, the failure and the external port of "Open to the Internet", without the address; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low` and `hit_points`, which are null unless `enemy_health` is `shown`; each own unit also has `building` and `build_rounds_left`, a city `can_produce`, the types that it can make at any technology; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `recap` the turn recap (`is_available`, `is_shown`, `is_playing`, `position`, `end`, `speed`, `is_at_turn_start`); `is_reviewing`, `has_own_definitions` (those of the open game are not those of the program), `recording_path`, `recording_error`, `marks` the settings of the View menu (`has_move_marks`, `has_health_bars`, `has_production`, `has_city_names`, `has_fuel_range`), the `products` of the cities that the map shows, each with its `city`, `type` and `percent`, the `moving_units` that have a move point mark, and `fuel_range` with its `unit`, `reach_count` and `return_count` (hexes without that of the unit) or null; `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the zoom for which the SVG icons were drawn (`icon_zoom`, 0 without them), the hex in its center (`center_tile`), the tips of the `triangles` at the top, the bottom, the left and the right edge, in pixels of the map window, or null, the hex under the pointer, its terrain tile and its distance from the selected unit (`hover_distance`), or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, `free_names` the names that a refusal offers, and `end_text` why the session ended as Join Game tells it; `internet` the state, the failure and the external port of "Open to the Internet", without the address; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low` and `hit_points`, which are null unless `enemy_health` is `shown`; each own unit also has `building` and `build_rounds_left`, a city `can_produce`, the types that it can make at any technology; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `recap` the turn recap (`is_available`, `is_shown`, `is_playing`, `position`, `end`, `speed`, `is_at_turn_start`); `is_reviewing`, `has_own_definitions` (those of the open game are not those of the program), `recording_path`, `recording_error`, `marks` the settings of the View menu (`has_move_marks`, `has_health_bars`, `has_production`, `has_city_names`, `has_fuel_range`), the `products` of the cities that the map shows, each with its `city`, `type` and `percent`, the `moving_units` that have a move point mark, and `fuel_range` with its `unit`, `reach_count` and `return_count` (hexes without that of the unit) or null; `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the zoom for which the SVG icons were drawn (`icon_zoom`, 0 without them), the hex in its center (`center_tile`), the tips of the `triangles` at the top, the bottom, the left and the right edge, in pixels of the map window, or null, the hex under the pointer, its terrain tile and its distance from the selected unit (`hover_distance`), or null; `items` the window and the label of each ImGui item, and `disabled_items` those that can not be used |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -1256,4 +1292,5 @@ in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its
 the explosion, the refusal, and what a player is told who does not see the gun; then a unit hides in sight of the other player, comes up and is disbanded, and others build a road, a fortress and a bridge, and the gun breaks the road.
 `--only-invitation` hosts with Require Invitation: a client without a key and one with the key of an earlier lobby are refused, one that pastes the invitation plays a turn with a bot in the game, comes back as a new process and joins again when the
 game goes on from its recording, and no file but the rejoin file has the key. `--only-internet` hosts with Open to Internet and a router that `scripts/hextiles_fake_router.py` plays: a run without it asks nobody, a port that
-another computer has, the invitation, a lost and a changed address, a router that refuses, the port closed by Leave Game, Close Lobby and the end of the program, and a game that goes on after its host was killed.
+another computer has, the invitation, a lost and a changed address, a router that refuses, the port closed by Leave Game, Close Lobby and the end of the program, and a game that goes on after its host was killed; then with Port Forwarded by Hand: texts that are no public address, the invitations with and without a port, a private address,
+a game that goes on, and that the router is not asked and no file but `connection.json` has the address.

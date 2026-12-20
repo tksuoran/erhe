@@ -1,5 +1,7 @@
 #include "invitation.hpp"
 
+#include "erhe_net/local_address.hpp"
+
 #include <fmt/format.h>
 
 #include <algorithm>
@@ -7,6 +9,7 @@
 #include <charconv>
 #include <cstdint>
 #include <system_error>
+#include <utility>
 
 namespace hextiles {
 
@@ -86,6 +89,64 @@ constexpr int              max_port            = 65535;
     return ((result.ec == std::errc{}) && (port >= 1) && (port <= max_port)) ? std::optional<int>{port} : std::nullopt;
 }
 
+class Place
+{
+public:
+    std::string_view   address; // without brackets
+    std::optional<int> port;
+    bool               is_ipv6{false};
+};
+
+// "<address>" or "<address>:<port>", an IPv6 address in brackets
+[[nodiscard]] auto parse_place(const std::string_view text) -> std::optional<Place>
+{
+    Place             place;
+    const bool        has_brackets = text.starts_with('[');
+    const std::size_t end          = std::min(text.find(has_brackets ? ']' : ':'), text.size());
+    std::string_view  rest         = text.substr(end);
+    place.is_ipv6 = has_brackets;
+    place.address = text.substr(0, end);
+    if (has_brackets) {
+        if (rest.empty()) {
+            return std::nullopt;
+        }
+        place.address.remove_prefix(1);
+        rest         .remove_prefix(1);
+    }
+    if ((place.address.size() > max_address_length) || !(has_brackets ? is_ipv6_address(place.address) : is_host_name(place.address))) {
+        return std::nullopt;
+    }
+    if (!rest.empty()) {
+        place.port = rest.starts_with(':') ? parse_port(rest.substr(1)) : std::nullopt;
+        if (!place.port.has_value()) {
+            return std::nullopt;
+        }
+    }
+    return place;
+}
+
+}
+
+auto get_required_access(const Host_reach reach, const Host_access access) -> Host_access
+{
+    return (reach == Host_reach::local_network) ? access : Host_access::by_invitation;
+}
+
+auto parse_public_address(const std::string_view text) -> std::optional<Public_address>
+{
+    if (text.size() > max_invitation_length) {
+        return std::nullopt;
+    }
+    const std::optional<Place> place = parse_place(trim(text));
+    if (!place.has_value() || place.value().is_ipv6) {
+        return std::nullopt;
+    }
+    std::string address{place.value().address};
+    const bool  is_number = address.find_first_not_of("0123456789.") == std::string::npos;
+    if (is_number && (erhe::net::get_ipv4_scope(address) == erhe::net::Ipv4_scope::not_ipv4)) { // a typing error, not a name
+        return std::nullopt;
+    }
+    return Public_address{.address = std::move(address), .port = place.value().port};
 }
 
 auto make_key_text(const erhe::net::Shared_key& key) -> std::string
@@ -159,27 +220,17 @@ auto parse_invitation(const std::string_view text) -> std::optional<Invitation>
     if (text.size() > max_invitation_length) {
         return std::nullopt;
     }
-    std::string_view rest  = trim(text);
-    std::string_view place = take_word(rest);
-    if (is_program_word(place)) {
-        place = take_word(rest);
+    std::string_view rest = trim(text);
+    std::string_view word = take_word(rest);
+    if (is_program_word(word)) {
+        word = take_word(rest);
     }
-    const std::size_t colon = place.rfind(':');
-    if (colon == std::string_view::npos) {
+    const std::optional<Place>                 place = parse_place(word);
+    const std::optional<erhe::net::Shared_key> key   = parse_key_text(rest);
+    if (!place.has_value() || !place.value().port.has_value() || !key.has_value()) {
         return std::nullopt;
     }
-    std::string_view address = place.substr(0, colon);
-    const bool has_brackets = (address.size() > 2) && (address.front() == '[') && (address.back() == ']');
-    if (has_brackets) {
-        address = address.substr(1, address.size() - 2);
-    }
-    const bool                                 is_address = (address.size() <= max_address_length) && (has_brackets ? is_ipv6_address(address) : is_host_name(address));
-    const std::optional<int>                   port       = parse_port(place.substr(colon + 1));
-    const std::optional<erhe::net::Shared_key> key        = parse_key_text(rest);
-    if (!is_address || !port.has_value() || !key.has_value()) {
-        return std::nullopt;
-    }
-    return Invitation{.address = std::string{address}, .port = port.value(), .key = key.value()};
+    return Invitation{.address = std::string{place.value().address}, .port = place.value().port.value(), .key = key.value()};
 }
 
 } // namespace hextiles

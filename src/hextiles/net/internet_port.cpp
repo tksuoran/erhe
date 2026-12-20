@@ -70,9 +70,8 @@ auto get_failure_text(const erhe::net::Port_mapping_failure failure) -> const ch
         case Port_mapping_failure::bad_answer:        return "The answer of the router can not be used. Forward the port by hand in its settings.";
         case Port_mapping_failure::refused:           return "The router refuses. Allow UPnP or NAT-PMP for this computer in its settings, or forward the port by hand there.";
         case Port_mapping_failure::port_taken:        return "Other computers have this port and the next ones in the router. Close the lobby and choose another port.";
-        case Port_mapping_failure::permanent_only:    return "The router opens ports for good only, so the port could stay open after the game. Forward it by hand in its settings, and end that after the game.";
-        case Port_mapping_failure::no_public_address: return "The router has no public address: it is behind another router, or the provider shares one address among its customers. "
-                                                             "Ask the provider for a public address, or let a player elsewhere host.";
+        case Port_mapping_failure::permanent_only:    return "The router opens ports for good only. Forward the port by hand in its settings, and end that after the game.";
+        case Port_mapping_failure::no_public_address: return "The router has no public address: it is behind another one, or the provider shares one. Ask the provider, or let a player elsewhere host.";
     }
     return "";
 }

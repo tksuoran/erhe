@@ -63,6 +63,7 @@ public:
     void set_turn_limit  (int seconds);
     void set_access      (Host_access access);
     void set_reach       (Host_reach reach); // the Internet also requires an invitation
+    void set_public_address(const std::string& text); // for Host_reach::forwarded_by_hand, chosen or not
     void set_parameters  (const Game_parameters& parameters);
     void open_lobby      ();
     void on_continue_opened(const std::string& file_name); // the lobby of a game that goes on from this file
@@ -81,12 +82,17 @@ private:
     void land_map_size_imgui();
     void start_imgui     ();
     void addresses_imgui ();
+    void reach_imgui     ();
+    void public_address_imgui();
     void internet_imgui  (const erhe::net::Shared_key& key);
+    void forwarded_imgui (const Public_address& public_address, const erhe::net::Shared_key& key);
+    void router_imgui    (const erhe::net::Shared_key& key);
     auto invitation_imgui(const std::string& address, int port, const erhe::net::Shared_key& key) -> bool; // a line with the button; true when it is pressed
     void make_land_map   ();
     void update_game     (); // after a change of the map or the parameters
     void update_layout   ();
     void check_name      (); // after a change of the name
+    void check_public_address();
 
     [[nodiscard]] auto is_lobby_open() const -> bool;
     [[nodiscard]] auto is_continued () const -> bool; // the own lobby is the one of a game that goes on
@@ -101,6 +107,7 @@ private:
 
     Host_settings   m_settings;
     bool            m_is_name_valid{true};
+    std::optional<Public_address> m_public_address; // of m_settings, empty when its text is none
     Map_choice      m_map_choice   {Map_choice::map_editor};
     Land_map_size   m_land_map_size{Land_map_size::size_64x36};
     Game_parameters m_parameters;

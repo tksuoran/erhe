@@ -102,7 +102,7 @@ public:
     // Opens the lobby of a recorded game that has no winner; the replays window tells why when it can not go on.
     // The port of the last hosted game unless given, and 60 seconds for the turns of agents and bots. Who can join is as in the last hosted
     // game unless given; a game that starts by itself is open, since there is no window to take an invitation from.
-    // It is never opened to the Internet by itself: the lobby has a button.
+    // It is never opened to the Internet by itself: the lobby has a button. A port forwarded by hand needs none: the lobby has its invitation.
     void request_continue(
         const std::filesystem::path& path,
         std::optional<int>           port,
@@ -115,7 +115,8 @@ public:
     [[nodiscard]] auto can_add_bot() const -> bool;
     [[nodiscard]] auto get_bot_count() const -> std::size_t; // of this process
     [[nodiscard]] auto get_host_port() const -> int; // of the last own lobby
-    void open_to_internet(); // the own lobby or game, which has to have a key; also to ask the router once more
+    [[nodiscard]] auto get_public_address() const -> const std::optional<Public_address>&; // of the last own lobby, when its port is forwarded by hand
+    void open_to_internet(); // the own lobby or game, which has to have a key and no port forwarded by hand; also to ask the router once more
     [[nodiscard]] auto get_internet_status() const -> erhe::net::Port_mapping_status;
     [[nodiscard]] auto is_observer() const -> bool; // this computer hosts and has no seat
     [[nodiscard]] auto is_reviewing() const -> bool; // a recording from a file is shown
@@ -281,6 +282,7 @@ private:
     Map_view_source*          m_source       {&m_control};
     int                       m_bot_count    {0}; // joined so far, for their seeds
     int                       m_host_port    {0}; // of the own host session; the bots use it too
+    std::optional<Public_address> m_public_address; // of the own host session, while its port is forwarded by hand
     Start_policy              m_start_policy {Start_policy::by_hand};
     View_settings_store       m_view_settings_store;
     double                    m_time_s       {0.0};  // of the last update()

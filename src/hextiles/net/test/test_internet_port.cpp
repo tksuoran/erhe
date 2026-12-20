@@ -54,7 +54,7 @@ TEST_F(Internet_port_test, opens_for_a_host_that_listens_and_has_a_key_only)
     EXPECT_FALSE(internet_port.open(host, port));
     EXPECT_FALSE(has_asked());
 
-    open(Host_settings{.reach = Host_reach::internet});
+    open(Host_settings{.reach = Host_reach::opened_by_router});
     EXPECT_FALSE(internet_port.open(host, port)) << "the host has no key";
     EXPECT_FALSE(has_asked());
     host.close();

@@ -44,7 +44,8 @@ Groups; without an --only-* option all of them run:
                  turn with a bot in the game, comes back as a new process, and joins the game when it goes on; where the key is stored
   --only-internet a host with Open to Internet and a router that scripts/hextiles_fake_router.py plays on this computer: a port that others
                  have, the invitation for players elsewhere, a changed and a lost address, a router that refuses, the port is closed when the game,
-                 the lobby and the program end, a game that goes on; no real router is asked
+                 the lobby and the program end, a game that goes on; then Port Forwarded by Hand: the public address that is refused or taken, its
+                 invitation, a private address, a game that goes on; no router is asked for it, and no real one at all
   --only-launcher scripts/hextiles_agents.py with scripts/hextiles_fake_claude.py in place of claude, against a host that observes: the
                  directories and commands of --dry-run, what is refused, a game of two stand-ins of which one ends its session early and
                  is started again, the table at the end, the isolation flags, a game of three with a player who is out, a stop by
@@ -3801,6 +3802,7 @@ def play_invited_games(host, client, players):
 
 PUBLIC_ADDRESS = "203.0.113.7"  # of the fake router; the documentation addresses lead nowhere
 OTHER_PUBLIC_ADDRESS = "203.0.113.8"
+FORWARDED_ADDRESS = "203.0.113.9"  # what a host types who has forwarded the port by hand
 NEIGHBOR = ("192.0.2.20", 80, 1000)  # what another computer has opened in the router
 
 
@@ -3808,6 +3810,78 @@ def copy_last_invitation(host, name):
     """The one for players elsewhere comes after those of the local addresses."""
     labels = [label for window, label in host.view["items"] if window == "Host Game"]
     return copy_invitation(host, name, labels.count("Copy Invitation") - 1)
+
+
+def enter_public_address(host, text, *steps):
+    """Pastes it, since the log has the steps."""
+    path = host._path("address.txt")
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text)
+    view = host.play({"load_clipboard": path}, {"paste": {"item": "Public Address", "window": "Host Game"}}, *steps)
+    os.remove(path)
+    return view
+
+
+def play_forwarded_games(start_host, client, players, router, port):
+    """The host forwards the port by hand: the router of the test answers, and is never asked."""
+    router.change(has_nat_pmp=True, refuses=False, address=PUBLIC_ADDRESS, entries={}, requests=[])
+    host = start_host("forwarding host")
+    host.play(click("Host Game", "Menu"), {"wait": {"item": {"item": "Open Lobby"}}}, {"enter": {"item": "Port", "text": str(port)}},
+              click("Port Forwarded by Hand", "Host Game"), {"wait": {"item": {"item": "Public Address"}}})
+    host.screenshot("10_no_address")
+    disabled = ["Host Game", "Open Lobby"]
+    check(disabled in host.view["disabled_items"] and ["Host Game", "Require Invitation"] in host.view["disabled_items"], "without a public address no lobby can be opened, and the invitation is required")
+    view = enter_public_address(host, "http://203.0.113.9", {"screenshot": host._path("11_no_address_of_a_host.png")})
+    check(disabled in view["disabled_items"], "and none with a text that is no address")
+    enter_public_address(host, f"{FORWARDED_ADDRESS}:40000", {"screenshot": host._path("12_settings.png")}, click("Open Lobby", "Host Game"),
+                         {"wait": {"state": "lobby", "item": {"item": "Copy Invitation"}}})
+    stored = last_connection(host)
+    check(stored["public_address"] == f"{FORWARDED_ADDRESS}:40000" and stored["forwarded_by_hand"] is True and stored["open_to_internet"] is False and stored["require_invitation"] is True,
+          "the address is stored, and requires an invitation")
+    host.screenshot("13_lobby")
+    labels = [label for _, label in host.view["items"]]
+    check("Open Port in Router" not in labels and "Try Again" not in labels, "its lobby has no button for the router")
+    local_invitation = copy_invitation(host, "local")
+    invitation = copy_last_invitation(host, "forwarded")
+    check(invitation.split()[1] == f"{FORWARDED_ADDRESS}:40000" and invitation.split()[2] == local_invitation.split()[2], "the last invitation has the address, its port and the key")
+    check(local_invitation.split()[1].endswith(f":{port}") and FORWARDED_ADDRESS not in local_invitation, "the others are for the own network")
+
+    # The client takes the place of a player elsewhere: the rule of the router leads it to this computer
+    client = Player("client elsewhere", client.executable, client.working_directory, "hextiles_verify_internet_client_2")
+    players.append(client)
+    client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Connect"}}}, {"enter": {"item": "Your Name", "text": "Bob"}})
+    view = paste_invitation(client, invitation.replace(f"{FORWARDED_ADDRESS}:40000", f"127.0.0.1:{port}"), click("Connect", "Join Game"), {"wait": {"state": "lobby"}})
+    check(view["lobby"][-1] == "Bob", "its key lets a player in")
+    host.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    finish_turn(host, client)
+    row_count = len(recording_paths(host.working_directory))
+    host.stop()
+    client.play({"wait": {"state": "closed"}})
+
+    # Continue Game takes the stored address, and the port of the lobby without one
+    host = start_host("forwarding host 2")
+    open_replays(host, row_count)
+    view = host.play(click("Continue", "Replays"), {"wait": {"state": "lobby", "item": {"item": "Copy Invitation"}}})
+    check("Open Port in Router" not in [label for _, label in view["items"]], "the lobby of a game that goes on has no button for the router either")
+    host.screenshot("14_continued")
+    check(copy_last_invitation(host, "continued").split()[1] == f"{FORWARDED_ADDRESS}:40000", "and has the invitation for players elsewhere")
+    host.play(click("Close Lobby", "Host Game"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}}, click("Host Game", "Menu"), {"wait": {"item": {"item": "Public Address"}}})
+    enter_public_address(host, FORWARDED_ADDRESS, click("Open Lobby", "Host Game"), {"wait": {"state": "lobby", "item": {"item": "Copy Invitation"}}})
+    check(copy_last_invitation(host, "same_port").split()[1] == f"{FORWARDED_ADDRESS}:{port}", "without a port it is the one of the lobby")
+    host.play(click("Close Lobby", "Host Game"), {"wait": {"state": "closed"}})
+    found = [name for directory in (host.working_directory, client.working_directory) for name in find_text(directory, (FORWARDED_ADDRESS,))]
+    check(found == [os.path.join("state", "hextiles", "connection.json")], f"only the settings have the public address: {found}")
+
+    # A private address is taken, for a VPN; a script needs an address too; another choice forgets nothing
+    view = host.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": PARAMETERS, "public_address": "100.64.0.9"}}, {"wait": {"state": "lobby", "item": {"item": "Copy Invitation"}}})
+    host.screenshot("15_private")
+    check(copy_last_invitation(host, "private").split()[1] == f"100.64.0.9:{port}", "a private address gets its invitation too")
+    host.play(click("Close Lobby", "Host Game"), {"wait": {"state": "closed"}}, click("Own Network", "Host Game"), click("Require Invitation", "Host Game"), click("Open Lobby", "Host Game"),
+              {"wait": {"state": "lobby", "item": {"item": "Close Lobby"}}})
+    stored = last_connection(host)
+    check(stored["public_address"] == "100.64.0.9" and stored["forwarded_by_hand"] is False and stored["open_to_internet"] is False and stored["require_invitation"] is False, "Own Network keeps the address for the next time")
+    check(not router.requests and not router.entries, "the router was never asked")
+    check(host.quit() == 0 and client.quit() == 0, "both quit")
 
 
 def play_internet_games(host, client, players):
@@ -3913,6 +3987,8 @@ def play_internet_games(host, client, players):
 
         found = [name for directory in directories for name in find_text(directory, (PUBLIC_ADDRESS, OTHER_PUBLIC_ADDRESS))]
         check(not found, f"no log, view, recording or setting has the public address: {found}")
+
+        play_forwarded_games(start_host, client, players, router, port)
     finally:
         router.close()
 

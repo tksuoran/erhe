@@ -414,19 +414,24 @@ void Game::carry_out(const Host_request& request)
     }
     m_start_policy = Start_policy::by_hand;
     if (is_valid_player_name(request.settings.player_name)) { // an observer needs none
-        m_connection_store.remember_host(request.settings.player_name, request.settings.port, request.settings.access, request.settings.reach);
+        m_connection_store.remember_host(request.settings.player_name, request.settings.port, request.settings.access, request.settings.reach, request.settings.public_address);
     }
     m_host_window.on_lobby_opened(open_host(std::move(tiles), request.settings));
 }
 
 auto Game::open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings) -> Host_result
 {
+    std::optional<Public_address> public_address;
+    if (settings.reach == Host_reach::forwarded_by_hand) {
+        public_address = parse_public_address(settings.public_address);
+        if (!public_address.has_value()) {
+            return Host_result::bad_public_address;
+        }
+    }
     std::unique_ptr<Host_session> session = std::make_unique<Host_session>(std::move(tiles));
     Host_session* const           host    = session.get();
     settings.recording_directory = m_recording_directory;
-    if (settings.reach == Host_reach::internet) {
-        settings.access = Host_access::by_invitation;
-    }
+    settings.access = get_required_access(settings.reach, settings.access);
     set_session(std::move(session));
     m_host_session = host;
     m_session->set_lobby_handler(
@@ -442,9 +447,10 @@ auto Game::open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings)
     host->set_recording_handler([this]() -> void { m_replay_control.on_recording_grew(); });
     m_control.set_session(m_session.get());
     m_host_port = settings.port;
+    m_public_address = std::move(public_address);
     m_bot_count = 0;
     const Host_result result = host->open(settings);
-    if ((result == Host_result::ok) && (settings.reach == Host_reach::internet)) {
+    if ((result == Host_result::ok) && (settings.reach == Host_reach::opened_by_router)) {
         open_to_internet();
     }
     return result;
@@ -452,9 +458,14 @@ auto Game::open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings)
 
 void Game::open_to_internet()
 {
-    if (m_host_session != nullptr) {
+    if ((m_host_session != nullptr) && !m_public_address.has_value()) {
         m_internet_port.open(*m_host_session, m_host_port);
     }
+}
+
+auto Game::get_public_address() const -> const std::optional<Public_address>&
+{
+    return m_public_address;
 }
 
 auto Game::get_internet_status() const -> erhe::net::Port_mapping_status
@@ -481,6 +492,11 @@ void Game::carry_out(const Continue_request& request)
         ? Host_access::open
         : m_connection_store.get_settings().host_access.value_or(Host_access::open);
     settings.access = request.access.value_or(default_access);
+    const Connection_settings& stored = m_connection_store.get_settings();
+    if ((settings.access == Host_access::by_invitation) && (stored.host_reach == Host_reach::forwarded_by_hand) && stored.public_address.has_value()) {
+        settings.reach          = Host_reach::forwarded_by_hand; // opens nothing; the router has its rule already
+        settings.public_address = stored.public_address.value();
+    }
     m_start_policy = request.start_policy;
     const Host_result result = open_host(tiles, settings);
     if (result != Host_result::ok) {

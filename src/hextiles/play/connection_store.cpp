@@ -61,7 +61,14 @@ void Connection_store::load()
         m_settings.host_access = json["require_invitation"].get<bool>() ? Host_access::by_invitation : Host_access::open;
     }
     if (json.contains("open_to_internet") && json["open_to_internet"].is_boolean()) {
-        m_settings.host_reach = json["open_to_internet"].get<bool>() ? Host_reach::internet : Host_reach::local_network;
+        m_settings.host_reach = json["open_to_internet"].get<bool>() ? Host_reach::opened_by_router : Host_reach::local_network;
+    }
+    if (json.contains("forwarded_by_hand") && json["forwarded_by_hand"].is_boolean() && json["forwarded_by_hand"].get<bool>()) {
+        m_settings.host_reach = Host_reach::forwarded_by_hand; // also when both are set: this one opens nothing
+    }
+    m_settings.public_address = read_string(json, "public_address");
+    if (m_settings.public_address.has_value() && !parse_public_address(m_settings.public_address.value()).has_value()) {
+        m_settings.public_address.reset();
     }
     if (m_settings.player_name.has_value() && !is_valid_player_name(m_settings.player_name.value())) {
         m_settings.player_name.reset();
@@ -76,7 +83,11 @@ void Connection_store::save() const
     if (m_settings.port       .has_value()) { json["port"     ] = m_settings.port       .value(); }
     if (m_settings.host_port  .has_value()) { json["host_port"] = m_settings.host_port  .value(); }
     if (m_settings.host_access.has_value()) { json["require_invitation"] = (m_settings.host_access.value() == Host_access::by_invitation); }
-    if (m_settings.host_reach .has_value()) { json["open_to_internet"  ] = (m_settings.host_reach .value() == Host_reach::internet); }
+    if (m_settings.host_reach .has_value()) {
+        json["open_to_internet" ] = (m_settings.host_reach.value() == Host_reach::opened_by_router);
+        json["forwarded_by_hand"] = (m_settings.host_reach.value() == Host_reach::forwarded_by_hand);
+    }
+    if (m_settings.public_address.has_value()) { json["public_address"] = m_settings.public_address.value(); }
     std::error_code error;
     std::filesystem::create_directories(m_path.parent_path(), error);
     if (error || !erhe::file::write_file_via_temp(m_path, json.dump(1, ' ', false, nlohmann::json::error_handler_t::replace))) {
@@ -84,13 +95,20 @@ void Connection_store::save() const
     }
 }
 
-void Connection_store::remember_host(const std::string& player_name, const int port, const Host_access access, const Host_reach reach)
+void Connection_store::remember_host(
+    const std::string& player_name,
+    const int          port,
+    const Host_access  access,
+    const Host_reach   reach,
+    const std::string& public_address
+)
 {
     load();
     m_settings.player_name = player_name;
     m_settings.host_port   = port;
     m_settings.host_access = access;
     m_settings.host_reach  = reach;
+    m_settings.public_address = parse_public_address(public_address).has_value() ? std::optional<std::string>{public_address} : std::nullopt;
     save();
 }
 
