@@ -42,7 +42,9 @@ private:
     void turn_imgui    (const Player_view& view);
     void turn_limit_imgui(const Player_view& view);
     void count_imgui   (std::span<const Player_count> counts, int player);
-    void commands_imgui();
+    void commands_imgui(const Player_view& view);
+    void end_round_imgui(const Player_view& view); // asks first when a city produces nothing
+    [[nodiscard]] auto get_idle_city_count(const Player_view& view) const -> int;
     void messages_imgui(); // opens the window of the messages, with how many are not read
     void players_imgui (const Player_view& view);
     void leave_imgui   ();

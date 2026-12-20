@@ -53,7 +53,7 @@ when the host leaves, so a host who is out of the game stays until it is over.
 | Host Game | Name, port, number of players, whether an invitation is required and how players elsewhere reach the game, parameters and map of the game; the lobby |
 | Join Game | Name, address and port, or an invitation; the lobby; the games to come back to |
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
-| Game | Whose turn it is, the turns left, End Round, who is away or out, Resign, Battle Oracle, Leave Game |
+| Game | Whose turn it is, the turns left, End Round (it asks first when a city produces nothing, and a click on the name of one goes there), who is away or out, Resign, Battle Oracle, Leave Game |
 | Replay | For a host that observes: where it is in the game, the pace and whose eyes ("Observing a game") |
 | Selection | The selected hex and its units, also the carried ones, with hit points (hp), move points (mp) and fuel (fu); production and name of a city; capturing a city, loading and unloading, hiding, building and disbanding |
 | Reports | What happened; a click shows the place |

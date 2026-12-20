@@ -28,6 +28,8 @@ constexpr const char* outcome_popup         = "Game Over###outcome"; // one popu
 constexpr const char* disconnected_popup    = "Disconnected###outcome";
 constexpr const char* resign_popup          = "Resign the game?";
 constexpr const char* resign_other_popup    = "Resign another player?";
+constexpr const char* idle_cities_popup     = "Cities without production";
+constexpr int         max_shown_idle_cities = 8;
 constexpr float       column_spacing = 16.0f; // between two texts in one line
 
 [[nodiscard]] auto get_popup_button_size() -> ImVec2
@@ -93,7 +95,7 @@ void Game_window::imgui()
     own_definitions_note(m_game);
     if (view != nullptr) {
         turn_imgui(*view);
-        commands_imgui();
+        commands_imgui(*view);
         messages_imgui();
         players_imgui(*view);
     }
@@ -292,7 +294,70 @@ void Game_window::count_imgui(const std::span<const Player_count> counts, const 
     }
 }
 
-void Game_window::commands_imgui()
+auto Game_window::get_idle_city_count(const Player_view& view) const -> int
+{
+    const Tiles& tiles = *m_game.get_control().get_tiles();
+    return static_cast<int>(std::count_if(
+        view.own_units.begin(),
+        view.own_units.end(),
+        [&tiles](const Unit& unit) -> bool { return is_city(tiles, unit) && (unit.production == Unit_none); }
+    ));
+}
+
+void Game_window::end_round_imgui(const Player_view& view)
+{
+    Player_control& control = m_game.get_control();
+    if (ImGui::Button("End Round", ImVec2{-1.0f, ImGui::GetFrameHeight() * 1.3f})) {
+        m_game.show_now();
+        if (get_idle_city_count(view) > 0) {
+            ImGui::OpenPopup(idle_cities_popup);
+        } else {
+            control.end_round();
+        }
+    }
+
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+    if (!ImGui::BeginPopupModal(idle_cities_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        return;
+    }
+    Game_parameters parameters;
+    parameters.protection_turn_count = view.parameters.protection_turn_count;
+    const bool is_last_round = view.round >= get_round_count(parameters, view.turn);
+    const int  idle_count    = get_idle_city_count(view);
+    ImGui::TextColored(
+        warning_color, "%d cit%s nothing. End the %s anyway?", idle_count, (idle_count == 1) ? "y produces" : "ies produce", is_last_round ? "turn" : "round"
+    );
+    ImGui::TextDisabled("Click a city to go to it:");
+    int shown_count = 0;
+    for (const Unit& unit : view.own_units) {
+        if (!is_city(*control.get_tiles(), unit) || (unit.production != Unit_none)) {
+            continue;
+        }
+        if (shown_count == max_shown_idle_cities) {
+            ImGui::TextDisabled("and %d more", idle_count - shown_count);
+            break;
+        }
+        ++shown_count;
+        ImGui::PushID(static_cast<int>(unit.id));
+        if (ImGui::Selectable(unit.name.empty() ? "City" : unit.name.c_str())) { // closes the popup
+            control.pick_unit(unit.id);
+        }
+        ImGui::PopID();
+    }
+    ImGui::Spacing();
+    if (ImGui::Button("End Anyway", get_popup_button_size())) {
+        control.end_round();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    // The question is over when the time of the turn is
+    if (ImGui::Button("Go Back", get_popup_button_size()) || !control.is_own_turn()) {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
+void Game_window::commands_imgui(const Player_view& view)
 {
     Player_control& control       = m_game.get_control();
     const int       waiting_count = control.get_waiting_count();
@@ -310,10 +375,7 @@ void Game_window::commands_imgui()
         m_game.show_now();
         control.select_next(Search_direction::next);
     }
-    if (ImGui::Button("End Round", ImVec2{-1.0f, ImGui::GetFrameHeight() * 1.3f})) {
-        m_game.show_now();
-        control.end_round();
-    }
+    end_round_imgui(view);
     ImGui::EndDisabled();
     const int  new_count        = control.get_reports().get_new_count();
     const bool has_waiting_unit = control.is_own_turn() && (waiting_count > 0);

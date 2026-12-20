@@ -454,9 +454,26 @@ def is_round_over(before, after):
     return (after["turn"], after["round"], after["current_player"]) != (before["turn"], before["round"], before["current_player"])
 
 
+def press_end_round(view):
+    """The steps that end the round; the program asks first when a city produces nothing."""
+    if all(city["production"] for city in cities(view)):
+        return [click("End Round", "Game")]
+    return [click("End Round", "Game"), {"wait": {"item": "End Anyway"}}, click("End Anyway")]
+
+
+def check_idle_cities(player):
+    """End Round names the cities that produce nothing, and leads to one of them."""
+    before = player.view
+    idle = [city for city in cities(before) if not city["production"]]
+    view = player.play(click("End Round", "Game"), {"wait": {"item": "End Anyway"}}, {"screenshot": player._path("05_idle_cities.png")}, click("Go Back"))
+    check(len(idle) > 0 and not is_round_over(before, view), f"End Round asks first when {len(idle)} cities produce nothing, and Go Back stays in the round")
+    view = player.play(click("End Round", "Game"), {"wait": {"item": "End Anyway"}}, click(idle[-1]["name"]))
+    check(view["selected_unit"] == idle[-1]["id"] and not is_round_over(before, view), f"a click on {idle[-1]['name']} selects the city")
+
+
 def end_round(player):
     before = player.view
-    view = player.play(click("End Round", "Game"))
+    view = player.play(*press_end_round(player.view))
     check(is_round_over(before, view), f"End Round ends round {before['round']} of turn {before['turn']}")
     return view
 
@@ -539,7 +556,7 @@ def use_transport(player):
     city = next(city for city in cities(player.view) if "Transport" in city["can_produce"] and city["location"] in settlers)
     set_production(player, city, "Transport")
     while player.view["is_own_turn"] and not units_of_type(player.view, "Transport"):
-        player.play(click("End Round", "Game"))
+        player.play(*press_end_round(player.view))
     transport = next(iter(units_of_type(player.view, "Transport")), None)
     settler = next((unit for unit in units_of_type(player.view, "Settler") if unit["location"] == city["location"]), None)
     check(transport is not None and settler is not None and player.view["is_own_turn"], "a transport and a settler are in the city")
@@ -560,7 +577,7 @@ def use_transport(player):
 def finish_turn(player, other):
     while player.view["is_own_turn"]:
         before = player.view
-        player.play(click("End Round", "Game"))
+        player.play(*press_end_round(player.view))
         if not is_round_over(before, player.view):
             raise RuntimeError("the round does not end")
     return other.play({"wait": {"own_turn": True}})
@@ -602,11 +619,12 @@ def run(host, client, port):
     set_production(host, cities(host.view)[0], "Infantry")
     move_settler(host)
     skip_unit(host)
+    check_idle_cities(host)
     end_round(host)
     check_keys_of_the_windows(host)
     capture_city(host)
     while host.view["is_own_turn"] and not units_of_type(host.view, "Infantry"):
-        host.play(click("End Round", "Game"))
+        host.play(*press_end_round(host.view))
     check(len(units_of_type(host.view, "Infantry")) > 0, "the city has produced Infantry")
     view = finish_turn(host, client)
     check(view["turn"] == 1 and view["current_player"] == 1 and view["selected_unit"] != 0, "the turn goes to the client with a unit selected")
@@ -973,7 +991,7 @@ class Table:
         player = self.current()
         while player.view["is_own_turn"]:
             before = player.view
-            player.play(click("End Round", "Game"))
+            player.play(*press_end_round(player.view))
             if not is_round_over(before, player.view):
                 raise RuntimeError(f"the round of {player.name} does not end: {player.view['message']}")
         self.update(player)
@@ -1426,7 +1444,8 @@ def observe(host, client, players):
     check(view["player"] == 0 and len(view["own_units"]) > 0, "the human plays")
     turn = view["turn"]
     while client.view["turn"] == turn:
-        client.play({"wait": {"own_turn": True}}, click("End Round", "Game"), {"wait": {"own_turn": True}})
+        client.play({"wait": {"own_turn": True}})
+        client.play(*press_end_round(client.view), {"wait": {"own_turn": True}})
     check(client.view["turn"] == turn + 1, "and the bot has its turn")
     leave_game(host)
     client.play({"wait": {"state": "closed"}}, click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
@@ -1527,7 +1546,8 @@ def record_games(host, client):
     view = host.play(click("Start", "Host Game"), {"wait": {"item": {"item": "Leave Game", "window": "Game"}}})
     running_path = os.path.join(host.working_directory, view["recording_path"])
     check(len(recording_paths(host.working_directory)) == 2 and running_path != path and running_path.endswith(".jsonl"), "a game with a human is recorded too, in a file of its own")
-    client.play({"wait": {"own_turn": True}}, click("End Round", "Game"), {"wait": {"own_turn": True}})
+    client.play({"wait": {"own_turn": True}})
+    client.play(*press_end_round(client.view), {"wait": {"own_turn": True}})
     view = host.play({"open_recording": running_path}, {"wait": {"replays_message": "still being played"}})
     check(not view["is_reviewing"] and view["state"] == "playing", "the file of a game that runs is refused, and the game goes on")
     check("still being played" in view["replays"]["message"], f"with the reason: {view['replays']['message']}")
@@ -1807,7 +1827,7 @@ def check_products(host):
     first, second = cities(host.view)[:2]
     set_production(host, first, "Infantry")
     set_production(host, second, "H. Panzer")
-    view = host.play(click("End Round", "Game"), {"wait": {"own_turn": True}})
+    view = host.play(*press_end_round(host.view), {"wait": {"own_turn": True}})
     away = {"point_map": {"x": 5, "y": 5}}
     select_unit(host, first)
     for zoom in (1.0, 3.0, 6.0):
@@ -1853,7 +1873,7 @@ def check_fuel_range(host):
     check(host.view["marks"]["fuel_range"] is None, "a settler has no fuel range")
     set_production(host, cities(host.view)[0], "Fighter")
     while not units_of_type(host.view, "Fighter"):
-        host.play(click("End Round", "Game"), {"wait": {"own_turn": True}})
+        host.play(*press_end_round(host.view), {"wait": {"own_turn": True}})
     fighter = units_of_type(host.view, "Fighter")[0]
     select_unit(host, fighter)
     fuel_range = host.view["marks"]["fuel_range"]
