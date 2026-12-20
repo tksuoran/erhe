@@ -38,6 +38,11 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - Try what came on 2026-12-20: the question of End Round, the windows Units and Cities, and the progress that a change of the product loses (R6). Say whether
   None may keep progress, and whether the first zoom of the map should follow the scale of the display.
 
+- Try the names of cities (free ones have names, the owner renames, the others see a new name when they see the hex) and the power saving: say whether bots of this
+  computer are too slow while the window has no focus, where each gives at most 30 commands a second (`doc/hextiles.md` "Frame rate and power saving").
+
+- Run hextiles on Vulkan and look for `Selected present mode VK_PRESENT_MODE_FIFO_KHR` in `logs/log.txt`: the vsync setting was measured on Metal only.
+
 - Listen to the sounds on a real device (on macOS the device opens since 2026-12-20): the loops of units and cities, the loop that pauses during an
   explosion, the default volume of 70 %, the units that move in a replay (`doc/hextiles.md` "Sound").
 
