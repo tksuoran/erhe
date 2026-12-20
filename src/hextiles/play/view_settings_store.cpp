@@ -92,6 +92,9 @@ View_settings_store::View_settings_store(const std::filesystem::path& path)
     if (json.contains("ui_font_size") && json["ui_font_size"].is_number()) {
         m_settings.ui_font_size = std::clamp(json["ui_font_size"].get<float>(), smallest_ui_font_size, largest_ui_font_size);
     }
+    if (json.contains("tile_set") && json["tile_set"].is_string() && !json["tile_set"].get_ref<const std::string&>().empty()) {
+        m_settings.tile_set = json["tile_set"].get<std::string>();
+    }
     m_saved_settings = m_settings;
 }
 
@@ -119,7 +122,8 @@ void View_settings_store::save()
         {"svg_icons",        m_settings.svg_icons   == Mark_display::on},
         {"recap_at_turn_start", m_settings.recap_start == Recap_start::at_once},
         {"recap_speed",         c_str(m_settings.recap_speed)},
-        {"ui_font_size",        m_settings.ui_font_size}
+        {"ui_font_size",        m_settings.ui_font_size},
+        {"tile_set",            m_settings.tile_set}
     };
     std::error_code error;
     std::filesystem::create_directories(m_path.parent_path(), error);

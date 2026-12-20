@@ -30,7 +30,10 @@ Groups; without an --only-* option all of them run:
   --only-tileset the terrain sets: a set that scripts/hextiles_tileset/enlarge.py makes from classic, scale 1 enlarged 2, 4 and 8
                  times, draws the map as classic does, within 1 of 255, at zooms below, at and between its scales, and at the level
                  that the zoom chooses: terrain and grid, markers, sprites, and units at the start of a game; a set made with
-                 --mark shows the scale that is sampled; the sets are written into the working directory of the run and removed after it
+                 --mark shows the scale that is sampled, also in the terrain images of the windows; Tile Set of the Settings window
+                 and the script step switch a running process, which then draws as a fresh one; an unknown set gives classic;
+                 the setting is kept for the next start; the sets are written into the working directories of the run and
+                 removed after it
   --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
                  script sets; the options; a map that the window shows more than once (needs numpy and Pillow); the sounds that
                  belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
@@ -2896,8 +2899,63 @@ def check_tileset_editor(classic, enlarged):
             worst = max(worst, compare_tileset_maps(classic, enlarged, f"markers_{zoom}_{offset[0]}_{offset[1]}", steps,
                                                     f"markers, edges, the hover marker and sprites at zoom {zoom} offset {offset}"))
     for player in (classic, enlarged):
-        player.play({"map_markers": []}, {"map_sprites": []}, click("Back to Menu", "Map Tool"), {"wait": {"item": {"item": "Host Game"}}})
+        player.play({"map_markers": []}, {"map_sprites": []})
+    worst = max(worst, check_tileset_switch(classic, enlarged))
+    check_tileset_window_images(classic, enlarged)
+    for player in (classic, enlarged):
+        player.play(click("Back to Menu", "Map Tool"), {"wait": {"item": {"item": "Host Game"}}})
     return worst
+
+
+def largest_difference(reference, image):
+    """The largest difference of a channel, 255 for images of other sizes."""
+    if image.shape != reference.shape:
+        return 255
+    return int(abs(image.astype(int) - reference.astype(int)).max())
+
+
+def check_tileset_switch(classic, enlarged):
+    """The script step switches classic to the enlarged set and back in one process, which then draws as a fresh process with that set."""
+    worst = 0
+    offset = (3.3, 7.6)
+    for zoom in (8.0, 1.0):
+        before = map_image(classic, f"switch_classic_{zoom}", map_view(zoom, offset))
+        reference = map_image(enlarged, f"switch_reference_{zoom}", map_view(zoom, offset))
+        view = classic.play({"tile_set": TILESET_NAME})
+        check(view["tile_set"] == TILESET_NAME, f"zoom {zoom}: the step switches to {TILESET_NAME}: {view['tile_set']}")
+        image = map_image(classic, f"switch_enlarged_{zoom}", map_view(zoom, offset))
+        largest = largest_difference(reference, image)
+        worst = max(worst, largest)
+        scale = classic.view["map_window"]["terrain_scale"]
+        check(largest <= 1 and scale == int(zoom), f"and draws as a fresh process with the set, largest difference {largest} of 255, level {scale}")
+        view = classic.play({"tile_set": "classic"})
+        image = map_image(classic, f"switch_back_{zoom}", map_view(zoom, offset))
+        largest = largest_difference(before, image)
+        scale = classic.view["map_window"]["terrain_scale"]
+        check(view["tile_set"] == "classic" and largest <= 1 and scale == 1,
+              f"back to classic it draws as before, largest difference {largest} of 255, level {scale}")
+    return worst
+
+
+def outside_map(player, name):
+    """A screenshot of the whole window with the map window black."""
+    import numpy
+    from PIL import Image
+    path = player._path(name + ".png")
+    view = player.play({"screenshot": path})
+    image = numpy.array(Image.open(path).convert("RGB"))
+    x, y = (int(value) for value in view["map_window"]["position"])
+    width, height = (int(value) for value in view["map_window"]["size"])
+    image[y:y + height, x:x + width] = 0
+    return image
+
+
+def check_tileset_window_images(classic, enlarged):
+    """The terrain images of the windows, here of the Terrain Palette: those of 28 x 24 pixels come from scale 2 of the enlarged set, the same pixels."""
+    reference = outside_map(classic, "windows_classic")
+    image = outside_map(enlarged, "windows_enlarged")
+    largest = largest_difference(reference, image)
+    check(largest <= 1, f"the terrain images of the windows of the enlarged set are those of classic, largest difference {largest} of 255")
 
 
 def check_tileset_game(classic, enlarged):
@@ -2931,6 +2989,48 @@ def check_tileset_marks(marked):
         x, y = map_center(marked.view["map_window"]["size"])
         color = tuple(int(value) for value in image[y, x])
         check(color == enlarge.MARK_COLORS[int(zoom)], f"zoom {zoom} samples the terrain of scale {int(zoom)}: the middle of the center hex is {color}")
+    import numpy
+    counts = {}
+    for tile_set in (TILESET_MARKED, "classic"):
+        if tile_set != TILESET_MARKED:
+            marked.play({"tile_set": tile_set})
+        image = outside_map(marked, f"windows_{tile_set}")
+        counts[tile_set] = {scale: int(numpy.all(image == color, axis=2).sum()) for scale, color in enlarge.MARK_COLORS.items()}
+    image_pixels = 2 * 14  # the images of the Terrain Palette have 2 pixels for each texel
+    shown = counts[TILESET_MARKED]
+    check(shown[2] > 0 and shown[1] == shown[4] == shown[8] == 0,
+          f"the terrain images of the windows, {image_pixels} pixels wide, sample scale 2 of the marked set: pixels of each scale {shown}")
+    check(not any(counts["classic"].values()), f"and after the switch to classic none of the marked colors: {counts['classic']}")
+
+
+def preset_tile_set(working_directory, name):
+    """The view settings of the working directory hold this set only, whatever an earlier run stored; returns the directory."""
+    path = os.path.join(working_directory, "state", "hextiles", "view.json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump({"tile_set": name}, file)
+    return working_directory
+
+
+def check_tileset_settings(classic):
+    """Tile Set of the Settings window lists the sets, switches to one and is stored; an unknown name gives classic."""
+    path = os.path.join(classic.working_directory, "state", "hextiles", "view.json")
+
+    def stored():
+        with open(path, encoding="utf-8") as file:
+            return json.load(file).get("tile_set")
+
+    view = classic.play()
+    check(view["tile_set"] == "classic" and {"classic", TILESET_NAME, TILESET_MARKED} <= set(view["tile_sets"]),
+          f"the process starts with classic and finds the sets {view['tile_sets']}")
+    view = classic.play(click("Settings", "Menu"), click("Tile Set", "Settings"), {"wait": {"item": "classic enlarged"}}, click("classic enlarged"),
+                        {"wait": {"item": "Tile Set"}})
+    classic.screenshot("tile_set_combo")
+    check(view["tile_set"] == TILESET_NAME and stored() == TILESET_NAME, f"Tile Set switches to the enlarged set and stores it: {view['tile_set']}, {stored()}")
+    view = classic.play(click("Tile Set", "Settings"), {"wait": {"item": "Classic"}}, click("Classic"), {"wait": {"item": "Tile Set"}}, click("Settings", "Menu"))
+    check(view["tile_set"] == "classic" and stored() == "classic", f"and back to classic: {view['tile_set']}, {stored()}")
+    view = classic.play({"tile_set": "no_such_set"})
+    check(view["tile_set"] == "classic" and stored() == "classic", f"an unknown set gives classic, which the view says and the file keeps: {view['tile_set']}, {stored()}")
 
 
 def check_tileset(executable, base_directory, players):
@@ -2944,23 +3044,41 @@ def check_tileset(executable, base_directory, players):
         return
     for target in targets:
         shutil.rmtree(target, ignore_errors=True)
+    classic_directory = directory + "_classic"
+    if os.path.islink(os.path.join(classic_directory, "res")):  # of a run before it had sets of its own
+        os.unlink(os.path.join(classic_directory, "res"))
+    classic_sets = make_tileset_working_directory(classic_directory)
+    links = [os.path.join(classic_sets, os.path.basename(target)) for target in targets]
     try:
         if not (make_tileset(sets, TILESET_NAME) and make_tileset(sets, TILESET_MARKED, "--mark")):
             return
-        make_working_directory(directory + "_classic")
-        classic = Player("classic", executable, directory + "_classic", "hextiles_verify_tileset")
+        for target, link in zip(targets, links):
+            if not os.path.lexists(link):
+                os.symlink(target, link)
+        classic = Player("classic", executable, preset_tile_set(classic_directory, "classic"), "hextiles_verify_tileset")
         players.append(classic)
-        enlarged = Player("enlarged", executable, directory, "hextiles_verify_tileset", environment={"ERHE_HEXTILES_TILE_SET": TILESET_NAME})
+        enlarged = Player("enlarged", executable, preset_tile_set(directory, TILESET_NAME), "hextiles_verify_tileset")
         players.append(enlarged)
+        check_tileset_settings(classic)
         worst = max(check_tileset_editor(classic, enlarged), check_tileset_game(classic, enlarged))
         print(f"     largest difference of all {worst} of 255; {enlarged._path('markers_4.83_3.3_7.6.png')}", flush=True)
+        classic.play({"tile_set": TILESET_NAME})
         for player in (classic, enlarged):
             check(player.quit() == 0, f"{player.name} ends without a failed step")
-        marked = Player("marked", executable, directory, "hextiles_verify_tileset_marked", environment={"ERHE_HEXTILES_TILE_SET": TILESET_MARKED})
+        restarted = Player("restarted", executable, classic_directory, "hextiles_verify_tileset_restarted")
+        players.append(restarted)
+        view = restarted.play(click("Map Editor", "Menu"), click("Elevation", "Map Generator"), map_view(8.0))
+        check(view["tile_set"] == TILESET_NAME and view["map_window"]["terrain_scale"] == 8,
+              f"the set is kept for the next start of the process: {view['tile_set']}, level {view['map_window']['terrain_scale']} at zoom 8")
+        check(restarted.quit() == 0, f"{restarted.name} ends without a failed step")
+        marked = Player("marked", executable, preset_tile_set(directory, TILESET_MARKED), "hextiles_verify_tileset_marked")
         players.append(marked)
         check_tileset_marks(marked)
         check(marked.quit() == 0, f"{marked.name} ends without a failed step")
     finally:
+        for link in links:
+            if os.path.islink(link):
+                os.unlink(link)
         for target in targets:
             if not os.path.islink(target):
                 shutil.rmtree(target, ignore_errors=True)

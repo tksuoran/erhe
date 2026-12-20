@@ -6,6 +6,8 @@
 #include "menu_window.hpp"
 #include "player_control.hpp"
 #include "script/view_summary.hpp"
+#include "settings_window.hpp"
+#include "tile_renderer.hpp"
 #include "tiles.hpp"
 
 #include "erhe_imgui/imgui_host.hpp"
@@ -193,6 +195,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("map_view"  )) { return run_map_view  (step.at("map_view"  )); }
     if (step.contains("map_sprites")) { return run_map_sprites(step.at("map_sprites")); }
     if (step.contains("map_markers")) { return run_map_markers(step.at("map_markers")); }
+    if (step.contains("tile_set"   )) { return run_tile_set   (step.at("tile_set"   )); }
     if (step.contains("point_map" )) { return run_point_map (step.at("point_map" )); }
     if (step.contains("click_map" )) { return run_click_map (step.at("click_map" )); }
     if (step.contains("drag_map"  )) { return run_drag_map  (step.at("drag_map"  )); }
@@ -608,6 +611,16 @@ auto Input_script::run_map_sprites(const nlohmann::json& arguments) -> Step_stat
     return Step_state::done;
 }
 
+// Done when the set is loaded, at the start of a frame
+auto Input_script::run_tile_set(const nlohmann::json& arguments) -> Step_state
+{
+    if (m_phase == 0) {
+        m_context.menu_window.get_settings_window().set_tile_set(arguments.get<std::string>());
+        m_phase = 1;
+    }
+    return m_context.tile_renderer.has_requested_terrain_set() ? Step_state::running : Step_state::done;
+}
+
 auto Input_script::run_map_markers(const nlohmann::json& arguments) -> Step_state
 {
     std::vector<Map_marker> markers;
@@ -794,6 +807,11 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     summary["items"]          = list_items(Item_filter::all);
     summary["disabled_items"] = list_items(Item_filter::disabled);
     summary["map_window"] = make_map_window_summary(m_context.map_window);
+    summary["tile_set"]   = m_context.tile_renderer.terrain_set_name();
+    summary["tile_sets"]  = nlohmann::json::array();
+    for (const Terrain_set_entry& set : m_context.tile_renderer.get_terrain_sets()) {
+        summary["tile_sets"].push_back(set.directory);
+    }
     if (!summary["map_window"].is_null()) {
         const std::optional<Tile_coordinate> hover_tile = m_context.map_window.get_hover_tile_position();
         const std::optional<int>             distance   = hover_tile.has_value() ? m_context.menu_window.get_game().get_map_presenter().get_distance(hover_tile.value()) : std::nullopt;

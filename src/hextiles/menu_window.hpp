@@ -52,6 +52,7 @@ public:
 
     [[nodiscard]] auto get_game         () -> Game&;
     [[nodiscard]] auto get_oracle_window() -> Oracle_window&;
+    [[nodiscard]] auto get_settings_window() -> Settings_window&;
 
 private:
     erhe::window::Input_event_handler& m_input_event_handler;

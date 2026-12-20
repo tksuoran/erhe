@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
 
 namespace hextiles {
 
@@ -44,6 +45,8 @@ constexpr float smallest_ui_font_size = 6.0f;
 constexpr float largest_ui_font_size  = 100.0f;
 constexpr float default_ui_font_size  = 16.0f;
 
+inline const std::string default_tile_set{"classic"}; // the terrain set that is always there
+
 [[nodiscard]] auto c_str   (Recap_speed speed) -> const char*;
 [[nodiscard]] auto get_rate(Recap_speed speed) -> double;
 
@@ -64,6 +67,7 @@ public:
     Recap_start     recap_start{Recap_start::by_hand};
     Recap_speed     recap_speed{Recap_speed::normal};
     float           ui_font_size{default_ui_font_size}; // of all windows, before the scale of the display
+    std::string     tile_set{default_tile_set}; // the directory name of the terrain set (doc/hextiles.md "Drawing the map")
 
     auto operator==(const View_settings& other) const -> bool = default;
 };

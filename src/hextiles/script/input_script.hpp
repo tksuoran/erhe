@@ -19,6 +19,7 @@ namespace hextiles {
 
 class Map_window;
 class Menu_window;
+class Tile_renderer;
 
 // Plays a JSON list of steps through the windows; the steps are described in doc/hextiles.md "Script"
 class Input_script
@@ -31,6 +32,7 @@ public:
         erhe::imgui::Imgui_host&                imgui_host;
         Map_window&                             map_window;
         Menu_window&                            menu_window;
+        Tile_renderer&                          tile_renderer;
         std::function<bool(const std::string&)> write_screenshot; // of the last frame
     };
 
@@ -80,6 +82,7 @@ private:
     [[nodiscard]] auto run_map_view  (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_map_sprites(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_map_markers(const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_tile_set   (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_point_map (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_click_map (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_drag_map  (const nlohmann::json& arguments) -> Step_state;

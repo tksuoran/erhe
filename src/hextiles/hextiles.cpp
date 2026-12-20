@@ -92,13 +92,6 @@ constexpr float hidden_update_time_s   = 1.0f / 30.0f; // a bot of this computer
     }
 }
 
-// ERHE_HEXTILES_TILE_SET chooses the terrain set for a test (doc/hextiles.md "Drawing the map")
-[[nodiscard]] auto get_terrain_set_name() -> std::string
-{
-    const char* const name = std::getenv("ERHE_HEXTILES_TILE_SET");
-    return ((name != nullptr) && (name[0] != '\0')) ? std::string{name} : std::string{"classic"};
-}
-
 [[nodiscard]] auto get_wait_time(const Frame_activity activity) -> float
 {
     switch (activity) {
@@ -186,13 +179,14 @@ public:
         , m_frame_log_window    {m_imgui_renderer, m_imgui_windows, m_logs}
         , m_performance_window  {m_imgui_renderer, m_imgui_windows}
         , m_tiles               {}
-        , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer, get_terrain_set_name()}
+        , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer}
         , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer}
         , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options))}
     {
         m_settings.imgui.font_size    = m_menu_window.get_game().get_view_settings().ui_font_size;
         m_settings.imgui.scale_factor = m_window.get_scale_factor();
         m_settings.apply_ui_font(m_imgui_renderer);
+        m_tile_renderer.request_terrain_set(m_menu_window.get_game().get_view_settings().tile_set); // loaded at the start of the first frame
 
         m_window.set_title(
             erhe::window::format_window_title("erhe HexTiles by Timo Suoranta", m_graphics_device.get_info().api_info)
@@ -297,6 +291,7 @@ public:
                     .imgui_host       = *m_imgui_windows.get_window_imgui_host(),
                     .map_window       = m_map_window,
                     .menu_window      = m_menu_window,
+                    .tile_renderer    = m_tile_renderer,
                     .write_screenshot = [this](const std::string& path) -> bool { return write_screenshot(path); }
                 },
                 m_options.script_path
@@ -382,6 +377,18 @@ public:
             return false;
         }
         return true;
+    }
+
+    // A name with no readable set has given "classic", which the setting then says
+    void use_loaded_terrain_set()
+    {
+        Game&         game     = m_menu_window.get_game();
+        View_settings settings = game.get_view_settings();
+        if (settings.tile_set != m_tile_renderer.terrain_set_name()) {
+            settings.tile_set = m_tile_renderer.terrain_set_name();
+            game.set_view_settings(settings);
+            game.save_view_settings();
+        }
     }
 
     void options_menu()
@@ -630,6 +637,9 @@ public:
                 m_text_renderer.set_font_size(command_buffer, get_map_text_font_size());
             }
             m_tile_renderer.prepare_unit_icons(command_buffer);
+            if (m_tile_renderer.apply_requested_terrain_set(command_buffer)) { // before Map_window::update_render_pass() sizes its texture for the set
+                use_loaded_terrain_set();
+            }
 
             std::vector<erhe::window::Input_event>& input_events = m_window.get_input_events();
 

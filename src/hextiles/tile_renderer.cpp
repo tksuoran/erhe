@@ -29,13 +29,20 @@
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cstdarg>
+#include <system_error>
 
 namespace hextiles {
 
 using erhe::graphics::Shader_stages;
 
 static const std::string c_default_terrain_set{"classic"};
+
+[[nodiscard]] static auto get_terrain_sets_directory() -> std::filesystem::path
+{
+    return std::filesystem::path{"res"} / "hextiles" / "tilesets";
+}
 
 constexpr size_t uint32_primitive_restart{0xffffffffu};
 constexpr size_t per_quad_vertex_count   {4}; // corner count
@@ -87,8 +94,7 @@ auto Tile_renderer::make_program(erhe::graphics::Shader_stages_prototype&& proto
 Tile_renderer::Tile_renderer(
     erhe::graphics::Device&         graphics_device,
     erhe::graphics::Command_buffer& init_command_buffer,
-    erhe::imgui::Imgui_renderer&    imgui_renderer,
-    const std::string&              terrain_set_name
+    erhe::imgui::Imgui_renderer&    imgui_renderer
 )
     : m_graphics_device      {graphics_device}
     , m_imgui_renderer       {imgui_renderer}
@@ -201,7 +207,8 @@ Tile_renderer::Tile_renderer(
 
     compose_tileset_texture(init_command_buffer);
     m_texture_heap = std::make_unique<erhe::graphics::Texture_heap>(m_graphics_device, *m_tileset_texture, m_nearest_sampler, &m_bind_group_layout, 2);
-    load_terrain_set(init_command_buffer, terrain_set_name);
+    load_terrain_set(init_command_buffer, c_default_terrain_set);
+    scan_terrain_sets();
 }
 
 Tile_renderer::~Tile_renderer() noexcept = default;
@@ -693,6 +700,65 @@ auto Tile_renderer::get_terrain_scales() const -> std::span<const int>
     return m_terrain_scales;
 }
 
+auto Tile_renderer::get_terrain_sets() const -> const std::vector<Terrain_set_entry>&
+{
+    return m_terrain_sets;
+}
+
+void Tile_renderer::scan_terrain_sets()
+{
+    m_terrain_sets.clear();
+    std::error_code error;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{get_terrain_sets_directory(), error}) {
+        if (!entry.is_directory(error)) {
+            continue;
+        }
+        const std::filesystem::path path = entry.path() / "tileset.json";
+        if (!std::filesystem::is_regular_file(path, error)) {
+            continue;
+        }
+        const std::string    text       = read_file_string(path.string().c_str());
+        const nlohmann::json definition = nlohmann::json::parse(text, nullptr, false);
+        if (definition.is_discarded() || !definition.is_object()) {
+            continue;
+        }
+        const std::string directory = entry.path().filename().string();
+        const std::string name      = (definition.contains("name") && definition["name"].is_string()) ? definition["name"].get<std::string>() : directory;
+        m_terrain_sets.push_back(Terrain_set_entry{.directory = directory, .name = name});
+    }
+    std::sort(
+        m_terrain_sets.begin(),
+        m_terrain_sets.end(),
+        [](const Terrain_set_entry& lhs, const Terrain_set_entry& rhs) -> bool { return lhs.directory < rhs.directory; }
+    );
+    log_tile_renderer->info("{} terrain sets in {}", m_terrain_sets.size(), get_terrain_sets_directory().string());
+}
+
+void Tile_renderer::request_terrain_set(const std::string& name)
+{
+    m_requested_terrain_set = name;
+}
+
+auto Tile_renderer::has_requested_terrain_set() const -> bool
+{
+    return m_requested_terrain_set.has_value();
+}
+
+auto Tile_renderer::apply_requested_terrain_set(erhe::graphics::Command_buffer& command_buffer) -> bool
+{
+    if (!m_requested_terrain_set.has_value()) {
+        return false;
+    }
+    ERHE_VERIFY(!m_can_blit && !m_vertex_buffer_range.has_value()); // no quads refer to the textures of the old set
+    const std::string name = std::move(m_requested_terrain_set.value());
+    m_requested_terrain_set.reset();
+    if (name == m_terrain_set_name) {
+        return false;
+    }
+    load_terrain_set(command_buffer, name); // the old textures are freed when the GPU has completed this frame
+    return true;
+}
+
 void Tile_renderer::load_terrain_set(erhe::graphics::Command_buffer& command_buffer, const std::string& name)
 {
     if (load_terrain_textures(command_buffer, name)) {
@@ -716,7 +782,7 @@ auto Tile_renderer::load_terrain_textures(erhe::graphics::Command_buffer& comman
         log_tile_renderer->error("Terrain set name '{}' is not a directory name", name);
         return false;
     }
-    const std::filesystem::path directory = std::filesystem::path{"res"} / "hextiles" / "tilesets" / name;
+    const std::filesystem::path directory = get_terrain_sets_directory() / name;
     const std::string           text      = read_file_string((directory / "tileset.json").string().c_str());
     nlohmann::json              definition = nlohmann::json::parse(text, nullptr, false);
     if (definition.is_discarded() || !definition.is_object() || !definition.contains("scales") || !definition["scales"].is_array()) {
@@ -1065,7 +1131,16 @@ auto Tile_renderer::icon_image(const Tile_unit& unit, const int image_scale) -> 
 
 auto Tile_renderer::terrain_image(const terrain_tile_t terrain_tile, const int image_scale) -> bool
 {
-    return tile_image(terrain_texture(1), 1, get_terrain_shape(terrain_tile), image_scale, "Tile_renderer::terrain_image()");
+    // The smallest scale whose tile has the pixels of the image, else the top one
+    const int texel_size = get_image_texel_size(image_scale);
+    int       scale      = m_terrain_scales.back();
+    for (const int candidate : m_terrain_scales) {
+        if (candidate >= texel_size) {
+            scale = candidate;
+            break;
+        }
+    }
+    return tile_image(terrain_texture(scale), scale, get_terrain_shape(terrain_tile), image_scale, "Tile_renderer::terrain_image()");
 }
 
 auto Tile_renderer::unit_image(const unit_tile_t unit_tile, const int image_scale) -> bool

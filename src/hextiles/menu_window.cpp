@@ -33,7 +33,7 @@ Menu_window::Menu_window(
     , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles, sound_device, router_settings}
     , m_type_editor        {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
     , m_oracle_window      {imgui_renderer, imgui_windows, m_game, *this, m_tile_renderer, m_tiles}
-    , m_settings_window    {imgui_renderer, imgui_windows, m_game, settings}
+    , m_settings_window    {imgui_renderer, imgui_windows, m_game, settings, m_tile_renderer}
 {
     m_game.set_definitions_handler([this]() -> void { m_oracle_window.on_game_changed(); });
     show_window();
@@ -109,6 +109,11 @@ void Menu_window::close_battle_oracle()
 auto Menu_window::get_game() -> Game&
 {
     return m_game;
+}
+
+auto Menu_window::get_settings_window() -> Settings_window&
+{
+    return m_settings_window;
 }
 
 auto Menu_window::get_oracle_window() -> Oracle_window&

@@ -64,15 +64,22 @@ enum class Tile_texture : unsigned int {
     terrain      // the terrain of the set in use
 };
 
+// A directory of res/hextiles/tilesets with a readable tileset.json
+class Terrain_set_entry
+{
+public:
+    std::string directory; // the name of the set in View_settings::tile_set
+    std::string name;      // shown in the menu
+};
+
 class Tile_renderer
 {
 public:
     Tile_renderer(
         erhe::graphics::Device&         graphics_device,
         erhe::graphics::Command_buffer& init_command_buffer,
-        erhe::imgui::Imgui_renderer&    imgui_renderer,
-        const std::string&              terrain_set_name
-    );
+        erhe::imgui::Imgui_renderer&    imgui_renderer
+    ); // with the set "classic"
     ~Tile_renderer() noexcept;
 
     // Public API
@@ -82,8 +89,12 @@ public:
     [[nodiscard]] auto terrain_set_name() const -> const std::string&;
     [[nodiscard]] auto get_terrain_scales() const -> std::span<const int>; // of the set in use, ascending from 1
 
-    // Loads res/hextiles/tilesets/<name>/; a name with no readable set gives "classic". Outside of a render pass.
-    void load_terrain_set(erhe::graphics::Command_buffer& command_buffer, const std::string& name);
+    [[nodiscard]] auto get_terrain_sets() const -> const std::vector<Terrain_set_entry>&; // found at the start, by directory name
+
+    // The set changes in apply_requested_terrain_set() at the start of the next frame (doc/hextiles.md "Drawing the map")
+    void request_terrain_set(const std::string& name);
+    [[nodiscard]] auto has_requested_terrain_set() const -> bool;
+    auto apply_requested_terrain_set(erhe::graphics::Command_buffer& command_buffer) -> bool; // true when a set was loaded
 
     [[nodiscard]] auto get_multi_unit_tile  (std::array<int, Battle_type::bit_count> battle_type_players) const -> unit_tile_t;
     [[nodiscard]] auto get_single_unit_tile (int player, unit_t unit) const -> unit_tile_t; // in its normal mode
@@ -148,7 +159,10 @@ private:
         int                                             image_scale,
         const char*                                     debug_label
     ) -> bool;
+    // Loads res/hextiles/tilesets/<name>/; a name with no readable set gives "classic". Outside of a render pass.
+    void load_terrain_set     (erhe::graphics::Command_buffer& command_buffer, const std::string& name);
     auto load_terrain_textures(erhe::graphics::Command_buffer& command_buffer, const std::string& name) -> bool;
+    void scan_terrain_sets    ();
     void write_quad(
         Tile_texture                                    which,
         const erhe::graphics::Texture&                  texture,
@@ -211,6 +225,8 @@ private:
     std::string                                       m_terrain_set_name;
     std::map<int, std::shared_ptr<erhe::graphics::Texture>> m_terrain_textures;
     std::vector<int>                                  m_terrain_scales;
+    std::vector<Terrain_set_entry>                    m_terrain_sets;
+    std::optional<std::string>                        m_requested_terrain_set;
     int                                               m_drawn_terrain_scale{1}; // of the quads since begin()
 
     // The quads of one frame in order, as runs that sample the same texture
