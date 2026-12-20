@@ -168,6 +168,10 @@ Open for F18 - F20: LLM agents (`hextiles_agent`) join games without a key only;
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
 `scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The review runs in lane 3 and its fixes come before the user's own test games against the bot; the final pass comes after them.
 
+For F10, from the whole `scripts/hextiles_verify.py` of 2026-12-20 (858 of 860), both in the group of four players (`--only-players`):
+- `find_view_error()` compares enemy units without `hit_points` and `is_low`, which the view has since F1 and F13.
+- With four players Leave Game is below the visible part of the Game window in the default layout, so the script can not press it and a person has to scroll. Give the window room, then the check passes as it is.
+
 F10a (fixes of the review by Fable, 2026-12-19, F1 - F6 and B1) is built; `Route_planner::find_path_to_city()` is fixed in lane 2. Its finding that the bot hides one turn early at the end of
 the protection was wrong: an enemy who plays before it in the next turn can attack then.
 
