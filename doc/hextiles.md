@@ -1179,6 +1179,15 @@ Menu > Settings has UI Font Size, 16 unless changed, which is kept with the othe
 The widths, gaps and buttons in the code of the windows are written for a font of 24 pixels and go through `scaled()`. The images of tiles and units have a whole number of pixels for each texel
 (`get_image_texel_size()`, rounded up), so ask `Tile_renderer::get_image_size()` for their size. The names of cities on the map grow with the zoom up to a size that follows the font. The zoom of the map does not depend on the scale.
 
+## Frame rate and power saving
+
+The window is drawn at the rate of the display: `frame_pacing_tier` is `s` in `config/hextiles/erhe_graphics.json`, which presents with vsync (plain FIFO on Vulkan, a
+display-synced layer on Metal). Hextiles does not run the frame pacer of the editor.
+
+While the window has no focus it is drawn 30 times a second, and while it can not be seen (minimized, covered, or the session is locked) not at all. The wait is the timeout
+of `Context_window::poll_events()`, so any input ends it. The game goes on in both cases, 30 updates a second: messages, the turns of others, time limits and the bots
+of this computer, which give at most one command in each update. Runs with `--headless`, `--script` or `--frames` do not save power (`classify_frame_activity()` in `hextiles.cpp`).
+
 ## The turn recap
 
 On the own turn the top of the Reports window has controls to look back at what the player saw since its last round: `|<` and `<` `>` for the start and for

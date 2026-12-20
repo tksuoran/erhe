@@ -3,6 +3,7 @@
     "renderdoc_capture_support": false,
     "shader_monitor_enabled": false,
     "force_disable_vsync": false,
+    "frame_pacing_tier": "s",
     "force_disable_reverse_depth": false,
     "use_draw_list_renderer": false,
     "opengl": {

@@ -71,6 +71,35 @@ namespace {
     return is_automated ? Run_kind::automated : Run_kind::by_a_person;
 }
 
+// How often the window is drawn (doc/hextiles.md "Frame rate and power saving")
+enum class Frame_activity : unsigned int {
+    active = 0, // at the rate of the display
+    unfocused,  // seldom
+    hidden      // not at all, but the game goes on
+};
+
+constexpr float unfocused_frame_time_s = 1.0f / 30.0f;
+constexpr float hidden_update_time_s   = 1.0f / 30.0f; // a bot of this computer gives at most one command in each update
+
+[[nodiscard]] auto c_str(const Frame_activity activity) -> const char*
+{
+    switch (activity) {
+        case Frame_activity::active:    return "active";
+        case Frame_activity::unfocused: return "unfocused";
+        case Frame_activity::hidden:    return "hidden";
+        default:                        return "?";
+    }
+}
+
+[[nodiscard]] auto get_wait_time(const Frame_activity activity) -> float
+{
+    switch (activity) {
+        case Frame_activity::unfocused: return unfocused_frame_time_s;
+        case Frame_activity::hidden:    return hidden_update_time_s;
+        default:                        return 0.0f; // the display gives the pace
+    }
+}
+
 }
 
 class Hextiles : public erhe::window::Input_event_handler
@@ -239,6 +268,17 @@ public:
         return std::max(1, static_cast<int>(std::lround(font_size * m_window.get_scale_factor())));
     }
 
+    [[nodiscard]] auto classify_frame_activity() const -> Frame_activity
+    {
+        if (get_run_kind(m_options) == Run_kind::automated) {
+            return Frame_activity::active;
+        }
+        return
+            (!m_window.is_visible() || m_window.is_session_locked()) ? Frame_activity::hidden :
+            !m_window.is_focused()                                   ? Frame_activity::unfocused
+                                                                     : Frame_activity::active;
+    }
+
     std::mutex m_mutex;
     [[nodiscard]] auto run() -> int
     {
@@ -274,7 +314,12 @@ public:
                     break;
                 }
             }
-            m_window.poll_events();
+            const Frame_activity activity = classify_frame_activity();
+            if (activity != m_frame_activity) {
+                m_frame_activity = activity;
+                log_startup->info("The window is {}", c_str(activity));
+            }
+            m_window.poll_events(get_wait_time(m_frame_activity)); // an event ends the wait
             auto& input_events = m_window.get_input_events();
             for (erhe::window::Input_event& input_event : input_events) {
                 static_cast<void>(this->dispatch_input_event(input_event));
@@ -546,6 +591,13 @@ public:
         // Also when nothing is rendered: the other players go on
         m_menu_window.get_game().update(static_cast<double>(timestamp_ns) / 1'000'000'000.0);
 
+        if (m_frame_activity == Frame_activity::hidden) {
+            m_imgui_windows.process_events(dt_s, timestamp_ns); // the loss of the focus, for example
+            m_commands.tick(timestamp_ns, m_window.get_input_events());
+            m_in_tick.store(false);
+            return;
+        }
+
         const bool wait_ok = m_graphics_device.wait_frame();
         ERHE_VERIFY(wait_ok);
 
@@ -627,6 +679,7 @@ public:
 
     Run_options                      m_options;
     int                              m_frame_number{0};
+    Frame_activity                   m_frame_activity{Frame_activity::active};
     Graphics_config                  m_graphics_config;
     erhe::window::Context_window     m_window;
     Hextiles_settings                m_settings;
