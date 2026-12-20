@@ -25,7 +25,9 @@
 #include <array>
 #include <optional>
 #include <cstdint>
+#include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace erhe::graphics{
@@ -55,6 +57,12 @@ public:
     int place {0}; // in the unit tiles: the type, or the stealth_version of it
 };
 
+// The texture that a quad of the map samples
+enum class Tile_texture : unsigned int {
+    tileset = 0, // units, extras, explosions, fog, markers
+    terrain      // the terrain of the set in use
+};
+
 class Tile_renderer
 {
 public:
@@ -68,6 +76,11 @@ public:
     // Public API
     [[nodiscard]] auto tileset_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&;
     [[nodiscard]] auto tileset_image  () const -> const Image&;
+    [[nodiscard]] auto terrain_texture(int scale) const -> const std::shared_ptr<erhe::graphics::Texture>&; // of the set in use; nullptr for a scale it has not
+    [[nodiscard]] auto terrain_set_name() const -> const std::string&;
+
+    // Loads res/hextiles/tilesets/<name>/; a name with no readable set gives "classic". Outside of a render pass.
+    void load_terrain_set(erhe::graphics::Command_buffer& command_buffer, const std::string& name);
 
     [[nodiscard]] auto get_multi_unit_tile  (std::array<int, Battle_type::bit_count> battle_type_players) const -> unit_tile_t;
     [[nodiscard]] auto get_single_unit_tile (int player, unit_t unit) const -> unit_tile_t; // in its normal mode
@@ -106,13 +119,41 @@ public:
         uint32_t color
     );
 
+    // Like blit(), with the position of a terrain image in texels (the terrain rows of the sheet); samples the terrain texture
+    void blit_terrain(
+        int      src_x,
+        int      src_y,
+        int      width,
+        int      height,
+        float    dst_x0,
+        float    dst_y0,
+        float    dst_x1,
+        float    dst_y1,
+        uint32_t color
+    );
+
     void begin    (std::size_t tile_count);
     void end      ();
 
     void render   (erhe::graphics::Render_command_encoder& render_encoder, const erhe::graphics::Render_pass& render_pass, erhe::math::Viewport viewport);
 
 private:
-    auto tile_image(const Pixel_coordinate& texel, int image_scale, const char* debug_label) -> bool;
+    auto tile_image(
+        const std::shared_ptr<erhe::graphics::Texture>& texture,
+        int                                             texels_per_texel,
+        const Pixel_coordinate&                         texel,
+        int                                             image_scale,
+        const char*                                     debug_label
+    ) -> bool;
+    auto load_terrain_textures(erhe::graphics::Command_buffer& command_buffer, const std::string& name) -> bool;
+    void write_quad(
+        Tile_texture                                    which,
+        const erhe::graphics::Texture&                  texture,
+        int                                             texels_per_texel,
+        int src_x, int src_y, int width, int height,
+        float dst_x0, float dst_y0, float dst_x1, float dst_y1,
+        uint32_t                                        color
+    );
     auto icon_image(const Tile_unit& unit, int image_scale) -> bool;
 
     [[nodiscard]] auto make_prototype(erhe::graphics::Device& graphics_device) const -> erhe::graphics::Shader_stages_prototype;
@@ -160,7 +201,21 @@ private:
     erhe::graphics::Shader_stages             m_shader_stages;
     std::shared_ptr<erhe::graphics::Texture>  m_tileset_texture;
     Image                                     m_tileset_image;
-    std::unique_ptr<erhe::graphics::Texture_heap> m_texture_heap; // has only the tileset
+    std::unique_ptr<erhe::graphics::Texture_heap> m_texture_heap; // has the tileset and the terrain texture of the scale that is drawn
+
+    // The terrain of the set in use, a texture for each scale (doc/hextiles.md "Drawing the map")
+    std::string                                       m_terrain_set_name;
+    std::map<int, std::shared_ptr<erhe::graphics::Texture>> m_terrain_textures;
+
+    // The quads of one frame in order, as runs that sample the same texture
+    class Run
+    {
+    public:
+        Tile_texture texture;
+        std::size_t  first_quad;
+        std::size_t  quad_count;
+    };
+    std::vector<Run>                                  m_runs;
 
     erhe::graphics::Ring_buffer_client        m_vertex_buffer;
     erhe::graphics::Ring_buffer_client        m_projection_buffer;

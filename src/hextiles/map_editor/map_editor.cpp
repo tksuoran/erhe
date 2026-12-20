@@ -192,7 +192,7 @@ void Map_editor::render()
     const auto&             location = hover_tile_position.value();
     const Pixel_coordinate& shape    = terrain_shapes[m_left_brush];
     const std::string       text     = fmt::format("{}, {}", location.x, location.y);
-    m_map_window.blit (shape, location, 0x88888888u);
+    m_map_window.blit (Tile_texture::terrain, shape, location, 0x88888888u);
     m_map_window.print(text, location);
 }
 

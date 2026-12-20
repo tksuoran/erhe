@@ -1130,6 +1130,13 @@ now (protection, no move points, the turn of another player) still shows its odd
 
 ## Drawing the map
 
+The terrain has a set of its own, the directory `res/hextiles/tilesets/<name>/` with `tileset.json` (`name`, `scales`) and `terrain_<scale>.png`
+for each scale: the 63 rows of terrain tiles of the sheet. `Tile_renderer::load_terrain_set()` loads one by name into a texture for each scale; a
+name with no readable set gives `classic`, with a line in the log. The set `classic` has scale 1 and is made by `scripts/hextiles_tileset/classic.py`
+from `hextiles.png`. Terrain is sampled from the terrain texture (`Tile_texture::terrain`, `blit_terrain()`), every other image of the tileset
+(units, extras, explosions, fog, markers) from the texture of the sheet. `Tile_renderer` records the quads of a frame as runs of one texture and
+draws a run with one call, so `render_texels()` draws all the terrain first.
+
 `Map_window` draws the map in two passes, at any zoom from 1 and any offset, both fractional:
 
 1. `render_texels()` draws what is in view (terrain, units, fog, grid, markers) with one pixel for each texel, at whole

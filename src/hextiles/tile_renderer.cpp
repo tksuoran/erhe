@@ -2,6 +2,7 @@
 
 #include "tiles.hpp"
 #include "core_log.hpp"
+#include "file_util.hpp"
 #include "hextiles_log.hpp"
 #include "ui_scale.hpp"
 
@@ -26,12 +27,16 @@
 #include "erhe_verify/verify.hpp"
 
 #include <glm/glm.hpp>
+#include <nlohmann/json.hpp>
 
 #include <cstdarg>
 
 namespace hextiles {
 
 using erhe::graphics::Shader_stages;
+
+static const std::string c_default_terrain_set{"classic"};
+static constexpr int     c_drawn_terrain_scale{1};
 
 constexpr size_t uint32_primitive_restart{0xffffffffu};
 constexpr size_t per_quad_vertex_count   {4}; // corner count
@@ -195,7 +200,8 @@ Tile_renderer::Tile_renderer(
     }
 
     compose_tileset_texture(init_command_buffer);
-    m_texture_heap = std::make_unique<erhe::graphics::Texture_heap>(m_graphics_device, *m_tileset_texture, m_nearest_sampler, &m_bind_group_layout, 1);
+    m_texture_heap = std::make_unique<erhe::graphics::Texture_heap>(m_graphics_device, *m_tileset_texture, m_nearest_sampler, &m_bind_group_layout, 2);
+    load_terrain_set(init_command_buffer, c_default_terrain_set);
 }
 
 Tile_renderer::~Tile_renderer() noexcept = default;
@@ -642,6 +648,7 @@ void Tile_renderer::begin(std::size_t tile_count)
     const std::size_t byte_count = tile_count * 5 * 4 * sizeof(uint32_t); // 20 words per tile
     m_vertex_buffer_range = m_vertex_buffer.acquire(erhe::graphics::Ring_buffer_usage::CPU_write, byte_count);
     m_index_count = 0;
+    m_runs.clear();
 
     // TODO byte_count?
     const std::span<std::byte> vertex_gpu_data = m_vertex_buffer_range.value().get_span();
@@ -667,26 +674,181 @@ auto Tile_renderer::tileset_image() const -> const Image&
     return m_tileset_image;
 }
 
+auto Tile_renderer::terrain_texture(const int scale) const -> const std::shared_ptr<erhe::graphics::Texture>&
+{
+    static const std::shared_ptr<erhe::graphics::Texture> none;
+    const std::map<int, std::shared_ptr<erhe::graphics::Texture>>::const_iterator i = m_terrain_textures.find(scale);
+    return (i != m_terrain_textures.end()) ? i->second : none;
+}
+
+auto Tile_renderer::terrain_set_name() const -> const std::string&
+{
+    return m_terrain_set_name;
+}
+
+void Tile_renderer::load_terrain_set(erhe::graphics::Command_buffer& command_buffer, const std::string& name)
+{
+    if (load_terrain_textures(command_buffer, name)) {
+        m_terrain_set_name = name;
+        return;
+    }
+    if (name != c_default_terrain_set) {
+        log_tile_renderer->warn("Terrain set '{}' can not be read, using '{}'", name, c_default_terrain_set);
+        if (load_terrain_textures(command_buffer, c_default_terrain_set)) {
+            m_terrain_set_name = c_default_terrain_set;
+            return;
+        }
+    }
+    log_tile_renderer->error("The terrain set '{}' can not be read: check res/hextiles/tilesets and the working directory", c_default_terrain_set);
+    ERHE_FATAL("The default terrain set can not be read");
+}
+
+auto Tile_renderer::load_terrain_textures(erhe::graphics::Command_buffer& command_buffer, const std::string& name) -> bool
+{
+    if (name.empty() || (name.find_first_of("/\\.") != std::string::npos)) {
+        log_tile_renderer->error("Terrain set name '{}' is not a directory name", name);
+        return false;
+    }
+    const std::filesystem::path directory = std::filesystem::path{"res"} / "hextiles" / "tilesets" / name;
+    const std::string           text      = read_file_string((directory / "tileset.json").string().c_str());
+    nlohmann::json              definition = nlohmann::json::parse(text, nullptr, false);
+    if (definition.is_discarded() || !definition.is_object() || !definition.contains("scales") || !definition["scales"].is_array()) {
+        log_tile_renderer->error("{}: tileset.json is missing or has no scales", directory.string());
+        return false;
+    }
+    std::vector<int> scales;
+    for (const nlohmann::json& scale : definition["scales"]) {
+        if (!scale.is_number_integer() || (scale.get<int>() < 1)) {
+            log_tile_renderer->error("{}: a scale is not a whole number", directory.string());
+            return false;
+        }
+        scales.push_back(scale.get<int>());
+    }
+    if (scales.empty() || (scales.front() != 1)) {
+        log_tile_renderer->error("{}: scales do not start with 1", directory.string());
+        return false;
+    }
+
+    constexpr int terrain_row_count = Base_tiles::height + (Tile_group::count * Tile_group::height);
+    std::map<int, Image>                                    images;
+    for (const int scale : scales) {
+        const std::filesystem::path path = directory / fmt::format("terrain_{}.png", scale);
+        Image                       image = load_png(path);
+        if (image.data.empty()) {
+            log_tile_renderer->error("{}: can not be read", path.string());
+            return false;
+        }
+        if ((image.info.width != (Tile_group::width * Tile_shape::full_width * scale)) || (image.info.height != (terrain_row_count * Tile_shape::height * scale))) {
+            log_tile_renderer->error("{}: size {} x {} is not {} x {}", path.string(), image.info.width, image.info.height, Tile_group::width * Tile_shape::full_width * scale, terrain_row_count * Tile_shape::height * scale);
+            return false;
+        }
+        images.emplace(scale, std::move(image));
+    }
+
+    std::map<int, std::shared_ptr<erhe::graphics::Texture>> textures;
+    erhe::graphics::Blit_command_encoder encoder = m_graphics_device.make_blit_command_encoder(command_buffer);
+    erhe::graphics::Ring_buffer_client   texture_upload_buffer{
+        m_graphics_device,
+        erhe::graphics::Buffer_target::transfer_src,
+        "Tile_renderer terrain upload"
+    };
+    for (const std::pair<const int, Image>& entry : images) {
+        const Image& image = entry.second;
+        textures.emplace(
+            entry.first,
+            std::make_shared<erhe::graphics::Texture>(
+                m_graphics_device,
+                erhe::graphics::Texture_create_info{
+                    .device      = m_graphics_device,
+                    .usage_mask  = erhe::graphics::Image_usage_flag_bit_mask::sampled | erhe::graphics::Image_usage_flag_bit_mask::transfer_dst,
+                    .type        = erhe::graphics::Texture_type::texture_2d,
+                    .pixelformat = image.info.format,
+                    .use_mipmaps = false,
+                    .width       = image.info.width,
+                    .height      = image.info.height,
+                    .depth       = 1,
+                    .level_count = 1,
+                    .debug_label = erhe::utility::Debug_label{fmt::format("Tile_renderer terrain {} {}", name, entry.first)}
+                }
+            )
+        );
+        const std::size_t                 byte_count      = image.data.size();
+        const std::size_t                 bytes_per_row   = image.info.width * erhe::dataformat::get_format_size_bytes(image.info.format);
+        erhe::graphics::Ring_buffer_range buffer_range    = texture_upload_buffer.acquire(erhe::graphics::Ring_buffer_usage::CPU_write, byte_count);
+        std::span<std::byte>              dst_span        = buffer_range.get_span();
+        memcpy(dst_span.data(), image.data.data(), byte_count);
+        buffer_range.bytes_written(byte_count);
+        buffer_range.close();
+        encoder.copy_from_buffer(
+            erhe::graphics::Buffer_texel_location{.buffer = buffer_range.get_buffer()->get_buffer(), .offset = buffer_range.get_byte_start_offset_in_buffer(), .bytes_per_row = bytes_per_row, .bytes_per_image = byte_count},
+            glm::ivec3{image.info.width, image.info.height, 1},
+            erhe::graphics::Texture_location{.texture = textures.at(entry.first).get(), .slice = 0, .level = 0, .origin = glm::ivec3{0, 0, 0}}
+        );
+        buffer_range.release();
+    }
+    m_terrain_textures = std::move(textures);
+    log_tile_renderer->info("Terrain set '{}' with {} scales", name, scales.size());
+    return true;
+}
+
 void Tile_renderer::blit(
-    int      src_x,
-    int      src_y,
-    int      width,
-    int      height,
-    float    dst_x0,
-    float    dst_y0,
-    float    dst_x1,
-    float    dst_y1,
-    uint32_t color
+    const int      src_x,
+    const int      src_y,
+    const int      width,
+    const int      height,
+    const float    dst_x0,
+    const float    dst_y0,
+    const float    dst_x1,
+    const float    dst_y1,
+    const uint32_t color
+)
+{
+    write_quad(Tile_texture::tileset, *m_tileset_texture, 1, src_x, src_y, width, height, dst_x0, dst_y0, dst_x1, dst_y1, color);
+}
+
+void Tile_renderer::blit_terrain(
+    const int      src_x,
+    const int      src_y,
+    const int      width,
+    const int      height,
+    const float    dst_x0,
+    const float    dst_y0,
+    const float    dst_x1,
+    const float    dst_y1,
+    const uint32_t color
+)
+{
+    const std::shared_ptr<erhe::graphics::Texture>& texture = terrain_texture(c_drawn_terrain_scale);
+    ERHE_VERIFY(texture);
+    write_quad(Tile_texture::terrain, *texture, c_drawn_terrain_scale, src_x, src_y, width, height, dst_x0, dst_y0, dst_x1, dst_y1, color);
+}
+
+void Tile_renderer::write_quad(
+    const Tile_texture             which,
+    const erhe::graphics::Texture& texture,
+    const int                      texels_per_texel,
+    const int                      src_x,
+    const int                      src_y,
+    const int                      width,
+    const int                      height,
+    const float                    dst_x0,
+    const float                    dst_y0,
+    const float                    dst_x1,
+    const float                    dst_y1,
+    const uint32_t                 color
 )
 {
     ERHE_VERIFY(m_can_blit == true);
 
     ERHE_VERIFY(m_tile_blit_count < m_reserved_tile_count);
 
-    const float u0 = static_cast<float>(src_x         ) / static_cast<float>(m_tileset_texture->get_width());
-    const float v0 = static_cast<float>(src_y         ) / static_cast<float>(m_tileset_texture->get_height());
-    const float u1 = static_cast<float>(src_x + width ) / static_cast<float>(m_tileset_texture->get_width());
-    const float v1 = static_cast<float>(src_y + height) / static_cast<float>(m_tileset_texture->get_height());
+    // The source is in texels of 14 x 12; the texture has texels_per_texel pixels in each
+    const float texture_width  = static_cast<float>(texture.get_width ()) / static_cast<float>(texels_per_texel);
+    const float texture_height = static_cast<float>(texture.get_height()) / static_cast<float>(texels_per_texel);
+    const float u0 = static_cast<float>(src_x         ) / texture_width;
+    const float v0 = static_cast<float>(src_y         ) / texture_height;
+    const float u1 = static_cast<float>(src_x + width ) / texture_width;
+    const float v1 = static_cast<float>(src_y + height) / texture_height;
 
     const float& x0 = dst_x0;
     const float& y0 = dst_y0;
@@ -717,6 +879,10 @@ void Tile_renderer::blit(
     m_gpu_float_data[m_word_offset++] = u0;
     m_gpu_float_data[m_word_offset++] = v1;
 
+    if (m_runs.empty() || (m_runs.back().texture != which)) {
+        m_runs.push_back(Run{.texture = which, .first_quad = m_tile_blit_count, .quad_count = 0});
+    }
+    ++m_runs.back().quad_count;
     m_index_count += 5;
     ++m_tile_blit_count;
 }
@@ -757,19 +923,15 @@ void Tile_renderer::render(erhe::graphics::Render_command_encoder& render_encode
         return;
     }
 
+    const std::shared_ptr<erhe::graphics::Texture>& terrain = terrain_texture(c_drawn_terrain_scale);
+    ERHE_VERIFY(terrain);
+
+    // All textures enter the heap before it is bound
     m_texture_heap->reset_heap(render_encoder.get_command_buffer());
-    const uint64_t handle = m_texture_heap->allocate(m_tileset_texture.get(), &m_nearest_sampler);
+    static_cast<void>(m_texture_heap->allocate(m_tileset_texture.get(), &m_nearest_sampler));
+    static_cast<void>(m_texture_heap->allocate(terrain.get(), &m_nearest_sampler));
 
-    erhe::graphics::Ring_buffer_range& vertex_buffer_range     = m_vertex_buffer_range.value();
-    erhe::graphics::Ring_buffer_range  projection_buffer_range = m_projection_buffer.acquire(erhe::graphics::Ring_buffer_usage::CPU_write, m_projection_block.get_size_bytes());
-    const auto                         projection_gpu_data     = projection_buffer_range.get_span();
-    size_t                             projection_write_offset = 0;
-    std::byte* const                   start                   = projection_gpu_data.data();
-    const size_t                       byte_count              = projection_gpu_data.size_bytes();
-    const size_t                       word_count              = byte_count / sizeof(float);
-    const std::span<float>             gpu_float_data {reinterpret_cast<float*   >(start), word_count};
-    const std::span<uint32_t>          gpu_uint32_data{reinterpret_cast<uint32_t*>(start), word_count};
-
+    erhe::graphics::Ring_buffer_range& vertex_buffer_range = m_vertex_buffer_range.value();
     const glm::mat4 clip_from_window = erhe::math::create_orthographic(
         static_cast<float>(viewport.x), static_cast<float>(viewport.width),
         static_cast<float>(viewport.height), static_cast<float>(viewport.y), // y goes down
@@ -778,25 +940,7 @@ void Tile_renderer::render(erhe::graphics::Render_command_encoder& render_encode
     );
     using erhe::graphics::as_span;
     using erhe::graphics::write;
-    write(gpu_float_data, m_u_clip_from_window_offset, as_span(clip_from_window));
 
-    projection_write_offset += m_u_clip_from_window_size;
-
-    const uint32_t texture_handle[2] =
-    {
-        static_cast<uint32_t>((handle & 0xffffffffu)),
-        static_cast<uint32_t>(handle >> 32u)
-    };
-    const std::span<const uint32_t> texture_handle_cpu_data{&texture_handle[0], 2};
-    write(gpu_uint32_data, m_u_texture_offset, texture_handle_cpu_data);
-    projection_write_offset += m_u_texture_size;
-
-    projection_buffer_range.bytes_written(projection_write_offset);
-    projection_buffer_range.close();
-
-    //m_pipeline_state_tracker->shader_stages.reset();
-    //m_pipeline_state_tracker->color_blend.execute(erhe::graphics::Color_blend_state::color_blend_disabled);
-    //gl::invalidate_tex_image()
     erhe::graphics::Buffer* vertex_buffer = vertex_buffer_range.get_buffer()->get_buffer();
 
     render_encoder.set_bind_group_layout(&m_bind_group_layout);
@@ -806,18 +950,30 @@ void Tile_renderer::render(erhe::graphics::Render_command_encoder& render_encode
     render_encoder.set_index_buffer(&m_index_buffer);
     render_encoder.set_vertex_buffer(vertex_buffer, vertex_buffer_range.get_byte_start_offset_in_buffer(), 0);
 
-    m_projection_buffer.bind(render_encoder, projection_buffer_range);
-
     m_texture_heap->bind(render_encoder);
 
-    render_encoder.draw_indexed_primitives(
-        m_pipeline.data.input_assembly.primitive_topology,
-        m_index_count,
-        erhe::dataformat::Format::format_32_scalar_uint,
-        0
-    );
+    // One draw for each run of quads that sample the same texture
+    for (const Run& run : m_runs) {
+        const erhe::graphics::Texture* const texture = (run.texture == Tile_texture::terrain) ? terrain.get() : m_tileset_texture.get();
+        const uint64_t handle = m_texture_heap->get_shader_handle(texture, &m_nearest_sampler);
 
-    projection_buffer_range.release();
+        erhe::graphics::Ring_buffer_range projection_buffer_range = m_projection_buffer.acquire(erhe::graphics::Ring_buffer_usage::CPU_write, m_projection_block.get_size_bytes());
+        const std::span<std::byte>        projection_gpu_data     = projection_buffer_range.get_span();
+        write(projection_gpu_data, m_u_clip_from_window_offset, as_span(clip_from_window));
+        write(projection_gpu_data, m_u_texture_offset,          as_span(handle));
+        projection_buffer_range.bytes_written(m_u_clip_from_window_size + m_u_texture_size);
+        projection_buffer_range.close();
+        m_projection_buffer.bind(render_encoder, projection_buffer_range);
+
+        render_encoder.draw_indexed_primitives(
+            m_pipeline.data.input_assembly.primitive_topology,
+            run.quad_count * per_quad_index_count,
+            erhe::dataformat::Format::format_32_scalar_uint,
+            run.first_quad * per_quad_index_count * index_stride
+        );
+        projection_buffer_range.release();
+    }
+
     vertex_buffer_range.release();
 
     m_texture_heap->unbind(render_encoder.get_command_buffer());
@@ -843,15 +999,21 @@ auto Tile_renderer::get_image_size(const int image_scale) -> ImVec2
     return ImVec2{static_cast<float>(Tile_shape::full_width * texel_size), static_cast<float>(Tile_shape::height * texel_size)};
 }
 
-auto Tile_renderer::tile_image(const Pixel_coordinate& texel, const int image_scale, const char* const debug_label) -> bool
+auto Tile_renderer::tile_image(
+    const std::shared_ptr<erhe::graphics::Texture>& texture,
+    const int                                       texels_per_texel,
+    const Pixel_coordinate&                         texel,
+    const int                                       image_scale,
+    const char* const                               debug_label
+) -> bool
 {
     const ImVec2    size = get_image_size(image_scale);
-    const glm::vec2 texture_size{m_tileset_texture->get_width(), m_tileset_texture->get_height()};
+    const glm::vec2 texture_size = glm::vec2{texture->get_width(), texture->get_height()} / static_cast<float>(texels_per_texel);
     const glm::vec2 uv0 = glm::vec2{texel.x, texel.y} / texture_size;
     const glm::vec2 uv1 = uv0 + (glm::vec2{Tile_shape::full_width, Tile_shape::height} / texture_size);
     return m_imgui_renderer.image(
         erhe::imgui::Draw_texture_parameters{
-            .texture_reference = m_tileset_texture,
+            .texture_reference = texture,
             .width             = static_cast<int>(size.x),
             .height            = static_cast<int>(size.y),
             .uv0               = uv0,
@@ -884,7 +1046,7 @@ auto Tile_renderer::icon_image(const Tile_unit& unit, const int image_scale) -> 
 
 auto Tile_renderer::terrain_image(const terrain_tile_t terrain_tile, const int image_scale) -> bool
 {
-    return tile_image(get_terrain_shape(terrain_tile), image_scale, "Tile_renderer::terrain_image()");
+    return tile_image(terrain_texture(c_drawn_terrain_scale), c_drawn_terrain_scale, get_terrain_shape(terrain_tile), image_scale, "Tile_renderer::terrain_image()");
 }
 
 auto Tile_renderer::unit_image(const unit_tile_t unit_tile, const int image_scale) -> bool
@@ -895,7 +1057,7 @@ auto Tile_renderer::unit_image(const unit_tile_t unit_tile, const int image_scal
             return icon_image(unit.value(), image_scale);
         }
     }
-    return tile_image(get_unit_shape(unit_tile), image_scale, "Tile_renderer::unit_image()");
+    return tile_image(m_tileset_texture, 1, get_unit_shape(unit_tile), image_scale, "Tile_renderer::unit_image()");
 }
 
 void Tile_renderer::show_texture()

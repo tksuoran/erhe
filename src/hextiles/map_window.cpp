@@ -532,10 +532,10 @@ void Map_window::draw_markers()
             draw_edge(marker, corners);
             continue;
         }
-        blit((marker.shape == Map_marker_shape::dot) ? dot : corners, marker.position, marker.color);
+        blit(Tile_texture::tileset, (marker.shape == Map_marker_shape::dot) ? dot : corners, marker.position, marker.color);
     }
     if (m_hover_tile_position.has_value()) {
-        blit(corners, m_hover_tile_position.value(), hover_color);
+        blit(Tile_texture::tileset, corners, m_hover_tile_position.value(), hover_color);
     }
 }
 
@@ -717,18 +717,26 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
     ERHE_VERIFY((texels.size.x <= m_texel_texture->get_width()) && (texels.size.y <= m_texel_texture->get_height()));
 
     m_tile_renderer.begin((layer_count * tile_count) + ((m_markers.size() + 1) * get_max_copy_count())); // and the hover marker
+    // The terrain comes from its own texture, so it is drawn first, apart from the rest
+    for (int x = tiles.first.x; x <= tiles.last.x; ++x) {
+        for (int y = tiles.first.y; y <= tiles.last.y; ++y) {
+            const Tile_coordinate relative_tile{static_cast<coordinate_t>(x), static_cast<coordinate_t>(y)};
+            const Tile_coordinate absolute_tile = wrap(m_projection.get_center_tile() + relative_tile);
+            const glm::ivec2      position      = Map_projection::get_tile_corner(relative_tile) - texels.position;
+            blit_texels(Tile_texture::terrain, terrain_shapes[m_map->get_terrain_tile(absolute_tile)], position, white);
+        }
+    }
     for (int x = tiles.first.x; x <= tiles.last.x; ++x) {
         for (int y = tiles.first.y; y <= tiles.last.y; ++y) {
             const Tile_coordinate relative_tile{static_cast<coordinate_t>(x), static_cast<coordinate_t>(y)};
             const Tile_coordinate absolute_tile = wrap(m_projection.get_center_tile() + relative_tile);
             const glm::ivec2      position      = Map_projection::get_tile_corner(relative_tile) - texels.position;
             const unit_tile_t     unit_tile     = (m_unit_tiles != nullptr) ? m_unit_tiles->get_unit_tile(absolute_tile) : unit_tile_t{0};
-            blit_texels(terrain_shapes[m_map->get_terrain_tile(absolute_tile)], position, white);
             if ((unit_tile != 0) && !find_icon(unit_tile).has_value()) {
-                blit_texels(unit_shapes[unit_tile], position, white);
+                blit_texels(Tile_texture::tileset, unit_shapes[unit_tile], position, white);
             }
             if (m_grid > 0) {
-                blit_texels(grid_shape, position, grid_color);
+                blit_texels(Tile_texture::tileset, grid_shape, position, grid_color);
             }
         }
     }
@@ -863,25 +871,23 @@ void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
     m_text_renderer.render(encoder, *m_render_pass.get(), viewport, false, 0, 1.0f);
 }
 
-void Map_window::blit_texels(const Pixel_coordinate shape, const glm::ivec2 position, const uint32_t color) const
+void Map_window::blit_texels(const Tile_texture texture, const Pixel_coordinate shape, const glm::ivec2 position, const uint32_t color) const
 {
-    m_tile_renderer.blit(
-        shape.x,
-        shape.y,
-        Tile_shape::full_width,
-        Tile_shape::height,
-        static_cast<float>(position.x),
-        static_cast<float>(position.y),
-        static_cast<float>(position.x + Tile_shape::full_width),
-        static_cast<float>(position.y + Tile_shape::height),
-        color
-    );
+    const float x0 = static_cast<float>(position.x);
+    const float y0 = static_cast<float>(position.y);
+    const float x1 = static_cast<float>(position.x + Tile_shape::full_width);
+    const float y1 = static_cast<float>(position.y + Tile_shape::height);
+    if (texture == Tile_texture::terrain) {
+        m_tile_renderer.blit_terrain(shape.x, shape.y, Tile_shape::full_width, Tile_shape::height, x0, y0, x1, y1, color);
+    } else {
+        m_tile_renderer.blit(shape.x, shape.y, Tile_shape::full_width, Tile_shape::height, x0, y0, x1, y1, color);
+    }
 }
 
-void Map_window::blit(const Pixel_coordinate shape, const Tile_coordinate tile_location, const uint32_t color) const
+void Map_window::blit(const Tile_texture texture, const Pixel_coordinate shape, const Tile_coordinate tile_location, const uint32_t color) const
 {
     const glm::ivec2 origin = m_projection.get_texels_in_view().position;
-    for_each_copy(tile_location, 0, [this, shape, origin, color](const glm::ivec2 corner) -> void { blit_texels(shape, corner - origin, color); });
+    for_each_copy(tile_location, 0, [this, texture, shape, origin, color](const glm::ivec2 corner) -> void { blit_texels(texture, shape, corner - origin, color); });
 }
 
 void Map_window::print(const std::string_view text, const Tile_coordinate tile_location, const uint32_t color) const

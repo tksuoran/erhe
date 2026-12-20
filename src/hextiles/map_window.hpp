@@ -42,6 +42,7 @@ namespace hextiles {
 class Map;
 class Map_window;
 class Tile_renderer;
+enum class Tile_texture : unsigned int;
 class Tile_unit;
 class Unit_tile_layer;
 
@@ -216,7 +217,7 @@ public:
     [[nodiscard]] auto get_tile_center(Tile_coordinate tile) const -> std::optional<glm::vec2>;
     void hover        (glm::vec2 window_position);
     void render       (erhe::graphics::Command_buffer& command_buffer);
-    void blit         (Pixel_coordinate shape, Tile_coordinate tile_location, uint32_t color = 0xffffffff) const; // at every copy
+    void blit         (Tile_texture texture, Pixel_coordinate shape, Tile_coordinate tile_location, uint32_t color = 0xffffffff) const; // at every copy
     void print        (std::string_view text, Tile_coordinate tile_location, uint32_t color = 0xffffffff) const;
 
     // The hex in the center of the window
@@ -260,7 +261,7 @@ private:
     void draw_edge_triangles() const;
     void draw_labels        () const;
     void draw_edge    (const Map_marker& marker, Pixel_coordinate corners) const; // at every copy
-    void blit_texels  (Pixel_coordinate shape, glm::ivec2 position, uint32_t color) const; // position in m_texel_texture
+    void blit_texels  (Tile_texture texture, Pixel_coordinate shape, glm::ivec2 position, uint32_t color) const; // position in m_texel_texture
     void render_texels(erhe::graphics::Command_buffer& command_buffer);
     void render_zoomed(erhe::graphics::Command_buffer& command_buffer);
     void add_quads    (std::span<const Map_sprite> sprites);
