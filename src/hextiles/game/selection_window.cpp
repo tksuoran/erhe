@@ -330,6 +330,11 @@ void Selection_window::product_imgui(Player_control& control, const Player_view&
         if (ImGui::Selectable("None", is_idle)) {
             control.set_production(city.id, Unit_none);
         }
+        const int kept_by_none = get_kept_progress(get_tiles(), view.parameters.progress_rule, city, Unit_none);
+        if (kept_by_none != city.production_progress) {
+            ImGui::SameLine(scaled(180.0f));
+            ImGui::TextDisabled("keeps %d of %d", kept_by_none, city.production_progress);
+        }
         const unit_t end = static_cast<unit_t>(get_tiles().get_unit_type_count());
         for (unit_t type = Unit_none + 1; type < end; ++type) {
             const Unit_type& unit_type = get_tiles().get_unit_type(type);
@@ -348,7 +353,13 @@ void Selection_window::product_imgui(Player_control& control, const Player_view&
             ImGui::EndDisabled();
             ImGui::SameLine(scaled(180.0f));
             if (is_available) {
-                ImGui::TextDisabled("%d rounds", get_production_time(get_tiles(), city.type, type, factor));
+                const int kept = get_kept_progress(get_tiles(), view.parameters.progress_rule, city, type);
+                const int time = get_production_time(get_tiles(), city.type, type, factor);
+                if (kept == city.production_progress) {
+                    ImGui::TextDisabled("%d rounds", time);
+                } else {
+                    ImGui::TextDisabled("%d rounds, keeps %d of %d", time, kept, city.production_progress);
+                }
             } else if (!has_way_out) {
                 ImGui::TextDisabled("no way out of the city");
             } else {

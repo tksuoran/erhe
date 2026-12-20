@@ -88,6 +88,7 @@ auto make_random_game_parameters(const uint64_t seed, const Start start) -> Game
     parameters.protection_turn_count = 2;
     parameters.starting_technology   = 60;
     parameters.production_factor     = 10;
+    parameters.progress_rule         = Progress_rule::keeps_all; // the product changes at random, so nothing would be completed
     return parameters;
 }
 

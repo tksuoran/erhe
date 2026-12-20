@@ -104,7 +104,7 @@ TEST(Protocol, a_full_view_update_comes_back_from_its_text)
 
 TEST(Protocol, the_other_host_messages_come_back_from_their_text)
 {
-    const Public_parameters parameters{1, 2, 3, 4, 5, 6, 7, 8, 9, Enemy_health::shown, Production_rule::any_type};
+    const Public_parameters parameters{1, 2, 3, 4, 5, 6, 7, 8, 9, Enemy_health::shown, Production_rule::any_type, Progress_rule::keeps_all};
     const std::vector<std::string> names{"A", "B"};
     const std::vector<Seat_kind>   kinds{Seat_kind::agent, Seat_kind::bot};
     const std::vector<Seat_state>  states{Seat_state::open, Seat_state::dropped};
@@ -201,33 +201,33 @@ TEST(Protocol, bad_client_messages_are_refused)
         std::string("\0\0\0", 3),
         "\xff\xfe",
         "{\"type\":\"join\",\"version\":11,\"definition_hash\":5,\"name\":\"\xff\",\"kind\":0}",
-        R"({"type":"join","version":13,"definition_hash":5,"name":"\ud800","kind":0})",
+        R"({"type":"join","version":14,"definition_hash":5,"name":"\ud800","kind":0})",
         R"({"type":"welcome","token":"x"})",
         R"({"type":1})",
         R"({"type":["join"]})",
         R"({"type":"join"})",
-        R"({"type":"join","version":13})",
-        R"({"type":"join","version":13,"name":"A","kind":0})",
-        R"({"type":"join","version":13,"definition_hash":-5,"name":"A","kind":0})",
-        R"({"type":"join","version":13,"definition_hash":"5","name":"A","kind":0})",
-        R"({"type":"join","version":13,"definition_hash":18446744073709551616,"name":"A","kind":0})",
-        R"({"type":"join","version":13,"definition_hash":5,"name":"A"})",
+        R"({"type":"join","version":14})",
+        R"({"type":"join","version":14,"name":"A","kind":0})",
+        R"({"type":"join","version":14,"definition_hash":-5,"name":"A","kind":0})",
+        R"({"type":"join","version":14,"definition_hash":"5","name":"A","kind":0})",
+        R"({"type":"join","version":14,"definition_hash":18446744073709551616,"name":"A","kind":0})",
+        R"({"type":"join","version":14,"definition_hash":5,"name":"A"})",
         R"({"type":"rejoin"})",
-        R"({"type":"rejoin","version":13})",
-        R"({"type":"rejoin","version":13,"definition_hash":5})",
-        R"({"type":"rejoin","version":13,"token":"x"})",
-        R"({"type":"rejoin","version":13,"definition_hash":5,"token":5})",
-        R"({"type":"rejoin","version":13,"definition_hash":5,"token":null})",
-        R"({"type":"rejoin","version":13,"definition_hash":5.0,"token":"x"})",
+        R"({"type":"rejoin","version":14})",
+        R"({"type":"rejoin","version":14,"definition_hash":5})",
+        R"({"type":"rejoin","version":14,"token":"x"})",
+        R"({"type":"rejoin","version":14,"definition_hash":5,"token":5})",
+        R"({"type":"rejoin","version":14,"definition_hash":5,"token":null})",
+        R"({"type":"rejoin","version":14,"definition_hash":5.0,"token":"x"})",
         R"({"type":"away","away_players":[1]})",
         R"({"type":"join","version":"1","name":"A"})",
-        R"({"type":"join","version":13.0,"name":"A","kind":0})",
+        R"({"type":"join","version":14.0,"name":"A","kind":0})",
         R"({"type":"join","version":-1,"name":"A"})",
         R"({"type":"join","version":1e999,"name":"A"})",
         R"({"type":"join","version":18446744073709551615,"name":"A"})",
         R"({"type":"join","version":99999999999999999999999999,"name":"A"})",
-        R"({"type":"join","version":13,"definition_hash":5,"name":{"a":1},"kind":0})",
-        R"({"type":"join","version":13,"definition_hash":5,"name":null,"kind":0})",
+        R"({"type":"join","version":14,"definition_hash":5,"name":{"a":1},"kind":0})",
+        R"({"type":"join","version":14,"definition_hash":5,"name":null,"kind":0})",
         R"({"type":"command"})",
         R"({"type":"command","request":1})",
         R"({"type":"command","request":-1,"command":{"name":"end_round"}})",
@@ -335,7 +335,7 @@ TEST(Protocol, kinds_and_the_role_of_the_host_are_in_range)
         EXPECT_EQ(std::get<Join_message>(join.value()).kind, kind);
     }
     for (const std::string& kind : {"-1", "3", "\"bot\"", "1.0", "null", "[1]", "18446744073709551615"}) {
-        EXPECT_FALSE(decode_client_message(R"({"type":"join","version":13,"definition_hash":5,"name":"A","kind":)" + kind + "}").has_value()) << kind;
+        EXPECT_FALSE(decode_client_message(R"({"type":"join","version":14,"definition_hash":5,"name":"A","kind":)" + kind + "}").has_value()) << kind;
     }
     const std::vector<std::string> names{"A", "B"};
     const auto is_taken = [&names](const std::vector<Seat_kind>& kinds, const Host_role role) -> bool {

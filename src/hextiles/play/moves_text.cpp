@@ -180,14 +180,15 @@ void Moves_text::write_city(const Unit& city, std::string& out_text)
             continue;
         }
         if (can_leave(m_tiles, m_state.map, unit_type, city.location)) {
-            const int time = get_production_time(m_tiles, city.type, type, m_state.parameters.production_factor) - city.production_progress;
+            const int time = get_production_time(m_tiles, city.type, type, m_state.parameters.production_factor) - get_kept_progress(m_tiles, m_state.parameters.progress_rule, city, type);
             products += fmt::format("{}{} {}", products.empty() ? " " : ", ", m_names.get_unit_type(type), std::max(1, time));
         } else {
             stuck += " " + m_names.get_unit_type(type);
         }
     }
     out_text += fmt::format(
-        "can make, and rounds until the next one ({} rounds of progress are done and count for any type):{}\n", city.production_progress, products.empty() ? " nothing" : products
+        "can make, and rounds until the next one ({} rounds of progress are done{}):{}\n", city.production_progress,
+        (m_state.parameters.progress_rule == Progress_rule::keeps_all) ? " and count for any type" : "; another type loses half or all of them, which is counted here", products.empty() ? " nothing" : products
     );
     if (!stuck.empty()) {
         out_text += fmt::format(

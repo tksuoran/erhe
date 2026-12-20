@@ -52,7 +52,8 @@ auto execute_command(Rule_context& context, const int player, const Set_producti
             return Command_result::technology_too_low;
         }
     }
-    unit->production = command.type;
+    unit->production_progress = get_kept_progress(tiles, state.parameters.progress_rule, *unit, command.type);
+    unit->production          = command.type;
     return Command_result::ok;
 }
 
@@ -441,6 +442,32 @@ auto can_be_produced(const Unit_type& unit_type) -> bool
 auto can_be_produced_at(const Tiles& tiles, const Map& map, const Production_rule rule, const Unit_type& unit_type, const Tile_coordinate location) -> bool
 {
     return can_be_produced(unit_type) && ((rule == Production_rule::any_type) || can_leave(tiles, map, unit_type, location));
+}
+
+namespace {
+
+// Air, ground, sea and underwater, without the difference of light and heavy
+[[nodiscard]] auto get_ways_to_move(const Unit_type& unit_type) -> uint32_t
+{
+    constexpr uint32_t air    = (1u << Movement_type::bit_air)          | (1u << Movement_type::bit_advanced_air);
+    constexpr uint32_t ground = (1u << Movement_type::bit_light_ground) | (1u << Movement_type::bit_heavy_ground);
+    constexpr uint32_t sea    = (1u << Movement_type::bit_light_sea)    | (1u << Movement_type::bit_heavy_sea);
+    uint32_t ways = unit_type.move_type_bits;
+    for (const uint32_t way : {air, ground, sea}) {
+        ways |= ((ways & way) != 0u) ? way : 0u;
+    }
+    return ways;
+}
+
+}
+
+auto get_kept_progress(const Tiles& tiles, const Progress_rule rule, const Unit& city, const unit_t product) -> int
+{
+    if ((rule == Progress_rule::keeps_all) || (product == city.production)) {
+        return city.production_progress;
+    }
+    const bool is_same_way = (get_ways_to_move(tiles.get_unit_type(city.production)) & get_ways_to_move(tiles.get_unit_type(product))) != 0u;
+    return is_same_way ? (city.production_progress / 2) : 0;
 }
 
 auto can_leave(const Tiles& tiles, const Map& map, const Unit_type& unit_type, const Tile_coordinate location) -> bool

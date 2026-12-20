@@ -31,6 +31,7 @@ public:
 
     Enemy_health    enemy_health   {Enemy_health::hidden};
     Production_rule production_rule{Production_rule::can_leave};
+    Progress_rule   progress_rule  {Progress_rule::by_move_type};
 
     auto operator==(const Public_parameters& other) const -> bool = default;
 };

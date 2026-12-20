@@ -58,6 +58,12 @@ enum class Production_rule : unsigned int {
     can_leave     // only types that can move to a neighbor hex of the city
 };
 
+// Rule R6: what a city keeps of its progress when its product changes
+enum class Progress_rule : unsigned int {
+    keeps_all = 0, // of games that were recorded before there was the other one
+    by_move_type   // half of it for a product that moves in the same way (air, ground, sea, underwater), else nothing
+};
+
 constexpr unit_id_t no_unit_id = 0;
 constexpr int       no_player  = -1;
 

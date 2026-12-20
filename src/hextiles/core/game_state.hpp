@@ -33,6 +33,7 @@ public:
 
     Enemy_health    enemy_health   {Enemy_health::hidden};       // rule R22
     Production_rule production_rule{Production_rule::can_leave}; // rule R6
+    Progress_rule   progress_rule  {Progress_rule::by_move_type}; // rule R6
 
     auto operator==(const Game_parameters& other) const -> bool = default;
 };

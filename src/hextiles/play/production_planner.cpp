@@ -272,7 +272,10 @@ auto Production_planner::choose(
             score = get_score(state, player, city.location, type_id, regions);
         }
         score *= (measure == Production_measure::per_unit) ? static_cast<double>(type.production_time) : 1.0;
-        // The progress of the city pays for any type and the rest of it stays (rule R5), so it favors none
+        // The progress that a change of the product loses (rule R6) is paid on top of the production time
+        const int lost_progress = city.production_progress - get_kept_progress(m_tiles, state.parameters.progress_rule, city, type_id);
+        const int time          = std::max(1, get_production_time(m_tiles, city.type, type_id, state.parameters.production_factor));
+        score *= static_cast<double>(time) / static_cast<double>(time + lost_progress);
         if (score > best_score) {
             best       = type_id;
             best_score = score;

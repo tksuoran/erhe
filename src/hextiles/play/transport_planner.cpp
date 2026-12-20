@@ -315,7 +315,7 @@ void Transport_planner::find_carriers(const std::span<const Unit> units, std::ve
                 can_be_produced_at(m_tiles, m_state->map, m_state->parameters.production_rule, type, city.location)
             ) {
                 const int time = get_production_time(m_tiles, city.type, id, m_state->parameters.production_factor);
-                out_carriers.push_back(Transport_carrier{.type = id, .city = city.location, .rounds = std::max(1, time - city.production_progress)});
+                out_carriers.push_back(Transport_carrier{.type = id, .city = city.location, .rounds = std::max(1, time - get_kept_progress(m_tiles, m_state->parameters.progress_rule, city, id))});
             }
         }
     }

@@ -21,7 +21,8 @@ auto get_public_parameters(const Game_parameters& parameters) -> Public_paramete
         .production_factor     = parameters.production_factor,
         .max_turn_count        = parameters.max_turn_count,
         .enemy_health          = parameters.enemy_health,
-        .production_rule       = parameters.production_rule
+        .production_rule       = parameters.production_rule,
+        .progress_rule         = parameters.progress_rule
     };
 }
 

@@ -6,6 +6,7 @@ namespace {
 
 constexpr unit_t fighter_type   = 10; // tech level 38
 constexpr unit_t anti_tank_type = 4;  // tech level 22
+constexpr unit_t panzer_type    = 7;
 constexpr unit_t t_boat_type    = 17;
 constexpr unit_t missile_type   = 28; // production time 0
 constexpr unit_t city_4_type    = 32;
@@ -89,6 +90,30 @@ TEST_F(Production, a_type_that_can_not_move_out_of_the_city_is_refused)
     EXPECT_EQ(production(infantry_unit_type), Command_result::product_can_not_leave);
     state.players[0].technology = 38;
     EXPECT_EQ(production(fighter_type), Command_result::ok);
+}
+
+// Rule R6
+TEST_F(Production, a_change_of_the_product_keeps_half_of_the_progress_for_the_same_way_to_move)
+{
+    Unit& city = *state.find_unit(cities[0]);
+    state.players[0].technology = 38;
+    set_terrain(state.map.neighbor(city.location, direction_south), 1); // water
+    const auto change = [this, &city](const unit_t from, const unit_t to, const int progress) -> int {
+        city.production          = from;
+        city.production_progress = progress;
+        EXPECT_EQ(production(to), Command_result::ok);
+        return city.production_progress;
+    };
+    EXPECT_EQ(change(infantry_unit_type, infantry_unit_type, 5), 5); // no change
+    EXPECT_EQ(change(infantry_unit_type, anti_tank_type,     4), 2);
+    EXPECT_EQ(change(infantry_unit_type, panzer_type,        5), 2); // light and heavy ground; rounded down
+    EXPECT_EQ(change(infantry_unit_type, fighter_type,       5), 0);
+    EXPECT_EQ(change(fighter_type,       t_boat_type,        5), 0);
+    EXPECT_EQ(change(infantry_unit_type, Unit_none,          5), 0);
+    EXPECT_EQ(change(Unit_none,          infantry_unit_type, 5), 0);
+
+    state.parameters.progress_rule = Progress_rule::keeps_all; // of older recordings
+    EXPECT_EQ(change(infantry_unit_type, fighter_type, 5), 5);
 }
 
 TEST_F(Production, only_the_own_city_can_be_set)

@@ -55,7 +55,9 @@ R5. Start of a round, for each unit of the player:
 
 R6. Production choice: a unit type with `production_time > 0` that is not a city, with
 `tech_level <= technology * factor / 10`, that can enter the terrain of at least one neighbor hex of the city, so
-that it can move out. Games recorded before this condition go on without it (`Production_rule`).
+that it can move out. Games recorded before this condition go on without it (`Production_rule`). A city that changes its product keeps half of its progress, rounded down, when the
+old and the new type move in the same way (air, ground, sea, underwater; light and heavy are the same), and else nothing. "None" moves in no way. Games
+recorded before this go on with all of the progress (`Progress_rule`; user, 2026-12-20).
 
 R7. A move goes to a neighbor hex. All of these hold:
 

@@ -398,6 +398,9 @@ private:
     out_parameters.production_rule = reader.has("production_rule")
         ? static_cast<Production_rule>(reader.get_integer("production_rule", 0, 1))
         : Production_rule::any_type;
+    out_parameters.progress_rule = reader.has("progress_rule")
+        ? static_cast<Progress_rule>(reader.get_integer("progress_rule", 0, 1))
+        : Progress_rule::keeps_all;
     return reader.is_ok();
 }
 
@@ -1072,7 +1075,8 @@ auto Recording_writer::open(
             {"production_factor",     parameters.production_factor},
             {"max_turn_count",        parameters.max_turn_count},
             {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)},
-            {"production_rule",       static_cast<unsigned int>(parameters.production_rule)}
+            {"production_rule",       static_cast<unsigned int>(parameters.production_rule)},
+            {"progress_rule",         static_cast<unsigned int>(parameters.progress_rule)}
         }},
         {"map", Json{{"width", header.map.width()}, {"height", header.map.height()}, {"tiles", tiles}}},
         {"definitions",     to_json(definitions)}

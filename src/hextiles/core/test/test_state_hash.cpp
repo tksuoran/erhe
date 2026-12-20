@@ -28,6 +28,7 @@ TEST(State_hash_value, is_the_same_on_every_platform)
     state.known_terrain.emplace_back().reset(2, 1);
     state.random = Random{0x123456789abcdef0u};
     state.parameters.production_rule = Production_rule::any_type; // as in the recordings of older programs
+    state.parameters.progress_rule   = Progress_rule::keeps_all;
     EXPECT_EQ(get_state_hash(state), 0x13c63f58195bf6f6u);
 }
 
@@ -54,6 +55,7 @@ TEST_F(State_hash, changes_with_every_field)
     check(p.max_turn_count, 40, 9);
     check(p.enemy_health, Enemy_health::shown, 10);
     check(p.production_rule, Production_rule::any_type, 11);
+    check(p.progress_rule,   Progress_rule::keeps_all,  12);
     check_numbers(100, state.next_unit_id, state.turn, state.round, state.current_player, state.winner);
     Unit& u = state.units[1];
     check_numbers(

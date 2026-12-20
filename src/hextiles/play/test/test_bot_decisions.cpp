@@ -147,14 +147,14 @@ TEST_F(Bot_decision, builds_the_counter_to_what_it_has_seen)
     EXPECT_TRUE((against_anti_tank == infantry_unit_type) || (against_anti_tank == mech_inf)) << get_tiles().get_unit_type(against_anti_tank).name;
 }
 
-// The progress of a city counts for every type (rule R5), so what it builds now makes no difference to what is best
-TEST_F(Bot_decision, the_type_in_production_does_not_change_what_is_best_to_build)
+// Rule R6: a change costs progress, so a city with progress stays with a type that is nearly as good as the best
+TEST_F(Bot_decision, the_type_in_production_matters_only_with_progress)
 {
     coordinate_t y = 2;
     for (const unit_t type : {panzer, infantry_unit_type, mech_inf}) {
         static_cast<void>(add(1, type, Tile_coordinate{2, y++}));
     }
-    for (const int progress : {0, 1, 2, 4, 8}) {
+    for (const int progress : {0, 4}) {
         std::vector<unit_t> wanted;
         for (const unit_t running : {Unit_none, infantry_unit_type, anti_tank, mech_inf, panzer}) {
             Unit& city = *state.find_unit(cities[0]);
@@ -168,7 +168,12 @@ TEST_F(Bot_decision, the_type_in_production_does_not_change_what_is_best_to_buil
             const Set_production_command* const production = std::get_if<Set_production_command>(&command);
             wanted.push_back((production != nullptr) ? production->type : running);
         }
-        EXPECT_EQ(wanted, std::vector<unit_t>(wanted.size(), wanted.front())) << "progress " << progress;
+        const unit_t best = wanted.front();
+        if (progress == 0) {
+            EXPECT_EQ(wanted, std::vector<unit_t>(wanted.size(), best));
+        } else {
+            EXPECT_EQ(wanted, (std::vector<unit_t>{best, best, anti_tank, best, best}));
+        }
     }
 }
 
@@ -736,6 +741,7 @@ protected:
         Unit& city = *state.find_unit(cities[0]);
         city.production          = heavy_panzer;
         city.production_progress = 100;
+        state.parameters.progress_rule = Progress_rule::keeps_all; // a city that changes its product is still ready
         static_cast<void>(add(1, heavy_panzer, {10, 12}));
         static_cast<void>(add(1, heavy_panzer, {12, 12}));
         eyes = add_resting(heavy_panzer, {11, 10});

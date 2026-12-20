@@ -203,7 +203,7 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "Turns: one player after the other. A turn of a player has a number of rounds: {}. No attacks and no shots before turn {}.\n"
         "Round start: cities make progress; each round you end raises your technology by {}. A unit in an own city or in a carrier, and a city that makes nothing (yours never do), "
         "gets td +2, hp, fuel and full ammo. Any other aircraft that did not move in the last round loses 1 fuel.\n"
-        "Cities: a product is ready after the rounds in the table; the bigger the city the faster. The city then makes the next one of the same type. Progress counts for the new type when you change it. "
+        "Cities: a product is ready after the rounds in the table; the bigger the city the faster. The city then makes the next one of the same type. {} "
         "A city makes only types that can enter one of its neighbor hexes. A product appears in the city and waits while {} units are there. You can have at most {} units and cities together: at that limit what is ready waits in all your cities, and units that fight free places. Cities do not move, defend themselves and see around them. "
         "Any unit that can capture turns into the city: the unit is used up, and the new city has hp 8. "
         "An enemy city has to be destroyed first: without hp it stays until its last defender is gone. What is left is free to take.\n"
@@ -222,7 +222,11 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "Sight: units and cities see the hexes within their vision. An enemy is seen when it is also near enough to be seen at all: the second number of its type. Explored terrain stays known.\n"
         "Buildings: a road costs few mp and takes almost no hp, a fortress doubles the defense of ground units, a bridge on coast lets G units cross "
         "and needs a road, city, fortress or bridge next to it. Enemies can use them too.\n",
-        describe_rounds(parameters), parameters.protection_turn_count + 1, fmt::format("{:g}", parameters.technology_factor / 10.0), own_city_stack_limit, max_unit_count, battle_round_count, max_experience
+        describe_rounds(parameters), parameters.protection_turn_count + 1, fmt::format("{:g}", parameters.technology_factor / 10.0),
+        (parameters.progress_rule == Progress_rule::keeps_all)
+            ? "Progress counts for the new type when you change it."
+            : "When you change the type, half of the progress is lost if both move in the same way (air, ground, sea, sub), else all of it.",
+        own_city_stack_limit, max_unit_count, battle_round_count, max_experience
     );
 }
 
@@ -320,6 +324,7 @@ auto make_rules_text(const Tiles& tiles, const Agent_names& names, const Player_
     parameters.protection_turn_count = view.parameters.protection_turn_count;
     parameters.technology_factor     = view.parameters.technology_factor;
     parameters.production_factor     = view.parameters.production_factor;
+    parameters.progress_rule         = view.parameters.progress_rule;
     std::string text;
     write_play    (tiles, names, view, parameters, text);
     write_rules   (parameters, text);

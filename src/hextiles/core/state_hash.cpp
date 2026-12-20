@@ -87,7 +87,7 @@ void add_value(Content_hash& hash, const Game_parameters& parameters)
 {
     const auto& [
         seed, coastal_city_count, land_city_count, minimum_city_distance, starting_city_count, protection_turn_count,
-        starting_technology, technology_factor, production_factor, max_turn_count, enemy_health, production_rule
+        starting_technology, technology_factor, production_factor, max_turn_count, enemy_health, production_rule, progress_rule
     ] = parameters;
     add_all(
         hash,
@@ -102,6 +102,9 @@ void add_value(Content_hash& hash, const Game_parameters& parameters)
     }
     if (production_rule != Production_rule::any_type) {
         add_all(hash, 0, 0, static_cast<uint32_t>(production_rule)); // the second 0 is no shown health
+    }
+    if (progress_rule != Progress_rule::keeps_all) {
+        add_all(hash, 0, 0, 0, static_cast<uint32_t>(progress_rule));
     }
 }
 

@@ -160,6 +160,8 @@ The Game window shows the turns left and how many cities the player has itself; 
 
 A city produces only types that can enter at least one of its neighbor hexes (rule R6 of [plans/hextiles_mvp.md](plans/hextiles_mvp.md)): no ships in a city without water beside it, and no land units in one
 that only water surrounds. The list of products shows the others as "no way out of the city". The rule is `Game_parameters::production_rule`; a game recorded before it goes on without it.
+When the product of a city is changed, half of the progress is lost for a type that moves in the same way (air, ground, sea, underwater), and all of it for any other type and for None. The list of
+products tells what each keeps. The rule is `Game_parameters::progress_rule`; a game recorded before it goes on with all of the progress.
 
 Show Enemy Health of Host Game, off at first, is rule R22 of [plans/hextiles_features.md](plans/hextiles_features.md): every player sees the hit points of the enemy units in sight, as health bars on the map and as
 numbers in the Selection window, and the odds and the bot count with them. The lobby tells it to the players. It is a parameter of the game (`Game_parameters::enemy_health`), so a game that goes on from its recording keeps it.
@@ -247,7 +249,7 @@ the rules could not run on the view, such as a carried unit without its carrier,
 Joining and rejoining send the hash of the definitions that the client has. When the game of the host has others, the host sends their texts
 (`Definitions_message`) before the welcome, or before the start of the game after a rejoin, and the client plays with them ("Definitions").
 
-The messages have a version (`protocol_version`, now 13); the host refuses a player with another one. `Join_message` has the
+The messages have a version (`protocol_version`, now 14); the host refuses a player with another one. `Join_message` has the
 `Seat_kind` of the player: `human`, `agent` or `bot`. The lobby and the start of the game, also after a rejoin, tell every player the
 kind of each seat and the `Host_role`. A kind is what the client says of itself; the host can not prove it.
 
@@ -439,7 +441,7 @@ for the drawing are made again only when the width, the end or the count of the 
 
 The file is JSON Lines, one object per line with a `type`, flushed after each line, in the format `recording_format_version`
 (`net/recording_file.hpp`): `header` (the format version, `rules_version`, the hash of the definitions, the start time, the players, the role of the host,
-the parameters, the map and the text of the definition files; a file without `max_turn_count` has no turn limit, one without `enemy_health` hides the health of enemies, one without `production_rule` lets a city produce any type), `command` (the player, who issued it, the command, its events),
+the parameters, the map and the text of the definition files; a file without `max_turn_count` has no turn limit, one without `enemy_health` hides the health of enemies, one without `production_rule` lets a city produce any type, one without `progress_rule` keeps the progress of a city for any product), `command` (the player, who issued it, the command, its events),
 `note`, `message` (the player, the receiver, the position, the text), `turn_end` (the number of the command, the turn, the state hash and the counts of cities and units of each player) and `end`
 (the winner, the `reason`, which is `last_player` or `turn_limit`, the turn, the number of commands). The file mode is 0600 and the writer holds an exclusive OS lock (`flock`;
 `LockFileEx` on Windows, whose code is not compiled on Linux) for as long as the host session is open; the lock of a killed process
@@ -568,9 +570,8 @@ without the oracle, below, when no type helps). Among these
 the best has the highest sum over the enemy types seen: what it destroys for its production time in single fights of
 new units, weighted by the production time of the enemies of the type that it can come next to, and less when own units
 answer that type already. A type that can fire is also valued by the shots of a round, with half of the attacks on it, and the
-better of the two counts. While no enemy was seen, all types count the same. The progress of a city
-pays for any type and what is left over stays (rule R5), so neither the type in production nor the one that would be ready first
-has an advantage.
+better of the two counts. While no enemy was seen, all types count the same. The progress that a change of the
+product loses (rule R6) counts as production time of the new type, so a city goes on with what it makes unless another type is clearly better.
 
 Hiding, disbanding and shelling are values of `Bot_settings` too; `make_plain_settings()` is the bot without them, and without crossing water.
 

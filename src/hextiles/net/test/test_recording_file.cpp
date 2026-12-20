@@ -617,6 +617,7 @@ TEST_F(Recording_file_test, a_game_that_the_turn_limit_ends)
     Game_parameters                    parameters = make_random_game_parameters(3, Start::with_city);
     parameters.max_turn_count = 3;
     parameters.enemy_health   = Enemy_health::shown;
+    parameters.progress_rule  = Progress_rule::by_move_type;
     Game_recording recording{.header = make_recording_header(get_tiles(), map, parameters, players)};
     Game_state     state;
     ASSERT_EQ(create_game(get_tiles(), map, parameters, names, state), Setup_result::ok);
@@ -650,11 +651,16 @@ TEST_F(Recording_file_test, a_game_that_the_turn_limit_ends)
     EXPECT_EQ(replay.get_state().winner, 1);
 
     // A file of an older program has no such parameters
-    const Recording_result older = read_recording_text(get_shared_tiles(), replace_first(replace_first(replace_first(text, "\"max_turn_count\":3,", ""), "\"enemy_health\":1,", ""), "\"production_rule\":1,", ""));
+    std::string older_text = text;
+    for (const char* const parameter : {"\"max_turn_count\":3,", "\"enemy_health\":1,", "\"production_rule\":1,", "\"progress_rule\":1,"}) {
+        older_text = replace_first(older_text, parameter, "");
+    }
+    const Recording_result older = read_recording_text(get_shared_tiles(), older_text);
     ASSERT_EQ(older.recording_status, Recording_status::ok) << older.message;
     EXPECT_EQ(older.recording->header.parameters.max_turn_count, 0);
     EXPECT_EQ(older.recording->header.parameters.enemy_health, Enemy_health::hidden);
     EXPECT_EQ(older.recording->header.parameters.production_rule, Production_rule::any_type);
+    EXPECT_EQ(older.recording->header.parameters.progress_rule, Progress_rule::keeps_all);
 }
 
 TEST_F(Recording_file_test, notes_after_the_end_of_the_game_do_not_hide_it_from_the_list)

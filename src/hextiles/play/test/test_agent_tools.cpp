@@ -214,10 +214,11 @@ TEST_F(Agent_tools_test, a_city_without_hit_points_falls_with_its_last_defender)
 
 TEST_F(Agent_tools_test, what_a_city_can_make)
 {
+    state.find_unit(cities[0])->production          = infantry_unit_type;
     state.find_unit(cities[0])->production_progress = 2;
     connect();
     const std::string text = tools.get_moves("u1").text;
-    EXPECT_TRUE(has(text, "Settler 3, Infantry 1,")) << text;
+    EXPECT_TRUE(has(text, "Settler 4, Infantry 1,")) << text;
     EXPECT_TRUE(has(text, "\nnot here, no neighbor hex takes them: T_Boat")) << text;
     EXPECT_TRUE(has(text, "\nnext with technology 35: ")) << text;
 }

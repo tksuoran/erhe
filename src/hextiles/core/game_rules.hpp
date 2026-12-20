@@ -14,6 +14,7 @@ class Game_parameters;
 class Game_state;
 class Map;
 class Tiles;
+class Unit;
 struct Unit_type;
 
 // A recording of an older version gives another game (game_recording.hpp). What only adds commands, parameters or state keeps
@@ -225,6 +226,9 @@ enum class Command_result : unsigned int {
 
 // The same for a city at the location, under the production rule of the game, but for the technology
 [[nodiscard]] auto can_be_produced_at(const Tiles& tiles, const Map& map, Production_rule rule, const Unit_type& unit_type, Tile_coordinate location) -> bool;
+
+// Rule R6: the progress that is left when a city changes its product; Unit_none moves in no way, so it keeps nothing
+[[nodiscard]] auto get_kept_progress(const Tiles& tiles, Progress_rule rule, const Unit& city, unit_t product) -> int;
 
 // A neighbor hex has terrain that the type can enter
 [[nodiscard]] auto can_leave(const Tiles& tiles, const Map& map, const Unit_type& unit_type, Tile_coordinate location) -> bool;
