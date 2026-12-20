@@ -172,6 +172,11 @@ For F10, from the whole `scripts/hextiles_verify.py` of 2026-12-20 (858 of 860),
 - `find_view_error()` compares enemy units without `hit_points` and `is_low`, which the view has since F1 and F13.
 - With four players Leave Game is below the visible part of the Game window in the default layout, so the script can not press it and a person has to scroll. Give the window room, then the check passes as it is.
 
+For F10, on macOS (Metal 4):
+- `--only-zoom` fails 4 of 54 checks, by at most 1.54 of 255 levels and 1.94 of the limit, at the zooms 4.83, 1.1 and 1.37, also before the changes of 2026-12-20. Find out whether the sampler weights of the GPU are the reason, then set the limit of `check_average()` by it.
+- `Network_batch_test.an_agent_plays_its_turn_and_the_host_ends_the_next_one` failed once and passed 12 times: it reads the seconds that are left right after the turn begins, and does not wait until they have come.
+- After the fixed font of 24 pixels became 16 times the display scale, and the Units and Cities buttons came to the Game window, only the groups game, observe, replay, animation, continue, agents and rejoin ran. The whole script is for the final pass.
+
 F10a (fixes of the review by Fable, 2026-12-19, F1 - F6 and B1) is built; `Route_planner::find_path_to_city()` is fixed in lane 2. Its finding that the bot hides one turn early at the end of
 the protection was wrong: an enemy who plays before it in the next turn can attack then.
 

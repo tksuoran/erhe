@@ -29,8 +29,13 @@ detection (`CMakeFiles/<cmake version>/`): configure fails on imported targets
 naming the removed SDK path, and once those entries are found again, libc++
 headers fail ("tried including <stddef.h> but didn't find libc++'s
 <stddef.h>") because the new SDK's `usr/include` is no longer filtered as an
-implicit include directory. Delete the cache lines naming the old SDK and the
-`CMakeFiles/<cmake version>/` directory, then configure again.
+implicit include directory. Delete the cache lines naming the old SDK, each
+with the `//` comment lines above it (CMake refuses a cache with a comment
+that no entry follows), and the `CMakeFiles/<cmake version>/` directory, then
+configure again.
+
+Configure needs `pkg-config`, which the vcpkg port of `libnatpmp` calls
+(`brew install pkgconf`).
 
 When a `CMakeLists.txt` gained a source file since the tree was configured,
 `cmake --build` does not compile it and its target fails to link with
