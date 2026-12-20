@@ -17,10 +17,10 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
   for the MVP.
 - Events sent into a connection that was already dead (up to 30 s) are lost as reports; the view has their effects.
   Keeping them needs acknowledgements. Reports that arrive with a rejoin show the current turn, not their own.
-- `get_local_addresses()` of `erhe::net` is not compiled on Windows, macOS and Android yet.
-- The map of hextiles (`zoom_renderer.cpp`, `zoom.frag`) has not run on OpenGL and Metal since it is drawn in two passes.
+- `get_local_addresses()` of `erhe::net` is not compiled on Windows and Android yet.
+- The map of hextiles (`zoom_renderer.cpp`, `zoom.frag`) has not run on OpenGL since it is drawn in two passes. On Metal 4 a few zoom checks miss their limit (F10 of `hextiles_features.md`).
 - The file and lock code for Windows in `src/hextiles/net/recording_file.cpp` is not compiled yet.
-- The sound of hextiles and `hextiles_agent` are not compiled on Windows and macOS yet.
+- The sound of hextiles and `hextiles_agent` are not compiled on Windows yet.
 - The shipped map has room for 32 of the 40 default land cities at distance 7.
 
 ## Needs the user
@@ -35,7 +35,10 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - Look at the animations in motion: slides, explosions, the pulse, the dragged map, a replay at each speed. The lengths are constants of
   `play/map_animation.hpp` (0.12 s per hex for own units, 0.24 s for others, 0.28 s for an explosion).
 
-- Listen to the sounds on a real device, which no test has used: the loops of units and cities, the loop that pauses during an
+- Try what came on 2026-12-20: the question of End Round, the windows Units and Cities, and the progress that a change of the product loses (R6). Say whether
+  None may keep progress, and whether the first zoom of the map should follow the scale of the display.
+
+- Listen to the sounds on a real device (on macOS the device opens since 2026-12-20): the loops of units and cities, the loop that pauses during an
   explosion, the default volume of 70 %, the units that move in a replay (`doc/hextiles.md` "Sound").
 
 - Try the UI in a window: typing, right drag, wheel, the close button of the window, 3 - 4 players. Only headless
