@@ -165,6 +165,13 @@ F19 (open to the Internet). Host Game: "Open to Internet", off by default, which
   (private and 100.64.0.0/10 addresses). The game works in the local network in each case.
 - Checks: tests against a small fake router on loopback; the user's router, and a connection from outside, by the user.
 
+F20 (public address by hand; user, 2026-12-20: "Proceed"). After F19. For a host who forwards the port in the router by hand, which is safer than UPnP in the whole network.
+- Host Game: "Public Address", empty by default: a name or an address, and a port when the router forwards another one than that of the lobby. Stored with the other settings.
+- The lobby lists it with its own Copy Invitation, marked as the one for players elsewhere. Hextiles asks no router and no service on the Internet for it.
+- It needs "Require Invitation", as "Open to Internet" does. The two exclude each other.
+- `doc/hextiles.md` tells how to forward the port by hand: fixed address of the computer, TCP, only this port, off when nobody plays.
+- Checks: the address is refused or taken like that of an invitation (unit test), and the invitation of the lobby has it (verify group of F19).
+
 Open for F18 and F19: LLM agents (`hextiles_agent`) join games without a key only; the lobby listens to IPv4 only; an invitation can be copied only while the lobby is open.
 
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
