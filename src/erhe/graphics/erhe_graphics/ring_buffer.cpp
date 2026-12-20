@@ -183,6 +183,7 @@ auto Ring_buffer::acquire_locked(std::size_t required_alignment, Ring_buffer_usa
         }
     }
 
+    ++m_held_range_count;
     return Ring_buffer_range{
         *this,
         ring_buffer_usage,
@@ -220,7 +221,14 @@ void Ring_buffer::complete_all_syncs()
 auto Ring_buffer::is_idle() const -> bool
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
-    return m_pending_reads.empty() && m_algorithm.is_empty();
+    return (m_held_range_count == 0) && m_pending_reads.empty() && m_algorithm.is_empty();
+}
+
+void Ring_buffer::end_range()
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    ERHE_VERIFY(m_held_range_count > 0);
+    --m_held_range_count;
 }
 
 auto Ring_buffer::get_bytes_in_use() const -> std::size_t

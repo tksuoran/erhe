@@ -62,8 +62,8 @@ public:
     // and no acquired range is still open.
     void complete_all_syncs();
 
-    // True when all space is free and no sync entry is outstanding, i.e.
-    // no in-flight GPU work references this buffer.
+    // True when all space is free, no sync entry is outstanding and no range
+    // is held: neither the GPU nor a Ring_buffer_range refers to this buffer.
     [[nodiscard]] auto is_idle() const -> bool;
 
     // Bytes between the read and the write position: acquired ranges not yet
@@ -75,6 +75,7 @@ public:
     [[nodiscard]] auto get_last_used_frame() const -> uint64_t;
 
     // For Ring_buffer_range
+    void end_range(); // once for each acquired range, at its release or cancel
     void flush(std::size_t byte_offset, std::size_t byte_count);
     void close(std::size_t byte_offset, std::size_t byte_write_count);
     void make_sync_entry(std::size_t wrap_count, std::size_t byte_offset, std::size_t byte_count);
@@ -103,6 +104,7 @@ private:
     Ring_buffer_usage                                        m_ring_buffer_usage;
     mutable std::mutex                                       m_mutex;
     uint64_t                                                 m_last_used_frame{0};
+    std::size_t                                              m_held_range_count{0}; // a later range can retire past a held one
 
     std::unique_ptr<Buffer>                                  m_buffer;
     std::vector<std::byte>                                   m_cpu_buffer; // Shadow buffer for non-persistent mode

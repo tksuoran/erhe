@@ -135,15 +135,14 @@ void Ring_buffer_range::release()
         return;
     }
     ERHE_VERIFY(is_closed());
-    if (m_byte_write_position_in_span == 0) {
-        return;
+    if (m_byte_write_position_in_span > 0) {
+        m_ring_buffer->make_sync_entry(
+            m_wrap_count,
+            m_byte_span_start_offset_in_buffer,
+            m_byte_write_position_in_span
+        );
     }
-
-    m_ring_buffer->make_sync_entry(
-        m_wrap_count,
-        m_byte_span_start_offset_in_buffer,
-        m_byte_write_position_in_span
-    );
+    m_ring_buffer->end_range(); // after the sync entry, so that the buffer is not idle in between
 }
 
 auto Ring_buffer_range::is_released() const -> bool
@@ -156,11 +155,11 @@ void Ring_buffer_range::cancel()
     ERHE_PROFILE_FUNCTION();
     ERHE_VERIFY(!m_is_cancelled);
     m_is_cancelled = true;
-    if (m_byte_write_position_in_span == 0) {
+    if (m_ring_buffer != nullptr) {
+        m_ring_buffer->end_range();
         return;
     }
-
-    ERHE_VERIFY(m_ring_buffer != nullptr);
+    ERHE_VERIFY(m_byte_write_position_in_span == 0);
 }
 
 auto Ring_buffer_range::get_span() const -> std::span<std::byte>

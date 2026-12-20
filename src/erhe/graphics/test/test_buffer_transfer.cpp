@@ -256,4 +256,36 @@ TEST_F(Gpu_test, upload_staging_cap)
     EXPECT_EQ(std::memcmp(raw.data(), src.data(), large_bytes), 0) << "staged bytes differed after the copy";
 }
 
+// A range that is kept over frames (the argument buffer of a texture heap) keeps
+// its buffer from being idle, also when a later range has retired past it.
+TEST_F(Gpu_test, ring_buffer_with_held_range_is_not_idle)
+{
+    erhe::graphics::Ring_buffer ring_buffer{
+        device(),
+        erhe::graphics::Ring_buffer_create_info{
+            .size              = 4096,
+            .ring_buffer_usage = erhe::graphics::Ring_buffer_usage::CPU_write,
+            .debug_label       = "held range"
+        }
+    };
+    EXPECT_TRUE(ring_buffer.is_idle());
+
+    erhe::graphics::Ring_buffer_range held = ring_buffer.acquire(16, erhe::graphics::Ring_buffer_usage::CPU_write, 256);
+    held.bytes_written(256);
+    held.close();
+
+    erhe::graphics::Ring_buffer_range later = ring_buffer.acquire(16, erhe::graphics::Ring_buffer_usage::CPU_write, 256);
+    later.bytes_written(256);
+    later.close();
+    later.release();
+    ring_buffer.frame_completed(device().get_frame_index());
+    EXPECT_EQ(ring_buffer.get_bytes_in_use(), 0u);
+    EXPECT_FALSE(ring_buffer.is_idle());
+
+    held.release();
+    EXPECT_FALSE(ring_buffer.is_idle()); // the GPU may read it in this frame
+    ring_buffer.frame_completed(device().get_frame_index());
+    EXPECT_TRUE(ring_buffer.is_idle());
+}
+
 } // namespace erhe::graphics::test
