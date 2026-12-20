@@ -15,6 +15,9 @@ one support carrying 1,000 items.
 
 ## An agent can close
 
+- `Kit_texcoords.limits` (`editor_level_tests`) fails with clang 23 in Debug: `nature.shell form=scallop ribs=12 seed=4
+  shading=smooth` passes K6, which the list of known failures says it does not. Find out whether K6 is at its limit there and differs
+  between compilers, before the entry or its bound changes.
 - `Level_kits::build_auto_connections()` (`level_kits.cpp`) reads the
   connectors of every kit piece of the scene when a changed piece has typed
   connectors (a wall; a piece without them reads nothing), about 7 us per
