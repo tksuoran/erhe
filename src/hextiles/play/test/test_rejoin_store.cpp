@@ -1,5 +1,7 @@
 #include "rejoin_store.hpp"
 
+#include "invitation.hpp"
+
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -74,6 +76,22 @@ TEST_F(Rejoin_store_test, a_later_game_replaces_the_ticket_and_an_old_one_remove
     EXPECT_TRUE(store.get_tickets().empty());
     EXPECT_EQ(count_files(), 0);
     store.remove(later);
+}
+
+TEST_F(Rejoin_store_test, a_ticket_keeps_the_key_of_its_game)
+{
+    ann.key = erhe::net::Shared_key::make_random();
+    ASSERT_TRUE(ann.key.has_value());
+    Rejoin_store{directory}.save(ann);
+    Rejoin_store store{directory};
+    ASSERT_EQ(store.get_tickets().size(), 1u);
+    EXPECT_TRUE(store.get_tickets()[0] == ann);
+    store.remove(ann);
+    EXPECT_EQ(count_files(), 0);
+    // Not a ticket without a key
+    std::ofstream{directory / "bad.json"} << "{\"address\":\"a\",\"port\":1,\"name\":\"b\",\"token\":\"c\",\"key\":\"d\"}";
+    store.load();
+    EXPECT_TRUE(store.get_tickets().empty());
 }
 
 TEST_F(Rejoin_store_test, bad_files_are_ignored_and_old_ones_removed)

@@ -1,13 +1,16 @@
 #pragma once
 
+#include "erhe_net/shared_key.hpp"
+
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
 namespace hextiles {
 
-// What a player needs to come back to a game; the token gives the place in it to anyone who has it
+// What a player needs to come back to a game; the token gives the place in it to anyone who has it, and the key the way into the game
 class Rejoin_ticket
 {
 public:
@@ -15,6 +18,7 @@ public:
     int         port{0};
     std::string player_name;
     std::string token;
+    std::optional<erhe::net::Shared_key> key; // of a game that requires an invitation
 
     auto operator==(const Rejoin_ticket& other) const -> bool = default;
 };

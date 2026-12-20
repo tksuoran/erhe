@@ -1,0 +1,42 @@
+#pragma once
+
+#include "erhe_net/shared_key.hpp"
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace hextiles {
+
+// Who can join the game of a host
+enum class Host_access : unsigned int {
+    open = 0,     // who reaches the port; the connection is not encrypted
+    by_invitation // who has the key of the lobby; the connection is encrypted
+};
+
+constexpr std::size_t max_invitation_length = 400; // bytes
+
+// Where a game is and the key to it (doc/hextiles.md "Invitations"). Its text is as secret as the key: only for the
+// clipboard and the fields of Join Game.
+class Invitation
+{
+public:
+    std::string           address; // a name, or an IPv4 or IPv6 address without brackets
+    int                   port{0};
+    erhe::net::Shared_key key;
+
+    [[nodiscard]] auto operator==(const Invitation& other) const -> bool = default;
+};
+
+// 26 digits and letters (Crockford base32: no I, L, O and U) in groups of 4
+[[nodiscard]] auto make_key_text (const erhe::net::Shared_key& key) -> std::string;
+[[nodiscard]] auto parse_key_text(std::string_view text) -> std::optional<erhe::net::Shared_key>; // also without groups and in lower case
+
+// "hextiles <address>:<port> <key>"
+[[nodiscard]] auto make_invitation_text(const Invitation& invitation) -> std::string;
+
+// Takes any text; empty when it is no complete invitation
+[[nodiscard]] auto parse_invitation(std::string_view text) -> std::optional<Invitation>;
+
+} // namespace hextiles

@@ -229,6 +229,7 @@ public:
                 m_options.continue_path,
                 (m_options.port != 0) ? std::optional<int>{m_options.port} : std::nullopt,
                 std::nullopt,
+                std::nullopt,
                 starts_by_itself ? Start_policy::when_complete : Start_policy::by_hand
             );
         }

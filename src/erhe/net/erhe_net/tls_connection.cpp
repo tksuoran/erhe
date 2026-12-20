@@ -12,6 +12,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <string_view>
 
 namespace erhe::net {
 
@@ -25,6 +26,7 @@ public:
     void operator()(X509*           value) const { X509_free(value); }
     void operator()(GENERAL_NAMES*  value) const { GENERAL_NAMES_free(value); }
     void operator()(SSL_CTX*        value) const { SSL_CTX_free(value); }
+    void operator()(SSL_SESSION*    value) const { SSL_SESSION_free(value); }
 };
 
 template <typename T>
@@ -119,6 +121,91 @@ using Ssl_ptr = std::unique_ptr<T, Ssl_deleter>;
     return count > 0;
 }
 
+// Sessions are never resumed
+void disable_resumption(SSL_CTX* const context)
+{
+    SSL_CTX_set_num_tickets(context, 0);
+    SSL_CTX_set_session_cache_mode(context, SSL_SESS_CACHE_OFF);
+}
+
+constexpr std::string_view c_shared_key_identity{"erhe"}; // is sent in the clear, so it tells nothing of the key
+constexpr const char*      c_shared_key_cipher = "TLS_AES_128_GCM_SHA256";
+
+// TLS takes a shared key in the form of an earlier session. A new one for each use: OpenSSL changes it.
+[[nodiscard]] auto make_shared_key_session(SSL* const ssl) -> Ssl_ptr<SSL_SESSION>
+{
+    const Tls_context* const context = static_cast<const Tls_context*>(SSL_CTX_get_app_data(SSL_get_SSL_CTX(ssl)));
+    const STACK_OF(SSL_CIPHER)* const ciphers = SSL_get_ciphers(ssl);
+    const SSL_CIPHER*                 cipher  = nullptr;
+    for (int i = 0; i < sk_SSL_CIPHER_num(ciphers); ++i) {
+        const SSL_CIPHER* const candidate = sk_SSL_CIPHER_value(ciphers, i);
+        if (std::string_view{SSL_CIPHER_get_name(candidate)} == c_shared_key_cipher) {
+            cipher = candidate;
+        }
+    }
+    if ((context == nullptr) || !context->get_shared_key().has_value() || (cipher == nullptr)) {
+        return {};
+    }
+    const std::span<const uint8_t, Shared_key::byte_count> key = context->get_shared_key().value().get_secret_bytes();
+    Ssl_ptr<SSL_SESSION> session{SSL_SESSION_new()};
+    const bool is_ok =
+        session &&
+        (SSL_SESSION_set1_master_key     (session.get(), key.data(), key.size()) == 1) &&
+        (SSL_SESSION_set_cipher          (session.get(), cipher) == 1) &&
+        (SSL_SESSION_set_protocol_version(session.get(), TLS1_3_VERSION) == 1);
+    return is_ok ? std::move(session) : Ssl_ptr<SSL_SESSION>{};
+}
+
+// Offers the key to the server
+auto use_shared_key(SSL* const ssl, const EVP_MD* const digest, const unsigned char** const identity, std::size_t* const identity_length, SSL_SESSION** const session) -> int
+{
+    *identity        = nullptr;
+    *identity_length = 0;
+    *session         = nullptr;
+    if ((digest != nullptr) && (EVP_MD_is_a(digest, "SHA256") != 1)) {
+        return 1; // no key fits, so the handshake fails
+    }
+    *session = make_shared_key_session(ssl).release();
+    if (*session == nullptr) {
+        return 0;
+    }
+    *identity        = reinterpret_cast<const unsigned char*>(c_shared_key_identity.data());
+    *identity_length = c_shared_key_identity.size();
+    return 1;
+}
+
+// Finds the key that a client names; without one the server has nothing to go on with, since it has no certificate
+auto find_shared_key(SSL* const ssl, const unsigned char* const identity, const std::size_t identity_length, SSL_SESSION** const session) -> int
+{
+    *session = nullptr;
+    if (std::string_view{reinterpret_cast<const char*>(identity), identity_length} != c_shared_key_identity) {
+        return 1;
+    }
+    *session = make_shared_key_session(ssl).release();
+    return (*session != nullptr) ? 1 : 0;
+}
+
+auto refuse_certificate(X509_STORE_CTX* const store_context, void*) -> int
+{
+    X509_STORE_CTX_set_error(store_context, X509_V_ERR_CERT_REJECTED);
+    return 0;
+}
+
+// OpenSSL allows a key exchange without Diffie-Hellman, and early data, only when asked to
+[[nodiscard]] auto make_shared_key_context(const SSL_METHOD* const method) -> Ssl_ptr<SSL_CTX>
+{
+    Ssl_ptr<SSL_CTX> context = make_context(method);
+    if (!context) {
+        return {};
+    }
+    if (SSL_CTX_set_ciphersuites(context.get(), c_shared_key_cipher) != 1) {
+        log_net->error("TLS context creation failed: {}", take_errors());
+        return {};
+    }
+    disable_resumption(context.get());
+    return context;
+}
+
 }
 
 auto Tls_context::make_server(const Tls_certificate& certificate) -> std::shared_ptr<Tls_context>
@@ -131,9 +218,7 @@ auto Tls_context::make_server(const Tls_certificate& certificate) -> std::shared
         log_net->error("The TLS certificate or its private key is not usable: {}", take_errors());
         return {};
     }
-    // Sessions are never resumed
-    SSL_CTX_set_num_tickets(context.get(), 0);
-    SSL_CTX_set_session_cache_mode(context.get(), SSL_SESS_CACHE_OFF);
+    disable_resumption(context.get());
     return std::make_shared<Tls_context>(context.release(), true, std::string{});
 }
 
@@ -154,11 +239,42 @@ auto Tls_context::make_client(const Tls_client_config& config, const std::string
     );
 }
 
+auto Tls_context::make_server(const Shared_key& key) -> std::shared_ptr<Tls_context>
+{
+    Ssl_ptr<SSL_CTX> context = make_shared_key_context(TLS_server_method());
+    if (!context) {
+        return {};
+    }
+    SSL_CTX_set_psk_find_session_callback(context.get(), find_shared_key);
+    return std::make_shared<Tls_context>(context.release(), true, key);
+}
+
+auto Tls_context::make_client(const Shared_key& key) -> std::shared_ptr<Tls_context>
+{
+    Ssl_ptr<SSL_CTX> context = make_shared_key_context(TLS_client_method());
+    if (!context) {
+        return {};
+    }
+    SSL_CTX_set_psk_use_session_callback(context.get(), use_shared_key);
+    // A server that passes over the key answers with a certificate: none is good enough
+    SSL_CTX_set_verify(context.get(), SSL_VERIFY_PEER, nullptr);
+    SSL_CTX_set_cert_verify_callback(context.get(), refuse_certificate, nullptr);
+    return std::make_shared<Tls_context>(context.release(), false, key);
+}
+
 Tls_context::Tls_context(SSL_CTX* const context, const bool is_server, const std::string& server_name)
     : m_context    {context}
     , m_is_server  {is_server}
     , m_server_name{server_name}
 {
+}
+
+Tls_context::Tls_context(SSL_CTX* const context, const bool is_server, const Shared_key& key)
+    : m_context   {context}
+    , m_is_server {is_server}
+    , m_shared_key{key}
+{
+    SSL_CTX_set_app_data(m_context, this); // for the callbacks
 }
 
 Tls_context::~Tls_context() noexcept
@@ -184,6 +300,8 @@ Tls_connection::Tls_connection(const std::shared_ptr<Tls_context>& context)
         SSL_set_accept_state(ssl);
     } else {
         SSL_set_connect_state(ssl);
+    }
+    if (!context->is_server() && !context->get_shared_key().has_value()) {
         const char* const        server_name = context->get_server_name().c_str();
         X509_VERIFY_PARAM* const parameters  = SSL_get0_param(ssl);
         bool                     is_ok       = (X509_VERIFY_PARAM_set1_ip_asc(parameters, server_name) == 1);
@@ -238,7 +356,15 @@ auto Tls_connection::handshake() -> Tls_result
     }
     ERR_clear_error();
     const int result = SSL_do_handshake(m_ssl);
-    return (result == 1) ? Tls_result::ok : get_failure(result);
+    if (result != 1) {
+        return get_failure(result);
+    }
+    // With a shared key nothing else may have proved who the peer is
+    if (m_context->get_shared_key().has_value() && (SSL_session_reused(m_ssl) != 1)) {
+        log_net->error("The TLS handshake did not use the shared key");
+        return Tls_result::failed;
+    }
+    return Tls_result::ok;
 }
 
 auto Tls_connection::add_input(const std::span<const uint8_t> input) -> bool

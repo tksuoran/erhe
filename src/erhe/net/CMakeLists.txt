@@ -19,6 +19,8 @@ erhe_target_sources_grouped(
     erhe_net/ring_buffer.hpp
     erhe_net/server.cpp
     erhe_net/server.hpp
+    erhe_net/shared_key.cpp
+    erhe_net/shared_key.hpp
     erhe_net/socket.cpp
     erhe_net/socket.hpp
     erhe_net/tls.hpp

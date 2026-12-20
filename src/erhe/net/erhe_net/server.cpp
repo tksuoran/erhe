@@ -167,6 +167,22 @@ private:
         const std::string address = socket.value().get_address_string();
         m_connections.push_back(Connection{.id = id, .socket = std::move(socket.value()), .address = address});
         report_connected(m_connections.back());
+        limit_handshakes();
+    }
+
+    // Who has the key or trusts the certificate is done in a few round trips, so the oldest one is the most likely stranger.
+    // The next poll() removes it.
+    void limit_handshakes()
+    {
+        const auto is_handshaking = [](const Connection& connection) -> bool {
+            return connection.socket.get_state() == Connection_state::connecting;
+        };
+        if (std::count_if(m_connections.begin(), m_connections.end(), is_handshaking) <= static_cast<std::ptrdiff_t>(max_handshake_count)) {
+            return;
+        }
+        Connection& oldest = *std::find_if(m_connections.begin(), m_connections.end(), is_handshaking);
+        log_server->warn("Too many connections without a finished TLS handshake, dropping the one from {}", oldest.address);
+        oldest.socket.close(Disconnect_reason::connect_failed);
     }
 
     void report_connected(Connection& connection)
@@ -238,6 +254,12 @@ auto Server::listen(const char* address, const int port) -> bool
 auto Server::listen(const char* address, const int port, const Tls_certificate& certificate) -> bool
 {
     const std::shared_ptr<Tls_context> tls_context = Tls_context::make_server(certificate);
+    return tls_context && m_impl->listen(address, port, tls_context);
+}
+
+auto Server::listen(const char* address, const int port, const Shared_key& key) -> bool
+{
+    const std::shared_ptr<Tls_context> tls_context = Tls_context::make_server(key);
     return tls_context && m_impl->listen(address, port, tls_context);
 }
 

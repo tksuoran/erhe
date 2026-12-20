@@ -8,6 +8,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
                                        [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
                                        [--only-observe] [--only-replay] [--only-zoom] [--only-animation]
                                        [--only-ranged] [--only-agents] [--only-launcher] [--only-continue]
+                                       [--only-invitation]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -39,6 +40,8 @@ Groups; without an --only-* option all of them run:
   --only-continue messages between two players; a host that is killed twice and whose game goes on from its recording, from the
                  Replays window and with --continue; a game that is over, and one of bots; a game of a program with other unit
                  types, which a client with the shipped ones joins, and which programs with the shipped ones continue and show
+  --only-invitation a host with Require Invitation: what a wrong key and no key lead to, a player who pastes the invitation and plays a
+                 turn with a bot in the game, comes back as a new process, and joins the game when it goes on; where the key is stored
   --only-launcher scripts/hextiles_agents.py with scripts/hextiles_fake_claude.py in place of claude, against a host that observes: the
                  directories and commands of --dry-run, what is refused, a game of two stand-ins of which one ends its session early and
                  is started again, the table at the end, the isolation flags, a game of three with a player who is out, a stop by
@@ -3671,6 +3674,121 @@ def check_own_definitions(host, client, players):
     leave_game(host)
 
 
+# ---- --only-invitation: a game that only who has the key can join ----
+
+KEY_IS_WRONG = "the address, the port or the key can be wrong"
+INVITATION_IS_MISSING = "it can require an invitation"
+
+
+def copy_invitation(host, name):
+    """Presses Copy Invitation and returns the copied text, which goes through a file since the log has the steps."""
+    path = host._path(name + ".txt")
+    host.play(click("Copy Invitation", "Host Game"), {"save_clipboard": path})
+    with open(path, encoding="utf-8") as file:
+        text = file.read()
+    os.remove(path)
+    return text
+
+
+def paste_invitation(client, text, *steps):
+    path = client._path("pasted.txt")
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text)
+    view = client.play({"load_clipboard": path}, {"paste": {"item": "Invitation", "window": "Join Game"}}, *steps)
+    os.remove(path)
+    return view
+
+
+def find_key(directories, key):
+    """The files of the working directories that have the key in any form; res, src and the caches are links, which are not followed."""
+    forms = [form.encode() for text in (key, key.replace("-", ""), key.replace("-", " ")) for form in (text, text.lower())]
+    found = []
+    for directory in directories:
+        for root, _, names in os.walk(directory):
+            for name in names:
+                with open(os.path.join(root, name), "rb") as file:
+                    data = file.read()
+                if any(form in data for form in forms):
+                    found.append(os.path.relpath(os.path.join(root, name), directory))
+    return found
+
+
+def play_invited_games(host, client, players):
+    connect = click("Connect", "Join Game")
+    rejoin_directory = os.path.join("state", "hextiles", "rejoin")
+    port = find_free_port()
+    stored_path = os.path.join(host.working_directory, "state", "hextiles", "connection.json")
+    is_on = os.path.isfile(stored_path) and last_connection(host).get("require_invitation", False)  # by an earlier run in this directory
+    host.play(click("Host Game", "Menu"), {"wait": {"item": {"item": "Open Lobby"}}}, {"enter": {"item": "Port", "text": str(port)}},
+              *([] if is_on else [click("Require Invitation", "Host Game")]),
+              click("Open Lobby", "Host Game"), {"wait": {"state": "lobby", "item": {"item": "Copy Invitation"}}})
+    check(last_connection(host)["require_invitation"] is True, "Require Invitation is stored with the other settings")
+    old_invitation = copy_invitation(host, "old")
+    host.screenshot("00_lobby")
+    match = re.fullmatch(r"hextiles (\S+):(\d+) ([0-9A-Z]{4}(?:-[0-9A-Z]{4}){5}-[0-9A-Z]{2})", old_invitation)
+    check(match is not None and int(match.group(2)) == port, "an invitation is one line with an address, the port and the key")
+    host.play(click("Close Lobby", "Host Game"), {"wait": {"state": "closed"}})
+
+    # Three players, one of them a bot
+    host.play({"host": {"name": "Ann", "port": port, "player_limit": 3, "parameters": PARAMETERS, "require_invitation": True}}, {"wait": {"state": "lobby"}},
+              click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}})
+    check(host.view["lobby"] == ["Ann", "Bot 1"], "a bot of the host joins a game with a key")
+    invitation = copy_invitation(host, "new")
+    key = invitation.split()[-1]
+    check(key != old_invitation.split()[-1], "each lobby has another key")
+
+    client.play({"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "closed"}})
+    check(INVITATION_IS_MISSING in client.view["end_text"], f"without a key: {client.view['end_text']}")
+    client.screenshot("01_without_a_key")
+    view = paste_invitation(client, old_invitation, connect, {"wait": {"state": "closed"}})
+    check(view["end"] == "The host was not found" and KEY_IS_WRONG in view["end_text"], f"with the key of an earlier lobby: {view['end_text']}")
+    client.screenshot("02_wrong_key")
+    paste_invitation(client, invitation[:-4])
+    client.screenshot("03_incomplete")
+    view = host.play()
+    check(view["lobby"] == ["Ann", "Bot 1"] and view["state"] == "lobby", "the host has nobody new, and its lobby is open")
+    view = paste_invitation(client, f"  {invitation.lower()} \n", {"screenshot": client._path("04_pasted.png")}, connect, {"wait": {"state": "lobby"}})
+    check(view["lobby"] == ["Ann", "Bot 1", "Bob"], "the pasted invitation lets Bob in")
+
+    host.play({"wait": {"lobby_players": 3}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    client.play({"wait": {"own_turn": False}})
+    finish_turn(host, client)
+    finish_turn(client, host)
+    check(host.view["turn"] == 2 and host.view["is_own_turn"], "all three play a turn")
+    finish_turn(host, client)
+    tickets = [ticket for ticket in rejoin_tickets(client) if ticket["port"] == port]
+    check(len(tickets) == 1 and tickets[0]["key"] == key, "the client has stored the key with its place in the game")
+    if os.name == "posix":
+        mode = os.stat(os.path.join(client.working_directory, rejoin_directory)).st_mode & 0o777
+        check(mode & 0o077 == 0, f"where only the user can read it (mode {mode:o})")
+    kill_client(host, client)
+    client = Player("second client", client.executable, client.working_directory, "hextiles_verify_invitation_2")
+    players.append(client)
+    view = rejoin(client)
+    check(view["is_own_turn"] and view["player"] == 2, "a new process comes back with the stored key")
+    directories = (host.working_directory, client.working_directory)
+    found = find_key(directories, key)
+    check(len(found) == 1 and os.path.dirname(found[0]) == rejoin_directory, f"no other file has the key, no log, recording, view or setting: {found}")
+
+    # The game goes on from its recording with the stored setting
+    host.stop()
+    host = Player("second host", host.executable, host.working_directory, "hextiles_verify_invitation_host_2")
+    players.append(host)
+    client.play({"wait": {"state": "closed"}}, click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
+    open_replays(host, 1)
+    host.play(click("Continue", "Replays"), {"wait": {"state": "lobby", "open_seats": 1, "item": {"item": "Copy Invitation"}}})
+    host.screenshot("05_continued")
+    invitation = copy_invitation(host, "continued")
+    check(invitation.split()[-1] != key, "a game that goes on has a key of its own")
+    client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Connect"}}}, {"enter": {"item": "Your Name", "text": "Bob"}})
+    view = paste_invitation(client, invitation, connect, {"wait": {"state": "lobby"}})
+    host.play({"wait": {"open_seats": 0}}, click("Start", "Host Game"), {"wait": {"min_turn": 2}})
+    view = client.play({"wait": {"own_turn": True}})
+    check(view["turn"] == 2 and view["player"] == 2, "Bob goes on in it where he was")
+    check(all(os.path.dirname(name) == rejoin_directory for name in find_key(directories, invitation.split()[-1])), "and its key is in no other file either")
+    check(client.quit() == 0 and host.quit() == 0, "both quit")
+
+
 # ---- --only-launcher: scripts/hextiles_agents.py with a stand-in for claude ----
 
 LAUNCHER = os.path.join(REPO_ROOT, "scripts", "hextiles_agents.py")
@@ -4051,8 +4169,9 @@ def main():
     parser.add_argument("--only-agents", action="store_true", help="run this group")
     parser.add_argument("--only-launcher", action="store_true", help="run this group")
     parser.add_argument("--only-continue", action="store_true", help="run this group")
+    parser.add_argument("--only-invitation", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
+    runs_all = not (args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -4078,6 +4197,8 @@ def main():
         groups.append(("hextiles_verify_launcher", play_launcher_games, 1))
     if runs_all or args.only_continue:
         groups.append(("hextiles_verify_continue", play_continued_games, 2))
+    if runs_all or args.only_invitation:
+        groups.append(("hextiles_verify_invitation", play_invited_games, 2))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")

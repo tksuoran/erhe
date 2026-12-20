@@ -3,6 +3,7 @@
 #include "session.hpp"
 
 #include "erhe_net/client.hpp"
+#include "erhe_net/shared_key.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -40,17 +41,24 @@ public:
     explicit Client_session(std::shared_ptr<const Tiles> tiles); // the own definitions; a game of a host with others is played with those
     ~Client_session() noexcept override;
 
-    // Connects and joins as soon as poll() has connected; false when the name can not be used or the address is not found
+    // Connects and joins as soon as poll() has connected; false when the name can not be used or the address is not found.
+    // With a key the connection is encrypted, and fails when the host does not have the same one.
     [[nodiscard]] auto connect(
         const std::string& address,
         int                port,
         const std::string& player_name,
-        Seat_kind          kind = Seat_kind::human
+        Seat_kind          kind = Seat_kind::human,
+        const std::optional<erhe::net::Shared_key>& key = std::nullopt
     ) -> bool;
 
     // The same, to come back to a running game with the token of get_token(). Commands sent before have no result:
     // the view tells what they did.
-    [[nodiscard]] auto rejoin(const std::string& address, int port, const std::string& token) -> bool;
+    [[nodiscard]] auto rejoin(
+        const std::string& address,
+        int                port,
+        const std::string& token,
+        const std::optional<erhe::net::Shared_key>& key = std::nullopt
+    ) -> bool;
 
     // For the recording of the host; no player gets it. False when no game runs, when is_valid_note() is false for the
     // text or when the queue is full. Also after the game is over.
@@ -90,7 +98,7 @@ private:
         rejoin
     };
 
-    [[nodiscard]] auto open(const std::string& address, int port, Entry entry) -> bool;
+    [[nodiscard]] auto open(const std::string& address, int port, Entry entry, const std::optional<erhe::net::Shared_key>& key) -> bool;
 
     void on_connected   ();
     void on_message     (std::span<const std::byte> message);
@@ -124,6 +132,9 @@ private:
     Refusal_reason        m_refusal{Refusal_reason::unknown};
     std::vector<std::string> m_free_names;
     std::string           m_definition_error;
+    bool                  m_has_key          {false}; // the connection is encrypted
+    bool                  m_has_host_answered{false}; // with any message
+    bool                  m_is_unanswered    {false}; // the host closed a connection without a key before it sent anything
     Start_handler         m_start_handler;
     End_handler           m_end_handler;
     Alive_timing          m_alive_timing;

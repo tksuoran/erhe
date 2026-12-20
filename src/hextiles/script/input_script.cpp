@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -70,6 +71,12 @@ void read_parameters(const nlohmann::json& json, Game_parameters& parameters)
     parameters.production_factor     = json.value("production_factor",     parameters.production_factor);
     parameters.max_turn_count        = json.value("max_turn_count",        parameters.max_turn_count);
     parameters.enemy_health          = (json.value("enemy_health", static_cast<int>(parameters.enemy_health)) != 0) ? Enemy_health::shown : Enemy_health::hidden;
+}
+
+// Not the stored setting, so that a script does the same everywhere
+[[nodiscard]] auto get_access(const nlohmann::json& arguments) -> Host_access
+{
+    return arguments.value("require_invitation", false) ? Host_access::by_invitation : Host_access::open;
 }
 
 }
@@ -177,6 +184,9 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("wait"      )) { return run_wait      (step.at("wait"      )); }
     if (step.contains("click"     )) { return run_click     (step.at("click"     )); }
     if (step.contains("enter"     )) { return run_enter     (step.at("enter"     )); }
+    if (step.contains("paste"     )) { return run_paste     (step.at("paste"     )); }
+    if (step.contains("load_clipboard")) { return run_load_clipboard(step.at("load_clipboard")); }
+    if (step.contains("save_clipboard")) { return run_save_clipboard(step.at("save_clipboard")); }
     if (step.contains("click_hex" )) { return run_click_hex (step.at("click_hex" )); }
     if (step.contains("point_hex" )) { return run_point_hex (step.at("point_hex" )); }
     if (step.contains("map_view"  )) { return run_map_view  (step.at("map_view"  )); }
@@ -219,6 +229,7 @@ auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
         host_window.set_map_choice((arguments.at("map").get<std::string>() == "one_land_mass") ? Map_choice::one_land_mass : Map_choice::map_editor);
     }
     host_window.set_turn_limit(arguments.value("turn_limit", 60));
+    host_window.set_access(get_access(arguments));
     host_window.set_settings(arguments.value("name", "Player 1"), arguments.at("port").get<int>(), arguments.value("player_limit", 2));
     if (arguments.contains("parameters")) {
         Game_parameters parameters = host_window.get_parameters();
@@ -233,7 +244,7 @@ auto Input_script::run_join(const nlohmann::json& arguments) -> Step_state
 {
     m_context.menu_window.show_join_window();
     Join_window& join_window = m_context.menu_window.get_game().get_join_window();
-    join_window.set_address(arguments.at("address").get<std::string>(), arguments.at("port").get<int>(), arguments.at("name").get<std::string>());
+    join_window.set_address(arguments.at("address").get<std::string>(), arguments.at("port").get<int>(), arguments.at("name").get<std::string>(), std::nullopt);
     join_window.connect();
     return Step_state::done;
 }
@@ -451,6 +462,55 @@ auto Input_script::run_enter(const nlohmann::json& arguments) -> Step_state
     return Step_state::done;
 }
 
+// Replaces the value of a text field with the clipboard; the log does not tell the text, unlike with run_enter()
+auto Input_script::run_paste(const nlohmann::json& arguments) -> Step_state
+{
+    m_status = "the item is not shown or disabled";
+    if (m_phase == 0) {
+        const std::optional<glm::vec2> position = find_item(arguments);
+        if (position.has_value()) {
+            m_input.click(position.value(), erhe::window::Mouse_button_left);
+            m_phase = 1;
+        }
+        return Step_state::running;
+    }
+    if (m_phase == 1) {
+        m_input.press_key(erhe::window::Key_a, erhe::window::Key_modifier_bit_ctrl);
+        m_phase = 2;
+        return Step_state::running;
+    }
+    m_input.press_key(erhe::window::Key_v, erhe::window::Key_modifier_bit_ctrl);
+    return Step_state::done;
+}
+
+auto Input_script::run_load_clipboard(const nlohmann::json& arguments) -> Step_state
+{
+    std::ifstream     file{arguments.get<std::string>()};
+    const std::string text{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+    if (!file.is_open()) {
+        m_status = "the file could not be read";
+        return Step_state::failed;
+    }
+    ImGuiContext* const previous = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(m_context.imgui_host.get_imgui_context());
+    ImGui::SetClipboardText(text.c_str());
+    ImGui::SetCurrentContext(previous);
+    return Step_state::done;
+}
+
+auto Input_script::run_save_clipboard(const nlohmann::json& arguments) -> Step_state
+{
+    ImGuiContext* const previous = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(m_context.imgui_host.get_imgui_context());
+    const char* const text = ImGui::GetClipboardText();
+    ImGui::SetCurrentContext(previous);
+    std::ofstream file{arguments.get<std::string>()};
+    file << ((text != nullptr) ? text : "");
+    file.close();
+    m_status = "the file could not be written";
+    return file.good() ? Step_state::done : Step_state::failed;
+}
+
 // Scrolls the hex into view and moves the pointer onto it; empty until the map has found the hex under the pointer
 auto Input_script::point_at_hex(const Tile_coordinate hex) -> std::optional<glm::vec2>
 {
@@ -617,7 +677,7 @@ auto Input_script::run_continue(const nlohmann::json& arguments) -> Step_state
     const auto get_optional = [&arguments](const char* const name) -> std::optional<int> {
         return arguments.contains(name) ? std::optional<int>{arguments.at(name).get<int>()} : std::nullopt;
     };
-    m_context.menu_window.continue_recording(arguments.at("path").get<std::string>(), get_optional("port"), get_optional("turn_limit"), Start_policy::by_hand);
+    m_context.menu_window.continue_recording(arguments.at("path").get<std::string>(), get_optional("port"), get_optional("turn_limit"), get_access(arguments), Start_policy::by_hand);
     return Step_state::done;
 }
 

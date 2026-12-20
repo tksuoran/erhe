@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <span>
 #include <string>
 #include <utility>
@@ -82,7 +83,8 @@ enum class Transport : unsigned int {
     ipv4     = 0,
     ipv6     = 1,
     ipv4_tls = 2,
-    ipv6_tls = 3
+    ipv6_tls = 3,
+    ipv4_key = 4
 };
 
 [[nodiscard]] auto is_ipv6(const Transport transport) -> bool
@@ -93,6 +95,13 @@ enum class Transport : unsigned int {
 [[nodiscard]] auto is_tls(const Transport transport) -> bool
 {
     return (transport == Transport::ipv4_tls) || (transport == Transport::ipv6_tls);
+}
+
+[[nodiscard]] auto make_key(const uint8_t first_byte) -> Shared_key
+{
+    std::array<uint8_t, Shared_key::byte_count> bytes{};
+    bytes[0] = first_byte;
+    return Shared_key{bytes};
 }
 
 [[nodiscard]] auto has_ipv6() -> bool
@@ -137,11 +146,17 @@ protected:
 
     auto listen(Server& server, const int port) -> bool
     {
+        if (GetParam() == Transport::ipv4_key) {
+            return server.listen(m_address, port, make_key(1));
+        }
         return is_tls(GetParam()) ? server.listen(m_address, port, get_certificate()) : server.listen(m_address, port);
     }
 
     auto connect_to(Client& client, const int port) -> bool
     {
+        if (GetParam() == Transport::ipv4_key) {
+            return client.connect(m_address, port, make_key(1));
+        }
         return is_tls(GetParam())
             ? client.connect(m_address, port, Tls_client_config{.trusted_certificates = get_certificate().certificate, .server_name = {}})
             : client.connect(m_address, port);
@@ -581,9 +596,9 @@ TEST_P(Loopback, sending_to_a_disconnected_peer_fails_without_a_signal)
 INSTANTIATE_TEST_SUITE_P(
     Transports,
     Loopback,
-    testing::Values(Transport::ipv4, Transport::ipv6, Transport::ipv4_tls, Transport::ipv6_tls),
+    testing::Values(Transport::ipv4, Transport::ipv6, Transport::ipv4_tls, Transport::ipv6_tls, Transport::ipv4_key),
     [](const testing::TestParamInfo<Transport>& info) -> std::string {
-        return std::string{is_ipv6(info.param) ? "ipv6" : "ipv4"} + (is_tls(info.param) ? "_tls" : "");
+        return std::string{is_ipv6(info.param) ? "ipv6" : "ipv4"} + (is_tls(info.param) ? "_tls" : "") + ((info.param == Transport::ipv4_key) ? "_key" : "");
     }
 );
 
@@ -730,6 +745,77 @@ TEST_F(Connect_test, a_tls_client_refuses_a_plain_server)
     ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, Tls_client_config{.trusted_certificates = get_certificate().certificate, .server_name = {}}));
     ASSERT_TRUE(poll_until_client_event());
     EXPECT_EQ(m_client_events, Events{"connect failed"});
+}
+
+// The wrong key, no key and a certificate at one end, the key at the other; each fails for the client and the server never has it as a client
+TEST_F(Connect_test, a_key_is_needed_at_both_ends)
+{
+    const Tls_client_config config{.trusted_certificates = get_certificate().certificate, .server_name = {}};
+    ASSERT_TRUE(m_server.listen("127.0.0.1", m_port, make_key(1)));
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, make_key(2)));
+    ASSERT_TRUE(poll_until_client_event());
+    EXPECT_EQ(m_client_events, Events{"connect failed"});
+    m_client_events.clear();
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, config));
+    ASSERT_TRUE(poll_until_client_event());
+    EXPECT_EQ(m_client_events, Events{"connect failed"});
+    m_client_events.clear();
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port)); // only its TCP connection is made
+    ASSERT_TRUE(poll_until_client_event());
+    m_client.send("in the clear");
+    ASSERT_TRUE(poll_until([this]() { return m_client_events.size() == 2; }));
+    EXPECT_EQ(m_server_events, Events{});
+
+    m_client_events.clear();
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, make_key(1)));
+    ASSERT_TRUE(poll_until([this]() { return !m_client_events.empty() && !m_server_events.empty(); }));
+    EXPECT_EQ(m_client_events, Events{"connected"});
+    EXPECT_EQ(m_server_events, Events{"127.0.0.1"});
+
+    const int certificate_port = find_free_port();
+    Server    certificate_server;
+    ASSERT_TRUE(certificate_server.listen("127.0.0.1", certificate_port, get_certificate()));
+    Client client;
+    ASSERT_TRUE(client.connect("127.0.0.1", certificate_port, make_key(1)));
+    ASSERT_TRUE(poll_until([&]() { client.poll(1); certificate_server.poll(1); return client.get_state() == Connection_state::closed; }));
+    EXPECT_EQ(certificate_server.get_client_count(), 0u);
+
+    const int plain_port = find_free_port();
+    Server    plain_server;
+    ASSERT_TRUE(plain_server.listen("127.0.0.1", plain_port));
+    ASSERT_TRUE(client.connect("127.0.0.1", plain_port, make_key(1)));
+    ASSERT_TRUE(poll_until([&]() { client.poll(1); plain_server.poll(1); return client.get_state() == Connection_state::closed; }));
+}
+
+TEST_F(Connect_test, strangers_that_hold_handshakes_do_not_keep_others_out)
+{
+    std::vector<std::string> received;
+    m_server.set_receive_handler([&received](Connection_id, std::span<const std::byte> message) { received.emplace_back(to_string_view(message)); });
+    ASSERT_TRUE(m_server.listen("127.0.0.1", m_port, make_key(1)));
+    ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, make_key(1)));
+    ASSERT_TRUE(poll_until([this]() { return m_server_events.size() == 1; }));
+
+    constexpr std::size_t                  extra_count = 3;
+    std::vector<std::unique_ptr<Raw_peer>> strangers;
+    for (std::size_t i = 0; i < Server::max_handshake_count + extra_count; ++i) {
+        strangers.push_back(std::make_unique<Raw_peer>(m_port));
+        m_server.poll(0); // the system holds a few connections only until the server accepts them
+    }
+    for (std::size_t i = 0; i < extra_count; ++i) {
+        EXPECT_TRUE(poll_until([&]() { return strangers[i]->is_closed_by_server(); })) << i; // the oldest ones
+    }
+    poll_some_more();
+    EXPECT_FALSE(strangers[extra_count]->is_closed_by_server());
+    EXPECT_FALSE(strangers.back()->is_closed_by_server());
+
+    Client late;
+    ASSERT_TRUE(late.connect("127.0.0.1", m_port, make_key(1)));
+    ASSERT_TRUE(poll_until([&]() { late.poll(1); return m_server_events.size() == 2; }));
+    EXPECT_EQ(m_server.get_client_count(), 2u);
+    ASSERT_EQ(m_client.send("still here"), Send_result::queued);
+    ASSERT_TRUE(poll_until([&received]() { return !received.empty(); }));
+    EXPECT_EQ(received.front(), "still here");
+    EXPECT_EQ(m_client_events, Events{"connected"});
 }
 
 TEST_F(Connect_test, a_silent_peer_does_not_hold_a_tls_handshake)

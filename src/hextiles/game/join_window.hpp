@@ -3,7 +3,9 @@
 #include "types.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
+#include "erhe_net/shared_key.hpp"
 
+#include <optional>
 #include <string>
 
 namespace erhe::imgui { class Imgui_windows; }
@@ -42,7 +44,7 @@ public:
     void imgui() override;
 
     void open       (); // shows the window with the games the player can come back to
-    void set_address(const std::string& address, int port, const std::string& player_name);
+    void set_address(const std::string& address, int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key);
     void connect    ();
 
 private:
@@ -50,6 +52,8 @@ private:
     void end_imgui  (const Client_session& client);
     void rejoin_imgui();
     void check_name  (); // after a change of the name
+    void invitation_imgui();
+    void set_key     (const std::optional<erhe::net::Shared_key>& key);
 
     Game&          m_game;
     Menu_window&   m_menu_window;
@@ -59,6 +63,12 @@ private:
     std::string m_address    {"127.0.0.1"};
     int         m_port       {default_port};
     bool        m_is_name_valid{true};
+
+    std::string m_invitation_text;        // empty again as soon as it was understood
+    int         m_invitation_number{0};   // how many were
+    std::string m_key_text;
+    bool        m_is_key_valid     {true}; // also without a key
+    std::optional<erhe::net::Shared_key> m_key;
 };
 
 } // namespace hextiles

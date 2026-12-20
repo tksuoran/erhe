@@ -6,6 +6,8 @@
 #include "game_rules.hpp"
 #include "player_view.hpp"
 
+#include "erhe_net/shared_key.hpp"
+
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -22,8 +24,8 @@ public:
     Bot_player(std::shared_ptr<const Tiles> tiles, uint64_t seed, const Bot_settings& settings = Bot_settings{});
 
     // As in Client_session
-    [[nodiscard]] auto connect(const std::string& address, int port, const std::string& player_name) -> bool;
-    [[nodiscard]] auto rejoin (const std::string& address, int port, const std::string& token) -> bool;
+    [[nodiscard]] auto connect(const std::string& address, int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key = std::nullopt) -> bool;
+    [[nodiscard]] auto rejoin (const std::string& address, int port, const std::string& token, const std::optional<erhe::net::Shared_key>& key = std::nullopt) -> bool;
 
     // Sends at most one command
     void poll (int timeout_ms);

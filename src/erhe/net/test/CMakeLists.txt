@@ -4,6 +4,7 @@ add_executable(${_target}
     test_local_address.cpp
     test_loopback.cpp
     test_ring_buffer.cpp
+    test_shared_key.cpp
     test_socket_options.cpp
     test_tls_connection.cpp
 )

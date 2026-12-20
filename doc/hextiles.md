@@ -42,15 +42,15 @@ leave (`Game::request_join()` and the like), and the next `update()` carries the
 5. The host starts the game when all are there. Nobody can join a running game, only come back to it. A game whose host has stopped goes on from its
    recording ("Continuing a game").
 
-The connection is not encrypted: play in a network you trust. When Connect says that the host was not found, the
+The connection is encrypted only when the host requires an invitation ("Invitations"): without one, play in a network you trust. When Connect says that the host was not found, the
 address, the port or the firewall of the host is wrong. The computer of the host carries the game: it ends for all
 when the host leaves, so a host who is out of the game stays until it is over.
 
 | Window | For |
 | --- | --- |
 | Menu | Host Game, Join Game, Continue Game, Replays, the editors, Battle Oracle |
-| Host Game | Name, port, number of players, parameters and map of the game; the lobby |
-| Join Game | Name, address and port; the lobby; the games to come back to |
+| Host Game | Name, port, number of players, whether an invitation is required, parameters and map of the game; the lobby |
+| Join Game | Name, address and port, or an invitation; the lobby; the games to come back to |
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
 | Game | Whose turn it is, the turns left, End Round, who is away or out, Resign, Battle Oracle, Leave Game |
 | Replay | For a host that observes: where it is in the game, the pace and whose eyes ("Observing a game") |
@@ -208,8 +208,8 @@ life every 5 seconds and give up a connection that was silent for 30 (`Alive_tim
 
 `Welcome_message` gives each player a random token, its place in the game. `Rejoin_message` with this token replaces
 the connection of the player, also when the host still takes the old one for open; every token that gives no place in a
-running game gets the same refusal. The token is a secret and is in no log. The program keeps it with the address, the port
-and the name in `state/hextiles/rejoin/` of its working directory (`Rejoin_store`) as soon as the game starts, also with
+running game gets the same refusal. The token is a secret and is in no log. The program keeps it with the address, the port,
+the name and the key of an invitation in `state/hextiles/rejoin/` of its working directory (`Rejoin_store`) as soon as the game starts, also with
 `--headless`: one file for each address, port and name, removed when the game is over or the host has ended it. On Linux
 and macOS only the user can read the directory. On Windows the program sets no access rights: the directory has those of
 the one it is in, so anyone who can read the working directory can read the tokens.
@@ -254,6 +254,26 @@ joins as `human`.
 
 A game is over when `Game_state::winner` is set. `get_win_reason()` tells why (`last_player` or `turn_limit`: then somebody else is still in), and `Player_view::player_counts` has the cities and units of
 each player from that moment on and is empty before; only `make_full_view()` has them always. The event `game_won` has the cause `turn_limit` when the limit decided. The game stays in the turn that the limit ended: no other round begins.
+
+## Invitations
+
+Host Game has the option Require Invitation, off at first and stored with the name and the port. The lobby then shows Copy Invitation beside each of its addresses: one line of text with the
+address, the port and a key, for the clipboard.
+
+    hextiles 192.168.1.5:34567 0123-4567-89AB-CDEF-GHJK-MNPQ-RR
+
+Send it to the players by a way that others can not read. Join Game takes it in the field Invitation, which fills in the address, the port and the key. Who has the invitation can join, so it is as secret as the
+game is meant to be. For a person who can only hear it, each field can be filled in by hand: capitals, spaces and hyphens do not matter, the letters I and L count as 1 and O as 0, and the key has no U.
+
+- `Host_session::open()` makes a key of 128 random bits for each lobby (`Host_settings::access`, `get_key()`), and a game that goes on gets a new one. Every connection to it is encrypted and needs the key
+  ("Shared key" in [erhe/net.md](erhe/net.md)), also those of the bots of the host and of a player who comes back, whose key is in the rejoin file beside the token.
+- The key is a secret like the token: it is in no log, recording, message or view, the lobby does not show it, and Join Game shows it as dots. `connection.json` has only whether an invitation is required.
+- `parse_invitation()` (`net/invitation.hpp`) takes any text and refuses what is longer than 400 bytes, has a port outside 1 to 65535, an address with other characters than those of a name or an IPv4 address, or a key that is
+  not complete. An IPv6 address stands in brackets.
+- A wrong key looks the same to a client as a wrong address or port, and the message names all three. A client without a key is disconnected before the host sends anything; its message says
+  that the host can require an invitation.
+- Continue Game requires an invitation when the last hosted game did. A game that starts by itself (`--headless --continue`) is open, since it has no window to copy an invitation from.
+- `hextiles_agent` joins only games without a key.
 
 ## Messages between players
 
@@ -1172,15 +1192,17 @@ step has another value). The log names each step and the reason when one fails.
 
 | Step | Does |
 | --- | --- |
-| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`) and `map_size` of One Land Mass (`64x36`, `96x54`, `128x72`) |
+| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `require_invitation` (false unless given), `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`) and `map_size` of One Land Mass (`64x36`, `96x54`, `128x72`) |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
 | `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `open_seats` (how many players the lobby of a game that goes on waits for), `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `min_messages`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message), `recap` (the recap is shown), `recap_playing`, `min_recap_position` |
 | `{"replay_to": <position>}` | Pauses the replay and goes to the position, a count of commands, once the recording has it |
 | `{"open_recording": "<path>"}` | Opens a recording file as the Open button of the Replays window does; a refusal is the message of that window |
-| `{"continue": {"path", "port", "turn_limit"}}` | Opens the lobby of a recording as the Continue button of the Replays window does; `port` and `turn_limit` in seconds can be left out, and a refusal is the message of that window |
+| `{"continue": {"path", "port", "turn_limit"}}` | Opens the lobby of a recording as the Continue button of the Replays window does; `port`, `turn_limit` in seconds and `require_invitation` (then false) can be left out, and a refusal is the message of that window |
 | `{"drag_timeline": {"from", "to"}}` | Drags on the timeline of the Replay window from one position to another, a count of commands |
 | `{"click": {"item", "window", "index"}}`, `{"click": "<item>"}` | Left click on an ImGui item by the label it shows |
 | `{"enter": {"item", "window", "index", "text"}}` | Replaces the text of a field |
+| `{"paste": {"item", "window", "index"}}` | Replaces the text of a field with the clipboard. Use it for an invitation: the log has the text of `enter` |
+| `{"save_clipboard": "<path>"}`, `{"load_clipboard": "<path>"}` | Writes the clipboard to a file, or the text of a file to the clipboard; with `--headless` the clipboard is one of the process |
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |
 | `{"point_hex": {"x", "y"}}` | Moves the pointer onto a hex of the map, scrolled into view, without a click |
 | `{"map_view": {"x", "y", "zoom", "offset": [x, y]}}` | Puts the hex into the center of the map window, then scrolls by the offset in pixels |
@@ -1192,7 +1214,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"hold_shift": true}` | Presses Shift and holds it until `false` releases it |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, and `free_names` the names that a refusal offers; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low` and `hit_points`, which are null unless `enemy_health` is `shown`; each own unit also has `building` and `build_rounds_left`, a city `can_produce`, the types that it can make at any technology; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `recap` the turn recap (`is_available`, `is_shown`, `is_playing`, `position`, `end`, `speed`, `is_at_turn_start`); `is_reviewing`, `has_own_definitions` (those of the open game are not those of the program), `recording_path`, `recording_error`, `marks` the settings of the View menu (`has_move_marks`, `has_health_bars`, `has_production`, `has_city_names`, `has_fuel_range`), the `products` of the cities that the map shows, each with its `city`, `type` and `percent`, the `moving_units` that have a move point mark, and `fuel_range` with its `unit`, `reach_count` and `return_count` (hexes without that of the unit) or null; `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the zoom for which the SVG icons were drawn (`icon_zoom`, 0 without them), the hex in its center (`center_tile`), the tips of the `triangles` at the top, the bottom, the left and the right edge, in pixels of the map window, or null, the hex under the pointer, its terrain tile and its distance from the selected unit (`hover_distance`), or null; `items` the window and the label of each ImGui item |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, `free_names` the names that a refusal offers, and `end_text` why the session ended as Join Game tells it; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low` and `hit_points`, which are null unless `enemy_health` is `shown`; each own unit also has `building` and `build_rounds_left`, a city `can_produce`, the types that it can make at any technology; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `recap` the turn recap (`is_available`, `is_shown`, `is_playing`, `position`, `end`, `speed`, `is_at_turn_start`); `is_reviewing`, `has_own_definitions` (those of the open game are not those of the program), `recording_path`, `recording_error`, `marks` the settings of the View menu (`has_move_marks`, `has_health_bars`, `has_production`, `has_city_names`, `has_fuel_range`), the `products` of the cities that the map shows, each with its `city`, `type` and `percent`, the `moving_units` that have a move point mark, and `fuel_range` with its `unit`, `reach_count` and `return_count` (hexes without that of the unit) or null; `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the zoom for which the SVG icons were drawn (`icon_zoom`, 0 without them), the hex in its center (`center_tile`), the tips of the `triangles` at the top, the bottom, the left and the right edge, in pixels of the map window, or null, the hex under the pointer, its terrain tile and its distance from the selected unit (`hover_distance`), or null; `items` the window and the label of each ImGui item |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 
@@ -1211,3 +1233,5 @@ too, at the options, and at the sounds that belong to them; of its processes one
 in place of `claude`: `--dry-run`, a game of two stand-ins of which one ends its session early and is started again, the table, the isolation flags, the refusals, a game of three with a player who is out that is stopped and taken up again, a stop at the time limit, and games with `--host`, one of them with a launcher that is killed, whose game then goes on with `--continue`.
 `--only-continue` lets two players write messages, kills the host twice and continues the game from the Replays window and from the command line, with a refused name, a dropped seat and a player who comes late, refuses a game that is over, and continues a game of bots; then a program with other unit types hosts a game, which a client with the shipped ones joins and programs with the shipped ones continue and replay. `--only-ranged` compares the ranged attacks of the battle oracle window with `hextiles_sim` and fires a gun from the map, which the other player looks back at with the turn recap: the range, the odds,
 the explosion, the refusal, and what a player is told who does not see the gun; then a unit hides in sight of the other player, comes up and is disbanded, and others build a road, a fortress and a bridge, and the gun breaks the road.
+`--only-invitation` hosts with Require Invitation: a client without a key and one with the key of an earlier lobby are refused, one that pastes the invitation plays a turn with a bot in the game, comes back as a new process and joins again when the
+game goes on from its recording, and no file but the rejoin file has the key.

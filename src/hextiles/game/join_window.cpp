@@ -4,6 +4,7 @@
 #include "connection_store.hpp"
 #include "game/game.hpp"
 #include "game/ui_style.hpp"
+#include "invitation.hpp"
 #include "menu_window.hpp"
 #include "protocol.hpp"
 #include "rejoin_store.hpp"
@@ -109,12 +110,41 @@ void Join_window::open()
     show_window();
 }
 
-void Join_window::set_address(const std::string& address, const int port, const std::string& player_name)
+void Join_window::set_address(const std::string& address, const int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key)
 {
     m_address     = address;
     m_port        = port;
     m_player_name = player_name;
+    set_key(key);
     check_name();
+}
+
+void Join_window::set_key(const std::optional<erhe::net::Shared_key>& key)
+{
+    m_key          = key;
+    m_key_text     = key.has_value() ? make_key_text(key.value()) : std::string{};
+    m_is_key_valid = true;
+}
+
+// Takes an invitation and fills in the fields below it
+void Join_window::invitation_imgui()
+{
+    ImGui::PushID(m_invitation_number); // the field forgets the text that it was edited with
+    const bool is_edited = ImGui::InputTextWithHint("Invitation", "Paste it here", &m_invitation_text);
+    ImGui::PopID();
+    if (is_edited) {
+        const std::optional<Invitation> invitation = parse_invitation(m_invitation_text);
+        if (invitation.has_value()) {
+            m_address = invitation.value().address;
+            m_port    = invitation.value().port;
+            set_key(invitation.value().key);
+            m_invitation_text.clear();
+            ++m_invitation_number;
+        }
+    }
+    if (!m_invitation_text.empty()) {
+        ImGui::TextColored(warning_color, "This is not a complete invitation");
+    }
 }
 
 void Join_window::check_name()
@@ -124,7 +154,7 @@ void Join_window::check_name()
 
 void Join_window::connect()
 {
-    m_game.request_join(m_address, m_port, m_player_name);
+    m_game.request_join(m_address, m_port, m_player_name, m_key);
 }
 
 void Join_window::imgui()
@@ -140,12 +170,21 @@ void Join_window::imgui()
     if (ImGui::InputText("Your Name", &m_player_name)) {
         check_name();
     }
+    invitation_imgui();
     ImGui::InputText("Address of the Host", &m_address);
     ImGui::InputInt("Port", &m_port, 0, 0);
+    if (ImGui::InputTextWithHint("Key", "None", &m_key_text, ImGuiInputTextFlags_Password)) {
+        m_key          = parse_key_text(m_key_text);
+        m_is_key_valid = m_key_text.empty() || m_key.has_value();
+    }
+    ImGui::SetItemTooltip("Comes with the invitation; only a game that requires one has a key");
     ImGui::EndDisabled();
     ImGui::PopItemWidth();
     if (!m_is_name_valid) {
         ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
+    }
+    if (!m_is_key_valid) {
+        ImGui::TextColored(warning_color, "This is not a complete key");
     }
 
     ImGui::Spacing();
@@ -154,7 +193,7 @@ void Join_window::imgui()
             m_game.request_leave();
         }
     } else {
-        ImGui::BeginDisabled(!m_is_name_valid || m_address.empty());
+        ImGui::BeginDisabled(!m_is_name_valid || !m_is_key_valid || !m_invitation_text.empty() || m_address.empty());
         if (ImGui::Button("Connect", button_size)) {
             connect();
         }

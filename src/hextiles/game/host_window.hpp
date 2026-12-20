@@ -61,6 +61,7 @@ public:
     void set_map_choice  (Map_choice choice);
     void set_land_map_size(Land_map_size size); // for One Land Mass, chosen or not
     void set_turn_limit  (int seconds);
+    void set_access      (Host_access access);
     void set_parameters  (const Game_parameters& parameters);
     void open_lobby      ();
     void on_continue_opened(const std::string& file_name); // the lobby of a game that goes on from this file
@@ -106,6 +107,7 @@ private:
     std::string     m_continued_file;
 
     std::vector<std::string> m_addresses; // of this computer, when the lobby was opened
+    std::string              m_invited_address; // of the last invitation that was copied
 
     std::unique_ptr<Map> m_land_map; // once one land mass was chosen
 

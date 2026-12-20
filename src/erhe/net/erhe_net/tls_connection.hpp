@@ -1,10 +1,12 @@
 #pragma once
 
+#include "erhe_net/shared_key.hpp"
 #include "erhe_net/tls.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -20,7 +22,12 @@ public:
     [[nodiscard]] static auto make_server(const Tls_certificate& certificate) -> std::shared_ptr<Tls_context>;
     [[nodiscard]] static auto make_client(const Tls_client_config& config, const std::string& address) -> std::shared_ptr<Tls_context>;
 
+    // Without certificates: the peer must have the same key
+    [[nodiscard]] static auto make_server(const Shared_key& key) -> std::shared_ptr<Tls_context>;
+    [[nodiscard]] static auto make_client(const Shared_key& key) -> std::shared_ptr<Tls_context>;
+
     Tls_context(SSL_CTX* context, bool is_server, const std::string& server_name);
+    Tls_context(SSL_CTX* context, bool is_server, const Shared_key& key);
     ~Tls_context() noexcept;
     Tls_context(const Tls_context&) = delete;
     auto operator=(const Tls_context&) -> Tls_context& = delete;
@@ -28,11 +35,13 @@ public:
     [[nodiscard]] auto get_context    () const -> SSL_CTX*            { return m_context; }
     [[nodiscard]] auto is_server      () const -> bool                { return m_is_server; }
     [[nodiscard]] auto get_server_name() const -> const std::string&  { return m_server_name; }
+    [[nodiscard]] auto get_shared_key () const -> const std::optional<Shared_key>& { return m_shared_key; }
 
 private:
-    SSL_CTX*    m_context{nullptr};
-    bool        m_is_server{false};
-    std::string m_server_name;
+    SSL_CTX*                  m_context{nullptr};
+    bool                      m_is_server{false};
+    std::string               m_server_name;
+    std::optional<Shared_key> m_shared_key;
 };
 
 enum class Tls_result : unsigned int {

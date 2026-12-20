@@ -3,12 +3,14 @@
 #include "game_recording.hpp"
 #include "game_setup.hpp"
 #include "game_state.hpp"
+#include "invitation.hpp"
 #include "map.hpp"
 #include "recording_file.hpp"
 #include "session.hpp"
 #include "view_update.hpp"
 
 #include "erhe_net/server.hpp"
+#include "erhe_net/shared_key.hpp"
 
 #include <array>
 #include <chrono>
@@ -36,6 +38,7 @@ public:
     int                       port            {0};
     std::string               player_name;                  // of the host; not used when it observes
     Host_role                 role            {Host_role::player};
+    Host_access               access          {Host_access::open};
     int                       player_limit    {max_player_count};
     int                       waiting_limit   {8};          // connections that have not joined
     std::chrono::milliseconds join_timeout    {std::chrono::seconds{10}};
@@ -60,7 +63,8 @@ enum class Host_result : unsigned int {
     game_goes_on,    // its map and parameters can not be chosen
     seats_are_open,  // each one has to be taken or dropped
     nobody_is_there,
-    seat_not_open
+    seat_not_open,
+    no_key
 };
 
 [[nodiscard]] auto c_str(Host_result result) -> const char*;
@@ -88,6 +92,9 @@ public:
 
     // Opens the lobby, with the host in it when it plays
     [[nodiscard]] auto open(const Host_settings& settings) -> Host_result;
+
+    // Of the lobby and its game, made by open() when only invited players can join; otherwise empty. It is a secret (doc/hextiles.md "Invitations").
+    [[nodiscard]] auto get_key() const -> const std::optional<erhe::net::Shared_key>&;
 
     // In the lobby only; everyone there sees the size of the map and the parameters, but not the seed
     [[nodiscard]] auto set_game(const Map& map, const Game_parameters& parameters) -> Host_result;
@@ -218,6 +225,7 @@ private:
 
     uint64_t                    m_definition_hash{0}; // of get_tiles(), since open()
     erhe::net::Server           m_server;
+    std::optional<erhe::net::Shared_key> m_key;
     Host_settings               m_settings;
     std::optional<Map>          m_map;
     bool                        m_is_continued{false};

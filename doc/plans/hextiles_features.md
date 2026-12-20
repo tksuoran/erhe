@@ -156,15 +156,7 @@ Open after F13 - F16, for the user:
 - The bot was not measured again with R6; it makes ships only in ports anyway.
 - With Use SVG Icons the cities, the hexes with several units and the lists in the windows keep the images of the tileset. There is no vector image for the first two.
 
-F18 (game key). A host can require a key, and the connection is then encrypted. F19 comes after it.
-- `erhe::net`: `listen()` and `connect()` with a shared key make a TLS 1.3 connection from an external pre-shared key with an ephemeral key exchange (`psk_dhe_ke`), without
-  certificates. Both ends prove that they have the key. There is no fallback: a server with a certificate, without the key or in plain text is refused, and so is such a client.
-  The number of connections that have not finished the handshake is limited, so that strangers can not use up the host.
-- The key is 128 random bits, made by the program for each lobby and never chosen by a person: who records a handshake can try short passwords at leisure.
-- Host Game: "Require Invitation", off by default, stored with the other settings. The lobby then has Copy Invitation: one line of text with address, port and key. Join Game takes
-  it in one field and fills the others. Coming back to a game uses the stored key.
-- The key is a secret like the token of a seat: in no log, no recording and no message, and in files only where and how the token is.
-- Checks: `erhe_net_tests` (right key, wrong key, plain against key in both directions, a certificate server against a key client, handshake limit), the session tests with a key, one verify group.
+Step F18 (game key) is built: `doc/hextiles.md` "Invitations", `doc/erhe/net.md` "Shared key".
 
 F19 (open to the Internet). Host Game: "Open to Internet", off by default, which turns "Require Invitation" on and keeps it on.
 - `erhe::net` asks the router for the port by UPnP IGD (`miniupnpc`) and NAT-PMP (`libnatpmp`), both from vcpkg. The calls block for seconds, so they run on a thread of their own with a mutex.
@@ -173,7 +165,7 @@ F19 (open to the Internet). Host Game: "Open to Internet", off by default, which
   (private and 100.64.0.0/10 addresses). The game works in the local network in each case.
 - Checks: tests against a small fake router on loopback; the user's router, and a connection from outside, by the user.
 
-Open for F18 and F19: LLM agents (`hextiles_agent`) join games without a key only; IPv6.
+Open for F18 and F19: LLM agents (`hextiles_agent`) join games without a key only; the lobby listens to IPv4 only; an invitation can be copied only while the lobby is open.
 
 F10. Review by Fable (medium effort) of the steps that are built, its fixes by one coder, then the final pass: the four test programs, the whole
 `scripts/hextiles_verify.py`, `ctest`, `check_doc_links.py`. The review runs in lane 3 and its fixes come before the user's own test games against the bot; the final pass comes after them.

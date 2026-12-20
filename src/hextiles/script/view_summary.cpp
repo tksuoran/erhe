@@ -293,6 +293,7 @@ auto make_view_summary(Game& game) -> nlohmann::json
     }
     if (game.get_client_session() != nullptr) {
         summary["end"]     = c_str(game.get_client_session()->get_end());
+        summary["end_text"] = game.get_client_session()->get_end_text();
         summary["refusal"] = c_str(game.get_client_session()->get_refusal());
         summary["free_names"] = std::vector<std::string>{game.get_client_session()->get_free_names().begin(), game.get_client_session()->get_free_names().end()};
     }

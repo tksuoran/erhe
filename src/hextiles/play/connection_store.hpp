@@ -1,5 +1,7 @@
 #pragma once
 
+#include "invitation.hpp"
+
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -14,18 +16,19 @@ public:
     std::optional<std::string> address;   // of the host that was joined
     std::optional<int>         port;      // of the host that was joined
     std::optional<int>         host_port; // of the own lobby
+    std::optional<Host_access> host_access;
 
     auto operator==(const Connection_settings& other) const -> bool = default;
 };
 
-// Keeps the settings of this user in one file after the program ends
+// Keeps the settings of this user in one file after the program ends; it gets no key
 class Connection_store
 {
 public:
     explicit Connection_store(const std::filesystem::path& path);
 
     // Each reads the file again first, since other programs write too
-    void remember_host(const std::string& player_name, int port);
+    void remember_host(const std::string& player_name, int port, Host_access access);
     void remember_join(const std::string& player_name, const std::string& address, int port);
 
     [[nodiscard]] auto get_settings() const -> const Connection_settings&;

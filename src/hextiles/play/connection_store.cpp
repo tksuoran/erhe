@@ -57,6 +57,9 @@ void Connection_store::load()
     m_settings.address     = read_string(json, "address");
     m_settings.port        = read_port  (json, "port");
     m_settings.host_port   = read_port  (json, "host_port");
+    if (json.contains("require_invitation") && json["require_invitation"].is_boolean()) {
+        m_settings.host_access = json["require_invitation"].get<bool>() ? Host_access::by_invitation : Host_access::open;
+    }
     if (m_settings.player_name.has_value() && !is_valid_player_name(m_settings.player_name.value())) {
         m_settings.player_name.reset();
     }
@@ -69,6 +72,7 @@ void Connection_store::save() const
     if (m_settings.address    .has_value()) { json["address"  ] = m_settings.address    .value(); }
     if (m_settings.port       .has_value()) { json["port"     ] = m_settings.port       .value(); }
     if (m_settings.host_port  .has_value()) { json["host_port"] = m_settings.host_port  .value(); }
+    if (m_settings.host_access.has_value()) { json["require_invitation"] = (m_settings.host_access.value() == Host_access::by_invitation); }
     std::error_code error;
     std::filesystem::create_directories(m_path.parent_path(), error);
     if (error || !erhe::file::write_file_via_temp(m_path, json.dump(1, ' ', false, nlohmann::json::error_handler_t::replace))) {
@@ -76,11 +80,12 @@ void Connection_store::save() const
     }
 }
 
-void Connection_store::remember_host(const std::string& player_name, const int port)
+void Connection_store::remember_host(const std::string& player_name, const int port, const Host_access access)
 {
     load();
     m_settings.player_name = player_name;
     m_settings.host_port   = port;
+    m_settings.host_access = access;
     save();
 }
 

@@ -120,6 +120,7 @@ void Host_window::open()
     const Connection_settings& last = m_game.get_connection_store().get_settings();
     m_settings.player_name = last.player_name.value_or(m_settings.player_name);
     m_settings.port        = last.host_port  .value_or(m_settings.port);
+    m_settings.access      = last.host_access.value_or(m_settings.access);
 
     check_name();
 
@@ -198,6 +199,11 @@ void Host_window::set_turn_limit(const int seconds)
     m_settings.turn_limit = std::chrono::seconds{std::clamp(seconds, 0, max_turn_limit_seconds)};
 }
 
+void Host_window::set_access(const Host_access access)
+{
+    m_settings.access = access;
+}
+
 auto Host_window::is_observer() const -> bool
 {
     return m_settings.role == Host_role::observer;
@@ -234,6 +240,7 @@ void Host_window::on_continue_opened(const std::string& file_name)
 {
     m_continued_file = file_name;
     m_host_result    = Host_result::ok;
+    m_invited_address.clear();
     find_addresses(m_addresses);
     show_window();
 }
@@ -298,6 +305,7 @@ void Host_window::on_lobby_opened(const Host_result result)
     m_definition_error.clear();
     m_host_result = result;
     if (m_host_result == Host_result::ok) {
+        m_invited_address.clear();
         find_addresses(m_addresses);
     }
     update_game();
@@ -362,14 +370,33 @@ void Host_window::players_imgui()
 
 void Host_window::addresses_imgui()
 {
-    ImGui::SeparatorText("What the Others Enter in Join Game");
+    const std::optional<erhe::net::Shared_key>& key = m_game.get_host_session()->get_key();
+    ImGui::SeparatorText(key.has_value() ? "Invitations for the Others" : "What the Others Enter in Join Game");
     for (const std::string& address : m_addresses) {
         ImGui::Text("Address %s   Port %d", address.c_str(), m_game.get_host_port());
+        if (!key.has_value()) {
+            continue;
+        }
+        ImGui::PushID(address.c_str());
+        ImGui::SameLine();
+        if (ImGui::Button("Copy Invitation")) {
+            ImGui::SetClipboardText(make_invitation_text(Invitation{.address = address, .port = m_game.get_host_port(), .key = key.value()}).c_str());
+            m_invited_address = address;
+        }
+        ImGui::SetItemTooltip("Copies one line with the address, the port and the key, which the others paste in Join Game");
+        if (address == m_invited_address) {
+            ImGui::SameLine();
+            ImGui::TextColored(good_color, "Copied");
+        }
+        ImGui::PopID();
     }
     if (m_addresses.empty()) {
         ImGui::TextColored(warning_color, "This computer has no network address");
     } else if (m_addresses.size() > 1) {
         ImGui::TextDisabled("One of them is right for the network of the others");
+    }
+    if (key.has_value()) {
+        ImGui::TextDisabled("Who has an invitation can join: send it only to those who play");
     }
 }
 
@@ -402,6 +429,11 @@ void Host_window::settings_imgui()
         set_turn_limit(turn_limit);
     }
     ImGui::SetItemTooltip("For AI agents and bots; a human has no limit. 0 is no limit.");
+    bool is_invitation_required = m_settings.access == Host_access::by_invitation;
+    if (ImGui::Checkbox("Require Invitation", &is_invitation_required)) {
+        set_access(is_invitation_required ? Host_access::by_invitation : Host_access::open);
+    }
+    ImGui::SetItemTooltip("Only who has the invitation from the lobby can join, and the connection is encrypted. hextiles_agent can not join such a game.");
     ImGui::EndDisabled();
 }
 

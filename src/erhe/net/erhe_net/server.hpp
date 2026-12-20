@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_net/connection.hpp"
+#include "erhe_net/shared_key.hpp"
 #include "erhe_net/tls.hpp"
 
 #include <cstddef>
@@ -17,6 +18,9 @@ namespace erhe::net {
 class Server
 {
 public:
+    // Encrypted connections that have not finished the handshake; one more drops the oldest of them
+    static constexpr std::size_t max_handshake_count = 32;
+
     using Receive_handler      = std::function<void(Connection_id client, std::span<const std::byte> message)>;
     using Connected_handler    = std::function<void(Connection_id client, const std::string& address)>;
     using Disconnected_handler = std::function<void(Connection_id client, Disconnect_reason reason)>;
@@ -40,6 +44,10 @@ public:
 
     // Encrypted; a client must trust the certificate
     auto listen    (const char* address, int port, const Tls_certificate& certificate) -> bool;
+
+    // Encrypted; a client must have the same key
+    auto listen    (const char* address, int port, const Shared_key& key) -> bool;
+
     auto send      (Connection_id client, std::span<const std::byte> message) -> Send_result;
     auto send      (Connection_id client, std::string_view message) -> Send_result;
 

@@ -24,6 +24,7 @@
 #include "view_settings_store.hpp"
 
 #include "erhe_commands/command.hpp"
+#include "erhe_net/shared_key.hpp"
 #include "erhe_window/window_event_handler.hpp"
 
 #include <cstddef>
@@ -91,14 +92,21 @@ public:
 
     // The next update() does it, since the windows use the session while they draw. The last request counts.
     void request_host  (const Host_settings& settings); // the host window gets the result
-    void request_join  (const std::string& address, int port, const std::string& player_name);
+    void request_join  (const std::string& address, int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key);
     void request_rejoin(const Rejoin_ticket& ticket); // shows the join window, which tells how it goes
     void request_leave (); // closes the session and hides the windows of the game
     void request_add_bot(); // to the own lobby
     void request_open_recording(const std::filesystem::path& path); // shown with the windows of observing, with no session
     // Opens the lobby of a recorded game that has no winner; the replays window tells why when it can not go on.
-    // The port of the last hosted game unless given, and 60 seconds for the turns of agents and bots.
-    void request_continue(const std::filesystem::path& path, std::optional<int> port, std::optional<int> turn_limit_seconds, Start_policy start_policy);
+    // The port of the last hosted game unless given, and 60 seconds for the turns of agents and bots. Who can join is as in the last hosted
+    // game unless given; a game that starts by itself is open, since there is no window to take an invitation from.
+    void request_continue(
+        const std::filesystem::path& path,
+        std::optional<int>           port,
+        std::optional<int>           turn_limit_seconds,
+        std::optional<Host_access>   access,
+        Start_policy                 start_policy
+    );
     void on_hosted_game_started(); // a host with a seat gets a view, the one that observes is shown the game by the next update()
     [[nodiscard]] auto has_request() const -> bool;
     [[nodiscard]] auto can_add_bot() const -> bool;
@@ -164,6 +172,7 @@ private:
         std::string address;
         int         port{0};
         std::string player_name;
+        std::optional<erhe::net::Shared_key> key;
     };
 
     class Rejoin_request
@@ -196,6 +205,7 @@ private:
         std::filesystem::path path;
         std::optional<int>    port;
         std::optional<int>    turn_limit_seconds;
+        std::optional<Host_access> access;
         Start_policy          start_policy{Start_policy::by_hand};
     };
 

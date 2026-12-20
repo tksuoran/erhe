@@ -125,6 +125,12 @@ auto Client::connect(const char* address, const int port, const Tls_client_confi
     return tls_context && m_impl->connect(address, port, tls_context);
 }
 
+auto Client::connect(const char* address, const int port, const Shared_key& key) -> bool
+{
+    const std::shared_ptr<Tls_context> tls_context = Tls_context::make_client(key);
+    return tls_context && m_impl->connect(address, port, tls_context);
+}
+
 void Client::set_connect_timeout(const int timeout_ms)
 {
     m_impl->m_socket.set_connect_timeout(timeout_ms);

@@ -14,18 +14,18 @@ Bot_player::Bot_player(std::shared_ptr<const Tiles> tiles, const uint64_t seed, 
     m_session.set_result_handler([this](const uint32_t request, const Command_result result) -> void { on_result(request, result); });
 }
 
-auto Bot_player::connect(const std::string& address, const int port, const std::string& player_name) -> bool
+auto Bot_player::connect(const std::string& address, const int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key) -> bool
 {
     m_bot.reset();
-    return m_session.connect(address, port, player_name, Seat_kind::bot);
+    return m_session.connect(address, port, player_name, Seat_kind::bot, key);
 }
 
-auto Bot_player::rejoin(const std::string& address, const int port, const std::string& token) -> bool
+auto Bot_player::rejoin(const std::string& address, const int port, const std::string& token, const std::optional<erhe::net::Shared_key>& key) -> bool
 {
     if (token != m_session.get_token()) {
         m_bot.reset(); // another place, perhaps in another game
     }
-    return m_session.rejoin(address, port, token);
+    return m_session.rejoin(address, port, token, key);
 }
 
 void Bot_player::on_start()

@@ -9,6 +9,8 @@ erhe_target_sources_grouped(
     continued_game.hpp
     host_session.cpp
     host_session.hpp
+    invitation.cpp
+    invitation.hpp
     json_reader.cpp
     json_reader.hpp
     protocol.cpp
@@ -30,6 +32,7 @@ target_link_libraries(${_target}
     PRIVATE
         erhe::log
         erhe::verify
+        fmt::fmt
         nlohmann_json::nlohmann_json
 )
 

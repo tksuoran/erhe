@@ -67,6 +67,7 @@ auto c_str(const Host_result result) -> const char*
         case Host_result::seats_are_open:   return "The game waits for a player; take all seats or drop them";
         case Host_result::nobody_is_there:  return "No player is there";
         case Host_result::seat_not_open:    return "The game does not wait for this player";
+        case Host_result::no_key:           return "The computer could not make a key for the invitation";
         default:                            return "?";
     }
 }
@@ -126,7 +127,17 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     m_away_players.clear();
     m_clock_player = no_player;
     m_next_alive = now() + settings.alive_timing.interval;
-    if (!m_server.listen(settings.address.c_str(), settings.port)) {
+    m_key.reset();
+    if (settings.access == Host_access::by_invitation) {
+        m_key = erhe::net::Shared_key::make_random();
+        if (!m_key.has_value()) {
+            return Host_result::no_key;
+        }
+    }
+    const bool is_listening = m_key.has_value()
+        ? m_server.listen(settings.address.c_str(), settings.port, m_key.value())
+        : m_server.listen(settings.address.c_str(), settings.port);
+    if (!is_listening) {
         return Host_result::listen_failed;
     }
     if (is_continued) {
@@ -138,7 +149,7 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     m_lobby.max_player_count = m_settings.player_limit;
     m_session_state          = Session_state::lobby;
     send_lobby();
-    log_session->info("Hosting a game at {} port {}", settings.address, settings.port);
+    log_session->info("Hosting a game at {} port {}{}", settings.address, settings.port, m_key.has_value() ? " for invited players" : "");
     return Host_result::ok;
 }
 
@@ -165,6 +176,11 @@ void Host_session::add_continued_seats()
     m_lobby.map_width  = game.state.map.width();
     m_lobby.map_height = game.state.map.height();
     m_lobby.parameters = get_public_parameters(game.state.parameters);
+}
+
+auto Host_session::get_key() const -> const std::optional<erhe::net::Shared_key>&
+{
+    return m_key;
 }
 
 auto Host_session::is_continued() const -> bool

@@ -17,6 +17,7 @@ use it. The editor's MCP server is HTTP and uses `cpp-httplib` instead.
 - `connection.hpp`: `Connection_state`, `Connection_id`, `Send_result`,
   `Disconnect_reason`, and `to_bytes()` / `to_string_view()` for text.
 - `local_address.hpp`: `get_local_addresses()`.
+- `shared_key.hpp`: `Shared_key`, a secret that both ends have.
 - `tls.hpp`: `Tls_certificate`, `Tls_client_config` and
   `make_self_signed_certificate()`.
 
@@ -65,8 +66,9 @@ Call `initialize_logging()` (`net_log.hpp`) and `initialize_net()`
 ## Encryption
 
 `listen()` with a `Tls_certificate` and `connect()` with a `Tls_client_config`
-make a TLS 1.3 connection (OpenSSL). Without them the connection is plain
-text; neither end falls back from one to the other.
+make a TLS 1.3 connection (OpenSSL), and so do both with a `Shared_key`
+("Shared key"). Without them the connection is plain text. Neither end falls
+back from one of the three to another: ends that differ do not connect.
 
 - The client connects only to a server whose certificate chains to
   `trusted_certificates` and names `server_name`, or the address given to
@@ -82,6 +84,31 @@ text; neither end falls back from one to the other.
   the server; the log says why.
 - A connection that ends without the closing message of TLS was cut on the way
   or dropped by its peer: `connection_lost` instead of `peer_closed`.
+
+- A server keeps at most 32 connections that have not finished the handshake
+  (`Server::max_handshake_count`). One more drops the oldest of them, so
+  strangers who only hold connections open do not keep others out, and
+  connected clients are not touched.
+
+### Shared key
+
+With a `Shared_key` at both ends there are no certificates, and only who has
+the key can connect. Each end proves to the other that it has the key without
+sending it.
+
+- The key is a TLS 1.3 external pre-shared key with an ephemeral key exchange
+  (`psk_dhe_ke`) and `TLS_AES_128_GCM_SHA256`: who learns the key later can
+  not read what was recorded before. There are no tickets and no early data.
+- A client with a key accepts no certificate at all, also a valid one, and both
+  ends check after the handshake that it used the key.
+- `Shared_key::make_random()` makes the 128 bits. Never make a key from
+  something that a person chose: who records a handshake can try short
+  passwords at leisure.
+- The class has no text form and clears its memory. Give out
+  `get_secret_bytes()` only to what hands the key to the other end or stores it.
+- A wrong key is `connect_failed`, like a host that is not there. A client in
+  plain text gets a connected event, since its TCP connection is made, and is
+  disconnected as soon as it sends something or after the connect timeout.
 
 The Network window is encrypted when its certificate files are set
 (`Network_config`), and creates a self-signed pair. `net-test` takes
@@ -110,8 +137,8 @@ platform.
 ## Limits
 
 - The name lookup blocks the caller.
-- Clients are not authenticated: listen on `127.0.0.1` unless everyone on the
-  network may connect.
+- Only a shared key authenticates clients. Without one listen on `127.0.0.1`
+  unless everyone on the network may connect.
 - Each poll passes every socket to the kernel, which is fine for tens of
   connections. Hundreds of mostly idle ones call for `epoll` / `kqueue`
   behind `Poll_sockets`.
@@ -122,6 +149,6 @@ platform.
 
 `erhe_net_tests` (`src/erhe/net/test/`) covers the socket options, the ring
 buffer, the local addresses, the TLS layer in memory, and loopback connections over IPv4 and IPv6,
-plain and encrypted: stalled readers, peers that leave or send bad input,
-handlers that disconnect, the events, and the certificates and peers TLS
-refuses.
+plain, encrypted and with a shared key: stalled readers, peers that leave or send bad input,
+handlers that disconnect, the events, the certificates, keys and peers TLS
+refuses, and the limit of unfinished handshakes.

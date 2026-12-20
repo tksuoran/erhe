@@ -1,6 +1,7 @@
 #include "rejoin_store.hpp"
 
 #include "definition_hash.hpp"
+#include "invitation.hpp"
 #include "session_log.hpp"
 
 #include "erhe_file/file.hpp"
@@ -43,11 +44,19 @@ public:
     if (!is_valid) {
         return std::nullopt;
     }
+    std::optional<erhe::net::Shared_key> key;
+    if (json.contains("key")) {
+        key = json["key"].is_string() ? parse_key_text(json["key"].get_ref<const std::string&>()) : std::nullopt;
+        if (!key.has_value()) {
+            return std::nullopt; // without its key the token would go over an open connection
+        }
+    }
     return Rejoin_ticket{
         .address     = json["address"].get<std::string>(),
         .port        = json["port"   ].get<int>(),
         .player_name = json["name"   ].get<std::string>(),
-        .token       = json["token"  ].get<std::string>()
+        .token       = json["token"  ].get<std::string>(),
+        .key         = key
     };
 }
 
@@ -89,7 +98,10 @@ void Rejoin_store::load()
 
 void Rejoin_store::save(const Rejoin_ticket& ticket)
 {
-    const nlohmann::json json{{"address", ticket.address}, {"port", ticket.port}, {"name", ticket.player_name}, {"token", ticket.token}};
+    nlohmann::json json{{"address", ticket.address}, {"port", ticket.port}, {"name", ticket.player_name}, {"token", ticket.token}};
+    if (ticket.key.has_value()) {
+        json["key"] = make_key_text(ticket.key.value());
+    }
     // Closed to others before the first token is in it; does not restrict access on Windows (doc/hextiles.md)
     std::error_code error;
     std::filesystem::create_directories(m_directory, error);

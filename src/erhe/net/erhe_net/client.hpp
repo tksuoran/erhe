@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_net/connection.hpp"
+#include "erhe_net/shared_key.hpp"
 #include "erhe_net/tls.hpp"
 
 #include <functional>
@@ -38,6 +39,9 @@ public:
 
     // Encrypted; connects only to a server whose certificate the configuration trusts
     auto connect   (const char* address, int port, const Tls_client_config& tls) -> bool;
+
+    // Encrypted; connects only to a server that has the same key
+    auto connect   (const char* address, int port, const Shared_key& key) -> bool;
     void disconnect();
     auto send      (std::span<const std::byte> message) -> Send_result;
     auto send      (std::string_view message) -> Send_result;

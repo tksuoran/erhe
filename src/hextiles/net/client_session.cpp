@@ -36,7 +36,13 @@ Client_session::Client_session(std::shared_ptr<const Tiles> tiles)
 
 Client_session::~Client_session() noexcept = default;
 
-auto Client_session::connect(const std::string& address, const int port, const std::string& player_name, const Seat_kind kind) -> bool
+auto Client_session::connect(
+    const std::string& address,
+    const int          port,
+    const std::string& player_name,
+    const Seat_kind    kind,
+    const std::optional<erhe::net::Shared_key>& key
+) -> bool
 {
     if (!is_valid_player_name(player_name)) {
         return false;
@@ -45,16 +51,16 @@ auto Client_session::connect(const std::string& address, const int port, const s
     m_kind        = kind;
     m_token.clear();
     reset_tiles();
-    return open(address, port, Entry::join);
+    return open(address, port, Entry::join, key);
 }
 
-auto Client_session::rejoin(const std::string& address, const int port, const std::string& token) -> bool
+auto Client_session::rejoin(const std::string& address, const int port, const std::string& token, const std::optional<erhe::net::Shared_key>& key) -> bool
 {
     m_token = token;
-    return open(address, port, Entry::rejoin);
+    return open(address, port, Entry::rejoin, key);
 }
 
-auto Client_session::open(const std::string& address, const int port, const Entry entry) -> bool
+auto Client_session::open(const std::string& address, const int port, const Entry entry, const std::optional<erhe::net::Shared_key>& key) -> bool
 {
     // A new client, so that no event of an earlier connection arrives in this one
     m_client = erhe::net::Client{};
@@ -70,13 +76,17 @@ auto Client_session::open(const std::string& address, const int port, const Entr
     m_refusal       = Refusal_reason::unknown;
     m_free_names.clear();
     m_definition_error.clear();
+    m_has_key           = key.has_value();
+    m_has_host_answered = false;
+    m_is_unanswered     = false;
     m_session_state = Session_state::connecting;
     m_pending_requests.clear();
     m_pending_messages.clear();
     m_messages.clear();
     m_away_players.clear();
     m_last_heard.reset();
-    if (!m_client.connect(address.c_str(), port)) {
+    const bool is_connecting = key.has_value() ? m_client.connect(address.c_str(), port, key.value()) : m_client.connect(address.c_str(), port);
+    if (!is_connecting) {
         end(Session_end::connect_failed);
         return false;
     }
@@ -174,6 +184,12 @@ auto Client_session::get_end_text() const -> const char*
     if (m_end == Session_end::bad_definitions) {
         return m_definition_error.c_str();
     }
+    if (m_has_key && (m_end == Session_end::connect_failed)) {
+        return "No connection to the host: the address, the port or the key can be wrong, or the host has no game open";
+    }
+    if (m_is_unanswered) {
+        return "The host closed the connection without an answer: it can require an invitation";
+    }
     return (m_end == Session_end::refused) ? c_str(m_refusal) : c_str(m_end);
 }
 
@@ -211,7 +227,8 @@ void Client_session::on_connected()
 
 void Client_session::on_message(const std::span<const std::byte> message)
 {
-    m_last_heard = std::chrono::steady_clock::now();
+    m_last_heard        = std::chrono::steady_clock::now();
+    m_has_host_answered = true;
     const std::optional<Host_message> host_message = decode_host_message(erhe::net::to_string_view(message));
     const bool is_ok = host_message.has_value() && std::visit(
         [this](const auto& concrete_message) -> bool { return handle(concrete_message); },
@@ -225,6 +242,10 @@ void Client_session::on_message(const std::span<const std::byte> message)
 
 void Client_session::on_disconnected(const erhe::net::Disconnect_reason reason)
 {
+    const bool is_closed_by_host = (reason != erhe::net::Disconnect_reason::local_request) && (reason != erhe::net::Disconnect_reason::connect_failed);
+    if (m_session_state != Session_state::closed) {
+        m_is_unanswered = is_closed_by_host && !m_has_key && !m_has_host_answered;
+    }
     switch (reason) {
         case erhe::net::Disconnect_reason::local_request:  end(Session_end::closed_by_user);  break;
         case erhe::net::Disconnect_reason::peer_closed:    end(Session_end::closed_by_host);  break;

@@ -205,7 +205,7 @@ void Replays_window::unfinished_imgui()
 void Replays_window::continue_button(const std::size_t row)
 {
     if (ImGui::Button("Continue")) {
-        m_game.request_continue(m_summaries[row].path, std::nullopt, std::nullopt, Start_policy::by_hand);
+        m_game.request_continue(m_summaries[row].path, std::nullopt, std::nullopt, std::nullopt, Start_policy::by_hand);
     }
     ImGui::SetItemTooltip("Opens a lobby in which the players take their old places, and the game goes on where it was stopped");
 }

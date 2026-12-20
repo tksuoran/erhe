@@ -112,14 +112,14 @@ void Session_fixture::advance_clock(const std::chrono::seconds time)
 auto Session_fixture::add_client(const std::string& name, const Seat_kind kind) -> Client_session&
 {
     clients.push_back(make_client());
-    EXPECT_TRUE(clients.back()->connect(c_address, port, name, kind));
+    EXPECT_TRUE(clients.back()->connect(c_address, port, name, kind, host.get_key()));
     return *clients.back();
 }
 
 auto Session_fixture::add_rejoin(const std::string& token) -> Client_session&
 {
     clients.push_back(make_client());
-    EXPECT_TRUE(clients.back()->rejoin(c_address, port, token));
+    EXPECT_TRUE(clients.back()->rejoin(c_address, port, token, host.get_key()));
     return *clients.back();
 }
 

@@ -316,7 +316,7 @@ void Game::poll_bots()
             // A process that stood still for too long loses the connection to itself
             const bool can_return = (m_session->get_session_state() == Session_state::playing) && (client.get_end() == Session_end::connection_lost);
             const std::string token = client.get_token();
-            return !can_return || !bot->rejoin(c_bot_address, m_host_port, token);
+            return !can_return || !bot->rejoin(c_bot_address, m_host_port, token, m_host_session->get_key());
         }
     );
 }
@@ -349,9 +349,9 @@ void Game::request_host(const Host_settings& settings)
     m_request = Host_request{.settings = settings};
 }
 
-void Game::request_join(const std::string& address, const int port, const std::string& player_name)
+void Game::request_join(const std::string& address, const int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key)
 {
-    m_request = Join_request{.address = address, .port = port, .player_name = player_name};
+    m_request = Join_request{.address = address, .port = port, .player_name = player_name, .key = key};
 }
 
 void Game::request_rejoin(const Rejoin_ticket& ticket)
@@ -378,10 +378,11 @@ void Game::request_continue(
     const std::filesystem::path& path,
     const std::optional<int>     port,
     const std::optional<int>     turn_limit_seconds,
+    const std::optional<Host_access> access,
     const Start_policy           start_policy
 )
 {
-    m_request = Continue_request{.path = path, .port = port, .turn_limit_seconds = turn_limit_seconds, .start_policy = start_policy};
+    m_request = Continue_request{.path = path, .port = port, .turn_limit_seconds = turn_limit_seconds, .access = access, .start_policy = start_policy};
 }
 
 auto Game::get_host_port() const -> int
@@ -411,7 +412,7 @@ void Game::carry_out(const Host_request& request)
     }
     m_start_policy = Start_policy::by_hand;
     if (is_valid_player_name(request.settings.player_name)) { // an observer needs none
-        m_connection_store.remember_host(request.settings.player_name, request.settings.port);
+        m_connection_store.remember_host(request.settings.player_name, request.settings.port, request.settings.access);
     }
     m_host_window.on_lobby_opened(open_host(std::move(tiles), request.settings));
 }
@@ -455,6 +456,10 @@ void Game::carry_out(const Continue_request& request)
     settings.port           = request.port.value_or(m_connection_store.get_settings().host_port.value_or(default_port));
     settings.turn_limit     = std::chrono::seconds{request.turn_limit_seconds.value_or(static_cast<int>(settings.turn_limit.count()))};
     settings.continued_game = game;
+    const Host_access default_access = (request.start_policy == Start_policy::when_complete)
+        ? Host_access::open
+        : m_connection_store.get_settings().host_access.value_or(Host_access::open);
+    settings.access = request.access.value_or(default_access);
     m_start_policy = request.start_policy;
     const Host_result result = open_host(tiles, settings);
     if (result != Host_result::ok) {
@@ -487,8 +492,8 @@ void Game::carry_out(const Join_request& request)
 {
     Client_session& client = make_client_session(get_program_definitions());
     m_connection_store.remember_join(request.player_name, request.address, request.port);
-    m_ticket = Rejoin_ticket{.address = request.address, .port = request.port, .player_name = request.player_name}; // the host gives the token
-    static_cast<void>(client.connect(request.address, request.port, request.player_name)); // the session has the reason when it fails
+    m_ticket = Rejoin_ticket{.address = request.address, .port = request.port, .player_name = request.player_name, .token = {}, .key = request.key}; // the host gives the token
+    static_cast<void>(client.connect(request.address, request.port, request.player_name, Seat_kind::human, request.key)); // the session has the reason when it fails
 }
 
 void Game::carry_out(const Rejoin_request& request)
@@ -499,9 +504,9 @@ void Game::carry_out(const Rejoin_request& request)
     Client_session&      client       = make_client_session(get_program_definitions());
     m_control.mark_messages_read(read_number);
     m_ticket = ticket;
-    m_join_window.set_address(ticket.address, ticket.port, ticket.player_name);
+    m_join_window.set_address(ticket.address, ticket.port, ticket.player_name, ticket.key);
     m_join_window.show_window();
-    static_cast<void>(client.rejoin(ticket.address, ticket.port, ticket.token)); // the session has the reason when it fails
+    static_cast<void>(client.rejoin(ticket.address, ticket.port, ticket.token, ticket.key)); // the session has the reason when it fails
 }
 
 void Game::carry_out(const Leave_request&)
@@ -526,7 +531,7 @@ void Game::add_bot(const std::string& name)
 {
     const uint64_t seed = m_host_window.get_parameters().seed + static_cast<uint64_t>(++m_bot_count);
     std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_host_session->get_tiles(), seed);
-    if (bot->connect(c_bot_address, m_host_port, name)) {
+    if (bot->connect(c_bot_address, m_host_port, name, m_host_session->get_key())) {
         m_bots.push_back(std::move(bot));
     }
 }

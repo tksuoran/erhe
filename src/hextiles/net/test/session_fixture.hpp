@@ -51,7 +51,7 @@ protected:
 
     void open(Host_settings settings); // fills in the address, the port, the name and the timing
 
-    // Neither waits
+    // With the key of the host, when it has one; neither waits
     auto add_client(const std::string& name, Seat_kind kind = Seat_kind::human) -> Client_session&;
     auto add_rejoin(const std::string& token) -> Client_session&;
 
