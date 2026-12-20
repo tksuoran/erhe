@@ -100,10 +100,10 @@ private:
     const erhe::graphics::Texture&       m_tileset_texture;
     erhe::graphics::Fragment_outputs     m_fragment_outputs;
     erhe::dataformat::Vertex_format      m_vertex_format;
-    erhe::graphics::Sampler              m_linear_sampler;
+    erhe::graphics::Sampler              m_fetch_sampler;
     erhe::graphics::Shader_resource      m_projection_block;
     std::size_t                          m_clip_from_window_offset;
-    std::size_t                          m_texcoord_from_texel_offset;
+    std::size_t                          m_fetch_from_texel_offset;
     std::size_t                          m_texture_offset;
     std::size_t                          m_zoom_offset;
     erhe::graphics::Bind_group_layout    m_bind_group_layout;

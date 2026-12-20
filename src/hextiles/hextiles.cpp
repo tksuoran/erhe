@@ -55,6 +55,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
+#include <string>
 
 #if defined(ERHE_OS_LINUX)
 #   include <unistd.h>
@@ -89,6 +90,13 @@ constexpr float hidden_update_time_s   = 1.0f / 30.0f; // a bot of this computer
         case Frame_activity::hidden:    return "hidden";
         default:                        return "?";
     }
+}
+
+// ERHE_HEXTILES_TILE_SET chooses the terrain set for a test (doc/hextiles.md "Drawing the map")
+[[nodiscard]] auto get_terrain_set_name() -> std::string
+{
+    const char* const name = std::getenv("ERHE_HEXTILES_TILE_SET");
+    return ((name != nullptr) && (name[0] != '\0')) ? std::string{name} : std::string{"classic"};
 }
 
 [[nodiscard]] auto get_wait_time(const Frame_activity activity) -> float
@@ -178,7 +186,7 @@ public:
         , m_frame_log_window    {m_imgui_renderer, m_imgui_windows, m_logs}
         , m_performance_window  {m_imgui_renderer, m_imgui_windows}
         , m_tiles               {}
-        , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer}
+        , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer, get_terrain_set_name()}
         , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer}
         , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options))}
     {

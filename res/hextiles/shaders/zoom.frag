@@ -16,32 +16,43 @@ layout(location = 4) flat in uint v_texture_index;
 layout(location = 4) flat in uint v_texture_index;
 #endif
 
-// The average of the texels under the pixel: get_texel_sample() and get_texel_coverage() of map_projection.cpp
-void main(void)
+// The texel of the texture at a place in the image; the rows of a texture that was rendered to can be bottom first
+vec4 fetch_texel(ivec2 texel)
 {
-    vec2  zoom       = projection.zoom * v_scale;
-    vec2  pixel      = floor(v_window) + vec2(0.5); // without the error of the interpolation
-    vec2  texel      = (pixel - v_origin) / zoom;
-    vec2  boundary   = floor(texel + vec2(0.5));
-    vec2  weight     = clamp(((texel - boundary) * zoom) + vec2(0.5), vec2(0.0), vec2(1.0));
-    vec2  coordinate = clamp((boundary - vec2(0.5)) + weight, vec2(0.5), v_source.zw - vec2(0.5));
-    vec2  coverage   =
-        clamp((texel * zoom) + vec2(0.5), vec2(0.0), vec2(1.0)) *
-        clamp(((v_source.zw - texel) * zoom) + vec2(0.5), vec2(0.0), vec2(1.0));
-    vec2  texcoord   = ((v_source.xy + coordinate) * projection.texcoord_from_texel.xy) + projection.texcoord_from_texel.zw;
-
+    ivec2 at = ivec2((vec2(texel) * projection.fetch_from_texel.xy) + projection.fetch_from_texel.zw);
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     sampler2D s_texture = sampler2D(v_texture);
-    vec4 t_color = texture(s_texture, texcoord);
+    return texelFetch(s_texture, at, 0);
 #elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
-    vec4 t_color = texture(erhe_texture_heap[v_texture_index], texcoord);
+    return texelFetch(erhe_texture_heap[v_texture_index], at, 0);
 #elif defined(ERHE_TEXTURE_HEAP_OPENGL_SAMPLER_ARRAY)
-    vec4 t_color = texture(s_texture[v_texture_index], texcoord);
+    return texelFetch(s_texture[v_texture_index], at, 0);
 #elif defined(ERHE_TEXTURE_HEAP_METAL_ARGUMENT_BUFFER)
-    vec4 t_color = texture(s_texture[v_texture_index], texcoord);
+    return texelFetch(s_texture[v_texture_index], at, 0);
 #else
-    vec4 t_color = vec4(1.0, 0.0, 1.0, 1.0);
+    return vec4(1.0, 0.0, 1.0, 1.0);
 #endif
+}
+
+// The average of the texels under the pixel, with exact weights: get_texel_sample() and get_texel_coverage() of map_projection.cpp
+void main(void)
+{
+    vec2  zoom     = projection.zoom * v_scale;
+    vec2  pixel    = floor(v_window) + vec2(0.5); // without the error of the interpolation
+    vec2  texel    = (pixel - v_origin) / zoom;
+    vec2  boundary = floor(texel + vec2(0.5));
+    vec2  weight   = clamp(((texel - boundary) * zoom) + vec2(0.5), vec2(0.0), vec2(1.0));
+    ivec2 last     = ivec2(v_source.zw) - ivec2(1);
+    ivec2 second   = clamp(ivec2(boundary), ivec2(0), last); // the samples stay inside the image
+    ivec2 first    = clamp(ivec2(boundary) - ivec2(1), ivec2(0), last);
+    ivec2 origin   = ivec2(v_source.xy);
+    vec2  coverage =
+        clamp((texel * zoom) + vec2(0.5), vec2(0.0), vec2(1.0)) *
+        clamp(((v_source.zw - texel) * zoom) + vec2(0.5), vec2(0.0), vec2(1.0));
+
+    vec4 top     = (fetch_texel(origin + first)                     * (1.0 - weight.x)) + (fetch_texel(origin + ivec2(second.x, first.y)) * weight.x);
+    vec4 bottom  = (fetch_texel(origin + ivec2(first.x, second.y)) * (1.0 - weight.x)) + (fetch_texel(origin + second)                    * weight.x);
+    vec4 t_color = (top * (1.0 - weight.y)) + (bottom * weight.y);
 
     t_color   = mix(t_color * v_tint, vec4(v_fill.rgb, 1.0), v_fill.a);
     out_color = t_color * (coverage.x * coverage.y * v_opacity); // premultiplied alpha

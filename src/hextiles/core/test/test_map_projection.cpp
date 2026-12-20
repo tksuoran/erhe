@@ -273,6 +273,42 @@ TEST(Map_projection, view_has_every_texel_and_fits_the_texture)
     );
 }
 
+TEST(Map_projection, level_is_the_largest_scale_at_most_the_zoom)
+{
+    constexpr std::array<int, 4> scales{1, 2, 4, 8};
+    EXPECT_EQ(get_terrain_level(scales, 1.0f),   1);
+    EXPECT_EQ(get_terrain_level(scales, 1.99f),  1);
+    EXPECT_EQ(get_terrain_level(scales, 2.0f),   2);
+    EXPECT_EQ(get_terrain_level(scales, 4.83f),  4);
+    EXPECT_EQ(get_terrain_level(scales, 8.0f),   8);
+    EXPECT_EQ(get_terrain_level(scales, 23.7f),  8);
+    EXPECT_EQ(get_terrain_level(std::array<int, 1>{1}, 23.7f), 1);
+}
+
+TEST(Map_projection, texels_in_view_fit_the_texture_of_their_level)
+{
+    constexpr std::array<int, 4>        scales      {1, 2, 4, 8};
+    constexpr std::array<glm::ivec2, 4> window_sizes{glm::ivec2{801, 603}, glm::ivec2{1, 1}, glm::ivec2{333, 777}, glm::ivec2{1921, 1081}};
+    for (const glm::ivec2 window_size : window_sizes) {
+        const glm::ivec2 texture_size = Map_projection::get_level_texture_size(window_size, scales.back());
+        for (const int scale : scales) {
+            for (const float zoom : {static_cast<float>(scale), static_cast<float>(scale) + 0.001f, static_cast<float>(scale) * 1.37f, (2.0f * static_cast<float>(scale)) - 0.001f}) {
+                for (const glm::vec2 offset : c_offsets) {
+                    Map_projection projection;
+                    projection.set_window_size(window_size);
+                    projection.set_zoom(zoom);
+                    projection.scroll_to(Tile_coordinate{11, 20});
+                    projection.scroll(offset);
+                    const int        level  = get_terrain_level(scales, zoom);
+                    const glm::ivec2 pixels = projection.get_texels_in_view().size * level;
+                    EXPECT_LE(pixels.x, texture_size.x) << window_size.x << " " << zoom << " " << offset.x;
+                    EXPECT_LE(pixels.y, texture_size.y) << window_size.y << " " << zoom << " " << offset.y;
+                }
+            }
+        }
+    }
+}
+
 TEST(Texel_sample, is_the_average_of_the_texels_under_the_pixel)
 {
     for_each_projection(
@@ -285,10 +321,6 @@ TEST(Texel_sample, is_the_average_of_the_texels_under_the_pixel)
                 EXPECT_LE(sample.second_weight, 1.0f);
                 EXPECT_NEAR(1.0 - sample.second_weight, get_overlap(texel, zoom, sample.first_texel),     2.0e-3);
                 EXPECT_NEAR(sample.second_weight,       get_overlap(texel, zoom, sample.first_texel + 1), 2.0e-3);
-
-                // What a bilinear sample at the coordinate does
-                const float from_center = sample.coordinate - (static_cast<float>(sample.first_texel) + 0.5f);
-                EXPECT_NEAR(from_center, sample.second_weight, 1.0e-4f);
             }
         }
     );
@@ -302,7 +334,7 @@ TEST(Texel_sample, whole_zoom_has_one_texel)
             const float        texel  = projection.window_to_texel(glm::vec2{static_cast<float>(pixel) + 0.5f, 0.0f}).x;
             const Texel_sample sample = get_texel_sample(texel, zoom);
             const bool         is_second = sample.second_weight > 0.5f;
-            EXPECT_NEAR(sample.second_weight, is_second ? 1.0f : 0.0f, 1.0f / 1024.0f); // a sampler has steps of 1/256
+            EXPECT_NEAR(sample.second_weight, is_second ? 1.0f : 0.0f, 1.0f / 1024.0f);
             EXPECT_EQ(sample.first_texel + (is_second ? 1 : 0), static_cast<int>(std::floor(texel)));
         }
     }

@@ -191,13 +191,14 @@ void Map_window::update_render_pass()
         return;
     }
     const glm::ivec2 window_size{m_texture->get_width(), m_texture->get_height()};
-    if (m_texel_texture && (window_size == m_projection.get_window_size())) {
-        return;
-    }
     m_projection.set_window_size(window_size);
 
+    const glm::ivec2 size = Map_projection::get_level_texture_size(window_size, m_tile_renderer.get_terrain_scales().back());
+    if (m_texel_texture && (size == glm::ivec2{m_texel_texture->get_width(), m_texel_texture->get_height()})) {
+        return;
+    }
+
     using erhe::graphics::Image_usage_flag_bit_mask;
-    const glm::ivec2 size = window_size + Map_projection::max_extra_texels;
     m_texel_render_pass.reset();
     m_texel_texture = std::make_shared<erhe::graphics::Texture>(
         m_graphics_device,
@@ -556,8 +557,8 @@ void Map_window::draw_edge(const Map_marker& marker, const Pixel_coordinate corn
     for_each_copy(
         marker.position, 0,
         [&](const glm::ivec2 corner) -> void {
-            const glm::vec2 first{corner - origin + place};
-            const glm::vec2 last = first + glm::vec2{extent};
+            const glm::vec2 first = static_cast<float>(m_terrain_scale) * glm::vec2{corner - origin + place};
+            const glm::vec2 last  = first + (static_cast<float>(m_terrain_scale) * glm::vec2{extent});
             m_tile_renderer.blit(corners.x + source.x, corners.y + source.y, size.x, size.y, first.x, first.y, last.x, last.y, marker.color);
         }
     );
@@ -692,6 +693,7 @@ void Map_window::render(erhe::graphics::Command_buffer& command_buffer)
     if (!m_texture || !m_texel_texture) {
         return;
     }
+    m_terrain_scale = get_terrain_level(m_tile_renderer.get_terrain_scales(), m_projection.get_zoom());
     if (m_map != nullptr) {
         if (m_unit_images == Unit_images::icons) {
             m_unit_icons.prepare(command_buffer, m_projection.get_zoom());
@@ -714,9 +716,10 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
     const std::size_t                    layer_count    = (m_grid > 0) ? 3 : 2; // terrain, unit, grid
     constexpr uint32_t                   white          = 0xffffffffu;
     constexpr uint32_t                   grid_color     = 0x44444444u;
-    ERHE_VERIFY((texels.size.x <= m_texel_texture->get_width()) && (texels.size.y <= m_texel_texture->get_height()));
+    const glm::ivec2                     texel_pixels   = texels.size * m_terrain_scale;
+    ERHE_VERIFY((texel_pixels.x <= m_texel_texture->get_width()) && (texel_pixels.y <= m_texel_texture->get_height()));
 
-    m_tile_renderer.begin((layer_count * tile_count) + ((m_markers.size() + 1) * get_max_copy_count())); // and the hover marker
+    m_tile_renderer.begin((layer_count * tile_count) + ((m_markers.size() + 1) * get_max_copy_count()), m_terrain_scale); // and the hover marker
     // The terrain comes from its own texture, so it is drawn first, apart from the rest
     for (int x = tiles.first.x; x <= tiles.last.x; ++x) {
         for (int y = tiles.first.y; y <= tiles.last.y; ++y) {
@@ -863,7 +866,8 @@ void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
         Zoom_quad{
             .window_position = m_projection.texel_to_window(glm::vec2{texels.position}),
             .source_position = glm::ivec2{0, 0},
-            .source_size     = texels.size
+            .source_size     = texels.size * m_terrain_scale,
+            .scale           = 1.0f / static_cast<float>(m_terrain_scale)
         },
         m_sprite_quads,
         (m_unit_images == Unit_images::icons) ? m_unit_icons.get_texture().get() : nullptr
@@ -873,10 +877,10 @@ void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
 
 void Map_window::blit_texels(const Tile_texture texture, const Pixel_coordinate shape, const glm::ivec2 position, const uint32_t color) const
 {
-    const float x0 = static_cast<float>(position.x);
-    const float y0 = static_cast<float>(position.y);
-    const float x1 = static_cast<float>(position.x + Tile_shape::full_width);
-    const float y1 = static_cast<float>(position.y + Tile_shape::height);
+    const float x0 = static_cast<float>(position.x * m_terrain_scale);
+    const float y0 = static_cast<float>(position.y * m_terrain_scale);
+    const float x1 = static_cast<float>((position.x + Tile_shape::full_width) * m_terrain_scale);
+    const float y1 = static_cast<float>((position.y + Tile_shape::height) * m_terrain_scale);
     if (texture == Tile_texture::terrain) {
         m_tile_renderer.blit_terrain(shape.x, shape.y, Tile_shape::full_width, Tile_shape::height, x0, y0, x1, y1, color);
     } else {

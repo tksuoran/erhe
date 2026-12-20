@@ -24,6 +24,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -69,7 +70,8 @@ public:
     Tile_renderer(
         erhe::graphics::Device&         graphics_device,
         erhe::graphics::Command_buffer& init_command_buffer,
-        erhe::imgui::Imgui_renderer&    imgui_renderer
+        erhe::imgui::Imgui_renderer&    imgui_renderer,
+        const std::string&              terrain_set_name
     );
     ~Tile_renderer() noexcept;
 
@@ -78,6 +80,7 @@ public:
     [[nodiscard]] auto tileset_image  () const -> const Image&;
     [[nodiscard]] auto terrain_texture(int scale) const -> const std::shared_ptr<erhe::graphics::Texture>&; // of the set in use; nullptr for a scale it has not
     [[nodiscard]] auto terrain_set_name() const -> const std::string&;
+    [[nodiscard]] auto get_terrain_scales() const -> std::span<const int>; // of the set in use, ascending from 1
 
     // Loads res/hextiles/tilesets/<name>/; a name with no readable set gives "classic". Outside of a render pass.
     void load_terrain_set(erhe::graphics::Command_buffer& command_buffer, const std::string& name);
@@ -132,7 +135,7 @@ public:
         uint32_t color
     );
 
-    void begin    (std::size_t tile_count);
+    void begin    (std::size_t tile_count, int terrain_scale); // blit_terrain() samples the terrain of this scale
     void end      ();
 
     void render   (erhe::graphics::Render_command_encoder& render_encoder, const erhe::graphics::Render_pass& render_pass, erhe::math::Viewport viewport);
@@ -155,6 +158,7 @@ private:
         uint32_t                                        color
     );
     auto icon_image(const Tile_unit& unit, int image_scale) -> bool;
+    void release_vertex_buffer_range(); // the frame's quads, drawn or not; the next begin() needs it released
 
     [[nodiscard]] auto make_prototype(erhe::graphics::Device& graphics_device) const -> erhe::graphics::Shader_stages_prototype;
     [[nodiscard]] auto make_program  (erhe::graphics::Shader_stages_prototype&& prototype) const -> erhe::graphics::Shader_stages;
@@ -206,6 +210,8 @@ private:
     // The terrain of the set in use, a texture for each scale (doc/hextiles.md "Drawing the map")
     std::string                                       m_terrain_set_name;
     std::map<int, std::shared_ptr<erhe::graphics::Texture>> m_terrain_textures;
+    std::vector<int>                                  m_terrain_scales;
+    int                                               m_drawn_terrain_scale{1}; // of the quads since begin()
 
     // The quads of one frame in order, as runs that sample the same texture
     class Run

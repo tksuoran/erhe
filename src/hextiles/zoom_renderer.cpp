@@ -51,11 +51,11 @@ Zoom_renderer::Zoom_renderer(erhe::graphics::Device& graphics_device, const erhe
             }
         }
     }
-    , m_linear_sampler{
+    , m_fetch_sampler{ // zoom.frag reads texels with texelFetch and does its own filtering
         graphics_device,
         erhe::graphics::Sampler_create_info{
-            .min_filter   = erhe::graphics::Filter::linear,
-            .mag_filter   = erhe::graphics::Filter::linear,
+            .min_filter   = erhe::graphics::Filter::nearest,
+            .mag_filter   = erhe::graphics::Filter::nearest,
             .mipmap_mode  = erhe::graphics::Sampler_mipmap_mode::not_mipmapped,
             .address_mode = { erhe::graphics::Sampler_address_mode::clamp_to_edge, erhe::graphics::Sampler_address_mode::clamp_to_edge, erhe::graphics::Sampler_address_mode::clamp_to_edge },
             .debug_label  = "Zoom_renderer"
@@ -68,7 +68,7 @@ Zoom_renderer::Zoom_renderer(erhe::graphics::Device& graphics_device, const erhe
         erhe::graphics::Shader_resource::Type::uniform_block
     }
     , m_clip_from_window_offset   {m_projection_block.add_mat4 ("clip_from_window")->get_offset_in_parent()}
-    , m_texcoord_from_texel_offset{m_projection_block.add_vec4 ("texcoord_from_texel")->get_offset_in_parent()} // scale, offset
+    , m_fetch_from_texel_offset   {m_projection_block.add_vec4 ("fetch_from_texel")->get_offset_in_parent()} // scale, offset
     , m_texture_offset            {m_projection_block.add_uvec2("texture")->get_offset_in_parent()}
     , m_zoom_offset               {m_projection_block.add_vec2 ("zoom")->get_offset_in_parent()}
     , m_bind_group_layout{
@@ -102,7 +102,7 @@ Zoom_renderer::Zoom_renderer(erhe::graphics::Device& graphics_device, const erhe
             .depth_stencil  = erhe::graphics::Depth_stencil_state::depth_test_disabled_stencil_test_disabled,
         }
     }
-    , m_texture_heap{graphics_device, tileset_texture, m_linear_sampler, &m_bind_group_layout, texture_count}
+    , m_texture_heap{graphics_device, tileset_texture, m_fetch_sampler, &m_bind_group_layout, texture_count}
 {
     ERHE_VERIFY(m_vertex_format.streams.front().stride == sizeof(Vertex));
 }
@@ -192,10 +192,10 @@ void Zoom_renderer::render(
 
     // All textures enter the heap before it is bound
     m_texture_heap.reset_heap(render_encoder.get_command_buffer());
-    static_cast<void>(m_texture_heap.allocate(&map_texture, &m_linear_sampler));
-    static_cast<void>(m_texture_heap.allocate(&m_tileset_texture, &m_linear_sampler));
+    static_cast<void>(m_texture_heap.allocate(&map_texture, &m_fetch_sampler));
+    static_cast<void>(m_texture_heap.allocate(&m_tileset_texture, &m_fetch_sampler));
     if (icon_texture != nullptr) {
-        static_cast<void>(m_texture_heap.allocate(icon_texture, &m_linear_sampler));
+        static_cast<void>(m_texture_heap.allocate(icon_texture, &m_fetch_sampler));
     }
 
     render_encoder.set_bind_group_layout(&m_bind_group_layout);
@@ -236,11 +236,10 @@ void Zoom_renderer::draw(
     using erhe::graphics::as_span;
     using erhe::graphics::write;
 
-    const uint64_t  handle           = m_texture_heap.get_shader_handle(&texture, &m_linear_sampler);
-    const glm::vec2 scale            = 1.0f / glm::vec2{texture.get_width(), texture.get_height()};
-    const glm::vec4 texcoord_from_texel = (texture_rows == Texture_rows::bottom_first)
-        ? glm::vec4{scale.x, -scale.y, 0.0f, 1.0f}
-        : glm::vec4{scale.x,  scale.y, 0.0f, 0.0f};
+    const uint64_t  handle           = m_texture_heap.get_shader_handle(&texture, &m_fetch_sampler);
+    const glm::vec4 fetch_from_texel = (texture_rows == Texture_rows::bottom_first)
+        ? glm::vec4{1.0f, -1.0f, 0.0f, static_cast<float>(texture.get_height() - 1)}
+        : glm::vec4{1.0f,  1.0f, 0.0f, 0.0f};
     const glm::mat4 clip_from_window = erhe::math::create_orthographic(
         0.0f, static_cast<float>(viewport.width),
         static_cast<float>(viewport.height), 0.0f, // y goes down
@@ -253,7 +252,7 @@ void Zoom_renderer::draw(
     write(gpu_data, m_clip_from_window_offset,    as_span(clip_from_window));
     write(gpu_data, m_texture_offset,             as_span(handle));
     write(gpu_data, m_zoom_offset,                as_span(glm::vec2{zoom, zoom}));
-    write(gpu_data, m_texcoord_from_texel_offset, as_span(texcoord_from_texel));
+    write(gpu_data, m_fetch_from_texel_offset,    as_span(fetch_from_texel));
     range.bytes_written(byte_count);
     range.close();
     m_projection_buffer.bind(render_encoder, range);

@@ -79,6 +79,7 @@ private:
     [[nodiscard]] auto run_point_hex (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_map_view  (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_map_sprites(const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_map_markers(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_point_map (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_click_map (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_drag_map  (const nlohmann::json& arguments) -> Step_state;

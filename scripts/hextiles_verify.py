@@ -8,7 +8,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
                                        [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
                                        [--only-observe] [--only-replay] [--only-zoom] [--only-animation]
                                        [--only-ranged] [--only-agents] [--only-launcher] [--only-continue]
-                                       [--only-invitation] [--only-internet]
+                                       [--only-invitation] [--only-internet] [--only-tileset]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -27,6 +27,10 @@ Groups; without an --only-* option all of them run:
                  that of zoom 1 enlarged, at fractional zooms the average of
                  the texels it covers, computed here; a tile drawn over the map at a fractional place; the hex under the
                  pointer near its edges, in a game and in the map editor; the wheel (needs numpy and Pillow)
+  --only-tileset the terrain sets: a set that scripts/hextiles_tileset/enlarge.py makes from classic, scale 1 enlarged 2, 4 and 8
+                 times, draws the map as classic does, within 1 of 255, at zooms below, at and between its scales, and at the level
+                 that the zoom chooses: terrain and grid, markers, sprites, and units at the start of a game; a set made with
+                 --mark shows the scale that is sampled; the sets are written into the working directory of the run and removed after it
   --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
                  script sets; the options; a map that the window shows more than once (needs numpy and Pillow); the sounds that
                  belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
@@ -2520,9 +2524,9 @@ def play_games(host, client, players):
 ZOOM_CENTER = (56, 40)
 ZOOM_SHOWN = (4.83, (0.0, 0.0))
 # What a device may do to the exact average. Its result becomes a level of 8 bits: half a level for the rounding and a part
-# of a level for how exactly it converts linear light to sRGB (0.8 in all with exact weights). The weights of a bilinear
-# sample have steps of 1/256 on a desktop device, and those of the four texels are products of them, rounded again: 1.1 steps
-# for each axis were seen, times the contrast of the texels in linear light
+# of a level for how exactly it converts linear light to sRGB (0.8 in all). zoom.frag blends the texels with exact weights;
+# WEIGHT_ERROR is a margin on the weights, times the contrast of the texels in linear light, from when a bilinear sample of
+# the device with weights in steps of 1/256 did it
 LEVEL_ERROR = 0.85
 WEIGHT_ERROR = 1.25 / 256.0
 FLOAT_ERROR = 2.0e-5
@@ -2813,6 +2817,153 @@ def check_editor(player):
     check(view["map_window"]["hover_tile"] == list(PAINT_CENTER) and after != before, f"a click near the edge paints this hex: terrain tile {before} becomes {after}")
     player.screenshot("35_painted")
 
+
+TILESET_SCALES = (1, 2, 4, 8)
+TILESET_NAME = "verify_enlarged"
+
+
+def make_tileset_working_directory(path):
+    """A working directory whose res/hextiles/tilesets is its own, so that a set written there stays out of the repository."""
+    os.makedirs(path, exist_ok=True)
+    if not os.path.isdir(os.path.join(path, "config")):
+        archive = subprocess.run(["git", "archive", "HEAD", "config"], cwd=REPO_ROOT, check=True, capture_output=True).stdout
+        subprocess.run(["tar", "x"], cwd=path, input=archive, check=True)
+    os.makedirs(os.path.join(path, "logs"), exist_ok=True)
+    for name in ("src", "spirv_cache", "pipeline_cache"):
+        if os.path.exists(os.path.join(REPO_ROOT, name)) and not os.path.lexists(os.path.join(path, name)):
+            os.symlink(os.path.join(REPO_ROOT, name), os.path.join(path, name))
+    # res, res/hextiles and res/hextiles/tilesets are directories; what is in them links to the repository
+    for parts, own in (((), "hextiles"), (("hextiles",), "tilesets"), (("hextiles", "tilesets"), None)):
+        directory = os.path.join(path, "res", *parts)
+        if os.path.islink(directory):
+            raise RuntimeError(f"{directory} links to the repository; the set would be written there")
+        os.makedirs(directory, exist_ok=True)
+        source = os.path.join(REPO_ROOT, "res", *parts)
+        for name in os.listdir(source):
+            if name != own and not os.path.lexists(os.path.join(directory, name)):
+                os.symlink(os.path.join(source, name), os.path.join(directory, name))
+    return os.path.join(path, "res", "hextiles", "tilesets")
+
+
+TILESET_MARKED = "verify_marked"
+# Corner, dot and edge markers on the coast of ZOOM_CENTER; the edges of one hex on all six sides
+TILESET_MARKERS = ([{"x": 57, "y": 40, "shape": "corners", "color": 0xff40c0ff}, {"x": 55, "y": 41, "shape": "dot", "color": 0xff20ff20}] +
+                   [{"x": 56, "y": 41, "shape": "edge", "color": 0xffffff00 - 0x202000 * side, "side": side} for side in range(6)] +
+                   [{"x": 58, "y": 39, "shape": "edge", "color": 0xff0000ff, "side": 1}])
+TILESET_SPRITES = [{"x": 56, "y": 40, "offset": [3.37, -2.81], "shape": [42, 0], "opacity": 1.0}, {"x": 59, "y": 41, "offset": [0.5, 4.2], "shape": [84, 36], "opacity": 0.4}]
+
+
+def make_tileset(sets, name, *arguments):
+    """Runs enlarge.py into the directory of sets; a failure is a failed check with its message."""
+    command = [sys.executable, os.path.join(REPO_ROOT, "scripts", "hextiles_tileset", "enlarge.py"), "classic", name,
+               "--scales", *[str(scale) for scale in TILESET_SCALES], "--out", sets, *arguments]
+    try:
+        subprocess.run(command, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as error:
+        check(False, f"enlarge.py {name} {' '.join(arguments)} failed: {error.stderr.strip()}")
+        return False
+    return True
+
+
+def compare_tileset_maps(classic, enlarged, name, steps, text):
+    """Both draw the same steps; each channel of the enlarged set within 1 of 255 of classic, at the level of the zoom."""
+    reference = map_image(classic, name, *steps)
+    image = map_image(enlarged, name, *steps)
+    difference = abs(image.astype(int) - reference.astype(int)) if image.shape == reference.shape else None
+    largest = int(difference.max()) if difference is not None else 255
+    check(largest <= 1, f"{text}: the enlarged set draws as classic, largest difference {largest} of 255"
+                        f"{'' if difference is None else f', {(difference.max(axis=2) > 1).sum()} pixels beyond 1'}")
+    zoom = enlarged.view["map_window"]["zoom"]
+    expected = max(scale for scale in TILESET_SCALES if scale <= zoom)
+    shown = (classic.view["map_window"]["terrain_scale"], enlarged.view["map_window"]["terrain_scale"])
+    check(shown == (1, expected), f"and draws at level {expected}, classic at 1: {shown}")
+    return largest
+
+
+def check_tileset_editor(classic, enlarged):
+    worst = 0
+    for player in (classic, enlarged):
+        player.play(click("Map Editor", "Menu"), {"key": "g"}, click("Elevation", "Map Generator"))  # the grid on, the pointer off the map
+    for zoom in (1.0, 1.37, 2.0, 3.0, 4.0, 4.83, 8.0, 11.5, 16.0):
+        for offset in ((5.0, 7.0), (3.3, 7.6)):
+            worst = max(worst, compare_tileset_maps(classic, enlarged, f"zoom_{zoom}_{offset[0]}_{offset[1]}", [map_view(zoom, offset)], f"zoom {zoom} offset {offset}"))
+    # The other images of the first pass, and the sprites of the second one
+    for zoom in (2.0, 3.0, 4.83, 8.0):
+        for offset in ((5.0, 7.0), (3.3, 7.6)):
+            size = classic.play(map_view(zoom, offset))["map_window"]["size"]
+            pointer = {"point_map": {"x": map_center(size)[0] + 2, "y": map_center(size)[1] + 2}}  # its hex has the corner marker
+            steps = [{"map_markers": TILESET_MARKERS}, {"map_sprites": TILESET_SPRITES}, map_view(zoom, offset), pointer]
+            worst = max(worst, compare_tileset_maps(classic, enlarged, f"markers_{zoom}_{offset[0]}_{offset[1]}", steps,
+                                                    f"markers, edges, the hover marker and sprites at zoom {zoom} offset {offset}"))
+    for player in (classic, enlarged):
+        player.play({"map_markers": []}, {"map_sprites": []}, click("Back to Menu", "Map Tool"), {"wait": {"item": {"item": "Host Game"}}})
+    return worst
+
+
+def check_tileset_game(classic, enlarged):
+    """Units, the selected unit as a sprite, its marks and the markers of a game, which starts alike in both processes."""
+    worst = 0
+    parameters = dict(PARAMETERS, starting_technology=66, production_factor=1)
+    views = []
+    for player in (classic, enlarged):
+        player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": parameters}}, {"wait": {"state": "lobby"}})
+        player.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+        views.append(player.play({"presentation_time": 2.0}))
+    same = views[0]["own_units"] == views[1]["own_units"] and views[0]["selected_hex"] == views[1]["selected_hex"]
+    check(same, "the game starts alike in both processes")
+    if same:
+        for zoom in (2.0, 3.0, 4.83):
+            for offset in ((5.0, 7.0), (3.3, 7.6)):
+                steps = [map_view(zoom, offset, views[0]["selected_hex"])]
+                worst = max(worst, compare_tileset_maps(classic, enlarged, f"game_{zoom}_{offset[0]}_{offset[1]}", steps, f"a game at zoom {zoom} offset {offset}"))
+    for player in (classic, enlarged):
+        leave_game(player)
+    return worst
+
+
+def check_tileset_marks(marked):
+    """Each scale of the marked set has its own color: the middle of the center hex shows the scale that is drawn."""
+    sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "hextiles_tileset"))
+    import enlarge
+    marked.play(click("Map Editor", "Menu"), click("Elevation", "Map Generator"))
+    for zoom in (1.0, 2.0, 4.0, 8.0):
+        image = map_image(marked, f"marked_{zoom}", map_view(zoom))
+        x, y = map_center(marked.view["map_window"]["size"])
+        color = tuple(int(value) for value in image[y, x])
+        check(color == enlarge.MARK_COLORS[int(zoom)], f"zoom {zoom} samples the terrain of scale {int(zoom)}: the middle of the center hex is {color}")
+
+
+def check_tileset(executable, base_directory, players):
+    """G2 of doc/plans/hextiles_tilesets.md: a set of classic enlarged with the nearest texel draws the map as classic does."""
+    directory = base_directory + "_tileset"
+    sets = make_tileset_working_directory(directory)
+    targets = [os.path.join(sets, name) for name in (TILESET_NAME, TILESET_MARKED)]
+    links = [target for target in targets if os.path.islink(target)]
+    if links:
+        check(False, f"the sets are not written over the links {links}")
+        return
+    for target in targets:
+        shutil.rmtree(target, ignore_errors=True)
+    try:
+        if not (make_tileset(sets, TILESET_NAME) and make_tileset(sets, TILESET_MARKED, "--mark")):
+            return
+        make_working_directory(directory + "_classic")
+        classic = Player("classic", executable, directory + "_classic", "hextiles_verify_tileset")
+        players.append(classic)
+        enlarged = Player("enlarged", executable, directory, "hextiles_verify_tileset", environment={"ERHE_HEXTILES_TILE_SET": TILESET_NAME})
+        players.append(enlarged)
+        worst = max(check_tileset_editor(classic, enlarged), check_tileset_game(classic, enlarged))
+        print(f"     largest difference of all {worst} of 255; {enlarged._path('markers_4.83_3.3_7.6.png')}", flush=True)
+        for player in (classic, enlarged):
+            check(player.quit() == 0, f"{player.name} ends without a failed step")
+        marked = Player("marked", executable, directory, "hextiles_verify_tileset_marked", environment={"ERHE_HEXTILES_TILE_SET": TILESET_MARKED})
+        players.append(marked)
+        check_tileset_marks(marked)
+        check(marked.quit() == 0, f"{marked.name} ends without a failed step")
+    finally:
+        for target in targets:
+            if not os.path.islink(target):
+                shutil.rmtree(target, ignore_errors=True)
 
 def zoom_map(host, client, players):
     check_drawing(host)
@@ -4434,8 +4585,9 @@ def main():
     parser.add_argument("--only-continue", action="store_true", help="run this group")
     parser.add_argument("--only-invitation", action="store_true", help="run this group")
     parser.add_argument("--only-internet", action="store_true", help="run this group")
+    parser.add_argument("--only-tileset", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_internet or args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
+    runs_all = not (args.only_tileset or args.only_internet or args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -4451,6 +4603,8 @@ def main():
         groups.append(("hextiles_verify_replay", replay, 2))
     if runs_all or args.only_zoom:
         groups.append(("hextiles_verify_zoom", zoom_map, 2))
+    if runs_all or args.only_tileset:
+        groups.append(("hextiles_verify_tileset", lambda players: check_tileset(executable, host_directory, players), 0))
     if runs_all or args.only_animation:
         groups.append(("hextiles_verify_animation", check_animation, 2))
     if runs_all or args.only_ranged:

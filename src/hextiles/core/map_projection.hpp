@@ -4,6 +4,8 @@
 
 #include <glm/glm.hpp>
 
+#include <span>
+
 namespace hextiles {
 
 class Pixel_lookup;
@@ -14,11 +16,13 @@ class Texel_sample
 public:
     int   first_texel  {0};
     float second_weight{0.0f}; // of the texel after the first one; the first one has the rest
-    float coordinate   {0.0f}; // where a bilinear sample has these two weights
 };
 
 // For the center of a pixel at a place in texels; res/hextiles/shaders/zoom.frag does the same
 [[nodiscard]] auto get_texel_sample(float texel, float zoom) -> Texel_sample;
+
+// The level that the map is drawn at: the largest of the scales (ascending, from 1) that is at most the zoom
+[[nodiscard]] auto get_terrain_level(std::span<const int> scales, float zoom) -> int;
 
 // The share of the pixel that is inside an image of the given size in texels
 [[nodiscard]] auto get_texel_coverage(float texel, float zoom, float size) -> float;
@@ -53,6 +57,9 @@ public:
 
     // How much larger than the window the part of the map in view can be, in texels, at any zoom
     static constexpr int max_extra_texels = 4;
+
+    // The size of a texture that holds the texels in view at any level up to the top scale, with level pixels for each texel
+    [[nodiscard]] static auto get_level_texture_size(glm::ivec2 window_size, int top_scale) -> glm::ivec2;
 
     void set_window_size(glm::ivec2 size);
     void set_zoom       (float zoom);

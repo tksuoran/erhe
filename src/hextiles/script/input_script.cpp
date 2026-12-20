@@ -192,6 +192,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("point_hex" )) { return run_point_hex (step.at("point_hex" )); }
     if (step.contains("map_view"  )) { return run_map_view  (step.at("map_view"  )); }
     if (step.contains("map_sprites")) { return run_map_sprites(step.at("map_sprites")); }
+    if (step.contains("map_markers")) { return run_map_markers(step.at("map_markers")); }
     if (step.contains("point_map" )) { return run_point_map (step.at("point_map" )); }
     if (step.contains("click_map" )) { return run_click_map (step.at("click_map" )); }
     if (step.contains("drag_map"  )) { return run_drag_map  (step.at("drag_map"  )); }
@@ -604,6 +605,29 @@ auto Input_script::run_map_sprites(const nlohmann::json& arguments) -> Step_stat
         );
     }
     m_context.map_window.set_sprites(sprites);
+    return Step_state::done;
+}
+
+auto Input_script::run_map_markers(const nlohmann::json& arguments) -> Step_state
+{
+    std::vector<Map_marker> markers;
+    for (const nlohmann::json& marker : arguments) {
+        const std::string shape = marker.value("shape", std::string{"corners"});
+        const direction_t side  = marker.value("side", direction_north);
+        if (((shape != "corners") && (shape != "dot") && (shape != "edge")) || (side < direction_first) || (side > direction_last)) {
+            m_status = fmt::format("map_markers: shape '{}' or side {} is not known", shape, side);
+            return Step_state::failed;
+        }
+        markers.push_back(
+            Map_marker{
+                .position = Tile_coordinate{marker.at("x").get<coordinate_t>(), marker.at("y").get<coordinate_t>()},
+                .shape    = (shape == "dot") ? Map_marker_shape::dot : (shape == "edge") ? Map_marker_shape::edge : Map_marker_shape::corners,
+                .color    = marker.value("color", 0xffffffffu),
+                .side     = side
+            }
+        );
+    }
+    m_context.map_window.set_markers(markers);
     return Step_state::done;
 }
 

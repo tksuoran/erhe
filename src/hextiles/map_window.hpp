@@ -240,6 +240,7 @@ public:
     [[nodiscard]] auto get_hover_window_position() const -> std::optional<glm::vec2>       { return m_hover_window_position; }
     [[nodiscard]] auto get_hover_tile_position  () const -> std::optional<Tile_coordinate> { return m_hover_tile_position; }
     [[nodiscard]] auto get_icon_zoom() const -> float; // for which the icons were drawn; 0 without them
+    [[nodiscard]] auto get_terrain_scale() const -> int { return m_terrain_scale; } // of the last frame drawn
     [[nodiscard]] auto get_hover_terrain_tile   () const -> std::optional<terrain_tile_t>;
     [[nodiscard]] auto get_zoom                 () const -> float     { return m_projection.get_zoom(); }
     [[nodiscard]] auto get_content_position     () const -> glm::vec2 { return glm::vec2{m_content_rect_x, m_content_rect_y}; }
@@ -261,7 +262,7 @@ private:
     void draw_edge_triangles() const;
     void draw_labels        () const;
     void draw_edge    (const Map_marker& marker, Pixel_coordinate corners) const; // at every copy
-    void blit_texels  (Tile_texture texture, Pixel_coordinate shape, glm::ivec2 position, uint32_t color) const; // position in m_texel_texture
+    void blit_texels  (Tile_texture texture, Pixel_coordinate shape, glm::ivec2 position, uint32_t color) const; // position in texels of m_texel_texture
     void render_texels(erhe::graphics::Command_buffer& command_buffer);
     void render_zoomed(erhe::graphics::Command_buffer& command_buffer);
     void add_quads    (std::span<const Map_sprite> sprites);
@@ -294,8 +295,9 @@ private:
     int                           m_grid        {0}; // 2
     Map_projection                m_projection;
 
-    // The map in view with one pixel for each texel; has the size for the smallest zoom, so a zoom step does not remake it
+    // The map in view with m_terrain_scale pixels for each texel; has the size for any zoom, so a zoom step does not remake it
     std::shared_ptr<erhe::graphics::Texture>     m_texel_texture;
+    int                                          m_terrain_scale{1};
     std::unique_ptr<erhe::graphics::Render_pass> m_texel_render_pass;
     Zoom_renderer                 m_zoom_renderer;
     Unit_icons                    m_unit_icons;

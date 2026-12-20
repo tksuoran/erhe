@@ -24,9 +24,19 @@ auto get_texel_sample(const float texel, const float zoom) -> Texel_sample
     const float weight   = std::clamp(((texel - boundary) * zoom) + 0.5f, 0.0f, 1.0f);
     return Texel_sample{
         .first_texel   = static_cast<int>(boundary) - 1,
-        .second_weight = weight,
-        .coordinate    = (boundary - 0.5f) + weight
+        .second_weight = weight
     };
+}
+
+auto get_terrain_level(const std::span<const int> scales, const float zoom) -> int
+{
+    int level = 1;
+    for (const int scale : scales) {
+        if (static_cast<float>(scale) <= zoom) {
+            level = scale;
+        }
+    }
+    return level;
 }
 
 auto get_texel_coverage(const float texel, const float zoom, const float size) -> float
@@ -50,6 +60,12 @@ auto get_wheel_zoom(const float zoom, const float scale) -> float
 auto get_key_zoom(const float zoom, const float scale) -> float
 {
     return std::max(std::round(zoom * scale), Map_projection::min_zoom);
+}
+
+// The texels in view are fewer than window / zoom + max_extra_texels on each axis, and the level is at most the zoom
+auto Map_projection::get_level_texture_size(const glm::ivec2 window_size, const int top_scale) -> glm::ivec2
+{
+    return window_size + (max_extra_texels * top_scale);
 }
 
 void Map_projection::set_window_size(const glm::ivec2 size)
