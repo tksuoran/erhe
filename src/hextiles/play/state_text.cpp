@@ -704,7 +704,8 @@ auto State_text::make(const Player_control& control, const Agent_orders& agent_o
     const Player_view& view         = *control.get_view();
     const State_detail written      = m_is_first ? State_detail::full : detail;
     const bool         is_own_turn  = view.current_player == view.player;
-    const Round_news   round_news   = (is_own_turn && (m_round_count != m_given_round_count)) ? Round_news::own_round_began : Round_news::none;
+    const bool         is_told_so   = is_own_turn && (view.winner == no_player); // the status of a game that is over names no round
+    const Round_news   round_news   = (is_told_so && (m_round_count != m_given_round_count)) ? Round_news::own_round_began : Round_news::none;
     std::string        text         = make_status(control, agent_orders, session);
     write_news(text);
     write_messages(control.get_messages(), view.player, text);
