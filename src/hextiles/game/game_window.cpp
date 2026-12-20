@@ -145,6 +145,14 @@ void Game_window::recording_imgui(const Host_session& host)
         ImGui::TextDisabled("Recorded in %s", host.get_recording_path().filename().string().c_str());
         ImGui::SetItemTooltip("%s", host.get_recording_path().string().c_str());
     }
+    const erhe::net::Port_mapping_status internet = m_game.get_internet_status();
+    if (internet.state == erhe::net::Port_mapping_state::open) {
+        ImGui::TextDisabled("Open to the Internet");
+    } else if (internet.state == erhe::net::Port_mapping_state::lost) {
+        ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
+        ImGui::TextWrapped("Not open to the Internet any more, so players elsewhere can be cut off. %s", get_failure_text(internet.failure));
+        ImGui::PopStyleColor();
+    }
 }
 
 void Game_window::reviewing_imgui()

@@ -17,6 +17,7 @@ public:
     std::optional<int>         port;      // of the host that was joined
     std::optional<int>         host_port; // of the own lobby
     std::optional<Host_access> host_access;
+    std::optional<Host_reach>  host_reach;
 
     auto operator==(const Connection_settings& other) const -> bool = default;
 };
@@ -28,7 +29,7 @@ public:
     explicit Connection_store(const std::filesystem::path& path);
 
     // Each reads the file again first, since other programs write too
-    void remember_host(const std::string& player_name, int port, Host_access access);
+    void remember_host(const std::string& player_name, int port, Host_access access, Host_reach reach);
     void remember_join(const std::string& player_name, const std::string& address, int port);
 
     [[nodiscard]] auto get_settings() const -> const Connection_settings&;

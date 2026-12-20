@@ -35,13 +35,13 @@ TEST_F(Connection_store_test, remembers_what_was_used_last)
     EXPECT_TRUE(store.get_settings() == Connection_settings{});
     EXPECT_FALSE(std::filesystem::exists(path)); // written on use only
 
-    store.remember_host("J\xc3\xb6rg \"J\"", 1000, Host_access::by_invitation);
-    const Connection_settings hosted{.player_name = "J\xc3\xb6rg \"J\"", .host_port = 1000, .host_access = Host_access::by_invitation};
+    store.remember_host("J\xc3\xb6rg \"J\"", 1000, Host_access::by_invitation, Host_reach::internet);
+    const Connection_settings hosted{.player_name = "J\xc3\xb6rg \"J\"", .host_port = 1000, .host_access = Host_access::by_invitation, .host_reach = Host_reach::internet};
     EXPECT_TRUE(store.get_settings() == hosted);
     EXPECT_TRUE(Connection_store{path}.get_settings() == hosted);
 
     store.remember_join("Ann", "example.org", 2000);
-    const Connection_settings joined{.player_name = "Ann", .address = "example.org", .port = 2000, .host_port = 1000, .host_access = Host_access::by_invitation};
+    const Connection_settings joined{.player_name = "Ann", .address = "example.org", .port = 2000, .host_port = 1000, .host_access = Host_access::by_invitation, .host_reach = Host_reach::internet};
     EXPECT_TRUE(Connection_store{path}.get_settings() == joined);
 }
 
@@ -49,16 +49,16 @@ TEST_F(Connection_store_test, two_programs_keep_what_the_other_has_stored)
 {
     Connection_store first {path};
     Connection_store second{path};
-    first .remember_host("Ann", 1000, Host_access::open);
+    first .remember_host("Ann", 1000, Host_access::open, Host_reach::local_network);
     second.remember_join("Bob", "127.0.0.1", 2000);
-    const Connection_settings both{.player_name = "Bob", .address = "127.0.0.1", .port = 2000, .host_port = 1000, .host_access = Host_access::open};
+    const Connection_settings both{.player_name = "Bob", .address = "127.0.0.1", .port = 2000, .host_port = 1000, .host_access = Host_access::open, .host_reach = Host_reach::local_network};
     EXPECT_TRUE(Connection_store{path}.get_settings() == both);
 }
 
 TEST_F(Connection_store_test, what_can_not_be_used_is_ignored)
 {
     std::filesystem::create_directories(path.parent_path());
-    for (const std::string& text : {"", "{", "[]", "{\"name\":1,\"address\":[],\"port\":\"1\",\"host_port\":1.5,\"require_invitation\":1}", "{\"name\":\" Ann\",\"address\":\"\",\"port\":0,\"host_port\":65536}"}) {
+    for (const std::string& text : {"", "{", "[]", "{\"name\":1,\"address\":[],\"port\":\"1\",\"host_port\":1.5,\"require_invitation\":1,\"open_to_internet\":\"true\"}", "{\"name\":\" Ann\",\"address\":\"\",\"port\":0,\"host_port\":65536}"}) {
         std::ofstream{path} << text;
         EXPECT_TRUE(Connection_store{path}.get_settings() == Connection_settings{}) << text;
     }

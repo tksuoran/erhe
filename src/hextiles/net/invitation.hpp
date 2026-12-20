@@ -15,6 +15,12 @@ enum class Host_access : unsigned int {
     by_invitation // who has the key of the lobby; the connection is encrypted
 };
 
+// Where the players of a host can be
+enum class Host_reach : unsigned int {
+    local_network = 0,
+    internet // the router opens the port; only with Host_access::by_invitation
+};
+
 constexpr std::size_t max_invitation_length = 400; // bytes
 
 // Where a game is and the key to it (doc/hextiles.md "Invitations"). Its text is as secret as the key: only for the

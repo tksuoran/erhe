@@ -10,6 +10,7 @@
 #include "map_editor/map_editor.hpp"
 #include "map_window.hpp"
 #include "menu_window.hpp"
+#include "internet_port.hpp"
 #include "script/input_script.hpp"
 #include "session_log.hpp"
 #include "tile_renderer.hpp"
@@ -58,6 +59,16 @@
 #endif
 
 namespace hextiles {
+
+namespace {
+
+[[nodiscard]] auto get_run_kind(const Run_options& options) -> Run_kind
+{
+    const bool is_automated = (options.window_mode == erhe::window::Window_mode::headless) || !options.script_path.empty() || (options.frame_count > 0);
+    return is_automated ? Run_kind::automated : Run_kind::by_a_person;
+}
+
+}
 
 class Hextiles : public erhe::window::Input_event_handler
 {
@@ -138,7 +149,7 @@ public:
         , m_tiles               {}
         , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer}
         , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer}
-        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer, options.sound_device}
+        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer, options.sound_device, make_router_settings(get_run_kind(options))}
     {
         m_window.set_title(
             erhe::window::format_window_title("erhe HexTiles by Timo Suoranta", m_graphics_device.get_info().api_info)

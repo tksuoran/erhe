@@ -1,5 +1,5 @@
-# Installs the packages of vcpkg.json and defines their targets: OpenSSL::SSL and
-# OpenSSL::Crypto (doc/cmake_conventions.md "vcpkg"). vcpkg runs on its own here, not as the
+# Installs the packages of vcpkg.json and defines their targets: OpenSSL::SSL, OpenSSL::Crypto
+# and, but for Android, miniupnpc::miniupnpc and libnatpmp::natpmp (doc/cmake_conventions.md "vcpkg"). vcpkg runs on its own here, not as the
 # toolchain file, so it affects no other package and works in existing build trees.
 
 # The packages have the versions of this vcpkg commit
@@ -117,8 +117,14 @@ endfunction ()
 if (WIN32)
     erhe_add_vcpkg_library(OpenSSL::Crypto libcrypto ws2_32 crypt32 advapi32 user32 gdi32)
     erhe_add_vcpkg_library(OpenSSL::SSL    libssl    OpenSSL::Crypto)
+    erhe_add_vcpkg_library(miniupnpc::miniupnpc miniupnpc ws2_32 iphlpapi)
+    erhe_add_vcpkg_library(libnatpmp::natpmp    natpmp    ws2_32 iphlpapi)
 else ()
     find_package(Threads REQUIRED)
     erhe_add_vcpkg_library(OpenSSL::Crypto crypto Threads::Threads ${CMAKE_DL_LIBS})
     erhe_add_vcpkg_library(OpenSSL::SSL    ssl    OpenSSL::Crypto)
+    if (NOT ANDROID)
+        erhe_add_vcpkg_library(miniupnpc::miniupnpc miniupnpc)
+        erhe_add_vcpkg_library(libnatpmp::natpmp    natpmp)
+    endif ()
 endif ()

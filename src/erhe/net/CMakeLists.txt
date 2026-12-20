@@ -43,6 +43,24 @@ if (ERHE_TARGET_OS_LINUX OR ERHE_TARGET_OS_OSX OR ERHE_TARGET_OS_ANDROID)
     )
 endif ()
 
+# Opens a port in the router; the packages are not built for Android
+if (NOT ERHE_TARGET_OS_ANDROID)
+    erhe_target_sources_grouped(
+        ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+        erhe_net/nat_pmp.cpp
+        erhe_net/nat_pmp.hpp
+        erhe_net/port_mapping.cpp
+        erhe_net/port_mapping.hpp
+        erhe_net/request_limit.cpp
+        erhe_net/request_limit.hpp
+        erhe_net/udp_exchange.cpp
+        erhe_net/udp_exchange.hpp
+        erhe_net/upnp_router.cpp
+        erhe_net/upnp_router.hpp
+    )
+    target_link_libraries(${_target} PRIVATE httplib::httplib libnatpmp::natpmp miniupnpc::miniupnpc)
+endif ()
+
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(${_target}

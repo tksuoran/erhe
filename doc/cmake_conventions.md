@@ -44,7 +44,7 @@ dependencies. The configure options themselves are tabulated in
 ## Dependencies
 
 - External dependencies are fetched at configure time via CPM
-  (`cmake/CPM.cmake`); OpenSSL comes from vcpkg ("vcpkg" below).
+  (`cmake/CPM.cmake`); OpenSSL, miniupnpc and libnatpmp come from vcpkg ("vcpkg" below).
 - **Dependency version pins are not sacred.** A `GIT_TAG` / `VERSION` pin
   exists only to prevent uncontrolled upstream changes from breaking the build
   while nothing in erhe changes - it is not a statement that the pinned
@@ -82,13 +82,15 @@ dependencies. The configure options themselves are tabulated in
 ### vcpkg
 
 OpenSSL generates its sources with Perl and has no CMake build, so it comes
-from [vcpkg](https://github.com/microsoft/vcpkg), as the only dependency that
-does: every other one is a CPM package.
+from [vcpkg](https://github.com/microsoft/vcpkg), and so do the two small C
+libraries of `erhe::net` for routers, miniupnpc and libnatpmp. Every other
+dependency is a CPM package.
 
 - `vcpkg.json` lists the packages. `cmake/vcpkg.cmake` pins a vcpkg commit,
   which fixes their versions, installs them at configure time into
-  `<build>/vcpkg_installed/` and defines the targets `OpenSSL::SSL` and
-  `OpenSSL::Crypto`. vcpkg is not the toolchain file of the build.
+  `<build>/vcpkg_installed/` and defines the targets `OpenSSL::SSL`,
+  `OpenSSL::Crypto`, `miniupnpc::miniupnpc` and `libnatpmp::natpmp`; the last
+  two are not built for Android. vcpkg is not the toolchain file of the build.
 - To take a security release, set `_vcpkg_commit` to a vcpkg commit that has
   it and `_vcpkg_sha256` to the hash of that commit's archive.
 - `cmake/triplets/` says how the packages are built per platform: static

@@ -39,6 +39,7 @@ public:
     std::string               player_name;                  // of the host; not used when it observes
     Host_role                 role            {Host_role::player};
     Host_access               access          {Host_access::open};
+    Host_reach                reach           {Host_reach::local_network}; // the session does not open the port: see Internet_port
     int                       player_limit    {max_player_count};
     int                       waiting_limit   {8};          // connections that have not joined
     std::chrono::milliseconds join_timeout    {std::chrono::seconds{10}};

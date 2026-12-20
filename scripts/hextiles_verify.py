@@ -8,7 +8,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
                                        [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
                                        [--only-observe] [--only-replay] [--only-zoom] [--only-animation]
                                        [--only-ranged] [--only-agents] [--only-launcher] [--only-continue]
-                                       [--only-invitation]
+                                       [--only-invitation] [--only-internet]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -42,6 +42,9 @@ Groups; without an --only-* option all of them run:
                  types, which a client with the shipped ones joins, and which programs with the shipped ones continue and show
   --only-invitation a host with Require Invitation: what a wrong key and no key lead to, a player who pastes the invitation and plays a
                  turn with a bot in the game, comes back as a new process, and joins the game when it goes on; where the key is stored
+  --only-internet a host with Open to Internet and a router that scripts/hextiles_fake_router.py plays on this computer: a port that others
+                 have, the invitation for players elsewhere, a changed and a lost address, a router that refuses, the port is closed when the game,
+                 the lobby and the program end, a game that goes on; no real router is asked
   --only-launcher scripts/hextiles_agents.py with scripts/hextiles_fake_claude.py in place of claude, against a host that observes: the
                  directories and commands of --dry-run, what is refused, a game of two stand-ins of which one ends its session early and
                  is started again, the table at the end, the isolation flags, a game of three with a player who is out, a stop by
@@ -68,6 +71,7 @@ import threading
 import time
 
 import editor_build
+import hextiles_fake_router
 
 REPO_ROOT = editor_build.REPO_ROOT
 WAIT_FOR_DRIVER_S = 600  # how long a process waits for its next steps
@@ -126,7 +130,7 @@ def find_free_port():
 
 
 class Player:
-    def __init__(self, name, executable, working_directory, log_directory="hextiles_verify", arguments=()):
+    def __init__(self, name, executable, working_directory, log_directory="hextiles_verify", arguments=(), environment=None):
         self.name = name
         self.executable = executable
         self.working_directory = working_directory
@@ -137,7 +141,7 @@ class Player:
         self.view = None
         self._write("steps_0.json", [self._next_steps(1)])
         self.log = os.path.join(self.directory, "log.txt")
-        environment = dict(os.environ, ERHE_LOG_FILE=self.log)
+        environment = dict(os.environ, ERHE_LOG_FILE=self.log, ERHE_AUTOMATED_TEST="1", **(environment or {}))
         with open(os.path.join(self.directory, "output.txt"), "w", encoding="utf-8") as output:
             self.process = subprocess.Popen([executable, "--headless", *arguments, "--script", self._path("steps_0.json")], cwd=working_directory,
                                             env=environment, stdout=output, stderr=subprocess.STDOUT)
@@ -3680,10 +3684,10 @@ KEY_IS_WRONG = "the address, the port or the key can be wrong"
 INVITATION_IS_MISSING = "it can require an invitation"
 
 
-def copy_invitation(host, name):
+def copy_invitation(host, name, index=0):
     """Presses Copy Invitation and returns the copied text, which goes through a file since the log has the steps."""
     path = host._path(name + ".txt")
-    host.play(click("Copy Invitation", "Host Game"), {"save_clipboard": path})
+    host.play(click("Copy Invitation", "Host Game", index), {"save_clipboard": path})
     with open(path, encoding="utf-8") as file:
         text = file.read()
     os.remove(path)
@@ -3699,18 +3703,22 @@ def paste_invitation(client, text, *steps):
     return view
 
 
-def find_key(directories, key):
-    """The files of the working directories that have the key in any form; res, src and the caches are links, which are not followed."""
-    forms = [form.encode() for text in (key, key.replace("-", ""), key.replace("-", " ")) for form in (text, text.lower())]
+def find_text(directory, texts):
+    """The files of a working directory that have one of the texts; res, src and the caches are links, which are not followed."""
     found = []
-    for directory in directories:
-        for root, _, names in os.walk(directory):
-            for name in names:
-                with open(os.path.join(root, name), "rb") as file:
-                    data = file.read()
-                if any(form in data for form in forms):
-                    found.append(os.path.relpath(os.path.join(root, name), directory))
+    for root, _, names in os.walk(directory):
+        for name in names:
+            with open(os.path.join(root, name), "rb") as file:
+                data = file.read()
+            if any(text.encode() in data for text in texts):
+                found.append(os.path.relpath(os.path.join(root, name), directory))
     return found
+
+
+def find_key(directories, key):
+    """The files of the working directories that have the key in any form."""
+    forms = [form for text in (key, key.replace("-", ""), key.replace("-", " ")) for form in (text, text.lower())]
+    return [name for directory in directories for name in find_text(directory, forms)]
 
 
 def play_invited_games(host, client, players):
@@ -3787,6 +3795,126 @@ def play_invited_games(host, client, players):
     check(view["turn"] == 2 and view["player"] == 2, "Bob goes on in it where he was")
     check(all(os.path.dirname(name) == rejoin_directory for name in find_key(directories, invitation.split()[-1])), "and its key is in no other file either")
     check(client.quit() == 0 and host.quit() == 0, "both quit")
+
+
+# ---- --only-internet: the port in the router, which a fake router stands in for ----
+
+PUBLIC_ADDRESS = "203.0.113.7"  # of the fake router; the documentation addresses lead nowhere
+OTHER_PUBLIC_ADDRESS = "203.0.113.8"
+NEIGHBOR = ("192.0.2.20", 80, 1000)  # what another computer has opened in the router
+
+
+def copy_last_invitation(host, name):
+    """The one for players elsewhere comes after those of the local addresses."""
+    labels = [label for window, label in host.view["items"] if window == "Host Game"]
+    return copy_invitation(host, name, labels.count("Copy Invitation") - 1)
+
+
+def play_internet_games(host, client, players):
+    port = find_free_port()
+    stored_path = os.path.join(host.working_directory, "state", "hextiles", "connection.json")
+    to_internet = {"name": "Ann", "port": port, "player_limit": 2, "parameters": PARAMETERS, "open_to_internet": True}
+
+    # Automated and without a test router: nobody is asked
+    view = host.play({"host": to_internet}, {"wait": {"state": "lobby", "internet": "failed", "item": {"item": "Copy Invitation"}}})
+    check(view["internet"]["failure"] == "no test router", "an automated run without a test router asks no router")
+    host.screenshot("00_no_test_router")
+    check(host.quit() == 0, "it quits")
+
+    router = hextiles_fake_router.Fake_router(address=PUBLIC_ADDRESS, lease_s=2)
+    try:
+        directories = (host.working_directory, client.working_directory)
+
+        def start_host(tag):
+            player = Player(tag, host.executable, host.working_directory, f"hextiles_verify_internet_{tag.replace(' ', '_')}", environment=router.get_environment())
+            players.append(player)
+            return player
+
+        # Through the window, by UPnP, with a port that another computer has
+        router.change(has_nat_pmp=False, entries={port: NEIGHBOR})
+        host = start_host("second host")
+        is_on = last_connection(host).get("open_to_internet", False) if os.path.isfile(stored_path) else False
+        host.play(click("Host Game", "Menu"), {"wait": {"item": {"item": "Open Lobby"}}}, {"enter": {"item": "Port", "text": str(port)}},
+                  *([] if is_on else [click("Open to Internet", "Host Game")]), {"screenshot": host._path("01_settings.png")},
+                  click("Open Lobby", "Host Game"), {"wait": {"state": "lobby", "internet": "open", "item": {"item": "Copy Invitation"}}})
+        stored = last_connection(host)
+        check(stored["open_to_internet"] is True and stored["require_invitation"] is True, "Open to Internet is stored, and requires an invitation")
+        check(host.view["internet"]["external_port"] == port + 1, "the port of another computer is left alone, and the next one is open")
+        check(router.entries[port] == NEIGHBOR and router.entries[port + 1][1] == port, "the router leads it to the port of the lobby")
+        local_invitation = copy_invitation(host, "local")
+        invitation = copy_last_invitation(host, "internet")
+        check(invitation.split()[1] == f"{PUBLIC_ADDRESS}:{port + 1}" and invitation.split()[2] == local_invitation.split()[2],
+              "the last invitation has the public address, the external port and the key")
+        check(local_invitation.split()[1].endswith(f":{port}") and PUBLIC_ADDRESS not in local_invitation, "the others are for the own network")
+        host.screenshot("02_open")
+
+        # The client takes the place of a player elsewhere: the router leads it to this computer
+        forwarded = invitation.replace(f"{PUBLIC_ADDRESS}:{port + 1}", f"127.0.0.1:{port}")
+        client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Connect"}}}, {"enter": {"item": "Your Name", "text": "Bob"}})
+        view = paste_invitation(client, forwarded, click("Connect", "Join Game"), {"wait": {"state": "lobby"}})
+        check(view["lobby"][-1] == "Bob", "its key lets a player in")
+
+        # The address is shared by the provider for a while, then it is another one
+        router.change(address="100.64.0.9")
+        view = host.play({"wait": {"internet": "lost"}})
+        check(view["internet"]["failure"] == "no public address" and view["state"] == "lobby", "a router that loses its public address is told")
+        check(router.entries == {port: NEIGHBOR}, "and the port is closed")
+        host.screenshot("03_lost")
+        router.change(address=OTHER_PUBLIC_ADDRESS)
+        host.play({"wait": {"internet": "open", "item": {"item": "Copy Invitation"}}})
+        host.screenshot("04_other_address")
+        check(copy_last_invitation(host, "other").split()[1] == f"{OTHER_PUBLIC_ADDRESS}:{port + 1}", "the router is asked again, and the invitation has the new address")
+
+        host.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True, "internet": "open"}})
+        host.screenshot("05_game")
+        renewal_count = router.requests.count("AddPortMapping")
+        check(router.wait_until(lambda r: r.requests.count("AddPortMapping") >= renewal_count + 2) and port + 1 in router.entries, "the port is renewed while the game runs")
+        host.play(click("Leave Game", "Game"), click("Leave"), {"wait": {"internet": "closed", "item": {"item": "Host Game", "window": "Menu"}}})
+        check(router.entries == {port: NEIGHBOR}, "Leave Game closes the port")
+        client.play({"wait": {"state": "closed"}}, click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
+
+        # A script does not take the stored setting
+        router.change(has_nat_pmp=True, entries={}, refuses=True, requests=[])
+        view = host.play({"host": dict(to_internet, open_to_internet=False)}, {"wait": {"state": "lobby", "item": {"item": "Close Lobby"}}})
+        labels = [label for _, label in view["items"]]
+        check(view["internet"]["state"] == "closed" and "Open Port in Router" not in labels and not router.requests, "a lobby without a key has no way to open the port")
+        view = host.play(click("Close Lobby", "Host Game"), {"wait": {"state": "closed"}},
+                         {"host": dict(to_internet, open_to_internet=False, require_invitation=True)}, {"wait": {"state": "lobby", "item": {"item": "Open Port in Router"}}})
+        check(view["internet"]["state"] == "closed" and not router.requests, "one with a key has a button, and the router is not asked before")
+
+        # By NAT-PMP, with a router that refuses at first
+        view = host.play(click("Open Port in Router", "Host Game"), {"wait": {"internet": "failed"}})
+        check(view["internet"]["failure"] == "refused" and view["state"] == "lobby" and not router.entries, "a router that refuses is told, and the lobby stays")
+        host.screenshot("06_refused")
+        router.change(refuses=False)
+        view = host.play(click("Try Again", "Host Game"), {"wait": {"internet": "open"}})
+        check(view["internet"]["external_port"] == port and list(router.entries) == [port], "Try Again opens the port")
+        host.play(click("Close Lobby", "Host Game"), {"wait": {"state": "closed", "internet": "closed"}})
+        check(not router.entries, "Close Lobby closes the port")
+
+        # A game with a bot, whose host is killed, goes on
+        host.play({"host": to_internet}, {"wait": {"state": "lobby", "internet": "open"}}, click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}},
+                  click("Start", "Host Game"), {"wait": {"own_turn": True}})
+        finish_turn(host, host)
+        row_count = len(recording_paths(host.working_directory))
+        host.stop()
+        check(list(router.entries) == [port], "after a crash the port is open until the lease ends")
+        router.change(requests=[])
+        host = start_host("third host")
+        open_replays(host, row_count)
+        view = host.play(click("Continue", "Replays"), {"wait": {"state": "lobby", "item": {"item": "Open Port in Router"}}})
+        check(last_connection(host)["open_to_internet"] is True and view["internet"]["state"] == "closed" and not router.requests,
+              "Continue Game does not open the port by itself, whatever is stored")
+        host.screenshot("07_continued")
+        host.play(click("Open Port in Router", "Host Game"), {"wait": {"internet": "open"}})
+        check(list(router.entries) == [port], "its lobby has the button, and the port of before is taken back")
+        check(host.quit() == 0 and not router.entries, "the port is closed when the program ends")
+        check(client.quit() == 0, "the client quits")
+
+        found = [name for directory in directories for name in find_text(directory, (PUBLIC_ADDRESS, OTHER_PUBLIC_ADDRESS))]
+        check(not found, f"no log, view, recording or setting has the public address: {found}")
+    finally:
+        router.close()
 
 
 # ---- --only-launcher: scripts/hextiles_agents.py with a stand-in for claude ----
@@ -4170,8 +4298,9 @@ def main():
     parser.add_argument("--only-launcher", action="store_true", help="run this group")
     parser.add_argument("--only-continue", action="store_true", help="run this group")
     parser.add_argument("--only-invitation", action="store_true", help="run this group")
+    parser.add_argument("--only-internet", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
+    runs_all = not (args.only_internet or args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -4199,6 +4328,8 @@ def main():
         groups.append(("hextiles_verify_continue", play_continued_games, 2))
     if runs_all or args.only_invitation:
         groups.append(("hextiles_verify_invitation", play_invited_games, 2))
+    if runs_all or args.only_internet:
+        groups.append(("hextiles_verify_internet", play_internet_games, 2))
     executable = args.hextiles if os.path.isabs(args.hextiles) else os.path.join(REPO_ROOT, args.hextiles)
     if not os.path.isfile(executable):
         raise SystemExit(f"no hextiles at {executable}")

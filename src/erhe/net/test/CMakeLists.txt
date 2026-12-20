@@ -1,8 +1,11 @@
 set(_target "erhe_net_tests")
 add_executable(${_target}
+    fake_router.cpp
+    fake_router.hpp
     main.cpp
     test_local_address.cpp
     test_loopback.cpp
+    test_port_mapping.cpp
     test_ring_buffer.cpp
     test_shared_key.cpp
     test_socket_options.cpp
@@ -14,6 +17,7 @@ target_link_libraries(${_target}
         erhe::net
         erhe::file
         erhe::log
+        httplib::httplib
         GTest::gtest
 )
 

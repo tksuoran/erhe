@@ -17,6 +17,8 @@ use it. The editor's MCP server is HTTP and uses `cpp-httplib` instead.
 - `connection.hpp`: `Connection_state`, `Connection_id`, `Send_result`,
   `Disconnect_reason`, and `to_bytes()` / `to_string_view()` for text.
 - `local_address.hpp`: `get_local_addresses()`.
+- `port_mapping.hpp`: `Port_mapping`, which asks the router to let others
+  connect from the Internet ("Port mapping"). Not on Android.
 - `shared_key.hpp`: `Shared_key`, a secret that both ends have.
 - `tls.hpp`: `Tls_certificate`, `Tls_client_config` and
   `make_self_signed_certificate()`.
@@ -114,6 +116,46 @@ The Network window is encrypted when its certificate files are set
 (`Network_config`), and creates a self-signed pair. `net-test` takes
 `--certificate`, `--private-key` and `--trusted-certificates`.
 
+## Port mapping
+
+`Port_mapping::start()` asks the router to lead a TCP port of its public
+address to a port of this computer, and `stop()` or the destructor takes that
+back. Both calls return at once: the requests run on a thread of the object,
+and `get_status()` gives the state whenever the owner draws. Only open a port
+at which every connection needs a secret ("Shared key").
+
+- It asks by NAT-PMP first, which is two datagrams to the default gateway and
+  always has a lease, then by UPnP IGD. libnatpmp finds the gateway and
+  miniupnpc reads the XML of UPnP; the exchanges themselves are in `nat_pmp.cpp`
+  and `upnp_router.cpp`, since those of the libraries have no limit for the
+  size of an answer and can not be ended early.
+- The external port can differ from the local one. The entry of another
+  computer, or of another port of this one, is never replaced: UPnP looks at
+  the entry first and tries the next four ports, and with NAT-PMP the router
+  chooses another. An entry that this computer left for the same port is used
+  again.
+- The lease is an hour and renewed at half of it. After a crash the port stays
+  open until the lease ends, so a program that does not want a connection from
+  outside must not listen at that port in this time. A router that opens ports
+  for good only (UPnP error 725) is told no: `permanent_only`.
+- When a renewal fails the router is asked again from the beginning, which
+  finds one that was restarted, then once a minute while the state is `lost`.
+  A new public address or external port is a new status.
+- A public address that is private, 100.64.0.0/10 (shared by the customers of a
+  provider), loopback, link-local, multicast or reserved is no public address:
+  nothing is opened, and what was open is closed.
+- What the router sends is not trusted. Only the address of the gateway is
+  listened to and connected to, whatever host an answer names; a description
+  has at most 64 KiB and another answer 16 KiB; addresses go through
+  `inet_pton()`.
+- A request takes at most 3 seconds. The destructor waits for the one that
+  runs and then at most 2 seconds for closing the port.
+- The public address is in the status only, never in the log.
+- `Router_access` is `test_router_only` unless the owner asks for the router of
+  the network. A `Test_router`, with two UDP ports at 127.0.0.1, is asked in its
+  place; without one the start fails with `no_test_router`. Automated runs and
+  tests use only this, so that they never open a port.
+
 ## Protocol and queues
 
 A packet is an 8-byte header, the magic `0x45726865` and the message length as
@@ -148,7 +190,8 @@ platform.
 ## Tests
 
 `erhe_net_tests` (`src/erhe/net/test/`) covers the socket options, the ring
-buffer, the local addresses, the TLS layer in memory, and loopback connections over IPv4 and IPv6,
+buffer, the local addresses, the port mapping against a router that
+`fake_router.cpp` plays at 127.0.0.1, the TLS layer in memory, and loopback connections over IPv4 and IPv6,
 plain, encrypted and with a shared key: stalled readers, peers that leave or send bad input,
 handlers that disconnect, the events, the certificates, keys and peers TLS
 refuses, and the limit of unfinished handshakes.

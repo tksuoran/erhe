@@ -69,6 +69,11 @@ void change_default(int& value, const int from, const int to)
     }
 }
 
+[[nodiscard]] auto make_place_text(const std::string& address, const int port) -> std::string
+{
+    return fmt::format("{}:{}", address, port);
+}
+
 // The lobby listens to IPv4 only (Host_settings::address)
 void find_addresses(std::vector<std::string>& out_addresses)
 {
@@ -121,6 +126,8 @@ void Host_window::open()
     m_settings.player_name = last.player_name.value_or(m_settings.player_name);
     m_settings.port        = last.host_port  .value_or(m_settings.port);
     m_settings.access      = last.host_access.value_or(m_settings.access);
+
+    set_reach(last.host_reach.value_or(m_settings.reach));
 
     check_name();
 
@@ -201,7 +208,13 @@ void Host_window::set_turn_limit(const int seconds)
 
 void Host_window::set_access(const Host_access access)
 {
-    m_settings.access = access;
+    m_settings.access = (m_settings.reach == Host_reach::internet) ? Host_access::by_invitation : access;
+}
+
+void Host_window::set_reach(const Host_reach reach)
+{
+    m_settings.reach = reach;
+    set_access(m_settings.access);
 }
 
 auto Host_window::is_observer() const -> bool
@@ -240,7 +253,8 @@ void Host_window::on_continue_opened(const std::string& file_name)
 {
     m_continued_file = file_name;
     m_host_result    = Host_result::ok;
-    m_invited_address.clear();
+    m_invited_place.clear();
+    m_internet_place.clear();
     find_addresses(m_addresses);
     show_window();
 }
@@ -305,7 +319,8 @@ void Host_window::on_lobby_opened(const Host_result result)
     m_definition_error.clear();
     m_host_result = result;
     if (m_host_result == Host_result::ok) {
-        m_invited_address.clear();
+        m_invited_place.clear();
+        m_internet_place.clear();
         find_addresses(m_addresses);
     }
     update_game();
@@ -373,22 +388,11 @@ void Host_window::addresses_imgui()
     const std::optional<erhe::net::Shared_key>& key = m_game.get_host_session()->get_key();
     ImGui::SeparatorText(key.has_value() ? "Invitations for the Others" : "What the Others Enter in Join Game");
     for (const std::string& address : m_addresses) {
-        ImGui::Text("Address %s   Port %d", address.c_str(), m_game.get_host_port());
-        if (!key.has_value()) {
-            continue;
+        if (key.has_value()) {
+            static_cast<void>(invitation_imgui(address, m_game.get_host_port(), key.value()));
+        } else {
+            ImGui::Text("Address %s   Port %d", address.c_str(), m_game.get_host_port());
         }
-        ImGui::PushID(address.c_str());
-        ImGui::SameLine();
-        if (ImGui::Button("Copy Invitation")) {
-            ImGui::SetClipboardText(make_invitation_text(Invitation{.address = address, .port = m_game.get_host_port(), .key = key.value()}).c_str());
-            m_invited_address = address;
-        }
-        ImGui::SetItemTooltip("Copies one line with the address, the port and the key, which the others paste in Join Game");
-        if (address == m_invited_address) {
-            ImGui::SameLine();
-            ImGui::TextColored(good_color, "Copied");
-        }
-        ImGui::PopID();
     }
     if (m_addresses.empty()) {
         ImGui::TextColored(warning_color, "This computer has no network address");
@@ -396,7 +400,72 @@ void Host_window::addresses_imgui()
         ImGui::TextDisabled("One of them is right for the network of the others");
     }
     if (key.has_value()) {
+        internet_imgui(key.value());
         ImGui::TextDisabled("Who has an invitation can join: send it only to those who play");
+    }
+}
+
+auto Host_window::invitation_imgui(const std::string& address, const int port, const erhe::net::Shared_key& key) -> bool
+{
+    const std::string place = make_place_text(address, port);
+    ImGui::PushID(address.c_str());
+    ImGui::Text("Address %s   Port %d", address.c_str(), port);
+    ImGui::SameLine();
+    const bool is_pressed = ImGui::Button("Copy Invitation");
+    if (is_pressed) {
+        ImGui::SetClipboardText(make_invitation_text(Invitation{.address = address, .port = port, .key = key}).c_str());
+        m_invited_place = place;
+    }
+    ImGui::SetItemTooltip("Copies one line with the address, the port and the key, which the others paste in Join Game");
+    if (place == m_invited_place) {
+        ImGui::SameLine();
+        ImGui::TextColored(good_color, "Copied");
+    }
+    ImGui::PopID();
+    return is_pressed;
+}
+
+void Host_window::internet_imgui(const erhe::net::Shared_key& key)
+{
+    using erhe::net::Port_mapping_state;
+    const erhe::net::Port_mapping_status status = m_game.get_internet_status();
+    ImGui::SeparatorText("For Players Elsewhere, over the Internet");
+    switch (status.state) {
+        case Port_mapping_state::closed:
+        case Port_mapping_state::closing: {
+            if (ImGui::Button("Open Port in Router", ImVec2{180.0f, 0.0f})) {
+                m_game.open_to_internet();
+            }
+            ImGui::SetItemTooltip("Asks the router to let players elsewhere connect to this game, until you leave it");
+            break;
+        }
+        case Port_mapping_state::asking: {
+            ImGui::TextColored(waiting_color, "Asking the router to open the port");
+            break;
+        }
+        case Port_mapping_state::open: {
+            ImGui::TextColored(good_color, "Open to the Internet. This is the invitation for players elsewhere:");
+            const std::string place = make_place_text(status.public_address, status.external_port);
+            if (invitation_imgui(status.public_address, status.external_port, key)) {
+                m_internet_place = place;
+            }
+            if (!m_internet_place.empty() && (m_internet_place != place)) {
+                ImGui::TextColored(warning_color, "The address or the port has changed: send a new invitation");
+            }
+            break;
+        }
+        case Port_mapping_state::failed:
+        case Port_mapping_state::lost: {
+            const bool is_lost = status.state == Port_mapping_state::lost;
+            ImGui::TextColored(bad_color, is_lost ? "Not open to the Internet any more; the router is asked again" : "Not open to the Internet");
+            ImGui::SameLine();
+            if (ImGui::Button("Try Again")) {
+                m_game.open_to_internet();
+            }
+            ImGui::SetItemTooltip("Players in the same network can join all the same");
+            ImGui::TextWrapped("%s", get_failure_text(status.failure));
+            break;
+        }
     }
 }
 
@@ -429,11 +498,19 @@ void Host_window::settings_imgui()
         set_turn_limit(turn_limit);
     }
     ImGui::SetItemTooltip("For AI agents and bots; a human has no limit. 0 is no limit.");
+    bool is_open_to_internet = m_settings.reach == Host_reach::internet;
+    if (ImGui::Checkbox("Open to Internet", &is_open_to_internet)) {
+        set_reach(is_open_to_internet ? Host_reach::internet : Host_reach::local_network);
+    }
+    ImGui::SetItemTooltip("Asks the router to let players elsewhere connect to this game, until you leave it. They need an invitation.");
+    ImGui::SameLine(0.0f, 16.0f);
+    ImGui::BeginDisabled(is_open_to_internet);
     bool is_invitation_required = m_settings.access == Host_access::by_invitation;
     if (ImGui::Checkbox("Require Invitation", &is_invitation_required)) {
         set_access(is_invitation_required ? Host_access::by_invitation : Host_access::open);
     }
     ImGui::SetItemTooltip("Only who has the invitation from the lobby can join, and the connection is encrypted. hextiles_agent can not join such a game.");
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
 }
 

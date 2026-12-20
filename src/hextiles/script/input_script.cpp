@@ -229,6 +229,7 @@ auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
         host_window.set_map_choice((arguments.at("map").get<std::string>() == "one_land_mass") ? Map_choice::one_land_mass : Map_choice::map_editor);
     }
     host_window.set_turn_limit(arguments.value("turn_limit", 60));
+    host_window.set_reach(arguments.value("open_to_internet", false) ? Host_reach::internet : Host_reach::local_network);
     host_window.set_access(get_access(arguments));
     host_window.set_settings(arguments.value("name", "Player 1"), arguments.at("port").get<int>(), arguments.value("player_limit", 2));
     if (arguments.contains("parameters")) {
@@ -268,6 +269,9 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     }
     if (name == "open_seats") {
         return (session != nullptr) && (std::count(session->get_lobby().seat_states.begin(), session->get_lobby().seat_states.end(), Seat_state::open) == value.get<int>());
+    }
+    if (name == "internet") {
+        return value.get<std::string>() == erhe::net::c_str(game.get_internet_status().state);
     }
     if (name == "own_turn") {
         return (view != nullptr) && (control.is_own_turn() == value.get<bool>());

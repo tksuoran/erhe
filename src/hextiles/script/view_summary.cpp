@@ -472,6 +472,12 @@ auto make_view_summary(Game& game) -> nlohmann::json
         {"speed",        c_str(game.get_view_settings().recap_speed)},
         {"is_at_turn_start", game.get_view_settings().recap_start == Recap_start::at_once}
     };
+    const erhe::net::Port_mapping_status internet = game.get_internet_status(); // the address is for the lobby only
+    summary["internet"] = nlohmann::json{
+        {"state",         erhe::net::c_str(internet.state)},
+        {"failure",       erhe::net::c_str(internet.failure)},
+        {"external_port", internet.external_port}
+    };
     summary["is_reviewing"] = game.is_reviewing();
     summary["recording_path"]  = (game.get_host_session() != nullptr) ? game.get_host_session()->get_recording_path().string() : std::string{};
     summary["recording_error"] = (game.get_host_session() != nullptr) ? game.get_host_session()->get_recording_error() : std::string{};

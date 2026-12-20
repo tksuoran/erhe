@@ -76,6 +76,10 @@ void for_each_interface_address  (const std::function<void(const sockaddr& addre
 // Empty when other computers can not use the address: loopback, link-local, or neither IPv4 nor IPv6
 auto get_reachable_address       (const sockaddr& address) -> std::optional<Local_address>;
 
+// Whether the address can be one of the Internet: not private (also 100.64.0.0/10, which providers share), loopback,
+// link-local, multicast or reserved
+auto is_public_address           (const in_addr& address) -> bool;
+
 enum class Socket_option : unsigned int {
     Error             = 0,
     NonBlocking       = 1,

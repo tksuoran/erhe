@@ -9,6 +9,8 @@ erhe_target_sources_grouped(
     continued_game.hpp
     host_session.cpp
     host_session.hpp
+    internet_port.cpp
+    internet_port.hpp
     invitation.cpp
     invitation.hpp
     json_reader.cpp

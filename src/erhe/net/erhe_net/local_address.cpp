@@ -44,6 +44,33 @@ auto get_reachable_address(const sockaddr& address) -> std::optional<Local_addre
     return std::nullopt;
 }
 
+auto is_public_address(const in_addr& address) -> bool
+{
+    class Range
+    {
+    public:
+        uint32_t first;
+        uint32_t prefix_length;
+    };
+    constexpr std::array<Range, 9> c_other_ranges{{
+        {0x00000000u,  8}, // 0.0.0.0, no address
+        {0x0a000000u,  8}, // 10.0.0.0, private
+        {0x64400000u, 10}, // 100.64.0.0, shared by the customers of a provider
+        {0x7f000000u,  8}, // 127.0.0.0, loopback
+        {0xa9fe0000u, 16}, // 169.254.0.0, link-local
+        {0xac100000u, 12}, // 172.16.0.0, private
+        {0xc0000000u, 24}, // 192.0.0.0, for the protocols of providers
+        {0xc0a80000u, 16}, // 192.168.0.0, private
+        {0xe0000000u,  3}  // 224.0.0.0, multicast and reserved
+    }};
+    const uint32_t value = ntohl(address.s_addr);
+    return std::none_of(
+        c_other_ranges.begin(),
+        c_other_ranges.end(),
+        [value](const Range& range) -> bool { return ((value ^ range.first) >> (32u - range.prefix_length)) == 0; }
+    );
+}
+
 auto get_local_addresses() -> std::vector<Local_address>
 {
     std::vector<Local_address> addresses;

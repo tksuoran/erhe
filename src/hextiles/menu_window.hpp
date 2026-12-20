@@ -30,7 +30,8 @@ public:
         Map_window&                        map_window,
         Tiles&                             tiles,
         Tile_renderer&                     tile_renderer,
-        Sound_device                       sound_device
+        Sound_device                       sound_device,
+        const Router_settings&             router_settings
     );
 
     // Implements Imgui_window

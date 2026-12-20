@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::net`: `Port_mapping` (`port_mapping.hpp`) opens a port in the router by NAT-PMP or UPnP, renews it and closes it; not on Android (`doc/erhe/net.md` "Port mapping"). New dependencies miniupnpc and libnatpmp, from vcpkg.
 - `erhe::net`: encrypted connections with a key that both ends have and without certificates: `Shared_key` (`shared_key.hpp`), `Server::listen()` and `Client::connect()` with one; a server keeps at most `Server::max_handshake_count` connections without a finished TLS handshake and drops the oldest for one more (`doc/erhe/net.md` "Shared key", "Encryption").
 - `erhe::net`: `get_local_addresses()` (`local_address.hpp`) lists the addresses of this computer that others can connect to (`doc/erhe/net.md` "Addresses").
 - `erhe::net`: IPv6, and TLS 1.3 connections: `Server::listen()` with a `Tls_certificate`, `Client::connect()` with a `Tls_client_config`, and `make_self_signed_certificate()` (`tls.hpp`); `set_connect_timeout()` of `Client` and `Server` (`doc/erhe/net.md` "Addresses", "Encryption").

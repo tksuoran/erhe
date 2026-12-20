@@ -16,6 +16,7 @@
 #include "connection_store.hpp"
 #include "coordinate.hpp"
 #include "host_session.hpp"
+#include "internet_port.hpp"
 #include "player_control.hpp"
 #include "rejoin_store.hpp"
 #include "replay_control.hpp"
@@ -83,7 +84,8 @@ public:
         Menu_window&                 menu_window,
         Tile_renderer&               tile_renderer,
         const Tiles&                 tiles, // of the editors: a new game gets a copy
-        Sound_device                 sound_device
+        Sound_device                 sound_device,
+        const Router_settings&       router_settings
     );
     ~Game() noexcept;
 
@@ -100,6 +102,7 @@ public:
     // Opens the lobby of a recorded game that has no winner; the replays window tells why when it can not go on.
     // The port of the last hosted game unless given, and 60 seconds for the turns of agents and bots. Who can join is as in the last hosted
     // game unless given; a game that starts by itself is open, since there is no window to take an invitation from.
+    // It is never opened to the Internet by itself: the lobby has a button.
     void request_continue(
         const std::filesystem::path& path,
         std::optional<int>           port,
@@ -112,6 +115,8 @@ public:
     [[nodiscard]] auto can_add_bot() const -> bool;
     [[nodiscard]] auto get_bot_count() const -> std::size_t; // of this process
     [[nodiscard]] auto get_host_port() const -> int; // of the last own lobby
+    void open_to_internet(); // the own lobby or game, which has to have a key; also to ask the router once more
+    [[nodiscard]] auto get_internet_status() const -> erhe::net::Port_mapping_status;
     [[nodiscard]] auto is_observer() const -> bool; // this computer hosts and has no seat
     [[nodiscard]] auto is_reviewing() const -> bool; // a recording from a file is shown
     [[nodiscard]] auto get_reviewed_path() const -> const std::filesystem::path&;
@@ -269,6 +274,7 @@ private:
     Host_session*             m_host_session  {nullptr};
     Client_session*           m_client_session{nullptr};
     std::vector<std::unique_ptr<Bot_player>> m_bots; // clients of the own host session; gone when it is left
+    Internet_port             m_internet_port; // of the own host session
     Player_control            m_control;      // after the session, which it uses
     Replay_control            m_replay_control;
     Turn_recap                m_recap;        // after the control, whose recording it shows

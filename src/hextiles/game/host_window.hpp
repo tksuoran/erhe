@@ -62,6 +62,7 @@ public:
     void set_land_map_size(Land_map_size size); // for One Land Mass, chosen or not
     void set_turn_limit  (int seconds);
     void set_access      (Host_access access);
+    void set_reach       (Host_reach reach); // the Internet also requires an invitation
     void set_parameters  (const Game_parameters& parameters);
     void open_lobby      ();
     void on_continue_opened(const std::string& file_name); // the lobby of a game that goes on from this file
@@ -80,6 +81,8 @@ private:
     void land_map_size_imgui();
     void start_imgui     ();
     void addresses_imgui ();
+    void internet_imgui  (const erhe::net::Shared_key& key);
+    auto invitation_imgui(const std::string& address, int port, const erhe::net::Shared_key& key) -> bool; // a line with the button; true when it is pressed
     void make_land_map   ();
     void update_game     (); // after a change of the map or the parameters
     void update_layout   ();
@@ -107,7 +110,8 @@ private:
     std::string     m_continued_file;
 
     std::vector<std::string> m_addresses; // of this computer, when the lobby was opened
-    std::string              m_invited_address; // of the last invitation that was copied
+    std::string              m_invited_place;   // address and port of the last invitation that was copied
+    std::string              m_internet_place;  // the same, of the last one for players elsewhere
 
     std::unique_ptr<Map> m_land_map; // once one land mass was chosen
 

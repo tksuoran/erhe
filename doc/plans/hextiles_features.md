@@ -158,12 +158,8 @@ Open after F13 - F16, for the user:
 
 Step F18 (game key) is built: `doc/hextiles.md` "Invitations", `doc/erhe/net.md` "Shared key".
 
-F19 (open to the Internet). Host Game: "Open to Internet", off by default, which turns "Require Invitation" on and keeps it on.
-- `erhe::net` asks the router for the port by UPnP IGD (`miniupnpc`) and NAT-PMP (`libnatpmp`), both from vcpkg. The calls block for seconds, so they run on a thread of their own with a mutex.
-- The mapping has a lease of an hour that is renewed at half of it, and is removed when the lobby or the game ends; after a crash it runs out.
-- The lobby shows what happens: asking, open with the public address (which goes into the invitation), or why not: no router answered, refused, port taken, or the router has no public address itself
-  (private and 100.64.0.0/10 addresses). The game works in the local network in each case.
-- Checks: tests against a small fake router on loopback; the user's router, and a connection from outside, by the user.
+Step F19 (open to the Internet) is built: `doc/hextiles.md` "Open to the Internet", `doc/erhe/net.md` "Port mapping". Tested against routers that the tests play. Open: the user's
+router and a connection from outside, by the user; builds on Windows and macOS.
 
 F20 (public address by hand; user, 2026-12-20: "Proceed"). After F19. For a host who forwards the port in the router by hand, which is safer than UPnP in the whole network.
 - Host Game: "Public Address", empty by default: a name or an address, and a port when the router forwards another one than that of the lobby. Stored with the other settings.

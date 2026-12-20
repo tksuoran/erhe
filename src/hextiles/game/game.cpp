@@ -59,11 +59,13 @@ Game::Game(
     Menu_window&                 menu_window,
     Tile_renderer&               tile_renderer,
     const Tiles&                 tiles,
-    const Sound_device           sound_device
+    const Sound_device           sound_device,
+    const Router_settings&       router_settings
 )
     : m_commands        {commands}
     , m_map_window      {map_window}
     , m_program_tiles   {tiles}
+    , m_internet_port   {router_settings}
     , m_view_settings_store{c_view_path}
     , m_rejoin_store    {c_rejoin_directory}
     , m_connection_store{c_connection_path}
@@ -412,7 +414,7 @@ void Game::carry_out(const Host_request& request)
     }
     m_start_policy = Start_policy::by_hand;
     if (is_valid_player_name(request.settings.player_name)) { // an observer needs none
-        m_connection_store.remember_host(request.settings.player_name, request.settings.port, request.settings.access);
+        m_connection_store.remember_host(request.settings.player_name, request.settings.port, request.settings.access, request.settings.reach);
     }
     m_host_window.on_lobby_opened(open_host(std::move(tiles), request.settings));
 }
@@ -422,6 +424,9 @@ auto Game::open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings)
     std::unique_ptr<Host_session> session = std::make_unique<Host_session>(std::move(tiles));
     Host_session* const           host    = session.get();
     settings.recording_directory = m_recording_directory;
+    if (settings.reach == Host_reach::internet) {
+        settings.access = Host_access::by_invitation;
+    }
     set_session(std::move(session));
     m_host_session = host;
     m_session->set_lobby_handler(
@@ -438,7 +443,23 @@ auto Game::open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings)
     m_control.set_session(m_session.get());
     m_host_port = settings.port;
     m_bot_count = 0;
-    return host->open(settings);
+    const Host_result result = host->open(settings);
+    if ((result == Host_result::ok) && (settings.reach == Host_reach::internet)) {
+        open_to_internet();
+    }
+    return result;
+}
+
+void Game::open_to_internet()
+{
+    if (m_host_session != nullptr) {
+        m_internet_port.open(*m_host_session, m_host_port);
+    }
+}
+
+auto Game::get_internet_status() const -> erhe::net::Port_mapping_status
+{
+    return m_internet_port.get_status();
 }
 
 void Game::carry_out(const Continue_request& request)
@@ -638,6 +659,7 @@ void Game::leave()
     m_reports_window  .hide_window();
     m_messages_window .stop();
     m_selection_window.hide_window();
+    m_internet_port.close();
     if (m_session) {
         m_session->close();
     }
