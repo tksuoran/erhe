@@ -171,7 +171,7 @@ that only water surrounds. The list of products shows the others as "no way out 
 When the product of a city is changed, half of the progress is lost for a type that moves in the same way (air, ground, sea, underwater), and all of it for any other type and for None. The list of
 products tells what each keeps.
 
-Show Enemy Health of Host Game, off at first, is rule R22 of [plans/hextiles_features.md](plans/hextiles_features.md): every player sees the hit points of the enemy units in sight, as health bars on the map and as
+Show Enemy Health of Host Game, on at first, is rule R22 of [plans/hextiles_features.md](plans/hextiles_features.md): every player sees the hit points of the enemy units in sight, as health bars on the map and as
 numbers in the Selection window, and the odds and the bot count with them. The lobby tells it to the players. It is a parameter of the game (`Game_parameters::enemy_health`), so a game that goes on from its recording keeps it.
 
 ### Messages
