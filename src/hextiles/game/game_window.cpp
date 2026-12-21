@@ -99,7 +99,7 @@ void Game_window::imgui()
         commands_imgui(*view);
         lists_imgui();
         messages_imgui();
-        players_imgui(*view);
+        away_players_imgui(*view);
         fuel_warning_imgui();
     }
     if (is_closed) {
@@ -420,23 +420,11 @@ void Game_window::messages_imgui()
     }
 }
 
-void Game_window::players_imgui(const Player_view& view)
+void Game_window::away_players_imgui(const Player_view& view)
 {
-    ImGui::SeparatorText("Players");
     for (int player = 0; player < static_cast<int>(view.players.size()); ++player) {
         const Public_player& public_player = view.players[player];
-        m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(player, player_icon_unit_type), 2);
-        ImGui::SameLine();
-        const bool        is_away = !public_player.eliminated && m_game.get_session()->is_away(player);
-        const bool        is_own  = player == view.player;
-        const char* const note    = public_player.eliminated ? (is_own ? " (you, out of the game)" : " (out of the game)") : (is_own ? " (you)" : "");
-        if (player == view.current_player) {
-            ImGui::Text("%s%s", public_player.name.c_str(), note);
-        } else {
-            ImGui::TextDisabled("%s%s", public_player.name.c_str(), note);
-        }
-        count_imgui(view.player_counts, player);
-        if (is_away) {
+        if (!public_player.eliminated && m_game.get_session()->is_away(player)) {
             away_imgui(public_player.name, player);
         }
     }
@@ -445,8 +433,7 @@ void Game_window::players_imgui(const Player_view& view)
 
 void Game_window::away_imgui(const std::string& name, const int player)
 {
-    same_line_if_fits("away");
-    ImGui::TextColored(warning_color, "away");
+    ImGui::TextColored(warning_color, "%s is away", name.c_str());
     const Host_session* const host = m_game.get_host_session();
     if ((host == nullptr) || (host->get_public_status().winner != no_player)) {
         return;

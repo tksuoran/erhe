@@ -478,6 +478,51 @@ void Map_presenter::terrain_text(const Tile_coordinate position) const
     }
 }
 
+void Map_presenter::units_text(const Tile_coordinate position) const
+{
+    constexpr int      max_shown_units = 3; // the fourth line tells the rest
+    const Player_view& view            = *m_source->get_view();
+    const Tiles&       tiles           = *m_source->get_tiles();
+    int                shown_count     = 0;
+    int                hidden_count    = 0;
+    const auto unit_line = [&](const int player, const unit_t type, const Unit_mode mode, const std::optional<int> hit_points) -> void {
+        if (shown_count == max_shown_units) {
+            ++hidden_count;
+            return;
+        }
+        ++shown_count;
+        const bool is_player = (player >= 0) && (player < static_cast<int>(view.players.size()));
+        if (is_player) {
+            m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(tiles, player, type, mode), 1);
+            ImGui::SameLine();
+        }
+        const char* const owner     = is_player ? view.players[static_cast<std::size_t>(player)].name.c_str() : "No owner";
+        const char* const note      = (player == view.player) ? " (you)" : "";
+        const Unit_type&  unit_type = tiles.get_unit_type(type);
+        const std::string* const city_name = (unit_type.city_size > 0) ? &view.get_city_name(position) : nullptr; // no copy, it is drawn each frame
+        if ((city_name != nullptr) && !city_name->empty()) {
+            ImGui::Text("%s%s: the city %s", owner, note, city_name->c_str());
+        } else if (hit_points.has_value() && (unit_type.city_size == 0)) {
+            ImGui::Text("%s%s: %s, hp %d of %d", owner, note, unit_type.name.c_str(), hit_points.value(), unit_type.hit_points);
+        } else {
+            ImGui::Text("%s%s: %s", owner, note, unit_type.name.c_str());
+        }
+    };
+    for (const Unit& unit : view.own_units) {
+        if ((unit.location == position) && (unit.carrier == no_unit_id)) {
+            unit_line(unit.player, unit.type, unit.mode, unit.hit_points);
+        }
+    }
+    for (const Enemy_unit& enemy : view.enemy_units) {
+        if (enemy.location == position) {
+            unit_line(enemy.player, enemy.type, enemy.mode, enemy.hit_points);
+        }
+    }
+    if (hidden_count > 0) {
+        ImGui::TextDisabled("and %d more", hidden_count);
+    }
+}
+
 void Map_presenter::odds_text() const
 {
     const Attack_odds* const  odds         = (m_control != nullptr) ? m_control->get_pointed_odds() : nullptr;
@@ -522,12 +567,14 @@ void Map_presenter::hover_imgui(const std::optional<Tile_coordinate> position) c
         ImGui::TextDisabled("Point at a hex of the map");
         return;
     }
-    if (!ImGui::BeginTable("##hex_info", 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV)) {
+    if (!ImGui::BeginTable("##hex_info", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV)) {
         return;
     }
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     terrain_text(position.value());
+    ImGui::TableNextColumn();
+    units_text(position.value());
     ImGui::TableNextColumn();
     odds_text();
     ImGui::TableNextColumn();

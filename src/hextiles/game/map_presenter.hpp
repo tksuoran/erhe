@@ -71,6 +71,7 @@ private:
     [[nodiscard]] auto is_standing  (const Unit& unit) const -> bool; // and its carrier does not slide
 
     void terrain_text      (Tile_coordinate position) const;
+    void units_text        (Tile_coordinate position) const; // each with its player
     void odds_text         () const; // the numbers of an attack or a shot at the pointed hex
     void odds_notes_text   () const;
     void update_markers    ();

@@ -47,7 +47,7 @@ private:
     [[nodiscard]] auto get_idle_city_count(const Player_view& view) const -> int;
     void lists_imgui   (); // opens the windows of the units and the cities
     void messages_imgui(); // opens the window of the messages, with how many are not read
-    void players_imgui (const Player_view& view);
+    void away_players_imgui(const Player_view& view); // a line for each, with Resign for the host
     void leave_imgui   ();
     void leave_text_imgui();
     void fuel_warning_imgui(); // the question of Game::order_selected()
