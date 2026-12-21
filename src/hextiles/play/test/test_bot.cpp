@@ -1007,7 +1007,9 @@ TEST_P(Balance_series, DISABLED_bot_against_itself)
     for (int seed = first_seed; seed < (first_seed + seed_count); ++seed) {
         const uint64_t game_seed = static_cast<uint64_t>(seed);
         Bot_game       game;
-        play_bots(map, make_comparison_parameters(kind, game_seed), 2, game_seed, 2000, game, {}, crowds);
+        // The island map with the parameters of a new game, which has coastal cities to build ships in
+        const Game_parameters parameters = (kind == Map_kind::file) ? Game_parameters{.seed = game_seed} : make_comparison_parameters(kind, game_seed);
+        play_bots(map, parameters, 2, game_seed, 2000, game, {}, crowds);
         ASSERT_FALSE(HasFatalFailure());
         nlohmann::json line{
             {"definitions", (unit_types != nullptr) ? unit_types : "tests"}, {"map", c_str(kind)}, {"seed", seed},

@@ -1303,7 +1303,7 @@ against each type.
 ## Bot series
 
 `Maps/Balance_series.DISABLED_bot_against_itself/<map>` of `hextiles_play_tests` plays the bot against itself on one of the
-comparison maps (Small_map, Continent, Sea, River, File: the map that `HEXTILES_MAP` names), one game for each seed of
+comparison maps (Small_map, Continent, Sea, River, File: the map that `HEXTILES_MAP` names, with the `Game_parameters` of a new game, so that an island map has coastal cities), one game for each seed of
 `HEXTILES_FIRST_SEED` and `HEXTILES_SEED_COUNT`, 2000 turns at most, and appends one JSON line per game to the file that
 `HEXTILES_BALANCE_OUTPUT` names: the definitions, map, seed, winner and last turn, for each player the types it built and lost
 in battles, and each attack and shot as attacker type, the defender type with the most hit points, ranged, city in the
