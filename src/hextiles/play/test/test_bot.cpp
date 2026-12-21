@@ -117,6 +117,10 @@ public:
     std::array<int, max_player_count>                   fuel_losses   {};
     std::array<int, max_player_count>                   stuck_counts  {}; // ships without fuel at the end
     std::array<Feature_uses, max_player_count>          uses;
+    int                                                 contact_turn  {0}; // when a player first saw a unit or city of another
+    int                                                 contact_round {0};
+    int                                                 contact_player{no_player}; // who saw it
+    std::array<int, max_player_count>                   early_cities  {}; // when the turns of several rounds are over
 };
 
 constexpr int covered_distance = 4;
@@ -335,6 +339,16 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
     while ((state.winner == no_player) && (state.turn <= turn_limit)) {
         const int player = state.current_player;
         make_player_view(get_tiles(), state, player, events, view);
+        if ((out_game.contact_player == no_player) && !view.enemy_units.empty()) {
+            out_game.contact_turn   = state.turn;
+            out_game.contact_round  = state.round;
+            out_game.contact_player = player;
+        }
+        if ((out_game.early_cities[0] == 0) && (get_round_count(state.parameters, state.turn) == 1)) {
+            for (const Unit& unit : state.units) {
+                out_game.early_cities[static_cast<std::size_t>(unit.player)] += (is_city(get_tiles(), unit) && (unit.player >= 0)) ? 1 : 0;
+            }
+        }
         if (last_result == Command_result::ok) { // a refused command brings no view
             bots[static_cast<std::size_t>(player)].on_view(view);
         }
@@ -1072,7 +1086,8 @@ TEST_P(Balance_series, DISABLED_bot_against_itself)
         ASSERT_FALSE(HasFatalFailure());
         nlohmann::json line{
             {"definitions", (unit_types != nullptr) ? unit_types : "tests"}, {"map", c_str(kind)}, {"seed", seed},
-            {"winner", game.winner}, {"turn", game.turn}, {"refused", game.refused_count}
+            {"winner", game.winner}, {"turn", game.turn}, {"refused", game.refused_count},
+            {"contact", {game.contact_turn, game.contact_round, game.contact_player}}, {"early_cities", {game.early_cities[0], game.early_cities[1]}}
         };
         for (std::size_t player = 0; player < 2; ++player) {
             nlohmann::json built = nlohmann::json::object();

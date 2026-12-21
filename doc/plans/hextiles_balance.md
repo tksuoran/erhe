@@ -229,6 +229,15 @@ games and 84 - 88 per land map for each set; data and `analysis.txt` in `logs/he
   first (33 - 34 %). Destroyer > AntiTank takes 25 % of the defender instead of 55 %, and close attacks with little effect outside
   cities rise from 13 to 19 %, which comes from defense[sea] 8 of the foot types.
 
+### The first seat
+
+2026-12-21, 1000 games per land map with the bot of `hextiles_bot_fleet.md` step 2 and the proposal; data in the gitignored
+`logs/hextiles_balance/contact`. On Continent and River the players see each other during the turns of several rounds (R4) in
+every game. The first seat plays its 12 rounds of turn 1 before the second plays any, and ends those turns with more cities in
+683 (Continent) and 655 (River) of 1000 games, 5.3 against 4.2 on average on Continent; it then wins 74 % of them. The first seat
+wins 654 and 629 of 1000 there. Small_map, where they meet in turn 8 or later, is near even (530 of 999), as is Sea (531 of 998)
+and the island map. The four land maps are fixed; the seed places the cities.
+
 ## Steps
 
 Each step is one commit; checks are the step's own test cases and script runs.
