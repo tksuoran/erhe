@@ -711,7 +711,9 @@ void Player_control::order_selected(const Tile_coordinate target)
         return;
     }
     if (is_neighbor(state.map, unit->location, target)) {
-        go(*unit, target);
+        if (!select_unit_in_the_way(*unit, target)) {
+            go(*unit, target);
+        }
         return;
     }
     if (get_attack_kind(*unit, target) == Attack_kind::ranged) {
@@ -729,11 +731,37 @@ void Player_control::order_selected(const Tile_coordinate target)
     static_cast<void>(order_move_to(unit->id, target)); // a refusal is the message
 }
 
+auto Player_control::has_no_room(const Unit& unit, const Tile_coordinate target) -> bool
+{
+    const Command_result result = (unit.carrier != no_unit_id)
+        ? check(Unload_command{.unit = unit.id, .target = target})
+        : check(Move_command  {.unit = unit.id, .target = target});
+    return (result == Command_result::battle_type_taken) || (result == Command_result::stack_full);
+}
+
+// A step into a neighbor hex where an own unit leaves no room for the unit selects that unit instead
+auto Player_control::select_unit_in_the_way(const Unit& unit, const Tile_coordinate target) -> bool
+{
+    if (!has_no_room(unit, target)) {
+        return false;
+    }
+    const Unit* const other = find_unit_in_the_way(*m_tiles, m_known.get_state(), unit, target);
+    if ((other != nullptr) && !is_city(*m_tiles, *other)) {
+        select_unit(other->id); // of the same battle type
+    } else {
+        select_hex(target); // a full own city
+    }
+    return true;
+}
+
 auto Player_control::loses_way_back(const Tile_coordinate target) -> bool
 {
     const Unit* const unit = get_selected_unit();
     if (!can_command() || (unit == nullptr) || (unit->carrier != no_unit_id) || is_city(*m_tiles, *unit) || has_visible_enemy(target)) {
         return false;
+    }
+    if (is_neighbor(m_known.get_state().map, unit->location, target) && has_no_room(*unit, target)) {
+        return false; // order_selected() selects the unit there
     }
     const Unit_type& unit_type = m_tiles->get_unit_type(unit->type);
     if (unit_type.fuel == 0) {
@@ -775,7 +803,12 @@ void Player_control::order_way_back()
 auto Player_control::order_move_to(const unit_id_t unit, const Tile_coordinate target) -> Path_result
 {
     const Game_state& state  = m_known.get_state();
-    const Path_result result = find_path(*m_tiles, state, *state.find_unit(unit), target, m_path_mode, m_path);
+    Path_result       result = find_path(*m_tiles, state, *state.find_unit(unit), target, m_path_mode, m_path);
+    if (result == Path_result::no_way) {
+        std::vector<unit_id_t> moving; // the order waits for them; once per order
+        m_orders.find_moving_units(moving);
+        result = find_path(*m_tiles, state, *state.find_unit(unit), target, m_path_mode, m_path, moving);
+    }
     m_message = (result == Path_result::ok) ? "" : c_str(result);
     if (result == Path_result::ok) {
         m_orders.wake(unit);

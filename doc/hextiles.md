@@ -91,12 +91,12 @@ The area includes hexes where the unit can stay. A carried unit has green marker
 | Input | Does |
 | --- | --- |
 | Left click | Selects the hex; again: the next own unit in it, the city first |
-| Right click on a neighbor hex | Moves, attacks (red marker) or unloads a carried unit |
+| Right click on a neighbor hex | Moves, attacks (red marker) or unloads a carried unit; where an own unit leaves no room (the same battle type, or a full own city) it selects that unit instead (`Player_control::select_unit_in_the_way()`) |
 | Right click on an enemy in range (violet hex) | Fires at it; a shot that the rules refuse gives the reason and moves nobody |
 | Shift and right click | Fires at any explored hex in range, also without an enemy in sight |
 | Right click on another hex | Move-to: goes there step by step, also in the next turns |
 | Right click on the hex of the unit, X | Cancels the move-to, wakes the unit |
-| Keypad 7 8 9 1 2 3, or Insert Home Page Up Delete End Page Down | Moves in that direction |
+| Keypad 7 8 9 1 2 3, or Insert Home Page Up Delete End Page Down | Moves in that direction, as a right click on that neighbor |
 | Left, Right | Previous and next unit that can act: move, attack, or fire at an enemy in sight; the map centers on it |
 | Space, F | Skip for this turn, sentry until it wakes up |
 | H | Hides or dives, and comes up again |
@@ -125,8 +125,11 @@ The View menu of the menu bar has what else the map shows, all on at first but t
 | Use SVG Icons | Off at first. Units are drawn as vector images that stay sharp at each zoom, in the color of their player. Cities, and hexes with several units, keep the images of the tileset, and so do the lists in the windows. The markers of the hexes are vector images too, with a black outline: the hex under the pointer, the selection, where the selected unit can go, its path, and the lines of its firing and fuel ranges |
 | Fuel Range | For the selected unit, when its type has a fuel tank: an orange line around the hexes that it can reach with the fuel it has now, and a light blue one around those from where what is left brings it back to an own city or an own carrier with room ("Ways"). Where both lines are the same the blue one is seen. The Selection window says so too |
 
-A move-to goes over explored terrain around other units and never attacks. It stops when an enemy comes next to the
-unit, when the way is blocked, and before an aircraft uses its last fuel. Giving the unit another command cancels it.
+A move-to goes over explored terrain and never attacks. Its way goes around other units, but through the hexes of own units that have a move-to of their
+own: the unit keeps its target and waits beside such a unit until it has moved on (`Unit_orders`, `Way_kind::through_moving_units`). A unit that waits is moved
+behind the one it waits for, so the orders of a column are carried out from its front. A wait ends after `max_blocked_count` turns that began during it, and
+when two units wait for each other: the unit then takes free ways only. An aircraft never waits, since it loses fuel. A move-to stops when an enemy comes next to the
+unit, when no way is left, and before an aircraft uses its last fuel. Giving the unit another command cancels it.
 
 A right click or a key that would take a unit with a fuel tank from where its fuel brings it back to an own city or carrier with room
 to where it does not first asks "Low on fuel" (`Game::order_selected()`, `Player_control::loses_way_back()`): Ignore makes the move,

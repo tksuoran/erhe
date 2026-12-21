@@ -156,11 +156,14 @@ private:
     [[nodiscard]] auto find_way_through_moving_units(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) -> bool; // fills m_path
     [[nodiscard]] static auto can_wait_for_units(const Tiles& tiles, const Unit& unit, const Move_to& order) -> bool;
     [[nodiscard]] auto is_waiting_for_blocker(const Game_state& state, const Move_to& order) const -> bool;
+    [[nodiscard]] auto waits_for(unit_id_t unit, unit_id_t other) const -> bool; // through the chain of blockers
+    [[nodiscard]] auto get_way_kind(const Tiles& tiles, const Unit& unit, const Move_to& order) const -> Way_kind; // of the first search
     [[nodiscard]] auto describe_no_way(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order) const -> std::string; // empty when nothing is in the way
     [[nodiscard]] auto must_stop_before(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) const -> bool;
     [[nodiscard]] auto loses_way_back(const Tiles& tiles, const Game_state& state, const Unit& unit, Tile_coordinate position) -> bool; // it has one now and not after the step
     [[nodiscard]] auto describe_last_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, const Move_to& order, Path_result path_result) -> std::string;
     [[nodiscard]] auto can_follow_path(const Tiles& tiles, const Game_state& state, const Unit& unit, Path_result path_result) const -> bool;
+    [[nodiscard]] auto move_behind_blocker(std::size_t index, std::size_t& move_count) -> bool; // true when it was moved
     [[nodiscard]] auto plan_step(const Tiles& tiles, const Game_state& state, Move_to& order, Tile_coordinate& out_target, std::string& out_stop_reason) -> Step;
 
     Path_mode                    m_path_mode{Path_mode::fewest_move_points};

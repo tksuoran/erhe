@@ -378,8 +378,9 @@ auto find_path(
     const Game_state&             state,
     const Unit&                   unit,
     const Tile_coordinate         target,
-    const Path_mode               mode,
-    std::vector<Tile_coordinate>& out_path
+    const Path_mode                  mode,
+    std::vector<Tile_coordinate>&    out_path,
+    const std::span<const unit_id_t> pass_units
 ) -> Path_result
 {
     const bool has_enemy = std::any_of(
@@ -391,7 +392,7 @@ auto find_path(
         out_path.clear();
         return Path_result::enemy_in_target;
     }
-    return find_path_toward(tiles, state, unit, target, mode, out_path);
+    return find_path_toward(tiles, state, unit, target, mode, out_path, pass_units);
 }
 
 auto find_path_toward(

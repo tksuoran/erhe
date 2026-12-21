@@ -42,7 +42,8 @@ enum class Path_mode : unsigned int {
     const Unit&                   unit,
     Tile_coordinate               target,
     Path_mode                     mode,
-    std::vector<Tile_coordinate>& out_path
+    std::vector<Tile_coordinate>& out_path,
+    std::span<const unit_id_t>    pass_units = {} // as for find_path_toward()
 ) -> Path_result;
 
 // The same, and an enemy in the target is no reason to refuse: the way then leads to a hex that the unit can not enter.

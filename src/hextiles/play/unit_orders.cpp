@@ -261,7 +261,8 @@ auto Unit_orders::find_way(const Tiles& tiles, const Game_state& state, const un
     out_path.clear();
     for (const Move_to& order : m_move_tos) {
         if (order.unit == unit) {
-            const Path_result result = find_order_path(tiles, state, *state.find_unit(unit), order, Way_kind::free, out_path);
+            const Unit&       own_unit = *state.find_unit(unit);
+            const Path_result result   = find_order_path(tiles, state, own_unit, order, get_way_kind(tiles, own_unit, order), out_path);
             return ((result == Path_result::no_way) && (order.rule == Target_rule::go_near))
                 ? find_order_path(tiles, state, *state.find_unit(unit), order, Way_kind::through_moving_units, out_path)
                 : result;
@@ -368,21 +369,39 @@ auto Unit_orders::find_order_path(
 {
     const bool is_explored = state.known_terrain[unit.player].is_known(order.target);
     const Unit weakest     = make_weakest(unit, order.hit_points, order.terrain_defense);
-    if (order.rule == Target_rule::stop_when_taken) {
-        return find_path(tiles, state, weakest, order.target, m_path_mode, out_path);
-    }
-    const Tile_coordinate stage = (order.stage.has_value() && !is_explored) ? order.stage.value() : order.target;
     std::vector<unit_id_t> moving;
     if (kind == Way_kind::through_moving_units) {
         find_moving_units(moving);
     }
+    if (order.rule == Target_rule::stop_when_taken) {
+        return find_path(tiles, state, weakest, order.target, m_path_mode, out_path, moving);
+    }
+    const Tile_coordinate stage = (order.stage.has_value() && !is_explored) ? order.stage.value() : order.target;
     return find_path_toward(tiles, state, weakest, order.place.value_or(stage), m_path_mode, out_path, moving);
 }
 
 // An aircraft loses fuel while it waits
 auto Unit_orders::can_wait_for_units(const Tiles& tiles, const Unit& unit, const Move_to& order) -> bool
 {
-    return (order.rule == Target_rule::go_near) && (order.blocked_count < max_blocked_count) && !is_aircraft(tiles.get_unit_type(unit.type));
+    return (order.blocked_count < max_blocked_count) && !is_aircraft(tiles.get_unit_type(unit.type));
+}
+
+// A move-to of the player goes through own units on their way and waits for them, as long as it can wait
+auto Unit_orders::get_way_kind(const Tiles& tiles, const Unit& unit, const Move_to& order) const -> Way_kind
+{
+    return ((order.rule == Target_rule::stop_when_taken) && can_wait_for_units(tiles, unit, order)) ? Way_kind::through_moving_units : Way_kind::free;
+}
+
+auto Unit_orders::waits_for(const unit_id_t unit, const unit_id_t other) const -> bool
+{
+    unit_id_t current = unit;
+    for (std::size_t i = 0; (i <= m_move_tos.size()) && (current != no_unit_id); ++i) {
+        if (current == other) {
+            return true;
+        }
+        current = get_blocker(current);
+    }
+    return false;
 }
 
 // When no way is free. The last hex can be taken too, when the unit there is on its way.
@@ -524,7 +543,7 @@ auto Unit_orders::plan_step(
     }
     const bool  is_explored         = state.known_terrain[unit.player].is_known(order.target);
     bool        passes_moving_units = false;
-    Path_result path_result         = find_order_path(tiles, state, unit, order, Way_kind::free, m_path);
+    Path_result path_result         = find_order_path(tiles, state, unit, order, get_way_kind(tiles, unit, order), m_path);
     if (has_stages && !is_explored && !can_follow_path(tiles, state, unit, path_result)) {
         if (find_next_stage(tiles, state, unit, order, Way_kind::free)) {
             path_result = find_order_path(tiles, state, unit, order, Way_kind::free, m_path);
@@ -574,11 +593,17 @@ auto Unit_orders::plan_step(
         order.waiting_move_points = unit.move_points;
         return Step::wait;
     }
-    const Unit* const other = (result != Command_result::ok) ? find_unit_in_the_way(tiles, state, unit, out_target) : nullptr;
-    if ((other != nullptr) && (order.rule == Target_rule::go_near) && get_move_to(other->id).has_value()) {
-        order.blocker     = other->id;
-        order.blocker_hex = other->location;
-        return Step::wait;
+    const Unit* const other      = (result != Command_result::ok) ? find_unit_in_the_way(tiles, state, unit, out_target) : nullptr;
+    const bool        is_on_way  = (other != nullptr) && (other->player == unit.player) && get_move_to(other->id).has_value();
+    if (is_on_way && can_wait_for_units(tiles, unit, order)) {
+        if (!waits_for(other->id, unit.id)) {
+            order.blocker     = other->id;
+            order.blocker_hex = other->location;
+            return Step::wait;
+        }
+        // The two wait for each other: from now on this one takes free ways only
+        order.blocked_count = max_blocked_count;
+        return plan_step(tiles, state, order, out_target, out_stop_reason);
     }
     if (result != Command_result::ok) {
         out_stop_reason = c_str(result);
@@ -603,6 +628,7 @@ auto Unit_orders::plan_step(
 
 auto Unit_orders::take_step(const Tiles& tiles, const Game_state& state, std::string& out_stop_reason) -> std::optional<Move_command>
 {
+    std::size_t move_count = 0; // bounds the reordering of one call
     for (std::size_t i = 0; i < m_move_tos.size();) {
         Tile_coordinate target;
         std::string     reason;
@@ -622,11 +648,29 @@ auto Unit_orders::take_step(const Tiles& tiles, const Game_state& state, std::st
             }
             m_ends.push_back(Order_end{.unit = unit, .target = m_move_tos[i].target, .kind = kind, .reason = std::move(reason)});
             m_move_tos.erase(m_move_tos.begin() + static_cast<std::ptrdiff_t>(i));
-        } else {
+        } else if (!move_behind_blocker(i, move_count)) {
             ++i;
         }
     }
     return std::nullopt;
+}
+
+// A unit that waits for another goes after it, so that the units in front move first
+auto Unit_orders::move_behind_blocker(const std::size_t index, std::size_t& move_count) -> bool
+{
+    const unit_id_t blocker = m_move_tos[index].blocker;
+    if ((blocker == no_unit_id) || (move_count >= m_move_tos.size())) {
+        return false;
+    }
+    const std::vector<Move_to>::iterator blocker_order = std::find_if(
+        m_move_tos.begin() + static_cast<std::ptrdiff_t>(index) + 1, m_move_tos.end(), [blocker](const Move_to& order) -> bool { return order.unit == blocker; }
+    );
+    if (blocker_order == m_move_tos.end()) {
+        return false; // in front already, or without an order
+    }
+    std::rotate(m_move_tos.begin() + static_cast<std::ptrdiff_t>(index), m_move_tos.begin() + static_cast<std::ptrdiff_t>(index) + 1, blocker_order + 1);
+    ++move_count;
+    return true;
 }
 
 } // namespace hextiles

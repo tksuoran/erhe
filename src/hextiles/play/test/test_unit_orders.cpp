@@ -3,8 +3,10 @@
 #include "path_search.hpp"
 #include "unit_orders.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace hextiles::test {
 
@@ -115,6 +117,70 @@ TEST_F(Unit_orders_test, a_move_to_stops_when_an_enemy_comes_next_to_the_unit)
     orders.set_move_to(state, infantry[0], {0, 1});
     EXPECT_GT(take_all_steps(), 0);
     EXPECT_TRUE(reason.empty()) << reason;
+}
+
+// A way of one hex width over land, water elsewhere but in the cities
+class Move_to_corridor_test : public Unit_orders_test
+{
+protected:
+    void SetUp() override
+    {
+        Unit_orders_test::SetUp();
+        const Unit walker = *state.find_unit(infantry[0]);
+        Unit       probe  = walker;
+        probe.location    = {4, 10};
+        ASSERT_EQ(find_path(get_tiles(), state, probe, {14, 10}, Path_mode::fewest_move_points, corridor), Path_result::ok);
+        corridor.insert(corridor.begin(), probe.location);
+        state.map.for_each_tile(
+            [this](const Tile_coordinate position) -> void {
+                const bool is_city = (position == get_city_location(0)) || (position == get_city_location(1));
+                if (!is_city && (std::find(corridor.begin(), corridor.end(), position) == corridor.end())) {
+                    set_terrain(position, 1);
+                }
+            }
+        );
+    }
+
+    std::vector<Tile_coordinate> corridor; // from its start to its end
+};
+
+TEST_F(Move_to_corridor_test, a_move_to_waits_for_the_unit_in_front_and_follows_it)
+{
+    const Tile_coordinate end   = corridor.back();
+    const Tile_coordinate stop  = corridor[corridor.size() - 2];
+    const unit_id_t       back  = add(0, infantry_unit_type, corridor[0]);
+    const unit_id_t       front = add(0, infantry_unit_type, corridor[1]);
+    update();
+    orders.set_move_to(state, back, stop); // first, though it can only follow
+    orders.set_move_to(state, front, end);
+    const std::optional<Move_command> first = orders.take_step(get_tiles(), state, reason);
+    ASSERT_TRUE(first.has_value()) << reason;
+    EXPECT_EQ(first.value().unit, front) << "the unit in front moves first";
+    EXPECT_EQ(orders.get_blocker(back), front);
+    ASSERT_EQ(send(0, first.value()), Command_result::ok);
+    update();
+    for (int round = 0; (round < 12) && (orders.get_move_to(back).has_value() || orders.get_move_to(front).has_value()); ++round) {
+        static_cast<void>(take_all_steps());
+        ASSERT_NO_FATAL_FAILURE(end_round());
+    }
+    EXPECT_EQ(state.find_unit(front)->location, end);
+    EXPECT_EQ(state.find_unit(back)->location, stop);
+    EXPECT_TRUE(reason.empty()) << reason;
+}
+
+TEST_F(Move_to_corridor_test, units_that_wait_for_each_other_do_not_wait_forever)
+{
+    const unit_id_t left  = add(0, infantry_unit_type, corridor[1]);
+    const unit_id_t right = add(0, infantry_unit_type, corridor[2]);
+    update();
+    orders.set_move_to(state, left,  corridor[4]);
+    orders.set_move_to(state, right, corridor[0]);
+    for (int round = 0; (round < 12) && (orders.get_move_to(left).has_value() || orders.get_move_to(right).has_value()); ++round) {
+        static_cast<void>(take_all_steps());
+        ASSERT_NO_FATAL_FAILURE(end_round());
+    }
+    EXPECT_FALSE(orders.get_move_to(left).has_value() && orders.get_move_to(right).has_value()) << "one of them has given up";
+    EXPECT_FALSE(reason.empty());
 }
 
 TEST_F(Unit_orders_test, a_move_to_never_takes_the_last_fuel_of_an_aircraft)

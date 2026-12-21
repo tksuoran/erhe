@@ -151,6 +151,8 @@ private:
     void record_view  (const Player_view& view); // after m_step and m_view_reports, before the turn is taken over
     void on_result    (uint32_t request, Command_result result);
     void go           (const Unit& unit, Tile_coordinate target);
+    [[nodiscard]] auto has_no_room           (const Unit& unit, Tile_coordinate target) -> bool; // an own unit there or a full own city
+    [[nodiscard]] auto select_unit_in_the_way(const Unit& unit, Tile_coordinate target) -> bool; // true when it did
     void take_steps   ();
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
     void update_hints (); // what depends on the selection, the view and the orders

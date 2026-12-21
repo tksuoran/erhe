@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -246,6 +247,41 @@ TEST_F(Player_control_test, the_turn_goes_around)
     finish_command(client_control);
     ASSERT_TRUE(poll_until([this]() -> bool { return host_control.is_own_turn(); }));
     EXPECT_EQ(std::count(host_changes.begin(), host_changes.end(), Control_change::turn_started), host_turn_count + 1);
+}
+
+TEST_F(Player_control_test, a_step_into_a_hex_without_room_selects_the_unit_there)
+{
+    const unit_id_t settler = find_unit(host_control, Unit_settler)->id;
+    const unit_id_t city    = find_city(host_control)->id;
+    ASSERT_EQ(get_tiles().get_unit_type(Unit_settler).battle_type, get_tiles().get_unit_type(infantry_unit_type).battle_type);
+    host_control.set_production(city, infantry_unit_type);
+    finish_command(host_control);
+    host_control.select_unit(settler);
+    const std::span<const Neighbor_hex> neighbors = host_control.get_neighbors();
+    const auto move = std::find_if(neighbors.begin(), neighbors.end(), [](const Neighbor_hex& neighbor) -> bool { return neighbor.use == Neighbor_use::move; });
+    ASSERT_NE(move, neighbors.end());
+    const Tile_coordinate outside = move->position;
+    host_control.order_selected(outside);
+    finish_command(host_control);
+    ASSERT_EQ(host_control.get_view()->find_own_unit(settler)->location, outside);
+    for (int turn = 0; (turn < 20) && (find_unit(host_control, infantry_unit_type) == nullptr); ++turn) {
+        ASSERT_NO_FATAL_FAILURE(end_turn_and_wait(host_control, client_control));
+    }
+    const Unit* const infantry = find_unit(host_control, infantry_unit_type);
+    ASSERT_NE(infantry, nullptr);
+    const unit_id_t       infantry_id = infantry->id;
+    const Tile_coordinate home        = infantry->location;
+
+    host_control.select_unit(infantry_id);
+    host_control.order_selected(outside); // a settler there: no room for an infantry
+    EXPECT_FALSE(host_control.is_busy()) << "no command was sent";
+    ASSERT_NE(host_control.get_selected_unit(), nullptr);
+    EXPECT_EQ(host_control.get_selected_unit()->id, settler);
+    EXPECT_EQ(host_control.get_view()->find_own_unit(infantry_id)->location, home);
+
+    host_control.order_selected(home); // the city has room for the settler
+    finish_command(host_control);
+    EXPECT_EQ(host_control.get_view()->find_own_unit(settler)->location, home);
 }
 
 TEST_F(Player_control_test, resigning_waits_for_the_command_on_its_way)
