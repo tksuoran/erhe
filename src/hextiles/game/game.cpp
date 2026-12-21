@@ -123,7 +123,9 @@ Game::Game(
                 show_now(); // an order is for the units as they are now
             } else if (m_source == &m_control) {
                 finish_others();
-                if (m_control.get_fire_aim() == Fire_aim::any_hex) {
+                if (m_control.is_shift_demolition()) {
+                    m_control.demolish_with_selected(position); // rule R25
+                } else if (m_control.get_fire_aim() == Fire_aim::any_hex) {
                     m_control.fire_selected(position);
                 } else {
                     order_selected(position);
@@ -817,8 +819,8 @@ void Game::status_imgui()
         return;
     }
     ImGui::TextDisabled(
-        "Left click: select    Right click: go, attack, fire, unload; Shift: fire at any hex    Right drag: scroll    Wheel: zoom    "
-        "Left / Right: next unit    Keypad: move    Space: skip    F: sentry    H: hide    R T B C P: build    X: cancel"
+        "Left click: select    Right click: go, attack, fire, unload; Shift: fire at any hex, or demolish    Right drag: scroll    Wheel: zoom    "
+        "Left / Right: next unit    Keypad: move    Space: skip    F: sentry    H: hide    R T B C P: build    M: demolish    X: cancel"
     );
 }
 

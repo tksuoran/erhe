@@ -523,6 +523,49 @@ TEST_F(Fire_control_test, a_demolition_aims_at_the_hex_that_is_clicked)
     EXPECT_FALSE(control.is_aiming_demolition());
 }
 
+// Rule R25: with Shift a unit that demolishes and can not fire marks what it can demolish, and a right click demolishes there
+TEST_F(Fire_control_test, shift_aims_a_demolition_at_the_marked_hexes)
+{
+    constexpr unit_t      engineers_type = 5;
+    const Tile_coordinate site{15, 5};
+    const Tile_coordinate north = state.map.neighbor(site, direction_north);
+    const unit_id_t       unit  = add(0, engineers_type, site);
+    session->report();
+    control.select_unit(unit);
+    EXPECT_FALSE(control.is_shift_demolition());
+    EXPECT_TRUE(control.get_demolition_hexes().empty());
+    control.set_fire_aim(Fire_aim::any_hex);
+    EXPECT_TRUE(control.is_shift_demolition());
+    const std::span<const Tile_coordinate> hexes = control.get_demolition_hexes();
+    EXPECT_NE(std::find(hexes.begin(), hexes.end(), north), hexes.end());
+    EXPECT_NE(std::find(hexes.begin(), hexes.end(), site), hexes.end());
+    EXPECT_LE(hexes.size(), std::size_t{direction_count + 1});
+
+    control.set_pointed_hex(north);
+    ASSERT_NE(control.get_demolition_preview(), nullptr);
+    EXPECT_EQ(control.get_demolition_preview()->now, Command_result::ok);
+    EXPECT_TRUE(control.get_demolition_preview()->text.starts_with("Demolish: ")) << control.get_demolition_preview()->text;
+    EXPECT_EQ(control.get_terrain_odds(), nullptr);
+
+    const std::size_t command_count = session->commands.size();
+    const Tile_coordinate far = state.map.neighbor(north, direction_north);
+    control.set_pointed_hex(far);
+    ASSERT_NE(control.get_demolition_preview(), nullptr);
+    EXPECT_EQ(control.get_demolition_preview()->now, Command_result::target_not_neighbor);
+    control.demolish_with_selected(far); // refused here, nothing is sent
+    EXPECT_EQ(control.get_message(), c_str(Command_result::target_not_neighbor));
+    EXPECT_EQ(session->commands.size(), command_count);
+
+    control.demolish_with_selected(north);
+    EXPECT_TRUE(session->commands.back() == Game_command{(Build_command{.unit = unit, .building = Building::demolition, .target = north})});
+    session->answer();
+
+    control.select_unit(gun); // a unit that fires keeps Shift for firing
+    EXPECT_FALSE(control.is_shift_demolition());
+    EXPECT_TRUE(control.get_demolition_hexes().empty());
+    control.set_fire_aim(Fire_aim::enemies_in_sight);
+}
+
 TEST_F(Fire_control_test, a_unit_that_builds_for_turns_is_not_asked_and_has_no_move_to)
 {
     const unit_id_t unit = add(0, Unit_settler, {15, 5});

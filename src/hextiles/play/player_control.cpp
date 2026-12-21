@@ -6,7 +6,10 @@
 #include "route_planner.hpp"
 #include "rule_helpers.hpp"
 #include "session.hpp"
+#include "terrain_type.hpp"
 #include "tiles.hpp"
+
+#include <fmt/format.h>
 
 #include <algorithm>
 #include <type_traits>
@@ -38,6 +41,8 @@ void Player_control::set_session(Session* const session)
     m_enemies         = Enemy_memory{};
     m_has_odds        = false;
     m_has_terrain_odds = false;
+    m_has_demolition_preview = false;
+    m_demolition_hex_count   = 0;
     m_pointed_hex.reset();
     m_odds_target.reset();
     m_selected_unit   = no_unit_id;
@@ -493,8 +498,9 @@ auto Player_control::get_attack_kind(const Unit& unit, const Tile_coordinate tar
 
 void Player_control::update_odds()
 {
-    m_has_odds         = false;
-    m_has_terrain_odds = false;
+    m_has_odds               = false;
+    m_has_terrain_odds       = false;
+    m_has_demolition_preview = false;
     if (m_pointed_hex.has_value() && has_visible_enemy(m_pointed_hex.value())) {
         m_odds_target = m_pointed_hex;
     }
@@ -505,7 +511,9 @@ void Player_control::update_odds()
     if (!is_connected() || (unit == nullptr)) {
         return;
     }
-    if ((m_fire_aim == Fire_aim::any_hex) && m_pointed_hex.has_value()) {
+    if (wants_demolition(*unit) && m_pointed_hex.has_value()) {
+        update_demolition_preview(*unit, m_pointed_hex.value());
+    } else if ((m_fire_aim == Fire_aim::any_hex) && m_pointed_hex.has_value()) {
         const Command_result now = check(Ranged_attack_command{.unit = unit->id, .target = m_pointed_hex.value()});
         m_has_terrain_odds = calculate_terrain_odds(*m_tiles, m_known.get_state(), *unit, m_pointed_hex.value(), now, m_terrain_odds);
     }
@@ -518,6 +526,28 @@ void Player_control::update_odds()
         ? check(Ranged_attack_command{.unit = unit->id, .target = target})
         : check(Move_command         {.unit = unit->id, .target = target});
     m_has_odds = m_odds_calculator.value().calculate(m_known.get_state(), m_enemies, *unit, target, kind, now, m_odds);
+}
+
+void Player_control::update_demolition_preview(const Unit& unit, const Tile_coordinate target)
+{
+    const Game_state& state = m_known.get_state();
+    if (!state.map.contains(target) || !state.known_terrain[static_cast<std::size_t>(unit.player)].is_known(target)) {
+        return;
+    }
+    const Command_result now = check(Build_command{
+        .unit     = unit.id,
+        .building = Building::demolition,
+        .target   = (target == unit.location) ? std::nullopt : std::optional<Tile_coordinate>{target}
+    });
+    const terrain_t                terrain = m_tiles->get_terrain_from_tile(state.map.get_terrain_tile(target));
+    const std::optional<terrain_t> result  = find_demolished_terrain(*m_tiles, terrain);
+    m_demolition_preview.target = target;
+    m_demolition_preview.now    = now;
+    m_demolition_preview.text   = (now == Command_result::ok)
+        ? fmt::format("Demolish: {} -> {}", describe_terrain(m_tiles->get_terrain_type(terrain)), describe_terrain(m_tiles->get_terrain_type(result.value())))
+        : fmt::format("Can not demolish the {}", describe_terrain(m_tiles->get_terrain_type(terrain)));
+    m_demolition_preview.note   = (now == Command_result::ok) ? "A right click demolishes at once" : fmt::format("Not now: {}", c_str(now));
+    m_has_demolition_preview = true;
 }
 
 void Player_control::update_fire_range(const Unit& unit)
@@ -611,8 +641,9 @@ void Player_control::update_move_fuel_risk(const Unit& unit)
 
 void Player_control::update_hints()
 {
-    m_neighbor_count = 0;
-    m_can_fire       = false;
+    m_neighbor_count       = 0;
+    m_can_fire             = false;
+    m_demolition_hex_count = 0;
     m_move_area.hexes.clear();
     m_move_area.damage_hexes.clear();
     m_move_area.fuel_risk_hexes.clear();
@@ -633,6 +664,7 @@ void Player_control::update_hints()
         return;
     }
     update_fire_range(*unit);
+    update_demolition_hexes(*unit);
     update_move_area(*unit);
     update_move_fuel_risk(*unit);
     const Game_state& state = m_known.get_state();
@@ -923,10 +955,24 @@ void Player_control::demolish_at(const Tile_coordinate target)
         m_message.clear();
         return;
     }
+    demolish(*unit, target);
+}
+
+void Player_control::demolish_with_selected(const Tile_coordinate target)
+{
+    const Unit* const unit = get_selected_unit();
+    if ((unit == nullptr) || !can_command()) {
+        return;
+    }
+    demolish(*unit, target);
+}
+
+void Player_control::demolish(const Unit& unit, const Tile_coordinate target)
+{
     const Build_command  command{
-        .unit     = unit->id,
+        .unit     = unit.id,
         .building = Building::demolition,
-        .target   = (target == unit->location) ? std::nullopt : std::optional<Tile_coordinate>{target}
+        .target   = (target == unit.location) ? std::nullopt : std::optional<Tile_coordinate>{target}
     };
     const Command_result result = check(command);
     if (result != Command_result::ok) {
@@ -934,6 +980,47 @@ void Player_control::demolish_at(const Tile_coordinate target)
         return;
     }
     send_command(command);
+}
+
+auto Player_control::wants_demolition(const Unit& unit) const -> bool
+{
+    const Unit_type& type = m_tiles->get_unit_type(unit.type);
+    return (m_fire_aim == Fire_aim::any_hex) && can_build(type, Building::demolition) && !has_ranged_attack(type, unit.mode); // a unit that fires keeps Shift for firing
+}
+
+auto Player_control::is_shift_demolition() const -> bool
+{
+    const Unit* const unit = get_selected_unit();
+    return (unit != nullptr) && wants_demolition(*unit);
+}
+
+auto Player_control::get_demolition_preview() const -> const Demolition_preview*
+{
+    return m_has_demolition_preview ? &m_demolition_preview : nullptr;
+}
+
+auto Player_control::get_demolition_hexes() const -> std::span<const Tile_coordinate>
+{
+    return std::span<const Tile_coordinate>{m_demolition_hexes.data(), m_demolition_hex_count};
+}
+
+void Player_control::update_demolition_hexes(const Unit& unit)
+{
+    if (!wants_demolition(unit) || (unit.carrier != no_unit_id)) {
+        return;
+    }
+    const Game_state& state = m_known.get_state();
+    if (check_build(*m_tiles, state, unit, Building::demolition) == Command_result::ok) {
+        m_demolition_hexes[m_demolition_hex_count] = unit.location;
+        ++m_demolition_hex_count;
+    }
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        const Tile_coordinate neighbor = state.map.neighbor(unit.location, direction);
+        if (state.map.contains(neighbor) && (check_build(*m_tiles, state, unit, Building::demolition, neighbor) == Command_result::ok)) {
+            m_demolition_hexes[m_demolition_hex_count] = neighbor;
+            ++m_demolition_hex_count;
+        }
+    }
 }
 
 void Player_control::cancel_demolition()

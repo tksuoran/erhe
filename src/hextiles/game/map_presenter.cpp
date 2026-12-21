@@ -533,8 +533,11 @@ void Map_presenter::units_text(const Tile_coordinate position) const
 void Map_presenter::odds_text() const
 {
     const Attack_odds* const  odds         = (m_control != nullptr) ? m_control->get_pointed_odds() : nullptr;
-    const Terrain_odds* const terrain_odds = (m_control != nullptr) ? m_control->get_terrain_odds() : nullptr;
-    if (odds != nullptr) {
+    const Terrain_odds* const       terrain_odds = (m_control != nullptr) ? m_control->get_terrain_odds() : nullptr;
+    const Demolition_preview* const demolition   = (m_control != nullptr) ? m_control->get_demolition_preview() : nullptr;
+    if (demolition != nullptr) {
+        ImGui::TextUnformatted(demolition->text.c_str());
+    } else if (odds != nullptr) {
         ImGui::TextUnformatted(odds->chance_text.c_str());
         ImGui::TextUnformatted(odds->left_text.c_str());
         for (const std::string* const text : {&odds->loss_text, &odds->shots_text}) {
@@ -551,8 +554,13 @@ void Map_presenter::odds_text() const
 void Map_presenter::odds_notes_text() const
 {
     const Attack_odds* const  odds         = (m_control != nullptr) ? m_control->get_pointed_odds() : nullptr;
-    const Terrain_odds* const terrain_odds = (m_control != nullptr) ? m_control->get_terrain_odds() : nullptr;
-    if (odds != nullptr) {
+    const Terrain_odds* const       terrain_odds = (m_control != nullptr) ? m_control->get_terrain_odds() : nullptr;
+    const Demolition_preview* const demolition   = (m_control != nullptr) ? m_control->get_demolition_preview() : nullptr;
+    if (demolition != nullptr) {
+        ImGui::PushStyleColor(ImGuiCol_Text, (demolition->now != Command_result::ok) ? warning_color : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", demolition->note.c_str());
+        ImGui::PopStyleColor();
+    } else if (odds != nullptr) {
         if (!odds->notes.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
             ImGui::TextWrapped("%s", odds->notes.front().c_str());
@@ -594,6 +602,7 @@ void Map_presenter::update_markers()
     m_markers.clear();
     add_fuel_markers();
     add_range_markers();
+    add_demolition_markers();
     add_move_markers();
     for (const Neighbor_hex& neighbor : m_source->get_neighbors()) {
         if (neighbor.use == Neighbor_use::move) {
@@ -671,6 +680,16 @@ void Map_presenter::add_range_markers()
         m_markers.push_back(Map_marker{.position = target, .shape = Map_marker_shape::dot, .color = range_color});
     }
     for (const Tile_coordinate position : range->other_hexes) {
+        m_markers.push_back(Map_marker{.position = position, .shape = Map_marker_shape::dot, .color = range_color});
+    }
+}
+
+void Map_presenter::add_demolition_markers()
+{
+    if (m_control == nullptr) {
+        return;
+    }
+    for (const Tile_coordinate position : m_control->get_demolition_hexes()) {
         m_markers.push_back(Map_marker{.position = position, .shape = Map_marker_shape::dot, .color = range_color});
     }
 }

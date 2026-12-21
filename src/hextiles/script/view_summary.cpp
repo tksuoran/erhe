@@ -393,6 +393,17 @@ auto make_view_summary(Game& game) -> nlohmann::json
         {"chance_text", terrain_odds->chance_text},
         {"note",        terrain_odds->note}
     };
+    summary["demolition_hexes"] = nlohmann::json::array();
+    for (const Tile_coordinate position : control.get_demolition_hexes()) {
+        summary["demolition_hexes"].push_back(to_json(position));
+    }
+    const Demolition_preview* const demolition = control.get_demolition_preview();
+    summary["demolition_preview"] = (demolition == nullptr) ? nlohmann::json{} : nlohmann::json{
+        {"target", to_json(demolition->target)},
+        {"now",    c_str(demolition->now)},
+        {"text",   demolition->text},
+        {"note",   demolition->note}
+    };
     const Attack_odds* const odds = control.get_attack_odds();
     summary["attack_odds"] = (odds == nullptr) ? nlohmann::json{} : nlohmann::json{
         {"unit",               odds->unit},

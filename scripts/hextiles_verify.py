@@ -41,7 +41,8 @@ Groups; without an --only-* option all of them run:
   --only-ranged  ranged attacks: the oracle window in its ranged mode against the values of hextiles_sim, and a game in which
                  a gun fires from the map: the range, the odds before the shot, the explosion, the shot that is refused, and
                  what the other player is told; a unit that hides in sight of the other player, and is disbanded;
-                 a road, a fortress and a bridge that are built with the keys and the buttons; a gun that breaks the road
+                 a road, a fortress and a bridge that are built with the keys and the buttons; a gun that breaks the road;
+                 Engineers that demolish the fortress with Shift and a right click
   --only-agents  hextiles_agent processes, which have to be beside hextiles, driven through standard input and output against a host that
                  observes: the protocol and the tools before the game, a game of two agents to a winner with a lost connection and a process
                  that is killed and started again, a capture, a refused agent, a bot process; what the results name is compared with the replay
@@ -2642,12 +2643,37 @@ def check_terrain_damage(host, client):
     check(len(client.play()["reports"]) == report_count, "the client, which sees neither, is told nothing")
 
 
+def check_shift_demolition(host, client):
+    """Engineers next to the fortress mark what they can demolish with Shift, and Shift and a right click turns the fortress into plain (rule R25)."""
+    fortress = list(BUILDING_HEXES[2])
+    engineers = [unit for unit in units_of_type(host.view, "Engineers") if distance(host.view, unit["location"], fortress) == 1]
+    check(len(engineers) > 0, f"Engineers stand next to the fortress at {fortress}")
+    builder = engineers[0]
+    select_unit(host, builder)
+    view = host.play({"hold_shift": True}, map_view(3.0, center=builder["location"]), point_hex(fortress))
+    host.screenshot("64_shift_demolition")
+    check(fortress in view["demolition_hexes"] and len(view["demolition_hexes"]) <= 7 and view["fire_range"] is None,
+          f"with Shift the map marks {len(view['demolition_hexes'])} hexes to demolish, the fortress too: {view['demolition_hexes']}")
+    check(view["demolition_preview"] is not None and view["demolition_preview"]["text"] == "Demolish: fortress -> plain" and view["terrain_odds"] is None,
+          f"and Hex Info tells what the fortress becomes: {view['demolition_preview']}")
+    far = next(hex for hex in ([fortress[0], fortress[1] + 2], [fortress[0], fortress[1] - 2]) if distance(view, builder["location"], hex) >= 2)
+    view = host.play(point_hex(far), click_hex(far, "right"))
+    check(view["demolition_preview"]["now"] == view["message"] == "The target is not next to the unit",
+          f"a hex further away can not be demolished, and the message says why: {view['message']}, {view['demolition_preview']}")
+    check(own_unit(view, builder["id"])["location"] == builder["location"], "and the Engineers stay where they are")
+    view = host.play(click_hex(fortress, "right"))
+    check(view["message"] == "" and terrain_tile(host, fortress) != FORTRESS_TILE, f"Shift and a right click demolish the fortress: tile {terrain_tile(host, fortress)}")
+    view = host.play({"hold_shift": False}, {"point_map": {"x": 5, "y": 5}})
+    check(view["demolition_hexes"] == [] and view["demolition_preview"] is None, "without Shift nothing is marked to demolish")
+
+
 def check_ranged(host, client, players):
     check_ranged_oracle(host)
     check_ranged_attack(host, client)
     check_hiding_and_disbanding(host, client)
     check_building(host, client)
     check_terrain_damage(host, client)
+    check_shift_demolition(host, client)
     for player in players:
         check(player.quit() == 0, f"{player.name} ends without a failed step")
 

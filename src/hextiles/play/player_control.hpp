@@ -43,6 +43,16 @@ public:
     Message_result result {Message_result::ok};
 };
 
+// What a demolition of the pointed hex would do, while Shift aims a unit that demolishes (rule R25)
+class Demolition_preview
+{
+public:
+    Tile_coordinate target{0, 0};
+    Command_result  now   {Command_result::ok};
+    std::string     text; // "Demolish: road -> broken road", or why not
+    std::string     note;
+};
+
 // How one player plays through a session: the selection, the commands to the selected unit, the orders that go on by
 // themselves, and the reports. One command at a time is on its way; until it is answered no other is sent.
 class Player_control : public Map_view_source
@@ -87,6 +97,8 @@ public:
     void demolish_at           (Tile_coordinate target); // ends the aim; a refusal is the message
     void cancel_demolition     ();
     [[nodiscard]] auto is_aiming_demolition() const -> bool;
+    void demolish_with_selected(Tile_coordinate target); // Shift and a right click (rule R25); a refusal is the message
+    [[nodiscard]] auto is_shift_demolition() const -> bool; // the any_hex aim demolishes with the selected unit, which can not fire
     void skip_selected         ();
     void toggle_sentry_selected();
     void cancel_selected_orders();
@@ -146,6 +158,8 @@ public:
     [[nodiscard]] auto get_attack_odds    () const -> const Attack_odds*;
     [[nodiscard]] auto get_pointed_odds   () const -> const Attack_odds*; // the same, when the pointer is on that hex
     [[nodiscard]] auto get_terrain_odds   () const -> const Terrain_odds*; // of the pointed hex, while the player aims at any hex; nullptr when none
+    [[nodiscard]] auto get_demolition_preview() const -> const Demolition_preview*; // of the pointed hex, while is_shift_demolition(); nullptr when none
+    [[nodiscard]] auto get_demolition_hexes() const -> std::span<const Tile_coordinate>; // the own hex and neighbors it can demolish now, while is_shift_demolition()
 
     // What the rules say to a command now; without a connection nobody has the turn
     [[nodiscard]] auto check(const Game_command& command) -> Command_result;
@@ -164,6 +178,10 @@ private:
     void update_move_area     (const Unit& unit);
     void update_move_fuel_risk(const Unit& unit);
     void update_fire_range(const Unit& unit);
+    void update_demolition_hexes(const Unit& unit);
+    void update_demolition_preview(const Unit& unit, Tile_coordinate target);
+    void demolish(const Unit& unit, Tile_coordinate target); // a refusal is the message
+    [[nodiscard]] auto wants_demolition(const Unit& unit) const -> bool;
     [[nodiscard]] auto has_visible_enemy(Tile_coordinate position) const -> bool;
     [[nodiscard]] auto get_attack_kind  (const Unit& unit, Tile_coordinate target) const -> Attack_kind; // ranged for an enemy in sight and in range
 
@@ -177,6 +195,10 @@ private:
     bool                                   m_has_odds{false};
     Terrain_odds                           m_terrain_odds;
     bool                                   m_has_terrain_odds{false};
+    Demolition_preview                     m_demolition_preview;
+    bool                                   m_has_demolition_preview{false};
+    std::array<Tile_coordinate, direction_count + 1> m_demolition_hexes;
+    std::size_t                            m_demolition_hex_count{0};
     Fire_aim                               m_fire_aim{Fire_aim::enemies_in_sight};
     std::optional<Tile_coordinate>         m_pointed_hex;
     std::optional<Tile_coordinate>         m_odds_target; // the last pointed hex with a visible enemy

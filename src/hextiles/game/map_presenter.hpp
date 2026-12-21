@@ -77,6 +77,7 @@ private:
     void odds_notes_text   () const;
     void update_markers    ();
     void add_range_markers ();
+    void add_demolition_markers(); // rule R25, while Shift aims a unit that demolishes
     void add_fuel_markers  ();
     void add_move_markers  ();
     void update_fuel_range ();
