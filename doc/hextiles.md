@@ -1307,7 +1307,8 @@ comparison maps (Small_map, Continent, Sea, River, File: the map that `HEXTILES_
 `HEXTILES_FIRST_SEED` and `HEXTILES_SEED_COUNT`, 200 turns at most, and appends one JSON line per game to the file that
 `HEXTILES_BALANCE_OUTPUT` names: the definitions, map, seed, winner and last turn, for each player the types it built and lost
 in battles, and each attack and shot as attacker type, the defender type with the most hit points, ranged, city in the
-target hex, and the share of the full hit points that each side lost (a destroyed unit loses all of them). Run it with
+target hex, the share of the full hit points that each side lost (a destroyed unit loses all of them), and that share of the
+strongest defender alone. Run it with
 `--gtest_also_run_disabled_tests`; a Release build plays a game on the land maps in well under a second.
 
 ## Unit types of the tests

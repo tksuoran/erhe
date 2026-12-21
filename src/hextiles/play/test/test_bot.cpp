@@ -87,6 +87,7 @@ public:
     bool   has_city     {false};
     double attacker_loss{0.0};
     double defender_loss{0.0};
+    double main_loss    {0.0}; // of the defender with the most hit points alone
 };
 
 class Bot_game
@@ -206,6 +207,7 @@ class Battle_snapshot
 public:
     std::vector<std::pair<unit_id_t, int>> attackers; // hit points before
     std::vector<std::pair<unit_id_t, int>> defenders;
+    std::vector<std::pair<unit_id_t, int>> main_defender; // one entry
     Battle_record                          record;
 };
 
@@ -229,6 +231,7 @@ public:
     }
     out.attackers.clear();
     out.defenders.clear();
+    out.main_defender.clear();
     out.record.attacker_type = unit->type;
     out.record.defender_type = Unit_none;
     out.record.has_city      = false;
@@ -238,16 +241,17 @@ public:
             continue;
         }
         if ((other.location == target) && (other.player != player)) {
-            out.defenders.emplace_back(other.id, other.hit_points);
+            out.defenders.emplace_back(other.id, std::max(0, other.hit_points)); // a city fights on below 0 (R9)
             const bool is_city_unit = is_city(get_tiles(), other);
             out.record.has_city = out.record.has_city || is_city_unit;
             const int hit_points = get_tiles().get_unit_type(other.type).hit_points;
             if (!is_city_unit && (hit_points > strongest)) {
                 strongest                = hit_points;
                 out.record.defender_type = other.type;
+                out.main_defender.assign(1, out.defenders.back());
             }
         } else if (!out.record.is_ranged && (other.location == unit->location) && (other.player == player)) {
-            out.attackers.emplace_back(other.id, other.hit_points);
+            out.attackers.emplace_back(other.id, std::max(0, other.hit_points));
         }
     }
     if (out.record.is_ranged) {
@@ -258,6 +262,7 @@ public:
     }
     if (out.record.defender_type == Unit_none) {
         out.record.defender_type = state.find_unit(out.defenders.front().first)->type;
+        out.main_defender.assign(1, out.defenders.front());
     }
     return true;
 }
@@ -267,8 +272,9 @@ public:
     int lost = 0;
     int full = 0;
     for (const std::pair<unit_id_t, int>& entry : side) {
-        const Unit* unit = state.find_unit(entry.first);
-        lost += entry.second - ((unit != nullptr) ? std::max(0, unit->hit_points) : 0);
+        const Unit* unit  = state.find_unit(entry.first);
+        const int   after = (unit != nullptr) ? std::max(0, unit->hit_points) : 0;
+        lost += entry.second - after;
         full += (unit != nullptr) ? get_tiles().get_unit_type(unit->type).hit_points : entry.second;
     }
     return (full > 0) ? (static_cast<double>(lost) / static_cast<double>(full)) : 0.0;
@@ -330,6 +336,7 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
         if (is_battle) {
             snapshot.record.attacker_loss = get_side_loss(state, snapshot.attackers);
             snapshot.record.defender_loss = get_side_loss(state, snapshot.defenders);
+            snapshot.record.main_loss     = get_side_loss(state, snapshot.main_defender);
             out_game.battles.push_back(snapshot.record);
         }
         for (const Game_event& event : events) {
@@ -1017,7 +1024,7 @@ TEST_P(Balance_series, DISABLED_bot_against_itself)
         nlohmann::json battles = nlohmann::json::array();
         for (const Battle_record& battle : game.battles) {
             battles.push_back(nlohmann::json::array({name_of(battle.attacker_type), name_of(battle.defender_type), battle.is_ranged ? 1 : 0, battle.has_city ? 1 : 0,
-                std::round(battle.attacker_loss * 1000.0) / 1000.0, std::round(battle.defender_loss * 1000.0) / 1000.0}));
+                std::round(battle.attacker_loss * 1000.0) / 1000.0, std::round(battle.defender_loss * 1000.0) / 1000.0, std::round(battle.main_loss * 1000.0) / 1000.0}));
         }
         line["battles"] = battles;
         output << line.dump() << "\n";
