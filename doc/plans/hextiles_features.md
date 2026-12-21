@@ -144,6 +144,23 @@ Open: most fortresses of the bot are left before they are done, and its engineer
 
 Messages stay unused by the bot.
 
+The bot plans ahead (user, 2026-12-21: "Add bot siege plan. Bots should also proactively plan unit production"). Today each city picks the type that wins the most single
+fights in the open for its production time against the enemies the bot remembers (`Production_planner`); no plan of the bot asks for a type, so it builds no Artillery, Heavy Gun
+or HeliChop, and nothing uses R23 (no repair in a besieged city). B3 comes first, since B4 asks it for units. Measured like B1: the new bot against the bot before it, 80 games
+on the continent and 80 on the small map, sides and seeds swapped, and the series of `hextiles_balance.md` for what it builds and how cities fall.
+
+Step B3 (production by plan). The bot keeps a production plan: demands of its plans, each a type need (capturer, city defender, siege gun, carrier for a way, engineers for
+fields and roads, counter to the enemies it knows), a count, a place and a priority. Each turn the plans state their demands first; then every city whose product is done, or
+whose product no demand wants, takes the demand it fills soonest (production time of the city, R24 fields included, and way to the place), and the counter score of today
+fills what no demand asks for. A city changes its product only where R6 loses no progress, or for a defender. The transport demands of F9 and the defenders of B1 become
+demands of this plan. Settings: `make_settings_without_production_plan()` is the bot before it.
+
+Step B4 (siege). A siege group: the bot picks an enemy city by its worth against the cost to take it (garrison seen or remembered, R23, the way), and demands for it capturers,
+guns (Artillery, Heavy Gun) and a carrier where the way needs one (HeliChop for guns, by R26). The group gathers out of reach of the city, then takes the neighbor hexes so that
+no unit in the city repairs, the guns fire at the garrison, the others attack where the odds pay, and a capturer takes the city when it is empty. The group gives up when its
+losses pass the worth of the city, and its units go back to the other plans. Settings: `make_settings_without_siege()` is the bot before it. Its check: guns and HeliChops are
+built, and the share of cities taken by ground units goes up against the series of `hextiles_balance.md` "City package".
+
 Step F8 (`Transport_planner`, `Transport`) is built: `doc/hextiles.md` "Transport". By the definitions no tank fits into a helicopter (size 6, space 5).
 
 Step F9 (the bot crosses water) is built: `doc/hextiles.md` "Bot"; `make_settings_without_crossing()` is the bot that stays on its land. It wins 75 of 80 island games against that bot and is even with it on land.
