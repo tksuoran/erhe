@@ -118,10 +118,10 @@ void Map_presenter::update_view()
     );
     follow_selection();
     for (const Unit& unit : view.own_units) {
-        m_unit_tiles.set_unit_tile(unit.location, get_unit_tile(unit.location));
+        set_unit_tile(unit.location);
     }
     for (const Enemy_unit& unit : view.enemy_units) {
-        m_unit_tiles.set_unit_tile(unit.location, get_unit_tile(unit.location));
+        set_unit_tile(unit.location);
     }
     update_unit_marks();
     if ((m_selected_unit != no_unit_id) && (m_selected_unit == m_fuel_range.get_unit())) {
@@ -163,8 +163,15 @@ void Map_presenter::follow_selection()
 void Map_presenter::update_unit_tile(const Tile_coordinate position)
 {
     if (m_source->get_view()->is_visible(position)) {
-        m_unit_tiles.set_unit_tile(position, get_unit_tile(position));
+        set_unit_tile(position);
     }
+}
+
+void Map_presenter::set_unit_tile(const Tile_coordinate position)
+{
+    Unit_opacity      opacity   = Unit_opacity::full;
+    const unit_tile_t unit_tile = get_unit_tile(position, opacity);
+    m_unit_tiles.set_unit_tile(position, unit_tile, opacity);
 }
 
 void Map_presenter::set_time(const double time_s)
@@ -410,7 +417,7 @@ void Map_presenter::add_unit_sprite(
             .position     = position,
             .texel_offset = texel_offset,
             .shape        = m_tile_renderer.get_unit_shape(unit_tile),
-            .opacity      = opacity,
+            .opacity      = (mode == Unit_mode::low) ? (0.5f * opacity) : opacity, // hidden
             .unit_tile    = unit_tile
         }
     );
@@ -669,8 +676,9 @@ void Map_presenter::add_range_markers()
 }
 
 // The city when there is one, the unit when it is alone, and otherwise what kinds of units are there
-auto Map_presenter::get_unit_tile(const Tile_coordinate position) const -> unit_tile_t
+auto Map_presenter::get_unit_tile(const Tile_coordinate position, Unit_opacity& out_opacity) const -> unit_tile_t
 {
+    bool                                    are_all_hidden{true};
     const Player_view&                      view  = *m_source->get_view();
     const Tiles&                            tiles = *m_source->get_tiles();
     int                                     unit_count  {0};
@@ -686,6 +694,7 @@ auto Map_presenter::get_unit_tile(const Tile_coordinate position) const -> unit_
             city_tile = m_tile_renderer.get_single_unit_tile(player, type);
         }
         battle_type_players[unit_type.battle_type] = player + 1;
+        are_all_hidden = are_all_hidden && (mode == Unit_mode::low);
         if (unit_count == 0) {
             first_player = player;
             first_type   = type;
@@ -710,6 +719,7 @@ auto Map_presenter::get_unit_tile(const Tile_coordinate position) const -> unit_
     if (unit_count == 0) {
         return m_tile_renderer.get_special_unit_tile(no_unit_tile);
     }
+    out_opacity = are_all_hidden ? Unit_opacity::half : Unit_opacity::full;
     if (unit_count == 1) {
         return m_tile_renderer.get_single_unit_tile(tiles, first_player, first_type, first_mode);
     }

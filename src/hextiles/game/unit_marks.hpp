@@ -49,19 +49,23 @@ private:
         float           health  {1.0f};  // of the city, or else the least of the units
         bool            has_city{false};
         bool            can_move{false}; // any of the units
+        bool            is_on_sentry{false}; // any of the units
     };
 
     [[nodiscard]] auto get_health(unit_t type, int hit_points) const -> float; // 1 is without damage
 
-    void add_to_hex(const Player_view& view, Tile_coordinate position, unit_t type, int hit_points, bool can_move);
+    void add_to_hex(const Player_view& view, Tile_coordinate position, unit_t type, int hit_points, bool can_move, bool is_on_sentry);
 
     void add_health_bar(float health, const Map_place& place, float opacity, std::vector<Map_sprite>& out_sprites) const;
-    void add_move_mark (const Map_place& place, float opacity, std::vector<Map_sprite>& out_sprites) const;
+    void add_move_mark  (const Map_place& place, float opacity, std::vector<Map_sprite>& out_sprites) const;
+    void add_sentry_mark(const Map_place& place, float opacity, std::vector<Map_sprite>& out_sprites) const;
+    void add_mark       (const Map_place& place, glm::ivec2 position, uint32_t color, Marker_icon marker, float opacity, std::vector<Map_sprite>& out_sprites) const; // a dot of SVG icons, else a box
 
     std::shared_ptr<const Tiles> m_tiles;
     View_settings           m_settings;
     std::vector<Map_sprite> m_hex_marks;
     std::vector<unit_id_t>  m_moving_units;                     // in the order of the ids
+    std::vector<unit_id_t>  m_sentry_units;                     // in the order of the ids
     unit_id_t               m_selected_unit         {no_unit_id};
     bool                    m_can_others_of_hex_move{false};    // of the hex of the selected unit, whose image is over their mark
     std::vector<Hex>        m_hexes;                            // scratch

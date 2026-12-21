@@ -731,6 +731,7 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
         static_cast<std::size_t>((tiles.last.y - tiles.first.y) + 1);
     const std::size_t                    layer_count    = (m_grid > 0) ? 3 : 2; // terrain, unit, grid
     constexpr uint32_t                   white          = 0xffffffffu;
+    constexpr uint32_t                   half_opacity   = 0x80808080u; // premultiplied
     constexpr uint32_t                   grid_color     = 0x44444444u;
     const glm::ivec2                     texel_pixels   = texels.size * m_terrain_scale;
     ERHE_VERIFY((texel_pixels.x <= m_texel_texture->get_width()) && (texel_pixels.y <= m_texel_texture->get_height()));
@@ -756,7 +757,8 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
             const glm::ivec2      position      = Map_projection::get_tile_corner(relative_tile) - texels.position;
             const unit_tile_t     unit_tile     = (m_unit_tiles != nullptr) ? m_unit_tiles->get_unit_tile(absolute_tile) : unit_tile_t{0};
             if ((unit_tile != 0) && !find_icon(unit_tile).has_value()) {
-                blit_texels(Tile_texture::tileset, unit_shapes[unit_tile], position, white);
+                const bool is_half = (m_unit_tiles->get_opacity(absolute_tile) == Unit_opacity::half);
+                blit_texels(Tile_texture::tileset, unit_shapes[unit_tile], position, is_half ? half_opacity : white);
             }
             if (m_grid > 0) {
                 blit_texels(Tile_texture::tileset, grid_shape, position, grid_color);
@@ -804,9 +806,11 @@ void Map_window::add_icons()
     for (int x = tiles.first.x; x <= tiles.last.x; ++x) {
         for (int y = tiles.first.y; y <= tiles.last.y; ++y) {
             const Tile_coordinate          relative_tile{static_cast<coordinate_t>(x), static_cast<coordinate_t>(y)};
-            const std::optional<Tile_unit> unit = find_icon(m_unit_tiles->get_unit_tile(wrap(m_projection.get_center_tile() + relative_tile)));
+            const Tile_coordinate          absolute_tile = wrap(m_projection.get_center_tile() + relative_tile);
+            const std::optional<Tile_unit> unit          = find_icon(m_unit_tiles->get_unit_tile(absolute_tile));
             if (unit.has_value()) {
-                add_icon(unit.value(), glm::vec2{Map_projection::get_tile_corner(relative_tile)}, 1.0f, 1.0f);
+                const float opacity = (m_unit_tiles->get_opacity(absolute_tile) == Unit_opacity::half) ? 0.5f : 1.0f;
+                add_icon(unit.value(), glm::vec2{Map_projection::get_tile_corner(relative_tile)}, 1.0f, opacity);
             }
         }
     }
@@ -848,9 +852,40 @@ void Map_window::add_marker_icon(const Tile_coordinate position, const Marker_ic
     );
 }
 
+// The outline and then the line, at the place and the opacity of the sprite
+void Map_window::add_sprite_marker(const Map_sprite& sprite)
+{
+    if (!uses_marker_icons()) {
+        return;
+    }
+    for_each_copy(
+        sprite.position, 2,
+        [this, &sprite](const glm::ivec2 corner) -> void {
+            for (const Marker_layer layer : {Marker_layer::outline, Marker_layer::line}) {
+                const Unit_icon icon = m_unit_icons.get_marker(sprite.marker.value(), layer);
+                m_sprite_quads.push_back(
+                    Zoom_quad{
+                        .window_position = glm::round(m_projection.texel_to_window(glm::vec2{corner} + sprite.texel_offset)),
+                        .source_position = icon.position,
+                        .source_size     = icon.size,
+                        .opacity         = sprite.opacity,
+                        .scale           = 1.0f / m_unit_icons.get_render_zoom(),
+                        .tint            = sprite.fill,
+                        .texture         = Zoom_texture::icons
+                    }
+                );
+            }
+        }
+    );
+}
+
 void Map_window::add_quads(const std::span<const Map_sprite> sprites)
 {
     for (const Map_sprite& sprite : sprites) {
+        if (sprite.marker.has_value()) {
+            add_sprite_marker(sprite);
+            continue;
+        }
         const std::optional<Tile_unit> icon = find_icon(sprite.unit_tile);
         const int margin_in_tiles = 2 + static_cast<int>(std::max(
             std::abs(sprite.texel_offset.x) / static_cast<float>(Tile_shape::interleave_width),

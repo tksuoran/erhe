@@ -143,6 +143,7 @@ public:
     uint32_t         fill        {0};          // 0xAABBGGRR of a rectangle, with an alpha of 0xff; 0 is the image
     float            scale       {1.0f};       // of the image, from its top left corner; 1 or 0.5 for a unit
     unit_tile_t      unit_tile   {0};          // of an image of a unit, which can be an icon then
+    std::optional<Marker_icon> marker;         // drawn from markers.svg in the color of fill; only with marker icons
 };
 
 // A text over the sprites, in the resolution of the window
@@ -273,6 +274,7 @@ private:
     void blit_texels  (Tile_texture texture, Pixel_coordinate shape, glm::ivec2 position, uint32_t color) const; // position in texels of m_texel_texture
     void render_texels(erhe::graphics::Command_buffer& command_buffer);
     void render_zoomed(erhe::graphics::Command_buffer& command_buffer);
+    void add_sprite_marker(const Map_sprite& sprite); // of Map_sprite::marker
     void add_quads    (std::span<const Map_sprite> sprites);
     void add_icon     (const Tile_unit& unit, glm::vec2 texel_position, float scale, float opacity);
     void add_icons    (); // of the units that are tiles

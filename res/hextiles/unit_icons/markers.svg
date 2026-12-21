@@ -13,6 +13,10 @@
   <g id="corners"         fill="none" stroke="#fff" stroke-width="0.8" stroke-linecap="round"><use href="#corners_path"/></g>
   <circle id="dot_outline" cx="4.6" cy="2.3" r="1.0" fill="#000"/>
   <circle id="dot"         cx="4.6" cy="2.3" r="0.7" fill="#fff"/>
+  <circle id="mark_nw_outline" cx="3.5"  cy="2.5" r="1.5" fill="#000"/>
+  <circle id="mark_nw"         cx="3.5"  cy="2.5" r="1.1" fill="#fff"/>
+  <circle id="mark_ne_outline" cx="10.5" cy="2.5" r="1.5" fill="#000"/>
+  <circle id="mark_ne"         cx="10.5" cy="2.5" r="1.1" fill="#fff"/>
   <g id="edge_0_outline" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"><use href="#edge_0_path"/></g>
   <g id="edge_0"         fill="none" stroke="#fff" stroke-width="0.8" stroke-linecap="round"><use href="#edge_0_path"/></g>
   <g id="edge_1_outline" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"><use href="#edge_1_path"/></g>

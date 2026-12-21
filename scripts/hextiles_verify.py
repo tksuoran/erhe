@@ -1958,6 +1958,32 @@ def check_svg_icons(host):
     toggle_marks(host, "Use SVG Icons")
 
 
+def check_hidden_and_sentry(host):
+    """A hidden unit is drawn at half opacity; a unit on sentry has a gray dot in its north east corner, an SVG dot with Use SVG Icons."""
+    placed = []
+    for settler in units_of_type(host.view, "Settler")[:2]:
+        select_unit(host, settler)
+        move = next(n["location"] for n in host.view["neighbors"] if n["use"] == "move")
+        host.play(click_hex(move, "right"), {"wait": {"animating": False}})
+        placed.append(own_unit(host.view, settler["id"]))
+    city = cities(host.view)[0]
+    away = {"point_map": {"x": 5, "y": 5}}
+    for unit, key, field, name in ((placed[0], "h", "is_low", "hidden"), (placed[1], "f", "is_on_sentry", "sentry")):
+        select_unit(host, city)
+        before = map_image(host, f"44_before_{name}", map_view(4.4, center=unit["location"]), away)
+        select_unit(host, own_unit(host.view, unit["id"]))
+        host.play({"key": key}, {"wait": {"animating": False}})
+        check(own_unit(host.view, unit["id"])[field], f"the settler is {name}")
+        select_unit(host, city)
+        after = map_image(host, f"44_{name}", map_view(4.4, center=unit["location"]), away)
+        x, y = map_center(host.view["map_window"]["size"])
+        check((before != after).any(axis=2)[y - 26:y + 26, x - 31:x + 31].any(), f"the image of the {name} settler has changed")
+    toggle_marks(host, "Use SVG Icons")
+    host.play(map_view(8.0, center=placed[1]["location"]), away)
+    host.screenshot("44_sentry_icons")
+    toggle_marks(host, "Use SVG Icons")
+
+
 def check_fuel_range(host):
     select_unit(host, units_of_type(host.view, "Settler")[0])
     check(host.view["marks"]["fuel_range"] is None, "a settler has no fuel range")
@@ -2031,6 +2057,7 @@ def check_marks_game(host):
     check_marks(host)
     check_products(host)
     check_svg_icons(host)
+    check_hidden_and_sentry(host)
     check_fuel_range(host)
     leave_game(host)
 

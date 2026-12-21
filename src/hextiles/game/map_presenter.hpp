@@ -67,7 +67,8 @@ public:
     [[nodiscard]] auto get_distance(Tile_coordinate position) const -> std::optional<int>; // from the selected unit; empty for its own hex
 
 private:
-    [[nodiscard]] auto get_unit_tile(Tile_coordinate position) const -> unit_tile_t; // of the units that are no sprites
+    [[nodiscard]] auto get_unit_tile(Tile_coordinate position, Unit_opacity& out_opacity) const -> unit_tile_t; // of the units that are no sprites
+    void set_unit_tile(Tile_coordinate position); // into m_unit_tiles
     [[nodiscard]] auto is_standing  (const Unit& unit) const -> bool; // and its carrier does not slide
 
     void terrain_text      (Tile_coordinate position) const;

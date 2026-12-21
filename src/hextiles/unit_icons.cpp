@@ -45,7 +45,9 @@ constexpr std::array<std::array<const char*, 2>, static_cast<std::size_t>(Marker
     {"edge_2_outline",  "edge_2" },
     {"edge_3_outline",  "edge_3" },
     {"edge_4_outline",  "edge_4" },
-    {"edge_5_outline",  "edge_5" }
+    {"edge_5_outline",  "edge_5" },
+    {"mark_nw_outline", "mark_nw"},
+    {"mark_ne_outline", "mark_ne"}
 }};
 
 [[nodiscard]] auto get_icon_size(const float zoom, const Icon_size size) -> glm::ivec2

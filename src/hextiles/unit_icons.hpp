@@ -45,6 +45,8 @@ enum class Marker_icon : unsigned int {
     edge_south,
     edge_south_west,
     edge_north_west,
+    unit_mark_north_west, // on a unit: it can still move
+    unit_mark_north_east, // on a unit: on sentry
     count
 };
 

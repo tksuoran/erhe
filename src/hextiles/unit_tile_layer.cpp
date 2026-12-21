@@ -9,6 +9,12 @@ void Unit_tile_layer::reset(const int width, const int height, const unit_tile_t
     m_width  = width;
     m_height = height;
     m_unit_tiles.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), unit_tile);
+    m_opacities .assign(m_unit_tiles.size(), Unit_opacity::full);
+}
+
+auto Unit_tile_layer::get_opacity(const Tile_coordinate position) const -> Unit_opacity
+{
+    return m_opacities[get_index(position)];
 }
 
 auto Unit_tile_layer::get_unit_tile(const Tile_coordinate position) const -> unit_tile_t
@@ -16,9 +22,11 @@ auto Unit_tile_layer::get_unit_tile(const Tile_coordinate position) const -> uni
     return m_unit_tiles[get_index(position)];
 }
 
-void Unit_tile_layer::set_unit_tile(const Tile_coordinate position, const unit_tile_t unit_tile)
+void Unit_tile_layer::set_unit_tile(const Tile_coordinate position, const unit_tile_t unit_tile, const Unit_opacity opacity)
 {
-    m_unit_tiles[get_index(position)] = unit_tile;
+    const std::size_t index = get_index(position);
+    m_unit_tiles[index] = unit_tile;
+    m_opacities [index] = opacity;
 }
 
 auto Unit_tile_layer::get_index(const Tile_coordinate position) const -> std::size_t

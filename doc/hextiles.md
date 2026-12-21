@@ -118,7 +118,7 @@ The View menu of the menu bar has what else the map shows, all on at first but t
 
 | View | Shows |
 | --- | --- |
-| Move Point Marks | A light blue dot in the upper left corner of each own unit that can still move in this turn: it has the move points for a step, or an attack, that it could take now, and does not build. Skipped units and those on sentry or on their way have it too. A hex with several units has it when any of them can. Nobody has one during the turns of others |
+| Move Point Marks | A light blue dot in the upper left corner of each own unit that can still move in this turn: it has the move points for a step, or an attack, that it could take now, and does not build. Skipped units and those on sentry or on their way have it too. A hex with several units has it when any of them can. Nobody has one during the turns of others. A unit on sentry has a middle gray dot in the upper right corner at all times, and a hidden unit (H) is drawn at half opacity; a hex of several units only when all are hidden. With Use SVG Icons both dots are round vector dots with a black outline |
 | Health Bars | The hit points of each own unit, from green over yellow to red. A hex with a city has the bar of the city, and one with several units that of the one with the smallest share left. Enemies in sight have bars in a game with Show Enemy Health. An observer and a replay show the bars of all units whose hit points the view has |
 | City Production | On each own city that makes something, the image of the product in half size, on black in place of the windows of the city, and above the health bar an amber bar for how much of it is done; it is full while the product waits for room. A selected unit in the city covers both. An observer and a replay show those of all cities |
 | City Names | The names of the known cities, also of the free ones, below their hexes; an observer and a replay show those of all. They are left out where the text would be smaller than 9 pixels, below a zoom of 1.5 |
@@ -1234,7 +1234,9 @@ hex under the pointer (with `Pixel_lookup`), the markers, the sprites and the te
 from the top left of the window; texels count from the middle of the center tile. The hex under the pointer is the one at the center of the pixel. The wheel
 zooms around the pointer, the keys `.` and `,` around the center of the window.
 
-The health bars and the move point marks (`Unit_marks`, `game/unit_marks.hpp`) are sprites too, rectangles of whole texels with a color in place of the image. Those of a unit that is a sprite have its place and
+The health bars, the move point marks and the sentry marks (`Unit_marks`, `game/unit_marks.hpp`) are sprites too, rectangles of whole texels with a color in place of the image;
+with marker icons the two marks are `Map_sprite::marker` dots of `markers.svg` (`mark_nw`, `mark_ne`) in the color of the sprite. The half opacity of hidden units is
+`Unit_opacity` of `Unit_tile_layer` for the units that are tiles, and half the opacity of a unit that is a sprite. Those of a unit that is a sprite have its place and
 its opacity and come right after it; those of the hexes (`Map_window::set_marks()`) are made when the view, the selection or the settings change and when a slide ends. They are inside of the outline of the hex, which the markers use.
 The lines of the move area (`Move_area` of `Map_view_source`, made by `Player_control::update_move_area()` with a `Reach_map`) are markers like those of the
 firing range; its tint (`Map_window::set_tinted_hexes()`) is the terrain of each hex drawn once more over itself in the first pass, with a premultiplied color
