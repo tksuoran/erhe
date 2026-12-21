@@ -212,6 +212,25 @@ TEST_F(Bot_decision, remembers_the_damage_of_an_enemy)
     EXPECT_TRUE(memory.get_notes().empty());
 }
 
+// Rule R9: damage below 0 does nothing more to a city while it has defenders
+TEST_F(Bot_decision, remembers_a_city_below_0_hit_points)
+{
+    set_terrain(field, find_city_terrain(4));
+    const unit_t    city_type = get_tiles().get_city_unit_type(4);
+    const unit_id_t city      = add(1, city_type, field);
+    static_cast<void>(add(1, mech_inf, field));
+    static_cast<void>(add(0, infantry_unit_type, state.map.neighbor(field, direction_south)));
+    Player_view view;
+    make_player_view(get_tiles(), state, 0, {}, view);
+    const int amount = get_tiles().get_unit_type(city_type).hit_points + 5;
+    view.events.push_back(Known_event{.type = Event_type::unit_damaged, .player = 1, .unit = city, .unit_type = city_type, .amount = amount});
+
+    Enemy_memory memory;
+    memory.update(get_tiles(), view);
+    memory.add_damage(view);
+    EXPECT_EQ(memory.get_hit_points(get_tiles(), city, city_type), -5);
+}
+
 // Rule R22
 TEST_F(Bot_decision, knows_the_hit_points_that_the_game_shows)
 {
@@ -347,11 +366,24 @@ TEST_F(Bot_fire, without_firing_it_is_the_bot_from_before)
 
 TEST_F(Bot_fire, goes_to_a_hex_in_range_and_not_next_to_the_enemy)
 {
-    static_cast<void>(place(buggy)); // wins a close attack
+    static_cast<void>(place(heavy_panzer)); // a close attack loses as much as it takes; a shot takes 5 % of it
     const unit_id_t gun = add(0, heavy_panzer, Tile_coordinate{10, 14}); // range 4
     Bot bot{get_tiles(), 1, 0};
     EXPECT_EQ(count_shots(get_commands(bot), gun), 2);
     EXPECT_EQ(state.map.distance(state.find_unit(gun)->location, target), 4);
+}
+
+TEST_F(Bot_fire, leaves_out_a_shot_that_takes_less_than_the_least_share)
+{
+    static_cast<void>(place(buggy)); // a shot of a heavy panzer takes 4 % of it
+    const unit_id_t gun = add(0, heavy_panzer, Tile_coordinate{10, 14});
+    const Game_state start = state;
+    Bot bot{get_tiles(), 1, 0};
+    EXPECT_EQ(count_shots(get_commands(bot), gun), 0);
+
+    state = start;
+    Bot any_shot_bot{get_tiles(), 1, 0, Bot_settings{.least_shot_share = 0.01}};
+    EXPECT_EQ(count_shots(get_commands(any_shot_bot), gun), 2);
 }
 
 TEST_F(Bot_fire, goes_home_without_ammunition)
@@ -547,6 +579,7 @@ protected:
     static constexpr unit_t    submarine  = 22;
     static constexpr unit_t    destroyer  = 17;
     static constexpr unit_t    battleship = 20;
+    static constexpr unit_t    transport  = 21;
     static constexpr unit_t    settler    = 1;
 
     const Tile_coordinate two_south  {10, 14};
@@ -701,7 +734,7 @@ TEST_F(Bot_submarine, stays_up_where_only_that_reaches_the_enemy)
 {
     const unit_id_t boat = add_resting(submarine, {10, 8});
     static_cast<void>(add_resting(destroyer, {0, 8}));
-    static_cast<void>(add(1, battleship, {10, 12})); // 4 hexes away, and nobody who could come
+    static_cast<void>(add(1, transport, {10, 12})); // 4 hexes away, and nobody who could come
     state.units.back().mode = Unit_mode::normal;
     static_cast<void>(add_resting(destroyer, {11, 9})); // sees it
     const std::vector<Game_command> commands = play_round_of();

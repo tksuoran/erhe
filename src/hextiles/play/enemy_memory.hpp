@@ -35,7 +35,7 @@ public:
     void add_damage(const Player_view& view);
 
     [[nodiscard]] auto get_notes     () const -> const std::map<unit_id_t, Enemy_note>&;
-    [[nodiscard]] auto get_hit_points(const Tiles& tiles, unit_id_t id, unit_t type) const -> int; // those of a new unit less the damage, at least 1
+    [[nodiscard]] auto get_hit_points(const Tiles& tiles, unit_id_t id, unit_t type) const -> int; // those of a new unit less the damage; at least 1, but for a city
     [[nodiscard]] auto has_lost_all  (const Tiles& tiles, unit_id_t id, unit_t type) const -> bool; // the damage is as much as the hit points of a new unit
 
 private:

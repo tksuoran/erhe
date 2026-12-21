@@ -64,7 +64,7 @@ public:
 
     void start_round();
 
-    // Whether a shot of the unit does anything to the target
+    // Whether a shot of the unit takes at least least_shot_share of a unit of the target
     [[nodiscard]] auto can_hurt(const Force& force, const Attacker& shooter, const Force& target) -> bool;
 
     // The attackers one after another, first the shots and then the attacks, the best first, against a target that keeps its
@@ -117,11 +117,11 @@ private:
     [[nodiscard]] auto get_outcome  (const Force_state& force, const Attacker& attacker, const Force_state& defender) -> const Battle_outcome&;
     [[nodiscard]] auto get_battle   (const Force_state& attacker, const Force_state& defender) -> const Battle_outcome&;
     [[nodiscard]] auto get_shot     (const Force_state& force, std::size_t shooter, const Force_state& defender) -> const Battle_outcome&;
-    [[nodiscard]] static auto is_harmless(const Battle_outcome& outcome) -> bool;
+    [[nodiscard]] auto is_harmless  (const Battle_outcome& outcome, const Force_state& defender) const -> bool; // less than least_shot_share of each unit
     [[nodiscard]] auto get_loss     (const Force_state& force) const -> double;
     static void        add_outcomes (const std::vector<Battle_unit>& units, const Battle_side_estimate& side, std::vector<Outcome>& out_outcomes);
     static void        start        (const Force& force, Force_state& out_state);
-    static void        apply        (std::span<const Outcome> outcomes, Force_state& force);
+    void               apply        (std::span<const Outcome> outcomes, Force_state& force) const;
     static auto        has_survivors(const Force_state& force) -> bool;
     static void        add_to_key   (const Force_state& force, std::vector<int>& key);
     static void        get_alive    (const Force_state& force, std::vector<Battle_unit>& out_units);

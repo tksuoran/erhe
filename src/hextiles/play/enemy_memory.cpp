@@ -67,7 +67,9 @@ auto Enemy_memory::get_hit_points(const Tiles& tiles, const unit_id_t id, const 
 {
     const std::map<unit_id_t, Enemy_note>::const_iterator i      = m_notes.find(id);
     const int                                             damage = (i != m_notes.end()) ? i->second.damage : 0;
-    return std::max(1, tiles.get_unit_type(type).hit_points - damage);
+    const Unit_type& unit_type  = tiles.get_unit_type(type);
+    const int        hit_points = unit_type.hit_points - damage;
+    return (unit_type.city_size > 0) ? hit_points : std::max(1, hit_points); // a city fights on below 0 (rule R9)
 }
 
 auto Enemy_memory::has_lost_all(const Tiles& tiles, const unit_id_t id, const unit_t type) const -> bool

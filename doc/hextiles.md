@@ -546,7 +546,7 @@ How it uses ways, each a value of `Bot_settings`; `make_distance_settings()` is 
   home and 2 more; one that can not get home any more goes on with the fuel it has. With `by_distance` it takes the nearest city and the distance to it.
 
 What the bot knows: `Enemy_memory` keeps where each enemy was seen last, and the damage that the events of the view took from
-it, less what a unit in a city can have repaired. Everything else about an enemy is taken to be as in a new unit.
+it, less what a unit in a city can have repaired; a city can be below 0 (rule R9), where more damage does nothing. Everything else about an enemy is taken to be as in a new unit.
 
 Attacks, with `Attack_policy::oracle`:
 
@@ -557,7 +557,7 @@ Attacks, with `Attack_policy::oracle`:
 - The units next to a target and those that can fire at it are valued as a group, first the shots, which lose nothing, then the
   attacks one after another, the best first. So two attacks that do nothing alone can pay together. Before each command the bot
   makes the first shot or attack of the best group that promises more than 0.5, or 0.1 when it begins with a shot, and values
-  again with what happened. A shot that does nothing to the target is left out, so it wastes no ammunition.
+  again with what happened. A shot that takes less than 5 % (`least_shot_share`) of the hit points of each unit in the target hex is left out, so it wastes no ammunition.
 - A unit with no attack to make, in this order: in an own city it stays until it is repaired while an enemy within 6 hexes
   would win against it; with less than half of its hit points and such an enemy it goes home; the only defender of a city
   stays while an enemy is within 6 hexes; a unit without ammunition goes home and stays there until it has some; a land unit goes to

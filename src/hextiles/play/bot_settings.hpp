@@ -90,6 +90,7 @@ public:
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this
     double            least_shot_value {0.1};  // the same for the shots of a round, that cost ammunition only
+    double            least_shot_share {0.05}; // of the hit points of a unit in the target hex; a shot that takes less from each wastes its ammunition
     int               sample_count     {24};   // of an estimate with a stack
     int               gather_distance  {4};    // own units this near to a target count on each other
     int               gather_rounds    {2};    // with Target_policy::by_way added to the rounds of the way to an enemy

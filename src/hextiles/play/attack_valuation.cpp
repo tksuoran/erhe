@@ -9,8 +9,7 @@ namespace hextiles {
 
 namespace {
 
-constexpr int    shot_key     = -2;   // no terrain, which is what the key of a battle begins with
-constexpr double least_damage = 0.02; // expected, in hit points; a shot that does less wastes its ammunition
+constexpr int shot_key = -2; // no terrain, which is what the key of a battle begins with
 
 }
 
@@ -87,13 +86,20 @@ auto Attack_valuation::get_shot(const Force_state& force, const std::size_t shoo
     return outcome;
 }
 
-auto Attack_valuation::is_harmless(const Battle_outcome& outcome) -> bool
+auto Attack_valuation::is_harmless(const Battle_outcome& outcome, const Force_state& defender) const -> bool
 {
-    double damage = 0.0;
-    for (const Outcome& unit : outcome.defenders) {
-        damage += unit.destroyed + unit.lost_hit_points;
+    std::size_t index = 0;
+    for (const State& state : defender.units) {
+        if (!state.alive) {
+            continue;
+        }
+        const Outcome& unit       = outcome.defenders[index++];
+        const double   hit_points = static_cast<double>(m_tiles.get_unit_type(state.valued.unit.type).hit_points);
+        if ((unit.destroyed + (unit.lost_hit_points / hit_points)) >= m_settings.least_shot_share) {
+            return false;
+        }
     }
-    return damage < least_damage;
+    return true;
 }
 
 auto Attack_valuation::can_hurt(const Force& force, const Attacker& shooter, const Force& target) -> bool
@@ -101,7 +107,7 @@ auto Attack_valuation::can_hurt(const Force& force, const Attacker& shooter, con
     m_forces.resize(std::max<std::size_t>(m_forces.size(), 1));
     start(force,  m_forces[0]);
     start(target, m_target);
-    return !is_harmless(get_shot(m_forces[0], shooter.unit, m_target));
+    return !is_harmless(get_shot(m_forces[0], shooter.unit, m_target), m_target);
 }
 
 auto Attack_valuation::get_battle(const Force_state& attacker, const Force_state& defender) -> const Battle_outcome&
@@ -157,7 +163,7 @@ void Attack_valuation::add_outcomes(const std::vector<Battle_unit>& units, const
 }
 
 // A unit goes on with its expected hit points, or not at all when it is more likely destroyed than not
-void Attack_valuation::apply(const std::span<const Outcome> outcomes, Force_state& force)
+void Attack_valuation::apply(const std::span<const Outcome> outcomes, Force_state& force) const
 {
     std::size_t index = 0;
     for (State& state : force.units) {
@@ -173,7 +179,8 @@ void Attack_valuation::apply(const std::span<const Outcome> outcomes, Force_stat
         }
         const double lost_hit_points = outcome.lost_hit_points / (1.0 - outcome.destroyed);
         state.damage                += lost_hit_points;
-        state.valued.unit.hit_points = std::max(1, state.valued.unit.hit_points - static_cast<int>(std::lround(lost_hit_points)));
+        const int least_hit_points   = (m_tiles.get_unit_type(state.valued.unit.type).city_size > 0) ? 0 : 1; // a city fights on at 0 (rule R9)
+        state.valued.unit.hit_points = std::max(std::min(least_hit_points, state.valued.unit.hit_points), state.valued.unit.hit_points - static_cast<int>(std::lround(lost_hit_points)));
     }
 }
 
@@ -205,7 +212,7 @@ auto Attack_valuation::evaluate(const std::span<const Force> forces, const std::
         start(target, m_target);
         const Battle_outcome& outcome  = get_outcome(force, attackers[i], m_target);
         const bool            is_close = attackers[i].kind == Attack_kind::close;
-        if (!is_close && is_harmless(outcome)) {
+        if (!is_close && is_harmless(outcome, m_target)) {
             continue;
         }
         m_first_attack = force;
