@@ -576,6 +576,24 @@ auto Bot::plan_approach(const Unit& unit) -> std::optional<Approach>
     return best;
 }
 
+auto Bot::step_to_free_city(const Unit& unit) -> std::optional<Move_command>
+{
+    const Game_state& state = m_known.get_state();
+    const Unit_type&  type  = m_tiles.get_unit_type(unit.type);
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        const Tile_coordinate position = state.map.neighbor(unit.location, direction);
+        const Move_command step{.unit = unit.id, .target = position};
+        if (!is_capture_target(position) || has_enemy_at(position) || !can_enter_terrain(type, position) || is_step_refused(unit, position) || (m_known.check(m_tiles, step) != Command_result::ok)) {
+            continue;
+        }
+        const terrain_t terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(position));
+        if (get_threat(unit, position, terrain, m_settings.remembered_turns) <= m_settings.least_value) {
+            return step;
+        }
+    }
+    return std::nullopt;
+}
+
 auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optional<Game_command>
 {
     const Game_state& state       = m_known.get_state();
@@ -599,8 +617,13 @@ auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optio
             return step;
         }
     }
-    if (is_capturer(type)) {
+    if (is_bot_capturer(type, m_settings.gun_use)) {
         const std::optional<Move_command> capture_step = plan_goal_step(unit, Goal_kind::capture, Goal_kind::capture);
+        if (capture_step.has_value()) {
+            return capture_step;
+        }
+    } else if (is_capturer(type)) {
+        const std::optional<Move_command> capture_step = step_to_free_city(unit);
         if (capture_step.has_value()) {
             return capture_step;
         }
@@ -629,7 +652,15 @@ auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optio
             return step;
         }
     }
-    if (is_digging_in(unit)) {
+    // A siege gun with nothing to fire at waits in an own city
+    const bool is_kept = is_kept_back(type);
+    if (is_kept && !is_in_city) {
+        const std::optional<Move_command> step = step_home(unit);
+        if (step.has_value()) {
+            return step;
+        }
+    }
+    if (is_digging_in(unit) || is_kept) {
         return std::nullopt;
     }
     const std::optional<Move_command> explore_step = plan_goal_step(unit, Goal_kind::explore, Goal_kind::explore);

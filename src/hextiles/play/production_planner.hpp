@@ -101,6 +101,9 @@ private:
 // Land units that take cities, as opposed to ships and aircraft
 [[nodiscard]] auto is_capturer(const Unit_type& unit_type) -> bool;
 
+// A capturer that the bot plans with; with Gun_use_policy::kept_back no siege gun
+[[nodiscard]] auto is_bot_capturer(const Unit_type& unit_type, Gun_use_policy gun_use) -> bool;
+
 // Dives, as opposed to the types that hide on land
 [[nodiscard]] auto is_submarine(const Unit_type& unit_type) -> bool;
 

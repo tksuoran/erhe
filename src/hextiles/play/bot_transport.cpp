@@ -832,7 +832,7 @@ auto Bot::needs_capturer(const Unit& city, const std::ptrdiff_t capturer_count) 
     int count = 0;
     for (const Unit& unit : m_known.get_state().units) {
         const unit_t type = is_city(m_tiles, unit) ? unit.production : unit.type;
-        count += ((unit.player == m_player) && (unit.id != city.id) && (unit.carrier == no_unit_id) && is_capturer(m_tiles.get_unit_type(type)) && (m_crossings.land.find(unit.location) == region)) ? 1 : 0;
+        count += ((unit.player == m_player) && (unit.id != city.id) && (unit.carrier == no_unit_id) && is_bot_capturer(m_tiles.get_unit_type(type), m_settings.gun_use) && (m_crossings.land.find(unit.location) == region)) ? 1 : 0;
     }
     return target_count > count;
 }
@@ -845,7 +845,7 @@ auto Bot::find_cheap_capturer(const Tile_coordinate city) const -> unit_t
     const auto        can_drop   = [this](const unit_t id) -> bool { return (m_tiles.get_unit_type(id).flags & (1u << Unit_flags::bit_has_parachute)) != 0u; };
     for (unit_t id = 1; id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++id) {
         const Unit_type& type = m_tiles.get_unit_type(id);
-        if (!can_be_produced_at(m_tiles, state.map, type, city) || !is_capturer(type) || (type.tech_level > technology)) {
+        if (!can_be_produced_at(m_tiles, state.map, type, city) || !is_bot_capturer(type, m_settings.gun_use) || (type.tech_level > technology)) {
             continue;
         }
         const int time      = type.production_time;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bot_settings.hpp"
 #include "building.hpp"
 #include "coordinate.hpp"
 #include "types.hpp"
@@ -91,7 +92,7 @@ public:
     void add  (const Production_demand& demand);
 
     // Cities that make what a demand needs keep it; then each demand, the highest priority first, takes the free city that fills it soonest
-    void fill(const Tiles& tiles, const Game_state& state, int player, Region_map& regions, IProduction_chooser& chooser);
+    void fill(const Tiles& tiles, const Game_state& state, int player, Region_map& regions, IProduction_chooser& chooser, Gun_use_policy gun_use);
 
     [[nodiscard]] auto get_demands    () const -> const std::vector<Production_demand>&;
     [[nodiscard]] auto get_assignments() const -> const std::vector<Demand_assignment>&;
@@ -113,7 +114,7 @@ private:
 };
 
 // A type that fills the need of the demand
-[[nodiscard]] auto serves_demand(const Tiles& tiles, unit_t type, const Production_demand& demand) -> bool;
+[[nodiscard]] auto serves_demand(const Tiles& tiles, unit_t type, const Production_demand& demand, Gun_use_policy gun_use) -> bool;
 
 // Fires at cities from a distance and takes more from them than from units
 [[nodiscard]] auto is_siege_gun(const Unit_type& unit_type) -> bool;

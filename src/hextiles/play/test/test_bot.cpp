@@ -1052,6 +1052,12 @@ TEST_P(Bot_feature_comparison, DISABLED_gun_position)
     compare_with("Gun position", Bot_settings{.gun_position = Gun_position_policy::nearest}, Bot_settings{});
 }
 
+// Siege guns that take no cities, wait out of reach and idle in own cities, against guns used like capturers
+TEST_P(Bot_feature_comparison, DISABLED_gun_use)
+{
+    compare_with("Gun use", Bot_settings{.gun_use = Gun_use_policy::like_capturers}, Bot_settings{});
+}
+
 // Crossing water, where there is nothing to cross for
 TEST_P(Bot_feature_comparison, DISABLED_crossing)
 {

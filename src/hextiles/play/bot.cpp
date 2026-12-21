@@ -269,7 +269,7 @@ auto Bot::choose_production(const Unit& city, const Production_goal goal) -> uni
         if (!can_be_produced(type) || (type.tech_level > technology) || (type.cargo_space > 0) || (attack <= 0)) {
             continue;
         }
-        if ((goal == Production_goal::capture) && !is_capturer(type)) {
+        if ((goal == Production_goal::capture) && !is_bot_capturer(type, m_settings.gun_use)) {
             continue;
         }
         bool can_leave = false;
@@ -322,7 +322,7 @@ auto Bot::choose_by_need(const Unit& city) -> unit_t
             state.units.end(),
             [this, &city](const Unit& unit) -> bool {
                 const unit_t type = is_city(m_tiles, unit) ? unit.production : unit.type;
-                return (unit.player == m_player) && (unit.id != city.id) && is_capturer(m_tiles.get_unit_type(type));
+                return (unit.player == m_player) && (unit.id != city.id) && is_bot_capturer(m_tiles.get_unit_type(type), m_settings.gun_use);
             }
         );
         const Production_need need = needs_capturer(city, capturer_count) ? Production_need::capturer : Production_need::counter;
@@ -349,7 +349,7 @@ auto Bot::next_production() -> std::optional<Game_command>
             std::count_if(
                 state.units.begin(),
                 state.units.end(),
-                [this](const Unit& unit) -> bool { return (unit.player == m_player) && is_capturer(m_tiles.get_unit_type(unit.type)); }
+                [this](const Unit& unit) -> bool { return (unit.player == m_player) && is_bot_capturer(m_tiles.get_unit_type(unit.type), m_settings.gun_use); }
             )
         );
         unit_t wanted = Unit_none;
@@ -381,8 +381,7 @@ auto Bot::decide(const Unit& unit) -> std::optional<Game_command>
 {
     const Game_state& state       = m_known.get_state();
     const Unit_type&  type        = m_tiles.get_unit_type(unit.type);
-    const bool        capturer    = is_capturer(type);
-    if (capturer && is_capture_target(unit.location)) {
+    if (is_capturer(type) && is_capture_target(unit.location)) {
         return Capture_command{.unit = unit.id, .name = {}};
     }
     if (!can_act(m_tiles, state, unit)) {
@@ -414,7 +413,7 @@ auto Bot::decide(const Unit& unit) -> std::optional<Game_command>
     if (m_settings.attack == Attack_policy::oracle) {
         return decide_by_value(unit, type);
     }
-    if (capturer) {
+    if (is_bot_capturer(type, m_settings.gun_use)) {
         const std::optional<Move_command> capture_step = plan_goal_step(unit, Goal_kind::capture, Goal_kind::capture);
         if (capture_step.has_value()) {
             return capture_step;

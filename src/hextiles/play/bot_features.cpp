@@ -187,7 +187,7 @@ auto Bot::is_dispensable(const Unit& unit, const int capturer_count) const -> bo
     const Unit_type&  type  = m_tiles.get_unit_type(unit.type);
     if (
         (unit.player != m_player) || (type.city_size > 0) || (unit.carrier != no_unit_id) || (unit.cargo_used > 0) || (unit.building != Building::none) ||
-        m_refused_units.contains(unit.id) || is_assigned(unit.id) || is_kept_transport(type) || (is_capturer(type) && (capturer_count <= 1))
+        m_refused_units.contains(unit.id) || is_assigned(unit.id) || is_kept_transport(type) || (is_bot_capturer(type, m_settings.gun_use) && (capturer_count <= 1))
     ) {
         return false;
     }
@@ -244,7 +244,7 @@ auto Bot::next_disbanding() -> std::optional<Game_command>
 
     const int capturer_count = static_cast<int>(
         std::count_if(
-            state.units.begin(), state.units.end(), [this](const Unit& unit) -> bool { return (unit.player == m_player) && is_capturer(m_tiles.get_unit_type(unit.type)); }
+            state.units.begin(), state.units.end(), [this](const Unit& unit) -> bool { return (unit.player == m_player) && is_bot_capturer(m_tiles.get_unit_type(unit.type), m_settings.gun_use); }
         )
     );
     const bool  is_land_short = is_short_of_land_units(); // ships and aircraft make room for them

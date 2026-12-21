@@ -44,7 +44,7 @@ auto choose_siege_gun(const Tiles& tiles, const Game_state& state, const int pla
     return best;
 }
 
-auto serves_demand(const Tiles& tiles, const unit_t type_id, const Production_demand& demand) -> bool
+auto serves_demand(const Tiles& tiles, const unit_t type_id, const Production_demand& demand, const Gun_use_policy gun_use) -> bool
 {
     if ((type_id == Unit_none) || (type_id >= static_cast<unit_t>(tiles.get_unit_type_count()))) {
         return false;
@@ -56,7 +56,7 @@ auto serves_demand(const Tiles& tiles, const unit_t type_id, const Production_de
     switch (demand.need) {
         case Demand_need::type:      return type_id == demand.type;
         case Demand_need::defender:  return is_city_defender(type);
-        case Demand_need::capturer:  return is_capturer(type);
+        case Demand_need::capturer:  return is_bot_capturer(type, gun_use);
         case Demand_need::siege_gun: return is_siege_gun(type);
         case Demand_need::builder:   return can_build(type, demand.building);
         case Demand_need::ground:    return type.battle_type == Battle_type::bit_ground;
@@ -132,7 +132,7 @@ auto Production_demands::get_turns(
     return production + ((cost + move_points - 1) / move_points);
 }
 
-void Production_demands::fill(const Tiles& tiles, const Game_state& state, const int player, Region_map& regions, IProduction_chooser& chooser)
+void Production_demands::fill(const Tiles& tiles, const Game_state& state, const int player, Region_map& regions, IProduction_chooser& chooser, const Gun_use_policy gun_use)
 {
     m_assignments.clear();
     m_cities.clear();
@@ -176,7 +176,7 @@ void Production_demands::fill(const Tiles& tiles, const Game_state& state, const
         const Production_demand& demand = m_demands[index];
         m_candidates.clear();
         for (const Unit* const city : m_cities) {
-            if (!may_fill(*city, demand) || !serves_demand(tiles, city->production, demand)) {
+            if (!may_fill(*city, demand) || !serves_demand(tiles, city->production, demand, gun_use)) {
                 continue;
             }
             const std::optional<int> turns = get_turns(tiles, state, player, regions, *city, demand, city->production);
@@ -197,7 +197,7 @@ void Production_demands::fill(const Tiles& tiles, const Game_state& state, const
                 continue;
             }
             const unit_t type = chooser.choose(*city, demand);
-            if (!serves_demand(tiles, type, demand)) {
+            if (!serves_demand(tiles, type, demand, gun_use)) {
                 continue;
             }
             const int  lost_progress = city->production_progress - get_kept_progress(tiles, *city, type);

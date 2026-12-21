@@ -638,6 +638,11 @@ Other plans add their demands in `plan_production()` and read back with `find_as
 last turn. A siege gun is a land unit with a ranged attack and a city attack modifier above 10 (`is_siege_gun()`; Artillery and Heavy Gun of the shipped types), and `choose_siege_gun()`
 takes the one that takes the most from a city for its production time; the siege groups ask for them.
 
+With `Gun_use_policy::kept_back` (`gun_use`, the default) the bot keeps its siege guns away from the enemy. A siege gun is no capturer for the bot (`is_bot_capturer()`; the rules still let it
+capture): it gets no capture goal, counts toward no capture demand or capturer count of production, fills no capturer demand and is no fighter of a siege group. It takes only an empty city next
+to it that it enters in this turn and that no remembered enemy reaches (`step_to_free_city()`). A gun outside a group with nothing to fire at goes to an own city and waits there, instead of
+exploring or gathering near the enemies. `like_capturers` is the bot before.
+
 Siege groups, with `Siege_policy::groups` and `Attack_policy::oracle` (`play/bot_siege.cpp`, `play/siege.hpp`); `make_settings_without_siege()` is the bot without them. A group (`Siege_group`) takes one
 enemy city; the bot keeps `siege_groups` of them (1) and starts one in the first command of a turn when it has fewer:
 
@@ -652,12 +657,14 @@ enemy city; the bot keeps `siege_groups` of them (1) and starts one in the first
 - Its demands, at the gathering place (source `Demand_source::siege`): capturers for the fighters it lacks, siege guns for the guns it lacks, and the carrier while a gun in an own city has a way of more than 4 turns to the
   gathering place, or guns are lacking and the nearest own city is more than 12 hexes from it. With a carrier among the members such a gun goes by air (`Crossing_goal::siege`, a `Transport` whose landed units are free);
   carriers need crossing water on (`Crossing_policy`).
-- While it gathers, a member goes to the gathering place and stays within 2 hexes of it, or within 4 of the city. The group goes on when the gathered fighters and guns are worth `siege_force_ratio` times the cost and are at least
+- While it gathers, a member goes to the gathering place and stays within 2 hexes of it, or within 4 of the city. With `Gun_use_policy::kept_back` a gun waits instead at the hex nearest to the
+  gathering place, within 6 hexes of it, that no enemy remembered in the last `remembered_turns` reaches in its next turn and that is not nearer to the city than the gathering place, of these
+  where it stands, then the farthest from the city (`find_gun_wait_hex()`); like the other members when no such hex is found. The group goes on when the gathered fighters and guns are worth `siege_force_ratio` times the cost and are at least
   2 fighters, or after 10 turns when they are worth the cost.
 - Then each fighter takes a neighbor hex of the city that no other member goes to, the one with the best way first, so that no unit in the city repairs (rule R23); a gun goes to its hex to fire from
   (`find_firing_hex()`). With `Gun_position_policy::safe_and_far` (`gun_position`) a siege gun that fires at a city, in a group or not, takes among the hexes in its range one that no enemy remembered in the last
   `remembered_turns` reaches in its next turn (`get_threat()` at most `least_value`), then the farthest from the city, then the one with the best way; the least threatened one when no hex is safe.
-  While no own unit sees the city a gun of a group waits at the gathering place, instead of coming into its own vision range. `Gun_position_policy::nearest` takes the hex with the best way. The attacks and shots are those of all units: the valuation counts the damage in a besieged city in full, and the guns fire first since shots lose nothing. A member with an enemy
+  While no own unit sees the city, or no hex to fire from has a way, a gun of a group waits as while gathering, instead of coming into its own vision range. `Gun_position_policy::nearest` takes the hex with the best way. The attacks and shots are those of all units: the valuation counts the damage in a besieged city in full, and the guns fire first since shots lose nothing. A member with an enemy
   within 3 hexes that pays to attack (`plan_approach()`) attacks that one first. When the city is empty a member takes it as a free city, and a carrier does what other aircraft do.
 - The group ends when the city is own (`taken`), when its members lost more production time than the city is worth (`given_up`), and after 60 turns, 20 turns of gathering or 10 without members (`dropped`).
   Its units are free for the other plans then. `get_sieges()` has the groups and `get_siege_counts()` how they ended.

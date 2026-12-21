@@ -16,6 +16,7 @@ constexpr double   fighter_priority    = 40.0; // of the demands of the producti
 constexpr double   gun_priority        = 45.0;
 constexpr int      gather_distance     = 4;    // of the gathering place from the city
 constexpr int      gather_radius       = 2;    // around the gathering place
+constexpr int      wait_radius         = 6;    // around the gathering place, where a gun looks for a hex out of reach
 constexpr int      gather_turns        = 10;   // after which a group that is not ready goes with less
 constexpr int      longest_siege       = 60;   // turns
 constexpr int      recruit_distance    = 15;   // from the gathering place
@@ -76,7 +77,7 @@ auto Bot::get_siege_role(const Unit_type& type) const -> std::optional<Siege_rol
     if (is_aircraft(type) && (type.cargo_space > 0) && unloads_anywhere(type) && ((type.cargo_types & heavy_bits) != 0u)) {
         return Siege_role::carrier;
     }
-    if (is_capturer(type) && (type.attack[Battle_type::bit_ground] > 0)) {
+    if (is_bot_capturer(type, m_settings.gun_use) && (type.attack[Battle_type::bit_ground] > 0)) {
         return Siege_role::fighter;
     }
     return std::nullopt;
@@ -552,14 +553,14 @@ auto Bot::decide_siege(const Unit& unit, bool& out_is_decided) -> std::optional<
     }
     out_is_decided = true;
     if (group->phase == Siege_phase::gathering) {
-        return is_gathered(*group, unit) ? std::nullopt : step_along(unit, group->gather);
+        return wait_for_siege(unit, *group);
     }
     if (member->role == Siege_role::fighter) {
         return step_to_ring(unit, *group);
     }
     // Without a spotter the gun would have to come into its own vision range
     if ((m_settings.gun_position == Gun_position_policy::safe_and_far) && !is_known_to_be_at(unit, group->target)) {
-        return is_gathered(*group, unit) ? std::nullopt : step_along(unit, group->gather);
+        return wait_for_siege(unit, *group);
     }
     const std::optional<Tile_coordinate> hex = find_firing_hex(unit, group->target, get_gun_position(unit, group->target));
     if (hex.has_value()) {
@@ -571,7 +572,68 @@ auto Bot::decide_siege(const Unit& unit, bool& out_is_decided) -> std::optional<
             return step;
         }
     }
-    return is_gathered(*group, unit) ? std::nullopt : step_along(unit, group->gather);
+    return wait_for_siege(unit, *group);
+}
+
+auto Bot::is_kept_back(const Unit_type& type) const -> bool
+{
+    return (m_settings.gun_use == Gun_use_policy::kept_back) && is_siege_gun(type);
+}
+
+// The hex nearest to the gathering place that no remembered enemy reaches and that is not nearer to the city, of these the current one, then the farthest from the city
+auto Bot::find_gun_wait_hex(const Unit& unit, const Siege_group& group) -> std::optional<Tile_coordinate>
+{
+    const Game_state& state       = m_known.get_state();
+    const Unit_type&  type        = m_tiles.get_unit_type(unit.type);
+    const int         gather_away = state.map.distance(group.gather, group.target);
+    const auto is_safe = [this, &state, &unit](const Tile_coordinate position) -> bool {
+        const terrain_t terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(position));
+        return get_threat(unit, position, terrain, m_settings.remembered_turns) <= m_settings.least_value;
+    };
+    const bool is_behind = (state.map.distance(unit.location, group.gather) <= gather_radius) && (state.map.distance(unit.location, group.target) >= gather_away);
+    if (is_behind && is_safe(unit.location)) {
+        return unit.location;
+    }
+    std::optional<Tile_coordinate> best;
+    int                            best_away = 0;
+    const auto consider = [&](const Tile_coordinate position) -> void {
+        const int away = (position == unit.location) ? std::numeric_limits<int>::max() : state.map.distance(position, group.target);
+        if ((state.map.distance(position, group.target) < gather_away) || (best.has_value() && (away <= best_away))) {
+            return;
+        }
+        const bool can_stand = (position == unit.location) ||
+            (can_enter_terrain(type, position) && !has_enemy_at(position) && m_routes.get_weight(position).has_value() && (count_hex_units(state, position) < max_stack_size));
+        if (can_stand && is_safe(position)) {
+            best      = position;
+            best_away = away;
+        }
+    };
+    // The rings around the gathering place as Map::hex_circle() walks them, without its std::function
+    consider(group.gather);
+    for (int radius = 1; (radius <= wait_radius) && !best.has_value(); ++radius) {
+        Tile_coordinate position = group.gather;
+        for (int i = 0; i < radius; ++i) {
+            position = state.map.neighbor(position, direction_north);
+        }
+        for (direction_t direction = direction_first; direction < direction_count; ++direction) {
+            for (int i = 0; i < radius; ++i) {
+                position = state.map.neighbor(position, static_cast<direction_t>((direction + 2) % direction_count));
+                consider(position);
+            }
+        }
+    }
+    return best;
+}
+
+auto Bot::wait_for_siege(const Unit& unit, const Siege_group& group) -> std::optional<Game_command>
+{
+    if (is_kept_back(m_tiles.get_unit_type(unit.type))) {
+        const std::optional<Tile_coordinate> hex = find_gun_wait_hex(unit, group);
+        if (hex.has_value()) {
+            return (hex.value() == unit.location) ? std::nullopt : step_along(unit, hex.value());
+        }
+    }
+    return is_gathered(group, unit) ? std::nullopt : step_along(unit, group.gather);
 }
 
 } // namespace hextiles

@@ -32,7 +32,7 @@ public:
             return demand.type;
         }
         for (unit_t type = 1; type < static_cast<unit_t>(get_tiles().get_unit_type_count()); ++type) {
-            if (can_be_produced(get_tiles().get_unit_type(type)) && serves_demand(get_tiles(), type, demand)) {
+            if (can_be_produced(get_tiles().get_unit_type(type)) && serves_demand(get_tiles(), type, demand, Gun_use_policy::kept_back)) {
                 return type;
             }
         }
@@ -72,7 +72,7 @@ protected:
             plan.add(demand);
         }
         Region_map regions{get_tiles()};
-        plan.fill(get_tiles(), state, 0, regions, chooser);
+        plan.fill(get_tiles(), state, 0, regions, chooser, Gun_use_policy::kept_back);
     }
 
     [[nodiscard]] auto get_type(const unit_id_t city) const -> unit_t

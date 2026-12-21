@@ -111,6 +111,11 @@ enum class Gun_position_policy : unsigned int {
     safe_and_far  // a siege gun fires at a city from out of reach, as far as it can (doc/hextiles.md "Siege groups")
 };
 
+enum class Gun_use_policy : unsigned int {
+    like_capturers = 0, // siege guns take cities and wait where the other units do
+    kept_back           // siege guns take only an empty city next to them, wait out of reach, idle in own cities (doc/hextiles.md "Siege groups")
+};
+
 // How a Bot decides (doc/hextiles.md "Bot"). Worths are in production time.
 class Bot_settings
 {
@@ -136,6 +141,7 @@ public:
     Escort_policy     escorts          {Escort_policy::never};
     Siege_policy      siege            {Siege_policy::groups};
     Gun_position_policy gun_position   {Gun_position_policy::safe_and_far};
+    Gun_use_policy    gun_use          {Gun_use_policy::kept_back};
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this

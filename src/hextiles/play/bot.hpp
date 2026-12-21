@@ -314,6 +314,10 @@ private:
     auto get_member_worth   (const Unit& unit) const -> double;
     auto decide_siege       (const Unit& unit, bool& out_is_decided) -> std::optional<Game_command>;
     auto step_to_ring       (const Unit& unit, const Siege_group& group) -> std::optional<Game_command>;
+    auto is_kept_back       (const Unit_type& type) const -> bool;                // a siege gun with Gun_use_policy::kept_back
+    auto find_gun_wait_hex  (const Unit& unit, const Siege_group& group) -> std::optional<Tile_coordinate>;
+    auto wait_for_siege     (const Unit& unit, const Siege_group& group) -> std::optional<Game_command>; // at the gathering place
+    auto step_to_free_city  (const Unit& unit) -> std::optional<Move_command>;    // an empty city next to the unit that no enemy reaches
 
     // Escorts (bot_escorts.cpp)
     auto is_warship         (const Unit_type& type) const -> bool;

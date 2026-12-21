@@ -95,7 +95,7 @@ void Bot::state_capture_demands()
     m_free_capturers.clear();
     for (const Unit& unit : state.units) {
         const Unit_type& type = m_tiles.get_unit_type(unit.type);
-        if ((unit.player != m_player) || (unit.carrier != no_unit_id) || !is_capturer(type)) {
+        if ((unit.player != m_player) || (unit.carrier != no_unit_id) || !is_bot_capturer(type, m_settings.gun_use)) {
             continue;
         }
         std::vector<Tile_coordinate>::iterator nearest = m_capture_places.end();
@@ -210,7 +210,7 @@ void Bot::plan_production()
     state_builder_demands();
     state_siege_demands();
     Production_chooser chooser{*this};
-    m_demands.fill(m_tiles, m_known.get_state(), m_player, m_regions, chooser);
+    m_demands.fill(m_tiles, m_known.get_state(), m_player, m_regions, chooser, m_settings.gun_use);
     for (const Demand_assignment& assignment : m_demands.get_assignments()) {
         if (assignment.is_new && (m_demands.get_demands()[assignment.demand].source == Demand_source::building)) {
             m_builder_serial = m_serial;

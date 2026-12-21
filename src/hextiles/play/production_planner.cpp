@@ -5,6 +5,7 @@
 #include "enemy_memory.hpp"
 #include "game_rules.hpp"
 #include "game_state.hpp"
+#include "production_demands.hpp"
 #include "region_map.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
@@ -25,6 +26,11 @@ constexpr double smallest_loss       = 0.01;
 auto is_capturer(const Unit_type& unit_type) -> bool
 {
     return (unit_type.battle_type == Battle_type::bit_ground) && (unit_type.fuel == 0) && (unit_type.city_attack_modifier > 0) && (unit_type.city_size == 0);
+}
+
+auto is_bot_capturer(const Unit_type& unit_type, const Gun_use_policy gun_use) -> bool
+{
+    return is_capturer(unit_type) && ((gun_use == Gun_use_policy::like_capturers) || !is_siege_gun(unit_type));
 }
 
 auto is_submarine(const Unit_type& unit_type) -> bool
@@ -270,7 +276,7 @@ auto Production_planner::choose(
         if (!can_be_produced_at(m_tiles, state.map, type, city.location) || (type.hit_points <= 0) || (type.tech_level > technology) || (type.cargo_space > 0)) {
             return false;
         }
-        if (((need == Production_need::capturer) && !is_capturer(type)) || ((need == Production_need::defender) && !is_city_defender(type))) {
+        if (((need == Production_need::capturer) && !is_bot_capturer(type, m_settings.gun_use)) || ((need == Production_need::defender) && !is_city_defender(type))) {
             return false;
         }
         if ((need == Production_need::army) && (can_build(type, Building::road) || can_build(type, Building::field) || can_build(type, Building::bridge))) {

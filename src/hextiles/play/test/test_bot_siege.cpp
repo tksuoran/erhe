@@ -297,6 +297,108 @@ TEST_F(Bot_siege, a_gun_without_a_spotter_waits_at_the_gathering_place)
     EXPECT_EQ(state.find_unit(gun)->location, gather);
 }
 
+// A free city in the south of the own city; the only own unit that could take it is a siege gun
+TEST_F(Bot_siege, a_gun_is_not_sent_alone_to_a_free_city)
+{
+    const Tile_coordinate free_city{0, 12};
+    set_terrain(free_city, find_city_terrain(4));
+    state.known_terrain[0].learn(free_city, state.map.get_terrain_tile(free_city));
+    std::erase_if(state.units, [this](const Unit& unit) -> bool { return unit.id == infantry[0]; });
+    const unit_id_t  gun      = add(0, artillery, Tile_coordinate{0, 8});
+    const int        distance = state.map.distance(Tile_coordinate{0, 8}, free_city);
+    const Game_state before   = state;
+    {
+        Bot like_capturers{*tiles, 1, 0, Bot_settings{.gun_use = Gun_use_policy::like_capturers}};
+        static_cast<void>(play_turn(like_capturers));
+        ASSERT_NE(state.find_unit(gun), nullptr);
+        EXPECT_LT(state.map.distance(state.find_unit(gun)->location, free_city), distance);
+    }
+    state = before;
+    Bot bot{*tiles, 1, 0};
+    static_cast<void>(play_turn(bot));
+    ASSERT_NE(state.find_unit(gun), nullptr);
+    EXPECT_GE(state.map.distance(state.find_unit(gun)->location, free_city), distance);
+}
+
+TEST_F(Bot_siege, a_gun_is_not_counted_toward_a_capturer_demand)
+{
+    const Tile_coordinate free_city{0, 12};
+    set_terrain(free_city, find_city_terrain(4));
+    state.known_terrain[0].learn(free_city, state.map.get_terrain_tile(free_city));
+    std::erase_if(state.units, [this](const Unit& unit) -> bool { return unit.id == infantry[0]; });
+    static_cast<void>(add(0, artillery, Tile_coordinate{0, 8}));
+    const auto has_capture_demand = [&free_city](const Bot& bot) -> bool {
+        const std::vector<Production_demand>& demands = bot.get_production_demands().get_demands();
+        return std::any_of(
+            demands.begin(), demands.end(),
+            [&free_city](const Production_demand& demand) -> bool { return (demand.need == Demand_need::capturer) && (demand.place == free_city); }
+        );
+    };
+    Bot like_capturers{*tiles, 1, 0, Bot_settings{.gun_use = Gun_use_policy::like_capturers}};
+    begin_turn(like_capturers);
+    EXPECT_FALSE(has_capture_demand(like_capturers));
+    Bot bot{*tiles, 1, 0};
+    begin_turn(bot);
+    EXPECT_TRUE(has_capture_demand(bot));
+    for (const Demand_assignment& assignment : bot.get_production_demands().get_assignments()) {
+        const Production_demand& demand = bot.get_production_demands().get_demands()[assignment.demand];
+        if (demand.need == Demand_need::capturer) {
+            EXPECT_FALSE(is_siege_gun(tiles->get_unit_type(assignment.type)));
+        }
+    }
+}
+
+TEST_F(Bot_siege, a_gun_takes_an_empty_city_next_to_it)
+{
+    const Tile_coordinate free_city{0, 12};
+    set_terrain(free_city, find_city_terrain(4));
+    state.known_terrain[0].learn(free_city, state.map.get_terrain_tile(free_city));
+    const unit_id_t gun = add(0, artillery, state.map.neighbor(free_city, direction_north));
+    Bot bot{*tiles, 1, 0};
+    static_cast<void>(play_turn(bot));
+    ASSERT_NE(state.find_unit(gun), nullptr);
+    EXPECT_TRUE(has_own_city(*tiles, state, 0, free_city));
+}
+
+// A garrison that reaches 6 hexes from its city in a turn; a gathered gun in its reach that sees nothing to fire at goes back out of it
+TEST_F(Bot_siege, a_gathering_gun_waits_out_of_reach_of_the_garrison)
+{
+    const unit_id_t scout_east       = add(0, infantry_unit_type, Tile_coordinate{static_cast<coordinate_t>(east.x - 2), east.y});
+    const unit_id_t scout_south_east = add(0, infantry_unit_type, Tile_coordinate{static_cast<coordinate_t>(south_east.x - 2), south_east.y});
+    static_cast<void>(add(1, heavy_panzer, east));
+    for (int i = 0; i < 3; ++i) {
+        static_cast<void>(add(1, heavy_panzer, south_east)); // so that the target is the nearer city
+    }
+    const Tile_coordinate start{static_cast<coordinate_t>(east.x - 3), east.y};
+    const unit_id_t       gun    = add(0, artillery, start);
+    const Game_state      before = state;
+    const auto play = [this, scout_east, scout_south_east](Bot& bot) -> void {
+        begin_turn(bot); // the scouts show the cities, then they are gone
+        std::erase_if(state.units, [scout_east, scout_south_east](const Unit& unit) -> bool { return (unit.id == scout_east) || (unit.id == scout_south_east); });
+        static_cast<void>(play_turn(bot));
+    };
+    {
+        Bot like_capturers{*tiles, 1, 0, Bot_settings{.gun_use = Gun_use_policy::like_capturers}};
+        play(like_capturers);
+        ASSERT_EQ(like_capturers.get_sieges().size(), 1u);
+        ASSERT_EQ(like_capturers.get_sieges().front().phase, Siege_phase::gathering);
+        ASSERT_NE(state.find_unit(gun), nullptr);
+        EXPECT_LE(state.map.distance(state.find_unit(gun)->location, east), 6); // in reach
+    }
+    state = before;
+    Bot bot{*tiles, 1, 0};
+    play(bot);
+    for (int turn = 0; turn < 3; ++turn) { // the way out takes turns
+        end_enemy_round();
+        static_cast<void>(play_turn(bot));
+    }
+    ASSERT_EQ(bot.get_sieges().size(), 1u);
+    ASSERT_EQ(bot.get_sieges().front().target, east);
+    ASSERT_EQ(bot.get_sieges().front().phase, Siege_phase::gathering);
+    ASSERT_NE(state.find_unit(gun), nullptr);
+    EXPECT_GE(state.map.distance(state.find_unit(gun)->location, east), 7);
+}
+
 TEST_F(Bot_siege, a_member_takes_the_city_when_it_is_empty)
 {
     const Tile_coordinate near_east{static_cast<coordinate_t>(east.x - 2), east.y}; // in sight of the city
