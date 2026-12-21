@@ -193,6 +193,11 @@ auto Player_control::get_fire_range() const -> const Fire_range*
     return m_can_fire ? &m_fire_range : nullptr;
 }
 
+auto Player_control::get_move_area() const -> const Move_area*
+{
+    return m_move_area.hexes.empty() ? nullptr : &m_move_area;
+}
+
 auto Player_control::get_orders() const -> const Unit_orders&
 {
     return m_orders;
@@ -525,10 +530,56 @@ void Player_control::update_fire_range(const Unit& unit)
     }
 }
 
+// The ways by the move points as find_path() goes them; a unit with a tank also needs a fuel for each step, which an aircraft pays with each move point
+void Player_control::update_move_area(const Unit& unit)
+{
+    if (unit.carrier != no_unit_id) {
+        return; // it unloads to a neighbor hex
+    }
+    const Game_state& state     = m_known.get_state();
+    const Unit_type&  unit_type = m_tiles->get_unit_type(unit.type);
+    const int         limit     = (unit_type.fuel > 0) ? std::min(unit.move_points, unit.fuel) : unit.move_points;
+    if (limit <= 0) {
+        return;
+    }
+    m_move_reach.update(*m_tiles, state, unit, Path_mode::fewest_move_points);
+    const std::size_t width = static_cast<std::size_t>(state.map.width());
+    m_move_area_mask.assign(width * static_cast<std::size_t>(state.map.height()), uint8_t{0});
+    const auto get_index = [width](const Tile_coordinate position) -> std::size_t {
+        return static_cast<std::size_t>(position.x) + (static_cast<std::size_t>(position.y) * width);
+    };
+    m_move_area.hexes.push_back(unit.location);
+    m_move_area_mask[get_index(unit.location)] = 1;
+    for (int y = 0; y < state.map.height(); ++y) {
+        for (int x = 0; x < state.map.width(); ++x) {
+            const Tile_coordinate         position{static_cast<coordinate_t>(x), static_cast<coordinate_t>(y)};
+            const std::optional<uint64_t> weight = m_move_reach.get_weight(position);
+            if (!weight.has_value() || (weight.value() == 0) || (weight.value() > static_cast<uint64_t>(limit)) || is_taken(*m_tiles, state, unit, position)) {
+                continue;
+            }
+            m_move_area.hexes.push_back(position);
+            m_move_area_mask[get_index(position)] = 1;
+        }
+    }
+    if (m_move_area.hexes.size() == 1) {
+        m_move_area.hexes.clear();
+        return;
+    }
+    for (const Tile_coordinate position : m_move_area.hexes) {
+        for (direction_t side = direction_first; side <= direction_last; ++side) {
+            if (m_move_area_mask[get_index(state.map.neighbor(position, side))] == 0) {
+                m_move_area.edges.push_back(Area_edge{.position = position, .side = side});
+            }
+        }
+    }
+}
+
 void Player_control::update_hints()
 {
     m_neighbor_count = 0;
     m_can_fire       = false;
+    m_move_area.hexes.clear();
+    m_move_area.edges.clear();
     m_path.clear();
     m_waiting_count = m_orders.get_waiting_count();
     update_odds();
@@ -545,6 +596,7 @@ void Player_control::update_hints()
         return;
     }
     update_fire_range(*unit);
+    update_move_area(*unit);
     const Game_state& state = m_known.get_state();
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
         const Tile_coordinate position   = state.map.neighbor(unit->location, direction);

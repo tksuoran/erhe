@@ -593,6 +593,11 @@ auto Replay_control::get_fire_range() const -> const Fire_range*
     return nullptr;
 }
 
+auto Replay_control::get_move_area() const -> const Move_area*
+{
+    return nullptr;
+}
+
 auto Replay_control::get_reports() const -> const Report_log&
 {
     return m_reports;

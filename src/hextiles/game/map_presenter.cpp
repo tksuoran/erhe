@@ -27,6 +27,7 @@ namespace {
 constexpr int      no_unit_tile      = 7;           // special unit tile
 constexpr uint32_t selection_color   = 0xff00ffffu; // 0xAABBGGRR
 constexpr uint32_t move_color        = 0xff40ff40u;
+constexpr uint32_t move_area_tint    = 0x33003300u; // premultiplied: the terrain keeps its green and loses a fifth of its red and blue
 constexpr uint32_t attack_color      = 0xff3030ffu;
 constexpr uint32_t path_color        = 0xffffffffu;
 constexpr uint32_t range_color       = 0xffff10ffu; // of the border of the range and of the hexes with enemies in it
@@ -509,7 +510,11 @@ void Map_presenter::update_markers()
     m_markers.clear();
     add_fuel_markers();
     add_range_markers();
+    add_move_markers();
     for (const Neighbor_hex& neighbor : m_source->get_neighbors()) {
+        if (neighbor.use == Neighbor_use::move) {
+            continue; // in the move area
+        }
         const uint32_t color = (neighbor.use == Neighbor_use::attack) ? attack_color : move_color;
         m_markers.push_back(Map_marker{.position = neighbor.position, .color = color});
         m_markers.push_back(Map_marker{.position = neighbor.position, .shape = Map_marker_shape::dot, .color = color});
@@ -526,6 +531,19 @@ void Map_presenter::update_markers()
         m_markers.push_back(Map_marker{.position = selected_hex.value(), .color = selection_color});
     }
     m_map_window.set_markers(m_markers);
+}
+
+void Map_presenter::add_move_markers()
+{
+    const Move_area* const area = m_source->get_move_area();
+    if (area == nullptr) {
+        m_map_window.set_tinted_hexes({}, 0);
+        return;
+    }
+    m_map_window.set_tinted_hexes(area->hexes, move_area_tint);
+    for (const Area_edge& edge : area->edges) {
+        m_markers.push_back(Map_marker{.position = edge.position, .shape = Map_marker_shape::edge, .color = move_color, .side = edge.side});
+    }
 }
 
 void Map_presenter::add_fuel_markers()

@@ -79,6 +79,7 @@ private:
     void update_markers    ();
     void add_range_markers ();
     void add_fuel_markers  ();
+    void add_move_markers  ();
     void update_fuel_range ();
     void update_unit_marks ();
     void update_products   (); // into m_products

@@ -195,6 +195,7 @@ public:
     void set_map          (const Map* map, const Unit_tile_layer* unit_tiles = nullptr); // without a map the window is empty
     void set_markers      (std::span<const Map_marker> markers);
     void set_marks        (std::span<const Map_sprite> marks);   // under the sprites
+    void set_tinted_hexes (std::span<const Tile_coordinate> hexes, uint32_t tint); // the terrain under the units; tint is linear 0xAABBGGRR, premultiplied
     void set_labels       (std::span<const Map_label> labels);
     void set_sprites      (std::span<const Map_sprite> sprites);
     void set_unit_images  (Unit_images unit_images);
@@ -308,6 +309,8 @@ private:
     std::vector<Zoom_quad>        m_sprite_quads; // of one frame
 
     std::vector<Map_marker>       m_markers;
+    std::vector<Tile_coordinate>  m_tinted_hexes;
+    uint32_t                      m_hex_tint{0};
     std::vector<Map_sprite>       m_marks;
     std::vector<Map_label>        m_labels;
     std::vector<Map_sprite>       m_sprites;

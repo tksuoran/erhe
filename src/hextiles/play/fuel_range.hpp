@@ -23,14 +23,6 @@ enum class Fuel_zone : unsigned char {
     way_back // and with what is left to an own city or an own carrier that has room
 };
 
-// A side of a hex where an area ends
-class Area_edge
-{
-public:
-    Tile_coordinate position; // in the area
-    direction_t     side{direction_first};
-};
-
 // The areas that a unit with a fuel tank reaches with the fuel that it has, by its ways over explored terrain
 // (doc/hextiles.md "Ways"). A hex where another unit stands now counts, and what is behind it only by a way around it.
 class Fuel_range

@@ -144,6 +144,32 @@ TEST_F(Player_control_test, a_neighbor_hex_is_a_move_and_a_refusal_has_a_reason)
     EXPECT_FALSE(host_control.get_message().empty());
 }
 
+TEST_F(Player_control_test, the_move_area_has_the_hexes_that_the_move_points_reach)
+{
+    const Unit&        unit = *host_control.get_selected_unit();
+    const Move_area*   area = host_control.get_move_area();
+    ASSERT_NE(area, nullptr);
+    ASSERT_GT(area->hexes.size(), 1u);
+    EXPECT_EQ(area->hexes.front(), unit.location);
+    const Game_state& state = host_control.get_known_state();
+    Reach_map reach;
+    reach.update(get_tiles(), state, unit, Path_mode::fewest_move_points);
+    for (const Tile_coordinate position : area->hexes) {
+        EXPECT_LE(reach.get_weight(position).value_or(1000), static_cast<uint64_t>(unit.move_points));
+    }
+    for (const Neighbor_hex& neighbor : host_control.get_neighbors()) {
+        if (neighbor.use == Neighbor_use::move) {
+            EXPECT_NE(std::find(area->hexes.begin(), area->hexes.end(), neighbor.position), area->hexes.end()) << "a neighbor that the unit can move to";
+        }
+    }
+    for (const Area_edge& edge : area->edges) {
+        const Tile_coordinate outside = state.map.neighbor(edge.position, edge.side);
+        EXPECT_EQ(std::find(area->hexes.begin(), area->hexes.end(), outside), area->hexes.end()) << "an edge is a side to a hex outside of the area";
+    }
+    EXPECT_FALSE(area->edges.empty());
+    EXPECT_EQ(client_control.get_move_area(), nullptr); // not its turn
+}
+
 TEST_F(Player_control_test, a_far_hex_is_a_move_to_over_several_turns)
 {
     const unit_id_t    settler = host_control.get_selected_unit()->id;

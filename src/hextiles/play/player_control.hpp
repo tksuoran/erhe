@@ -126,6 +126,7 @@ public:
     [[nodiscard]] auto get_neighbors      () const -> std::span<const Neighbor_hex> override;
     [[nodiscard]] auto get_move_to_path   () const -> std::span<const Tile_coordinate> override;
     [[nodiscard]] auto get_fire_range     () const -> const Fire_range* override;
+    [[nodiscard]] auto get_move_area      () const -> const Move_area* override;
     [[nodiscard]] auto get_orders         () const -> const Unit_orders&;
     [[nodiscard]] auto get_waiting_count  () const -> int; // units that can still act, updated with the view and the orders
     [[nodiscard]] auto get_reports        () const -> const Report_log& override;
@@ -152,6 +153,7 @@ private:
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
     void update_hints (); // what depends on the selection, the view and the orders
     void update_odds  (); // when the pointed hex, the selection or the view changes
+    void update_move_area (const Unit& unit);
     void update_fire_range(const Unit& unit);
     [[nodiscard]] auto has_visible_enemy(Tile_coordinate position) const -> bool;
     [[nodiscard]] auto get_attack_kind  (const Unit& unit, Tile_coordinate target) const -> Attack_kind; // ranged for an enemy in sight and in range
@@ -181,6 +183,9 @@ private:
     std::size_t                            m_neighbor_count{0};
     std::vector<Tile_coordinate>           m_path;
     Fire_range                             m_fire_range;
+    Move_area                              m_move_area;
+    Reach_map                              m_move_reach;
+    std::vector<uint8_t>                   m_move_area_mask; // for each hex: 1 in the area
     bool                                   m_can_fire      {false};
     int                                    m_waiting_count {0};
 

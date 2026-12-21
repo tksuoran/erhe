@@ -1925,6 +1925,10 @@ def check_svg_icons(host):
         view = toggle_marks(host, "Use SVG Icons")
         check(view["map_window"]["icon_zoom"] == 0 and not view["map_window"]["marker_icons"], "and off again")
     select_unit(host, settler)
+    area = host.view["move_area"]
+    moves = [n["location"] for n in host.view["neighbors"] if n["use"] == "move"]
+    check(area is not None and area["hexes"][0] == settler["location"] and all(hex in area["hexes"] for hex in moves) and area["edge_count"] > 0,
+          f"the move area of the settler has its {len(moves)} neighbors to move to among {0 if area is None else len(area['hexes'])} hexes")
     x, y = map_center(host.view["map_window"]["size"])
     pointer = {"point_map": {"x": x + 150, "y": y + 80}}
     before = map_image(host, "43_pixels_markers", map_view(4.4, center=settler["location"]), pointer)

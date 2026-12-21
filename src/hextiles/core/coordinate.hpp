@@ -113,6 +113,14 @@ public:
     coordinate_t y;
 };
 
+// A side of a hex where an area ends
+class Area_edge
+{
+public:
+    Tile_coordinate position; // in the area
+    direction_t     side{direction_first};
+};
+
 inline auto operator==(const Tile_coordinate& lhs, const Tile_coordinate& rhs) -> bool
 {
     return (lhs.x == rhs.x) && (lhs.y == rhs.y);

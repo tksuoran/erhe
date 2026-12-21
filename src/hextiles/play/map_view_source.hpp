@@ -52,6 +52,14 @@ public:
     std::vector<Tile_coordinate> other_hexes; // rule R21: the others that it can fire at, while the player aims at any hex
 };
 
+// Where the selected unit can go and stay within its move points of this round, and the border of that area
+class Move_area
+{
+public:
+    std::vector<Tile_coordinate> hexes; // the location of the unit first
+    std::vector<Area_edge>       edges;
+};
+
 // Which hexes the player means with a shot
 enum class Fire_aim : unsigned int {
     enemies_in_sight = 0,
@@ -82,6 +90,7 @@ public:
     [[nodiscard]] virtual auto get_neighbors    () const -> std::span<const Neighbor_hex> = 0;    // of the selected unit
     [[nodiscard]] virtual auto get_move_to_path () const -> std::span<const Tile_coordinate> = 0; // of the selected unit
     [[nodiscard]] virtual auto get_fire_range   () const -> const Fire_range* = 0;                // of the selected unit; nullptr when it can not fire
+    [[nodiscard]] virtual auto get_move_area    () const -> const Move_area* = 0;                 // of the selected unit; nullptr when it can go nowhere
     [[nodiscard]] virtual auto get_reports      () const -> const Report_log& = 0;
 
 protected:

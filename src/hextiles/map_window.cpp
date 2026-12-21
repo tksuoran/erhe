@@ -412,6 +412,12 @@ void Map_window::set_sprites(const std::span<const Map_sprite> sprites)
     m_sprites.assign(sprites.begin(), sprites.end());
 }
 
+void Map_window::set_tinted_hexes(const std::span<const Tile_coordinate> hexes, const uint32_t tint)
+{
+    m_tinted_hexes.assign(hexes.begin(), hexes.end());
+    m_hex_tint = tint;
+}
+
 void Map_window::set_marks(const std::span<const Map_sprite> marks)
 {
     m_marks.assign(marks.begin(), marks.end());
@@ -738,7 +744,7 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
     const glm::ivec2                     texel_pixels   = texels.size * m_terrain_scale;
     ERHE_VERIFY((texel_pixels.x <= m_texel_texture->get_width()) && (texel_pixels.y <= m_texel_texture->get_height()));
 
-    m_tile_renderer.begin((layer_count * tile_count) + ((m_markers.size() + 1) * get_max_copy_count()), m_terrain_scale); // and the hover marker
+    m_tile_renderer.begin((layer_count * tile_count) + ((m_tinted_hexes.size() + m_markers.size() + 1) * get_max_copy_count()), m_terrain_scale); // and the hover marker
     // The terrain comes from its own texture, so it is drawn first, apart from the rest
     for (int x = tiles.first.x; x <= tiles.last.x; ++x) {
         for (int y = tiles.first.y; y <= tiles.last.y; ++y) {
@@ -747,6 +753,10 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
             const glm::ivec2      position      = Map_projection::get_tile_corner(relative_tile) - texels.position;
             blit_texels(Tile_texture::terrain, terrain_shapes[m_map->get_terrain_tile(absolute_tile)], position, white);
         }
+    }
+    // The terrain once more over itself: with the premultiplied blend each texel becomes itself times (tint + 1 - tint alpha)
+    for (const Tile_coordinate tinted : m_tinted_hexes) {
+        blit(Tile_texture::terrain, terrain_shapes[m_map->get_terrain_tile(tinted)], tinted, m_hex_tint);
     }
     for (int x = tiles.first.x; x <= tiles.last.x; ++x) {
         for (int y = tiles.first.y; y <= tiles.last.y; ++y) {

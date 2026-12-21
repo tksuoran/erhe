@@ -226,6 +226,11 @@ auto Turn_recap::get_fire_range() const -> const Fire_range*
     return nullptr;
 }
 
+auto Turn_recap::get_move_area() const -> const Move_area*
+{
+    return nullptr;
+}
+
 auto Turn_recap::get_reports() const -> const Report_log&
 {
     return m_reports;
