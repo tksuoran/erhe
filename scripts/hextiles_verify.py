@@ -1985,6 +1985,8 @@ def check_fuel_warning(host, fighter_id):
     if question is None:
         return
     location = own_unit(host.view, fighter_id)["location"]
+    risk_hexes = (host.view["move_area"] or {}).get("fuel_risk_hexes", [])
+    check(question["target"] in risk_hexes, f"the hex of the question has the red tint of the fuel risk: {question['target']} in {risk_hexes}")
     check(own_unit(host.view, fighter_id)["location"] == location and any(item == "Return to Refuel" for _, item in host.view["items"]), "the fighter waits for the answer")
     host.screenshot("44_fuel_warning")
     view = host.play(click("Cancel", "Low on fuel"), {"wait": {"animating": False}})
