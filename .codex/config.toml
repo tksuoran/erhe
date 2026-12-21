@@ -1,3 +1,7 @@
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+
 [mcp_servers.metavr]
 command = "/home/timo/.metavr/bin/metavr"
 args = [
