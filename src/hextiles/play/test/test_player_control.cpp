@@ -1,4 +1,5 @@
 #include "combat.hpp"
+#include "movement.hpp"
 #include "player_control.hpp"
 #include "player_view.hpp"
 #include "rule_helpers.hpp"
@@ -156,6 +157,8 @@ TEST_F(Player_control_test, the_move_area_has_the_hexes_that_the_move_points_rea
     reach.update(get_tiles(), state, unit, Path_mode::fewest_move_points);
     for (const Tile_coordinate position : area->hexes) {
         EXPECT_LE(reach.get_weight(position).value_or(1000), static_cast<uint64_t>(unit.move_points));
+        const bool is_damage_hex = (std::find(area->damage_hexes.begin(), area->damage_hexes.end(), position) != area->damage_hexes.end());
+        EXPECT_EQ(is_damage_hex, (position != unit.location) && (get_max_terrain_damage(get_tiles(), state, unit, position) > 0));
     }
     for (const Neighbor_hex& neighbor : host_control.get_neighbors()) {
         if (neighbor.use == Neighbor_use::move) {

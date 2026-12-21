@@ -101,6 +101,7 @@ private:
     Unit_marks                     m_unit_marks;
     Fuel_range                     m_fuel_range;
     std::vector<Map_marker>        m_markers;
+    std::vector<Tinted_hex>        m_tinted_hexes;
     std::vector<Map_sprite>        m_sprites;
     std::vector<City_product>      m_products;
     std::vector<Map_sprite>        m_mark_sprites; // scratch

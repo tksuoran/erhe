@@ -2,6 +2,7 @@
 
 #include "building.hpp"
 #include "combat.hpp"
+#include "movement.hpp"
 #include "rule_helpers.hpp"
 #include "session.hpp"
 #include "tiles.hpp"
@@ -559,10 +560,14 @@ void Player_control::update_move_area(const Unit& unit)
             }
             m_move_area.hexes.push_back(position);
             m_move_area_mask[get_index(position)] = 1;
+            if (get_max_terrain_damage(*m_tiles, state, unit, position) > 0) {
+                m_move_area.damage_hexes.push_back(position);
+            }
         }
     }
     if (m_move_area.hexes.size() == 1) {
         m_move_area.hexes.clear();
+        m_move_area.damage_hexes.clear();
         return;
     }
     for (const Tile_coordinate position : m_move_area.hexes) {
@@ -579,6 +584,7 @@ void Player_control::update_hints()
     m_neighbor_count = 0;
     m_can_fire       = false;
     m_move_area.hexes.clear();
+    m_move_area.damage_hexes.clear();
     m_move_area.edges.clear();
     m_path.clear();
     m_waiting_count = m_orders.get_waiting_count();

@@ -27,7 +27,8 @@ namespace {
 constexpr int      no_unit_tile      = 7;           // special unit tile
 constexpr uint32_t selection_color   = 0xff00ffffu; // 0xAABBGGRR
 constexpr uint32_t move_color        = 0xff40ff40u;
-constexpr uint32_t move_area_tint    = 0x33003300u; // premultiplied: the terrain keeps its green and loses a fifth of its red and blue
+constexpr uint32_t move_area_tint    = 0x55005500u; // premultiplied: the terrain keeps its green and loses a third of its red and blue
+constexpr uint32_t damage_area_tint  = 0x55002a55u; // orange: keeps its red, loses a sixth of its green and a third of its blue
 constexpr uint32_t attack_color      = 0xff3030ffu;
 constexpr uint32_t path_color        = 0xffffffffu;
 constexpr uint32_t range_color       = 0xffff10ffu; // of the border of the range and of the hexes with enemies in it
@@ -536,11 +537,16 @@ void Map_presenter::update_markers()
 void Map_presenter::add_move_markers()
 {
     const Move_area* const area = m_source->get_move_area();
+    m_tinted_hexes.clear();
     if (area == nullptr) {
-        m_map_window.set_tinted_hexes({}, 0);
+        m_map_window.set_tinted_hexes(m_tinted_hexes);
         return;
     }
-    m_map_window.set_tinted_hexes(area->hexes, move_area_tint);
+    for (const Tile_coordinate position : area->hexes) {
+        const bool can_damage = (std::find(area->damage_hexes.begin(), area->damage_hexes.end(), position) != area->damage_hexes.end());
+        m_tinted_hexes.push_back(Tinted_hex{.position = position, .tint = can_damage ? damage_area_tint : move_area_tint});
+    }
+    m_map_window.set_tinted_hexes(m_tinted_hexes);
     for (const Area_edge& edge : area->edges) {
         m_markers.push_back(Map_marker{.position = edge.position, .shape = Map_marker_shape::edge, .color = move_color, .side = edge.side});
     }

@@ -412,10 +412,9 @@ void Map_window::set_sprites(const std::span<const Map_sprite> sprites)
     m_sprites.assign(sprites.begin(), sprites.end());
 }
 
-void Map_window::set_tinted_hexes(const std::span<const Tile_coordinate> hexes, const uint32_t tint)
+void Map_window::set_tinted_hexes(const std::span<const Tinted_hex> hexes)
 {
     m_tinted_hexes.assign(hexes.begin(), hexes.end());
-    m_hex_tint = tint;
 }
 
 void Map_window::set_marks(const std::span<const Map_sprite> marks)
@@ -755,8 +754,8 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
         }
     }
     // The terrain once more over itself: with the premultiplied blend each texel becomes itself times (tint + 1 - tint alpha)
-    for (const Tile_coordinate tinted : m_tinted_hexes) {
-        blit(Tile_texture::terrain, terrain_shapes[m_map->get_terrain_tile(tinted)], tinted, m_hex_tint);
+    for (const Tinted_hex& tinted : m_tinted_hexes) {
+        blit(Tile_texture::terrain, terrain_shapes[m_map->get_terrain_tile(tinted.position)], tinted.position, tinted.tint);
     }
     for (int x = tiles.first.x; x <= tiles.last.x; ++x) {
         for (int y = tiles.first.y; y <= tiles.last.y; ++y) {

@@ -56,7 +56,8 @@ public:
 class Move_area
 {
 public:
-    std::vector<Tile_coordinate> hexes; // the location of the unit first
+    std::vector<Tile_coordinate> hexes;        // the location of the unit first
+    std::vector<Tile_coordinate> damage_hexes; // those of hexes where entering can take hit points
     std::vector<Area_edge>       edges;
 };
 

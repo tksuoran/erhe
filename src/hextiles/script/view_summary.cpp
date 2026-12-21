@@ -337,6 +337,10 @@ auto make_view_summary(Game& game) -> nlohmann::json
         for (const Tile_coordinate position : move_area->hexes) {
             summary["move_area"]["hexes"].push_back(to_json(position));
         }
+        summary["move_area"]["damage_hexes"] = nlohmann::json::array();
+        for (const Tile_coordinate position : move_area->damage_hexes) {
+            summary["move_area"]["damage_hexes"].push_back(to_json(position));
+        }
     }
     const Fire_range* const fire_range = source.get_fire_range();
     summary["fire_range"] = nlohmann::json{};
