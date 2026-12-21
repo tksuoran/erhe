@@ -46,6 +46,10 @@ constexpr int      port_hysteresis      = 6;
 constexpr int      most_explorers       = 4;   // on one land
 constexpr int      hexes_per_explorer   = 8;   // beside unknown ones
 constexpr int      gathering_distance   = 10;  // from the port, for units that go together
+constexpr double   carrier_priority     = 90.0; // of the demands of the production plan
+constexpr double   scout_priority       = 60.0;
+constexpr double   colonist_priority    = 55.0;
+constexpr double   invader_priority     = 50.0;
 constexpr uint32_t land_types           = (1u << Movement_type::bit_light_ground) | (1u << Movement_type::bit_heavy_ground);
 
 [[nodiscard]] auto contains(const std::vector<unit_id_t>& units, const unit_id_t unit) -> bool
@@ -940,6 +944,92 @@ auto Bot::choose_cargo(const Unit& city) -> unit_t
         return type;
     }
     return Unit_none;
+}
+
+// With Demand_policy::by_plan: the carrier that the planner ordered, the scouts and the cargo of the lands with more units than they need
+void Bot::state_transport_demands()
+{
+    if ((m_settings.crossing == Crossing_policy::never) || (m_settings.production != Production_policy::counters)) {
+        return;
+    }
+    if (m_crossings.serial != m_serial) {
+        start_crossings();
+    }
+    const Game_state& state = m_known.get_state();
+    if (m_crossings.order.has_value()) {
+        const Unit* const city = find_city_unit(m_tiles, state, m_crossings.order->city);
+        if ((city != nullptr) && (city->player == m_player)) {
+            m_demands.add(Production_demand{.type = m_crossings.order->type, .priority = carrier_priority, .city = city->id, .source = Demand_source::transport});
+        }
+    }
+    scan_map();
+    const int                       city_count  = state.parameters.coastal_city_count + state.parameters.land_city_count;
+    const std::vector<Land_region>& regions     = m_crossings.land.get_regions();
+    int                             scout_ships = 0;
+    for (const Unit& unit : state.units) {
+        const Unit_type& type = m_tiles.get_unit_type(unit.type);
+        scout_ships += ((unit.player == m_player) && (type.battle_type == Battle_type::bit_sea) && !is_transport(type)) ? 1 : 0;
+    }
+    const int cargo_count = static_cast<int>(m_crossings.cargo.size());
+    for (std::size_t source = 0; source < regions.size(); ++source) {
+        if (!is_source(regions[source])) {
+            continue;
+        }
+        if (static_cast<int>(m_city_hexes.size()) < city_count) {
+            m_demands.add(
+                Production_demand{.need = Demand_need::ship, .count = scout_count - scout_ships, .priority = scout_priority, .land = source, .source = Demand_source::transport}
+            );
+        }
+        const std::optional<Tile_coordinate> port = find_port(source);
+        if (!port.has_value()) {
+            continue;
+        }
+        int                            demand = 0;
+        std::optional<Tile_coordinate> enemy_place;
+        for (std::size_t sink = 0; sink < regions.size(); ++sink) {
+            const Land_region& region = regions[sink];
+            if ((sink == source) || !is_sink(region) || !m_crossings.land.is_overseas(source, sink)) {
+                continue;
+            }
+            demand += std::max(0, count_capturers_wanted(region) - region.unit_count);
+            if (!enemy_place.has_value() && !region.enemy_cities.empty()) {
+                enemy_place = region.enemy_cities.front();
+            }
+        }
+        for (const Expedition& expedition : m_crossings.expeditions) {
+            demand -= (expedition.goal == Crossing_goal::colonize) ? static_cast<int>(expedition.units.size()) : 0;
+        }
+        const int colonists = std::min(demand, largest_group) - cargo_count;
+        m_demands.add(
+            Production_demand{
+                .need = Demand_need::capturer, .count = colonists, .place = port, .priority = colonist_priority, .land = source, .source = Demand_source::transport
+            }
+        );
+        if (!enemy_place.has_value()) {
+            continue;
+        }
+        const int wanted = is_short_of_land_units()
+            ? static_cast<int>(regions[source].own_cities.size())
+            : ((cargo_per_transport * count_wanted_transports()) - cargo_count - std::max(0, colonists));
+        if (wanted <= 0) {
+            continue;
+        }
+        std::map<Tile_coordinate, unit_t>::const_iterator known = m_crossings.land_counters.find(enemy_place.value());
+        const Unit* const port_city = find_city_unit(m_tiles, state, port.value());
+        if ((known == m_crossings.land_counters.end()) && (port_city != nullptr)) {
+            Unit landed = *port_city;
+            landed.location = enemy_place.value();
+            known = m_crossings.land_counters.emplace(enemy_place.value(), m_production.choose(state, m_player, landed, m_enemies, m_regions, Production_need::land_counter)).first;
+        }
+        if ((known != m_crossings.land_counters.end()) && (known->second != Unit_none)) {
+            m_demands.add(
+                Production_demand{
+                    .need = Demand_need::ground, .type = known->second, .count = wanted, .place = port, .priority = invader_priority, .land = source,
+                    .source = Demand_source::transport
+                }
+            );
+        }
+    }
 }
 
 auto Bot::get_crossing_risk() const -> double

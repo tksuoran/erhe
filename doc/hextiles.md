@@ -613,6 +613,30 @@ product serves its need changes it only where the change loses no progress, as w
 the same way, and then only for a type that scores 1.25 times as much (`product_keep_ratio`); a defender is wanted at once, and
 a city for which no type scores keeps what it makes. `any_better` changes for any better score.
 
+Production by plan, with `Demand_policy::by_plan` (`play/production_demands.hpp`, `play/bot_production.cpp`); `make_settings_without_production_plan()` is the bot whose cities
+decide alone as above. At the first production command of a turn the plans of the bot state their demands (`Production_demand`): a need (an exact type, a builder of a `Building`,
+a siege gun, a ship, a city defender, a capturer, a land unit, any fighter), a count beyond the own units that fill it already, a place where the units are wanted, a priority, and
+optionally the one city or the land whose cities may fill it. `Production_demands::fill()` then assigns the cities:
+
+- A city whose product fills a demand keeps it, the demands with the most specific need first (so a Settler that is wanted as a builder is not counted as a capturer), then by priority.
+- The rest of each demand, the highest priority first, goes to the free cities that fill it soonest: the production time of the city (rule R24 fields included) less the progress kept
+  by rule R6, plus the turns of the way to the place (its distance at 15 move points a hex, and only where the type can come next to it). A city takes a demand only where the change
+  loses no progress (rule R6), except for a demand with `Demand_change::at_once`. `IProduction_chooser` gives the type that a city makes for a need and the constraints of the bot.
+- A city that no demand takes builds what the counter scores above prefer among the types that build no roads, fields or bridges (`Production_need::army`), or an air base.
+
+The demands of the bot, by priority:
+
+- 100, a defender for each city without one, with an enemy within 6 hexes or a landing expected (B1, F9); at once.
+- 90, the carrier that the transport planner ordered, in its city. 60, the ships that look for other land, from coastal cities of land with more units than it needs. 55, the cheapest capturers
+  for free cities overseas, at the port of such land. 50, the counter to the enemies of the land overseas, at the port (F9).
+- 70, a capturer for each known free city that no own capturer is nearest to (each capturer takes the nearest city that it can reach), and the explorers of a colony.
+- 30, builders: one for each 4 cities (`cities_per_builder`) when the roads are worth it, one for each 4 cities with room for fields and no enemy near, one for a bridge at its bank; only
+  from cities that no enemy is near, and a new one only `builder_turns` after the last.
+
+Other plans add their demands in `plan_production()` and read back with `find_assignment()` and `count_filling()` which cities fill them; `get_production_demands()` shows the plan of the
+last turn. A siege gun is a land unit with a ranged attack and a city attack modifier above 10 (`is_siege_gun()`; Artillery and Heavy Gun of the shipped types), and `choose_siege_gun()`
+takes the one that takes the most from a city for its production time; no plan of the bot asks for one yet.
+
 Hiding, disbanding and shelling are values of `Bot_settings` too; `make_plain_settings()` is the bot without them, and without crossing water.
 
 - Hiding, with `Stealth_policy::when_it_pays` (rule R16). After the moves of the turn a unit hides, or a submarine dives, when the terrain allows it and an enemy that was seen in this turn or
@@ -697,7 +721,7 @@ way and stays next to it; attacks and shots are its own as for every unit.
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
 disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
 firing (`Fire_policy::never`) and without ways, and log the wins, the units lost to terrain and to empty tanks, what was built and the time per command. The disabled tests
-`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`, `product_keeping` `Product_change_policy::clearly_better` against `any_better`, `carriers` `Carrier_policy::air_base` against `never`, `escorts` `Escort_policy::warships` against `never`; they log how often cities changed their products and the progress that cost, and how often aircraft boarded and left ships. On the island map (`File`) the games have the parameters of a new game. They have maps for what is rare: a
+`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`, `product_keeping` `Product_change_policy::clearly_better` against `any_better`, `production_by_plan` `Demand_policy::by_plan` against `per_city`, `carriers` `Carrier_policy::air_base` against `never`, `escorts` `Escort_policy::warships` against `never`; they log how often cities changed their products and the progress that cost, and how often aircraft boarded and left ships. On the island map (`File`) the games have the parameters of a new game. They have maps for what is rare: a
 sea with ports on both shores, the same with submarines and large ships from the start, rivers with bridges, and a start with 230 units for each player. `building`, `digging`, `roads` and `bridges`
 play against `make_settings_without_building()`; `Strait` has shallow water that heavy units need a bridge for. `File` is the map that `HEXTILES_MAP` names, played with the `Game_parameters` of a new game. `Generated` (`play/test/generated_map.hpp`) is a map of its own for each `HEXTILES_GAMES_PER_MAP` seeds (8 without it): one to three land masses joined by land, lakes, a coast, sometimes a river with bridges and patches of forest, mountain, rough land and swamp, 36 x 28 to 56 x 42 hexes, with cities in proportion to its land; the other maps are the same in every game, and the seed only places their cities. `HEXTILES_FIRST_SEED` and
 `HEXTILES_SEED_COUNT` divide the games among processes. The disabled tests `Bot_crossing_comparison.*` play the shipped islands and generated ones, the bot against itself and against the bot that stays on its land, and log

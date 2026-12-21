@@ -349,7 +349,10 @@ auto Bot::next_production() -> std::optional<Game_command>
                 [this](const Unit& unit) -> bool { return (unit.player == m_player) && is_capturer(m_tiles.get_unit_type(unit.type)); }
             )
         );
-        unit_t wanted = (m_settings.production == Production_policy::counters) ? choose_by_need(city) : Unit_none;
+        unit_t wanted = Unit_none;
+        if (m_settings.production == Production_policy::counters) {
+            wanted = (m_settings.demands == Demand_policy::by_plan) ? choose_by_plan(city) : choose_by_need(city);
+        }
         const bool keeps = (m_settings.production == Production_policy::counters) && (m_settings.product_change == Product_change_policy::clearly_better) && (city.production != Unit_none);
         if ((wanted == Unit_none) && keeps) {
             continue; // no type scores, so what it makes is as good as any

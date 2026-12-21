@@ -362,6 +362,33 @@ TEST_F(Bot_roads, a_city_makes_one_settler_for_the_roads_unless_an_enemy_is_near
     EXPECT_EQ(count_settlers(Bot_settings{}, {{3, 2}, {3, 8}, {3, 12}}), 0); // each city has one within 6 hexes
 }
 
+// The production plan wants one builder for each 4 cities with room for fields (rule R24), and begins one at a time
+TEST_F(Bot_roads, the_production_plan_wants_one_builder_for_four_cities)
+{
+    for (const coordinate_t y : {1, 4, 7, 10, 13}) {
+        static_cast<void>(add_city(0, {0, y}));
+        static_cast<void>(add_city(0, {2, static_cast<coordinate_t>(y + 1)}));
+    }
+    const int city_count = static_cast<int>(std::count_if(state.units.begin(), state.units.end(), [](const Unit& unit) -> bool { return (unit.player == 0) && is_city(get_tiles(), unit); }));
+    ASSERT_EQ(city_count, 11);
+    const auto count_builders = [this](const Bot_settings& settings) -> int {
+        Bot              bot{get_tiles(), 1, 0, settings};
+        const Game_state start = state;
+        int              most  = 0;
+        for (int turn = 0; turn < 50; ++turn) {
+            static_cast<void>(play_turn(bot));
+            most = std::max(most, static_cast<int>(std::count_if(state.units.begin(), state.units.end(), [](const Unit& unit) -> bool { return unit.production == settler; })));
+            for (Unit& unit : state.units) {
+                unit.fuel = std::max(unit.fuel, 5);
+            }
+        }
+        state = start;
+        return most;
+    };
+    EXPECT_EQ(count_builders(Bot_settings{.roads = Road_policy::never}), 2); // for the fields alone
+    EXPECT_EQ(count_builders(make_settings_without_building()), 0);
+}
+
 // Two channels of shallow water around the world with the enemy city between them
 class Bot_bridges : public Bot_building
 {

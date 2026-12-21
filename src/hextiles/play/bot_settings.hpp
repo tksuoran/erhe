@@ -24,6 +24,12 @@ enum class Product_change_policy : unsigned int {
     clearly_better  // only for one that scores product_keep_ratio times as much, and never when no type scores
 };
 
+// What the plans of the bot want comes first (doc/hextiles.md "Bot")
+enum class Demand_policy : unsigned int {
+    per_city = 0, // each city decides alone what it needs
+    by_plan       // the plans state demands, and the cities that fill them soonest take them
+};
+
 enum class Fire_policy : unsigned int {
     never = 0,
     when_it_pays // ranged attacks, with Attack_policy::oracle and Production_policy::counters
@@ -103,6 +109,7 @@ public:
     Production_policy production       {Production_policy::counters};
     Production_plan   production_plan  {Production_plan::all_cities};
     Product_change_policy product_change{Product_change_policy::clearly_better};
+    Demand_policy     demands          {Demand_policy::by_plan};
     Fire_policy       fire             {Fire_policy::when_it_pays};
     Path_mode         path_mode        {Path_mode::avoid_terrain_damage}; // also stops before a step that could destroy the unit
     Target_policy     target           {Target_policy::by_way};
@@ -150,6 +157,12 @@ public:
 [[nodiscard]] inline auto make_settings_without_crossing() -> Bot_settings
 {
     return Bot_settings{.crossing = Crossing_policy::never};
+}
+
+// The bot whose cities decide alone, without the demands of its plans
+[[nodiscard]] inline auto make_settings_without_production_plan() -> Bot_settings
+{
+    return Bot_settings{.demands = Demand_policy::per_city};
 }
 
 // The bot that builds nothing but units

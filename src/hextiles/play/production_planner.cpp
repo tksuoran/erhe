@@ -1,5 +1,6 @@
 #include "production_planner.hpp"
 
+#include "building.hpp"
 #include "combat.hpp"
 #include "enemy_memory.hpp"
 #include "game_rules.hpp"
@@ -270,6 +271,9 @@ auto Production_planner::choose(
             return false;
         }
         if (((need == Production_need::capturer) && !is_capturer(type)) || ((need == Production_need::defender) && !is_city_defender(type))) {
+            return false;
+        }
+        if ((need == Production_need::army) && (can_build(type, Building::road) || can_build(type, Building::field) || can_build(type, Building::bridge))) {
             return false;
         }
         return (need != Production_need::land_counter) || (type.battle_type == Battle_type::bit_ground);

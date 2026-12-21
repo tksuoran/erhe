@@ -22,7 +22,8 @@ enum class Production_need : unsigned int {
     capturer = 0, // types that can take a city
     defender,     // types that strike from inside a city
     counter,      // any type
-    land_counter  // any type of the land units
+    land_counter, // any type of the land units
+    army          // any type that builds no roads, fields or bridges, which come from the demands of the production plan
 };
 
 enum class Production_measure : unsigned int {

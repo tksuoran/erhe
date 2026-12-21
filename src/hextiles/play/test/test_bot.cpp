@@ -1021,6 +1021,12 @@ TEST_P(Bot_feature_comparison, DISABLED_production_plan)
     compare_with("Production plan", per_city, Bot_settings{});
 }
 
+// The demands of the plans of the bot first, against each city for itself
+TEST_P(Bot_feature_comparison, DISABLED_production_by_plan)
+{
+    compare_with("Production by plan", make_settings_without_production_plan(), Bot_settings{});
+}
+
 // Crossing water, where there is nothing to cross for
 TEST_P(Bot_feature_comparison, DISABLED_crossing)
 {

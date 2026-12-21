@@ -24,6 +24,7 @@ erhe_target_sources_grouped(
     bot_features.cpp
     bot_player.cpp
     bot_player.hpp
+    bot_production.cpp
     bot_settings.hpp
     bot_carriers.cpp
     bot_escorts.cpp
@@ -68,6 +69,8 @@ erhe_target_sources_grouped(
     path_search.hpp
     player_control.cpp
     player_control.hpp
+    production_demands.cpp
+    production_demands.hpp
     production_planner.cpp
     production_planner.hpp
     region_map.cpp

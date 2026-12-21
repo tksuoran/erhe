@@ -9,6 +9,7 @@
 #include "enemy_memory.hpp"
 #include "game_rules.hpp"
 #include "known_state.hpp"
+#include "production_demands.hpp"
 #include "production_planner.hpp"
 #include "random.hpp"
 #include "region_map.hpp"
@@ -43,6 +44,9 @@ public:
 
     // The answer to the command that next_command() gave; a refused command makes its unit done for the turn
     void on_result(Command_result result);
+
+    // With Demand_policy::by_plan, as filled in the last own turn
+    [[nodiscard]] auto get_production_demands() const -> const Production_demands&;
 
 private:
     enum class Goal_kind : unsigned int {
@@ -103,6 +107,30 @@ private:
         Tile_coordinate location;
     };
 
+    // A type that a city makes for a demand, kept while the plan is filled
+    class Production_choice
+    {
+    public:
+        unit_id_t     city    {no_unit_id};
+        Demand_need   need    {Demand_need::type};
+        Demand_source source  {Demand_source::other};
+        Building      building{Building::none};
+        unit_t        type    {Unit_none};
+    };
+
+    // The plans of the bot answer for the production plan (bot_production.cpp)
+    class Production_chooser : public IProduction_chooser
+    {
+    public:
+        explicit Production_chooser(Bot& bot);
+
+        auto choose (const Unit& city, const Production_demand& demand) -> unit_t override;
+        auto accepts(const Unit& city, const Production_demand& demand) -> bool override;
+
+    private:
+        Bot& m_bot;
+    };
+
     enum class Production_goal : unsigned int {
         capture = 0, // types that can take a city
         any
@@ -128,6 +156,19 @@ private:
     auto must_turn_back     (const Unit& unit, Tile_coordinate position, int fuel) -> bool; // that it has at the position
     auto choose_production  (const Unit& city, Production_goal goal) -> unit_t;
     auto choose_by_need     (const Unit& city) -> unit_t;
+
+    // Production by plan, with Demand_policy::by_plan (bot_production.cpp)
+    void plan_production    ();                                                   // once in a turn
+    void state_defense_demands  ();
+    void state_transport_demands();
+    void state_capture_demands  ();
+    void state_builder_demands  ();
+    auto choose_by_plan     (const Unit& city) -> unit_t;
+    auto choose_for_demand  (const Unit& city, const Production_demand& demand) -> unit_t;
+    auto accepts_demand     (const Unit& city, const Production_demand& demand) const -> bool;
+    auto find_scout_ship    (const Unit& city) const -> unit_t;
+    auto find_builder_type  (const Unit* city, Building building) const -> unit_t; // the first one of the technology, that the city can make when given
+    auto has_city_defender  (const Unit& city) const -> bool;
 
     // With Attack_policy::oracle (bot_attack.cpp)
     auto next_attack        () -> std::optional<Game_command>; // or shot; sets m_pending_unit
@@ -320,6 +361,11 @@ private:
     std::optional<Bridge_project>                       m_bridge;
     int                                                 m_bridge_serial {0};
     int                                                 m_builder_serial{0}; // when a city chose one
+    Production_demands                                  m_demands;       // the production plan
+    int                                                 m_demand_serial{0}; // of the turn when it was filled
+    std::vector<Production_choice>                      m_choices;       // scratch, of m_demands
+    std::vector<Tile_coordinate>                        m_capture_places; // scratch, cities to take that no capturer goes to
+    std::vector<Tile_coordinate>                        m_free_capturers; // scratch, capturers without such a city
 
     // Of the command that is on its way
     unit_id_t m_pending_unit{no_unit_id};
