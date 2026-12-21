@@ -1,9 +1,11 @@
 #include "game/cities_window.hpp"
 
+#include "game/product_combo.hpp"
 #include "game/ui_style.hpp"
 #include "game_rules.hpp"
 #include "game_state.hpp"
 #include "map_view_source.hpp"
+#include "player_control.hpp"
 #include "player_view.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
@@ -42,11 +44,12 @@ constexpr int column_count = 8;
 Cities_window::Cities_window(
     erhe::imgui::Imgui_renderer& imgui_renderer,
     erhe::imgui::Imgui_windows&  imgui_windows,
-    Map_view_source&             source,
+    Player_control&              control,
     Tile_renderer&               tile_renderer
 )
     : Imgui_window   {imgui_renderer, imgui_windows, "Cities", "cities"}
-    , m_source       {&source}
+    , m_source       {&control}
+    , m_control      {&control}
     , m_tile_renderer{tile_renderer}
     , m_list         {
         [this](const Unit& unit) -> bool { return is_city(*m_source->get_tiles(), unit); },
@@ -57,9 +60,10 @@ Cities_window::Cities_window(
     hide_window();
 }
 
-void Cities_window::set_source(Map_view_source& source)
+void Cities_window::set_source(Map_view_source& source, Player_control* const control)
 {
-    m_source = &source;
+    m_source  = &source;
+    m_control = control;
     m_list.on_change();
 }
 
@@ -121,7 +125,7 @@ void Cities_window::city_row(const Player_view& view, const Unit& city)
     ImGui::TableNextRow(ImGuiTableRowFlags_None, Tile_renderer::get_image_size(image_scale).y);
     ImGui::TableNextColumn();
     const bool is_selected = (selected_unit != nullptr) && (selected_unit->id == city.id);
-    if (ImGui::Selectable(city.name.empty() ? "City" : city.name.c_str(), is_selected, ImGuiSelectableFlags_SpanAllColumns)) {
+    if (ImGui::Selectable(city.name.empty() ? "City" : city.name.c_str(), is_selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap)) {
         m_source->pick_unit(city.id);
     }
     if (ImGui::TableNextColumn()) {
@@ -134,16 +138,13 @@ void Cities_window::city_row(const Player_view& view, const Unit& city)
     ImGui::TableNextColumn();
     ImGui::Text("%d / %d", city.hit_points, type.hit_points);
     ImGui::TableNextColumn();
+    product_imgui(view, city);
     if (city.production == Unit_none) {
-        ImGui::TextColored(warning_color, "Nothing");
         ImGui::TableNextColumn();
         ImGui::TableNextColumn();
         ImGui::PopID();
         return;
     }
-    m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city.player, city.production), image_scale);
-    ImGui::SameLine();
-    ImGui::TextUnformatted(tiles.get_unit_type(city.production).name.c_str());
     ImGui::TableNextColumn();
     const int time = get_time(city);
     std::array<char, 32> overlay;
@@ -157,6 +158,25 @@ void Cities_window::city_row(const Player_view& view, const Unit& city)
         ImGui::Text("%d turn%s", turns_left, (turns_left == 1) ? "" : "s");
     }
     ImGui::PopID();
+}
+
+void Cities_window::product_imgui(const Player_view& view, const Unit& city)
+{
+    const Tiles& tiles   = *m_source->get_tiles();
+    const bool   is_idle = city.production == Unit_none;
+    if (!is_idle) {
+        m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city.player, city.production), image_scale);
+    } else {
+        ImGui::Dummy(ImVec2{Tile_renderer::get_image_size(image_scale).x, 1.0f}); // the combos stay in line
+    }
+    ImGui::SameLine();
+    if (m_control != nullptr) {
+        product_combo(*m_control, view, tiles, m_tile_renderer, city, "##product", "Product", scaled(160.0f));
+    } else if (is_idle) {
+        ImGui::TextColored(warning_color, "Nothing");
+    } else {
+        ImGui::TextUnformatted(tiles.get_unit_type(city.production).name.c_str());
+    }
 }
 
 void Cities_window::imgui()

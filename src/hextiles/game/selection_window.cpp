@@ -1,4 +1,5 @@
 #include "game/selection_window.hpp"
+#include "game/product_combo.hpp"
 
 #include "game/ui_style.hpp"
 #include "fuel_range.hpp"
@@ -322,70 +323,13 @@ void Selection_window::city_name_imgui(Player_control& control, const Unit& city
     ImGui::EndDisabled();
 }
 
-void Selection_window::product_imgui(Player_control& control, const Player_view& view, const Unit& city)
-{
-    const int  factor      = view.parameters.production_factor;
-    const int  technology  = get_usable_technology(view.technology, view.parameters.technology_factor);
-    const bool is_idle     = city.production == Unit_none;
-    const char* const name = is_idle ? "None" : get_tiles().get_unit_type(city.production).name.c_str();
-
-    ImGui::BeginDisabled(!control.is_own_turn());
-    ImGui::SetNextItemWidth(scaled(200.0f));
-    if (ImGui::BeginCombo("Product", name, ImGuiComboFlags_HeightLargest)) {
-        if (ImGui::Selectable("None", is_idle)) {
-            control.set_production(city.id, Unit_none);
-        }
-        const int kept_by_none = get_kept_progress(get_tiles(), city, Unit_none);
-        if (kept_by_none != city.production_progress) {
-            ImGui::SameLine(scaled(180.0f));
-            ImGui::TextDisabled("keeps %d of %d", kept_by_none, city.production_progress);
-        }
-        const unit_t end = static_cast<unit_t>(get_tiles().get_unit_type_count());
-        for (unit_t type = Unit_none + 1; type < end; ++type) {
-            const Unit_type& unit_type = get_tiles().get_unit_type(type);
-            if (!can_be_produced(unit_type)) {
-                continue;
-            }
-            const bool has_way_out  = can_be_produced_at(get_tiles(), view.known_terrain.terrain, unit_type, city.location);
-            const bool is_available = has_way_out && (unit_type.tech_level <= technology);
-            ImGui::PushID(type);
-            m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city.player, type), image_scale);
-            ImGui::SameLine();
-            ImGui::BeginDisabled(!is_available);
-            if (ImGui::Selectable(unit_type.name.c_str(), type == city.production)) {
-                control.set_production(city.id, type);
-            }
-            ImGui::EndDisabled();
-            ImGui::SameLine(scaled(180.0f));
-            if (is_available) {
-                const int kept = get_kept_progress(get_tiles(), city, type);
-                const int time = get_production_time(get_tiles(), city.type, type, factor);
-                if (kept == city.production_progress) {
-                    ImGui::TextDisabled("%d turns", time);
-                } else {
-                    ImGui::TextDisabled("%d turns, keeps %d of %d", time, kept, city.production_progress);
-                }
-            } else if (!has_way_out) {
-                ImGui::TextDisabled("no way out of the city");
-            } else {
-                ImGui::TextDisabled("technology %d", unit_type.tech_level);
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndCombo();
-    } else {
-        erhe::imgui::set_item_debug_label("Product"); // ImGui tells the recorder no label of a combo
-    }
-    ImGui::EndDisabled();
-}
-
 void Selection_window::production_imgui(const Player_view& view, const Unit& city)
 {
     const int  factor  = view.parameters.production_factor;
     const bool is_idle = city.production == Unit_none;
     ImGui::SeparatorText("Production");
     if (m_control != nullptr) {
-        product_imgui(*m_control, view, city);
+        product_combo(*m_control, view, get_tiles(), m_tile_renderer, city, "Product", "Product", scaled(200.0f));
     } else if (!is_idle) {
         m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city.player, city.production), image_scale);
         ImGui::SameLine();

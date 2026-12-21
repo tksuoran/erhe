@@ -479,6 +479,21 @@ def check_idle_cities(player):
     check(view["selected_unit"] == idle[-1]["id"] and not is_turn_over(before, view), f"a click on {idle[-1]['name']} selects the city")
 
 
+def product_combo_index(view, city_name):
+    """The index among the items "Product" of the Cities window, the header first, of the combo in the row of the city."""
+    index, row = 0, None
+    for window, item in view["items"]:
+        if window != "Cities":
+            continue
+        if item != "Product":
+            row = item
+        elif row == city_name:
+            return index
+        else:
+            index += 1
+    raise RuntimeError(f"the Cities window has no Product combo for {city_name}")
+
+
 def check_lists(player):
     """The windows of the units and the cities: what they show, the order by a header, and a click on a row."""
     city = cities(player.view)[0]
@@ -486,6 +501,10 @@ def check_lists(player):
     view = player.play(click("Cities", "Game"), {"wait": {"item": {"item": "Progress", "window": "Cities"}}}, click("Progress", "Cities"), click(city["name"], "Cities"),
                        {"screenshot": player._path("05_cities.png")})
     check(view["selected_unit"] == city["id"], f"a click on {city['name']} in the Cities window selects it")
+    product = city["production"] or "None"
+    for type_name in ("None", product):
+        view = player.play(click("Product", "Cities", product_combo_index(view, city["name"])), {"wait": {"item": type_name}}, click(type_name))
+        check(own_unit(view, city["id"])["production"] == ("" if type_name == "None" else type_name), f"the Product combo of the Cities window makes {city['name']} produce {type_name}")
     view = player.play(click("Cities", "Game"), click("Units", "Game"), {"wait": {"item": {"item": "Settler", "window": "Units"}}}, click("Hex", "Units"), click("Settler", "Units"),
                        {"screenshot": player._path("05_units.png")})
     check(own_unit(view, view["selected_unit"])["type"] == settler["type"], "a click on a settler in the Units window selects it")

@@ -622,7 +622,7 @@ void Game::show_source(Map_view_source& source, Player_control* const control)
     m_map_presenter   .set_source(source, control);
     m_reports_window  .set_source(source);
     m_units_window    .set_source(source, control);
-    m_cities_window   .set_source(source);
+    m_cities_window   .set_source(source, control);
     m_selection_window.set_source(source, control);
 }
 

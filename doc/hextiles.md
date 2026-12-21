@@ -58,7 +58,7 @@ when the host leaves, so a host who is out of the game stays until it is over.
 | Selection | The selected hex and its units, also the carried ones, with hit points (hp), move points (mp) and fuel (fu); production and name of a city; capturing a city, loading and unloading, hiding, building and disbanding |
 | Reports | What happened; a click shows the place |
 | Units | All units but the cities, with their condition and the values of their types; a click on a header sorts, a click on a unit goes there. The Units button of the Game window opens it |
-| Cities | All cities with what they produce, how much of it is done and the turns until it is ready; the Cities button opens it |
+| Cities | All cities with what they produce, how much of it is done and the turns until it is ready; the Cities button opens it. In the own turn the Product combo of a row changes what the city produces, as that of the Selection window does (`game/product_combo.hpp`); an observer and a replay show the name |
 | Messages | What the players write to each other ("Messages") |
 | Battle Oracle | What every unit type does to every other one ("Battle oracle window") |
 

@@ -66,7 +66,6 @@ private:
 
     // Only with a control
     void city_name_imgui (Player_control& control, const Unit& city);
-    void product_imgui   (Player_control& control, const Player_view& view, const Unit& city);
     void orders_imgui    (Player_control& control, const Unit& unit);
     void odds_imgui      (const Player_control& control, const Unit& unit);
     void mode_imgui      (Player_control& control, const Unit& unit);
