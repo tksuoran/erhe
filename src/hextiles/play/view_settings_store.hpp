@@ -26,6 +26,12 @@ enum class Mark_display : unsigned int {
     on
 };
 
+// Whether a move that could leave a unit without fuel waits for the player's answer
+enum class Fuel_warning : unsigned int {
+    off = 0,
+    on
+};
+
 // What happens with the recap when the own turn starts
 enum class Recap_start : unsigned int {
     by_hand = 0,
@@ -64,6 +70,7 @@ public:
     Mark_display    production {Mark_display::on}; // of cities
     Mark_display    city_names {Mark_display::on};
     Mark_display    svg_icons  {Mark_display::off}; // for the units, in place of the images of the tileset
+    Fuel_warning    fuel_warning{Fuel_warning::on};
     Recap_start     recap_start{Recap_start::by_hand};
     Recap_speed     recap_speed{Recap_speed::normal};
     float           ui_font_size{default_ui_font_size}; // of all windows, before the scale of the display

@@ -119,7 +119,7 @@ Game::Game(
                 if (m_control.get_fire_aim() == Fire_aim::any_hex) {
                     m_control.fire_selected(position);
                 } else {
-                    m_control.order_selected(position);
+                    order_selected(position);
                 }
             }
         }
@@ -143,7 +143,7 @@ Game::Game(
 
     using namespace erhe::window;
     const auto add_move = [this](const std::string_view name, const Keycode key, const Keycode keypad_key, const direction_t direction) -> void {
-        add_key(Key_use::move, name, std::array{key, keypad_key}, [this, direction]() -> void { m_control.move_selected(direction); });
+        add_key(Key_use::move, name, std::array{key, keypad_key}, [this, direction]() -> void { move_selected(direction); });
     };
     add_move("Game.move_unit_n",  Key_home,      Key_kp_8, direction_north);
     add_move("Game.move_unit_ne", Key_page_up,   Key_kp_9, direction_north_east);
@@ -656,6 +656,7 @@ void Game::drop_ticket()
 // The closed session stays, and polling it sends what is queued
 void Game::leave()
 {
+    m_fuel_question.reset();
     if (m_is_playing) {
         m_map_window.set_map(nullptr);
         m_map_window.hide_window();
@@ -709,6 +710,51 @@ void Game::show_recap()
 }
 
 // The map stays where it is
+void Game::order_selected(const Tile_coordinate target)
+{
+    if (m_fuel_question.has_value()) {
+        return; // the popup takes the answer first
+    }
+    const Unit* const unit = m_control.get_selected_unit();
+    if ((unit != nullptr) && (m_view_settings_store.get().fuel_warning == Fuel_warning::on) && m_control.loses_way_back(target)) {
+        m_fuel_question = Fuel_question{.unit = unit->id, .target = target};
+        m_game_window.show_window();
+        return;
+    }
+    m_control.order_selected(target);
+}
+
+void Game::move_selected(const direction_t direction)
+{
+    const Unit* const unit = m_control.get_selected_unit();
+    if (unit != nullptr) {
+        order_selected(m_control.get_known_state().map.neighbor(unit->location, direction));
+    }
+}
+
+auto Game::get_fuel_question() const -> const std::optional<Fuel_question>&
+{
+    return m_fuel_question;
+}
+
+void Game::answer_fuel_question(const Fuel_answer answer)
+{
+    if (!m_fuel_question.has_value()) {
+        return;
+    }
+    const Fuel_question question = m_fuel_question.value();
+    m_fuel_question.reset();
+    const Unit* const unit = m_control.get_selected_unit();
+    if ((unit == nullptr) || (unit->id != question.unit)) {
+        return; // the selection changed while the popup was open
+    }
+    switch (answer) {
+        case Fuel_answer::ignore:           m_control.order_selected(question.target); break;
+        case Fuel_answer::return_to_refuel: m_control.order_way_back(); break;
+        case Fuel_answer::cancel:           break;
+    }
+}
+
 void Game::show_now()
 {
     if (!m_recap.is_open()) {

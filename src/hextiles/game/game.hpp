@@ -73,6 +73,21 @@ enum class Start_policy : unsigned int {
     when_complete // as soon as each seat is taken, for a program without a window
 };
 
+// What the player answers when a move would take a unit beyond the fuel to come back
+enum class Fuel_answer : unsigned int {
+    ignore = 0,      // the move is made
+    cancel,
+    return_to_refuel // a move-to to the nearest own city or carrier with room
+};
+
+// A move of the player that waits for a Fuel_answer
+class Fuel_question
+{
+public:
+    unit_id_t       unit{no_unit_id};
+    Tile_coordinate target;
+};
+
 // Owns the session of a network game, the bots that play in it from this process, and the windows to host, join, play and observe it
 class Game
 {
@@ -146,6 +161,12 @@ public:
     [[nodiscard]] auto get_recap_end() const -> std::size_t; // the count of its steps, also before it is shown
     void show_recap(); // paused at its end; does nothing when it is shown
     void show_now  (); // the own game again; does nothing when it is shown
+
+    // The orders of the map and the keys to the selected unit. With Fuel_warning::on, one that loses the way back to fuel waits for the answer.
+    void order_selected(Tile_coordinate target);
+    void move_selected (direction_t direction);
+    [[nodiscard]] auto get_fuel_question() const -> const std::optional<Fuel_question>&;
+    void answer_fuel_question(Fuel_answer answer);
     [[nodiscard]] auto get_rejoin_store  () -> Rejoin_store&;
     [[nodiscard]] auto get_connection_store() const -> const Connection_store&;
     [[nodiscard]] auto get_rejoin_ticket () const -> const Rejoin_ticket*; // nullptr when the last game can not be rejoined
@@ -300,6 +321,7 @@ private:
     std::filesystem::path     m_reviewed_path;
     std::filesystem::path     m_recording_directory;
     std::optional<Tile_coordinate> m_shown_hex;    // the selected hex the map has followed
+    std::optional<Fuel_question>   m_fuel_question;
 
     Sound_player              m_sound_player;
     Map_presenter             m_map_presenter; // after the sound player, which it uses

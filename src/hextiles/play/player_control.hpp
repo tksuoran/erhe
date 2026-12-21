@@ -86,6 +86,8 @@ public:
     void skip_selected         ();
     void toggle_sentry_selected();
     void cancel_selected_orders();
+    [[nodiscard]] auto loses_way_back(Tile_coordinate target) -> bool; // order_selected() would take the selected unit beyond the fuel to come back
+    void order_way_back(); // a move-to of the selected unit to the nearest own city or carrier with room; a refusal is the message
 
     // Other commands
     void load          (unit_id_t carrier, unit_id_t unit);

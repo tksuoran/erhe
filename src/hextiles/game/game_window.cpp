@@ -29,6 +29,7 @@ constexpr const char* disconnected_popup    = "Disconnected###outcome";
 constexpr const char* resign_popup          = "Resign the game?";
 constexpr const char* resign_other_popup    = "Resign another player?";
 constexpr const char* idle_cities_popup     = "Cities without production";
+constexpr const char* fuel_warning_popup    = "Low on fuel";
 constexpr int         max_shown_idle_cities = 8;
 constexpr float       column_spacing = 16.0f; // between two texts in one line
 
@@ -99,6 +100,7 @@ void Game_window::imgui()
         lists_imgui();
         messages_imgui();
         players_imgui(*view);
+        fuel_warning_imgui();
     }
     if (is_closed) {
         big_text((m_game.get_rejoin_ticket() != nullptr) ? "Disconnected" : "The game has ended", bad_color);
@@ -552,6 +554,48 @@ void Game_window::leave_imgui()
         }
         ImGui::EndPopup();
     }
+}
+
+void Game_window::fuel_warning_imgui()
+{
+    const std::optional<Fuel_question>& question = m_game.get_fuel_question();
+    if (question.has_value() && !ImGui::IsPopupOpen(fuel_warning_popup)) {
+        ImGui::OpenPopup(fuel_warning_popup);
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+    if (!ImGui::BeginPopupModal(fuel_warning_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        return;
+    }
+    if (!question.has_value()) {
+        ImGui::CloseCurrentPopup(); // answered or dropped elsewhere
+        ImGui::EndPopup();
+        return;
+    }
+    const Player_control& control = m_game.get_control();
+    const Unit* const     unit    = control.get_known_state().find_unit(question.value().unit);
+    const char* const     name    = (unit != nullptr) ? control.get_tiles()->get_unit_type(unit->type).name.c_str() : "The unit";
+    ImGui::TextColored(warning_color, "From there the fuel of %s does not bring it back to an own city or carrier.", name);
+    ImGui::TextUnformatted("It can be lost when the fuel runs out.");
+    std::optional<Fuel_answer> answer;
+    if (ImGui::Button("Ignore", get_popup_button_size())) {
+        answer = Fuel_answer::ignore;
+    }
+    ImGui::SetItemTooltip("Make the move");
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", get_popup_button_size())) {
+        answer = Fuel_answer::cancel;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Return to Refuel", get_popup_button_size())) {
+        answer = Fuel_answer::return_to_refuel;
+    }
+    ImGui::SetItemTooltip("Go to the nearest own city or carrier with room");
+    ImGui::TextDisabled("Options > Warn Before Fuel Runs Out turns this question off");
+    if (answer.has_value()) {
+        ImGui::CloseCurrentPopup();
+        m_game.answer_fuel_question(answer.value());
+    }
+    ImGui::EndPopup();
 }
 
 void Game_window::outcome_counts_imgui(const Player_view& view)

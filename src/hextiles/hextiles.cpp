@@ -412,6 +412,12 @@ public:
             game.save_view_settings();
         }
         ImGui::SetItemTooltip("What you saw of the others since your last turn; the Reports window has the controls and the speed");
+        if (ImGui::MenuItem("Warn Before Fuel Runs Out", nullptr, settings.fuel_warning == Fuel_warning::on)) {
+            settings.fuel_warning = (settings.fuel_warning == Fuel_warning::on) ? Fuel_warning::off : Fuel_warning::on;
+            game.set_view_settings(settings);
+            game.save_view_settings();
+        }
+        ImGui::SetItemTooltip("Asks before a move takes a unit with a fuel tank where its fuel no longer brings it back to an own city or carrier");
         ImGui::Separator();
         if (ImGui::MenuItem("Mute Sound", nullptr, settings.sound == Sound_mode::off)) {
             settings.sound = (settings.sound == Sound_mode::off) ? Sound_mode::on : Sound_mode::off;

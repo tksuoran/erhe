@@ -50,6 +50,7 @@ private:
     void players_imgui (const Player_view& view);
     void leave_imgui   ();
     void leave_text_imgui();
+    void fuel_warning_imgui(); // the question of Game::order_selected()
     void resign_imgui  ();
     void away_imgui    (const std::string& name, int player); // behind the name; the host can resign the player
     void resign_away_player_imgui(const std::string& name);

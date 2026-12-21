@@ -729,6 +729,49 @@ void Player_control::order_selected(const Tile_coordinate target)
     static_cast<void>(order_move_to(unit->id, target)); // a refusal is the message
 }
 
+auto Player_control::loses_way_back(const Tile_coordinate target) -> bool
+{
+    const Unit* const unit = get_selected_unit();
+    if (!can_command() || (unit == nullptr) || (unit->carrier != no_unit_id) || is_city(*m_tiles, *unit) || has_visible_enemy(target)) {
+        return false;
+    }
+    const Unit_type& unit_type = m_tiles->get_unit_type(unit->type);
+    if (unit_type.fuel == 0) {
+        return false;
+    }
+    const Game_state& state = m_known.get_state();
+    if (!is_neighbor(state.map, unit->location, target) && is_aircraft(unit_type)) {
+        return false; // its move-to stops before that (Fuel_rule::keep_way_back)
+    }
+    Route_planner planner{*m_tiles};
+    planner.start(state, *unit, m_path_mode, Refuel_place::own_city_or_carrier);
+    const std::optional<int> steps_now = planner.get_steps_back(unit->location);
+    if (!steps_now.has_value() || (steps_now.value() > unit->fuel)) {
+        return false; // it has no way back to lose
+    }
+    Route route;
+    planner.find_route(target, route);
+    return (route.result == Path_result::ok) && !route.can_return;
+}
+
+void Player_control::order_way_back()
+{
+    const Unit* const unit = get_selected_unit();
+    if (!can_command() || (unit == nullptr)) {
+        return;
+    }
+    Route_planner planner{*m_tiles};
+    planner.start(m_known.get_state(), *unit, m_path_mode, Refuel_place::own_city_or_carrier);
+    const std::optional<Way_back> way_back = planner.find_way_back(unit->location);
+    if (!way_back.has_value()) {
+        m_message = "No own city or carrier with room is in reach";
+        return;
+    }
+    if (way_back.value().place != unit->location) {
+        static_cast<void>(order_move_to(unit->id, way_back.value().place)); // a refusal is the message
+    }
+}
+
 auto Player_control::order_move_to(const unit_id_t unit, const Tile_coordinate target) -> Path_result
 {
     const Game_state& state  = m_known.get_state();
