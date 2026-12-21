@@ -37,7 +37,7 @@ leave (`Game::request_join()` and the like), and the next `update()` carries the
    private networks. On Linux open the port in the firewall when one is on, for example `sudo ufw allow 34567/tcp`. The
    others need no open port.
    For players elsewhere see "Forwarding a port by hand" and "Open to the Internet".
-3. The host chooses Host Game, sets Player Limit to 2 - 4 and opens the lobby, which shows the addresses of the
+3. The host chooses Host Game, sets Player Limit to 2 - 4 (4 at first; the game starts with 2 or more) and opens the lobby, which shows the addresses of the
    computer.
 4. The others choose Join Game, enter one of these addresses and the port, and connect.
 5. The host starts the game when all are there. Nobody can join a running game, only come back to it. A game whose host has stopped goes on from its
@@ -125,7 +125,8 @@ The View menu of the menu bar has what else the map shows, all on at first but t
 | Use SVG Icons | Off at first. Units are drawn as vector images that stay sharp at each zoom, in the color of their player. Cities, and hexes with several units, keep the images of the tileset, and so do the lists in the windows. The markers of the hexes are vector images too, with a black outline: the hex under the pointer, the selection, where the selected unit can go, its path, and the lines of its firing and fuel ranges |
 | Fuel Range | For the selected unit, when its type has a fuel tank: an orange line around the hexes that it can reach with the fuel it has now, and a light blue one around those from where what is left brings it back to an own city or an own carrier with room ("Ways"). Where both lines are the same the blue one is seen. The Selection window says so too |
 
-A move-to goes over explored terrain and never attacks. Its way goes around other units, but through the hexes of own units that have a move-to of their
+A move-to goes over explored terrain and never attacks. Of the ways it takes the one with the fewest move points, where a hex whose terrain can take hit points
+counts more (`Path_mode::avoid_terrain_damage`, "Texts for agents"), and it stops before a step that could destroy the unit. Its way goes around other units, but through the hexes of own units that have a move-to of their
 own: the unit keeps its target and waits beside such a unit until it has moved on (`Unit_orders`, `Way_kind::through_moving_units`). A unit that waits is moved
 behind the one it waits for, so the orders of a column are carried out from its front. A wait ends after `max_blocked_count` turns that began during it, and
 when two units wait for each other: the unit then takes free ways only. An aircraft never waits, since it loses fuel. A move-to stops when an enemy comes next to the
@@ -859,7 +860,7 @@ A `goto` of an aircraft to a hex from where its fuel does not bring it back to a
 `goto!` sends it anyway. An order without the `!` also ends before the step that would leave no way back (`Fuel_rule::keep_way_back`), for instance on the way to a hex that is not explored. When the aircraft can
 not come back from where it is, only a target that it does not reach is refused. `get_moves` marks such ways with `no fuel to come back` or `beyond its fuel`.
 
-The ways of an agent have `Path_mode::avoid_terrain_damage` (`play/path_search.hpp`), set by `Agent_tools`; humans have `fewest_move_points`. A hex then weighs its move points and more
+The ways of agents and of the move-to orders of the player have `Path_mode::avoid_terrain_damage` (`play/path_search.hpp`), set by `Agent_tools` and by `Game`; bots and tests have `fewest_move_points`. A hex then weighs its move points and more
 for the most damage its terrain can do to the unit (`get_max_terrain_damage()`, rule R7): all hit points count as much as the move points of 6 turns. A step that could destroy the unit
 (`is_deadly_step()`) is on a way only when every way has one, and the unit stops before it; the news name the hex and the damage. An order weighs by the least hit points and terrain defense
 since it was given, so that the weights only grow and the unit does not go back and forth. The answer to `goto` tells the damage that the rest of the way can do at most

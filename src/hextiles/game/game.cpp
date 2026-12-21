@@ -103,6 +103,7 @@ Game::Game(
             return (m_map_window.get_center_tile() == before) ? Scroll_result::was_in_view : Scroll_result::scrolled;
         }
     );
+    m_control.set_path_mode(Path_mode::avoid_terrain_damage); // the move-to orders of the player take safe ways, as those of agents
     m_replay_control.set_step_handler([this](const View_step& step, const Step_kind kind) -> void { m_map_presenter.add_step(step, kind); });
     m_map_presenter.set_settings(m_view_settings_store.get());
     m_map_window.set_click_handler(

@@ -150,7 +150,7 @@ Host_window::Host_window(
 {
     m_settings.player_name  = "Player 1";
     m_settings.port         = default_port;
-    m_settings.player_limit = minimum_player_count;
+    m_settings.player_limit = max_player_count; // the game can start with fewer
     m_parameters.enemy_health = Enemy_health::shown; // the rules default stays hidden, as in older recordings
     set_initial_placement("", 0.36f, 0.94f);
     hide_window();
