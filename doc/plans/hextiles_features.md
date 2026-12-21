@@ -238,3 +238,7 @@ For LLM agents, on the classes of F6 and F8: `get_route {unit or type, from, to}
 `transport u7 u9 to 34,12 with u20`, where `with` can be left out, with what it waits for and one reason when it can not go on.
 
 The seventh game of AI agents, on the island map with a turn limit (`hextiles_agents.md` 10l).
+
+Veterans in the bot (deferred by the user, 2026-12-21). The bot uses the real experience of its own units in its odds and takes every enemy for a new unit (experience 10),
+as a player sees it. Two possible additions, each measured against the bot without it: a unit is worth its production time times experience / 10, so that the bot keeps
+its veterans and sends them to repair sooner; and the bot remembers enemy units that it sees destroy something and raises their assumed experience.
