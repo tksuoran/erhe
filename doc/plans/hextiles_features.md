@@ -157,13 +157,10 @@ Step B4 (siege) is built: `doc/hextiles.md` "Bot", "Siege groups"; `make_setting
 Series with the shipped types: Artillery is 11 % of the units built on the continent, and ground units destroy 52 % of the fallen cities there (37 before), 24 % on the small map (15).
 Open: HeliChops are almost never built (4 in 64 games: gathering places are seldom far from home), Heavy Gun never (Artillery scores higher), and 95 of 222 sieges on the continent are given up.
 
-Step B5 (scouts, and staging out of sight; user, 2026-12-21: "Bots should use light / fast moving scout units to locate enemies and enemy cities but try to avoid detection by
-preparing attack groups somewhat further away from enemy units and cities"). Scouts: the bot keeps a few fast units with good vision and low cost (by type values: move points,
-vision range, production time; with the shipped types Mech Inf early, HeliChop and Fighter later) as a demand of B3, and sends them to the hexes it has not seen for longest near the expected enemy, the edge of the
-explored map first; a scout keeps out of reach of known enemies (get_threat) and comes home to repair. Staging: siege groups and other attack groups gather where no known enemy
-unit or city sees them (the vision range of the enemy type, in its mode), and beyond its reach, as near to the target as that allows; they move in together in the turn that the
-ring can be closed. Data for scouting (user, 2026-12-21: "Maybe helichop and mech inf could be balanced for scouting?"): vision range Mech Inf 2 -> 3 (move 40, the
-fastest ground unit, production time 10, technology 0) and HeliChop 3 -> 4; the series shows whether Mech Inf then crowds out other ground types. Settings and the bot before for each part; measured like B3 and B4, and the series counts how often the enemy saw a group before its attack.
+Step B5 (scouts, and staging out of sight; user, 2026-12-21) is built: `doc/hextiles.md` "Bot"; `make_settings_without_scouts()` and `make_settings_without_staging()` are the bot
+before each part; vision Mech Inf 3, HeliChop 4 (`hextiles_balance.md` "Vision for scouting"). Against those bots 80 and 78 of 160 games: not weaker. Siege groups seen at the gathering
+place 30 -> 19 % on the continent. Open: groups are still seen in about 70 % of sieges on the continent, mostly by enemy units while members walk to the gathering place; about 2 of 3
+scouts are lost; HeliChop is almost never chosen as a scout (Fighter scores higher).
 
 Step F8 (`Transport_planner`, `Transport`) is built: `doc/hextiles.md` "Transport". By the definitions no tank fits into a helicopter (size 6, space 5).
 
