@@ -77,12 +77,12 @@ constexpr int engineer_fortress_turns = 1; // rule R25
 }
 
 // Without what the unit is doing now
-[[nodiscard]] auto check_place(const Tiles& tiles, const Game_state& state, const Unit& unit, const Building building) -> Command_result
+[[nodiscard]] auto check_place(const Tiles& tiles, const Game_state& state, const Building building, const Tile_coordinate site) -> Command_result
 {
     const Building_info& info    = get_building_info(building);
-    const Terrain_type&  terrain = get_terrain_type_at(tiles, state.map, unit.location);
+    const Terrain_type&  terrain = get_terrain_type_at(tiles, state.map, site);
     if (building == Building::demolition) {
-        if (!find_demolished_terrain(tiles, tiles.get_terrain_from_tile(state.map.get_terrain_tile(unit.location))).has_value()) {
+        if (is_city_terrain(tiles, state.map, site) || !find_demolished_terrain(tiles, tiles.get_terrain_from_tile(state.map.get_terrain_tile(site))).has_value()) {
             return Command_result::can_not_build_here;
         }
     } else {
@@ -93,16 +93,17 @@ constexpr int engineer_fortress_turns = 1; // rule R25
             return Command_result::can_not_build_here;
         }
     }
-    const std::optional<terrain_t> result = find_building_terrain(tiles, state.map, unit.location, building);
+    const std::optional<terrain_t> result = find_building_terrain(tiles, state.map, site, building);
     if (!result.has_value()) {
         return Command_result::no_bridge_end;
     }
+    // Enemies count too: a demolition that would leave them where they can not be is refused
     const uint32_t allow_mask   = tiles.get_terrain_type(result.value()).move_type_allow_mask;
     const bool     can_all_stay = std::all_of(
         state.units.begin(),
         state.units.end(),
-        [&tiles, &unit, allow_mask](const Unit& other) -> bool {
-            return (other.location != unit.location) || (other.carrier != no_unit_id) || ((tiles.get_unit_type(other.type).move_type_bits & allow_mask) != 0u);
+        [&tiles, site, allow_mask](const Unit& other) -> bool {
+            return (other.location != site) || (other.carrier != no_unit_id) || ((tiles.get_unit_type(other.type).move_type_bits & allow_mask) != 0u);
         }
     );
     return can_all_stay ? Command_result::ok : Command_result::unit_could_not_stay;
@@ -220,7 +221,7 @@ auto find_building_terrain(const Tiles& tiles, const Map& map, const Tile_coordi
     return std::nullopt;
 }
 
-auto check_build(const Tiles& tiles, const Game_state& state, const Unit& unit, const Building building) -> Command_result
+auto check_build(const Tiles& tiles, const Game_state& state, const Unit& unit, const Building building, const std::optional<Tile_coordinate> target) -> Command_result
 {
     if ((building == Building::none) || !can_build(tiles.get_unit_type(unit.type), building)) {
         return Command_result::unit_can_not_build;
@@ -228,7 +229,19 @@ auto check_build(const Tiles& tiles, const Game_state& state, const Unit& unit, 
     if (unit.carrier != no_unit_id) {
         return Command_result::unit_is_carried;
     }
-    const Command_result place_check = check_place(tiles, state, unit, building);
+    const Tile_coordinate site = target.value_or(unit.location);
+    if (site != unit.location) {
+        if (building != Building::demolition) {
+            return Command_result::not_own_hex;
+        }
+        if (!state.map.contains(site)) {
+            return Command_result::target_not_on_map;
+        }
+        if (!is_neighbor(state.map, unit.location, site)) {
+            return Command_result::target_not_neighbor;
+        }
+    }
+    const Command_result place_check = check_place(tiles, state, building, site);
     if (place_check != Command_result::ok) {
         return place_check;
     }
@@ -244,19 +257,35 @@ auto execute_command(Rule_context& context, const int player, const Build_comman
     if (unit_check != Command_result::ok) {
         return unit_check;
     }
-    const Command_result build_check = check_build(tiles, state, *unit, command.building);
+    const Command_result build_check = check_build(tiles, state, *unit, command.building, command.target);
     if (build_check != Command_result::ok) {
         return build_check;
     }
     end_building(context, *unit, Event_cause::new_order);
-    const int turns = get_build_turns(tiles.get_unit_type(unit->type), command.building, get_terrain_type_at(tiles, state.map, unit->location));
+    const Tile_coordinate site  = command.target.value_or(unit->location);
+    const int             turns = get_build_turns(tiles.get_unit_type(unit->type), command.building, get_terrain_type_at(tiles, state.map, site));
     if (turns > 0) {
         unit->building          = command.building;
         unit->build_turns_left = turns;
     } else {
-        change_terrain(context, unit->location, find_building_terrain(tiles, state.map, unit->location, command.building).value());
+        change_terrain(context, site, find_building_terrain(tiles, state.map, site, command.building).value());
     }
     return Command_result::ok;
+}
+
+auto check_demolition_near(const Tiles& tiles, const Game_state& state, const Unit& unit) -> Command_result
+{
+    const Command_result own_hex = check_build(tiles, state, unit, Building::demolition);
+    if ((own_hex == Command_result::ok) || (own_hex == Command_result::unit_can_not_build) || (own_hex == Command_result::unit_is_carried)) {
+        return own_hex;
+    }
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        const Tile_coordinate neighbor = state.map.neighbor(unit.location, direction);
+        if (state.map.contains(neighbor) && (check_build(tiles, state, unit, Building::demolition, neighbor) == Command_result::ok)) {
+            return Command_result::ok;
+        }
+    }
+    return own_hex;
 }
 
 void advance_building(Rule_context& context, const unit_id_t id)
@@ -269,7 +298,7 @@ void advance_building(Rule_context& context, const unit_id_t id)
     if (unit.build_turns_left > 0) {
         return;
     }
-    const Command_result result = check_place(context.tiles, context.state, unit, unit.building);
+    const Command_result result = check_place(context.tiles, context.state, unit.building, unit.location);
     if (result != Command_result::ok) {
         end_building(context, unit, get_end_cause(result));
         return;

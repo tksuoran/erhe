@@ -370,6 +370,7 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::already_building:       return "The unit builds that already";
         case Command_result::no_bridge_end:          return "A bridge needs a road, a city, a fortress or a bridge in a neighbor hex";
         case Command_result::unit_could_not_stay:    return "Another unit in the hex could not stay on the new terrain";
+        case Command_result::not_own_hex:            return "Only a demolition reaches a neighbor hex; the rest is built where the unit stands";
         case Command_result::player_is_out:          return "The player is out of the game";
         case Command_result::game_over:              return "The game is over";
         default:                                  return "?";

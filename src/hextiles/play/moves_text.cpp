@@ -384,6 +384,14 @@ void Moves_text::write_buildings(const Unit& unit, std::string& out_text) const
             text += (turns > 0) ? fmt::format(" ({} turn{})", turns, (turns == 1) ? "" : "s") : std::string{};
         }
     }
+    if (can_build(m_tiles.get_unit_type(unit.type), Building::demolition) && (unit.carrier == no_unit_id)) {
+        for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+            const Tile_coordinate neighbor = m_state.map.neighbor(unit.location, direction);
+            if (m_state.map.contains(neighbor) && (check_build(m_tiles, m_state, unit, Building::demolition, neighbor) == Command_result::ok)) {
+                text += fmt::format("{} demolition {}", text.empty() ? "" : ",", get_direction_name(direction));
+            }
+        }
+    }
     if (!text.empty()) {
         out_text += fmt::format("possible now: build {} with one of:{}\n", to_unit_text(unit.id), text);
     }

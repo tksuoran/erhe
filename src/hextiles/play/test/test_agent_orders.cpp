@@ -150,6 +150,23 @@ TEST_F(Agent_orders_test, a_unit_that_builds_needs_no_other_order_until_it_is_do
     EXPECT_TRUE(has(text, "Your " + id + " Settler at 10,10 no longer builds a field: it got another order.")) << text;
 }
 
+// Rule R25
+TEST_F(Agent_orders_test, a_demolition_with_a_direction_takes_the_neighbor_hex)
+{
+    constexpr unit_t      engineers_type = 5;
+    const unit_id_t       engineers      = add(0, engineers_type, {10, 10});
+    const std::string     id             = to_unit_text(engineers);
+    const Tile_coordinate north          = state.map.neighbor({10, 10}, direction_north);
+    set_terrain(north, Terrain_road);
+    connect();
+    EXPECT_TRUE(has(tools.get_moves(id).text, " demolition N")) << tools.get_moves(id).text;
+    const std::string text = run({"build " + id + " demolition N", "build " + id + " fortress N", "build " + id + " demolition Q"});
+    EXPECT_TRUE(text.starts_with("1 ok: " + to_text(north) + " is ")) << text;
+    EXPECT_TRUE(has(text, "\n2 REFUSED 'build " + id + " fortress N' not_own_hex: ")) << text;
+    EXPECT_TRUE(has(text, "\n3 REFUSED 'build " + id + " demolition Q' bad_direction: ")) << text;
+    EXPECT_NE(state.map.get_terrain_tile(north), Terrain_road);
+}
+
 // Rule R21: the text of a shot is the same whether a hidden unit was struck or nobody was there
 TEST_F(Agent_orders_test, a_shot_at_terrain_tells_what_the_player_sees)
 {

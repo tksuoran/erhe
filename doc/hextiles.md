@@ -101,7 +101,7 @@ The area includes hexes where the unit can stay. A carried unit has green marker
 | Space, F | Skip for this turn, sentry until it wakes up |
 | H | Hides or dives, and comes up again |
 | R, T, B, C, P | Builds a road, a fortress, a bridge, a field, plain |
-| M | Demolishes the terrain of the hex |
+| M, then a click on a hex | Demolishes the terrain of the own hex or that neighbor hex; M again takes the own hex, Escape cancels |
 | Right drag | Moves the map with the pointer: to the right when the mouse goes to the right |
 | W A S D | Scrolls the map |
 | Wheel, comma, period | Zooms |
@@ -160,7 +160,7 @@ hide and when it is loaded. A hidden unit on foot has too few move points for fo
 A unit builds in the hex where it stands (rule R17 of [plans/hextiles_features.md](plans/hextiles_features.md)), with the keys above or the buttons of the
 Selection window, which show the turns it takes; a button that is off tells why. Every ground unit builds a fortress, and all but
 Light AA and Coast Gun plain; only Engineers build roads, fields and bridges. Roads and plain are there at once, a field after 1 turn (3 where no fortress can stand), a fortress after 2 and a bridge after 3 own turns. Engineers build a fortress in 1 turn, and they demolish
-(rule R25, key M or the button Demolish): the road, field or plain of their hex is broken at once, as by a shot, forest becomes broken plain, and a fortress becomes plain. A bridge stays, since nobody could stand on what is left of it; shots bring it down. Building costs no move
+(rule R25, key M or the button Demolish, then a click on their own hex or a neighbor hex; M again takes the own hex, Escape cancels): the road, field or plain of that hex is broken at once, as by a shot, forest becomes broken plain, and a fortress becomes plain. A city is never demolished, and neither is a hex where a unit, own or enemy, could not stay on what is left: a bridge comes down only from the bank, with nobody on it. Players who see the hex see the change. Building and demolishing cost no move
 points. A unit that builds is not asked for orders; hiding and sentry go with it, and moving, attacking, firing, being loaded, capturing or building something else ends the work. Reports tell
 the owner when it is done, when it was ended, and why it could not be finished. A road costs few move points, a fortress doubles the defense of ground units, and a bridge on coast lets heavy ground units pass. A bridge needs a road, city,
 fortress or bridge in a neighbor hex, which gives its direction; two of them opposite to each other come first. Nothing is built in a hex where another unit, such as a ship under a bridge, could not stay.

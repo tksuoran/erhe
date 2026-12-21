@@ -212,7 +212,7 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "Sight: units and cities see the hexes within their vision. An enemy is seen when it is also near enough to be seen at all: the second number of its type. Explored terrain stays known.\n"
         "Buildings: a road costs few mp and takes almost no hp, a fortress doubles the defense of ground units, a bridge on coast lets G units cross "
         "and needs a road, city, fortress or bridge next to it. Enemies can use them too. Bridge builders build a fortress in 1 turn; "
-        "their demolition breaks a road, field or plain and makes a fortress plain.\n",
+        "their demolition breaks a road, field or plain and makes a fortress plain,, also in a neighbor hex.\n",
         parameters.protection_turn_count + 1, fmt::format("{:g}", parameters.technology_factor / 10.0),
         max_city_field_count, own_city_stack_limit, max_unit_count, battle_round_count, max_experience
     );

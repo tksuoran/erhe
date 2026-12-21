@@ -45,8 +45,11 @@ constexpr int building_count = 6; // without none
 // The terrain that the building would have in the hex now; empty for a bridge without an end
 [[nodiscard]] auto find_building_terrain(const Tiles& tiles, const Map& map, Tile_coordinate position, Building building) -> std::optional<terrain_t>;
 
-// Whether the own unit can begin to build in its hex
-[[nodiscard]] auto check_build(const Tiles& tiles, const Game_state& state, const Unit& unit, Building building) -> Command_result;
+// Whether the own unit can begin to build in its hex, or demolish in the target, its hex or a neighbor (rule R25)
+[[nodiscard]] auto check_build(const Tiles& tiles, const Game_state& state, const Unit& unit, Building building, std::optional<Tile_coordinate> target = std::nullopt) -> Command_result;
+
+// Rule R25: ok when the unit can demolish its hex or a neighbor hex now; otherwise the reason for its own hex
+[[nodiscard]] auto check_demolition_near(const Tiles& tiles, const Game_state& state, const Unit& unit) -> Command_result;
 
 [[nodiscard]] auto execute_command(Rule_context& context, int player, const Build_command& command) -> Command_result;
 

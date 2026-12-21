@@ -207,6 +207,56 @@ TEST_F(Buildings, a_bridge_is_not_demolished_under_the_unit_that_stands_on_it)
     EXPECT_EQ(get_terrain(site), bridge_ns);
 }
 
+// Rule R25: from the bank, a bridge with nobody on it comes down
+TEST_F(Buildings, a_neighbor_hex_is_demolished_at_once_for_no_move_points)
+{
+    const Tile_coordinate site        = next_to(hex, direction_south);
+    const Tile_coordinate bridge      = next_to(site, direction_south);
+    const unit_id_t       engineers   = add(0, engineers_type, site);
+    const int             move_points = state.find_unit(engineers)->move_points;
+    set_terrain(bridge, bridge_ns);
+    EXPECT_EQ(send(0, Build_command{.unit = engineers, .building = Building::demolition, .target = bridge}), Command_result::ok);
+    EXPECT_EQ(get_terrain(bridge), broken_bridge);
+    EXPECT_EQ(state.find_unit(engineers)->location,    site);
+    EXPECT_EQ(state.find_unit(engineers)->move_points, move_points);
+    EXPECT_EQ(state.find_unit(engineers)->building,    Building::none);
+
+    set_terrain(bridge, Terrain_road);
+    EXPECT_EQ(send(0, Build_command{.unit = engineers, .building = Building::demolition, .target = site}), Command_result::ok); // the own hex named
+    EXPECT_EQ(get_terrain(site), broken_plain);
+    EXPECT_EQ(get_terrain(bridge), Terrain_road);
+}
+
+// Rule R25
+TEST_F(Buildings, a_neighbor_demolition_is_refused_with_the_reason)
+{
+    const Tile_coordinate site      = next_to(hex, direction_south);
+    const Tile_coordinate target    = next_to(site, direction_south_east);
+    const unit_id_t       engineers = add(0, engineers_type, site);
+    set_terrain(target, Terrain_road);
+
+    const Tile_coordinate far_hex = next_to(target, direction_south_east);
+    set_terrain(far_hex, Terrain_road);
+    EXPECT_EQ(send(0, Build_command{.unit = engineers, .building = Building::demolition, .target = far_hex}), Command_result::target_not_neighbor);
+    EXPECT_EQ(get_terrain(far_hex), Terrain_road);
+    EXPECT_EQ(send(0, Build_command{.unit = engineers, .building = Building::demolition, .target = Tile_coordinate{-1, 5}}), Command_result::target_not_on_map);
+    EXPECT_EQ(send(0, Build_command{.unit = engineers, .building = Building::fortress, .target = target}), Command_result::not_own_hex);
+    EXPECT_EQ(send(0, Build_command{.unit = settler, .building = Building::demolition, .target = target}), Command_result::unit_can_not_build);
+
+    set_terrain(target, find_city_terrain(2));
+    EXPECT_EQ(send(0, Build_command{.unit = engineers, .building = Building::demolition, .target = target}), Command_result::can_not_build_here);
+    EXPECT_EQ(get_terrain(target), find_city_terrain(2));
+
+    // A broken bridge holds no ground unit, own or enemy
+    set_terrain(target, bridge_ne_sw);
+    const unit_id_t panzer = add(0, panzer_type, target);
+    EXPECT_EQ(send(0, Build_command{.unit = engineers, .building = Building::demolition, .target = target}), Command_result::unit_could_not_stay);
+    EXPECT_EQ(get_terrain(target), bridge_ne_sw);
+    state.find_unit(panzer)->player = 1;
+    EXPECT_EQ(send(0, Build_command{.unit = engineers, .building = Building::demolition, .target = target}), Command_result::unit_could_not_stay);
+    EXPECT_EQ(check_demolition_near(get_tiles(), state, *state.find_unit(engineers)), Command_result::ok); // its own hex still can be
+}
+
 TEST_F(Buildings, a_road_is_there_at_once_for_no_move_points)
 {
     const int      move_points = state.find_unit(settler)->move_points;

@@ -76,6 +76,7 @@ constexpr std::array c_command_advice{
     Advice<Command_result>{Command_result::already_building,       "already_building",       "It goes on by itself and needs no order."},
     Advice<Command_result>{Command_result::no_bridge_end,          "no_bridge_end",          "First let a unit build a road or a fortress in a neighbor hex, or go next to a city."},
     Advice<Command_result>{Command_result::unit_could_not_stay,    "unit_could_not_stay",    "Move your ship out of the hex first."},
+    Advice<Command_result>{Command_result::not_own_hex,            "not_own_hex",            "Give a direction only to a demolition: build <unit> demolition <direction>."},
     Advice<Command_result>{Command_result::player_is_out,          "player_is_out",          "There is nothing left to command."},
     Advice<Command_result>{Command_result::game_over,              "game_over",              "Nothing can be commanded any more; note can still send a comment."}
 };
@@ -276,6 +277,16 @@ public:
     return (unit != nullptr) ? writer.describe(*unit, target, result) : std::string{};
 }
 
+// A demolition of a neighbor hex is about that hex
+[[nodiscard]] auto describe_build(const Value_writer& writer, const Build_command& command, const Command_result result) -> std::string
+{
+    const bool is_about_target = (result == Command_result::can_not_build_here) || (result == Command_result::unit_could_not_stay);
+    if (command.target.has_value() && is_about_target && writer.state.map.contains(command.target.value())) {
+        return fmt::format("the target is {}", writer.describe_hex(command.target.value()));
+    }
+    return describe_one(writer, command.unit, command.target, result);
+}
+
 // The loading limit and the place of the carrier are those of the carrier
 [[nodiscard]] auto describe_unload(const Value_writer& writer, const Unload_command& command, const Command_result result) -> std::string
 {
@@ -395,7 +406,9 @@ auto describe_values(
                 return describe_production(writer, concrete_command, result);
             } else if constexpr (std::is_same_v<Command, Move_command> || std::is_same_v<Command, Ranged_attack_command>) {
                 return describe_one(writer, concrete_command.unit, concrete_command.target, result);
-            } else if constexpr (std::is_same_v<Command, Capture_command> || std::is_same_v<Command, Set_mode_command> || std::is_same_v<Command, Disband_command> || std::is_same_v<Command, Build_command>) {
+            } else if constexpr (std::is_same_v<Command, Build_command>) {
+                return describe_build(writer, concrete_command, result);
+            } else if constexpr (std::is_same_v<Command, Capture_command> || std::is_same_v<Command, Set_mode_command> || std::is_same_v<Command, Disband_command>) {
                 return describe_one(writer, concrete_command.unit, std::nullopt, result);
             } else {
                 return std::string{};

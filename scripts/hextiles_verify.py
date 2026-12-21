@@ -2569,7 +2569,8 @@ def check_building(host, client):
     builder, bridge_builder = (unit["id"] for unit in units_of_type(host.view, "Engineers")[:2])
     select_unit(host, own_unit(host.view, builder))
     view = host.play({"key": "r"})
-    check("can not be built on this terrain" in view["message"] and view["can_build"] == [], f"R in the city says why not: {view['message']}")
+    # Only a demolition of a neighbor hex is possible from a city (rule R25)
+    check("can not be built on this terrain" in view["message"] and view["can_build"] in ([], ["demolition"]), f"R in the city says why not: {view['message']}, {view['can_build']}")
     water, first, second = BUILDING_HEXES
     report_count = len(client.play()["reports"])
     go_to(host, client, builder, first)

@@ -489,6 +489,40 @@ TEST_F(Fire_control_test, hiding_keeps_the_orders_of_the_unit_and_disbanding_end
     EXPECT_FALSE(control.get_orders().is_on_sentry(unit));
 }
 
+// Rule R25: the key aims, a click names the hex, Escape cancels, the key again takes the own hex
+TEST_F(Fire_control_test, a_demolition_aims_at_the_hex_that_is_clicked)
+{
+    constexpr unit_t      engineers_type = 5;
+    const Tile_coordinate site{15, 5};
+    const Tile_coordinate north = state.map.neighbor(site, direction_north);
+    const unit_id_t       unit  = add(0, engineers_type, site);
+    session->report();
+    control.select_unit(unit);
+    const std::size_t command_count = session->commands.size();
+    control.begin_demolition_selected();
+    EXPECT_TRUE(control.is_aiming_demolition());
+    EXPECT_FALSE(control.get_message().empty());
+    control.cancel_demolition();
+    EXPECT_FALSE(control.is_aiming_demolition());
+    EXPECT_EQ(session->commands.size(), command_count);
+
+    control.begin_demolition_selected();
+    control.demolish_at({15, 9}); // not a neighbor: refused here, nothing is sent
+    EXPECT_FALSE(control.is_aiming_demolition());
+    EXPECT_EQ(control.get_message(), c_str(Command_result::target_not_neighbor));
+    EXPECT_EQ(session->commands.size(), command_count);
+
+    control.begin_demolition_selected();
+    control.demolish_at(north);
+    EXPECT_TRUE(session->commands.back() == Game_command{(Build_command{.unit = unit, .building = Building::demolition, .target = north})});
+    session->answer();
+    control.begin_demolition_selected();
+    control.begin_demolition_selected();
+    EXPECT_TRUE(session->commands.back() == Game_command{(Build_command{.unit = unit, .building = Building::demolition})});
+    session->answer();
+    EXPECT_FALSE(control.is_aiming_demolition());
+}
+
 TEST_F(Fire_control_test, a_unit_that_builds_for_turns_is_not_asked_and_has_no_move_to)
 {
     const unit_id_t unit = add(0, Unit_settler, {15, 5});

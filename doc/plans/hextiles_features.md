@@ -87,8 +87,9 @@ R24. Fields. S of R5 is `8 + 2 * city_size + fields`, where `fields` is the numb
 (`count_city_fields()`, `max_city_field_count`). A broken field does not count.
 
 R25. Engineering. A unit whose type builds bridges builds a fortress in 1 turn, on any terrain that takes one. It can also demolish (`Building::demolition`),
-at once and for no move points: the terrain of its hex becomes its `damaged_version` when its `strength` is above 0 and that is another terrain, and a fortress
-becomes plain. The checks of R17 hold, so a bridge is not demolished under a unit that could not stay on what is left.
+at once and for no move points: the terrain of its hex or of a neighbor hex (`Build_command::target`) becomes its `damaged_version` when its `strength` is above 0
+and that is another terrain, and a fortress becomes plain. City terrain is not demolished. The checks of R17 hold for the units in that hex, own and enemy, so a
+bridge is not demolished under a unit that could not stay on what is left; from the bank it is. Other buildings with a target are refused (`not_own_hex`).
 
 R26. In R11 an aircraft without the `city_load` flag unloads any unit in any hex; one with the flag unloads units without `has_parachute` only on city terrain.
 

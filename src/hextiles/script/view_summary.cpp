@@ -343,10 +343,17 @@ auto make_view_summary(Game& game) -> nlohmann::json
     }
     summary["can_build"] = nlohmann::json::array(); // what the selected unit can build now
     for (const Building_info& info : get_buildings()) {
-        if ((selected_unit != nullptr) && control.is_own_turn() && (check_build(*tiles, control.get_known_state(), *selected_unit, info.building) == Command_result::ok)) {
+        if ((selected_unit == nullptr) || !control.is_own_turn()) {
+            continue;
+        }
+        const Command_result result = (info.building == Building::demolition)
+            ? check_demolition_near(*tiles, control.get_known_state(), *selected_unit)
+            : check_build(*tiles, control.get_known_state(), *selected_unit, info.building);
+        if (result == Command_result::ok) {
             summary["can_build"].push_back(info.name);
         }
     }
+    summary["aims_demolition"] = control.is_aiming_demolition();
     summary["neighbors"]     = nlohmann::json::array();
     for (const Neighbor_hex& neighbor : source.get_neighbors()) {
         summary["neighbors"].push_back(nlohmann::json{{"location", to_json(neighbor.position)}, {"use", c_str(neighbor.use)}});

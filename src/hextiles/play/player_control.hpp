@@ -83,6 +83,10 @@ public:
     void capture_with_selected (const std::string& name);
     void toggle_mode_selected  (); // rule R16; a refusal is the message
     void build_with_selected   (Building building); // rule R17; a refusal is the message
+    void begin_demolition_selected(); // rule R25: the next demolish_at() names the hex; again: the own hex. A refusal is the message
+    void demolish_at           (Tile_coordinate target); // ends the aim; a refusal is the message
+    void cancel_demolition     ();
+    [[nodiscard]] auto is_aiming_demolition() const -> bool;
     void skip_selected         ();
     void toggle_sentry_selected();
     void cancel_selected_orders();
@@ -184,6 +188,7 @@ private:
     std::string                            m_message;
     std::optional<Tile_coordinate>         m_selected_hex;
     unit_id_t                              m_selected_unit{no_unit_id};
+    unit_id_t                              m_demolition_unit{no_unit_id}; // aims at the hex to demolish
     std::array<Neighbor_hex, direction_count> m_neighbors;
     std::size_t                            m_neighbor_count{0};
     std::vector<Tile_coordinate>           m_path;

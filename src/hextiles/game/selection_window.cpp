@@ -112,9 +112,14 @@ void Selection_window::on_change()
     const Game_state& state = m_control->get_known_state();
     m_is_besieged = (unit != nullptr) && has_own_city(get_tiles(), state, unit->player, unit->location) && is_besieged(get_tiles(), state, unit->player, unit->location);
     for (std::size_t i = 0; i < m_build_results.size(); ++i) {
-        m_build_results[i] = (unit != nullptr)
-            ? check_build(get_tiles(), m_control->get_known_state(), *unit, get_buildings()[i].building)
-            : Command_result::unit_can_not_build;
+        const Building building = get_buildings()[i].building;
+        if (unit == nullptr) {
+            m_build_results[i] = Command_result::unit_can_not_build;
+        } else if (building == Building::demolition) {
+            m_build_results[i] = check_demolition_near(get_tiles(), m_control->get_known_state(), *unit);
+        } else {
+            m_build_results[i] = check_build(get_tiles(), m_control->get_known_state(), *unit, building);
+        }
     }
 }
 
@@ -573,14 +578,16 @@ void Selection_window::building_imgui(Player_control& control, const Unit& unit)
             if (m_build_results[i] != Command_result::ok) {
                 ImGui::SetTooltip("%s", c_str(m_build_results[i]));
             } else if (building == Building::demolition) {
-                ImGui::SetTooltip("Breaks the road, field or plain of this hex at once, and turns a fortress into plain (%c)", keys[i]);
+                ImGui::SetTooltip("Breaks the road, field or plain of this hex or a neighbor hex at once, and turns a fortress into plain; a click on the map names the hex (%c)", keys[i]);
             } else if (turns > 0) {
                 ImGui::SetTooltip("Builds a %s in this hex in %d turn%s, if it stays and does nothing else (%c)", get_buildings()[i].name, turns, (turns == 1) ? "" : "s", keys[i]);
             } else {
                 ImGui::SetTooltip("Builds a %s in this hex at once (%c)", get_buildings()[i].name, keys[i]);
             }
         }
-        if (is_pressed) {
+        if (is_pressed && (building == Building::demolition)) {
+            control.begin_demolition_selected();
+        } else if (is_pressed) {
             control.build_with_selected(building);
         }
     }

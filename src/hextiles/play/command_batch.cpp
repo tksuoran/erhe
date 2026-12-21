@@ -101,7 +101,7 @@ constexpr Command_form c_forms[]{
     {Keyword::hide,      "hide",      2, any_count, "hide <unit> [more units]"},
     {Keyword::surface,   "surface",   2, any_count, "surface <unit> [more units]"},
     {Keyword::disband,   "disband",   2, any_count, "disband <unit> [more units]"},
-    {Keyword::build,     "build",     3, 3,         "build <unit> <plain, road, field, fortress, bridge or demolition>"},
+    {Keyword::build,     "build",     3, 4,         "build <unit> <plain, road, field, fortress, bridge or demolition> [direction of a demolition]"},
     {Keyword::skip,      "skip",      2, any_count, "skip <unit> [more units]"},
     {Keyword::sentry,    "sentry",    2, any_count, "sentry <unit> [more units]"},
     {Keyword::rename,    "rename",    3, any_count, "rename <city> <name>"},
@@ -206,7 +206,7 @@ auto Command_batch::get_command_formats() -> std::string
         "surface u7: comes up again; mp that hiding took stay lost in this turn\n"
         "disband u7 u9: gives up units for good, with their cargo; frees places at the unit limit\n"
         "build u7 road: a type marked b builds in the hex where it stands, for no mp: {}. "
-            "It needs no other order until it is done; move, fire, load or another build ends the work\n"
+            "It needs no other order until it is done; move, fire, load or another build ends the work; build u7 demolition SE demolishes the SE neighbor hex\n"
         "skip u7 u9 u12: these do nothing more in this turn; one skipped in two turns in a row goes on sentry; not for cities\n"
         "sentry u7 u9: these stay, also in the next turns, until one wakes: when an enemy comes into sight within "
             "{} hexes, when it is damaged, or by cancel. The news tell it, and it needs an order again\n"
@@ -720,6 +720,11 @@ auto Command_batch::describe_building() const -> std::string
 {
     const Build_command* const command = std::get_if<Build_command>(&m_command);
     const Unit* const          unit    = (command != nullptr) ? m_control.get_view()->find_own_unit(command->unit) : nullptr;
+    if ((command != nullptr) && command->target.has_value()) {
+        const Player_view&    view   = *m_control.get_view();
+        const Tile_coordinate target = command->target.value();
+        return fmt::format("{} is {} now", to_text(target), m_names.get_terrain_type(m_tiles.get_terrain_from_tile(view.known_terrain.terrain.get_terrain_tile(target))));
+    }
     if ((unit == nullptr) || (unit->building == Building::none)) {
         return {};
     }
@@ -1056,6 +1061,14 @@ auto Command_batch::parse_build(const std::vector<std::string_view>& words) cons
     const std::optional<Parse_error> unit_error = find_unit(words[1], command.unit);
     if (unit_error.has_value()) {
         return unit_error.value();
+    }
+    if (words.size() > 3) {
+        const std::optional<direction_t> direction = parse_direction(words[3]);
+        if (!direction.has_value()) {
+            return Parse_error{.error = Tool_error::bad_direction, .values = echo_text(words[3])};
+        }
+        const Unit& unit = *m_control.get_view()->find_own_unit(command.unit);
+        command.target   = m_control.get_known_state().map.neighbor(unit.location, direction.value());
     }
     for (const Building_info& info : get_buildings()) {
         if (words[2] == info.name) {

@@ -111,6 +111,11 @@ Game::Game(
             if (!m_is_playing) {
                 return;
             }
+            if (m_control.is_aiming_demolition() && (m_source == &m_control) && !m_recap.is_open()) {
+                m_map_presenter.get_animation().finish();
+                m_control.demolish_at(position); // rule R25: either button names the hex
+                return;
+            }
             if (button == erhe::window::Mouse_button_left) {
                 m_map_presenter.get_animation().finish();
                 m_source->select_hex(position);
@@ -156,7 +161,8 @@ Game::Game(
     add_key(Key_use::other, "Game.build_field",          std::array{Key_c},     [this]() -> void { m_control.build_with_selected(Building::field); });
     add_key(Key_use::other, "Game.build_fortress",       std::array{Key_t},     [this]() -> void { m_control.build_with_selected(Building::fortress); });
     add_key(Key_use::other, "Game.build_bridge",         std::array{Key_b},     [this]() -> void { m_control.build_with_selected(Building::bridge); });
-    add_key(Key_use::other, "Game.demolish",             std::array{Key_m},     [this]() -> void { m_control.build_with_selected(Building::demolition); });
+    add_key(Key_use::other, "Game.demolish",             std::array{Key_m},     [this]() -> void { m_control.begin_demolition_selected(); });
+    add_key(Key_use::other, "Game.cancel_demolition",    std::array{Key_escape}, [this]() -> void { m_control.cancel_demolition(); });
     add_key(Key_use::other, "Game.cancel_orders",        std::array{Key_x},     [this]() -> void { m_control.cancel_selected_orders(); });
 }
 

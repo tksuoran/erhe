@@ -4,6 +4,7 @@
 #include "game_event.hpp"
 #include "types.hpp"
 
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -112,12 +113,13 @@ public:
     auto operator==(const Disband_command& other) const -> bool = default;
 };
 
-// Rule R17: the unit builds in its hex, at once or in some turns
+// Rule R17: the unit builds in its hex, at once or in some turns; rule R25: a demolition may target a neighbor hex
 class Build_command
 {
 public:
-    unit_id_t unit    {no_unit_id};
-    Building  building{Building::none};
+    unit_id_t                      unit    {no_unit_id};
+    Building                       building{Building::none};
+    std::optional<Tile_coordinate> target  {}; // empty is the hex of the unit
 
     auto operator==(const Build_command& other) const -> bool = default;
 };
@@ -191,6 +193,7 @@ enum class Command_result : unsigned int {
     already_building,
     no_bridge_end,       // no neighbor hex that a bridge connects to
     unit_could_not_stay, // one in the hex could not be on the new terrain
+    not_own_hex,         // only a demolition reaches a neighbor hex
     player_is_out, // can not resign
     game_over
 };

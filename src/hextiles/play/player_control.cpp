@@ -427,6 +427,7 @@ auto Player_control::send_command(const Game_command& command) -> uint32_t
     if (std::holds_alternative<End_round_command>(command)) {
         m_reports.mark_all_read();
     }
+    m_demolition_unit = no_unit_id;
     m_message.clear();
     m_pending_request = m_session->send_command(command);
     if (!is_busy()) {
@@ -437,8 +438,9 @@ auto Player_control::send_command(const Game_command& command) -> uint32_t
 
 void Player_control::set_selection(const std::optional<Tile_coordinate> position, const unit_id_t unit)
 {
-    m_selected_hex  = position;
-    m_selected_unit = unit;
+    m_selected_hex     = position;
+    m_selected_unit    = unit;
+    m_demolition_unit = no_unit_id;
     m_message.clear();
     update_hints();
     notify(Control_change::selection);
@@ -892,6 +894,59 @@ void Player_control::build_with_selected(const Building building)
     if (unit != nullptr) {
         send_command(Build_command{.unit = unit->id, .building = building});
     }
+}
+
+void Player_control::begin_demolition_selected()
+{
+    const Unit* const unit = get_selected_unit();
+    if ((unit == nullptr) || !can_command()) {
+        return;
+    }
+    if (m_demolition_unit == unit->id) {
+        demolish_at(unit->location); // the key again
+        return;
+    }
+    const Command_result result = check_demolition_near(*m_tiles, m_known.get_state(), *unit);
+    if (result != Command_result::ok) {
+        m_message = c_str(result);
+        return;
+    }
+    m_demolition_unit = unit->id;
+    m_message          = "Demolish: click the hex of the unit or a neighbor hex; M again for the own hex, Escape cancels";
+}
+
+void Player_control::demolish_at(const Tile_coordinate target)
+{
+    const Unit* const unit = m_known.get_state().find_unit(m_demolition_unit);
+    m_demolition_unit = no_unit_id;
+    if (unit == nullptr) {
+        m_message.clear();
+        return;
+    }
+    const Build_command  command{
+        .unit     = unit->id,
+        .building = Building::demolition,
+        .target   = (target == unit->location) ? std::nullopt : std::optional<Tile_coordinate>{target}
+    };
+    const Command_result result = check(command);
+    if (result != Command_result::ok) {
+        m_message = c_str(result);
+        return;
+    }
+    send_command(command);
+}
+
+void Player_control::cancel_demolition()
+{
+    if (m_demolition_unit != no_unit_id) {
+        m_demolition_unit = no_unit_id;
+        m_message.clear();
+    }
+}
+
+auto Player_control::is_aiming_demolition() const -> bool
+{
+    return m_demolition_unit != no_unit_id;
 }
 
 void Player_control::disband(const unit_id_t unit)
