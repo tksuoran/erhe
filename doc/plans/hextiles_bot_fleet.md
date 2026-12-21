@@ -46,7 +46,8 @@ committed.
   took off from carriers 1056 times in 192 games. On Sea and the other land maps no carrier is built, since every enemy
   is in the reach of the aircraft from an own city. Even, so it stays off.
 - 2026-12-21, step 4 (`Escort_policy::warships` against `never`, 100 seeds both seats): 100 of 200 on Sea, 97 of 200
-  on Fleet, where the land is connected and no transport sails.
+  on Fleet, where the land is connected and no transport sails. On the island map (196 seeds both seats): more cities at
+  the end in 204 of 392 games, 24 decided games won and 27 lost. Even, so it stays off.
 
 ## Steps
 
