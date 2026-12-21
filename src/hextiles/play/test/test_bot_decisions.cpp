@@ -767,6 +767,17 @@ TEST_F(Bot_carrier, a_repaired_aircraft_aboard_takes_off_towards_an_enemy_in_rea
     EXPECT_EQ(state.map.distance(take_offs.front().target, {10, 14}), 3);
 }
 
+TEST_F(Bot_carrier, a_warship_escorts_an_air_base)
+{
+    static_cast<void>(add_resting(carrier, {10, 10}));
+    const unit_id_t escort = add(0, destroyer, {10, 14});
+    Bot_settings    settings = make_air_base_settings();
+    settings.escorts = Escort_policy::warships;
+    Bot bot{get_tiles(), 1, 0, settings};
+    static_cast<void>(play_round_of(bot));
+    EXPECT_EQ(state.map.distance(state.find_unit(escort)->location, {10, 10}), 1);
+}
+
 TEST_F(Bot_submarine, dives_before_it_fires_and_hits_what_it_does_not_see_any_more)
 {
     const unit_id_t boat = add_resting(submarine, {10, 9});

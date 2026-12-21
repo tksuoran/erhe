@@ -84,6 +84,11 @@ enum class Carrier_policy : unsigned int {
     air_base // aircraft fly from carriers and come back to them, carriers stay near the enemies, cities build them
 };
 
+enum class Escort_policy : unsigned int {
+    never = 0,
+    warships // a ship that carries units of a transport, and an air base, has a warship next to it
+};
+
 // How a Bot decides (doc/hextiles.md "Bot"). Worths are in production time.
 class Bot_settings
 {
@@ -104,6 +109,7 @@ public:
     Bridge_policy     bridges          {Bridge_policy::for_heavy_units};
     Crossing_policy   crossing         {Crossing_policy::when_land_is_taken};
     Carrier_policy    carriers         {Carrier_policy::never};
+    Escort_policy     escorts          {Escort_policy::never};
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this

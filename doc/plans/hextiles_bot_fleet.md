@@ -41,9 +41,17 @@ committed.
   Destroyer, Cruiser and BattleShip are built more; AntiTank stays first (about 30 %), since it comes from the need for
   capturers.
 
+- 2026-12-21, step 3 (`Carrier_policy::air_base` against `never`, island map with the parameters of a new game, 200
+  turns, 120 seeds both seats): more cities at the end in 116 of 240 games, 18 of the 25 decided games won; aircraft
+  took off from carriers 1056 times in 192 games. On Sea and the other land maps no carrier is built, since every enemy
+  is in the reach of the aircraft from an own city. Even, so it stays off.
+- 2026-12-21, step 4 (`Escort_policy::warships` against `never`, 100 seeds both seats): 100 of 200 on Sea, 97 of 200
+  on Fleet, where the land is connected and no transport sails.
+
 ## Steps
 
-1. Done (product changes).
+1. Done (product changes). The island map runs 200 turns in the comparisons; its games end at about turn 300 - 470,
+   so a comparison there counts who has more cities at the end.
 2. Spreading the types among the cities is done (`all_cities`). Left: one plan for all cities: from the enemies seen and the needs (defenders, capturers, carriers), a wanted mix of
    types for the whole army, also of the ship types (T.Boat, Destroyer, Cruiser, BattleShip, Submarine, Carrier);
    each city then makes what the mix lacks most among what it can make, by its production time.

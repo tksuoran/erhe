@@ -968,6 +968,14 @@ TEST_P(Bot_feature_comparison, DISABLED_product_keeping)
     compare_with("Product keeping", changing, Bot_settings{});
 }
 
+// Warships next to transports and air bases, against ships that go alone
+TEST_P(Bot_feature_comparison, DISABLED_escorts)
+{
+    Bot_settings escorts;
+    escorts.escorts = Escort_policy::warships;
+    compare_with("Escorts", Bot_settings{}, escorts);
+}
+
 // Carriers as air bases, against the bot whose aircraft fly from cities only
 TEST_P(Bot_feature_comparison, DISABLED_carriers)
 {

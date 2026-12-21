@@ -389,6 +389,10 @@ auto Bot::decide(const Unit& unit) -> std::optional<Game_command>
         return step_home(unit);
     }
     bool is_decided = false;
+    const std::optional<Game_command> escort_step = decide_escort(unit, is_decided);
+    if (is_decided) {
+        return escort_step;
+    }
     const std::optional<Tile_coordinate> carrier_to_join = find_carrier_to_join(unit);
     if (carrier_to_join.has_value()) {
         return step_along(unit, carrier_to_join.value());

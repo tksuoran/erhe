@@ -655,11 +655,16 @@ Carriers as air bases, with `Carrier_policy::air_base` (`play/bot_carriers.cpp`;
 - A coastal city makes an air base while the own aircraft that one takes, also those in production, are 4 or more, the air bases are
   fewer than 1 and one more for each 12 aircraft (at most 3), and an enemy is out of their reach from every own city.
 
+Escorts, with `Escort_policy::warships` (`play/bot_escorts.cpp`; off by default, since it has not won yet): once in a round each ship
+that carries the units of a transport, and each air base, gets the nearest free warship within 12 hexes (a ship of the sea battle
+type that attacks and carries nothing), which keeps it for the game. An escort goes to the neighbor hex of its ship with the best
+way and stays next to it; attacks and shots are its own as for every unit.
+
 `make_nearest_attack_settings()` is the bot without the oracle: every unit attacks the nearest enemy it can hurt, and a
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
 disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
 firing (`Fire_policy::never`) and without ways, and log the wins, the units lost to terrain and to empty tanks, what was built and the time per command. The disabled tests
-`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`, `product_keeping` `Product_change_policy::clearly_better` against `any_better`, `carriers` `Carrier_policy::air_base` against `never`; they log how often cities changed their products and the progress that cost, and how often aircraft boarded and left ships. On the island map (`File`) the games have the parameters of a new game. They have maps for what is rare: a
+`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`, `product_keeping` `Product_change_policy::clearly_better` against `any_better`, `carriers` `Carrier_policy::air_base` against `never`, `escorts` `Escort_policy::warships` against `never`; they log how often cities changed their products and the progress that cost, and how often aircraft boarded and left ships. On the island map (`File`) the games have the parameters of a new game. They have maps for what is rare: a
 sea with ports on both shores, the same with submarines and large ships from the start, rivers with bridges, and a start with 230 units for each player. `building`, `digging`, `roads` and `bridges`
 play against `make_settings_without_building()`; `Strait` has shallow water that heavy units need a bridge for. `File` is the map that `HEXTILES_MAP` names. `HEXTILES_FIRST_SEED` and
 `HEXTILES_SEED_COUNT` divide the games among processes. The disabled tests `Bot_crossing_comparison.*` play the shipped islands and generated ones, the bot against itself and against the bot that stays on its land, and log

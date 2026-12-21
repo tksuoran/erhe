@@ -244,6 +244,11 @@ private:
     auto decide_air_base    (const Unit& carrier, bool& out_is_decided) -> std::optional<Game_command>;
     auto choose_air_base    (const Unit& city) -> unit_t;                         // Unit_none for none
 
+    // Escorts (bot_escorts.cpp)
+    auto is_warship         (const Unit_type& type) const -> bool;
+    void update_escorts     ();                                                   // once in a round
+    auto decide_escort      (const Unit& unit, bool& out_is_decided) -> std::optional<Game_command>;
+
     auto find_home          (const Unit& unit) const -> std::optional<Tile_coordinate>;
     auto is_goal_valid      (const Unit& unit, const Goal& goal) const -> bool;
     auto is_blacklisted     (unit_id_t unit, Tile_coordinate target) -> bool;
@@ -309,6 +314,9 @@ private:
     std::map<Tile_coordinate, int>                      m_shells;      // shots at the terrain of a hex
 
     std::map<unit_id_t, Digging>                        m_diggings;
+    std::map<unit_id_t, unit_id_t>                      m_escorts;     // the escort of each protected ship
+    int                                                 m_escort_serial{0}; // of the round when m_escorts was updated
+    std::vector<unit_id_t>                              m_protected;   // scratch
     std::optional<Bridge_project>                       m_bridge;
     int                                                 m_bridge_serial {0};
     int                                                 m_builder_serial{0}; // when a city chose one
