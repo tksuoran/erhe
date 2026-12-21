@@ -159,10 +159,11 @@ Open: HeliChops are almost never built (4 in 64 games: gathering places are seld
 
 Step B5 (scouts, and staging out of sight; user, 2026-12-21: "Bots should use light / fast moving scout units to locate enemies and enemy cities but try to avoid detection by
 preparing attack groups somewhat further away from enemy units and cities"). Scouts: the bot keeps a few fast units with good vision and low cost (by type values: move points,
-vision range, production time; Buggy on the shipped types) as a demand of B3, and sends them to the hexes it has not seen for longest near the expected enemy, the edge of the
+vision range, production time; with the shipped types Mech Inf early, HeliChop and Fighter later) as a demand of B3, and sends them to the hexes it has not seen for longest near the expected enemy, the edge of the
 explored map first; a scout keeps out of reach of known enemies (get_threat) and comes home to repair. Staging: siege groups and other attack groups gather where no known enemy
 unit or city sees them (the vision range of the enemy type, in its mode), and beyond its reach, as near to the target as that allows; they move in together in the turn that the
-ring can be closed. Settings and the bot before for each part; measured like B3 and B4, and the series counts how often the enemy saw a group before its attack.
+ring can be closed. Data for scouting (user, 2026-12-21: "Maybe helichop and mech inf could be balanced for scouting?"): vision range Mech Inf 2 -> 3 (move 40, the
+fastest ground unit, production time 10, technology 0) and HeliChop 3 -> 4; the series shows whether Mech Inf then crowds out other ground types. Settings and the bot before for each part; measured like B3 and B4, and the series counts how often the enemy saw a group before its attack.
 
 Step F8 (`Transport_planner`, `Transport`) is built: `doc/hextiles.md` "Transport". By the definitions no tank fits into a helicopter (size 6, space 5).
 
