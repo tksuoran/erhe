@@ -236,7 +236,7 @@ void Map_presenter::update_products()
         if (!is_city(tiles, city) || (city.production == Unit_none) || is_covered) {
             continue;
         }
-        const int time    = get_production_time(tiles, city.type, city.production, view.parameters.production_factor);
+        const int time    = get_production_time(tiles, view.known_terrain.terrain, city, city.production, view.parameters.production_factor);
         const int percent = std::clamp((100 * city.production_progress) / std::max(1, time), 0, 100);
         m_products.push_back(City_product{.city = city.id, .location = city.location, .player = city.player, .type = city.production, .percent = percent});
     }

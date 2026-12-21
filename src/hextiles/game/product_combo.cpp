@@ -65,7 +65,7 @@ void product_combo(
             ImGui::SameLine(scaled(180.0f));
             if (is_available) {
                 const int kept = get_kept_progress(tiles, city, type);
-                const int time = get_production_time(tiles, city.type, type, factor);
+                const int time = get_production_time(tiles, view.known_terrain.terrain, city, type, factor);
                 if (kept == city.production_progress) {
                     ImGui::TextDisabled("%d turns", time);
                 } else {

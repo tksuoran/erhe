@@ -18,6 +18,7 @@ constexpr int    fresh_turns          = 1;   // an enemy that was seen this many
 constexpr int    razing_distance      = 2;   // an enemy this near could take a fortress that a unit leaves
 constexpr int    digging_wait         = 10;  // turns until a unit digs in again in the same hex
 constexpr int    largest_site_count   = 4;   // hexes that a builder looks at
+constexpr int    field_site_distance  = 3;   // from a builder to a hex for a field
 
 [[nodiscard]] auto is_road_builder(const Unit_type& type) -> bool
 {
@@ -126,11 +127,11 @@ auto Bot::next_paving() -> std::optional<Game_command>
             continue;
         }
         const int saved_move_points = get_saved_move_points(unit.location, building);
-        if (saved_move_points <= 0) {
+        if ((saved_move_points <= 0) || is_city_field(unit.location)) {
             continue;
         }
         start_traffic();
-        // A settler on its way to a free city connects it to the others
+        // A road builder on its way to a free city connects it to the others
         const std::map<unit_id_t, Goal>::const_iterator goal = m_goals.find(unit.id);
         const bool is_link = (building == Building::road) && (goal != m_goals.end()) && (goal->second.kind == Goal_kind::capture) && m_traffic.is_nearer_to_home(unit.location);
         if (!is_link && (m_traffic.get_value(unit.location, saved_move_points) <= m_settings.least_road_value)) {
@@ -169,7 +170,59 @@ auto Bot::count_road_builders_wanted() const -> int
 auto Bot::is_busy_building(const Unit& unit) const -> bool
 {
     const bool is_bank = m_bridge.has_value() && (m_bridge->bank == unit.location) && is_bridge_builder(m_tiles.get_unit_type(unit.type));
-    return (unit.building == Building::bridge) || ((unit.building == Building::fortress) && is_bank);
+    return (unit.building == Building::bridge) || (unit.building == Building::field) || ((unit.building == Building::fortress) && is_bank);
+}
+
+// Rule R24: a field that makes an own city produce faster
+auto Bot::is_city_field(const Tile_coordinate position) const -> bool
+{
+    const Game_state& state = m_known.get_state();
+    if (m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(position)) != Terrain_field) {
+        return false;
+    }
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        if (has_own_city(m_tiles, state, m_player, state.map.neighbor(position, direction))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Rule R24: to a hex next to a near own city that has room for fields, and a field there
+auto Bot::next_field_step(const Unit& unit) -> std::optional<Game_command>
+{
+    const Game_state&              state = m_known.get_state();
+    std::optional<Tile_coordinate> place;
+    int                            least = field_site_distance + 1;
+    for (const Unit& city : state.units) {
+        if (
+            (city.player != m_player) || !is_city(m_tiles, city) || (state.map.distance(unit.location, city.location) > field_site_distance) ||
+            (count_city_fields(m_tiles, state.map, city.location) >= max_city_field_count)
+        ) {
+            continue;
+        }
+        for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+            const Tile_coordinate hex      = state.map.neighbor(city.location, direction);
+            const Terrain_type&   terrain  = get_terrain_type_at(m_tiles, state.map, hex);
+            const bool            can_be   = (terrain.flags & get_building_info(Building::field).terrain_flag) != 0u;
+            const bool            is_field = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(hex)) == Terrain_field;
+            const bool            is_free  = (hex == unit.location) || (count_hex_units(state, hex) == 0);
+            const int             distance = state.map.distance(unit.location, hex);
+            if (can_be && !is_field && is_free && (distance < least)) {
+                least = distance;
+                place = hex;
+            }
+        }
+    }
+    if (!place.has_value() || is_in_danger(unit, place.value(), fresh_turns)) {
+        return std::nullopt;
+    }
+    if (unit.location != place.value()) {
+        return step_along(unit, place.value());
+    }
+    return (check_build(m_tiles, state, unit, Building::field) == Command_result::ok)
+        ? std::optional<Game_command>{Build_command{.unit = unit.id, .building = Building::field}}
+        : std::nullopt;
 }
 
 // Or has done so: it stays for some turns while a stronger enemy can come, unless an attack pays
@@ -239,8 +292,18 @@ auto Bot::next_bridge_step(const Unit& unit) -> std::optional<Game_command>
 
 auto Bot::next_work(const Unit& unit, const Unit_type& type) -> std::optional<Game_command>
 {
+    // One type can build all of them
+    if ((m_settings.fields == Field_policy::next_to_cities) && can_build(type, Building::field)) {
+        const std::optional<Game_command> step = next_field_step(unit);
+        if (step.has_value()) {
+            return step;
+        }
+    }
     if ((m_settings.roads == Road_policy::on_ways_of_many) && is_road_builder(type)) {
-        return next_road_step(unit);
+        const std::optional<Game_command> step = next_road_step(unit);
+        if (step.has_value()) {
+            return step;
+        }
     }
     if ((m_settings.bridges == Bridge_policy::for_heavy_units) && is_bridge_builder(type)) {
         return next_bridge_step(unit);

@@ -420,7 +420,7 @@ auto Player_control::send_command(const Game_command& command) -> uint32_t
     const Unit* const          builder = (build != nullptr) ? m_known.get_state().find_unit(build->unit) : nullptr;
     if ((builder != nullptr) && (build->building != Building::none)) {
         const Game_state& state = m_known.get_state();
-        if (get_build_turns(build->building, get_terrain_type_at(*m_tiles, state.map, builder->location)) > 0) {
+        if (get_build_turns(m_tiles->get_unit_type(builder->type), build->building, get_terrain_type_at(*m_tiles, state.map, builder->location)) > 0) {
             m_orders.cancel_move_to(builder->id); // its next step would end the building
         }
     }

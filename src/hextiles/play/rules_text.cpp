@@ -191,10 +191,10 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "RULES\n"
         "Turns: in each turn the players play one after the other. No attacks and no shots before turn {}.\n"
         "Turn start: cities make progress; each turn you end raises your technology by {}. A unit in an own city or in a carrier, and a city that makes nothing (yours never do), "
-        "gets td +2, hp, fuel and full ammo. Any other aircraft that did not move in its last turn loses 1 fuel.\n"
-        "Cities: a product is ready after the turns in the table; the bigger the city the faster. The city then makes the next one of the same type. "
+        "gets td +2, hp, fuel and full ammo; no hp while an enemy ground unit or ship is next to the city. Any other aircraft that did not move in its last turn loses 1 fuel.\n"
+        "Cities: a product is ready after the turns in the table; the bigger the city the faster, and each field next to it, up to {}, counts like half a size. The city then makes the next one of the same type. "
         "When you change the type, half of the progress is lost if both move in the same way (air, ground, sea, sub), else all of it. "
-        "A city makes only types that can enter one of its neighbor hexes. A product appears in the city and waits while {} units are there. You can have at most {} units and cities together: at that limit what is ready waits in all your cities, and units that fight free places. Cities do not move, defend themselves and see around them. "
+        "A city makes only types that can enter one of its neighbor hexes. A product appears in the city and waits while {} units, the city counted, are there. You can have at most {} units and cities together: at that limit what is ready waits in all your cities, and units that fight free places. Cities do not move, defend themselves and see around them. "
         "Any unit that can capture turns into the city: the unit is used up, and the new city has hp 8. "
         "An enemy city has to be destroyed first: without hp it stays until its last defender is gone. What is left is free to take.\n"
         "Moves: to a neighbor hex that the type can enter, for the mp the terrain costs; aircraft pay 1. Outside own cities a hex holds one unit of each battle type (air, ground, sea, sub). "
@@ -208,12 +208,13 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "Fire: a unit with a range hits an explored hex 2 or more away, also with no mp left, with attack x power/10, everyone there once; nobody strikes back. "
         "Enemies there that you do not see are struck too, and you are not told. Where nobody is, a shot can damage a road, bridge, field, plain or forest: get_moves has the chances.\n"
         "Carriers: take units of the listed movement types from their own or a neighbor hex; a unit needs hp/4 of the space. Their number of loads and unloads in a turn is limited. "
-        "Cargo is lost with its carrier. From an aircraft units leave only over a city, unless marked p (parachute).\n"
+        "Cargo is lost with its carrier. From an aircraft that loads in cities only, units leave only over a city, unless marked p (parachute).\n"
         "Sight: units and cities see the hexes within their vision. An enemy is seen when it is also near enough to be seen at all: the second number of its type. Explored terrain stays known.\n"
         "Buildings: a road costs few mp and takes almost no hp, a fortress doubles the defense of ground units, a bridge on coast lets G units cross "
-        "and needs a road, city, fortress or bridge next to it. Enemies can use them too.\n",
+        "and needs a road, city, fortress or bridge next to it. Enemies can use them too. Bridge builders build a fortress in 1 turn; "
+        "their demolition breaks a road, field or plain and makes a fortress plain.\n",
         parameters.protection_turn_count + 1, fmt::format("{:g}", parameters.technology_factor / 10.0),
-        own_city_stack_limit, max_unit_count, battle_round_count, max_experience
+        max_city_field_count, own_city_stack_limit, max_unit_count, battle_round_count, max_experience
     );
 }
 
@@ -225,13 +226,13 @@ void write_units(const Tiles& tiles, const Agent_names& names, const Game_parame
         "UNIT TYPES that cities make\n"
         "Columns: type; technology needed; turns to make in a City1/City2/City3/City4; hp; mp; td; enters (a A aircraft, g light ground, G heavy ground, s S ships, u submarine); "
         "battle type; attack against air/ground/sea/sub; defense against air/ground/sea/sub; factors c city and l light in tenths; v vision/seen from; "
-        "then what it has of: b(what it builds: p plain, r road, f field, F fortress, B bridge), h(what counts while it is hidden: mp, attack and defense factors in tenths, v, range), fuel, range with power in tenths and shots a turn and ammo, carries (types, space, loads a turn), p, *, no capture\n";
+        "then what it has of: b(what it builds: p plain, r road, f field, F fortress, B bridge, d demolition), h(what counts while it is hidden: mp, attack and defense factors in tenths, v, range), fuel, range with power in tenths and shots a turn and ammo, carries (types, space, loads a turn), p, *, no capture\n";
     for (const unit_t unit : types.units) {
         const Unit_type& type = tiles.get_unit_type(unit);
         const Mode_values normal = get_mode_values(type, Unit_mode::normal);
         std::string      times;
         for (int city_size = 1; city_size <= largest_city_size; ++city_size) {
-            times += fmt::format("{}{}", times.empty() ? "" : "/", get_production_time(tiles, tiles.get_city_unit_type(city_size), unit, parameters.production_factor));
+            times += fmt::format("{}{}", times.empty() ? "" : "/", get_production_time(tiles, tiles.get_city_unit_type(city_size), unit, parameters.production_factor, 0));
         }
         out_text += fmt::format(
             "{} tech{} {} hp{} mp{} td{} {} {} {}/{}/{}/{} {}/{}/{}/{} c{} l{} v{}/{}",

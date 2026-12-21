@@ -156,6 +156,7 @@ Game::Game(
     add_key(Key_use::other, "Game.build_field",          std::array{Key_c},     [this]() -> void { m_control.build_with_selected(Building::field); });
     add_key(Key_use::other, "Game.build_fortress",       std::array{Key_t},     [this]() -> void { m_control.build_with_selected(Building::fortress); });
     add_key(Key_use::other, "Game.build_bridge",         std::array{Key_b},     [this]() -> void { m_control.build_with_selected(Building::bridge); });
+    add_key(Key_use::other, "Game.demolish",             std::array{Key_m},     [this]() -> void { m_control.build_with_selected(Building::demolition); });
     add_key(Key_use::other, "Game.cancel_orders",        std::array{Key_x},     [this]() -> void { m_control.cancel_selected_orders(); });
 }
 

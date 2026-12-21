@@ -84,7 +84,7 @@ auto Cities_window::is_available() const -> bool
 
 auto Cities_window::get_time(const Unit& city) const -> int
 {
-    return std::max(1, get_production_time(*m_source->get_tiles(), city.type, city.production, m_source->get_view()->parameters.production_factor));
+    return std::max(1, get_production_time(*m_source->get_tiles(), m_source->get_view()->known_terrain.terrain, city, city.production, m_source->get_view()->parameters.production_factor));
 }
 
 auto Cities_window::get_production_turns_left(const Unit& city) const -> int

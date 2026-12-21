@@ -84,6 +84,23 @@ auto has_own_city(const Tiles& tiles, const Game_state& state, const int player,
     return (city != nullptr) && (city->player == player);
 }
 
+auto is_besieged(const Tiles& tiles, const Game_state& state, const int player, const Tile_coordinate position) -> bool
+{
+    return std::any_of(
+        state.units.begin(),
+        state.units.end(),
+        [&tiles, &state, player, position](const Unit& unit) -> bool {
+            const Unit_type& type = tiles.get_unit_type(unit.type);
+            return
+                (unit.player != player) &&
+                (unit.carrier == no_unit_id) &&
+                !is_aircraft(type) &&
+                (type.city_size == 0) &&
+                is_neighbor(state.map, position, unit.location);
+        }
+    );
+}
+
 auto can_be_low(const Unit_type& unit_type, const Terrain_type& terrain) -> bool
 {
     return has_low_mode(unit_type) && ((terrain.move_type_level_mask & unit_type.move_type_bits) != 0u);

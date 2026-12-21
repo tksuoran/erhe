@@ -57,7 +57,7 @@ constexpr std::array c_command_advice{
     Advice<Command_result>{Command_result::not_cargo_of_carrier,   "not_cargo_of_carrier",   "The order is load <carrier> <unit>; what a type carries is in get_rules."},
     Advice<Command_result>{Command_result::no_cargo_space,         "no_cargo_space",         "Unload something first or take another carrier."},
     Advice<Command_result>{Command_result::loading_limit_reached,  "loading_limit_reached",  "The carrier can load and unload again next turn."},
-    Advice<Command_result>{Command_result::carrier_not_in_city,    "carrier_not_in_city",    "Bring the carrier to a city hex; only units with a parachute leave an aircraft elsewhere."},
+    Advice<Command_result>{Command_result::carrier_not_in_city,    "carrier_not_in_city",    "Bring the carrier to a city hex; an aircraft that loads in cities only sets down elsewhere only units with a parachute."},
     Advice<Command_result>{Command_result::unit_not_carried,       "unit_not_carried",       "It is on the map already: use move or goto."},
     Advice<Command_result>{Command_result::no_ranged_attack,       "no_ranged_attack",       "Go next to the enemy and move into its hex to attack."},
     Advice<Command_result>{Command_result::target_not_in_range,    "target_not_in_range",    "Come closer, or move into the hex of an enemy next to you to attack it."},

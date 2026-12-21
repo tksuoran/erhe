@@ -19,6 +19,12 @@ after its step 10.
   proposal" below) keeps the original unit types as `src/hextiles/core/test/unit_types_powerbattle_8037.json`, which
   the tests of the rules use (`doc/hextiles.md` "Unit types of the tests"); it becomes the variant `powerbattle_8037`
   when variants exist (B5).
+- The QuickManual of PowerBattle no longer binds (user, 2026-12-21): "QuickManual can now be disregarded - we'll write new manual eventually." Rules and unit
+  types may leave what PowerBattle 0.8037 does; `doc/hextiles.md` and the rules R1 - R27 of the plans say what holds. The tests of the rules keep the original unit
+  types (`unit_types_powerbattle_8037.json`).
+- The city package (user, 2026-12-21): "prepare balanced combination of C1, C4, C2, C7, C9. The benefit of Settler is that it can build roads - remove Settler, merge it
+  to engineer, so engineer can build everything settler and engineer could build, and also apply the engineer changes. Make proposed parachute changes. Make fields
+  around cities improve production. Make helichop able to load/unload units outside cities." It is built: "City package" below.
 - The bot (user, 2026-12-18): "Lets start simple and improve as we go". The baseline is made with the bot of A14; the
   policies of B6 follow when its report shows what the bot can not answer.
 
@@ -242,6 +248,67 @@ With one round in every turn (`hextiles.md`), 2026-12-21, data in `logs/hextiles
 799 decided games on generated maps (100 maps, 8 games each), 254 of 500 on Continent and 285 of 500 on River. At the
 first turn with attacks both seats have about 3.1 cities on every map. Generated maps and Continent are within chance;
 River still leans to the first seat, which is a property of that one map.
+
+## City package
+
+Built on 2026-12-21 at the user's word (see "Rulings"), from an analysis of why cities fall to bombers only: the garrison repaired a third to a half of its hit
+points every turn and the besiegers nothing, the terrain bonus of 1.5 and the light ground modifiers put ground attackers at 0.5 - 0.7 of the defense, every
+defender struck back, and up to 13 units stood in a city. C1 - C9 are the names of the proposals of that analysis.
+
+| Part | Change | Where |
+| --- | --- | --- |
+| C1 siege | No repair in a city with an enemy ground unit or ship next to it (rule R23) | `is_besieged()`, `game_rules.cpp` |
+| C2 city terrain | `defence_bonus` of the city terrains 15 / 14 / 13 / 12 -> 13 / 13 / 12 / 12 (size 4 .. 1) | `terrain_types_v5.json` |
+| C4 siege guns | City attack modifier of Artillery 10 -> 13, of Heavy Gun 10 -> 12 | `unit_types_v2.json` |
+| C7 stack | A city holds 8 units with itself, was 14 (rule R27) | `own_city_stack_limit` |
+| C9 bombers | City attack modifier of Bomber and AtBomber 20 -> 17 | `unit_types_v2.json` |
+| Engineers | The Settler is gone; Engineers are the start unit and build roads, fields, plain, fortresses and bridges, a fortress in 1 turn, and demolish (rule R25); city attack modifier 12 -> 20; no parachute | `unit_types_v2.json`, `building.cpp`, `Unit_flags::bit_start_unit` |
+| Parachute | The only type with a parachute (Mech Inf, AntiTank and Engineers lost theirs); attack on ground 5 -> 6, city attack modifier 12 -> 16, vision 2 -> 3 | `unit_types_v2.json` |
+| Fields | Each field next to a city, up to 4, adds 1 to the divisor of its production time (rule R24) | `count_city_fields()`, `get_production_time()` |
+| HeliChop | Loads and unloads in any hex (rule R26) | `unloads_anywhere()`, the `city_load` flag of the type |
+
+How the values were chosen. The parts add up, so each is milder than the analysis had it alone: with C1 in, a step of 1 in the city bonus moves the cost of a siege by
+about a fifth, and the guns need less since what they take is no longer repaired. In a model of one city hex (the rules R5, R8, R9, R15 and R23 in Python, 80 sieges a
+cell: a size 4 city that produces, attackers that are replaced when they fall, sorties of the garrison) the attacker loses this many times the production time of the garrison:
+
+| Garrison | 3 Mech Inf | 2 Mech Inf | 3 Panzer | 3 AntiTank | 3 Mech Inf and 1 Artillery |
+| --- | --- | --- | --- | --- | --- |
+| 2 Mech Inf | 1.4 | 1.4 | 0.4 | 5.6 | 0.8 |
+| 4 Mech Inf | 1.2 | 1.4 | 0.9 | 5.6 | 0.8 |
+| 2 Mech Inf, 2 AntiTank, 2 Panzer | 1.6 | 1.7 | 1.6 | 2.5 | 0.9 |
+| 7 Mech Inf | 1.2 | 1.3 | 0.9 | 5.8 | 0.8 |
+
+With the shipped values before the package the same sieges cost 2.2 - 9.3 times the garrison for Mech Inf, and AntiTank never took the city. The model favors
+the attacker (its ring is closed from the first turn and its reserve has no end), so the defender keeps more of an edge in a game than these numbers say. AntiTank
+stays the wrong type against foot units in a city, by its light ground modifier.
+
+Single fights with the package (`hextiles_sim --matchups`, model for the garrison): a round of 3 shots of an Artillery takes 6.3 from a size 4 city (was 2.8) and
+4.6 from each Mech Inf in it (was 1.4), a Heavy Gun 9.4 and 4.4; an attack of a Bomber takes 3.4 from the city (was 6.0) and 4.4 from each of 2 Mech Inf in it (was
+5.5), an AtBomber 8.2 (13.4) and 13.8 (14.4); Engineers take 2.8 from the city in an attack (0.2), and are lost in an attack on a garrison.
+
+Bot series (`Balance_series.DISABLED_bot_against_itself`, Debug, 96 seeds a map, the same seeds before and after; the bot of this commit, which knows R23 and
+builds fields). Before is the shipped state of 2026-12-21 without the package.
+
+| Measure | Continent before, after | Small_map before, after | River before, after |
+| --- | --- | --- | --- |
+| Games with a winner | 96, 96 | 96, 96 | 96, 96 |
+| Turn of the end: quartile, median, quartile | 63 / 71 / 86, 59 / 67 / 85 | 40 / 46 / 54, 37 / 43 / 51 | 61 / 71 / 85, 56 / 65 / 77 |
+| Games over by turn 25 | 0, 0 | 0, 2 | 0, 0 |
+| Wins of the first seat | 54 %, 54 % | 51 %, 58 % | 53 %, 51 % |
+| A bomber attack on a city hex takes of the defenders | 63 %, 51 % | 68 %, 61 % | 67 %, 51 % |
+| A ground attack on a city hex takes of the defenders | 23 %, 24 % | 26 %, 22 % | 22 %, 24 % |
+| Share of the damage in city hexes: ground attacks, bombers | 38 / 42 %, 38 / 35 % | 28 / 33 %, 36 / 29 % | 38 / 40 %, 40 / 34 % |
+
+- C9 was measured with the rest of the package in place: with the bomber modifiers at 20 the bombers did 41 - 42 % of the damage in city hexes on Continent and
+  River with a third of the attacks, with 17 they do 34 - 35 % and the ground 38 - 40 %, with 15 they do 29 - 31 %. 17 was taken: bombers stay the best single
+  attack on a city and no longer do most of the work.
+- Games are 4 - 6 turns shorter. A part of that is production: a new size 4 city has 4 fields beside it and makes units a fifth faster than before (rule R24).
+- 96 games give about 10 points of interval on the share of a seat; no seat effect is shown.
+- What the series can not show: the bot builds no Artillery, Heavy Gun or HeliChop, since its production rule values single fights in the open, and it does not
+  besiege on purpose. C1, C4 and the HeliChop are measured by the model and the tests of the rules only, until the bot gets rules for them or people play.
+
+Open: the guns at 13 / 12 with R23 let one Artillery and one unit beside the city wear a garrison down in 3 - 4 turns unless the defender comes out; lower them to 12 / 11
+if that becomes the usual way to take a city. A bridge can not be demolished from its own hex (rule R25); a demolition of a neighbor hex would need a command with a target.
 
 ## Steps
 

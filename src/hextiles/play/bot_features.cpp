@@ -225,7 +225,7 @@ auto Bot::next_disbanding() -> std::optional<Game_command>
     m_waiting_cities.clear();
     for (const Unit& city : state.units) {
         const bool is_ready = (city.player == m_player) && is_city(m_tiles, city) && (city.production != Unit_none) &&
-            (city.production_progress >= get_production_time(m_tiles, city.type, city.production, state.parameters.production_factor));
+            (city.production_progress >= get_production_time(m_tiles, state.map, city, city.production, state.parameters.production_factor));
         if (is_ready && (count_hex_units(state, city.location) < own_city_stack_limit)) {
             m_waiting_cities.push_back(&city);
         }

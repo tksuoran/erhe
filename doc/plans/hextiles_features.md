@@ -77,6 +77,24 @@ when `strength` is not 0 and a roll of 0 to below `attack[ground] * (experience 
 
 R22. Health of enemies: a game parameter, hidden by default. When it is shown, the view of a player has the current hit points of each enemy unit that it sees; nothing else of an enemy is told.
 
+The rules R23 - R27 are not in PowerBattle 0.8037 (user, 2026-12-21; `hextiles_balance.md` "City package").
+
+R23. Siege. In R5 a unit in a city of its player, and the city itself, get no hit points while a unit of another player that is no aircraft, no city and
+not carried stands in a neighbor hex at that start of the turn (`is_besieged()`). Terrain defense, fuel and ammunition come as in R5. A carried unit outside a city
+repairs as before.
+
+R24. Fields. S of R5 is `8 + 2 * city_size + fields`, where `fields` is the number of neighbor hexes of the city with field terrain, at most 4
+(`count_city_fields()`, `max_city_field_count`). A broken field does not count.
+
+R25. Engineering. A unit whose type builds bridges builds a fortress in 1 turn, on any terrain that takes one. It can also demolish (`Building::demolition`),
+at once and for no move points: the terrain of its hex becomes its `damaged_version` when its `strength` is above 0 and that is another terrain, and a fortress
+becomes plain. The checks of R17 hold, so a bridge is not demolished under a unit that could not stay on what is left.
+
+R26. In R11 an aircraft without the `city_load` flag unloads any unit in any hex; one with the flag unloads units without `has_parachute` only on city terrain.
+
+R27. In R7 a city holds fewer than 8 units, the city itself counted (`own_city_stack_limit`); the events and recordings still take 14 in a hex (`max_stack_size`).
+In R2 each player gets the unit type with the flag `start_unit` in each of its cities; the definitions have exactly one such type, and it is no city.
+
 ## Design
 
 F-D1. Recordings made before this plan still replay: the new commands and parameters are additions, so `rules_version` stays 2 and means "an

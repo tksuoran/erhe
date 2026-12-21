@@ -66,7 +66,13 @@ enum class Digging_policy : unsigned int {
 
 enum class Road_policy : unsigned int {
     never = 0,
-    on_ways_of_many // settlers build roads, and every unit plains, where the own units go to the enemies
+    on_ways_of_many // road builders build roads, and every unit plains, where the own units go to the enemies
+};
+
+// Rule R24
+enum class Field_policy : unsigned int {
+    never = 0,
+    next_to_cities // a builder near an own city with room for fields builds one
 };
 
 enum class Bridge_policy : unsigned int {
@@ -107,6 +113,7 @@ public:
     Digging_policy    digging          {Digging_policy::when_waiting};
     Road_policy       roads            {Road_policy::on_ways_of_many};
     Bridge_policy     bridges          {Bridge_policy::for_heavy_units};
+    Field_policy      fields           {Field_policy::next_to_cities};
     Crossing_policy   crossing         {Crossing_policy::when_land_is_taken};
     Carrier_policy    carriers         {Carrier_policy::never};
     Escort_policy     escorts          {Escort_policy::never};
@@ -148,7 +155,7 @@ public:
 // The bot that builds nothing but units
 [[nodiscard]] inline auto make_settings_without_building() -> Bot_settings
 {
-    return Bot_settings{.digging = Digging_policy::never, .roads = Road_policy::never, .bridges = Bridge_policy::never};
+    return Bot_settings{.digging = Digging_policy::never, .roads = Road_policy::never, .bridges = Bridge_policy::never, .fields = Field_policy::never};
 }
 
 // The same that never hides, disbands a unit, damages terrain or crosses water

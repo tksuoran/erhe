@@ -221,6 +221,29 @@ TEST_F(Bot_decision, remembers_the_damage_of_an_enemy)
     EXPECT_TRUE(memory.get_notes().empty());
 }
 
+// Rules R5 and R23
+TEST_F(Bot_decision, takes_an_enemy_in_a_city_as_repaired_unless_own_units_besiege_it)
+{
+    set_terrain(field, find_city_terrain(4));
+    const unit_id_t enemy = add(1, panzer, field); // repair 10
+    const unit_id_t own   = add(0, infantry_unit_type, state.map.neighbor(state.map.neighbor(field, direction_south), direction_south));
+    Player_view view;
+    make_player_view(get_tiles(), state, 0, {}, view);
+    view.events.push_back(Known_event{.type = Event_type::unit_damaged, .player = 1, .unit = enemy, .unit_type = panzer, .amount = 15});
+
+    Enemy_memory memory;
+    memory.update(get_tiles(), view);
+    memory.add_damage(view);
+    EXPECT_EQ(memory.get_hit_points(get_tiles(), enemy, panzer), 9);
+    memory.repair(get_tiles(), view); // two hexes away is no siege
+    EXPECT_EQ(memory.get_hit_points(get_tiles(), enemy, panzer), 19);
+
+    state.find_unit(own)->location = state.map.neighbor(field, direction_south);
+    make_player_view(get_tiles(), state, 0, {}, view);
+    memory.repair(get_tiles(), view);
+    EXPECT_EQ(memory.get_hit_points(get_tiles(), enemy, panzer), 19);
+}
+
 // Rule R9: damage below 0 does nothing more to a city while it has defenders
 TEST_F(Bot_decision, remembers_a_city_below_0_hit_points)
 {

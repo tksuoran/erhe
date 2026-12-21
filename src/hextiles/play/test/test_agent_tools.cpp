@@ -78,7 +78,7 @@ TEST_F(Agent_tools_test, the_turn_limit_in_the_texts)
     add(1, infantry_unit_type, {10, 8});
     connect();
     EXPECT_TRUE(has(tools.get_rules().text, " Turn limit: after turn 6 the player with the most cities wins, ")) << tools.get_rules().text;
-    EXPECT_LT(tools.get_rules().text.size(), 14000u);
+    EXPECT_LT(tools.get_rules().text.size(), 14200u);
     EXPECT_TRUE(has(tools.get_state(State_detail::full).text, " Turn limit 6: 2 left with this one, you have 1 city.\n")) << tools.get_state(State_detail::full).text;
     state.turn = 7;
     connect();

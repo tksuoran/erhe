@@ -97,6 +97,7 @@ void Selection_window::on_change()
         m_load_options.clear();
         m_capture_result = Command_result::not_on_city_terrain;
         m_mode_result    = Command_result::no_low_mode;
+        m_is_besieged    = false;
         return;
     }
     const bool has_city = (unit != nullptr) && is_city(get_tiles(), *unit);
@@ -108,6 +109,8 @@ void Selection_window::on_change()
     m_mode_result = (unit != nullptr)
         ? m_control->check(Set_mode_command{.unit = unit->id, .mode = (unit->mode == Unit_mode::low) ? Unit_mode::normal : Unit_mode::low})
         : Command_result::no_low_mode;
+    const Game_state& state = m_control->get_known_state();
+    m_is_besieged = (unit != nullptr) && has_own_city(get_tiles(), state, unit->player, unit->location) && is_besieged(get_tiles(), state, unit->player, unit->location);
     for (std::size_t i = 0; i < m_build_results.size(); ++i) {
         m_build_results[i] = (unit != nullptr)
             ? check_build(get_tiles(), m_control->get_known_state(), *unit, get_buildings()[i].building)
@@ -303,6 +306,7 @@ void Selection_window::city_imgui(const Player_view& view, const Unit& city)
         value_row("Terrain defense", city.terrain_defense, city_type.terrain_defense);
         ImGui::EndTable();
     }
+    besieged_imgui();
     production_imgui(view, city);
 }
 
@@ -323,6 +327,15 @@ void Selection_window::city_name_imgui(Player_control& control, const Unit& city
     ImGui::EndDisabled();
 }
 
+// Rule R23
+void Selection_window::besieged_imgui()
+{
+    if (m_is_besieged) {
+        ImGui::TextColored(warning_color, "Besieged: no repair");
+        ImGui::SetItemTooltip("An enemy ground unit or ship stands next to the city. Until it is gone, the city and the units in it get no hit points back");
+    }
+}
+
 void Selection_window::production_imgui(const Player_view& view, const Unit& city)
 {
     const int  factor  = view.parameters.production_factor;
@@ -339,7 +352,7 @@ void Selection_window::production_imgui(const Player_view& view, const Unit& cit
         ImGui::TextColored(warning_color, "The city produces nothing");
         return;
     }
-    const int time      = get_production_time(get_tiles(), city.type, city.production, factor);
+    const int time      = get_production_time(get_tiles(), m_source->get_view()->known_terrain.terrain, city, city.production, factor);
     const int remaining = std::max(1, time - city.production_progress);
     std::array<char, 32> overlay;
     *fmt::format_to_n(overlay.data(), overlay.size() - 1, "{} / {} turns", city.production_progress, time).out = '\0';
@@ -380,6 +393,7 @@ void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
         ImGui::Text("%d", unit.experience);
         ImGui::EndTable();
     }
+    besieged_imgui();
     strength_imgui(unit);
 }
 
@@ -529,8 +543,8 @@ void Selection_window::mode_imgui(Player_control& control, const Unit& unit)
 // Rule R17, for a type that can build
 void Selection_window::building_imgui(Player_control& control, const Unit& unit)
 {
-    constexpr std::array<const char*, building_count> labels{"Plain", "Road", "Field", "Fortress", "Bridge"}; // in the order of Building
-    constexpr std::array<char, building_count>        keys  {'P', 'R', 'C', 'T', 'B'};
+    constexpr std::array<const char*, building_count> labels{"Plain", "Road", "Field", "Fortress", "Bridge", "Demolish"}; // in the order of Building
+    constexpr std::array<char, building_count>        keys  {'P', 'R', 'C', 'T', 'B', 'M'};
 
     const Unit_type&    unit_type = get_tiles().get_unit_type(unit.type);
     const Terrain_type& terrain   = get_terrain_type_at(get_tiles(), m_source->get_view()->known_terrain.terrain, unit.location);
@@ -549,7 +563,7 @@ void Selection_window::building_imgui(Player_control& control, const Unit& unit)
         if ((button_count++ % button_row_count) != 0) {
             ImGui::SameLine();
         }
-        const int            turns = get_build_turns(building, terrain);
+        const int            turns = get_build_turns(unit_type, building, terrain);
         std::array<char, 48> label;
         *fmt::format_to_n(label.data(), label.size() - 1, "{} {}", labels[i], (turns > 0) ? fmt::format("({})", turns) : std::string{"(now)"}).out = '\0';
         ImGui::BeginDisabled(!control.is_own_turn() || (m_build_results[i] != Command_result::ok));
@@ -558,6 +572,8 @@ void Selection_window::building_imgui(Player_control& control, const Unit& unit)
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             if (m_build_results[i] != Command_result::ok) {
                 ImGui::SetTooltip("%s", c_str(m_build_results[i]));
+            } else if (building == Building::demolition) {
+                ImGui::SetTooltip("Breaks the road, field or plain of this hex at once, and turns a fortress into plain (%c)", keys[i]);
             } else if (turns > 0) {
                 ImGui::SetTooltip("Builds a %s in this hex in %d turn%s, if it stays and does nothing else (%c)", get_buildings()[i].name, turns, (turns == 1) ? "" : "s", keys[i]);
             } else {

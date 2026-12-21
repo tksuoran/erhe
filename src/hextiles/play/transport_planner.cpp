@@ -313,7 +313,7 @@ void Transport_planner::find_carriers(const std::span<const Unit> units, std::ve
                 (city.player == m_player) && is_city(m_tiles, city) &&
                 can_be_produced_at(m_tiles, m_state->map, type, city.location)
             ) {
-                const int time = get_production_time(m_tiles, city.type, id, m_state->parameters.production_factor);
+                const int time = get_production_time(m_tiles, m_state->map, city, id, m_state->parameters.production_factor);
                 out_carriers.push_back(Transport_carrier{.type = id, .city = city.location, .turns = std::max(1, time - get_kept_progress(m_tiles, city, id))});
             }
         }
@@ -534,7 +534,7 @@ void Transport_planner::add_landing(
 )
 {
     const Unit_type&    type         = m_tiles.get_unit_type(unit.type);
-    const bool          only_cities  = is_from_aircraft && ((places == Unload_places::cities) || !can_drop(type));
+    const bool          only_cities  = is_from_aircraft && ((places == Unload_places::cities) || ((places == Unload_places::by_unit) && !can_drop(type)));
     const bool          aircraft     = is_aircraft(type);
     const Closed_hexes& closed       = get_closed(unit.type, level);
     const Travel_field& ways         = get_ways_to(unit, target);
@@ -617,7 +617,12 @@ auto Transport_planner::check_request(const Transport_request& request, const Tr
         }
     }
     const auto has_parachute = [this](const Unit& unit) -> bool { return can_drop(m_tiles.get_unit_type(unit.type)); };
-    if ((way == Transport_way::by_parachute) && !std::all_of(request.units.begin(), request.units.end(), has_parachute)) {
+    const auto lands = [this, &request](const Transport_carrier& carrier) -> bool {
+        const Unit_type& type = m_tiles.get_unit_type(carrier.type);
+        return is_aircraft(type) && unloads_anywhere(type) && std::all_of(request.units.begin(), request.units.end(), [this, &type](const Unit& unit) -> bool { return can_take(type, unit); });
+    };
+    const bool can_all_drop = std::all_of(request.units.begin(), request.units.end(), has_parachute);
+    if ((way == Transport_way::by_parachute) && !can_all_drop && std::none_of(request.carriers.begin(), request.carriers.end(), lands)) {
         return Transport_obstacle::no_parachute;
     }
     for (const Unit& unit : request.units) {
@@ -668,6 +673,10 @@ auto Transport_planner::plan(const Transport_request& request, const Transport_w
         const Unit_type&         type    = m_tiles.get_unit_type(carrier.type);
         const bool               is_made = carrier.unit == no_unit_id;
         const auto               takes   = [this, &type](const Unit& unit) -> bool { return can_take(type, unit); };
+        const auto               drops   = [this](const Unit& unit) -> bool { return can_drop(m_tiles.get_unit_type(unit.type)); };
+        if ((way == Transport_way::by_parachute) && !unloads_anywhere(type) && !std::all_of(request.units.begin(), request.units.end(), drops)) {
+            continue;
+        }
         if (
             ((way == Transport_way::by_ship) != is_ship(type)) || (type.cargo_space <= 0) || !std::all_of(request.units.begin(), request.units.end(), takes) ||
             std::any_of(request.units.begin(), request.units.end(), [&carrier](const Unit& unit) -> bool { return (unit.carrier != no_unit_id) && (unit.carrier != carrier.unit); })
@@ -840,7 +849,8 @@ auto Transport_planner::choose_by_air(const Transport_request& request, const Tr
 {
     const Unit&      aircraft = carrier.unit;
     const Unit_type& type     = m_tiles.get_unit_type(aircraft.type);
-    const Costs&     landing  = get_landing(aircraft, request.units, request.target, (way == Transport_way::by_air) ? Unload_places::cities : Unload_places::by_unit, level);
+    const Unload_places places = (way == Transport_way::by_air) ? Unload_places::cities : (unloads_anywhere(type) ? Unload_places::anywhere : Unload_places::by_unit);
+    const Costs&     landing  = get_landing(aircraft, request.units, request.target, places, level);
     Choice           choice{.obstacle = Transport_obstacle::no_city_here};
     const auto       close    = [&choice](const Transport_obstacle obstacle) -> void { choice.obstacle = std::max(choice.obstacle, obstacle); };
 
@@ -1354,7 +1364,7 @@ auto Transport_planner::find_way_to_unload(
         for (const Unit& unit : units) {
             if (std::find(m_types.begin(), m_types.end(), unit.type) == m_types.end()) {
                 m_types.push_back(unit.type);
-                add_landing(unit, target, Unload_places::by_unit, aircraft, level, mates, m_unit_costs);
+                add_landing(unit, target, unloads_anywhere(type) ? Unload_places::anywhere : Unload_places::by_unit, aircraft, level, mates, m_unit_costs);
                 for (std::size_t index = 0; index < m_landing.size(); ++index) {
                     m_landing[index] = std::max(m_landing[index], m_unit_costs[index]);
                 }

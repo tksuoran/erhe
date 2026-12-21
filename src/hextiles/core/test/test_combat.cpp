@@ -100,8 +100,10 @@ TEST_F(Combat, an_attack_needs_move_points_but_no_passable_terrain)
 TEST_F(Combat, city_attack_modifier_and_terrain_bonus)
 {
     set_terrain(target, find_city_terrain(4));
-    expect_values(infantry_unit_type, infantry_unit_type, 6000, 750); // 5 * 12 / 10, 5 * 15 / 10
-    expect_values(fighter_type,       infantry_unit_type, 1250, 750); // 5 * 5 / 10 * 5 / 10
+    const int bonus = get_terrain_type_at(get_tiles(), state.map, target).defence_bonus; // in tenths
+    EXPECT_GT(bonus, 10);
+    expect_values(infantry_unit_type, infantry_unit_type, 6000, 50 * bonus); // 5 * 12 / 10, 5 * bonus / 10
+    expect_values(fighter_type,       infantry_unit_type, 1250, 50 * bonus); // 5 * 5 / 10 * 5 / 10
     // The city is on city terrain and counts as ground
     expect_values(infantry_unit_type, get_tiles().get_city_unit_type(4), 6000, 1500); // a city gets no terrain bonus
 }
@@ -409,7 +411,14 @@ TEST_F(Fallen_city, it_is_lost_when_the_last_unit_leaves)
 
 TEST_F(Fallen_city, repair_saves_it)
 {
+    // Not while the attacker stands next to it (rule R23)
     state.find_unit(city)->hit_points = -3;
+    EXPECT_EQ(send(0, End_round_command{}), Command_result::ok);
+    EXPECT_LE(get_hit_points(city), -2); // 1 more with luck
+    EXPECT_EQ(send(1, End_round_command{}), Command_result::ok);
+
+    state.find_unit(city)->hit_points = -3;
+    state.find_unit(unit)->location   = state.map.neighbor(home, direction_south);
     EXPECT_EQ(send(0, End_round_command{}), Command_result::ok);
     EXPECT_GE(get_hit_points(city), 7); // -3 + 10, and 1 more with luck
     EXPECT_LE(get_hit_points(city), 8);

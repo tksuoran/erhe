@@ -50,7 +50,8 @@ void Bot::add_own(const Tile_coordinate location, Force& out_force) const
         }
     }
     out_force.terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(location));
-    out_force.repair  = has_own_city(m_tiles, state, m_player, location) ? Repair::in_own_city : Repair::none;
+    const bool is_repaired = has_own_city(m_tiles, state, m_player, location) && !is_besieged(m_tiles, state, m_player, location); // rule R23
+    out_force.repair  = is_repaired ? Repair::in_own_city : Repair::none;
 }
 
 auto Bot::get_planned(const Unit& unit) const -> Unit
@@ -106,7 +107,8 @@ void Bot::add_remembered(const Tile_coordinate location, Force& out_force) const
                 .worth = worth + (is_last ? m_settings.last_unit_worth : 0.0)
             }
         );
-        if (type.city_size > 0) {
+        // Rule R23: not while own units besiege it
+        if ((type.city_size > 0) && !is_besieged(m_tiles, state, note.player, location)) {
             out_force.repair = Repair::in_own_city;
         }
     }
@@ -533,7 +535,7 @@ auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optio
     const Game_state& state       = m_known.get_state();
     const bool        is_in_city  = has_own_city(m_tiles, state, m_player, unit.location);
     const bool        is_damaged  = unit.hit_points < (type.hit_points / low_hit_points_divisor);
-    if (is_in_city && (unit.hit_points < type.hit_points) && is_threatened(unit)) {
+    if (is_in_city && (unit.hit_points < type.hit_points) && is_threatened(unit) && !is_besieged(m_tiles, state, m_player, unit.location)) {
         return std::nullopt; // until it is repaired
     }
     if (!is_in_city && is_damaged && is_threatened(unit)) {

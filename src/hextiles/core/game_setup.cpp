@@ -204,7 +204,7 @@ void add_start_units(const Tiles& tiles, const int player, const Tile_coordinate
     const int       city_size = get_terrain_type_at(tiles, state.map, location).city_size;
     const unit_id_t city_id   = state.add_unit(tiles, player, tiles.get_city_unit_type(city_size), location);
     state.find_unit(city_id)->name = city_name;
-    state.add_unit(tiles, player, Unit_settler, location);
+    state.add_unit(tiles, player, tiles.get_start_unit_type(), location);
 }
 
 // The start city of each player and then the nearest free cities. Every start city is taken first,

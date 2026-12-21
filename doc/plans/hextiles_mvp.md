@@ -30,7 +30,7 @@ Names in `code` are fields of `Unit_type` and `Terrain_type`. Division truncates
 
 R1. Map: a torus (`Map::wrap()`). Distance is `Map::distance()`.
 
-R2. Setup: each player gets the N cities nearest to its start city (default 1) and a Settler in each. The terrain of
+R2. Setup: each player gets the N cities nearest to its start city (default 1) and the start unit of the unit types in each (R27 of `hextiles_features.md`). The terrain of
 these cities becomes the largest city size, so the starts are equal. A new unit
 has experience 10, full `hit_points`, `fuel`, `terrain_defense`, `ranged_attack_ammo`. Cities nobody owns are terrain only. Defaults:
 protection 4 turns, technology 33, technology factor 10, production factor 10.
@@ -64,7 +64,7 @@ R7. A move goes to a neighbor hex. All of these hold:
 - `move_type_allow_mask` of the terrain and `move_type_bits` of the unit have a common bit.
 - The unit has at least `move_cost` move points; an aircraft needs 1. A unit type with a fuel tank has fuel left.
 - Stacking: outside a city owned by the player, the hex holds no unit of the same battle type. In such a city it
-  holds fewer than 14 units.
+  holds fewer than 8 units (R27 of `hextiles_features.md`).
 - An enemy in the hex makes the move an attack (R8), also when the player did not see it.
 
 Effects: the move points drop by `move_cost` (aircraft: 1). A unit type with a tank uses 1 fuel, except into a

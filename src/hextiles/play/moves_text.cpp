@@ -180,7 +180,7 @@ void Moves_text::write_city(const Unit& city, std::string& out_text)
             continue;
         }
         if (can_leave(m_tiles, m_state.map, unit_type, city.location)) {
-            const int time = get_production_time(m_tiles, city.type, type, m_state.parameters.production_factor) - get_kept_progress(m_tiles, city, type);
+            const int time = get_production_time(m_tiles, m_state.map, city, type, m_state.parameters.production_factor) - get_kept_progress(m_tiles, city, type);
             products += fmt::format("{}{} {}", products.empty() ? " " : ", ", m_names.get_unit_type(type), std::max(1, time));
         } else {
             stuck += " " + m_names.get_unit_type(type);
@@ -379,7 +379,7 @@ void Moves_text::write_buildings(const Unit& unit, std::string& out_text) const
     std::string text;
     for (const Building_info& info : get_buildings()) {
         if (check_build(m_tiles, m_state, unit, info.building) == Command_result::ok) {
-            const int turns = get_build_turns(info.building, get_terrain_type_at(m_tiles, m_state.map, unit.location));
+            const int turns = get_build_turns(m_tiles.get_unit_type(unit.type), info.building, get_terrain_type_at(m_tiles, m_state.map, unit.location));
             text += fmt::format("{} {}", text.empty() ? "" : ",", info.name);
             text += (turns > 0) ? fmt::format(" ({} turn{})", turns, (turns == 1) ? "" : "s") : std::string{};
         }

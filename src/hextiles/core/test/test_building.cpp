@@ -137,17 +137,74 @@ TEST_F(Buildings, the_definitions_have_who_builds_what)
 {
     for (const Building_info& info : get_buildings()) {
         EXPECT_EQ(&get_building_info(info.building), &info);
-        const bool is_bridge = info.building == Building::bridge;
-        EXPECT_EQ(can_build(get_tiles().get_unit_type(Unit_settler),   info.building), !is_bridge) << info.name;
-        EXPECT_EQ(can_build(get_tiles().get_unit_type(engineers_type), info.building), is_bridge || (info.building == Building::plain) || (info.building == Building::fortress)) << info.name;
+        const bool is_engineering = (info.building == Building::bridge) || (info.building == Building::demolition);
+        EXPECT_EQ(can_build(get_tiles().get_unit_type(Unit_settler),   info.building), !is_engineering) << info.name;
+        EXPECT_EQ(can_build(get_tiles().get_unit_type(engineers_type), info.building), is_engineering || (info.building == Building::plain) || (info.building == Building::fortress)) << info.name;
     }
+    const Unit_type&    type  = get_tiles().get_unit_type(Unit_settler);
     const Terrain_type& plain = get_tiles().get_terrain_type(Terrain_default);
-    EXPECT_EQ(get_build_turns(Building::plain,     plain), 0);
-    EXPECT_EQ(get_build_turns(Building::road,      plain), 0);
-    EXPECT_EQ(get_build_turns(Building::field,     plain), 1);
-    EXPECT_EQ(get_build_turns(Building::fortress, plain), 2);
-    EXPECT_EQ(get_build_turns(Building::field,   get_tiles().get_terrain_type(rough)), 3);
-    EXPECT_EQ(get_build_turns(Building::bridge, get_tiles().get_terrain_type(coast)), 3);
+    EXPECT_EQ(get_build_turns(type, Building::plain,      plain), 0);
+    EXPECT_EQ(get_build_turns(type, Building::road,       plain), 0);
+    EXPECT_EQ(get_build_turns(type, Building::field,      plain), 1);
+    EXPECT_EQ(get_build_turns(type, Building::fortress,   plain), 2);
+    EXPECT_EQ(get_build_turns(type, Building::field,      get_tiles().get_terrain_type(rough)), 3);
+    EXPECT_EQ(get_build_turns(type, Building::bridge,     get_tiles().get_terrain_type(coast)), 3);
+    EXPECT_EQ(get_build_turns(type, Building::demolition, plain), 0);
+}
+
+// Rule R25
+TEST_F(Buildings, a_type_that_builds_bridges_builds_a_fortress_in_one_turn)
+{
+    const Tile_coordinate site      = next_to(hex, direction_south);
+    const unit_id_t       engineers = add(0, engineers_type, site);
+    EXPECT_EQ(get_build_turns(get_tiles().get_unit_type(engineers_type), Building::fortress, get_tiles().get_terrain_type(Terrain_default)), 1);
+    EXPECT_EQ(build(engineers, Building::fortress), Command_result::ok);
+    EXPECT_EQ(state.find_unit(engineers)->build_turns_left, 1);
+    EXPECT_EQ(get_terrain(site), Terrain_default);
+    end_turns();
+    EXPECT_EQ(get_terrain(site), Terrain_fortress);
+    EXPECT_EQ(state.find_unit(engineers)->building, Building::none);
+}
+
+// Rule R25
+TEST_F(Buildings, a_demolition_breaks_the_terrain_at_once_and_turns_a_fortress_into_plain)
+{
+    const Tile_coordinate site        = next_to(hex, direction_south);
+    const unit_id_t       engineers   = add(0, engineers_type, site);
+    const int             move_points = state.find_unit(engineers)->move_points;
+    EXPECT_EQ(build(settler, Building::demolition), Command_result::unit_can_not_build);
+
+    set_terrain(site, Terrain_road);
+    EXPECT_EQ(build(engineers, Building::demolition), Command_result::ok);
+    EXPECT_EQ(get_terrain(site), broken_road);
+    EXPECT_EQ(state.find_unit(engineers)->building, Building::none);
+    EXPECT_EQ(state.find_unit(engineers)->move_points, move_points);
+    EXPECT_EQ(build(engineers, Building::demolition), Command_result::can_not_build_here); // nothing is left to break
+
+    set_terrain(site, Terrain_field);
+    EXPECT_EQ(build(engineers, Building::demolition), Command_result::ok);
+    EXPECT_EQ(get_terrain(site), broken_field);
+
+    set_terrain(site, Terrain_default);
+    EXPECT_EQ(build(engineers, Building::demolition), Command_result::ok);
+    EXPECT_EQ(get_terrain(site), broken_plain);
+
+    set_terrain(site, Terrain_fortress);
+    EXPECT_EQ(build(engineers, Building::demolition), Command_result::ok);
+    EXPECT_EQ(get_terrain(site), Terrain_default);
+
+    set_terrain(site, mountain);
+    EXPECT_EQ(build(engineers, Building::demolition), Command_result::can_not_build_here);
+}
+
+// Rule R25: a broken bridge lets no ground unit stay
+TEST_F(Buildings, a_bridge_is_not_demolished_under_the_unit_that_stands_on_it)
+{
+    const Tile_coordinate site      = next_to(hex, direction_south);
+    const unit_id_t       engineers = add(0, engineers_type, site);
+    set_terrain(site, bridge_ns);
+    EXPECT_EQ(build(engineers, Building::demolition), Command_result::unit_could_not_stay);
+    EXPECT_EQ(get_terrain(site), bridge_ns);
 }
 
 TEST_F(Buildings, a_road_is_there_at_once_for_no_move_points)

@@ -1,5 +1,7 @@
 #include "game_fixture.hpp"
 
+#include "rule_helpers.hpp"
+
 namespace hextiles::test {
 
 namespace {
@@ -135,19 +137,19 @@ TEST_F(Movement, a_carried_unit_can_not_move_by_itself)
     EXPECT_EQ(move(carried, north_of_city()), Command_result::unit_is_carried);
 }
 
-TEST_F(Movement, an_own_city_holds_fourteen_units)
+TEST_F(Movement, an_own_city_holds_its_limit_of_units)
 {
     const Tile_coordinate city  = get_city_location(0);
     const unit_id_t       mover = add(0, infantry_unit_type, north_of_city());
-    // The city and infantry[0] are there; 11 more make 13
-    for (int i = 0; i < 11; ++i) {
+    // The city and infantry[0] are there; these leave room for one
+    for (int i = 0; i < (own_city_stack_limit - 3); ++i) {
         add(0, infantry_unit_type, city);
     }
     // Carried units are not in the hex
     for (int i = 0; i < 3; ++i) {
         state.find_unit(add(0, infantry_unit_type, city))->carrier = cities[0];
     }
-    EXPECT_EQ(move(mover, city), Command_result::ok); // 14th
+    EXPECT_EQ(move(mover, city), Command_result::ok); // the last one that fits
     const unit_id_t another = add(0, infantry_unit_type, north_of_city());
     EXPECT_EQ(move(another, city), Command_result::stack_full);
 }

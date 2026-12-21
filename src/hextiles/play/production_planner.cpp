@@ -302,7 +302,7 @@ auto Production_planner::choose(
         if (keeps_progress && (lost_progress > 0) && (type_id != city.production)) {
             continue;
         }
-        const int time          = std::max(1, get_production_time(m_tiles, city.type, type_id, state.parameters.production_factor));
+        const int time          = std::max(1, get_production_time(m_tiles, state.map, city, type_id, state.parameters.production_factor));
         score *= static_cast<double>(time) / static_cast<double>(time + lost_progress);
         if ((m_settings.production_plan == Production_plan::all_cities) && (need != Production_need::defender) && (other_city_count > 0)) {
             const std::map<unit_t, int>::const_iterator same  = m_other_products.find(type_id);

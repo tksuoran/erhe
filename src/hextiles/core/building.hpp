@@ -32,12 +32,15 @@ public:
     int         rough_turns{0}; // where no fortress can be placed
 };
 
-constexpr int building_count = 5; // without none
+constexpr int building_count = 6; // without none
 
 [[nodiscard]] auto get_buildings    () -> const std::array<Building_info, building_count>&; // in the order of Building
 [[nodiscard]] auto get_building_info(Building building) -> const Building_info&;            // not for none
 [[nodiscard]] auto can_build        (const Unit_type& unit_type, Building building) -> bool;
-[[nodiscard]] auto get_build_turns (Building building, const Terrain_type& terrain) -> int;
+[[nodiscard]] auto get_build_turns (const Unit_type& unit_type, Building building, const Terrain_type& terrain) -> int;
+
+// Rule R25: what a demolition leaves of the terrain; empty where there is nothing to demolish
+[[nodiscard]] auto find_demolished_terrain(const Tiles& tiles, terrain_t terrain) -> std::optional<terrain_t>;
 
 // The terrain that the building would have in the hex now; empty for a bridge without an end
 [[nodiscard]] auto find_building_terrain(const Tiles& tiles, const Map& map, Tile_coordinate position, Building building) -> std::optional<terrain_t>;

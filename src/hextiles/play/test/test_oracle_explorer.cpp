@@ -6,6 +6,8 @@
 #include "matchup_matrix.hpp"
 #include "oracle_explorer.hpp"
 
+#include <fmt/format.h>
+
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -202,9 +204,10 @@ TEST(Duel_details, strike_shows_every_modifier)
     EXPECT_EQ(get_entry(strike, Strike_row::attack_value).value,         "= 6.0");
     EXPECT_EQ(get_entry(strike, Strike_row::defense).value,              "5");
     EXPECT_TRUE(get_entry(strike, Strike_row::defense_experience).is_neutral);
-    EXPECT_EQ(get_entry(strike, Strike_row::terrain).value,              "x 1.5");
+    const int bonus = get_tiles().get_terrain_type(city).defence_bonus; // in tenths
+    EXPECT_EQ(get_entry(strike, Strike_row::terrain).value,              fmt::format("x {}.{}", bonus / 10, bonus % 10));
     EXPECT_EQ(get_entry(strike, Strike_row::terrain).reason,             "City");
-    EXPECT_EQ(get_entry(strike, Strike_row::defense_value).value,        "= 7.5");
+    EXPECT_EQ(get_entry(strike, Strike_row::defense_value).value,        fmt::format("= {}.{}", (5 * bonus) / 10, (5 * bonus) % 10));
 }
 
 TEST(Duel_details, terrain_does_not_help_aircraft_and_they_do_not_strike_from_a_city)

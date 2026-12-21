@@ -350,11 +350,13 @@ private:
     return highest;
 }
 
+constexpr std::size_t min_unit_type_count = 2; // none and the start unit
+
 [[nodiscard]] auto find_unit_type_error(const Unit_type& type, const std::size_t index, const int highest_defence_bonus) -> std::optional<std::string>
 {
     Limit_check limits{make_type_name("unit type", index, type.name)};
     const bool  is_city    = type.city_size > 0;
-    const bool  is_in_game = (index != static_cast<std::size_t>(Unit_none)) && (is_city || (type.production_time > 0) || (index == static_cast<std::size_t>(Unit_settler)));
+    const bool  is_in_game = (index != static_cast<std::size_t>(Unit_none)) && (is_city || (type.production_time > 0) || is_start_unit(type));
     const bool  is_carrier = (type.cargo_space > 0) && (type.cargo_types != 0u);
     if (!is_valid_city_name(type.name)) {
         limits.fail("name is too long or has characters that can not be shown");
@@ -609,8 +611,8 @@ auto find_definition_error(const Definitions& definitions) -> std::optional<std:
     if ((terrain_count < min_terrain_type_count) || (terrain_count > Base_tiles::count)) {
         return fmt::format("{}: {} terrain types, and there can be {} to {}", c_terrain_types_file, terrain_types.size(), min_terrain_type_count, Base_tiles::count);
     }
-    if ((unit_types.size() <= static_cast<std::size_t>(Unit_settler)) || (unit_types.size() > static_cast<std::size_t>(max_unit_type_count))) {
-        return fmt::format("{}: {} unit types, and there can be {} to {}", c_unit_types_file, unit_types.size(), Unit_settler + 1, max_unit_type_count);
+    if ((unit_types.size() < min_unit_type_count) || (unit_types.size() > static_cast<std::size_t>(max_unit_type_count))) {
+        return fmt::format("{}: {} unit types, and there can be {} to {}", c_unit_types_file, unit_types.size(), min_unit_type_count, max_unit_type_count);
     }
 
     const auto in_file = [](const char* const file, const std::optional<std::string>& error) -> std::optional<std::string> {
@@ -640,8 +642,12 @@ auto find_definition_error(const Definitions& definitions) -> std::optional<std:
     }
 
     // What the setup of a game and a capture look for
-    if (unit_types[static_cast<std::size_t>(Unit_settler)].city_size > 0) {
-        return fmt::format("{}: unit type {} is a city, and it is the unit that each player begins with", c_unit_types_file, Unit_settler);
+    const std::ptrdiff_t start_unit_count = std::count_if(unit_types.begin() + 1, unit_types.end(), is_start_unit);
+    if (start_unit_count != 1) {
+        return fmt::format("{}: {} unit types are the start unit that each player begins with, and there is one", c_unit_types_file, start_unit_count);
+    }
+    if (std::any_of(unit_types.begin() + 1, unit_types.end(), [](const Unit_type& type) -> bool { return is_start_unit(type) && (type.city_size > 0); })) {
+        return fmt::format("{}: the start unit that each player begins with is a city", c_unit_types_file);
     }
     for (int city_size = 1; city_size <= max_city_size; ++city_size) {
         const bool has_type = std::any_of(unit_types.begin() + 1, unit_types.end(), [city_size](const Unit_type& type) -> bool { return type.city_size == city_size; });

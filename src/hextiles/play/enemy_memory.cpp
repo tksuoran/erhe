@@ -9,12 +9,24 @@
 namespace hextiles {
 
 // Rule R5. A city repairs only while it produces nothing, so its damage is taken to stay.
+// Rule R23: nothing is repaired in a city that an own ground or sea unit stands next to.
 void Enemy_memory::repair(const Tiles& tiles, const Player_view& view)
 {
+    const Map& map = view.known_terrain.terrain;
+    const auto is_besieged_by_own = [&tiles, &view, &map](const Tile_coordinate location) -> bool {
+        return std::any_of(
+            view.own_units.begin(),
+            view.own_units.end(),
+            [&tiles, &map, location](const Unit& unit) -> bool {
+                const Unit_type& type = tiles.get_unit_type(unit.type);
+                return (unit.carrier == no_unit_id) && !is_aircraft(type) && (type.city_size == 0) && is_neighbor(map, location, unit.location);
+            }
+        );
+    };
     for (std::pair<const unit_id_t, Enemy_note>& entry : m_notes) {
         Enemy_note&      note = entry.second;
         const Unit_type& type = tiles.get_unit_type(note.type);
-        if ((type.city_size == 0) && is_city_terrain(tiles, view.known_terrain.terrain, note.location)) {
+        if ((type.city_size == 0) && is_city_terrain(tiles, map, note.location) && !is_besieged_by_own(note.location)) {
             note.damage = std::max(0, note.damage - type.repair_per_turn);
         }
     }

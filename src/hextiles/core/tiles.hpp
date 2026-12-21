@@ -38,6 +38,7 @@ public:
     auto get_unit_type                     (unit_t unit) const -> const Unit_type&;
     auto get_unit_type                     (unit_t unit) -> Unit_type&;
     auto get_city_unit_type                (int city_size) const -> unit_t;
+    auto get_start_unit_type               () const -> unit_t; // each player begins with one in each of its cities
     auto get_terrain_group                 (size_t group) const -> const Terrain_group&;
     auto get_terrain_group                 (size_t group) -> Terrain_group&;
     auto get_terrain_replacement_rule      (size_t replacement_rule) const -> const Terrain_replacement_rule&;

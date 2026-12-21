@@ -59,6 +59,7 @@ private:
     void own_unit_row    (const Unit& unit);
     void city_imgui      (const Player_view& view, const Unit& city);
     void production_imgui(const Player_view& view, const Unit& city);
+    void besieged_imgui  ();
     void unit_imgui      (const Player_view& view, const Unit& unit);
     void strength_imgui  (const Unit& unit);
     void fuel_imgui      (const Unit& unit);
@@ -88,6 +89,7 @@ private:
     // Made by on_change()
     Command_result           m_capture_result{Command_result::not_on_city_terrain};
     Command_result           m_mode_result   {Command_result::no_low_mode}; // of the change to the other mode
+    bool                     m_is_besieged   {false}; // rule R23, of the selected city or of the city of the selected unit
     std::vector<Load_option> m_load_options;
     std::array<Command_result, building_count> m_build_results{}; // in the order of get_buildings()
 

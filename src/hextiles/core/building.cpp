@@ -53,8 +53,15 @@ constexpr std::array<Building_info, building_count> c_buildings{{
         .terrain      = Terrain_bridges[0],
         .turns        = 3,
         .rough_turns = 3
+    },
+    {
+        .building     = Building::demolition,
+        .name         = "demolition",
+        .unit_flag    = 1u << Unit_flags::bit_can_build_bridge
     }
 }};
+
+constexpr int engineer_fortress_turns = 1; // rule R25
 
 // Variants and shapes of a terrain have the same values
 [[nodiscard]] auto plays_the_same(const Terrain_type& lhs, const Terrain_type& rhs) -> bool
@@ -74,11 +81,17 @@ constexpr std::array<Building_info, building_count> c_buildings{{
 {
     const Building_info& info    = get_building_info(building);
     const Terrain_type&  terrain = get_terrain_type_at(tiles, state.map, unit.location);
-    if (plays_the_same(terrain, tiles.get_terrain_type(info.terrain))) {
-        return Command_result::already_built;
-    }
-    if ((terrain.flags & info.terrain_flag) == 0u) {
-        return Command_result::can_not_build_here;
+    if (building == Building::demolition) {
+        if (!find_demolished_terrain(tiles, tiles.get_terrain_from_tile(state.map.get_terrain_tile(unit.location))).has_value()) {
+            return Command_result::can_not_build_here;
+        }
+    } else {
+        if (plays_the_same(terrain, tiles.get_terrain_type(info.terrain))) {
+            return Command_result::already_built;
+        }
+        if ((terrain.flags & info.terrain_flag) == 0u) {
+            return Command_result::can_not_build_here;
+        }
     }
     const std::optional<terrain_t> result = find_building_terrain(tiles, state.map, unit.location, building);
     if (!result.has_value()) {
@@ -163,14 +176,29 @@ auto can_build(const Unit_type& unit_type, const Building building) -> bool
     return (unit_type.flags & get_building_info(building).unit_flag) != 0u;
 }
 
-auto get_build_turns(const Building building, const Terrain_type& terrain) -> int
+auto get_build_turns(const Unit_type& unit_type, const Building building, const Terrain_type& terrain) -> int
 {
     const Building_info& info = get_building_info(building);
+    if ((building == Building::fortress) && can_build(unit_type, Building::bridge)) {
+        return engineer_fortress_turns;
+    }
     return ((terrain.flags & (1u << Terrain_flags::bit_can_place_fortress)) != 0u) ? info.turns : info.rough_turns;
+}
+
+auto find_demolished_terrain(const Tiles& tiles, const terrain_t terrain) -> std::optional<terrain_t>
+{
+    const Terrain_type& type = tiles.get_terrain_type(terrain);
+    if (plays_the_same(type, tiles.get_terrain_type(Terrain_fortress))) {
+        return Terrain_default; // its damaged version is itself, so that shots do not harm it
+    }
+    return ((type.strength > 0) && (type.damaged_version != terrain)) ? std::optional<terrain_t>{type.damaged_version} : std::nullopt;
 }
 
 auto find_building_terrain(const Tiles& tiles, const Map& map, const Tile_coordinate position, const Building building) -> std::optional<terrain_t>
 {
+    if (building == Building::demolition) {
+        return find_demolished_terrain(tiles, tiles.get_terrain_from_tile(map.get_terrain_tile(position)));
+    }
     if (building != Building::bridge) {
         return get_building_info(building).terrain;
     }
@@ -221,7 +249,7 @@ auto execute_command(Rule_context& context, const int player, const Build_comman
         return build_check;
     }
     end_building(context, *unit, Event_cause::new_order);
-    const int turns = get_build_turns(command.building, get_terrain_type_at(tiles, state.map, unit->location));
+    const int turns = get_build_turns(tiles.get_unit_type(unit->type), command.building, get_terrain_type_at(tiles, state.map, unit->location));
     if (turns > 0) {
         unit->building          = command.building;
         unit->build_turns_left = turns;

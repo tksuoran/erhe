@@ -8,7 +8,6 @@
 namespace hextiles {
 
 constexpr unit_t Unit_none    = 0;
-constexpr unit_t Unit_settler = 1; // For game setup
 
 constexpr int Category_air    = 1;
 constexpr int Category_ground = 2;
@@ -59,7 +58,8 @@ public:
     static constexpr uint32_t bit_city_load          =  7; // SA_NCITY_LOAD
     static constexpr uint32_t bit_airdrop_unload     =  8; // SA_NPRCH_UNLOAD
     static constexpr uint32_t bit_has_stealth_mode   =  9;
-    static constexpr uint32_t bit_count              = 10;
+    static constexpr uint32_t bit_start_unit         = 10; // each player begins with one in each city
+    static constexpr uint32_t bit_count              = 11;
 };
 
 class Movement_type
@@ -126,6 +126,8 @@ struct Unit_type
     int         audio_loop                  {0};
     int         audio_frequency             {0};
 };
+
+[[nodiscard]] auto is_start_unit(const Unit_type& unit_type) -> bool;
 
 // The values of a type that depend on the mode of the unit
 class Mode_values

@@ -13,6 +13,11 @@ auto get_cargo_size(const Tiles& tiles, const Unit& unit) -> int
     return tiles.get_unit_type(unit.type).hit_points / 4;
 }
 
+auto unloads_anywhere(const Unit_type& carrier_type) -> bool
+{
+    return !is_aircraft(carrier_type) || ((carrier_type.flags & (1u << Unit_flags::bit_city_load)) == 0u);
+}
+
 auto execute_command(Rule_context& context, const int player, const Load_command& command) -> Command_result
 {
     const Tiles&         tiles         = context.tiles;
@@ -78,7 +83,7 @@ auto execute_command(Rule_context& context, const int player, const Unload_comma
     }
     const Unit_type& carrier_type = tiles.get_unit_type(carrier.type);
     const bool has_parachute = (tiles.get_unit_type(unit->type).flags & (1u << Unit_flags::bit_has_parachute)) != 0u;
-    if (is_aircraft(carrier_type) && !has_parachute && !is_city_terrain(tiles, state.map, carrier.location)) {
+    if (!unloads_anywhere(carrier_type) && !has_parachute && !is_city_terrain(tiles, state.map, carrier.location)) {
         return Command_result::carrier_not_in_city;
     }
     if (carrier.loading_count >= carrier_type.cargo_load_count_per_turn) {

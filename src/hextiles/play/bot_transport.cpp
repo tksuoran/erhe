@@ -117,7 +117,7 @@ auto Bot::is_sink(const Land_region& region) const -> bool
 }
 
 // Units for the free cities, and to find more of them
-auto Bot::count_settlers_wanted(const Land_region& region) const -> int
+auto Bot::count_capturers_wanted(const Land_region& region) const -> int
 {
     return static_cast<int>(region.free_cities.size()) + std::min(most_explorers, static_cast<int>(region.unexplored.size()) / hexes_per_explorer);
 }
@@ -263,7 +263,7 @@ void Bot::collect_cargo()
         for (const Tile_coordinate city : region.free_cities) {
             static_cast<void>(keep_nearest(city));
         }
-        const int explorer_count = count_settlers_wanted(region) - static_cast<int>(region.free_cities.size());
+        const int explorer_count = count_capturers_wanted(region) - static_cast<int>(region.free_cities.size());
         double    kept_worth     = 0.0;
         for (std::size_t i = 0; !region.enemy_places.empty() && (kept_worth < (source_ratio * get_enemy_worth(region))); ++i) { // who fights here
             const std::size_t count = m_crossings.cargo.size();
@@ -357,7 +357,7 @@ void Bot::add_sink_options(const std::size_t source, const Tile_coordinate port,
             }
         }
     };
-    const int  demand        = count_settlers_wanted(region) - region.unit_count - underway;
+    const int  demand        = count_capturers_wanted(region) - region.unit_count - underway;
     const bool is_plenty     = units.size() >= (2 * full_group);
     const bool is_enemy_land = region.has_enemies && region.own_cities.empty();
     if (is_enemy_land && (static_cast<int>(units.size()) >= least_invaders)) {
@@ -823,7 +823,7 @@ auto Bot::needs_capturer(const Unit& city, const std::ptrdiff_t capturer_count) 
     }
     if (is_colony(region.value())) {
         const Land_region& land = m_crossings.land.get_regions()[region.value()];
-        target_count += count_settlers_wanted(land) - static_cast<int>(land.free_cities.size());
+        target_count += count_capturers_wanted(land) - static_cast<int>(land.free_cities.size());
     }
     int count = 0;
     for (const Unit& unit : m_known.get_state().units) {
@@ -917,7 +917,7 @@ auto Bot::choose_cargo(const Unit& city) -> unit_t
         if ((sink == source.value()) || !is_sink(region) || !m_crossings.land.is_overseas(source.value(), sink)) {
             continue;
         }
-        demand += std::max(0, count_settlers_wanted(region) - region.unit_count);
+        demand += std::max(0, count_capturers_wanted(region) - region.unit_count);
         if (!enemy_place.has_value() && !region.enemy_cities.empty()) {
             enemy_place = region.enemy_cities.front();
         }

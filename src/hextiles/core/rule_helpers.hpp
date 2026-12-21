@@ -18,7 +18,8 @@ class Unit;
 struct Terrain_type;
 struct Unit_type;
 
-constexpr int own_city_stack_limit = max_stack_size;
+constexpr int own_city_stack_limit = 8; // the city and 7 units
+static_assert(own_city_stack_limit <= max_stack_size);
 
 // Whether the event of an attack tells who took part and every strike
 enum class Battle_detail : unsigned int {
@@ -42,6 +43,9 @@ public:
 [[nodiscard]] auto count_hex_units(const Game_state& state, Tile_coordinate position) -> int; // without carried units
 [[nodiscard]] auto find_city_unit (const Tiles& tiles, const Game_state& state, Tile_coordinate position) -> const Unit*;
 [[nodiscard]] auto has_own_city   (const Tiles& tiles, const Game_state& state, int player, Tile_coordinate position) -> bool;
+
+// Rule R23: an enemy ground or sea unit stands next to the hex, so nothing in the city of the player there is repaired
+[[nodiscard]] auto is_besieged(const Tiles& tiles, const Game_state& state, int player, Tile_coordinate position) -> bool;
 
 // Rule R16: the unit can be low on the terrain
 [[nodiscard]] auto can_be_low(const Unit_type& unit_type, const Terrain_type& terrain) -> bool;

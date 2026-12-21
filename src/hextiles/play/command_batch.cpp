@@ -101,7 +101,7 @@ constexpr Command_form c_forms[]{
     {Keyword::hide,      "hide",      2, any_count, "hide <unit> [more units]"},
     {Keyword::surface,   "surface",   2, any_count, "surface <unit> [more units]"},
     {Keyword::disband,   "disband",   2, any_count, "disband <unit> [more units]"},
-    {Keyword::build,     "build",     3, 3,         "build <unit> <plain, road, field, fortress or bridge>"},
+    {Keyword::build,     "build",     3, 3,         "build <unit> <plain, road, field, fortress, bridge or demolition>"},
     {Keyword::skip,      "skip",      2, any_count, "skip <unit> [more units]"},
     {Keyword::sentry,    "sentry",    2, any_count, "sentry <unit> [more units]"},
     {Keyword::rename,    "rename",    3, any_count, "rename <city> <name>"},

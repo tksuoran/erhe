@@ -242,7 +242,7 @@ TEST_F(Bot_roads, a_settler_lays_a_road_from_the_city_toward_the_enemy)
 {
     static_cast<void>(add(0, settler, get_city_location(0)));
     const Game_state start = state;
-    Bot bot{get_tiles(), 1, 0};
+    Bot bot{get_tiles(), 1, 0, Bot_settings{.fields = Field_policy::never}};
     for (int turn = 0; turn < 15; ++turn) {
         static_cast<void>(play_turn(bot));
         for (Unit& unit : state.units) {
@@ -263,6 +263,28 @@ TEST_F(Bot_roads, a_settler_lays_a_road_from_the_city_toward_the_enemy)
     Bot without{get_tiles(), 1, 0, make_settings_without_building()};
     for (int turn = 0; turn < 5; ++turn) {
         EXPECT_EQ(count_builds(play_turn(without), Building::road), 0);
+    }
+}
+
+// Rule R24
+TEST_F(Bot_roads, a_settler_builds_the_fields_of_its_city_first_and_no_road_over_them)
+{
+    static_cast<void>(add(0, settler, get_city_location(0)));
+    EXPECT_EQ(count_city_fields(get_tiles(), state.map, get_city_location(0)), 0);
+    const Game_state start = state;
+    Bot bot{get_tiles(), 1, 0};
+    for (int turn = 0; turn < 15; ++turn) {
+        static_cast<void>(play_turn(bot));
+        for (Unit& unit : state.units) {
+            unit.fuel = std::max(unit.fuel, 5); // the eyes stay in the air
+        }
+    }
+    EXPECT_EQ(count_city_fields(get_tiles(), state.map, get_city_location(0)), max_city_field_count);
+
+    state = start;
+    Bot without{get_tiles(), 1, 0, make_settings_without_building()};
+    for (int turn = 0; turn < 5; ++turn) {
+        EXPECT_EQ(count_builds(play_turn(without), Building::field), 0);
     }
 }
 

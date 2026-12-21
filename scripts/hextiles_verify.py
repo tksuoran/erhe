@@ -346,6 +346,9 @@ class Agent:
                 pass
 
 
+PRODUCED_TYPE_COUNT = 26  # unit types that a city can make
+
+
 def click(item, window=None, index=0):
     arguments = {"item": item, "index": index}
     if window is not None:
@@ -405,7 +408,7 @@ def open_lobby(host, client, port):
     other = client.play({"wait": {"own_turn": False}})
     check((view["turn"], view["player"], view["is_own_turn"]) == (1, 0, True), "the host has the first turn")
     check((other["turn"], other["player"], other["is_own_turn"]) == (1, 1, False), "the other player waits")
-    check(len(cities(view)) == 3 and len(units_of_type(view, "Settler")) == 3, "three cities and three settlers")
+    check(len(cities(view)) == 3 and len(units_of_type(view, "Engineers")) == 3, "three cities and three engineer_units")
     check("seed" not in json.dumps(other), "the view of the client does not have the seed")
     names = [city["name"] for city in cities(view) + cities(other)]
     check(all(names) and len(set(names)) == 6, "the cities of both players have different names")
@@ -416,7 +419,7 @@ def open_lobby(host, client, port):
 
 def check_waiting_player(client):
     """Commands of the player who waits do nothing."""
-    unit = units_of_type(client.view, "Settler")[0]
+    unit = units_of_type(client.view, "Engineers")[0]
     before = client.view
     view = client.play(click_hex(unit["location"]), click_hex(unit["location"]), {"key": "end"}, {"key": "keypad 8"})
     check(view["own_units"] == before["own_units"] and view["turn"] == before["turn"], "a waiting player can look but not move")
@@ -428,7 +431,9 @@ def set_production(player, city, type_name):
     player.play(click_hex(city["location"]))
     select_unit(player, city)  # the clicks cycle through the units of the hex
     check(player.view["selected_unit"] == city["id"], f"a click on the hex selects the city {city['id']}")
-    view = player.play(click("Product", "Selection"), {"wait": {"item": type_name}}, {"screenshot": player._path("04_product_combo.png")}, click(type_name))
+    # The list of the units in the hex has rows with the names of their types, before the products; only the products have None
+    rows = len([unit for unit in units_of_type(player.view, type_name) if unit["location"] == city["location"] and unit["carrier"] == 0])
+    view = player.play(click("Product", "Selection"), {"wait": {"item": "None"}}, {"screenshot": player._path("04_product_combo.png")}, click(type_name, index=rows))
     check(own_unit(view, city["id"])["production"] == ("" if type_name == "None" else type_name), f"the city produces {type_name}")
 
 
@@ -440,14 +445,14 @@ def select_unit(player, unit):
     raise RuntimeError(f"clicks do not select unit {unit['id']}")
 
 
-def move_settler(player):
-    settler = units_of_type(player.view, "Settler")[0]
-    select_unit(player, settler)
-    check(player.view["selected_unit"] == settler["id"], "repeated clicks reach the settler in the city")
+def move_engineers(player):
+    engineers = units_of_type(player.view, "Engineers")[0]
+    select_unit(player, engineers)
+    check(player.view["selected_unit"] == engineers["id"], "repeated clicks reach the engineers in the city")
     target = next(n["location"] for n in player.view["neighbors"] if n["use"] == "move")
     view = player.play(click_hex(target, "right"))
-    moved = own_unit(view, settler["id"])
-    check(moved["location"] == target and moved["move_points"] < settler["move_points"], "a right click on a neighbor hex moves the settler")
+    moved = own_unit(view, engineers["id"])
+    check(moved["location"] == target and moved["move_points"] < engineers["move_points"], "a right click on a neighbor hex moves the engineers")
 
 
 def skip_unit(player):
@@ -497,7 +502,7 @@ def product_combo_index(view, city_name):
 def check_lists(player):
     """The windows of the units and the cities: what they show, the order by a header, and a click on a row."""
     city = cities(player.view)[0]
-    settler = units_of_type(player.view, "Settler")[-1]
+    engineers = units_of_type(player.view, "Engineers")[-1]
     view = player.play(click("Cities", "Game"), {"wait": {"item": {"item": "Progress", "window": "Cities"}}}, click("Progress", "Cities"), click(city["name"], "Cities"),
                        {"screenshot": player._path("05_cities.png")})
     check(view["selected_unit"] == city["id"], f"a click on {city['name']} in the Cities window selects it")
@@ -505,9 +510,9 @@ def check_lists(player):
     for type_name in ("None", product):
         view = player.play(click("Product", "Cities", product_combo_index(view, city["name"])), {"wait": {"item": type_name}}, click(type_name))
         check(own_unit(view, city["id"])["production"] == ("" if type_name == "None" else type_name), f"the Product combo of the Cities window makes {city['name']} produce {type_name}")
-    view = player.play(click("Cities", "Game"), click("Units", "Game"), {"wait": {"item": {"item": "Settler", "window": "Units"}}}, click("Hex", "Units"), click("Settler", "Units"),
+    view = player.play(click("Cities", "Game"), click("Units", "Game"), {"wait": {"item": {"item": "Engineers", "window": "Units"}}}, click("Hex", "Units"), click("Engineers", "Units"),
                        {"screenshot": player._path("05_units.png")})
-    check(own_unit(view, view["selected_unit"])["type"] == settler["type"], "a click on a settler in the Units window selects it")
+    check(own_unit(view, view["selected_unit"])["type"] == engineers["type"], "a click on engineers in the Units window selects it")
     player.play(click("Units", "Game"))
 
 
@@ -519,16 +524,16 @@ def end_round(player):
 
 
 def capture_city(player, other):
-    """A settler walks to a free city with one far right click, over several turns, and becomes the city."""
+    """Engineers walks to a free city with one far right click, over several turns, and becomes the city."""
     view = player.view
     ordered = None
     for _ in range(11):
         view = player.view
         if not view["is_own_turn"]:
             break
-        settlers = units_of_type(view, "Settler")
-        choices = sorted((distance(view, s["location"], c), s["id"], c) for s in settlers for c in view["free_cities"])
-        arrived = next((s for s in settlers if s["location"] in view["free_cities"]), None)
+        engineer_units = units_of_type(view, "Engineers")
+        choices = sorted((distance(view, s["location"], c), s["id"], c) for s in engineer_units for c in view["free_cities"])
+        arrived = next((s for s in engineer_units if s["location"] in view["free_cities"]), None)
         if arrived is not None:
             select_unit(player, arrived)
             player.screenshot("06_free_city")
@@ -536,26 +541,26 @@ def capture_city(player, other):
             player.play({"enter": {"item": "City Name", "window": "Selection", "text": "New Rome"}})
             view = player.play(click("Capture City", "Selection"))
             city = own_unit(view, arrived["id"])
-            check(city["is_city"] and city["name"] == "New Rome", "the settler becomes the city New Rome")
+            check(city["is_city"] and city["name"] == "New Rome", "the engineers become the city New Rome")
             check(any("captured the city New Rome" in report["text"] for report in view["reports"]), "there is a report of the capture")
-            check(ordered is not None, "a far right click brought the settler there")
+            check(ordered is not None, "a far right click brought the engineers there")
             player.screenshot("07_captured")
             view = player.play({"enter": {"item": "Name", "window": "Selection", "text": "Oldtown"}})
             check(own_unit(view, arrived["id"])["name"] == "Oldtown", "the captured city can be renamed")
             player.screenshot("07_renamed")
             return True
         if ordered is None or own_unit(view, ordered)["move_to"] is None:
-            for (length, settler_id, city) in choices:
+            for (length, engineers_id, city) in choices:
                 if length < 2:
                     continue
-                select_unit(player, own_unit(view, settler_id))
+                select_unit(player, own_unit(view, engineers_id))
                 view = player.play(click_hex(city, "right"))
-                if own_unit(view, settler_id)["move_to"] is not None or own_unit(view, settler_id)["location"] == city:
-                    ordered = settler_id
+                if own_unit(view, engineers_id)["move_to"] is not None or own_unit(view, engineers_id)["location"] == city:
+                    ordered = engineers_id
                     player.screenshot("05_move_to")
                     break
             else:
-                # Nothing to go to yet: look around with the first settler
+                # Nothing to go to yet: look around with the first engineers
                 player.play(*[{"key": "end"}] * 2)
         end_round(player)
         finish_turn(other, player)
@@ -571,8 +576,8 @@ def orders(view):
 def check_keys_of_the_windows(player):
     """A popup and a text field keep the keys of the game, and the game has them back afterwards."""
     city = cities(player.view)[0]
-    settler = next(unit for unit in units_of_type(player.view, "Settler") if unit["is_waiting"])
-    select_unit(player, settler)
+    engineers = next(unit for unit in units_of_type(player.view, "Engineers") if unit["is_waiting"])
+    select_unit(player, engineers)
     game_keys = [{"key": name} for name in ("f", "x", "right", "keypad 8", "end", "space")]
     before = orders(player.view)
     view = player.play(click("Leave Game", "Game"), {"wait": {"item": "Stay"}}, *game_keys[:-1], {"wait": {"item": "Stay"}}, click("Stay"))
@@ -587,36 +592,36 @@ def check_keys_of_the_windows(player):
     check(orders(view) == before, "the keys do nothing while the list of products is open")
     view = player.play(click("Name", "Selection"), {"key": "right"}, {"key": "space"}, {"key": "f"}, {"key": "home"}, {"key": "enter"})
     check(orders(view) == before, "the keys do nothing while the name of a city is edited")
-    select_unit(player, settler)
+    select_unit(player, engineers)
     view = player.play({"key": "f"})
-    check(own_unit(view, settler["id"])["is_on_sentry"], "F is a key of the game again")
-    select_unit(player, settler)
+    check(own_unit(view, engineers["id"])["is_on_sentry"], "F is a key of the game again")
+    select_unit(player, engineers)
     view = player.play({"key": "f"})
-    check(not own_unit(view, settler["id"])["is_on_sentry"], "and wakes the unit up")
+    check(not own_unit(view, engineers["id"])["is_on_sentry"], "and wakes the unit up")
 
 
 def use_transport(player, other):
-    """A transport in a city takes the settler that is there and sets it down on a neighbor hex."""
-    settlers = [unit["location"] for unit in units_of_type(player.view, "Settler")]
-    city = next(city for city in cities(player.view) if "Transport" in city["can_produce"] and city["location"] in settlers)
+    """A transport in a city takes the engineers that is there and sets it down on a neighbor hex."""
+    engineer_units = [unit["location"] for unit in units_of_type(player.view, "Engineers")]
+    city = next(city for city in cities(player.view) if "Transport" in city["can_produce"] and city["location"] in engineer_units)
     set_production(player, city, "Transport")
     while player.view["is_own_turn"] and not units_of_type(player.view, "Transport"):
         finish_turn(player, other)
         finish_turn(other, player)
     transport = next(iter(units_of_type(player.view, "Transport")), None)
-    settler = next((unit for unit in units_of_type(player.view, "Settler") if unit["location"] == city["location"]), None)
-    check(transport is not None and settler is not None and player.view["is_own_turn"], "a transport and a settler are in the city")
-    if transport is None or settler is None:
+    engineers = next((unit for unit in units_of_type(player.view, "Engineers") if unit["location"] == city["location"]), None)
+    check(transport is not None and engineers is not None and player.view["is_own_turn"], "a transport and engineers are in the city")
+    if transport is None or engineers is None:
         return
     select_unit(player, transport)
-    view = player.play(click("Load Settler", "Selection"))
-    check(own_unit(view, settler["id"])["carrier"] == transport["id"], "Load puts the settler into the transport")
+    view = player.play(click("Load Engineers", "Selection"))
+    check(own_unit(view, engineers["id"])["carrier"] == transport["id"], "Load puts the engineers into the transport")
     player.screenshot("08_cargo")
-    view = player.play(click("Settler", "Selection"))
-    check(view["selected_unit"] == settler["id"], "a click in the list selects the carried settler")
+    view = player.play(click("Engineers", "Selection"))
+    check(view["selected_unit"] == engineers["id"], "a click in the list selects the carried engineers")
     target = next(n["location"] for n in view["neighbors"] if n["use"] == "unload")
     view = player.play(click_hex(target, "right"))
-    unloaded = own_unit(view, settler["id"])
+    unloaded = own_unit(view, engineers["id"])
     check(unloaded["carrier"] == 0 and unloaded["location"] == target, "a right click unloads it on a neighbor hex")
 
 
@@ -664,7 +669,7 @@ def run(host, client, port):
     open_lobby(host, client, port)
     check_waiting_player(client)
     set_production(host, cities(host.view)[0], "Infantry")
-    move_settler(host)
+    move_engineers(host)
     skip_unit(host)
     check_idle_cities(host)
     check_lists(host)
@@ -682,7 +687,7 @@ def run(host, client, port):
     inland = [city for city in cities(client.view) if "T.Boat" not in city["can_produce"]]
     check(all("Transport" not in city["can_produce"] and "Infantry" in city["can_produce"] for city in inland), f"{len(inland)} cities without water make no ships")
     set_production(client, next(city for city in cities(client.view) if city not in inland), "T.Boat")
-    move_settler(client)
+    move_engineers(client)
     skip_unit(client)
     turn = client.view["turn"]
     use_transport(client, host)
@@ -939,8 +944,8 @@ def play_rejoin_games(host, client, players):
     while not client.view["reports"] and client.view["turn"] < SHORT_GAME_TURN_LIMIT:
         finish_turn(client, host)
         finish_turn(host, client)
-    settler = units_of_type(client.view, "Settler")[0]
-    select_unit(client, settler)
+    engineers = units_of_type(client.view, "Engineers")[0]
+    select_unit(client, engineers)
     before = client.view
     host.stop()
     view = client.play({"wait": {"state": "closed", "item": {"item": "Rejoin", "window": "Disconnected"}}})
@@ -1151,22 +1156,22 @@ def defeat(table, player, victim, city, name):
 
 
 def capture(table, player, city):
-    """The settler of the player goes to a free city with one far right click and becomes the city."""
+    """The engineers of the player goes to a free city with one far right click and becomes the city."""
     table.end_turns_until(player)
-    settler = units_of_type(player.view, "Settler")[0]["id"]
+    engineers = units_of_type(player.view, "Engineers")[0]["id"]
     check(city in player.view["free_cities"], f"{player.name} sees that the city has no owner")
-    while own_unit(player.view, settler)["location"] != city:
+    while own_unit(player.view, engineers)["location"] != city:
         if player.view["turn"] >= FOUR_PLAYERS_TURN_LIMIT:
-            raise RuntimeError("the settler does not reach the city")
-        if own_unit(player.view, settler)["move_to"] is None:
-            select_unit(player, own_unit(player.view, settler))
+            raise RuntimeError("the engineers do not reach the city")
+        if own_unit(player.view, engineers)["move_to"] is None:
+            select_unit(player, own_unit(player.view, engineers))
             player.play(click_hex(city, "right"))
-        if own_unit(player.view, settler)["location"] != city:
+        if own_unit(player.view, engineers)["location"] != city:
             table.end_turn()
             table.end_turns_until(player)
-    select_unit(player, own_unit(player.view, settler))
+    select_unit(player, own_unit(player.view, engineers))
     player.play({"enter": {"item": "City Name", "window": "Selection", "text": "New Rome"}}, click("Capture City", "Selection"))
-    check(own_unit(player.view, settler)["is_city"] and own_unit(player.view, settler)["name"] == "New Rome", f"{player.name} captures the city")
+    check(own_unit(player.view, engineers)["is_city"] and own_unit(player.view, engineers)["name"] == "New Rome", f"{player.name} captures the city")
 
 
 def play_four_players(host, bob, cid, dora, eve, players):
@@ -1181,7 +1186,7 @@ def play_four_players(host, bob, cid, dora, eve, players):
         check(table.current() is player and player.view["is_own_turn"], f"it is the turn of {player.name}")
         set_production(player, cities(player.view)[0], "H. Panzer" if player is dora else "Infantry")
         if player is cid:
-            move_settler(cid)
+            move_engineers(cid)
         if player is dora:
             all_screenshot(table.players, "03_turn_of_dora")
         table.end_turn()
@@ -1278,14 +1283,14 @@ def check_oracle_without_game(player):
     view = player.play(click("Battle Oracle", "Menu"), {"wait": {"item": {"item": "Panzer attacks Infantry", "window": "Battle Oracle"}}})
     oracle = view["oracle"]
     check(view["state"] == "none" and oracle is not None, "Battle Oracle opens from the menu without a game")
-    check(len(oracle["rows"]) == len(oracle["columns"]) == 27, "all 27 unit types are shown")
+    check(len(oracle["rows"]) == len(oracle["columns"]) == PRODUCED_TYPE_COUNT, f"all {PRODUCED_TYPE_COUNT} unit types are shown")
     player.screenshot("01_matrix")
     # Ships are on open water and all others on open land in both
     cells = {(cell["attacker"], cell["defender"]): cell for cell in oracle["cells"]}
     is_ship = {t: not matchups[("open", t, t)]["defender_can_stand"] for t in oracle["rows"]}
     different = [pair for pair, cell in cells.items()
                  if oracle_values(cell) != matchup_values(matchups[("water" if is_ship[pair[1]] else "open", *pair)])]
-    check(len(cells) == 27 * 27 and not different, f"the {len(cells)} values on open terrain are those of hextiles_sim ({len(different)} differ)")
+    check(len(cells) == PRODUCED_TYPE_COUNT * PRODUCED_TYPE_COUNT and not different, f"the {len(cells)} values on open terrain are those of hextiles_sim ({len(different)} differ)")
 
     forest = result["terrains"]["defensive"]
     oracle = player.play(*choose("Defenders terrain", forest["name"]), click("Panzer attacks Infantry", "Battle Oracle"))["oracle"]
@@ -1317,7 +1322,7 @@ def check_oracle_without_game(player):
 
     player.play(*choose("Measure", "Production time won"), *choose("Order", "Average result"), click("City", "Battle Oracle"))
     oracle = player.view["oracle"]
-    check(len(oracle["columns"]) == 27 + len([u for u in result["types"] if u["city_size"] > 0]), "cities can be shown as defenders")
+    check(len(oracle["columns"]) == PRODUCED_TYPE_COUNT + len([u for u in result["types"] if u["city_size"] > 0]), "cities can be shown as defenders")
     player.screenshot("04_production_time_by_result")
     oracle = player.play(click("City", "Battle Oracle"), *choose("Measure", "Won per production time"), *choose("Defenders terrain", "Open terrain"),
                          click("H. Panzer", "Battle Oracle"))["oracle"]
@@ -1350,9 +1355,9 @@ def check_oracle_in_game(host, client):
     check(orders(view) == orders(before), "an open list in the window keeps the keys")
     view = host.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "End Turn", "window": "Game"}}})
     check(view["oracle"] is None and view["state"] == "playing" and view["is_own_turn"], "Close goes back to the game")
-    settler = next(unit for unit in units_of_type(view, "Settler") if unit["is_waiting"])
-    select_unit(host, settler)
-    check(host.view["selected_unit"] == settler["id"], "the map takes clicks again")
+    engineers = next(unit for unit in units_of_type(view, "Engineers") if unit["is_waiting"])
+    select_unit(host, engineers)
+    check(host.view["selected_unit"] == engineers["id"], "the map takes clicks again")
     host.screenshot("08_back_in_the_game")
 
 
@@ -1417,16 +1422,16 @@ def watch_bots(host):
     position = view["replay"]["position"]
     check({unit["player"] for unit in view["own_units"]} == {0, 1} and view["enemy_units"] == [], "the whole map has the units of both")
     check(view["known_hex_count"] == view["visible_hex_count"] == view["map"][0] * view["map"][1], "and every hex")
-    settler = next(unit for unit in view["own_units"] if not unit["is_city"])
-    host.play(click_hex(settler["location"]))
+    engineers = next(unit for unit in view["own_units"] if not unit["is_city"])
+    host.play(click_hex(engineers["location"]))
     for _ in range(4):
-        if host.view["selected_unit"] != settler["id"]:
-            host.play(click_hex(settler["location"]))
+        if host.view["selected_unit"] != engineers["id"]:
+            host.play(click_hex(engineers["location"]))
     host.screenshot("02_whole_map")
     before = host.view
-    check(before["selected_unit"] == settler["id"] and before["neighbors"] == [] and before["attack_odds"] is None, "a click selects a unit without anything to command")
+    check(before["selected_unit"] == engineers["id"] and before["neighbors"] == [] and before["attack_odds"] is None, "a click selects a unit without anything to command")
     check(not any(has_item(host, item, "Selection") for item in ("Skip", "Sentry", "Capture City", "Product", "Name")), "the Selection window has no commands")
-    view = host.play(click_hex([settler["location"][0], (settler["location"][1] + 1) % view["map"][1]], "right"), *[{"key": key} for key in ("space", "f", "end", "x")])
+    view = host.play(click_hex([engineers["location"][0], (engineers["location"][1] + 1) % view["map"][1]], "right"), *[{"key": key} for key in ("space", "f", "end", "x")])
     same = ("own_units", "selected_unit", "turn", "current_player")
     check(all(view[key] == before[key] for key in same) and view["replay"]["position"] == position, "a right click and the keys of the game do nothing")
     check(view["is_own_turn"] is False and view["message"] == "", "and nothing is sent")
@@ -1823,8 +1828,8 @@ def check_finding_units(host):
     view = host.play(map_view(3.0, (20, 10), host.view["selected_hex"]), {"key": "right"})
     check_center(view, "a unit that was in view already")
 
-    settler = units_of_type(view, "Settler")[0]
-    place = settler["location"]
+    engineers = units_of_type(view, "Engineers")[0]
+    place = engineers["location"]
     columns, rows = view["map"]
     width, height = view["map_window"]["size"]
     center_x, center_y = map_center(view["map_window"]["size"])
@@ -1833,9 +1838,9 @@ def check_finding_units(host):
     host.play(map_view(3.0, center=((place[0] - near_the_edge) % columns, place[1])))
     center = host.view["map_window"]["center_tile"]
     host.play(click_hex(place))
-    select_unit(host, settler)
-    view = host.play(click("Settler", "Selection"))
-    check(view["selected_unit"] == settler["id"] and view["map_window"]["center_tile"] == center, "clicks on the map near its edge and in the list do not move it")
+    select_unit(host, engineers)
+    view = host.play(click("Engineers", "Selection"))
+    check(view["selected_unit"] == engineers["id"] and view["map_window"]["center_tile"] == center, "clicks on the map near its edge and in the list do not move it")
     tips = view["map_window"]["triangles"]
     x = center_x + near_the_edge * 33
     check([tips[0][0], tips[1][0]] == [x, x] and abs(tips[2][1] - center_y) <= 1 and tips[2][1] == tips[3][1], f"the triangles are in its column {x} and its row {center_y}: {tips}")
@@ -1854,13 +1859,13 @@ def check_marks(host):
     """The marks and the bars on the units, the distance, the fuel range, and the View menu."""
     import numpy
     marks = host.view["marks"]
-    settlers = units_of_type(host.view, "Settler")
+    engineer_units = units_of_type(host.view, "Engineers")
     check(host.view["enemy_health"] == "shown", "a new game shows the health of enemies")
     check(all(marks[name] for name in ("has_move_marks", "has_health_bars", "has_fuel_range")), "all marks are on at first")
-    check(marks["moving_units"] == [unit["id"] for unit in settlers], f"the settlers can move, in their cities and skipped: {marks['moving_units']}")
+    check(marks["moving_units"] == [unit["id"] for unit in engineer_units], f"the engineer_units can move, in their cities and skipped: {marks['moving_units']}")
 
-    # A city that is not selected, with a settler in it: only the texels of the marks change
-    place = settlers[0]["location"]
+    # A city that is not selected, with engineers in it: only the texels of the marks change
+    place = engineer_units[0]["location"]
     images = [map_image(host, "41_marks", map_view(1.0, center=place), {"point_map": {"x": 5, "y": 5}})]
     for item in ("Health Bars", "Move Point Marks"):
         toggle_marks(host, item)
@@ -1878,18 +1883,18 @@ def check_marks(host):
         stored = json.load(file)
     check((stored["health_bars"], stored["move_point_marks"], stored["fuel_range"]) == (False, False, True), "the file of the view settings has them")
     view = toggle_marks(host, "Health Bars", "Move Point Marks")
-    check(view["marks"]["moving_units"] == [unit["id"] for unit in settlers], "and on again")
+    check(view["marks"]["moving_units"] == [unit["id"] for unit in engineer_units], "and on again")
 
     # A unit without move points has no mark
-    select_unit(host, own_unit(host.view, settlers[0]["id"]))
+    select_unit(host, own_unit(host.view, engineer_units[0]["id"]))
     for _ in range(12):
         target = next((n["location"] for n in host.view["neighbors"] if n["use"] == "move"), None)
         if target is None:
             break
         host.play(click_hex(target, "right"), {"wait": {"animating": False}})
-    check(target is None and settlers[0]["id"] not in host.view["marks"]["moving_units"], "a settler that has gone as far as it can has no move mark")
-    host.screenshot("41_settler_without_move_points")
-    start = own_unit(host.view, settlers[0]["id"])["location"]
+    check(target is None and engineer_units[0]["id"] not in host.view["marks"]["moving_units"], "engineers that has gone as far as it can has no move mark")
+    host.screenshot("41_engineers_without_move_points")
+    start = own_unit(host.view, engineer_units[0]["id"])["location"]
     for offset in ((3, 2), (-4, 1), (0, -3)):
         target = [(start[0] + offset[0]) % host.view["map"][0], (start[1] + offset[1]) % host.view["map"][1]]
         shown = host.play(map_view(3.0, center=start), point_hex(target))["map_window"]["hover_distance"]
@@ -1927,11 +1932,11 @@ def check_products(host):
 
 def check_svg_icons(host):
     """Use SVG Icons of the View menu: the units and the markers of the hexes change, nothing else, and the icons are drawn again for each zoom."""
-    settler = units_of_type(host.view, "Settler")[0]
+    engineers = units_of_type(host.view, "Engineers")[0]
     select_unit(host, cities(host.view)[0])
     away = {"point_map": {"x": 5, "y": 5}}
     for zoom in (1.0, 3.0, 4.4, 8.0):
-        before = map_image(host, f"43_pixels_{zoom}", map_view(zoom, center=settler["location"]), away)
+        before = map_image(host, f"43_pixels_{zoom}", map_view(zoom, center=engineers["location"]), away)
         view = toggle_marks(host, "Use SVG Icons")
         check(view["map_window"]["icon_zoom"] == view["map_window"]["zoom"], f"the icons are drawn for the zoom {view['map_window']['icon_zoom']:.2f}")
         check(view["map_window"]["marker_icons"], "and the markers of the hexes are icons too")
@@ -1944,14 +1949,14 @@ def check_svg_icons(host):
         check(view["map_window"]["icon_zoom"] == view["map_window"]["zoom"], f"and after a key for another zoom too: {view['map_window']['zoom']:.2f}")
         view = toggle_marks(host, "Use SVG Icons")
         check(view["map_window"]["icon_zoom"] == 0 and not view["map_window"]["marker_icons"], "and off again")
-    select_unit(host, settler)
+    select_unit(host, engineers)
     area = host.view["move_area"]
     moves = [n["location"] for n in host.view["neighbors"] if n["use"] == "move"]
-    check(area is not None and area["hexes"][0] == settler["location"] and all(hex in area["hexes"] for hex in moves) and area["edge_count"] > 0,
-          f"the move area of the settler has its {len(moves)} neighbors to move to among {0 if area is None else len(area['hexes'])} hexes")
+    check(area is not None and area["hexes"][0] == engineers["location"] and all(hex in area["hexes"] for hex in moves) and area["edge_count"] > 0,
+          f"the move area of the engineers has its {len(moves)} neighbors to move to among {0 if area is None else len(area['hexes'])} hexes")
     x, y = map_center(host.view["map_window"]["size"])
     pointer = {"point_map": {"x": x + 150, "y": y + 80}}
-    before = map_image(host, "43_pixels_markers", map_view(4.4, center=settler["location"]), pointer)
+    before = map_image(host, "43_pixels_markers", map_view(4.4, center=engineers["location"]), pointer)
     toggle_marks(host, "Use SVG Icons")
     after = map_image(host, "43_icons_markers", pointer)
     check((before != after).any(axis=2)[y + 80 - 20:y + 80 + 20, x + 150 - 25:x + 150 + 25].any(), "the hover marker is an icon too")
@@ -1961,11 +1966,11 @@ def check_svg_icons(host):
 def check_hidden_and_sentry(host):
     """A hidden unit is drawn at half opacity; a unit on sentry has a gray dot in its north east corner, an SVG dot with Use SVG Icons."""
     placed = []
-    for settler in units_of_type(host.view, "Settler")[:2]:
-        select_unit(host, settler)
+    for engineers in units_of_type(host.view, "Engineers")[:2]:
+        select_unit(host, engineers)
         move = next(n["location"] for n in host.view["neighbors"] if n["use"] == "move")
         host.play(click_hex(move, "right"), {"wait": {"animating": False}})
-        placed.append(own_unit(host.view, settler["id"]))
+        placed.append(own_unit(host.view, engineers["id"]))
     city = cities(host.view)[0]
     away = {"point_map": {"x": 5, "y": 5}}
     for unit, key, field, name in ((placed[0], "h", "is_low", "hidden"), (placed[1], "f", "is_on_sentry", "sentry")):
@@ -1973,11 +1978,11 @@ def check_hidden_and_sentry(host):
         before = map_image(host, f"44_before_{name}", map_view(4.4, center=unit["location"]), away)
         select_unit(host, own_unit(host.view, unit["id"]))
         host.play({"key": key}, {"wait": {"animating": False}})
-        check(own_unit(host.view, unit["id"])[field], f"the settler is {name}")
+        check(own_unit(host.view, unit["id"])[field], f"the engineers are {name}")
         select_unit(host, city)
         after = map_image(host, f"44_{name}", map_view(4.4, center=unit["location"]), away)
         x, y = map_center(host.view["map_window"]["size"])
-        check((before != after).any(axis=2)[y - 26:y + 26, x - 31:x + 31].any(), f"the image of the {name} settler has changed")
+        check((before != after).any(axis=2)[y - 26:y + 26, x - 31:x + 31].any(), f"the image of the {name} engineers has changed")
     toggle_marks(host, "Use SVG Icons")
     host.play(map_view(8.0, center=placed[1]["location"]), away)
     host.screenshot("44_sentry_icons")
@@ -1985,8 +1990,8 @@ def check_hidden_and_sentry(host):
 
 
 def check_fuel_range(host):
-    select_unit(host, units_of_type(host.view, "Settler")[0])
-    check(host.view["marks"]["fuel_range"] is None, "a settler has no fuel range")
+    select_unit(host, units_of_type(host.view, "Engineers")[0])
+    check(host.view["marks"]["fuel_range"] is None, "engineers have no fuel range")
     set_production(host, cities(host.view)[0], "Fighter")
     while not units_of_type(host.view, "Fighter"):
         host.play(*press_end_round(host.view), {"wait": {"own_turn": True}})
@@ -2064,14 +2069,14 @@ def check_marks_game(host):
 
 def check_animated_player(host):
     """The time of the animation stands still at the moments that are looked at."""
-    settler = units_of_type(host.view, "Settler")[0]
-    select_unit(host, settler)
-    other = units_of_type(host.view, "Settler")[1]
+    engineers = units_of_type(host.view, "Engineers")[0]
+    select_unit(host, engineers)
+    other = units_of_type(host.view, "Engineers")[1]
     select_unit(host, other)
     host.play({"presentation_time": 2.0})
-    host.play(click_hex(settler["location"]))
-    select_unit(host, settler)
-    view = host.play(map_view(5.0, center=settler["location"]), {"point_map": {"x": 5, "y": 5}}, {"presentation_time": 0.69})
+    host.play(click_hex(engineers["location"]))
+    select_unit(host, engineers)
+    view = host.play(map_view(5.0, center=engineers["location"]), {"point_map": {"x": 5, "y": 5}}, {"presentation_time": 0.69})
     check(view["animation"]["is_on"] and view["animation"]["is_pulse"] and view["animation"]["selection_opacity"] == 1.0, "the selected unit starts with full opacity")
     full = map_image(host, "40_pulse_full")
     view = host.play({"presentation_time": 0.16})
@@ -2083,16 +2088,16 @@ def check_animated_player(host):
     check(view["animation"]["selection_opacity"] == 1.0, "and it is full again after a second")
 
     sounds = view["sounds"]
-    check(is_sound(sounds["loop"], "march", amiga_rate(80)) and sounds["played"][-1]["is_loop"], f"the sound of the selected settler loops: {sounds['loop']}")
-    check(len([sound for sound in sounds["played"] if is_sound(sound, "march", amiga_rate(80))]) >= 2, "it has started again for another settler")
+    check(is_sound(sounds["loop"], "march", amiga_rate(74)) and sounds["played"][-1]["is_loop"], f"the sound of the selected engineers loops: {sounds['loop']}")
+    check(len([sound for sound in sounds["played"] if is_sound(sound, "march", amiga_rate(74))]) >= 2, "it has started again for another engineers")
     check(sounds["device"] == "closed" and not sounds["is_muted"] and sounds["volume"] == 70, "--headless opens no sound device")
 
     target = next(n["location"] for n in view["neighbors"] if n["use"] == "move")
     view = host.play({"presentation_time": 2.0}, click_hex(target, "right"), {"point_map": {"x": 5, "y": 5}})
     units = [unit for unit in view["animation"]["units"] if unit["is_sliding"]]
-    check([unit["unit"] for unit in units] == [settler["id"]] and units[0]["location"] == settler["location"] and units[0]["offset"] == [0.0, 0.0],
+    check([unit["unit"] for unit in units] == [engineers["id"]] and units[0]["location"] == engineers["location"] and units[0]["offset"] == [0.0, 0.0],
           "a move starts to slide where the unit was")
-    check(own_unit(view, settler["id"])["location"] == target, "while the game is already further")
+    check(own_unit(view, engineers["id"])["location"] == target, "while the game is already further")
     view = host.play({"presentation_time": 0.06})
     unit = next(unit for unit in view["animation"]["units"] if unit["is_sliding"])
     check(abs(abs(unit["offset"][0]) - 5.5) < 0.01 and abs(abs(unit["offset"][1]) - 3.0) < 0.01 or abs(abs(unit["offset"][1]) - 6.0) < 0.01, f"and is in the middle after 0.06 s: {unit['offset']}")
@@ -2101,18 +2106,18 @@ def check_animated_player(host):
     view = host.play({"presentation_time": 0.07})
     check(not view["animation"]["is_running"] and view["animation"]["units"] == [], "after 0.13 s it is there")
     host.screenshot("43_slide_end")
-    if view["selected_unit"] == settler["id"]:
+    if view["selected_unit"] == engineers["id"]:
         check((view["sounds"]["loop"], view["sounds"]["played_count"]) == (sounds["loop"], sounds["played_count"]), "its sound goes on through the move")
     city = cities(view)[0]
     select_unit(host, city)
     check(any(is_sound(host.view["sounds"]["loop"], "deep", amiga_rate(frequency)) for frequency in (20, 22, 24, 28)), "a city has a sound of its own")
 
     # Other input finishes it
-    select_unit(host, own_unit(host.view, settler["id"]))
+    select_unit(host, own_unit(host.view, engineers["id"]))
     target = next((n["location"] for n in host.view["neighbors"] if n["use"] == "move"), None)
     if target is None:
         end_round(host)
-        select_unit(host, own_unit(host.view, settler["id"]))
+        select_unit(host, own_unit(host.view, engineers["id"]))
         target = next(n["location"] for n in host.view["neighbors"] if n["use"] == "move")
     view = host.play({"presentation_time": 2.0}, click_hex(target, "right"))
     check(view["animation"]["is_running"], "a second move")
@@ -2127,13 +2132,13 @@ def check_animated_player(host):
     check_sound_options(host)
     while not any(n["use"] == "move" for n in host.view["neighbors"]):
         end_round(host)
-        select_unit(host, own_unit(host.view, settler["id"]))
+        select_unit(host, own_unit(host.view, engineers["id"]))
     target = next(n["location"] for n in host.view["neighbors"] if n["use"] == "move")
     before = host.view["animation"]["selection_opacity"]
     opacities = {before} | {host.play({"presentation_time": 0.2})["animation"]["selection_opacity"] for _ in range(6)}
     check(opacities == {0.0, 1.0}, "the selected unit blinks")
     view = host.play({"presentation_time": 2.0}, click_hex(target, "right"))
-    check(own_unit(view, settler["id"])["location"] == target and not view["animation"]["is_running"], "and a move shows its end at once")
+    check(own_unit(view, engineers["id"])["location"] == target and not view["animation"]["is_running"], "and a move shows its end at once")
     check(os.path.isfile(os.path.join(host.working_directory, "state", "hextiles", "view.json")), "the options are in a file of state/hextiles/")
 
 
@@ -2156,13 +2161,13 @@ def check_missing_device(player):
     player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": PARAMETERS}}, {"wait": {"state": "lobby"}})
     view = player.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
     check(not view["sounds"]["is_muted"] and view["sounds"]["volume"] == 70, "another working directory has the sound on")
-    settler = units_of_type(view, "Settler")[0]
-    select_unit(player, settler)
+    engineers = units_of_type(view, "Engineers")[0]
+    select_unit(player, engineers)
     sounds = player.view["sounds"]
-    check(sounds["device"] == "failed" and is_sound(sounds["loop"], "march", amiga_rate(80)), "without a sound device the decision is the same")
+    check(sounds["device"] == "failed" and is_sound(sounds["loop"], "march", amiga_rate(74)), "without a sound device the decision is the same")
     target = next(n["location"] for n in player.view["neighbors"] if n["use"] == "move")
     view = player.play(click_hex(target, "right"), {"wait": {"animating": False}})
-    check(own_unit(view, settler["id"])["location"] == target, "and the game goes on")
+    check(own_unit(view, engineers["id"])["location"] == target, "and the game goes on")
     with open(player.log, encoding="utf-8", errors="replace") as file:
         problems = [line for line in file if "[hextiles.sound]" in line and ("[E]" in line or "[W]" in line)]
     check(problems == [], f"the log has no error of the sound {problems}")
@@ -2277,13 +2282,13 @@ def check_ranged_oracle(player):
     names = {unit["type"]: unit["name"] for unit in result["types"]}
     shooters = {attacker for _, attacker, _ in matchups}
     view = player.play(click("Battle Oracle", "Menu"), {"wait": {"item": {"item": "Ranged Attacks", "window": "Battle Oracle"}}})
-    check(not view["oracle"]["is_ranged"] and len(view["oracle"]["rows"]) == 27, "the window opens with the close attacks")
+    check(not view["oracle"]["is_ranged"] and len(view["oracle"]["rows"]) == PRODUCED_TYPE_COUNT, "the window opens with the close attacks")
     oracle = player.play(click("Ranged Attacks", "Battle Oracle"), click("Artillery attacks Infantry", "Battle Oracle"))["oracle"]
-    check(oracle["is_ranged"] and set(oracle["rows"]) == shooters and len(oracle["columns"]) == 27, f"{len(shooters)} types can fire, at all 27")
+    check(oracle["is_ranged"] and set(oracle["rows"]) == shooters and len(oracle["columns"]) == PRODUCED_TYPE_COUNT, f"{len(shooters)} types can fire, at all {PRODUCED_TYPE_COUNT}")
     cells = {(cell["attacker"], cell["defender"]): cell for cell in oracle["cells"] if cell["attacker"] in shooters}
     ships = {t for t in names if ("open", min(shooters), t) in matchups and not matchups[("open", min(shooters), t)]["defender_can_stand"]}
     different = [pair for pair, cell in cells.items() if oracle_values(cell) != matchup_values(matchups[("water" if pair[1] in ships else "open", *pair)])]
-    check(len(cells) == len(shooters) * 27 and not different, f"the {len(cells)} values on open terrain are those of hextiles_sim ({len(different)} differ)")
+    check(len(cells) == len(shooters) * PRODUCED_TYPE_COUNT and not different, f"the {len(cells)} values on open terrain are those of hextiles_sim ({len(different)} differ)")
     pair = oracle["attack"]
     shots = matchups[("open", pair["attacker"], pair["defender"])]["shots"]
     chances = [after["destroyed"] for after in pair["defender_after"]]
@@ -2291,7 +2296,7 @@ def check_ranged_oracle(player):
     check(oracle["counter_attack"]["issues"] == ["Infantry has no ranged attack"], f"and says who can not fire: {oracle['counter_attack']['issues']}")
     player.screenshot("50_oracle_ranged")
     oracle = player.play(click("Close Attacks", "Battle Oracle"))["oracle"]
-    check(len(oracle["rows"]) == 27 and not oracle["attack"]["is_ranged"] and oracle["attack"]["attacker_loss"] > 0.0, "Close Attacks brings the others back")
+    check(len(oracle["rows"]) == PRODUCED_TYPE_COUNT and not oracle["attack"]["is_ranged"] and oracle["attack"]["attacker_loss"] > 0.0, "Close Attacks brings the others back")
     player.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
 
 
@@ -2553,53 +2558,51 @@ def go_to(player, other, unit_id, target):
 
 
 def check_building(host, client):
-    """A settler builds roads and a fortress, engineers a bridge to the road."""
+    """Engineers build roads and a fortress, and other ones a bridge to the road."""
     finish_turn(client, host)
     home = cities(host.view)[0]
     set_production(host, home, "Engineers")
-    while not units_of_type(host.view, "Engineers"):
+    while len(units_of_type(host.view, "Engineers")) < 2:
         finish_turn(host, client)
         finish_turn(client, host)
     set_production(host, home, "None")
-    settler, engineers = (units_of_type(host.view, type_name)[0]["id"] for type_name in ("Settler", "Engineers"))
-    select_unit(host, own_unit(host.view, settler))
+    builder, bridge_builder = (unit["id"] for unit in units_of_type(host.view, "Engineers")[:2])
+    select_unit(host, own_unit(host.view, builder))
     view = host.play({"key": "r"})
     check("can not be built on this terrain" in view["message"] and view["can_build"] == [], f"R in the city says why not: {view['message']}")
     water, first, second = BUILDING_HEXES
     report_count = len(client.play()["reports"])
-    go_to(host, client, settler, first)
-    check({"road", "field", "fortress"} <= set(host.view["can_build"]), f"it can build there: {host.view['can_build']}")
-    before = own_unit(host.view, settler)["move_points"]
+    go_to(host, client, builder, first)
+    check({"road", "field", "fortress", "demolition"} <= set(host.view["can_build"]), f"it can build there: {host.view['can_build']}")
+    before = own_unit(host.view, builder)["move_points"]
     view = host.play({"key": "r"})
-    check(own_unit(view, settler)["move_points"] == before and own_unit(view, settler)["building"] == "" and view["message"] == "", "R builds a road at once, for no move points")
+    check(own_unit(view, builder)["move_points"] == before and own_unit(view, builder)["building"] == "" and view["message"] == "", "R builds a road at once, for no move points")
     check(is_shape_of(terrain_tile(host, first), ROAD_GROUP), "the map shows the road")
-    go_to(host, client, settler, second)
+    go_to(host, client, builder, second)
     old_shape = terrain_tile(host, first)
     host.play(click("Road (now)", "Selection"))
     shapes = [terrain_tile(host, hex) for hex in (first, second)]
     check(is_shape_of(shapes[1], ROAD_GROUP) and shapes[0] != old_shape and bin(shapes[0] - old_shape).count("1") == 1, "the button builds one too, and the road before it joins it")
 
     view = host.play({"key": "t"})
-    unit = own_unit(view, settler)
-    check((unit["building"], unit["build_turns_left"], unit["is_waiting"]) == ("fortress", 2, False), "T begins a fortress of 2 turns, and the unit does not wait for orders")
+    unit = own_unit(view, builder)
+    check((unit["building"], unit["build_turns_left"], unit["is_waiting"]) == ("fortress", 1, False), "T begins a fortress of 1 turn (rule R25), and the unit does not wait for orders")
+    check(is_shape_of(terrain_tile(host, second), ROAD_GROUP), "the road is there until then")
     host.screenshot("60_builds")
     finish_turn(host, client)
     view = finish_turn(client, host)
-    check(own_unit(view, settler)["build_turns_left"] == 1 and is_shape_of(terrain_tile(host, second), ROAD_GROUP), "after a turn one is left")
-    finish_turn(host, client)
-    view = finish_turn(client, host)
-    check(own_unit(view, settler)["building"] == "" and terrain_tile(host, second) == FORTRESS_TILE, "after two turns the fortress is there")
+    check(own_unit(view, builder)["building"] == "" and terrain_tile(host, second) == FORTRESS_TILE, "after the turn the fortress is there")
     check(any("has built a fortress" in report["text"] for report in view["reports"]), "and a report tells it")
 
-    go_to(host, client, engineers, water)
+    go_to(host, client, bridge_builder, water)
     view = host.play({"key": "b"})
-    check((own_unit(view, engineers)["building"], own_unit(view, engineers)["build_turns_left"]) == ("bridge", 3), "B begins a bridge of 3 turns")
+    check((own_unit(view, bridge_builder)["building"], own_unit(view, bridge_builder)["build_turns_left"]) == ("bridge", 3), "B begins a bridge of 3 turns")
     for _ in range(3):
         check(is_shape_of(terrain_tile(host, water), COAST_GROUP), "the hex is coast still")
         finish_turn(host, client)
         finish_turn(client, host)
     check(terrain_tile(host, water) in BRIDGE_TILES, "after three turns the bridge is there")
-    for unit in (settler, engineers):  # off the buildings, for the picture
+    for unit in (builder, bridge_builder):  # off the buildings, for the picture
         select_unit(host, own_unit(host.view, unit))
         host.play(click_hex(next(n["location"] for n in host.view["neighbors"] if tuple(n["location"]) not in BUILDING_HEXES), "right"))
     host.play(map_view(8.0, center=water), {"point_map": {"x": 5, "y": 5}})
@@ -2616,7 +2619,7 @@ def check_terrain_damage(host, client):
     view = host.play({"hold_shift": True}, map_view(3.0, center=gun["location"]), point_hex(road))
     host.screenshot("62_shift_range")
     check(road in view["fire_range"]["other_hexes"] and view["fire_range"]["targets"] == [], f"with Shift the map shows {len(view['fire_range']['other_hexes'])} hexes to fire at, the road too")
-    check(view["terrain_odds"]["chance_text"] == "One shot turns the road into broken road: 40%", f"and the odds of a shot at it: {view['terrain_odds']}")
+    check(view["terrain_odds"]["chance_text"] == "One shot turns the road into broken road: 38%", f"and the odds of a shot at it: {view['terrain_odds']}")
     old_tile = view["map_window"]["hover_terrain"]
     shots = 0
     while terrain_tile(host, road) == old_tile and shots < 60:
@@ -3484,7 +3487,7 @@ def agent_turn_commands(agent, state, role):
     """The commands of one turn, from the texts only."""
     commands = []
     free_city = next((row for row in state["takes"] if " free" in row), None)
-    fighters = [row for row in state["units"] if row.split()[1] != "Settler"]
+    fighters = [row for row in state["units"] if row.split()[1] != "Engineers"]
     agent.is_attacking = agent.is_attacking or len(fighters) >= AGENT_ATTACKER_COUNT  # a few at a time are healed by the city
     for row in state["cities"]:
         unit = row.split()[0]
@@ -3492,7 +3495,7 @@ def agent_turn_commands(agent, state, role):
             commands.append(f"produce {unit} " + ("H_Panzer" if role == "attacker" else "Infantry"))
     for row in state["units"]:
         unit, kind, hex_text = row.split()[:3]
-        if kind == "Settler":
+        if kind == "Engineers":
             if role == "capturer" and free_city is not None:
                 target = free_city.split()[0]
                 commands.append(f"capture {unit}" if target == hex_text else f"goto {unit} {target}")
@@ -3819,7 +3822,7 @@ def check_hide_and_disband(host, agent):
 
 
 def check_agent_building(host, agent, other):
-    """A settler builds a road at once and a fortress over turns, in which it needs no other order."""
+    """Engineers builds a road at once and a fortress over turns, in which it needs no other order."""
     def play_other():
         other.call("wait", {"timeout_s": 50})
         command_and_end_round(other, [], [])
@@ -3828,7 +3831,7 @@ def check_agent_building(host, agent, other):
     if "YOUR TURN" not in agent.call("get_state")[1]:
         play_other()
     state = parse_agent_state(agent.call("get_state", {"full": True})[1])
-    unit, _, start = next(row.split()[:3] for row in state["units"] if row.split()[1] == "Settler")
+    unit, _, start = next(row.split()[:3] for row in state["units"] if row.split()[1] == "Engineers")
     rows = [row for row in agent.call("look", {"center": start.rstrip(";"), "radius": 6})[1].split("\n") if re.match(r"(Field|Forest|Tundra|Desert)\w*: ", row)]
     places = [(int(steps), place) for row in rows for place, steps in re.findall(r"(\d+,\d+) [NESW]+(\d+);?", row)]
     commands = [f"goto {unit} {min(places)[1]}"]
@@ -3839,31 +3842,31 @@ def check_agent_building(host, agent, other):
         command_and_end_round(agent, commands, [])
         commands = []
         play_other()
-    check("road" in moves and "fortress (2 turns)" in moves, f"get_moves tells what the settler can build: {re.findall('possible now: build.*', moves)}")
+    check("road" in moves and "fortress (1 turn)" in moves and "demolition" in moves, f"get_moves tells what the engineers can build: {re.findall('possible now: build.*', moves)}")
     text = agent.call("command", {"commands": [f"build {unit} road", f"build {unit} bridge", f"build {unit} fortress"]})[1]
     lines = text.split("\n")
-    check(lines[0] == "1 ok" and "unit_can_not_build" in lines[1] and lines[2] == "3 ok: the fortress is there after 2 more turns", f"a road is there at once and a fortress takes turns: {lines[:3]}")
-    for turns_left in (2, 1):
+    check(lines[0] == "1 ok" and "REFUSED" in lines[1] and lines[2] == "3 ok: the fortress is there after 1 more turn", f"a road is there at once and a fortress takes a turn: {lines[:3]}")
+    for turns_left in (1,):
         text = agent.call("command", {"commands": ["end_round"]})[1]
         check("orders_missing" not in text or unit not in re.findall(r"u\d+", text.partition("\n")[0]), "the unit needs no other order")
         row = next(row for row in parse_agent_state(agent.call("get_state", {"full": True})[1])["units"] if row.startswith(unit + " "))
         check(" builds fortress t" in row, f"the state tells what it builds and until when: {row}")
         text = command_and_end_round(agent, [], [])
         text += play_other()
-    check(f"Your {unit} Settler at " in text and "has built a fortress." in text, "the news tell that it is done")
+    check(f"Your {unit} Engineers at " in text and "has built a fortress." in text, "the news tell that it is done")
     is_seen = lambda view: any("has built a fortress" in report["text"] for report in view["reports"])
     check(is_seen(play_until(host, is_seen, timeout_s=60)), "and so does the replay of the host")
 
 
 def play_capture_game(host):
-    """A settler takes a free city, which then makes units; the other one resigns."""
+    """Engineers takes a free city, which then makes units; the other one resigns."""
     agents, _ = start_agent_game(host, "g2", CAPTURE_PARAMETERS, AGENT_NAMES)
     try:
         roles = {name: "capturer" for name in AGENT_NAMES}
         notes = []
         order, turn, is_over = play_agents(host, agents, roles, 12, is_done=lambda: any("captured" in text for agent in agents for text in agent.command_texts), notes=notes)
         captor = next((agent for agent in order if any("captured" in text for text in agent.command_texts)), None)
-        check(captor is not None, f"a settler has taken a free city in turn {turn}")
+        check(captor is not None, f"engineers have taken a free city in turn {turn}")
         if captor is None:
             print("\n".join(note[:300] for note in notes[-6:]))
             return
@@ -3989,8 +3992,8 @@ def write_message(player, text, receiver=None):
 def check_messages(host, client):
     """Rule R20 between two people."""
     set_production(host, cities(host.view)[0], "Infantry")
-    settler = units_of_type(host.view, "Settler")[0]
-    select_unit(host, settler)
+    engineers = units_of_type(host.view, "Engineers")[0]
+    select_unit(host, engineers)
     before = orders(host.view)
     view = write_message(host, HOSTILE_MESSAGE, "Bob")
     view = host.play({"wait": {"min_messages": 1}}, {"key": "space"}, {"key": "f"}, {"key": "h"}, {"key": "keypad 8"})
@@ -4119,11 +4122,11 @@ def continue_bots(host):
     leave_game(host)
 
 
-OTHER_SETTLER = {"hitpoints": 21, "production_time": 12}
+OTHER_ENGINEERS = {"hitpoints": 21, "production_time": 12}
 
 
 def make_directory_with_other_definitions(path):
-    """A working directory whose res/hextiles is a copy with another Settler; returns the hit points of the shipped one."""
+    """A working directory whose res/hextiles is a copy with other Engineers; returns the hit points of the shipped one."""
     make_working_directory(path)
     resources = os.path.join(path, "res")
     if os.path.islink(resources):
@@ -4136,23 +4139,23 @@ def make_directory_with_other_definitions(path):
     types_path = os.path.join(resources, "hextiles", "unit_types_v2.json")
     with open(types_path, encoding="utf-8") as file:
         types = json.load(file)
-    settler = next(unit for unit in types["unit_types"] if unit["name"] == "Settler")
-    shipped = settler["hitpoints"]
-    settler.update(OTHER_SETTLER)
+    engineers = next(unit for unit in types["unit_types"] if unit["name"] == "Engineers")
+    shipped = engineers["hitpoints"]
+    engineers.update(OTHER_ENGINEERS)
     with open(types_path, "w", encoding="utf-8") as file:
         json.dump(types, file)
     return shipped
 
 
-def settler_hit_points(player):
-    return [unit["hit_points"] for unit in units_of_type(player.view, "Settler")]
+def engineers_hit_points(player):
+    return [unit["hit_points"] for unit in units_of_type(player.view, "Engineers")]
 
 
 def check_own_definitions(host, client, players):
     """A game of a program with other definitions is played, continued and shown with them by programs with the shipped ones."""
     directory = host.working_directory + "_definitions"
     shipped = make_directory_with_other_definitions(directory)
-    other = OTHER_SETTLER["hitpoints"]
+    other = OTHER_ENGINEERS["hitpoints"]
     shutil.rmtree(os.path.join(directory, RECORDING_DIRECTORY), ignore_errors=True)
     maker = Player("maker", host.executable, directory, "hextiles_verify_definitions")
     players.append(maker)
@@ -4164,7 +4167,7 @@ def check_own_definitions(host, client, players):
     client.screenshot("40_lobby_with_own_definitions")
     maker.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
     client.play({"wait": {"own_turn": False}})
-    check(settler_hit_points(maker) == [other] and settler_hit_points(client) == [other], f"both have settlers with {other} hit points, not with {shipped}")
+    check(engineers_hit_points(maker) == [other] and engineers_hit_points(client) == [other], f"both have engineer_units with {other} hit points, not with {shipped}")
     finish_turn(maker, client)
     finish_turn(client, maker)
     turn = maker.view["turn"]
@@ -4187,7 +4190,7 @@ def check_own_definitions(host, client, players):
     check(view["has_own_definitions"], "the client gets them too")
     host.play({"wait": {"open_seats": 0}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
     client.play({"wait": {"own_turn": False}})
-    check(settler_hit_points(host) == [other] and settler_hit_points(client) == [other], "and it goes on with the old values")
+    check(engineers_hit_points(host) == [other] and engineers_hit_points(client) == [other], "and it goes on with the old values")
     host.play(click("Battle Oracle", "Game"), {"wait": {"item": {"item": "Close", "window": "Battle Oracle"}}}, {"screenshot": host._path("43_oracle.png")}, click("Close", "Battle Oracle"))
     finish_turn(host, client)
     finish_turn(client, host)
@@ -4198,11 +4201,11 @@ def check_own_definitions(host, client, players):
     check([row["status"] for row in view["replays"]["rows"]] == ["ok", "ok"], "Replays lists the old file and the new one")
     view = host.play(click("Open", "Replays", 0), {"wait": {"reviewing": True, "replay": True}})
     view = host.play({"replay_to": view["replay"]["end"]}, {"wait": {"replay_at_end": True}})
-    check(view["replay"]["error"] == "" and view["has_own_definitions"] and other in settler_hit_points(host), "the new one is shown to its end with its own definitions")
+    check(view["replay"]["error"] == "" and view["has_own_definitions"] and other in engineers_hit_points(host), "the new one is shown to its end with its own definitions")
     host.play(click("Close Recording", "Game"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
     client.play({"wait": {"state": "closed"}}, click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})
     start_short_game(host, client)
-    check(not host.view["has_own_definitions"] and not client.view["has_own_definitions"] and settler_hit_points(host) == [shipped] and settler_hit_points(client) == [shipped],
+    check(not host.view["has_own_definitions"] and not client.view["has_own_definitions"] and engineers_hit_points(host) == [shipped] and engineers_hit_points(client) == [shipped],
           "a new game has the definitions of the program again")
     leave_game(host)
 

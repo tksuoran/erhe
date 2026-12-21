@@ -101,6 +101,7 @@ The area includes hexes where the unit can stay. A carried unit has green marker
 | Space, F | Skip for this turn, sentry until it wakes up |
 | H | Hides or dives, and comes up again |
 | R, T, B, C, P | Builds a road, a fortress, a bridge, a field, plain |
+| M | Demolishes the terrain of the hex |
 | Right drag | Moves the map with the pointer: to the right when the mouse goes to the right |
 | W A S D | Scrolls the map |
 | Wheel, comma, period | Zooms |
@@ -149,16 +150,17 @@ enemy in sight shows the chance that a shot damages its terrain. A road, a bridg
 broken plain; a fortress, a city, water and mountains can not be damaged. A broken road costs more move points, a broken bridge lets no ground unit pass, and roads, bridges,
 fields and plain can be built again. A unit that stands there unseen is struck in place of the terrain, and the one who fired is not told: the reports say only that it fired and, when it sees the hex, what became of the terrain.
 
-Infantry, Parachute, AntiTank, Engineers and Settler can hide in swamp, forest, jungle, mountains and on bridges, and a Submarine can dive in all water but that
+Infantry, Parachute, AntiTank and Engineers can hide in swamp, forest, jungle, mountains and on bridges, and a Submarine can dive in all water but that
 near the coast (rule R16 of [plans/hextiles_features.md](plans/hextiles_features.md)): key H, or the button Hide or Dive and then Come Up of the
-Selection window. A hidden unit has a smaller image on the map. An enemy has to be next to it to see it (a Settler is seen from 2 hexes) and then sees that it is hidden.
+Selection window. A hidden unit has a smaller image on the map. An enemy has to be next to it to see it and then sees that it is hidden.
 It sees one hex itself, has fewer move points, and defends better; a dived Submarine also attacks better and fires less far. Hiding costs no move points but cuts those that are
 left, and coming up gives none back. The unit stays hidden, also on sentry or on its way, and comes up by itself on terrain where it can not
 hide and when it is loaded. A hidden unit on foot has too few move points for forest, swamp and mountains: it comes up first, or leaves over open terrain.
 
 A unit builds in the hex where it stands (rule R17 of [plans/hextiles_features.md](plans/hextiles_features.md)), with the keys above or the buttons of the
 Selection window, which show the turns it takes; a button that is off tells why. Every ground unit builds a fortress, and all but
-Light AA and Coast Gun plain; a Settler also builds roads and fields, and only Engineers bridges. Roads and plain are there at once, a field after 1 turn (3 where no fortress can stand), a fortress after 2 and a bridge after 3 own turns. Building costs no move
+Light AA and Coast Gun plain; only Engineers build roads, fields and bridges. Roads and plain are there at once, a field after 1 turn (3 where no fortress can stand), a fortress after 2 and a bridge after 3 own turns. Engineers build a fortress in 1 turn, and they demolish
+(rule R25, key M or the button Demolish): the road, field or plain of their hex is broken at once, as by a shot, forest becomes broken plain, and a fortress becomes plain. A bridge stays, since nobody could stand on what is left of it; shots bring it down. Building costs no move
 points. A unit that builds is not asked for orders; hiding and sentry go with it, and moving, attacking, firing, being loaded, capturing or building something else ends the work. Reports tell
 the owner when it is done, when it was ended, and why it could not be finished. A road costs few move points, a fortress doubles the defense of ground units, and a bridge on coast lets heavy ground units pass. A bridge needs a road, city,
 fortress or bridge in a neighbor hex, which gives its direction; two of them opposite to each other come first. Nothing is built in a hex where another unit, such as a ship under a bridge, could not stay.
@@ -184,6 +186,19 @@ A city produces only types that can enter at least one of its neighbor hexes (ru
 that only water surrounds. The list of products shows the others as "no way out of the city".
 When the product of a city is changed, half of the progress is lost for a type that moves in the same way (air, ground, sea, underwater), and all of it for any other type and for None. The list of
 products tells what each keeps.
+
+Rules for cities that PowerBattle does not have ([plans/hextiles_features.md](plans/hextiles_features.md), R23 - R27; the reasons and the measurements are in
+[plans/hextiles_balance.md](plans/hextiles_balance.md) "City package"):
+
+- Siege (R23): while a ground unit or a ship of an enemy stands next to a city at the start of its owner's turn, the city and the units in it get no hit points back. Fuel, ammunition and
+  terrain defense come as always. Aircraft and carried units besiege nobody, a hidden unit does. The Selection window says "Besieged: no repair" for the city and for a unit in it.
+- Fields (R24): each field in the six hexes next to a city, up to 4, makes it produce as if it were half a size bigger: the divisor of rule R5 is 8 + 2 x size + fields. A new game puts as many fields
+  around a city as its size, where the terrain allows. Engineers build more; a shot can break a field, and any ground unit that stands on one can make plain of it. The lists of products and the
+  bars on the map count the fields that the player knows of.
+- A city holds 8 units, the city itself counted (R27); a product waits while it is full.
+- An aircraft that loads anywhere also unloads anywhere (R26): the HeliChop takes guns from any hex and sets them down in any hex beside it. The Air Transport loads in cities only, and outside
+  cities only units with parachutes leave it. Of the shipped types only Parachute has one.
+- Each player begins with the start unit of the unit types in each of its cities (`Unit_flags::bit_start_unit`, `Tiles::get_start_unit_type()`): the Engineers.
 
 Show Enemy Health of Host Game, on at first, is rule R22 of [plans/hextiles_features.md](plans/hextiles_features.md): every player sees the hit points of the enemy units in sight, as health bars on the map and as
 numbers in the Selection window, and the odds and the bot count with them. The lobby tells it to the players. It is a parameter of the game (`Game_parameters::enemy_health`), so a game that goes on from its recording keeps it.
@@ -513,7 +528,7 @@ The gate is about running games. The file of a game that was stopped opens in Me
 A `Game_recording` (`core/game_recording.hpp`) is a header (the map, the parameters with the seed, the players with their
 `Seat_kind`, the hash of the definitions, `rules_version`) and the accepted commands in order, each with its events and
 whether the player or the host gave it. The event of an attack or a ranged attack has every strike of it (`Strike`: who, whom, the damage, also 0)
-beside the `unit_damaged` events, which have the sum for each survivor. The largest battle, two cities with 14 units each, has 2352
+beside the `unit_damaged` events, which have the sum for each survivor. The largest battle that the format holds, two hexes with 14 units each (`max_stack_size`), has 2352
 strikes; they are stored as plain numbers, so its line has less than 64 KiB with all cargo that can be lost in it. A player who is away
 or reads slowly gets the newest strikes only, as many as one battle can have; the older events come without. `execute_and_record()` is `execute()` for a recorded game. The last command of a
 turn and of the game also has `get_state_hash()` of the state after it, which covers every field of `Game_state` with the
@@ -563,19 +578,19 @@ How it uses ways, each a value of `Bot_settings`; `make_distance_settings()` is 
   home and 2 more; one that can not get home any more goes on with the fuel it has. With `by_distance` it takes the nearest city and the distance to it.
 
 What the bot knows: `Enemy_memory` keeps where each enemy was seen last, and the damage that the events of the view took from
-it, less what a unit in a city can have repaired; a city can be below 0 (rule R9), where more damage does nothing. Everything else about an enemy is taken to be as in a new unit.
+it, less what a unit in a city can have repaired, which is nothing while an own ground or sea unit stands next to that city (rule R23); a city can be below 0 (rule R9), where more damage does nothing. Everything else about an enemy is taken to be as in a new unit.
 
 Attacks, with `Attack_policy::oracle`:
 
 - `Attack_valuation` gives what an attack is worth: the expected production time destroyed less the one lost, with the
   battle oracle for everyone in both hexes (exact for one against one, 24 samples otherwise; results are kept for the
   turn). A city counts 40, and the last unit of a player 40 more than its production time. Damage on a survivor counts
-  as its share of the hit points; damage on a unit in its own city only beyond what it repairs in a turn (rule R5).
+  as its share of the hit points; damage on a unit in its own city only beyond what it repairs in a turn (rule R5), and all of it in a besieged city (rule R23).
 - The units next to a target and those that can fire at it are valued as a group, first the shots, which lose nothing, then the
   attacks one after another, the best first. So two attacks that do nothing alone can pay together. Before each command the bot
   makes the first shot or attack of the best group that promises more than 0.5, or 0.1 when it begins with a shot, and values
   again with what happened. A shot that takes less than 5 % (`least_shot_share`) of the hit points of each unit in the target hex is left out, so it wastes no ammunition.
-- A unit with no attack to make, in this order: in an own city it stays until it is repaired while an enemy within 6 hexes
+- A unit with no attack to make, in this order: in an own city that is not besieged it stays until it is repaired while an enemy within 6 hexes
   would win against it; with less than half of its hit points and such an enemy it goes home; the only defender of a city
   stays while an enemy is within 6 hexes; a unit without ammunition goes home and stays there until it has some; a land unit goes to
   capture; it goes to the enemy that pays best for its way, counting on the own units within 4 hexes of it and those that have
@@ -626,12 +641,13 @@ Building (rule R17) has three values of `Bot_settings`, `digging`, `roads` and `
   When a unit leaves a fortress that an enemy within 2 hexes could take, it makes a plain of it first.
 - Roads follow `Way_traffic` (`play/way_traffic.hpp`): the ways of the land units, and of what each city produces in 20 turns, to the nearest enemies that the bot remembers. A hex
   is worth the turns that a road saves them, times a tenth of their production time, less the nearer it is to the enemy, and nothing from the middle of the way on, since the
-  enemies use roads too. A settler without a free city to take goes to such hexes, the best for its way first, and stays away from stronger enemies. A road takes no move points, so
-  a settler also leaves one behind on its way to a free city, and other units make a plain of a desert or of broken land on such a way. Woods keep their cover.
+  enemies use roads too. A road builder (Engineers) without a free city to take goes to such hexes, the best for its way first, and stays away from stronger enemies. A road takes no move points, so
+  it also leaves one behind on its way to a free city, and other units make a plain of a desert or of broken land on such a way. Woods keep their cover, and no road is laid over a field next to an own city.
+- Fields (`Field_policy::next_to_cities`, rule R24): a unit that builds fields and is within 3 hexes of an own city with fewer than 4 fields beside it goes to the nearest free hex next to that city where a field can be, and builds one. That comes before roads and bridges and after a free city to take.
 - Bridges come from `Bridge_planner` (`play/bridge_planner.hpp`): up to 3 hexes of shallow water that stop the heavy units or make their way much longer. Engineers build a fortress
   on the bank when nothing there can hold the bridge, and then the bridges from the water. Nobody gets onto a broken bridge, so none is repaired.
-- A city that no enemy is near and that has nothing more urgent to build makes a settler for each 4 cities of the bot when the roads are worth more than 1.5 times its production
-  time, and one engineer for a bridge by the same measure.
+- A city that no enemy is near and that has nothing more urgent to build makes a road builder for each 4 cities of the bot when the roads are worth more than 1.5 times its production
+  time, and one builder for a bridge by the same measure. With the shipped unit types both are Engineers; a unit that can do both looks for a road to build first and then for the bridge.
 - Fields are left out, since they cost the same move points as plains and give no cover, and so are fortresses beside a city that nobody stands in, since the attacker of the city
   would use them.
 
@@ -715,9 +731,9 @@ made. `plan()` looks at one way, `plan_all()` at all three, and `find_best()` ta
 - By ship: the units load anywhere beside water that the ship can be in, and land in a hex beside the ship from where the target can be reached. Aircraft use a ship as a base in the same way: they
   start when it is there, and it goes so near that they can fly to the target and back.
 - By air: from an own city to a city, where the units get out into a hex beside it. The city can be an own one or one without an owner; from the latter the aircraft needs the fuel to come back.
-- By parachute: from an own city to any hex, with a drop beside it.
+- By parachute: from an own city to any hex, with a drop beside it. An aircraft that unloads anywhere (rule R26, the HeliChop) takes units without parachutes this way.
 
-A helicopter takes 5 of cargo space: light and heavy anti-aircraft guns, artillery and heavy guns fit, tanks do not.
+A helicopter takes 5 of cargo space: light and heavy anti-aircraft guns, artillery and heavy guns fit, tanks do not. It loads and unloads in any hex (rule R26).
 
 A `Transport_plan` has the carrier, where it loads (`load_hex`) and unloads (`unload_hex`), where the first unit lands, how many units a trip takes and how many trips there are. `landing_turns`,
 `first_turns` and `turns` count until the last unit is ashore, the first one is at the target and the last one is; 1 is this turn. They include the production of a carrier that has to be made, the
@@ -804,7 +820,7 @@ a unit that can act (`Unit_orders::is_waiting()`) has no order in this turn, or 
 
 - a command to it that was carried out in this turn, also one of which only some steps were;
 - `hide <units>` and `surface <units>`, commands like the others, for this turn; a unit keeps its `sentry` and its `goto` with them, so a hidden unit on sentry stays both;
-- `build <unit> <plain, road, field, fortress or bridge>`, for this turn when it is there at once. Otherwise the unit needs no order in any turn until it is done, which is news, as is an end without a result; it loses its `goto` and keeps its `sentry`;
+- `build <unit> <plain, road, field, fortress, bridge or demolition>`, for this turn when it is there at once. Otherwise the unit needs no order in any turn until it is done, which is news, as is an end without a result; it loses its `goto` and keeps its `sentry`;
 - a `goto` that still runs;
 - `skip <units>`, for this turn. A unit that gets it in two own turns in a row goes on sentry instead, and the line of the command says so and that `cancel` undoes it. Any other
   order or a `cancel` after the first `skip`, or a turn without one, starts the count again; a unit with a running `goto` or on sentry is not counted;
@@ -945,7 +961,7 @@ the game is over. The token is in no tool result, in no log and not in `outcome.
 `hextiles_agent_tests` has the envelope, the line reader, the decisions after an end of the session and an `Agent_server` against a host that observes.
 `scripts/hextiles_verify.py --only-agents` runs the processes (`--only-launcher` the launcher, "Running a game of AI agents"): the envelope and the tools before a host exists, two agents through standard
 input and output that play a game from the lobby to a winner (production, goto, ranged and close attacks, the loss of one connection through a
-proxy, one process that is killed and started again), a game in which a settler captures a free city and the other one builds a road and a fortress, a refused third agent, an agent beside
+proxy, one process that is killed and started again), a game in which engineers capture a free city and those of the other one build a road and a fortress, a refused third agent, an agent beside
 a `--bot` process, and a game that the turn limit ends. It compares the units that each result names with the views of that player in the host's replay, up to the position that the recording file
 had when the result arrived: the host writes a command before it sends what the player sees of it, so a result never knows more. Units seen earlier are legal; what the host did
 while the result was on its way is the slack of the check.
@@ -1370,6 +1386,7 @@ The tests of `core/`, `play/`, `net/` and `agent/` take the terrain of `res/hext
 `src/hextiles/core/test/unit_types_powerbattle_8037.json`, the values of PowerBattle 0.8037, so that a change of the balance
 of the shipped unit types does not change what tests of the rules expect (`get_tiles()` of `core/test/game_fixture.hpp`).
 `HEXTILES_TEST_UNIT_TYPES` names another unit types file, or is `shipped` for those of `res/hextiles`.
+The file of the tests has the Settler, which the shipped unit types have no more, as its start unit, and its Engineers build no roads and fields.
 
 ## Script
 

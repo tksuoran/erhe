@@ -1,5 +1,8 @@
 #include "game_fixture.hpp"
 
+#include "cargo.hpp"
+#include "rule_helpers.hpp"
+
 namespace hextiles::test {
 
 namespace {
@@ -152,6 +155,28 @@ TEST_F(Cargo, an_aircraft_unloads_others_only_in_a_city)
     EXPECT_EQ(send_unload(infantry[0], target), Command_result::ok);
 }
 
+// Rule R26
+TEST_F(Cargo, an_aircraft_that_loads_anywhere_unloads_anywhere)
+{
+    Tiles tiles = get_tiles();
+    tiles.get_unit_type(helichop_type).flags &= ~(1u << Unit_flags::bit_city_load);
+    EXPECT_FALSE(unloads_anywhere(get_tiles().get_unit_type(helichop_type)));
+    EXPECT_FALSE(unloads_anywhere(get_tiles().get_unit_type(air_transport_type)));
+    EXPECT_TRUE (unloads_anywhere(get_tiles().get_unit_type(transport_type)));
+    EXPECT_TRUE (unloads_anywhere(tiles.get_unit_type(helichop_type)));
+
+    const Tile_coordinate target     = state.map.neighbor(outside, direction_north);
+    const unit_id_t       helicopter = add(0, helichop_type, outside);
+    const unit_id_t       gun        = add(0, artillery_type, target);
+    EXPECT_EQ(send_load(helicopter, gun), Command_result::carrier_not_in_city);
+    EXPECT_EQ(execute(tiles, state, 0, Load_command{.carrier = helicopter, .unit = gun}, events), Command_result::ok);
+    EXPECT_EQ(state.find_unit(gun)->carrier, helicopter);
+    EXPECT_EQ(send_unload(gun, target), Command_result::carrier_not_in_city);
+    EXPECT_EQ(execute(tiles, state, 0, Unload_command{.unit = gun, .target = target}, events), Command_result::ok);
+    EXPECT_EQ(state.find_unit(gun)->carrier, no_unit_id);
+    EXPECT_TRUE(state.find_unit(gun)->location == target);
+}
+
 TEST_F(Cargo, an_aircraft_drops_parachuted_units_anywhere)
 {
     constexpr unit_t parachute_type = 3;
@@ -249,10 +274,10 @@ TEST_F(Cargo, a_city_must_hold_the_cargo_of_the_capturing_carrier)
 {
     set_terrain(outside, find_city_terrain(2));
     const unit_id_t transport = add(0, transport_type, outside);
-    for (int i = 0; i < 13; ++i) {
+    for (int i = 0; i < (own_city_stack_limit - 1); ++i) {
         load(transport, add(0, infantry_unit_type, outside));
     }
-    load(transport, infantry[0]); // with the city 15 units
+    load(transport, infantry[0]); // with the city one more than it holds
     EXPECT_EQ(send(0, Capture_command{.unit = transport}), Command_result::stack_full);
     EXPECT_EQ(send_unload(infantry[0], state.map.neighbor(outside, direction_north)), Command_result::ok);
     EXPECT_EQ(send(0, Capture_command{.unit = transport}), Command_result::ok);

@@ -43,7 +43,8 @@ enum class Building : unsigned int {
     road,
     field,
     fortress,
-    bridge
+    bridge,
+    demolition // rule R25: the terrain of the hex becomes its damaged version
 };
 
 // Rule R22: whether the players see the hit points of the enemy units in sight

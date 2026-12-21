@@ -20,6 +20,11 @@ auto has_low_mode(const Unit_type& unit_type) -> bool
     return (unit_type.flags & (1u << Unit_flags::bit_has_stealth_mode)) != 0u;
 }
 
+auto is_start_unit(const Unit_type& unit_type) -> bool
+{
+    return (unit_type.flags & (1u << Unit_flags::bit_start_unit)) != 0u;
+}
+
 auto Unit_flags::c_char(const uint32_t value) -> char
 {
     switch (value) {
@@ -33,6 +38,7 @@ auto Unit_flags::c_char(const uint32_t value) -> char
         case bit_city_load          : return 'l';
         case bit_airdrop_unload     : return 'a';
         case bit_has_stealth_mode   : return 's';
+        case bit_start_unit         : return '1';
         case bit_count              : return ' ';
         default                     : return '?';
     }
@@ -51,6 +57,7 @@ auto Unit_flags::c_str(const uint32_t value) -> const char*
         case bit_city_load          : return "Can be loaded from city";
         case bit_airdrop_unload     : return "Can be Airdrop unloaded";
         case bit_has_stealth_mode   : return "Has stealth mode";
+        case bit_start_unit         : return "Start unit";
         case bit_count              : return "None";
         default                     : return "";
     }

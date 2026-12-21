@@ -92,7 +92,7 @@ auto describe_new_type(const Tiles& tiles, const Agent_names& names, const unit_
     }
     text += fmt::format(
         ", defense against ground {}, {} turns in a City{}", type.defense[ground_index],
-        get_production_time(tiles, tiles.get_city_unit_type(largest_city_size), type_id, production_factor), largest_city_size
+        get_production_time(tiles, tiles.get_city_unit_type(largest_city_size), type_id, production_factor, 0), largest_city_size
     );
     if (find_best_city_attacker(tiles, technology) == type_id) {
         text += fmt::format("; your best land or air type against cities{}", get_city_attack(type).is_fired ? fmt::format(", {} by fire", describe_city_attack(type)) : std::string{});

@@ -500,10 +500,24 @@ auto can_leave(const Tiles& tiles, const Map& map, const Unit_type& unit_type, c
     return false;
 }
 
-auto get_production_time(const Tiles& tiles, const unit_t city_type, const unit_t product, const int production_factor) -> int
+auto count_city_fields(const Tiles& tiles, const Map& map, const Tile_coordinate city) -> int
 {
-    const int size_divisor = 8 + (2 * tiles.get_unit_type(city_type).city_size);
+    int count = 0;
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        count += (tiles.get_terrain_from_tile(map.get_terrain_tile(map.neighbor(city, direction))) == Terrain_field) ? 1 : 0;
+    }
+    return std::min(count, max_city_field_count);
+}
+
+auto get_production_time(const Tiles& tiles, const unit_t city_type, const unit_t product, const int production_factor, const int field_count) -> int
+{
+    const int size_divisor = 8 + (2 * tiles.get_unit_type(city_type).city_size) + field_count;
     return (((tiles.get_unit_type(product).production_time * 10) / size_divisor) * production_factor) / 10;
+}
+
+auto get_production_time(const Tiles& tiles, const Map& map, const Unit& city, const unit_t product, const int production_factor) -> int
+{
+    return get_production_time(tiles, city.type, product, production_factor, count_city_fields(tiles, map, city.location));
 }
 
 namespace {
@@ -516,7 +530,7 @@ void produce(Rule_context& context, const unit_id_t city_id)
     Unit*        city  = state.find_unit(city_id);
     ++city->production_progress;
 
-    const int time = get_production_time(tiles, city->type, city->production, state.parameters.production_factor);
+    const int time = get_production_time(tiles, state.map, *city, city->production, state.parameters.production_factor);
     if (city->production_progress < time) {
         return;
     }
@@ -560,7 +574,10 @@ void update_units_of_current_player(Rule_context& context)
         if (resting) {
             unit->terrain_defense = std::min(unit_type.terrain_defense, unit->terrain_defense + 2);
             unit->fuel            = std::min(unit_type.fuel,            unit->fuel + unit_type.refuel_per_turn);
-            unit->hit_points      = std::min(unit_type.hit_points,      unit->hit_points + unit_type.repair_per_turn);
+            // Rule R23; a carrier outside a city repairs its cargo next to any enemy
+            if (!has_own_city(tiles, state, unit->player, unit->location) || !is_besieged(tiles, state, unit->player, unit->location)) {
+                unit->hit_points = std::min(unit_type.hit_points, unit->hit_points + unit_type.repair_per_turn);
+            }
             unit->ammunition      = unit_type.ranged_attack_ammo;
         } else if (is_aircraft(unit_type) && !unit->moved) {
             --unit->fuel;

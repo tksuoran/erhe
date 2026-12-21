@@ -136,6 +136,16 @@ auto Tiles::get_city_unit_type(int city_size) const -> unit_t
     return 0;
 }
 
+auto Tiles::get_start_unit_type() const -> unit_t
+{
+    for (unit_t t = 1; t < m_unit_types.size(); ++t) {
+        if (is_start_unit(m_unit_types[t])) {
+            return t;
+        }
+    }
+    return Unit_none;
+}
+
 auto Tiles::get_terrain_group(size_t group) const -> const Terrain_group&
 {
     ERHE_VERIFY(group < m_terrain_groups.size());

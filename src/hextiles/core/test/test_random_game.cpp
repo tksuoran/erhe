@@ -184,7 +184,7 @@ TEST(Random_game, the_state_stays_consistent)
     Coverage coverage;
     for (const Start start : {Start::with_city, Start::without_city}) {
         for (int player_count = 2; player_count <= 4; ++player_count) {
-            const uint64_t seed = uint64_t{10} + static_cast<uint64_t>(player_count);
+            const uint64_t seed = uint64_t{20} + static_cast<uint64_t>(player_count);
             Game_state     state;
             play(seed, player_count, start, state, coverage);
             if (HasFatalFailure()) {

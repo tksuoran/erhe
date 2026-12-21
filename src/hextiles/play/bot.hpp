@@ -226,7 +226,9 @@ private:
     auto is_port            (Tile_coordinate city) const -> bool;
     auto find_port          (std::size_t source) const -> std::optional<Tile_coordinate>;
     auto is_colony          (std::size_t region) const -> bool;                   // over water from more of the own cities
-    auto count_settlers_wanted(const Land_region& region) const -> int;
+    auto count_capturers_wanted(const Land_region& region) const -> int;
+    auto is_city_field        (Tile_coordinate position) const -> bool;
+    auto next_field_step      (const Unit& unit) -> std::optional<Game_command>;
     auto count_transports   (Transport_kind kind) const -> int;
     auto count_wanted_transports() const -> int;
     auto get_threat_at      (Tile_coordinate target) const -> double;             // the enemies around it, in production time

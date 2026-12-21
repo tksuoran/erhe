@@ -14,6 +14,7 @@
 
 namespace hextiles::test {
 
+constexpr unit_t Unit_settler       = 1; // the start unit of the unit types of the tests
 constexpr unit_t infantry_unit_type = 2;
 
 [[nodiscard]] auto get_tiles        () -> const Tiles&; // res/hextiles with the unit types of the tests (doc/hextiles.md "Unit types of the tests")

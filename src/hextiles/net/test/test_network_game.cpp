@@ -73,7 +73,7 @@ TEST_F(Network_game, random_games_give_every_player_its_full_view_after_every_co
         open(Host_settings{});
         command_count = 0;
         ASSERT_NO_FATAL_FAILURE(start_game(make_fast_parameters(uint64_t{40} + static_cast<uint64_t>(client_count)), client_count));
-        Random random           {57};
+        Random random           {60};
         int    attempt          = 0;
         int    strongest_player = no_player;
         for (; (attempt < attempt_count) && (truth.winner == no_player); ++attempt) {
@@ -242,7 +242,7 @@ TEST_F(Network_game, what_a_client_is_sent_never_tells_of_units_it_can_not_see)
         }
     };
 
-    Random random{3};
+    Random random{6};
     for (int attempt = 0; (attempt < 6000) && (truth.winner == no_player); ++attempt) {
         Game_command command = make_active_command(truth, random);
         // Cities of the others that are out of sight get a name that the player must not see before their hex

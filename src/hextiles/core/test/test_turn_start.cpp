@@ -77,6 +77,55 @@ TEST_F(Turn_start, a_city_repairs_only_when_it_does_not_produce)
     EXPECT_EQ(state.find_unit(cities[0])->hit_points, 25);
 }
 
+// Rule R23
+TEST_F(Turn_start, nothing_in_a_besieged_city_repairs)
+{
+    constexpr unit_t t_boat_type = 16;
+    const Tile_coordinate city     = get_city_location(0);
+    const Tile_coordinate neighbor = state.map.neighbor(city, direction_north);
+    const auto damage = [this]() -> void {
+        state.find_unit(infantry[0])->hit_points      = 4; // not under 3/4, so no random draw
+        state.find_unit(infantry[0])->terrain_defense = 5;
+        state.find_unit(cities[0])->hit_points        = 25;
+    };
+
+    damage();
+    const unit_id_t besieger = add(1, infantry_unit_type, neighbor);
+    next_turn();
+    EXPECT_EQ(state.find_unit(infantry[0])->hit_points,      4);
+    EXPECT_EQ(state.find_unit(infantry[0])->terrain_defense, 7); // the rest of rule R5 goes on
+    EXPECT_EQ(state.find_unit(cities[0])->hit_points,        25);
+
+    // A ship besieges too
+    state.remove_unit(besieger);
+    const unit_id_t boat = add(1, t_boat_type, neighbor);
+    next_turn();
+    EXPECT_EQ(state.find_unit(infantry[0])->hit_points, 4);
+
+    // An aircraft, a carried unit, an own unit and a unit two hexes away do not
+    state.remove_unit(boat);
+    const unit_id_t fighter = add(1, fighter_type, neighbor);
+    const unit_id_t carried = add(1, infantry_unit_type, neighbor);
+    state.find_unit(carried)->carrier = fighter;
+    static_cast<void>(add(0, infantry_unit_type, state.map.neighbor(city, direction_south)));
+    static_cast<void>(add(1, infantry_unit_type, state.map.neighbor(neighbor, direction_north)));
+    next_turn();
+    EXPECT_EQ(state.find_unit(infantry[0])->hit_points, 5);
+    EXPECT_EQ(state.find_unit(cities[0])->hit_points,   33);
+}
+
+// Rule R23 is about cities
+TEST_F(Turn_start, a_carried_unit_outside_a_city_repairs_next_to_an_enemy)
+{
+    const unit_id_t carrier = add(0, infantry_unit_type, outside());
+    const unit_id_t unit    = add(0, infantry_unit_type, outside());
+    state.find_unit(unit)->carrier    = carrier;
+    state.find_unit(unit)->hit_points = 4;
+    static_cast<void>(add(1, infantry_unit_type, state.map.neighbor(outside(), direction_north)));
+    next_turn();
+    EXPECT_EQ(state.find_unit(unit)->hit_points, 5);
+}
+
 TEST_F(Turn_start, aircraft_in_a_city_refuel)
 {
     const unit_id_t fighter = add(0, fighter_type, get_city_location(0));

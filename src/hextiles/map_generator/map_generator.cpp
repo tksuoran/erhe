@@ -19,7 +19,7 @@ namespace {
 
 [[nodiscard]] auto can_walk(const Tiles& tiles, const terrain_t terrain) -> bool
 {
-    return (tiles.get_terrain_type(terrain).move_type_allow_mask & tiles.get_unit_type(Unit_settler).move_type_bits) != 0u;
+    return (tiles.get_terrain_type(terrain).move_type_allow_mask & tiles.get_unit_type(tiles.get_start_unit_type()).move_type_bits) != 0u;
 }
 
 }

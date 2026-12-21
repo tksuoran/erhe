@@ -23,7 +23,7 @@ struct Unit_type;
 enum class Transport_way : unsigned int {
     by_ship = 0,
     by_air,      // from an own city to a city, own or without an owner
-    by_parachute // from an own city
+    by_parachute // from an own city to any hex: units with parachutes, or any cargo of an aircraft that unloads anywhere (rule R26)
 };
 
 constexpr std::size_t transport_way_count = 3;
@@ -224,7 +224,8 @@ private:
 
     enum class Unload_places : unsigned int {
         by_unit = 0, // with a parachute everywhere
-        cities
+        cities,
+        anywhere     // the carrier sets every unit down everywhere (rule R26)
     };
 
     [[nodiscard]] auto get_index (Tile_coordinate position) const -> std::size_t;

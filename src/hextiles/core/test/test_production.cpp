@@ -1,5 +1,7 @@
 #include "game_fixture.hpp"
 
+#include "rule_helpers.hpp"
+
 namespace hextiles::test {
 
 namespace {
@@ -182,9 +184,44 @@ TEST_F(Production, a_smaller_city_is_slower)
     EXPECT_EQ(count_type(infantry_unit_type), 2);
 }
 
+// Rule R24
+TEST_F(Production, fields_next_to_the_city_make_it_faster)
+{
+    constexpr terrain_t broken_field = 38;
+    const Tile_coordinate city  = get_city_location(0);
+    const Unit&           unit  = *state.find_unit(cities[0]);
+    const int             time  = get_tiles().get_unit_type(panzer_type).production_time;
+    const auto get_time = [this, &unit]() -> int { return get_production_time(get_tiles(), state.map, unit, panzer_type, 10); };
+    EXPECT_EQ(count_city_fields(get_tiles(), state.map, city), 0);
+    EXPECT_EQ(get_time(), (time * 10) / 16); // size 4
+
+    set_terrain(state.map.neighbor(city, direction_north), Terrain_field);
+    set_terrain(state.map.neighbor(city, direction_south), Terrain_field);
+    set_terrain(state.map.neighbor(city, direction_north_east), broken_field);
+    set_terrain(state.map.neighbor(state.map.neighbor(city, direction_north), direction_north), Terrain_field); // too far
+    EXPECT_EQ(count_city_fields(get_tiles(), state.map, city), 2);
+    EXPECT_EQ(get_time(), (time * 10) / 18);
+
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        set_terrain(state.map.neighbor(city, direction), Terrain_field);
+    }
+    EXPECT_EQ(count_city_fields(get_tiles(), state.map, city), max_city_field_count);
+    EXPECT_EQ(get_time(), (time * 10) / 20);
+    EXPECT_EQ(get_production_time(get_tiles(), unit.type, panzer_type, 10, max_city_field_count), get_time());
+
+    // The product appears by that time
+    state.find_unit(cities[0])->production = panzer_type;
+    for (int turn = 1; turn < get_time(); ++turn) {
+        next_turn();
+    }
+    EXPECT_EQ(count_type(panzer_type), 0);
+    next_turn();
+    EXPECT_EQ(count_type(panzer_type), 1);
+}
+
 TEST_F(Production, a_full_stack_makes_the_product_wait)
 {
-    for (int i = 0; i < 12; ++i) { // the city, infantry[0] and these make 14
+    for (int i = 0; i < (own_city_stack_limit - 2); ++i) { // the city, infantry[0] and these fill it
         add(0, infantry_unit_type, get_city_location(0));
     }
     state.find_unit(cities[0])->production = infantry_unit_type;

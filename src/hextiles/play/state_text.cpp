@@ -66,7 +66,7 @@ void add_value(std::string& text, const char* const name, const int value, const
 // Until the product of the city is ready; 0 or less when it waits
 [[nodiscard]] auto get_production_turns_left(const Tiles& tiles, const Game_state& state, const Unit& city) -> int
 {
-    return get_production_time(tiles, city.type, city.production, state.parameters.production_factor) - city.production_progress;
+    return get_production_time(tiles, state.map, city, city.production, state.parameters.production_factor) - city.production_progress;
 }
 
 [[nodiscard]] auto describe_experience(const Unit& unit) -> std::string

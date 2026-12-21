@@ -188,7 +188,7 @@ TEST_F(Ranged_attack, strike_values)
     values = get_strike_values(get_tiles(), state.map, *state.find_unit(panzer), *state.find_unit(enemy), Attack_kind::ranged);
     EXPECT_EQ(values.attack_numerator,   5000);
     EXPECT_EQ(values.attack_denominator, 1000);
-    EXPECT_EQ(values.defense_numerator,   750);
+    EXPECT_EQ(values.defense_numerator,  50 * get_terrain_type_at(get_tiles(), state.map, target).defence_bonus);
 }
 
 TEST_F(Ranged_attack, strikes_everyone_once_and_nobody_strikes_back)

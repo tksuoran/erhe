@@ -19,7 +19,7 @@ struct Unit_type;
 
 // A recording of an older version gives another game (game_recording.hpp). What only adds commands, parameters or state keeps
 // the version: with none of them used, the game and its state hashes are the same.
-constexpr int rules_version = 3;
+constexpr int rules_version = 4;
 
 // An attack when an enemy is in the target
 class Move_command
@@ -231,7 +231,11 @@ enum class Command_result : unsigned int {
 [[nodiscard]] auto can_leave(const Tiles& tiles, const Map& map, const Unit_type& unit_type, Tile_coordinate location) -> bool;
 
 // Turns a city of this type takes for the product (rule R5)
-[[nodiscard]] auto get_production_time(const Tiles& tiles, unit_t city_type, unit_t product, int production_factor) -> int;
+// Rule R24: fields in the hexes next to a city make it produce faster
+constexpr int max_city_field_count = 4;
+[[nodiscard]] auto count_city_fields  (const Tiles& tiles, const Map& map, Tile_coordinate city) -> int; // at most max_city_field_count
+[[nodiscard]] auto get_production_time(const Tiles& tiles, unit_t city_type, unit_t product, int production_factor, int field_count) -> int;
+[[nodiscard]] auto get_production_time(const Tiles& tiles, const Map& map, const Unit& city, unit_t product, int production_factor) -> int;
 
 // Starts a turn of the current player (rule R5), or of the next one when that player loses its last unit in it.
 // For setup and execute(); adds to the events.
