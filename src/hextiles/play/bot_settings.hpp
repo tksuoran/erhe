@@ -85,7 +85,7 @@ class Bot_settings
 public:
     Attack_policy     attack           {Attack_policy::oracle};
     Production_policy production       {Production_policy::counters};
-    Production_plan   production_plan  {Production_plan::per_city}; // all_cities did not win (doc/plans/hextiles_bot_fleet.md)
+    Production_plan   production_plan  {Production_plan::all_cities};
     Product_change_policy product_change{Product_change_policy::clearly_better};
     Fire_policy       fire             {Fire_policy::when_it_pays};
     Path_mode         path_mode        {Path_mode::avoid_terrain_damage}; // also stops before a step that could destroy the unit

@@ -956,9 +956,9 @@ TEST_P(Bot_feature_comparison, DISABLED_product_keeping)
 // The cities plan production together, against each city for itself
 TEST_P(Bot_feature_comparison, DISABLED_production_plan)
 {
-    Bot_settings all_cities;
-    all_cities.production_plan = Production_plan::all_cities;
-    compare_with("Production plan", Bot_settings{}, all_cities);
+    Bot_settings per_city;
+    per_city.production_plan = Production_plan::per_city;
+    compare_with("Production plan", per_city, Bot_settings{});
 }
 
 // Crossing water, where there is nothing to cross for

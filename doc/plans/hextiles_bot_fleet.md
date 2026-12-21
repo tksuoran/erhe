@@ -36,13 +36,15 @@ committed.
   progress lost by changes falls from about 290 to about 80 rounds a game. The cause: when a unit is finished it
   counts against the enemies, so its type scores less, and the city changed its product a round or two into the next
   unit.
-- 2026-12-21, `product_spread` 2 with `all_cities` against `per_city`, 25 seeds on Continent: 25 of 50; Panzer and
-  Light AA are built, AntiTank stays first since it comes from the need for capturers.
+- 2026-12-21, `product_spread` 2 with `all_cities` against `per_city`, both keeping products, 150 seeds both seats per
+  map: wins 182 of 300 on Continent, 154 on River, 158 on Sea, 147 on Small_map. Panzer, H. Panzer, Light AA, Heavy AA,
+  Destroyer, Cruiser and BattleShip are built more; AntiTank stays first (about 30 %), since it comes from the need for
+  capturers.
 
 ## Steps
 
 1. Done (product changes).
-2. One plan for all cities: from the enemies seen and the needs (defenders, capturers, carriers), a wanted mix of
+2. Spreading the types among the cities is done (`all_cities`). Left: one plan for all cities: from the enemies seen and the needs (defenders, capturers, carriers), a wanted mix of
    types for the whole army, also of the ship types (T.Boat, Destroyer, Cruiser, BattleShip, Submarine, Carrier);
    each city then makes what the mix lacks most among what it can make, by its production time.
 3. Carriers as air bases: the way home of an aircraft may end at an own carrier with room, where it repairs and

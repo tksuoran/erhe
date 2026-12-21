@@ -572,9 +572,9 @@ production, it builds a type that can capture; otherwise any type without cargo 
 without the oracle, below, when no type helps). Among these
 the best has the highest sum over the enemy types seen: what it destroys for its production time in single fights of
 new units, weighted by the production time of the enemies of the type that it can come next to, and less when own units
-answer that type already (`Production_plan::per_city`). With `all_cities` what the other cities make counts as own units too,
+answer that type already. With `Production_plan::all_cities` (the default) what the other cities make counts as own units too,
 and a score is divided by 1 + 2 times the share of the other cities that make the type (`product_spread`), so the cities spread
-the types among them; it did not win yet. A type that can fire is also valued by the shots of a round, with half of the attacks on it, and the
+the types among them; `per_city` counts the units only. A type that can fire is also valued by the shots of a round, with half of the attacks on it, and the
 better of the two counts. While no enemy was seen, all types count the same. The progress that a change of the
 product loses (rule R6) counts as production time of the new type. With `Product_change_policy::clearly_better` a city whose
 product serves its need changes it only where the change loses no progress, as when a unit is finished or the new type moves
