@@ -157,6 +157,13 @@ Step B4 (siege) is built: `doc/hextiles.md` "Bot", "Siege groups"; `make_setting
 Series with the shipped types: Artillery is 11 % of the units built on the continent, and ground units destroy 52 % of the fallen cities there (37 before), 24 % on the small map (15).
 Open: HeliChops are almost never built (4 in 64 games: gathering places are seldom far from home), Heavy Gun never (Artillery scores higher), and 95 of 222 sieges on the continent are given up.
 
+Step B5 (scouts, and staging out of sight; user, 2026-12-21: "Bots should use light / fast moving scout units to locate enemies and enemy cities but try to avoid detection by
+preparing attack groups somewhat further away from enemy units and cities"). Scouts: the bot keeps a few fast units with good vision and low cost (by type values: move points,
+vision range, production time; Buggy on the shipped types) as a demand of B3, and sends them to the hexes it has not seen for longest near the expected enemy, the edge of the
+explored map first; a scout keeps out of reach of known enemies (get_threat) and comes home to repair. Staging: siege groups and other attack groups gather where no known enemy
+unit or city sees them (the vision range of the enemy type, in its mode), and beyond its reach, as near to the target as that allows; they move in together in the turn that the
+ring can be closed. Settings and the bot before for each part; measured like B3 and B4, and the series counts how often the enemy saw a group before its attack.
+
 Step F8 (`Transport_planner`, `Transport`) is built: `doc/hextiles.md` "Transport". By the definitions no tank fits into a helicopter (size 6, space 5).
 
 Step F9 (the bot crosses water) is built: `doc/hextiles.md` "Bot"; `make_settings_without_crossing()` is the bot that stays on its land. It wins 75 of 80 island games against that bot and is even with it on land.
