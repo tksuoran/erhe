@@ -664,7 +664,7 @@ disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against 
 firing (`Fire_policy::never`) and without ways, and log the wins, the units lost to terrain and to empty tanks, what was built and the time per command. The disabled tests
 `Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`, `product_keeping` `Product_change_policy::clearly_better` against `any_better`, `carriers` `Carrier_policy::air_base` against `never`, `escorts` `Escort_policy::warships` against `never`; they log how often cities changed their products and the progress that cost, and how often aircraft boarded and left ships. On the island map (`File`) the games have the parameters of a new game. They have maps for what is rare: a
 sea with ports on both shores, the same with submarines and large ships from the start, rivers with bridges, and a start with 230 units for each player. `building`, `digging`, `roads` and `bridges`
-play against `make_settings_without_building()`; `Strait` has shallow water that heavy units need a bridge for. `File` is the map that `HEXTILES_MAP` names. `HEXTILES_FIRST_SEED` and
+play against `make_settings_without_building()`; `Strait` has shallow water that heavy units need a bridge for. `File` is the map that `HEXTILES_MAP` names, played with the `Game_parameters` of a new game. `Generated` (`play/test/generated_map.hpp`) is a map of its own for each `HEXTILES_GAMES_PER_MAP` seeds (8 without it): one to three land masses joined by land, lakes, a coast, sometimes a river with bridges and patches of forest, mountain, rough land and swamp, 36 x 28 to 56 x 42 hexes, with cities in proportion to its land; the other maps are the same in every game, and the seed only places their cities. `HEXTILES_FIRST_SEED` and
 `HEXTILES_SEED_COUNT` divide the games among processes. The disabled tests `Bot_crossing_comparison.*` play the shipped islands and generated ones, the bot against itself and against the bot that stays on its land, and log
 what was carried and lost, the cities that landed units took and the longest command. `HEXTILES_TURN_LIMIT` is the last turn, and `HEXTILES_TRACE` the number of turns between two lines about who has what where.
 
@@ -1325,10 +1325,10 @@ against each type.
 ## Bot series
 
 `Maps/Balance_series.DISABLED_bot_against_itself/<map>` of `hextiles_play_tests` plays the bot against itself on one of the
-comparison maps (Small_map, Continent, Sea, River, File: the map that `HEXTILES_MAP` names, with the `Game_parameters` of a new game, so that an island map has coastal cities), one game for each seed of
+comparison maps (Small_map, Continent, Sea, River, File: the map that `HEXTILES_MAP` names, with the `Game_parameters` of a new game, so that an island map has coastal cities; Generated: a map of its own for each 8 seeds), one game for each seed of
 `HEXTILES_FIRST_SEED` and `HEXTILES_SEED_COUNT`, 2000 turns at most, and appends one JSON line per game to the file that
 `HEXTILES_BALANCE_OUTPUT` names: the definitions, map, seed, winner and last turn, for each player the types it built and lost
-in battles, the turn, 0 and the player of the first sight of an enemy unit or city (`contact`), the cities of each player at the start (`early_cities`), and each attack and shot as attacker type, the defender type with the most hit points, ranged, city in the
+in battles, the turn and the player of the first sight of an enemy unit or city (`contact`), the cities of each player at the start of the first turn with attacks (`early_cities`), and each attack and shot as attacker type, the defender type with the most hit points, ranged, city in the
 target hex, the share of the full hit points that each side lost (a destroyed unit loses all of them), and that share of the
 strongest defender alone. Run it with
 `--gtest_also_run_disabled_tests`; a Release build plays a game on the land maps in well under a second.

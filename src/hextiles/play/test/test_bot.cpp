@@ -5,6 +5,7 @@
 #include "building.hpp"
 #include "game_recording.hpp"
 #include "game_rules.hpp"
+#include "generated_map.hpp"
 #include "player_view.hpp"
 #include "rule_helpers.hpp"
 #include "replay.hpp"
@@ -118,9 +119,8 @@ public:
     std::array<int, max_player_count>                   stuck_counts  {}; // ships without fuel at the end
     std::array<Feature_uses, max_player_count>          uses;
     int                                                 contact_turn  {0}; // when a player first saw a unit or city of another
-    int                                                 contact_round {0};
     int                                                 contact_player{no_player}; // who saw it
-    std::array<int, max_player_count>                   early_cities  {}; // when the turns of several rounds are over
+    std::array<int, max_player_count>                   early_cities  {}; // at the start of the first turn with attacks
 };
 
 constexpr int covered_distance = 4;
@@ -343,7 +343,7 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
             out_game.contact_turn   = state.turn;
             out_game.contact_player = player;
         }
-        if (out_game.early_cities[0] == 0) {
+        if ((out_game.early_cities[0] == 0) && (state.turn > state.parameters.protection_turn_count)) {
             for (const Unit& unit : state.units) {
                 out_game.early_cities[static_cast<std::size_t>(unit.player)] += (is_city(get_tiles(), unit) && (unit.player >= 0)) ? 1 : 0;
             }
@@ -636,7 +636,8 @@ enum class Map_kind : unsigned int {
     strait, // the same with shallow water and no bridges: only units on foot cross it
     crowd, // the continent, with nearly as many units as a player can have
     fleet, // the sea, with submarines and large ships from the start
-    file   // HEXTILES_MAP names the file of a map whose land is connected
+    file,  // HEXTILES_MAP names the file of a map, played with the parameters of a new game
+    generated // a map of its own for each HEXTILES_GAMES_PER_MAP seeds (generated_map.hpp)
 };
 
 [[nodiscard]] auto c_str(const Map_kind kind) -> const char*
@@ -650,13 +651,23 @@ enum class Map_kind : unsigned int {
         case Map_kind::crowd:     return "Crowd";
         case Map_kind::fleet:     return "Fleet";
         case Map_kind::file:      return "File";
+        case Map_kind::generated: return "Generated";
     }
     return "?";
 }
 
-[[nodiscard]] auto make_comparison_map(const Map_kind kind) -> Map
+// Seeds 1 to N play the first generated map, N + 1 to 2N the second and so on; N is HEXTILES_GAMES_PER_MAP, 8 without it
+[[nodiscard]] auto get_map_seed(const uint64_t seed) -> uint64_t
+{
+    const char* const text  = std::getenv("HEXTILES_GAMES_PER_MAP");
+    const int         count = (text != nullptr) ? std::max(1, std::atoi(text)) : 8;
+    return (std::max<uint64_t>(seed, 1) - 1) / static_cast<uint64_t>(count);
+}
+
+[[nodiscard]] auto make_comparison_map(const Map_kind kind, const uint64_t seed) -> Map
 {
     switch (kind) {
+        case Map_kind::generated: return make_generated_map(get_map_seed(seed));
         case Map_kind::small_map: return make_small_map();
         case Map_kind::sea:       return make_sea_map();
         case Map_kind::fleet:     return make_sea_map();
@@ -667,8 +678,14 @@ enum class Map_kind : unsigned int {
     }
 }
 
-[[nodiscard]] auto make_comparison_parameters(const Map_kind kind, const uint64_t seed) -> Game_parameters
+[[nodiscard]] auto make_comparison_parameters(const Map_kind kind, const uint64_t seed, const Map& map) -> Game_parameters
 {
+    if (kind == Map_kind::generated) {
+        return make_generated_parameters(seed, map);
+    }
+    if (kind == Map_kind::file) {
+        return Game_parameters{.seed = seed}; // the island map has coastal cities then, to build ships in
+    }
     if (kind == Map_kind::small_map) {
         return make_small_parameters(seed, 2);
     }
@@ -734,15 +751,14 @@ public:
 void compare(const Map_kind kind, const Bot_settings& opponent, const int seed_count, Comparison_result& out, const Bot_settings& challenger = Bot_settings{}, const int first_seed = 1)
 {
     constexpr int turn_limit = 200;
-    const Map     map        = make_comparison_map(kind);
     const std::vector<Crowd> crowds = make_comparison_crowds(kind);
     for (int seed = first_seed; seed < (first_seed + seed_count); ++seed) {
         for (int new_seat = 0; new_seat < 2; ++new_seat) {
             std::vector<Bot_settings> settings(2, opponent);
             settings[static_cast<std::size_t>(new_seat)] = challenger;
             const uint64_t        game_seed  = static_cast<uint64_t>(seed);
-            // The island map with the parameters of a new game, which has coastal cities to build ships in
-            const Game_parameters parameters = (kind == Map_kind::file) ? Game_parameters{.seed = game_seed} : make_comparison_parameters(kind, game_seed);
+            const Map             map        = make_comparison_map(kind, game_seed);
+            const Game_parameters parameters = make_comparison_parameters(kind, game_seed, map);
             Bot_game              game;
             play_bots(map, parameters, 2, game_seed, turn_limit, game, settings, crowds);
             ASSERT_FALSE(testing::Test::HasFatalFailure());
@@ -1018,7 +1034,7 @@ TEST_P(Bot_feature_comparison, DISABLED_crossing)
 INSTANTIATE_TEST_SUITE_P(
     Maps,
     Bot_feature_comparison,
-    testing::Values(Map_kind::small_map, Map_kind::continent, Map_kind::sea, Map_kind::river, Map_kind::strait, Map_kind::crowd, Map_kind::fleet, Map_kind::file),
+    testing::Values(Map_kind::small_map, Map_kind::continent, Map_kind::sea, Map_kind::river, Map_kind::strait, Map_kind::crowd, Map_kind::fleet, Map_kind::file, Map_kind::generated),
     [](const testing::TestParamInfo<Map_kind>& info) -> std::string {
         std::string name = c_str(info.param);
         std::replace(name.begin(), name.end(), ' ', '_');
@@ -1071,22 +1087,21 @@ TEST_P(Balance_series, DISABLED_bot_against_itself)
     ASSERT_TRUE(output.good()) << output_path;
     const char* const        unit_types = std::getenv("HEXTILES_TEST_UNIT_TYPES");
     const Map_kind           kind       = GetParam();
-    const Map                map        = make_comparison_map(kind);
     const std::vector<Crowd> crowds     = make_comparison_crowds(kind);
     const int                first_seed = get_number("HEXTILES_FIRST_SEED", 1);
     const int                seed_count = get_number("HEXTILES_SEED_COUNT", 10);
     const auto name_of = [](const unit_t type) -> std::string { return get_tiles().get_unit_type(type).name; };
     for (int seed = first_seed; seed < (first_seed + seed_count); ++seed) {
         const uint64_t game_seed = static_cast<uint64_t>(seed);
-        Bot_game       game;
-        // The island map with the parameters of a new game, which has coastal cities to build ships in
-        const Game_parameters parameters = (kind == Map_kind::file) ? Game_parameters{.seed = game_seed} : make_comparison_parameters(kind, game_seed);
+        Bot_game              game;
+        const Map             map        = make_comparison_map(kind, game_seed);
+        const Game_parameters parameters = make_comparison_parameters(kind, game_seed, map);
         play_bots(map, parameters, 2, game_seed, 2000, game, {}, crowds);
         ASSERT_FALSE(HasFatalFailure());
         nlohmann::json line{
             {"definitions", (unit_types != nullptr) ? unit_types : "tests"}, {"map", c_str(kind)}, {"seed", seed},
             {"winner", game.winner}, {"turn", game.turn}, {"refused", game.refused_count},
-            {"contact", {game.contact_turn, game.contact_round, game.contact_player}}, {"early_cities", {game.early_cities[0], game.early_cities[1]}}
+            {"contact", {game.contact_turn, game.contact_player}}, {"early_cities", {game.early_cities[0], game.early_cities[1]}}
         };
         for (std::size_t player = 0; player < 2; ++player) {
             nlohmann::json built = nlohmann::json::object();
@@ -1111,7 +1126,7 @@ TEST_P(Balance_series, DISABLED_bot_against_itself)
 INSTANTIATE_TEST_SUITE_P(
     Maps,
     Balance_series,
-    testing::Values(Map_kind::small_map, Map_kind::continent, Map_kind::sea, Map_kind::river, Map_kind::file),
+    testing::Values(Map_kind::small_map, Map_kind::continent, Map_kind::sea, Map_kind::river, Map_kind::file, Map_kind::generated),
     [](const testing::TestParamInfo<Map_kind>& info) -> std::string {
         std::string name = c_str(info.param);
         std::replace(name.begin(), name.end(), ' ', '_');

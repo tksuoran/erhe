@@ -8,6 +8,8 @@ add_executable(${_target}
     ../../net/test/session_fixture.cpp
     ../../net/test/session_fixture.hpp
     agent_batch_fixture.hpp
+    generated_map.cpp
+    generated_map.hpp
     rules_session.hpp
     transport_fixture.cpp
     transport_fixture.hpp
@@ -24,6 +26,7 @@ add_executable(${_target}
     test_command_batch.cpp
     test_connection_store.cpp
     test_fuel_range.cpp
+    test_generated_map.cpp
     test_known_state.cpp
     test_map_animation.cpp
     test_map_sounds.cpp
