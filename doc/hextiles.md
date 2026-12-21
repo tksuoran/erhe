@@ -631,6 +631,7 @@ The demands of the bot, by priority:
   for free cities overseas, at the port of such land. 50, the counter to the enemies of the land overseas, at the port (F9).
 - 70, a capturer for each known free city that no own capturer is nearest to (each capturer takes the nearest city that it can reach), and the explorers of a colony.
 - 45, the siege guns and the carrier of a siege group, 40, its fighters (below).
+- 35, the scouts that are missing, of the best scout type (below).
 - 30, builders: one for each 4 cities (`cities_per_builder`) when the roads are worth it, one for each 4 cities with room for fields and no enemy near, one for a bridge at its bank; only
   from cities that no enemy is near, and a new one only `builder_turns` after the last.
 
@@ -650,6 +651,10 @@ enemy city; the bot keeps `siege_groups` of them (1) and starts one in the first
   production time of the remembered enemies in the city, times 1.5, and within 2 hexes of it, by their hit points; twice that when no land unit can stand next to the city, since then nothing keeps the
   garrison from repairing (rule R23). The way counts 3 hexes a turn from the nearest own city. A target that a group gave up is left alone for 20 turns, one that it dropped for 10.
 - The group gathers out of reach of the city: at the hex 4 hexes from it (5, then 3, when there is none) that is nearest to that own city, that land units come to from there and that has no remembered enemy next to it.
+  With `Staging_policy::out_of_sight` (`staging`, the default; `make_settings_without_staging()` is the bot before) it gathers out of sight instead: on the nearest ring around the city, from 4 to
+  `staging_distance` (10) hexes, that has such a hex that no remembered enemy sees, by the vision range of its type in its mode, and that no remembered enemy other than a city reaches in a turn
+  (its steps and 1, or its steps and its range; `is_out_of_sight()`). Cities count for good, other enemies for `remembered_turns`. While the group gathers, a gathering place that an enemy has come to see
+  moves to a new one. Without such a hex in 10 hexes the group gathers as above.
 - Members (`Siege_member`) are fighters (land units that can capture and attack), guns (`is_siege_gun()`) and a carrier (an aircraft that carries guns and unloads anywhere, rule R26; the HeliChop). In each turn the group
   takes the nearest free own units within 15 hexes of the gathering place, also those that the cities made for it: fighters while it has fewer than `siege_fighters` (4) or they are worth less than
   `siege_force_ratio` (1.5) times the cost, guns up to `siege_guns` (2), at most 10 members. Free are units that are not in a city as its only defender, not aboard, not in a transport, no builders, and
@@ -657,17 +662,34 @@ enemy city; the bot keeps `siege_groups` of them (1) and starts one in the first
 - Its demands, at the gathering place (source `Demand_source::siege`): capturers for the fighters it lacks, siege guns for the guns it lacks, and the carrier while a gun in an own city has a way of more than 4 turns to the
   gathering place, or guns are lacking and the nearest own city is more than 12 hexes from it. With a carrier among the members such a gun goes by air (`Crossing_goal::siege`, a `Transport` whose landed units are free);
   carriers need crossing water on (`Crossing_policy`).
-- While it gathers, a member goes to the gathering place and stays within 2 hexes of it, or within 4 of the city. With `Gun_use_policy::kept_back` a gun waits instead at the hex nearest to the
-  gathering place, within 6 hexes of it, that no enemy remembered in the last `remembered_turns` reaches in its next turn and that is not nearer to the city than the gathering place, of these
+- While it gathers, a member goes to the gathering place and stays within 2 hexes of it, or within 4 of the city (with `out_of_sight` only within 2 of the gathering place, and a member
+  whose hex an enemy sees goes to the gathering place itself). A member decides as a member before it looks for a free city to take, since the city that it does not see looks free. With `Gun_use_policy::kept_back` a gun waits instead at the hex nearest to the
+  gathering place, within 6 hexes of it, that no enemy remembered in the last `remembered_turns` reaches in its next turn (with `out_of_sight` also out of sight) and that is not nearer to the city than the gathering place, of these
   where it stands, then the farthest from the city (`find_gun_wait_hex()`); like the other members when no such hex is found. The group goes on when the gathered fighters and guns are worth `siege_force_ratio` times the cost and are at least
   2 fighters, or after 10 turns when they are worth the cost.
-- Then each fighter takes a neighbor hex of the city that no other member goes to, the one with the best way first, so that no unit in the city repairs (rule R23); a gun goes to its hex to fire from
+- Then each fighter takes a neighbor hex of the city that no other member goes to, the one with the best way first, so that no unit in the city repairs (rule R23). With `out_of_sight` the fighters come in
+  together: at the start of each turn the group takes the turns to the city of its slowest fighter that is at most 3 turns away (`Siege_group::ring_turns`), and a fighter with fewer turns waits where it
+  stands while no enemy sees it. A gun goes to its hex to fire from
   (`find_firing_hex()`). With `Gun_position_policy::safe_and_far` (`gun_position`) a siege gun that fires at a city, in a group or not, takes among the hexes in its range one that no enemy remembered in the last
   `remembered_turns` reaches in its next turn (`get_threat()` at most `least_value`), then the farthest from the city, then the one with the best way; the least threatened one when no hex is safe.
   While no own unit sees the city, or no hex to fire from has a way, a gun of a group waits as while gathering, instead of coming into its own vision range. `Gun_position_policy::nearest` takes the hex with the best way. The attacks and shots are those of all units: the valuation counts the damage in a besieged city in full, and the guns fire first since shots lose nothing. A member with an enemy
   within 3 hexes that pays to attack (`plan_approach()`) attacks that one first. When the city is empty a member takes it as a free city, and a carrier does what other aircraft do.
 - The group ends when the city is own (`taken`), when its members lost more production time than the city is worth (`given_up`), and after 60 turns, 20 turns of gathering or 10 without members (`dropped`).
   Its units are free for the other plans then. `get_sieges()` has the groups and `get_siege_counts()` how they ended.
+
+Scouts, with `Scout_policy::fast_and_far` (`scouts`, the default; `play/bot_scouts.cpp`); `make_settings_without_scouts()` is the bot without them:
+
+- The bot keeps one scout for each `cities_per_scout` (4) own cities, at least one and at most `most_scouts` (3). How well a type scouts is `get_scout_score()`: the hexes it sees ((2 vision + 1)),
+  times the square of the hexes it moves in a turn (move points, a land unit at 15 a hex), for its production time; a city, a builder, a siege gun, a type that neither walks nor flies and one whose attack on
+  land units is below 2 (a transport) scores 0. With the shipped types the best one that the technology allows (`choose_scout_type()`) is Mech Inf at first and the Fighter later; the tanks score the least of
+  the land units.
+- Once in a turn the bot drops the scouts it lost and takes free units (as for a siege group) whose type scores at least 0.75 of the best one, the best first. The scouts that are still missing are a demand of
+  the best type. Scouts are no members of siege groups, no cargo for crossings, and count as no capturers for the capture demands.
+- A scout in an own city stays until it is repaired, and one with less than 2 of 3 of its hit points goes home. It takes a free city next to it that no enemy reaches. In reach of a remembered enemy
+  (`get_threat()` more than `least_value`) it goes home. Otherwise it goes to the hex that it has not seen for longest, of those that it can enter and has a way to: the turns since an own view
+  showed the hex, 1000 more for a hex beside an unknown one, divided by 1 + its distance to the expected enemy (the nearest remembered enemy city, else the nearest remembered enemy) over 6, and by
+  1 + the turns of the way. Of the 8 best that are no target of another scout within 4 hexes, it takes the first that no enemy reaches. A step that comes into the reach of an enemy is not made; the target is then
+  left for 10 turns and another one taken.
 
 Hiding, disbanding and shelling are values of `Bot_settings` too; `make_plain_settings()` is the bot without them, and without crossing water.
 
@@ -753,7 +775,7 @@ way and stays next to it; attacks and shots are its own as for every unit.
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
 disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
 firing (`Fire_policy::never`) and without ways, and log the wins, the units lost to terrain and to empty tanks, what was built and the time per command. The disabled tests
-`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`, `product_keeping` `Product_change_policy::clearly_better` against `any_better`, `production_by_plan` `Demand_policy::by_plan` against `per_city`, `siege` `Siege_policy::groups` against `never` (it logs how the sieges ended), `carriers` `Carrier_policy::air_base` against `never`, `escorts` `Escort_policy::warships` against `never`; they log how often cities changed their products and the progress that cost, and how often aircraft boarded and left ships. On the island map (`File`) the games have the parameters of a new game. They have maps for what is rare: a
+`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`, `product_keeping` `Product_change_policy::clearly_better` against `any_better`, `production_by_plan` `Demand_policy::by_plan` against `per_city`, `siege` `Siege_policy::groups` against `never` (it logs how the sieges ended, how many groups an enemy saw while they gathered, of these how many within 2 hexes of the gathering place, and the scouts taken and lost), `scouts` `Scout_policy::fast_and_far` against `never`, `staging` `Staging_policy::out_of_sight` against `near_city`, `carriers` `Carrier_policy::air_base` against `never`, `escorts` `Escort_policy::warships` against `never`; they log how often cities changed their products and the progress that cost, and how often aircraft boarded and left ships. On the island map (`File`) the games have the parameters of a new game. They have maps for what is rare: a
 sea with ports on both shores, the same with submarines and large ships from the start, rivers with bridges, and a start with 230 units for each player. `building`, `digging`, `roads` and `bridges`
 play against `make_settings_without_building()`; `Strait` has shallow water that heavy units need a bridge for. `File` is the map that `HEXTILES_MAP` names, played with the `Game_parameters` of a new game. `Generated` (`play/test/generated_map.hpp`) is a map of its own for each `HEXTILES_GAMES_PER_MAP` seeds (8 without it): one to three land masses joined by land, lakes, a coast, sometimes a river with bridges and patches of forest, mountain, rough land and swamp, 36 x 28 to 56 x 42 hexes, with cities in proportion to its land; the other maps are the same in every game, and the seed only places their cities. `HEXTILES_FIRST_SEED` and
 `HEXTILES_SEED_COUNT` divide the games among processes. The disabled tests `Bot_crossing_comparison.*` play the shipped islands and generated ones, the bot against itself and against the bot that stays on its land, and log
@@ -1432,9 +1454,9 @@ comparison maps (Small_map, Continent, Sea, River, File: the map that `HEXTILES_
 `HEXTILES_FIRST_SEED` and `HEXTILES_SEED_COUNT`, 2000 turns at most, and appends one JSON line per game to the file that
 `HEXTILES_BALANCE_OUTPUT` names: the definitions, map, seed, winner and last turn, for each player the types it built and lost
 in battles, the turn and the player of the first sight of an enemy unit or city (`contact`), the cities of each player at the start of the first turn with attacks (`early_cities`), the sieges of
-each player as started, ringed, taken, given up and dropped (`sieges`), and each attack and shot as attacker type, the defender type with the most hit points, ranged, city in the
+each player as started, ringed, taken, given up, dropped, seen by an enemy while they gathered, and seen with a member within 2 hexes of the gathering place (`sieges`), the scouts of each player as taken and lost (`scouts`), and each attack and shot as attacker type, the defender type with the most hit points, ranged, city in the
 target hex, the share of the full hit points that each side lost (a destroyed unit loses all of them), and that share of the
-strongest defender alone. Run it with
+strongest defender alone. `HEXTILES_BOT_SETTINGS` is `without_scouts`, `without_staging` or `without_b5` (both) for a bot without these parts. Run it with
 `--gtest_also_run_disabled_tests`; a Release build plays a game on the land maps in well under a second.
 
 ## Unit types of the tests

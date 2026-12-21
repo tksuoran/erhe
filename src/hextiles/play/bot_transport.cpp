@@ -229,7 +229,8 @@ void Bot::collect_cargo()
         const Unit_type& type = m_tiles.get_unit_type(unit.type);
         if (
             (unit.player != m_player) || (unit.carrier != no_unit_id) || (type.battle_type != Battle_type::bit_ground) || (type.city_size > 0) ||
-            (unit.building != Building::none) || is_assigned(unit.id) || is_needed_in_city(unit) || (find_siege(unit.id) != nullptr)
+            (unit.building != Building::none) || is_assigned(unit.id) || is_needed_in_city(unit) || (find_siege(unit.id) != nullptr) ||
+            m_scouts.contains(unit.id)
         ) {
             continue;
         }

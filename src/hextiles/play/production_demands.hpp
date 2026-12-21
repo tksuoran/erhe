@@ -37,6 +37,7 @@ enum class Demand_source : unsigned int {
     capture,
     building,
     siege,
+    scout,
     other
 };
 
@@ -118,6 +119,13 @@ private:
 
 // Fires at cities from a distance and takes more from them than from units
 [[nodiscard]] auto is_siege_gun(const Unit_type& unit_type) -> bool;
+
+// How well a type scouts: the hexes it sees and the square of the hexes it moves in a turn, for its production time; 0 for a type
+// that makes no scout (doc/hextiles.md "Bot")
+[[nodiscard]] auto get_scout_score(const Unit_type& unit_type) -> double;
+
+// The type that the technology of the player allows with the best get_scout_score(); Unit_none for none
+[[nodiscard]] auto choose_scout_type(const Tiles& tiles, const Game_state& state, int player) -> unit_t;
 
 // The siege gun that the city makes that takes the most from a city for its production time; Unit_none for none
 [[nodiscard]] auto choose_siege_gun(const Tiles& tiles, const Game_state& state, int player, const Unit& city) -> unit_t;

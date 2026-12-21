@@ -310,6 +310,12 @@ builds fields). Before is the shipped state of 2026-12-21 without the package.
 Open: the guns at 13 / 12 with R23 let one Artillery and one unit beside the city wear a garrison down in 3 - 4 turns unless the defender comes out; lower them to 12 / 11
 if that becomes the usual way to take a city. A bridge can not be demolished from its own hex (rule R25); a demolition of a neighbor hex would need a command with a target.
 
+### Vision for scouting (2026-12-21)
+
+At the user's word ("Maybe helichop and mech inf could be balanced for scouting?"), for the scouts of the bot (B5): vision range in normal mode Mech Inf 2 -> 3, HeliChop 3 -> 4
+(`unit_types_v2.json`). Bot series, Debug, shipped types, seeds 1 - 32, both parts of B5 off, before and after the change: Mech Inf is 11 % and 10 % of the units built on the Continent,
+6 % and 6 % on Small_map; median end turn 62 and 69, 44 and 44. The change does not make the bot build more Mech Inf.
+
 ## Steps
 
 Each step is one commit; checks are the step's own test cases and script runs.

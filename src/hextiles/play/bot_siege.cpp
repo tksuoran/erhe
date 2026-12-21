@@ -2,6 +2,7 @@
 
 #include "building.hpp"
 #include "cargo.hpp"
+#include "danger_map.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
 
@@ -30,6 +31,7 @@ constexpr int      near_reach          = 2;    // enemies this near to the city 
 constexpr int      given_up_turns      = 20;   // until a target is chosen again
 constexpr int      dropped_turns       = 10;
 constexpr int      engage_distance     = 3;    // a member attacks an enemy this near instead of going on
+constexpr int      sync_turns          = 3;    // a fighter with a longer way to the ring is not waited for
 constexpr uint32_t light_bits          = 1u << Movement_type::bit_light_ground;
 constexpr uint32_t heavy_bits          = 1u << Movement_type::bit_heavy_ground;
 
@@ -145,11 +147,74 @@ auto Bot::get_garrison_cost(const Tile_coordinate city) const -> double
     return can_ring(city) ? cost : (cost * repair_factor);
 }
 
-// Out of reach of the city, on the side of the own city, where land units can come from there
+auto Bot::is_staging() const -> bool
+{
+    return m_settings.staging == Staging_policy::out_of_sight;
+}
+
+// Cities are remembered for good, other enemies for remembered_turns; each sees by the vision range of its mode
+auto Bot::is_out_of_sight(const Tile_coordinate position) const -> bool
+{
+    const Map& map = m_known.get_state().map;
+    for (const std::pair<const unit_id_t, Enemy_note>& entry : m_enemies.get_notes()) {
+        const Enemy_note& note    = entry.second;
+        const Unit_type&  type    = m_tiles.get_unit_type(note.type);
+        const bool        is_city = type.city_size > 0;
+        if (!is_city && ((m_turn - note.turn) > m_settings.remembered_turns)) {
+            continue;
+        }
+        const Mode_values values   = get_mode_values(type, note.mode);
+        const int         distance = map.distance(position, note.location);
+        if (distance <= values.vision_range) {
+            return false;
+        }
+        if (is_city) {
+            continue;
+        }
+        const int  steps = get_steps_in_turn(type, note.mode);
+        const int  range = has_ranged_attack(type, note.mode) ? values.range : 0;
+        if ((distance <= (steps + 1)) || ((range > 0) && (distance <= (steps + range)))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Out of reach of the city, on the side of the own city, where land units can come from there; with Staging_policy::out_of_sight
+// the nearest ring around the city that has such a hex out of sight of the remembered enemies
 auto Bot::find_gather_hex(const Tile_coordinate city, const Tile_coordinate home) -> std::optional<Tile_coordinate>
 {
     const Game_state& state = m_known.get_state();
     const uint32_t    bits  = m_regions.can_come_next_to(state, m_player, heavy_bits, home, city) ? heavy_bits : light_bits;
+    const auto is_place = [&](const Tile_coordinate position) -> bool {
+        if (!state.known_terrain[m_player].is_known(position) || ((get_terrain_type_at(m_tiles, state.map, position).move_type_allow_mask & bits) == 0u)) {
+            return false;
+        }
+        const bool is_near_enemy = std::any_of(
+            m_enemies.get_notes().begin(), m_enemies.get_notes().end(),
+            [&state, position](const std::pair<const unit_id_t, Enemy_note>& entry) -> bool { return state.map.distance(position, entry.second.location) <= 1; }
+        );
+        return !is_near_enemy && m_regions.can_connect(state, m_player, bits, home, position);
+    };
+    if (is_staging()) {
+        for (int radius = gather_distance; radius <= m_settings.staging_distance; ++radius) {
+            std::optional<Tile_coordinate> best;
+            state.map.hex_circle(
+                city, radius, radius,
+                [&](const Tile_coordinate position) -> void {
+                    if (best.has_value() && (state.map.distance(position, home) >= state.map.distance(best.value(), home))) {
+                        return;
+                    }
+                    if (is_out_of_sight(position) && is_place(position)) {
+                        best = position;
+                    }
+                }
+            );
+            if (best.has_value()) {
+                return best;
+            }
+        }
+    }
     for (const int radius : {gather_distance, gather_distance + 1, gather_distance - 1}) {
         std::optional<Tile_coordinate> best;
         state.map.hex_circle(
@@ -161,11 +226,7 @@ auto Bot::find_gather_hex(const Tile_coordinate city, const Tile_coordinate home
                 if (best.has_value() && (state.map.distance(position, home) >= state.map.distance(best.value(), home))) {
                     return;
                 }
-                const bool is_near_enemy = std::any_of(
-                    m_enemies.get_notes().begin(), m_enemies.get_notes().end(),
-                    [&state, position](const std::pair<const unit_id_t, Enemy_note>& entry) -> bool { return state.map.distance(position, entry.second.location) <= 1; }
-                );
-                if (!is_near_enemy && m_regions.can_connect(state, m_player, bits, home, position)) {
+                if (is_place(position)) {
                     best = position;
                 }
             }
@@ -182,7 +243,7 @@ auto Bot::is_free_for_siege(const Unit& unit) const -> bool
     const Unit_type& type = m_tiles.get_unit_type(unit.type);
     if (
         (unit.player != m_player) || (type.city_size > 0) || (unit.carrier != no_unit_id) || (unit.building != Building::none) || is_assigned(unit.id) ||
-        (find_siege(unit.id) != nullptr) || is_needed_in_city(unit)
+        (find_siege(unit.id) != nullptr) || is_needed_in_city(unit) || m_scouts.contains(unit.id)
     ) {
         return false;
     }
@@ -197,7 +258,7 @@ auto Bot::is_free_for_siege(const Unit& unit) const -> bool
 auto Bot::is_gathered(const Siege_group& group, const Unit& unit) const -> bool
 {
     const Map& map = m_known.get_state().map;
-    return (map.distance(unit.location, group.gather) <= gather_radius) || (map.distance(unit.location, group.target) <= gather_distance);
+    return (map.distance(unit.location, group.gather) <= gather_radius) || (!is_staging() && (map.distance(unit.location, group.target) <= gather_distance));
 }
 
 // The gathered members are worth enough against the garrison, or have waited long enough
@@ -445,6 +506,14 @@ void Bot::update_sieges()
         }
     }
     for (Siege_group& group : m_sieges) {
+        // A gathering place that an enemy has come to see moves
+        if (is_staging() && (group.phase == Siege_phase::gathering) && !is_out_of_sight(group.gather)) {
+            const Unit* const home = find_nearest_city(group.target);
+            const std::optional<Tile_coordinate> gather = (home != nullptr) ? find_gather_hex(group.target, home->location) : std::nullopt;
+            if (gather.has_value()) {
+                group.gather = gather.value();
+            }
+        }
         carry_guns(group); // states whether a carrier is wanted
         recruit(group);
         if ((group.phase == Siege_phase::gathering) && is_ready(group)) {
@@ -452,6 +521,7 @@ void Bot::update_sieges()
             group.phase_serial = m_serial;
             ++m_siege_counts.ringed;
         }
+        update_ring_turns(group);
     }
 }
 
@@ -490,7 +560,29 @@ void Bot::state_siege_demands()
     }
 }
 
-// The neighbor hex of the city that no other member goes to, the one with the best way first
+// The turns to the ring of the slowest fighter that is near it; with Staging_policy::out_of_sight
+void Bot::update_ring_turns(Siege_group& group)
+{
+    group.ring_turns = 0;
+    if (!is_staging() || (group.phase != Siege_phase::ring)) {
+        return;
+    }
+    const Game_state& state = m_known.get_state();
+    for (const Siege_member& member : group.members) {
+        const Unit* const unit = state.find_unit(member.unit);
+        if ((member.role != Siege_role::fighter) || (unit == nullptr) || (unit->carrier != no_unit_id)) {
+            continue;
+        }
+        m_routes.start(state, *unit, m_settings.path_mode, Refuel_place::own_city);
+        const std::optional<int> turns = get_way_turns(*unit, group.target);
+        if (turns.has_value() && (turns.value() <= sync_turns)) {
+            group.ring_turns = std::max(group.ring_turns, turns.value());
+        }
+    }
+}
+
+// The neighbor hex of the city that no other member goes to, the one with the best way first. With Staging_policy::out_of_sight
+// a fighter out of sight waits there while the slowest fighter needs more turns, so that they come in together.
 auto Bot::step_to_ring(const Unit& unit, const Siege_group& group) -> std::optional<Game_command>
 {
     const Game_state& state = m_known.get_state();
@@ -498,6 +590,12 @@ auto Bot::step_to_ring(const Unit& unit, const Siege_group& group) -> std::optio
     if (state.map.distance(unit.location, group.target) <= 1) {
         m_ring_claims.emplace_back(unit.id, unit.location);
         return std::nullopt;
+    }
+    if (is_staging() && (group.ring_turns > 1) && is_out_of_sight(unit.location)) {
+        const std::optional<int> turns = get_way_turns(unit, group.target);
+        if (turns.has_value() && (turns.value() < group.ring_turns)) {
+            return std::nullopt;
+        }
     }
     std::optional<Tile_coordinate> best;
     uint64_t                       best_way = std::numeric_limits<uint64_t>::max();
@@ -588,7 +686,7 @@ auto Bot::find_gun_wait_hex(const Unit& unit, const Siege_group& group) -> std::
     const int         gather_away = state.map.distance(group.gather, group.target);
     const auto is_safe = [this, &state, &unit](const Tile_coordinate position) -> bool {
         const terrain_t terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(position));
-        return get_threat(unit, position, terrain, m_settings.remembered_turns) <= m_settings.least_value;
+        return (!is_staging() || is_out_of_sight(position)) && (get_threat(unit, position, terrain, m_settings.remembered_turns) <= m_settings.least_value);
     };
     const bool is_behind = (state.map.distance(unit.location, group.gather) <= gather_radius) && (state.map.distance(unit.location, group.target) >= gather_away);
     if (is_behind && is_safe(unit.location)) {
@@ -632,6 +730,9 @@ auto Bot::wait_for_siege(const Unit& unit, const Siege_group& group) -> std::opt
         if (hex.has_value()) {
             return (hex.value() == unit.location) ? std::nullopt : step_along(unit, hex.value());
         }
+    }
+    if (is_gathered(group, unit) && is_staging() && (unit.location != group.gather) && !is_out_of_sight(unit.location)) {
+        return step_along(unit, group.gather);
     }
     return is_gathered(group, unit) ? std::nullopt : step_along(unit, group.gather);
 }

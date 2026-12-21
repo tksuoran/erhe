@@ -14,7 +14,8 @@ namespace hextiles {
 
 namespace {
 
-constexpr int typical_move_cost = 15; // of a hex, to count the turns of a way
+constexpr int typical_move_cost  = 15; // of a hex, to count the turns of a way
+constexpr int least_scout_attack = 2;  // against land units; a transport is no scout
 
 }
 
@@ -22,6 +23,38 @@ auto is_siege_gun(const Unit_type& unit_type) -> bool
 {
     return (unit_type.battle_type == Battle_type::bit_ground) && (unit_type.city_size == 0) && (unit_type.city_attack_modifier > 10) &&
         has_ranged_attack(unit_type, Unit_mode::normal);
+}
+
+auto get_scout_score(const Unit_type& unit_type) -> double
+{
+    const bool is_land_or_air = (unit_type.battle_type == Battle_type::bit_ground) || is_aircraft(unit_type);
+    const bool is_builder     = can_build(unit_type, Building::road) || can_build(unit_type, Building::field) || can_build(unit_type, Building::bridge);
+    if (
+        (unit_type.city_size > 0) || (unit_type.hit_points <= 0) || !can_be_produced(unit_type) || !is_land_or_air || is_builder || is_siege_gun(unit_type) ||
+        (unit_type.attack[Battle_type::bit_ground] < least_scout_attack)
+    ) {
+        return 0.0;
+    }
+    const Mode_values values = get_mode_values(unit_type, Unit_mode::normal);
+    const double      steps  = is_aircraft(unit_type) ? static_cast<double>(values.move_points) : (static_cast<double>(values.move_points) / static_cast<double>(typical_move_cost));
+    const double      seen   = static_cast<double>((2 * values.vision_range) + 1);
+    return (steps * steps * seen) / static_cast<double>(std::max(1, unit_type.production_time));
+}
+
+auto choose_scout_type(const Tiles& tiles, const Game_state& state, const int player) -> unit_t
+{
+    const int technology = get_usable_technology(state.players[static_cast<std::size_t>(player)].technology, state.parameters.technology_factor);
+    unit_t    best       = Unit_none;
+    double    best_score = 0.0;
+    for (unit_t type_id = 1; type_id < static_cast<unit_t>(tiles.get_unit_type_count()); ++type_id) {
+        const Unit_type& type  = tiles.get_unit_type(type_id);
+        const double     score = get_scout_score(type);
+        if ((type.tech_level <= technology) && (score > best_score)) {
+            best       = type_id;
+            best_score = score;
+        }
+    }
+    return best;
 }
 
 auto choose_siege_gun(const Tiles& tiles, const Game_state& state, const int player, const Unit& city) -> unit_t

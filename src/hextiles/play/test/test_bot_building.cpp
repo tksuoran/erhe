@@ -272,7 +272,7 @@ TEST_F(Bot_roads, a_settler_builds_the_fields_of_its_city_first_and_no_road_over
     static_cast<void>(add(0, settler, get_city_location(0)));
     EXPECT_EQ(count_city_fields(get_tiles(), state.map, get_city_location(0)), 0);
     const Game_state start = state;
-    Bot bot{get_tiles(), 1, 0};
+    Bot bot{get_tiles(), 1, 0, make_settings_without_scouts()};
     for (int turn = 0; turn < 15; ++turn) {
         static_cast<void>(play_turn(bot));
         for (Unit& unit : state.units) {
@@ -416,7 +416,9 @@ TEST_F(Bot_bridges, engineers_bridge_the_water_that_stops_the_heavy_units)
     const Game_state start = state;
     for (const bool is_building : {true, false}) {
         state = start;
-        Bot bot{get_tiles(), 1, 0, is_building ? Bot_settings{} : make_settings_without_building()};
+        Bot_settings settings = is_building ? Bot_settings{} : make_settings_without_building();
+        settings.scouts       = Scout_policy::never;
+        Bot bot{get_tiles(), 1, 0, settings};
         for (int turn = 0; turn < 25; ++turn) {
             static_cast<void>(play_turn(bot));
             for (Unit& unit : state.units) {

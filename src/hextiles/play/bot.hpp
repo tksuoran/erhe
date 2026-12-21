@@ -31,6 +31,14 @@ namespace hextiles {
 class Player_view;
 class Tiles;
 
+// The scouts of a Bot, with Scout_policy::fast_and_far
+class Scout_counts
+{
+public:
+    int recruited{0};
+    int lost     {0};
+};
+
 // Plays one seat from its Player_view only (doc/hextiles.md "Bot"). Decides one command at a time.
 class Bot
 {
@@ -52,6 +60,10 @@ public:
     // With Siege_policy::groups (bot_siege.cpp)
     [[nodiscard]] auto get_sieges     () const -> const std::vector<Siege_group>&;
     [[nodiscard]] auto get_siege_counts() const -> const Siege_counts&;
+
+    // With Scout_policy::fast_and_far (bot_scouts.cpp)
+    [[nodiscard]] auto get_scouts      () const -> const std::set<unit_id_t>&;
+    [[nodiscard]] auto get_scout_counts() const -> const Scout_counts&;
 
 private:
     enum class Goal_kind : unsigned int {
@@ -102,6 +114,14 @@ private:
     {
     public:
         Tile_coordinate location;
+        int             serial{0}; // of the turn
+    };
+
+    // Where a scout goes in the turn
+    class Scout_target
+    {
+    public:
+        Tile_coordinate target;
         int             serial{0}; // of the turn
     };
 
@@ -169,6 +189,7 @@ private:
     void state_capture_demands  ();
     void state_builder_demands  ();
     void state_siege_demands    ();
+    void state_scout_demands    ();
     auto choose_by_plan     (const Unit& city) -> unit_t;
     auto choose_for_demand  (const Unit& city, const Production_demand& demand) -> unit_t;
     auto accepts_demand     (const Unit& city, const Production_demand& demand) const -> bool;
@@ -318,6 +339,19 @@ private:
     auto find_gun_wait_hex  (const Unit& unit, const Siege_group& group) -> std::optional<Tile_coordinate>;
     auto wait_for_siege     (const Unit& unit, const Siege_group& group) -> std::optional<Game_command>; // at the gathering place
     auto step_to_free_city  (const Unit& unit) -> std::optional<Move_command>;    // an empty city next to the unit that no enemy reaches
+    auto is_out_of_sight    (Tile_coordinate position) const -> bool;             // of every remembered enemy, and out of its reach
+    auto is_staging         () const -> bool;                                     // Staging_policy::out_of_sight
+    void update_ring_turns  (Siege_group& group);
+
+    // Scouts (bot_scouts.cpp)
+    void update_scouts      ();                                                   // once in a turn
+    auto count_scouts_wanted() const -> int;
+    auto decide_scout       (const Unit& unit, bool& out_is_decided) -> std::optional<Game_command>;
+    auto find_scout_target  (const Unit& unit) -> std::optional<Tile_coordinate>; // m_routes is of the unit
+    auto find_expected_enemy(Tile_coordinate position) const -> std::optional<Tile_coordinate>;
+    auto get_seen_turn      (Tile_coordinate position) const -> int;              // 0 for never
+    auto is_threatened_at   (const Unit& unit, Tile_coordinate position) -> bool;
+    void note_seen          (const Player_view& view);
 
     // Escorts (bot_escorts.cpp)
     auto is_warship         (const Unit_type& type) const -> bool;
@@ -404,6 +438,13 @@ private:
     int                                                 m_siege_serial{0}; // of the turn when the groups were updated
     std::vector<std::pair<unit_id_t, Tile_coordinate>>  m_ring_claims;   // of the turn, the neighbor hex of a city that a member goes to
     std::vector<std::pair<double, unit_id_t>>           m_recruits;      // scratch, by distance
+    std::set<unit_id_t>                                 m_scouts;
+    std::map<unit_id_t, Scout_target>                   m_scout_targets;
+    Scout_counts                                        m_scout_counts;
+    int                                                 m_scout_serial{0}; // of the turn when the scouts were updated
+    std::vector<int>                                    m_seen_turns;    // of each hex, the last turn that an own view showed it
+    int                                                 m_seen_width{0};
+    std::vector<std::pair<double, Tile_coordinate>>     m_scout_candidates; // scratch
 
     // Of the command that is on its way
     unit_id_t m_pending_unit{no_unit_id};

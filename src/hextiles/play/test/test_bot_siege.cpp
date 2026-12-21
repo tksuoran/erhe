@@ -34,6 +34,12 @@ constexpr unit_t artillery = 25;
     return siege_tiles;
 }
 
+// The bot of B4: the units that a test places near the city are gathered, and none of them scouts
+[[nodiscard]] auto make_near_settings() -> Bot_settings
+{
+    return Bot_settings{.scouts = Scout_policy::never, .staging = Staging_policy::near_city};
+}
+
 }
 
 // Player 0 has its city in the west; player 1 its city in the east and a second one farther in the south east. All terrain is known to player 0.
@@ -184,7 +190,7 @@ TEST_F(Bot_siege, the_group_takes_the_neighbor_hexes_so_that_the_garrison_is_not
     }
     const unit_id_t guard = add(1, anti_tank, east);
     state.find_unit(guard)->hit_points = 3;
-    Bot bot{*tiles, 1, 0};
+    Bot bot{*tiles, 1, 0, make_near_settings()};
     static_cast<void>(play_turn(bot));
     ASSERT_EQ(bot.get_sieges().size(), 1u);
     EXPECT_EQ(bot.get_sieges().front().phase, Siege_phase::ring);
@@ -205,7 +211,7 @@ TEST_F(Bot_siege, guns_fire_before_the_attack)
     }
     const unit_id_t gun = add(0, artillery, Tile_coordinate{static_cast<coordinate_t>(east.x - 4), east.y});
     state.find_unit(infantry[1])->hit_points = 4;
-    Bot bot{*tiles, 1, 0};
+    Bot bot{*tiles, 1, 0, make_near_settings()};
     const std::vector<Game_command> commands = play_turn(bot);
     ASSERT_EQ(bot.get_siege_counts().ringed, 1);
     std::optional<std::size_t> first_shot;
@@ -239,13 +245,16 @@ TEST_F(Bot_siege, guns_fire_from_out_of_reach_of_the_garrison)
     const unit_id_t       gun = add(0, artillery, start);
     const Game_state      before = state;
     {
-        Bot nearest{*tiles, 1, 0, Bot_settings{.gun_position = Gun_position_policy::nearest, .siege_force_ratio = 0.1}};
+        Bot nearest{
+            *tiles, 1, 0,
+            Bot_settings{.gun_position = Gun_position_policy::nearest, .scouts = Scout_policy::never, .staging = Staging_policy::near_city, .siege_force_ratio = 0.1}
+        };
         static_cast<void>(play_turn(nearest));
         ASSERT_NE(state.find_unit(gun), nullptr);
         EXPECT_LE(state.map.distance(state.find_unit(gun)->location, east), 4); // the nearest firing hex, in reach
     }
     state = before;
-    Bot bot{*tiles, 1, 0, Bot_settings{.siege_force_ratio = 0.1}}; // the ring begins at once
+    Bot bot{*tiles, 1, 0, Bot_settings{.scouts = Scout_policy::never, .staging = Staging_policy::near_city, .siege_force_ratio = 0.1}}; // the ring begins at once
     static_cast<void>(play_turn(bot));
     ASSERT_EQ(bot.get_sieges().size(), 1u);
     EXPECT_NE(bot.get_sieges().front().phase, Siege_phase::gathering);
@@ -406,7 +415,7 @@ TEST_F(Bot_siege, a_member_takes_the_city_when_it_is_empty)
         static_cast<void>(add(0, mech_inf, near_east));
     }
     static_cast<void>(add(1, anti_tank, east));
-    Bot bot{*tiles, 1, 0};
+    Bot bot{*tiles, 1, 0, make_near_settings()};
     static_cast<void>(play_turn(bot));
     ASSERT_EQ(bot.get_sieges().size(), 1u);
     ASSERT_EQ(bot.get_sieges().front().phase, Siege_phase::ring);
@@ -445,6 +454,86 @@ TEST_F(Bot_siege, gives_up_when_its_losses_pass_the_worth_of_the_city)
     begin_turn(bot);
     EXPECT_EQ(bot.get_siege_counts().given_up, 1);
     EXPECT_TRUE(std::none_of(bot.get_sieges().begin(), bot.get_sieges().end(), [this](const Siege_group& other) -> bool { return other.target == east; }));
+}
+
+// The gathering place is where no remembered enemy sees it or reaches it in a turn
+TEST_F(Bot_siege, gathers_out_of_sight_and_reach_of_the_remembered_enemies)
+{
+    add_scouts();
+    static_cast<void>(add(1, infantry_unit_type, south_east)); // so that the nearer city is the target
+    const Tile_coordinate panzer_place{static_cast<coordinate_t>(east.x - 4), east.y}; // seen by the own infantry at 12,4
+    static_cast<void>(add(1, heavy_panzer, panzer_place));
+    const Unit_type& city_type    = tiles->get_unit_type(state.find_unit(cities[1])->type);
+    const Unit_type& panzer_type  = tiles->get_unit_type(heavy_panzer);
+    const int        panzer_reach = std::max(panzer_type.vision_range[0], (panzer_type.move_points[0] / 15) + 1);
+    {
+        Bot bot{*tiles, 1, 0, Bot_settings{.scouts = Scout_policy::never}};
+        begin_turn(bot);
+        ASSERT_EQ(bot.get_sieges().size(), 1u);
+        EXPECT_EQ(bot.get_sieges().front().target, east);
+        const Tile_coordinate gather = bot.get_sieges().front().gather;
+        EXPECT_GT(state.map.distance(gather, east), city_type.vision_range[0]);
+        EXPECT_GT(state.map.distance(gather, panzer_place), panzer_reach);
+    }
+    Bot near_city{*tiles, 1, 0, make_near_settings()};
+    begin_turn(near_city);
+    ASSERT_EQ(near_city.get_sieges().size(), 1u);
+    EXPECT_EQ(near_city.get_sieges().front().target, east);
+    EXPECT_LE(state.map.distance(near_city.get_sieges().front().gather, east), city_type.vision_range[0]);
+}
+
+// Two Mech Inf at the gathering place wait for an Infantry that needs a turn more, then they go in together
+TEST_F(Bot_siege, a_group_does_not_move_in_until_it_can_close_the_ring)
+{
+    const Bot_settings    settings{.scouts = Scout_policy::never};
+    const Tile_coordinate spotter_place{static_cast<coordinate_t>(east.x - 2), east.y};
+    const unit_id_t       spotter = add(0, infantry_unit_type, spotter_place);
+    Player_view           view;
+    make_player_view(*tiles, state, 0, events, view);
+    state.units.erase(std::find_if(state.units.begin(), state.units.end(), [spotter](const Unit& unit) -> bool { return unit.id == spotter; }));
+    Tile_coordinate gather;
+    {
+        Bot probe{*tiles, 1, 0, settings};
+        probe.on_view(view); // remembers the city, which nobody sees any more
+        begin_turn(probe);
+        ASSERT_EQ(probe.get_sieges().size(), 1u);
+        gather = probe.get_sieges().front().gather;
+    }
+    ASSERT_GT(state.map.distance(gather, east), 4);
+    const unit_id_t fast_a = add(0, mech_inf, gather);
+    const unit_id_t fast_b = add(0, mech_inf, gather);
+    // The neighbor hex of the gathering place with the longest way to the city
+    Tile_coordinate slow_place = gather;
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        const Tile_coordinate next = state.map.neighbor(gather, direction);
+        if (state.map.distance(next, east) > state.map.distance(slow_place, east)) {
+            slow_place = next;
+        }
+    }
+    static_cast<void>(add(0, infantry_unit_type, slow_place));
+    const auto count_near = [this]() -> int {
+        return static_cast<int>(
+            std::count_if(
+                state.units.begin(), state.units.end(),
+                [this](const Unit& unit) -> bool { return (unit.player == 0) && !is_city(*tiles, unit) && (state.map.distance(unit.location, east) <= 1); }
+            )
+        );
+    };
+    Bot bot{*tiles, 1, 0, settings};
+    bot.on_view(view);
+    static_cast<void>(play_turn(bot));
+    ASSERT_EQ(bot.get_sieges().size(), 1u);
+    EXPECT_EQ(bot.get_sieges().front().phase, Siege_phase::ring);
+    EXPECT_GT(bot.get_sieges().front().ring_turns, 1);
+    EXPECT_EQ(state.find_unit(fast_a)->location, gather); // out of sight, while the Infantry needs more turns
+    EXPECT_EQ(state.find_unit(fast_b)->location, gather);
+    int first_count = count_near();
+    for (int turn = 1; (turn < 8) && (first_count == 0); ++turn) {
+        end_enemy_round();
+        static_cast<void>(play_turn(bot));
+        first_count = count_near();
+    }
+    EXPECT_GE(first_count, 2);
 }
 
 } // namespace hextiles::test

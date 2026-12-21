@@ -617,21 +617,34 @@ auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optio
             return step;
         }
     }
-    if (is_bot_capturer(type, m_settings.gun_use)) {
-        const std::optional<Move_command> capture_step = plan_goal_step(unit, Goal_kind::capture, Goal_kind::capture);
-        if (capture_step.has_value()) {
-            return capture_step;
+    bool is_decided = false;
+    const std::optional<Game_command> scout_step = decide_scout(unit, is_decided);
+    if (is_decided) {
+        return scout_step;
+    }
+    const auto capture = [this, &unit, &type]() -> std::optional<Move_command> {
+        if (is_bot_capturer(type, m_settings.gun_use)) {
+            return plan_goal_step(unit, Goal_kind::capture, Goal_kind::capture);
         }
-    } else if (is_capturer(type)) {
-        const std::optional<Move_command> capture_step = step_to_free_city(unit);
+        return is_capturer(type) ? step_to_free_city(unit) : std::nullopt;
+    };
+    // A member of a group that gathers out of sight would take the city it does not see for a free one
+    const bool is_siege_first = is_staging() && (find_siege(unit.id) != nullptr);
+    if (!is_siege_first) {
+        const std::optional<Move_command> capture_step = capture();
         if (capture_step.has_value()) {
             return capture_step;
         }
     }
-    bool is_decided = false;
     const std::optional<Game_command> siege_step = decide_siege(unit, is_decided);
     if (is_decided) {
         return siege_step;
+    }
+    if (is_siege_first) {
+        const std::optional<Move_command> capture_step = capture();
+        if (capture_step.has_value()) {
+            return capture_step;
+        }
     }
     if (is_safer_hidden(unit) || is_busy_building(unit)) {
         return std::nullopt;

@@ -501,7 +501,9 @@ TEST_F(Bot_crossing, without_the_setting_it_stays_at_home)
     add_free_city(target);
     static_cast<void>(add(0, ship_type, {8, 8}));
     static_cast<void>(add(0, infantry_unit_type, home_city));
-    Bot bot{get_tiles(), 1, 0, make_settings_without_crossing()};
+    Bot_settings settings = make_settings_without_crossing();
+    settings.scouts       = Scout_policy::never; // a scout would find and take the enemy city
+    Bot bot{get_tiles(), 1, 0, settings};
     play(bot, 30, [this]() -> bool { return has_own_city_at(target); });
     EXPECT_EQ(load_count, 0);
 }
@@ -512,7 +514,7 @@ TEST_F(Bot_crossing, uses_an_idle_ship)
     add_free_city(target);
     static_cast<void>(add(0, ship_type, {8, 8}));
     static_cast<void>(add(0, infantry_unit_type, home_city));
-    Bot bot{get_tiles(), 1, 0};
+    Bot bot{get_tiles(), 1, 0, make_settings_without_scouts()};
     play(bot, 30, [this]() -> bool { return has_own_city_at(target); });
     EXPECT_TRUE(has_own_city_at(target));
     EXPECT_EQ(count_units(ship_type), 1);

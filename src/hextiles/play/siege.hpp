@@ -41,6 +41,7 @@ public:
     double                    cost {0.0};        // to take it, when it was chosen
     double                    lost {0.0};        // production time of the members lost
     bool                      wants_carrier{false}; // a gun has a long way
+    int                       ring_turns{0};     // of the slowest fighter near the ring, with Staging_policy::out_of_sight; the others wait for it
     std::vector<Siege_member> members;
 };
 

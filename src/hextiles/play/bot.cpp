@@ -158,6 +158,9 @@ void Bot::on_view(const Player_view& view)
     }
     m_enemies.add_damage(view);
     m_enemies.update(m_tiles, view);
+    if (is_own_turn && (m_settings.scouts != Scout_policy::never)) {
+        note_seen(view);
+    }
 }
 
 auto Bot::next_command(const Player_view& view) -> Game_command
@@ -178,6 +181,9 @@ auto Bot::next_command(const Player_view& view) -> Game_command
 
     if (m_siege_serial != m_serial) {
         update_sieges();
+    }
+    if (m_scout_serial != m_serial) {
+        update_scouts();
     }
     std::optional<Game_command> first = next_production();
     if (!first.has_value()) {

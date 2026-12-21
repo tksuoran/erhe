@@ -116,6 +116,16 @@ enum class Gun_use_policy : unsigned int {
     kept_back           // siege guns take only an empty city next to them, wait out of reach, idle in own cities (doc/hextiles.md "Siege groups")
 };
 
+enum class Scout_policy : unsigned int {
+    never = 0,
+    fast_and_far // a few cheap fast units with good vision look where the bot has not looked for longest, out of reach of the enemies (doc/hextiles.md "Bot")
+};
+
+enum class Staging_policy : unsigned int {
+    near_city = 0, // siege groups gather 4 hexes from the city
+    out_of_sight   // where no remembered enemy sees or reaches them, as near to the city as that allows, and they go in together (doc/hextiles.md "Bot")
+};
+
 // How a Bot decides (doc/hextiles.md "Bot"). Worths are in production time.
 class Bot_settings
 {
@@ -142,6 +152,8 @@ public:
     Siege_policy      siege            {Siege_policy::groups};
     Gun_position_policy gun_position   {Gun_position_policy::safe_and_far};
     Gun_use_policy    gun_use          {Gun_use_policy::kept_back};
+    Scout_policy      scouts           {Scout_policy::fast_and_far};
+    Staging_policy    staging          {Staging_policy::out_of_sight};
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this
@@ -173,7 +185,22 @@ public:
     int               siege_fighters   {4};    // land units that a group asks the cities for
     int               siege_guns       {2};    // the same of siege guns
     double            siege_force_ratio{1.5};  // of the worth of the gathered members to the garrison, before the ring
+    int               cities_per_scout {4};    // one scout for so many own cities, at least one
+    int               most_scouts      {3};
+    int               staging_distance {10};   // the farthest gathering place from the city, with Staging_policy::out_of_sight
 };
+
+// The bot without scouts
+[[nodiscard]] inline auto make_settings_without_scouts() -> Bot_settings
+{
+    return Bot_settings{.scouts = Scout_policy::never};
+}
+
+// The bot whose siege groups gather near the city, in sight of it
+[[nodiscard]] inline auto make_settings_without_staging() -> Bot_settings
+{
+    return Bot_settings{.staging = Staging_policy::near_city};
+}
 
 // The bot without siege groups
 [[nodiscard]] inline auto make_settings_without_siege() -> Bot_settings

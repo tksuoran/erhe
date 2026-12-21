@@ -78,7 +78,7 @@ protected:
         for (const unit_t type : enemy_types) {
             static_cast<void>(add(1, type, Tile_coordinate{2, y++}));
         }
-        Bot         bot{get_tiles(), 1, 0};
+        Bot         bot{get_tiles(), 1, 0, make_settings_without_scouts()}; // a scout is a demand of its own
         Player_view view;
         make_player_view(get_tiles(), state, 0, {}, view);
         EXPECT_GE(view.enemy_units.size(), enemy_types.size());
@@ -162,14 +162,14 @@ TEST_F(Bot_decision, the_type_in_production_matters_only_with_progress)
             Unit& city = *state.find_unit(cities[0]);
             city.production          = running;
             city.production_progress = progress;
-            Bot         bot{get_tiles(), 1, 0, Bot_settings{.product_change = Product_change_policy::any_better}};
+            Bot         bot{get_tiles(), 1, 0, Bot_settings{.product_change = Product_change_policy::any_better, .scouts = Scout_policy::never}};
             Player_view view;
             make_player_view(get_tiles(), state, 0, {}, view);
             bot.on_view(view);
             const Game_command                  command    = bot.next_command(view);
             const Set_production_command* const production = std::get_if<Set_production_command>(&command);
             wanted.push_back((production != nullptr) ? production->type : running);
-            Bot keeping_bot{get_tiles(), 1, 0};
+            Bot keeping_bot{get_tiles(), 1, 0, make_settings_without_scouts()};
             keeping_bot.on_view(view);
             const Game_command                  kept_command = keeping_bot.next_command(view);
             const Set_production_command* const kept_production = std::get_if<Set_production_command>(&kept_command);
@@ -477,7 +477,7 @@ protected:
         state.known_terrain[0].learn(position, state.map.get_terrain_tile(position));
     }
 
-    [[nodiscard]] auto find_first_step(const unit_id_t unit, const Bot_settings& settings = Bot_settings{}) -> std::optional<Tile_coordinate>
+    [[nodiscard]] auto find_first_step(const unit_id_t unit, const Bot_settings& settings = make_settings_without_scouts()) -> std::optional<Tile_coordinate>
     {
         Bot         bot{get_tiles(), 1, 0, settings};
         Player_view view;
@@ -545,7 +545,9 @@ TEST_F(Bot_way, an_aircraft_turns_back_by_the_way_to_a_city_with_room)
     const unit_id_t aircraft = add(0, fighter, {0, 8});
     state.find_unit(aircraft)->fuel = 8; // 4 to the full city, 6 to the other one and 2 to spare
     EXPECT_EQ(find_first_step(aircraft), (Tile_coordinate{0, 9}));
-    EXPECT_EQ(find_first_step(aircraft, make_distance_settings()).value_or(Tile_coordinate{0, 7}), (Tile_coordinate{0, 7}));
+    Bot_settings distance_settings = make_distance_settings();
+    distance_settings.scouts        = Scout_policy::never;
+    EXPECT_EQ(find_first_step(aircraft, distance_settings).value_or(Tile_coordinate{0, 7}), (Tile_coordinate{0, 7}));
 }
 
 // Hiding, disbanding and shelling. Only the units that a test adds and the cities are there.

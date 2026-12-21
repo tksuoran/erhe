@@ -10,6 +10,7 @@
 #include "rule_helpers.hpp"
 #include "replay.hpp"
 #include "state_hash.hpp"
+#include "vision.hpp"
 #include "stream.hpp"
 
 #include <algorithm>
@@ -19,6 +20,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -122,6 +124,9 @@ public:
     int                                                 contact_player{no_player}; // who saw it
     std::array<int, max_player_count>                   early_cities  {}; // at the start of the first turn with attacks
     std::array<Siege_counts, max_player_count>          sieges;
+    std::array<int, max_player_count>                   seen_sieges{}; // groups that an enemy saw while they gathered
+    std::array<int, max_player_count>                   seen_at_gather{}; // of these, the groups seen at their gathering place
+    std::array<Scout_counts, max_player_count>          scouts;
 };
 
 constexpr int covered_distance = 4;
@@ -336,6 +341,8 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
     std::vector<Game_event> events;
     Player_view             view;
     Command_result          last_result = Command_result::ok;
+    std::array<std::set<std::pair<int, Tile_coordinate>>, max_player_count> seen_groups; // by start and target
+    std::array<std::set<std::pair<int, Tile_coordinate>>, max_player_count> seen_at_gather;
     out_game.hashes.push_back(get_state_hash(state));
     while ((state.winner == no_player) && (state.turn <= turn_limit)) {
         const int player = state.current_player;
@@ -359,6 +366,22 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
         count_use(state, view, command, out_game.uses[static_cast<std::size_t>(player)]);
         if (std::holds_alternative<End_round_command>(command)) {
             add_covered_units(state, player, covered_units);
+            const uint32_t own_bit = 1u << static_cast<uint32_t>(player);
+            for (const Siege_group& group : bots[static_cast<std::size_t>(player)].get_sieges()) {
+                if (group.phase != Siege_phase::gathering) {
+                    continue;
+                }
+                for (const Siege_member& member : group.members) {
+                    const Unit* const unit = state.find_unit(member.unit);
+                    if ((unit != nullptr) && ((get_witness_mask(get_tiles(), state, *unit) & ~own_bit) != 0u)) {
+                        seen_groups[static_cast<std::size_t>(player)].emplace(group.start_serial, group.target);
+                        if (state.map.distance(unit->location, group.gather) <= 2) { // the gathering radius of bot_siege.cpp
+                            seen_at_gather[static_cast<std::size_t>(player)].emplace(group.start_serial, group.target);
+                        }
+                        break;
+                    }
+                }
+            }
         }
         Battle_snapshot      snapshot;
         const bool           is_battle = take_battle_snapshot(state, player, command, snapshot);
@@ -402,7 +425,10 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
         }
     }
     for (std::size_t player = 0; player < bots.size(); ++player) {
-        out_game.sieges[player] = bots[player].get_siege_counts();
+        out_game.sieges[player]      = bots[player].get_siege_counts();
+        out_game.seen_sieges[player] = static_cast<int>(seen_groups[player].size());
+        out_game.seen_at_gather[player] = static_cast<int>(seen_at_gather[player].size());
+        out_game.scouts[player]      = bots[player].get_scout_counts();
     }
     for (const Unit& unit : state.units) {
         const bool is_stuck = (get_tiles().get_unit_type(unit.type).fuel > 0) && (unit.fuel == 0);
@@ -751,6 +777,9 @@ public:
     std::array<int, 2>                   stuck_counts  {};
     std::array<Feature_uses, 2>          uses;
     std::array<Siege_counts, 2>          sieges{};
+    std::array<int, 2>                   seen_sieges{};
+    std::array<int, 2>                   seen_at_gather{};
+    std::array<Scout_counts, 2>          scouts{};
 };
 
 void compare(const Map_kind kind, const Bot_settings& opponent, const int seed_count, Comparison_result& out, const Bot_settings& challenger = Bot_settings{}, const int first_seed = 1)
@@ -784,6 +813,10 @@ void compare(const Map_kind kind, const Bot_settings& opponent, const int seed_c
                 out.sieges[side].taken    += game.sieges[seat].taken;
                 out.sieges[side].given_up += game.sieges[seat].given_up;
                 out.sieges[side].dropped  += game.sieges[seat].dropped;
+                out.seen_sieges[side]     += game.seen_sieges[seat];
+                out.seen_at_gather[side]  += game.seen_at_gather[seat];
+                out.scouts[side].recruited += game.scouts[seat].recruited;
+                out.scouts[side].lost      += game.scouts[seat].lost;
                 for (const std::pair<const unit_t, int>& entry : game.built[seat]) {
                     out.built[side][entry.first] += entry.second;
                 }
@@ -821,7 +854,8 @@ void log_comparison(const std::string& name, const Comparison_result& result)
         GTEST_LOG_(INFO) << bot << describe_uses(result.uses[side]);
         const Siege_counts& sieges = result.sieges[side];
         GTEST_LOG_(INFO) << bot << "sieges started " << sieges.started << ", ringed " << sieges.ringed << ", taken " << sieges.taken << ", given up " << sieges.given_up
-                         << ", dropped " << sieges.dropped;
+                         << ", dropped " << sieges.dropped << ", seen while gathering " << result.seen_sieges[side] << " (at the gathering place " << result.seen_at_gather[side] << "); scouts " << result.scouts[side].recruited
+                         << ", lost " << result.scouts[side].lost;
     }
 }
 
@@ -1052,6 +1086,18 @@ TEST_P(Bot_feature_comparison, DISABLED_gun_position)
     compare_with("Gun position", Bot_settings{.gun_position = Gun_position_policy::nearest}, Bot_settings{});
 }
 
+// Scouts, against the bot without them
+TEST_P(Bot_feature_comparison, DISABLED_scouts)
+{
+    compare_with("Scouts", make_settings_without_scouts(), Bot_settings{});
+}
+
+// Siege groups that gather out of sight and go in together, against groups that gather near the city
+TEST_P(Bot_feature_comparison, DISABLED_staging)
+{
+    compare_with("Staging", make_settings_without_staging(), Bot_settings{});
+}
+
 // Siege guns that take no cities, wait out of reach and idle in own cities, against guns used like capturers
 TEST_P(Bot_feature_comparison, DISABLED_gun_use)
 {
@@ -1110,6 +1156,26 @@ TEST(Bot_comparison, DISABLED_games_of_the_old_bot_against_itself)
     }
 }
 
+// HEXTILES_BOT_SETTINGS: without_scouts, without_staging or without_b5; the bot with everything without it
+[[nodiscard]] auto get_series_settings() -> Bot_settings
+{
+    const char* const name = std::getenv("HEXTILES_BOT_SETTINGS");
+    const std::string text = (name != nullptr) ? std::string{name} : std::string{};
+    if (text == "without_scouts") {
+        return make_settings_without_scouts();
+    }
+    if (text == "without_staging") {
+        return make_settings_without_staging();
+    }
+    if (text == "without_b5") {
+        Bot_settings settings = make_settings_without_scouts();
+        settings.staging      = Staging_policy::near_city;
+        return settings;
+    }
+    EXPECT_TRUE(text.empty()) << "HEXTILES_BOT_SETTINGS " << text;
+    return Bot_settings{};
+}
+
 // The balance of the unit types (doc/plans/hextiles_balance.md B3): the bot against itself, one JSON line per game.
 // HEXTILES_BALANCE_OUTPUT names the file, HEXTILES_FIRST_SEED and HEXTILES_SEED_COUNT the games, HEXTILES_TEST_UNIT_TYPES the definitions.
 class Balance_series : public testing::TestWithParam<Map_kind>
@@ -1127,13 +1193,14 @@ TEST_P(Balance_series, DISABLED_bot_against_itself)
     const std::vector<Crowd> crowds     = make_comparison_crowds(kind);
     const int                first_seed = get_number("HEXTILES_FIRST_SEED", 1);
     const int                seed_count = get_number("HEXTILES_SEED_COUNT", 10);
+    const Bot_settings       settings   = get_series_settings();
     const auto name_of = [](const unit_t type) -> std::string { return get_tiles().get_unit_type(type).name; };
     for (int seed = first_seed; seed < (first_seed + seed_count); ++seed) {
         const uint64_t game_seed = static_cast<uint64_t>(seed);
         Bot_game              game;
         const Map             map        = make_comparison_map(kind, game_seed);
         const Game_parameters parameters = make_comparison_parameters(kind, game_seed, map);
-        play_bots(map, parameters, 2, game_seed, 2000, game, {}, crowds);
+        play_bots(map, parameters, 2, game_seed, 2000, game, std::vector<Bot_settings>(2, settings), crowds);
         ASSERT_FALSE(HasFatalFailure());
         nlohmann::json line{
             {"definitions", (unit_types != nullptr) ? unit_types : "tests"}, {"map", c_str(kind)}, {"seed", seed},
@@ -1148,7 +1215,8 @@ TEST_P(Balance_series, DISABLED_bot_against_itself)
             line["built"].push_back(built);
             line["lost"].push_back(lost);
             const Siege_counts& sieges = game.sieges[player];
-            line["sieges"].push_back(nlohmann::json::array({sieges.started, sieges.ringed, sieges.taken, sieges.given_up, sieges.dropped}));
+            line["sieges"].push_back(nlohmann::json::array({sieges.started, sieges.ringed, sieges.taken, sieges.given_up, sieges.dropped, game.seen_sieges[player], game.seen_at_gather[player]}));
+            line["scouts"].push_back(nlohmann::json::array({game.scouts[player].recruited, game.scouts[player].lost}));
         }
         nlohmann::json battles = nlohmann::json::array();
         for (const Battle_record& battle : game.battles) {
