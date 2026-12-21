@@ -3570,7 +3570,7 @@ def play_agents(host, agents, roles, turn_limit, is_done=lambda: False, hooks=No
 def end_game_by_resignation(order, roles, notes):
     """A game that takes too long: the one that does not attack resigns."""
     loser = next((agent for agent in order if roles[agent.name] != "attacker"), order[1])
-    text = loser.call("wait", {"timeout_s": 50})[1]
+    text = loser.call("wait", {"timeout_s": 50}, timeout=AGENT_LINE_TIMEOUT_S + 50)[1]
     is_error, text = loser.call("command", {"commands": ["resign"]})
     notes.append(f"{loser.name} resigns: {text!r}")
     return loser
