@@ -572,7 +572,7 @@ production, it builds a type that can capture; otherwise any type without cargo 
 without the oracle, below, when no type helps). Among these
 the best has the highest sum over the enemy types seen: what it destroys for its production time in single fights of
 new units, weighted by the production time of the enemies of the type that it can come next to, and less when own units
-answer that type already. A type that can fire is also valued by the shots of a round, with half of the attacks on it, and the
+answer that type already (`Production_plan::per_city`; with `all_cities` also what the other cities make, which did not win yet). A type that can fire is also valued by the shots of a round, with half of the attacks on it, and the
 better of the two counts. While no enemy was seen, all types count the same. The progress that a change of the
 product loses (rule R6) counts as production time of the new type, so a city goes on with what it makes unless another type is clearly better.
 
@@ -640,7 +640,7 @@ Crossing water, with `Crossing_policy::when_land_is_taken` (`play/bot_transport.
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
 disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
 firing (`Fire_policy::never`) and without ways, and log the wins, the units lost to terrain and to empty tanks, what was built and the time per command. The disabled tests
-`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. They have maps for what is rare: a
+`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`. They have maps for what is rare: a
 sea with ports on both shores, the same with submarines and large ships from the start, rivers with bridges, and a start with 230 units for each player. `building`, `digging`, `roads` and `bridges`
 play against `make_settings_without_building()`; `Strait` has shallow water that heavy units need a bridge for. `File` is the map that `HEXTILES_MAP` names. `HEXTILES_FIRST_SEED` and
 `HEXTILES_SEED_COUNT` divide the games among processes. The disabled tests `Bot_crossing_comparison.*` play the shipped islands and generated ones, the bot against itself and against the bot that stays on its land, and log

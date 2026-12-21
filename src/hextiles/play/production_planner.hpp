@@ -74,7 +74,7 @@ private:
     };
 
     void gather_opponents(const Game_state& state, int player, const Enemy_memory& enemies);
-    void weigh_opponents (const Game_state& state, int player);
+    void weigh_opponents (const Game_state& state, int player, unit_id_t chosen_city); // whose product is not counted
 
     [[nodiscard]] auto get_mode    (const Unit_type& type) const -> Unit_mode; // in which it fights
     [[nodiscard]] auto get_score   (const Game_state& state, int player, Tile_coordinate location, unit_t type, Region_map& regions) -> double; // as a counter

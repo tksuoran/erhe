@@ -14,6 +14,11 @@ enum class Production_policy : unsigned int {
     counters             // the best results against the enemies seen, with defenders for the cities
 };
 
+enum class Production_plan : unsigned int {
+    per_city = 0, // each city counts the own units, and not what the other cities make
+    all_cities    // what the other cities make counts as own units, so that the cities build a mixed army together
+};
+
 enum class Fire_policy : unsigned int {
     never = 0,
     when_it_pays // ranged attacks, with Attack_policy::oracle and Production_policy::counters
@@ -75,6 +80,7 @@ class Bot_settings
 public:
     Attack_policy     attack           {Attack_policy::oracle};
     Production_policy production       {Production_policy::counters};
+    Production_plan   production_plan  {Production_plan::per_city}; // all_cities did not win (doc/plans/hextiles_bot_fleet.md)
     Fire_policy       fire             {Fire_policy::when_it_pays};
     Path_mode         path_mode        {Path_mode::avoid_terrain_damage}; // also stops before a step that could destroy the unit
     Target_policy     target           {Target_policy::by_way};

@@ -168,17 +168,25 @@ void Production_planner::gather_opponents(const Game_state& state, const int pla
     }
 }
 
-// The own units answer a part of the enemies already, so that an army does not become one of a single type
-void Production_planner::weigh_opponents(const Game_state& state, const int player)
+// The own units, and what the other cities make, answer a part of the enemies already, so that the cities together build
+// a mixed army and not one of a single type
+void Production_planner::weigh_opponents(const Game_state& state, const int player, const unit_id_t chosen_city)
 {
     for (Opponent& opponent : m_opponents) {
         double answered = 0.0;
         for (const Unit& unit : state.units) {
-            const Unit_type& type = m_tiles.get_unit_type(unit.type);
-            if ((unit.player == player) && (type.city_size == 0)) {
-                const double result = get_return(unit.type, opponent, Production_need::counter);
-                answered += (result > 1.0) ? static_cast<double>(type.production_time) : 0.0;
+            if (unit.player != player) {
+                continue;
             }
+            const bool   is_city_unit = m_tiles.get_unit_type(unit.type).city_size > 0;
+            const bool   counts_plan  = (m_settings.production_plan == Production_plan::all_cities) && (unit.id != chosen_city);
+            const unit_t type_id      = is_city_unit ? (counts_plan ? unit.production : Unit_none) : unit.type;
+            if (type_id == Unit_none) {
+                continue;
+            }
+            const Unit_type& type   = m_tiles.get_unit_type(type_id);
+            const double     result = get_return(type_id, opponent, Production_need::counter);
+            answered += (result > 1.0) ? static_cast<double>(type.production_time) : 0.0;
         }
         opponent.weight *= opponent.weight / (opponent.weight + answered);
     }
@@ -225,7 +233,7 @@ auto Production_planner::get_score(const Game_state& state, const int player, co
 void Production_planner::start_unit_values(const Game_state& state, const int player, const Enemy_memory& enemies)
 {
     gather_opponents(state, player, enemies);
-    weigh_opponents(state, player);
+    weigh_opponents(state, player, no_unit_id);
 }
 
 auto Production_planner::get_unit_value(const Game_state& state, const int player, const unit_t type, const Tile_coordinate location, Region_map& regions) -> double
@@ -244,7 +252,7 @@ auto Production_planner::choose(
 ) -> unit_t
 {
     gather_opponents(state, player, enemies);
-    weigh_opponents(state, player);
+    weigh_opponents(state, player, city.id);
     const int       technology   = get_usable_technology(state.players[player].technology, state.parameters.technology_factor);
     const terrain_t city_terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(city.location));
     unit_t          best         = Unit_none;

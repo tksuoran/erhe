@@ -13,6 +13,7 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
   seventh game of AI agents) waits for the user's word.
 - The steps of `doc/plans/hextiles_agents.md` (LLM agents as players, observing, recording, replay), in order; a step that is
   done is removed from the plan. From its step 6 on `doc/plans/hextiles_balance.md` (what the games teach about rules and definitions).
+- The steps of `doc/plans/hextiles_bot_fleet.md` (production planned for all cities, ship types, carriers, fleets), in order.
 - Unit ids are one global sequence, so gaps in a player's own ids hint at how many units others made. Accepted
   for the MVP.
 - Events sent into a connection that was already dead (up to 30 s) are lost as reports; the view has their effects.

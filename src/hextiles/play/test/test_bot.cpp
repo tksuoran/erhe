@@ -4,6 +4,7 @@
 #include "bot.hpp"
 #include "building.hpp"
 #include "game_recording.hpp"
+#include "game_rules.hpp"
 #include "player_view.hpp"
 #include "rule_helpers.hpp"
 #include "replay.hpp"
@@ -42,6 +43,8 @@ public:
         terrain_damage_count += other.terrain_damage_count;
         blind_shot_count     += other.blind_shot_count;
         low_attack_count     += other.low_attack_count;
+        product_change_count += other.product_change_count;
+        lost_progress        += other.lost_progress;
         for (std::size_t i = 0; i < built_counts.size(); ++i) {
             begun_counts[i] += other.begun_counts[i];
             built_counts[i] += other.built_counts[i];
@@ -59,6 +62,8 @@ public:
     int terrain_damage_count{0};
     int blind_shot_count    {0}; // at a unit that the player does not see
     int low_attack_count    {0}; // and shots
+    int product_change_count{0}; // of a city that made something
+    int lost_progress       {0}; // by those changes (rule R6)
 
     std::array<int, building_count + 1> begun_counts{}; // by Building, and what is there at once
     std::array<int, building_count + 1> built_counts{};
@@ -158,6 +163,12 @@ void count_use(const Game_state& state, const Player_view& view, const Game_comm
         uses.rise_count += (mode->mode == Unit_mode::normal) ? 1 : 0;
     } else if (const Build_command* build = std::get_if<Build_command>(&command)) {
         ++uses.begun_counts[static_cast<std::size_t>(build->building)];
+    } else if (const Set_production_command* production = std::get_if<Set_production_command>(&command)) {
+        const Unit* const city = state.find_unit(production->city);
+        if ((city != nullptr) && (city->production != Unit_none)) {
+            ++uses.product_change_count;
+            uses.lost_progress += city->production_progress - get_kept_progress(get_tiles(), state.parameters.progress_rule, *city, production->type);
+        }
     } else if (std::holds_alternative<Disband_command>(command)) {
         ++uses.disband_count;
     } else if (const Move_command* move = std::get_if<Move_command>(&command)) {
@@ -741,7 +752,8 @@ void compare(const Map_kind kind, const Bot_settings& opponent, const int seed_c
     }
     return "hid " + std::to_string(uses.hide_count) + ", came up " + std::to_string(uses.rise_count) + ", attacked hidden " + std::to_string(uses.low_attack_count) +
         " (" + std::to_string(uses.blind_shot_count) + " without sight), disbanded " + std::to_string(uses.disband_count) + ", fired at terrain " + std::to_string(uses.terrain_shot_count) +
-        " and damaged it " + std::to_string(uses.terrain_damage_count) + "; near an enemy lived on " + describe_survivors(Unit_mode::low) + " hidden and " + describe_survivors(Unit_mode::normal) + " others" + buildings;
+        " and damaged it " + std::to_string(uses.terrain_damage_count) + ", changed products " + std::to_string(uses.product_change_count) + " losing progress " +
+        std::to_string(uses.lost_progress) + "; near an enemy lived on " + describe_survivors(Unit_mode::low) + " hidden and " + describe_survivors(Unit_mode::normal) + " others" + buildings;
 }
 
 void log_comparison(const std::string& name, const Comparison_result& result)
@@ -931,6 +943,14 @@ TEST_P(Bot_feature_comparison, DISABLED_bridges)
     Bot_settings settings = make_settings_without_building();
     settings.bridges = Bridge_policy::for_heavy_units;
     compare_with("Bridges", make_settings_without_building(), settings);
+}
+
+// The cities plan production together, against each city for itself
+TEST_P(Bot_feature_comparison, DISABLED_production_plan)
+{
+    Bot_settings all_cities;
+    all_cities.production_plan = Production_plan::all_cities;
+    compare_with("Production plan", Bot_settings{}, all_cities);
 }
 
 // Crossing water, where there is nothing to cross for
