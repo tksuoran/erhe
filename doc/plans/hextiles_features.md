@@ -153,11 +153,9 @@ on the continent and 80 on the small map, sides and seeds swapped, and the serie
 Step B3 (production by plan) is built: `doc/hextiles.md` "Bot"; `make_settings_without_production_plan()` is the bot before it. Against that bot 86 of 160 games (continent 42 of 80,
 small map 44 of 80): not weaker. Open: a carrier is now ordered only where no progress is lost, not measured on island maps.
 
-Step B4 (siege). A siege group: the bot picks an enemy city by its worth against the cost to take it (garrison seen or remembered, R23, the way), and demands for it capturers,
-guns (Artillery, Heavy Gun) and a carrier where the way needs one (HeliChop for guns, by R26). The group gathers out of reach of the city, then takes the neighbor hexes so that
-no unit in the city repairs, the guns fire at the garrison, the others attack where the odds pay, and a capturer takes the city when it is empty. The group gives up when its
-losses pass the worth of the city, and its units go back to the other plans. Settings: `make_settings_without_siege()` is the bot before it. Its check: guns and HeliChops are
-built, and the share of cities taken by ground units goes up against the series of `hextiles_balance.md` "City package".
+Step B4 (siege) is built: `doc/hextiles.md` "Bot", "Siege groups"; `make_settings_without_siege()` is the bot before it. Against that bot 77 of 160 games: not weaker, no clear gain.
+Series with the shipped types: Artillery is 11 % of the units built on the continent, and ground units destroy 52 % of the fallen cities there (37 before), 24 % on the small map (15).
+Open: HeliChops are almost never built (4 in 64 games: gathering places are seldom far from home), Heavy Gun never (Artillery scores higher), and 95 of 222 sieges on the continent are given up.
 
 Step F8 (`Transport_planner`, `Transport`) is built: `doc/hextiles.md` "Transport". By the definitions no tank fits into a helicopter (size 6, space 5).
 
