@@ -176,6 +176,9 @@ auto Bot::next_command(const Player_view& view) -> Game_command
         m_seen_enemies.insert(enemy.id);
     }
 
+    if (m_siege_serial != m_serial) {
+        update_sieges();
+    }
     std::optional<Game_command> first = next_production();
     if (!first.has_value()) {
         first = next_disbanding();

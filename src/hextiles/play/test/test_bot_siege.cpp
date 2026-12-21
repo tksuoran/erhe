@@ -1,0 +1,277 @@
+#include "game_fixture.hpp"
+
+#include "bot.hpp"
+#include "player_view.hpp"
+#include "production_demands.hpp"
+#include "rule_helpers.hpp"
+#include "tiles.hpp"
+
+#include <algorithm>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace hextiles::test {
+
+namespace {
+
+constexpr unit_t anti_tank = 4;
+constexpr unit_t mech_inf  = 6;
+constexpr unit_t heavy_panzer = 8;
+constexpr unit_t helichop  = 15;
+constexpr unit_t artillery = 25;
+
+// The unit types of the tests, with an Artillery that is a siege gun and a HeliChop that unloads anywhere, as the shipped ones
+[[nodiscard]] auto make_siege_tiles() -> std::shared_ptr<const Tiles>
+{
+    Tiles tiles = get_tiles();
+    tiles.get_unit_type(artillery).city_attack_modifier = 13;
+    tiles.get_unit_type(helichop).flags &= ~(1u << Unit_flags::bit_city_load);
+    std::string                        error;
+    const std::shared_ptr<const Tiles> siege_tiles = copy_for_game(tiles, error);
+    EXPECT_NE(siege_tiles, nullptr) << error;
+    return siege_tiles;
+}
+
+}
+
+// Player 0 has its city in the west; player 1 its city in the east and a second one farther in the south east. All terrain is known to player 0.
+class Bot_siege : public Game_fixture
+{
+protected:
+    void SetUp() override
+    {
+        Game_fixture::SetUp();
+        tiles = make_siege_tiles();
+        state.turn = state.parameters.protection_turn_count + 1;
+        state.map  = make_map(40, 32, Terrain_default); // the maps wrap around, so that a gathering place far from the own city needs room
+        for (Known_terrain& known : state.known_terrain) {
+            known.reset(40, 32);
+        }
+        set_terrain(get_city_location(0), find_city_terrain(4));
+        set_terrain(east, find_city_terrain(4));
+        set_terrain(south_east, find_city_terrain(4));
+        state.find_unit(cities[1])  ->location = east;
+        state.find_unit(infantry[1])->location = east;
+        static_cast<void>(add(1, get_tiles().get_city_unit_type(4), south_east));
+        state.map.for_each_tile(
+            [this](const Tile_coordinate position) -> void { state.known_terrain[0].learn(position, state.map.get_terrain_tile(position)); }
+        );
+    }
+
+    // Own infantry two hexes from each enemy city, so that player 0 sees them
+    void add_scouts()
+    {
+        static_cast<void>(add(0, infantry_unit_type, Tile_coordinate{static_cast<coordinate_t>(east.x - 2), east.y}));
+        static_cast<void>(add(0, infantry_unit_type, Tile_coordinate{static_cast<coordinate_t>(south_east.x - 2), south_east.y}));
+    }
+
+    // Plays the turn of player 0 and returns its commands as they were sent
+    auto play_turn(Bot& bot) -> std::vector<Game_command>
+    {
+        std::vector<Game_command> commands;
+        Player_view               view;
+        events.clear();
+        for (int i = 0; i < 1000; ++i) {
+            make_player_view(*tiles, state, 0, events, view);
+            bot.on_view(view);
+            const Game_command command = bot.next_command(view);
+            commands.push_back(command);
+            const Command_result result = execute(*tiles, state, 0, command, events);
+            EXPECT_EQ(result, Command_result::ok) << c_str(result);
+            bot.on_result(result);
+            if (std::holds_alternative<End_round_command>(command)) {
+                return commands;
+            }
+        }
+        ADD_FAILURE() << "the turn does not end";
+        return commands;
+    }
+
+    void end_enemy_round()
+    {
+        ASSERT_EQ(state.current_player, 1);
+        ASSERT_EQ(execute(*tiles, state, 1, End_round_command{}, events), Command_result::ok);
+    }
+
+    // The first command only, in which the bot chooses its groups and states its production plan
+    void begin_turn(Bot& bot)
+    {
+        Player_view view;
+        make_player_view(*tiles, state, 0, events, view);
+        bot.on_view(view);
+        static_cast<void>(bot.next_command(view));
+    }
+
+    [[nodiscard]] auto count_own_next_to(const Tile_coordinate city) const -> int
+    {
+        return static_cast<int>(
+            std::count_if(
+                state.units.begin(), state.units.end(),
+                [this, city](const Unit& unit) -> bool { return (unit.player == 0) && (state.map.distance(unit.location, city) == 1); }
+            )
+        );
+    }
+
+    std::shared_ptr<const Tiles> tiles;
+    const Tile_coordinate        east      {14, 4};
+    const Tile_coordinate        south_east{24, 16};
+};
+
+TEST_F(Bot_siege, takes_the_city_that_is_worth_the_most_for_its_cost)
+{
+    add_scouts();
+    static_cast<void>(add(1, infantry_unit_type, south_east));
+    const Game_state start = state;
+    {
+        Bot bot{*tiles, 1, 0};
+        begin_turn(bot);
+        ASSERT_EQ(bot.get_sieges().size(), 1u);
+        EXPECT_EQ(bot.get_sieges().front().target, east); // the nearer one, with the same garrison
+        EXPECT_GE(state.map.distance(bot.get_sieges().front().gather, east), 3); // out of reach
+        EXPECT_EQ(bot.get_siege_counts().started, 1);
+    }
+    state = start;
+    for (int i = 0; i < 3; ++i) {
+        static_cast<void>(add(1, heavy_panzer, east));
+    }
+    Bot bot{*tiles, 1, 0};
+    begin_turn(bot);
+    ASSERT_EQ(bot.get_sieges().size(), 1u);
+    EXPECT_EQ(bot.get_sieges().front().target, south_east); // a strong garrison costs more than a longer way
+    EXPECT_GT(bot.get_sieges().front().cost, 0.0);
+
+    Bot without{*tiles, 1, 0, make_settings_without_siege()};
+    begin_turn(without);
+    EXPECT_TRUE(without.get_sieges().empty());
+}
+
+TEST_F(Bot_siege, states_its_demands_at_the_gathering_place)
+{
+    add_scouts();
+    for (int i = 0; i < 3; ++i) {
+        static_cast<void>(add(1, heavy_panzer, east));
+    }
+    state.players[0].technology = 100;
+    Bot bot{*tiles, 1, 0};
+    begin_turn(bot);
+    ASSERT_EQ(bot.get_sieges().size(), 1u);
+    const Siege_group& group = bot.get_sieges().front();
+    bool has_fighters = false;
+    bool has_guns     = false;
+    bool has_carrier  = false;
+    for (const Production_demand& demand : bot.get_production_demands().get_demands()) {
+        if (demand.source != Demand_source::siege) {
+            continue;
+        }
+        EXPECT_EQ(demand.place, group.gather);
+        has_fighters = has_fighters || (demand.need == Demand_need::capturer);
+        has_guns     = has_guns     || (demand.need == Demand_need::siege_gun);
+        has_carrier  = has_carrier  || ((demand.need == Demand_need::type) && (demand.type == helichop));
+    }
+    EXPECT_TRUE(has_fighters);
+    EXPECT_TRUE(has_guns);
+    EXPECT_TRUE(has_carrier); // the gathering place is far from the own city (rule R26)
+    EXPECT_TRUE(group.wants_carrier);
+}
+
+TEST_F(Bot_siege, the_group_takes_the_neighbor_hexes_so_that_the_garrison_is_not_repaired)
+{
+    const Tile_coordinate near_east{static_cast<coordinate_t>(east.x - 2), east.y}; // in sight of the city
+    for (int i = 0; i < 4; ++i) {
+        static_cast<void>(add(0, mech_inf, near_east));
+    }
+    const unit_id_t guard = add(1, anti_tank, east);
+    state.find_unit(guard)->hit_points = 3;
+    Bot bot{*tiles, 1, 0};
+    static_cast<void>(play_turn(bot));
+    ASSERT_EQ(bot.get_sieges().size(), 1u);
+    EXPECT_EQ(bot.get_sieges().front().phase, Siege_phase::ring);
+    EXPECT_GE(count_own_next_to(east), 1);
+    EXPECT_TRUE(is_besieged(*tiles, state, 1, east));
+    const Unit* const guard_after = state.find_unit(guard);
+    if (guard_after != nullptr) {
+        EXPECT_LE(guard_after->hit_points, 3); // the start of the turn of player 1 repaired nothing (rule R23)
+    }
+}
+
+TEST_F(Bot_siege, guns_fire_before_the_attack)
+{
+    for (direction_t direction : {direction_north_west, direction_south_west}) {
+        for (int i = 0; i < 2; ++i) {
+            static_cast<void>(add(0, mech_inf, state.map.neighbor(east, direction)));
+        }
+    }
+    const unit_id_t gun = add(0, artillery, Tile_coordinate{static_cast<coordinate_t>(east.x - 4), east.y});
+    state.find_unit(infantry[1])->hit_points = 4;
+    Bot bot{*tiles, 1, 0};
+    const std::vector<Game_command> commands = play_turn(bot);
+    ASSERT_EQ(bot.get_siege_counts().ringed, 1);
+    std::optional<std::size_t> first_shot;
+    std::optional<std::size_t> first_attack;
+    for (std::size_t i = 0; i < commands.size(); ++i) {
+        const Ranged_attack_command* const shot = std::get_if<Ranged_attack_command>(&commands[i]);
+        const Move_command* const          move = std::get_if<Move_command>(&commands[i]);
+        if ((shot != nullptr) && (shot->unit == gun) && (shot->target == east) && !first_shot.has_value()) {
+            first_shot = i;
+        }
+        if ((move != nullptr) && (move->target == east) && !first_attack.has_value()) {
+            first_attack = i;
+        }
+    }
+    ASSERT_TRUE(first_shot.has_value());
+    if (first_attack.has_value()) {
+        EXPECT_LT(first_shot.value(), first_attack.value());
+    }
+}
+
+TEST_F(Bot_siege, a_member_takes_the_city_when_it_is_empty)
+{
+    const Tile_coordinate near_east{static_cast<coordinate_t>(east.x - 2), east.y}; // in sight of the city
+    for (int i = 0; i < 4; ++i) {
+        static_cast<void>(add(0, mech_inf, near_east));
+    }
+    static_cast<void>(add(1, anti_tank, east));
+    Bot bot{*tiles, 1, 0};
+    static_cast<void>(play_turn(bot));
+    ASSERT_EQ(bot.get_sieges().size(), 1u);
+    ASSERT_EQ(bot.get_sieges().front().phase, Siege_phase::ring);
+    end_enemy_round();
+    // The garrison and the city are destroyed, rule R9
+    std::erase_if(state.units, [this](const Unit& unit) -> bool { return (unit.player == 1) && (unit.location == east); });
+    static_cast<void>(play_turn(bot));
+    EXPECT_TRUE(has_own_city(*tiles, state, 0, east));
+    end_enemy_round();
+    begin_turn(bot);
+    EXPECT_EQ(bot.get_siege_counts().taken, 1);
+    EXPECT_TRUE(std::none_of(bot.get_sieges().begin(), bot.get_sieges().end(), [this](const Siege_group& group) -> bool { return group.target == east; }));
+}
+
+TEST_F(Bot_siege, gives_up_when_its_losses_pass_the_worth_of_the_city)
+{
+    const Tile_coordinate near_east{static_cast<coordinate_t>(east.x - 2), east.y}; // in sight of the city
+    for (int i = 0; i < 6; ++i) {
+        static_cast<void>(add(0, mech_inf, near_east));
+    }
+    static_cast<void>(add(1, anti_tank, east));
+    Bot bot{*tiles, 1, 0, Bot_settings{.siege_fighters = 8}};
+    static_cast<void>(play_turn(bot));
+    ASSERT_EQ(bot.get_sieges().size(), 1u);
+    const Siege_group group = bot.get_sieges().front();
+    ASSERT_GE(group.members.size(), 6u);
+    end_enemy_round();
+    // Members worth more than the city are lost
+    double lost = 0.0;
+    for (std::size_t i = 0; (i < group.members.size()) && (lost <= group.worth); ++i) {
+        const unit_id_t id = group.members[i].unit;
+        lost += static_cast<double>(tiles->get_unit_type(state.find_unit(id)->type).production_time);
+        std::erase_if(state.units, [id](const Unit& unit) -> bool { return unit.id == id; });
+    }
+    ASSERT_GT(lost, group.worth);
+    begin_turn(bot);
+    EXPECT_EQ(bot.get_siege_counts().given_up, 1);
+    EXPECT_TRUE(std::none_of(bot.get_sieges().begin(), bot.get_sieges().end(), [this](const Siege_group& other) -> bool { return other.target == east; }));
+}
+
+} // namespace hextiles::test

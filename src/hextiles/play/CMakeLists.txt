@@ -26,6 +26,7 @@ erhe_target_sources_grouped(
     bot_player.hpp
     bot_production.cpp
     bot_settings.hpp
+    bot_siege.cpp
     bot_carriers.cpp
     bot_escorts.cpp
     bot_transport.cpp
@@ -85,6 +86,7 @@ erhe_target_sources_grouped(
     report.hpp
     route_planner.cpp
     route_planner.hpp
+    siege.hpp
     rules_text.cpp
     rules_text.hpp
     sample_reader.cpp

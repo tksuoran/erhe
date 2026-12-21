@@ -22,7 +22,8 @@ enum class Crossing_goal : unsigned int {
     colonize,   // cities without an owner
     reinforce,  // an own city on land where enemies are
     invade,     // the land of the enemies
-    come_nearer // an own city from where other ways are shorter
+    come_nearer, // an own city from where other ways are shorter
+    siege        // guns of a siege group to its gathering place
 };
 
 enum class Transport_kind : unsigned int {

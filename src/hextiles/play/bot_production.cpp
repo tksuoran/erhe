@@ -208,6 +208,7 @@ void Bot::plan_production()
     state_transport_demands();
     state_capture_demands();
     state_builder_demands();
+    state_siege_demands();
     Production_chooser chooser{*this};
     m_demands.fill(m_tiles, m_known.get_state(), m_player, m_regions, chooser);
     for (const Demand_assignment& assignment : m_demands.get_assignments()) {

@@ -101,6 +101,11 @@ enum class Escort_policy : unsigned int {
     warships // a ship that carries units of a transport, and an air base, has a warship next to it
 };
 
+enum class Siege_policy : unsigned int {
+    never = 0,
+    groups // groups gather, ring an enemy city, fire at it and take it (doc/hextiles.md "Bot")
+};
+
 // How a Bot decides (doc/hextiles.md "Bot"). Worths are in production time.
 class Bot_settings
 {
@@ -124,6 +129,7 @@ public:
     Crossing_policy   crossing         {Crossing_policy::when_land_is_taken};
     Carrier_policy    carriers         {Carrier_policy::never};
     Escort_policy     escorts          {Escort_policy::never};
+    Siege_policy      siege            {Siege_policy::groups};
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this
@@ -151,7 +157,17 @@ public:
     double            crowded_worth    {0.2};  // of an own unit while products wait for a place among the units, with Crossing_policy::when_land_is_taken
     double            crossing_risk    {0.5};  // the most chance to lose a carrier on its way, or a unit where it lands
     double            crowded_risk     {0.8};  // the same while products wait for a place among the units
+    int               siege_groups     {1};    // at the same time
+    int               siege_fighters   {4};    // land units that a group asks the cities for
+    int               siege_guns       {2};    // the same of siege guns
+    double            siege_force_ratio{1.5};  // of the worth of the gathered members to the garrison, before the ring
 };
+
+// The bot without siege groups
+[[nodiscard]] inline auto make_settings_without_siege() -> Bot_settings
+{
+    return Bot_settings{.siege = Siege_policy::never};
+}
 
 // The bot that stays on its land
 [[nodiscard]] inline auto make_settings_without_crossing() -> Bot_settings

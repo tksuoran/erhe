@@ -559,6 +559,11 @@ auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optio
             return capture_step;
         }
     }
+    bool is_decided = false;
+    const std::optional<Game_command> siege_step = decide_siege(unit, is_decided);
+    if (is_decided) {
+        return siege_step;
+    }
     if (is_safer_hidden(unit) || is_busy_building(unit)) {
         return std::nullopt;
     }

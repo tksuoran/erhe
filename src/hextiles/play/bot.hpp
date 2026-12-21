@@ -14,6 +14,7 @@
 #include "random.hpp"
 #include "region_map.hpp"
 #include "route_planner.hpp"
+#include "siege.hpp"
 #include "types.hpp"
 #include "unit_type.hpp"
 #include "way_traffic.hpp"
@@ -47,6 +48,10 @@ public:
 
     // With Demand_policy::by_plan, as filled in the last own turn
     [[nodiscard]] auto get_production_demands() const -> const Production_demands&;
+
+    // With Siege_policy::groups (bot_siege.cpp)
+    [[nodiscard]] auto get_sieges     () const -> const std::vector<Siege_group>&;
+    [[nodiscard]] auto get_siege_counts() const -> const Siege_counts&;
 
 private:
     enum class Goal_kind : unsigned int {
@@ -163,6 +168,7 @@ private:
     void state_transport_demands();
     void state_capture_demands  ();
     void state_builder_demands  ();
+    void state_siege_demands    ();
     auto choose_by_plan     (const Unit& city) -> unit_t;
     auto choose_for_demand  (const Unit& city, const Production_demand& demand) -> unit_t;
     auto accepts_demand     (const Unit& city, const Production_demand& demand) const -> bool;
@@ -287,6 +293,27 @@ private:
     auto decide_air_base    (const Unit& carrier, bool& out_is_decided) -> std::optional<Game_command>;
     auto choose_air_base    (const Unit& city) -> unit_t;                         // Unit_none for none
 
+    // Siege groups (bot_siege.cpp)
+    void update_sieges      ();                                                   // once in a turn
+    void end_siege          (std::size_t index, int Siege_counts::* count, int blocked_turns);
+    void start_siege        ();
+    void recruit            (Siege_group& group);
+    void carry_guns         (Siege_group& group);
+    auto is_ready           (const Siege_group& group) -> bool;
+    auto is_gathered        (const Siege_group& group, const Unit& unit) const -> bool;
+    auto find_siege         (unit_id_t unit) const -> const Siege_group*;
+    auto find_siege_member  (unit_id_t unit) const -> const Siege_member*;
+    auto is_free_for_siege  (const Unit& unit) const -> bool;
+    auto get_siege_role     (const Unit_type& type) const -> std::optional<Siege_role>;
+    auto get_garrison_cost  (Tile_coordinate city) const -> double;
+    auto can_ring           (Tile_coordinate city) const -> bool;                 // a land unit can stand next to it (rule R23)
+    auto find_gather_hex    (Tile_coordinate city, Tile_coordinate home) -> std::optional<Tile_coordinate>;
+    auto find_nearest_city  (Tile_coordinate position) const -> const Unit*;      // own
+    auto find_siege_carrier () const -> unit_t;                                   // a type that carries guns and unloads anywhere
+    auto get_member_worth   (const Unit& unit) const -> double;
+    auto decide_siege       (const Unit& unit, bool& out_is_decided) -> std::optional<Game_command>;
+    auto step_to_ring       (const Unit& unit, const Siege_group& group) -> std::optional<Game_command>;
+
     // Escorts (bot_escorts.cpp)
     auto is_warship         (const Unit_type& type) const -> bool;
     void update_escorts     ();                                                   // once in a turn
@@ -366,6 +393,12 @@ private:
     std::vector<Production_choice>                      m_choices;       // scratch, of m_demands
     std::vector<Tile_coordinate>                        m_capture_places; // scratch, cities to take that no capturer goes to
     std::vector<Tile_coordinate>                        m_free_capturers; // scratch, capturers without such a city
+    std::vector<Siege_group>                            m_sieges;
+    Siege_counts                                        m_siege_counts;
+    std::map<Tile_coordinate, int>                      m_siege_blocks;  // targets left alone until the turn
+    int                                                 m_siege_serial{0}; // of the turn when the groups were updated
+    std::vector<std::pair<unit_id_t, Tile_coordinate>>  m_ring_claims;   // of the turn, the neighbor hex of a city that a member goes to
+    std::vector<std::pair<double, unit_id_t>>           m_recruits;      // scratch, by distance
 
     // Of the command that is on its way
     unit_id_t m_pending_unit{no_unit_id};

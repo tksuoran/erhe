@@ -22,6 +22,7 @@ add_executable(${_target}
     test_bot_building.cpp
     test_bot_decisions.cpp
     test_bot_definitions.cpp
+    test_bot_siege.cpp
     test_bot_transport.cpp
     test_production_demands.cpp
     test_command_batch.cpp

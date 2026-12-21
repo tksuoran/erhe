@@ -630,12 +630,35 @@ The demands of the bot, by priority:
 - 90, the carrier that the transport planner ordered, in its city. 60, the ships that look for other land, from coastal cities of land with more units than it needs. 55, the cheapest capturers
   for free cities overseas, at the port of such land. 50, the counter to the enemies of the land overseas, at the port (F9).
 - 70, a capturer for each known free city that no own capturer is nearest to (each capturer takes the nearest city that it can reach), and the explorers of a colony.
+- 45, the siege guns and the carrier of a siege group, 40, its fighters (below).
 - 30, builders: one for each 4 cities (`cities_per_builder`) when the roads are worth it, one for each 4 cities with room for fields and no enemy near, one for a bridge at its bank; only
   from cities that no enemy is near, and a new one only `builder_turns` after the last.
 
 Other plans add their demands in `plan_production()` and read back with `find_assignment()` and `count_filling()` which cities fill them; `get_production_demands()` shows the plan of the
 last turn. A siege gun is a land unit with a ranged attack and a city attack modifier above 10 (`is_siege_gun()`; Artillery and Heavy Gun of the shipped types), and `choose_siege_gun()`
-takes the one that takes the most from a city for its production time; no plan of the bot asks for one yet.
+takes the one that takes the most from a city for its production time; the siege groups ask for them.
+
+Siege groups, with `Siege_policy::groups` and `Attack_policy::oracle` (`play/bot_siege.cpp`, `play/siege.hpp`); `make_settings_without_siege()` is the bot without them. A group (`Siege_group`) takes one
+enemy city; the bot keeps `siege_groups` of them (1) and starts one in the first command of a turn when it has fewer:
+
+- The target is the remembered enemy city with the best `city_worth` / (cost + 2 for each turn of the way + 1), among those that land units can come next to from the nearest own city. The cost is the
+  production time of the remembered enemies in the city, times 1.5, and within 2 hexes of it, by their hit points; twice that when no land unit can stand next to the city, since then nothing keeps the
+  garrison from repairing (rule R23). The way counts 3 hexes a turn from the nearest own city. A target that a group gave up is left alone for 20 turns, one that it dropped for 10.
+- The group gathers out of reach of the city: at the hex 4 hexes from it (5, then 3, when there is none) that is nearest to that own city, that land units come to from there and that has no remembered enemy next to it.
+- Members (`Siege_member`) are fighters (land units that can capture and attack), guns (`is_siege_gun()`) and a carrier (an aircraft that carries guns and unloads anywhere, rule R26; the HeliChop). In each turn the group
+  takes the nearest free own units within 15 hexes of the gathering place, also those that the cities made for it: fighters while it has fewer than `siege_fighters` (4) or they are worth less than
+  `siege_force_ratio` (1.5) times the cost, guns up to `siege_guns` (2), at most 10 members. Free are units that are not in a city as its only defender, not aboard, not in a transport, no builders, and
+  without a free city to capture. Members are no cargo for crossings.
+- Its demands, at the gathering place (source `Demand_source::siege`): capturers for the fighters it lacks, siege guns for the guns it lacks, and the carrier while a gun in an own city has a way of more than 4 turns to the
+  gathering place, or guns are lacking and the nearest own city is more than 12 hexes from it. With a carrier among the members such a gun goes by air (`Crossing_goal::siege`, a `Transport` whose landed units are free);
+  carriers need crossing water on (`Crossing_policy`).
+- While it gathers, a member goes to the gathering place and stays within 2 hexes of it, or within 4 of the city. The group goes on when the gathered fighters and guns are worth `siege_force_ratio` times the cost and are at least
+  2 fighters, or after 10 turns when they are worth the cost.
+- Then each fighter takes a neighbor hex of the city that no other member goes to, the one with the best way first, so that no unit in the city repairs (rule R23); a gun goes to its hex to fire from
+  (`find_firing_hex()`). The attacks and shots are those of all units: the valuation counts the damage in a besieged city in full, and the guns fire first since shots lose nothing. A member with an enemy
+  within 3 hexes that pays to attack (`plan_approach()`) attacks that one first. When the city is empty a member takes it as a free city, and a carrier does what other aircraft do.
+- The group ends when the city is own (`taken`), when its members lost more production time than the city is worth (`given_up`), and after 60 turns, 20 turns of gathering or 10 without members (`dropped`).
+  Its units are free for the other plans then. `get_sieges()` has the groups and `get_siege_counts()` how they ended.
 
 Hiding, disbanding and shelling are values of `Bot_settings` too; `make_plain_settings()` is the bot without them, and without crossing water.
 
@@ -721,7 +744,7 @@ way and stays next to it; attacks and shots are its own as for every unit.
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
 disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
 firing (`Fire_policy::never`) and without ways, and log the wins, the units lost to terrain and to empty tanks, what was built and the time per command. The disabled tests
-`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`, `product_keeping` `Product_change_policy::clearly_better` against `any_better`, `production_by_plan` `Demand_policy::by_plan` against `per_city`, `carriers` `Carrier_policy::air_base` against `never`, `escorts` `Escort_policy::warships` against `never`; they log how often cities changed their products and the progress that cost, and how often aircraft boarded and left ships. On the island map (`File`) the games have the parameters of a new game. They have maps for what is rare: a
+`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`, `product_keeping` `Product_change_policy::clearly_better` against `any_better`, `production_by_plan` `Demand_policy::by_plan` against `per_city`, `siege` `Siege_policy::groups` against `never` (it logs how the sieges ended), `carriers` `Carrier_policy::air_base` against `never`, `escorts` `Escort_policy::warships` against `never`; they log how often cities changed their products and the progress that cost, and how often aircraft boarded and left ships. On the island map (`File`) the games have the parameters of a new game. They have maps for what is rare: a
 sea with ports on both shores, the same with submarines and large ships from the start, rivers with bridges, and a start with 230 units for each player. `building`, `digging`, `roads` and `bridges`
 play against `make_settings_without_building()`; `Strait` has shallow water that heavy units need a bridge for. `File` is the map that `HEXTILES_MAP` names, played with the `Game_parameters` of a new game. `Generated` (`play/test/generated_map.hpp`) is a map of its own for each `HEXTILES_GAMES_PER_MAP` seeds (8 without it): one to three land masses joined by land, lakes, a coast, sometimes a river with bridges and patches of forest, mountain, rough land and swamp, 36 x 28 to 56 x 42 hexes, with cities in proportion to its land; the other maps are the same in every game, and the seed only places their cities. `HEXTILES_FIRST_SEED` and
 `HEXTILES_SEED_COUNT` divide the games among processes. The disabled tests `Bot_crossing_comparison.*` play the shipped islands and generated ones, the bot against itself and against the bot that stays on its land, and log
@@ -1399,7 +1422,8 @@ against each type.
 comparison maps (Small_map, Continent, Sea, River, File: the map that `HEXTILES_MAP` names, with the `Game_parameters` of a new game, so that an island map has coastal cities; Generated: a map of its own for each 8 seeds), one game for each seed of
 `HEXTILES_FIRST_SEED` and `HEXTILES_SEED_COUNT`, 2000 turns at most, and appends one JSON line per game to the file that
 `HEXTILES_BALANCE_OUTPUT` names: the definitions, map, seed, winner and last turn, for each player the types it built and lost
-in battles, the turn and the player of the first sight of an enemy unit or city (`contact`), the cities of each player at the start of the first turn with attacks (`early_cities`), and each attack and shot as attacker type, the defender type with the most hit points, ranged, city in the
+in battles, the turn and the player of the first sight of an enemy unit or city (`contact`), the cities of each player at the start of the first turn with attacks (`early_cities`), the sieges of
+each player as started, ringed, taken, given up and dropped (`sieges`), and each attack and shot as attacker type, the defender type with the most hit points, ranged, city in the
 target hex, the share of the full hit points that each side lost (a destroyed unit loses all of them), and that share of the
 strongest defender alone. Run it with
 `--gtest_also_run_disabled_tests`; a Release build plays a game on the land maps in well under a second.

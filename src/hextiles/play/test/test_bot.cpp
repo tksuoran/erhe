@@ -121,6 +121,7 @@ public:
     int                                                 contact_turn  {0}; // when a player first saw a unit or city of another
     int                                                 contact_player{no_player}; // who saw it
     std::array<int, max_player_count>                   early_cities  {}; // at the start of the first turn with attacks
+    std::array<Siege_counts, max_player_count>          sieges;
 };
 
 constexpr int covered_distance = 4;
@@ -399,6 +400,9 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
         if ((out_game.recording.commands.size() % 50) == 0) {
             out_game.hashes.push_back(get_state_hash(state));
         }
+    }
+    for (std::size_t player = 0; player < bots.size(); ++player) {
+        out_game.sieges[player] = bots[player].get_siege_counts();
     }
     for (const Unit& unit : state.units) {
         const bool is_stuck = (get_tiles().get_unit_type(unit.type).fuel > 0) && (unit.fuel == 0);
@@ -746,6 +750,7 @@ public:
     std::array<int, 2>                   fuel_losses   {};
     std::array<int, 2>                   stuck_counts  {};
     std::array<Feature_uses, 2>          uses;
+    std::array<Siege_counts, 2>          sieges{};
 };
 
 void compare(const Map_kind kind, const Bot_settings& opponent, const int seed_count, Comparison_result& out, const Bot_settings& challenger = Bot_settings{}, const int first_seed = 1)
@@ -774,6 +779,11 @@ void compare(const Map_kind kind, const Bot_settings& opponent, const int seed_c
                 out.fuel_losses   [side] += game.fuel_losses   [seat];
                 out.stuck_counts  [side] += game.stuck_counts  [seat];
                 out.uses          [side].add(game.uses[seat]);
+                out.sieges[side].started  += game.sieges[seat].started;
+                out.sieges[side].ringed   += game.sieges[seat].ringed;
+                out.sieges[side].taken    += game.sieges[seat].taken;
+                out.sieges[side].given_up += game.sieges[seat].given_up;
+                out.sieges[side].dropped  += game.sieges[seat].dropped;
                 for (const std::pair<const unit_t, int>& entry : game.built[seat]) {
                     out.built[side][entry.first] += entry.second;
                 }
@@ -809,6 +819,9 @@ void log_comparison(const std::string& name, const Comparison_result& result)
         GTEST_LOG_(INFO) << bot << (result.times[side] / result.counts[side]) << " ms per command, lost " << result.terrain_losses[side] << " to terrain and "
                          << result.fuel_losses[side] << " to empty tanks, " << result.stuck_counts[side] << " ships stuck at the end, built " << describe_built(result.built[side]);
         GTEST_LOG_(INFO) << bot << describe_uses(result.uses[side]);
+        const Siege_counts& sieges = result.sieges[side];
+        GTEST_LOG_(INFO) << bot << "sieges started " << sieges.started << ", ringed " << sieges.ringed << ", taken " << sieges.taken << ", given up " << sieges.given_up
+                         << ", dropped " << sieges.dropped;
     }
 }
 
@@ -1027,6 +1040,12 @@ TEST_P(Bot_feature_comparison, DISABLED_production_by_plan)
     compare_with("Production by plan", make_settings_without_production_plan(), Bot_settings{});
 }
 
+// Siege groups, against the bot without them
+TEST_P(Bot_feature_comparison, DISABLED_siege)
+{
+    compare_with("Siege", make_settings_without_siege(), Bot_settings{});
+}
+
 // Crossing water, where there is nothing to cross for
 TEST_P(Bot_feature_comparison, DISABLED_crossing)
 {
@@ -1116,6 +1135,8 @@ TEST_P(Balance_series, DISABLED_bot_against_itself)
             for (const std::pair<const unit_t, int>& entry : game.lost[player])  { lost [name_of(entry.first)] = entry.second; }
             line["built"].push_back(built);
             line["lost"].push_back(lost);
+            const Siege_counts& sieges = game.sieges[player];
+            line["sieges"].push_back(nlohmann::json::array({sieges.started, sieges.ringed, sieges.taken, sieges.given_up, sieges.dropped}));
         }
         nlohmann::json battles = nlohmann::json::array();
         for (const Battle_record& battle : game.battles) {
