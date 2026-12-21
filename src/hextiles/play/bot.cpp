@@ -335,6 +335,10 @@ auto Bot::next_production() -> std::optional<Game_command>
             )
         );
         unit_t wanted = (m_settings.production == Production_policy::counters) ? choose_by_need(city) : Unit_none;
+        const bool keeps = (m_settings.production == Production_policy::counters) && (m_settings.product_change == Product_change_policy::clearly_better) && (city.production != Unit_none);
+        if ((wanted == Unit_none) && keeps) {
+            continue; // no type scores, so what it makes is as good as any
+        }
         if ((wanted == Unit_none) && (count_capture_targets() > capturer_count)) {
             wanted = choose_production(city, Production_goal::capture);
         }

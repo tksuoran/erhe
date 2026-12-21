@@ -147,7 +147,8 @@ TEST_F(Bot_decision, builds_the_counter_to_what_it_has_seen)
     EXPECT_TRUE((against_anti_tank == infantry_unit_type) || (against_anti_tank == mech_inf)) << get_tiles().get_unit_type(against_anti_tank).name;
 }
 
-// Rule R6: a change costs progress, so a city with progress stays with a type that is nearly as good as the best
+// Rule R6: a change costs progress, so a city with progress stays with a type that is nearly as good as the best. The bot that
+// keeps its products changes only for a type that scores 1.25 times as much, and never where the change loses progress.
 TEST_F(Bot_decision, the_type_in_production_matters_only_with_progress)
 {
     coordinate_t y = 2;
@@ -156,23 +157,31 @@ TEST_F(Bot_decision, the_type_in_production_matters_only_with_progress)
     }
     for (const int progress : {0, 4}) {
         std::vector<unit_t> wanted;
+        std::vector<unit_t> kept;
         for (const unit_t running : {Unit_none, infantry_unit_type, anti_tank, mech_inf, panzer}) {
             Unit& city = *state.find_unit(cities[0]);
             city.production          = running;
             city.production_progress = progress;
-            Bot         bot{get_tiles(), 1, 0};
+            Bot         bot{get_tiles(), 1, 0, Bot_settings{.product_change = Product_change_policy::any_better}};
             Player_view view;
             make_player_view(get_tiles(), state, 0, {}, view);
             bot.on_view(view);
             const Game_command                  command    = bot.next_command(view);
             const Set_production_command* const production = std::get_if<Set_production_command>(&command);
             wanted.push_back((production != nullptr) ? production->type : running);
+            Bot keeping_bot{get_tiles(), 1, 0};
+            keeping_bot.on_view(view);
+            const Game_command                  kept_command = keeping_bot.next_command(view);
+            const Set_production_command* const kept_production = std::get_if<Set_production_command>(&kept_command);
+            kept.push_back((kept_production != nullptr) ? kept_production->type : running);
         }
         const unit_t best = wanted.front();
         if (progress == 0) {
             EXPECT_EQ(wanted, std::vector<unit_t>(wanted.size(), best));
+            EXPECT_EQ(kept, (std::vector<unit_t>{best, best, anti_tank, best, best}));
         } else {
             EXPECT_EQ(wanted, (std::vector<unit_t>{best, best, anti_tank, best, best}));
+            EXPECT_EQ(kept, (std::vector<unit_t>{best, infantry_unit_type, anti_tank, mech_inf, panzer}));
         }
     }
 }

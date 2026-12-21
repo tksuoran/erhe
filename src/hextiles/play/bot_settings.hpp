@@ -19,6 +19,11 @@ enum class Production_plan : unsigned int {
     all_cities    // what the other cities make counts as own units, so that the cities build a mixed army together
 };
 
+enum class Product_change_policy : unsigned int {
+    any_better = 0, // a city changes its product for any better score
+    clearly_better  // only for one that scores product_keep_ratio times as much, and never when no type scores
+};
+
 enum class Fire_policy : unsigned int {
     never = 0,
     when_it_pays // ranged attacks, with Attack_policy::oracle and Production_policy::counters
@@ -81,6 +86,7 @@ public:
     Attack_policy     attack           {Attack_policy::oracle};
     Production_policy production       {Production_policy::counters};
     Production_plan   production_plan  {Production_plan::per_city}; // all_cities did not win (doc/plans/hextiles_bot_fleet.md)
+    Product_change_policy product_change{Product_change_policy::clearly_better};
     Fire_policy       fire             {Fire_policy::when_it_pays};
     Path_mode         path_mode        {Path_mode::avoid_terrain_damage}; // also stops before a step that could destroy the unit
     Target_policy     target           {Target_policy::by_way};
@@ -96,6 +102,8 @@ public:
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this
     double            least_shot_value {0.1};  // the same for the shots of a round, that cost ammunition only
+    double            product_spread   {2.0};  // with Production_plan::all_cities a score is divided by 1 + this times the share of the other cities that make the type
+    double            product_keep_ratio{1.25}; // with Product_change_policy::clearly_better
     double            least_shot_share {0.05}; // of the hit points of a unit in the target hex; a shot that takes less from each wastes its ammunition
     int               sample_count     {24};   // of an estimate with a stack
     int               gather_distance  {4};    // own units this near to a target count on each other

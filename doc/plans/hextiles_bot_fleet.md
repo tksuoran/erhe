@@ -31,10 +31,17 @@ committed.
   (`Production_plan::all_cities`) wins 137 of 300 games on Continent, 134 on River, 149 on Sea, 148 on Small_map
   against `per_city`. The mix stays about the same: AntiTank is still about 30 % of the production.
 
+- 2026-12-21, step 1 (`Product_change_policy::clearly_better` against `any_better`, 150 seeds both seats per map):
+  wins 236 of 300 on Continent, 248 on River, 263 on Sea, 153 on Small_map (where no change loses progress); the
+  progress lost by changes falls from about 290 to about 80 rounds a game. The cause: when a unit is finished it
+  counts against the enemies, so its type scores less, and the city changed its product a round or two into the next
+  unit.
+- 2026-12-21, `product_spread` 2 with `all_cities` against `per_city`, 25 seeds on Continent: 25 of 50; Panzer and
+  Light AA are built, AntiTank stays first since it comes from the need for capturers.
+
 ## Steps
 
-1. Product changes: find why cities change their products so often, and keep a product unless the new one is
-   clearly better. The comparisons on the island map (`File`) use the parameters of a new game, as the bot series does.
+1. Done (product changes).
 2. One plan for all cities: from the enemies seen and the needs (defenders, capturers, carriers), a wanted mix of
    types for the whole army, also of the ship types (T.Boat, Destroyer, Cruiser, BattleShip, Submarine, Carrier);
    each city then makes what the mix lacks most among what it can make, by its production time.

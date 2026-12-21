@@ -945,6 +945,14 @@ TEST_P(Bot_feature_comparison, DISABLED_bridges)
     compare_with("Bridges", make_settings_without_building(), settings);
 }
 
+// A city keeps its product unless another one is clearly better, against changing for any better score
+TEST_P(Bot_feature_comparison, DISABLED_product_keeping)
+{
+    Bot_settings changing;
+    changing.product_change = Product_change_policy::any_better;
+    compare_with("Product keeping", changing, Bot_settings{});
+}
+
 // The cities plan production together, against each city for itself
 TEST_P(Bot_feature_comparison, DISABLED_production_plan)
 {

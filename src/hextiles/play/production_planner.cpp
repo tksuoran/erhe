@@ -255,19 +255,36 @@ auto Production_planner::choose(
     weigh_opponents(state, player, city.id);
     const int       technology   = get_usable_technology(state.players[player].technology, state.parameters.technology_factor);
     const terrain_t city_terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(city.location));
+    // What the other cities make, so that the cities spread the types among them
+    m_other_products.clear();
+    int other_city_count = 0;
+    for (const Unit& unit : state.units) {
+        if ((unit.player == player) && (unit.id != city.id) && (m_tiles.get_unit_type(unit.type).city_size > 0)) {
+            ++other_city_count;
+            ++m_other_products[unit.production];
+        }
+    }
+    const auto serves_need = [&](const unit_t type_id) -> bool {
+        const Unit_type& type = m_tiles.get_unit_type(type_id);
+        if (!can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, type, city.location) || (type.hit_points <= 0) || (type.tech_level > technology) || (type.cargo_space > 0)) {
+            return false;
+        }
+        if (((need == Production_need::capturer) && !is_capturer(type)) || ((need == Production_need::defender) && !is_city_defender(type))) {
+            return false;
+        }
+        return (need != Production_need::land_counter) || (type.battle_type == Battle_type::bit_ground);
+    };
+    // A product that serves the need is changed only where the change loses no progress (rule R6), such as when a unit is
+    // finished; a defender is wanted at once
+    const bool keeps_progress = (m_settings.product_change == Product_change_policy::clearly_better) && (need != Production_need::defender) &&
+        (city.production != Unit_none) && serves_need(city.production);
     unit_t          best         = Unit_none;
     double          best_score   = 0.0;
     for (unit_t type_id = 1; type_id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++type_id) {
+        if (!serves_need(type_id)) {
+            continue;
+        }
         const Unit_type& type = m_tiles.get_unit_type(type_id);
-        if (!can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, type, city.location) || (type.hit_points <= 0) || (type.tech_level > technology) || (type.cargo_space > 0)) {
-            continue;
-        }
-        if (((need == Production_need::capturer) && !is_capturer(type)) || ((need == Production_need::defender) && !is_city_defender(type))) {
-            continue;
-        }
-        if ((need == Production_need::land_counter) && (type.battle_type != Battle_type::bit_ground)) {
-            continue;
-        }
         double score = 0.0;
         if (need == Production_need::defender) {
             for (const Opponent& opponent : m_opponents) {
@@ -282,8 +299,19 @@ auto Production_planner::choose(
         score *= (measure == Production_measure::per_unit) ? static_cast<double>(type.production_time) : 1.0;
         // The progress that a change of the product loses (rule R6) is paid on top of the production time
         const int lost_progress = city.production_progress - get_kept_progress(m_tiles, state.parameters.progress_rule, city, type_id);
+        if (keeps_progress && (lost_progress > 0) && (type_id != city.production)) {
+            continue;
+        }
         const int time          = std::max(1, get_production_time(m_tiles, city.type, type_id, state.parameters.production_factor));
         score *= static_cast<double>(time) / static_cast<double>(time + lost_progress);
+        if ((m_settings.production_plan == Production_plan::all_cities) && (need != Production_need::defender) && (other_city_count > 0)) {
+            const std::map<unit_t, int>::const_iterator same  = m_other_products.find(type_id);
+            const double                                share = (same != m_other_products.end()) ? (static_cast<double>(same->second) / static_cast<double>(other_city_count)) : 0.0;
+            score /= 1.0 + (m_settings.product_spread * share);
+        }
+        // Scores move with each enemy that is seen; the product changes only for a clearly better one
+        const bool is_kept = (m_settings.product_change == Product_change_policy::clearly_better) && (type_id == city.production);
+        score *= is_kept ? m_settings.product_keep_ratio : 1.0;
         if (score > best_score) {
             best       = type_id;
             best_score = score;

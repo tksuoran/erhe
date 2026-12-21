@@ -94,6 +94,7 @@ private:
     // Scratch
     Duel_prediction       m_prediction;
     std::vector<Opponent> m_opponents;
+    std::map<unit_t, int> m_other_products; // by the cities other than the one that chooses
 };
 
 // Land units that take cities, as opposed to ships and aircraft
