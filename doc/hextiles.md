@@ -131,6 +131,7 @@ own: the unit keeps its target and waits beside such a unit until it has moved o
 behind the one it waits for, so the orders of a column are carried out from its front. A wait ends after `max_blocked_count` turns that began during it, and
 when two units wait for each other: the unit then takes free ways only. An aircraft never waits, since it loses fuel. A move-to stops when an enemy comes next to the
 unit, when no way is left, and before an aircraft uses its last fuel. Giving the unit another command cancels it.
+A unit that is loaded onto a carrier, by Load or by a step into the hex of the carrier, loses its orders: its move-to, sentry and skip (`Unit_orders::update()`). A carried unit can be put on sentry again.
 
 A right click or a key that would take a unit with a fuel tank from where its fuel brings it back to an own city or carrier with room
 to where it does not first asks "Low on fuel" (`Game::order_selected()`, `Player_control::loses_way_back()`): Ignore makes the move,

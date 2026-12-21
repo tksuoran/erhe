@@ -178,6 +178,8 @@ private:
     std::vector<Tile_coordinate> m_fire_targets; // scratch
     std::vector<Tile_coordinate> m_places;       // scratch
     Return_map                   m_return_map;   // scratch
+    std::vector<unit_id_t>       m_carried;      // own units that were carried at the last update, in the order of the ids
+    std::vector<unit_id_t>       m_was_carried;  // scratch
 };
 
 // The unit can move to or attack a neighbor hex now; cities and carried units can not

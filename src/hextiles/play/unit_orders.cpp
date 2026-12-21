@@ -108,6 +108,7 @@ void Unit_orders::clear()
     m_can_move.clear();
     m_move_tos.clear();
     m_ends    .clear();
+    m_carried .clear();
 }
 
 void Unit_orders::set_path_mode(const Path_mode mode)
@@ -131,7 +132,15 @@ void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int 
 {
     m_can_act .clear();
     m_can_move.clear();
+    m_was_carried.swap(m_carried);
+    m_carried.clear();
     for (const Unit& unit : state.units) {
+        if ((unit.player == player) && (unit.carrier != no_unit_id)) {
+            m_carried.push_back(unit.id); // state.units are in the order of the ids
+            if (!std::binary_search(m_was_carried.begin(), m_was_carried.end(), unit.id)) {
+                wake(unit.id); // just loaded: the orders of the unit end
+            }
+        }
         if ((unit.player != player) || (unit.building != Building::none)) {
             continue;
         }

@@ -119,6 +119,26 @@ TEST_F(Unit_orders_test, a_move_to_stops_when_an_enemy_comes_next_to_the_unit)
     EXPECT_TRUE(reason.empty()) << reason;
 }
 
+TEST_F(Unit_orders_test, a_unit_that_is_loaded_has_no_orders_left)
+{
+    const unit_id_t other = add(0, infantry_unit_type, {12, 10});
+    orders.set_sentry(infantry[0]);
+    orders.skip(other);
+    orders.set_move_to(state, other, {14, 10});
+    update();
+    ASSERT_TRUE(orders.is_on_sentry(infantry[0]));
+    state.find_unit(infantry[0])->carrier = other; // as a load leaves it in the view
+    state.find_unit(other)->carrier       = infantry[0];
+    update();
+    EXPECT_FALSE(orders.is_on_sentry(infantry[0]));
+    EXPECT_FALSE(orders.is_skipped(other));
+    EXPECT_FALSE(orders.get_move_to(other).has_value());
+
+    orders.set_sentry(infantry[0]); // a carried unit can be put on sentry again
+    update();
+    EXPECT_TRUE(orders.is_on_sentry(infantry[0]));
+}
+
 // A way of one hex width over land, water elsewhere but in the cities
 class Move_to_corridor_test : public Unit_orders_test
 {
