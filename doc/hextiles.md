@@ -641,11 +641,25 @@ Crossing water, with `Crossing_policy::when_land_is_taken` (`play/bot_transport.
 - A coastal city without a defender makes one while a transport of an enemy was seen within 12 hexes in the last 3 turns.
 - In each command the bot asks either one transport or the planner one question, since each takes time, and at the end of a round all transports that still wait and at most two more questions. What is left waits for the next round.
 
+Carriers as air bases, with `Carrier_policy::air_base` (`play/bot_carriers.cpp`; off by default, since it has not won yet,
+`doc/plans/hextiles_bot_fleet.md`). An air base is a ship that carries aircraft (`cargo_types`) and loads outside cities:
+
+- The way home of an aircraft, and the point where it turns back, may end at an own air base with room (`Refuel_place::own_city_or_carrier`).
+  After the moves an aircraft in or next to one goes aboard, where it is repaired, refueled and rearmed (rule R5).
+- At the start of a round an aircraft aboard that has three quarters of its hit points and full ammunition takes off towards the nearest
+  remembered enemy that it can hurt and reach and come back from, to the neighbor hex of the carrier nearest to it.
+- An aircraft in an own city with no enemy in its reach flies to an air base with room from where one is.
+- An air base stays in a round in which aircraft took off from it, and while aircraft are out that are nearer to it than to an own city.
+  Otherwise it goes to its station: a hex 3 hexes or more from the nearest remembered enemy and within half the reach of its aircraft,
+  with no enemy within 2 hexes, the one with the best way.
+- A coastal city makes an air base while the own aircraft that one takes, also those in production, are 4 or more, the air bases are
+  fewer than 1 and one more for each 12 aircraft (at most 3), and an enemy is out of their reach from every own city.
+
 `make_nearest_attack_settings()` is the bot without the oracle: every unit attacks the nearest enemy it can hurt, and a
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The
 disabled tests `Bot_comparison.*` of `hextiles_play_tests` play the two against each other, and the bot against itself without
 firing (`Fire_policy::never`) and without ways, and log the wins, the units lost to terrain and to empty tanks, what was built and the time per command. The disabled tests
-`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`, `product_keeping` `Product_change_policy::clearly_better` against `any_better`; both log how often cities changed their products and the progress that cost. They have maps for what is rare: a
+`Bot_feature_comparison.*` play hiding, disbanding and shelling, each alone and all together, against `make_plain_settings()` and also log how often each was used. `production_plan` plays `Production_plan::all_cities` against `per_city`, `product_keeping` `Product_change_policy::clearly_better` against `any_better`, `carriers` `Carrier_policy::air_base` against `never`; they log how often cities changed their products and the progress that cost, and how often aircraft boarded and left ships. On the island map (`File`) the games have the parameters of a new game. They have maps for what is rare: a
 sea with ports on both shores, the same with submarines and large ships from the start, rivers with bridges, and a start with 230 units for each player. `building`, `digging`, `roads` and `bridges`
 play against `make_settings_without_building()`; `Strait` has shallow water that heavy units need a bridge for. `File` is the map that `HEXTILES_MAP` names. `HEXTILES_FIRST_SEED` and
 `HEXTILES_SEED_COUNT` divide the games among processes. The disabled tests `Bot_crossing_comparison.*` play the shipped islands and generated ones, the bot against itself and against the bot that stays on its land, and log
@@ -665,7 +679,7 @@ and one search (`Reach_map`) has the ways to all hexes.
 - `Fuel_range` (`play/fuel_range.hpp`) has the two areas of the View menu, from one search with `Path_mode::least_fuel`, in which a step into an own city is free, and the `Return_map` to own cities and
   carriers. A ship comes as far as its fuel, an aircraft one hex less, since it is lost with the last of it. Fuel that the unit would take on its way does not count, nor what an aircraft loses when it stands still. A
   hex where another unit stands counts, and what is behind it only by a way around it. Unexplored hexes are outside. A carrier has room for the unit that it carries.
-- `get_weight()` and `get_rounds()` compare targets, and `find_path_to_city()` is the way home of the bot, which never ends at a carrier.
+- `get_weight()` and `get_rounds()` compare targets, and `find_path_to_city()` is the way home of the bot to a city, `find_path_home()` to the nearest place of the `Refuel_place` of `start()`, also a carrier.
 
 ## Transport
 

@@ -721,6 +721,52 @@ protected:
     }
 };
 
+// Carriers as air bases, on the water of Bot_submarine
+class Bot_carrier : public Bot_submarine
+{
+protected:
+    [[nodiscard]] static auto make_air_base_settings() -> Bot_settings
+    {
+        Bot_settings settings;
+        settings.carriers = Carrier_policy::air_base;
+        return settings;
+    }
+
+    static constexpr unit_t at_fighter = 12;
+    static constexpr unit_t carrier    = 19;
+};
+
+TEST_F(Bot_carrier, an_aircraft_next_to_a_carrier_goes_aboard_after_its_moves)
+{
+    const unit_id_t ship     = add_resting(carrier, {10, 10});
+    const unit_id_t aircraft = add_resting(at_fighter, {10, 9});
+    state.find_unit(aircraft)->fuel = 10;
+    const Game_state start = state;
+    Bot              bot{get_tiles(), 1, 0, make_air_base_settings()};
+    const std::vector<Load_command> loads = find_commands<Load_command>(play_round_of(bot));
+    ASSERT_EQ(loads.size(), 1u);
+    EXPECT_EQ(loads.front(), (Load_command{.carrier = ship, .unit = aircraft}));
+    EXPECT_EQ(state.find_unit(aircraft)->carrier, ship);
+
+    state = start;
+    EXPECT_TRUE(find_commands<Load_command>(play_round_of()).empty()); // without the setting
+}
+
+TEST_F(Bot_carrier, a_repaired_aircraft_aboard_takes_off_towards_an_enemy_in_reach)
+{
+    const unit_id_t ship     = add_resting(carrier, {10, 10});
+    const unit_id_t aircraft = add(0, at_fighter, {10, 10});
+    state.find_unit(aircraft)->carrier = ship;
+    state.find_unit(ship)->cargo_used  = get_tiles().get_unit_type(at_fighter).hit_points / 4;
+    static_cast<void>(add(1, destroyer, {10, 14}));
+    static_cast<void>(add_resting(destroyer, {7, 14})); // sees it, which the aircraft aboard does not (rule R12)
+    Bot bot{get_tiles(), 1, 0, make_air_base_settings()};
+    const std::vector<Unload_command> take_offs = find_commands<Unload_command>(play_round_of(bot));
+    ASSERT_GE(take_offs.size(), 1u);
+    EXPECT_EQ(take_offs.front().unit, aircraft);
+    EXPECT_EQ(state.map.distance(take_offs.front().target, {10, 14}), 3);
+}
+
 TEST_F(Bot_submarine, dives_before_it_fires_and_hits_what_it_does_not_see_any_more)
 {
     const unit_id_t boat = add_resting(submarine, {10, 9});

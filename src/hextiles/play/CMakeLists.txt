@@ -25,6 +25,7 @@ erhe_target_sources_grouped(
     bot_player.cpp
     bot_player.hpp
     bot_settings.hpp
+    bot_carriers.cpp
     bot_transport.cpp
     bridge_planner.cpp
     bridge_planner.hpp

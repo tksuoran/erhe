@@ -246,6 +246,32 @@ auto Route_planner::get_steps_back(const Tile_coordinate from) -> std::optional<
     return get_return_map().get_step_count(from);
 }
 
+auto Route_planner::find_path_home(std::vector<Tile_coordinate>& out_path) -> bool
+{
+    if (m_refuel_place == Refuel_place::own_city) {
+        return find_path_to_city(out_path);
+    }
+    find_refuel_places(m_tiles, *m_state, m_unit, m_refuel_place, m_cities);
+    std::optional<Tile_coordinate> best;
+    for (const Tile_coordinate place : m_cities) {
+        const std::optional<uint64_t> weight = get_weight(place);
+        if (weight.has_value() && (place != m_unit.location) && (!best.has_value() || (weight.value() < get_weight(best.value()).value()))) {
+            best = place;
+        }
+    }
+    if (!best.has_value()) {
+        return false;
+    }
+    get_path(best.value(), out_path);
+    if (static_cast<int>(out_path.size()) > m_unit.fuel) {
+        const Return_map& return_map = get_return_map();
+        if (return_map.get_step_count(m_unit.location).has_value()) {
+            return_map.get_path(m_unit.location, out_path);
+        }
+    }
+    return !out_path.empty();
+}
+
 auto Route_planner::find_path_to_city(std::vector<Tile_coordinate>& out_path) -> bool
 {
     find_refuel_places(m_tiles, *m_state, m_unit, Refuel_place::own_city, m_cities);

@@ -79,6 +79,11 @@ enum class Crossing_policy : unsigned int {
     when_land_is_taken // ships and aircraft carry units to other land when the own one has no city left to take
 };
 
+enum class Carrier_policy : unsigned int {
+    never = 0,
+    air_base // aircraft fly from carriers and come back to them, carriers stay near the enemies, cities build them
+};
+
 // How a Bot decides (doc/hextiles.md "Bot"). Worths are in production time.
 class Bot_settings
 {
@@ -98,6 +103,7 @@ public:
     Road_policy       roads            {Road_policy::on_ways_of_many};
     Bridge_policy     bridges          {Bridge_policy::for_heavy_units};
     Crossing_policy   crossing         {Crossing_policy::when_land_is_taken};
+    Carrier_policy    carriers         {Carrier_policy::never};
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this

@@ -42,6 +42,10 @@ Bot::Bot(const Tiles& tiles, const uint64_t seed, const int player, const Bot_se
     , m_bridge_planner{tiles}
     , m_crossings {tiles}
 {
+    for (unit_t type_id = 1; type_id < static_cast<unit_t>(tiles.get_unit_type_count()); ++type_id) {
+        const Unit_type& type = tiles.get_unit_type(type_id);
+        m_aircraft_bits |= is_aircraft(type) ? type.move_type_bits : 0u;
+    }
 }
 
 void Bot::start_round(const Player_view& view)
@@ -58,6 +62,9 @@ void Bot::start_round(const Player_view& view)
     m_refused_units  .clear();
     m_seen_enemies   .clear();
     m_exposed_units  .clear();
+    m_asked_aboard   .clear();
+    m_asked_boarding .clear();
+    m_launched_carriers.clear();
     m_waiting_units  .clear();
     m_has_traffic = false;
     m_is_rising_over     = false;
@@ -184,6 +191,9 @@ auto Bot::next_command(const Player_view& view) -> Game_command
     if (!first.has_value()) {
         first = next_crossing();
     }
+    if (!first.has_value()) {
+        first = next_launch();
+    }
     if (!first.has_value() && (m_settings.attack == Attack_policy::oracle)) {
         first = next_attack();
     }
@@ -196,7 +206,8 @@ auto Bot::next_command(const Player_view& view) -> Game_command
         if ((unit.player != m_player) || (unit.carrier != no_unit_id) || is_city(m_tiles, unit) || (m_done_units.count(unit.id) != 0)) {
             continue;
         }
-        m_routes.start(state, unit, m_settings.path_mode, Refuel_place::own_city);
+        const bool may_land_on_carrier = (m_settings.carriers == Carrier_policy::air_base) && is_aircraft(m_tiles.get_unit_type(unit.type));
+        m_routes.start(state, unit, m_settings.path_mode, may_land_on_carrier ? Refuel_place::own_city_or_carrier : Refuel_place::own_city);
         std::optional<Game_command> command = decide(unit);
         if (command.has_value() && must_dive_before(unit, command.value())) {
             command = change_mode(unit);
@@ -215,6 +226,9 @@ auto Bot::next_command(const Player_view& view) -> Game_command
         m_done_units.insert(unit.id);
     }
     std::optional<Game_command> last = next_shelling(view);
+    if (!last.has_value()) {
+        last = next_boarding();
+    }
     if (!last.has_value()) {
         last = next_hiding();
     }
@@ -290,6 +304,9 @@ auto Bot::choose_by_need(const Unit& city) -> unit_t
     unit_t wanted = Unit_none;
     if (!has_defender && (has_enemy_within(city.location, m_settings.threat_distance) || is_landing_expected(city))) {
         wanted = m_production.choose(state, m_player, city, m_enemies, m_regions, Production_need::defender);
+    }
+    if (wanted == Unit_none) {
+        wanted = choose_air_base(city);
     }
     if (wanted == Unit_none) {
         wanted = choose_overseas(city);
@@ -371,8 +388,18 @@ auto Bot::decide(const Unit& unit) -> std::optional<Game_command>
     if ((type.fuel > 0) && !has_own_city(m_tiles, state, m_player, unit.location) && must_turn_back(unit, unit.location, unit.fuel - 1)) {
         return step_home(unit);
     }
-    bool                              is_decided = false;
-    const std::optional<Game_command> port_step  = decide_at_port(unit, is_decided);
+    bool is_decided = false;
+    const std::optional<Tile_coordinate> carrier_to_join = find_carrier_to_join(unit);
+    if (carrier_to_join.has_value()) {
+        return step_along(unit, carrier_to_join.value());
+    }
+    if (is_air_base(type)) {
+        const std::optional<Game_command> station_step = decide_air_base(unit, is_decided);
+        if (is_decided) {
+            return station_step;
+        }
+    }
+    const std::optional<Game_command> port_step = decide_at_port(unit, is_decided);
     if (is_decided) {
         return port_step;
     }
@@ -417,7 +444,7 @@ auto Bot::find_home(const Unit& unit) const -> std::optional<Tile_coordinate>
 auto Bot::find_way_home(const Unit& unit) -> bool
 {
     if (m_settings.home == Home_policy::by_way) {
-        return m_routes.find_path_to_city(m_path);
+        return m_routes.find_path_home(m_path);
     }
     const std::optional<Tile_coordinate> home = find_home(unit);
     if (!home.has_value() || (home.value() == unit.location) || !m_routes.get_weight(home.value()).has_value()) {

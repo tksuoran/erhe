@@ -44,6 +44,8 @@ public:
         blind_shot_count     += other.blind_shot_count;
         low_attack_count     += other.low_attack_count;
         product_change_count += other.product_change_count;
+        boarding_count       += other.boarding_count;
+        take_off_count       += other.take_off_count;
         lost_progress        += other.lost_progress;
         for (std::size_t i = 0; i < built_counts.size(); ++i) {
             begun_counts[i] += other.begun_counts[i];
@@ -62,6 +64,8 @@ public:
     int terrain_damage_count{0};
     int blind_shot_count    {0}; // at a unit that the player does not see
     int low_attack_count    {0}; // and shots
+    int boarding_count      {0}; // aircraft that went aboard a ship
+    int take_off_count      {0}; // aircraft that left a ship
     int product_change_count{0}; // of a city that made something
     int lost_progress       {0}; // by those changes (rule R6)
 
@@ -169,6 +173,16 @@ void count_use(const Game_state& state, const Player_view& view, const Game_comm
             ++uses.product_change_count;
             uses.lost_progress += city->production_progress - get_kept_progress(get_tiles(), state.parameters.progress_rule, *city, production->type);
         }
+    } else if (const Load_command* load = std::get_if<Load_command>(&command)) {
+        const Unit* const carrier = state.find_unit(load->carrier);
+        const Unit* const unit    = state.find_unit(load->unit);
+        const bool        is_base = (carrier != nullptr) && (unit != nullptr) && !is_aircraft(get_tiles().get_unit_type(carrier->type)) && is_aircraft(get_tiles().get_unit_type(unit->type));
+        uses.boarding_count += is_base ? 1 : 0;
+    } else if (const Unload_command* unload = std::get_if<Unload_command>(&command)) {
+        const Unit* const unit    = state.find_unit(unload->unit);
+        const Unit* const carrier = (unit != nullptr) ? state.find_unit(unit->carrier) : nullptr;
+        const bool        is_base = (carrier != nullptr) && !is_aircraft(get_tiles().get_unit_type(carrier->type)) && is_aircraft(get_tiles().get_unit_type(unit->type));
+        uses.take_off_count += is_base ? 1 : 0;
     } else if (std::holds_alternative<Disband_command>(command)) {
         ++uses.disband_count;
     } else if (const Move_command* move = std::get_if<Move_command>(&command)) {
@@ -714,7 +728,8 @@ void compare(const Map_kind kind, const Bot_settings& opponent, const int seed_c
             std::vector<Bot_settings> settings(2, opponent);
             settings[static_cast<std::size_t>(new_seat)] = challenger;
             const uint64_t        game_seed  = static_cast<uint64_t>(seed);
-            const Game_parameters parameters = make_comparison_parameters(kind, game_seed);
+            // The island map with the parameters of a new game, which has coastal cities to build ships in
+            const Game_parameters parameters = (kind == Map_kind::file) ? Game_parameters{.seed = game_seed} : make_comparison_parameters(kind, game_seed);
             Bot_game              game;
             play_bots(map, parameters, 2, game_seed, turn_limit, game, settings, crowds);
             ASSERT_FALSE(testing::Test::HasFatalFailure());
@@ -753,7 +768,7 @@ void compare(const Map_kind kind, const Bot_settings& opponent, const int seed_c
     return "hid " + std::to_string(uses.hide_count) + ", came up " + std::to_string(uses.rise_count) + ", attacked hidden " + std::to_string(uses.low_attack_count) +
         " (" + std::to_string(uses.blind_shot_count) + " without sight), disbanded " + std::to_string(uses.disband_count) + ", fired at terrain " + std::to_string(uses.terrain_shot_count) +
         " and damaged it " + std::to_string(uses.terrain_damage_count) + ", changed products " + std::to_string(uses.product_change_count) + " losing progress " +
-        std::to_string(uses.lost_progress) + "; near an enemy lived on " + describe_survivors(Unit_mode::low) + " hidden and " + describe_survivors(Unit_mode::normal) + " others" + buildings;
+        std::to_string(uses.lost_progress) + ", aircraft boarded ships " + std::to_string(uses.boarding_count) + " and took off from them " + std::to_string(uses.take_off_count) + "; near an enemy lived on " + describe_survivors(Unit_mode::low) + " hidden and " + describe_survivors(Unit_mode::normal) + " others" + buildings;
 }
 
 void log_comparison(const std::string& name, const Comparison_result& result)
@@ -951,6 +966,14 @@ TEST_P(Bot_feature_comparison, DISABLED_product_keeping)
     Bot_settings changing;
     changing.product_change = Product_change_policy::any_better;
     compare_with("Product keeping", changing, Bot_settings{});
+}
+
+// Carriers as air bases, against the bot whose aircraft fly from cities only
+TEST_P(Bot_feature_comparison, DISABLED_carriers)
+{
+    Bot_settings air_base;
+    air_base.carriers = Carrier_policy::air_base;
+    compare_with("Carriers", Bot_settings{}, air_base);
 }
 
 // The cities plan production together, against each city for itself

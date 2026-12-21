@@ -96,6 +96,7 @@ public:
 
     // To the own city with the best way, or the fewest steps when the fuel is too little for that; false without a way
     [[nodiscard]] auto find_path_to_city(std::vector<Tile_coordinate>& out_path) -> bool;
+    [[nodiscard]] auto find_path_home   (std::vector<Tile_coordinate>& out_path) -> bool; // to the nearest place of the Refuel_place of start()
 
 private:
     [[nodiscard]] auto get_reach     () -> const Reach_map&;

@@ -232,6 +232,18 @@ private:
     auto get_threat_at      (Tile_coordinate target) const -> double;             // the enemies around it, in production time
     auto get_unit_worth     (const std::vector<unit_id_t>& units) const -> double;
 
+    // Carriers as air bases (bot_carriers.cpp)
+    auto is_air_base        (const Unit_type& type) const -> bool;               // with Carrier_policy::air_base
+    auto can_take_off_from  (const Unit& carrier, const Unit_type& type) const -> bool;
+    auto find_strike_target (const Unit& aircraft, Tile_coordinate from) const -> std::optional<Tile_coordinate>;
+    auto next_launch        () -> std::optional<Game_command>;                    // before the attacks
+    auto next_boarding      () -> std::optional<Game_command>;                    // after the moves
+    auto has_aircraft_out   (const Unit& carrier) const -> bool;
+    auto find_carrier_to_join(const Unit& aircraft) const -> std::optional<Tile_coordinate>;
+    auto find_station       (const Unit& carrier) -> std::optional<Tile_coordinate>; // m_routes is of the carrier
+    auto decide_air_base    (const Unit& carrier, bool& out_is_decided) -> std::optional<Game_command>;
+    auto choose_air_base    (const Unit& city) -> unit_t;                         // Unit_none for none
+
     auto find_home          (const Unit& unit) const -> std::optional<Tile_coordinate>;
     auto is_goal_valid      (const Unit& unit, const Goal& goal) const -> bool;
     auto is_blacklisted     (unit_id_t unit, Tile_coordinate target) -> bool;
@@ -244,6 +256,7 @@ private:
 
     const Tiles& m_tiles;
     int          m_player;
+    uint32_t     m_aircraft_bits{0}; // the move types of the aircraft
     Bot_settings m_settings;
     Random       m_random;
     Known_state  m_known;
@@ -282,6 +295,9 @@ private:
     std::vector<Tile_coordinate> m_city_hexes;
     std::vector<Tile_coordinate> m_bridges;
     std::set<unit_id_t>          m_waiting_units;            // found nothing to do
+    std::set<unit_id_t>          m_asked_aboard;             // aircraft on a carrier, whether they take off
+    std::set<unit_id_t>          m_asked_boarding;           // aircraft, whether they go aboard
+    std::set<unit_id_t>          m_launched_carriers;        // that stay for their aircraft
     bool                         m_has_traffic       {false};
     std::vector<Road_site>       m_road_sites;
     double                       m_road_value        {0.0};  // of all of them
