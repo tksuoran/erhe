@@ -533,6 +533,7 @@ auto make_map_window_summary(const Map_window& map_window) -> nlohmann::json
         {"size",          nlohmann::json::array({size.x, size.y})},
         {"zoom",          map_window.get_zoom()},
         {"icon_zoom",     map_window.get_icon_zoom()},
+        {"marker_icons",  map_window.uses_marker_icons()},
         {"terrain_scale", map_window.get_terrain_scale()},
         {"hover_tile",    hover_tile.has_value()    ? to_json(hover_tile.value())           : nlohmann::json{}},
         {"hover_terrain", hover_terrain.has_value() ? nlohmann::json(hover_terrain.value()) : nlohmann::json{}}

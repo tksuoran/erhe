@@ -34,6 +34,22 @@
 
 namespace hextiles {
 
+namespace {
+
+constexpr uint32_t hover_marker_color = 0xffffffffu;
+
+[[nodiscard]] auto get_marker_icon(const Map_marker& marker) -> Marker_icon
+{
+    switch (marker.shape) {
+        case Map_marker_shape::corners: return Marker_icon::corners;
+        case Map_marker_shape::dot:     return Marker_icon::dot;
+        case Map_marker_shape::edge:    return static_cast<Marker_icon>(static_cast<unsigned int>(Marker_icon::edge_north) + static_cast<unsigned int>(marker.side));
+    }
+    ERHE_FATAL("unknown marker shape");
+}
+
+}
+
 #pragma region commands
 Map_free_zoom_command::Map_free_zoom_command(erhe::commands::Commands& commands, Map_window& map_window)
     : Command     {commands, "Map.hover"}
@@ -411,6 +427,11 @@ auto Map_window::get_icon_zoom() const -> float
     return (m_unit_images == Unit_images::icons) ? m_unit_icons.get_render_zoom() : 0.0f;
 }
 
+auto Map_window::uses_marker_icons() const -> bool
+{
+    return (m_unit_images == Unit_images::icons) && m_unit_icons.has_markers();
+}
+
 auto Map_window::find_icon(const unit_tile_t unit_tile) const -> std::optional<Tile_unit>
 {
     if (m_unit_images == Unit_images::tileset) {
@@ -523,8 +544,6 @@ void Map_window::set_tooltip_handler(Tooltip_handler handler)
 
 void Map_window::draw_markers()
 {
-    constexpr uint32_t hover_color = 0xffffffffu;
-
     const std::vector<Pixel_coordinate>& shapes  = m_tile_renderer.get_unit_shapes();
     const Pixel_coordinate               corners = shapes[m_tile_renderer.get_special_unit_tile(Special_unit_tiles::corner_marker)];
     const Pixel_coordinate               dot     = shapes[m_tile_renderer.get_special_unit_tile(Special_unit_tiles::dot_marker)];
@@ -536,7 +555,7 @@ void Map_window::draw_markers()
         blit(Tile_texture::tileset, (marker.shape == Map_marker_shape::dot) ? dot : corners, marker.position, marker.color);
     }
     if (m_hover_tile_position.has_value()) {
-        blit(Tile_texture::tileset, corners, m_hover_tile_position.value(), hover_color);
+        blit(Tile_texture::tileset, corners, m_hover_tile_position.value(), hover_marker_color);
     }
 }
 
@@ -743,7 +762,9 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
             }
         }
     }
-    draw_markers();
+    if (!uses_marker_icons()) {
+        draw_markers();
+    }
     m_tile_renderer.end();
 
     erhe::graphics::Render_command_encoder encoder = m_graphics_device.make_render_command_encoder(command_buffer);
@@ -788,28 +809,42 @@ void Map_window::add_icons()
             }
         }
     }
-    // The markers are in the texels of the map, under the icons: those of the hexes with icons come once more
-    const std::vector<Pixel_coordinate>& shapes = m_tile_renderer.get_unit_shapes();
-    for (const Map_marker& marker : m_markers) {
-        if ((marker.shape == Map_marker_shape::edge) || !find_icon(m_unit_tiles->get_unit_tile(marker.position)).has_value()) {
-            continue;
-        }
-        const bool             is_dot = marker.shape == Map_marker_shape::dot;
-        const Pixel_coordinate shape  = shapes[m_tile_renderer.get_special_unit_tile(is_dot ? Special_unit_tiles::dot_marker : Special_unit_tiles::corner_marker)];
-        for_each_copy(
-            marker.position, 0,
-            [&](const glm::ivec2 corner) -> void {
-                m_sprite_quads.push_back(
-                    Zoom_quad{
-                        .window_position = m_projection.texel_to_window(glm::vec2{corner}),
-                        .source_position = glm::ivec2{shape.x, shape.y},
-                        .source_size     = glm::ivec2{Tile_shape::full_width, Tile_shape::height},
-                        .tint            = marker.color
-                    }
-                );
-            }
-        );
+}
+
+// All outlines come first, so that no outline cuts the line of another marker where they meet
+void Map_window::add_marker_icons()
+{
+    if (!uses_marker_icons()) {
+        return;
     }
+    for (const Marker_layer layer : {Marker_layer::outline, Marker_layer::line}) {
+        for (const Map_marker& marker : m_markers) {
+            add_marker_icon(marker.position, get_marker_icon(marker), layer, marker.color);
+        }
+        if (m_hover_tile_position.has_value()) {
+            add_marker_icon(m_hover_tile_position.value(), Marker_icon::corners, layer, hover_marker_color);
+        }
+    }
+}
+
+void Map_window::add_marker_icon(const Tile_coordinate position, const Marker_icon marker, const Marker_layer layer, const uint32_t color)
+{
+    const Unit_icon icon = m_unit_icons.get_marker(marker, layer);
+    for_each_copy(
+        position, 0,
+        [&](const glm::ivec2 corner) -> void {
+            m_sprite_quads.push_back(
+                Zoom_quad{
+                    .window_position = glm::round(m_projection.texel_to_window(glm::vec2{corner})),
+                    .source_position = icon.position,
+                    .source_size     = icon.size,
+                    .scale           = 1.0f / m_unit_icons.get_render_zoom(),
+                    .tint            = color,
+                    .texture         = Zoom_texture::icons
+                }
+            );
+        }
+    );
 }
 
 void Map_window::add_quads(const std::span<const Map_sprite> sprites)
@@ -853,6 +888,7 @@ void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
 
     m_sprite_quads.clear();
     add_icons();
+    add_marker_icons();
     add_quads(m_marks);
     add_quads(m_sprites);
     const Texel_rectangle      texels = m_projection.get_texels_in_view();

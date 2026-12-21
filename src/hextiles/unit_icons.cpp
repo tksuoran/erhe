@@ -18,6 +18,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstring>
@@ -32,6 +33,20 @@ namespace {
 constexpr float highest_render_zoom = 16.0f; // the icons are enlarged above it, so that the texture stays small enough
 constexpr int   column_count        = Unit_group::width;
 constexpr int   unit_count          = Unit_group::width * Unit_group::height;
+constexpr int   marker_cell_count   = static_cast<int>(Marker_icon::count) * static_cast<int>(Marker_layer::count);
+constexpr int   marker_row_count    = (marker_cell_count + column_count - 1) / column_count;
+
+// The ids of the elements in markers.svg, by Marker_icon and Marker_layer
+constexpr std::array<std::array<const char*, 2>, static_cast<std::size_t>(Marker_icon::count)> c_marker_ids{{
+    {"corners_outline", "corners"},
+    {"dot_outline",     "dot"    },
+    {"edge_0_outline",  "edge_0" },
+    {"edge_1_outline",  "edge_1" },
+    {"edge_2_outline",  "edge_2" },
+    {"edge_3_outline",  "edge_3" },
+    {"edge_4_outline",  "edge_4" },
+    {"edge_5_outline",  "edge_5" }
+}};
 
 [[nodiscard]] auto get_icon_size(const float zoom, const Icon_size size) -> glm::ivec2
 {
@@ -92,6 +107,11 @@ Unit_icons::Unit_icons(erhe::graphics::Device& graphics_device, const Icon_alpha
     if (error) {
         log_tiles->warn("No unit icons at {}: {}", directory.string(), error.message());
     }
+    const std::filesystem::path markers_path = directory / "markers.svg";
+    m_markers = Document{plutosvg_document_load_from_file(markers_path.string().c_str(), -1.0f, -1.0f)};
+    if (!m_markers) {
+        log_tiles->warn("The markers {} can not be read; the markers of the tileset are drawn", markers_path.string());
+    }
 #endif
 }
 
@@ -111,6 +131,21 @@ auto Unit_icons::get_icon(const int unit, const Icon_size size) const -> Unit_ic
     return Unit_icon{.position = (place * cell) + glm::ivec2{0, top}, .size = cell};
 }
 
+auto Unit_icons::has_markers() const -> bool
+{
+    return m_markers != nullptr;
+}
+
+auto Unit_icons::get_marker(const Marker_icon marker, const Marker_layer layer) const -> Unit_icon
+{
+    const glm::ivec2 full = get_icon_size(m_zoom, Icon_size::full);
+    const glm::ivec2 half = get_icon_size(m_zoom, Icon_size::half);
+    const int        cell = (static_cast<int>(marker) * static_cast<int>(Marker_layer::count)) + static_cast<int>(layer);
+    const glm::ivec2 place{cell % column_count, cell / column_count};
+    const int        top  = Unit_group::height * (full.y + half.y); // below the half ones
+    return Unit_icon{.position = (place * full) + glm::ivec2{0, top}, .size = full};
+}
+
 auto Unit_icons::get_render_zoom() const -> float
 {
     return m_zoom;
@@ -121,17 +156,15 @@ auto Unit_icons::get_texture() const -> const std::shared_ptr<erhe::graphics::Te
     return m_texture;
 }
 
-void Unit_icons::draw_icon(const int unit, const Icon_size size)
+void Unit_icons::draw_icon(const plutosvg_document* const document, const char* const id, const Unit_icon icon, const float scale)
 {
 #if defined(ERHE_SVG_LIBRARY_PLUTOSVG)
-    const Unit_icon          icon    = get_icon(unit, size);
-    const float              scale   = (size == Icon_size::half) ? (0.5f * m_zoom) : m_zoom;
     plutovg_surface_t* const surface = plutovg_surface_create(icon.size.x, icon.size.y); // transparent
     ERHE_VERIFY(surface != nullptr);
     plutovg_canvas_t* const  canvas  = plutovg_canvas_create(surface);
     plutovg_canvas_scale(canvas, scale, scale);
-    if (!plutosvg_document_render(m_documents[static_cast<std::size_t>(unit)].get(), nullptr, canvas, nullptr, nullptr, nullptr)) {
-        log_tiles->warn("The unit icon {} can not be drawn", unit);
+    if (!plutosvg_document_render(document, id, canvas, nullptr, nullptr, nullptr)) {
+        log_tiles->warn("The icon {} can not be drawn", (id != nullptr) ? id : "of a unit");
     }
     const unsigned char* const data   = plutovg_surface_get_data(surface);
     const int                  stride = plutovg_surface_get_stride(surface);
@@ -150,8 +183,10 @@ void Unit_icons::draw_icon(const int unit, const Icon_size size)
     plutovg_canvas_destroy(canvas);
     plutovg_surface_destroy(surface);
 #else
-    static_cast<void>(unit);
-    static_cast<void>(size);
+    static_cast<void>(document);
+    static_cast<void>(id);
+    static_cast<void>(icon);
+    static_cast<void>(scale);
 #endif
 }
 
@@ -164,12 +199,21 @@ void Unit_icons::prepare(erhe::graphics::Command_buffer& command_buffer, const f
     m_zoom = render_zoom;
     const glm::ivec2 full = get_icon_size(m_zoom, Icon_size::full);
     const glm::ivec2 half = get_icon_size(m_zoom, Icon_size::half);
-    m_texture_size = glm::ivec2{column_count * full.x, Unit_group::height * (full.y + half.y)};
+    m_texture_size = glm::ivec2{column_count * full.x, (Unit_group::height * (full.y + half.y)) + (marker_row_count * full.y)};
     m_pixels.assign(static_cast<std::size_t>(4 * m_texture_size.x * m_texture_size.y), uint8_t{0});
     for (int unit = 0; unit < unit_count; ++unit) {
         if (has_icon(unit)) {
-            draw_icon(unit, Icon_size::full);
-            draw_icon(unit, Icon_size::half);
+            const plutosvg_document* const document = m_documents[static_cast<std::size_t>(unit)].get();
+            draw_icon(document, nullptr, get_icon(unit, Icon_size::full), m_zoom);
+            draw_icon(document, nullptr, get_icon(unit, Icon_size::half), 0.5f * m_zoom);
+        }
+    }
+    if (has_markers()) {
+        for (std::size_t marker = 0; marker < c_marker_ids.size(); ++marker) {
+            for (std::size_t layer = 0; layer < c_marker_ids[marker].size(); ++layer) {
+                const Unit_icon cell = get_marker(static_cast<Marker_icon>(marker), static_cast<Marker_layer>(layer));
+                draw_icon(m_markers.get(), c_marker_ids[marker][layer], cell, m_zoom);
+            }
         }
     }
 

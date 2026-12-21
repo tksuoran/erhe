@@ -1887,7 +1887,7 @@ def check_products(host):
 
 
 def check_svg_icons(host):
-    """Use SVG Icons of the View menu: the units change, nothing else, and the icons are drawn again for each zoom."""
+    """Use SVG Icons of the View menu: the units and the markers of the hexes change, nothing else, and the icons are drawn again for each zoom."""
     settler = units_of_type(host.view, "Settler")[0]
     select_unit(host, cities(host.view)[0])
     away = {"point_map": {"x": 5, "y": 5}}
@@ -1895,6 +1895,7 @@ def check_svg_icons(host):
         before = map_image(host, f"43_pixels_{zoom}", map_view(zoom, center=settler["location"]), away)
         view = toggle_marks(host, "Use SVG Icons")
         check(view["map_window"]["icon_zoom"] == view["map_window"]["zoom"], f"the icons are drawn for the zoom {view['map_window']['icon_zoom']:.2f}")
+        check(view["map_window"]["marker_icons"], "and the markers of the hexes are icons too")
         after = map_image(host, f"43_icons_{zoom}", away)
         changed = (before != after).any(axis=2)
         x, y = map_center(view["map_window"]["size"])
@@ -1902,7 +1903,16 @@ def check_svg_icons(host):
         check(changed[y - reach_y:y + reach_y, x - reach_x:x + reach_x].any(), "which changes the image of a unit")
         view = host.play({"key": "period"}, away) if zoom == 3.0 else view
         check(view["map_window"]["icon_zoom"] == view["map_window"]["zoom"], f"and after a key for another zoom too: {view['map_window']['zoom']:.2f}")
-        check(toggle_marks(host, "Use SVG Icons")["map_window"]["icon_zoom"] == 0, "and off again")
+        view = toggle_marks(host, "Use SVG Icons")
+        check(view["map_window"]["icon_zoom"] == 0 and not view["map_window"]["marker_icons"], "and off again")
+    select_unit(host, settler)
+    x, y = map_center(host.view["map_window"]["size"])
+    pointer = {"point_map": {"x": x + 150, "y": y + 80}}
+    before = map_image(host, "43_pixels_markers", map_view(4.4, center=settler["location"]), pointer)
+    toggle_marks(host, "Use SVG Icons")
+    after = map_image(host, "43_icons_markers", pointer)
+    check((before != after).any(axis=2)[y + 80 - 20:y + 80 + 20, x + 150 - 25:x + 150 + 25].any(), "the hover marker is an icon too")
+    toggle_marks(host, "Use SVG Icons")
 
 
 def check_fuel_range(host):
@@ -1917,6 +1927,9 @@ def check_fuel_range(host):
     check(fuel_range["unit"] == fighter["id"] and 0 < fuel_range["return_count"] <= fuel_range["reach_count"] < host.view["known_hex_count"] + 1, f"a fighter has one, over known terrain: {fuel_range}")
     host.play(map_view(3.0, center=fighter["location"]), {"point_map": {"x": 5, "y": 5}})
     host.screenshot("42_fuel_range")
+    toggle_marks(host, "Use SVG Icons")
+    host.screenshot("42_fuel_range_icons")
+    toggle_marks(host, "Use SVG Icons")
     check(toggle_marks(host, "Fuel Range")["marks"]["fuel_range"] is None, "the View menu switches it off")
     check(toggle_marks(host, "Fuel Range")["marks"]["fuel_range"] == fuel_range, "and on")
     target = max((n["location"] for n in host.view["neighbors"] if n["use"] == "move"), key=lambda hex: min(distance(host.view, hex, city["location"]) for city in cities(host.view)))

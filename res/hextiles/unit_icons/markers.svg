@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="14" height="12" viewBox="0 0 14 12">
+  <title>Hex markers: each shape as a black outline layer and a white line layer, which the color of the marker multiplies</title>
+  <defs>
+    <path id="corners_path" d="M3.433 0.7L1.583 4.4M3.433 11.3L1.583 7.6M10.567 0.7L12.417 4.4M10.567 11.3L12.417 7.6"/>
+    <path id="edge_0_path" d="M3.433 0.7H10.567"/>
+    <path id="edge_1_path" d="M10.567 0.7L13.217 6"/>
+    <path id="edge_2_path" d="M13.217 6L10.567 11.3"/>
+    <path id="edge_3_path" d="M10.567 11.3H3.433"/>
+    <path id="edge_4_path" d="M3.433 11.3L0.783 6"/>
+    <path id="edge_5_path" d="M0.783 6L3.433 0.7"/>
+  </defs>
+  <g id="corners_outline" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"><use href="#corners_path"/></g>
+  <g id="corners"         fill="none" stroke="#fff" stroke-width="0.8" stroke-linecap="round"><use href="#corners_path"/></g>
+  <circle id="dot_outline" cx="4.6" cy="2.3" r="1.0" fill="#000"/>
+  <circle id="dot"         cx="4.6" cy="2.3" r="0.7" fill="#fff"/>
+  <g id="edge_0_outline" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"><use href="#edge_0_path"/></g>
+  <g id="edge_0"         fill="none" stroke="#fff" stroke-width="0.8" stroke-linecap="round"><use href="#edge_0_path"/></g>
+  <g id="edge_1_outline" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"><use href="#edge_1_path"/></g>
+  <g id="edge_1"         fill="none" stroke="#fff" stroke-width="0.8" stroke-linecap="round"><use href="#edge_1_path"/></g>
+  <g id="edge_2_outline" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"><use href="#edge_2_path"/></g>
+  <g id="edge_2"         fill="none" stroke="#fff" stroke-width="0.8" stroke-linecap="round"><use href="#edge_2_path"/></g>
+  <g id="edge_3_outline" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"><use href="#edge_3_path"/></g>
+  <g id="edge_3"         fill="none" stroke="#fff" stroke-width="0.8" stroke-linecap="round"><use href="#edge_3_path"/></g>
+  <g id="edge_4_outline" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"><use href="#edge_4_path"/></g>
+  <g id="edge_4"         fill="none" stroke="#fff" stroke-width="0.8" stroke-linecap="round"><use href="#edge_4_path"/></g>
+  <g id="edge_5_outline" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"><use href="#edge_5_path"/></g>
+  <g id="edge_5"         fill="none" stroke="#fff" stroke-width="0.8" stroke-linecap="round"><use href="#edge_5_path"/></g>
+</svg>

@@ -240,6 +240,7 @@ public:
     [[nodiscard]] auto get_hover_window_position() const -> std::optional<glm::vec2>       { return m_hover_window_position; }
     [[nodiscard]] auto get_hover_tile_position  () const -> std::optional<Tile_coordinate> { return m_hover_tile_position; }
     [[nodiscard]] auto get_icon_zoom() const -> float; // for which the icons were drawn; 0 without them
+    [[nodiscard]] auto uses_marker_icons() const -> bool; // the markers and the hover marker are vector images
     [[nodiscard]] auto get_terrain_scale() const -> int { return m_terrain_scale; } // of the last frame drawn
     [[nodiscard]] auto get_hover_terrain_tile   () const -> std::optional<terrain_tile_t>;
     [[nodiscard]] auto get_zoom                 () const -> float     { return m_projection.get_zoom(); }
@@ -267,7 +268,9 @@ private:
     void render_zoomed(erhe::graphics::Command_buffer& command_buffer);
     void add_quads    (std::span<const Map_sprite> sprites);
     void add_icon     (const Tile_unit& unit, glm::vec2 texel_position, float scale, float opacity);
-    void add_icons    (); // of the units that are tiles, and the markers over them
+    void add_icons    (); // of the units that are tiles
+    void add_marker_icons();  // over the units, in place of the markers of the tileset
+    void add_marker_icon (Tile_coordinate position, Marker_icon marker, Marker_layer layer, uint32_t color); // at every copy
 
     [[nodiscard]] auto find_icon(unit_tile_t unit_tile) const -> std::optional<Tile_unit>; // empty when the image of the tileset is drawn
 
