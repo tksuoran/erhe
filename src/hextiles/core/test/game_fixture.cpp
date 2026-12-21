@@ -1,6 +1,11 @@
 #include "game_fixture.hpp"
 
+#include "file_util.hpp"
+
 #include <algorithm>
+#include <cstdlib>
+#include <span>
+#include <stdexcept>
 
 namespace hextiles::test {
 
@@ -9,9 +14,36 @@ auto get_tiles() -> const Tiles&
     return *get_shared_tiles();
 }
 
+namespace {
+
+// The rules are tested against fixed unit values, not against the balance of the shipped ones
+[[nodiscard]] auto make_test_tiles() -> std::shared_ptr<const Tiles>
+{
+    const char* const unit_types = std::getenv("HEXTILES_TEST_UNIT_TYPES"); // "shipped", or the path of a unit types file
+    const Tiles       shipped{HEXTILES_TEST_RESOURCE_DIR};
+    if ((unit_types != nullptr) && (std::string{unit_types} == "shipped")) {
+        return std::make_shared<const Tiles>(shipped);
+    }
+    std::vector<Definition_text> texts = shipped.get_definition_texts();
+    const std::string            path  = (unit_types != nullptr) ? std::string{unit_types} : std::string{HEXTILES_TEST_UNIT_TYPES};
+    for (Definition_text& text : texts) {
+        if (text.name == "unit_types_v2.json") {
+            text.text = read_file_string(path.c_str());
+        }
+    }
+    std::string                        error;
+    const std::shared_ptr<const Tiles> tiles = make_tiles(std::span<const Definition_text>{texts}, error);
+    if (!tiles) {
+        throw std::runtime_error{"The unit types of the tests in " + path + " are refused: " + error};
+    }
+    return tiles;
+}
+
+}
+
 auto get_shared_tiles() -> const std::shared_ptr<const Tiles>&
 {
-    static const std::shared_ptr<const Tiles> tiles = std::make_shared<const Tiles>(HEXTILES_TEST_RESOURCE_DIR);
+    static const std::shared_ptr<const Tiles> tiles = make_test_tiles();
     return tiles;
 }
 

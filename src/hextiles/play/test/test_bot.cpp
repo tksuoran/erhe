@@ -13,10 +13,14 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
+#include <fstream>
 #include <map>
 #include <string>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 namespace hextiles::test {
 
@@ -73,9 +77,23 @@ public:
     Unit_mode mode  {Unit_mode::normal};
 };
 
+// One attack or shot of a game: the share of the full hit points that each side lost, destroyed units counting their full hit points
+class Battle_record
+{
+public:
+    unit_t attacker_type{0};
+    unit_t defender_type{0}; // the defender with the most hit points
+    bool   is_ranged    {false};
+    bool   has_city     {false};
+    double attacker_loss{0.0};
+    double defender_loss{0.0};
+};
+
 class Bot_game
 {
 public:
+    std::vector<Battle_record> battles;
+    std::array<std::map<unit_t, int>, max_player_count> lost; // destroyed by attacks and shots, for each player
     int                     winner       {no_player};
     int                     turn         {0};
     int                     refused_count{0};
@@ -183,6 +201,79 @@ void add_crowd(const Crowd& crowd, Game_state& state)
     }
 }
 
+class Battle_snapshot
+{
+public:
+    std::vector<std::pair<unit_id_t, int>> attackers; // hit points before
+    std::vector<std::pair<unit_id_t, int>> defenders;
+    Battle_record                          record;
+};
+
+[[nodiscard]] auto take_battle_snapshot(const Game_state& state, const int player, const Game_command& command, Battle_snapshot& out) -> bool
+{
+    unit_id_t       unit_id = no_unit_id;
+    Tile_coordinate target{};
+    if (const Move_command* move = std::get_if<Move_command>(&command)) {
+        unit_id = move->unit;
+        target  = move->target;
+    } else if (const Ranged_attack_command* shot = std::get_if<Ranged_attack_command>(&command)) {
+        unit_id = shot->unit;
+        target  = shot->target;
+        out.record.is_ranged = true;
+    } else {
+        return false;
+    }
+    const Unit* unit = state.find_unit(unit_id);
+    if ((unit == nullptr) || (unit->player != player)) {
+        return false;
+    }
+    out.attackers.clear();
+    out.defenders.clear();
+    out.record.attacker_type = unit->type;
+    out.record.defender_type = Unit_none;
+    out.record.has_city      = false;
+    int strongest = -1;
+    for (const Unit& other : state.units) {
+        if (other.carrier != no_unit_id) {
+            continue;
+        }
+        if ((other.location == target) && (other.player != player)) {
+            out.defenders.emplace_back(other.id, other.hit_points);
+            const bool is_city_unit = is_city(get_tiles(), other);
+            out.record.has_city = out.record.has_city || is_city_unit;
+            const int hit_points = get_tiles().get_unit_type(other.type).hit_points;
+            if (!is_city_unit && (hit_points > strongest)) {
+                strongest                = hit_points;
+                out.record.defender_type = other.type;
+            }
+        } else if (!out.record.is_ranged && (other.location == unit->location) && (other.player == player)) {
+            out.attackers.emplace_back(other.id, other.hit_points);
+        }
+    }
+    if (out.record.is_ranged) {
+        out.attackers.emplace_back(unit->id, unit->hit_points);
+    }
+    if (out.defenders.empty()) {
+        return false;
+    }
+    if (out.record.defender_type == Unit_none) {
+        out.record.defender_type = state.find_unit(out.defenders.front().first)->type;
+    }
+    return true;
+}
+
+[[nodiscard]] auto get_side_loss(const Game_state& state, const std::vector<std::pair<unit_id_t, int>>& side) -> double
+{
+    int lost = 0;
+    int full = 0;
+    for (const std::pair<unit_id_t, int>& entry : side) {
+        const Unit* unit = state.find_unit(entry.first);
+        lost += entry.second - ((unit != nullptr) ? std::max(0, unit->hit_points) : 0);
+        full += (unit != nullptr) ? get_tiles().get_unit_type(unit->type).hit_points : entry.second;
+    }
+    return (full > 0) ? (static_cast<double>(lost) / static_cast<double>(full)) : 0.0;
+}
+
 // Each bot gets make_player_view() of its turn and its commands go to execute(); no network
 void play_bots(const Map& map, const Game_parameters& parameters, const int player_count, const uint64_t bot_seed, const int turn_limit, Bot_game& out_game, const std::vector<Bot_settings>& settings = {}, const std::vector<Crowd>& crowds = {})
 {
@@ -224,6 +315,8 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
         if (std::holds_alternative<End_round_command>(command)) {
             add_covered_units(state, player, covered_units);
         }
+        Battle_snapshot      snapshot;
+        const bool           is_battle = take_battle_snapshot(state, player, command, snapshot);
         const std::size_t    count   = out_game.recording.commands.size();
         const Command_result result  = execute_and_record(get_tiles(), state, player, Command_issuer::player, command, out_game.recording, events);
         bots[static_cast<std::size_t>(player)].on_result(result);
@@ -234,6 +327,11 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
             continue;
         }
         count_survivors(state, covered_units, out_game.uses);
+        if (is_battle) {
+            snapshot.record.attacker_loss = get_side_loss(state, snapshot.attackers);
+            snapshot.record.defender_loss = get_side_loss(state, snapshot.defenders);
+            out_game.battles.push_back(snapshot.record);
+        }
         for (const Game_event& event : events) {
             if (event.type == Event_type::building_finished) {
                 ++out_game.uses[static_cast<std::size_t>(event.player)].built_counts[static_cast<std::size_t>(event.amount)];
@@ -247,6 +345,9 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
             if (event.type == Event_type::unit_destroyed) {
                 out_game.terrain_losses[static_cast<std::size_t>(event.player)] += (event.cause == Event_cause::terrain)     ? 1 : 0;
                 out_game.fuel_losses   [static_cast<std::size_t>(event.player)] += (event.cause == Event_cause::out_of_fuel) ? 1 : 0;
+                if ((event.cause == Event_cause::combat) || (event.cause == Event_cause::ranged_attack)) {
+                    ++out_game.lost[static_cast<std::size_t>(event.player)][event.unit_type];
+                }
             }
         }
         ASSERT_EQ(out_game.recording.commands.size(), count + 1);
@@ -876,5 +977,64 @@ TEST(Bot_comparison, DISABLED_games_of_the_old_bot_against_itself)
         GTEST_LOG_(INFO) << "seed " << seed << ": winner " << game.winner << " in turn " << game.turn << ", " << game.recording.commands.size() << " commands";
     }
 }
+
+// The balance of the unit types (doc/plans/hextiles_balance.md B3): the bot against itself, one JSON line per game.
+// HEXTILES_BALANCE_OUTPUT names the file, HEXTILES_FIRST_SEED and HEXTILES_SEED_COUNT the games, HEXTILES_TEST_UNIT_TYPES the definitions.
+class Balance_series : public testing::TestWithParam<Map_kind>
+{
+};
+
+TEST_P(Balance_series, DISABLED_bot_against_itself)
+{
+    const char* const output_path = std::getenv("HEXTILES_BALANCE_OUTPUT");
+    ASSERT_NE(output_path, nullptr) << "HEXTILES_BALANCE_OUTPUT names the file of the results";
+    std::ofstream output{output_path, std::ios::app};
+    ASSERT_TRUE(output.good()) << output_path;
+    const char* const        unit_types = std::getenv("HEXTILES_TEST_UNIT_TYPES");
+    const Map_kind           kind       = GetParam();
+    const Map                map        = make_comparison_map(kind);
+    const std::vector<Crowd> crowds     = make_comparison_crowds(kind);
+    const int                first_seed = get_number("HEXTILES_FIRST_SEED", 1);
+    const int                seed_count = get_number("HEXTILES_SEED_COUNT", 10);
+    const auto name_of = [](const unit_t type) -> std::string { return get_tiles().get_unit_type(type).name; };
+    for (int seed = first_seed; seed < (first_seed + seed_count); ++seed) {
+        const uint64_t game_seed = static_cast<uint64_t>(seed);
+        Bot_game       game;
+        play_bots(map, make_comparison_parameters(kind, game_seed), 2, game_seed, 200, game, {}, crowds);
+        ASSERT_FALSE(HasFatalFailure());
+        nlohmann::json line{
+            {"definitions", (unit_types != nullptr) ? unit_types : "tests"}, {"map", c_str(kind)}, {"seed", seed},
+            {"winner", game.winner}, {"turn", game.turn}, {"refused", game.refused_count}
+        };
+        for (std::size_t player = 0; player < 2; ++player) {
+            nlohmann::json built = nlohmann::json::object();
+            nlohmann::json lost  = nlohmann::json::object();
+            for (const std::pair<const unit_t, int>& entry : game.built[player]) { built[name_of(entry.first)] = entry.second; }
+            for (const std::pair<const unit_t, int>& entry : game.lost[player])  { lost [name_of(entry.first)] = entry.second; }
+            line["built"].push_back(built);
+            line["lost"].push_back(lost);
+        }
+        nlohmann::json battles = nlohmann::json::array();
+        for (const Battle_record& battle : game.battles) {
+            battles.push_back(nlohmann::json::array({name_of(battle.attacker_type), name_of(battle.defender_type), battle.is_ranged ? 1 : 0, battle.has_city ? 1 : 0,
+                std::round(battle.attacker_loss * 1000.0) / 1000.0, std::round(battle.defender_loss * 1000.0) / 1000.0}));
+        }
+        line["battles"] = battles;
+        output << line.dump() << "\n";
+        output.flush();
+        GTEST_LOG_(INFO) << c_str(kind) << " seed " << seed << ": winner " << game.winner << " in turn " << game.turn << ", " << game.battles.size() << " battles";
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Maps,
+    Balance_series,
+    testing::Values(Map_kind::small_map, Map_kind::continent, Map_kind::sea, Map_kind::river, Map_kind::file),
+    [](const testing::TestParamInfo<Map_kind>& info) -> std::string {
+        std::string name = c_str(info.param);
+        std::replace(name.begin(), name.end(), ' ', '_');
+        return name;
+    }
+);
 
 } // namespace hextiles::test

@@ -240,7 +240,7 @@ TEST_F(View_updates, units_that_carry_each_other_are_refused)
 {
     // Only definitions in which two types carry each other allow a circle
     constexpr unit_t helichop_type = 15;
-    Tiles            tiles{HEXTILES_TEST_RESOURCE_DIR};
+    Tiles            tiles = get_tiles();
     tiles.get_unit_type(helichop_type).cargo_types = ~0u;
     Unit first{.id = 900, .player = 0, .type = helichop_type, .location = Tile_coordinate{10, 10}, .carrier = 901};
     Unit second = first;

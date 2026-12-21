@@ -1300,6 +1300,23 @@ A second part does the same for the types that can fire: all shots of one round 
 target. The summary has the chance to destroy, the production time destroyed for what the shooter costs, and the best shooter
 against each type.
 
+## Bot series
+
+`Maps/Balance_series.DISABLED_bot_against_itself/<map>` of `hextiles_play_tests` plays the bot against itself on one of the
+comparison maps (Small_map, Continent, Sea, River, File: the map that `HEXTILES_MAP` names), one game for each seed of
+`HEXTILES_FIRST_SEED` and `HEXTILES_SEED_COUNT`, 200 turns at most, and appends one JSON line per game to the file that
+`HEXTILES_BALANCE_OUTPUT` names: the definitions, map, seed, winner and last turn, for each player the types it built and lost
+in battles, and each attack and shot as attacker type, the defender type with the most hit points, ranged, city in the
+target hex, and the share of the full hit points that each side lost (a destroyed unit loses all of them). Run it with
+`--gtest_also_run_disabled_tests`; a Release build plays a game on the land maps in well under a second.
+
+## Unit types of the tests
+
+The tests of `core/`, `play/`, `net/` and `agent/` take the terrain of `res/hextiles` and the unit types of
+`src/hextiles/core/test/unit_types_powerbattle_8037.json`, the values of PowerBattle 0.8037, so that a change of the balance
+of the shipped unit types does not change what tests of the rules expect (`get_tiles()` of `core/test/game_fixture.hpp`).
+`HEXTILES_TEST_UNIT_TYPES` names another unit types file, or is `shipped` for those of `res/hextiles`.
+
 ## Script
 
 `hextiles --script <file>` plays a JSON list of steps and exits, with 0 when all succeed. With `--headless` it needs no

@@ -15,9 +15,10 @@ after its step 10.
 - The user approves every change of the shipped rules and definitions (`res/hextiles/`, the constants of the
   rules). A session proposes; it changes variants only (B5).
 - The rules and definitions of PowerBattle 0.8037 are the baseline (MVP rulings: combat as in 0.8037, "balance is
-  tuned later with simulations"). The shipped definitions are that baseline until the first approved change. The
-  commit of that change adds the variant `powerbattle_8037`, which gives the original values back, and a test that
-  its definition hash is the hash of the original.
+  tuned later with simulations"). The first approved change ("Shipped
+  proposal" below) keeps the original unit types as `src/hextiles/core/test/unit_types_powerbattle_8037.json`, which
+  the tests of the rules use (`doc/hextiles.md` "Unit types of the tests"); it becomes the variant `powerbattle_8037`
+  when variants exist (B5).
 - The bot (user, 2026-12-18): "Lets start simple and improve as we go". The baseline is made with the bot of A14; the
   policies of B6 follow when its report shows what the bot can not answer.
 
@@ -171,6 +172,31 @@ AntiTank 29, 26 %; AtBomber 19, 23 %; AtFighter 18, 8 %; Mech Inf 15, 14 %; Heav
 36 %, so that is not proposed. The bot still builds no Artillery and no Submarine. The first seat won about 27 of 40 and 26 of 40, to be looked at with more games.
 
 Recordings and stopped games keep the definitions that they were made with (`doc/hextiles.md` "Definitions"), so a change reaches new games only.
+
+## Shipped proposal
+
+Approved by the user on 2026-12-21 ("Run bot games with updates"), made at the user's request of 2026-12-20: an agent (Fable)
+first estimated every matchup and the production times without seeing the definitions, then saw them and proposed values
+that make the battles that players expect to matter do so. Its finding: damage falls steeply when A is below D, so a
+light ground modifier of 5 that drops A just under D switches a fight off. Cruiser attack[ground] 13 x 5/10 = 6.5 against
+Mech Inf defense[sea] 8 did 21 % of Mech Inf in a close attack and 7 % in a round of fire; with 7/10 it is 56 % and 19 %.
+
+What changed, by type (63 values of `res/hextiles/unit_types_v2.json`):
+
+- Light ground modifier 5 to 7 for Destroyer, Cruiser, BattleShip, H. Panzer, Buggy, Artillery, Fighter; 8 for Panzer; 6 for Bomber and Heavy Gun; HeliChop 9 to 7; AntiTank 2 to 5.
+- AA shoots aircraft, not ground: Light AA, Heavy AA light ground modifier 20 to 10, ranged modifier 20 to 15, attack[air] 4 / 5 to 7 / 9, defense[air] 4 / 6 to 7 / 9,
+  Heavy AA attack[ground] 8 to 4, Light AA technology 40 to 38.
+- Aircraft against ships: Bomber attack[sea] 7 to 12 and defense[sea] 5 to 8, AtBomber attack[sea] 9 to 14; ship attack[air] lowered (Destroyer 6, Cruiser 7, BattleShip 8).
+- Submarine attack[sea] 4 to 6, defense[sea] 4 to 8, time 27 to 20; attack[underwater] lowered for the guns, T.Boat, Cruiser, BattleShip, Carrier; Destroyer 25 to 20; Cruiser defense[underwater] 20 to 16.
+- Carrier alone: attack[ground] 12 to 6, attack[sea] 24 to 10, defense[sea] 24 to 18. Destroyer attack[ground] 6 to 8, defense[sea] 10 to 16. T.Boat attack[sea] 10 to 14.
+- Coast Gun is a ship gun only: attack[ground] 4 to 2, defense[sea] 6 to 12, two shots, time 18 to 15, technology 42 to 30.
+- Foot: Infantry 5 to 7 hp (cargo size kept), defense[sea] 8 for Parachute, AntiTank, Engineers (was 2), AntiTank defense[ground] 8 to 9; tanks defense[sea] +2.
+- Production times: Parachute 7, AntiTank 8, Mech Inf 10, Panzer 14, H. Panzer 20, Buggy 26, Artillery 14, Fighter 14, AtFighter 24, AtBomber 26, Air Transport 14,
+  Transport 12, BattleShip 38.
+
+In single fights (`hextiles_sim --matchups`): close attacks where the winner takes 80 % or more of a defender that the estimate gave 40 % or less went from 36 to 10,
+rounds of fire with 70 % or more where it gave 30 % or less from 21 to 0. Kept: Mech Inf beats Infantry 14 : 1 in the open, successors beat their predecessors per
+production time, and aircraft take nothing from ground types without AA.
 
 ## Steps
 

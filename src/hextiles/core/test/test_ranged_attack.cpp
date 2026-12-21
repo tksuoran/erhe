@@ -265,7 +265,7 @@ TEST_F(Ranged_attack, ammunition_is_filled_up_where_a_unit_repairs_and_the_shots
 
 TEST_F(Ranged_attack, a_type_without_ammunition_needs_none)
 {
-    Tiles tiles{HEXTILES_TEST_RESOURCE_DIR};
+    Tiles tiles = get_tiles();
     tiles.get_unit_type(artillery_type).ranged_attack_ammo = 0;
     place();
     state.find_unit(enemy)    ->hit_points = 100;

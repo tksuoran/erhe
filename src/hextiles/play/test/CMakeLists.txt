@@ -58,7 +58,7 @@ target_link_libraries(${_target}
 )
 
 target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../core/test ${CMAKE_CURRENT_SOURCE_DIR}/../../net/test)
-target_compile_definitions(${_target} PRIVATE HEXTILES_TEST_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/res/hextiles")
+target_compile_definitions(${_target} PRIVATE HEXTILES_TEST_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/res/hextiles" HEXTILES_TEST_UNIT_TYPES="${CMAKE_SOURCE_DIR}/src/hextiles/core/test/unit_types_powerbattle_8037.json")
 
 erhe_target_settings(${_target} "erhe/tests")
 

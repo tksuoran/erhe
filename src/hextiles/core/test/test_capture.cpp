@@ -212,7 +212,7 @@ TEST_F(Capture, a_name_is_text_without_control_characters)
 // The type editor can give a city fewer hit points than a captured one has
 TEST_F(Capture, the_city_has_at_most_the_hit_points_of_its_type)
 {
-    Tiles tiles{HEXTILES_TEST_RESOURCE_DIR};
+    Tiles tiles = get_tiles();
     ASSERT_EQ(send(0, Move_command{.unit = infantry[0], .target = free_city}), Command_result::ok);
     const unit_t city_type = tiles.get_city_unit_type(3);
     tiles.get_unit_type(city_type).hit_points = 5;

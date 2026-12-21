@@ -13,7 +13,7 @@ namespace {
 
 [[nodiscard]] auto make_tiles() -> Tiles
 {
-    return Tiles{HEXTILES_TEST_RESOURCE_DIR};
+    return get_tiles();
 }
 
 }
