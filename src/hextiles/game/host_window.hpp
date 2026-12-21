@@ -25,10 +25,14 @@ class Tiles;
 
 enum class Map_choice : unsigned int {
     map_editor = 0,
-    one_land_mass // for bots, which cross no water
+    one_land_mass, // for bots, which cross no water
+    islands
 };
 
-// Of One Land Mass
+[[nodiscard]] auto parse_map_choice(std::string_view text) -> std::optional<Map_choice>; // "map_editor", "one_land_mass", "islands"
+[[nodiscard]] auto c_str           (Map_choice choice) -> const char*;                   // the same names
+
+// Of the generated maps
 enum class Land_map_size : unsigned int {
     size_64x36 = 0,
     size_96x54,
@@ -71,6 +75,8 @@ public:
     void on_lobby_opened (Host_result result); // what open_lobby() led to, also when there is no lobby
 
     [[nodiscard]] auto get_parameters() const -> const Game_parameters&;
+    [[nodiscard]] auto get_map       () const -> const Map&; // of the next game
+    [[nodiscard]] auto get_map_choice() const -> Map_choice;
 
 private:
     void continued_imgui (); // in place of everything else
@@ -88,6 +94,8 @@ private:
     void forwarded_imgui (const Public_address& public_address, const erhe::net::Shared_key& key);
     void router_imgui    (const erhe::net::Shared_key& key);
     auto invitation_imgui(const std::string& address, int port, const erhe::net::Shared_key& key) -> bool; // a line with the button; true when it is pressed
+    [[nodiscard]] auto is_generated() const -> bool; // the map is made from the seed
+    void roll_seed(); // and the land map of it, when there is one
     void make_land_map   ();
     void update_game     (); // after a change of the map or the parameters
     void update_layout   ();
@@ -97,7 +105,6 @@ private:
     [[nodiscard]] auto is_lobby_open() const -> bool;
     [[nodiscard]] auto is_continued () const -> bool; // the own lobby is the one of a game that goes on
     [[nodiscard]] auto is_observer  () const -> bool;
-    [[nodiscard]] auto get_map      () const -> const Map&;
 
     Game&          m_game;
     Map_editor&    m_map_editor;
@@ -120,7 +127,7 @@ private:
     std::string              m_invited_place;   // address and port of the last invitation that was copied
     std::string              m_internet_place;  // the same, of the last one for players elsewhere
 
-    std::unique_ptr<Map> m_land_map; // once one land mass was chosen
+    std::unique_ptr<Map> m_land_map; // of the seed, once a generated map was chosen
 
     // What the seed and the other parameters give on the map
     City_layout  m_layout;

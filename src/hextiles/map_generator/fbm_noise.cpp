@@ -4,6 +4,7 @@
 #endif
 
 #include "map_generator/fbm_noise.hpp"
+#include "random.hpp"
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/noise.hpp>
@@ -41,6 +42,15 @@ void Fbm_noise::randomize()
     std::uniform_real_distribution<float> distribution{-1000.0f, 1000.0f};
     m_location[0] = distribution(random_device);
     m_location[1] = distribution(random_device);
+}
+
+void Fbm_noise::set_seed(const uint64_t seed)
+{
+    Random random{seed};
+    for (float& location : m_location) {
+        const double unit = static_cast<double>(random.next() >> 11u) / static_cast<double>(uint64_t{1} << 53u); // [0, 1)
+        location = static_cast<float>((unit * 2000.0) - 1000.0); // as randomize()
+    }
 }
 
 auto Fbm_noise::generate(const float s, const float t, const glm::vec4 seed) -> float

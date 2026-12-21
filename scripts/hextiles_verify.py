@@ -1380,6 +1380,26 @@ def check_host_window_of_an_observer(host):
     host.play(click("Observe", "Host Game"), {"wait": {"item": {"item": "Map", "window": "Host Game"}}})
     check(not has_item(host, "Your Name", "Host Game"), "a host that observes has none")
     host.screenshot("00_host_game_observer")
+    check_map_seed(host)
+
+
+def choose_map(host, label):
+    return host.play(click("Map", "Host Game"), {"wait": {"item": label}}, click(label))
+
+
+def check_map_seed(host):
+    """One seed makes the generated map: Random and Generate Map take another, the same seed makes the same map again."""
+    land = host.view["host_map"]
+    check(land is not None and land["choice"] == "one_land_mass" and land["width"] == 64, f"Host Game shows the map of the seed: {land}")
+    rolled = host.play(click("Random", "Host Game"))["host_map"]
+    check(rolled["seed"] != land["seed"] and rolled["terrain_hash"] != land["terrain_hash"], "Random takes another seed, which makes another map")
+    islands = choose_map(host, "Islands")["host_map"]
+    check(islands["choice"] == "islands" and islands["seed"] == rolled["seed"] and islands["terrain_hash"] != rolled["terrain_hash"], "Islands is another map of the same seed")
+    host.screenshot("00_host_game_islands")
+    again = choose_map(host, "One Land Mass")["host_map"]
+    check(again["seed"] == rolled["seed"] and again["terrain_hash"] == rolled["terrain_hash"], "the same seed makes the same map again")
+    generated = host.play(click("Generate Map", "Host Game"))["host_map"]
+    check(generated["seed"] != again["seed"] and generated["terrain_hash"] != again["terrain_hash"], "Generate Map takes another seed and makes its map")
 
 
 def watch_bots(host):

@@ -46,6 +46,7 @@ public:
 
     // The next map is another one
     void randomize();
+    void set_seed (uint64_t seed); // the same seed makes the same map
 
 private:
     void update_elevation_terrains ();

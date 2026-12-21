@@ -23,11 +23,6 @@ namespace hextiles {
 
 class Menu_window;
 
-enum class Next_map : unsigned int {
-    same = 0, // as the last one, the first time always the same
-    another
-};
-
 class Map_hover_command final : public erhe::commands::Command
 {
 public:
@@ -69,8 +64,8 @@ public:
     void terrain_palette();
     void hide_windows   ();
     void show_windows   ();
-    void generate_random_map(); // replaces the terrain of the map
-    void generate_land_mass (Map& map, Next_map next); // for a map of the caller, whose size stays
+    void generate_random_map(uint64_t seed); // replaces the terrain of the map
+    void generate_map       (Map& map, uint64_t seed, Land_form land_form); // for a map of the caller, whose size stays
     [[nodiscard]] auto get_map                () -> Map*;
     [[nodiscard]] auto get_hover_tile_position() const -> std::optional<Tile_coordinate>;
 

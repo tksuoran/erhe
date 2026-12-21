@@ -450,6 +450,11 @@ void Map_generator::randomize()
     m_noise.randomize();
 }
 
+void Map_generator::set_seed(const uint64_t seed)
+{
+    m_noise.set_seed(seed);
+}
+
 void Map_generator::imgui()
 {
     constexpr ImVec2 button_size{100.0f, 0.0f};

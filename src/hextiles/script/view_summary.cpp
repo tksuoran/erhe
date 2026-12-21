@@ -1,6 +1,7 @@
 #include "script/view_summary.hpp"
 
 #include "game/game.hpp"
+#include "game/host_window.hpp"
 #include "building.hpp"
 #include "combat.hpp"
 #include "fuel_range.hpp"
@@ -287,6 +288,21 @@ auto make_view_summary(Game& game) -> nlohmann::json
         summary["protection_turn_count"] = session->get_lobby().parameters.protection_turn_count;
     }
     summary["bot_count"]   = game.get_bot_count();
+    summary["host_map"]    = nlohmann::json{}; // only while Host Game is shown: a client never has the seed
+    if (game.get_host_window().is_window_visible()) {
+        const Host_window& host_window = game.get_host_window();
+        const Map&         map         = host_window.get_map();
+        uint64_t           hash        = 14695981039346656037ull; // FNV-1a over the terrain tiles
+        for (int y = 0; y < map.height(); ++y) {
+            for (int x = 0; x < map.width(); ++x) {
+                hash = (hash ^ static_cast<uint64_t>(map.get_terrain_tile(Tile_coordinate{static_cast<coordinate_t>(x), static_cast<coordinate_t>(y)}))) * 1099511628211ull;
+            }
+        }
+        summary["host_map"] = nlohmann::json{
+            {"choice", c_str(host_window.get_map_choice())}, {"width", map.width()}, {"height", map.height()},
+            {"seed", host_window.get_parameters().seed}, {"terrain_hash", hash}
+        };
+    }
     summary["is_own_turn"] = control.is_own_turn();
     summary["message"]     = control.get_message();
     summary["fuel_question"] = nlohmann::json{};

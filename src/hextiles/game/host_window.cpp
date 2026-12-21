@@ -47,7 +47,8 @@ public:
 
 constexpr std::array<Land_map_dimensions, 3> c_land_map_sizes{{{64, 36, "64x36"}, {96, 54, "96x54"}, {128, 72, "128x72"}}}; // in the order of Land_map_size
 
-constexpr std::array<const char*, 2> c_map_choices{"Map of the Map Editor", "One Land Mass"}; // in the order of Map_choice
+constexpr std::array<const char*, 3> c_map_choices{"Map of the Map Editor", "One Land Mass", "Islands"}; // in the order of Map_choice
+constexpr std::array<const char*, 3> c_map_choice_names{"map_editor", "one_land_mass", "islands"}; // for scripts
 
 // An observed game has a short protection (rule R4)
 [[nodiscard]] auto get_default_protection(const Host_role role) -> int
@@ -61,6 +62,11 @@ constexpr std::array<const char*, 2> c_map_choices{"Map of the Map Editor", "One
     if (choice == Map_choice::one_land_mass) {
         parameters.coastal_city_count    = 6;
         parameters.land_city_count       = 14;
+        parameters.minimum_city_distance = 5;
+        parameters.starting_city_count   = 2;
+    } else if (choice == Map_choice::islands) {
+        parameters.coastal_city_count    = 14;
+        parameters.land_city_count       = 6;
         parameters.minimum_city_distance = 5;
         parameters.starting_city_count   = 2;
     }
@@ -99,6 +105,21 @@ void find_addresses(std::vector<std::string>& out_addresses)
     }
 }
 
+}
+
+auto c_str(const Map_choice choice) -> const char*
+{
+    return c_map_choice_names[static_cast<std::size_t>(choice)];
+}
+
+auto parse_map_choice(const std::string_view text) -> std::optional<Map_choice>
+{
+    for (std::size_t i = 0; i < c_map_choice_names.size(); ++i) {
+        if (text == c_map_choice_names[i]) {
+            return static_cast<Map_choice>(i);
+        }
+    }
+    return std::nullopt;
 }
 
 auto parse_land_map_size(const std::string_view text) -> std::optional<Land_map_size>
@@ -147,8 +168,7 @@ void Host_window::open()
 
     check_name();
 
-    std::random_device random_device;
-    m_parameters.seed = (static_cast<uint64_t>(random_device()) << 32u) | static_cast<uint64_t>(random_device());
+    roll_seed();
     m_host_result     = Host_result::ok;
     m_definition_error.clear();
     update_layout();
@@ -188,8 +208,9 @@ void Host_window::set_map_choice(const Map_choice choice)
         change_default(m_parameters.minimum_city_distance, from.minimum_city_distance, to.minimum_city_distance);
         change_default(m_parameters.starting_city_count,   from.starting_city_count,   to.starting_city_count);
     }
+    const bool is_new_form = (choice != m_map_choice);
     m_map_choice = choice;
-    if ((choice == Map_choice::one_land_mass) && !m_land_map) {
+    if (is_generated() && (is_new_form || !m_land_map)) {
         make_land_map();
     }
     update_game();
@@ -202,7 +223,21 @@ void Host_window::make_land_map()
         m_land_map = std::make_unique<Map>();
     }
     m_land_map->reset(dimensions.width, dimensions.height);
-    m_map_editor.generate_land_mass(*m_land_map, Next_map::same);
+    m_map_editor.generate_map(*m_land_map, m_parameters.seed, (m_map_choice == Map_choice::islands) ? Land_form::from_ratios : Land_form::one_land_mass);
+}
+
+auto Host_window::is_generated() const -> bool
+{
+    return m_map_choice != Map_choice::map_editor;
+}
+
+void Host_window::roll_seed()
+{
+    std::random_device random_device;
+    m_parameters.seed = (static_cast<uint64_t>(random_device()) << 32u) | static_cast<uint64_t>(random_device());
+    if (is_generated()) {
+        make_land_map();
+    }
 }
 
 void Host_window::set_land_map_size(const Land_map_size size)
@@ -211,7 +246,7 @@ void Host_window::set_land_map_size(const Land_map_size size)
         return;
     }
     m_land_map_size = size;
-    if (m_land_map) {
+    if (is_generated()) {
         make_land_map();
         update_game();
     }
@@ -251,7 +286,12 @@ auto Host_window::is_observer() const -> bool
 
 auto Host_window::get_map() const -> const Map&
 {
-    return (m_map_choice == Map_choice::one_land_mass) ? *m_land_map : *m_map_editor.get_map();
+    return is_generated() ? *m_land_map : *m_map_editor.get_map();
+}
+
+auto Host_window::get_map_choice() const -> Map_choice
+{
+    return m_map_choice;
 }
 
 auto Host_window::get_parameters() const -> const Game_parameters&
@@ -261,7 +301,11 @@ auto Host_window::get_parameters() const -> const Game_parameters&
 
 void Host_window::set_parameters(const Game_parameters& parameters)
 {
+    const bool is_new_seed = (parameters.seed != m_parameters.seed);
     m_parameters = parameters;
+    if (is_new_seed && is_generated()) {
+        make_land_map();
+    }
     update_game();
 }
 
@@ -647,7 +691,19 @@ void Host_window::parameters_imgui()
         ImGui::EndTable();
     }
     ImGui::SetNextItemWidth(scaled(220.0f));
-    changed |= ImGui::InputScalar("Seed", ImGuiDataType_U64, &p.seed);
+    if (ImGui::InputScalar("Seed", ImGuiDataType_U64, &p.seed)) {
+        if (is_generated()) {
+            make_land_map();
+        }
+        changed = true;
+    }
+    ImGui::SetItemTooltip("Makes the map of One Land Mass and Islands and the cities, and decides the chances of the game");
+    ImGui::SameLine();
+    if (ImGui::Button("Random")) {
+        roll_seed();
+        changed = true;
+    }
+    ImGui::SetItemTooltip("Another seed, and with a generated map another map");
     if (changed) {
         update_game();
     }
@@ -685,21 +741,21 @@ void Host_window::layout_imgui()
         erhe::imgui::set_item_debug_label("Map"); // ImGui tells the recorder no label of a combo
     }
     ImGui::SameLine();
-    if (m_map_choice == Map_choice::one_land_mass) {
+    if (is_generated()) {
         land_map_size_imgui();
     } else {
         ImGui::Text("%d x %d", get_map().width(), get_map().height());
     }
     ImGui::SameLine();
     if (ImGui::Button("Generate Map")) {
-        if (m_map_choice == Map_choice::one_land_mass) {
-            m_map_editor.generate_land_mass(*m_land_map, Next_map::another);
-        } else {
-            m_map_editor.generate_random_map();
+        roll_seed(); // makes the land map
+        if (m_map_choice == Map_choice::map_editor) {
+            m_map_editor.generate_random_map(m_parameters.seed);
         }
         update_game();
     }
-    if (is_observer() && (m_map_choice == Map_choice::map_editor)) {
+    ImGui::SetItemTooltip("A new seed, and the map that it makes");
+    if (is_observer() && (m_map_choice != Map_choice::one_land_mass)) {
         ImGui::TextColored(warning_color, "Bots cross no water: on islands they never meet");
     }
     const bool has_all_cities =

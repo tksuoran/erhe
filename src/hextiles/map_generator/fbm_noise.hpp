@@ -2,6 +2,8 @@
 
 #include <glm/glm.hpp>
 
+#include <cstdint>
+
 namespace hextiles {
 
 class Fbm_noise
@@ -12,6 +14,7 @@ public:
     void imgui   ();
 
     void randomize(); // draws another location
+    void set_seed (uint64_t seed); // the location that the seed gives
 
 private:
     auto generate(float x, float y, float z, float w, glm::vec4 seed) -> float;

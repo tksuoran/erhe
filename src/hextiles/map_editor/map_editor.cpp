@@ -201,18 +201,16 @@ auto Map_editor::get_map() -> Map*
     return m_map;
 }
 
-void Map_editor::generate_random_map()
+void Map_editor::generate_random_map(const uint64_t seed)
 {
-    m_map_generator.randomize();
+    m_map_generator.set_seed(seed);
     m_map_generator.generate(*m_map);
 }
 
-void Map_editor::generate_land_mass(Map& map, const Next_map next)
+void Map_editor::generate_map(Map& map, const uint64_t seed, const Land_form land_form)
 {
-    if (next == Next_map::another) {
-        m_map_generator.randomize();
-    }
-    m_map_generator.generate(map, Land_form::one_land_mass);
+    m_map_generator.set_seed(seed);
+    m_map_generator.generate(map, land_form);
 }
 
 auto Map_editor::get_hover_tile_position() const -> std::optional<Tile_coordinate>

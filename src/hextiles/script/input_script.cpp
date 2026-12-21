@@ -231,7 +231,12 @@ auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
         host_window.set_land_map_size(size.value());
     }
     if (arguments.contains("map")) {
-        host_window.set_map_choice((arguments.at("map").get<std::string>() == "one_land_mass") ? Map_choice::one_land_mass : Map_choice::map_editor);
+        const std::optional<Map_choice> choice = parse_map_choice(arguments.at("map").get<std::string>());
+        if (!choice.has_value()) {
+            m_status = "there is no such map";
+            return Step_state::failed;
+        }
+        host_window.set_map_choice(choice.value());
     }
     host_window.set_turn_limit(arguments.value("turn_limit", 60));
     host_window.set_public_address(arguments.value("public_address", ""));
