@@ -198,6 +198,24 @@ In single fights (`hextiles_sim --matchups`): close attacks where the winner tak
 rounds of fire with 70 % or more where it gave 30 % or less from 21 to 0. Kept: Mech Inf beats Infantry 14 : 1 in the open, successors beat their predecessors per
 production time, and aircraft take nothing from ground types without AA.
 
+### Bot series of the shipped proposal
+
+2026-12-21, 100 minutes, `Balance_series.DISABLED_bot_against_itself` (Release, default `Bot_settings` both seats, 200 turns),
+the same seeds with the original values (`unit_types_powerbattle_8037.json`) and with the proposal: 27 800 - 27 850 games per
+land map and set, 648 on the island map. Data and `analysis.txt` in the gitignored `logs/hextiles_balance/series/run2`.
+
+- Decided games are unchanged (99.2 - 99.9 % on the land maps); the island map ends in the turn limit with both sets (6 and 4 of 648 decided).
+- Games last longer (median turn Continent 53 to 59, Sea 60 to 67, Small_map 35 to 42) with fewer battles a game (Continent 223 to 190).
+- The first seat wins more on Continent (59.3 to 65.4 %) and River (57.2 to 62.9 %), less on Sea (56.9 to 54.5 %); Small_map stays near even (51.4 to 52.0 %).
+- Close attacks with little effect (both sides lose under 5 %) fall from 35 to 27 % on Continent; outside cities they stay at 14 - 15 %. Most of the rest are
+  AtFighter attacks on cities (5 % defender loss, 76 - 84 % little effect, with both sets).
+- Rounds of fire with little effect rise from 57 to 69 %: the bot still fires AA at ground. Heavy AA > AntiTank went from 91 % to 3 % a round, and the bot
+  fires it about twice as often. AA against aircraft now does 12 - 14 % a round (was 4 - 5 %).
+- Production: AntiTank stays first (about 31 %); AtFighter falls (Continent 10.6 to 6.6 %, Sea 16.6 to 8.3 %); Panzer and H. Panzer appear (2 - 3 %);
+  on Sea Destroyer rises 1.6 to 5.6 % and T.Boat falls 16.7 to 5.1 %.
+- Ships against light ground: Cruiser close 38 to 71 % defender loss; Destroyer close 47 to 23 % and T.Boat 39 to 25 %, since AntiTank, Parachute and Engineers
+  now have defense[sea] 8.
+
 ## Steps
 
 Each step is one commit; checks are the step's own test cases and script runs.
