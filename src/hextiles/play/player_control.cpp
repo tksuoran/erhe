@@ -3,6 +3,7 @@
 #include "building.hpp"
 #include "combat.hpp"
 #include "movement.hpp"
+#include "route_planner.hpp"
 #include "rule_helpers.hpp"
 #include "session.hpp"
 #include "tiles.hpp"
@@ -579,12 +580,40 @@ void Player_control::update_move_area(const Unit& unit)
     }
 }
 
+void Player_control::update_move_fuel_risk(const Unit& unit)
+{
+    if (m_move_area.hexes.empty() || (m_tiles->get_unit_type(unit.type).fuel == 0)) {
+        return;
+    }
+    const Game_state& state = m_known.get_state();
+    find_refuel_places(*m_tiles, state, unit, Refuel_place::own_city_or_carrier, m_move_refuel_places);
+    m_move_return.update(*m_tiles, state, unit, m_move_refuel_places);
+    for (const Tile_coordinate position : std::span{m_move_area.hexes}.subspan(1)) {
+        const std::optional<int> steps = m_move_return.get_step_count(position);
+        if (!steps.has_value()) {
+            m_move_area.fuel_risk_hexes.push_back(position);
+            continue;
+        }
+        // A right click on a neighbor moves directly, even when a detour costs fewer move points.
+        if (is_neighbor(state.map, unit.location, position)) {
+            m_move_fuel_path.assign(1, position);
+        } else {
+            m_move_reach.get_path(position, m_move_fuel_path);
+        }
+        const Way_progress arrival = follow_way(*m_tiles, state, unit, m_move_fuel_path);
+        if (arrival.dry_hex.has_value() || (arrival.fuel < steps.value())) {
+            m_move_area.fuel_risk_hexes.push_back(position);
+        }
+    }
+}
+
 void Player_control::update_hints()
 {
     m_neighbor_count = 0;
     m_can_fire       = false;
     m_move_area.hexes.clear();
     m_move_area.damage_hexes.clear();
+    m_move_area.fuel_risk_hexes.clear();
     m_move_area.edges.clear();
     m_path.clear();
     m_waiting_count = m_orders.get_waiting_count();
@@ -603,6 +632,7 @@ void Player_control::update_hints()
     }
     update_fire_range(*unit);
     update_move_area(*unit);
+    update_move_fuel_risk(*unit);
     const Game_state& state = m_known.get_state();
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
         const Tile_coordinate position   = state.map.neighbor(unit->location, direction);

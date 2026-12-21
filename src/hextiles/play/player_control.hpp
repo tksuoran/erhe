@@ -153,7 +153,8 @@ private:
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
     void update_hints (); // what depends on the selection, the view and the orders
     void update_odds  (); // when the pointed hex, the selection or the view changes
-    void update_move_area (const Unit& unit);
+    void update_move_area     (const Unit& unit);
+    void update_move_fuel_risk(const Unit& unit);
     void update_fire_range(const Unit& unit);
     [[nodiscard]] auto has_visible_enemy(Tile_coordinate position) const -> bool;
     [[nodiscard]] auto get_attack_kind  (const Unit& unit, Tile_coordinate target) const -> Attack_kind; // ranged for an enemy in sight and in range
@@ -185,6 +186,9 @@ private:
     Fire_range                             m_fire_range;
     Move_area                              m_move_area;
     Reach_map                              m_move_reach;
+    Return_map                             m_move_return;
+    std::vector<Tile_coordinate>           m_move_refuel_places;
+    std::vector<Tile_coordinate>           m_move_fuel_path; // scratch
     std::vector<uint8_t>                   m_move_area_mask; // for each hex: 1 in the area
     bool                                   m_can_fire      {false};
     int                                    m_waiting_count {0};

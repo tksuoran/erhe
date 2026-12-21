@@ -17,7 +17,6 @@
 
 namespace hextiles {
 
-class Attack_odds;
 class Map_label;
 class Map_marker;
 class Map_sprite;
@@ -25,7 +24,6 @@ class Map_window;
 class Map_view_source;
 class Player_control;
 class Tile_renderer;
-class Terrain_odds;
 class Tiles;
 class Unit;
 
@@ -64,10 +62,7 @@ public:
 
     [[nodiscard]] auto get_products() const -> std::span<const City_product>; // those that the map shows
 
-    // The odds of an attack on the hex under the pointer, beside it; inside the map window
-    void odds_imgui        (const Attack_odds&  odds, Tile_coordinate position, glm::vec2 center, float half_height);
-    void terrain_odds_imgui(const Terrain_odds& odds, Tile_coordinate position, glm::vec2 center, float half_height); // of a shot at a hex without an enemy in sight
-    void distance_imgui    (Tile_coordinate position, glm::vec2 center, float half_height); // in place of the odds where there are none
+    void hover_imgui(Tile_coordinate position, glm::vec2 center, float half_height) const;
 
     [[nodiscard]] auto get_distance(Tile_coordinate position) const -> std::optional<int>; // from the selected unit; empty for its own hex
 
@@ -75,7 +70,7 @@ private:
     [[nodiscard]] auto get_unit_tile(Tile_coordinate position) const -> unit_tile_t; // of the units that are no sprites
     [[nodiscard]] auto is_standing  (const Unit& unit) const -> bool; // and its carrier does not slide
 
-    void distance_text     (Tile_coordinate position) const;
+    void terrain_text      (Tile_coordinate position) const;
     void update_markers    ();
     void add_range_markers ();
     void add_fuel_markers  ();

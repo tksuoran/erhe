@@ -6,6 +6,7 @@
 #include "game_state.hpp"
 #include "map_view_source.hpp"
 #include "map_window.hpp"
+#include "movement.hpp"
 #include "player_control.hpp"
 #include "player_view.hpp"
 #include "tile_renderer.hpp"
@@ -28,7 +29,8 @@ constexpr int      no_unit_tile      = 7;           // special unit tile
 constexpr uint32_t selection_color   = 0xff00ffffu; // 0xAABBGGRR
 constexpr uint32_t move_color        = 0xff40ff40u;
 constexpr uint32_t move_area_tint    = 0x55005500u; // premultiplied: the terrain keeps its green and loses a third of its red and blue
-constexpr uint32_t damage_area_tint  = 0x55002a55u; // orange: keeps its red, loses a sixth of its green and a third of its blue
+constexpr uint32_t damage_area_tint  = 0xaa0055aau; // orange: keeps its red, loses a third of its green and two thirds of its blue
+constexpr uint32_t fuel_risk_tint    = 0xbb0000bbu; // red: keeps its red, loses about three quarters of its green and blue
 constexpr uint32_t attack_color      = 0xff3030ffu;
 constexpr uint32_t path_color        = 0xffffffffu;
 constexpr uint32_t range_color       = 0xffff10ffu; // of the border of the range and of the hexes with enemies in it
@@ -450,60 +452,77 @@ auto Map_presenter::get_distance(const Tile_coordinate position) const -> std::o
     return m_source->get_view()->known_terrain.terrain.distance(unit->location, position);
 }
 
-void Map_presenter::distance_text(const Tile_coordinate position) const
+void Map_presenter::terrain_text(const Tile_coordinate position) const
 {
+    const Known_terrain& known_terrain = m_source->get_view()->known_terrain;
+    if (!known_terrain.is_known(position)) {
+        ImGui::TextUnformatted("Not explored");
+        return;
+    }
+    const Tiles&        tiles   = *m_source->get_tiles();
+    const Terrain_type& terrain = get_terrain_type_at(tiles, known_terrain.terrain, position);
+    ImGui::Text("%s (%d, %d)", terrain.name.c_str(), position.x, position.y);
+    ImGui::Text("Terrain threat %d   Move cost %d   Combat defense x%.1f", terrain.threat, terrain.move_cost, terrain.defence_bonus / 10.0);
+
+    const Unit* const unit = (m_control != nullptr) ? m_control->get_selected_unit() : nullptr;
+    if ((unit == nullptr) || (unit->location == position)) {
+        return;
+    }
+    const Unit_type& unit_type = tiles.get_unit_type(unit->type);
+    if ((unit_type.city_size > 0) || ((terrain.move_type_allow_mask & unit_type.move_type_bits) == 0u)) {
+        return;
+    }
+    const int damage = get_max_terrain_damage(tiles, m_control->get_known_state(), *unit, position);
+    if (damage > 0) {
+        const double chance = 100.0 * damage / (damage + 1.0);
+        ImGui::TextColored(warning_color, "%s has a %.1f%% chance of losing 1-%d HP on entry", unit_type.name.c_str(), chance, damage);
+    } else {
+        ImGui::TextDisabled("%s takes no terrain damage on entry", unit_type.name.c_str());
+    }
+}
+
+void Map_presenter::hover_imgui(const Tile_coordinate position, const glm::vec2 center, const float half_height) const
+{
+    set_tooltip_position(center, half_height);
+    if (!ImGui::BeginTooltip()) {
+        return;
+    }
     const std::optional<int> distance = get_distance(position);
     if (distance.has_value()) {
         ImGui::Text("Distance %d", distance.value());
     }
-}
-
-void Map_presenter::distance_imgui(const Tile_coordinate position, const glm::vec2 center, const float half_height)
-{
-    if (!get_distance(position).has_value()) {
-        return;
+    terrain_text(position);
+    const Move_area* const area = m_source->get_move_area();
+    if ((area != nullptr) && (std::find(area->fuel_risk_hexes.begin(), area->fuel_risk_hexes.end(), position) != area->fuel_risk_hexes.end())) {
+        ImGui::TextColored(bad_color, "No refueling point within fuel range after entering");
     }
-    set_tooltip_position(center, half_height);
-    if (ImGui::BeginTooltip()) {
-        distance_text(position);
-        ImGui::EndTooltip();
-    }
-}
 
-void Map_presenter::terrain_odds_imgui(const Terrain_odds& odds, const Tile_coordinate position, const glm::vec2 center, const float half_height)
-{
-    set_tooltip_position(center, half_height);
-    if (ImGui::BeginTooltip()) {
-        distance_text(position);
-        ImGui::TextUnformatted(odds.chance_text.c_str());
-        ImGui::TextUnformatted(odds.shots_text.c_str());
-        if (odds.now != Command_result::ok) {
-            ImGui::TextColored(warning_color, "%s", odds.note.c_str());
-        } else {
-            ImGui::TextDisabled("%s", odds.note.c_str());
-        }
-        ImGui::EndTooltip();
-    }
-}
-
-void Map_presenter::odds_imgui(const Attack_odds& odds, const Tile_coordinate position, const glm::vec2 center, const float half_height)
-{
-    set_tooltip_position(center, half_height);
-    if (ImGui::BeginTooltip()) {
-        distance_text(position);
-        ImGui::TextUnformatted(odds.chance_text.c_str());
-        ImGui::TextUnformatted(odds.left_text.c_str());
-        for (const std::string* const text : {&odds.loss_text, &odds.shots_text}) {
+    const Attack_odds* const odds = (m_control != nullptr) ? m_control->get_pointed_odds() : nullptr;
+    const Terrain_odds* const terrain_odds = (m_control != nullptr) ? m_control->get_terrain_odds() : nullptr;
+    if (odds != nullptr) {
+        ImGui::Separator();
+        ImGui::TextUnformatted(odds->chance_text.c_str());
+        ImGui::TextUnformatted(odds->left_text.c_str());
+        for (const std::string* const text : {&odds->loss_text, &odds->shots_text}) {
             if (!text->empty()) {
                 ImGui::TextUnformatted(text->c_str());
             }
         }
-        ImGui::TextDisabled("%s", odds.assumption_text.c_str());
-        if (!odds.notes.empty()) {
-            ImGui::TextColored(warning_color, "%s", odds.notes.front().c_str());
+        ImGui::TextDisabled("%s", odds->assumption_text.c_str());
+        if (!odds->notes.empty()) {
+            ImGui::TextColored(warning_color, "%s", odds->notes.front().c_str());
         }
-        ImGui::EndTooltip();
+    } else if (terrain_odds != nullptr) {
+        ImGui::Separator();
+        ImGui::TextUnformatted(terrain_odds->chance_text.c_str());
+        ImGui::TextUnformatted(terrain_odds->shots_text.c_str());
+        if (terrain_odds->now != Command_result::ok) {
+            ImGui::TextColored(warning_color, "%s", terrain_odds->note.c_str());
+        } else {
+            ImGui::TextDisabled("%s", terrain_odds->note.c_str());
+        }
     }
+    ImGui::EndTooltip();
 }
 
 void Map_presenter::update_markers()
@@ -544,7 +563,9 @@ void Map_presenter::add_move_markers()
     }
     for (const Tile_coordinate position : area->hexes) {
         const bool can_damage = (std::find(area->damage_hexes.begin(), area->damage_hexes.end(), position) != area->damage_hexes.end());
-        m_tinted_hexes.push_back(Tinted_hex{.position = position, .tint = can_damage ? damage_area_tint : move_area_tint});
+        const bool risks_fuel = (std::find(area->fuel_risk_hexes.begin(), area->fuel_risk_hexes.end(), position) != area->fuel_risk_hexes.end());
+        const uint32_t tint = risks_fuel ? fuel_risk_tint : (can_damage ? damage_area_tint : move_area_tint);
+        m_tinted_hexes.push_back(Tinted_hex{.position = position, .tint = tint});
     }
     m_map_window.set_tinted_hexes(m_tinted_hexes);
     for (const Area_edge& edge : area->edges) {

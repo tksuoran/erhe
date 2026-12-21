@@ -130,17 +130,9 @@ Game::Game(
     );
     m_map_window.set_tooltip_handler(
         [this](const Tile_coordinate position, const glm::vec2 center, const float half_height) -> void {
-            const Attack_odds* const odds = is_commanding() ? m_control.get_pointed_odds() : nullptr;
-            if (odds != nullptr) {
-                m_map_presenter.odds_imgui(*odds, position, center, half_height);
-                return;
+            if (m_is_playing) {
+                m_map_presenter.hover_imgui(position, center, half_height);
             }
-            const Terrain_odds* const terrain_odds = is_commanding() ? m_control.get_terrain_odds() : nullptr;
-            if (terrain_odds != nullptr) {
-                m_map_presenter.terrain_odds_imgui(*terrain_odds, position, center, half_height);
-                return;
-            }
-            m_map_presenter.distance_imgui(position, center, half_height);
         }
     );
     m_map_window.set_shift_handler(

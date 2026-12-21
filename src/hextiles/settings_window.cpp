@@ -27,11 +27,6 @@ Settings_window::Settings_window(
     hide_window();
 }
 
-auto Settings_window::flags() -> ImGuiWindowFlags
-{
-    return ImGuiWindowFlags_AlwaysAutoResize; // all of it is seen with every font size
-}
-
 void Settings_window::set_font_size(const float font_size)
 {
     m_settings.imgui.font_size = font_size;
