@@ -2170,10 +2170,10 @@ def check_ranged_oracle(player):
 
 
 def bring_gun(host, client):
-    """The host gets a Coast Gun in its city, and an Infantry that sees the city of the other one, 5 hexes away. Returns the gun."""
+    """The host gets an Artillery in its city, and an Infantry that sees the city of the other one, 5 hexes away. Returns the gun."""
     target = cities(client.view)[0]["location"]
     home = cities(host.view)[0]
-    for type_name in ("Coast Gun", "Infantry"):
+    for type_name in ("Artillery", "Infantry"):
         set_production(host, home, type_name)
         while not units_of_type(host.view, type_name):
             finish_turn(host, client)
@@ -2192,7 +2192,7 @@ def bring_gun(host, client):
             finish_turn(client, host)
     finish_turn(host, client)
     finish_turn(client, host)
-    return units_of_type(host.view, "Coast Gun")[0]
+    return units_of_type(host.view, "Artillery")[0]
 
 
 def check_odds_of_a_shot(host, gun, target):
@@ -2283,7 +2283,7 @@ def check_ranged_attack(host, client):
     gun = bring_gun(host, client)
     select_unit(host, gun)
     view = host.play({"point_map": {"x": 5, "y": 5}})
-    check(distance(view, gun["location"], target) == 5 and view["fire_range"] == {"distance": 10, "targets": [target], "other_hexes": []}, f"the map shows the range and the target {view['fire_range']}")
+    check(distance(view, gun["location"], target) == 5 and view["fire_range"] == {"distance": 8, "targets": [target], "other_hexes": []}, f"the map shows the range and the target {view['fire_range']}")
     host.play(map_view(3.0, center=gun["location"]), {"point_map": {"x": 5, "y": 5}})
     host.screenshot("51_range")
     check_odds_of_a_shot(host, gun, target)
@@ -2300,7 +2300,7 @@ def check_ranged_attack(host, client):
     view = client.play({"wait": {"min_reports": report_count + 1}})
     reports = [report["text"] for report in view["reports"]]
     check(any("An unseen unit fired at you" in text for text in reports), f"the other player gets a report: {reports[-2:]}")
-    check(all(enemy["id"] != gun["id"] for enemy in view["enemy_units"]) and "Coast Gun" not in json.dumps(reports), "which does not name the gun that it does not see")
+    check(all(enemy["id"] != gun["id"] for enemy in view["enemy_units"]) and "Artillery" not in json.dumps(reports), "which does not name the gun that it does not see")
     client.screenshot("55_fired_at")
 
     for _ in range(2):
@@ -2484,13 +2484,13 @@ def check_building(host, client):
 def check_terrain_damage(host, client):
     """The gun of the host breaks its own road with Shift and a right click (rule R21); without Shift the gun goes there."""
     road = list(BUILDING_HEXES[1])
-    gun = units_of_type(host.view, "Coast Gun")[0]
+    gun = units_of_type(host.view, "Artillery")[0]
     select_unit(host, gun)
     report_count = len(client.play()["reports"])
     view = host.play({"hold_shift": True}, map_view(3.0, center=gun["location"]), point_hex(road))
     host.screenshot("62_shift_range")
     check(road in view["fire_range"]["other_hexes"] and view["fire_range"]["targets"] == [], f"with Shift the map shows {len(view['fire_range']['other_hexes'])} hexes to fire at, the road too")
-    check(view["terrain_odds"]["chance_text"] == "One shot turns the road into broken road: 38%", f"and the odds of a shot at it: {view['terrain_odds']}")
+    check(view["terrain_odds"]["chance_text"] == "One shot turns the road into broken road: 40%", f"and the odds of a shot at it: {view['terrain_odds']}")
     old_tile = view["map_window"]["hover_terrain"]
     shots = 0
     while terrain_tile(host, road) == old_tile and shots < 60:
