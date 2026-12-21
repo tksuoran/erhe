@@ -106,6 +106,11 @@ enum class Siege_policy : unsigned int {
     groups // groups gather, ring an enemy city, fire at it and take it (doc/hextiles.md "Bot")
 };
 
+enum class Gun_position_policy : unsigned int {
+    nearest = 0,  // the firing hex with the shortest way
+    safe_and_far  // a siege gun fires at a city from out of reach, as far as it can (doc/hextiles.md "Siege groups")
+};
+
 // How a Bot decides (doc/hextiles.md "Bot"). Worths are in production time.
 class Bot_settings
 {
@@ -130,6 +135,7 @@ public:
     Carrier_policy    carriers         {Carrier_policy::never};
     Escort_policy     escorts          {Escort_policy::never};
     Siege_policy      siege            {Siege_policy::groups};
+    Gun_position_policy gun_position   {Gun_position_policy::safe_and_far};
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this

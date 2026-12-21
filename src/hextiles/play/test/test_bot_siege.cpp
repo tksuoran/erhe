@@ -226,6 +226,77 @@ TEST_F(Bot_siege, guns_fire_before_the_attack)
     }
 }
 
+// A garrison that reaches the hexes 2 - 4 from its city in a turn; the gun fires from out of its reach
+TEST_F(Bot_siege, guns_fire_from_out_of_reach_of_the_garrison)
+{
+    for (direction_t direction : {direction_north_west, direction_south_west}) {
+        for (int i = 0; i < 2; ++i) {
+            static_cast<void>(add(0, mech_inf, state.map.neighbor(east, direction)));
+        }
+    }
+    static_cast<void>(add(1, heavy_panzer, east));
+    const Tile_coordinate start{static_cast<coordinate_t>(east.x - 3), east.y};
+    const unit_id_t       gun = add(0, artillery, start);
+    const Game_state      before = state;
+    {
+        Bot nearest{*tiles, 1, 0, Bot_settings{.gun_position = Gun_position_policy::nearest, .siege_force_ratio = 0.1}};
+        static_cast<void>(play_turn(nearest));
+        ASSERT_NE(state.find_unit(gun), nullptr);
+        EXPECT_LE(state.map.distance(state.find_unit(gun)->location, east), 4); // the nearest firing hex, in reach
+    }
+    state = before;
+    Bot bot{*tiles, 1, 0, Bot_settings{.siege_force_ratio = 0.1}}; // the ring begins at once
+    static_cast<void>(play_turn(bot));
+    ASSERT_EQ(bot.get_sieges().size(), 1u);
+    EXPECT_NE(bot.get_sieges().front().phase, Siege_phase::gathering);
+    ASSERT_NE(state.find_unit(gun), nullptr);
+    EXPECT_GE(state.map.distance(state.find_unit(gun)->location, east), 5);
+}
+
+// Nobody sees the city when the gun moves: it waits at the gathering place instead of coming into its own vision range
+TEST_F(Bot_siege, a_gun_without_a_spotter_waits_at_the_gathering_place)
+{
+    const Tile_coordinate scout_place{static_cast<coordinate_t>(east.x - 2), east.y};
+    Tile_coordinate       gather;
+    {
+        const Game_state start = state;
+        static_cast<void>(add(0, mech_inf, scout_place));
+        Bot bot{*tiles, 1, 0};
+        begin_turn(bot);
+        ASSERT_EQ(bot.get_sieges().size(), 1u);
+        gather = bot.get_sieges().front().gather;
+        state = start;
+    }
+    // The other city is seen with its garrison, so that the gun, which can capture, has no free city to go to
+    static_cast<void>(add(1, infantry_unit_type, south_east));
+    static_cast<void>(add(0, infantry_unit_type, Tile_coordinate{static_cast<coordinate_t>(south_east.x - 2), south_east.y}));
+    const unit_id_t gun = add(0, artillery, gather); // decided before the fighters, that see the city when they come next to it
+    for (int i = 0; i < 4; ++i) {
+        static_cast<void>(add(0, mech_inf, gather));
+    }
+    const unit_id_t scout  = add(0, mech_inf, scout_place);
+    const Game_state before = state;
+    const auto play = [this, scout](Bot& bot) -> void {
+        begin_turn(bot); // the scout shows the city, then it is gone
+        std::erase_if(state.units, [scout](const Unit& unit) -> bool { return unit.id == scout; });
+        static_cast<void>(play_turn(bot));
+    };
+    {
+        Bot nearest{*tiles, 1, 0, Bot_settings{.gun_position = Gun_position_policy::nearest}};
+        play(nearest);
+        ASSERT_NE(state.find_unit(gun), nullptr);
+        EXPECT_NE(state.find_unit(gun)->location, gather); // into its vision range
+    }
+    state = before;
+    Bot bot{*tiles, 1, 0};
+    play(bot);
+    ASSERT_EQ(bot.get_sieges().size(), 1u);
+    EXPECT_EQ(bot.get_sieges().front().gather, gather);
+    EXPECT_NE(bot.get_sieges().front().phase, Siege_phase::gathering);
+    ASSERT_NE(state.find_unit(gun), nullptr);
+    EXPECT_EQ(state.find_unit(gun)->location, gather);
+}
+
 TEST_F(Bot_siege, a_member_takes_the_city_when_it_is_empty)
 {
     const Tile_coordinate near_east{static_cast<coordinate_t>(east.x - 2), east.y}; // in sight of the city

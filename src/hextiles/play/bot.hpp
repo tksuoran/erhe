@@ -182,7 +182,8 @@ private:
     auto plan_approach      (const Unit& unit) -> std::optional<Approach>;        // to the target worth going to
     auto value_approach     (const Unit& unit, Tile_coordinate target, Attack_kind kind) -> double; // of the group; 0 when it does not pay
     auto get_way_turns      (const Unit& unit, Tile_coordinate target) -> std::optional<int>; // to the best hex next to it
-    auto find_firing_hex    (const Unit& unit, Tile_coordinate target) -> std::optional<Tile_coordinate>;
+    auto find_firing_hex    (const Unit& unit, Tile_coordinate target, Gun_position_policy policy) -> std::optional<Tile_coordinate>;
+    auto get_gun_position   (const Unit& unit, Tile_coordinate target) const -> Gun_position_policy; // the setting for siege guns at cities, else nearest
     auto is_known_to_be_at  (const Unit& unit, Tile_coordinate target) const -> bool; // an enemy that the unit could fire at
     auto can_fire_from      (const Unit& unit, Tile_coordinate position) -> bool; // and no enemy is next to it
     auto fires              (const Unit_type& type) const -> bool;

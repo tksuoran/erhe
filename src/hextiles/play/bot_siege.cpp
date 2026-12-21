@@ -557,7 +557,11 @@ auto Bot::decide_siege(const Unit& unit, bool& out_is_decided) -> std::optional<
     if (member->role == Siege_role::fighter) {
         return step_to_ring(unit, *group);
     }
-    const std::optional<Tile_coordinate> hex = find_firing_hex(unit, group->target);
+    // Without a spotter the gun would have to come into its own vision range
+    if ((m_settings.gun_position == Gun_position_policy::safe_and_far) && !is_known_to_be_at(unit, group->target)) {
+        return is_gathered(*group, unit) ? std::nullopt : step_along(unit, group->gather);
+    }
+    const std::optional<Tile_coordinate> hex = find_firing_hex(unit, group->target, get_gun_position(unit, group->target));
     if (hex.has_value()) {
         if (hex.value() == unit.location) {
             return std::nullopt;

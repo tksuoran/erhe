@@ -655,7 +655,9 @@ enemy city; the bot keeps `siege_groups` of them (1) and starts one in the first
 - While it gathers, a member goes to the gathering place and stays within 2 hexes of it, or within 4 of the city. The group goes on when the gathered fighters and guns are worth `siege_force_ratio` times the cost and are at least
   2 fighters, or after 10 turns when they are worth the cost.
 - Then each fighter takes a neighbor hex of the city that no other member goes to, the one with the best way first, so that no unit in the city repairs (rule R23); a gun goes to its hex to fire from
-  (`find_firing_hex()`). The attacks and shots are those of all units: the valuation counts the damage in a besieged city in full, and the guns fire first since shots lose nothing. A member with an enemy
+  (`find_firing_hex()`). With `Gun_position_policy::safe_and_far` (`gun_position`) a siege gun that fires at a city, in a group or not, takes among the hexes in its range one that no enemy remembered in the last
+  `remembered_turns` reaches in its next turn (`get_threat()` at most `least_value`), then the farthest from the city, then the one with the best way; the least threatened one when no hex is safe.
+  While no own unit sees the city a gun of a group waits at the gathering place, instead of coming into its own vision range. `Gun_position_policy::nearest` takes the hex with the best way. The attacks and shots are those of all units: the valuation counts the damage in a besieged city in full, and the guns fire first since shots lose nothing. A member with an enemy
   within 3 hexes that pays to attack (`plan_approach()`) attacks that one first. When the city is empty a member takes it as a free city, and a carrier does what other aircraft do.
 - The group ends when the city is own (`taken`), when its members lost more production time than the city is worth (`given_up`), and after 60 turns, 20 turns of gathering or 10 without members (`dropped`).
   Its units are free for the other plans then. `get_sieges()` has the groups and `get_siege_counts()` how they ended.

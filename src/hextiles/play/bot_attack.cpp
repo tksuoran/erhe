@@ -4,6 +4,7 @@
 #include "movement.hpp"
 #include "path_search.hpp"
 #include "player_view.hpp"
+#include "production_demands.hpp"
 #include "rule_helpers.hpp"
 #include "tiles.hpp"
 #include "unit_orders.hpp"
@@ -392,8 +393,24 @@ auto Bot::can_fire_from(const Unit& unit, const Tile_coordinate position) -> boo
     );
 }
 
-// The nearest one, and of these the one farthest from the target. Where nobody sees the target the unit has to see it itself.
-auto Bot::find_firing_hex(const Unit& unit, const Tile_coordinate target) -> std::optional<Tile_coordinate>
+auto Bot::get_gun_position(const Unit& unit, const Tile_coordinate target) const -> Gun_position_policy
+{
+    if (!is_siege_gun(m_tiles.get_unit_type(unit.type))) {
+        return Gun_position_policy::nearest;
+    }
+    const std::map<unit_id_t, Enemy_note>& notes = m_enemies.get_notes();
+    const bool is_city = std::any_of(
+        notes.begin(), notes.end(),
+        [this, target](const std::pair<const unit_id_t, Enemy_note>& entry) -> bool {
+            return (entry.second.location == target) && (m_tiles.get_unit_type(entry.second.type).city_size > 0);
+        }
+    );
+    return is_city ? m_settings.gun_position : Gun_position_policy::nearest;
+}
+
+// Where nobody sees the target the unit has to see it itself. With Gun_position_policy::nearest the nearest hex, and of these the one farthest from the target;
+// with safe_and_far one that no remembered enemy reaches, then the farthest from the target, then the nearest; the least threatened one when none is safe.
+auto Bot::find_firing_hex(const Unit& unit, const Tile_coordinate target, const Gun_position_policy policy) -> std::optional<Tile_coordinate>
 {
     const Game_state& state = m_known.get_state();
     const int         full_range   = get_mode_values(m_tiles.get_unit_type(unit.type), get_approach_mode(m_tiles.get_unit_type(unit.type))).range;
@@ -402,27 +419,56 @@ auto Bot::find_firing_hex(const Unit& unit, const Tile_coordinate target) -> std
     if (range <= 1) {
         return std::nullopt;
     }
+    const auto get_way = [this, &state, &unit](const Tile_coordinate position) -> uint64_t {
+        return (m_settings.target == Target_policy::by_way)
+            ? m_routes.get_weight(position).value_or(std::numeric_limits<uint64_t>::max())
+            : static_cast<uint64_t>(state.map.distance(unit.location, position));
+    };
     std::optional<Tile_coordinate> best;
     uint64_t                       best_way = std::numeric_limits<uint64_t>::max();
-    const int                      distance = state.map.distance(unit.location, target);
-    if ((distance > 1) && (distance <= range) && can_fire_from(unit, unit.location)) {
-        return unit.location;
+    if (policy == Gun_position_policy::nearest) {
+        const int distance = state.map.distance(unit.location, target);
+        if ((distance > 1) && (distance <= range) && can_fire_from(unit, unit.location)) {
+            return unit.location;
+        }
+        for (int radius = range; radius > 1; --radius) {
+            state.map.hex_circle(
+                target, radius, radius,
+                [&](const Tile_coordinate position) -> void {
+                    const uint64_t way = get_way(position);
+                    if ((way < best_way) && can_fire_from(unit, position)) {
+                        best     = position;
+                        best_way = way;
+                    }
+                }
+            );
+        }
+        return best;
     }
-    for (int radius = range; radius > 1; --radius) {
+    // The farthest radius first: a safe hex there ends the search, the threat is weighed only for hexes nearer than the best safe one of the radius
+    std::optional<Tile_coordinate> least_threatened;
+    double                         least_threat = std::numeric_limits<double>::max();
+    for (int radius = range; (radius > 1) && !best.has_value(); --radius) {
         state.map.hex_circle(
             target, radius, radius,
             [&](const Tile_coordinate position) -> void {
-                const uint64_t way = (m_settings.target == Target_policy::by_way)
-                    ? m_routes.get_weight(position).value_or(std::numeric_limits<uint64_t>::max())
-                    : static_cast<uint64_t>(state.map.distance(unit.location, position));
-                if ((way < best_way) && can_fire_from(unit, position)) {
+                const uint64_t way = get_way(position);
+                if ((way >= best_way) || !can_fire_from(unit, position)) {
+                    return;
+                }
+                const terrain_t terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(position));
+                const double    threat  = get_threat(unit, position, terrain, m_settings.remembered_turns);
+                if (threat <= m_settings.least_value) {
                     best     = position;
                     best_way = way;
+                } else if (threat < least_threat) {
+                    least_threatened = position;
+                    least_threat     = threat;
                 }
             }
         );
     }
-    return best;
+    return best.has_value() ? best : least_threatened;
 }
 
 auto Bot::get_way_turns(const Unit& unit, const Tile_coordinate target) -> std::optional<int>
@@ -518,7 +564,7 @@ auto Bot::plan_approach(const Unit& unit) -> std::optional<Approach>
         const double close_value = (way.has_value() && can_come_next_to(unit, target)) ? value_approach(unit, target, Attack_kind::close) : 0.0;
         const double shot_value  = (fires(type) && has_ammunition(type, unit)) ? value_approach(unit, target, Attack_kind::ranged) : 0.0;
         if ((shot_value > 0.0) && (shot_value >= close_value)) {
-            const std::optional<Tile_coordinate> hex = find_firing_hex(unit, target);
+            const std::optional<Tile_coordinate> hex = find_firing_hex(unit, target, get_gun_position(unit, target));
             if (hex.has_value()) {
                 const int hex_way = by_way ? m_routes.get_turns(hex.value()).value() : (state.map.distance(unit.location, hex.value()) + 1);
                 add(shot_value, hex_way, Approach{.target = target, .kind = Attack_kind::ranged, .hex = hex.value()});

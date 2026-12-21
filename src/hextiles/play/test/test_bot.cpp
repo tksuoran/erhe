@@ -1046,6 +1046,12 @@ TEST_P(Bot_feature_comparison, DISABLED_siege)
     compare_with("Siege", make_settings_without_siege(), Bot_settings{});
 }
 
+// Siege guns out of reach of the garrison, against the nearest firing hex
+TEST_P(Bot_feature_comparison, DISABLED_gun_position)
+{
+    compare_with("Gun position", Bot_settings{.gun_position = Gun_position_policy::nearest}, Bot_settings{});
+}
+
 // Crossing water, where there is nothing to cross for
 TEST_P(Bot_feature_comparison, DISABLED_crossing)
 {
