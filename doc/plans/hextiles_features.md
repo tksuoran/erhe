@@ -150,11 +150,8 @@ fights in the open for its production time against the enemies the bot remembers
 or HeliChop, and nothing uses R23 (no repair in a besieged city). B3 comes first, since B4 asks it for units. Measured like B1: the new bot against the bot before it, 80 games
 on the continent and 80 on the small map, sides and seeds swapped, and the series of `hextiles_balance.md` for what it builds and how cities fall.
 
-Step B3 (production by plan). The bot keeps a production plan: demands of its plans, each a type need (capturer, city defender, siege gun, carrier for a way, engineers for
-fields and roads, counter to the enemies it knows), a count, a place and a priority. Each turn the plans state their demands first; then every city whose product is done, or
-whose product no demand wants, takes the demand it fills soonest (production time of the city, R24 fields included, and way to the place), and the counter score of today
-fills what no demand asks for. A city changes its product only where R6 loses no progress, or for a defender. The transport demands of F9 and the defenders of B1 become
-demands of this plan. Settings: `make_settings_without_production_plan()` is the bot before it.
+Step B3 (production by plan) is built: `doc/hextiles.md` "Bot"; `make_settings_without_production_plan()` is the bot before it. Against that bot 86 of 160 games (continent 42 of 80,
+small map 44 of 80): not weaker. Open: a carrier is now ordered only where no progress is lost, not measured on island maps.
 
 Step B4 (siege). A siege group: the bot picks an enemy city by its worth against the cost to take it (garrison seen or remembered, R23, the way), and demands for it capturers,
 guns (Artillery, Heavy Gun) and a carrier where the way needs one (HeliChop for guns, by R26). The group gathers out of reach of the city, then takes the neighbor hexes so that
