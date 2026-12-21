@@ -1835,7 +1835,7 @@ def check_marks(host):
     import numpy
     marks = host.view["marks"]
     settlers = units_of_type(host.view, "Settler")
-    check(host.view["enemy_health"] == "hidden", "a new game hides the health of enemies")
+    check(host.view["enemy_health"] == "shown", "a new game shows the health of enemies")
     check(all(marks[name] for name in ("has_move_marks", "has_health_bars", "has_fuel_range")), "all marks are on at first")
     check(marks["moving_units"] == [unit["id"] for unit in settlers], f"the settlers can move, in their cities and skipped: {marks['moving_units']}")
 
@@ -1958,6 +1958,47 @@ def check_fuel_range(host):
     target = max((n["location"] for n in host.view["neighbors"] if n["use"] == "move"), key=lambda hex: min(distance(host.view, hex, city["location"]) for city in cities(host.view)))
     view = host.play(click_hex(target, "right"), {"wait": {"animating": False}})
     check(view["marks"]["fuel_range"]["unit"] == fighter["id"] and view["marks"]["fuel_range"] != fuel_range, f"after a step it is another one: {view['marks']['fuel_range']}")
+    check_fuel_warning(host, fighter["id"])
+
+
+def nearest_city_distance(view, hex):
+    return min(distance(view, hex, city["location"]) for city in cities(view))
+
+
+def check_fuel_warning(host, fighter_id):
+    """A step beyond the fuel to come back asks first: Cancel, Return to Refuel, and the Options item that turns it off."""
+    check(host.view["fuel_warning"] is True, "the fuel warning is on at first")
+    question = None
+    for _ in range(60):
+        fighter = own_unit(host.view, fighter_id)
+        moves = [n["location"] for n in host.view["neighbors"] if n["use"] == "move"]
+        if not moves:
+            host.play(*press_end_round(host.view), {"wait": {"own_turn": True}})
+            select_unit(host, own_unit(host.view, fighter_id))
+            continue
+        target = max(moves, key=lambda hex: nearest_city_distance(host.view, hex))
+        view = host.play(click_hex(target, "right"), {"wait": {"animating": False}})
+        if view["fuel_question"] is not None:
+            question = view["fuel_question"]
+            break
+    check(question is not None and question["unit"] == fighter_id and question["target"] == target, f"a step beyond the way back asks first: {question}")
+    if question is None:
+        return
+    location = own_unit(host.view, fighter_id)["location"]
+    check(own_unit(host.view, fighter_id)["location"] == location and any(item == "Return to Refuel" for _, item in host.view["items"]), "the fighter waits for the answer")
+    host.screenshot("44_fuel_warning")
+    view = host.play(click("Cancel", "Low on fuel"), {"wait": {"animating": False}})
+    check(view["fuel_question"] is None and own_unit(view, fighter_id)["location"] == location, "Cancel leaves the fighter where it is")
+    host.play(click_hex(target, "right"), {"wait": {"animating": False}})
+    view = host.play(click("Return to Refuel", "Low on fuel"), {"wait": {"animating": False}})
+    fighter = own_unit(view, fighter_id)
+    check(view["fuel_question"] is None and (fighter is None or nearest_city_distance(view, fighter["location"]) < nearest_city_distance(view, location)),
+          f"Return to Refuel takes it toward an own city: {fighter and fighter['location']}")
+    host.play(click("Options"), {"wait": {"item": "Warn Before Fuel Runs Out"}}, click("Warn Before Fuel Runs Out"))
+    view = host.play({"key": "escape"})
+    check(view["fuel_warning"] is False, "the Options menu turns it off")
+    host.play(click("Options"), {"wait": {"item": "Warn Before Fuel Runs Out"}}, click("Warn Before Fuel Runs Out"))
+    check(host.play({"key": "escape"})["fuel_warning"] is True, "and on")
 
 
 def check_marks_game(host):
