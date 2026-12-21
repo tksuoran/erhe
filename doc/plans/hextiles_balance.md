@@ -216,6 +216,19 @@ land map and set, 648 on the island map. Data and `analysis.txt` in the gitignor
 - Ships against light ground: Cruiser close 38 to 71 % defender loss; Destroyer close 47 to 23 % and T.Boat 39 to 25 %, since AntiTank, Parachute and Engineers
   now have defense[sea] 8.
 
+### Second bot series, half the games on the island map
+
+2026-12-21, stopped after 500 jobs, the bot of 383b00b7d (shots under 5 % left out, a city below 0 known as down; not yet
+the production changes of `hextiles_bot_fleet.md`), 2000 turns, the island map with the parameters of a new game. 331 island
+games and 84 - 88 per land map for each set; data and `analysis.txt` in `logs/hextiles_balance/series/run3`.
+
+- The island games end: 97 % with a winner, median turn 379 with the original values and 363 with the proposal. The first seat
+  wins 49 % and 46 % there, so the island map is fair to the seats; on the land maps it still wins about 60 %.
+- Without the AA shots at ground the rounds of fire with little effect fall to 42 - 52 % on the land maps (57 - 69 % before).
+- On the island map the proposal builds twice the Destroyers (5 to 12 %) and a third of the BattleShips (10 to 4 %); AntiTank stays
+  first (33 - 34 %). Destroyer > AntiTank takes 25 % of the defender instead of 55 %, and close attacks with little effect outside
+  cities rise from 13 to 19 %, which comes from defense[sea] 8 of the foot types.
+
 ## Steps
 
 Each step is one commit; checks are the step's own test cases and script runs.
