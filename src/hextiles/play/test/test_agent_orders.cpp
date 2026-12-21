@@ -21,17 +21,17 @@ protected:
         state.map.for_each_tile([this](const Tile_coordinate position) -> void { state.known_terrain[0].learn(position, state.map.get_terrain_tile(position)); });
     }
 
-    void end_own_round_by_host()
+    void end_own_turn_by_host()
     {
-        std::vector<Game_event> round_events;
-        ASSERT_EQ(execute(get_tiles(), state, 0, End_round_command{}, round_events), Command_result::ok);
-        session->show(round_events);
+        std::vector<Game_event> turn_events;
+        ASSERT_EQ(execute(get_tiles(), state, 0, End_round_command{}, turn_events), Command_result::ok);
+        session->show(turn_events);
     }
 
-    // The other player plays, and the next own round begins
-    auto next_round() -> std::string
+    // The other player plays, and the next own turn begins
+    auto next_turn() -> std::string
     {
-        end_own_round_by_host();
+        end_own_turn_by_host();
         end_turn_of_other();
         poll();
         return tools.get_state(State_detail::changes).text;
@@ -72,11 +72,11 @@ TEST_F(Agent_orders_test, end_round_needs_an_order_for_every_unit_and_idle_city)
 
     end_turn_of_other();
     text = tools.get_state(State_detail::changes).text;
-    EXPECT_TRUE(has(text, "units that need an order: u2 " + to_unit_text(second) + " " + to_unit_text(third) + "\n")) << text; // a skip is for one round
+    EXPECT_TRUE(has(text, "units that need an order: u2 " + to_unit_text(second) + " " + to_unit_text(third) + "\n")) << text; // a skip is for one turn
     EXPECT_FALSE(has(text, "cities that make nothing")) << text;
 }
 
-TEST_F(Agent_orders_test, a_hidden_unit_has_an_order_for_the_round_and_keeps_its_sentry)
+TEST_F(Agent_orders_test, a_hidden_unit_has_an_order_for_the_turn_and_keeps_its_sentry)
 {
     set_terrain({10, 10}, swamp);
     const std::string id = to_unit_text(add(0, infantry_unit_type, {10, 10}));
@@ -89,7 +89,7 @@ TEST_F(Agent_orders_test, a_hidden_unit_has_an_order_for_the_round_and_keeps_its
     end_turn_of_other();
     poll();
     text = tools.get_state(State_detail::changes).text;
-    EXPECT_TRUE(has(text, "units that need an order: u2 " + id + "\n")) << text; // the order was for one round
+    EXPECT_TRUE(has(text, "units that need an order: u2 " + id + "\n")) << text; // the order was for one turn
     EXPECT_TRUE(has(tools.get_moves(id).text, ", mp20/20, hidden\npossible now: surface " + id + "\n")) << tools.get_moves(id).text;
     text = run({"sentry " + id + " u2", "end_round"});
     EXPECT_TRUE(text.starts_with("1 ok\n2 ok\n")) << text;
@@ -125,12 +125,12 @@ TEST_F(Agent_orders_test, a_unit_that_builds_needs_no_other_order_until_it_is_do
     const unit_id_t   settler = add(0, Unit_settler, {10, 10});
     const std::string id      = to_unit_text(settler);
     connect();
-    EXPECT_TRUE(has(tools.get_moves(id).text, "\npossible now: build " + id + " with one of: road, field (1 round), fortress (2 rounds)\n")) << tools.get_moves(id).text;
+    EXPECT_TRUE(has(tools.get_moves(id).text, "\npossible now: build " + id + " with one of: road, field (1 turn), fortress (2 turns)\n")) << tools.get_moves(id).text;
     std::string text = run({"build " + id + " road", "build " + id + " castle", "build " + id + " bridge", "build " + id + " road", "build " + id + " fortress", "skip u2", "produce u1 Infantry", "end_round"});
     EXPECT_TRUE(text.starts_with("1 ok\n2 REFUSED 'build " + id + " castle' unknown_building: 'castle'")) << text;
     EXPECT_TRUE(has(text, "\n3 REFUSED 'build " + id + " bridge' unit_can_not_build: " + id + " Settler is on ")) << text;
     EXPECT_TRUE(has(text, "\n4 REFUSED 'build " + id + " road' already_built: ")) << text;
-    EXPECT_TRUE(has(text, "\n5 ok: the fortress is there after 2 more rounds\n6 ok\n7 ok\n8 ok\n")) << text;
+    EXPECT_TRUE(has(text, "\n5 ok: the fortress is there after 2 more turns\n6 ok\n7 ok\n8 ok\n")) << text;
     EXPECT_TRUE(has(text, "\n" + id + " Settler 10,10 builds fortress t7")) << text;
 
     end_turn_of_other();
@@ -138,7 +138,7 @@ TEST_F(Agent_orders_test, a_unit_that_builds_needs_no_other_order_until_it_is_do
     text = tools.get_state(State_detail::changes).text;
     EXPECT_TRUE (has(text, "units that need an order: u2\n")) << text;
     EXPECT_FALSE(has(text, id)) << text; // the row stays the same
-    EXPECT_TRUE(has(tools.get_moves(id).text, ", builds a fortress, rounds left 1\n")) << tools.get_moves(id).text;
+    EXPECT_TRUE(has(tools.get_moves(id).text, ", builds a fortress, turns left 1\n")) << tools.get_moves(id).text;
     EXPECT_TRUE(run({"move u2 S", "end_round"}).starts_with("1 ok\n2 ok\n"));
     end_turn_of_other();
     poll();
@@ -323,34 +323,34 @@ TEST_F(Agent_orders_test, skip_and_sentry_take_the_units_that_they_can)
     EXPECT_TRUE(is_on_sentry(infantry[0]));
 }
 
-TEST_F(Agent_orders_test, a_unit_that_is_skipped_in_two_rounds_in_a_row_goes_on_sentry)
+TEST_F(Agent_orders_test, a_unit_that_is_skipped_in_two_turns_in_a_row_goes_on_sentry)
 {
     const std::string second = to_unit_text(add(0, infantry_unit_type, {10, 10}));
     connect();
-    EXPECT_TRUE(run({"skip u2 " + second, "skip u2"}).starts_with("1 ok\n2 ok\n")); // twice in one round is one
+    EXPECT_TRUE(run({"skip u2 " + second, "skip u2"}).starts_with("1 ok\n2 ok\n")); // twice in one turn is one
     EXPECT_FALSE(is_on_sentry(infantry[0]));
-    static_cast<void>(next_round());
+    static_cast<void>(next_turn());
     std::string text = run({"move " + second + " S", "skip u2 " + second});
-    EXPECT_TRUE(text.starts_with("1 ok\n2 ok: skipped in two rounds in a row, so now on sentry: u2; cancel <unit> undoes it\n")) << text;
+    EXPECT_TRUE(text.starts_with("1 ok\n2 ok: skipped in two turns in a row, so now on sentry: u2; cancel <unit> undoes it\n")) << text;
     EXPECT_TRUE(is_on_sentry(infantry[0]));
-    text = next_round();
+    text = next_turn();
     EXPECT_TRUE(has(text, "\nunits that need an order: " + second + "\n")) << text;
 
     // The wake-up starts the count again
     static_cast<void>(run({"cancel u2", "skip u2"}));
     EXPECT_FALSE(is_on_sentry(infantry[0]));
-    static_cast<void>(next_round());
+    static_cast<void>(next_turn());
     text = run({"skip u2 u1"});
-    EXPECT_TRUE(text.starts_with("1 ok: but not for 'u1' (city_must_produce); skipped in two rounds in a row, so now on sentry: all; cancel <unit> undoes it\n")) << text;
+    EXPECT_TRUE(text.starts_with("1 ok: but not for 'u1' (city_must_produce); skipped in two turns in a row, so now on sentry: all; cancel <unit> undoes it\n")) << text;
 }
 
-TEST_F(Agent_orders_test, a_round_without_a_skip_starts_the_count_again)
+TEST_F(Agent_orders_test, a_turn_without_a_skip_starts_the_count_again)
 {
     static_cast<void>(run({"skip u2"}));
-    static_cast<void>(next_round());
-    static_cast<void>(next_round()); // no order in the round between
+    static_cast<void>(next_turn());
+    static_cast<void>(next_turn()); // no order in the turn between
     EXPECT_TRUE(run({"skip u2"}).starts_with("1 ok\n"));
-    static_cast<void>(next_round());
+    static_cast<void>(next_turn());
     static_cast<void>(run({"cancel u2", "skip u2"}));
     EXPECT_FALSE(is_on_sentry(infantry[0]));
 
@@ -358,7 +358,7 @@ TEST_F(Agent_orders_test, a_round_without_a_skip_starts_the_count_again)
     learn_map();
     connect();
     static_cast<void>(run({"goto u2 0,12", "skip u2"}));
-    static_cast<void>(next_round());
+    static_cast<void>(next_turn());
     EXPECT_TRUE(run({"skip u2"}).starts_with("1 ok\n"));
     EXPECT_TRUE(tools.get_control().get_orders().get_move_to(infantry[0]).has_value());
     EXPECT_FALSE(is_on_sentry(infantry[0]));
@@ -367,9 +367,9 @@ TEST_F(Agent_orders_test, a_round_without_a_skip_starts_the_count_again)
 TEST_F(Agent_orders_test, a_sentry_sleeps_until_it_is_cancelled)
 {
     static_cast<void>(run({"produce u1 H_Panzer", "sentry u2"}));
-    for (int round = 1; round < 20; ++round) {
-        const std::string text = next_round();
-        EXPECT_TRUE(is_on_sentry(infantry[0])) << round;
+    for (int turn = 1; turn < 20; ++turn) {
+        const std::string text = next_turn();
+        EXPECT_TRUE(is_on_sentry(infantry[0])) << turn;
         EXPECT_FALSE(has(text, "woke from sentry")) << text;
         EXPECT_TRUE(has(text, "\nunits on sentry: 1, cancel wakes one\n")) << text;
     }
@@ -385,24 +385,24 @@ TEST_F(Agent_orders_test, an_enemy_wakes_a_sentry_when_it_comes_near_and_not_aga
     const unit_id_t scout = add(0, infantry_unit_type, {0, 10}); // sees it
     connect();
     static_cast<void>(run({"sentry u2"}));
-    static_cast<void>(next_round());
+    static_cast<void>(next_turn());
     EXPECT_TRUE(is_on_sentry(infantry[0]));
     state.find_unit(enemy)->location = {0, 8}; // 4 away
-    std::string text = next_round();
+    std::string text = next_turn();
     EXPECT_FALSE(is_on_sentry(infantry[0]));
     EXPECT_TRUE(has(text, "Your u2 woke from sentry: " + to_unit_text(enemy) + " Infantry of P2 came to 0,8 S4.")) << text;
 
     static_cast<void>(run({"sentry u2"}));
     state.find_unit(enemy)->location = {0, 7};
-    text = next_round();
+    text = next_turn();
     EXPECT_TRUE(is_on_sentry(infantry[0])) << text;
 
     state.find_unit(scout)->location = {10, 10};
     state.find_unit(enemy)->location = {10, 12}; // far away, and back
-    static_cast<void>(next_round());
+    static_cast<void>(next_turn());
     EXPECT_TRUE(is_on_sentry(infantry[0]));
     state.find_unit(enemy)->location = {0, 7};
-    static_cast<void>(next_round());
+    static_cast<void>(next_turn());
     EXPECT_FALSE(is_on_sentry(infantry[0]));
 }
 
@@ -416,7 +416,7 @@ TEST_F(Agent_orders_test, damage_wakes_a_sentry)
     EXPECT_FALSE(is_on_sentry(infantry[0]));
 }
 
-TEST_F(Agent_orders_test, a_goto_to_an_unexplored_hex_goes_on_through_the_rounds)
+TEST_F(Agent_orders_test, a_goto_to_an_unexplored_hex_goes_on_through_the_turns)
 {
     state.map.hex_circle({0, 4}, 0, 4, [this](const Tile_coordinate position) -> void { state.known_terrain[0].learn(position, state.map.get_terrain_tile(position)); });
     connect();
@@ -424,8 +424,8 @@ TEST_F(Agent_orders_test, a_goto_to_an_unexplored_hex_goes_on_through_the_rounds
     EXPECT_TRUE(text.starts_with("1 ok: at 0,6, goes on to 0,11, 5 hexes away and not explored\n")) << text;
     EXPECT_TRUE(has(text, "\nu2 Infantry 0,6 goto 0,11? mp0/30\n")) << text;
     EXPECT_EQ(tools.get_control().get_orders().get_move_to(infantry[0]), (Tile_coordinate{0, 11}));
-    for (int round = 0; (round < 4) && tools.get_control().get_orders().get_move_to(infantry[0]).has_value(); ++round) {
-        text = next_round();
+    for (int turn = 0; (turn < 4) && tools.get_control().get_orders().get_move_to(infantry[0]).has_value(); ++turn) {
+        text = next_turn();
     }
     EXPECT_EQ(state.find_unit(infantry[0])->location, (Tile_coordinate{0, 11}));
     EXPECT_TRUE(has(text, "\nYour u2 arrived at 0,11.\n")) << text;
@@ -460,12 +460,12 @@ TEST_F(Agent_orders_test, a_goto_goes_around_terrain_that_takes_hit_points)
     learn_map();
     connect();
     const std::string moves = tools.get_moves("u2").text;
-    EXPECT_TRUE(has(moves, "\n0,8 S4 free: goto 0,8, 3 rounds\n")) << moves; // the same way, without damage
+    EXPECT_TRUE(has(moves, "\n0,8 S4 free: goto 0,8, 3 turns\n")) << moves; // the same way, without damage
     const std::string text = run({"goto u2 0,8"});
     EXPECT_TRUE(text.starts_with("1 ok: at ")) << text;
     EXPECT_FALSE(has(text, "terrain on the way")) << text;
-    for (int round = 0; (round < 5) && (state.find_unit(infantry[0])->location != Tile_coordinate{0, 8}); ++round) {
-        static_cast<void>(next_round());
+    for (int turn = 0; (turn < 5) && (state.find_unit(infantry[0])->location != Tile_coordinate{0, 8}); ++turn) {
+        static_cast<void>(next_turn());
     }
     EXPECT_EQ(state.find_unit(infantry[0])->location, (Tile_coordinate{0, 8}));
     for (const Game_command& command : session->commands) {
@@ -513,7 +513,7 @@ TEST_F(Agent_orders_test, the_answer_to_goto_tells_the_damage_of_its_way)
     learn_map();
     connect();
     const std::string text = run({"goto u2 0,8"});
-    EXPECT_TRUE(text.starts_with("1 ok: at 0,6, 2 hexes to go, 2 more rounds, terrain on the way can take up to 4 of its 5 hp\n")) << text;
+    EXPECT_TRUE(text.starts_with("1 ok: at 0,6, 2 hexes to go, 2 more turns, terrain on the way can take up to 4 of its 5 hp\n")) << text;
 }
 
 TEST_F(Agent_orders_test, a_goto_stops_before_a_step_that_could_destroy_the_unit)
@@ -526,7 +526,7 @@ TEST_F(Agent_orders_test, a_goto_stops_before_a_step_that_could_destroy_the_unit
     EXPECT_TRUE(has(text, "Your u2 gave up its goto 0,8 at 0,6: the terrain of ")) << text;
     EXPECT_TRUE(has(text, " on its way could destroy it, it takes 0-10 hp and the unit has 5.\n")) << text;
     EXPECT_EQ(state.find_unit(infantry[0])->hit_points, 5);
-    static_cast<void>(next_round());
+    static_cast<void>(next_turn());
     text = run({"move u2 S"});
     EXPECT_TRUE(text.starts_with("1 ok")) << text; // an explicit move goes there
     EXPECT_EQ(std::get<Move_command>(session->commands.back()).target, (Tile_coordinate{0, 7}));
@@ -560,13 +560,13 @@ TEST_F(Agent_orders_test, many_units_sent_to_one_hex_end_around_it)
     connect();
     std::string text = run({"goto" + ids + " u1 u99 u98 15,8"});
     EXPECT_TRUE(has(text, "1 ok: 10 on the way with ")) << text;
-    EXPECT_TRUE(has(text, " more rounds; not for 'u99' 'u98' (unknown_unit) 'u1' (city_can_not_move)\n")) << text;
+    EXPECT_TRUE(has(text, " more turns; not for 'u99' 'u98' (unknown_unit) 'u1' (city_can_not_move)\n")) << text;
     std::string news;
     const auto  count_running = [this, &units]() -> int {
         return static_cast<int>(std::count_if(units.begin(), units.end(), [this](const unit_id_t unit) -> bool { return tools.get_control().get_orders().get_move_to(unit).has_value(); }));
     };
-    for (int round = 0; (round < 12) && (count_running() > 0); ++round) {
-        news += next_round();
+    for (int turn = 0; (turn < 12) && (count_running() > 0); ++turn) {
+        news += next_turn();
     }
     EXPECT_EQ(count_running(), 0);
     int at_distance[3] = {0, 0, 0};
@@ -641,10 +641,10 @@ TEST_F(Corridor_test, a_goto_waits_for_an_own_unit_that_is_on_its_way)
     state.find_unit(front)->move_points = 0;
     session->report();
     std::string text = run({"goto " + to_unit_text(front) + " 10,13", "goto " + to_unit_text(back) + " 10,12"});
-    EXPECT_TRUE(has(text, "\n2 ok: at 10,5, 7 hexes to go, 3 more rounds, waits for your " + to_unit_text(front) + " in the next hex, which is on its way\n")) << text;
+    EXPECT_TRUE(has(text, "\n2 ok: at 10,5, 7 hexes to go, 3 more turns, waits for your " + to_unit_text(front) + " in the next hex, which is on its way\n")) << text;
     std::string news;
-    for (int round = 0; (round < 10) && has_goto(back); ++round) {
-        news += next_round();
+    for (int turn = 0; (turn < 10) && has_goto(back); ++turn) {
+        news += next_turn();
     }
     EXPECT_EQ(state.find_unit(back )->location, (Tile_coordinate{10, 12})) << news;
     EXPECT_EQ(state.find_unit(front)->location, (Tile_coordinate{10, 13})) << news;
@@ -659,12 +659,12 @@ TEST_F(Corridor_test, a_goto_does_not_wait_forever)
     const std::string text = run({"goto " + to_unit_text(front) + " 10,13", "goto " + to_unit_text(back) + " 10,12", "goto " + to_unit_text(front) + " 10,2"});
     EXPECT_TRUE(has(text, "waits for your")) << text;
     ASSERT_TRUE(has_goto(back) && has_goto(front)) << text;
-    int         round = 0;
+    int         turn = 0;
     std::string news;
-    for (; (round < 30) && (has_goto(back) || has_goto(front)); ++round) {
-        news += next_round();
+    for (; (turn < 30) && (has_goto(back) || has_goto(front)); ++turn) {
+        news += next_turn();
     }
-    EXPECT_LE(round, max_blocked_count + 2) << news;
+    EXPECT_LE(turn, max_blocked_count + 2) << news;
     EXPECT_TRUE(has(news, " is in the way, ")) << news;
     EXPECT_TRUE(has(news, ". Move that unit away first, also from sentry, or take another target.\n")) << news;
 }
@@ -683,8 +683,8 @@ TEST_F(Corridor_test, a_goto_into_the_unexplored_names_the_own_unit_too)
     session->report();
     text = run({"goto " + to_unit_text(front) + " 10,12", order});
     EXPECT_TRUE(has(text, "\n2 ok: at 10,5, goes on to 10,11, 6 hexes away and not explored, waits for your " + to_unit_text(front))) << text;
-    for (int round = 0; (round < 10) && has_goto(back); ++round) {
-        text = next_round();
+    for (int turn = 0; (turn < 10) && has_goto(back); ++turn) {
+        text = next_turn();
     }
     EXPECT_EQ(state.find_unit(back)->location, (Tile_coordinate{10, 11})) << text;
 }
@@ -692,7 +692,7 @@ TEST_F(Corridor_test, a_goto_into_the_unexplored_names_the_own_unit_too)
 TEST_F(Corridor_test, a_goto_tells_the_other_causes)
 {
     const std::string id = to_unit_text(front);
-    EXPECT_TRUE(run({"goto " + id + " 11,10"}).starts_with("1 ok: at 10,8, 1 hexes to go, 1 more rounds; it can not enter 11,10 and goes to 10,9, the nearest hex that it can\n"));
+    EXPECT_TRUE(run({"goto " + id + " 11,10"}).starts_with("1 ok: at 10,8, 1 hexes to go, 1 more turns; it can not enter 11,10 and goes to 10,9, the nearest hex that it can\n"));
     EXPECT_TRUE(has(run({"goto " + id + " 11,9"}), " terrain_closed: " + id + " to 11,9, the unit can not enter its terrain, and can come no nearer. Take another target or use a carrier.\n"));
     state.find_unit(front)->location = {10, 6};
     set_terrain({15, 10}, Terrain_default);
@@ -715,8 +715,8 @@ TEST_F(Agent_orders_test, a_goto_to_an_enemy_ends_next_to_it_without_an_attack)
     connect();
     std::string text = run({"goto u2 0,10"});
     EXPECT_TRUE(text.starts_with("1 ok: at 0,6, ")) << text;
-    for (int round = 0; (round < 6) && tools.get_control().get_orders().get_move_to(infantry[0]).has_value(); ++round) {
-        text = next_round();
+    for (int turn = 0; (turn < 6) && tools.get_control().get_orders().get_move_to(infantry[0]).has_value(); ++turn) {
+        text = next_turn();
     }
     EXPECT_EQ(state.map.distance(state.find_unit(infantry[0])->location, {0, 10}), 1);
     EXPECT_TRUE(has(text, "Your u2 gave up its goto 0,10 at ")) << text;
@@ -732,8 +732,8 @@ TEST_F(Agent_orders_test, a_goto_to_an_enemy_ends_next_to_it_without_an_attack)
     learn_map();
     connect();
     text = run({"goto u2 0,10"});
-    for (int round = 0; (round < 6) && tools.get_control().get_orders().get_move_to(infantry[0]).has_value(); ++round) {
-        text = next_round();
+    for (int turn = 0; (turn < 6) && tools.get_control().get_orders().get_move_to(infantry[0]).has_value(); ++turn) {
+        text = next_turn();
     }
     EXPECT_EQ(state.map.distance(state.find_unit(infantry[0])->location, {0, 10}), 2);
     EXPECT_TRUE(has(text, "0,10 was taken, so your units ended their goto on the nearest free hex that they can reach: u2 at 0,8.\n")) << text;
@@ -749,8 +749,8 @@ TEST_F(Agent_orders_test, a_goto_to_a_taken_hex_takes_no_deadly_step_and_is_refu
     learn_map();
     connect();
     std::string text = run({"goto u2 0,9"});
-    for (int round = 0; (round < 6) && tools.get_control().get_orders().get_move_to(infantry[0]).has_value(); ++round) {
-        text = next_round();
+    for (int turn = 0; (turn < 6) && tools.get_control().get_orders().get_move_to(infantry[0]).has_value(); ++turn) {
+        text = next_turn();
     }
     EXPECT_EQ(state.find_unit(infantry[0])->hit_points, 5);
     EXPECT_EQ(state.map.distance(state.find_unit(infantry[0])->location, {0, 9}), 2);
@@ -770,15 +770,15 @@ TEST_F(Agent_orders_test, a_goto_to_a_taken_hex_ends_while_its_places_change)
     learn_map();
     connect();
     static_cast<void>(run({"goto " + to_unit_text(other) + " 10,8"}));
-    int round = 0;
-    for (; (round < 60) && tools.get_control().get_orders().get_move_to(other).has_value(); ++round) {
+    int turn = 0;
+    for (; (turn < 60) && tools.get_control().get_orders().get_move_to(other).has_value(); ++turn) {
         // The walker stands in the hex that the next step would enter
         std::vector<Tile_coordinate> path;
         static_cast<void>(tools.get_control().get_orders().find_way(get_tiles(), tools.get_control().get_known_state(), other, path));
         state.find_unit(walker)->location = (path.size() == 1) ? path.front() : Tile_coordinate{15, 8};
-        static_cast<void>(next_round());
+        static_cast<void>(next_turn());
     }
-    EXPECT_LT(round, 25);
+    EXPECT_LT(turn, 25);
 }
 
 TEST_F(Agent_orders_test, the_answer_to_many_tells_the_terrain_on_the_way)
@@ -816,8 +816,8 @@ TEST_F(Agent_orders_test, the_unit_limit_is_told_when_it_changes_only)
     EXPECT_TRUE(has(text, "\nUNIT LIMIT: 239 units + 1 cities of 240: 239 Infantry. What is ready waits in your cities. Send units to fight, which frees places: goto u7 u9 u12 <x,y> brings many to an enemy; or give up weak ones: disband u7 u9\n")) << text;
     int waiting_row_count = 0;
     int limit_row_count   = 0;
-    for (int round = 0; round < 6; ++round) {
-        text = next_round();
+    for (int turn = 0; turn < 6; ++turn) {
+        text = next_turn();
         const bool is_waiting = has(text, "Infantry waits, unit limit");
         EXPECT_EQ(has(text, "UNIT LIMIT"), is_waiting) << text;
         EXPECT_EQ(has(text, " Waiting cities that make Infantry: 1 of 1. Its attack on a city is 6, that of AntiTank 12: change them with produce\n"), is_waiting) << text;
@@ -834,10 +834,10 @@ TEST_F(Agent_orders_test, the_unit_limit_is_told_when_it_changes_only)
     session->report();
     text = tools.get_state(State_detail::changes).text;
     EXPECT_TRUE(has(text, "\nUNIT LIMIT: 199 units + 1 cities of 240: 199 Infantry\n")) << text;
-    EXPECT_FALSE(has(next_round(), "UNIT LIMIT"));
+    EXPECT_FALSE(has(next_turn(), "UNIT LIMIT"));
 }
 
-// A fight changes the counts in every round, which is nothing to act on
+// A fight changes the counts in every turn, which is nothing to act on
 TEST_F(Agent_orders_test, the_unit_limit_is_not_told_for_other_counts)
 {
     constexpr unit_t panzer = 7;
@@ -847,7 +847,7 @@ TEST_F(Agent_orders_test, the_unit_limit_is_not_told_for_other_counts)
     }
     session->report();
     EXPECT_TRUE(has(tools.get_state(State_detail::changes).text, " units + 1 cities of 240: 179 Infantry, 60 Panzer. What is ready"));
-    for (int round = 0; round < 4; ++round) {
+    for (int turn = 0; turn < 4; ++turn) {
         for (int i = 0; i < 10; ++i) {
             state.remove_unit(added.back());
             added.pop_back();
@@ -894,18 +894,18 @@ TEST_F(Agent_orders_test, a_type_that_the_technology_newly_allows_is_news_once)
     EXPECT_TRUE(has(text, "\nYou can make Fighter now: "))   << text; // 38
     EXPECT_FALSE(has(text, "Artillery"))                     << text;
 
-    text = next_round();
+    text = next_turn();
     EXPECT_TRUE(has(
         text,
-        "\nYou can make Artillery now: attack air 1 ground 4 sea 3 sub 3 city 4, fires 3 a round up to 8 hexes with attack x3, "
-        "defense against ground 5, 10 rounds in a City4; your best land or air type against cities, 12 by fire.\n"
+        "\nYou can make Artillery now: attack air 1 ground 4 sea 3 sub 3 city 4, fires 3 a turn up to 8 hexes with attack x3, "
+        "defense against ground 5, 10 turns in a City4; your best land or air type against cities, 12 by fire.\n"
     )) << text;
     EXPECT_FALSE(has(text, "You can make Fighter")) << text;
-    EXPECT_FALSE(has(next_round(), "You can make")); // 41 allows nothing new
+    EXPECT_FALSE(has(next_turn(), "You can make")); // 41 allows nothing new
 
     connect(); // a rejoin
     EXPECT_FALSE(has(tools.get_state(State_detail::full).text, "You can make"));
-    EXPECT_TRUE(has(next_round(), "\nYou can make Coast_Gun now: ")); // 42
+    EXPECT_TRUE(has(next_turn(), "\nYou can make Coast_Gun now: ")); // 42
 }
 
 // An aircraft that has used most of its fuel, 6 hexes from the only own city at 0,4
@@ -957,8 +957,8 @@ TEST_F(Aircraft_goto_test, into_the_unexplored_ends_where_it_would_not_come_back
     }
     connect();
     std::string text = run({"goto " + id + " 10,12"});
-    for (int round = 0; (round < 5) && tools.get_control().get_orders().get_move_to(aircraft).has_value(); ++round) {
-        text = next_round();
+    for (int turn = 0; (turn < 5) && tools.get_control().get_orders().get_move_to(aircraft).has_value(); ++turn) {
+        text = next_turn();
     }
     EXPECT_TRUE(has(text, "farther on its fuel would not bring it back to an own city or carrier")) << text;
     ASSERT_NE(state.find_unit(aircraft), nullptr);

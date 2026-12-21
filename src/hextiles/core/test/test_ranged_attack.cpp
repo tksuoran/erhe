@@ -12,11 +12,11 @@ namespace hextiles::test {
 
 namespace {
 
-constexpr unit_t panzer_type    = 7;  // range 3, ranged modifier 10, 20 rounds, 1 shot
+constexpr unit_t panzer_type    = 7;  // range 3, ranged modifier 10, 20 turns, 1 shot
 constexpr unit_t helichop_type  = 15; // range 3, no city defense, carries 5
 constexpr unit_t transport_type = 21;
 constexpr unit_t submarine_type = 22; // visible from 2
-constexpr unit_t artillery_type = 25; // range 8, ranged modifier 30, 18 rounds, 3 shots, vision 2
+constexpr unit_t artillery_type = 25; // range 8, ranged modifier 30, 18 turns, 3 shots, vision 2
 
 }
 
@@ -154,7 +154,7 @@ TEST_F(Ranged_attack, an_enemy_out_of_sight_gets_the_answer_of_an_empty_hex)
     add(1, submarine_type, submerged);
     state.known_terrain[0].learn(empty,     state.map.get_terrain_tile(empty));
     state.known_terrain[0].learn(submerged, state.map.get_terrain_tile(submerged));
-    state.find_unit(artillery)->shots_fired = -2; // more shots than a round has
+    state.find_unit(artillery)->shots_fired = -2; // more shots than a turn has
     EXPECT_EQ(fire(artillery, empty), Command_result::ok);
     ASSERT_LE(state.map.distance(beside_target, submerged), 2);
     EXPECT_EQ(fire(artillery, submerged), Command_result::ok);
@@ -253,7 +253,7 @@ TEST_F(Ranged_attack, ammunition_is_filled_up_where_a_unit_repairs_and_the_shots
         state.find_unit(unit)->shots_fired = 3;
     }
     ASSERT_EQ(send(0, End_round_command{}), Command_result::ok);
-    EXPECT_EQ(state.find_unit(outside)->shots_fired, 3); // they come back when the own round begins
+    EXPECT_EQ(state.find_unit(outside)->shots_fired, 3); // they come back when the own turn begins
     ASSERT_EQ(send(1, End_round_command{}), Command_result::ok);
     EXPECT_EQ(state.find_unit(outside)->ammunition,  2);
     EXPECT_EQ(state.find_unit(in_city)->ammunition,  18);
@@ -475,7 +475,7 @@ TEST_F(Battle_strikes, their_damage_is_the_sum_of_the_damage_events)
     ASSERT_EQ(send(0, Move_command{.unit = unit, .target = beside_home}), Command_result::ok);
     const Game_event event = find_event(Event_type::attack, unit);
     ASSERT_EQ(event.participants.size(), 3u);
-    ASSERT_EQ(event.strikes.size(),      24u); // 6 rounds of 2 + 2
+    ASSERT_EQ(event.strikes.size(),      24u); // 6 turns of 2 + 2
     EXPECT_EQ(event.strikes[0].striker,  0);
     EXPECT_EQ(event.strikes[1].striker,  1);
     EXPECT_EQ(event.strikes[2].striker,  2);

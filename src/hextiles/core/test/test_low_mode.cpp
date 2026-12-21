@@ -200,7 +200,7 @@ TEST_F(Low_mode, an_enemy_loses_sight_of_the_unit_and_is_told_nothing_more)
     EXPECT_EQ(set_mode(Unit_mode::low), Command_result::ok);
     EXPECT_EQ(update_view(1).find_enemy_unit(unit), nullptr);
     EXPECT_TRUE(views[1].events.empty());
-    View_update expected{.turn = state.turn, .round = state.round, .current_player = 0, .technology = state.players[1].technology};
+    View_update expected{.turn = state.turn, .current_player = 0, .technology = state.players[1].technology};
     expected.removed_enemy_units = {unit};
     EXPECT_TRUE(update == expected); // that it is gone, and nothing else
 

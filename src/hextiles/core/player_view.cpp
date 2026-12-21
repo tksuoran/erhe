@@ -20,9 +20,7 @@ auto get_public_parameters(const Game_parameters& parameters) -> Public_paramete
         .technology_factor     = parameters.technology_factor,
         .production_factor     = parameters.production_factor,
         .max_turn_count        = parameters.max_turn_count,
-        .enemy_health          = parameters.enemy_health,
-        .production_rule       = parameters.production_rule,
-        .progress_rule         = parameters.progress_rule
+        .enemy_health          = parameters.enemy_health
     };
 }
 
@@ -229,7 +227,6 @@ void make_player_view(
         out_view.players[i].eliminated = state.players[i].eliminated;
     }
     out_view.turn           = state.turn;
-    out_view.round          = state.round;
     out_view.current_player = state.current_player;
     out_view.winner         = state.winner;
     out_view.technology     = state.players[player].technology;

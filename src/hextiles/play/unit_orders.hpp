@@ -17,7 +17,7 @@ class Game_state;
 class Tiles;
 class Unit;
 
-// A move-to order of an agent ends when own units on their way have blocked it so often: rounds without a step, and ways that got longer
+// A move-to order of an agent ends when own units on their way have blocked it so often: turns without a step, and ways that got longer
 constexpr int max_blocked_count = 5;
 
 // In the order of the unit ids
@@ -57,8 +57,8 @@ public:
     // For the move-to orders. With avoid_terrain_damage a unit also stops before a step that could destroy it.
     void set_path_mode(Path_mode mode);
 
-    // Skipped units are asked again in each round
-    void start_round();
+    // Skipped units are asked again in each turn
+    void start_turn();
 
     // Finds the units that can move, attack or fire and do not build; state is of a Known_state
     void update(const Tiles& tiles, const Game_state& state, int player);
@@ -102,7 +102,7 @@ public:
     // Each is also an Order_end.
     [[nodiscard]] auto take_step(const Tiles& tiles, const Game_state& state, std::string& out_stop_reason) -> std::optional<Move_command>;
 
-    // Appends the ends since the last call; those of earlier rounds are dropped
+    // Appends the ends since the last call; those of earlier turns are dropped
     void take_ends(std::vector<Order_end>& out_ends);
 
 private:

@@ -15,7 +15,7 @@ constexpr uint32_t    walking         = 1u << Movement_type::bit_light_ground;
 constexpr uint32_t    heavy           = 1u << Movement_type::bit_heavy_ground;
 constexpr int         building_cost   = 60;  // move points that a bridge has to save, so that ways do not go along a shore
 constexpr std::size_t longest_project = 3;   // bridges
-constexpr double      longest_delay   = 4.0; // rounds, also for a way that is closed: a unit finds something else to do
+constexpr double      longest_delay   = 4.0; // turns, also for a way that is closed: a unit finds something else to do
 
 }
 
@@ -64,7 +64,7 @@ auto Bridge_planner::find(const Game_state& state, const int player, const Trave
             continue; // water after water
         }
         const double saved  = static_cast<double>(now - bridged + (static_cast<int>(bridge_count) * building_cost)) / static_cast<double>(unit.move_points);
-        const double rounds = (now == Goal_costs::no_way) ? longest_delay : std::min(longest_delay, saved);
+        const double turns = (now == Goal_costs::no_way) ? longest_delay : std::min(longest_delay, saved);
         std::vector<Bridge_project>::iterator project = std::find_if(
             projects.begin(), projects.end(), [first](const Bridge_project& other) -> bool { return other.hexes.front() == *first; }
         );
@@ -73,7 +73,7 @@ auto Bridge_planner::find(const Game_state& state, const int player, const Trave
             projects.push_back(Bridge_project{.bank = bank, .hexes = std::vector<Tile_coordinate>(first, last)});
             project = projects.end() - 1;
         }
-        project->value += unit.worth * rounds;
+        project->value += unit.worth * turns;
     }
     const std::vector<Bridge_project>::const_iterator best = std::max_element(
         projects.begin(), projects.end(), [](const Bridge_project& lhs, const Bridge_project& rhs) -> bool { return lhs.value < rhs.value; }

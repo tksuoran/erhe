@@ -61,7 +61,7 @@ public:
     void start_commands(std::span<const std::string> commands);
     [[nodiscard]] auto take_command_result() -> std::optional<Tool_result>;
 
-    // Whether wait has something to tell: an own round has begun and its goto orders have moved, the player is out, the
+    // Whether wait has something to tell: an own turn has begun and its goto orders have moved, the player is out, the
     // game is over or the connection is lost. Its text is then, and at its timeout, get_state(State_detail::changes).
     [[nodiscard]] auto is_wait_over() const -> bool;
 

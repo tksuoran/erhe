@@ -71,7 +71,7 @@ using Travel_costs = std::vector<Travel_cost>; // of each hex
 // Clears and fills out_costs. The state is of a Known_state. Only the player, the type, the hit points and the terrain defense of the unit count.
 void find_travel_costs(const Tiles& tiles, const Game_state& state, const Unit& unit, Travel_costs& out_costs);
 
-// Where the unit is, with the part of the round that is over
+// Where the unit is, with the part of the turn that is over
 [[nodiscard]] auto make_travel_start(const Tiles& tiles, const Unit& unit) -> Travel_seed;
 
 // The best ways of a type of unit between all known hexes and some seeds, each with a cost of its own (doc/hextiles.md "Transport").
@@ -79,7 +79,7 @@ void find_travel_costs(const Tiles& tiles, const Game_state& state, const Unit& 
 class Travel_field
 {
 public:
-    static constexpr int round_cost = 8400; // all numbers of move points divide it
+    static constexpr int turn_cost = 8400; // all numbers of move points divide it
     static constexpr int no_way     = std::numeric_limits<int>::max();
 
     // Returns the hex in which it stopped for the goal; what lies behind that one is not searched then

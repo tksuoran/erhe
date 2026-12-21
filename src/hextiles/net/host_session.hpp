@@ -45,7 +45,7 @@ public:
     int                       waiting_limit   {8};          // connections that have not joined
     std::chrono::milliseconds join_timeout    {std::chrono::seconds{10}};
     Alive_timing              alive_timing;
-    std::chrono::seconds      turn_limit      {60};         // per turn for seats that are not human, over all its rounds; 0 is none
+    std::chrono::seconds      turn_limit      {60};         // per turn for seats that are not human; 0 is none
     std::filesystem::path     recording_directory;          // every game is written there as it is played; empty: not written
     std::shared_ptr<const Continued_game> continued_game; // goes on in place of a new game: it has the role, the seats, the map and the parameters
     std::function<std::chrono::steady_clock::time_point()> clock; // of every timeout of the host; empty is steady_clock::now()
@@ -77,7 +77,6 @@ class Public_status
 {
 public:
     int                                turn          {0}; // 0: no game was started
-    int                                round         {0};
     int                                current_player{no_player};
     int                                winner        {no_player};
     Win_reason                         win_reason    {Win_reason::none};
@@ -153,7 +152,7 @@ private:
         bool                     update_pending{false};
         int                      note_count{0};
         int                      message_count      {0}; // written in the game (rule R20)
-        int                      round_message_count{0}; // in this round, whoever plays it
+        int                      turn_message_count{0}; // in this turn, whoever plays it
         int                      message_number     {0}; // of the last one that the player wrote or got
         bool                     sent_command{false};  // in its current turn, also a refused one
         int                      silent_cutoff_count{0}; // turns in a row that the host ended and in which it sent nothing
@@ -208,7 +207,7 @@ private:
     void refuse_late_peers ();
     void keep_alive        ();
     void run_turn_limit    ();
-    void on_round_changed  (); // after a command that was accepted
+    void on_turn_changed   (); // after a command that was accepted
     void check_recording_writer();
     void send_turn_limit   (int player);
     [[nodiscard]] auto now () const -> std::chrono::steady_clock::time_point;
@@ -248,7 +247,6 @@ private:
     std::chrono::steady_clock::time_point m_next_alive;
     int                                   m_clock_turn  {0};  // the turn and the player whose turn the clock counts
     int                                   m_clock_player{no_player};
-    int                                   m_clock_round {0};
     std::chrono::steady_clock::time_point m_turn_began;
     std::vector<Game_event>     m_events;         // of the last command
     Player_view                 m_next_view;      // scratch of update_view()

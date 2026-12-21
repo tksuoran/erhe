@@ -27,7 +27,7 @@ public:
     bool      is_possible   {true};
 };
 
-// One attack of a pair; of ranged attacks all shots of a round
+// One attack of a pair; of ranged attacks all shots of a turn
 class Pair_attack
 {
 public:

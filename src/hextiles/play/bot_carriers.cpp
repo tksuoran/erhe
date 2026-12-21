@@ -263,7 +263,7 @@ auto Bot::choose_air_base(const Unit& city) -> unit_t
     for (unit_t type_id = 1; type_id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++type_id) {
         const Unit_type& type = m_tiles.get_unit_type(type_id);
         if (is_air_base(type) && can_be_produced(type) && (type.tech_level <= technology) &&
-            can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, type, city.location) &&
+            can_be_produced_at(m_tiles, state.map, type, city.location) &&
             ((base_type == Unit_none) || (type.production_time < m_tiles.get_unit_type(base_type).production_time))) {
             base_type = type_id;
         }

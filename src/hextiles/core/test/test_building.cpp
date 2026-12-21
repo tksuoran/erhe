@@ -49,7 +49,7 @@ protected:
     void SetUp() override
     {
         Game_fixture::SetUp();
-        state.turn = 5; // one round for each turn
+        state.turn = 5; // after the protection (rule R4)
         settler    = add(0, Unit_settler, hex);
     }
 
@@ -142,12 +142,12 @@ TEST_F(Buildings, the_definitions_have_who_builds_what)
         EXPECT_EQ(can_build(get_tiles().get_unit_type(engineers_type), info.building), is_bridge || (info.building == Building::plain) || (info.building == Building::fortress)) << info.name;
     }
     const Terrain_type& plain = get_tiles().get_terrain_type(Terrain_default);
-    EXPECT_EQ(get_build_rounds(Building::plain,    plain), 0);
-    EXPECT_EQ(get_build_rounds(Building::road,     plain), 0);
-    EXPECT_EQ(get_build_rounds(Building::field,    plain), 1);
-    EXPECT_EQ(get_build_rounds(Building::fortress, plain), 2);
-    EXPECT_EQ(get_build_rounds(Building::field,  get_tiles().get_terrain_type(rough)), 3);
-    EXPECT_EQ(get_build_rounds(Building::bridge, get_tiles().get_terrain_type(coast)), 3);
+    EXPECT_EQ(get_build_turns(Building::plain,     plain), 0);
+    EXPECT_EQ(get_build_turns(Building::road,      plain), 0);
+    EXPECT_EQ(get_build_turns(Building::field,     plain), 1);
+    EXPECT_EQ(get_build_turns(Building::fortress, plain), 2);
+    EXPECT_EQ(get_build_turns(Building::field,   get_tiles().get_terrain_type(rough)), 3);
+    EXPECT_EQ(get_build_turns(Building::bridge, get_tiles().get_terrain_type(coast)), 3);
 }
 
 TEST_F(Buildings, a_road_is_there_at_once_for_no_move_points)
@@ -254,19 +254,19 @@ TEST_F(Buildings, no_neighbor_becomes_another_terrain)
     }
 }
 
-TEST_F(Buildings, a_fortress_takes_two_rounds_and_is_told_to_its_owner_only)
+TEST_F(Buildings, a_fortress_takes_two_turns_and_is_told_to_its_owner_only)
 {
     static_cast<void>(add(1, infantry_unit_type, {10, 12})); // sees the hex
     start_views();
     EXPECT_EQ(build(settler, Building::fortress), Command_result::ok);
     EXPECT_EQ(get_terrain(hex), Terrain_default);
-    EXPECT_EQ(update_view(0).find_own_unit(settler)->build_rounds_left, 2);
+    EXPECT_EQ(update_view(0).find_own_unit(settler)->build_turns_left, 2);
     static_cast<void>(update_view(1));
     EXPECT_EQ(change, View_change::none); // not even that something is going on
 
     end_turns();
     EXPECT_EQ(state.find_unit(settler)->building, Building::fortress);
-    EXPECT_EQ(state.find_unit(settler)->build_rounds_left, 1);
+    EXPECT_EQ(state.find_unit(settler)->build_turns_left, 1);
     EXPECT_EQ(get_terrain(hex), Terrain_default);
     static_cast<void>(update_view(0));
     static_cast<void>(update_view(1));
@@ -274,7 +274,7 @@ TEST_F(Buildings, a_fortress_takes_two_rounds_and_is_told_to_its_owner_only)
     end_turns();
     EXPECT_EQ(get_terrain(hex), Terrain_fortress);
     EXPECT_EQ(state.find_unit(settler)->building, Building::none);
-    EXPECT_EQ(state.find_unit(settler)->build_rounds_left, 0);
+    EXPECT_EQ(state.find_unit(settler)->build_turns_left, 0);
     const Game_event event = find_event(Event_type::building_finished, settler);
     EXPECT_EQ(event.amount, static_cast<int>(Building::fortress));
     const Player_view& own = update_view(0);
@@ -323,23 +323,12 @@ TEST_F(Buildings, a_field_takes_longer_on_rough_terrain)
 {
     set_terrain(hex, rough);
     EXPECT_EQ(build(settler, Building::field), Command_result::ok);
-    EXPECT_EQ(state.find_unit(settler)->build_rounds_left, 3);
-    for (int round = 0; round < 3; ++round) {
+    EXPECT_EQ(state.find_unit(settler)->build_turns_left, 3);
+    for (int turn = 0; turn < 3; ++turn) {
         EXPECT_EQ(get_terrain(hex), rough);
         end_turns();
     }
     EXPECT_EQ(get_terrain(hex), Terrain_field);
-}
-
-TEST_F(Buildings, every_round_of_a_turn_counts)
-{
-    state.turn  = 1; // 12 rounds
-    state.round = 1;
-    EXPECT_EQ(build(settler, Building::fortress), Command_result::ok);
-    EXPECT_EQ(send(0, End_round_command{}), Command_result::ok);
-    EXPECT_EQ(send(0, End_round_command{}), Command_result::ok);
-    EXPECT_EQ(state.turn, 1);
-    EXPECT_EQ(get_terrain(hex), Terrain_fortress);
 }
 
 TEST_F(Buildings, other_orders_end_the_work)
@@ -354,7 +343,7 @@ TEST_F(Buildings, other_orders_end_the_work)
         EXPECT_EQ(event.amount,  static_cast<int>(Building::fortress));
         EXPECT_EQ(event.seen_by, 1u);
         EXPECT_EQ(state.find_unit(unit)->building,          Building::none);
-        EXPECT_EQ(state.find_unit(unit)->build_rounds_left, 0);
+        EXPECT_EQ(state.find_unit(unit)->build_turns_left, 0);
     };
 
     ASSERT_EQ(build(settler, Building::fortress), Command_result::ok);
@@ -412,7 +401,7 @@ TEST_F(Buildings, a_bridge_lets_heavy_ground_units_pass)
     EXPECT_EQ(build(engineers, Building::bridge), Command_result::no_bridge_end);
     EXPECT_EQ(build(settler,   Building::road),   Command_result::ok);
     EXPECT_EQ(build(engineers, Building::bridge), Command_result::ok);
-    EXPECT_EQ(state.find_unit(engineers)->build_rounds_left, 3);
+    EXPECT_EQ(state.find_unit(engineers)->build_turns_left, 3);
     end_turns();
     end_turns();
     EXPECT_EQ(get_terrain(water), coast);
@@ -487,7 +476,7 @@ TEST_F(Buildings, damaged_terrain_can_be_built_again)
         ASSERT_EQ(get_tiles().get_terrain_type(get_building_info(building).terrain).damaged_version, damaged);
         place_terrain(get_tiles(), state.map, position, damaged);
         ASSERT_EQ(build(unit, building), Command_result::ok) << damaged;
-        for (int round = 0; (round < 3) && (state.find_unit(unit)->building != Building::none); ++round) {
+        for (int turn = 0; (turn < 3) && (state.find_unit(unit)->building != Building::none); ++turn) {
             end_turns();
         }
         EXPECT_EQ(get_terrain(position), get_building_info(building).terrain);
@@ -504,13 +493,13 @@ TEST_F(Buildings, only_a_unit_that_builds_changes_the_state_hash)
     const uint64_t before = get_state_hash(state);
     Unit&          unit   = *state.find_unit(settler);
     unit.building          = Building::fortress;
-    unit.build_rounds_left = 2;
-    const uint64_t two_rounds = get_state_hash(state);
-    EXPECT_NE(two_rounds, before);
-    unit.build_rounds_left = 1;
-    EXPECT_NE(get_state_hash(state), two_rounds);
+    unit.build_turns_left = 2;
+    const uint64_t two_turns = get_state_hash(state);
+    EXPECT_NE(two_turns, before);
+    unit.build_turns_left = 1;
+    EXPECT_NE(get_state_hash(state), two_turns);
     unit.building          = Building::none;
-    unit.build_rounds_left = 0;
+    unit.build_turns_left = 0;
     EXPECT_EQ(get_state_hash(state), before);
 }
 

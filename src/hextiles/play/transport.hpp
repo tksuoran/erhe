@@ -13,7 +13,7 @@ namespace hextiles {
 
 class Tiles;
 
-// Why a transport has no command now and goes on in the next round
+// Why a transport has no command now and goes on in the next turn
 enum class Transport_wait : unsigned int {
     none = 0,
     units_on_their_way,    // to the carrier
@@ -52,7 +52,7 @@ enum class Landed_units : unsigned int {
     are_free // somebody else moves them
 };
 
-// Brings units to a target with one own carrier, over as many rounds and trips as it takes (doc/hextiles.md "Transport")
+// Brings units to a target with one own carrier, over as many turns and trips as it takes (doc/hextiles.md "Transport")
 class Transport
 {
 public:
@@ -65,7 +65,7 @@ public:
         Landed_units                  landed_units = Landed_units::go_to_target
     );
 
-    // In the own round: the next command, or why there is none. The planner has the state after the last command.
+    // In the own turn: the next command, or why there is none. The planner has the state after the last command.
     [[nodiscard]] auto next(Transport_planner& planner) -> Transport_step;
 
     // The host refused the last command
@@ -112,7 +112,7 @@ private:
     };
 
     void update_members(const Game_state& state);
-    void start_round   (const Game_state& state);
+    void start_turn    (const Game_state& state);
     void close         (const Game_state& state, Transport_obstacle obstacle);
     void fail          (const Game_state& state, Transport_end end);
     void leave_behind  (Member_state state);
@@ -155,12 +155,11 @@ private:
     Transport_wait     m_wait    {Transport_wait::none};
 
     int  m_turn          {0};
-    int  m_round         {0};
-    int  m_round_count   {0};
-    int  m_round_limit   {0};
-    int  m_idle_rounds   {0}; // one after another without a command
+    int  m_turn_count   {0};
+    int  m_turn_limit   {0};
+    int  m_idle_turns   {0}; // one after another without a command
     bool m_has_acted     {false};
-    bool m_was_refueled  {false}; // in this round, which is no idle one
+    bool m_was_refueled  {false}; // in this turn, which is no idle one
     bool m_must_plan     {true};
     bool m_has_arrived   {false};
     int  m_refused_count {0};

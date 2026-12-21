@@ -17,7 +17,7 @@
 
 namespace hextiles {
 
-constexpr int           recording_format_version = 1;
+constexpr int           recording_format_version = 2;
 constexpr std::size_t   max_recording_header_size = 2 * 1024 * 1024; // bytes of the first line
 constexpr std::size_t   max_recording_line_size   = 64 * 1024;       // bytes of every other line
 constexpr std::uint64_t max_recording_file_size   = 128ull * 1024 * 1024;

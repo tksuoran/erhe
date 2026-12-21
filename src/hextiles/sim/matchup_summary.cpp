@@ -69,7 +69,7 @@ public:
         add_heading("Simulated fights against the exact values");
         add_agreement(m_matchups.matchups);
         add_heading("Simulated shots against the exact values");
-        add("Two hexes apart, all shots of one round.\n\n");
+        add("Two hexes apart, all shots of one turn.\n\n");
         add_agreement(m_matchups.ranged_matchups);
         add_types();
         add_ratio_table();
@@ -559,17 +559,17 @@ private:
     void add_shots()
     {
         add_heading("Ranged attacks");
-        add("All shots of one round of a new unit on open land, or on open water when it can not enter that, at a new unit on\n");
+        add("All shots of one turn of a new unit on open land, or on open water when it can not enter that, at a new unit on\n");
         add("open terrain. Nobody strikes back, so the shooter loses nothing; how long it can fire before the enemy comes next\n");
         add("to it is not measured here.\n\n");
-        add("{:<15} {:>5} {:>5} {:>6} {:>4} {:>8} {:>6}\n", "", "range", "shots", "rounds", "time", "modifier", "vision");
+        add("{:<15} {:>5} {:>5} {:>6} {:>4} {:>8} {:>6}\n", "", "range", "shots", "turns", "time", "modifier", "vision");
         for (const unit_t type : m_matchups.ranged_types) {
             const Unit_type& t      = get_type(type);
-            const int        shots  = std::max(1, get_shots_in_round(t, Unit_mode::normal));
-            const int        rounds = t.ranged_attack_ammo / shots;
-            add("{:<15} {:>5} {:>5} {:>6} {:>4} {:>8.1f} {:>6}\n", t.name, get_mode_values(t, Unit_mode::normal).range, shots, rounds, t.production_time, 0.1 * t.ranged_attack_modifier, get_mode_values(t, Unit_mode::normal).vision_range);
+            const int        shots  = std::max(1, get_shots_in_turn(t, Unit_mode::normal));
+            const int        turns = t.ranged_attack_ammo / shots;
+            add("{:<15} {:>5} {:>5} {:>6} {:>4} {:>8.1f} {:>6}\n", t.name, get_mode_values(t, Unit_mode::normal).range, shots, turns, t.production_time, 0.1 * t.ranged_attack_modifier, get_mode_values(t, Unit_mode::normal).vision_range);
         }
-        add("\nRounds: how many the ammunition lasts. Vision: how far the type sees, so that a longer range needs another unit.\n\n");
+        add("\nTurns: how many the ammunition lasts. Vision: how far the type sees, so that a longer range needs another unit.\n\n");
 
         const auto get_open = [this](const unit_t shooter, const unit_t target) -> const Matchup& {
             return *m_matchups.find_ranged(get_open_terrain_class(m_tiles, m_matchups.terrains, target), shooter, target);
@@ -578,14 +578,14 @@ private:
             return get_open(shooter, target).defender_loss.get_total() / static_cast<double>(get_type(shooter).production_time);
         };
         add_shot_table(
-            "The chance in percent that the column type is destroyed in one round; a point: none.",
+            "The chance in percent that the column type is destroyed in one turn; a point: none.",
             [&get_open](const unit_t shooter, const unit_t target) -> std::string {
                 const double chance = get_open(shooter, target).measures[static_cast<std::size_t>(Battle_measure::defender_destroyed)].exact;
                 return (chance < 0.005) ? "." : fmt::format("{:.0f}", 100.0 * chance);
             }
         );
         add_shot_table(
-            "The share in percent of its production time that the shooter destroys in one round; a point: less than 1.",
+            "The share in percent of its production time that the shooter destroys in one turn; a point: less than 1.",
             [&get_share](const unit_t shooter, const unit_t target) -> std::string {
                 const double share = get_share(shooter, target);
                 return (share < 0.01) ? "." : fmt::format("{:.0f}", 100.0 * share);
@@ -601,7 +601,7 @@ private:
             }
         }
 
-        add("\nHit points that a full city loses in one round of shots:\n\n{:<15}", "");
+        add("\nHit points that a full city loses in one turn of shots:\n\n{:<15}", "");
         for (const unit_t city : m_matchups.city_types) {
             add(" {:>14}", fmt::format("{} ({})", get_type(city).name, get_type(city).hit_points));
         }

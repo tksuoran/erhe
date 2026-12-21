@@ -16,11 +16,11 @@ constexpr unit_t city_4_type    = 32;
 class Production : public Game_fixture
 {
 protected:
-    // The next round of player 0 starts
-    void next_round()
+    // The next turn of player 0 starts
+    void next_turn()
     {
         ASSERT_EQ(send(0, End_round_command{}), Command_result::ok);
-        ASSERT_EQ(state.current_player, 0);
+        ASSERT_EQ(send(1, End_round_command{}), Command_result::ok);
     }
 
     [[nodiscard]] auto production(const unit_t type, const int player = 0) -> Command_result
@@ -77,9 +77,6 @@ TEST_F(Production, a_type_that_can_not_move_out_of_the_city_is_refused)
     const Tile_coordinate location = state.find_unit(cities[0])->location;
     EXPECT_EQ(production(t_boat_type), Command_result::product_can_not_leave);
     EXPECT_EQ(state.find_unit(cities[0])->production, Unit_none);
-    state.parameters.production_rule = Production_rule::any_type;
-    EXPECT_EQ(production(t_boat_type), Command_result::ok);
-    state.parameters.production_rule = Production_rule::can_leave;
 
     set_terrain(state.map.neighbor(location, direction_south), 1); // water
     EXPECT_EQ(production(t_boat_type),        Command_result::ok);
@@ -111,9 +108,6 @@ TEST_F(Production, a_change_of_the_product_keeps_half_of_the_progress_for_the_sa
     EXPECT_EQ(change(fighter_type,       t_boat_type,        5), 0);
     EXPECT_EQ(change(infantry_unit_type, Unit_none,          5), 0);
     EXPECT_EQ(change(Unit_none,          infantry_unit_type, 5), 0);
-
-    state.parameters.progress_rule = Progress_rule::keeps_all; // of older recordings
-    EXPECT_EQ(change(infantry_unit_type, fighter_type, 5), 5);
 }
 
 TEST_F(Production, only_the_own_city_can_be_set)
@@ -124,27 +118,27 @@ TEST_F(Production, only_the_own_city_can_be_set)
     EXPECT_EQ(send(1, Set_production_command{.city = cities[1],        .type = infantry_unit_type}), Command_result::not_current_player);
 }
 
-TEST_F(Production, a_producing_city_adds_one_to_its_progress_each_round)
+TEST_F(Production, a_producing_city_adds_one_to_its_progress_each_turn)
 {
     state.find_unit(cities[0])->production = fighter_type;
-    next_round();
+    next_turn();
     EXPECT_EQ(state.find_unit(cities[0])->production_progress, 1);
-    next_round();
+    next_turn();
     EXPECT_EQ(state.find_unit(cities[0])->production_progress, 2);
 
     state.find_unit(cities[0])->production = Unit_none;
-    next_round();
+    next_turn();
     EXPECT_EQ(state.find_unit(cities[0])->production_progress, 2);
 }
 
 TEST_F(Production, the_product_appears_when_the_progress_reaches_the_time)
 {
-    // Infantry time 6, city size 4: S = 16. 6 * 10 / 16 = 3, 3 * 10 / 10 = 3 rounds
+    // Infantry time 6, city size 4: S = 16. 6 * 10 / 16 = 3, 3 * 10 / 10 = 3 turns
     state.find_unit(cities[0])->production = infantry_unit_type;
-    next_round();
-    next_round();
+    next_turn();
+    next_turn();
     EXPECT_EQ(count_type(infantry_unit_type), 1);
-    next_round();
+    next_turn();
     ASSERT_EQ(count_type(infantry_unit_type), 2);
 
     const Unit& product = state.units.back();
@@ -157,7 +151,7 @@ TEST_F(Production, the_product_appears_when_the_progress_reaches_the_time)
     EXPECT_EQ(product.move_points,     30);
     EXPECT_EQ(state.find_unit(cities[0])->production_progress, 0);
 
-    next_round();
+    next_turn();
     EXPECT_EQ(state.find_unit(cities[0])->production_progress, 1);
 }
 
@@ -167,24 +161,24 @@ TEST_F(Production, the_time_is_divided_before_the_production_factor)
     state.parameters.production_factor     = 15;
     state.find_unit(cities[0])->production = infantry_unit_type;
     for (int i = 0; i < 3; ++i) {
-        next_round();
+        next_turn();
     }
     EXPECT_EQ(count_type(infantry_unit_type), 1);
-    next_round();
+    next_turn();
     EXPECT_EQ(count_type(infantry_unit_type), 2);
     EXPECT_EQ(state.find_unit(cities[0])->production_progress, 0);
 }
 
 TEST_F(Production, a_smaller_city_is_slower)
 {
-    // Size 2: S = 12, 60 / 12 = 5 rounds
+    // Size 2: S = 12, 60 / 12 = 5 turns
     state.find_unit(cities[0])->type = get_tiles().get_city_unit_type(2);
     state.find_unit(cities[0])->production = infantry_unit_type;
     for (int i = 0; i < 4; ++i) {
-        next_round();
+        next_turn();
     }
     EXPECT_EQ(count_type(infantry_unit_type), 1);
-    next_round();
+    next_turn();
     EXPECT_EQ(count_type(infantry_unit_type), 2);
 }
 
@@ -196,13 +190,13 @@ TEST_F(Production, a_full_stack_makes_the_product_wait)
     state.find_unit(cities[0])->production = infantry_unit_type;
     const int infantry_count = count_type(infantry_unit_type);
     for (int i = 0; i < 4; ++i) {
-        next_round();
+        next_turn();
     }
     EXPECT_EQ(count_type(infantry_unit_type), infantry_count);
     EXPECT_EQ(state.find_unit(cities[0])->production_progress, 4); // keeps counting
 
     state.remove_unit(infantry[0]);
-    next_round();
+    next_turn();
     EXPECT_EQ(count_type(infantry_unit_type), infantry_count); // one removed, one made
     EXPECT_EQ(state.find_unit(cities[0])->production_progress, 2); // 5 - 3
 }
@@ -215,7 +209,7 @@ TEST_F(Production, a_full_unit_list_makes_the_product_wait)
     }
     state.find_unit(cities[0])->production = infantry_unit_type;
     for (int i = 0; i < 3; ++i) {
-        next_round();
+        next_turn();
     }
     EXPECT_EQ(state.get_unit_count(0), max_unit_count);
     EXPECT_EQ(state.find_unit(cities[0])->production_progress, 3);

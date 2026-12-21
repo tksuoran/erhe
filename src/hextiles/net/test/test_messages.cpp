@@ -148,18 +148,18 @@ TEST_F(Messages, the_host_refuses_with_a_reason_and_records_nothing)
     EXPECT_EQ(host.get_messages().size(), 1u);
 }
 
-TEST_F(Messages, ten_in_a_round_for_each_player)
+TEST_F(Messages, ten_in_a_turn_for_each_player)
 {
     ASSERT_NO_FATAL_FAILURE(start_with_raw());
-    for (int i = 0; i < max_round_message_count; ++i) {
+    for (int i = 0; i < max_turn_message_count; ++i) {
         ASSERT_EQ(tell(1, 0, "spam"), Message_result::ok);
     }
-    EXPECT_EQ(tell(1, 0, "too many"), Message_result::round_limit);
-    EXPECT_EQ(tell(1, 2, "too many"), Message_result::round_limit) << "whoever gets them";
+    EXPECT_EQ(tell(1, 0, "too many"), Message_result::turn_limit);
+    EXPECT_EQ(tell(1, 2, "too many"), Message_result::turn_limit) << "whoever gets them";
     EXPECT_EQ(tell(2, 0, "mine"), Message_result::ok) << "each player has its own";
     ASSERT_NO_FATAL_FAILURE(play(End_round_command{}));
     EXPECT_EQ(tell(1, 0, "again"), Message_result::ok);
-    EXPECT_EQ(host.get_messages().size(), static_cast<std::size_t>(max_round_message_count) + 2);
+    EXPECT_EQ(host.get_messages().size(), static_cast<std::size_t>(max_turn_message_count) + 2);
 }
 
 TEST_F(Messages, one_who_was_away_gets_them_and_so_does_one_who_is_out)

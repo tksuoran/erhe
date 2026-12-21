@@ -269,7 +269,6 @@ TEST_F(Observer, the_gate_is_closed_with_one_human)
     // What every player knows is left
     const Public_status status = host.get_public_status();
     EXPECT_EQ(status.turn,           clients[2]->get_view()->turn);
-    EXPECT_EQ(status.round,          clients[2]->get_view()->round);
     EXPECT_EQ(status.current_player, clients[2]->get_view()->current_player);
     EXPECT_EQ(status.winner,         no_player);
     EXPECT_FALSE(status.eliminated[2]);

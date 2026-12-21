@@ -165,31 +165,6 @@ TEST_F(Turn_limit, a_command_that_comes_after_the_turn_was_ended_is_refused)
     EXPECT_EQ(clients[0]->get_view()->current_player, 1);
 }
 
-TEST_F(Turn_limit, the_limit_covers_all_rounds_of_a_turn)
-{
-    ASSERT_NO_FATAL_FAILURE(start_two(4)); // 12 rounds in turn 1
-    ASSERT_NO_FATAL_FAILURE(wait_for_turn_of(0));
-    advance_clock(std::chrono::seconds{40});
-    send_sign(*clients[0], End_round_command{}); // a player's own end of round
-    ASSERT_EQ(count(), 1u);
-    EXPECT_EQ(recording->commands[0].issuer, Command_issuer::player);
-    ASSERT_TRUE(poll_until([this]() -> bool { return clients[0]->get_turn_seconds_left().has_value() && (clients[0]->get_view()->round == 2); }));
-    EXPECT_GE(clients[0]->get_turn_seconds_left().value(), 19);
-    EXPECT_LE(clients[0]->get_turn_seconds_left().value(), 20);
-
-    advance_clock(std::chrono::seconds{30}); // 70 seconds since the turn began
-    ASSERT_TRUE(poll_until([this]() -> bool { return count() >= 12; }));
-    ASSERT_NO_FATAL_FAILURE(wait_for_turn_of(1));
-    EXPECT_EQ(count(), 12u); // 1 by the player and the 11 rounds that were left
-    for (std::size_t i = 1; i < count(); ++i) {
-        EXPECT_EQ(recording->commands[i].issuer, Command_issuer::host) << i;
-        EXPECT_EQ(recording->commands[i].player, 0) << i;
-    }
-    EXPECT_EQ(clients[1]->get_view()->round, 1);
-    ASSERT_TRUE(poll_until([this]() -> bool { return clients[1]->get_turn_seconds_left().has_value(); }));
-    EXPECT_GE(clients[1]->get_turn_seconds_left().value(), 59);
-}
-
 TEST_F(Turn_limit, an_away_seat_is_under_the_same_rule)
 {
     ASSERT_NO_FATAL_FAILURE(start_two(2, Seat_kind::bot));

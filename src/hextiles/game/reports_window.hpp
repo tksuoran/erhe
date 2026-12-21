@@ -12,7 +12,7 @@ class Game;
 class Map_window;
 class Map_view_source;
 
-// What happened, the newest round first; a click shows the place on the map
+// What happened, the newest turn first; a click shows the place on the map
 class Reports_window : public erhe::imgui::Imgui_window
 {
 public:

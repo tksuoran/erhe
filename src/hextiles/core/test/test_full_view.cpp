@@ -36,7 +36,6 @@ TEST_F(Full_view, has_every_hex_and_every_unit_in_full)
     );
     EXPECT_EQ(view.player,          no_player);
     EXPECT_EQ(view.turn,            3);
-    EXPECT_EQ(view.round,           state.round);
     EXPECT_EQ(view.current_player,  state.current_player);
     EXPECT_EQ(view.winner,          no_player);
     EXPECT_EQ(view.players.size(),  2u);

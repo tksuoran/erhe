@@ -30,9 +30,7 @@ public:
     int production_factor    {0};
     int max_turn_count       {0};
 
-    Enemy_health    enemy_health   {Enemy_health::hidden};
-    Production_rule production_rule{Production_rule::can_leave};
-    Progress_rule   progress_rule  {Progress_rule::by_move_type};
+    Enemy_health enemy_health{Enemy_health::hidden};
 
     auto operator==(const Public_parameters& other) const -> bool = default;
 };
@@ -102,7 +100,6 @@ public:
     Public_parameters          parameters;
     std::vector<Public_player> players;
     int                        turn          {1};
-    int                        round         {1};
     int                        current_player{0};
     int                        winner        {no_player};
     int                        technology    {0}; // of the player itself

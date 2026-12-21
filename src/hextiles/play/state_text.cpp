@@ -64,7 +64,7 @@ void add_value(std::string& text, const char* const name, const int value, const
 }
 
 // Until the product of the city is ready; 0 or less when it waits
-[[nodiscard]] auto get_rounds_left(const Tiles& tiles, const Game_state& state, const Unit& city) -> int
+[[nodiscard]] auto get_production_turns_left(const Tiles& tiles, const Game_state& state, const Unit& city) -> int
 {
     return get_production_time(tiles, city.type, city.production, state.parameters.production_factor) - city.production_progress;
 }
@@ -74,20 +74,12 @@ void add_value(std::string& text, const char* const name, const int value, const
     return (unit.experience != initial_experience) ? fmt::format(" xp{}", unit.experience) : std::string{};
 }
 
-// "t12", or "t2r3" in a turn of several rounds: the own round that begins when round_count more have begun
-[[nodiscard]] auto describe_later_round(const Player_view& view, const Game_parameters& parameters, const int round_count) -> std::string
+// "t12": the own turn that begins when turn_count more have begun
+[[nodiscard]] auto describe_later_turn(const Player_view& view, const int turn_count) -> std::string
 {
-    const bool is_own = view.current_player == view.player;
-    int        turn   = (is_own || (view.current_player < view.player)) ? view.turn : (view.turn + 1);
-    int        round  = is_own ? view.round : 0;
-    for (int i = 0; i < round_count; ++i) {
-        ++round;
-        if (round > get_round_count(parameters, turn)) {
-            ++turn;
-            round = 1;
-        }
-    }
-    return (get_round_count(parameters, turn) > 1) ? fmt::format("t{}r{}", turn, round) : fmt::format("t{}", turn);
+    const bool is_own     = view.current_player == view.player;
+    const int  first_turn = (is_own || (view.current_player < view.player)) ? view.turn : (view.turn + 1); // of the next own turn that begins
+    return fmt::format("t{}", is_own ? (view.turn + turn_count) : (first_turn + turn_count - 1));
 }
 
 }
@@ -185,10 +177,9 @@ void State_text::clear()
     m_given_limit_level  = Limit_level::far_away;
     m_given_outdated     = {};
     m_known_technology.reset();
-    m_round_count        = 0;
-    m_given_round_count  = 0;
+    m_turn_count         = 0;
+    m_given_turn_count   = 0;
     m_turn               = 0;
-    m_round              = 0;
 }
 
 void State_text::forget_messages()
@@ -199,10 +190,9 @@ void State_text::forget_messages()
 void State_text::on_view(const Player_view& view)
 {
     const bool is_own = view.current_player == view.player;
-    if (is_own && ((view.turn != m_turn) || (view.round != m_round))) {
-        ++m_round_count;
-        m_turn  = view.turn;
-        m_round = view.round;
+    if (is_own && (view.turn != m_turn)) {
+        ++m_turn_count;
+        m_turn = view.turn;
     }
     m_sites.update(m_tiles, view);
     for (const Known_event& event : view.events) {
@@ -300,9 +290,6 @@ auto State_text::make_status(const Player_control& control, const Agent_orders& 
         text += "NOT CONNECTED: this is how it was when the connection was lost\n";
     }
     text += fmt::format("turn {}", view.turn);
-    if (get_round_count(parameters, view.turn) > 1) {
-        text += fmt::format(" round {} of {}", view.round, get_round_count(parameters, view.turn));
-    }
     if (view.winner != no_player) {
         return text + fmt::format(
             ": GAME OVER, {} won {}: {}\n", (view.winner == view.player) ? std::string{"you"} : to_player_text(view.winner),
@@ -366,7 +353,7 @@ void State_text::collect_players(const Player_view& view, const Session& session
             Row{
                 .key        = to_player_text(player),
                 .text       = fmt::format("{}{}{}", quote_name(entry.name), (player == view.player) ? " you" : "", state),
-                .round_text = {},
+                .turn_text = {},
                 .remark     = {}
             }
         );
@@ -391,7 +378,7 @@ void State_text::collect_cities(const Player_control& control, const Player_view
         if (unit.production == Unit_none) {
             text += " makes nothing";
         } else {
-            const int  time_left = get_rounds_left(m_tiles, state, unit);
+            const int  time_left = get_production_turns_left(m_tiles, state, unit);
             const bool has_room  = count_hex_units(state, unit.location) < own_city_stack_limit;
             const bool has_place = view.own_units.size() < static_cast<std::size_t>(max_unit_count);
             text += fmt::format(
@@ -399,13 +386,13 @@ void State_text::collect_cities(const Player_control& control, const Player_view
                 m_names.get_unit_type(unit.production),
                 ((time_left <= 0) && !has_room)  ? std::string{"waits for room"} :
                 ((time_left <= 0) && !has_place) ? std::string{"waits, unit limit"} :
-                                                   describe_later_round(view, state.parameters, std::max(1, time_left))
+                                                   describe_later_turn(view, std::max(1, time_left))
             );
         }
         if (!unit.name.empty()) {
             text += " " + quote_name(unit.name);
         }
-        m_cities.rows.push_back(Row{.key = to_unit_text(unit.id), .text = std::move(text), .round_text = {}, .remark = {}});
+        m_cities.rows.push_back(Row{.key = to_unit_text(unit.id), .text = std::move(text), .turn_text = {}, .remark = {}});
     }
 }
 
@@ -440,13 +427,13 @@ void State_text::collect_units(const Player_control& control, const Agent_orders
         }
         if (unit.building != Building::none) {
             text += fmt::format(
-                " builds {} {}", get_building_info(unit.building).name, describe_later_round(view, control.get_known_state().parameters, unit.build_rounds_left)
+                " builds {} {}", get_building_info(unit.building).name, describe_later_turn(view, unit.build_turns_left)
             );
         }
-        Row row{.key = to_unit_text(unit.id), .text = std::move(text), .round_text = {}, .remark = orders.is_on_sentry(unit.id) ? "sentry" : ""};
-        add_value(row.round_text, "mp", unit.move_points, get_mode_values(type, unit.mode).move_points);
+        Row row{.key = to_unit_text(unit.id), .text = std::move(text), .turn_text = {}, .remark = orders.is_on_sentry(unit.id) ? "sentry" : ""};
+        add_value(row.turn_text, "mp", unit.move_points, get_mode_values(type, unit.mode).move_points);
         if (unit.shots_fired > 0) {
-            row.round_text += fmt::format(" shots{}/{}", get_shots_left(type, unit), type.ranged_attack_count_per_turn);
+            row.turn_text += fmt::format(" shots{}/{}", get_shots_left(type, unit), type.ranged_attack_count_per_turn);
         }
         // Those that need an order come first
         const std::ptrdiff_t place = static_cast<std::ptrdiff_t>(agent_orders.needs_order(unit) ? waiting_count++ : m_units.rows.size());
@@ -470,7 +457,7 @@ void State_text::collect_enemies(const Player_control& control, const Player_vie
             add_value(text, "hp", control.get_enemy_memory().get_hit_points(m_tiles, enemy.id, enemy.type), type.hit_points);
         }
         std::string nearest = describe_nearest(m_tiles, view, enemy.location, Unit_filter::all, distance);
-        rows.emplace_back(distance, Row{.key = to_unit_text(enemy.id), .text = std::move(text), .round_text = {}, .remark = std::move(nearest)});
+        rows.emplace_back(distance, Row{.key = to_unit_text(enemy.id), .text = std::move(text), .turn_text = {}, .remark = std::move(nearest)});
     }
     std::stable_sort(rows.begin(), rows.end(), [](const std::pair<int, Row>& lhs, const std::pair<int, Row>& rhs) -> bool { return lhs.first < rhs.first; });
     m_enemies.rows.clear();
@@ -490,7 +477,7 @@ void State_text::collect_sites(const Player_view& view)
         std::string       nearest  = describe_nearest(m_tiles, view, site.location, Unit_filter::no_cities, distance);
         rows.emplace_back(
             distance,
-            Row{.key = to_text(site.location), .text = fmt::format("{} {}", m_names.get_terrain_type(terrain), owner), .round_text = {}, .remark = std::move(nearest)}
+            Row{.key = to_text(site.location), .text = fmt::format("{} {}", m_names.get_terrain_type(terrain), owner), .turn_text = {}, .remark = std::move(nearest)}
         );
     }
     std::stable_sort(rows.begin(), rows.end(), [](const std::pair<int, Row>& lhs, const std::pair<int, Row>& rhs) -> bool { return lhs.first < rhs.first; });
@@ -500,7 +487,7 @@ void State_text::collect_sites(const Player_view& view)
     }
 }
 
-void State_text::write_section(Section& section, const State_detail detail, const Round_news round_news, std::string& out_text) const
+void State_text::write_section(Section& section, const State_detail detail, const Turn_news turn_news, std::string& out_text) const
 {
     if (detail == State_detail::full) {
         section.given.clear();
@@ -512,9 +499,9 @@ void State_text::write_section(Section& section, const State_detail detail, cons
     for (const Row& row : section.rows) {
         const std::map<std::string, Given_row>::const_iterator i        = section.given.find(row.key);
         const bool                                             is_known =
-            (i != section.given.end()) && (i->second.text == row.text) && (((round_news == Round_news::own_round_began) ? std::string{} : i->second.round_text) == row.round_text);
+            (i != section.given.end()) && (i->second.text == row.text) && (((turn_news == Turn_news::own_turn_began) ? std::string{} : i->second.turn_text) == row.turn_text);
         if (is_known) {
-            section.given[row.key].round_text = row.round_text;
+            section.given[row.key].turn_text = row.turn_text;
             continue;
         }
         if (written_count == section.max_rows) {
@@ -527,8 +514,8 @@ void State_text::write_section(Section& section, const State_detail detail, cons
         if ((written_count == 0) && (detail == State_detail::changes)) {
             out_text += fmt::format("{}\n", section.change_title);
         }
-        out_text += fmt::format("{} {}{}{}{}\n", row.key, row.text, row.round_text, row.remark.empty() ? "" : "; ", row.remark);
-        section.given[row.key] = Given_row{.text = row.text, .round_text = row.round_text};
+        out_text += fmt::format("{} {}{}{}{}\n", row.key, row.text, row.turn_text, row.remark.empty() ? "" : "; ", row.remark);
+        section.given[row.key] = Given_row{.text = row.text, .turn_text = row.turn_text};
         ++written_count;
     }
     if (left_count > 0) {
@@ -641,7 +628,7 @@ auto State_text::find_outdated_product(const Player_control& control, const Play
     int                   waiting_count = 0;
     std::map<unit_t, int> counts;
     for (const Unit& unit : view.own_units) {
-        if (is_city(m_tiles, unit) && (unit.production != Unit_none) && (get_rounds_left(m_tiles, state, unit) <= 0)) {
+        if (is_city(m_tiles, unit) && (unit.production != Unit_none) && (get_production_turns_left(m_tiles, state, unit) <= 0)) {
             ++waiting_count;
             ++counts[unit.production];
         }
@@ -704,8 +691,8 @@ auto State_text::make(const Player_control& control, const Agent_orders& agent_o
     const Player_view& view         = *control.get_view();
     const State_detail written      = m_is_first ? State_detail::full : detail;
     const bool         is_own_turn  = view.current_player == view.player;
-    const bool         is_told_so   = is_own_turn && (view.winner == no_player); // the status of a game that is over names no round
-    const Round_news   round_news   = (is_told_so && (m_round_count != m_given_round_count)) ? Round_news::own_round_began : Round_news::none;
+    const bool         is_told_so   = is_own_turn && (view.winner == no_player); // the status of a game that is over names no turn
+    const Turn_news    turn_news    = (is_told_so && (m_turn_count != m_given_turn_count)) ? Turn_news::own_turn_began : Turn_news::none;
     std::string        text         = make_status(control, agent_orders, session);
     write_news(text);
     write_messages(control.get_messages(), view.player, text);
@@ -718,13 +705,13 @@ auto State_text::make(const Player_control& control, const Agent_orders& agent_o
     const std::size_t status_size = text.size();
     write_unit_limit(control, view, written, text);
     for (Section* const section : {&m_players, &m_cities, &m_units, &m_enemies, &m_open_sites}) {
-        write_section(*section, written, round_news, text);
+        write_section(*section, written, turn_news, text);
     }
     if (text.size() == status_size) {
         text += "nothing else has changed\n";
     }
     m_is_first          = false;
-    m_given_round_count = m_round_count;
+    m_given_turn_count = m_turn_count;
     return text;
 }
 

@@ -17,7 +17,7 @@ enum class Event_type : unsigned int {
     player_eliminated,
     game_won,
     ranged_attack,       // unit at location fires at other_location
-    building_finished,   // unit has changed the terrain at location after some rounds; amount is the Building
+    building_finished,   // unit has changed the terrain at location after some turns; amount is the Building
     building_ended,      // without a result; cause tells why
     terrain_damaged      // by a shot of the player at the hex at location, which is the terrain type amount now; about no unit
 };

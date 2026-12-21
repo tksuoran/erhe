@@ -115,7 +115,7 @@ void Unit_orders::set_path_mode(const Path_mode mode)
     m_path_mode = mode;
 }
 
-void Unit_orders::start_round()
+void Unit_orders::start_turn()
 {
     m_skipped.clear();
     m_ends   .clear();

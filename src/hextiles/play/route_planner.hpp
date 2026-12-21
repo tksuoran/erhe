@@ -24,20 +24,20 @@ enum class Refuel_place : unsigned int {
 class Way_progress
 {
 public:
-    int                            rounds{1}; // 1 is this round
+    int                            turns{1}; // 1 is this turn
     int                            fuel  {0}; // at the end, when the type has a tank
     std::optional<Tile_coordinate> dry_hex;   // where the tank is empty too early: an aircraft is lost there, a ship is stuck
     int                            move_points{0}; // at the end, unless dry_hex
-    bool                           has_moved  {false}; // in the last round
+    bool                           has_moved  {false}; // in the last turn
 };
 
 // Rule R5 for a unit that is not carried: its move points and its fuel, whatever the fuel comes to
-void start_next_round(const Tiles& tiles, const Game_state& state, Unit& unit);
+void start_next_turn(const Tiles& tiles, const Game_state& state, Unit& unit);
 
 [[nodiscard]] auto follow_way(const Tiles& tiles, const Game_state& state, const Unit& unit, std::span<const Tile_coordinate> path) -> Way_progress;
 
-// The rounds of follow_way()
-[[nodiscard]] auto count_rounds(const Tiles& tiles, const Game_state& state, const Unit& unit, std::span<const Tile_coordinate> path) -> int;
+// The turns of follow_way()
+[[nodiscard]] auto count_turns(const Tiles& tiles, const Game_state& state, const Unit& unit, std::span<const Tile_coordinate> path) -> int;
 
 // A new unit that is nowhere in the state
 [[nodiscard]] auto make_possible_unit(const Tiles& tiles, int player, unit_t type, Tile_coordinate location) -> Unit;
@@ -83,7 +83,7 @@ public:
     [[nodiscard]] auto get_weight(Tile_coordinate target) -> std::optional<uint64_t>;
 
     // 0 where the unit is, empty without a way
-    [[nodiscard]] auto get_rounds(Tile_coordinate target) -> std::optional<int>;
+    [[nodiscard]] auto get_turns(Tile_coordinate target) -> std::optional<int>;
 
     void get_path  (Tile_coordinate target, std::vector<Tile_coordinate>& out_path); // only with a way
     void find_route(Tile_coordinate target, Route& out_route);

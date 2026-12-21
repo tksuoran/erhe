@@ -88,7 +88,6 @@ auto make_random_game_parameters(const uint64_t seed, const Start start) -> Game
     parameters.protection_turn_count = 2;
     parameters.starting_technology   = 60;
     parameters.production_factor     = 10;
-    parameters.progress_rule         = Progress_rule::keeps_all; // the product changes at random, so nothing would be completed
     return parameters;
 }
 
@@ -140,7 +139,8 @@ auto make_random_command(const Game_state& state, const Start start, Random& ran
     }
     const Tile_coordinate neighbor = state.map.neighbor(unit.location, random.uniform(direction_count));
     if (is_city(get_tiles(), unit)) {
-        return Set_production_command{.city = unit.id, .type = 1 + random.uniform(28)};
+        const bool keeps_product = (unit.production != Unit_none) && (random.uniform(10) != 0); // else a change loses the progress, and nothing is completed
+        return Set_production_command{.city = unit.id, .type = keeps_product ? unit.production : (1 + random.uniform(28))};
     }
     if ((unit.carrier != no_unit_id) && (random.uniform(4) == 0)) {
         return Unload_command{.unit = unit.id, .target = neighbor};

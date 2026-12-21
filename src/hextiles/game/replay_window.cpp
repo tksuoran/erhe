@@ -115,7 +115,7 @@ void Replay_window::status_imgui(const Player_view& view)
     const auto  beside_title = [text_y]() -> void { ImGui::SetCursorScreenPos(ImVec2{ImGui::GetCursorScreenPos().x, text_y}); };
     ImGui::SameLine(scaled(340.0f));
     beside_title();
-    ImGui::Text("Turn %d, round %d of %s", view.turn, view.round, view.players[view.current_player].name.c_str());
+    ImGui::Text("Turn %d of %s", view.turn, view.players[view.current_player].name.c_str());
     ImGui::SameLine(0.0f, scaled(2.0f * column_spacing));
     beside_title();
     ImGui::TextDisabled("Command %d of %d", static_cast<int>(m_control.get_position()), static_cast<int>(m_control.get_end()));
@@ -157,7 +157,7 @@ void Replay_window::transport_imgui()
     const ImVec2 play_size{ImGui::CalcTextSize("Pause").x + (4.0f * ImGui::GetStyle().FramePadding.x), 0.0f}; // the same for both labels
 
     step_button("< Turn",    "To the beginning of the turn, or of the one before it",  Replay_unit::turn,    Search_direction::previous);
-    step_button("< Round",   "To the beginning of the round, or of the one before it", Replay_unit::round,   Search_direction::previous);
+    step_button("< Player",  "To the beginning of the turn of the player, or of the one before it", Replay_unit::player, Search_direction::previous);
     step_button("< Command", "One command back",                                       Replay_unit::command, Search_direction::previous);
     ImGui::BeginDisabled(m_control.is_finished());
     if (ImGui::Button(m_control.is_playing() ? "Pause###play" : "Play###play", play_size)) {
@@ -170,7 +170,7 @@ void Replay_window::transport_imgui()
     ImGui::EndDisabled();
     ImGui::SameLine();
     step_button("Command >", "One command forward",               Replay_unit::command, Search_direction::next);
-    step_button("Round >",   "To the beginning of the next round", Replay_unit::round,   Search_direction::next);
+    step_button("Player >",  "To the beginning of the turn of the next player", Replay_unit::player, Search_direction::next);
     step_button("Turn >",    "To the beginning of the next turn",  Replay_unit::turn,    Search_direction::next);
     if (m_control.get_source() == Replay_source::file) {
         if (ImGui::Button("End")) {
@@ -240,7 +240,7 @@ void Replay_window::jump_imgui()
     ImGui::NewLine();
 }
 
-// The turns are ticks, the band has the color of the player whose round it is, and the lanes below it hold the markers.
+// The turns are ticks, the band has the color of the player whose turn it is, and the lanes below it hold the markers.
 // The columns are cached for the width (Replay_timeline::get_columns()), so a frame draws about one rectangle for each run of them.
 void Replay_window::timeline_imgui(const Player_view& view)
 {
@@ -313,8 +313,8 @@ void Replay_window::timeline_imgui(const Player_view& view)
         const Replay_index_entry* const  entry   = m_control.get_index_entry(std::min(command, end > 0 ? (end - 1) : std::size_t{0}));
         if (entry != nullptr) {
             ImGui::SetTooltip(
-                "Command %d of %d: turn %d, round %d of %s",
-                static_cast<int>(command), static_cast<int>(end), entry->turn, entry->round, view.players[entry->current_player].name.c_str()
+                "Command %d of %d: turn %d of %s",
+                static_cast<int>(command), static_cast<int>(end), entry->turn, view.players[entry->current_player].name.c_str()
             );
         } else {
             ImGui::SetTooltip("Command %d of %d", static_cast<int>(command), static_cast<int>(end));

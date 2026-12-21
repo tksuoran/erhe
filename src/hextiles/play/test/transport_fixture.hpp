@@ -36,11 +36,11 @@ public:
     Transport_end            end          {Transport_end::none};
     Transport_obstacle       obstacle     {Transport_obstacle::none};
     std::string              text;
-    int                      rounds       {1};
-    int                      landing_round{0}; // of the last unload
-    int                      first_round  {0}; // in which the first unit was in the target
+    int                      turns        {1};
+    int                      landing_turn{0}; // of the last unload
+    int                      first_turn   {0}; // in which the first unit was in the target
     int                      refused_count{0};
-    std::vector<std::string> waits;            // the text of each round that ended with one
+    std::vector<std::string> waits;            // the text of each turn that ended with one
     Transport_plan           first_plan;
     std::vector<unit_id_t>   left_behind;
 };
@@ -66,7 +66,7 @@ protected:
     [[nodiscard]] auto plan    (std::initializer_list<unit_id_t> units, Tile_coordinate goal, Transport_way way, double max_risk = 0.5) -> Transport_plan;
     void               expect_obstacle(Transport_way way, unit_id_t unit, Tile_coordinate goal, Transport_obstacle obstacle);
 
-    // Until the transport ends. The action is called before each own round after the first one, with its number.
+    // Until the transport ends. The action is called before each own turn after the first one, with its number.
     void run(unit_id_t carrier, const std::vector<unit_id_t>& units, Tile_coordinate goal, Transport_run& out_run, const std::function<void(int)>& action = {}, double max_risk = 0.5);
     void end_turn();
 

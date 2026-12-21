@@ -38,10 +38,10 @@ public:
     // Once for each view that arrives, also during the turns of the others, before next_command() gets it
     void on_view(const Player_view& view);
 
-    // The next command of the own round; End_round_command when nothing useful is left
+    // The next command of the own turn; End_round_command when nothing useful is left
     [[nodiscard]] auto next_command(const Player_view& view) -> Game_command;
 
-    // The answer to the command that next_command() gave; a refused command makes its unit done for the round
+    // The answer to the command that next_command() gave; a refused command makes its unit done for the turn
     void on_result(Command_result result);
 
 private:
@@ -83,9 +83,9 @@ private:
     {
     public:
         Unit_mode       mode  {Unit_mode::normal};
-        int             serial{0}; // of the round
+        int             serial{0}; // of the turn
         Tile_coordinate location;
-        int             wait  {0}; // rounds until the next change in the same hex
+        int             wait  {0}; // turns until the next change in the same hex
     };
 
     // The last fortress that a unit began because it waited
@@ -93,7 +93,7 @@ private:
     {
     public:
         Tile_coordinate location;
-        int             serial{0}; // of the round
+        int             serial{0}; // of the turn
     };
 
     class Road_site
@@ -108,7 +108,7 @@ private:
         any
     };
 
-    void start_round        (const Player_view& view);
+    void start_turn         (const Player_view& view);
     void scan_map           ();
     auto end_round          () -> Game_command;
     auto next_production    () -> std::optional<Game_command>;
@@ -134,7 +134,7 @@ private:
     auto decide_by_value    (const Unit& unit, const Unit_type& type) -> std::optional<Game_command>;
     auto plan_approach      (const Unit& unit) -> std::optional<Approach>;        // to the target worth going to
     auto value_approach     (const Unit& unit, Tile_coordinate target, Attack_kind kind) -> double; // of the group; 0 when it does not pay
-    auto get_way_rounds     (const Unit& unit, Tile_coordinate target) -> std::optional<int>; // to the best hex next to it
+    auto get_way_turns      (const Unit& unit, Tile_coordinate target) -> std::optional<int>; // to the best hex next to it
     auto find_firing_hex    (const Unit& unit, Tile_coordinate target) -> std::optional<Tile_coordinate>;
     auto is_known_to_be_at  (const Unit& unit, Tile_coordinate target) const -> bool; // an enemy that the unit could fire at
     auto can_fire_from      (const Unit& unit, Tile_coordinate position) -> bool; // and no enemy is next to it
@@ -187,14 +187,14 @@ private:
     auto count_road_builders_wanted() const -> int;
     auto is_first_of        (const Unit& unit, Building building, int count) const -> bool; // of the own units that can build it
     auto get_saved_move_points(Tile_coordinate position, Building building) const -> int;   // by a road or a plain
-    void start_traffic      ();                                                   // once in a round
+    void start_traffic      ();                                                   // once in a turn
 
     // Crossing water (bot_transport.cpp)
     auto next_crossing      () -> std::optional<Game_command>;                    // of a transport; asks the planner one question
-    auto retry_crossings    () -> std::optional<Game_command>;                    // at the end of the round, when others have made room
+    auto retry_crossings    () -> std::optional<Game_command>;                    // at the end of the turn, when others have made room
     auto next_of_expeditions(std::size_t count) -> std::optional<Game_command>;   // asks so many of them
     void on_crossing_result (Command_result result);
-    void start_crossings    ();                                                   // once in a round
+    void start_crossings    ();                                                   // once in a turn
     void update_order       ();
     void find_ports         ();
     void collect_cargo      ();                                                   // units that have nothing to do on their land
@@ -246,7 +246,7 @@ private:
 
     // Escorts (bot_escorts.cpp)
     auto is_warship         (const Unit_type& type) const -> bool;
-    void update_escorts     ();                                                   // once in a round
+    void update_escorts     ();                                                   // once in a turn
     auto decide_escort      (const Unit& unit, bool& out_is_decided) -> std::optional<Game_command>;
 
     auto find_home          (const Unit& unit) const -> std::optional<Tile_coordinate>;
@@ -267,7 +267,7 @@ private:
     Known_state  m_known;
     Enemy_memory m_enemies;
 
-    Region_map         m_regions;    // as at the start of the round
+    Region_map         m_regions;    // as at the start of the turn
     Attack_valuation   m_valuation;
     Production_planner m_production;
     Route_planner      m_routes;     // of the unit that decides
@@ -276,22 +276,20 @@ private:
     Bridge_planner     m_bridge_planner;
     Crossings          m_crossings;
 
-    // The last own round that on_view() has seen
-    int m_seen_turn {0};
-    int m_seen_round{0};
+    // The last own turn that on_view() has seen
+    int m_seen_turn{0};
 
-    // Of the round
+    // Of the turn
     int                          m_turn         {0};
-    int                          m_round        {0};
-    int                          m_serial       {0}; // of the round, for the goals
-    bool                         m_round_over   {true};
+    int                          m_serial       {0}; // of the turn, for the goals
+    bool                         m_turn_over   {true};
     int                          m_command_count{0};
     int                          m_command_limit{0};
     bool                         m_scan_valid   {false};
     std::set<unit_id_t>          m_done_units;
     std::set<unit_id_t>          m_produced_cities;
     std::set<unit_id_t>          m_refused_units;
-    std::set<unit_id_t>          m_seen_enemies;             // enemies do not move in the own round, so they are still there
+    std::set<unit_id_t>          m_seen_enemies;             // enemies do not move in the own turn, so they are still there
     std::set<unit_id_t>          m_exposed_units;            // those that were asked whether they hide, and did not
     bool                         m_is_rising_over    {false};
     bool                         m_is_disbanding_over{false};
@@ -315,7 +313,7 @@ private:
 
     std::map<unit_id_t, Digging>                        m_diggings;
     std::map<unit_id_t, unit_id_t>                      m_escorts;     // the escort of each protected ship
-    int                                                 m_escort_serial{0}; // of the round when m_escorts was updated
+    int                                                 m_escort_serial{0}; // of the turn when m_escorts was updated
     std::vector<unit_id_t>                              m_protected;   // scratch
     std::optional<Bridge_project>                       m_bridge;
     int                                                 m_bridge_serial {0};

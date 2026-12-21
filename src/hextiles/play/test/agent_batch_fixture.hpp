@@ -17,7 +17,7 @@ protected:
     void SetUp() override
     {
         Game_fixture::SetUp();
-        state.turn = state.parameters.protection_turn_count + 1; // one round for each turn, and attacks
+        state.turn = state.parameters.protection_turn_count + 1; // attacks are allowed
         connect();
     }
 

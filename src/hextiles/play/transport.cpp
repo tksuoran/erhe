@@ -13,9 +13,9 @@ namespace hextiles {
 
 namespace {
 
-constexpr int max_idle_rounds   = 3;  // who stands in the way can leave in this time
+constexpr int max_idle_turns    = 3;  // who stands in the way can leave in this time
 constexpr int max_refused_count = 8;
-constexpr int extra_rounds      = 12; // and three times what the plan takes
+constexpr int extra_turns       = 12; // and three times what the plan takes
 constexpr int max_attempts      = 8;  // changes of the phase before one command
 
 }
@@ -26,7 +26,7 @@ auto c_str(const Transport_wait wait) -> const char*
         case Transport_wait::none:                      return "It goes on";
         case Transport_wait::units_on_their_way:        return "Units are on their way";
         case Transport_wait::carrier_on_its_way:        return "The carrier is on its way";
-        case Transport_wait::loading_limit:             return "The carrier can not load or unload more in this round";
+        case Transport_wait::loading_limit:             return "The carrier can not load or unload more in this turn";
         case Transport_wait::refueling:                 return "It takes fuel";
         case Transport_wait::place_taken:               return "An own unit is in the way";
         case Transport_wait::landed_units_on_their_way: return "The units are ashore and on their way";
@@ -214,13 +214,12 @@ void Transport::update_members(const Game_state& state)
     }
 }
 
-void Transport::start_round(const Game_state& state)
+void Transport::start_turn(const Game_state& state)
 {
-    const bool is_first = m_round_count == 0;
-    m_turn  = state.turn;
-    m_round = state.round;
-    ++m_round_count;
-    m_idle_rounds  = (is_first || m_has_acted || m_was_refueled) ? 0 : (m_idle_rounds + 1);
+    const bool is_first = m_turn_count == 0;
+    m_turn = state.turn;
+    ++m_turn_count;
+    m_idle_turns  = (is_first || m_has_acted || m_was_refueled) ? 0 : (m_idle_turns + 1);
     m_has_acted    = false;
     m_was_refueled = false;
     m_must_plan    = true;
@@ -237,8 +236,8 @@ auto Transport::next(Transport_planner& planner) -> Transport_step
     const Game_state& state = planner.get_state();
     m_player = state.current_player;
     update_members(state);
-    if ((state.turn != m_turn) || (state.round != m_round)) {
-        start_round(state);
+    if (state.turn != m_turn) {
+        start_turn(state);
     }
     if ((m_phase != Phase::done) && (find_unit(state, m_carrier) == nullptr)) {
         fail(state, Transport_end::carrier_lost);
@@ -247,10 +246,10 @@ auto Transport::next(Transport_planner& planner) -> Transport_step
         fail(state, Transport_end::way_blocked);
         m_end = m_failure;
     }
-    if ((m_round_limit > 0) && (m_round_count > m_round_limit)) {
+    if ((m_turn_limit > 0) && (m_turn_count > m_turn_limit)) {
         const bool is_second_time = m_failure != Transport_end::none;
         fail(state, Transport_end::takes_too_long);
-        m_round_limit += extra_rounds; // for the way home
+        m_turn_limit += extra_turns; // for the way home
         m_end          = is_second_time ? m_failure : m_end;
     }
     if (m_end != Transport_end::none) {
@@ -446,17 +445,17 @@ auto Transport::make_plan(Transport_planner& planner) -> bool
         }
         return false;
     }
-    if (m_round_limit > 0) { // it stays with the place to load when that is about as good
+    if (m_turn_limit > 0) { // it stays with the place to load when that is about as good
         request.load_hex = m_plan.load_hex;
         const Transport_plans       old_plans = planner.plan_all(request);
         const Transport_plan* const old_best  = find_best(old_plans);
-        if ((old_best != nullptr) && (old_best->rounds <= (best->rounds + 1))) {
+        if ((old_best != nullptr) && (old_best->turns <= (best->turns + 1))) {
             m_plan = *old_best;
             return true;
         }
     }
     m_plan        = *best;
-    m_round_limit = std::max(m_round_limit, m_round_count + (3 * m_plan.rounds) + extra_rounds);
+    m_turn_limit = std::max(m_turn_limit, m_turn_count + (3 * m_plan.turns) + extra_turns);
     return true;
 }
 
@@ -484,7 +483,7 @@ auto Transport::refuel(Transport_planner& planner, Transport_step& out_step) -> 
         case Move_result::no_move_points: return wait_for(Transport_wait::carrier_on_its_way, out_step);
         default: break;
     }
-    if (m_idle_rounds >= max_idle_rounds) {
+    if (m_idle_turns >= max_idle_turns) {
         fail(state, Transport_end::way_blocked);
         return false;
     }
@@ -594,7 +593,7 @@ auto Transport::gather(Transport_planner& planner, Transport_step& out_step) -> 
             break;
         }
     }
-    if (m_idle_rounds >= max_idle_rounds) {
+    if (m_idle_turns >= max_idle_turns) {
         if (count(Member_state::aboard) > 0) {
             leave_behind(Member_state::waiting);
         } else {
@@ -660,7 +659,7 @@ auto Transport::unload(Transport_planner& planner, const Unit& carrier, Transpor
             return false;
         }
     }
-    if (m_idle_rounds >= max_idle_rounds) {
+    if (m_idle_turns >= max_idle_turns) {
         fail(state, Transport_end::way_blocked);
         return false;
     }
@@ -705,7 +704,7 @@ auto Transport::carry(Transport_planner& planner, Transport_step& out_step) -> b
                 return refuel(planner, out_step);
             }
             if (obstacle != Transport_obstacle::none) {
-                if ((obstacle == Transport_obstacle::too_dangerous) || (m_idle_rounds >= max_idle_rounds)) {
+                if ((obstacle == Transport_obstacle::too_dangerous) || (m_idle_turns >= max_idle_turns)) {
                     close(state, obstacle);
                     return false;
                 }
@@ -752,7 +751,7 @@ auto Transport::go_home(Transport_planner& planner, Transport_step& out_step) ->
                     return give(Load_command{.carrier = ship.id, .unit = carrier.id}, carrier.location, out_step);
                 }
             }
-            if (m_idle_rounds < max_idle_rounds) {
+            if (m_idle_turns < max_idle_turns) {
                 return wait_for(Transport_wait::loading_limit, out_step);
             }
             m_phase = Phase::done; // there is no room any more

@@ -26,12 +26,12 @@ constexpr int replay_marker_count = 3;
 class Timeline_column
 {
 public:
-    int8_t  player        {-1};    // whose round it is; -1: nothing is known there yet
+    int8_t  player        {-1};    // whose turn it is; -1: nothing is known there yet
     uint8_t marker_mask   {0};     // a bit for each Replay_marker
     bool    is_turn_start {false};
 };
 
-// The index of a Replay as what a timeline draws: turns, the player of each round and the places of battles, captures and
+// The index of a Replay as what a timeline draws: turns, the player of each turn and the places of battles, captures and
 // eliminations. A position is a count of commands; a command is between two positions.
 class Replay_timeline
 {

@@ -27,7 +27,6 @@ public:
     auto operator==(const View_update& other) const -> bool = default;
 
     int                          turn          {1};
-    int                          round         {1};
     int                          current_player{0};
     int                          winner        {no_player};
     int                          technology    {0};

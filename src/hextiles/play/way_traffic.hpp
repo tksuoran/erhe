@@ -25,7 +25,7 @@ public:
     // The state is of a Known_state. Homes are the own cities.
     void start(const Game_state& state, int player, const Travelers& travelers, std::span<const Tile_coordinate> homes);
 
-    // Worth times the rounds saved when entering the hex costs less move points; most at home, and nothing where the goals are nearer
+    // Worth times the turns saved when entering the hex costs less move points; most at home, and nothing where the goals are nearer
     [[nodiscard]] auto get_value(Tile_coordinate position, int saved_move_points) const -> double;
 
     [[nodiscard]] auto is_nearer_to_home(Tile_coordinate position) const -> bool;

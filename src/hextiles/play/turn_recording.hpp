@@ -13,14 +13,14 @@
 
 namespace hextiles {
 
-// What one player saw between two of its own rounds (doc/hextiles.md "The turn recap"). Made of views, so it tells nothing more.
-// Position 0 is the last view of the own round; position n is the view after the n-th step.
+// What one player saw between two of its own turns (doc/hextiles.md "The turn recap"). Made of views, so it tells nothing more.
+// Position 0 is the last view of the own turn; position n is the view after the n-th step.
 class Turn_recording
 {
 public:
     void clear();
 
-    void set_start(const Player_view& view); // during the own round: where the next recording starts
+    void set_start(const Player_view& view); // during the own turn: where the next recording starts
     void begin    ();                        // forgets the last one; does nothing to the start
 
     // A view that shows nothing new makes no step. The reports get their position.

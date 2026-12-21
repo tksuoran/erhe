@@ -171,7 +171,7 @@ void Replay::add_keyframe()
 auto Replay::step() -> Step_result
 {
     const Recorded_command& recorded = m_recording.commands[m_position];
-    Replay_index_entry      entry{.turn = m_state.turn, .round = m_state.round, .current_player = m_state.current_player};
+    Replay_index_entry      entry{.turn = m_state.turn, .current_player = m_state.current_player};
 
     const Command_result result = execute(m_tiles, m_state, recorded.player, recorded.command, m_events);
     if (result != Command_result::ok) {

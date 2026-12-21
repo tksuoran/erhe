@@ -96,7 +96,7 @@ TEST_F(Message_texts, tell_goes_out_at_any_time_and_is_no_order)
     EXPECT_EQ(session->get_messages()[1].receiver, no_player);
     EXPECT_EQ(session->get_messages()[1].text, "gg");
     EXPECT_FALSE(has(tools.get_state(State_detail::full).text, "MESSAGES")) << "the own ones are no news";
-    EXPECT_TRUE(has(tell("tell all x", Message_result::round_limit), "REFUSED 'tell all x' round_message_limit: "));
+    EXPECT_TRUE(has(tell("tell all x", Message_result::turn_limit), "REFUSED 'tell all x' turn_message_limit: "));
     EXPECT_TRUE(has(run({"end_round"}), "orders_missing")) << "the unit still needs an order";
 
     // In the turn of the other, where commands are refused

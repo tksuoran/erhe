@@ -21,7 +21,7 @@ Attack_valuation::Attack_valuation(const Tiles& tiles, const Bot_settings& setti
 {
 }
 
-void Attack_valuation::start_round()
+void Attack_valuation::start_turn()
 {
     m_outcomes.clear();
 }

@@ -25,7 +25,7 @@ public:
 class Enemy_memory
 {
 public:
-    // At the start of an own round
+    // At the start of an own turn
     void repair(const Tiles& tiles, const Player_view& view);
 
     // Where each enemy was seen last; an enemy that is no longer where it was seen is forgotten

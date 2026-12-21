@@ -44,7 +44,8 @@ protected:
     void end_round()
     {
         ASSERT_EQ(send(0, End_round_command{}), Command_result::ok);
-        orders.start_round();
+        ASSERT_EQ(send(1, End_round_command{}), Command_result::ok);
+        orders.start_turn();
         update();
     }
 
@@ -69,7 +70,7 @@ TEST_F(Unit_orders_test, units_wait_until_they_are_skipped_or_on_sentry)
     EXPECT_EQ(orders.get_waiting_count(), 1);
     EXPECT_EQ(orders.find_waiting(infantry[0], Search_direction::next), infantry[0]);
 
-    orders.start_round(); // only sentries stay
+    orders.start_turn(); // only sentries stay
     EXPECT_TRUE(orders.is_waiting(second));
     EXPECT_FALSE(orders.is_waiting(third));
     orders.wake(third);
@@ -80,7 +81,7 @@ TEST_F(Unit_orders_test, units_wait_until_they_are_skipped_or_on_sentry)
     EXPECT_FALSE(orders.is_waiting(second));
 }
 
-TEST_F(Unit_orders_test, a_move_to_goes_on_in_the_next_round_until_it_arrives)
+TEST_F(Unit_orders_test, a_move_to_goes_on_in_the_next_turn_until_it_arrives)
 {
     const Tile_coordinate target{4, 8};
     orders.set_move_to(state, infantry[0], target);
@@ -88,12 +89,12 @@ TEST_F(Unit_orders_test, a_move_to_goes_on_in_the_next_round_until_it_arrives)
     const int distance   = state.map.distance(get_city_location(0), target);
     int       step_count = take_all_steps();
     EXPECT_EQ(step_count, 2); // 30 move points, 15 for a hex
-    while (orders.get_move_to(infantry[0]).has_value() && (state.round < 10)) {
+    while (orders.get_move_to(infantry[0]).has_value() && (state.turn < 10)) {
         end_round();
         step_count += take_all_steps();
     }
     EXPECT_EQ(step_count, distance);
-    EXPECT_EQ(state.round, (distance + 1) / 2);
+    EXPECT_EQ(state.turn, (distance + 1) / 2);
     EXPECT_EQ(state.find_unit(infantry[0])->location, target);
     EXPECT_TRUE(reason.empty()) << reason;
 }
@@ -150,7 +151,7 @@ protected:
     // Until the order has ended; each stop is nearer to the target than the one before
     void play(const Tile_coordinate target)
     {
-        for (int round = 0; (round < 20) && orders.get_move_to(infantry[0]).has_value(); ++round) {
+        for (int turn = 0; (turn < 20) && orders.get_move_to(infantry[0]).has_value(); ++turn) {
             EXPECT_EQ(orders.get_move_to(infantry[0]), target);
             static_cast<void>(take_all_steps());
             if (orders.get_move_to(infantry[0]).has_value()) {

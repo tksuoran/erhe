@@ -9,8 +9,8 @@ namespace hextiles {
 
 namespace {
 
-constexpr double longest_delay   = 4.0; // rounds, also for a way that is closed: a unit finds something else to do
-constexpr double longest_way     = 8.0; // rounds; who is farther away does not count
+constexpr double longest_delay   = 4.0; // turns, also for a way that is closed: a unit finds something else to do
+constexpr double longest_way     = 8.0; // turns; who is farther away does not count
 
 }
 
@@ -70,8 +70,8 @@ auto Delay_valuation::get_delay(Side& side, const Tile_coordinate position) -> d
         for (const Traveler& unit : side.travelers.units) {
             if (is_same(unit) && can_need(unit)) {
                 const int    damaged_cost = m_damaged_costs.get(unit.location);
-                const double rounds       = static_cast<double>(damaged_cost - costs.get(unit.location)) / static_cast<double>(unit.move_points);
-                delay += unit.worth * ((damaged_cost == Goal_costs::no_way) ? longest_delay : std::min(longest_delay, rounds));
+                const double turns        = static_cast<double>(damaged_cost - costs.get(unit.location)) / static_cast<double>(unit.move_points);
+                delay += unit.worth * ((damaged_cost == Goal_costs::no_way) ? longest_delay : std::min(longest_delay, turns));
             }
         }
     }

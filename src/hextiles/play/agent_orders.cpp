@@ -36,22 +36,20 @@ void Agent_orders::clear()
     m_ordered .clear();
     m_sentries.clear();
     m_skips   .clear();
-    m_round_count = 0;
-    m_turn        = 0;
-    m_round       = 0;
+    m_own_turn_count = 0;
+    m_turn           = 0;
 }
 
 void Agent_orders::on_view(std::vector<std::string>& out_news)
 {
     const Player_view& view           = *m_control.get_view();
     const bool         is_own         = view.current_player == view.player;
-    const bool         is_round_start = is_own && ((view.turn != m_turn) || (view.round != m_round));
-    if (is_round_start) {
-        m_turn  = view.turn;
-        m_round = view.round;
-        ++m_round_count;
+    const bool         is_turn_start  = is_own && (view.turn != m_turn);
+    if (is_turn_start) {
+        m_turn = view.turn;
+        ++m_own_turn_count;
         m_ordered.clear();
-        std::erase_if(m_skips, [this](const Skip& skip) -> bool { return skip.round < (m_round_count - 1); });
+        std::erase_if(m_skips, [this](const Skip& skip) -> bool { return skip.own_turn < (m_own_turn_count - 1); });
     }
     std::erase_if(m_sentries, [this, &view, &out_news](Sentry& sentry) -> bool { return !update_sentry(view, sentry, out_news); });
 }
@@ -106,7 +104,7 @@ auto Agent_orders::skip(const unit_id_t unit) -> Skip_result
     const bool         is_second       = std::any_of(
         m_skips.begin(),
         m_skips.end(),
-        [this, unit](const Skip& skip) -> bool { return (skip.unit == unit) && (skip.round < m_round_count); }
+        [this, unit](const Skip& skip) -> bool { return (skip.unit == unit) && (skip.own_turn < m_own_turn_count); }
     );
     if (is_second && !has_other_order) {
         set_sentry(unit);
@@ -115,7 +113,7 @@ auto Agent_orders::skip(const unit_id_t unit) -> Skip_result
     m_control.skip_unit(unit);
     add_order(unit);
     if (!has_other_order) {
-        m_skips.push_back(Skip{.unit = unit, .round = m_round_count});
+        m_skips.push_back(Skip{.unit = unit, .own_turn = m_own_turn_count});
     }
     return Skip_result::skipped;
 }
@@ -166,7 +164,7 @@ auto Agent_orders::can_make_something(const Unit& city) const -> bool
     const int technology = get_usable_technology(m_control.get_view()->technology, m_control.get_known_state().parameters.technology_factor);
     for (unit_t type = 0; type < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++type) {
         const Unit_type& product = m_tiles.get_unit_type(type);
-        if (can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, product, city.location) && (product.tech_level <= technology)) {
+        if (can_be_produced_at(m_tiles, state.map, product, city.location) && (product.tech_level <= technology)) {
             return true;
         }
     }

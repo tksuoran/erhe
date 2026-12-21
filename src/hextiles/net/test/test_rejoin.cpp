@@ -62,7 +62,7 @@ protected:
         parameters.land_city_count       = 3;
         parameters.minimum_city_distance = 2;
         parameters.starting_city_count   = 1;
-        parameters.protection_turn_count = 100; // many rounds in a turn
+        parameters.protection_turn_count = 100; // no attacks
         ASSERT_NO_FATAL_FAILURE(join("Ann"));
         raw = &add_raw();
         raw->send(encode(make_join("Raw")));
@@ -90,17 +90,17 @@ protected:
         const std::size_t update_size  = encode(View_update{}).size(); // the smallest there is
         std::size_t       sent_count   = 0;
         std::size_t       answer_count = 0;
-        const auto        count_round  = [this, &answer_count](uint32_t, const Command_result result) -> void {
+        const auto        count_end    = [this, &answer_count](uint32_t, const Command_result result) -> void {
             ++answer_count;
-            round_count += (result == Command_result::ok) ? 1 : 0;
+            end_count += (result == Command_result::ok) ? 1 : 0;
         };
-        host       .set_result_handler(count_round);
-        clients[0]->set_result_handler(count_round);
-        while (((sent_bytes + (round_count * update_size)) < all_bytes) || (answer_count < sent_count)) {
+        host       .set_result_handler(count_end);
+        clients[0]->set_result_handler(count_end);
+        while (((sent_bytes + (end_count * update_size)) < all_bytes) || (answer_count < sent_count)) {
             ASSERT_LT(std::chrono::steady_clock::now(), deadline);
             for (Session* const session : {static_cast<Session*>(&host), static_cast<Session*>(clients[0].get())}) {
                 const Player_view& view    = *session->get_view();
-                const bool         goes_on = (sent_bytes + (round_count * update_size)) < all_bytes;
+                const bool         goes_on = (sent_bytes + (end_count * update_size)) < all_bytes;
                 while (goes_on && (view.current_player == view.player) && (session->send_command(End_round_command{}) != no_request)) {
                     ++sent_count;
                 }
@@ -127,7 +127,6 @@ protected:
             if (update != nullptr) {
                 ++update_count;
                 raw_view.turn           = update->update.turn;
-                raw_view.round          = update->update.round;
                 raw_view.current_player = update->update.current_player;
             }
             if (result != nullptr) {
@@ -141,7 +140,6 @@ protected:
     {
         return
             (raw_view.turn           == host.get_view()->turn) &&
-            (raw_view.round          == host.get_view()->round) &&
             (raw_view.current_player == host.get_view()->current_player);
     }
 
@@ -155,7 +153,7 @@ protected:
     std::string             raw_token;
     Player_view             raw_view;     // only the public values
     std::vector<Raw_result> raw_results;
-    std::size_t             round_count {0};
+    std::size_t             end_count   {0};
     std::size_t             update_count{0};
 };
 
@@ -505,8 +503,8 @@ TEST_F(Rejoin, a_view_update_waits_for_room_in_the_queue)
     );
     EXPECT_FALSE(raw->is_closed());
     EXPECT_FALSE(host.is_away(2));
-    EXPECT_LT(update_count, round_count) << "the queue was never full, so nothing was tried again";
-    RecordProperty("rounds",  static_cast<int>(round_count));
+    EXPECT_LT(update_count, end_count) << "the queue was never full, so nothing was tried again";
+    RecordProperty("ends",    static_cast<int>(end_count));
     RecordProperty("updates", static_cast<int>(update_count));
 }
 
@@ -571,7 +569,7 @@ TEST_F(Rejoin, waiting_results_are_gone_with_their_connection)
             [this, &client]() -> bool {
                 return
                     (client.get_session_state() == Session_state::closed) ||
-                    ((client.get_view() != nullptr) && (client.get_view()->turn == host.get_view()->turn) && (client.get_view()->round == host.get_view()->round));
+                    ((client.get_view() != nullptr) && (client.get_view()->turn == host.get_view()->turn) && (client.get_view()->current_player == host.get_view()->current_player));
             }
         )
     );

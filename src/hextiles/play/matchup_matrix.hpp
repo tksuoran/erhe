@@ -38,7 +38,7 @@ class Matrix_setup
 public:
     Side_setup  attacker;
     Side_setup  defender;
-    Attack_kind kind{Attack_kind::close}; // ranged: all shots of one round
+    Attack_kind kind{Attack_kind::close}; // ranged: all shots of one turn
 
     auto operator==(const Matrix_setup& other) const -> bool = default;
 };

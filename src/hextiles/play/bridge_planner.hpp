@@ -17,7 +17,7 @@ class Tiles;
 class Bridge_project
 {
 public:
-    double                       value{0.0}; // worth times the rounds saved
+    double                       value{0.0}; // worth times the turns saved
     Tile_coordinate              bank;       // on the side from where the units come; the first bridge needs an end there
     std::vector<Tile_coordinate> hexes;      // of the bridges, the one at the bank first
 };

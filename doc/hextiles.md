@@ -53,12 +53,12 @@ when the host leaves, so a host who is out of the game stays until it is over.
 | Host Game | Name, port, number of players, whether an invitation is required and how players elsewhere reach the game, parameters and map of the game; the lobby |
 | Join Game | Name, address and port, or an invitation; the lobby; the games to come back to |
 | Map | What the player knows of the map: hexes out of sight are darker, unexplored ones black |
-| Game | Whose turn it is, the turns left, End Round (it asks first when a city produces nothing, and a click on the name of one goes there), who is away or out, Resign, Battle Oracle, Leave Game |
+| Game | Whose turn it is, the turns left, End Turn (it asks first when a city produces nothing, and a click on the name of one goes there), who is away or out, Resign, Battle Oracle, Leave Game |
 | Replay | For a host that observes: where it is in the game, the pace and whose eyes ("Observing a game") |
 | Selection | The selected hex and its units, also the carried ones, with hit points (hp), move points (mp) and fuel (fu); production and name of a city; capturing a city, loading and unloading, hiding, building and disbanding |
 | Reports | What happened; a click shows the place |
 | Units | All units but the cities, with their condition and the values of their types; a click on a header sorts, a click on a unit goes there. The Units button of the Game window opens it |
-| Cities | All cities with what they produce, how much of it is done and the rounds until it is ready; the Cities button opens it |
+| Cities | All cities with what they produce, how much of it is done and the turns until it is ready; the Cities button opens it |
 | Messages | What the players write to each other ("Messages") |
 | Battle Oracle | What every unit type does to every other one ("Battle oracle window") |
 
@@ -86,11 +86,11 @@ had when the player last saw its hex (`Known_terrain::city_names`), so a new nam
 | Right click on a neighbor hex | Moves, attacks (red marker) or unloads a carried unit |
 | Right click on an enemy in range (violet hex) | Fires at it; a shot that the rules refuse gives the reason and moves nobody |
 | Shift and right click | Fires at any explored hex in range, also without an enemy in sight |
-| Right click on another hex | Move-to: goes there step by step, also in the next rounds |
+| Right click on another hex | Move-to: goes there step by step, also in the next turns |
 | Right click on the hex of the unit, X | Cancels the move-to, wakes the unit |
 | Keypad 7 8 9 1 2 3, or Insert Home Page Up Delete End Page Down | Moves in that direction |
 | Left, Right | Previous and next unit that can act: move, attack, or fire at an enemy in sight; the map centers on it |
-| Space, F | Skip for this round, sentry until it wakes up |
+| Space, F | Skip for this turn, sentry until it wakes up |
 | H | Hides or dives, and comes up again |
 | R, T, B, C, P | Builds a road, a fortress, a bridge, a field, plain |
 | Right drag | Moves the map with the pointer: to the right when the mouse goes to the right |
@@ -110,7 +110,7 @@ The View menu of the menu bar has what else the map shows, all on at first but t
 
 | View | Shows |
 | --- | --- |
-| Move Point Marks | A light blue dot in the upper left corner of each own unit that can still move in this round: it has the move points for a step, or an attack, that it could take now, and does not build. Skipped units and those on sentry or on their way have it too. A hex with several units has it when any of them can. Nobody has one during the rounds of others |
+| Move Point Marks | A light blue dot in the upper left corner of each own unit that can still move in this turn: it has the move points for a step, or an attack, that it could take now, and does not build. Skipped units and those on sentry or on their way have it too. A hex with several units has it when any of them can. Nobody has one during the turns of others |
 | Health Bars | The hit points of each own unit, from green over yellow to red. A hex with a city has the bar of the city, and one with several units that of the one with the smallest share left. Enemies in sight have bars in a game with Show Enemy Health. An observer and a replay show the bars of all units whose hit points the view has |
 | City Production | On each own city that makes something, the image of the product in half size, on black in place of the windows of the city, and above the health bar an amber bar for how much of it is done; it is full while the product waits for room. A selected unit in the city covers both. An observer and a replay show those of all cities |
 | City Names | The names of the known cities, also of the free ones, below their hexes; an observer and a replay show those of all. They are left out where the text would be smaller than 9 pixels, below a zoom of 1.5 |
@@ -138,15 +138,15 @@ left, and coming up gives none back. The unit stays hidden, also on sentry or on
 hide and when it is loaded. A hidden unit on foot has too few move points for forest, swamp and mountains: it comes up first, or leaves over open terrain.
 
 A unit builds in the hex where it stands (rule R17 of [plans/hextiles_features.md](plans/hextiles_features.md)), with the keys above or the buttons of the
-Selection window, which show the rounds it takes; a button that is off tells why. Every ground unit builds a fortress, and all but
-Light AA and Coast Gun plain; a Settler also builds roads and fields, and only Engineers bridges. Roads and plain are there at once, a field after 1 round (3 where no fortress can stand), a fortress after 2 and a bridge after 3 own rounds. Building costs no move
+Selection window, which show the turns it takes; a button that is off tells why. Every ground unit builds a fortress, and all but
+Light AA and Coast Gun plain; a Settler also builds roads and fields, and only Engineers bridges. Roads and plain are there at once, a field after 1 turn (3 where no fortress can stand), a fortress after 2 and a bridge after 3 own turns. Building costs no move
 points. A unit that builds is not asked for orders; hiding and sentry go with it, and moving, attacking, firing, being loaded, capturing or building something else ends the work. Reports tell
 the owner when it is done, when it was ended, and why it could not be finished. A road costs few move points, a fortress doubles the defense of ground units, and a bridge on coast lets heavy ground units pass. A bridge needs a road, city,
 fortress or bridge in a neighbor hex, which gives its direction; two of them opposite to each other come first. Nothing is built in a hex where another unit, such as a ship under a bridge, could not stay.
 
 Disband in the Selection window asks first, and then removes the unit for good with its cargo. It frees a place at the limit of 240 units.
 
-Reports marked New came during the turns of the others; End Round marks them as read. The controls above them play these turns again ("The turn recap").
+Reports marked New came during the turns of the others; End Turn marks them as read. The controls above them play these turns again ("The turn recap").
 
 Units slide from hex to hex, and an explosion plays on each unit that was damaged or destroyed. Nothing waits for that: a click on the
 map or a key of the game ends what still runs, and the next move of a unit joins its slide. The selected unit pulses: full opacity
@@ -162,9 +162,9 @@ the living player with the most cities wins, with equal cities the one with the 
 The Game window shows the turns left and how many cities the player has itself; who has the most is not told while the game runs. At the end everybody sees the reason and the cities and units of each player. Who observes sees them always.
 
 A city produces only types that can enter at least one of its neighbor hexes (rule R6 of [plans/hextiles_mvp.md](plans/hextiles_mvp.md)): no ships in a city without water beside it, and no land units in one
-that only water surrounds. The list of products shows the others as "no way out of the city". The rule is `Game_parameters::production_rule`; a game recorded before it goes on without it.
+that only water surrounds. The list of products shows the others as "no way out of the city".
 When the product of a city is changed, half of the progress is lost for a type that moves in the same way (air, ground, sea, underwater), and all of it for any other type and for None. The list of
-products tells what each keeps. The rule is `Game_parameters::progress_rule`; a game recorded before it goes on with all of the progress.
+products tells what each keeps.
 
 Show Enemy Health of Host Game, off at first, is rule R22 of [plans/hextiles_features.md](plans/hextiles_features.md): every player sees the hit points of the enemy units in sight, as health bars on the map and as
 numbers in the Selection window, and the odds and the bot count with them. The lobby tells it to the players. It is a parameter of the game (`Game_parameters::enemy_health`), so a game that goes on from its recording keeps it.
@@ -174,7 +174,7 @@ numbers in the Selection window, and the odds and the bot count with them. The l
 The button Messages in the Game window opens the window in which the players write to each other (rule R20 of [plans/hextiles_features.md](plans/hextiles_features.md)); beside it is the number of new ones. A message goes to
 all or to one player, has at most 200 characters, and can be written at any time, also in the turn of another player, by one who is out and after the game. Enter or Send sends it, and the line
 stays ready for the next one; no key acts on the game while it is edited. Who gets a message has it at once, and one who is away when it comes back. The newest stand on top, and those marked New count as read when the pointer
-or the keyboard is in the window. A player can send 10 in a round, where each round of anyone counts, and 1000 in a game; the window tells why one was not sent.
+or the keyboard is in the window. A player can send 10 in a turn, of anyone, and 1000 in a game; the window tells why one was not sent.
 
 A message to one player is seen by the two, and by who observes the game or opens its recording. Bots ignore messages.
 
@@ -242,7 +242,7 @@ What was built is terrain: `Known_terrain` of every player who sees a changed he
 something is being built, is told to the owner only: `Unit::building` is in no `Enemy_unit`, and the events `building_finished` and `building_ended` (with the `Building` as the amount and
 the reason as the cause) are seen by the owner alone. An enemy sees also the new shape of a visible road that joins one out of its sight.
 
-`core/building.hpp` has the rule and the one table of what is built: the flags, the rounds and the terrain; `change_terrain()` is the one place where the terrain of a running game changes, for buildings and for damage. `place_terrain()` (`core/tiles.hpp`) puts the terrain into the map with the shape that its terrain
+`core/building.hpp` has the rule and the one table of what is built: the flags, the turns and the terrain; `change_terrain()` is the one place where the terrain of a running game changes, for buildings and for damage. `place_terrain()` (`core/tiles.hpp`) puts the terrain into the map with the shape that its terrain
 group has for the neighbors, the same one that the map editor makes, and fits those neighbors whose link to the hex changes: roads join roads, cities, fortresses and bridges, also over the edge of the map,
 and a forest closes where a part of it was cleared. Only shapes change there, so no neighbor becomes another terrain, unlike in `update_group_terrain()` of the editor, which can make a peak of a mountain.
 
@@ -252,7 +252,7 @@ the rules could not run on the view, such as a carried unit without its carrier,
 Joining and rejoining send the hash of the definitions that the client has. When the game of the host has others, the host sends their texts
 (`Definitions_message`) before the welcome, or before the start of the game after a rejoin, and the client plays with them ("Definitions").
 
-The messages have a version (`protocol_version`, now 15); the host refuses a player with another one. `Join_message` has the
+The messages have a version (`protocol_version`, now 16); the host refuses a player with another one. `Join_message` has the
 `Seat_kind` of the player: `human`, `agent` or `bot`. The lobby and the start of the game, also after a rejoin, tell every player the
 kind of each seat and the `Host_role`. A kind is what the client says of itself; the host can not prove it.
 
@@ -261,7 +261,7 @@ commands, needs no name, and every player is a connection, so player 0 is the fi
 joins as `human`.
 
 A game is over when `Game_state::winner` is set. `get_win_reason()` tells why (`last_player` or `turn_limit`: then somebody else is still in), and `Player_view::player_counts` has the cities and units of
-each player from that moment on and is empty before; only `make_full_view()` has them always. The event `game_won` has the cause `turn_limit` when the limit decided. The game stays in the turn that the limit ended: no other round begins.
+each player from that moment on and is empty before; only `make_full_view()` has them always. The event `game_won` has the cause `turn_limit` when the limit decided. The game stays in the turn that the limit ended: no other turn begins.
 
 ## Invitations
 
@@ -342,8 +342,8 @@ The protocol, the leases and what is taken from the router are in [erhe/net.md](
 ## Messages between players
 
 Rule R20 is served by the host alone: no message is in the state, the rules, a view or a hash. `Session::send_message()` sends one with a request; `Host_session::take_message()` checks the text (`is_valid_player_message()`:
-1 to 200 characters of UTF-8 without control characters, and not only spaces), the receiver (another player of the game, also one who is away or out), and the limits `max_round_message_count` and `max_game_message_count`, records it,
-delivers it to the receivers and to its sender, and answers with a `Message_result`. The count of a round starts again with each round of anyone. An invalid text is refused with an answer, unlike an invalid note, and only what is no message of the protocol ends the connection.
+1 to 200 characters of UTF-8 without control characters, and not only spaces), the receiver (another player of the game, also one who is away or out), and the limits `max_turn_message_count` and `max_game_message_count`, records it,
+delivers it to the receivers and to its sender, and answers with a `Message_result`. The count starts again with each turn of anyone. An invalid text is refused with an answer, unlike an invalid note, and only what is no message of the protocol ends the connection.
 
 `Player_message::number` counts the messages that the one player wrote or got, so it tells nothing of those between others. After a rejoin the host sends the newest 200 (`max_resent_messages`) of the game again with the same numbers: the program of the player
 can have lost some with the connection, or be a new one. `Player_control` keeps which number was read, and `State_text` which one an agent was told.
@@ -352,10 +352,9 @@ can have lost some with the connection, or be a new one. `Player_control` keeps 
 
 ## Turn time limit
 
-`Host_settings::turn_limit` is the time of one turn (`Game_parameters::max_turn_count` is the turn limit of the game) for a seat whose kind is not `human`: 60 seconds, 0 is none. It covers all
-the rounds of the turn (rule R4) together and counts from the first round. When it has run out, `poll()` ends the current round
-and every later round of that turn at once, each with `End_round_command` issued as `Command_issuer::host`, so the recording
-marks them. A seat that sent no command message in three such turns in a row is resigned with `Resign_command` issued by the
+`Host_settings::turn_limit` is the time of one turn (`Game_parameters::max_turn_count` is the turn limit of the game) for a seat whose kind is not `human`: 60 seconds, 0 is none. It counts
+from the start of the turn. When it has run out, `poll()` ends the turn with `End_round_command` issued as `Command_issuer::host`, so the recording
+marks it. A seat that sent no command message in three such turns in a row is resigned with `Resign_command` issued by the
 host. Any command message is a sign, also a refused one, and it starts the count again; a seat that is only slow plays on. A seat
 that is away is under the same rule. A `human` seat never has a limit, in either host role, and nothing runs after the game has
 a winner. A command that arrives after the host ended the turn is refused as `not_current_player`; one that arrives in the next
@@ -364,21 +363,20 @@ turn of its seat is executed as that turn's command, since the host can not tell
 `Host_settings::clock` gives the time to every timeout of the host (join, alive signs and this limit); empty is
 `steady_clock::now()`, and a test sets it to move time without waiting.
 
-`Turn_limit_message` goes to the player whose round begins, also after a rejoin: the seconds left of its turn, or `no_turn_limit`
+`Turn_limit_message` goes to the player whose turn begins, also after a rejoin: the seconds left of its turn, or `no_turn_limit`
 (-1) for a seat without a limit. The client checks the range 0 to `max_turn_limit_seconds`.
 `Session::get_turn_seconds_left()` of a client counts down from it, and is empty when it is not the player's turn or the seat has no limit.
 
 ## Observing a game
 
-1. In Host Game choose Observe. This also chooses One Land Mass and 2 protected turns, which give every turn one round, unless something
-   else was set before.
+1. In Host Game choose Observe. This also chooses One Land Mass and 2 protected turns, unless something else was set before.
 2. Open the lobby. Add Bot fills places with bots; others join from any computer. Start needs two players.
 3. The whole game is shown as it goes on, with all units. The Replay window below the map has everything else:
 
 | Control | Does |
 | --- | --- |
-| < Turn, < Round, < Command | Back to the beginning of the turn of all players, of the round of one, or by one command; again: the one before it |
-| Command >, Round >, Turn > | Forward, up to what has happened so far. Every step pauses |
+| < Turn, < Player, < Command | Back to the beginning of the turn of all players, of the turn of one, or by one command; again: the one before it |
+| Command >, Player >, Turn > | Forward, up to what has happened so far. Every step pauses |
 | Play, Pause | The game of the players goes on during a pause |
 | Live | Jumps to what happens now and plays on. In an opened recording nothing is live and the button is End, to the last command |
 | 4 per second | The commands shown in a second: 1, 4, 16, 64, or as they come |
@@ -394,7 +392,7 @@ away and who is out. There is no map, no Replay window and no item for it in the
 long as the `Replay`. `Game::update()` gives it the time. Several commands that are due in one frame make one change of the view, and a paused
 replay does nothing. The host tells it of each new command, note and message (`Host_session::set_recording_handler()`, `on_recording_grew()`); it
 does not look for them itself. Playing and the steps forward are animated ("Animation"); a jump, a drag on the timeline, a step back and a
-change of the eyes show the new position at once. A step forward by round or turn is one way, of which the last 64 commands are animated. Reports are made from the recorded events for the chosen view; after a jump or a step back they cover the last 300
+change of the eyes show the new position at once. A step forward by the turn of a player or of all is one way, of which the last 64 commands are animated. Reports are made from the recorded events for the chosen view; after a jump or a step back they cover the last 300
 commands. Every time `Replay_control` opens, it starts at the beginning with the whole map.
 
 ## Definitions
@@ -434,7 +432,7 @@ the lock), the file is not a recording, its format version or `rules_version` is
 shows the game in the windows of observing (Replay, map, Selection, Reports) with no session and no host; Close Recording in the
 Game window, or Back to Menu, returns to the menu. A game that was observed live is in the list when the host has closed it.
 
-The timeline of the Replay window shows the whole recording: a tick for each turn, a band in the color of the player whose round it
+The timeline of the Replay window shows the whole recording: a tick for each turn, a band in the color of the player whose turn it
 is, and a lane each for battles (ranged attacks too), captures and eliminations. A click or a drag on it goes to that position. During a drag the map follows and the
 reports are made once, when the drag ends. The buttons < Battle, Battle >, < Capture, Capture >, < Elimination and
 Elimination > jump to the position after the previous or next such command. A click on a report goes to its position; players' notes
@@ -444,7 +442,7 @@ for the drawing are made again only when the width, the end or the count of the 
 
 The file is JSON Lines, one object per line with a `type`, flushed after each line, in the format `recording_format_version`
 (`net/recording_file.hpp`): `header` (the format version, `rules_version`, the hash of the definitions, the start time, the players, the role of the host,
-the parameters, the map and the text of the definition files; a file without `max_turn_count` has no turn limit, one without `enemy_health` hides the health of enemies, one without `production_rule` lets a city produce any type, one without `progress_rule` keeps the progress of a city for any product, in one without `city_name_rule` only the start cities of the players have names), `command` (the player, who issued it, the command, its events),
+the parameters, the map and the text of the definition files;), `command` (the player, who issued it, the command, its events),
 `note`, `message` (the player, the receiver, the position, the text), `turn_end` (the number of the command, the turn, the state hash and the counts of cities and units of each player) and `end`
 (the winner, the `reason`, which is `last_player` or `turn_limit`, the turn, the number of commands). The file mode is 0600 and the writer holds an exclusive OS lock (`flock`;
 `LockFileEx` on Windows, whose code is not compiled on Linux) for as long as the host session is open; the lock of a killed process
@@ -466,7 +464,7 @@ Every game is saved as it is played. A recording without a winner goes on where 
 3. Drop stops the wait for a player. The seat starts away, as a lost connection leaves it ("Away players"), and its player can still take it later with Join Game and the old name. Who was out of the game is not waited for.
 4. Start, when nobody is waited for. Without a window (`--headless --continue`) the game starts by itself then, and a file that can not go on ends the program with the reason.
 
-The turn goes on at the last command. What the state does not hold starts again: skips, sentries, move-to orders, the messages of the round, the time of the turn, and what a bot remembered of its enemies. The messages of the old
+The turn goes on at the last command. What the state does not hold starts again: skips, sentries, move-to orders, the messages of the turn, the time of the turn, and what a bot remembered of its enemies. The messages of the old
 game are there again, and the counts of notes and messages of a whole game go on.
 
 `load_continued_game()` (`net/continued_game.hpp`) reads the file and replays it to its end. It refuses one that is still being played, has other rules, has definitions that can not be read, has a command or a state hash that does not fit, or has a winner, also when the
@@ -485,7 +483,7 @@ player needs to take a seat, as in every lobby.
 `Host_session::get_live_recording()` gives the recording of the running game, also after its end until the host closes it, when the
 host is an observer and no seat is `human`, whether that player is away or out. Otherwise it is nullptr. It is the only way from
 the state of the host to a screen: the other accessors give the view of the host's own player, what the lobby shows, and with
-`get_public_status()` what every player's view has (turn, round, current player, who is out, the winner). The trust
+`get_public_status()` what every player's view has (turn, current player, who is out, the winner). The trust
 is in the person at the host, whose program knows the seed of any game: the gate makes sure that the program holds no seat
 while it observes, and every player sees in the lobby that the host observes.
 
@@ -518,7 +516,7 @@ executes the commands again, from the nearest of its keyframes: at most 256 copi
 commands, and for twice as many each time the limit is reached. A recording is untrusted. A header that does not fit the
 definitions it is replayed with, or the rules of this program, gives a replay without a game, and the replay ends before a command that the rules refuse, that causes other
 events than the recorded ones, or after which the state hash differs; `get_error()` tells why. A changed command that
-causes no event can show only in the hash at the end of its turn. The index of a replay has the turn, the round, the current
+causes no event can show only in the hash at the end of its turn. The index of a replay has the turn, the current
 player and the kinds of events of each command passed so far.
 
 `make_player_view()` makes the view of one player of a replayed state. `make_full_view()` (`core/full_view.hpp`) makes a view
@@ -529,9 +527,9 @@ from it.
 
 `Bot` (`play/bot.hpp`) plays one seat from its `Player_view` only: `on_view()` takes each view that arrives, also during the turns
 of the others, so that the bot knows the damage it did while it defended; `next_command()` gives one command, `on_result()`
-takes the answer, and a refused command makes its unit done for the round. It checks each command with
+takes the answer, and a refused command makes its unit done for the turn. It checks each command with
 `Known_state::check()` and takes its ways from a `Route_planner` ("Ways"); its random choices come from its own `Random`, seeded
-from the bot seed and the player. A round ends after at most 8 commands per unit. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
+from the bot seed and the player. A turn ends after at most 8 commands per unit. `Bot_settings` (`play/bot_settings.hpp`) has the policy for attacks, the policy for production and
 the worths and distances they use.
 
 `Bot_player` (`play/bot_player.hpp`) is a `Client_session` and a `Bot`: it joins as a client with the kind `bot`, in the process of
@@ -541,7 +539,7 @@ How it uses ways, each a value of `Bot_settings`; `make_distance_settings()` is 
 
 - `path_mode`: with `avoid_terrain_damage` it goes around terrain that takes hit points, and a step that could destroy the unit is no step.
 - `target`: with `by_way` the nearest of the free cities, unexplored hexes, hexes beside an enemy and hexes to fire from is the one with the best way, and what has no way is no
-  target. An enemy is worth what the attack promises, divided by the rounds of the way plus `gather_rounds`. With `by_distance` the distance decides.
+  target. An enemy is worth what the attack promises, divided by the turns of the way plus `gather_turns`. With `by_distance` the distance decides.
 - `home`: with `by_way` a unit goes to the own city with the best way that has room for it. A unit with a fuel tank turns back when the next step would leave less than the steps of its way
   home and 2 more; one that can not get home any more goes on with the fuel it has. With `by_distance` it takes the nearest city and the distance to it.
 
@@ -552,8 +550,8 @@ Attacks, with `Attack_policy::oracle`:
 
 - `Attack_valuation` gives what an attack is worth: the expected production time destroyed less the one lost, with the
   battle oracle for everyone in both hexes (exact for one against one, 24 samples otherwise; results are kept for the
-  round). A city counts 40, and the last unit of a player 40 more than its production time. Damage on a survivor counts
-  as its share of the hit points; damage on a unit in its own city only beyond what it repairs in a round (rule R5).
+  turn). A city counts 40, and the last unit of a player 40 more than its production time. Damage on a survivor counts
+  as its share of the hit points; damage on a unit in its own city only beyond what it repairs in a turn (rule R5).
 - The units next to a target and those that can fire at it are valued as a group, first the shots, which lose nothing, then the
   attacks one after another, the best first. So two attacks that do nothing alone can pay together. Before each command the bot
   makes the first shot or attack of the best group that promises more than 0.5, or 0.1 when it begins with a shot, and values
@@ -574,7 +572,7 @@ the best has the highest sum over the enemy types seen: what it destroys for its
 new units, weighted by the production time of the enemies of the type that it can come next to, and less when own units
 answer that type already. With `Production_plan::all_cities` (the default) what the other cities make counts as own units too,
 and a score is divided by 1 + 2 times the share of the other cities that make the type (`product_spread`), so the cities spread
-the types among them; `per_city` counts the units only. A type that can fire is also valued by the shots of a round, with half of the attacks on it, and the
+the types among them; `per_city` counts the units only. A type that can fire is also valued by the shots of a turn, with half of the attacks on it, and the
 better of the two counts. While no enemy was seen, all types count the same. The progress that a change of the
 product loses (rule R6) counts as production time of the new type. With `Product_change_policy::clearly_better` a city whose
 product serves its need changes it only where the change loses no progress, as when a unit is finished or the new type moves
@@ -583,32 +581,32 @@ a city for which no type scores keeps what it makes. `any_better` changes for an
 
 Hiding, disbanding and shelling are values of `Bot_settings` too; `make_plain_settings()` is the bot without them, and without crossing water.
 
-- Hiding, with `Stealth_policy::when_it_pays` (rule R16). After the moves of the round a unit hides, or a submarine dives, when the terrain allows it and an enemy that was seen in this turn or
-  the last one can come next to it or fire at it in its next round and wins against it by the oracle. A unit that alone sees an enemy in the range of an own gun stays up. Terrain with
+- Hiding, with `Stealth_policy::when_it_pays` (rule R16). After the moves of the turn a unit hides, or a submarine dives, when the terrain allows it and an enemy that was seen in this turn or
+  the last one can come next to it or fire at it in its next turn and wins against it by the oracle. A unit that alone sees an enemy in the range of an own gun stays up. Terrain with
   a city allows no hiding, so the guards of cities are never low.
-- A hidden unit comes up at the start of a round when no enemy that it remembers is a danger any more, so that it sees and moves further. It remembers an enemy for 3 rounds. When it comes
-  up and finds the enemy still there, it hides again in the same round and waits twice as long before it looks again. While an enemy that was seen in this turn or the last one is a danger, a unit hidden on land leaves its hex only to
+- A hidden unit comes up at the start of a turn when no enemy that it remembers is a danger any more, so that it sees and moves further. It remembers an enemy for 3 turns. When it comes
+  up and finds the enemy still there, it hides again in the same turn and waits twice as long before it looks again. While an enemy that was seen in this turn or the last one is a danger, a unit hidden on land leaves its hex only to
   capture a city or to go home; it still attacks from where it is.
 - The bot values each attack and shot also with one of the units in its other mode, with the move points and the range of that mode, and changes the mode first when that promises at least 0.1 more. So a submarine
-  dives before it fires at a ship in range 3. Dived it sees only one hex, and it fires at enemies that were seen earlier in the same round, since they do not move in the round of the
+  dives before it fires at a ship in range 3. Dived it sees only one hex, and it fires at enemies that were seen earlier in the same turn, since they do not move in the turn of the
   bot. A submarine counts as dived when the bot looks for targets to go to and for what to produce. It also dives before a step that begins or ends in the reach of a stronger enemy.
 - Disbanding, with `Disband_policy::at_unit_limit` (rule R18). With 240 units a city whose product is ready waits. The bot then disbands the unit that is worth least where it is, one for each city that
   waits, when the product is worth more than 1.5 times as much. The worth is what the type destroys in the fights of `Production_planner`, not divided by its production time, because places are
   scarce then and not time; at the limit the cities choose what they build by the same measure. The last unit that can capture, the only defender of a city, a unit next to an
   enemy, one that builds and carriers with cargo stay.
 - Shelling, with `Shelling_policy::bridges` (rule R21). With the shots that are left after the moves it fires at a bridge that it sees and nobody is seen on, when the enemies lose more by it than the own
-  units. `Delay_valuation` (`play/delay_valuation.hpp`) measures this in rounds: for each land unit within 8 rounds of its goal, how much longer the way becomes without the bridge, at most 4 rounds,
+  units. `Delay_valuation` (`play/delay_valuation.hpp`) measures this in turns: for each land unit within 8 turns of its goal, how much longer the way becomes without the bridge, at most 4 turns,
   times a tenth of its production time. The goals of the enemies are the cities of the bot, those of its own units the enemies it remembers. A shot counts by its chance (`get_terrain_damage_chance()`).
-  Only a unit in an own city fires, or one with more than half of its ammunition and an own city within 2 rounds, and at most 12 shots go at one bridge in a game. Roads are left alone: a broken
-  one costs a unit a third of a round.
+  Only a unit in an own city fires, or one with more than half of its ammunition and an own city within 2 turns, and at most 12 shots go at one bridge in a game. Roads are left alone: a broken
+  one costs a unit a third of a turn.
 
 Building (rule R17) has three values of `Bot_settings`, `digging`, `roads` and `bridges` (`play/bot_building.cpp`); `make_settings_without_building()` is the bot without them.
 
 - A unit that stays in the open, can not hide and has no shots left digs in when an enemy that was seen in this turn or the last one can come and the oracle says that a fortress
-  takes more than 0.5 from the worth of its best attack. It stays up to 10 rounds while the danger lasts, unless an attack pays, and begins only once in that time in the same hex.
+  takes more than 0.5 from the worth of its best attack. It stays up to 10 turns while the danger lasts, unless an attack pays, and begins only once in that time in the same hex.
   When a unit leaves a fortress that an enemy within 2 hexes could take, it makes a plain of it first.
-- Roads follow `Way_traffic` (`play/way_traffic.hpp`): the ways of the land units, and of what each city produces in 20 rounds, to the nearest enemies that the bot remembers. A hex
-  is worth the rounds that a road saves them, times a tenth of their production time, less the nearer it is to the enemy, and nothing from the middle of the way on, since the
+- Roads follow `Way_traffic` (`play/way_traffic.hpp`): the ways of the land units, and of what each city produces in 20 turns, to the nearest enemies that the bot remembers. A hex
+  is worth the turns that a road saves them, times a tenth of their production time, less the nearer it is to the enemy, and nothing from the middle of the way on, since the
   enemies use roads too. A settler without a free city to take goes to such hexes, the best for its way first, and stays away from stronger enemies. A road takes no move points, so
   a settler also leaves one behind on its way to a free city, and other units make a plain of a desert or of broken land on such a way. Woods keep their cover.
 - Bridges come from `Bridge_planner` (`play/bridge_planner.hpp`): up to 3 hexes of shallow water that stop the heavy units or make their way much longer. Engineers build a fortress
@@ -625,12 +623,12 @@ Crossing water, with `Crossing_policy::when_land_is_taken` (`play/bot_transport.
 - Land has more units than it needs when its units are enough for its free cities, and when no enemy is there or the own units are worth three times as much. Its land units are cargo then, but for a guard, one for
   each free city, up to 4 explorers, and those nearest to the enemies there, worth three times as much as they. Cargo gathers at the port, which is the own city nearest to other land that has something to take, as soon as a
   carrier is there or in production. A city asks for units that capture only for the free cities of its own land.
-- Where cargo goes, in this order: to free cities without an enemy near, also one or two units, and to land whose cities nobody has found yet; to an own city on land where enemies are, with 10 units, or with 4 after 5 rounds;
+- Where cargo goes, in this order: to free cities without an enemy near, also one or two units, and to land whose cities nobody has found yet; to an own city on land where enemies are, with 10 units, or with 4 after 5 turns;
   in groups of at least 8, worth at least 1.5 times the enemies around the target, to land where enemies and no own city are; and when the way to all these is shorter from another own port, to that port. `Transport_planner`
-  ("Transport") compares ship, flight and parachute with the 2 nearest ships and the 2 nearest aircraft that are free, for the 3 nearest targets, and the fewest rounds win. One carrier takes at most 14 units, a crossing may take 30 rounds and a risk of
-  0.5, and a target whose way is closed is left alone for 10 rounds.
+  ("Transport") compares ship, flight and parachute with the 2 nearest ships and the 2 nearest aircraft that are free, for the 3 nearest targets, and the fewest turns win. One carrier takes at most 14 units, a crossing may take 30 turns and a risk of
+  0.5, and a target whose way is closed is left alone for 10 turns.
 - Each crossing is a `Transport`, which gives its commands before the other units decide. Units that have landed are ordinary units of the bot again. Units that are still aboard when a way closes get another target; without
-  one they stay aboard for 6 rounds while the carrier goes to a port, and then get out. Units of a transport are not disbanded, do not hide and do not attack; carriers are never disbanded.
+  one they stay aboard for 6 turns while the carrier goes to a port, and then get out. Units of a transport are not disbanded, do not hide and do not attack; carriers are never disbanded.
 - A city makes the carrier that the planner prefers. The bot wants one ship and one aircraft, and one more of each for 5 cities as long as 12 units wait for each, at most 10. An idle carrier goes to the nearest port and
   waits there.
 - What a city makes on land with more units than it needs: one of 2 ships that look for other land, while not all cities of the game are known; the cheapest type that captures, while more free cities are known overseas than
@@ -639,23 +637,23 @@ Crossing water, with `Crossing_policy::when_land_is_taken` (`play/bot_transport.
 - Within 10 units of the unit limit a lost unit makes room for a waiting product. An own unit then counts 0.2 of its production time in attacks, a crossing may have a risk of 0.8, and ships and aircraft are disbanded while
   land units are less than 0.65.
 - A coastal city without a defender makes one while a transport of an enemy was seen within 12 hexes in the last 3 turns.
-- In each command the bot asks either one transport or the planner one question, since each takes time, and at the end of a round all transports that still wait and at most two more questions. What is left waits for the next round.
+- In each command the bot asks either one transport or the planner one question, since each takes time, and at the end of a turn all transports that still wait and at most two more questions. What is left waits for the next turn.
 
 Carriers as air bases, with `Carrier_policy::air_base` (`play/bot_carriers.cpp`; off by default, since it has not won yet,
 `doc/plans/hextiles_bot_fleet.md`). An air base is a ship that carries aircraft (`cargo_types`) and loads outside cities:
 
 - The way home of an aircraft, and the point where it turns back, may end at an own air base with room (`Refuel_place::own_city_or_carrier`).
   After the moves an aircraft in or next to one goes aboard, where it is repaired, refueled and rearmed (rule R5).
-- At the start of a round an aircraft aboard that has three quarters of its hit points and full ammunition takes off towards the nearest
+- At the start of a turn an aircraft aboard that has three quarters of its hit points and full ammunition takes off towards the nearest
   remembered enemy that it can hurt and reach and come back from, to the neighbor hex of the carrier nearest to it.
 - An aircraft in an own city with no enemy in its reach flies to an air base with room from where one is.
-- An air base stays in a round in which aircraft took off from it, and while aircraft are out that are nearer to it than to an own city.
+- An air base stays in a turn in which aircraft took off from it, and while aircraft are out that are nearer to it than to an own city.
   Otherwise it goes to its station: a hex 3 hexes or more from the nearest remembered enemy and within half the reach of its aircraft,
   with no enemy within 2 hexes, the one with the best way.
 - A coastal city makes an air base while the own aircraft that one takes, also those in production, are 4 or more, the air bases are
   fewer than 1 and one more for each 12 aircraft (at most 3), and an enemy is out of their reach from every own city.
 
-Escorts, with `Escort_policy::warships` (`play/bot_escorts.cpp`; off by default, since it has not won yet): once in a round each ship
+Escorts, with `Escort_policy::warships` (`play/bot_escorts.cpp`; off by default, since it has not won yet): once in a turn each ship
 that carries the units of a transport, and each air base, gets the nearest free warship within 12 hexes (a ship of the sea battle
 type that attacks and carries nothing), which keeps it for the game. An escort goes to the neighbor hex of its ship with the best
 way and stays next to it; attacks and shots are its own as for every unit.
@@ -676,24 +674,24 @@ what was carried and lost, the cities that landed units took and the longest com
 see. The unit is an own one or one that could be (`make_possible_unit()`). `start()` takes the unit; each search happens when it is first asked for and is kept until the next `start()`,
 and one search (`Reach_map`) has the ways to all hexes.
 
-- `find_route()` gives a `Route`: the hexes, the most damage that the terrain can do (`get_way_damage()`), the rounds and the fuel at the end, and whether the unit can come back from there.
-  Rounds and fuel come from `follow_way()`, which follows the rules R5, R7 and R16 without their chances: the move points of each round in the mode of the unit, fuel for each hex but an own
-  city, fuel from an own city where a round begins, and the fuel that an aircraft loses in a round without a move. Where the tank is empty too early is `dry_hex`.
+- `find_route()` gives a `Route`: the hexes, the most damage that the terrain can do (`get_way_damage()`), the turns and the fuel at the end, and whether the unit can come back from there.
+  Turns and fuel come from `follow_way()`, which follows the rules R5, R7 and R16 without their chances: the move points of each turn in the mode of the unit, fuel for each hex but an own
+  city, fuel from an own city where a turn begins, and the fuel that an aircraft loses in a turn without a move. Where the tank is empty too early is `dry_hex`.
 - The way back (`find_way_back()`) leads to the nearest own city with room for the unit, and with `Refuel_place::own_city_or_carrier` also to an own carrier that takes its type and has the space.
   It is measured in steps, which is the fuel it needs (`Return_map`, one search from all these places). `return_hex` is the last hex of a way from where the unit can come back.
 - `Fuel_range` (`play/fuel_range.hpp`) has the two areas of the View menu, from one search with `Path_mode::least_fuel`, in which a step into an own city is free, and the `Return_map` to own cities and
   carriers. A ship comes as far as its fuel, an aircraft one hex less, since it is lost with the last of it. Fuel that the unit would take on its way does not count, nor what an aircraft loses when it stands still. A
   hex where another unit stands counts, and what is behind it only by a way around it. Unexplored hexes are outside. A carrier has room for the unit that it carries.
-- `get_weight()` and `get_rounds()` compare targets, and `find_path_to_city()` is the way home of the bot to a city, `find_path_home()` to the nearest place of the `Refuel_place` of `start()`, also a carrier.
+- `get_weight()` and `get_turns()` compare targets, and `find_path_to_city()` is the way home of the bot to a city, `find_path_home()` to the nearest place of the `Refuel_place` of `start()`, also a carrier.
 
 ## Transport
 
 `Transport_planner` (`play/transport_planner.hpp`) answers in values how carriers can bring units to a target, and `Transport` (`play/transport.hpp`) does it, one command at a time. Both know
 only a `Known_state` and an `Enemy_memory`.
 
-`update()` gets the state after each change. The planner keeps its searches while the turn, the round, the enemies, the own cities and the known terrain stay the same, so the same question for many targets
-and carriers is cheap. `find_carriers()` collects the carriers that may be used: own ones that are free, and each type that the technology allows in each own city with the rounds until it is
-made. `plan()` looks at one way, `plan_all()` at all three, and `find_best()` takes the open one with the fewest rounds and then the least risk.
+`update()` gets the state after each change. The planner keeps its searches while the turn, the enemies, the own cities and the known terrain stay the same, so the same question for many targets
+and carriers is cheap. `find_carriers()` collects the carriers that may be used: own ones that are free, and each type that the technology allows in each own city with the turns until it is
+made. `plan()` looks at one way, `plan_all()` at all three, and `find_best()` takes the open one with the fewest turns and then the least risk.
 
 - By ship: the units load anywhere beside water that the ship can be in, and land in a hex beside the ship from where the target can be reached. Aircraft use a ship as a base in the same way: they
   start when it is there, and it goes so near that they can fly to the target and back.
@@ -702,27 +700,27 @@ made. `plan()` looks at one way, `plan_all()` at all three, and `find_best()` ta
 
 A helicopter takes 5 of cargo space: light and heavy anti-aircraft guns, artillery and heavy guns fit, tanks do not.
 
-A `Transport_plan` has the carrier, where it loads (`load_hex`) and unloads (`unload_hex`), where the first unit lands, how many units a trip takes and how many trips there are. `landing_rounds`,
-`first_rounds` and `rounds` count until the last unit is ashore, the first one is at the target and the last one is; 1 is this round. They include the production of a carrier that has to be made, the
+A `Transport_plan` has the carrier, where it loads (`load_hex`) and unloads (`unload_hex`), where the first unit lands, how many units a trip takes and how many trips there are. `landing_turns`,
+`first_turns` and `turns` count until the last unit is ashore, the first one is at the target and the last one is; 1 is this turn. They include the production of a carrier that has to be made, the
 loading limit of rule R11, stops for fuel and the move points that a unit has left after it was loaded or unloaded: loading costs none, and a unit can walk, be loaded, be unloaded and
-walk on in one round. For one unit they are right while nothing happens on the way; in a group units get in the way of each other, so the last one can be later.
+walk on in one turn. For one unit they are right while nothing happens on the way; in a group units get in the way of each other, so the last one can be later.
 With an enemy in the target the way ends beside it.
 
-- Ways come from `Travel_field` (`play/travel_field.hpp`): the fewest rounds, with more for terrain that takes hit points and never into a hex that could destroy the unit.
+- Ways come from `Travel_field` (`play/travel_field.hpp`): the fewest turns, with more for terrain that takes hit points and never into a hex that could destroy the unit.
 - `risk` is the higher one of two chances: to lose the carrier on a trip, by the terrain and by enemies in the worst hex of its way, and to lose the first unit where it lands. `Danger_map` (`play/danger_map.hpp`)
-  has the chance for each hex: each enemy that was seen in this turn or the last one, and that can come next to the hex or fire at it in a round, attacks a new unit once, by the battle oracle. The caller
+  has the chance for each hex: each enemy that was seen in this turn or the last one, and that can come next to the hex or fire at it in a turn, attacks a new unit once, by the battle oracle. The caller
   gives the most risk that it takes; ways go around hexes with more.
 - Ships and aircraft keep the fuel to come back to an own city, and an aircraft for a ship to that ship. A ship with too little goes to a port first. Where its water has no own port, `can_return` is false and the
   fuel has to last for the way.
 - A closed way has a `Transport_obstacle`, the one that is nearest to a way among the carriers: no parachute, no carrier, no shore or city here or there, no connection, not enough fuel. A way that is
   `too_dangerous` has its values all the same.
 
-`Transport` gets an own carrier and the units, and what becomes of the units that are ashore (`Landed_units`): it takes them to the target, or they are free at once, as for the bot. `next()` gives a command, what it waits for in this round (`Transport_wait`), or its end (`Transport_end`); `get_text()` has the words. It sends the units and the
+`Transport` gets an own carrier and the units, and what becomes of the units that are ashore (`Landed_units`): it takes them to the target, or they are free at once, as for the bot. `next()` gives a command, what it waits for in this turn (`Transport_wait`), or its end (`Transport_end`); `get_text()` has the words. It sends the units and the
 carrier to the place to load, loads whoever is there, goes, unloads, comes back for those that did not fit, and takes the units ashore to the target, or as near as there is room. It plans again
-in each round and keeps its place to load unless another one is clearly better. Units that can not come are left behind (`get_left_behind()`). `needs_carrier()` is false when the carrier is free while units are still on their way on land;
+in each turn and keeps its place to load unless another one is clearly better. Units that can not come are left behind (`get_left_behind()`). `needs_carrier()` is false when the carrier is free while units are still on their way on land;
 an aircraft flies home before that. When the way is closed, an aircraft goes home with its cargo, and a ship stays where it is, so that the caller can ask for another target: the planner takes units
-that are aboard as they are. It ends after 3 rounds without a move, and in any case after three times the rounds of its plan and 12 more. After a command that the host refused, `on_refused()` closes the hex
-for the round.
+that are aboard as they are. It ends after 3 turns without a move, and in any case after three times the turns of its plan and 12 more. After a command that the host refused, `on_refused()` closes the hex
+for the turn.
 
 ## Texts for agents
 
@@ -733,7 +731,7 @@ no protocol and no process: the executable that serves the tools owns the sessio
 | --- | --- |
 | `get_rules()` | Made by `make_rules_text()` from the types and the parameters of the game: how to play a turn and what wins, what each kind of unit is for, the commands, how to read the texts, the rules, a row for each type that can be produced, for the cities and for each terrain |
 | `get_state(detail)` | The status line, the units and idle cities that need an order, news, and the rows of players, own cities, own units, enemies in sight and cities to take. The first text of a session is full; with `State_detail::changes` the later ones have only the rows that differ |
-| `get_moves("u7")` | For a unit: its neighbor hexes with the terrain, the cost, the damage the terrain can do and what a step there does, with the odds of an attack; what it can fire at with the odds of a shot; loading and capturing when possible now; the ways to rest, to cities to take, to enemies and to the edge of the explored map, each as a `goto` with its rounds. For a city: what it can make, the rounds for each, and what could never leave it |
+| `get_moves("u7")` | For a unit: its neighbor hexes with the terrain, the cost, the damage the terrain can do and what a step there does, with the odds of an attack; what it can fire at with the odds of a shot; loading and capturing when possible now; the ways to rest, to cities to take, to enemies and to the edge of the explored map, each as a `goto` with its turns. For a city: what it can make, the turns for each, and what could never leave it |
 | `look("12,5", radius)` | The units and the terrain within at most 8 hexes, grouped by terrain without the most common one |
 | `start_commands()`, `take_command_result()` | A line for each command, then the changes. The result is there at once or after some calls of `update()` |
 | `is_wait_over()` | Whether a tool that waits should return: the player has the turn and its orders have taken their steps, it is out, the game is over, or the connection is lost. The text to return, also at a timeout, is `get_state(State_detail::changes)` |
@@ -746,8 +744,8 @@ answers `not_in_game`.
 How the texts are written:
 
 - A row begins with its key (`u7`, `P2`, `15,6`); a title says the columns. What is full or normal is left out, and full move points and shots at the
-  start of a round are not told again, so a unit that only waits costs nothing. A product has the turn in which it is ready (`t12`, or `t2r3` in a
-  turn of several rounds), which stays the same from round to round.
+  start of a turn are not told again, so a unit that only waits costs nothing. A product has the turn in which it is ready (`t12`),
+  which stays the same from turn to turn.
 - A hex has its direction and distance from the unit in question: `15,6 SE3`. Players are `P1` to `P4`. Types are one word (`Mech_Inf`), and terrains of the
   same name with other values are numbered (`Plain2`) by `Agent_names`.
 - A city without hit points stays until its last defender is gone (`find_undefended_city()`). It is shown as `hp0/33 (falls with its last defender)`, never with a negative number: in the rows of own cities and enemies, in the first line of
@@ -763,7 +761,7 @@ How the texts are written:
 - With a turn limit the status line tells the turns left and how many cities the player has itself, `get_rules` who wins then, and the status line of a game that is over the reason and the counts of all players.
 - `get_moves` of a unit that can fire has the chance of a shot to damage terrain, for the nearest hex of each kind in range where the player sees nobody. The line of such a `fire` tells the terrain of the hex after the shot,
   or that the player does not see the hex; it is the same text for a shot that did nothing and for one that struck somebody unseen.
-- A unit that builds has what and the turn in which it is ready in its row (`builds fortress t14`). `get_moves` tells what a unit can build where it stands, with the rounds, and `get_rules` has in `b(...)` what each type
+- A unit that builds has what and the turn in which it is ready in its row (`builds fortress t14`). `get_moves` tells what a unit can build where it stands, with the turns, and `get_rules` has in `b(...)` what each type
   builds, and what the buildings are good for.
 - A player has at most `max_unit_count` (240) units and cities together, and what is ready in a city waits at that limit (`core/game_rules.cpp`). From `near_unit_limit` on the state has a
   row `UNIT LIMIT: 219 units + 21 cities of 240: 180 Infantry, 30 Panzer, 9 Mech_Inf` with the five most numerous types and the count of the others. At the limit it also says that the cities wait, that units which fight free places, the `goto` of many units and `disband`, and
@@ -771,40 +769,40 @@ How the texts are written:
   player has fallen below `left_unit_limit`, which starts this again; other counts alone do not repeat it. The row of such a city has `waits, unit limit` in place of the turn.
 - The attack of a type on a city (`play/unit_purpose.hpp`) is its attack against ground times its city factor, and times the power when its fire is at least as strong. A type is outdated when the best land or air type that the technology allows
   has at least twice its attack on a city; ships do not count, since they can not come near every city.
-- A type that the technology newly allows is news, once, with its numbers: `You can make Artillery now: attack air 1 ground 4 sea 3 sub 3 city 4, fires 3 a round up to 8 hexes with attack x3, defense against ground 5, 10 rounds in a City4; your best land or air type against cities, 12 by fire.`
+- A type that the technology newly allows is news, once, with its numbers: `You can make Artillery now: attack air 1 ground 4 sea 3 sub 3 city 4, fires 3 a turn up to 8 hexes with attack x3, defense against ground 5, 10 turns in a City4; your best land or air type against cities, 12 by fire.`
   What the technology allows in the first view of a session is not told, also after a rejoin.
 - Each section has a limit (`state_text.hpp`). The rows behind it are counted and come with the next text. Equal news are one row with a count.
 - Everything comes from the `Player_view` and what earlier views told: the owner of a city out of sight and the damage seen on an enemy.
 
 `Command_batch` (`play/command_batch.hpp`) reads a command when its turn comes and sends it through `Player_control`, one at a time, up to 100 in a
 call. The line of one that is refused or that can not be read has the name of the `Command_result` or
-`Tool_error`, the values behind it and what to do (`play/agent_advice.cpp`, whose tables must have every value to compile); the commands after it are carried out. The batch goes on after
-`end_round` while the turn has more rounds, and ends with the turn, whoever ended it, also when the next own turn has begun already, with the game and with the connection:
+`Tool_error`, the values behind it and what to do (`play/agent_advice.cpp`, whose tables must have every value to compile); the commands after it are carried out. The batch
+ends with the turn, whoever ended it, also when the next own turn has begun already, with the game and with the connection:
 the rest is "not carried out". A step that attacks ends the steps of its `move`, and the next command follows.
 
 `Agent_orders` (`play/agent_orders.hpp`) makes an agent decide about every unit. `end_round` is refused with `orders_missing` and the ids, all of them in one line, while
-a unit that can act (`Unit_orders::is_waiting()`) has no order in this round, or a city makes nothing and could make something. An order is:
+a unit that can act (`Unit_orders::is_waiting()`) has no order in this turn, or a city makes nothing and could make something. An order is:
 
-- a command to it that was carried out in this round, also one of which only some steps were;
-- `hide <units>` and `surface <units>`, commands like the others, for this round; a unit keeps its `sentry` and its `goto` with them, so a hidden unit on sentry stays both;
-- `build <unit> <plain, road, field, fortress or bridge>`, for this round when it is there at once. Otherwise the unit needs no order in any round until it is done, which is news, as is an end without a result; it loses its `goto` and keeps its `sentry`;
+- a command to it that was carried out in this turn, also one of which only some steps were;
+- `hide <units>` and `surface <units>`, commands like the others, for this turn; a unit keeps its `sentry` and its `goto` with them, so a hidden unit on sentry stays both;
+- `build <unit> <plain, road, field, fortress or bridge>`, for this turn when it is there at once. Otherwise the unit needs no order in any turn until it is done, which is news, as is an end without a result; it loses its `goto` and keeps its `sentry`;
 - a `goto` that still runs;
-- `skip <units>`, for this round. A unit that gets it in two own rounds in a row goes on sentry instead, and the line of the command says so and that `cancel` undoes it. Any other
-  order or a `cancel` after the first `skip`, or a round without one, starts the count again; a unit with a running `goto` or on sentry is not counted;
+- `skip <units>`, for this turn. A unit that gets it in two own turns in a row goes on sentry instead, and the line of the command says so and that `cancel` undoes it. Any other
+  order or a `cancel` after the first `skip`, or a turn without one, starts the count again; a unit with a running `goto` or on sentry is not counted;
 - `sentry <units>`, until the unit wakes: when an enemy comes into sight within `sentry_wake_distance` (4) hexes, or when it loses hit points, however many
-  rounds that takes. An enemy that was that near when the order was given, or has stayed near since, does not wake it. The news tell why a
+  turns that takes. An enemy that was that near when the order was given, or has stayed near since, does not wake it. The news tell why a
   unit woke, and `cancel` wakes one. A sentry is shown behind the row of the unit and is not told again as a change; the status line of an own turn tells how many there are.
 
 A city of an agent makes something as long as the technology allows any type: `produce <city> none` and `skip <city>` are refused with `city_must_produce`. A city that can
 make nothing at all needs no order, and both are accepted for it.
 
-`skip`, `sentry` and `goto` take any number of ids and no word for "all"; ids that can not be used are named in the line, those with the same reason together, and the others get the order. `cancel` takes the order of this round back.
+`skip`, `sentry` and `goto` take any number of ids and no word for "all"; ids that can not be used are named in the line, those with the same reason together, and the others get the order. `cancel` takes the order of this turn back.
 These are rules of the tools: the host, bots and humans have none of them, the sentry of a human wakes only by hand, and the turn time limit ends a turn without them.
 
 `tell <P2 or all> <text>` sends a message, and quotes around the text are not part of it. It is no order for a unit, and the only command beside `resign` that is carried out outside the own turn; a player who is out, and one whose game is over, can use it too.
-The reasons of the host are `bad_player`, `bad_message`, `round_message_limit` and `game_message_limit`.
+The reasons of the host are `bad_player`, `bad_message`, `turn_message_limit` and `game_message_limit`.
 
-`goto` is a move-to order of `Unit_orders`. `Player_control` takes its steps inside the poll of the session, at the start of each own round and
+`goto` is a move-to order of `Unit_orders`. `Player_control` takes its steps inside the poll of the session, at the start of each own turn and
 after each answer, so it goes on while no tool is called. An order that ends is news, with the reason. A step that the host refuses because it has
 ended the turn keeps the order.
 
@@ -813,7 +811,7 @@ earlier in the list is `unknown_unit`.
 
 `goto u7 u9 u12 34,12` is one order for each unit. `Command_batch` gives them one after the other: the next unit is asked when the first steps of the last one are done, so each way
 is searched on the map as it is then and the session is polled between. Units that have no way are tried again after the others, as long as one more goes in each pass, since the units in front of
-them may have left. The line is a summary: how many are on the way and in how many rounds, have arrived or stopped, can be damaged by terrain, or may stop before a hex that could destroy them.
+them may have left. The line is a summary: how many are on the way and in how many turns, have arrived or stopped, can be damaged by terrain, or may stop before a hex that could destroy them.
 
 A `goto` that has no way, when it is given or later, names the cause that the player can know (`find_no_way_cause()`), each with its own `Tool_error` and advice:
 
@@ -829,7 +827,7 @@ For a target that is not explored the own unit or the enemy is named when a hex 
 
 A `goto` of an agent waits for own units that are on their way. When no way is free, the unit takes the one through the hexes of own units that have a `goto`
 (`pass_units` of `find_path_toward()` and `find_nearest_reachable()`), goes up to the first of them and waits beside it, also when that unit is in the target. It searches again when the unit in front has moved or has ended its
-`goto`, and at the start of the next round. `max_blocked_count` (5) bounds it: each round that begins during a wait counts, and each time that such a way has got longer. Then, or when the unit in front stands without a `goto`, the order ends and the news name
+`goto`, and at the start of the next turn. `max_blocked_count` (5) bounds it: each turn that begins during a wait counts, and each time that such a way has got longer. Then, or when the unit in front stands without a `goto`, the order ends and the news name
 that unit. The answer to `goto` tells for which unit it waits. A unit on sentry or without an order is never waited for, and an aircraft, which would lose fuel, does not wait.
 
 A `goto` of an agent (`Player_control::order_move_toward()`) to a hex that is taken (`is_taken()`: an enemy, an own unit of the same battle type, or a full own city) goes on toward it. When the unit stands next
@@ -845,7 +843,7 @@ A `goto` of an aircraft to a hex from where its fuel does not bring it back to a
 not come back from where it is, only a target that it does not reach is refused. `get_moves` marks such ways with `no fuel to come back` or `beyond its fuel`.
 
 The ways of an agent have `Path_mode::avoid_terrain_damage` (`play/path_search.hpp`), set by `Agent_tools`; humans have `fewest_move_points`. A hex then weighs its move points and more
-for the most damage its terrain can do to the unit (`get_max_terrain_damage()`, rule R7): all hit points count as much as the move points of 6 rounds. A step that could destroy the unit
+for the most damage its terrain can do to the unit (`get_max_terrain_damage()`, rule R7): all hit points count as much as the move points of 6 turns. A step that could destroy the unit
 (`is_deadly_step()`) is on a way only when every way has one, and the unit stops before it; the news name the hex and the damage. An order weighs by the least hit points and terrain defense
 since it was given, so that the weights only grow and the unit does not go back and forth. The answer to `goto` tells the damage that the rest of the way can do at most
 (`get_way_damage()`; up to the stage for a target that is not explored), and the hex before which the unit may have to stop. `get_moves` describes the same ways with the same words. `move` goes anywhere.
@@ -1089,7 +1087,7 @@ other one: single fights, nobody else in the two hexes. During a game it is a ta
 keeps its keys. Close goes back to the game or to the menu.
 
 Close Attacks and Ranged Attacks choose what is compared. Of ranged attacks the rows are the types that can fire, and a cell is what
-all shots of one round do, when the defender is in range; the pair has the state after each shot, and the calculation has a line for the
+all shots of one turn do, when the defender is in range; the pair has the state after each shot, and the calculation has a line for the
 ranged modifier. What a type beats is always about close attacks.
 
 The matrix has the attackers as rows and the defenders as columns. Above it:
@@ -1147,7 +1145,7 @@ A hidden unit and a hidden enemy have the factors of their low mode in the odds.
 With Shift held a hex in range without anyone in sight has the chance that a shot damages its terrain (`Terrain_odds`): `get_terrain_damage_chance()` of `core/combat.hpp`, from the terrain that the player knows.
 
 An enemy in range and not next to the unit gets the odds of one shot: the unit alone strikes and nobody strikes back, with the shots
-left in the round and the ammunition. Of several units there, each is struck once; the odds are those of the strongest one, and exact.
+left in the turn and the ammunition. Of several units there, each is struck once; the odds are those of the strongest one, and exact.
 
 Any other enemy that is not next to the unit gets the odds as from the terrain the unit stands on now, with a note. An attack that is refused
 now (protection, no move points, the turn of another player) still shows its odds, with "Not now:" and the reason that
@@ -1251,14 +1249,14 @@ of this computer, which give at most one command in each update. Runs with `--he
 
 ## The turn recap
 
-On the own turn the top of the Reports window has controls to look back at what the player saw since its last round: `|<` and `<` `>` for the start and for
+On the own turn the top of the Reports window has controls to look back at what the player saw since its last turn: `|<` and `<` `>` for the start and for
 single steps, Play and Pause, the speed (1/4 to 4x), Now, and a slider. While the recap is shown the map, Selection and Reports show the units as they were; the reports
 of the step have a frame, and those still to come are gray. Nothing can be commanded then: a right click on the map, a key of the game and the buttons of the Game
 window go back to now, as Now and the end of Play do. Move-to orders go on meanwhile. Options > Play Recap When My Turn Starts plays it by itself; it is off at first.
 The speed is that of the recap only: while the others play, the map follows them as "Animation" says.
 
 `Turn_recording` (`play/turn_recording.hpp`) is made by `Player_control` from the views of the session, so it holds nothing that the player was not shown. A step is a view with a
-report or with a unit that came, went or changed its place. It is kept until the next own round ends, and is in no file: after a rejoin or in a continued game there is
+report or with a unit that came, went or changed its place. It is kept until the next own turn ends, and is in no file: after a rejoin or in a continued game there is
 none until the others have played. `Turn_recap` (`play/turn_recap.hpp`) is the `Map_view_source` that shows it. Playing waits until the slide or the explosions of a step have ended, then 1.2 s
 after a step with a report; the map scrolls to a step that is out of view 0.6 s before it. The speed changes the time of the animation, so all of these follow it.
 
@@ -1320,7 +1318,7 @@ and compares that with the oracle. It picks the terrains by their values among t
 [plans/hextiles_balance.md](plans/hextiles_balance.md), to `logs/hextiles_balance/` (`--output`). A matchup that the rules
 refuse for too few move points, or where the defender can not stand on the terrain, is fought anyway and marked.
 
-A second part does the same for the types that can fire: all shots of one round from two hexes away, with another unit that sees the
+A second part does the same for the types that can fire: all shots of one turn from two hexes away, with another unit that sees the
 target. The summary has the chance to destroy, the production time destroyed for what the shooter costs, and the best shooter
 against each type.
 
@@ -1330,7 +1328,7 @@ against each type.
 comparison maps (Small_map, Continent, Sea, River, File: the map that `HEXTILES_MAP` names, with the `Game_parameters` of a new game, so that an island map has coastal cities), one game for each seed of
 `HEXTILES_FIRST_SEED` and `HEXTILES_SEED_COUNT`, 2000 turns at most, and appends one JSON line per game to the file that
 `HEXTILES_BALANCE_OUTPUT` names: the definitions, map, seed, winner and last turn, for each player the types it built and lost
-in battles, the turn, the round and the player of the first sight of an enemy unit or city (`contact`), the cities of each player when the turns of several rounds are over (`early_cities`), and each attack and shot as attacker type, the defender type with the most hit points, ranged, city in the
+in battles, the turn, 0 and the player of the first sight of an enemy unit or city (`contact`), the cities of each player at the start (`early_cities`), and each attack and shot as attacker type, the defender type with the most hit points, ranged, city in the
 target hex, the share of the full hit points that each side lost (a destroyed unit loses all of them), and that share of the
 strongest defender alone. Run it with
 `--gtest_also_run_disabled_tests`; a Release build plays a game on the land maps in well under a second.
@@ -1353,7 +1351,7 @@ step has another value). The log names each step and the reason when one fails.
 | --- | --- |
 | `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `require_invitation` and `open_to_internet` (false unless given, whatever is stored), `public_address` (chooses Port Forwarded by Hand; the log has the step), `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`) and `map_size` of One Land Mass (`64x36`, `96x54`, `128x72`) |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects |
-| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `open_seats` (how many players the lobby of a game that goes on waits for), `internet` (the state of "Open to the Internet": `closed`, `asking`, `open`, `failed`, `lost`, `closing`), `own_turn`, `current_player` (index), `min_turn`, `min_round`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `min_messages`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message), `recap` (the recap is shown), `recap_playing`, `min_recap_position` |
+| `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `open_seats` (how many players the lobby of a game that goes on waits for), `internet` (the state of "Open to the Internet": `closed`, `asking`, `open`, `failed`, `lost`, `closing`), `own_turn`, `current_player` (index), `min_turn`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `min_messages`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message), `recap` (the recap is shown), `recap_playing`, `min_recap_position` |
 | `{"replay_to": <position>}` | Pauses the replay and goes to the position, a count of commands, once the recording has it |
 | `{"open_recording": "<path>"}` | Opens a recording file as the Open button of the Replays window does; a refusal is the message of that window |
 | `{"continue": {"path", "port", "turn_limit"}}` | Opens the lobby of a recording as the Continue button of the Replays window does; `port`, `turn_limit` in seconds and `require_invitation` (then false) can be left out, and a refusal is the message of that window |
@@ -1376,7 +1374,7 @@ step has another value). The log names each step and the reason when one fails.
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8` |
 | `{"hold_shift": true}` | Presses Shift and holds it until `false` releases it |
 | `{"screenshot": "<path>"}` | The window as a PNG file; needs `--headless` |
-| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, `free_names` the names that a refusal offers, and `end_text` why the session ended as Join Game tells it; `internet` the state, the failure and the external port of "Open to the Internet", without the address; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; `city_names` the known places with the names they had when last seen; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low` and `hit_points`, which are null unless `enemy_health` is `shown`; each own unit also has `building` and `build_rounds_left`, a city `can_produce`, the types that it can make at any technology; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `recap` the turn recap (`is_available`, `is_shown`, `is_playing`, `position`, `end`, `speed`, `is_at_turn_start`); `is_reviewing`, `has_own_definitions` (those of the open game are not those of the program), `recording_path`, `recording_error`, `marks` the settings of the View menu (`has_move_marks`, `has_health_bars`, `has_production`, `has_city_names`, `has_fuel_range`), the `products` of the cities that the map shows, each with its `city`, `type` and `percent`, the `moving_units` that have a move point mark, and `fuel_range` with its `unit`, `reach_count` and `return_count` (hexes without that of the unit) or null; `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the zoom for which the SVG icons were drawn (`icon_zoom`, 0 without them), the level L of the last frame drawn (`terrain_scale`), the hex in its center (`center_tile`), the tips of the `triangles` at the top, the bottom, the left and the right edge, in pixels of the map window, or null, the hex under the pointer, its terrain tile and its distance from the selected unit (`hover_distance`), or null; `tile_set` the terrain set in use, `tile_set_reload_count` how often its saved images were loaded again, and `tile_sets` the directory names of those found ("Drawing the map"); `items` the window and the label of each ImGui item, and `disabled_items` those that can not be used |
+| `{"view": "<path>"}` | What the player sees, as JSON (`script/view_summary.cpp`); `messages` and `unread_message_count` the messages between players; `seat_states` and `lobby_turn` the lobby of a game that goes on, `free_names` the names that a refusal offers, and `end_text` why the session ended as Join Game tells it; `internet` the state, the failure and the external port of "Open to the Internet", without the address; `oracle` has the values of the battle oracle window while it is open; `attack_odds` the odds of "Attack odds" or null, `odds_on_map` whether the tooltip is shown; `fire_range` the range of the selected unit, the `targets` it can fire at and with Shift the `other_hexes`, or null; `terrain_odds` the chance for the pointed hex with Shift, or null; `max_turn_count`, `win_reason` and `player_counts` as the player knows them; `city_names` the known places with the names they had when last seen; each own unit has `ammunition`, `shots_left` and `is_low`, an enemy `is_low` and `hit_points`, which are null unless `enemy_health` is `shown`; each own unit also has `building` and `build_turns_left`, a city `can_produce`, the types that it can make at any technology; `low_mode_hexes` the known hexes where the selected unit can hide; `can_build` what it can build now; `animation` the options, the opacity of the selected unit, the units drawn as sprites with their hex and offset in texels, and the explosions with their frame; `replay` the state of the Replay window or null (also its `source`, `index_end`, `is_scrubbing`, `report_build_count` and the counts of `battles`, `captures` and `eliminations`); `recap` the turn recap (`is_available`, `is_shown`, `is_playing`, `position`, `end`, `speed`, `is_at_turn_start`); `is_reviewing`, `has_own_definitions` (those of the open game are not those of the program), `recording_path`, `recording_error`, `marks` the settings of the View menu (`has_move_marks`, `has_health_bars`, `has_production`, `has_city_names`, `has_fuel_range`), the `products` of the cities that the map shows, each with its `city`, `type` and `percent`, the `moving_units` that have a move point mark, and `fuel_range` with its `unit`, `reach_count` and `return_count` (hexes without that of the unit) or null; `sounds` what "Sound" decides: `is_muted`, `volume`, the `loop` that runs or null, the last 32 sounds that began as `played` with effect, sample rate and time, and `device` (`closed`, `open`, `failed`); `replays` (the message and the rows of the Replays window, each with its status, winner, turn, file size and players); `map_window` the place, the size and the zoom of the map window, the zoom for which the SVG icons were drawn (`icon_zoom`, 0 without them), the level L of the last frame drawn (`terrain_scale`), the hex in its center (`center_tile`), the tips of the `triangles` at the top, the bottom, the left and the right edge, in pixels of the map window, or null, the hex under the pointer, its terrain tile and its distance from the selected unit (`hover_distance`), or null; `tile_set` the terrain set in use, `tile_set_reload_count` how often its saved images were loaded again, and `tile_sets` the directory names of those found ("Drawing the map"); `items` the window and the label of each ImGui item, and `disabled_items` those that can not be used |
 | `{"run": "<path>"}` | Waits for the file and plays its steps next |
 | `{"quit": true}` | Ends the script |
 

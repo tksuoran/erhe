@@ -33,8 +33,8 @@ constexpr std::array<Building_info, building_count> c_buildings{{
         .unit_flag    = 1u << Unit_flags::bit_can_build_field,
         .terrain_flag = 1u << Terrain_flags::bit_can_place_field,
         .terrain      = Terrain_field,
-        .rounds       = 1,
-        .rough_rounds = 3
+        .turns        = 1,
+        .rough_turns = 3
     },
     {
         .building     = Building::fortress,
@@ -42,8 +42,8 @@ constexpr std::array<Building_info, building_count> c_buildings{{
         .unit_flag    = 1u << Unit_flags::bit_can_build_fortress,
         .terrain_flag = 1u << Terrain_flags::bit_can_place_fortress,
         .terrain      = Terrain_fortress,
-        .rounds       = 2,
-        .rough_rounds = 2
+        .turns        = 2,
+        .rough_turns = 2
     },
     {
         .building     = Building::bridge,
@@ -51,8 +51,8 @@ constexpr std::array<Building_info, building_count> c_buildings{{
         .unit_flag    = 1u << Unit_flags::bit_can_build_bridge,
         .terrain_flag = 1u << Terrain_flags::bit_can_place_bridge,
         .terrain      = Terrain_bridges[0],
-        .rounds       = 3,
-        .rough_rounds = 3
+        .turns        = 3,
+        .rough_turns = 3
     }
 }};
 
@@ -163,10 +163,10 @@ auto can_build(const Unit_type& unit_type, const Building building) -> bool
     return (unit_type.flags & get_building_info(building).unit_flag) != 0u;
 }
 
-auto get_build_rounds(const Building building, const Terrain_type& terrain) -> int
+auto get_build_turns(const Building building, const Terrain_type& terrain) -> int
 {
     const Building_info& info = get_building_info(building);
-    return ((terrain.flags & (1u << Terrain_flags::bit_can_place_fortress)) != 0u) ? info.rounds : info.rough_rounds;
+    return ((terrain.flags & (1u << Terrain_flags::bit_can_place_fortress)) != 0u) ? info.turns : info.rough_turns;
 }
 
 auto find_building_terrain(const Tiles& tiles, const Map& map, const Tile_coordinate position, const Building building) -> std::optional<terrain_t>
@@ -221,10 +221,10 @@ auto execute_command(Rule_context& context, const int player, const Build_comman
         return build_check;
     }
     end_building(context, *unit, Event_cause::new_order);
-    const int rounds = get_build_rounds(command.building, get_terrain_type_at(tiles, state.map, unit->location));
-    if (rounds > 0) {
+    const int turns = get_build_turns(command.building, get_terrain_type_at(tiles, state.map, unit->location));
+    if (turns > 0) {
         unit->building          = command.building;
-        unit->build_rounds_left = rounds;
+        unit->build_turns_left = turns;
     } else {
         change_terrain(context, unit->location, find_building_terrain(tiles, state.map, unit->location, command.building).value());
     }
@@ -237,8 +237,8 @@ void advance_building(Rule_context& context, const unit_id_t id)
     if (unit.building == Building::none) {
         return;
     }
-    --unit.build_rounds_left;
-    if (unit.build_rounds_left > 0) {
+    --unit.build_turns_left;
+    if (unit.build_turns_left > 0) {
         return;
     }
     const Command_result result = check_place(context.tiles, context.state, unit, unit.building);
@@ -258,7 +258,7 @@ void end_building(Rule_context& context, Unit& unit, const Event_cause cause)
     }
     add_building_event(context, Event_type::building_ended, unit, cause);
     unit.building          = Building::none;
-    unit.build_rounds_left = 0;
+    unit.build_turns_left = 0;
 }
 
 } // namespace hextiles

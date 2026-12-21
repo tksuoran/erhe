@@ -29,7 +29,7 @@ public:
     bool            is_estimate{false}; // a close attack with several units on one side
     bool            is_adjacent{true};
     Command_result  now{Command_result::ok}; // what the rules say to the attack now
-    int             shots_left{0};      // of a ranged attack, in this round
+    int             shots_left{0};      // of a ranged attack, in this turn
 
     double attacker_destroyed{0.0}; // probability that every unit of the side is lost
     double defender_destroyed{0.0}; // the same; for a shot that the unit of the duel is lost

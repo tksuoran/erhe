@@ -673,7 +673,7 @@ protected:
         const Game_parameters              parameters = make_random_game_parameters(1, Start::with_city);
         Game_state                         state;
         std::vector<Game_event>            events;
-        Random                             random{7};
+        Random                             random{4};
         recording->header = make_recording_header(get_tiles(), map, parameters, players);
         ASSERT_EQ(create_game(get_tiles(), map, parameters, names, state), Setup_result::ok);
         for (int attempt = 0; (attempt < 20000) && (recording->commands.size() < 900) && (state.winner == no_player); ++attempt) {
@@ -769,7 +769,7 @@ TEST_F(Replay_animation_test, only_steps_forward_are_animated)
     control.scrub_to(210);
     control.end_scrub();
     control.step(Replay_unit::command, Search_direction::previous);
-    control.step(Replay_unit::round,   Search_direction::previous);
+    control.step(Replay_unit::player, Search_direction::previous);
     control.jump(Replay_marker::battle, Search_direction::next);
     control.go_live();
     control.pause();
@@ -793,7 +793,7 @@ TEST_F(Replay_animation_test, only_steps_forward_are_animated)
     EXPECT_TRUE(animation.is_running());
 }
 
-// A step over a long round or turn is one way of many commands, like a jump of the pace
+// A step over a long turn is one way of many commands, like a jump of the pace
 TEST_F(Replay_animation_test, a_step_over_many_commands_shows_the_last_ones)
 {
     const std::vector<std::string>     names{"Ann", "Bob"};
@@ -802,8 +802,8 @@ TEST_F(Replay_animation_test, a_step_over_many_commands_shows_the_last_ones)
     const Game_parameters              parameters = make_random_game_parameters(1, Start::with_city);
     Game_state                         state;
     std::vector<Game_event>            events;
-    std::shared_ptr<Game_recording>    long_round = std::make_shared<Game_recording>();
-    long_round->header = make_recording_header(get_tiles(), map, parameters, players);
+    std::shared_ptr<Game_recording>    long_turn = std::make_shared<Game_recording>();
+    long_turn->header = make_recording_header(get_tiles(), map, parameters, players);
     ASSERT_EQ(create_game(get_tiles(), map, parameters, names, state), Setup_result::ok);
     const std::vector<Unit>::const_iterator city = std::find_if(
         state.units.begin(), state.units.end(), [](const Unit& unit) -> bool { return (unit.player == 0) && is_city(get_tiles(), unit); }
@@ -812,12 +812,12 @@ TEST_F(Replay_animation_test, a_step_over_many_commands_shows_the_last_ones)
     const unit_id_t city_id = city->id;
     for (int i = 0; i < 600; ++i) {
         const Game_command command = (i < 500) ? Game_command{Rename_city_command{.city = city_id, .name = std::to_string(i)}} : Game_command{End_round_command{}};
-        ASSERT_EQ(execute_and_record(get_tiles(), state, state.current_player, Command_issuer::player, command, *long_round, events), Command_result::ok);
+        ASSERT_EQ(execute_and_record(get_tiles(), state, state.current_player, Command_issuer::player, command, *long_turn, events), Command_result::ok);
     }
     for (const Replay_source source : {Replay_source::file, Replay_source::live}) {
-        control.open(get_shared_tiles(), long_round, source);
+        control.open(get_shared_tiles(), long_turn, source);
         next_count = jump_count = 0;
-        control.step(Replay_unit::round, Search_direction::next);
+        control.step(Replay_unit::player, Search_direction::next);
         EXPECT_EQ(control.get_position(), 501u);
         EXPECT_EQ(next_count, 64);
         EXPECT_EQ(jump_count, 1); // to where these begin

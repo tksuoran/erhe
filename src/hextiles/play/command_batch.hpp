@@ -111,8 +111,8 @@ private:
         std::string            first_refusal;
 
         // Of the ways that are left
-        int                min_rounds    {0};
-        int                max_rounds    {0};
+        int                min_turns     {0};
+        int                max_turns     {0};
         int                max_damage    {0};
         int                damaged_count {0};
         int                may_stop_count{0};

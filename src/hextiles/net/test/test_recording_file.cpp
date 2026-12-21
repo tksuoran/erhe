@@ -285,7 +285,7 @@ TEST_F(Recording_file_test, every_refusal_has_its_own_result_and_names_both_valu
     game.close();
     const std::string text = read_text(path);
 
-    Recording_result result = read_recording_text(get_shared_tiles(), replace_first(text, "\"format\":1,", "\"format\":77,"));
+    Recording_result result = read_recording_text(get_shared_tiles(), replace_first(text, "\"format\":" + std::to_string(recording_format_version) + ",", "\"format\":77,"));
     EXPECT_EQ(result.recording_status, Recording_status::format_version);
     EXPECT_NE(result.message.find("77"), std::string::npos) << result.message;
     EXPECT_NE(result.message.find(std::to_string(recording_format_version)), std::string::npos) << result.message;
@@ -304,7 +304,7 @@ TEST_F(Recording_file_test, every_refusal_has_its_own_result_and_names_both_valu
     EXPECT_NE(result.message.find(expected), std::string::npos) << result.message;
 
     // The list tells the same of a file that does not open, without reading the rest
-    write_text(directory / "2000-01-01_00-00-00_old.jsonl", replace_first(text, "\"format\":1,", "\"format\":77,"));
+    write_text(directory / "2000-01-01_00-00-00_old.jsonl", replace_first(text, "\"format\":" + std::to_string(recording_format_version) + ",", "\"format\":77,"));
     const Recording_summary summary = read_recording_summary(get_shared_tiles(), directory / "2000-01-01_00-00-00_old.jsonl");
     EXPECT_EQ(summary.recording_status, Recording_status::format_version);
     EXPECT_NE(summary.message.find("77"), std::string::npos);
@@ -617,7 +617,6 @@ TEST_F(Recording_file_test, a_game_that_the_turn_limit_ends)
     Game_parameters                    parameters = make_random_game_parameters(3, Start::with_city);
     parameters.max_turn_count = 3;
     parameters.enemy_health   = Enemy_health::shown;
-    parameters.progress_rule  = Progress_rule::by_move_type;
     Game_recording recording{.header = make_recording_header(get_tiles(), map, parameters, players)};
     Game_state     state;
     ASSERT_EQ(create_game(get_tiles(), map, parameters, names, state), Setup_result::ok);
@@ -650,18 +649,11 @@ TEST_F(Recording_file_test, a_game_that_the_turn_limit_ends)
     EXPECT_EQ(replay.go_to(recording.commands.size()), recording.commands.size()) << replay.get_error();
     EXPECT_EQ(replay.get_state().winner, 1);
 
-    // A file of an older program has no such parameters
-    std::string older_text = text;
-    for (const char* const parameter : {"\"max_turn_count\":3,", "\"enemy_health\":1,", "\"production_rule\":1,", "\"progress_rule\":1,", "\"city_name_rule\":1,"}) {
-        older_text = replace_first(older_text, parameter, "");
+    // Every parameter is needed
+    for (const char* const parameter : {"\"max_turn_count\":3,", "\"enemy_health\":1,"}) {
+        const Recording_result incomplete = read_recording_text(get_shared_tiles(), replace_first(text, parameter, ""));
+        EXPECT_NE(incomplete.recording_status, Recording_status::ok) << parameter;
     }
-    const Recording_result older = read_recording_text(get_shared_tiles(), older_text);
-    ASSERT_EQ(older.recording_status, Recording_status::ok) << older.message;
-    EXPECT_EQ(older.recording->header.parameters.max_turn_count, 0);
-    EXPECT_EQ(older.recording->header.parameters.enemy_health, Enemy_health::hidden);
-    EXPECT_EQ(older.recording->header.parameters.production_rule, Production_rule::any_type);
-    EXPECT_EQ(older.recording->header.parameters.progress_rule, Progress_rule::keeps_all);
-    EXPECT_EQ(older.recording->header.parameters.city_name_rule, City_name_rule::start_cities);
 }
 
 TEST_F(Recording_file_test, notes_after_the_end_of_the_game_do_not_hide_it_from_the_list)

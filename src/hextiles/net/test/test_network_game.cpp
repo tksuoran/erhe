@@ -28,7 +28,7 @@ namespace {
     return strongest;
 }
 
-// Cities make only units that can leave them on a map without water, and not so many that rounds get long
+// Cities make only units that can leave them on a map without water, and not so many that turns get long
 [[nodiscard]] auto make_active_command(const Game_state& state, Random& random) -> Game_command
 {
     constexpr std::array<unit_t, 5> products{Unit_settler, infantry_unit_type, 7, 11, 13}; // panzer, bombers
@@ -38,7 +38,8 @@ namespace {
     Set_production_command* const production = std::get_if<Set_production_command>(&command);
     if (production != nullptr) {
         const bool has_enough = state.get_unit_count(state.current_player) >= enough_units;
-        production->type = has_enough ? Unit_none : products[random.uniform(static_cast<int>(products.size()))];
+        const bool keeps      = production->type == state.find_unit(production->city)->production; // a change loses the progress
+        production->type = has_enough ? Unit_none : keeps ? production->type : products[random.uniform(static_cast<int>(products.size()))];
     }
     return command;
 }
@@ -72,7 +73,7 @@ TEST_F(Network_game, random_games_give_every_player_its_full_view_after_every_co
         open(Host_settings{});
         command_count = 0;
         ASSERT_NO_FATAL_FAILURE(start_game(make_fast_parameters(uint64_t{40} + static_cast<uint64_t>(client_count)), client_count));
-        Random random           {55};
+        Random random           {57};
         int    attempt          = 0;
         int    strongest_player = no_player;
         for (; (attempt < attempt_count) && (truth.winner == no_player); ++attempt) {
@@ -241,7 +242,7 @@ TEST_F(Network_game, what_a_client_is_sent_never_tells_of_units_it_can_not_see)
         }
     };
 
-    Random random{2};
+    Random random{3};
     for (int attempt = 0; (attempt < 6000) && (truth.winner == no_player); ++attempt) {
         Game_command command = make_active_command(truth, random);
         // Cities of the others that are out of sight get a name that the player must not see before their hex

@@ -49,7 +49,7 @@ public:
 // The mode of a unit in the given mode after it came to the terrain
 [[nodiscard]] auto get_mode_on(const Unit_type& unit_type, const Terrain_type& terrain, Unit_mode mode) -> Unit_mode;
 
-// Move points above the most that the mode allows are lost; nothing gives them back in the round
+// Move points above the most that the mode allows are lost; nothing gives them back in the turn
 void set_mode(const Tiles& tiles, Unit& unit, Unit_mode mode);
 
 // An event about the unit as it is now; the caller fills in the rest

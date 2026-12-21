@@ -56,7 +56,7 @@ enum class Tool_error : unsigned int {
     city_must_produce,
     bad_player,
     bad_message,
-    round_message_limit,
+    turn_message_limit,
     game_message_limit,
     not_sent             // the last one
 };

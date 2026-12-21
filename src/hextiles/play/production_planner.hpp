@@ -60,7 +60,7 @@ private:
         double lost           {0.0};
         double reply_destroyed{0.0}; // the part of these in the attack of the enemy
         double reply_lost     {0.0};
-        double shot           {0.0}; // of the enemy, by the shots of a round
+        double shot           {0.0}; // of the enemy, by the shots of a turn
     };
 
     // An enemy type to build against

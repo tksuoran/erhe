@@ -13,7 +13,7 @@ namespace hextiles {
 namespace {
 
 constexpr int fresh_turns          = 1;  // an enemy that was seen this many turns ago is still about where it was
-constexpr int longest_way_to_refill = 2; // rounds
+constexpr int longest_way_to_refill = 2; // turns
 constexpr int ammunition_reserve   = 2;  // the share that is kept is one of so many
 
 }
@@ -31,7 +31,7 @@ auto Bot::can_change_mode(const Unit& unit) const -> bool
     if ((i == m_mode_changes.end()) || (i->second.mode != unit.mode)) {
         return true; // the terrain has changed it since
     }
-    // It can hide again in the round in which it came up to look, and when it has gone elsewhere
+    // It can hide again in the turn in which it came up to look, and when it has gone elsewhere
     const Mode_change& last     = i->second;
     const bool         can_hide = (unit.mode == Unit_mode::normal) && ((last.serial == m_serial) || (last.location != unit.location));
     return can_hide || ((m_serial - last.serial) >= last.wait);
@@ -42,7 +42,7 @@ auto Bot::change_mode(const Unit& unit) -> Game_command
     const Unit_mode mode = (unit.mode == Unit_mode::low) ? Unit_mode::normal : Unit_mode::low;
     const std::map<unit_id_t, Mode_change>::const_iterator last = m_mode_changes.find(unit.id);
     const bool is_again = (last != m_mode_changes.end()) && (last->second.location == unit.location);
-    const int  wait     = is_again ? (last->second.wait * ((mode == Unit_mode::low) ? 2 : 1)) : m_settings.mode_rounds;
+    const int  wait     = is_again ? (last->second.wait * ((mode == Unit_mode::low) ? 2 : 1)) : m_settings.mode_turns;
     m_mode_changes.insert_or_assign(unit.id, Mode_change{.mode = mode, .serial = m_serial, .location = unit.location, .wait = wait});
     m_pending_unit = unit.id;
     return Set_mode_command{.unit = unit.id, .mode = mode};
@@ -71,7 +71,7 @@ auto Bot::get_threat(const Unit& unit, const Tile_coordinate position, const ter
             continue;
         }
         const int  distance  = state.map.distance(position, note.location);
-        const int  steps     = get_steps_in_round(type, note.mode);
+        const int  steps     = get_steps_in_turn(type, note.mode);
         const int  range     = has_ranged_attack(type, note.mode) ? get_mode_values(type, note.mode).range : 0;
         const bool can_come  = (distance <= (steps + 1)) && m_regions.can_come_next_to(state, m_player, type.move_type_bits, note.location, position);
         const bool can_fire  = (range > 0) && (distance <= (steps + range));
@@ -95,7 +95,7 @@ auto Bot::get_threat(const Unit& unit, const Tile_coordinate position, const ter
             add(Attack_kind::close, 1);
         }
         if (can_fire) {
-            add(Attack_kind::ranged, get_shots_in_round(type, note.mode));
+            add(Attack_kind::ranged, get_shots_in_turn(type, note.mode));
         }
     }
     return threat;
@@ -144,7 +144,7 @@ auto Bot::next_rise() -> std::optional<Game_command>
             continue;
         }
         const std::map<unit_id_t, Mode_change>::const_iterator last = m_mode_changes.find(unit.id);
-        const int remembered_turns = (last != m_mode_changes.end()) ? last->second.wait : m_settings.mode_rounds;
+        const int remembered_turns = (last != m_mode_changes.end()) ? last->second.wait : m_settings.mode_turns;
         if (!is_in_danger(unit, unit.location, remembered_turns)) {
             return change_mode(unit);
         }
@@ -278,7 +278,7 @@ auto Bot::is_refilled_soon(const Unit& unit, const Unit_type& type) -> bool
         return false;
     }
     m_routes.start(state, unit, m_settings.path_mode, Refuel_place::own_city);
-    return m_routes.find_path_to_city(m_path) && (m_routes.get_rounds(m_path.back()).value_or(longest_way_to_refill + 1) <= longest_way_to_refill);
+    return m_routes.find_path_to_city(m_path) && (m_routes.get_turns(m_path.back()).value_or(longest_way_to_refill + 1) <= longest_way_to_refill);
 }
 
 void Bot::start_delays()

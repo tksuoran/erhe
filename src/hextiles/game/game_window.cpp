@@ -133,7 +133,7 @@ void Game_window::observer_imgui(Host_session& host)
         if (status.winner != no_player) {
             ImGui::TextWrapped("%s has won the game %s", names[status.winner].c_str(), describe_win_reason(status.win_reason));
         } else {
-            ImGui::TextWrapped("Turn %d, round %d of %s", status.turn, status.round, names[status.current_player].c_str());
+            ImGui::TextWrapped("Turn %d of %s", status.turn, names[status.current_player].c_str());
         }
     }
     own_definitions_note(m_game);
@@ -253,9 +253,7 @@ void Game_window::turn_imgui(const Player_view& view)
         ImGui::PopStyleColor();
     }
 
-    Game_parameters parameters;
-    parameters.protection_turn_count = view.parameters.protection_turn_count;
-    ImGui::Text("Turn %d, round %d of %d", view.turn, view.round, get_round_count(parameters, view.turn));
+    ImGui::Text("Turn %d", view.turn);
     ImGui::SameLine(0.0f, scaled(column_spacing));
     ImGui::Text("Technology %d", view.technology);
     if (view.turn <= view.parameters.protection_turn_count) {
@@ -308,7 +306,7 @@ auto Game_window::get_idle_city_count(const Player_view& view) const -> int
 void Game_window::end_round_imgui(const Player_view& view)
 {
     Player_control& control = m_game.get_control();
-    if (ImGui::Button("End Round", ImVec2{-1.0f, ImGui::GetFrameHeight() * 1.3f})) {
+    if (ImGui::Button("End Turn", ImVec2{-1.0f, ImGui::GetFrameHeight() * 1.3f})) {
         m_game.show_now();
         if (get_idle_city_count(view) > 0) {
             ImGui::OpenPopup(idle_cities_popup);
@@ -321,13 +319,8 @@ void Game_window::end_round_imgui(const Player_view& view)
     if (!ImGui::BeginPopupModal(idle_cities_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         return;
     }
-    Game_parameters parameters;
-    parameters.protection_turn_count = view.parameters.protection_turn_count;
-    const bool is_last_round = view.round >= get_round_count(parameters, view.turn);
-    const int  idle_count    = get_idle_city_count(view);
-    ImGui::TextColored(
-        warning_color, "%d cit%s nothing. End the %s anyway?", idle_count, (idle_count == 1) ? "y produces" : "ies produce", is_last_round ? "turn" : "round"
-    );
+    const int idle_count = get_idle_city_count(view);
+    ImGui::TextColored(warning_color, "%d cit%s nothing. End the turn anyway?", idle_count, (idle_count == 1) ? "y produces" : "ies produce");
     ImGui::TextDisabled("Click a city to go to it:");
     int shown_count = 0;
     for (const Unit& unit : view.own_units) {

@@ -172,7 +172,7 @@ TEST_F(Fuel_range_test, the_areas_are_what_the_ways_of_the_planner_give)
         const Tile_coordinate start{static_cast<coordinate_t>(random.uniform(20)), static_cast<coordinate_t>(random.uniform(16))};
         const unit_id_t       id   = add_with_fuel(is_ship ? torpedo_boat : fighter, start, 1 + random.uniform(12));
         Unit&                 unit = *state.find_unit(id);
-        unit.move_points = 1000; // no round begins on the way, in which it could take fuel
+        unit.move_points = 1000; // no turn begins on the way, in which it could take fuel
         update(id);
         Route_planner planner{get_tiles()};
         planner.start(state, unit, Path_mode::least_fuel, Refuel_place::own_city);

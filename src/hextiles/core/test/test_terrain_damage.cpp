@@ -24,7 +24,7 @@ constexpr terrain_t broken_plain   = 40;
 constexpr terrain_t forest         = 41;
 constexpr terrain_t jungle         = 43;
 constexpr unit_t    engineers_type = 5;
-constexpr unit_t    artillery_type = 25; // range 8, attack 4 against ground, 3 shots, 18 rounds, vision 2
+constexpr unit_t    artillery_type = 25; // range 8, attack 4 against ground, 3 shots, 18 turns, vision 2
 constexpr int       many_hit_points = 100;
 
 }

@@ -12,13 +12,13 @@ namespace hextiles {
 
 namespace {
 
-constexpr int land_move_cost   = 15; // typical ones, for how far an enemy comes in a round
+constexpr int land_move_cost   = 15; // typical ones, for how far an enemy comes in a turn
 constexpr int sea_move_cost    = 20;
 constexpr int remembered_turns = 1;  // an enemy that was seen earlier can be anywhere
 
 }
 
-auto get_steps_in_round(const Unit_type& type, const Unit_mode mode) -> int
+auto get_steps_in_turn(const Unit_type& type, const Unit_mode mode) -> int
 {
     const int  move_points = get_mode_values(type, mode).move_points;
     const bool is_ship     = (type.battle_type == Battle_type::bit_sea) || (type.battle_type == Battle_type::bit_underwater);
@@ -59,7 +59,7 @@ auto Danger_map::get_chance(const Enemy_note& enemy, const unit_t victim, const 
         .attacker_terrain = Terrain_default,
         .defender_terrain = Terrain_default,
         .kind             = kind,
-        .shots            = (kind == Attack_kind::ranged) ? get_shots_in_round(m_tiles.get_unit_type(enemy.type), enemy.mode) : 1
+        .shots            = (kind == Attack_kind::ranged) ? get_shots_in_turn(m_tiles.get_unit_type(enemy.type), enemy.mode) : 1
     };
     duel.attacker.mode = enemy.mode;
     m_oracle.predict(duel, m_prediction);
@@ -71,7 +71,7 @@ auto Danger_map::get_chance(const Enemy_note& enemy, const unit_t victim, const 
 void Danger_map::add_enemy(const Enemy_note& enemy, Dangers& dangers)
 {
     const Unit_type& type  = m_tiles.get_unit_type(enemy.type);
-    const int        steps = get_steps_in_round(type, enemy.mode);
+    const int        steps = get_steps_in_turn(type, enemy.mode);
     const int        range = has_ranged_attack(type, enemy.mode) ? get_mode_values(type, enemy.mode).range : 0;
     const double     close = get_chance(enemy, dangers.type, Attack_kind::close);
     const double     shot  = (range > 0) ? get_chance(enemy, dangers.type, Attack_kind::ranged) : 0.0;
@@ -104,7 +104,7 @@ auto Danger_map::find_dangers(const unit_t type) -> const Dangers&
     dangers.has_any = false;
     dangers.values.assign(static_cast<std::size_t>(m_state->map.width()) * static_cast<std::size_t>(m_state->map.height()), 0.0);
     if (m_state->turn < m_state->parameters.protection_turn_count) {
-        return dangers; // nobody attacks before the next own round
+        return dangers; // nobody attacks before the next own turn
     }
     for (const std::pair<const unit_id_t, Enemy_note>& entry : m_enemies->get_notes()) {
         const bool is_city_note = m_tiles.get_unit_type(entry.second.type).city_size > 0;

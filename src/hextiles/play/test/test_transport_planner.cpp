@@ -114,8 +114,8 @@ TEST_F(Transport_planner_test, the_faster_one_of_two_ways_is_the_best)
     ASSERT_EQ(plans[2].obstacle, Transport_obstacle::none);
     const Transport_plan* best = find_best(plans);
     ASSERT_NE(best, nullptr);
-    EXPECT_LE(best->rounds, plans[0].rounds);
-    EXPECT_LE(best->rounds, plans[2].rounds);
+    EXPECT_LE(best->turns, plans[0].turns);
+    EXPECT_LE(best->turns, plans[2].turns);
 
     // Without its own ship nearby the parachute is faster than a new ship from a port far away
     static_cast<void>(add_city(0, {6, 1}));
@@ -128,8 +128,8 @@ TEST_F(Transport_planner_test, the_faster_one_of_two_ways_is_the_best)
     ASSERT_EQ(plans[0].obstacle, Transport_obstacle::none);
     EXPECT_EQ(plans[0].carrier.unit, no_unit_id);
     EXPECT_EQ(plans[0].carrier.city, (Tile_coordinate{6, 1}));
-    EXPECT_GT(plans[0].carrier.rounds, 0);
-    EXPECT_GT(plans[0].rounds, plans[0].carrier.rounds);
+    EXPECT_GT(plans[0].carrier.turns, 0);
+    EXPECT_GT(plans[0].turns, plans[0].carrier.turns);
     ASSERT_NE(find_best(plans), nullptr);
     EXPECT_EQ(find_best(plans)->way, Transport_way::by_parachute);
 }
@@ -147,7 +147,7 @@ TEST_F(Transport_planner_test, a_dangerous_way_is_closed_and_tells_its_values)
     way = plan({unit}, target, Transport_way::by_ship, 0.3);
     EXPECT_EQ(way.obstacle, Transport_obstacle::too_dangerous);
     EXPECT_GT(way.risk, 0.3);
-    EXPECT_GT(way.rounds, 0);
+    EXPECT_GT(way.turns, 0);
     way = plan({unit}, target, Transport_way::by_ship, 1.0);
     EXPECT_EQ(way.obstacle, Transport_obstacle::none);
     EXPECT_GT(way.risk, 0.3);

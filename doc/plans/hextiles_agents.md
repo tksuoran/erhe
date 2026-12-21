@@ -88,16 +88,16 @@ about.
 | Tool | Does |
 | --- | --- |
 | `get_rules` | Once per game: the rules R4 - R13 as text with the parameters of this game, a table of the unit types that can be produced and one of the terrain types, both made from `Tiles`, the map size and the formats of the other tools |
-| `get_state` | The first call and `{"full": true}`: turn, round, players (out, away), own cities with production, own units, visible enemies. Later calls: what changed since the last result this agent got, and the reports since then as sentences (`make_report()`) |
+| `get_state` | The first call and `{"full": true}`: turn, players (out, away), own cities with production, own units, visible enemies. Later calls: what changed since the last result this agent got, and the reports since then as sentences (`make_report()`) |
 | `get_moves` | For one unit: each of the six neighbor hexes with terrain, cost and what `Player_control::check()` says to a move, attack or unload there; the carriers it can load into; the nearest city terrain without own city and the nearest visible enemies, each with distance and first direction of a path; for an attack the odds of A18; the enemies it can fire at, with the odds of a shot, and its shots and ammunition left |
 | `look` | The known terrain and the visible units of the hexes within a radius (at most 8) of a hex, one line per hex that holds something other than the most common terrain of the area |
-| `command` | A list of commands as strings, executed in order until one is refused: `move u7 N NE`, `goto u7 34,12` (a move-to order of `Unit_orders`, which goes on in later rounds), `produce u3 <type>`, `capture u7 [name]`, `load u9 u7`, `unload u7 SE`, `fire u7 34,12` (rule R15), `rename u3 <name>`, `cancel u7`, `end_round`, `resign`. Returns one line per command and the changes as in `get_state` |
-| `wait` | Returns when a round of this player begins, when the game is over, or after `timeout_s` (default 45, at most 50) with "not your turn yet, call wait again"; carries the changes and reports since the last result, and the seconds left of the turn (A8) |
+| `command` | A list of commands as strings, executed in order until one is refused: `move u7 N NE`, `goto u7 34,12` (a move-to order of `Unit_orders`, which goes on in later turns), `produce u3 <type>`, `capture u7 [name]`, `load u9 u7`, `unload u7 SE`, `fire u7 34,12` (rule R15), `rename u3 <name>`, `cancel u7`, `end_round`, `resign`. Returns one line per command and the changes as in `get_state` |
+| `wait` | Returns when a turn of this player begins, when the game is over, or after `timeout_s` (default 45, at most 50) with "not your turn yet, call wait again"; carries the changes and reports since the last result, and the seconds left of the turn (A8) |
 | `note` | A reason for a move, or after the game a comment on the rules and the units; at most 1000 bytes; the host records it (A9) and sends it to no player |
 
 A turn of an agent is `wait`, one or two `command` calls and, when it needs them, `get_moves` calls. A refusal is
 the name of the `Command_result`, the values behind it and what to do next ("not_enough_move_points: u7 has 1 of 2;
-it moves again next round"); a table gives the advice for every `Command_result` and every tool error (unknown
+it moves again next turn"); a table gives the advice for every `Command_result` and every tool error (unknown
 unit, bad direction, not in a game), and a test requires an entry for each enum value.
 
 A5. `Command_batch` in `play/` runs a list of commands through a `Player_control`, one at a time as the results
@@ -118,12 +118,11 @@ closes the gate for that game.
 
 A8. Slow and dead agents. An agent process that ends leaves its seat away, as any lost connection; started again
 it rejoins (A3). `Host_settings` gets a time limit per turn for seats that are not `human`: 60 seconds unless
-changed, 0 is none. It covers all rounds of the turn. When it runs out, the host ends what is left of the turn in
-place of the player; move-to orders that an agent gave go on in its next round. A seat that sent no command at all
+changed, 0 is none. When it runs out, the host ends the turn in
+place of the player; move-to orders that an agent gave go on in its next turn. A seat that sent no command at all
 in three such turns in a row is resigned by the host (R14); one that is only slow plays on. Both are commands in the
 recording, marked as the host's. A human seat has no limit; the host's button to resign a player who is away stays.
-A host in the observer role offers a protection of 2 turns as the default, so every turn has one round (R4); the
-usual 4 gives 12 rounds in turn 1 and 8 in turn 2. To keep to the minute, an agent gets what it needs with the
+A host in the observer role offers a protection of 2 turns as the default. To keep to the minute, an agent gets what it needs with the
 result of `wait` (A4), gives a whole turn in one `command`, and thinks with a fast model.
 
 A9. Recording. `Game_recording` in `core/` is the header (map, `Game_parameters` with the seed, player names and
@@ -148,7 +147,7 @@ older version is not converted.
 A11. Replay. `Replay` in `core/` holds a `Game_state` that it moves to any position (a count of commands) of a
 recording by executing commands from the nearest keyframe before it. Keyframes are copies of the state made while
 it first passes, every 256 commands, at most 256 of them (the spacing doubles when the game is longer). The first
-pass also makes the index the timeline draws: for each command its turn, round, player and a mask of its event
+pass also makes the index the timeline draws: for each command its turn, player and a mask of its event
 types. A command that is refused in a replay, events that differ from the recorded ones or a state hash that
 differs end the replay at that position with a message. `make_full_view()` in `core/` makes a `Player_view` with
 every hex known and visible and every unit in full; `make_player_view()` makes the view of a chosen player. A
@@ -158,20 +157,20 @@ A12. One mechanism for watching. `Replay_control` in `play/` is what the observe
 a `Replay`, the position, the view mode (whole map, or player n), playing or paused, a speed (1, 4, 16, 64 commands
 per second, or as fast as they come) and whether it follows the end. Live observing is a `Replay_control` on
 `get_live_recording()` that follows the end at 4 commands per second unless changed, so a burst of an agent stays
-visible; "Live" jumps to the end. Review is the same object on a `Recording_file`. It steps by command, round and
-turn in both directions and jumps to the next and the previous battle, capture and elimination by the index.
+visible; "Live" jumps to the end. Review is the same object on a `Recording_file`. It steps by command, turn of a player and
+turn of all in both directions and jumps to the next and the previous battle, capture and elimination by the index.
 Playback advances with the time of `Game::update()`; the map and the windows update from its change handler.
 
 A13. Presenter and windows. `Map_presenter`, `Reports_window` and `Selection_window` read a `Map_view_source` (the
 view, the selected hex and unit, the neighbor hints, the path, the reports) that `Player_control` and
 `Replay_control` both implement; with a `Replay_control` the selection shows a unit and commands nothing. The
-`Replay_window` has the timeline (turns as ticks, a band in the color of the player whose round it is, markers for
+`Replay_window` has the timeline (turns as ticks, a band in the color of the player whose turn it is, markers for
 battles, captures and eliminations; a drag scrubs), the transport buttons, the speed and the view mode. The reports
 window lists the events up to the position, made for the chosen view, and a click on one moves the position to it.
 Notes of agents (A4) appear there in the whole map mode. The menu gets "Replays", the list of the recordings
 directory.
 
-A14. Bot. `Bot` in `play/` chooses the commands of a round from the `Known_state` and the view of its player with
+A14. Bot. `Bot` in `play/` chooses the commands of a turn from the `Known_state` and the view of its player with
 its own `Random`, seeded from its seed and its player, so a game of bots is the same on every run. It plays to a
 winner on land: every city produces (a unit that can capture while unowned city terrain is known, otherwise the
 type with the most attack per production time that the technology allows); a unit that can capture goes to the

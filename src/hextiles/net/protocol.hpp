@@ -18,13 +18,13 @@
 
 namespace hextiles {
 
-constexpr int         protocol_version        = 15;
+constexpr int         protocol_version        = 16;
 constexpr std::size_t max_client_message_size = 4 * 1024; // the host takes nothing larger
 constexpr int         max_message_depth       = 8;
 constexpr int         max_pending_commands    = 32;       // commands of one client without a result
 constexpr std::size_t max_note_length         = 1000;     // bytes
 constexpr int         max_note_count          = 1000;     // of one player in a game; the host drops the rest
-constexpr int         max_round_message_count = 10;       // of one player in a round of anyone (rule R20)
+constexpr int         max_turn_message_count  = 10;       // of one player in the turn of anyone (rule R20)
 constexpr int         max_game_message_count  = 1000;     // of one player in a game, so that a recording stays readable
 constexpr std::size_t max_resent_messages     = 200;      // the newest of the game, for a player who comes back
 constexpr int         max_turn_limit_seconds  = 24 * 60 * 60;
@@ -176,7 +176,7 @@ public:
     std::vector<int> away_players; // all of them, in order
 };
 
-// To the player whose round begins: what is left of its turn, over all its rounds
+// To the player whose turn begins: what is left of it
 class Turn_limit_message
 {
 public:
@@ -214,7 +214,7 @@ enum class Message_result : unsigned int {
     ok = 0,
     bad_text,
     bad_receiver, // nobody has the place, or the sender itself
-    round_limit,  // max_round_message_count
+    turn_limit,   // max_turn_message_count
     game_limit    // max_game_message_count
 };
 

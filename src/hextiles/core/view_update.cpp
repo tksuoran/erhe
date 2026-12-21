@@ -125,13 +125,13 @@ public:
     [[nodiscard]] auto has_valid_building(const Unit& unit) const -> bool
     {
         if (unit.building == Building::none) {
-            return unit.build_rounds_left == 0;
+            return unit.build_turns_left == 0;
         }
         const Building_info& info = get_building_info(unit.building);
         return
             can_build(tiles.get_unit_type(unit.type), unit.building) &&
             (unit.carrier == no_unit_id) &&
-            is_within(unit.build_rounds_left, 1, std::max(info.rounds, info.rough_rounds));
+            is_within(unit.build_turns_left, 1, std::max(info.turns, info.rough_turns));
     }
 
     // The client runs the rules on these, and the random draws of a fight or a move take no value out of range
@@ -334,7 +334,6 @@ public:
 auto make_view_update(const Player_view& before, const Player_view& after, View_update& out_update) -> View_change
 {
     out_update.turn           = after.turn;
-    out_update.round          = after.round;
     out_update.current_player = after.current_player;
     out_update.winner         = after.winner;
     out_update.technology     = after.technology;
@@ -382,7 +381,6 @@ auto make_view_update(const Player_view& before, const Player_view& after, View_
 
     const bool is_same =
         (before.turn           == after.turn) &&
-        (before.round          == after.round) &&
         (before.current_player == after.current_player) &&
         (before.winner         == after.winner) &&
         (before.technology     == after.technology) &&
@@ -405,7 +403,6 @@ auto apply_view_update(const Tiles& tiles, const View_update& update, Player_vie
     const Update_check check{.tiles = tiles, .view = view};
     const bool is_valid =
         Update_check::is_within(update.turn,  1, open_limit) &&
-        Update_check::is_within(update.round, 1, open_limit) &&
         check.is_player(update.current_player) &&
         check.is_player_or_none(update.winner) &&
         check.has_valid_counts(update) &&
@@ -444,7 +441,6 @@ auto apply_view_update(const Tiles& tiles, const View_update& update, Player_vie
     }
 
     view.turn           = update.turn;
-    view.round          = update.round;
     view.current_player = update.current_player;
     view.winner         = update.winner;
     view.technology     = update.technology;

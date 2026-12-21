@@ -48,11 +48,10 @@ Bot::Bot(const Tiles& tiles, const uint64_t seed, const int player, const Bot_se
     }
 }
 
-void Bot::start_round(const Player_view& view)
+void Bot::start_turn(const Player_view& view)
 {
     m_turn          = view.turn;
-    m_round         = view.round;
-    m_round_over    = false;
+    m_turn_over    = false;
     m_command_count = 0;
     m_command_limit = (commands_per_unit * static_cast<int>(view.own_units.size())) + command_reserve;
     m_scan_valid    = false;
@@ -70,7 +69,7 @@ void Bot::start_round(const Player_view& view)
     m_is_rising_over     = false;
     m_is_disbanding_over = false;
     m_is_shelling_over   = false;
-    m_valuation.start_round();
+    m_valuation.start_turn();
     m_regions.clear();
 }
 
@@ -152,10 +151,9 @@ auto Bot::end_round() -> Game_command
 
 void Bot::on_view(const Player_view& view)
 {
-    const bool is_own_round = view.current_player == m_player;
-    if (is_own_round && ((view.turn != m_seen_turn) || (view.round != m_seen_round))) {
-        m_seen_turn  = view.turn;
-        m_seen_round = view.round;
+    const bool is_own_turn = view.current_player == m_player;
+    if (is_own_turn && (view.turn != m_seen_turn)) {
+        m_seen_turn = view.turn;
         m_enemies.repair(m_tiles, view);
     }
     m_enemies.add_damage(view);
@@ -165,8 +163,8 @@ void Bot::on_view(const Player_view& view)
 auto Bot::next_command(const Player_view& view) -> Game_command
 {
     m_known.update(m_tiles, view);
-    if (m_round_over || (view.turn != m_turn) || (view.round != m_round)) {
-        start_round(view);
+    if (m_turn_over || (view.turn != m_turn)) {
+        start_turn(view);
     }
     m_pending_unit = no_unit_id;
     m_pending_end  = false;
@@ -249,7 +247,7 @@ void Bot::on_result(const Command_result result)
 {
     on_crossing_result(result);
     if (m_pending_end) {
-        m_round_over = (result == Command_result::ok);
+        m_turn_over = (result == Command_result::ok);
     } else if ((result != Command_result::ok) && (m_pending_unit != no_unit_id)) {
         m_done_units   .insert(m_pending_unit);
         m_refused_units.insert(m_pending_unit);
@@ -310,7 +308,7 @@ auto Bot::choose_by_need(const Unit& city) -> unit_t
     }
     if (wanted == Unit_none) {
         wanted = choose_overseas(city);
-        if (!can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, m_tiles.get_unit_type(wanted), city.location)) {
+        if (!can_be_produced_at(m_tiles, state.map, m_tiles.get_unit_type(wanted), city.location)) {
             wanted = Unit_none; // such as land units of a city that only ships leave
         }
     }
@@ -697,7 +695,7 @@ auto Bot::get_goal(const Unit& unit, const Goal_kind first, const Goal_kind last
         if (m_candidates.empty()) {
             continue;
         }
-        // An earlier goal of the kind stays, so that the unit does not change its mind in each round
+        // An earlier goal of the kind stays, so that the unit does not change its mind in each turn
         if (has_goal && (existing->second.kind == kind) && is_goal_valid(unit, existing->second) && (kind != Goal_kind::capture)) {
             existing->second.serial = m_serial;
             return existing->second;

@@ -96,7 +96,7 @@ public:
     void resign        (); // also outside the own turn; after the command that is on its way
 
     // Without a selection: any command, with the request of its answer, or no_request when the player can not command.
-    // A unit that is told to move, unload or fire forgets its orders, and its move-to when it builds for some rounds.
+    // A unit that is told to move, unload or fire forgets its orders, and its move-to when it builds for some turns.
     auto send_command (const Game_command& command) -> uint32_t;
     auto order_move_to(unit_id_t unit, Tile_coordinate target) -> Path_result; // on the own turn, for a unit on the map that can move
     auto order_move_toward(unit_id_t unit, Tile_coordinate target, Fuel_rule fuel_rule = Fuel_rule::keep_way_back) -> Path_result; // as agents go: a target that is not explored or is taken is refused only when the unit can come no nearer
@@ -129,7 +129,7 @@ public:
     [[nodiscard]] auto get_orders         () const -> const Unit_orders&;
     [[nodiscard]] auto get_waiting_count  () const -> int; // units that can still act, updated with the view and the orders
     [[nodiscard]] auto get_reports        () const -> const Report_log& override;
-    [[nodiscard]] auto get_turn_recording () const -> const Turn_recording&; // since the last own round; only with a step handler
+    [[nodiscard]] auto get_turn_recording () const -> const Turn_recording&; // since the last own turn; only with a step handler
     [[nodiscard]] auto get_message        () const -> const std::string&; // why something did not happen, or empty
     [[nodiscard]] auto get_known_state    () const -> const Game_state&;
     [[nodiscard]] auto get_enemy_memory   () const -> const Enemy_memory&;
@@ -145,7 +145,7 @@ public:
 
 private:
     void on_view      (const Player_view& view);
-    void record_view  (const Player_view& view); // after m_step and m_view_reports, before the turn and round are taken over
+    void record_view  (const Player_view& view); // after m_step and m_view_reports, before the turn is taken over
     void on_result    (uint32_t request, Command_result result);
     void go           (const Unit& unit, Tile_coordinate target);
     void take_steps   ();
@@ -200,7 +200,6 @@ private:
     // Of the last view
     int m_current_player{no_player};
     int m_turn          {0};
-    int m_round         {0};
 };
 
 } // namespace hextiles

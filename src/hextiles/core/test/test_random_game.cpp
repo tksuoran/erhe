@@ -49,7 +49,7 @@ void check_units(const Game_state& state, Coverage& coverage)
             ASSERT_EQ(unit.carrier, no_unit_id);
             ++coverage.low_units;
         }
-        ASSERT_EQ(unit.building != Building::none, unit.build_rounds_left > 0);
+        ASSERT_EQ(unit.building != Building::none, unit.build_turns_left > 0);
         ASSERT_TRUE((unit.building == Building::none) || ((unit.carrier == no_unit_id) && can_build(unit_type, unit.building)));
         ASSERT_LE(unit.experience, 15);
         ASSERT_FALSE(state.players[unit.player].eliminated);

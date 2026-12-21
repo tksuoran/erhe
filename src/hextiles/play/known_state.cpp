@@ -24,8 +24,6 @@ void set_parameters(const Public_parameters& from, Game_parameters& to)
     to.production_factor     = from.production_factor;
     to.max_turn_count        = from.max_turn_count;
     to.enemy_health          = from.enemy_health;
-    to.production_rule       = from.production_rule;
-    to.progress_rule         = from.progress_rule;
 }
 
 }
@@ -36,7 +34,6 @@ void Known_state::update(const Tiles& tiles, const Player_view& view)
     set_parameters(view.parameters, m_state.parameters);
     m_state.map            = view.known_terrain.terrain;
     m_state.turn           = view.turn;
-    m_state.round          = view.round;
     m_state.current_player = view.current_player;
     m_state.winner         = view.winner;
 

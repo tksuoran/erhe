@@ -28,7 +28,7 @@ protected:
     void SetUp() override
     {
         Game_fixture::SetUp();
-        state.turn = state.parameters.protection_turn_count + 1; // one round for each turn
+        state.turn = state.parameters.protection_turn_count + 1; // after the protection
         learn_all();
     }
 
@@ -39,20 +39,20 @@ protected:
         );
     }
 
-    void next_round()
+    void next_turn()
     {
         ASSERT_EQ(execute(get_tiles(), state, 0, End_round_command{}, events), Command_result::ok);
         ASSERT_EQ(execute(get_tiles(), state, 1, End_round_command{}, events), Command_result::ok);
     }
 
-    // Moves the unit as far as it goes in each round
-    void play_way(const unit_id_t unit, const std::vector<Tile_coordinate>& path, int& out_rounds)
+    // Moves the unit as far as it goes in each turn
+    void play_way(const unit_id_t unit, const std::vector<Tile_coordinate>& path, int& out_turns)
     {
         for (const Tile_coordinate position : path) {
             Command_result result = execute(get_tiles(), state, 0, Move_command{.unit = unit, .target = position}, events);
             if (result == Command_result::not_enough_move_points) {
-                ++out_rounds;
-                next_round();
+                ++out_turns;
+                next_turn();
                 if (state.find_unit(unit) == nullptr) {
                     return;
                 }
@@ -100,10 +100,10 @@ TEST_F(Route_planner_test, the_estimate_is_what_a_played_out_way_gives)
         start(id);
         planner.find_route(target, route);
         if (route.result == Path_result::ok) {
-            int rounds = 1;
-            play_way(id, route.path, rounds);
+            int turns = 1;
+            play_way(id, route.path, turns);
             const Unit* const played = state.find_unit(id);
-            EXPECT_EQ(rounds, route.progress.rounds) << "game " << game;
+            EXPECT_EQ(turns, route.progress.turns) << "game " << game;
             if (route.progress.dry_hex.has_value()) {
                 ++lost_count;
                 EXPECT_EQ(played == nullptr, !is_ship) << "game " << game;
@@ -146,15 +146,15 @@ TEST_F(Route_planner_test, an_aircraft_comes_back_with_the_fuel_that_the_route_s
             path.erase(std::find(path.begin(), path.end(), route.return_hex.value()) + 1, path.end());
             EXPECT_EQ(static_cast<int>(path.size()), fuel / 2) << fuel;
         }
-        int rounds = 1;
-        play_way(id, path, rounds);
+        int turns = 1;
+        play_way(id, path, turns);
         if (state.find_unit(id) == nullptr) {
             EXPECT_FALSE(route.can_return) << fuel;
             continue;
         }
         start(id);
         ASSERT_TRUE(planner.find_path_to_city(path));
-        play_way(id, path, rounds);
+        play_way(id, path, turns);
         EXPECT_TRUE((state.find_unit(id) != nullptr) && (state.find_unit(id)->location == city)) << fuel;
     }
     EXPECT_EQ(can_count, 7);

@@ -335,7 +335,7 @@ void Selection_window::product_imgui(Player_control& control, const Player_view&
         if (ImGui::Selectable("None", is_idle)) {
             control.set_production(city.id, Unit_none);
         }
-        const int kept_by_none = get_kept_progress(get_tiles(), view.parameters.progress_rule, city, Unit_none);
+        const int kept_by_none = get_kept_progress(get_tiles(), city, Unit_none);
         if (kept_by_none != city.production_progress) {
             ImGui::SameLine(scaled(180.0f));
             ImGui::TextDisabled("keeps %d of %d", kept_by_none, city.production_progress);
@@ -346,7 +346,7 @@ void Selection_window::product_imgui(Player_control& control, const Player_view&
             if (!can_be_produced(unit_type)) {
                 continue;
             }
-            const bool has_way_out  = can_be_produced_at(get_tiles(), view.known_terrain.terrain, view.parameters.production_rule, unit_type, city.location);
+            const bool has_way_out  = can_be_produced_at(get_tiles(), view.known_terrain.terrain, unit_type, city.location);
             const bool is_available = has_way_out && (unit_type.tech_level <= technology);
             ImGui::PushID(type);
             m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city.player, type), image_scale);
@@ -358,12 +358,12 @@ void Selection_window::product_imgui(Player_control& control, const Player_view&
             ImGui::EndDisabled();
             ImGui::SameLine(scaled(180.0f));
             if (is_available) {
-                const int kept = get_kept_progress(get_tiles(), view.parameters.progress_rule, city, type);
+                const int kept = get_kept_progress(get_tiles(), city, type);
                 const int time = get_production_time(get_tiles(), city.type, type, factor);
                 if (kept == city.production_progress) {
-                    ImGui::TextDisabled("%d rounds", time);
+                    ImGui::TextDisabled("%d turns", time);
                 } else {
-                    ImGui::TextDisabled("%d rounds, keeps %d of %d", time, kept, city.production_progress);
+                    ImGui::TextDisabled("%d turns, keeps %d of %d", time, kept, city.production_progress);
                 }
             } else if (!has_way_out) {
                 ImGui::TextDisabled("no way out of the city");
@@ -398,9 +398,9 @@ void Selection_window::production_imgui(const Player_view& view, const Unit& cit
     const int time      = get_production_time(get_tiles(), city.type, city.production, factor);
     const int remaining = std::max(1, time - city.production_progress);
     std::array<char, 32> overlay;
-    *fmt::format_to_n(overlay.data(), overlay.size() - 1, "{} / {} rounds", city.production_progress, time).out = '\0';
+    *fmt::format_to_n(overlay.data(), overlay.size() - 1, "{} / {} turns", city.production_progress, time).out = '\0';
     ImGui::ProgressBar(static_cast<float>(city.production_progress) / static_cast<float>(std::max(1, time)), ImVec2{-1.0f, 0.0f}, overlay.data());
-    ImGui::Text("Ready in %d round%s", remaining, (remaining == 1) ? "" : "s");
+    ImGui::Text("Ready in %d turn%s", remaining, (remaining == 1) ? "" : "s");
 }
 
 void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
@@ -530,7 +530,7 @@ void Selection_window::orders_imgui(Player_control& control, const Unit& unit)
     if (ImGui::Button("Skip", get_button_size())) {
         control.skip_selected();
     }
-    ImGui::SetItemTooltip("Not again in this round (Space)");
+    ImGui::SetItemTooltip("Not again in this turn (Space)");
     ImGui::SameLine();
     if (ImGui::Button(orders.is_on_sentry(unit.id) ? "Wake Up" : "Sentry", get_button_size())) {
         control.toggle_sentry_selected();
@@ -563,7 +563,7 @@ void Selection_window::mode_imgui(Player_control& control, const Unit& unit)
             ImGui::SetTooltip("%s", c_str(m_mode_result));
         } else if (is_low) {
             ImGui::SetTooltip(
-                "Now attack x %.1f, defense x %.1f. Lost move points do not come back in this round (H)",
+                "Now attack x %.1f, defense x %.1f. Lost move points do not come back in this turn (H)",
                 0.1 * unit_type.stealth_attack, 0.1 * unit_type.stealth_defense
             );
         } else {
@@ -592,7 +592,7 @@ void Selection_window::building_imgui(Player_control& control, const Unit& unit)
     const Terrain_type& terrain   = get_terrain_type_at(get_tiles(), m_source->get_view()->known_terrain.terrain, unit.location);
     if (unit.building != Building::none) {
         ImGui::TextColored(
-            waiting_color, "Builds a %s, %d round%s left", get_building_info(unit.building).name, unit.build_rounds_left, (unit.build_rounds_left == 1) ? "" : "s"
+            waiting_color, "Builds a %s, %d turn%s left", get_building_info(unit.building).name, unit.build_turns_left, (unit.build_turns_left == 1) ? "" : "s"
         );
     }
     int button_count = 0;
@@ -605,17 +605,17 @@ void Selection_window::building_imgui(Player_control& control, const Unit& unit)
         if ((button_count++ % button_row_count) != 0) {
             ImGui::SameLine();
         }
-        const int            rounds = get_build_rounds(building, terrain);
+        const int            turns = get_build_turns(building, terrain);
         std::array<char, 48> label;
-        *fmt::format_to_n(label.data(), label.size() - 1, "{} {}", labels[i], (rounds > 0) ? fmt::format("({})", rounds) : std::string{"(now)"}).out = '\0';
+        *fmt::format_to_n(label.data(), label.size() - 1, "{} {}", labels[i], (turns > 0) ? fmt::format("({})", turns) : std::string{"(now)"}).out = '\0';
         ImGui::BeginDisabled(!control.is_own_turn() || (m_build_results[i] != Command_result::ok));
         const bool is_pressed = ImGui::Button(label.data(), get_button_size());
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             if (m_build_results[i] != Command_result::ok) {
                 ImGui::SetTooltip("%s", c_str(m_build_results[i]));
-            } else if (rounds > 0) {
-                ImGui::SetTooltip("Builds a %s in this hex in %d round%s, if it stays and does nothing else (%c)", get_buildings()[i].name, rounds, (rounds == 1) ? "" : "s", keys[i]);
+            } else if (turns > 0) {
+                ImGui::SetTooltip("Builds a %s in this hex in %d turn%s, if it stays and does nothing else (%c)", get_buildings()[i].name, turns, (turns == 1) ? "" : "s", keys[i]);
             } else {
                 ImGui::SetTooltip("Builds a %s in this hex at once (%c)", get_buildings()[i].name, keys[i]);
             }
@@ -705,7 +705,7 @@ void Selection_window::cargo_imgui(const Player_view& view, const Unit& unit)
     }
     ImGui::SeparatorText("Cargo");
     ImGui::Text("Space %d / %d", unit.cargo_used, unit_type.cargo_space);
-    ImGui::Text("Loads in this round %d / %d", unit.loading_count, unit_type.cargo_load_count_per_turn);
+    ImGui::Text("Loads in this turn %d / %d", unit.loading_count, unit_type.cargo_load_count_per_turn);
     if (m_control != nullptr) {
         load_imgui(*m_control, view, unit);
     }

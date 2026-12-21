@@ -53,7 +53,7 @@ constexpr std::array<Column_info, 13> c_columns{{
     {Column::owner,      "Player",     "Whose unit it is"},
     {Column::place,      "Hex",        "Where it is"},
     {Column::hit_points, "HP",         "Hit points, of the most that the type has"},
-    {Column::moves,      "Moves",      "Move points left in this round, of those of the type"},
+    {Column::moves,      "Moves",      "Move points left in this turn, of those of the type"},
     {Column::fuel,       "Fuel",       "Of the tank; empty for types that need none"},
     {Column::ammunition, "Ammo",       "Shots left for ranged attacks; empty for types that can not fire"},
     {Column::experience, "Exp",        "Experience"},

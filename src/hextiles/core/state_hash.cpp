@@ -88,7 +88,7 @@ void add_value(Content_hash& hash, const Game_parameters& parameters)
 {
     const auto& [
         seed, coastal_city_count, land_city_count, minimum_city_distance, starting_city_count, protection_turn_count,
-        starting_technology, technology_factor, production_factor, max_turn_count, enemy_health, production_rule, progress_rule, city_name_rule
+        starting_technology, technology_factor, production_factor, max_turn_count, enemy_health
     ] = parameters;
     add_all(
         hash,
@@ -101,22 +101,13 @@ void add_value(Content_hash& hash, const Game_parameters& parameters)
     if (enemy_health != Enemy_health::hidden) {
         add_all(hash, 0, static_cast<uint32_t>(enemy_health)); // 0 is no turn limit, so this is not taken for one
     }
-    if (production_rule != Production_rule::any_type) {
-        add_all(hash, 0, 0, static_cast<uint32_t>(production_rule)); // the second 0 is no shown health
-    }
-    if (progress_rule != Progress_rule::keeps_all) {
-        add_all(hash, 0, 0, 0, static_cast<uint32_t>(progress_rule));
-    }
-    if (city_name_rule != City_name_rule::start_cities) {
-        add_all(hash, 0, 0, 0, 0, static_cast<uint32_t>(city_name_rule));
-    }
 }
 
 void add_value(Content_hash& hash, const Unit& unit)
 {
     const auto& [
         id, player, type, location, experience, hit_points, terrain_defense, fuel, move_points, moved, ammunition, shots_fired,
-        carrier, cargo_used, loading_count, production, production_progress, name, mode, building, build_rounds_left
+        carrier, cargo_used, loading_count, production, production_progress, name, mode, building, build_turns_left
     ] = unit;
     add_all(
         hash,
@@ -127,7 +118,7 @@ void add_value(Content_hash& hash, const Unit& unit)
         hash.add(static_cast<uint32_t>(mode));
     }
     if (building != Building::none) {
-        add_all(hash, static_cast<uint32_t>(building), build_rounds_left);
+        add_all(hash, static_cast<uint32_t>(building), build_turns_left);
     }
 }
 
@@ -157,10 +148,10 @@ void add_value(Content_hash& hash, const City_name& city_name)
 auto get_state_hash(const Game_state& state) -> uint64_t
 {
     const auto& [
-        parameters, map, players, units, known_terrain, next_unit_id, turn, round, current_player, winner, random, city_names
+        parameters, map, players, units, known_terrain, next_unit_id, turn, current_player, winner, random, city_names
     ] = state;
     Content_hash hash;
-    add_all(hash, parameters, map, players, units, known_terrain, next_unit_id, turn, round, current_player, winner, random);
+    add_all(hash, parameters, map, players, units, known_terrain, next_unit_id, turn, current_player, winner, random);
     if (!city_names.empty()) { // older recordings have none
         add_value(hash, city_names);
     }

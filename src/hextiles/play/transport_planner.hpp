@@ -58,7 +58,7 @@ public:
     unit_id_t       unit  {no_unit_id};
     unit_t          type  {0};
     Tile_coordinate city;     // without a unit: where it is made
-    int             rounds{0}; // until it is made
+    int             turns{0}; // until it is made
 };
 
 class Transport_request
@@ -84,9 +84,9 @@ public:
     Tile_coordinate    landing_hex;       // of the first unit, next to unload_hex
     int                units_per_trip{0}; // how many of the units the first trip takes
     int                trip_count    {0};
-    int                landing_rounds{0}; // until the last unit is ashore; 1 is this round
-    int                first_rounds  {0}; // until the first unit is at the target
-    int                rounds        {0}; // until the last one is, when none has to wait for another one on land
+    int                landing_turns{0}; // until the last unit is ashore; 1 is this turn
+    int                first_turns   {0}; // until the first unit is at the target
+    int                turns         {0}; // until the last one is, when none has to wait for another one on land
     double             risk          {0.0}; // the chance to lose the carrier on a trip, or the first unit where it lands; the higher one
     int                carrier_damage{0}; // the most that the terrain can do to the carrier on a trip
     int                unit_damage   {0}; // and to the first unit after it has landed
@@ -95,11 +95,11 @@ public:
 
 using Transport_plans = std::array<Transport_plan, transport_way_count>; // by Transport_way
 
-// The one without an obstacle that has the fewest rounds, and then the least risk; nullptr when all are closed
+// The one without an obstacle that has the fewest turns, and then the least risk; nullptr when all are closed
 [[nodiscard]] auto find_best(const Transport_plans& plans) -> const Transport_plan*;
 
 // Ways of units to a target with the help of carriers, by what the player knows (doc/hextiles.md "Transport"). It keeps its searches while
-// the round, the enemies, the own cities and the known terrain stay the same.
+// the turn, the enemies, the own cities and the known terrain stay the same.
 class Transport_planner
 {
 public:
@@ -150,7 +150,7 @@ public:
     [[nodiscard]] auto is_open            (const Unit& unit, Tile_coordinate position) const -> bool; // it could stay there
     [[nodiscard]] auto has_enemy          (Tile_coordinate position) const -> bool;
 
-    void close_hex(Tile_coordinate position); // in this round, since the host refused a command there
+    void close_hex(Tile_coordinate position); // in this turn, since the host refused a command there
 
 private:
     using Costs = std::vector<int>; // of each hex, Travel_field::no_way where there is none
@@ -211,7 +211,7 @@ private:
     {
     public:
         Unit unit;
-        int  round{1}; // in which it is ready to be loaded, and then the one in which it was
+        int  turn{1}; // in which it is ready to be loaded, and then the one in which it was
     };
 
     class Choice
@@ -272,8 +272,8 @@ private:
     [[nodiscard]] auto find_landing_hex(const Unit& unit, Tile_coordinate unload_hex, Tile_coordinate target, int level, std::span<const unit_id_t> own_places) -> std::optional<Tile_coordinate>;
 
     // Of measure(): the carrier goes on in time, with the fuel to come back
-    [[nodiscard]] auto travel(Unit& carrier, int& round, int& loading_count, Tile_coordinate goal, int spare_fuel, int level) -> bool;
-    void               rest  (Unit& carrier, int& round, int& loading_count);
+    [[nodiscard]] auto travel(Unit& carrier, int& turn, int& loading_count, Tile_coordinate goal, int spare_fuel, int level) -> bool;
+    void               rest  (Unit& carrier, int& turn, int& loading_count);
 
     [[nodiscard]] auto get_terrain_risk(const Unit& unit, std::span<const Tile_coordinate> path) -> double;
     void               find_last_way   (const Unit& unit, Tile_coordinate target, std::vector<Tile_coordinate>& out_path);

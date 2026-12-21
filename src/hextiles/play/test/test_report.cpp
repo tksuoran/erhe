@@ -170,17 +170,17 @@ TEST_F(Report_test, a_city_without_a_name_is_told_by_its_place)
     );
 }
 
-TEST(Report_log, groups_by_round_with_the_newest_first)
+TEST(Report_log, groups_by_player_turn_with_the_newest_first)
 {
     Report_log log;
-    log.add(Report{.turn = 1, .round = 1, .player = 0, .text = "a"});
-    log.add(Report{.turn = 1, .round = 1, .player = 0, .text = "b"});
-    log.add(Report{.turn = 1, .round = 1, .player = 1, .is_new = true, .text = "c"});
-    ASSERT_EQ(log.get_rounds().size(), 2u);
-    EXPECT_EQ(log.get_rounds()[0].player, 1);
-    EXPECT_EQ(log.get_rounds()[0].begin,  2u);
-    EXPECT_EQ(log.get_rounds()[1].begin,  0u);
-    EXPECT_EQ(log.get_rounds()[1].end,    2u);
+    log.add(Report{.turn = 1, .player = 0, .text = "a"});
+    log.add(Report{.turn = 1, .player = 0, .text = "b"});
+    log.add(Report{.turn = 1, .player = 1, .is_new = true, .text = "c"});
+    ASSERT_EQ(log.get_player_turns().size(), 2u);
+    EXPECT_EQ(log.get_player_turns()[0].player, 1);
+    EXPECT_EQ(log.get_player_turns()[0].begin,  2u);
+    EXPECT_EQ(log.get_player_turns()[1].begin,  0u);
+    EXPECT_EQ(log.get_player_turns()[1].end,    2u);
     EXPECT_EQ(log.get_new_count(), 1);
     log.mark_all_read();
     EXPECT_EQ(log.get_new_count(), 0);
@@ -190,7 +190,7 @@ TEST(Report_log, groups_by_round_with_the_newest_first)
     }
     EXPECT_LE(log.get_reports().size(), 600u);
     EXPECT_EQ(log.get_reports().back().turn, 2001);
-    EXPECT_EQ(log.get_rounds().front().end,  log.get_reports().size());
+    EXPECT_EQ(log.get_player_turns().front().end,  log.get_reports().size());
 }
 
 } // namespace hextiles::test

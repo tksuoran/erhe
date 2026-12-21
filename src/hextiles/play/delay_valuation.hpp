@@ -20,7 +20,7 @@ class Traveler
 public:
     Tile_coordinate location;
     uint32_t        move_type_bits{0};
-    int             move_points   {1}; // in a round
+    int             move_points   {1}; // in a turn
     double          worth         {0.0};
 };
 
@@ -32,7 +32,7 @@ public:
     std::vector<Tile_coordinate> goals;
 };
 
-// What broken terrain costs both sides: the rounds that their ways over known terrain become longer (doc/hextiles.md "Bot")
+// What broken terrain costs both sides: the turns that their ways over known terrain become longer (doc/hextiles.md "Bot")
 class Delay_valuation
 {
 public:
@@ -41,7 +41,7 @@ public:
     // Again when anything has changed. The state is of a Known_state and has to stay until the next start().
     void start(const Game_state& state, int player, const Travelers& enemies, const Travelers& own);
 
-    // Worth times rounds, of the enemies less that of the own units, when the terrain of the hex becomes its damaged version
+    // Worth times turns, of the enemies less that of the own units, when the terrain of the hex becomes its damaged version
     [[nodiscard]] auto get_value(Tile_coordinate position) -> double;
 
 private:

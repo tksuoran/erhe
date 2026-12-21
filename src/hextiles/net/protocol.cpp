@@ -79,9 +79,7 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         {"technology_factor",     parameters.technology_factor},
         {"production_factor",     parameters.production_factor},
         {"max_turn_count",        parameters.max_turn_count},
-        {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)},
-        {"production_rule",       static_cast<unsigned int>(parameters.production_rule)},
-        {"progress_rule",         static_cast<unsigned int>(parameters.progress_rule)}
+        {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)}
     };
 }
 
@@ -102,9 +100,7 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         .technology_factor     = reader.get_integer("technology_factor"),
         .production_factor     = reader.get_integer("production_factor"),
         .max_turn_count        = reader.get_integer("max_turn_count"),
-        .enemy_health          = static_cast<Enemy_health>(reader.get_integer("enemy_health", 0, 1)),
-        .production_rule       = static_cast<Production_rule>(reader.get_integer("production_rule", 0, 1)),
-        .progress_rule         = static_cast<Progress_rule>(reader.get_integer("progress_rule", 0, 1))
+        .enemy_health          = static_cast<Enemy_health>(reader.get_integer("enemy_health", 0, 1))
     };
     if (!reader.is_ok()) {
         parent.fail();
@@ -135,7 +131,7 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         {"name",                unit.name},
         {"mode",                static_cast<unsigned int>(unit.mode)},
         {"building",            static_cast<unsigned int>(unit.building)},
-        {"build_rounds_left",   unit.build_rounds_left}
+        {"build_turns_left",   unit.build_turns_left}
     };
 }
 
@@ -162,7 +158,7 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         .name                = reader.get_string  ("name"),
         .mode                = reader.get_unit_mode("mode"),
         .building            = reader.get_building("building"),
-        .build_rounds_left   = reader.get_integer ("build_rounds_left")
+        .build_turns_left   = reader.get_integer ("build_turns_left")
     };
 }
 
@@ -289,7 +285,6 @@ template <typename T>
 {
     View_update update;
     update.turn               = reader.get_integer("turn");
-    update.round              = reader.get_integer("round");
     update.current_player     = reader.get_integer("current_player");
     update.winner             = reader.get_integer("winner");
     update.technology         = reader.get_integer("technology");
@@ -355,7 +350,7 @@ auto c_str(const Message_result result) -> const char*
         case Message_result::ok:           return "OK";
         case Message_result::bad_text:     return "A message has 1 to 200 characters and no line breaks";
         case Message_result::bad_receiver: return "There is no such other player";
-        case Message_result::round_limit:  return "You have sent 10 messages in this round; wait for the next one";
+        case Message_result::turn_limit:   return "You have sent 10 messages in this turn; wait for the next one";
         case Message_result::game_limit:   return "You have sent 1000 messages in this game, which is the most";
         default:                           return "?";
     }
@@ -489,7 +484,6 @@ auto encode(const View_update& update) -> std::string
         Json{
             {"type",                "view"},
             {"turn",                update.turn},
-            {"round",               update.round},
             {"current_player",      update.current_player},
             {"winner",              update.winner},
             {"technology",          update.technology},

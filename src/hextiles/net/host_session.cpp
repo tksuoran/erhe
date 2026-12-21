@@ -164,7 +164,7 @@ void Host_session::add_continued_seats()
         seat.kind          = header.players[player].kind;
         seat.recorded_kind = seat.kind;
         seat.is_dropped    = game.state.players[player].eliminated;
-        // The limits of a whole game go on, those of a round start again
+        // The limits of a whole game go on, those of a turn start again
         for (const Recorded_note& note : game.recording.notes) {
             seat.note_count += (note.player == static_cast<int>(player)) ? 1 : 0;
         }
@@ -319,7 +319,7 @@ void Host_session::begin_game()
         report_away();
     }
     m_clock_player = no_player;
-    on_round_changed();
+    on_turn_changed();
 }
 
 void Host_session::send_start(const int player)
@@ -379,7 +379,6 @@ auto Host_session::get_public_status() const -> Public_status
         return status;
     }
     status.turn           = m_state.turn;
-    status.round          = m_state.round;
     status.current_player = m_state.current_player;
     status.winner         = m_state.winner;
     status.win_reason     = get_win_reason(m_state);
@@ -793,11 +792,11 @@ auto Host_session::take_message(const int player, const Send_message_message& me
     if (seat.message_count >= max_game_message_count) {
         return Message_result::game_limit;
     }
-    if (seat.round_message_count >= max_round_message_count) {
-        return Message_result::round_limit;
+    if (seat.turn_message_count >= max_turn_message_count) {
+        return Message_result::turn_limit;
     }
     ++seat.message_count;
-    ++seat.round_message_count;
+    ++seat.turn_message_count;
     const Recorded_message recorded{.player = player, .receiver = message.receiver, .position = m_recording->commands.size(), .text = message.text};
     m_recording->messages.push_back(recorded);
     if (m_recording_writer) {
@@ -947,7 +946,7 @@ auto Host_session::run_command(const int player, const Command_issuer issuer, co
         for (int other = 0; other < get_player_count(); ++other) {
             update_view(other);
         }
-        on_round_changed();
+        on_turn_changed();
     }
     return result;
 }
@@ -962,23 +961,19 @@ auto Host_session::has_limit(const int player) const -> bool
     return (m_seats[player].kind != Seat_kind::human) && (m_settings.turn_limit.count() > 0);
 }
 
-// The limit covers the rounds of a turn together, which follow each other, so it counts from the first round
-void Host_session::on_round_changed()
+void Host_session::on_turn_changed()
 {
     const Game_state& state = m_state;
-    if ((state.winner != no_player) || ((state.turn == m_clock_turn) && (state.current_player == m_clock_player) && (state.round == m_clock_round))) {
+    if ((state.winner != no_player) || ((state.turn == m_clock_turn) && (state.current_player == m_clock_player))) {
         return;
     }
-    if ((state.turn != m_clock_turn) || (state.current_player != m_clock_player)) {
-        m_turn_began = now();
-        m_seats[state.current_player].sent_command = false;
-    }
+    m_turn_began = now();
+    m_seats[state.current_player].sent_command = false;
     for (Seat& seat : m_seats) {
-        seat.round_message_count = 0;
+        seat.turn_message_count = 0;
     }
     m_clock_turn   = state.turn;
     m_clock_player = state.current_player;
-    m_clock_round  = state.round;
     send_turn_limit(state.current_player);
 }
 

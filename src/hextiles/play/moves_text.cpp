@@ -120,11 +120,11 @@ auto Moves_text::describe_units(const Tile_coordinate position, const int player
 auto Moves_text::describe_way(const Unit& unit, const Tile_coordinate hex) -> std::string
 {
     m_routes.find_route(hex, m_route);
-    const int         round_count = count_rounds(m_tiles, m_state, unit, m_route.path);
+    const int         turn_count = count_turns(m_tiles, m_state, unit, m_route.path);
     const char* const fuel        = m_route.progress.dry_hex.has_value() ? ", beyond its fuel" : m_route.can_return ? "" : ", no fuel to come back";
     return fmt::format(
         "goto {}, {}{}{}",
-        to_text(hex), (round_count == 1) ? std::string{"this round"} : fmt::format("{} rounds", round_count), fuel,
+        to_text(hex), (turn_count == 1) ? std::string{"this turn"} : fmt::format("{} turns", turn_count), fuel,
         describe_way_damage(m_route.damage, unit.hit_points)
     );
 }
@@ -180,19 +180,19 @@ void Moves_text::write_city(const Unit& city, std::string& out_text)
             continue;
         }
         if (can_leave(m_tiles, m_state.map, unit_type, city.location)) {
-            const int time = get_production_time(m_tiles, city.type, type, m_state.parameters.production_factor) - get_kept_progress(m_tiles, m_state.parameters.progress_rule, city, type);
+            const int time = get_production_time(m_tiles, city.type, type, m_state.parameters.production_factor) - get_kept_progress(m_tiles, city, type);
             products += fmt::format("{}{} {}", products.empty() ? " " : ", ", m_names.get_unit_type(type), std::max(1, time));
         } else {
             stuck += " " + m_names.get_unit_type(type);
         }
     }
     out_text += fmt::format(
-        "can make, and rounds until the next one ({} rounds of progress are done{}):{}\n", city.production_progress,
-        (m_state.parameters.progress_rule == Progress_rule::keeps_all) ? " and count for any type" : "; another type loses half or all of them, which is counted here", products.empty() ? " nothing" : products
+        "can make, and turns until the next one ({} turns of progress are done; another type loses half or all of them, which is counted here):{}\n",
+        city.production_progress, products.empty() ? " nothing" : products
     );
     if (!stuck.empty()) {
         out_text += fmt::format(
-            "{}, no neighbor hex takes them:{}\n", (m_state.parameters.production_rule == Production_rule::any_type) ? "useless here" : "not here", stuck
+            "not here, no neighbor hex takes them:{}\n", stuck
         );
     }
     if (!next_type.empty()) {
@@ -379,9 +379,9 @@ void Moves_text::write_buildings(const Unit& unit, std::string& out_text) const
     std::string text;
     for (const Building_info& info : get_buildings()) {
         if (check_build(m_tiles, m_state, unit, info.building) == Command_result::ok) {
-            const int rounds = get_build_rounds(info.building, get_terrain_type_at(m_tiles, m_state.map, unit.location));
+            const int turns = get_build_turns(info.building, get_terrain_type_at(m_tiles, m_state.map, unit.location));
             text += fmt::format("{} {}", text.empty() ? "" : ",", info.name);
-            text += (rounds > 0) ? fmt::format(" ({} round{})", rounds, (rounds == 1) ? "" : "s") : std::string{};
+            text += (turns > 0) ? fmt::format(" ({} turn{})", turns, (turns == 1) ? "" : "s") : std::string{};
         }
     }
     if (!text.empty()) {
@@ -468,7 +468,7 @@ void Moves_text::write_rest(const Unit& unit, std::string& out_text)
         return;
     }
     if (has_own_city(m_tiles, m_state, m_player, unit.location)) {
-        out_text += "REST: it gets back more at the start of each round here\n";
+        out_text += "REST: it gets back more at the start of each turn here\n";
         return;
     }
     const Unit*             nearest = nullptr;
@@ -565,7 +565,7 @@ auto Moves_text::make(const Player_control& control, const std::span<const City_
         text += ", hidden";
     }
     if (unit.building != Building::none) {
-        text += fmt::format(", builds a {}, rounds left {}", get_building_info(unit.building).name, unit.build_rounds_left);
+        text += fmt::format(", builds a {}, turns left {}", get_building_info(unit.building).name, unit.build_turns_left);
     }
     if (type.fuel > 0) {
         text += fmt::format(", fuel{}/{}", unit.fuel, type.fuel);
@@ -579,7 +579,7 @@ auto Moves_text::make(const Player_control& control, const std::span<const City_
     }
     text += '\n';
     if (!control.is_own_turn()) {
-        text += "It is not your turn. This is what it could do if your next round began now.\n";
+        text += "It is not your turn. This is what it could do if your next turn began now.\n";
     }
     if (is_city(m_tiles, unit)) {
         write_city(unit, text);

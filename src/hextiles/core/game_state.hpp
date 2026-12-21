@@ -32,10 +32,7 @@ public:
     int      production_factor    {10};
     int      max_turn_count       {0}; // rule R19: after this turn the cities decide; 0 is none, else more than protection_turn_count
 
-    Enemy_health    enemy_health   {Enemy_health::hidden};       // rule R22
-    Production_rule production_rule{Production_rule::can_leave}; // rule R6
-    Progress_rule   progress_rule  {Progress_rule::by_move_type}; // rule R6
-    City_name_rule  city_name_rule {City_name_rule::all_cities};
+    Enemy_health enemy_health{Enemy_health::hidden}; // rule R22
 
     auto operator==(const Game_parameters& other) const -> bool = default;
 };
@@ -53,18 +50,18 @@ public:
     int             terrain_defense    {0};
     int             fuel               {0};
     int             move_points        {0};
-    bool            moved              {false};      // or attacked, in this round
+    bool            moved              {false};      // or attacked, in this turn
     int             ammunition         {0};          // for ranged attacks; 0 also when the type needs none
-    int             shots_fired        {0};          // ranged attacks in this round
+    int             shots_fired        {0};          // ranged attacks in this turn
     unit_id_t       carrier            {no_unit_id};
     int             cargo_used         {0};          // carriers only
-    int             loading_count      {0};          // carriers only, in this round
+    int             loading_count      {0};          // carriers only, in this turn
     unit_t          production         {0};          // cities only
     int             production_progress{0};          // cities only
     std::string     name               {};           // cities only
     Unit_mode       mode               {Unit_mode::normal};
     Building        building           {Building::none};
-    int             build_rounds_left  {0};          // own rounds that have to begin until it is built
+    int             build_turns_left   {0};          // own turns that have to begin until it is built
 
     auto operator==(const Unit& other) const -> bool = default;
 };
@@ -135,7 +132,6 @@ public:
     std::vector<Known_terrain> known_terrain; // for each player, sized when its first unit appears
     unit_id_t           next_unit_id  {1};
     int                 turn          {1};
-    int                 round         {1}; // in the turn of the current player
     int                 current_player{0};
     int                 winner        {no_player}; // the game is over when there is one
     Random              random;

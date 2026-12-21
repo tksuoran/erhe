@@ -219,7 +219,6 @@ TEST(Replay, the_index_tells_when_each_command_was_given)
         const std::vector<Game_event>& events = game.recording.commands[i].events;
         ASSERT_EQ(stepping_replay.go_to(i), i);
         ASSERT_EQ(entry.turn,           stepping_replay.get_state().turn);
-        ASSERT_EQ(entry.round,          stepping_replay.get_state().round);
         ASSERT_EQ(entry.current_player, stepping_replay.get_state().current_player);
         for (uint32_t type = 0; type <= static_cast<uint32_t>(Event_type::game_won); ++type) {
             const Event_type event_type = static_cast<Event_type>(type);

@@ -71,7 +71,7 @@ TEST_F(Elimination, one_unit_or_one_city_keeps_a_player_in)
     EXPECT_EQ(state.winner, no_player);
 }
 
-TEST_F(Elimination, a_player_who_loses_the_last_unit_in_its_own_round_is_followed_by_the_next)
+TEST_F(Elimination, a_player_who_loses_the_last_unit_in_its_own_turn_is_followed_by_the_next)
 {
     make_late_game(3);
     const unit_id_t fighter = leave_last_fighter(0);
@@ -82,24 +82,14 @@ TEST_F(Elimination, a_player_who_loses_the_last_unit_in_its_own_round_is_followe
     EXPECT_EQ(state.winner,                no_player);
     EXPECT_EQ(state.current_player,        1);
     EXPECT_EQ(state.turn,                  5);
-    EXPECT_EQ(state.round,                 1);
     EXPECT_EQ(state.players[0].technology, technology);
-    EXPECT_EQ(state.find_unit(infantry[1])->move_points, 30); // its round has begun
+    EXPECT_EQ(state.find_unit(infantry[1])->move_points, 30); // its turn has begun
     EXPECT_EQ(find_event(Event_type::unit_destroyed, fighter).cause, Event_cause::out_of_fuel);
     EXPECT_EQ(count_events(Event_type::player_eliminated), 1);
     EXPECT_EQ(send(1, End_round_command{}), Command_result::ok);
     EXPECT_EQ(send(2, End_round_command{}), Command_result::ok);
     EXPECT_EQ(state.current_player, 1);
     EXPECT_EQ(state.turn,           6);
-}
-
-TEST_F(Elimination, rounds_left_in_the_turn_are_dropped)
-{
-    make_game(3);
-    state.round = 3; // of 12 in turn 1
-    EXPECT_EQ(use_last_fuel(0, leave_last_fighter(0)), Command_result::ok);
-    EXPECT_EQ(state.current_player, 1);
-    EXPECT_EQ(state.round,          1);
 }
 
 TEST_F(Elimination, after_the_last_player_the_turn_increases)
@@ -138,7 +128,7 @@ TEST_F(Elimination, loss_by_the_threat_of_the_terrain)
     EXPECT_EQ(state.winner, 1);
 }
 
-TEST_F(Elimination, at_the_start_of_the_round)
+TEST_F(Elimination, at_the_start_of_the_turn)
 {
     make_late_game(3);
     const unit_id_t fighter = leave_last_fighter(1);
@@ -146,11 +136,10 @@ TEST_F(Elimination, at_the_start_of_the_round)
     EXPECT_EQ(state.find_unit(fighter), nullptr);
     EXPECT_TRUE(state.players[1].eliminated);
     EXPECT_EQ(state.current_player, 2);
-    EXPECT_EQ(state.round,          1);
     EXPECT_EQ(state.winner,         no_player);
 }
 
-TEST_F(Elimination, two_players_at_the_start_of_their_rounds)
+TEST_F(Elimination, two_players_at_the_start_of_their_turns)
 {
     make_late_game(3);
     leave_last_fighter(1);

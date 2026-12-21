@@ -37,7 +37,6 @@ public:
 
     // When the command was given. A player who resigns can be another one than the current player.
     int      turn          {1};
-    int      round         {1};
     int      current_player{0};
     uint32_t event_types   {0}; // a bit for each Event_type
 };

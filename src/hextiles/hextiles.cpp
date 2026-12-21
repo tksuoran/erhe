@@ -411,7 +411,7 @@ public:
             game.set_view_settings(settings);
             game.save_view_settings();
         }
-        ImGui::SetItemTooltip("What you saw of the others since your last round; the Reports window has the controls and the speed");
+        ImGui::SetItemTooltip("What you saw of the others since your last turn; the Reports window has the controls and the speed");
         ImGui::Separator();
         if (ImGui::MenuItem("Mute Sound", nullptr, settings.sound == Sound_mode::off)) {
             settings.sound = (settings.sound == Sound_mode::off) ? Sound_mode::on : Sound_mode::off;
@@ -441,7 +441,7 @@ public:
 
     void view_menu()
     {
-        mark_menu_item("Move Point Marks", "A light blue dot on own units that can still move in this round",                              &View_settings::move_marks);
+        mark_menu_item("Move Point Marks", "A light blue dot on own units that can still move in this turn",                               &View_settings::move_marks);
         mark_menu_item("Health Bars",      "The hit points that units have left; those of enemies when the game shows them",            &View_settings::health_bars);
         mark_menu_item("City Production",  "What a city makes, and how much of it is done",                                             &View_settings::production);
         mark_menu_item("City Names",       "The names of the known cities; not at the smallest zoom",                                     &View_settings::city_names);

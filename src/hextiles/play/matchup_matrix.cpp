@@ -179,7 +179,7 @@ auto Matchup_matrix::make_duel(const Matrix_setup& setup, const unit_t attacker,
         .attacker_terrain = get_terrain(setup.attacker, attacker),
         .defender_terrain = get_terrain(setup.defender, defender),
         .kind             = setup.kind,
-        .shots            = (setup.kind == Attack_kind::ranged) ? get_shots_in_round(m_tiles.get_unit_type(attacker), Unit_mode::normal) : 1
+        .shots            = (setup.kind == Attack_kind::ranged) ? get_shots_in_turn(m_tiles.get_unit_type(attacker), Unit_mode::normal) : 1
     };
 }
 

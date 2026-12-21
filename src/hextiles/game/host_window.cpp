@@ -49,7 +49,7 @@ constexpr std::array<Land_map_dimensions, 3> c_land_map_sizes{{{64, 36, "64x36"}
 
 constexpr std::array<const char*, 2> c_map_choices{"Map of the Map Editor", "One Land Mass"}; // in the order of Map_choice
 
-// The protection of an observed game gives every turn one round (rule R4)
+// An observed game has a short protection (rule R4)
 [[nodiscard]] auto get_default_protection(const Host_role role) -> int
 {
     return (role == Host_role::observer) ? 2 : Game_parameters{}.protection_turn_count;

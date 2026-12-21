@@ -180,7 +180,6 @@ auto make_report(const Tiles& tiles, const Player_view& view, const Known_event&
     const bool           is_own = parts.is_own();
     Report               report{
         .turn     = view.turn,
-        .round    = view.round,
         .player   = view.current_player,
         .location = event.location.has_value() ? event.location : event.other_location
     };
@@ -266,7 +265,7 @@ auto make_report(const Tiles& tiles, const Player_view& view, const Known_event&
 void Report_log::clear()
 {
     m_reports.clear();
-    m_rounds .clear();
+    m_player_turns.clear();
     m_new_count = 0;
 }
 
@@ -277,20 +276,19 @@ void Report_log::add(Report report)
         m_reports.erase(m_reports.begin(), m_reports.end() - static_cast<std::ptrdiff_t>(kept_report_count));
     }
 
-    m_rounds.clear();
+    m_player_turns.clear();
     m_new_count = 0;
     for (std::size_t i = m_reports.size(); i > 0; --i) {
         const Report& entry = m_reports[i - 1];
         m_new_count += entry.is_new ? 1 : 0;
-        const bool is_same_round =
-            !m_rounds.empty() &&
-            (m_rounds.back().turn   == entry.turn) &&
-            (m_rounds.back().round  == entry.round) &&
-            (m_rounds.back().player == entry.player);
-        if (is_same_round) {
-            m_rounds.back().begin = i - 1;
+        const bool is_same_player_turn =
+            !m_player_turns.empty() &&
+            (m_player_turns.back().turn   == entry.turn) &&
+            (m_player_turns.back().player == entry.player);
+        if (is_same_player_turn) {
+            m_player_turns.back().begin = i - 1;
         } else {
-            m_rounds.push_back(Round{.turn = entry.turn, .round = entry.round, .player = entry.player, .begin = i - 1, .end = i});
+            m_player_turns.push_back(Player_turn{.turn = entry.turn, .player = entry.player, .begin = i - 1, .end = i});
         }
     }
 }
@@ -308,9 +306,9 @@ auto Report_log::get_reports() const -> std::span<const Report>
     return m_reports;
 }
 
-auto Report_log::get_rounds() const -> std::span<const Round>
+auto Report_log::get_player_turns() const -> std::span<const Player_turn>
 {
-    return m_rounds;
+    return m_player_turns;
 }
 
 auto Report_log::get_new_count() const -> int

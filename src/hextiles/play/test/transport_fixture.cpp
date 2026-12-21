@@ -18,8 +18,7 @@ void Transport_fixture::make_islands(const int width, const int height, const st
     state.map = make_map(width, height, water);
     state.units.clear();
     state.known_terrain.clear();
-    state.turn                  = state.parameters.protection_turn_count + 1; // one round for each turn
-    state.round                 = 1;
+    state.turn                  = state.parameters.protection_turn_count + 1; // after the protection
     state.current_player        = 0;
     state.players[0].technology = 70;
     state.map.for_each_tile(
@@ -159,29 +158,29 @@ void Transport_fixture::run(
             out_run.obstacle    = transport.get_obstacle();
             out_run.text        = transport.get_text();
             out_run.left_behind = transport.get_left_behind();
-            out_run.first_round = (out_run.first_round == 0) ? out_run.rounds : out_run.first_round;
+            out_run.first_turn = (out_run.first_turn == 0) ? out_run.turns : out_run.first_turn;
             return;
         }
         if (step.command.has_value()) {
             const Command_result result = execute(get_tiles(), state, 0, step.command.value(), events);
             if (result != Command_result::ok) {
                 ++out_run.refused_count;
-                ADD_FAILURE() << c_str(result) << " in round " << out_run.rounds << ", command " << step.command.value().index();
+                ADD_FAILURE() << c_str(result) << " in turn " << out_run.turns << ", command " << step.command.value().index();
                 transport.on_refused(planner);
             } else if (std::holds_alternative<Unload_command>(step.command.value())) {
-                out_run.landing_round = out_run.rounds;
+                out_run.landing_turn = out_run.turns;
             }
             continue;
         }
         const auto is_there = [this, goal](const unit_id_t id) -> bool { return (state.find_unit(id) != nullptr) && (state.find_unit(id)->location == goal); };
-        if ((out_run.first_round == 0) && std::any_of(ids.begin(), ids.end(), is_there)) {
-            out_run.first_round = out_run.rounds;
+        if ((out_run.first_turn == 0) && std::any_of(ids.begin(), ids.end(), is_there)) {
+            out_run.first_turn = out_run.turns;
         }
         out_run.waits.push_back(transport.get_text());
         ASSERT_NO_FATAL_FAILURE(end_turn());
-        ++out_run.rounds;
+        ++out_run.turns;
         if (action) {
-            action(out_run.rounds);
+            action(out_run.turns);
         }
     }
     FAIL() << "the transport does not end";

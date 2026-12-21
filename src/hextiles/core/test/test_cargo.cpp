@@ -87,9 +87,9 @@ TEST_F(Cargo, the_space_can_be_filled_exactly)
     EXPECT_EQ(state.find_unit(helichop)->cargo_used, 5);
 }
 
-TEST_F(Cargo, loads_and_unloads_share_the_limit_of_the_round)
+TEST_F(Cargo, loads_and_unloads_share_the_limit_of_the_turn)
 {
-    const unit_id_t transport = add(0, air_transport_type, city); // 3 in a round
+    const unit_id_t transport = add(0, air_transport_type, city); // 3 in a turn
     const unit_id_t second    = add(0, infantry_unit_type, city);
     const unit_id_t third     = add(0, infantry_unit_type, city);
     EXPECT_EQ(send_load(transport, infantry[0]),   Command_result::ok);
@@ -172,7 +172,7 @@ TEST_F(Cargo, a_ship_unloads_anywhere)
     EXPECT_EQ(send_unload(infantry[0], coast), Command_result::ok);
 }
 
-TEST_F(Cargo, a_ship_at_sea_loads_from_the_shore_and_unloads_in_a_later_round)
+TEST_F(Cargo, a_ship_at_sea_loads_from_the_shore_and_unloads_in_a_later_turn)
 {
     const Tile_coordinate shore = state.map.neighbor(outside, direction_north);
     set_terrain(outside, 5);

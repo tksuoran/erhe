@@ -14,7 +14,7 @@ namespace hextiles {
 
 namespace {
 
-constexpr double fight_rounds        = 3.0;  // how long a unit is expected to find fights, in rounds
+constexpr double fight_turns         = 3.0;  // how long a unit is expected to find fights, in turns
 constexpr int    typical_move_cost   = 15;
 constexpr double exposed_share       = 0.5;  // of the fights of a unit that keeps its distance, the ones in which it is attacked
 constexpr double smallest_loss       = 0.01;
@@ -95,7 +95,7 @@ auto Production_planner::get_exchange(const unit_t type, const unit_t enemy_type
                 .attacker_terrain = Terrain_default,
                 .defender_terrain = enemy_terrain,
                 .kind             = Attack_kind::ranged,
-                .shots            = get_shots_in_round(own_info, own_mode)
+                .shots            = get_shots_in_turn(own_info, own_mode)
             },
             m_prediction
         );
@@ -110,13 +110,13 @@ auto Production_planner::get_fire_return(const Unit_type& type, const Exchange& 
     if (exchange.shot <= 0.0) {
         return 0.0;
     }
-    const double rounds_of_ammunition = (type.ranged_attack_ammo > 0)
-        ? (static_cast<double>(type.ranged_attack_ammo) / static_cast<double>(get_shots_in_round(type, get_mode(type))))
-        : fight_rounds;
+    const double turns_of_ammunition = (type.ranged_attack_ammo > 0)
+        ? (static_cast<double>(type.ranged_attack_ammo) / static_cast<double>(get_shots_in_turn(type, get_mode(type))))
+        : fight_turns;
     const double destroyed = exchange.shot + (exposed_share * exchange.reply_destroyed);
     const double lost      = exposed_share * exchange.reply_lost;
     return std::min(
-        std::min(fight_rounds, rounds_of_ammunition) * destroyed / static_cast<double>(type.production_time),
+        std::min(fight_turns, turns_of_ammunition) * destroyed / static_cast<double>(type.production_time),
         destroyed / std::max(lost, smallest_loss)
     );
 }
@@ -128,7 +128,7 @@ auto Production_planner::get_return(const unit_t type_id, const Opponent& oppone
     const Exchange&  exchange    = get_exchange(type_id, opponent.type, opponent.terrain, need);
     const int        move_points = get_mode_values(type, get_mode(type)).move_points;
     const double     attacks     = static_cast<double>(is_aircraft(type) ? move_points : std::max(1, move_points / typical_move_cost));
-    const double     fights      = fight_rounds * attacks;
+    const double     fights      = fight_turns * attacks;
     const double     close       = std::min(
         fights * exchange.destroyed / static_cast<double>(type.production_time),
         exchange.destroyed / std::max(exchange.lost, smallest_loss)
@@ -266,7 +266,7 @@ auto Production_planner::choose(
     }
     const auto serves_need = [&](const unit_t type_id) -> bool {
         const Unit_type& type = m_tiles.get_unit_type(type_id);
-        if (!can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, type, city.location) || (type.hit_points <= 0) || (type.tech_level > technology) || (type.cargo_space > 0)) {
+        if (!can_be_produced_at(m_tiles, state.map, type, city.location) || (type.hit_points <= 0) || (type.tech_level > technology) || (type.cargo_space > 0)) {
             return false;
         }
         if (((need == Production_need::capturer) && !is_capturer(type)) || ((need == Production_need::defender) && !is_city_defender(type))) {
@@ -298,7 +298,7 @@ auto Production_planner::choose(
         }
         score *= (measure == Production_measure::per_unit) ? static_cast<double>(type.production_time) : 1.0;
         // The progress that a change of the product loses (rule R6) is paid on top of the production time
-        const int lost_progress = city.production_progress - get_kept_progress(m_tiles, state.parameters.progress_rule, city, type_id);
+        const int lost_progress = city.production_progress - get_kept_progress(m_tiles, city, type_id);
         if (keeps_progress && (lost_progress > 0) && (type_id != city.production)) {
             continue;
         }

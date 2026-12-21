@@ -14,7 +14,7 @@ namespace hextiles {
 namespace {
 
 // As for the ways of Path_mode::avoid_terrain_damage
-constexpr int full_damage_rounds = 6;
+constexpr int full_damage_turns = 6;
 
 }
 
@@ -29,8 +29,8 @@ namespace {
     const int damage      = get_max_terrain_damage(tiles, state, unit, position);
     return Travel_cost{
         .can_enter = true,
-        .time      = (get_move_cost(tiles, state, unit, position) * Travel_field::round_cost) / move_points,
-        .damage    = (damage * full_damage_rounds * Travel_field::round_cost) / std::max(1, unit.hit_points)
+        .time      = (get_move_cost(tiles, state, unit, position) * Travel_field::turn_cost) / move_points,
+        .damage    = (damage * full_damage_turns * Travel_field::turn_cost) / std::max(1, unit.hit_points)
     };
 }
 
@@ -63,7 +63,7 @@ void find_travel_costs(const Tiles& tiles, const Game_state& state, const Unit& 
 auto make_travel_start(const Tiles& tiles, const Unit& unit) -> Travel_seed
 {
     const int most = std::max(1, get_mode_values(tiles.get_unit_type(unit.type), Unit_mode::normal).move_points);
-    return Travel_seed{.hex = unit.location, .cost = (std::max(0, most - unit.move_points) * Travel_field::round_cost) / most};
+    return Travel_seed{.hex = unit.location, .cost = (std::max(0, most - unit.move_points) * Travel_field::turn_cost) / most};
 }
 
 void Hex_neighbors::update(const Map& map)
@@ -151,7 +151,7 @@ auto Travel_field::run(
                 continue;
             }
             const Travel_cost& step = (direction == Travel_direction::to_seeds) ? cost_here : cost_next;
-            const int          left = round_cost - (time_here % round_cost);
+            const int          left = turn_cost - (time_here % turn_cost);
             const int          lost = ((direction == Travel_direction::from_seeds) && (step.time > left)) ? left : 0;
             const int          time = lost + step.time;
             const int          cost = entry.first + time + step.damage + 1; // fewer steps among equal ways

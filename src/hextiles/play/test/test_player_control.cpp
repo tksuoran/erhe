@@ -25,7 +25,6 @@ protected:
         client_control.set_session(clients[0].get());
         host_control.set_change_handler([this](const Control_change change) -> void { host_changes.push_back(change); });
         Game_parameters parameters = make_random_game_parameters(1, Start::with_city);
-        parameters.protection_turn_count = 4; // 12 rounds in the first turn
         start(make_random_game_map(Start::with_city), parameters);
         ASSERT_TRUE(poll_until([this]() -> bool { return (host_control.get_view() != nullptr) && (client_control.get_view() != nullptr); }));
     }
@@ -33,6 +32,17 @@ protected:
     void finish_command(const Player_control& control)
     {
         ASSERT_TRUE(poll_until([&control]() -> bool { return !control.is_busy(); }));
+    }
+
+    // Ends the turn of the control, and waits until it has the next one
+    void end_turn_and_wait(Player_control& control, Player_control& other)
+    {
+        control.end_round();
+        finish_command(control);
+        ASSERT_TRUE(poll_until([&other]() -> bool { return other.is_own_turn(); }));
+        other.end_round();
+        finish_command(other);
+        ASSERT_TRUE(poll_until([&control]() -> bool { return control.is_own_turn() && !control.is_busy(); }));
     }
 
     [[nodiscard]] static auto find_unit(const Player_control& control, const unit_t type) -> const Unit*
@@ -122,7 +132,7 @@ TEST_F(Player_control_test, a_neighbor_hex_is_a_move_and_a_refusal_has_a_reason)
     EXPECT_EQ(host_control.get_selected_unit()->id,       settler);
     EXPECT_EQ(host_control.get_selected_unit()->location, target);
     EXPECT_EQ(host_control.get_selected_hex(),            target);
-    EXPECT_EQ(host_control.get_view()->round, 1);
+    EXPECT_EQ(host_control.get_view()->turn, 1);
 
     while (host_control.get_waiting_count() > 0) {
         host_control.order_selected(host_control.get_neighbors().front().position);
@@ -134,7 +144,7 @@ TEST_F(Player_control_test, a_neighbor_hex_is_a_move_and_a_refusal_has_a_reason)
     EXPECT_FALSE(host_control.get_message().empty());
 }
 
-TEST_F(Player_control_test, a_far_hex_is_a_move_to_over_several_rounds)
+TEST_F(Player_control_test, a_far_hex_is_a_move_to_over_several_turns)
 {
     const unit_id_t    settler = host_control.get_selected_unit()->id;
     const Player_view& view    = *host_control.get_view();
@@ -159,13 +169,12 @@ TEST_F(Player_control_test, a_far_hex_is_a_move_to_over_several_rounds)
     ASSERT_TRUE(host_control.get_message().empty()) << host_control.get_message();
     EXPECT_NE(host_control.get_view()->find_own_unit(settler)->location, home);
     EXPECT_EQ(host_control.get_waiting_count(), 0);
-    for (int round = 1; (round < 8) && (host_control.get_view()->find_own_unit(settler)->location != target); ++round) {
+    for (int turn = 1; (turn < 8) && (host_control.get_view()->find_own_unit(settler)->location != target); ++turn) {
         EXPECT_FALSE(host_control.get_move_to_path().empty());
-        host_control.end_round();
-        finish_command(host_control);
+        ASSERT_NO_FATAL_FAILURE(end_turn_and_wait(host_control, client_control));
     }
     EXPECT_EQ(host_control.get_view()->find_own_unit(settler)->location, target);
-    EXPECT_GT(host_control.get_view()->round, 1);
+    EXPECT_GT(host_control.get_view()->turn, 1);
     EXPECT_FALSE(host_control.get_orders().get_move_to(settler).has_value());
 }
 
@@ -197,15 +206,17 @@ TEST_F(Player_control_test, the_turn_goes_around)
     ASSERT_NE(client_control.get_selected_unit(), nullptr);
     client_control.set_production(find_city(client_control)->id, infantry_unit_type);
     finish_command(client_control);
-    while (client_control.is_own_turn()) {
-        client_control.end_round();
-        finish_command(client_control);
+    int host_turn_count = 1;
+    for (int turn = 0; (turn < 20) && (find_unit(client_control, infantry_unit_type) == nullptr); ++turn) {
+        ASSERT_NO_FATAL_FAILURE(end_turn_and_wait(client_control, host_control));
+        ++host_turn_count;
     }
     EXPECT_NE(find_unit(client_control, infantry_unit_type), nullptr);
     EXPECT_FALSE(client_control.get_reports().get_reports().empty());
-    EXPECT_EQ(client_control.get_reports().get_new_count(), 0); // all came in the own turn
+    client_control.end_round();
+    finish_command(client_control);
     ASSERT_TRUE(poll_until([this]() -> bool { return host_control.is_own_turn(); }));
-    EXPECT_EQ(std::count(host_changes.begin(), host_changes.end(), Control_change::turn_started), 2);
+    EXPECT_EQ(std::count(host_changes.begin(), host_changes.end(), Control_change::turn_started), host_turn_count + 1);
 }
 
 TEST_F(Player_control_test, resigning_waits_for_the_command_on_its_way)
@@ -247,9 +258,8 @@ TEST_F(Player_control_test, a_lost_connection_leaves_everything_to_look_at)
     ASSERT_TRUE(poll_until([this]() -> bool { return client_control.is_own_turn(); }));
     client_control.set_production(find_city(client_control)->id, infantry_unit_type);
     finish_command(client_control);
-    while (client_control.get_reports().get_reports().empty() && client_control.is_own_turn()) {
-        client_control.end_round();
-        finish_command(client_control);
+    for (int turn = 0; (turn < 20) && client_control.get_reports().get_reports().empty(); ++turn) {
+        ASSERT_NO_FATAL_FAILURE(end_turn_and_wait(client_control, host_control));
     }
     ASSERT_TRUE(client_control.is_own_turn());
     client_control.select_unit(find_unit(client_control, Unit_settler)->id);
@@ -414,7 +424,7 @@ TEST_F(Fire_control_test, hiding_keeps_the_orders_of_the_unit_and_disbanding_end
     EXPECT_FALSE(control.get_orders().is_on_sentry(unit));
 }
 
-TEST_F(Fire_control_test, a_unit_that_builds_for_rounds_is_not_asked_and_has_no_move_to)
+TEST_F(Fire_control_test, a_unit_that_builds_for_turns_is_not_asked_and_has_no_move_to)
 {
     const unit_id_t unit = add(0, Unit_settler, {15, 5});
     state.find_unit(unit)->move_points = 0;

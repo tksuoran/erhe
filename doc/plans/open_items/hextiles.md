@@ -39,7 +39,7 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - Look at the animations in motion: slides, explosions, the pulse, the dragged map, a replay at each speed. The lengths are constants of
   `play/map_animation.hpp` (0.12 s per hex for own units, 0.24 s for others, 0.28 s for an explosion).
 
-- Try what came on 2026-12-20: the question of End Round, the windows Units and Cities, and the progress that a change of the product loses (R6). Say whether
+- Try what came on 2026-12-20: the question of End Turn, the windows Units and Cities, and the progress that a change of the product loses (R6). Say whether
   None may keep progress, and whether the first zoom of the map should follow the scale of the display.
 
 - Try the names of cities (free ones have names, the owner renames, the others see a new name when they see the hex) and the power saving: say whether bots of this

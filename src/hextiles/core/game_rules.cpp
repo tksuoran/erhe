@@ -70,14 +70,14 @@ auto execute_command(Rule_context& context, const int player, const Set_producti
         if (!can_be_produced(product)) {
             return Command_result::production_not_allowed;
         }
-        if (!can_be_produced_at(tiles, state.map, state.parameters.production_rule, product, unit->location)) {
+        if (!can_be_produced_at(tiles, state.map, product, unit->location)) {
             return Command_result::product_can_not_leave;
         }
         if (product.tech_level > get_usable_technology(state.players[player].technology, state.parameters.technology_factor)) {
             return Command_result::technology_too_low;
         }
     }
-    unit->production_progress = get_kept_progress(tiles, state.parameters.progress_rule, *unit, command.type);
+    unit->production_progress = get_kept_progress(tiles, *unit, command.type);
     unit->production          = command.type;
     return Command_result::ok;
 }
@@ -281,7 +281,7 @@ auto must_skip_current_player(const Game_state& state) -> bool
     return (state.winner == no_player) && state.players[state.current_player].eliminated;
 }
 
-// The first round of the next player; at the end of a turn the turn limit can end the game instead, in that turn
+// The turn of the next player; at the end of a turn the turn limit can end the game instead, in that turn
 void advance_player(Rule_context& context)
 {
     Game_state& state       = context.state;
@@ -306,20 +306,15 @@ void advance_player(Rule_context& context)
     }
     state.current_player = next_player;
     state.turn          += is_turn_end ? 1 : 0;
-    state.round          = 1;
 }
 
 auto execute_command(Rule_context& context, const int player, const End_round_command&) -> Command_result
 {
     Game_state& state = context.state;
     ++state.players[player].technology;
-    if (state.round < get_round_count(state.parameters, state.turn)) {
-        ++state.round;
-    } else {
-        advance_player(context);
-    }
+    advance_player(context);
     if (state.winner == no_player) {
-        begin_round(context.tiles, state, context.events);
+        begin_turn(context.tiles, state, context.events);
     }
     return Command_result::ok;
 }
@@ -355,12 +350,12 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::protection_in_force:    return "No attacks are allowed during the protection";
         case Command_result::not_cargo_of_carrier:   return "The carrier does not take units of that type";
         case Command_result::no_cargo_space:         return "The carrier has too little space";
-        case Command_result::loading_limit_reached:  return "The carrier can not load or unload more in this round";
+        case Command_result::loading_limit_reached:  return "The carrier can not load or unload more in this turn";
         case Command_result::carrier_not_in_city:    return "The carrier can do that only in a city";
         case Command_result::unit_not_carried:       return "The unit is not carried";
         case Command_result::no_ranged_attack:       return "The unit can not fire at a distance";
         case Command_result::target_not_in_range:    return "The target is not in the range of the unit";
-        case Command_result::no_shot_left:           return "The unit can not fire again in this round";
+        case Command_result::no_shot_left:           return "The unit can not fire again in this turn";
         case Command_result::out_of_ammunition:      return "The unit is out of ammunition";
         case Command_result::no_fire_from_city:      return "The unit can not fire from a city";
         case Command_result::target_not_explored:    return "The target is not explored";
@@ -432,7 +427,7 @@ auto execute(
     if (must_skip_current_player(state)) {
         advance_player(context);
         if (state.winner == no_player) {
-            begin_round(tiles, state, out_events);
+            begin_turn(tiles, state, out_events);
         }
     }
     return result;
@@ -464,9 +459,9 @@ auto can_be_produced(const Unit_type& unit_type) -> bool
     return (unit_type.production_time > 0) && (unit_type.city_size == 0);
 }
 
-auto can_be_produced_at(const Tiles& tiles, const Map& map, const Production_rule rule, const Unit_type& unit_type, const Tile_coordinate location) -> bool
+auto can_be_produced_at(const Tiles& tiles, const Map& map, const Unit_type& unit_type, const Tile_coordinate location) -> bool
 {
-    return can_be_produced(unit_type) && ((rule == Production_rule::any_type) || can_leave(tiles, map, unit_type, location));
+    return can_be_produced(unit_type) && can_leave(tiles, map, unit_type, location);
 }
 
 namespace {
@@ -486,9 +481,9 @@ namespace {
 
 }
 
-auto get_kept_progress(const Tiles& tiles, const Progress_rule rule, const Unit& city, const unit_t product) -> int
+auto get_kept_progress(const Tiles& tiles, const Unit& city, const unit_t product) -> int
 {
-    if ((rule == Progress_rule::keeps_all) || (product == city.production)) {
+    if (product == city.production) {
         return city.production_progress;
     }
     const bool is_same_way = (get_ways_to_move(tiles.get_unit_type(city.production)) & get_ways_to_move(tiles.get_unit_type(product))) != 0u;
@@ -509,12 +504,6 @@ auto get_production_time(const Tiles& tiles, const unit_t city_type, const unit_
 {
     const int size_divisor = 8 + (2 * tiles.get_unit_type(city_type).city_size);
     return (((tiles.get_unit_type(product).production_time * 10) / size_divisor) * production_factor) / 10;
-}
-
-auto get_round_count(const Game_parameters& parameters, const int turn) -> int
-{
-    const int protection = parameters.protection_turn_count;
-    return (turn < (protection - 1)) ? ((protection - turn) * 4) : 1;
 }
 
 namespace {
@@ -550,7 +539,7 @@ void update_units_of_current_player(Rule_context& context)
     const Tiles& tiles = context.tiles;
     Game_state&  state = context.state;
 
-    // Units made in this loop get no round of their own, so the ids are taken first
+    // Units made in this loop get no turn of their own, so the ids are taken first
     std::vector<unit_id_t> unit_ids;
     for (const Unit& unit : state.units) {
         if (unit.player == state.current_player) {
@@ -598,7 +587,7 @@ void update_units_of_current_player(Rule_context& context)
 
 }
 
-void begin_round(const Tiles& tiles, Game_state& state, std::vector<Game_event>& events)
+void begin_turn(const Tiles& tiles, Game_state& state, std::vector<Game_event>& events)
 {
     Rule_context context{.tiles = tiles, .state = state, .events = events};
     for (;;) {

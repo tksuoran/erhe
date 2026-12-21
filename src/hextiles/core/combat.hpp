@@ -95,8 +95,8 @@ public:
 // Rule R15
 [[nodiscard]] auto has_ranged_attack (const Unit_type& unit_type, Unit_mode mode) -> bool;
 [[nodiscard]] auto is_in_firing_range(const Unit_type& unit_type, Unit_mode mode, int distance) -> bool;
-[[nodiscard]] auto get_shots_left    (const Unit_type& unit_type, const Unit& unit) -> int;      // in this round, with its ammunition
-[[nodiscard]] auto get_shots_in_round(const Unit_type& unit_type, Unit_mode mode) -> int;        // with full ammunition
+[[nodiscard]] auto get_shots_left    (const Unit_type& unit_type, const Unit& unit) -> int;      // in this turn, with its ammunition
+[[nodiscard]] auto get_shots_in_turn(const Unit_type& unit_type, Unit_mode mode) -> int;         // with full ammunition
 
 // Whether the unit can fire now, whatever the target is
 [[nodiscard]] auto check_fire(const Tiles& tiles, const Game_state& state, const Unit& unit) -> Command_result;

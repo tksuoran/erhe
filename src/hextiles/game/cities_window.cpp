@@ -83,7 +83,7 @@ auto Cities_window::get_time(const Unit& city) const -> int
     return std::max(1, get_production_time(*m_source->get_tiles(), city.type, city.production, m_source->get_view()->parameters.production_factor));
 }
 
-auto Cities_window::get_rounds_left(const Unit& city) const -> int
+auto Cities_window::get_production_turns_left(const Unit& city) const -> int
 {
     return (city.production == Unit_none) ? std::numeric_limits<int>::max() : std::max(1, get_time(city) - city.production_progress);
 }
@@ -104,8 +104,8 @@ auto Cities_window::compare(const Unit& a, const Unit& b, const int column) cons
             return (left < right) ? -1 : ((left > right) ? 1 : 0);
         }
         case Column::ready: {
-            const int left  = get_rounds_left(a);
-            const int right = get_rounds_left(b);
+            const int left  = get_production_turns_left(a);
+            const int right = get_production_turns_left(b);
             return (left < right) ? -1 : ((left > right) ? 1 : 0);
         }
         default: return 0;
@@ -153,8 +153,8 @@ void Cities_window::city_row(const Player_view& view, const Unit& city)
     if (city.production_progress >= time) {
         ImGui::TextColored(warning_color, "waits for room");
     } else {
-        const int rounds_left = get_rounds_left(city);
-        ImGui::Text("%d round%s", rounds_left, (rounds_left == 1) ? "" : "s");
+        const int turns_left = get_production_turns_left(city);
+        ImGui::Text("%d turn%s", turns_left, (turns_left == 1) ? "" : "s");
     }
     ImGui::PopID();
 }

@@ -15,8 +15,8 @@ protected:
     void expect_promise(const Transport_run& result)
     {
         EXPECT_EQ(result.end, Transport_end::arrived) << result.text;
-        EXPECT_EQ(result.landing_round, result.first_plan.landing_rounds);
-        EXPECT_EQ(result.rounds, result.first_plan.rounds);
+        EXPECT_EQ(result.landing_turn, result.first_plan.landing_turns);
+        EXPECT_EQ(result.turns, result.first_plan.turns);
         EXPECT_EQ(result.refused_count, 0);
         EXPECT_TRUE(result.left_behind.empty());
     }
@@ -48,7 +48,7 @@ TEST_F(Transport_test, the_map_wraps)
     ASSERT_NO_FATAL_FAILURE(run(ship, {unit}, {15, 8}, result));
     expect_promise(result);
     EXPECT_GE(result.first_plan.unload_hex.x, 16);
-    EXPECT_LE(result.rounds, 2);
+    EXPECT_LE(result.turns, 2);
 }
 
 TEST_F(Transport_test, the_loading_limit_splits_the_loading)
@@ -58,14 +58,14 @@ TEST_F(Transport_test, the_loading_limit_splits_the_loading)
     for (int i = 0; i < 8; ++i) {
         ids.push_back(add(0, infantry_unit_type, {6, 8}));
     }
-    const unit_id_t ship = add(0, ship_type, {6, 8}); // 6 in a round
+    const unit_id_t ship = add(0, ship_type, {6, 8}); // 6 in a turn
     ASSERT_NO_FATAL_FAILURE(run(ship, ids, target, result));
     EXPECT_EQ(result.end, Transport_end::arrived) << result.text;
     EXPECT_TRUE(has_wait(result, Transport_wait::loading_limit));
     EXPECT_EQ(result.first_plan.units_per_trip, 8);
     EXPECT_EQ(result.first_plan.trip_count, 1);
-    EXPECT_NEAR(result.landing_round, result.first_plan.landing_rounds, 1);
-    EXPECT_GE(result.rounds, result.first_plan.rounds);
+    EXPECT_NEAR(result.landing_turn, result.first_plan.landing_turns, 1);
+    EXPECT_GE(result.turns, result.first_plan.turns);
     for (const unit_id_t id : ids) {
         EXPECT_LE(state.map.distance(state.find_unit(id)->location, target), 2);
     }
@@ -84,7 +84,7 @@ TEST_F(Transport_test, more_units_than_a_trip_holds)
     EXPECT_EQ(result.end, Transport_end::arrived) << result.text;
     EXPECT_EQ(result.first_plan.units_per_trip, 1);
     EXPECT_EQ(result.first_plan.trip_count, 3);
-    EXPECT_NEAR(result.landing_round, result.first_plan.landing_rounds, 1);
+    EXPECT_NEAR(result.landing_turn, result.first_plan.landing_turns, 1);
     EXPECT_TRUE(result.left_behind.empty());
     for (const unit_id_t id : ids) {
         EXPECT_GT(state.find_unit(id)->location.x, 10);
@@ -111,7 +111,7 @@ TEST_F(Transport_test, by_parachute_to_a_hex_without_shore_and_city)
     ASSERT_NO_FATAL_FAILURE(run(aircraft, {unit}, target, result));
     EXPECT_EQ(result.end, Transport_end::arrived) << result.text;
     EXPECT_EQ(result.first_plan.way, Transport_way::by_parachute);
-    EXPECT_EQ(result.landing_round, result.first_plan.landing_rounds);
+    EXPECT_EQ(result.landing_turn, result.first_plan.landing_turns);
     EXPECT_EQ(result.first_plan.landing_hex, target);
     EXPECT_EQ(state.find_unit(unit)->location, target);
     EXPECT_EQ(state.find_unit(aircraft)->location, home_city); // it flew back
@@ -165,7 +165,7 @@ TEST_F(Transport_test, the_ship_fuels_before_it_goes_too_far)
     ASSERT_NO_FATAL_FAILURE(run(ship, {unit}, target, result));
     EXPECT_EQ(result.end, Transport_end::arrived) << result.text;
     EXPECT_TRUE(has_wait(result, Transport_wait::refueling));
-    EXPECT_NEAR(result.rounds, result.first_plan.rounds, 2);
+    EXPECT_NEAR(result.turns, result.first_plan.turns, 2);
     look();
     EXPECT_GE(state.find_unit(ship)->fuel, planner.get_steps_home(*state.find_unit(ship), state.find_unit(ship)->location).value());
 }
@@ -188,7 +188,7 @@ TEST_F(Transport_test, the_carrier_is_lost)
     const unit_id_t first  = add(0, infantry_unit_type, {6, 8});
     const unit_id_t second = add(0, infantry_unit_type, {6, 9});
     const unit_id_t ship   = add(0, ship_type, {7, 3});
-    ASSERT_NO_FATAL_FAILURE(run(ship, {first, second}, target, result, [this, ship](const int round) -> void { if (round == 2) { state.remove_unit(ship); } }));
+    ASSERT_NO_FATAL_FAILURE(run(ship, {first, second}, target, result, [this, ship](const int turn) -> void { if (turn == 2) { state.remove_unit(ship); } }));
     EXPECT_EQ(result.end, Transport_end::carrier_lost);
     EXPECT_EQ(result.text, "The carrier is lost");
 }
@@ -198,12 +198,12 @@ TEST_F(Transport_test, a_unit_is_lost)
     const unit_id_t first  = add(0, infantry_unit_type, {6, 8});
     const unit_id_t second = add(0, infantry_unit_type, {2, 8});
     const unit_id_t ship   = add(0, ship_type, {7, 8});
-    ASSERT_NO_FATAL_FAILURE(run(ship, {first, second}, target, result, [this, second](const int round) -> void { if (round == 2) { state.remove_unit(second); } }));
+    ASSERT_NO_FATAL_FAILURE(run(ship, {first, second}, target, result, [this, second](const int turn) -> void { if (turn == 2) { state.remove_unit(second); } }));
     EXPECT_EQ(result.end, Transport_end::arrived) << result.text;
     EXPECT_EQ(state.find_unit(first)->location, target);
 
     const unit_id_t third = add(0, infantry_unit_type, {6, 8});
-    ASSERT_NO_FATAL_FAILURE(run(ship, {third}, {12, 3}, result, [this, third](const int round) -> void { if (round == 2) { state.remove_unit(third); } }));
+    ASSERT_NO_FATAL_FAILURE(run(ship, {third}, {12, 3}, result, [this, third](const int turn) -> void { if (turn == 2) { state.remove_unit(third); } }));
     EXPECT_EQ(result.end, Transport_end::units_lost);
 }
 
@@ -214,13 +214,13 @@ TEST_F(Transport_test, the_places_to_load_and_to_land_are_taken)
     ASSERT_NO_FATAL_FAILURE(
         run(
             ship, {unit}, target, result,
-            [this, ship](const int round) -> void {
+            [this, ship](const int turn) -> void {
                 // Own units come to where it wants to go
                 const Tile_coordinate load_hex = result.first_plan.load_hex;
-                if ((round == 2) && (state.find_unit(ship)->location != load_hex)) {
+                if ((turn == 2) && (state.find_unit(ship)->location != load_hex)) {
                     static_cast<void>(add(0, ship_type, load_hex));
                 }
-                if (round == 3) {
+                if (turn == 3) {
                     for (coordinate_t y = 6; y <= 10; ++y) {
                         static_cast<void>(add(0, infantry_unit_type, {11, y}));
                     }
@@ -260,8 +260,8 @@ TEST_F(Transport_test, a_fleet_closes_the_water)
     ASSERT_NO_FATAL_FAILURE(
         run(
             ship, {unit}, target, result,
-            [this](const int round) -> void {
-                if (round == 2) {
+            [this](const int turn) -> void {
+                if (turn == 2) {
                     for (const coordinate_t y : {coordinate_t{2}, coordinate_t{6}, coordinate_t{10}, coordinate_t{14}}) {
                         static_cast<void>(add(1, cruiser_type, {10, y}));
                         static_cast<void>(add(1, cruiser_type, {17, y}));
@@ -285,8 +285,8 @@ TEST_F(Transport_test, the_city_to_unload_in_falls_and_the_aircraft_comes_back)
     ASSERT_NO_FATAL_FAILURE(
         run(
             aircraft, {unit}, {18, 8}, result,
-            [this, city](const int round) -> void {
-                if (round == 2) {
+            [this, city](const int turn) -> void {
+                if (turn == 2) {
                     state.remove_unit(city);
                     static_cast<void>(add(1, get_tiles().get_city_unit_type(4), {16, 8}));
                 }
@@ -366,8 +366,8 @@ TEST_F(Transport_test, the_plan_for_one_unit_is_right_on_random_islands)
             continue;
         }
         EXPECT_EQ(result.end, Transport_end::arrived) << result.text;
-        EXPECT_LE(result.first_round, result.first_plan.rounds); // a later plan can find a better way
-        exact_count += (result.first_round == result.first_plan.rounds) ? 1 : 0;
+        EXPECT_LE(result.first_turn, result.first_plan.turns); // a later plan can find a better way
+        exact_count += (result.first_turn == result.first_plan.turns) ? 1 : 0;
         ++way_counts[static_cast<std::size_t>(result.first_plan.way)];
     }
     GTEST_LOG_(INFO) << way_counts[0] << " by ship, " << way_counts[1] << " by air, " << way_counts[2] << " by parachute, " << closed_count << " closed, " << exact_count << " as promised";
@@ -382,7 +382,7 @@ TEST_F(Transport_test, random_transports_end_without_a_refused_command)
 {
     Random                     random{4711};
     std::map<std::string, int> ends;
-    std::map<int, int>         differences; // rounds that groups took less those promised, when nothing happened
+    std::map<int, int>         differences; // turns that groups took less those promised, when nothing happened
     for (int game = 0; game < 400; ++game) {
         SCOPED_TRACE("game " + std::to_string(game));
         const std::vector<Tile_coordinate> centers    = make_random_islands(random);
@@ -434,8 +434,8 @@ TEST_F(Transport_test, random_transports_end_without_a_refused_command)
         EXPECT_NE(result.end, Transport_end::takes_too_long);
         ++ends[(result.end == Transport_end::closed) ? ("Closed: " + result.text) : result.text];
         if (is_calm && (result.end == Transport_end::arrived)) {
-            EXPECT_LE(result.first_round, result.first_plan.first_rounds + 4); // they get in the way of each other
-            ++differences[result.rounds - result.first_plan.rounds];
+            EXPECT_LE(result.first_turn, result.first_plan.first_turns + 4); // they get in the way of each other
+            ++differences[result.turns - result.first_plan.turns];
         }
         if (HasFailure()) {
             return;
@@ -445,7 +445,7 @@ TEST_F(Transport_test, random_transports_end_without_a_refused_command)
         GTEST_LOG_(INFO) << entry.second << " x " << entry.first;
     }
     for (const std::pair<const int, int>& entry : differences) {
-        GTEST_LOG_(INFO) << entry.second << " x " << entry.first << " rounds more than promised for the whole group";
+        GTEST_LOG_(INFO) << entry.second << " x " << entry.first << " turns more than promised for the whole group";
     }
     EXPECT_GT(ends[c_str(Transport_end::arrived)], 100);
 }

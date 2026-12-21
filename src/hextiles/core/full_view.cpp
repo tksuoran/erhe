@@ -39,7 +39,6 @@ void make_full_view(const Tiles& tiles, const Game_state& state, const std::span
         out_view.players[i].eliminated = state.players[i].eliminated;
     }
     out_view.turn                  = state.turn;
-    out_view.round                 = state.round;
     out_view.current_player        = state.current_player;
     out_view.winner                = state.winner;
     out_view.technology            = 0;

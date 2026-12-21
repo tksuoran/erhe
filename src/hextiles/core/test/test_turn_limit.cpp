@@ -64,7 +64,7 @@ TEST_F(Turn_limit, the_most_cities_win_when_the_last_player_has_ended_the_turn)
     const int technology = state.players[0].technology;
     EXPECT_EQ(send(1, End_round_command{}), Command_result::ok);
     expect_win(1, 5);
-    EXPECT_EQ(state.players[0].technology, technology); // no further round has begun
+    EXPECT_EQ(state.players[0].technology, technology); // no further turn has begun
 }
 
 TEST_F(Turn_limit, without_one_the_game_goes_on)
@@ -177,7 +177,7 @@ TEST_F(Turn_limit, the_last_player_left_wins_as_before)
     EXPECT_EQ(get_win_reason(state), Win_reason::last_player);
 }
 
-TEST_F(Turn_limit, a_turn_with_several_rounds_ends_with_its_last_round)
+TEST_F(Turn_limit, every_player_has_one_turn_in_each_turn_of_the_game)
 {
     state.parameters.protection_turn_count = 2;
     state.parameters.max_turn_count        = 3;
@@ -189,8 +189,7 @@ TEST_F(Turn_limit, a_turn_with_several_rounds_ends_with_its_last_round)
         ASSERT_EQ(send(state.current_player, End_round_command{}), Command_result::ok);
         ++command_count;
     }
-    const Game_parameters& p = state.parameters;
-    EXPECT_EQ(command_count, 2 * (get_round_count(p, 1) + get_round_count(p, 2) + get_round_count(p, 3)));
+    EXPECT_EQ(command_count, 2 * 3);
     expect_win(1, 3);
 }
 

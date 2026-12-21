@@ -16,7 +16,7 @@ constexpr int    road_move_points     = 30;  // of the units that a city is expe
 constexpr double heavy_share          = 0.25; // of these, the ones that need a bridge
 constexpr int    fresh_turns          = 1;   // an enemy that was seen this many turns ago is still about where it was
 constexpr int    razing_distance      = 2;   // an enemy this near could take a fortress that a unit leaves
-constexpr int    digging_wait         = 10;  // rounds until a unit digs in again in the same hex
+constexpr int    digging_wait         = 10;  // turns until a unit digs in again in the same hex
 constexpr int    largest_site_count   = 4;   // hexes that a builder looks at
 
 [[nodiscard]] auto is_road_builder(const Unit_type& type) -> bool
@@ -61,8 +61,8 @@ void Bot::start_traffic()
         }
         if (type.city_size > 0) {
             m_homes.push_back(unit.location);
-            // The production time that it spends in these rounds (rule R5)
-            const double worth = m_settings.delay_worth * static_cast<double>(m_settings.road_rounds * (8 + (2 * type.city_size))) / static_cast<double>(state.parameters.production_factor);
+            // The production time that it spends in these turns (rule R5)
+            const double worth = m_settings.delay_worth * static_cast<double>(m_settings.road_turns * (8 + (2 * type.city_size))) / static_cast<double>(state.parameters.production_factor);
             const auto add = [this, &unit](const uint32_t movement_type, const double part) -> void {
                 m_own_travelers.units.push_back(Traveler{.location = unit.location, .move_type_bits = 1u << movement_type, .move_points = road_move_points, .worth = part});
             };
@@ -95,7 +95,7 @@ void Bot::start_traffic()
         );
     }
     if (m_settings.bridges == Bridge_policy::for_heavy_units) {
-        // The project stays while engineers are at the place, and some rounds for those on their way
+        // The project stays while engineers are at the place, and some turns for those on their way
         const bool is_begun = m_bridge.has_value() && std::any_of(
             state.units.begin(), state.units.end(),
             [this, &state](const Unit& unit) -> bool {
@@ -103,7 +103,7 @@ void Bot::start_traffic()
             }
         );
         const bool is_kept = m_bridge.has_value() && m_bridge_planner.can_build_on(state, m_player, m_bridge->hexes.front()) &&
-            (is_begun || ((m_serial - m_bridge_serial) < m_settings.bridge_rounds));
+            (is_begun || ((m_serial - m_bridge_serial) < m_settings.bridge_turns));
         if (!is_kept) {
             m_bridge        = m_bridge_planner.find(state, m_player, m_own_travelers);
             m_bridge_serial = m_serial;
@@ -172,7 +172,7 @@ auto Bot::is_busy_building(const Unit& unit) const -> bool
     return (unit.building == Building::bridge) || ((unit.building == Building::fortress) && is_bank);
 }
 
-// Or has done so: it stays for some rounds while a stronger enemy can come, unless an attack pays
+// Or has done so: it stays for some turns while a stronger enemy can come, unless an attack pays
 auto Bot::is_digging_in(const Unit& unit) -> bool
 {
     const std::map<unit_id_t, Digging>::const_iterator digging = m_diggings.find(unit.id);
@@ -193,14 +193,14 @@ auto Bot::next_road_step(const Unit& unit) -> std::optional<Game_command>
         return step_home(unit);
     }
     const Game_state& state = m_known.get_state();
-    const double      round = static_cast<double>(m_tiles.get_unit_type(unit.type).move_points[0]);
+    const double      turn = static_cast<double>(m_tiles.get_unit_type(unit.type).move_points[0]);
     m_sites.clear();
     for (const Road_site& site : m_road_sites) {
         const std::optional<uint64_t> weight = m_routes.get_weight(site.location);
-        const bool is_done  = get_saved_move_points(site.location, Building::road) <= 0; // in this round
+        const bool is_done  = get_saved_move_points(site.location, Building::road) <= 0; // in this turn
         const bool is_there = site.location == unit.location;
         if (weight.has_value() && !is_done && !is_there && (count_hex_units(state, site.location) == 0)) {
-            m_sites.push_back(Road_site{.value = site.value / (static_cast<double>(weight.value()) + round), .location = site.location});
+            m_sites.push_back(Road_site{.value = site.value / (static_cast<double>(weight.value()) + turn), .location = site.location});
         }
     }
     const std::size_t count = std::min<std::size_t>(m_sites.size(), largest_site_count);
@@ -274,11 +274,11 @@ auto Bot::choose_builder(const Unit& city) -> unit_t
     const auto choose = [this, &state, &city, technology](const Building building, const double value) -> unit_t {
         for (unit_t type_id = 1; type_id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++type_id) {
             const Unit_type& type = m_tiles.get_unit_type(type_id);
-            if (!can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, type, city.location) || (type.tech_level > technology) || !can_build(type, building)) {
+            if (!can_be_produced_at(m_tiles, state.map, type, city.location) || (type.tech_level > technology) || !can_build(type, building)) {
                 continue;
             }
             const bool is_begun = city.production == type_id;
-            const bool is_time  = (m_serial - m_builder_serial) >= m_settings.builder_rounds;
+            const bool is_time  = (m_serial - m_builder_serial) >= m_settings.builder_turns;
             if ((value > (m_settings.builder_ratio * static_cast<double>(type.production_time))) && (is_begun || is_time)) {
                 m_builder_serial = m_serial;
                 return type_id;

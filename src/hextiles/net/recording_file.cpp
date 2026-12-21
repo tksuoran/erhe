@@ -389,21 +389,8 @@ private:
     out_parameters.starting_technology   = reader.get_integer("starting_technology",   0, max_parameter);
     out_parameters.technology_factor     = reader.get_integer("technology_factor",     0, max_parameter);
     out_parameters.production_factor     = reader.get_integer("production_factor",     0, max_parameter);
-    if (reader.has("max_turn_count")) { // not in the files of older programs
-        out_parameters.max_turn_count = reader.get_integer("max_turn_count", 0, highest_max_turn_count);
-    }
-    if (reader.has("enemy_health")) { // not in the files of older programs
-        out_parameters.enemy_health = static_cast<Enemy_health>(reader.get_integer("enemy_health", 0, 1));
-    }
-    out_parameters.production_rule = reader.has("production_rule")
-        ? static_cast<Production_rule>(reader.get_integer("production_rule", 0, 1))
-        : Production_rule::any_type;
-    out_parameters.progress_rule = reader.has("progress_rule")
-        ? static_cast<Progress_rule>(reader.get_integer("progress_rule", 0, 1))
-        : Progress_rule::keeps_all;
-    out_parameters.city_name_rule = reader.has("city_name_rule")
-        ? static_cast<City_name_rule>(reader.get_integer("city_name_rule", 0, 1))
-        : City_name_rule::start_cities;
+    out_parameters.max_turn_count        = reader.get_integer("max_turn_count",        0, highest_max_turn_count);
+    out_parameters.enemy_health          = static_cast<Enemy_health>(reader.get_integer("enemy_health", 0, 1));
     return reader.is_ok();
 }
 
@@ -1077,10 +1064,7 @@ auto Recording_writer::open(
             {"technology_factor",     parameters.technology_factor},
             {"production_factor",     parameters.production_factor},
             {"max_turn_count",        parameters.max_turn_count},
-            {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)},
-            {"production_rule",       static_cast<unsigned int>(parameters.production_rule)},
-            {"progress_rule",         static_cast<unsigned int>(parameters.progress_rule)},
-            {"city_name_rule",        static_cast<unsigned int>(parameters.city_name_rule)}
+            {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)}
         }},
         {"map", Json{{"width", header.map.width()}, {"height", header.map.height()}, {"tiles", tiles}}},
         {"definitions",     to_json(definitions)}

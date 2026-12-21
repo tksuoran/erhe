@@ -212,7 +212,7 @@ auto get_shots_left(const Unit_type& unit_type, const Unit& unit) -> int
     return has_ranged_attack(unit_type, unit.mode) ? std::max(0, std::min(unit_type.ranged_attack_count_per_turn - unit.shots_fired, ammunition)) : 0;
 }
 
-auto get_shots_in_round(const Unit_type& unit_type, const Unit_mode mode) -> int
+auto get_shots_in_turn(const Unit_type& unit_type, const Unit_mode mode) -> int
 {
     return get_shots_left(unit_type, Unit{.ammunition = unit_type.ranged_attack_ammo, .mode = mode});
 }

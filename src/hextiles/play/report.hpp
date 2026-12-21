@@ -30,8 +30,7 @@ class Report
 {
 public:
     int                            turn  {0};
-    int                            round {0};
-    int                            player{0};     // whose round it was when the report came
+    int                            player{0};     // whose turn it was when the report came
     bool                           is_new{false}; // came from another player and is not read yet
     Report_tone                    tone  {Report_tone::neutral};
     std::string                    text;
@@ -51,12 +50,11 @@ public:
 class Report_log
 {
 public:
-    // The reports of one round, as a range of get_reports()
-    class Round
+    // The reports of the turn of one player, as a range of get_reports()
+    class Player_turn
     {
     public:
         int         turn  {0};
-        int         round {0};
         int         player{0};
         std::size_t begin {0};
         std::size_t end   {0};
@@ -68,12 +66,12 @@ public:
     void mark_all_read();
 
     [[nodiscard]] auto get_reports  () const -> std::span<const Report>; // oldest first
-    [[nodiscard]] auto get_rounds   () const -> std::span<const Round>;  // newest first
+    [[nodiscard]] auto get_player_turns() const -> std::span<const Player_turn>; // newest first
     [[nodiscard]] auto get_new_count() const -> int;
 
 private:
     std::vector<Report> m_reports;
-    std::vector<Round>  m_rounds;
+    std::vector<Player_turn> m_player_turns;
     int                 m_new_count{0};
 };
 

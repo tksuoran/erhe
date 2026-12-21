@@ -292,9 +292,6 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     if (name == "min_turn") {
         return (view != nullptr) && (view->turn >= value.get<int>());
     }
-    if (name == "min_round") {
-        return (view != nullptr) && (view->round >= value.get<int>());
-    }
     if (name == "min_own_units") {
         return (view != nullptr) && (static_cast<int>(view->own_units.size()) >= value.get<int>());
     }

@@ -45,7 +45,7 @@ using json = nlohmann::json;
     return texts;
 }
 
-// Two bots, for some commands; the end of a round comes after too many refused ones
+// Two bots, for some commands; the end of a turn comes after too many refused ones
 void play(const Tiles& tiles, const int command_count)
 {
     Game_parameters parameters = make_random_game_parameters(3, Start::with_city);

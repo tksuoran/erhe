@@ -91,7 +91,6 @@ TEST_F(View_updates, an_update_that_does_not_fit_changes_nothing)
     update.events = {damage}; update.events[0].amount = -1;                               EXPECT_TRUE(is_refused()); update = valid;
     update.events = {damage}; update.events[0].unit   = 5;                                EXPECT_TRUE(is_refused()); update = valid;
     update.turn  = 0;                                                                     EXPECT_TRUE(is_refused()); update = valid;
-    update.round = 0;                                                                     EXPECT_TRUE(is_refused()); update = valid;
     update.enemy_units = {enemy}; update.enemy_units[0].id       = unit.id;               EXPECT_TRUE(is_refused()); update = valid;
     update.enemy_units = {enemy}; update.enemy_units[0].location = unit.location;         EXPECT_TRUE(is_refused()); update = valid;
     update.enemy_units = {enemy}; update.enemy_units[0].hit_points = 1;                   EXPECT_TRUE(is_refused()); update = valid; // the game hides them
@@ -132,10 +131,10 @@ TEST_F(View_updates, values_no_unit_can_have_are_refused)
     update.own_units = {*view.find_own_unit(cities[0])}; update.own_units[0].mode = Unit_mode::low;    EXPECT_TRUE(is_refused()); update = valid;
     update.enemy_units = {Enemy_unit{.id = 99, .player = 1, .type = 7, .location = Tile_coordinate{1, 1}, .mode = Unit_mode::low}};
     EXPECT_TRUE(is_refused()); update = valid;
-    const auto set_building = [this, &unit](const Building building, const int rounds) -> void {
+    const auto set_building = [this, &unit](const Building building, const int turns) -> void {
         update.own_units = {unit};
         update.own_units[0].building          = building;
-        update.own_units[0].build_rounds_left = rounds;
+        update.own_units[0].build_turns_left = turns;
     };
     set_building(Building::none,     1); EXPECT_TRUE(is_refused()); update = valid;
     set_building(Building::fortress, 0); EXPECT_TRUE(is_refused()); update = valid;
@@ -220,7 +219,7 @@ TEST_F(View_updates, a_carried_unit_needs_its_carrier)
     ASSERT_EQ(apply_view_update(get_tiles(), update, view), View_update_result::ok);
 
     // The carrier goes and its cargo stays
-    update = View_update{.turn = view.turn, .round = view.round, .removed_own_units = {transport}};
+    update = View_update{.turn = view.turn, .removed_own_units = {transport}};
     EXPECT_TRUE(is_refused());
     update.removed_own_units.push_back(cargo);
     EXPECT_EQ(apply_view_update(get_tiles(), update, view), View_update_result::ok);

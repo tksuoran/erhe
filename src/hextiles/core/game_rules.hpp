@@ -19,7 +19,7 @@ struct Unit_type;
 
 // A recording of an older version gives another game (game_recording.hpp). What only adds commands, parameters or state keeps
 // the version: with none of them used, the game and its state hashes are the same.
-constexpr int rules_version = 2;
+constexpr int rules_version = 3;
 
 // An attack when an enemy is in the target
 class Move_command
@@ -112,7 +112,7 @@ public:
     auto operator==(const Disband_command& other) const -> bool = default;
 };
 
-// Rule R17: the unit builds in its hex, at once or in some rounds
+// Rule R17: the unit builds in its hex, at once or in some turns
 class Build_command
 {
 public:
@@ -208,7 +208,7 @@ enum class Command_result : unsigned int {
 ) -> Command_result;
 
 // The answer of execute() for a state in which units are missing, so that nobody is eliminated and the turn does not
-// go on. The command itself is executed, except for the end of a round.
+// go on. The command itself is executed, except for the end of a turn.
 [[nodiscard]] auto try_command(
     const Tiles&             tiles,
     Game_state&              state,
@@ -217,27 +217,24 @@ enum class Command_result : unsigned int {
     std::vector<Game_event>& out_events
 ) -> Command_result;
 
-// How many rounds each player has in the turn
-[[nodiscard]] auto get_round_count(const Game_parameters& parameters, int turn) -> int;
-
 // Rule R6: a type is available from the technology level it has
 [[nodiscard]] auto get_usable_technology(int technology, int technology_factor) -> int;
 [[nodiscard]] auto can_be_produced      (const Unit_type& unit_type) -> bool;
 
-// The same for a city at the location, under the production rule of the game, but for the technology
-[[nodiscard]] auto can_be_produced_at(const Tiles& tiles, const Map& map, Production_rule rule, const Unit_type& unit_type, Tile_coordinate location) -> bool;
+// The same for a city at the location, which needs a neighbor hex that the type can enter, but for the technology
+[[nodiscard]] auto can_be_produced_at(const Tiles& tiles, const Map& map, const Unit_type& unit_type, Tile_coordinate location) -> bool;
 
 // Rule R6: the progress that is left when a city changes its product; Unit_none moves in no way, so it keeps nothing
-[[nodiscard]] auto get_kept_progress(const Tiles& tiles, Progress_rule rule, const Unit& city, unit_t product) -> int;
+[[nodiscard]] auto get_kept_progress(const Tiles& tiles, const Unit& city, unit_t product) -> int;
 
 // A neighbor hex has terrain that the type can enter
 [[nodiscard]] auto can_leave(const Tiles& tiles, const Map& map, const Unit_type& unit_type, Tile_coordinate location) -> bool;
 
-// Rounds a city of this type takes for the product (rule R5)
+// Turns a city of this type takes for the product (rule R5)
 [[nodiscard]] auto get_production_time(const Tiles& tiles, unit_t city_type, unit_t product, int production_factor) -> int;
 
-// Starts a round of the current player (rule R5), or of the next one when that player loses its last unit in it.
+// Starts a turn of the current player (rule R5), or of the next one when that player loses its last unit in it.
 // For setup and execute(); adds to the events.
-void begin_round(const Tiles& tiles, Game_state& state, std::vector<Game_event>& events);
+void begin_turn(const Tiles& tiles, Game_state& state, std::vector<Game_event>& events);
 
 } // namespace hextiles

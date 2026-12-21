@@ -51,7 +51,7 @@ TEST_F(Command_batch_test, an_attack_ends_the_steps_and_the_batch_goes_on)
 }
 
 // Player_control drives the order from the handlers of the session: whoever polls the session keeps it going
-TEST_F(Command_batch_test, a_goto_goes_on_in_the_next_rounds_when_nobody_asks)
+TEST_F(Command_batch_test, a_goto_goes_on_in_the_next_turns_when_nobody_asks)
 {
     for (const Tile_coordinate position : {Tile_coordinate{0, 8}, Tile_coordinate{0, 9}}) {
         state.known_terrain[0].learn(position, state.map.get_terrain_tile(position));
@@ -59,18 +59,18 @@ TEST_F(Command_batch_test, a_goto_goes_on_in_the_next_rounds_when_nobody_asks)
     state.map.hex_circle({0, 6}, 0, 4, [this](const Tile_coordinate position) -> void { state.known_terrain[0].learn(position, state.map.get_terrain_tile(position)); });
     connect();
     const std::string first = run({"goto u2 0,9", "produce u1 Infantry", "end_round"});
-    EXPECT_TRUE(first.starts_with("1 ok: at 0,6, 3 hexes to go, 2 more rounds\n2 ok\n3 ok\n")) << first;
+    EXPECT_TRUE(first.starts_with("1 ok: at 0,6, 3 hexes to go, 2 more turns\n2 ok\n3 ok\n")) << first;
     EXPECT_TRUE(has(first, "P2 plays")) << first;
     EXPECT_FALSE(tools.is_wait_over());
 
-    for (int round = 0; (round < 5) && (state.find_unit(infantry[0])->location != Tile_coordinate{0, 9}); ++round) {
+    for (int turn = 0; (turn < 5) && (state.find_unit(infantry[0])->location != Tile_coordinate{0, 9}); ++turn) {
         end_turn_of_other();
         ASSERT_NO_FATAL_FAILURE(poll()); // nobody calls a tool
         EXPECT_TRUE(tools.is_wait_over());
         if (state.find_unit(infantry[0])->location != Tile_coordinate{0, 9}) {
-            std::vector<Game_event> round_events;
-            ASSERT_EQ(execute(get_tiles(), state, 0, End_round_command{}, round_events), Command_result::ok); // the host, for a player that is too slow
-            session->show(round_events);
+            std::vector<Game_event> turn_events;
+            ASSERT_EQ(execute(get_tiles(), state, 0, End_round_command{}, turn_events), Command_result::ok); // the host, for a player that is too slow
+            session->show(turn_events);
         }
     }
     EXPECT_EQ(state.find_unit(infantry[0])->location, (Tile_coordinate{0, 9}));
@@ -85,7 +85,7 @@ TEST_F(Command_batch_test, a_goto_that_stops_tells_why)
     state.find_unit(infantry[0])->move_points = 15;
     connect();
     std::string text = run({"goto u2 0,6", "produce u1 Infantry", "end_round"});
-    EXPECT_TRUE(has(text, "1 ok: at 0,5, 1 hexes to go, 1 more rounds")) << text;
+    EXPECT_TRUE(has(text, "1 ok: at 0,5, 1 hexes to go, 1 more turns")) << text;
     static_cast<void>(add(1, infantry_unit_type, {1, 5}));
     end_turn_of_other();
     ASSERT_NO_FATAL_FAILURE(poll());
@@ -124,22 +124,13 @@ TEST_F(Command_batch_test, the_rest_of_a_batch_does_not_run_in_a_later_turn)
     EXPECT_EQ(session->commands.size(), 2u);
 }
 
-TEST_F(Command_batch_test, a_batch_goes_on_in_the_next_round_of_the_same_turn)
-{
-    state.turn = 1; // 12 rounds
-    connect();
-    const std::string text = run({"produce u1 Infantry", "move u2 S S", "end_round", "move u2 S S", "end_round"});
-    EXPECT_TRUE(text.starts_with("1 ok\n2 ok\n3 ok\n4 ok\n5 ok\nturn 1 round 3 of 12: YOUR TURN")) << text;
-    EXPECT_EQ(state.find_unit(infantry[0])->location, (Tile_coordinate{0, 8}));
-}
-
 // A command that the host gets after it ended the turn
 TEST_F(Command_batch_test, the_answer_of_a_host_that_ended_the_turn)
 {
-    std::vector<Game_event> round_events;
-    ASSERT_EQ(execute(get_tiles(), state, 0, End_round_command{}, round_events), Command_result::ok);
+    std::vector<Game_event> turn_events;
+    ASSERT_EQ(execute(get_tiles(), state, 0, End_round_command{}, turn_events), Command_result::ok);
     tools.start_commands(std::vector<std::string>{"move u2 S", "end_round"}); // the view is still the one before
-    session->show(round_events);
+    session->show(turn_events);
     poll();
     const std::optional<Tool_result> result = tools.take_command_result();
     ASSERT_TRUE(result.has_value());
@@ -151,18 +142,18 @@ TEST_F(Command_batch_test, the_answer_of_a_host_that_ended_the_turn)
 TEST_F(Command_batch_test, an_order_survives_the_end_of_the_turn_by_the_host)
 {
     tools.start_commands(std::vector<std::string>{"goto u2 0,6", "end_round"});
-    std::vector<Game_event> round_events;
-    session->before_command = [this, &round_events]() -> void {
+    std::vector<Game_event> turn_events;
+    session->before_command = [this, &turn_events]() -> void {
         session->before_command = {};
-        ASSERT_EQ(execute(get_tiles(), state, 0, End_round_command{}, round_events), Command_result::ok);
+        ASSERT_EQ(execute(get_tiles(), state, 0, End_round_command{}, turn_events), Command_result::ok);
     };
     session->answer(); // to the first step; the second one comes too late
     ASSERT_TRUE(session->has_command());
-    session->show(round_events);
+    session->show(turn_events);
     poll();
     const std::optional<Tool_result> result = tools.take_command_result();
     ASSERT_TRUE(result.has_value());
-    EXPECT_TRUE(result->text.starts_with("1 ok: at 0,5, 1 hexes to go, 1 more rounds\n2 REFUSED 'end_round' turn_over: ")) << result->text;
+    EXPECT_TRUE(result->text.starts_with("1 ok: at 0,5, 1 hexes to go, 1 more turns\n2 REFUSED 'end_round' turn_over: ")) << result->text;
     EXPECT_TRUE(tools.get_control().get_orders().get_move_to(infantry[0]).has_value());
     end_turn_of_other();
     poll();

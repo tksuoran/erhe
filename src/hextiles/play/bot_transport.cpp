@@ -14,20 +14,20 @@ namespace hextiles {
 namespace {
 
 constexpr int      port_distance        = 2;  // from which a unit is at the port
-constexpr int      closed_rounds        = 10; // until a target with a closed way is looked at again
-constexpr int      order_rounds         = 25; // after which a carrier that was not made is ordered again
+constexpr int      closed_turns         = 10; // until a target with a closed way is looked at again
+constexpr int      order_turns          = 25; // after which a carrier that was not made is ordered again
 constexpr int      least_invaders       = 8;
 constexpr int      full_group           = 10; // to an own city on land with enemies, and fewer after a while
 constexpr int      least_group          = 4;
 constexpr int      colonist_count       = 3;
-constexpr int      ready_rounds         = 5;  // after which fewer units go
+constexpr int      ready_turns          = 5;  // after which fewer units go
 constexpr int      largest_group        = 14; // units with one carrier
-constexpr int      aboard_rounds        = 6;  // for which units without an open target wait in their carrier
+constexpr int      aboard_turns         = 6;  // for which units without an open target wait in their carrier
 constexpr int      targets_per_option   = 3;
 constexpr int      carriers_per_question = 2; // of ships and of aircraft
-constexpr int      last_question_count  = 2;  // at the end of a round, where each takes time
-constexpr int      launches_per_round   = 4;
-constexpr int      longest_crossing     = 30; // rounds
+constexpr int      last_question_count  = 2;  // at the end of a turn, where each takes time
+constexpr int      launches_per_turn    = 4;
+constexpr int      longest_crossing     = 30; // turns
 constexpr int      cargo_per_transport  = 12;
 constexpr int      cities_per_transport = 5;
 constexpr int      most_transports      = 10;
@@ -285,7 +285,7 @@ void Bot::update_order()
         return;
     }
     const Unit* const city = find_city_unit(m_tiles, m_known.get_state(), order->city);
-    if ((city == nullptr) || (city->player != m_player) || (count_transports(Transport_kind::any) > order->carrier_count) || ((m_serial - order->serial) > order_rounds)) {
+    if ((city == nullptr) || (city->player != m_player) || (count_transports(Transport_kind::any) > order->carrier_count) || ((m_serial - order->serial) > order_turns)) {
         order.reset();
     }
 }
@@ -300,7 +300,7 @@ void Bot::start_crossings()
     m_crossings.pending       = nullptr;
     m_crossings.land_counters.clear();
     m_crossings.land.update(m_known.get_state(), m_player, m_enemies, m_regions);
-    const auto is_old = [this](const std::pair<const std::pair<Tile_coordinate, Tile_coordinate>, int>& entry) -> bool { return (m_serial - entry.second) > closed_rounds; };
+    const auto is_old = [this](const std::pair<const std::pair<Tile_coordinate, Tile_coordinate>, int>& entry) -> bool { return (m_serial - entry.second) > closed_turns; };
     std::erase_if(m_crossings.closed_targets, is_old);
     std::erase_if(m_crossings.closed_orders,  is_old);
     for (Expedition& expedition : m_crossings.expeditions) {
@@ -482,7 +482,7 @@ void Bot::collect_options()
         }
         // They stay aboard for a while, and the carrier goes to a port
         const int loaded_serial = m_crossings.loaded_serials.emplace(carrier.id, m_serial).first->second;
-        if (home.has_value() && ((m_serial - loaded_serial) >= aboard_rounds)) {
+        if (home.has_value() && ((m_serial - loaded_serial) >= aboard_turns)) {
             option.targets.push_back(home.value());
         }
         std::erase_if(option.targets, [this, &carrier](const Tile_coordinate target) -> bool { return m_crossings.closed_targets.contains({carrier.location, target}); });
@@ -506,7 +506,7 @@ void Bot::ask_about_option()
             m_crossings.best.reset();
         };
         if (m_crossings.target >= option.targets.size()) {
-            // The questions can be from earlier rounds
+            // The questions can be from earlier turns
             const bool is_there = m_crossings.best.has_value() && (state.find_unit(m_crossings.best->carrier.unit) != nullptr) && !is_assigned(m_crossings.best->carrier.unit) &&
                 std::any_of(option.units.begin(), option.units.end(), [this, &option](const unit_id_t id) -> bool { return is_free_cargo(id, option.carrier); });
             if (is_there) {
@@ -521,7 +521,7 @@ void Bot::ask_about_option()
         std::erase_if(option.units, [this, &option](const unit_id_t id) -> bool { return !is_free_cargo(id, option.carrier); });
         const int  count      = static_cast<int>(option.units.size());
         const std::map<Tile_coordinate, int>::const_iterator ready = m_crossings.ready_serials.find(option.start);
-        const bool is_waiting_long = (ready != m_crossings.ready_serials.end()) && ((m_serial - ready->second) >= ready_rounds);
+        const bool is_waiting_long = (ready != m_crossings.ready_serials.end()) && ((m_serial - ready->second) >= ready_turns);
         const Tile_coordinate target = option.targets[m_crossings.target];
         bool is_enough = count > 0;
         if (option.goal == Crossing_goal::colonize) {
@@ -568,9 +568,9 @@ void Bot::ask_about_option()
             } else {
                 m_crossings.closed_targets.insert_or_assign({option.start, target}, m_serial);
             }
-        } else if ((option.goal != Crossing_goal::unload) && (plan->rounds > longest_crossing)) {
+        } else if ((option.goal != Crossing_goal::unload) && (plan->turns > longest_crossing)) {
             m_crossings.closed_targets.insert_or_assign({option.start, target}, m_serial);
-        } else if (!m_crossings.best.has_value() || (plan->rounds < m_crossings.best->rounds)) {
+        } else if (!m_crossings.best.has_value() || (plan->turns < m_crossings.best->turns)) {
             m_crossings.best        = *plan;
             m_crossings.best_target = target;
             if (option.goal == Crossing_goal::unload) {
@@ -690,7 +690,7 @@ void Bot::launch(const Crossing_option& option, const Transport_plan& plan, cons
     m_crossings.ready_serials.erase(option.start);
     ++m_crossings.launch_count;
     m_crossings.options.clear();
-    if (m_crossings.launch_count < launches_per_round) {
+    if (m_crossings.launch_count < launches_per_turn) {
         collect_options();
     }
 }
@@ -841,7 +841,7 @@ auto Bot::find_cheap_capturer(const Tile_coordinate city) const -> unit_t
     const auto        can_drop   = [this](const unit_t id) -> bool { return (m_tiles.get_unit_type(id).flags & (1u << Unit_flags::bit_has_parachute)) != 0u; };
     for (unit_t id = 1; id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++id) {
         const Unit_type& type = m_tiles.get_unit_type(id);
-        if (!can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, type, city) || !is_capturer(type) || (type.tech_level > technology)) {
+        if (!can_be_produced_at(m_tiles, state.map, type, city) || !is_capturer(type) || (type.tech_level > technology)) {
             continue;
         }
         const int time      = type.production_time;
@@ -884,7 +884,7 @@ auto Bot::choose_overseas(const Unit& city) -> unit_t
             for (unit_t id = 1; id < static_cast<unit_t>(m_tiles.get_unit_type_count()); ++id) {
                 const Unit_type& type  = m_tiles.get_unit_type(id);
                 const double     score = static_cast<double>(((2 * type.vision_range[0]) + 1) * type.move_points[0]) / static_cast<double>(std::max(1, type.production_time));
-                if (can_be_produced_at(m_tiles, state.map, state.parameters.production_rule, type, city.location) && is_ship(id) && (type.tech_level <= technology) && (score > best_score)) {
+                if (can_be_produced_at(m_tiles, state.map, type, city.location) && is_ship(id) && (type.tech_level <= technology) && (score > best_score)) {
                     best       = id;
                     best_score = score;
                 }

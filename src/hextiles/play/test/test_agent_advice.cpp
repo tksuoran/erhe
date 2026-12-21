@@ -45,7 +45,7 @@ TEST_F(Refusal_test, a_refusal_has_the_values_behind_it)
     EXPECT_EQ(refuse(step), "u2 has 10 of 30, Plain2 at 0,5 costs 15");
     EXPECT_EQ(
         describe_refusal(get_tiles(), names, state, 0, step, Command_result::not_enough_move_points),
-        "not_enough_move_points: u2 has 10 of 30, Plain2 at 0,5 costs 15. It has all of them again next round; goto continues by itself then."
+        "not_enough_move_points: u2 has 10 of 30, Plain2 at 0,5 costs 15. It has all of them again next turn; goto continues by itself then."
     );
     EXPECT_EQ(refuse(Move_command{.unit = infantry[0], .target = {3, 4}}), "3,4 is 3 away");
     EXPECT_EQ(refuse(Set_production_command{.city = cities[0], .type = 8}), "H_Panzer needs 45, you have 33");

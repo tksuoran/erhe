@@ -34,7 +34,7 @@ constexpr std::size_t max_unit_rows  = 80;
 constexpr std::size_t max_enemy_rows = 40;
 constexpr std::size_t max_site_rows  = 20;
 constexpr std::size_t max_news_rows  = 40;
-constexpr std::size_t max_message_rows = max_round_message_count; // the newest of each player; older ones are only counted
+constexpr std::size_t max_message_rows = max_turn_message_count; // the newest of each player; older ones are only counted
 
 // The text tells the unit limit from this many units and cities on
 constexpr int near_unit_limit = max_unit_count - 24;
@@ -99,7 +99,7 @@ private:
     public:
         std::string key;        // the first word
         std::string text;
-        std::string round_text; // what every round makes full again
+        std::string turn_text; // what every turn makes full again
         std::string remark;     // not compared
     };
 
@@ -107,7 +107,7 @@ private:
     {
     public:
         std::string text;
-        std::string round_text;
+        std::string turn_text;
     };
 
     class Section
@@ -127,12 +127,12 @@ private:
     void collect_enemies(const Player_control& control, const Player_view& view);
     void collect_sites  (const Player_view& view);
 
-    enum class Round_news : unsigned int {
+    enum class Turn_news : unsigned int {
         none = 0,
-        own_round_began // the agent can tell from the status that its units have all points and shots
+        own_turn_began // the agent can tell from the status that its units have all points and shots
     };
 
-    void write_section(Section& section, State_detail detail, Round_news round_news, std::string& out_text) const;
+    void write_section(Section& section, State_detail detail, Turn_news turn_news, std::string& out_text) const;
     void add_near_news   (Tile_coordinate target, const std::string& unit);
     void write_news      (std::string& out_text);
     void write_messages  (std::span<const Player_message> messages, int player, std::string& out_text); // rule R20
@@ -175,11 +175,10 @@ private:
     Section m_enemies;
     Section m_open_sites;
 
-    // Own rounds that have begun, to know whether one has since the last text
-    int m_round_count      {0};
-    int m_given_round_count{0};
-    int m_turn             {0}; // of the last own round
-    int m_round            {0};
+    // Own turns that have begun, to know whether one has since the last text
+    int m_turn_count      {0};
+    int m_given_turn_count{0};
+    int m_turn             {0}; // of the last own turn
 };
 
 } // namespace hextiles

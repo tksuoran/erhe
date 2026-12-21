@@ -85,7 +85,7 @@ public:
     [[nodiscard]] auto get_free_names() const -> std::span<const std::string>; // the names that Refusal_reason::no_seat asks for
     [[nodiscard]] auto get_end_text() const -> const char*; // of the three the one that tells the most
 
-    // Seconds left of the turn of this player, counted down from what the host told when the round began; empty when it is
+    // Seconds left of the turn of this player, counted down from what the host told when the turn began; empty when it is
     // not the player's turn, when the seat has no limit or before the host told
     [[nodiscard]] auto get_turn_seconds_left() const -> std::optional<int> override;
 

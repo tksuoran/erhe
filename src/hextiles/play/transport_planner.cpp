@@ -15,7 +15,7 @@ namespace hextiles {
 
 namespace {
 
-constexpr std::size_t max_kept_fields = 256; // searches of a round
+constexpr std::size_t max_kept_fields = 256; // searches of a turn
 constexpr std::size_t max_departures  = 4;   // own cities that a flight is compared from, those that can be used first
 
 // The first number of the key of a search
@@ -126,7 +126,7 @@ auto find_best(const Transport_plans& plans) -> const Transport_plan*
         if (plan.obstacle != Transport_obstacle::none) {
             continue;
         }
-        if ((best == nullptr) || (plan.rounds < best->rounds) || ((plan.rounds == best->rounds) && (plan.risk < best->risk))) {
+        if ((best == nullptr) || (plan.turns < best->turns) || ((plan.turns == best->turns) && (plan.risk < best->risk))) {
             best = &plan;
         }
     }
@@ -205,7 +205,6 @@ void Transport_planner::update(const Game_state& state, const int player, const 
     m_neighbors.update(state.map);
     m_new_signature.clear();
     m_new_signature.push_back(state.turn);
-    m_new_signature.push_back(state.round);
     for (const Unit& unit : state.units) {
         const std::size_t index = get_index(unit.location);
         const bool        city  = is_city(m_tiles, unit);
@@ -235,9 +234,9 @@ void Transport_planner::update(const Game_state& state, const int player, const 
     }
 
     const Known_terrain& terrain      = state.known_terrain[static_cast<std::size_t>(player)];
-    const bool           is_new_round = m_signature.empty() || (m_signature[0] != state.turn) || (m_signature[1] != state.round);
+    const bool           is_new_turn = m_signature.empty() || (m_signature[0] != state.turn);
     const bool           is_new_map   = !(m_terrain == terrain);
-    if (is_new_round) {
+    if (is_new_turn) {
         m_refused_hexes.clear();
     }
     if (is_same_source && !is_new_map && (m_signature == m_new_signature) && (m_field_count < max_kept_fields)) {
@@ -312,10 +311,10 @@ void Transport_planner::find_carriers(const std::span<const Unit> units, std::ve
         for (const Unit& city : m_state->units) {
             if (
                 (city.player == m_player) && is_city(m_tiles, city) &&
-                can_be_produced_at(m_tiles, m_state->map, m_state->parameters.production_rule, type, city.location)
+                can_be_produced_at(m_tiles, m_state->map, type, city.location)
             ) {
                 const int time = get_production_time(m_tiles, city.type, id, m_state->parameters.production_factor);
-                out_carriers.push_back(Transport_carrier{.type = id, .city = city.location, .rounds = std::max(1, time - get_kept_progress(m_tiles, m_state->parameters.progress_rule, city, id))});
+                out_carriers.push_back(Transport_carrier{.type = id, .city = city.location, .turns = std::max(1, time - get_kept_progress(m_tiles, city, id))});
             }
         }
     }
@@ -557,7 +556,7 @@ void Transport_planner::add_landing(
             if ((other == nullptr) || (std::find(mates.begin(), mates.end(), other->id) == mates.end())) {
                 continue;
             }
-            cost += Travel_field::round_cost;
+            cost += Travel_field::turn_cost;
         }
         if (aircraft && (get_flight_fuel(unit, position, target).value_or(std::numeric_limits<int>::max()) > type.fuel)) {
             continue;
@@ -661,7 +660,7 @@ auto Transport_planner::plan(const Transport_request& request, const Transport_w
         if (lhs.obstacle != rhs.obstacle) {
             return (lhs.obstacle == Transport_obstacle::none) || ((rhs.obstacle != Transport_obstacle::none) && (lhs.obstacle > rhs.obstacle));
         }
-        return (lhs.rounds < rhs.rounds) || ((lhs.rounds == rhs.rounds) && (lhs.risk < rhs.risk));
+        return (lhs.turns < rhs.turns) || ((lhs.turns == rhs.turns) && (lhs.risk < rhs.risk));
     };
     const std::span<const Transport_carrier> carriers = request.carriers;
     for (std::size_t i = 0; i < carriers.size(); ++i) {
@@ -685,7 +684,7 @@ auto Transport_planner::plan(const Transport_request& request, const Transport_w
             }
             for (const Transport_carrier& other : carriers.subspan(i)) {
                 if (is_same_type(other) && is_own_city(other.city)) {
-                    m_case.starts.push_back(Travel_seed{.hex = other.city, .cost = other.rounds * Travel_field::round_cost});
+                    m_case.starts.push_back(Travel_seed{.hex = other.city, .cost = other.turns * Travel_field::turn_cost});
                 }
             }
             if (m_case.starts.empty()) {
@@ -872,7 +871,7 @@ auto Transport_planner::choose_by_air(const Transport_request& request, const Tr
     }
 
     const bool can_land   = std::any_of(landing.begin(), landing.end(), [](const int cost) -> bool { return cost != Travel_field::no_way; });
-    const int  spare_fuel = (static_cast<int>(request.units.size()) - 1) / std::max(1, type.cargo_load_count_per_turn); // a round in the air without a move
+    const int  spare_fuel = (static_cast<int>(request.units.size()) - 1) / std::max(1, type.cargo_load_count_per_turn); // a turn in the air without a move
     int        best_cost  = Travel_field::no_way;
     for (const std::pair<int, Tile_coordinate>& departure : m_departures) {
         if (!can_land) {
@@ -900,8 +899,8 @@ auto Transport_planner::choose_by_air(const Transport_request& request, const Tr
                 close(Transport_obstacle::not_enough_fuel);
                 continue;
             }
-            const int refuel_rounds = (need <= fuel) ? 0 : (((need - fuel) + std::max(1, type.refuel_per_turn) - 1) / std::max(1, type.refuel_per_turn));
-            const int total         = departure.first + cost + landing[index] + (refuel_rounds * Travel_field::round_cost);
+            const int refuel_turns = (need <= fuel) ? 0 : (((need - fuel) + std::max(1, type.refuel_per_turn) - 1) / std::max(1, type.refuel_per_turn));
+            const int total         = departure.first + cost + landing[index] + (refuel_turns * Travel_field::turn_cost);
             if (total < best_cost) {
                 best_cost         = total;
                 choice.load_hex   = departure.second;
@@ -916,27 +915,27 @@ auto Transport_planner::choose_by_air(const Transport_request& request, const Tr
     return choice;
 }
 
-void Transport_planner::rest(Unit& carrier, int& round, int& loading_count)
+void Transport_planner::rest(Unit& carrier, int& turn, int& loading_count)
 {
-    start_next_round(m_tiles, *m_state, carrier);
+    start_next_turn(m_tiles, *m_state, carrier);
     loading_count = 0;
-    ++round;
+    ++turn;
 }
 
-auto Transport_planner::travel(Unit& carrier, int& round, int& loading_count, const Tile_coordinate goal, const int spare_fuel, const int level) -> bool
+auto Transport_planner::travel(Unit& carrier, int& turn, int& loading_count, const Tile_coordinate goal, const int spare_fuel, const int level) -> bool
 {
     if (goal == carrier.location) {
         return true;
     }
     const Unit_type& type  = m_tiles.get_unit_type(carrier.type);
-    const auto       go    = [this, &carrier, &round, &loading_count]() -> bool { // m_path
+    const auto       go    = [this, &carrier, &turn, &loading_count]() -> bool { // m_path
         const Way_progress progress = follow_way(m_tiles, *m_state, carrier, m_path);
         if (progress.dry_hex.has_value()) {
             return false;
         }
         m_carrier_path.insert(m_carrier_path.end(), m_path.begin(), m_path.end());
-        loading_count        = (progress.rounds > 1) ? 0 : loading_count;
-        round               += progress.rounds - 1;
+        loading_count        = (progress.turns > 1) ? 0 : loading_count;
+        turn                += progress.turns - 1;
         carrier.location     = m_path.back();
         carrier.fuel         = progress.fuel;
         carrier.move_points  = progress.move_points;
@@ -954,7 +953,7 @@ auto Transport_planner::travel(Unit& carrier, int& round, int& loading_count, co
         const int                need       = ways.get_step_count(goal) + std::max(is_own_city(goal) ? 0 : 1, steps_home.value_or(0)) + spare_fuel;
         const bool               is_at_home = is_own_city(carrier.location);
         while (is_at_home && (carrier.fuel < need) && (carrier.fuel < type.fuel)) {
-            rest(carrier, round, loading_count);
+            rest(carrier, turn, loading_count);
         }
         if (carrier.fuel >= need) {
             ways.get_path(goal, m_path);
@@ -964,7 +963,7 @@ auto Transport_planner::travel(Unit& carrier, int& round, int& loading_count, co
             return false;
         }
         while (carrier.fuel < type.fuel) {
-            rest(carrier, round, loading_count);
+            rest(carrier, turn, loading_count);
         }
     }
 }
@@ -1071,7 +1070,7 @@ auto Transport_planner::measure(const Transport_request& request, Carrier_case& 
 {
     Unit             carrier       = carrier_case.unit;
     const Unit_type& type          = m_tiles.get_unit_type(carrier.type);
-    int              round         = 1;
+    int              turn          = 1;
     int              loading_count = carrier.loading_count;
     if (carrier_case.is_made) {
         const Tile_coordinate city = get_carrier_ways(carrier_case, level).get_seed(plan.load_hex);
@@ -1081,7 +1080,7 @@ auto Transport_planner::measure(const Transport_request& request, Carrier_case& 
         );
         plan.carrier     = *made;
         carrier.location = city;
-        round            = made->rounds + 1;
+        turn             = made->turns + 1;
     }
     const Unit start_carrier = carrier;
 
@@ -1102,13 +1101,13 @@ auto Transport_planner::measure(const Transport_request& request, Carrier_case& 
     const auto has_unit_here = [&request](const Tile_coordinate position) -> bool {
         return std::any_of(request.units.begin(), request.units.end(), [position](const Unit& unit) -> bool { return unit.location == position; });
     };
-    // Sets the round in which the unit is next to the carrier
-    const auto gather = [this, &plan, &has_unit_here](Passenger& passenger, const int start_round) -> void {
+    // Sets the turn in which the unit is next to the carrier
+    const auto gather = [this, &plan, &has_unit_here](Passenger& passenger, const int start_turn) -> void {
         Unit& unit = passenger.unit;
-        if (start_round > 1) {
+        if (start_turn > 1) {
             unit.move_points = get_mode_values(m_tiles.get_unit_type(unit.type), Unit_mode::normal).move_points;
         }
-        passenger.round = start_round;
+        passenger.turn = start_turn;
         Tile_coordinate     best      = unit.location;
         int                 best_cost = Travel_field::no_way;
         const Travel_field& ways      = get_ways_from(unit, any_risk);
@@ -1127,7 +1126,7 @@ auto Transport_planner::measure(const Transport_request& request, Carrier_case& 
         }
         ways.get_path(best, m_path);
         const Way_progress progress = follow_way(m_tiles, *m_state, unit, m_path);
-        passenger.round += progress.rounds - 1;
+        passenger.turn += progress.turns - 1;
         unit.location    = best;
         unit.move_points = progress.move_points;
     };
@@ -1135,12 +1134,12 @@ auto Transport_planner::measure(const Transport_request& request, Carrier_case& 
     std::size_t done_count = 0;
     while (done_count < m_passengers.size()) {
         const bool is_first_trip = plan.trip_count == 0;
-        const int  trip_start    = round;
+        const int  trip_start    = turn;
         int        space         = type.cargo_space;
         m_trip.clear();
         m_carrier_path.clear();
         if (!is_first_trip || !m_waiting.empty()) {
-            if (!travel(carrier, round, loading_count, plan.load_hex, 0, level)) {
+            if (!travel(carrier, turn, loading_count, plan.load_hex, 0, level)) {
                 return false;
             }
         }
@@ -1153,7 +1152,7 @@ auto Transport_planner::measure(const Transport_request& request, Carrier_case& 
             space -= size;
             Passenger passenger = m_passengers[i];
             if (passenger.unit.carrier == no_unit_id) {
-                gather(passenger, starts_late ? round : (is_first_trip ? 1 : trip_start));
+                gather(passenger, starts_late ? turn : (is_first_trip ? 1 : trip_start));
             }
             m_passengers.erase(m_passengers.begin() + static_cast<std::ptrdiff_t>(i));
             m_passengers.insert(m_passengers.begin() + static_cast<std::ptrdiff_t>(done_count), passenger);
@@ -1163,23 +1162,23 @@ auto Transport_planner::measure(const Transport_request& request, Carrier_case& 
         if (m_trip.empty()) {
             return false;
         }
-        std::stable_sort(m_trip.begin(), m_trip.end(), [](const Passenger& lhs, const Passenger& rhs) -> bool { return lhs.round < rhs.round; });
+        std::stable_sort(m_trip.begin(), m_trip.end(), [](const Passenger& lhs, const Passenger& rhs) -> bool { return lhs.turn < rhs.turn; });
         for (Passenger& passenger : m_trip) {
             if (passenger.unit.carrier != no_unit_id) {
                 continue;
             }
-            while ((round < passenger.round) || (loading_count >= type.cargo_load_count_per_turn)) {
-                rest(carrier, round, loading_count);
+            while ((turn < passenger.turn) || (loading_count >= type.cargo_load_count_per_turn)) {
+                rest(carrier, turn, loading_count);
             }
-            if (round > passenger.round) {
+            if (turn > passenger.turn) {
                 passenger.unit.move_points = get_mode_values(m_tiles.get_unit_type(passenger.unit.type), Unit_mode::normal).move_points;
-                passenger.round            = round;
+                passenger.turn             = turn;
             }
             ++loading_count;
         }
 
         const int spare_fuel = is_aircraft(type) ? ((static_cast<int>(m_trip.size()) - 1) / std::max(1, type.cargo_load_count_per_turn)) : 0;
-        if (!travel(carrier, round, loading_count, plan.unload_hex, spare_fuel, level)) {
+        if (!travel(carrier, turn, loading_count, plan.unload_hex, spare_fuel, level)) {
             return false;
         }
         const std::optional<int> steps_home = get_steps_home(carrier, plan.unload_hex);
@@ -1203,7 +1202,7 @@ auto Transport_planner::measure(const Transport_request& request, Carrier_case& 
             const Unit before = unit;
             unit.location = plan.unload_hex;
             for (;;) {
-                if (round > passenger.round) {
+                if (turn > passenger.turn) {
                     unit.move_points = get_mode_values(info, Unit_mode::normal).move_points;
                 }
                 const int cost = is_aircraft(info) ? 1 : get_terrain_type_at(m_tiles, m_state->map, landing.value()).move_cost;
@@ -1211,7 +1210,7 @@ auto Transport_planner::measure(const Transport_request& request, Carrier_case& 
                     unit.move_points -= cost;
                     break;
                 }
-                rest(carrier, round, loading_count);
+                rest(carrier, turn, loading_count);
                 taken_places = 0;
                 if (is_aircraft(type) && (carrier.fuel <= 0)) {
                     return false;
@@ -1224,13 +1223,13 @@ auto Transport_planner::measure(const Transport_request& request, Carrier_case& 
             if (is_aircraft(info)) {
                 unit.fuel = info.fuel;
             }
-            plan.landing_rounds = std::max(plan.landing_rounds, round);
+            plan.landing_turns = std::max(plan.landing_turns, turn);
             find_last_way(unit, request.target, m_path);
             const Way_progress progress = follow_way(m_tiles, *m_state, unit, m_path);
-            const int arrival = round + progress.rounds - 1;
-            plan.first_rounds = (plan.rounds == 0) ? arrival : std::min(plan.first_rounds, arrival);
-            plan.rounds       = std::max(plan.rounds, arrival);
-            const bool leaves_at_once = !m_path.empty() && (follow_way(m_tiles, *m_state, unit, std::span<const Tile_coordinate>{m_path.data(), 1}).rounds == 1);
+            const int arrival = turn + progress.turns - 1;
+            plan.first_turns = (plan.turns == 0) ? arrival : std::min(plan.first_turns, arrival);
+            plan.turns        = std::max(plan.turns, arrival);
+            const bool leaves_at_once = !m_path.empty() && (follow_way(m_tiles, *m_state, unit, std::span<const Tile_coordinate>{m_path.data(), 1}).turns == 1);
             taken_places += leaves_at_once ? 0 : 1;
             if ((plan.trip_count == 0) && (&passenger == &m_trip.front())) {
                 plan.landing_hex = landing.value();
@@ -1383,7 +1382,7 @@ auto Transport_planner::find_way_to_unload(
                 obstacle = std::max(obstacle, Transport_obstacle::no_connection);
                 continue;
             }
-            const int cost = way + m_landing[index] - ((position == planned_hex) ? (Travel_field::round_cost / 2) : 0); // others have to be clearly better
+            const int cost = way + m_landing[index] - ((position == planned_hex) ? (Travel_field::turn_cost / 2) : 0); // others have to be clearly better
             if (cost >= best_cost) {
                 continue;
             }

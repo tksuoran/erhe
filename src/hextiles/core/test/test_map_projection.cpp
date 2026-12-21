@@ -173,7 +173,7 @@ TEST(Map_projection, zoom_steps_do_not_drift)
         return projection.window_to_texel(position) + glm::vec2{center.x * Tile_shape::interleave_width, center.y * Tile_shape::height};
     };
     const glm::vec2 before = get_absolute_texel();
-    for (int round = 0; round < 50; ++round) {
+    for (int turn = 0; turn < 50; ++turn) {
         for (const float zoom : {2.0f, 3.0f, 4.0f, 3.0f, 2.0f, 1.0f}) {
             projection.zoom_at(zoom, position);
             const glm::vec2 distance = glm::abs(get_absolute_texel() - before);

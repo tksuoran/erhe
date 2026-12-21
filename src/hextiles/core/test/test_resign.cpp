@@ -43,8 +43,7 @@ TEST_F(Resignation, on_the_own_turn_removes_units_cities_and_cargo_and_ends_the_
     EXPECT_EQ(state.winner,         no_player);
     EXPECT_EQ(state.current_player, 1);
     EXPECT_EQ(state.turn,           5);
-    EXPECT_EQ(state.round,          1);
-    EXPECT_GT(state.find_unit(infantry[1])->move_points, 0); // its round has begun
+    EXPECT_GT(state.find_unit(infantry[1])->move_points, 0); // its turn has begun
 
     EXPECT_EQ(count_events(Event_type::unit_destroyed),    5);
     EXPECT_EQ(count_events(Event_type::player_eliminated), 1);

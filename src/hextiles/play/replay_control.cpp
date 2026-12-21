@@ -29,15 +29,15 @@ constexpr std::size_t live_index_step     = 256; // commands of a live game that
 
 [[nodiscard]] auto get_moment(const Game_state& state) -> Replay_index_entry
 {
-    return Replay_index_entry{.turn = state.turn, .round = state.round, .current_player = state.current_player};
+    return Replay_index_entry{.turn = state.turn, .current_player = state.current_player};
 }
 
 [[nodiscard]] auto is_in_same(const Replay_unit unit, const Replay_index_entry& lhs, const Replay_index_entry& rhs) -> bool
 {
     switch (unit) {
-        case Replay_unit::round: return (lhs.turn == rhs.turn) && (lhs.round == rhs.round) && (lhs.current_player == rhs.current_player);
-        case Replay_unit::turn:  return lhs.turn == rhs.turn;
-        default:                 return false;
+        case Replay_unit::player: return (lhs.turn == rhs.turn) && (lhs.current_player == rhs.current_player);
+        case Replay_unit::turn:   return lhs.turn == rhs.turn;
+        default:                  return false;
     }
 }
 
@@ -212,7 +212,7 @@ void Replay_control::step(const Replay_unit unit, const Search_direction directi
     if (position == 0) {
         return;
     }
-    // To the beginning of the round or turn; from there to the one before it
+    // To the beginning of the turn of the player or of all; from there to the one before it
     const std::span<const Replay_index_entry> index  = m_replay.value().get_index();
     std::size_t                               target = position - 1;
     while ((target > 0) && is_in_same(unit, index[target - 1], index[target])) {
@@ -221,7 +221,7 @@ void Replay_control::step(const Replay_unit unit, const Search_direction directi
     move_to(target, Step_kind::jump);
 }
 
-// Where the next command, round or turn begins, or the end
+// Where the next command, turn of a player or turn begins, or the end
 auto Replay_control::find_next_start(const Replay_unit unit) -> std::size_t
 {
     const std::size_t end = get_end();
@@ -358,7 +358,7 @@ void Replay_control::add_texts_up_to(const std::size_t position)
     const auto get_name = [this](const int player) -> const std::string& { return m_recording->header.players[static_cast<std::size_t>(player)].name; };
     const auto add      = [this, &state](std::string&& text, const std::size_t text_position) -> void {
         m_reports.add(
-            Report{.turn = state.turn, .round = state.round, .player = state.current_player, .tone = Report_tone::note, .text = std::move(text), .position = text_position}
+            Report{.turn = state.turn, .player = state.current_player, .tone = Report_tone::note, .text = std::move(text), .position = text_position}
         );
     };
     for (;;) {
@@ -406,7 +406,6 @@ void Replay_control::add_reports()
     const Game_state& state = m_replay.value().get_state();
     m_report_view.player         = m_view_player;
     m_report_view.turn           = state.turn;
-    m_report_view.round          = state.round;
     m_report_view.current_player = state.current_player;
     m_report_view.player_counts.clear();
     if (state.winner != no_player) {

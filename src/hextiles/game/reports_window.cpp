@@ -87,7 +87,7 @@ void Reports_window::recap_imgui()
         m_game.show_recap();
         recap.go_to(0);
     }
-    ImGui::SetItemTooltip("To the end of your last round");
+    ImGui::SetItemTooltip("To the end of your last turn");
     ImGui::SameLine(0.0f, spacing);
     if (ImGui::Button("<", step_size)) {
         m_game.show_recap();
@@ -104,7 +104,7 @@ void Reports_window::recap_imgui()
             recap.play();
         }
     }
-    ImGui::SetItemTooltip("Shows on the map what you saw of the others since your last round");
+    ImGui::SetItemTooltip("Shows on the map what you saw of the others since your last turn");
     ImGui::SameLine(0.0f, spacing);
     ImGui::BeginDisabled(position == end);
     if (ImGui::Button(">", step_size)) {
@@ -139,7 +139,7 @@ void Reports_window::recap_imgui()
 
     int                  slider_position = static_cast<int>(position);
     std::array<char, 64> format;
-    *fmt::format_to_n(format.data(), format.size() - 1, "{}%d of {}{}", is_shown ? "Looking back: " : "", end, is_shown ? "" : " since your last round").out = '\0';
+    *fmt::format_to_n(format.data(), format.size() - 1, "{}%d of {}{}", is_shown ? "Looking back: " : "", end, is_shown ? "" : " since your last turn").out = '\0';
     ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::SliderInt("##recap position", &slider_position, 0, static_cast<int>(end), format.data(), ImGuiSliderFlags_AlwaysClamp)) {
         m_game.show_recap();
@@ -162,12 +162,12 @@ void Reports_window::reports_imgui()
     bool                  scrolls       = recap.is_open() && (position != m_shown_position);
     std::optional<Report> clicked;
     m_shown_position = position;
-    for (const Report_log::Round& round : log.get_rounds()) {
-        ImGui::PushID(static_cast<int>(round.begin));
-        ImGui::TextDisabled("Turn %d, round %d of %s", round.turn, round.round, view->players[round.player].name.c_str());
-        for (std::size_t i = round.begin; i < round.end; ++i) {
+    for (const Report_log::Player_turn& player_turn : log.get_player_turns()) {
+        ImGui::PushID(static_cast<int>(player_turn.begin));
+        ImGui::TextDisabled("Turn %d of %s", player_turn.turn, view->players[player_turn.player].name.c_str());
+        for (std::size_t i = player_turn.begin; i < player_turn.end; ++i) {
             const Report& report = reports[i];
-            ImGui::PushID(static_cast<int>(i - round.begin));
+            ImGui::PushID(static_cast<int>(i - player_turn.begin));
             if (report.is_new) {
                 ImGui::TextColored(new_color, "New");
                 ImGui::SameLine(0.0f, scaled(8.0f));

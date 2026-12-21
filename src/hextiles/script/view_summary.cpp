@@ -93,7 +93,7 @@ namespace {
         {"move_points",         unit.move_points},
         {"is_low",              unit.mode == Unit_mode::low},
         {"building",            (unit.building == Building::none) ? std::string{} : std::string{get_building_info(unit.building).name}},
-        {"build_rounds_left",   unit.build_rounds_left},
+        {"build_turns_left",   unit.build_turns_left},
         {"ammunition",          unit.ammunition},
         {"shots_left",          get_shots_left(tiles.get_unit_type(unit.type), unit)},
         {"carrier",             unit.carrier},
@@ -110,7 +110,6 @@ void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_
 {
     summary["player"]         = view.player;
     summary["turn"]           = view.turn;
-    summary["round"]          = view.round;
     summary["current_player"] = view.current_player;
     summary["winner"]         = view.winner;
     summary["technology"]     = view.technology;
@@ -135,7 +134,7 @@ void add_view(const Tiles& tiles, const Unit_orders* const orders, const Player_
             can_produce = nlohmann::json::array();
             for (unit_t type = Unit_none + 1; type < static_cast<unit_t>(tiles.get_unit_type_count()); ++type) {
                 const Unit_type& unit_type = tiles.get_unit_type(type);
-                if (can_be_produced_at(tiles, view.known_terrain.terrain, view.parameters.production_rule, unit_type, unit.location)) {
+                if (can_be_produced_at(tiles, view.known_terrain.terrain, unit_type, unit.location)) {
                     can_produce.push_back(unit_type.name);
                 }
             }

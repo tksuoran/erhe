@@ -20,8 +20,8 @@ namespace {
 constexpr uint64_t unreached = std::numeric_limits<uint64_t>::max();
 constexpr uint64_t step_base = 1u << 15; // a cost is a weight, and then steps to choose among equal ways
 
-// The weight of a hex is its move points and the damage it can do: all hit points count as the move points of this many rounds
-constexpr int      full_damage_rounds = 6;
+// The weight of a hex is its move points and the damage it can do: all hit points count as the move points of this many turns
+constexpr int      full_damage_turns = 6;
 constexpr uint64_t deadly_weight      = uint64_t{1} << 30u; // more than any way without a deadly step
 
 static_assert(Map::max_tile_count < static_cast<int>(step_base));
@@ -87,7 +87,7 @@ public:
             weight += deadly_weight;
         } else {
             const int damage = get_max_terrain_damage(tiles, state, unit, position); // less than the hit points
-            weight += static_cast<uint64_t>((damage * full_damage_rounds * max_move_points) / std::max(1, unit.hit_points));
+            weight += static_cast<uint64_t>((damage * full_damage_turns * max_move_points) / std::max(1, unit.hit_points));
         }
     }
     return (weight * step_base) + 1;

@@ -33,7 +33,7 @@ public:
     double simulated  {0.0};
 };
 
-// One type attacks another, both as new units; with ranged attacks all shots of one round
+// One type attacks another, both as new units; with ranged attacks all shots of one turn
 class Matchup
 {
 public:

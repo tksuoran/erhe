@@ -27,10 +27,7 @@ TEST(State_hash_value, is_the_same_on_every_platform)
     state.units.push_back(Unit{.id = 1, .type = 2, .location = Tile_coordinate{1, 0}, .hit_points = -1, .name = "B"});
     state.known_terrain.emplace_back().reset(2, 1);
     state.random = Random{0x123456789abcdef0u};
-    state.parameters.production_rule = Production_rule::any_type; // as in the recordings of older programs
-    state.parameters.progress_rule   = Progress_rule::keeps_all;
-    state.parameters.city_name_rule  = City_name_rule::start_cities;
-    EXPECT_EQ(get_state_hash(state), 0x13c63f58195bf6f6u);
+    EXPECT_EQ(get_state_hash(state), 0x23b75c6ecaf97a07u);
 }
 
 TEST_F(State_hash, changes_with_every_field)
@@ -55,10 +52,7 @@ TEST_F(State_hash, changes_with_every_field)
     );
     check(p.max_turn_count, 40, 9);
     check(p.enemy_health, Enemy_health::shown, 10);
-    check(p.production_rule, Production_rule::any_type, 11);
-    check(p.progress_rule,   Progress_rule::keeps_all,  12);
-    check(p.city_name_rule,  City_name_rule::start_cities, 13);
-    check_numbers(100, state.next_unit_id, state.turn, state.round, state.current_player, state.winner);
+    check_numbers(100, state.next_unit_id, state.turn, state.current_player, state.winner);
     Unit& u = state.units[1];
     check_numbers(
         200, u.id, u.player, u.type, u.location.x, u.location.y, u.experience, u.hit_points, u.terrain_defense, u.fuel, u.move_points,

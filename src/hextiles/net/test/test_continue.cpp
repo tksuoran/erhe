@@ -116,7 +116,7 @@ protected:
     }
 
     // The file that a program with the tiles of the fixture leaves, of a game that it has just begun; the truth is its state
-    [[nodiscard]] auto write_beginning(const std::vector<Recorded_player>& players, const Map& map, const Game_parameters& parameters, const Host_role host_role, const int round_count) -> std::filesystem::path
+    [[nodiscard]] auto write_beginning(const std::vector<Recorded_player>& players, const Map& map, const Game_parameters& parameters, const Host_role host_role, const int end_count) -> std::filesystem::path
     {
         std::vector<std::string> names;
         for (const Recorded_player& player : players) {
@@ -127,7 +127,7 @@ protected:
         EXPECT_EQ(create_game(*tiles, map, parameters, names, truth), Setup_result::ok);
         Recording_writer writer;
         EXPECT_TRUE(writer.open(directory, recording.header, tiles->get_definition_texts(), 1'750'000'000)) << writer.get_error();
-        for (int round = 0; round < round_count; ++round) {
+        for (int i = 0; i < end_count; ++i) {
             EXPECT_EQ(execute_and_record(*tiles, truth, truth.current_player, Command_issuer::player, End_round_command{}, recording, events), Command_result::ok);
             writer.write_command(*tiles, truth, recording.commands.size(), recording.commands.back());
         }
@@ -358,7 +358,7 @@ TEST_F(Continue, the_files_that_can_not_go_on)
     const std::string text = read_text(path);
     write_text(path, text.substr(0, text.rfind("{", text.size() - 3))); // without the line that tells the end
     EXPECT_EQ(get_error(path), "The game is over: Host has won it") << "the state tells it";
-    write_text(path, replace_first(text, "\"rules_version\":2,", "\"rules_version\":1,"));
+    write_text(path, replace_first(text, "\"rules_version\":" + std::to_string(rules_version) + ",", "\"rules_version\":1,"));
     EXPECT_NE(get_error(path).find("version 1 of the rules"), std::string::npos);
     const std::size_t hash = text.find("\"state_hash\":") + 13;
     write_text(path, text.substr(0, hash) + "1" + text.substr(text.find_first_not_of("0123456789", hash)));

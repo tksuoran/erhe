@@ -29,14 +29,14 @@ public:
         std::getline(stream, status);
         ASSERT_TRUE(status.starts_with("turn ")) << text;
         if (status.find("YOUR TURN") != std::string::npos) {
-            const std::string own_round = status.substr(0, status.find(':'));
-            if (own_round != m_own_round) { // everybody has full move points and shots again
+            const std::string own_turn = status.substr(0, status.find(':'));
+            if (own_turn != m_own_turn) { // everybody has full move points and shots again
                 for (std::pair<const std::string, std::string>& unit : sections["YOUR UNITS"]) {
                     remove_word(unit.second, " mp");
                     remove_word(unit.second, " shots");
                 }
             }
-            m_own_round = own_round;
+            m_own_turn = own_turn;
         }
         while (std::getline(stream, line)) {
             const std::string title = find_title(line);
@@ -86,7 +86,7 @@ private:
         }
     }
 
-    std::string m_own_round;
+    std::string m_own_turn;
 };
 
 }
@@ -96,7 +96,7 @@ TEST(State_text, the_changes_add_up_to_the_full_text)
 {
     for (const uint64_t seed : {1, 2, 3}) {
         Game_parameters parameters = make_random_game_parameters(seed, Start::with_city);
-        parameters.protection_turn_count = 3; // some turns have several rounds
+        parameters.protection_turn_count = 3; // some turns have several turns
         const std::vector<std::string> names{"Ann", "Bob", "Cid"};
         Game_state                     state;
         ASSERT_EQ(create_game(get_tiles(), make_random_game_map(Start::with_city), parameters, names, state), Setup_result::ok);
@@ -230,15 +230,14 @@ TEST_F(State_text_test, the_first_text_is_full_and_the_second_one_empty)
 
 TEST_F(State_text_test, the_ready_time_is_a_turn_and_stays_the_same_until_then)
 {
-    state.turn = 2; // of 8 rounds, then one round a turn
-    static_cast<void>(send(0, Set_production_command{.city = cities[0], .type = infantry_unit_type})); // 3 rounds
-    state.round = 7;
+    state.turn = 2;
+    static_cast<void>(send(0, Set_production_command{.city = cities[0], .type = infantry_unit_type})); // 3 turns
     connect();
-    EXPECT_NE(get(State_detail::full).find("City4 Infantry t4"), std::string::npos) << get(State_detail::full);
-    state.turn  = 1;
-    state.round = 11; // of 12
+    EXPECT_NE(get(State_detail::full).find("City4 Infantry t5"), std::string::npos) << get(State_detail::full);
+    static_cast<void>(send(0, End_round_command{}));
+    static_cast<void>(send(1, End_round_command{}));
     session->report();
-    EXPECT_NE(get(State_detail::full).find("City4 Infantry t2r2"), std::string::npos) << get(State_detail::full);
+    EXPECT_NE(get(State_detail::full).find("City4 Infantry t5"), std::string::npos) << get(State_detail::full);
 }
 
 TEST_F(State_text_test, a_hostile_name_can_not_look_like_a_line_of_the_tool)

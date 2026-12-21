@@ -41,7 +41,7 @@ public:
     Tile_coordinate        start;
     Tile_coordinate        target;
     std::vector<unit_id_t> units;             // that have not landed yet
-    bool                   is_waiting{false}; // in this round
+    bool                   is_waiting{false}; // in this turn
 };
 
 // Units that could go to one of some targets on the same land
@@ -63,7 +63,7 @@ class Carrier_order
 public:
     Tile_coordinate city;
     unit_t          type         {0};
-    int             serial       {0}; // of the round
+    int             serial       {0}; // of the turn
     int             carrier_count{0}; // that were there
 };
 
@@ -77,14 +77,14 @@ public:
     {
     }
 
-    Land_regions      land;    // as at the start of the round
+    Land_regions      land;    // as at the start of the turn
     Transport_planner planner;
 
     std::list<Expedition>          expeditions;
     std::optional<Carrier_order>   order;
     std::vector<Tile_coordinate>   ports;          // where units gather, one for each land that has more than it needs
-    std::vector<unit_id_t>         cargo;          // units that have nothing to do on their land, as at the start of the round
-    std::map<std::pair<Tile_coordinate, Tile_coordinate>, int> closed_targets; // by the port and the target, the round in which the way was closed
+    std::vector<unit_id_t>         cargo;          // units that have nothing to do on their land, as at the start of the turn
+    std::map<std::pair<Tile_coordinate, Tile_coordinate>, int> closed_targets; // by the port and the target, the turn in which the way was closed
     std::map<std::pair<Tile_coordinate, Tile_coordinate>, int> closed_orders;  // the same, of carriers that can be made
     std::map<unit_id_t, int>       loaded_serials; // since when a carrier has units aboard without a transport
     std::map<Tile_coordinate, int> ready_serials;  // since when units are ready, by the port
@@ -97,13 +97,13 @@ public:
     Tile_coordinate               best_target;
     bool                          has_order_question{false}; // which carrier to make, after the options
 
-    std::map<Tile_coordinate, unit_t> land_counters; // of the round, what to make against the enemies at a place
+    std::map<Tile_coordinate, unit_t> land_counters; // of the turn, what to make against the enemies at a place
 
-    int                        serial      {0};           // of the round
-    int                        start_command{0};          // of the round, the one in which it was started
-    int                        launch_count{0};           // in the round
-    bool                       is_crowded  {false};       // as at the start of the round
-    bool                       has_retried {false};       // who waited, at the end of the round
+    int                        serial      {0};           // of the turn
+    int                        start_command{0};          // of the turn, the one in which it was started
+    int                        launch_count{0};           // in the turn
+    bool                       is_crowded  {false};       // as at the start of the turn
+    bool                       has_retried {false};       // who waited, at the end of the turn
     Expedition*                pending     {nullptr};     // the one of the command that is on its way
     std::vector<Transport_carrier> carriers;  // scratch
     std::vector<Unit>              units;     // scratch

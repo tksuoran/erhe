@@ -19,10 +19,10 @@ class Game_state;
 class Tiles;
 struct Unit_type;
 
-// How far a unit comes in a round over typical terrain
-[[nodiscard]] auto get_steps_in_round(const Unit_type& type, Unit_mode mode) -> int;
+// How far a unit comes in a turn over typical terrain
+[[nodiscard]] auto get_steps_in_turn(const Unit_type& type, Unit_mode mode) -> int;
 
-// The chance that a new unit of a type is destroyed in a hex before its next round, when each enemy that the player knows and that can
+// The chance that a new unit of a type is destroyed in a hex before its next turn, when each enemy that the player knows and that can
 // come next to it, or fire at it, attacks it once (doc/hextiles.md "Transport")
 class Danger_map
 {

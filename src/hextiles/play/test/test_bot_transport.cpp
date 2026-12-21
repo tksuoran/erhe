@@ -421,10 +421,10 @@ TEST(Bot_crossing_comparison, DISABLED_archipelago_against_the_bot_before)
 class Bot_crossing : public Transport_fixture
 {
 protected:
-    // Rounds of player 0 until the condition holds; player 1 does nothing
-    void play(Bot& bot, const int round_limit, const std::function<bool()>& is_done)
+    // Turns of player 0 until the condition holds; player 1 does nothing
+    void play(Bot& bot, const int turn_limit, const std::function<bool()>& is_done)
     {
-        for (int round = 0; (round < round_limit) && !is_done(); ++round) {
+        for (int turn = 0; (turn < turn_limit) && !is_done(); ++turn) {
             events.clear();
             for (;;) {
                 make_player_view(get_tiles(), state, 0, events, view);
@@ -435,7 +435,7 @@ protected:
                 }
                 if (const Unload_command* const unload = std::get_if<Unload_command>(&command)) {
                     const unit_t carrier = state.find_unit(state.find_unit(unload->unit)->carrier)->type;
-                    landings.push_back(Landing{.unit = unload->unit, .carrier = carrier, .round = round_number, .hex = unload->target});
+                    landings.push_back(Landing{.unit = unload->unit, .carrier = carrier, .turn = turn_number, .hex = unload->target});
                 }
                 load_count += std::holds_alternative<Load_command>(command) ? 1 : 0;
                 const Command_result result = execute(get_tiles(), state, 0, command, events);
@@ -448,7 +448,7 @@ protected:
                 }
             }
             ASSERT_NO_FATAL_FAILURE(end_turn());
-            ++round_number;
+            ++turn_number;
         }
     }
 
@@ -473,7 +473,7 @@ protected:
     public:
         unit_id_t       unit   {no_unit_id};
         unit_t          carrier{0};
-        int             round  {0};
+        int             turn   {0};
         Tile_coordinate hex;
     };
 
@@ -481,7 +481,7 @@ protected:
     std::vector<Landing>         landings;
     std::vector<Tile_coordinate> captures;
     int                          load_count  {0};
-    int                          round_number{1};
+    int                          turn_number{1};
 };
 
 TEST_F(Bot_crossing, makes_a_ship_for_a_free_city_on_another_island)
@@ -516,7 +516,7 @@ TEST_F(Bot_crossing, uses_an_idle_ship)
     play(bot, 30, [this]() -> bool { return has_own_city_at(target); });
     EXPECT_TRUE(has_own_city_at(target));
     EXPECT_EQ(count_units(ship_type), 1);
-    EXPECT_LT(round_number, 15);
+    EXPECT_LT(turn_number, 15);
 }
 
 TEST_F(Bot_crossing, drops_a_parachute_where_that_is_faster)
@@ -581,7 +581,7 @@ TEST_F(Bot_crossing, invades_with_a_group)
     play(bot, 60, [this]() -> bool { return has_own_city_at(target); });
     EXPECT_TRUE(has_own_city_at(target));
     ASSERT_GE(landings.size(), 8u);
-    EXPECT_LE(landings[7].round, landings[0].round + 1);
+    EXPECT_LE(landings[7].turn, landings[0].turn + 1);
 }
 
 TEST_F(Bot_crossing, does_not_invade_with_a_few_units)

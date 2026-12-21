@@ -16,7 +16,7 @@ namespace hextiles {
 
 class Tiles;
 
-// Damage on a unit in a city of its owner is repaired each round (rule R5)
+// Damage on a unit in a city of its owner is repaired each turn (rule R5)
 enum class Repair : unsigned int {
     none = 0,
     in_own_city
@@ -56,19 +56,19 @@ public:
     int         attack_count{0};   // 0: not attacking is best
 };
 
-// What attacks are worth, by the battle oracle. Keeps the results of a round (doc/hextiles.md "Bot").
+// What attacks are worth, by the battle oracle. Keeps the results of a turn (doc/hextiles.md "Bot").
 class Attack_valuation
 {
 public:
     Attack_valuation(const Tiles& tiles, const Bot_settings& settings, Random random);
 
-    void start_round();
+    void start_turn();
 
     // Whether a shot of the unit takes at least least_shot_share of a unit of the target
     [[nodiscard]] auto can_hurt(const Force& force, const Attacker& shooter, const Force& target) -> bool;
 
     // The attackers one after another, first the shots and then the attacks, the best first, against a target that keeps its
-    // damage until the end of the round; a single attack is a group of one.
+    // damage until the end of the turn; a single attack is a group of one.
     [[nodiscard]] auto evaluate(std::span<const Force> forces, std::span<const Attacker> attackers, const Force& target) -> Group_value;
 
 private:
@@ -131,7 +131,7 @@ private:
     Random        m_random;
     Battle_oracle m_oracle;
 
-    std::map<std::vector<int>, Battle_outcome> m_outcomes; // of this round, by everything that a battle depends on
+    std::map<std::vector<int>, Battle_outcome> m_outcomes; // of this turn, by everything that a battle depends on
 
     // Scratch
     std::vector<int>            m_key;

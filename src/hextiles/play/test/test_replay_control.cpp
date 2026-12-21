@@ -54,7 +54,7 @@ protected:
         control.on_recording_grew();
     }
 
-    void end_rounds(const int count)
+    void end_turns(const int count)
     {
         for (int i = 0; i < count; ++i) {
             add(state.current_player, End_round_command{});
@@ -90,7 +90,7 @@ protected:
     Game_state                      state;
     std::vector<Game_state>         states; // of every position
     std::vector<Game_event>         events;
-    Random                          random{77};
+    Random                          random{79};
     Replay_control                  control;
     std::vector<Control_change>     changes;
 };
@@ -182,15 +182,15 @@ TEST_F(Replay_control_test, pause_and_live)
     EXPECT_EQ(control.get_position(), 0u);
 }
 
-TEST_F(Replay_control_test, steps_by_command_round_and_turn)
+TEST_F(Replay_control_test, steps_by_command_player_and_turn)
 {
     ASSERT_NO_FATAL_FAILURE(grow(300));
     control.open(get_shared_tiles(), recording);
     const auto get_moment = [this](const std::size_t position, const Replay_unit unit) -> std::vector<int> {
         const Game_state& at = states[position];
-        return (unit == Replay_unit::turn) ? std::vector<int>{at.turn} : std::vector<int>{at.turn, at.round, at.current_player};
+        return (unit == Replay_unit::turn) ? std::vector<int>{at.turn} : std::vector<int>{at.turn, at.current_player};
     };
-    for (const Replay_unit unit : {Replay_unit::round, Replay_unit::turn}) {
+    for (const Replay_unit unit : {Replay_unit::player, Replay_unit::turn}) {
         std::vector<std::size_t> starts{0};
         for (std::size_t position = 1; position < states.size(); ++position) {
             if (get_moment(position, unit) != get_moment(position - 1, unit)) {
@@ -272,7 +272,7 @@ TEST_F(Replay_control_test, the_view_and_the_reports_follow_the_chosen_player_an
 
 TEST_F(Replay_control_test, the_selection_shows_units_of_everyone_and_follows_them)
 {
-    ASSERT_NO_FATAL_FAILURE(end_rounds(1));
+    ASSERT_NO_FATAL_FAILURE(end_turns(1));
     control.open(get_shared_tiles(), recording);
     changes.clear();
     for (const int player : {0, 1}) {

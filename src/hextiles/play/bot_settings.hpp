@@ -113,27 +113,27 @@ public:
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this
-    double            least_shot_value {0.1};  // the same for the shots of a round, that cost ammunition only
+    double            least_shot_value {0.1};  // the same for the shots of a turn, that cost ammunition only
     double            product_spread   {2.0};  // with Production_plan::all_cities a score is divided by 1 + this times the share of the other cities that make the type
     double            product_keep_ratio{1.25}; // with Product_change_policy::clearly_better
     double            least_shot_share {0.05}; // of the hit points of a unit in the target hex; a shot that takes less from each wastes its ammunition
     int               sample_count     {24};   // of an estimate with a stack
     int               gather_distance  {4};    // own units this near to a target count on each other
-    int               gather_rounds    {2};    // with Target_policy::by_way added to the rounds of the way to an enemy
+    int               gather_turns     {2};    // with Target_policy::by_way added to the turns of the way to an enemy
     int               wait_distance    {3};    // from an enemy that does not pay to attack yet
     int               threat_distance  {6};    // an enemy this near makes a city keep a defender
-    int               mode_rounds      {3};    // a unit that has hidden looks around after so many rounds, then after twice as many
+    int               mode_turns       {3};    // a unit that has hidden looks around after so many turns, then after twice as many
     int               remembered_turns {3};    // an enemy that was seen this many turns ago counts for where the enemies need a bridge
     double            disband_ratio    {1.5};  // a product has to be worth more than this many of the unit that makes room for it
-    double            delay_worth      {0.1};  // of the production time of a unit, for each round that its way becomes longer
+    double            delay_worth      {0.1};  // of the production time of a unit, for each turn that its way becomes longer
     int               shell_limit      {12};   // shots at one bridge in a game
-    int               road_rounds       {20};   // of production that a city is expected to send over a road
-    double            least_road_value  {0.3};  // rounds saved times worth, of a hex
+    int               road_turns        {20};   // of production that a city is expected to send over a road
+    double            least_road_value  {0.3};  // turns saved times worth, of a hex
     double            least_bridge_value{4.0}; // the same for a bridge
     double            builder_ratio     {1.5};  // the work has to be worth this many of the production time of who does it
     int               cities_per_builder{4};   // of roads
-    int               builder_rounds    {20};   // between two builders that the cities begin
-    int               bridge_rounds     {12};   // after which a bridge that nobody has begun is planned again
+    int               builder_turns     {20};   // between two builders that the cities begin
+    int               bridge_turns      {12};   // after which a bridge that nobody has begun is planned again
     double            crowded_worth    {0.2};  // of an own unit while products wait for a place among the units, with Crossing_policy::when_land_is_taken
     double            crossing_risk    {0.5};  // the most chance to lose a carrier on its way, or a unit where it lands
     double            crowded_risk     {0.8};  // the same while products wait for a place among the units

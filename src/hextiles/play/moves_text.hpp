@@ -29,7 +29,7 @@ class Moves_text
 public:
     Moves_text(const Tiles& tiles, const Agent_names& names);
 
-    // For an own unit or city. Outside the own turn it is what the unit could do if its next round began now.
+    // For an own unit or city. Outside the own turn it is what the unit could do if its next turn began now.
     [[nodiscard]] auto make(const Player_control& control, std::span<const City_site> sites, unit_id_t unit) -> std::string;
 
     // The center is on the map and the radius is 1 to max_look_radius
@@ -64,7 +64,7 @@ private:
     [[nodiscard]] auto describe_hex     (Tile_coordinate position) const -> std::string; // "Plain1"
     [[nodiscard]] auto describe_threat  (const Unit& unit, Tile_coordinate position) const -> std::string;
     [[nodiscard]] auto describe_units   (Tile_coordinate position, int player) const -> std::string; // those of others than the player
-    [[nodiscard]] auto describe_way     (const Unit& unit, Tile_coordinate hex) -> std::string; // "goto 14,5: 2 rounds"
+    [[nodiscard]] auto describe_way     (const Unit& unit, Tile_coordinate hex) -> std::string; // "goto 14,5: 2 turns"
     [[nodiscard]] auto describe_worn_out(const Player_control& control, Tile_coordinate position) const -> std::string; // an enemy city without hit points, or empty
     [[nodiscard]] auto describe_attack  (const Attack_odds& odds) const -> std::string;
     [[nodiscard]] auto find_hex_next_to (Tile_coordinate target, Destination& out_destination) -> bool;

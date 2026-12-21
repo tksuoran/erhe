@@ -276,7 +276,7 @@ void Oracle_window::header_imgui()
     ImGui::SameLine(0.0f, scaled(16.0f));
     ImGui::AlignTextToFramePadding();
     if (is_ranged()) {
-        ImGui::TextUnformatted("One unit fires all its shots of a round at one other unit, which is in range and does not strike back.");
+        ImGui::TextUnformatted("One unit fires all its shots of a turn at one other unit, which is in range and does not strike back.");
     } else {
         ImGui::TextUnformatted("Single fights: one unit attacks one other unit, and nobody else is in the two hexes.");
     }
@@ -859,7 +859,7 @@ void Oracle_window::attack_imgui(const Pair_attack& attack)
     const char* const       defender = get_name(duel.defender.type);
     ImGui::PushStyleColor(ImGuiCol_Text, light_text);
     if (is_ranged()) {
-        ImGui::Text("%s fires at %s: %d shot%s in a round", attacker, defender, duel.shots, (duel.shots == 1) ? "" : "s");
+        ImGui::Text("%s fires at %s: %d shot%s in a turn", attacker, defender, duel.shots, (duel.shots == 1) ? "" : "s");
     } else {
         ImGui::Text("%s attacks %s", attacker, defender);
     }
@@ -960,7 +960,7 @@ void Oracle_window::rounds_imgui(const Pair_attack& attack)
     }
     column_header("After");
     if (is_ranged()) {
-        ImGui::SetItemTooltip("After each shot of the round");
+        ImGui::SetItemTooltip("After each shot of the turn");
     } else {
         ImGui::SetItemTooltip("In each battle round the attacker strikes first, then the defender. An attack has %d battle rounds.", battle_round_count);
     }

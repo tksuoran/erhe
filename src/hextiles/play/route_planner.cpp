@@ -25,7 +25,7 @@ namespace {
 
 }
 
-void start_next_round(const Tiles& tiles, const Game_state& state, Unit& unit)
+void start_next_turn(const Tiles& tiles, const Game_state& state, Unit& unit)
 {
     const Unit_type& type = tiles.get_unit_type(unit.type);
     if (has_own_city(tiles, state, unit.player, unit.location)) {
@@ -48,8 +48,8 @@ auto follow_way(const Tiles& tiles, const Game_state& state, const Unit& unit, c
         const Terrain_type& terrain = get_terrain_type_at(tiles, state.map, position);
         const int           cost    = aircraft ? 1 : terrain.move_cost;
         if (traveler.move_points < cost) {
-            ++progress.rounds;
-            start_next_round(tiles, state, traveler);
+            ++progress.turns;
+            start_next_turn(tiles, state, traveler);
         }
         if (has_tank && (traveler.fuel <= 0)) {
             progress.dry_hex = traveler.location;
@@ -73,11 +73,11 @@ auto follow_way(const Tiles& tiles, const Game_state& state, const Unit& unit, c
     return progress;
 }
 
-auto count_rounds(const Tiles& tiles, const Game_state& state, const Unit& unit, const std::span<const Tile_coordinate> path) -> int
+auto count_turns(const Tiles& tiles, const Game_state& state, const Unit& unit, const std::span<const Tile_coordinate> path) -> int
 {
     Unit full_unit = unit;
-    full_unit.fuel = tiles.get_unit_type(unit.type).fuel + static_cast<int>(path.size()) + 1; // the rounds are asked for whatever the fuel is
-    return follow_way(tiles, state, full_unit, path).rounds;
+    full_unit.fuel = tiles.get_unit_type(unit.type).fuel + static_cast<int>(path.size()) + 1; // the turns are asked for whatever the fuel is
+    return follow_way(tiles, state, full_unit, path).turns;
 }
 
 auto make_possible_unit(const Tiles& tiles, const int player, const unit_t type, const Tile_coordinate location) -> Unit
@@ -163,7 +163,7 @@ auto Route_planner::get_weight(const Tile_coordinate target) -> std::optional<ui
     return get_reach().get_weight(target);
 }
 
-auto Route_planner::get_rounds(const Tile_coordinate target) -> std::optional<int>
+auto Route_planner::get_turns(const Tile_coordinate target) -> std::optional<int>
 {
     if (target == m_unit.location) {
         return 0;
@@ -172,7 +172,7 @@ auto Route_planner::get_rounds(const Tile_coordinate target) -> std::optional<in
         return std::nullopt;
     }
     get_path(target, m_path);
-    return count_rounds(m_tiles, *m_state, m_unit, m_path);
+    return count_turns(m_tiles, *m_state, m_unit, m_path);
 }
 
 void Route_planner::get_path(const Tile_coordinate target, std::vector<Tile_coordinate>& out_path)

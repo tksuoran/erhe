@@ -87,7 +87,6 @@ TEST(Game_setup, start_state)
     ASSERT_EQ(create_game(tiles, map, parameters, player_names, state), Setup_result::ok);
 
     EXPECT_EQ(state.turn,           1);
-    EXPECT_EQ(state.round,          1);
     EXPECT_EQ(state.current_player, 0);
     EXPECT_TRUE(state.parameters == parameters);
     for (const Tile_coordinate city : layout.cities) {
@@ -244,13 +243,6 @@ TEST(Game_setup, the_free_cities_have_names_too)
             EXPECT_EQ(unit.name, *find_city_name(state.city_names, unit.location));
         }
     }
-
-    // The games of older programs name only the cities of the players
-    parameters.city_name_rule = City_name_rule::start_cities;
-    Game_state older;
-    ASSERT_EQ(create_game(tiles, map, parameters, player_names, older), Setup_result::ok);
-    EXPECT_TRUE(older.city_names.empty());
-    EXPECT_EQ(get_city_names(older), get_city_names(state));
 }
 
 TEST(Game_setup, there_are_names_for_all_cities_of_a_game)

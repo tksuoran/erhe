@@ -61,8 +61,8 @@ void Bot_player::poll(const int timeout_ms)
         return;
     }
     // Before the first update the view is an empty one, without units
-    const bool is_own_round = (view->current_player == view->player) && (view->winner == no_player) && !view->own_units.empty();
-    if (is_own_round) {
+    const bool is_own_turn = (view->current_player == view->player) && (view->winner == no_player) && !view->own_units.empty();
+    if (is_own_turn) {
         m_pending_request = m_session.send_command(m_bot.value().next_command(*view));
     }
 }

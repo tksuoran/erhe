@@ -175,7 +175,7 @@ void count_use(const Game_state& state, const Player_view& view, const Game_comm
         const Unit* const city = state.find_unit(production->city);
         if ((city != nullptr) && (city->production != Unit_none)) {
             ++uses.product_change_count;
-            uses.lost_progress += city->production_progress - get_kept_progress(get_tiles(), state.parameters.progress_rule, *city, production->type);
+            uses.lost_progress += city->production_progress - get_kept_progress(get_tiles(), *city, production->type);
         }
     } else if (const Load_command* load = std::get_if<Load_command>(&command)) {
         const Unit* const carrier = state.find_unit(load->carrier);
@@ -341,10 +341,9 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
         make_player_view(get_tiles(), state, player, events, view);
         if ((out_game.contact_player == no_player) && !view.enemy_units.empty()) {
             out_game.contact_turn   = state.turn;
-            out_game.contact_round  = state.round;
             out_game.contact_player = player;
         }
-        if ((out_game.early_cities[0] == 0) && (get_round_count(state.parameters, state.turn) == 1)) {
+        if (out_game.early_cities[0] == 0) {
             for (const Unit& unit : state.units) {
                 out_game.early_cities[static_cast<std::size_t>(unit.player)] += (is_city(get_tiles(), unit) && (unit.player >= 0)) ? 1 : 0;
             }

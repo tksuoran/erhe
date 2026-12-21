@@ -51,8 +51,8 @@ protected:
         return add(player, get_tiles().get_city_unit_type(4), position);
     }
 
-    // The round of player 0, and then that of player 1 without commands. What the cities have made is taken away.
-    [[nodiscard]] auto play_round(Bot& bot) -> std::vector<Game_command>
+    // The turn of player 0, and then that of player 1 without commands. What the cities have made is taken away.
+    [[nodiscard]] auto play_turn(Bot& bot) -> std::vector<Game_command>
     {
         std::vector<Game_command>    commands;
         const std::vector<Unit>      before = state.units;
@@ -91,11 +91,11 @@ protected:
         );
     }
 
-    [[nodiscard]] auto count_builds_in_round(const Building building, const Bot_settings& settings = Bot_settings{}) -> int
+    [[nodiscard]] auto count_builds_in_turn(const Building building, const Bot_settings& settings = Bot_settings{}) -> int
     {
         Bot              bot{get_tiles(), 1, 0, settings};
         const Game_state start = state;
-        const int        count = count_builds(play_round(bot), building);
+        const int        count = count_builds(play_turn(bot), building);
         state = start;
         return count;
     }
@@ -139,14 +139,14 @@ TEST_F(Bot_building, a_waiting_unit_digs_in_where_a_stronger_enemy_can_come)
 {
     const unit_id_t unit = add_resting(infantry_unit_type, field);
     static_cast<void>(add(1, heavy_panzer, two_south));
-    EXPECT_EQ(count_builds_in_round(Building::fortress), 1);
-    EXPECT_EQ(count_builds_in_round(Building::fortress, make_settings_without_building()), 0);
+    EXPECT_EQ(count_builds_in_turn(Building::fortress), 1);
+    EXPECT_EQ(count_builds_in_turn(Building::fortress, make_settings_without_building()), 0);
 
     Bot bot{get_tiles(), 1, 0};
-    EXPECT_EQ(count_builds(play_round(bot), Building::fortress), 1);
+    EXPECT_EQ(count_builds(play_turn(bot), Building::fortress), 1);
     int count = 0;
-    for (int round = 0; round < 6; ++round) {
-        count += static_cast<int>(play_round(bot).size());
+    for (int turn = 0; turn < 6; ++turn) {
+        count += static_cast<int>(play_turn(bot).size());
     }
     EXPECT_LE(count, 2); // the production of the city
     EXPECT_EQ(state.find_unit(unit)->location, field);
@@ -156,16 +156,16 @@ TEST_F(Bot_building, a_waiting_unit_digs_in_where_a_stronger_enemy_can_come)
 TEST_F(Bot_building, nobody_digs_in_without_a_reason)
 {
     static_cast<void>(add(0, anti_tank, field));
-    EXPECT_EQ(count_builds_in_round(Building::fortress), 0);
+    EXPECT_EQ(count_builds_in_turn(Building::fortress), 0);
     const Game_state start = state;
 
     static_cast<void>(add(1, settler, two_south)); // loses against it
-    EXPECT_EQ(count_builds_in_round(Building::fortress), 0);
+    EXPECT_EQ(count_builds_in_turn(Building::fortress), 0);
 
     state = start;
     static_cast<void>(add(1, heavy_panzer, two_south));
     state.turn = state.parameters.protection_turn_count - 1; // nobody attacks before the next turn of the unit
-    EXPECT_EQ(count_builds_in_round(Building::fortress), 0);
+    EXPECT_EQ(count_builds_in_turn(Building::fortress), 0);
 }
 
 TEST_F(Bot_building, a_unit_that_can_hide_hides_and_a_gun_fires)
@@ -174,12 +174,12 @@ TEST_F(Bot_building, a_unit_that_can_hide_hides_and_a_gun_fires)
     const Game_state start = state;
     static_cast<void>(add_resting(anti_tank, field));
     set_known_terrain(field, forest);
-    EXPECT_EQ(count_builds_in_round(Building::fortress), 0);
+    EXPECT_EQ(count_builds_in_turn(Building::fortress), 0);
     state = start;
     set_known_terrain(field, Terrain_default);
     const unit_id_t gun = add_resting(artillery, field);
     state.find_unit(gun)->shots_fired = get_tiles().get_unit_type(artillery).ranged_attack_count_per_turn;
-    EXPECT_EQ(count_builds_in_round(Building::fortress), 0);
+    EXPECT_EQ(count_builds_in_turn(Building::fortress), 0);
 }
 
 // An enemy that comes and goes
@@ -191,15 +191,15 @@ TEST_F(Bot_building, a_unit_does_not_begin_again_and_again)
         const unit_id_t enemy = add(1, heavy_panzer, two_south);
         Bot             bot{get_tiles(), 1, 0};
         int             count = 0;
-        for (int round = 0; round < 40; ++round) {
+        for (int turn = 0; turn < 40; ++turn) {
             if ((state.find_unit(enemy) == nullptr) || (state.find_unit(unit) == nullptr)) {
                 break; // it attacked
             }
-            state.find_unit(enemy)->location = ((round / period) % 2 == 0) ? two_south : Tile_coordinate{10, 1};
-            count += count_builds(play_round(bot), Building::fortress);
+            state.find_unit(enemy)->location = ((turn / period) % 2 == 0) ? two_south : Tile_coordinate{10, 1};
+            count += count_builds(play_turn(bot), Building::fortress);
         }
         EXPECT_LE(count, 8) << period;
-        GTEST_LOG_(INFO) << "period " << period << ": " << count << " fortresses begun in 40 rounds";
+        GTEST_LOG_(INFO) << "period " << period << ": " << count << " fortresses begun in 40 turns";
         state = start;
     }
 }
@@ -211,13 +211,13 @@ TEST_F(Bot_building, a_unit_razes_the_fortress_that_it_leaves_to_the_enemy)
     state.find_unit(unit)->hit_points = 2; // goes home
     const Game_state start = state;
     static_cast<void>(add(1, heavy_panzer, two_south));
-    EXPECT_EQ(count_builds_in_round(Building::plain), 1);
-    EXPECT_EQ(count_builds_in_round(Building::plain, make_settings_without_building()), 0);
+    EXPECT_EQ(count_builds_in_turn(Building::plain), 1);
+    EXPECT_EQ(count_builds_in_turn(Building::plain, make_settings_without_building()), 0);
 
     state = start;
     static_cast<void>(add_resting(fighter, {10, 9}));
     static_cast<void>(add(1, heavy_panzer, {13, 9})); // sees and threatens it, and is not near the fortress
-    EXPECT_EQ(count_builds_in_round(Building::plain), 0);
+    EXPECT_EQ(count_builds_in_turn(Building::plain), 0);
 }
 
 class Bot_roads : public Bot_building
@@ -243,8 +243,8 @@ TEST_F(Bot_roads, a_settler_lays_a_road_from_the_city_toward_the_enemy)
     static_cast<void>(add(0, settler, get_city_location(0)));
     const Game_state start = state;
     Bot bot{get_tiles(), 1, 0};
-    for (int round = 0; round < 15; ++round) {
-        static_cast<void>(play_round(bot));
+    for (int turn = 0; turn < 15; ++turn) {
+        static_cast<void>(play_turn(bot));
         for (Unit& unit : state.units) {
             unit.fuel = std::max(unit.fuel, 5); // the eyes stay in the air
         }
@@ -261,8 +261,8 @@ TEST_F(Bot_roads, a_settler_lays_a_road_from_the_city_toward_the_enemy)
 
     state = start;
     Bot without{get_tiles(), 1, 0, make_settings_without_building()};
-    for (int round = 0; round < 5; ++round) {
-        EXPECT_EQ(count_builds(play_round(without), Building::road), 0);
+    for (int turn = 0; turn < 5; ++turn) {
+        EXPECT_EQ(count_builds(play_turn(without), Building::road), 0);
     }
 }
 
@@ -276,14 +276,14 @@ TEST_F(Bot_roads, a_settler_connects_free_cities_and_builds_no_road_to_nowhere)
     const Game_state start = state;
     static_cast<void>(add(0, settler, get_city_location(0)));
     Bot connecting_bot{get_tiles(), 1, 0}; // the city that it remembers looks like a free one, so a road connects it
-    EXPECT_GE(count_builds(play_round(connecting_bot), Building::road), 1);
+    EXPECT_GE(count_builds(play_turn(connecting_bot), Building::road), 1);
 
     state = start;
     state.known_terrain[0].learn(enemy_city, get_tiles().get_terrain_tile_from_terrain(desert));
     static_cast<void>(add(0, settler, get_city_location(0)));
     Bot bot{get_tiles(), 1, 0};
-    for (int round = 0; round < 8; ++round) {
-        const std::vector<Game_command> commands = play_round(bot);
+    for (int turn = 0; turn < 8; ++turn) {
+        const std::vector<Game_command> commands = play_turn(bot);
         EXPECT_EQ(count_builds(commands, Building::road) + count_builds(commands, Building::plain), 0);
     }
 }
@@ -303,7 +303,7 @@ TEST_F(Bot_roads, traffic_is_worth_a_road_on_the_own_half_of_the_way_only)
         first = std::max(first, traffic.get_value(state.map.neighbor(home, direction), 15));
     }
     EXPECT_GT(first, 0.5);
-    EXPECT_LT(first, 1.5); // half a round of a unit worth 3
+    EXPECT_LT(first, 1.5); // half a turn of a unit worth 3
     state.map.hex_circle(goal, 0, 3, [&traffic](const Tile_coordinate position) -> void { EXPECT_EQ(traffic.get_value(position, 15), 0.0); });
     EXPECT_EQ(traffic.get_value({home.x, static_cast<coordinate_t>(home.y + 6)}, 15), 0.0); // nobody goes there
 }
@@ -317,7 +317,7 @@ TEST_F(Bot_roads, a_city_makes_one_settler_for_the_roads_unless_an_enemy_is_near
         Bot              bot{get_tiles(), 1, 0, settings};
         const Game_state start = state;
         int              count = 0;
-        for (int round = 0; round < 25; ++round) {
+        for (int turn = 0; turn < 25; ++turn) {
             for (const Unit& unit : std::vector<Unit>{state.units}) { // the lost ones are replaced
                 if (unit.type == panzer) {
                     state.remove_unit(unit.id);
@@ -326,7 +326,7 @@ TEST_F(Bot_roads, a_city_makes_one_settler_for_the_roads_unless_an_enemy_is_near
             for (const Tile_coordinate enemy : enemies) {
                 static_cast<void>(add(1, panzer, enemy));
             }
-            static_cast<void>(play_round(bot));
+            static_cast<void>(play_turn(bot));
             count = std::max(count, static_cast<int>(std::count_if(state.units.begin(), state.units.end(), [](const Unit& unit) -> bool { return unit.production == settler; })));
             for (Unit& unit : state.units) {
                 unit.fuel = std::max(unit.fuel, 5);
@@ -368,8 +368,8 @@ TEST_F(Bot_bridges, engineers_bridge_the_water_that_stops_the_heavy_units)
     for (const bool is_building : {true, false}) {
         state = start;
         Bot bot{get_tiles(), 1, 0, is_building ? Bot_settings{} : make_settings_without_building()};
-        for (int round = 0; round < 25; ++round) {
-            static_cast<void>(play_round(bot));
+        for (int turn = 0; turn < 25; ++turn) {
+            static_cast<void>(play_turn(bot));
             for (Unit& unit : state.units) {
                 unit.fuel = std::max(unit.fuel, 5);
             }

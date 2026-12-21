@@ -86,7 +86,7 @@ REPO_ROOT = editor_build.REPO_ROOT
 WAIT_FOR_DRIVER_S = 600  # how long a process waits for its next steps
 ANSWER_TIMEOUT_S = 180
 SEED = 7
-# Short distances, so that a city is within reach in the first rounds
+# Short distances, so that a city is within reach in the first turns
 PARAMETERS = {"seed": SEED, "coastal_city_count": 40, "land_city_count": 50, "minimum_city_distance": 4, "starting_city_count": 3}
 
 # Two cities five hexes from each other and no protection: a whole game in a few turns
@@ -403,7 +403,7 @@ def open_lobby(host, client, port):
 
     view = host.play(click("Start", "Host Game"), {"wait": {"own_turn": True}})
     other = client.play({"wait": {"own_turn": False}})
-    check((view["turn"], view["round"], view["player"], view["is_own_turn"]) == (1, 1, 0, True), "the host has the first turn")
+    check((view["turn"], view["player"], view["is_own_turn"]) == (1, 0, True), "the host has the first turn")
     check((other["turn"], other["player"], other["is_own_turn"]) == (1, 1, False), "the other player waits")
     check(len(cities(view)) == 3 and len(units_of_type(view, "Settler")) == 3, "three cities and three settlers")
     check("seed" not in json.dumps(other), "the view of the client does not have the seed")
@@ -419,7 +419,7 @@ def check_waiting_player(client):
     unit = units_of_type(client.view, "Settler")[0]
     before = client.view
     view = client.play(click_hex(unit["location"]), click_hex(unit["location"]), {"key": "end"}, {"key": "keypad 8"})
-    check(view["own_units"] == before["own_units"] and view["round"] == before["round"], "a waiting player can look but not move")
+    check(view["own_units"] == before["own_units"] and view["turn"] == before["turn"], "a waiting player can look but not move")
     check(view["selected_unit"] != 0 and view["neighbors"] == [], "a waiting player can select")
     check(view["marks"]["has_move_marks"] and view["marks"]["moving_units"] == [], "and none of its units has a move mark")
 
@@ -458,25 +458,25 @@ def skip_unit(player):
     check(view["selected_unit"] != skipped and view["waiting_count"] <= waiting, "space skips the unit and selects the next one")
 
 
-def is_round_over(before, after):
-    return (after["turn"], after["round"], after["current_player"]) != (before["turn"], before["round"], before["current_player"])
+def is_turn_over(before, after):
+    return (after["turn"], after["current_player"]) != (before["turn"], before["current_player"])
 
 
 def press_end_round(view):
-    """The steps that end the round; the program asks first when a city produces nothing."""
+    """The steps that end the turn; the program asks first when a city produces nothing."""
     if all(city["production"] for city in cities(view)):
-        return [click("End Round", "Game")]
-    return [click("End Round", "Game"), {"wait": {"item": "End Anyway"}}, click("End Anyway")]
+        return [click("End Turn", "Game")]
+    return [click("End Turn", "Game"), {"wait": {"item": "End Anyway"}}, click("End Anyway")]
 
 
 def check_idle_cities(player):
-    """End Round names the cities that produce nothing, and leads to one of them."""
+    """End Turn names the cities that produce nothing, and leads to one of them."""
     before = player.view
     idle = [city for city in cities(before) if not city["production"]]
-    view = player.play(click("End Round", "Game"), {"wait": {"item": "End Anyway"}}, {"screenshot": player._path("05_idle_cities.png")}, click("Go Back"))
-    check(len(idle) > 0 and not is_round_over(before, view), f"End Round asks first when {len(idle)} cities produce nothing, and Go Back stays in the round")
-    view = player.play(click("End Round", "Game"), {"wait": {"item": "End Anyway"}}, click(idle[-1]["name"]))
-    check(view["selected_unit"] == idle[-1]["id"] and not is_round_over(before, view), f"a click on {idle[-1]['name']} selects the city")
+    view = player.play(click("End Turn", "Game"), {"wait": {"item": "End Anyway"}}, {"screenshot": player._path("05_idle_cities.png")}, click("Go Back"))
+    check(len(idle) > 0 and not is_turn_over(before, view), f"End Turn asks first when {len(idle)} cities produce nothing, and Go Back stays in the turn")
+    view = player.play(click("End Turn", "Game"), {"wait": {"item": "End Anyway"}}, click(idle[-1]["name"]))
+    check(view["selected_unit"] == idle[-1]["id"] and not is_turn_over(before, view), f"a click on {idle[-1]['name']} selects the city")
 
 
 def check_lists(player):
@@ -495,12 +495,12 @@ def check_lists(player):
 def end_round(player):
     before = player.view
     view = player.play(*press_end_round(player.view))
-    check(is_round_over(before, view), f"End Round ends round {before['round']} of turn {before['turn']}")
+    check(is_turn_over(before, view), f"End Turn ends turn {before['turn']}")
     return view
 
 
-def capture_city(player):
-    """A settler walks to a free city with one far right click, over several rounds, and becomes the city."""
+def capture_city(player, other):
+    """A settler walks to a free city with one far right click, over several turns, and becomes the city."""
     view = player.view
     ordered = None
     for _ in range(11):
@@ -539,13 +539,14 @@ def capture_city(player):
                 # Nothing to go to yet: look around with the first settler
                 player.play(*[{"key": "end"}] * 2)
         end_round(player)
+        finish_turn(other, player)
     check(False, "no free city was reached")
     return False
 
 
 def orders(view):
     """What the keys change."""
-    return [(unit["id"], unit["location"], unit["is_waiting"], unit["is_on_sentry"]) for unit in view["own_units"]] + [view["selected_unit"], view["round"]]
+    return [(unit["id"], unit["location"], unit["is_waiting"], unit["is_on_sentry"]) for unit in view["own_units"]] + [view["selected_unit"], view["turn"], view["current_player"]]
 
 
 def check_keys_of_the_windows(player):
@@ -575,13 +576,14 @@ def check_keys_of_the_windows(player):
     check(not own_unit(view, settler["id"])["is_on_sentry"], "and wakes the unit up")
 
 
-def use_transport(player):
+def use_transport(player, other):
     """A transport in a city takes the settler that is there and sets it down on a neighbor hex."""
     settlers = [unit["location"] for unit in units_of_type(player.view, "Settler")]
     city = next(city for city in cities(player.view) if "Transport" in city["can_produce"] and city["location"] in settlers)
     set_production(player, city, "Transport")
     while player.view["is_own_turn"] and not units_of_type(player.view, "Transport"):
-        player.play(*press_end_round(player.view))
+        finish_turn(player, other)
+        finish_turn(other, player)
     transport = next(iter(units_of_type(player.view, "Transport")), None)
     settler = next((unit for unit in units_of_type(player.view, "Settler") if unit["location"] == city["location"]), None)
     check(transport is not None and settler is not None and player.view["is_own_turn"], "a transport and a settler are in the city")
@@ -600,11 +602,12 @@ def use_transport(player):
 
 
 def finish_turn(player, other):
+    player.play({"wait": {"own_turn": True}})
     while player.view["is_own_turn"]:
         before = player.view
         player.play(*press_end_round(player.view))
-        if not is_round_over(before, player.view):
-            raise RuntimeError("the round does not end")
+        if not is_turn_over(before, player.view):
+            raise RuntimeError("the turn does not end")
     return other.play({"wait": {"own_turn": True}})
 
 
@@ -647,25 +650,28 @@ def run(host, client, port):
     check_idle_cities(host)
     check_lists(host)
     end_round(host)
+    finish_turn(client, host)
     check_keys_of_the_windows(host)
-    capture_city(host)
+    capture_city(host, client)
     while host.view["is_own_turn"] and not units_of_type(host.view, "Infantry"):
-        host.play(*press_end_round(host.view))
+        finish_turn(host, client)
+        finish_turn(client, host)
     check(len(units_of_type(host.view, "Infantry")) > 0, "the city has produced Infantry")
     view = finish_turn(host, client)
-    check(view["turn"] == 1 and view["current_player"] == 1 and view["selected_unit"] != 0, "the turn goes to the client with a unit selected")
+    check(view["current_player"] == 1 and view["selected_unit"] != 0, "the turn goes to the client with a unit selected")
     client.screenshot("08_client_turn")
     inland = [city for city in cities(client.view) if "T.Boat" not in city["can_produce"]]
     check(all("Transport" not in city["can_produce"] and "Infantry" in city["can_produce"] for city in inland), f"{len(inland)} cities without water make no ships")
     set_production(client, next(city for city in cities(client.view) if city not in inland), "T.Boat")
     move_settler(client)
     skip_unit(client)
-    use_transport(client)
+    turn = client.view["turn"]
+    use_transport(client, host)
     view = finish_turn(client, host)
-    check((view["turn"], view["current_player"]) == (2, 0), "turn 2 begins with the host")
+    check(view["current_player"] == 0 and view["turn"] > turn, "the next turn begins with the host")
     for player in (host, client):
         player.play()
-    check(all(host.view[key] == client.view[key] for key in ("turn", "round", "current_player", "winner")), "both see the same turn")
+    check(all(host.view[key] == client.view[key] for key in ("turn", "current_player", "winner")), "both see the same turn")
     own_ids = {unit["id"] for unit in host.view["own_units"]}
     check(not own_ids & {unit["id"] for unit in client.view["own_units"]}, "no unit has two owners")
     check(all(unit["id"] in own_ids for unit in client.view["enemy_units"]), "the enemies the client sees are units of the host")
@@ -713,7 +719,7 @@ def check_attack_odds(player, unit, strike):
     print(f"     oracle pair: {pair}", flush=True)
     check(pair is not None and pair["defender_hit_points"] == odds["defender_hit_points"], "the button opens the pair of the attack in the oracle window")
     check(pair is not None and (odds["is_estimate"] or abs(pair["defender_destroyed"] - odds["defender_destroyed"]) < 1e-9), "an exact attack has the chances of the pair")
-    player.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "End Round", "window": "Game"}}})
+    player.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "End Turn", "window": "Game"}}})
 
 
 def attack(player, target, odds_pending=False):
@@ -868,7 +874,7 @@ def play_rejoin_games(host, client, players):
     view = rejoin(client)
     check(view["is_own_turn"] and view["player"] == 1, "a new process comes back to its own turn")
     check(known_units(view) == known_units(before), "with the units, and the production it had chosen")
-    check(all(view[key] == before[key] for key in ("turn", "round", "technology", "known_hex_count", "visible_hex_count", "free_cities")),
+    check(all(view[key] == before[key] for key in ("turn", "technology", "known_hex_count", "visible_hex_count", "free_cities")),
           "and the same turn and map")
     check(host.play({"wait": {"away_players": 0}})["away_players"] == [], "the host sees that Bob is back")
     client.screenshot("21_back")
@@ -1009,7 +1015,7 @@ class Table:
         else:
             all_play(others, {"wait": {"current_player": view["current_player"], "min_turn": view["turn"]}})
         for player in self.connected():
-            if any(player.view[key] != view[key] for key in ("turn", "round", "current_player", "winner", "players")):
+            if any(player.view[key] != view[key] for key in ("turn", "current_player", "winner", "players")):
                 self.errors.append(f"{player.name} and {leader.name} do not see the same turn")
             # A player who is away has the units of its last view: nothing else changes them in this game
             error = find_view_error(player, [other for other in self.players if other is not player], self.ranges)
@@ -1023,8 +1029,8 @@ class Table:
         while player.view["is_own_turn"]:
             before = player.view
             player.play(*press_end_round(player.view))
-            if not is_round_over(before, player.view):
-                raise RuntimeError(f"the round of {player.name} does not end: {player.view['message']}")
+            if not is_turn_over(before, player.view):
+                raise RuntimeError(f"the turn of {player.name} does not end: {player.view['message']}")
         self.update(player)
 
     def end_turns_until(self, player):
@@ -1323,7 +1329,7 @@ def check_oracle_in_game(host, client):
     view = host.play(click("Measure", "Battle Oracle"), {"wait": {"item": "Production time won"}}, {"key": "space"}, {"key": "f"}, {"key": "right"},
                      click("Production time won"))
     check(orders(view) == orders(before), "an open list in the window keeps the keys")
-    view = host.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "End Round", "window": "Game"}}})
+    view = host.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "End Turn", "window": "Game"}}})
     check(view["oracle"] is None and view["state"] == "playing" and view["is_own_turn"], "Close goes back to the game")
     settler = next(unit for unit in units_of_type(view, "Settler") if unit["is_waiting"])
     select_unit(host, settler)
@@ -1382,7 +1388,7 @@ def watch_bots(host):
     check(before["selected_unit"] == settler["id"] and before["neighbors"] == [] and before["attack_odds"] is None, "a click selects a unit without anything to command")
     check(not any(has_item(host, item, "Selection") for item in ("Skip", "Sentry", "Capture City", "Product", "Name")), "the Selection window has no commands")
     view = host.play(click_hex([settler["location"][0], (settler["location"][1] + 1) % view["map"][1]], "right"), *[{"key": key} for key in ("space", "f", "end", "x")])
-    same = ("own_units", "selected_unit", "turn", "round", "current_player")
+    same = ("own_units", "selected_unit", "turn", "current_player")
     check(all(view[key] == before[key] for key in same) and view["replay"]["position"] == position, "a right click and the keys of the game do nothing")
     check(view["is_own_turn"] is False and view["message"] == "", "and nothing is sent")
 
@@ -1423,11 +1429,11 @@ def check_steps(host):
     check(view["replay"]["position"] == position - 1, "one command back")
     view = host.play(click("Command >", "Replay"))
     check(view["replay"]["position"] == position and view["own_units"] == start["own_units"], "and forward to the same units")
-    moment = [start[key] for key in ("turn", "round", "current_player")]
-    view = host.play({"wait": {"min_replay_end": position + 200}}, click("Round >", "Replay"))
-    check([view[key] for key in ("turn", "round", "current_player")] != moment, "the next round is of the other player")
-    view = host.play(click("< Round", "Replay"), click("< Round", "Replay"))
-    check(view["current_player"] != start["current_player"] or view["replay"]["position"] < position, "back to an earlier round")
+    moment = [start[key] for key in ("turn", "current_player")]
+    view = host.play({"wait": {"min_replay_end": position + 200}}, click("Player >", "Replay"))
+    check([view[key] for key in ("turn", "current_player")] != moment, "the next turn is of the other player")
+    view = host.play(click("< Player", "Replay"), click("< Player", "Replay"))
+    check(view["current_player"] != start["current_player"] or view["replay"]["position"] < position, "back to an earlier turn")
     view = host.play({"replay_to": position}, click("Turn >", "Replay"))
     check(view["turn"] == start["turn"] + 1, "the next turn")
     view = host.play(click("< Turn", "Replay"))
@@ -1678,7 +1684,7 @@ def check_complete_game(viewer, row_count, winner):
 
     # A click on a report moves the position to it
     view = viewer.play({"replay_to": end // 2})
-    # The first one of the window, which shows the newest round at the top, since one further down can need a scroll
+    # The first one of the window, which shows the newest turn at the top, since one further down can need a scroll
     texts = [report["text"] for report in view["reports"]]
     reports = {report["text"]: report for report in view["reports"]
                if texts.count(report["text"]) == 1 and report["position"] is not None and report["position"] < view["replay"]["position"] - 3 and not report["is_note"]}
@@ -2201,7 +2207,7 @@ def check_odds_of_a_shot(host, gun, target):
     check(view["oracle"]["is_ranged"] and abs(pair["defender_after"][0]["left"] - odds["defender_left"]) < 1e-9,
           f"the oracle window opens with the ranged pair, whose first shot has the odds of the map: {pair['defender_after'][0]}")
     host.screenshot("53_oracle_of_the_shot")
-    host.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "End Round", "window": "Game"}}})
+    host.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "End Turn", "window": "Game"}}})
 
 
 def own_hit_points(view):
@@ -2259,7 +2265,7 @@ def check_recap(player, target):
 
 
 def check_recap_at_turn_start(host, client, target, gun_id):
-    """With the option the recap plays by itself, while a shot struck the player in the round before."""
+    """With the option the recap plays by itself, while a shot struck the player in the turn before."""
     toggle_turn_start(client)
     select_unit(host, own_unit(host.view, gun_id))
     host.play(click_hex(target, "right"), {"wait": {"animating": False}})
@@ -2287,7 +2293,7 @@ def check_ranged_attack(host, client):
     host.play({"presentation_time": 5.0})
     view = host.play(click_hex(target, "right"), {"presentation_time": 0.1})
     after = own_unit(view, gun["id"])
-    check((after["shots_left"], after["ammunition"], after["location"]) == (2, 17, gun["location"]), "a right click fires: one shot and one round less, and the gun stays")
+    check((after["shots_left"], after["ammunition"], after["location"]) == (2, 17, gun["location"]), "a right click fires: one shot and one round of ammunition less, and the gun stays")
     check([explosion["location"] for explosion in view["animation"]["explosions"]] == [target], f"an explosion plays on the target: {view['animation']['explosions']}")
     host.screenshot("54_explosion")
     host.play({"presentation_time": "run"}, {"wait": {"animating": False}})
@@ -2300,7 +2306,7 @@ def check_ranged_attack(host, client):
     for _ in range(2):
         view = host.play(click_hex(target, "right"), {"wait": {"animating": False}})
     after = own_unit(view, gun["id"])
-    check(after["shots_left"] == 0 and after["ammunition"] == 15 and view["message"] == "", "three shots in a round")
+    check(after["shots_left"] == 0 and after["ammunition"] == 15 and view["message"] == "", "three shots in a turn")
     check(view["fire_range"] is None, "without a shot no range is shown")
     view = host.play(click_hex(target, "right"), point_hex(target))
     refused = own_unit(view, gun["id"])
@@ -2312,7 +2318,7 @@ def check_ranged_attack(host, client):
     finish_turn(client, host)
     after = own_unit(host.view, gun["id"])
     check_recap_at_turn_start(host, client, target, gun["id"])
-    check(after["shots_left"] == 3 and after["ammunition"] == 18, "the next round brings the shots back, and the city the ammunition")
+    check(after["shots_left"] == 3 and after["ammunition"] == 18, "the next turn brings the shots back, and the city the ammunition")
 
 
 def play_until(player, condition, timeout_s=10):
@@ -2367,7 +2373,7 @@ def check_hiding_and_disbanding(host, client):
     check(own_unit(view, infantry)["is_low"], "the button hides it too")
     finish_turn(host, client)
     view = finish_turn(client, host)
-    check(own_unit(view, infantry)["is_low"] and own_unit(view, infantry)["move_points"] == 20, "it stays hidden in the next round")
+    check(own_unit(view, infantry)["is_low"] and own_unit(view, infantry)["move_points"] == 20, "it stays hidden in the next turn")
 
     select_unit(host, own_unit(host.view, infantry))
     view = host.play(click("Disband", "Selection"), {"wait": {"item": "Keep Unit"}})
@@ -2399,7 +2405,7 @@ def is_shape_of(tile, group):
 
 
 def go_to(player, other, unit_id, target):
-    """With move-to orders, over rounds and, while the target is not explored, by the neighbor hexes nearest to it."""
+    """With move-to orders, over turns and, while the target is not explored, by the neighbor hexes nearest to it."""
     for _ in range(20):
         unit = own_unit(player.view, unit_id)
         if unit["location"] == list(target):
@@ -2449,24 +2455,24 @@ def check_building(host, client):
 
     view = host.play({"key": "t"})
     unit = own_unit(view, settler)
-    check((unit["building"], unit["build_rounds_left"], unit["is_waiting"]) == ("fortress", 2, False), "T begins a fortress of 2 rounds, and the unit does not wait for orders")
+    check((unit["building"], unit["build_turns_left"], unit["is_waiting"]) == ("fortress", 2, False), "T begins a fortress of 2 turns, and the unit does not wait for orders")
     host.screenshot("60_builds")
     finish_turn(host, client)
     view = finish_turn(client, host)
-    check(own_unit(view, settler)["build_rounds_left"] == 1 and is_shape_of(terrain_tile(host, second), ROAD_GROUP), "after a round one is left")
+    check(own_unit(view, settler)["build_turns_left"] == 1 and is_shape_of(terrain_tile(host, second), ROAD_GROUP), "after a turn one is left")
     finish_turn(host, client)
     view = finish_turn(client, host)
-    check(own_unit(view, settler)["building"] == "" and terrain_tile(host, second) == FORTRESS_TILE, "after two rounds the fortress is there")
+    check(own_unit(view, settler)["building"] == "" and terrain_tile(host, second) == FORTRESS_TILE, "after two turns the fortress is there")
     check(any("has built a fortress" in report["text"] for report in view["reports"]), "and a report tells it")
 
     go_to(host, client, engineers, water)
     view = host.play({"key": "b"})
-    check((own_unit(view, engineers)["building"], own_unit(view, engineers)["build_rounds_left"]) == ("bridge", 3), "B begins a bridge of 3 rounds")
+    check((own_unit(view, engineers)["building"], own_unit(view, engineers)["build_turns_left"]) == ("bridge", 3), "B begins a bridge of 3 turns")
     for _ in range(3):
         check(is_shape_of(terrain_tile(host, water), COAST_GROUP), "the hex is coast still")
         finish_turn(host, client)
         finish_turn(client, host)
-    check(terrain_tile(host, water) in BRIDGE_TILES, "after three rounds the bridge is there")
+    check(terrain_tile(host, water) in BRIDGE_TILES, "after three turns the bridge is there")
     for unit in (settler, engineers):  # off the buildings, for the picture
         select_unit(host, own_unit(host.view, unit))
         host.play(click_hex(next(n["location"] for n in host.view["neighbors"] if tuple(n["location"]) not in BUILDING_HEXES), "right"))
@@ -3349,7 +3355,7 @@ def check_agent_protocol(agent, port, host):
 
 
 def agent_turn_commands(agent, state, role):
-    """The commands of one round, from the texts only."""
+    """The commands of one turn, from the texts only."""
     commands = []
     free_city = next((row for row in state["takes"] if " free" in row), None)
     fighters = [row for row in state["units"] if row.split()[1] != "Settler"]
@@ -3382,7 +3388,7 @@ def agent_turn_commands(agent, state, role):
 
 
 def play_agent_turn(agent, role, notes):
-    """wait, get_state, get_moves for the units, one command with the round's commands ending with end_round."""
+    """wait, get_state, get_moves for the units, one command with the turn's commands ending with end_round."""
     is_error, text = agent.call("wait", {"timeout_s": 50})
     if "GAME OVER" in text or "you are out" in text:
         return text
@@ -3412,7 +3418,7 @@ def command_and_end_round(agent, commands, notes):
     is_error, last_text = agent.call("command", {"commands": [*orders, "end_round"]})
     notes.append(f"{agent.name} {orders} -> {last_text!r}")
     agent.skip_count += 1
-    if not re.match("".join(rf"{i + 1} ok(: skipped in two rounds in a row, .*)?\n" for i in range(len(orders) + 1)), last_text):
+    if not re.match("".join(rf"{i + 1} ok(: skipped in two turns in a row, .*)?\n" for i in range(len(orders) + 1)), last_text):
         check("GAME OVER" in last_text, f"the ids of a refused end_round are enough for the missing orders: {last_text[:200]!r}")
     return text + last_text
 
@@ -3444,7 +3450,7 @@ def play_agents(host, agents, roles, turn_limit, is_done=lambda: False, hooks=No
             text = play_agent_turn(order[index], roles[order[index].name], notes)
             if pending is not None and index == 0:
                 is_error, pending_text = order[1].result(pending)
-                check("YOUR TURN" in pending_text and "not your turn yet" not in pending_text, "a pending wait returns when the round of the player begins")
+                check("YOUR TURN" in pending_text and "not your turn yet" not in pending_text, "a pending wait returns when the turn of the player begins")
                 pending = None
             if "GAME OVER" in text:
                 is_over = True
@@ -3687,7 +3693,7 @@ def check_hide_and_disband(host, agent):
 
 
 def check_agent_building(host, agent, other):
-    """A settler builds a road at once and a fortress over rounds, in which it needs no other order."""
+    """A settler builds a road at once and a fortress over turns, in which it needs no other order."""
     def play_other():
         other.call("wait", {"timeout_s": 50})
         command_and_end_round(other, [], [])
@@ -3707,11 +3713,11 @@ def check_agent_building(host, agent, other):
         command_and_end_round(agent, commands, [])
         commands = []
         play_other()
-    check("road" in moves and "fortress (2 rounds)" in moves, f"get_moves tells what the settler can build: {re.findall('possible now: build.*', moves)}")
+    check("road" in moves and "fortress (2 turns)" in moves, f"get_moves tells what the settler can build: {re.findall('possible now: build.*', moves)}")
     text = agent.call("command", {"commands": [f"build {unit} road", f"build {unit} bridge", f"build {unit} fortress"]})[1]
     lines = text.split("\n")
-    check(lines[0] == "1 ok" and "unit_can_not_build" in lines[1] and lines[2] == "3 ok: the fortress is there after 2 more rounds", f"a road is there at once and a fortress takes rounds: {lines[:3]}")
-    for rounds_left in (2, 1):
+    check(lines[0] == "1 ok" and "unit_can_not_build" in lines[1] and lines[2] == "3 ok: the fortress is there after 2 more turns", f"a road is there at once and a fortress takes turns: {lines[:3]}")
+    for turns_left in (2, 1):
         text = agent.call("command", {"commands": ["end_round"]})[1]
         check("orders_missing" not in text or unit not in re.findall(r"u\d+", text.partition("\n")[0]), "the unit needs no other order")
         row = next(row for row in parse_agent_state(agent.call("get_state", {"full": True})[1])["units"] if row.startswith(unit + " "))
@@ -3781,7 +3787,7 @@ def play_bot_game(host):
             units, cities = (re.search(title + r": ([u\d ]+)", text) for title in ("need an order", "need produce"))
             orders = make_missing_orders(units.group(1) if units else "", cities.group(1) if cities else "")
             text = ann.call("command", {"commands": [*orders, "end_round"]})[1]
-            check("REFUSED" not in text, "a skip for its units and a product for its cities end its round")
+            check("REFUSED" not in text, "a skip for its units and a product for its cities end its turn")
         ann.call("wait", {"timeout_s": 50})
         check_hide_and_disband(host, ann)
         city = next(row.split()[0] for row in parse_agent_state(ann.call("get_state", {"full": True})[1])["cities"])
@@ -3880,7 +3886,7 @@ def check_messages(host, client):
     client.play({"map_view": {"x": 1, "y": 1, "zoom": 3.0}})
     client.screenshot("02_limit")
     view = host.play()
-    check(len(view["messages"]) == 11 and view["messages"][-1]["text"] == "spam 8", "the eleventh message of a round is refused")
+    check(len(view["messages"]) == 11 and view["messages"][-1]["text"] == "spam 8", "the eleventh message of a turn is refused")
 
 
 def restart_host(host, players, number, arguments=()):

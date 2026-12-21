@@ -42,8 +42,8 @@ enum class Replay_source : unsigned int {
 
 enum class Replay_unit : unsigned int {
     command = 0,
-    round, // of one player
-    turn   // of all players
+    player, // the turn of one player
+    turn    // of all players
 };
 
 // Watches a recorded game, also one that still grows: the position, the pace and whose eyes (doc/hextiles.md "Observing a game").

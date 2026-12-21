@@ -83,7 +83,7 @@ auto describe_new_type(const Tiles& tiles, const Agent_names& names, const unit_
     );
     if (has_ranged_attack(type, Unit_mode::normal)) {
         text += fmt::format(
-            ", fires {} a round up to {} hexes with attack x{:g}", type.ranged_attack_count_per_turn, get_mode_values(type, Unit_mode::normal).range,
+            ", fires {} a turn up to {} hexes with attack x{:g}", type.ranged_attack_count_per_turn, get_mode_values(type, Unit_mode::normal).range,
             static_cast<double>(type.ranged_attack_modifier) / static_cast<double>(Strike_factors::neutral_modifier)
         );
     }
@@ -91,7 +91,7 @@ auto describe_new_type(const Tiles& tiles, const Agent_names& names, const unit_
         text += fmt::format(", carries {}", type.cargo_space);
     }
     text += fmt::format(
-        ", defense against ground {}, {} rounds in a City{}", type.defense[ground_index],
+        ", defense against ground {}, {} turns in a City{}", type.defense[ground_index],
         get_production_time(tiles, tiles.get_city_unit_type(largest_city_size), type_id, production_factor), largest_city_size
     );
     if (find_best_city_attacker(tiles, technology) == type_id) {

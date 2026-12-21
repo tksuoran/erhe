@@ -44,14 +44,14 @@ overlap; each lane uses at most 8 processes. Times per command are measured at t
 ## Rules
 
 R16. Low mode (`Level` of `8037.txt`): diving and hiding. A unit whose type has the `has_stealth_mode` flag, that is not carried, can change
-between normal and low mode in its own round, for no move points, on terrain whose `move_type_level_mask` has its movement type. In low mode
+between normal and low mode in its own turn, for no move points, on terrain whose `move_type_level_mask` has its movement type. In low mode
 the second value of `move_points`, `vision_range`, `visible_from_range` and `range` counts; its attack is multiplied by `stealth_attack / 10` and its
 defense by `stealth_defense / 10`, after the factors of R8 and R15 in the order of `BValueCalc`. Going low cuts the move points that are left to the
 second value; coming up gives none back. A unit that enters terrain where it can not be low, is loaded or captures a city is in normal mode again.
 
 R17. Building. A unit builds in its own hex, when not carried, by the flag of its type and of the terrain:
 
-| What | Unit flag | Terrain flag | Rounds |
+| What | Unit flag | Terrain flag | Turns |
 | --- | --- | --- | --- |
 | plain | `can_build_plain` | `can_place_plain` | 0 |
 | road | `can_build_road` | `can_place_plain` (the original has one range for both; no terrain has `can_place_road`) | 0 |
@@ -59,11 +59,11 @@ R17. Building. A unit builds in its own hex, when not carried, by the flag of it
 | fortress | `can_build_fortress` | `can_place_fortress` | 2 |
 | bridge | `can_build_bridge` | `can_place_bridge`, and a neighbor hex with `connects_to_bridge`, which gives its direction | 3 |
 
-0 rounds is at once; otherwise each start of an own round counts one down, and the last one changes the terrain. Building costs no move points.
+0 turns is at once; otherwise each start of an own turn counts one down, and the last one changes the terrain. Building costs no move points.
 Moving, attacking, firing, being loaded, capturing and another build order end it; the terrain is checked again when it is done. Terrain
 that has shapes (roads) is fitted to its neighbors. Building what is already there is refused.
 
-R18. Disband (`Suicide Kill`): a player removes an own unit in its own round, with its cargo. A city can not be disbanded. R13 applies.
+R18. Disband (`Suicide Kill`): a player removes an own unit in its own turn, with its cargo. A city can not be disbanded. R13 applies.
 
 R19. Turn limit: a game parameter, 0 for none. When the last player has ended that turn, the living player with the most cities wins; with
 equal cities the one with the most units. While both are equal the game goes on and is looked at again after each turn.
@@ -109,7 +109,7 @@ agents". The seconds of a turn are `--turn-seconds` of `scripts/hextiles_host.py
 Steps F4 (messages) and F5 (continue a game) are built: `doc/hextiles.md` "Connections", "Reviewing a game", "Texts for agents", "Running a game of AI agents".
 
 The bot and the other features (asked by the user, 2026-12-19: "Can we improve bots so they can use all game features?"). The way queries of F6 are one class in
-`play/` that the bot calls directly and agents get as text ("The path finding previously planned for AI would be useful for bots", user, 2026-12-19). The bot takes its targets, and where to build, by rounds and danger of the way instead of by distance. Each
+`play/` that the bot calls directly and agents get as text ("The path finding previously planned for AI would be useful for bots", user, 2026-12-19). The bot takes its targets, and where to build, by turns and danger of the way instead of by distance. Each
 is kept only when the new bot wins more than half of 80 games against the bot before it, with sides and seeds swapped, or, where the feature is rare, when it is
 not weaker and a test shows the use.
 
@@ -142,7 +142,7 @@ Steps F11 (a game keeps its definitions, Menu > Continue Game) and F12 (the map 
 
 Step F13 (Show Enemy Health, rule R22; the distance to the hex under the pointer) is built: `doc/hextiles.md` "Playing", "Attack odds".
 
-Step F14 (a city produces only types that can move out of it, `Production_rule`) is built: `doc/hextiles.md` "Playing". Games recorded before it keep the old rule.
+Step F14 (a city produces only types that can move out of it) is built: `doc/hextiles.md` "Playing".
 
 Step F15 (the map shows the product of a city in half size with a completion bar, and the names of the cities; user, 2026-12-19) is built: `doc/hextiles.md` "Playing", "Drawing the map".
 

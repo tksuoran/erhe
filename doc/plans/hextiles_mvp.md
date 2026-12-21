@@ -38,15 +38,15 @@ protection 4 turns, technology 33, technology factor 10, production factor 10.
 R3. A city is a unit: its type follows the city size of the terrain (`Tiles::get_city_unit_type()`). It never
 moves, and it defends.
 
-R4. Turn order: player after player; the turn number increases after the last. A player's turn is a number of
-rounds: `(protection - turn) * 4` while `turn < protection - 1`, otherwise 1. Each round begins with
-R5 and ends when the player ends it; technology then increases by 1. Eliminated players are skipped.
+R4. Turn order: player after player; the turn number increases after the last. A player's turn begins with
+R5 and ends when the player ends it; technology then increases by 1. Eliminated players are skipped. The original
+gives a player several rounds in the turns before the protection ends; here every turn has one (user, 2026-12-21).
 
-R5. Start of a round, for each unit of the player:
+R5. Start of a turn, for each unit of the player:
 
 - In a city of the player, carried by a unit, or itself a city that does not produce: terrain defense +2 up to the maximum, fuel
   + `refuel_per_turn` and hit points + `repair_per_turn`, both up to the maximum; the ammunition (R15) is full again.
-- Otherwise, an aircraft (movement type air or advanced air) that did not move in the last round loses 1 fuel and
+- Otherwise, an aircraft (movement type air or advanced air) that did not move in the last turn loses 1 fuel and
   is destroyed at 0.
 - Move points, the loading count and the shots (R15) are reset. A unit with hit points below `hit_points * 3 / 4` gets +1 with probability 1/2.
 - A city that produces adds 1 to its progress. At `production_time * 10 / S * factor / 10`, with
@@ -55,9 +55,9 @@ R5. Start of a round, for each unit of the player:
 
 R6. Production choice: a unit type with `production_time > 0` that is not a city, with
 `tech_level <= technology * factor / 10`, that can enter the terrain of at least one neighbor hex of the city, so
-that it can move out. Games recorded before this condition go on without it (`Production_rule`). A city that changes its product keeps half of its progress, rounded down, when the
-old and the new type move in the same way (air, ground, sea, underwater; light and heavy are the same), and else nothing. "None" moves in no way. Games
-recorded before this go on with all of the progress (`Progress_rule`; user, 2026-12-20).
+that it can move out. A city that changes its product keeps half of its progress, rounded down, when the
+old and the new type move in the same way (air, ground, sea, underwater; light and heavy are the same), and else nothing. "None" moves in no way
+(user, 2026-12-20).
 
 R7. A move goes to a neighbor hex. All of these hold:
 
@@ -96,7 +96,7 @@ points 8, terrain defense 0, no move points, same experience. Its cargo is set d
 
 R11. Cargo: a carrier takes a unit of the same player in its hex or a neighbor hex when `cargo_types` has the
 movement type of the unit, the cargo used plus `hit_points / 4` of the unit's type fits in `cargo_space`, and
-fewer than `cargo_load_count_per_turn` units were loaded or unloaded this round. A carrier with the `city_load`
+fewer than `cargo_load_count_per_turn` units were loaded or unloaded this turn. A carrier with the `city_load`
 flag loads only on city terrain. Unloading is a move (R7, without attack) of the carried unit from the hex of the
 carrier; an aircraft that is not on city terrain unloads only units with the `has_parachute` flag. Carried units
 move with the carrier and are not in the hex for R7 and R8.
@@ -111,13 +111,13 @@ R14. A living player can resign, also outside its own turn; the host can do it f
 cities are removed with their cargo, the cities leave city terrain that nobody owns, and R13 does the rest.
 
 R15. Ranged attack (from `_RangedAttack`, `BatRut` and `BValueCalc` of `8037.txt`). A unit fires at a hex at a distance above 1 and up to its
-`range[0]` (`range[1]` is for the submerged mode). It is refused for a carried unit, under protection (R8), without a shot left in the round
+`range[0]` (`range[1]` is for the submerged mode). It is refused for a carried unit, under protection (R8), without a shot left in the turn
 (`ranged_attack_count_per_turn`), without ammunition when the type has any (`ranged_attack_ammo`), and at a hex where the player sees no
 enemy, also when a hidden one is there. A shot costs one of each and no move points, so an aircraft that only fired loses fuel as one that
 did not move (R5). The unit alone strikes once at every unit in the target hex, cities and hidden units too, with A of R8 multiplied by
 `ranged_attack_modifier / 10` as the last factor before the roll; nobody strikes back. Destruction, experience and the last defender of a
 city are as in R8 and R9. A unit without the `city_defense` flag does not fire from a city. Ammunition is filled up where R5 repairs; the
-shots come back each round. The original differs: it takes a shot and ammunition also when the protection stops the shot or when a unit
+shots come back each turn. The original differs: it takes a shot and ammunition also when the protection stops the shot or when a unit
 without `city_defense` fires from a city, and a shot at a hex without units damages the terrain, which is left out.
 
 ## Design
@@ -126,7 +126,7 @@ D1. `hextiles_core` is a static library with the state, the rules and the player
 protocol and the sessions on `erhe::net`. Neither links a graphics, window or ImGui library, and each has its tests.
 
 D2. The state changes only through commands (move, set production, capture, load, unload, rename city, end
-round, resign). A command is checked completely before it changes anything, and a refused command returns its reason.
+turn, resign). A command is checked completely before it changes anything, and a refused command returns its reason.
 
 D3. Units have ids that are never used again. Randomness comes from one seeded generator in the state, with its
 own integer mapping, so a seed and a command list give the same game on every platform.

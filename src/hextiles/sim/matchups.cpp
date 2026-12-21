@@ -314,7 +314,7 @@ auto run_matchups(const Tiles& tiles, const int fight_count, const uint64_t seed
                     continue;
                 }
                 duel.kind  = Attack_kind::ranged;
-                duel.shots = get_shots_in_round(tiles.get_unit_type(attacker), Unit_mode::normal);
+                duel.shots = get_shots_in_turn(tiles.get_unit_type(attacker), Unit_mode::normal);
                 oracle.predict(duel, prediction);
                 Matchup ranged_matchup = make_matchup(terrain_class, duel, tiles, prediction);
                 simulate(ranged_arena, fight_count, ranged_matchup);

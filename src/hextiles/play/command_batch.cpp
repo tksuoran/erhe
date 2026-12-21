@@ -111,25 +111,25 @@ constexpr Command_form c_forms[]{
     {Keyword::resign,    "resign",    1, 1,         "resign"}
 };
 
-// After the steps of this round
-[[nodiscard]] auto count_rounds_left(const Tiles& tiles, const Game_state& state, const Unit& unit, const std::vector<Tile_coordinate>& path) -> int
+// After the steps of this turn
+[[nodiscard]] auto count_turns_left(const Tiles& tiles, const Game_state& state, const Unit& unit, const std::vector<Tile_coordinate>& path) -> int
 {
-    return std::max(1, count_rounds(tiles, state, unit, path) - 1);
+    return std::max(1, count_turns(tiles, state, unit, path) - 1);
 }
 
-// "plain and road at once, field 1 round (3 on rough terrain), ..."
+// "plain and road at once, field 1 turn (3 on rough terrain), ..."
 [[nodiscard]] auto describe_building_times() -> std::string
 {
     std::string text;
     for (const Building_info& info : get_buildings()) {
         text += fmt::format("{}{}", text.empty() ? "" : ", ", info.name);
-        if (info.rounds > 0) {
-            text += fmt::format(" {} round{}", info.rounds, (info.rounds == 1) ? "" : "s");
+        if (info.turns > 0) {
+            text += fmt::format(" {} turn{}", info.turns, (info.turns == 1) ? "" : "s");
         } else {
             text += " at once";
         }
-        if (info.rounds != info.rough_rounds) {
-            text += fmt::format(" ({} on rough terrain)", info.rough_rounds);
+        if (info.turns != info.rough_turns) {
+            text += fmt::format(" ({} on rough terrain)", info.rough_turns);
         }
     }
     return text;
@@ -191,9 +191,9 @@ auto Command_batch::get_command_formats() -> std::string
 {
     return fmt::format(
         "move u7 N NE: steps to neighbor hexes. A step into a hex with an enemy, also an unseen one, attacks; the attacker stays where it is\n"
-        "goto u7 34,12, or goto u7 u9 u12 34,12 for many: walks there around other units and never attacks; goes on by itself at the start of your next rounds. "
+        "goto u7 34,12, or goto u7 u9 u12 34,12 for many: walks there around other units and never attacks; goes on by itself at the start of your next turns. "
             "When the hex is taken it ends on the nearest free one, so units sent to one hex stand around it; when the unit can not enter it, on the nearest one it can. "
-            "It goes around terrain that takes hp when that is not much longer, and waits up to {} rounds for own units in its way that have a goto. "
+            "It goes around terrain that takes hp when that is not much longer, and waits up to {} turns for own units in its way that have a goto. "
             "It stops when an enemy comes next to it, the way is blocked or the terrain of the next hex could destroy it, and the news tell why; move still goes there. "
             "The hex can be far and not explored: the unit explores on its way and stops when it can come no nearer. No aircraft goes where it has no fuel to come back; goto! sends it\n"
         "capture u7 [name]: on city terrain without a city u7 becomes the city and is gone as a unit; without a name it keeps the one it has\n"
@@ -203,17 +203,17 @@ auto Command_batch::get_command_formats() -> std::string
         "unload u7 SE: u7 leaves its carrier; further directions are moves\n"
         "hide u7 u9: a type marked h hides, or dives, on terrain marked h, for no mp. Then the values in its h(...) count, so enemies see it from 1 or 2 hexes only. "
             "It stays hidden, also on sentry, until surface, or until it comes to terrain without h, is loaded or captures a city\n"
-        "surface u7: comes up again; mp that hiding took stay lost in this round\n"
+        "surface u7: comes up again; mp that hiding took stay lost in this turn\n"
         "disband u7 u9: gives up units for good, with their cargo; frees places at the unit limit\n"
         "build u7 road: a type marked b builds in the hex where it stands, for no mp: {}. "
             "It needs no other order until it is done; move, fire, load or another build ends the work\n"
-        "skip u7 u9 u12: these do nothing more in this round; one skipped in two rounds in a row goes on sentry; not for cities\n"
-        "sentry u7 u9: these stay, also in the next rounds, until one wakes: when an enemy comes into sight within "
+        "skip u7 u9 u12: these do nothing more in this turn; one skipped in two turns in a row goes on sentry; not for cities\n"
+        "sentry u7 u9: these stay, also in the next turns, until one wakes: when an enemy comes into sight within "
             "{} hexes, when it is damaged, or by cancel. The news tell it, and it needs an order again\n"
         "cancel u7: forgets its goto or sentry; it needs an order again\n"
         "rename u3 Rome\n"
         "tell P2 <text>, tell all <text>: a message of up to 200 characters, also outside your turn\n"
-        "end_round: ends your round, and your turn when it was the last round\n"
+        "end_round: ends your turn\n"
         "resign: gives up the game, also outside your turn\n",
         max_blocked_count, describe_building_times(), sentry_wake_distance
     );
@@ -381,7 +381,7 @@ auto Command_batch::begin() -> Progress
         std::string       detail  = refused.empty() ? std::string{} : "but not for" + refused;
         if (sentry_count > 0) {
             detail += fmt::format(
-                "{}skipped in two rounds in a row, so now on sentry: {}; cancel <unit> undoes it",
+                "{}skipped in two turns in a row, so now on sentry: {}; cancel <unit> undoes it",
                 detail.empty() ? "" : "; ", (sentry_count == pause->units.size()) ? std::string{"all"} : sentries.substr(1)
             );
         }
@@ -723,7 +723,7 @@ auto Command_batch::describe_building() const -> std::string
     if ((unit == nullptr) || (unit->building == Building::none)) {
         return {};
     }
-    return fmt::format("the {} is there after {} more round{}", get_building_info(unit->building).name, unit->build_rounds_left, (unit->build_rounds_left == 1) ? "" : "s");
+    return fmt::format("the {} is there after {} more turn{}", get_building_info(unit->building).name, unit->build_turns_left, (unit->build_turns_left == 1) ? "" : "s");
 }
 
 void Command_batch::on_step_done()
@@ -757,9 +757,9 @@ void Command_batch::note_way(Goto_order& order, const unit_id_t unit_id) const
     std::vector<Tile_coordinate> path;
     static_cast<void>(m_control.get_orders().find_way(m_tiles, state, unit_id, path));
     const Way_damage damage = get_way_damage(m_tiles, state, *unit, path);
-    const int        rounds = count_rounds_left(m_tiles, state, *unit, path);
-    order.min_rounds      = (order.min_rounds == 0) ? rounds : std::min(order.min_rounds, rounds);
-    order.max_rounds      = std::max(order.max_rounds, rounds);
+    const int        turns = count_turns_left(m_tiles, state, *unit, path);
+    order.min_turns      = (order.min_turns == 0) ? turns : std::min(order.min_turns, turns);
+    order.max_turns      = std::max(order.max_turns, turns);
     order.max_damage      = std::max(order.max_damage, damage.max_damage);
     order.damaged_count  += (damage.max_damage > 0)      ? 1 : 0;
     order.may_stop_count += damage.stop_hex.has_value() ? 1 : 0;
@@ -791,8 +791,8 @@ auto Command_batch::describe_many_goto(const Goto_order& order) const -> std::st
         }
     };
     if (m_control.get_known_state().known_terrain[m_control.get_view()->player].is_known(order.target)) {
-        const std::string rounds = (order.min_rounds == order.max_rounds) ? fmt::format("{}", order.max_rounds) : fmt::format("{}-{}", order.min_rounds, order.max_rounds);
-        add(moving_count, fmt::format("on the way with {} more rounds", rounds));
+        const std::string turns = (order.min_turns == order.max_turns) ? fmt::format("{}", order.max_turns) : fmt::format("{}-{}", order.min_turns, order.max_turns);
+        add(moving_count, fmt::format("on the way with {} more turns", turns));
     } else {
         add(moving_count, "on the way, the hex is not explored");
     }
@@ -842,7 +842,7 @@ auto Command_batch::describe_goto(const Goto_order& order) const -> std::string
             to_text(unit->location), to_text(order.target), state.map.distance(unit->location, order.target), rest
         );
     }
-    return fmt::format("at {}, {} hexes to go, {} more rounds{}{}", to_text(unit->location), path.size(), count_rounds_left(m_tiles, state, *unit, path), rest, closed);
+    return fmt::format("at {}, {} hexes to go, {} more turns{}{}", to_text(unit->location), path.size(), count_turns_left(m_tiles, state, *unit, path), rest, closed);
 }
 
 void Command_batch::add_line(const std::string& text)

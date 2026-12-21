@@ -39,7 +39,7 @@ constexpr std::array c_command_advice{
     Advice<Command_result>{Command_result::target_not_neighbor,    "target_not_neighbor",    "Bring the two next to each other first: goto."},
     Advice<Command_result>{Command_result::unit_is_carried,        "unit_is_carried",        "Take it out first: unload <unit> <direction>."},
     Advice<Command_result>{Command_result::terrain_not_passable,   "terrain_not_passable",   "Go around it: goto finds the way; get_moves shows what the neighbor hexes allow."},
-    Advice<Command_result>{Command_result::not_enough_move_points, "not_enough_move_points", "It has all of them again next round; goto continues by itself then."},
+    Advice<Command_result>{Command_result::not_enough_move_points, "not_enough_move_points", "It has all of them again next turn; goto continues by itself then."},
     Advice<Command_result>{Command_result::out_of_fuel,            "out_of_fuel",            "It can not move until it refuels in an own city or inside a carrier."},
     Advice<Command_result>{Command_result::target_has_enemy,       "target_has_enemy",       "Unload to another hex: a carried unit can not attack."},
     Advice<Command_result>{Command_result::protection_in_force,    "protection_in_force",    "Until then explore, take free cities and build."},
@@ -49,20 +49,20 @@ constexpr std::array c_command_advice{
     Advice<Command_result>{Command_result::bad_unit_type,          "bad_unit_type",          "Take a type of the table in get_rules."},
     Advice<Command_result>{Command_result::production_not_allowed, "production_not_allowed", "Take a type of the table in get_rules."},
     Advice<Command_result>{Command_result::product_can_not_leave,  "product_can_not_leave",  "Take a type that get_moves of the city lists."},
-    Advice<Command_result>{Command_result::technology_too_low,     "technology_too_low",     "Build something else now; technology grows with every round you end."},
+    Advice<Command_result>{Command_result::technology_too_low,     "technology_too_low",     "Build something else now; technology grows with every turn you end."},
     Advice<Command_result>{Command_result::name_not_valid,         "name_not_valid",         "Take a name of at most 32 bytes without control characters."},
     Advice<Command_result>{Command_result::unit_can_not_capture,   "unit_can_not_capture",   "Send a unit of a type that can capture: see get_rules."},
     Advice<Command_result>{Command_result::not_on_city_terrain,    "not_on_city_terrain",    "Go onto a hex of get_state 'cities to take' first."},
     Advice<Command_result>{Command_result::city_already_here,      "city_already_here",      "It is a city already; give the unit something else to do."},
     Advice<Command_result>{Command_result::not_cargo_of_carrier,   "not_cargo_of_carrier",   "The order is load <carrier> <unit>; what a type carries is in get_rules."},
     Advice<Command_result>{Command_result::no_cargo_space,         "no_cargo_space",         "Unload something first or take another carrier."},
-    Advice<Command_result>{Command_result::loading_limit_reached,  "loading_limit_reached",  "The carrier can load and unload again next round."},
+    Advice<Command_result>{Command_result::loading_limit_reached,  "loading_limit_reached",  "The carrier can load and unload again next turn."},
     Advice<Command_result>{Command_result::carrier_not_in_city,    "carrier_not_in_city",    "Bring the carrier to a city hex; only units with a parachute leave an aircraft elsewhere."},
     Advice<Command_result>{Command_result::unit_not_carried,       "unit_not_carried",       "It is on the map already: use move or goto."},
     Advice<Command_result>{Command_result::no_ranged_attack,       "no_ranged_attack",       "Go next to the enemy and move into its hex to attack."},
     Advice<Command_result>{Command_result::target_not_in_range,    "target_not_in_range",    "Come closer, or move into the hex of an enemy next to you to attack it."},
-    Advice<Command_result>{Command_result::no_shot_left,           "no_shot_left",           "It can fire again next round."},
-    Advice<Command_result>{Command_result::out_of_ammunition,      "out_of_ammunition",      "It gets new ammunition at the start of a round in an own city or inside a carrier."},
+    Advice<Command_result>{Command_result::no_shot_left,           "no_shot_left",           "It can fire again next turn."},
+    Advice<Command_result>{Command_result::out_of_ammunition,      "out_of_ammunition",      "It gets new ammunition at the start of a turn in an own city or inside a carrier."},
     Advice<Command_result>{Command_result::no_fire_from_city,      "no_fire_from_city",      "Move it out of the city first."},
     Advice<Command_result>{Command_result::target_not_explored,    "target_not_explored",    "Fire at a hex that get_moves lists under FIRE; another unit can come near and look."},
     Advice<Command_result>{Command_result::own_unit_in_target,     "own_unit_in_target",     "A shot strikes everyone there: move the own unit away first."},
@@ -86,7 +86,7 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::connection_lost,   "connection_lost",   "Whether this command was carried out is not known: call wait, then get_state."},
     Advice<Tool_error>{Tool_error::the_game_is_over,  "game_over",         "Nothing can be commanded any more; note can still send a comment."},
     Advice<Tool_error>{Tool_error::you_are_out,       "you_are_out",       "You have no units and cities left and can not command."},
-    Advice<Tool_error>{Tool_error::not_your_turn,     "not_your_turn",     "Call wait, which returns when your round begins."},
+    Advice<Tool_error>{Tool_error::not_your_turn,     "not_your_turn",     "Call wait, which returns when your turn begins."},
     Advice<Tool_error>{Tool_error::turn_over,         "turn_over",         "Your turn ended before this command: call wait and decide again what is still right."},
     Advice<Tool_error>{Tool_error::no_commands,       "no_commands",       "Give a list of strings, for example [\"move u7 N\", \"end_round\"]."},
     Advice<Tool_error>{Tool_error::too_many_commands, "too_many_commands", "Nothing was carried out: send fewer in one call."},
@@ -121,7 +121,7 @@ constexpr std::array c_tool_advice{
     Advice<Tool_error>{Tool_error::city_must_produce, "city_must_produce", "A city always makes something: produce <city> <type>; get_moves <city> lists what it can make. One that does needs no other order."},
     Advice<Tool_error>{Tool_error::bad_player,        "bad_player",        "Write to another player by its id in get_state, for example tell P2 <text>, or tell all <text>."},
     Advice<Tool_error>{Tool_error::bad_message,       "bad_message",       "A message has 1 to 200 characters in one line."},
-    Advice<Tool_error>{Tool_error::round_message_limit, "round_message_limit", "You have sent the 10 messages of this round: the next round, of anyone, allows more."},
+    Advice<Tool_error>{Tool_error::turn_message_limit, "turn_message_limit", "You have sent the 10 messages of this turn: the next turn, of anyone, allows more."},
     Advice<Tool_error>{Tool_error::game_message_limit, "game_message_limit", "You have sent the 1000 messages that a game allows."},
     Advice<Tool_error>{Tool_error::not_sent,          "not_sent",          "The command did not go out and nothing happened: send it again."}
 };
@@ -248,7 +248,7 @@ public:
         case Command_result::unit_is_carried:       return writer.describe((unit->carrier != no_unit_id) ? *unit : *carrier, std::nullopt, result);
         case Command_result::target_not_neighbor:   return fmt::format("they are {} apart", writer.state.map.distance(carrier->location, unit->location));
         case Command_result::not_cargo_of_carrier:  return fmt::format("{} does not carry {}", writer.describe_unit(*carrier), writer.describe_unit(*unit));
-        case Command_result::loading_limit_reached: return fmt::format("{} of {} in this round", carrier->loading_count, type.cargo_load_count_per_turn);
+        case Command_result::loading_limit_reached: return fmt::format("{} of {} in this turn", carrier->loading_count, type.cargo_load_count_per_turn);
         case Command_result::no_cargo_space:
             return fmt::format(
                 "{} needs {}, {} has {} of {} free",
@@ -363,7 +363,7 @@ auto get_error(const Message_result result) -> Tool_error
 {
     switch (result) {
         case Message_result::bad_receiver: return Tool_error::bad_player;
-        case Message_result::round_limit:  return Tool_error::round_message_limit;
+        case Message_result::turn_limit:  return Tool_error::turn_message_limit;
         case Message_result::game_limit:   return Tool_error::game_message_limit;
         default:                           return Tool_error::bad_message;
     }

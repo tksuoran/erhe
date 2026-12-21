@@ -52,7 +52,6 @@ void Player_control::set_session(Session* const session)
     m_has_view        = false;
     m_current_player  = no_player;
     m_turn            = 0;
-    m_round           = 0;
     if (m_session != nullptr) {
         m_session->set_view_handler  ([this](const Player_view& view) -> void { on_view(view); });
         m_session->set_result_handler([this](const uint32_t request, const Command_result result) -> void { on_result(request, result); });
@@ -254,7 +253,6 @@ void Player_control::on_view(const Player_view& view)
     const bool is_mine       = view.current_player == view.player;
     const bool was_mine      = m_current_player == view.player;
     const bool turn_started  = is_mine && (!was_mine || (m_turn != view.turn)) && (view.winner == no_player);
-    const bool round_started = turn_started || (is_mine && (m_round != view.round));
     if (!m_has_view) {
         m_tiles = m_session->get_tiles(); // they do not change after the start
         m_odds_calculator.emplace(*m_tiles);
@@ -274,10 +272,9 @@ void Player_control::on_view(const Player_view& view)
     m_has_view       = true;
     m_current_player = view.current_player;
     m_turn           = view.turn;
-    m_round          = view.round;
 
     m_known.update(*m_tiles, view);
-    if (round_started) {
+    if (turn_started) {
         m_enemies.repair(*m_tiles, view);
     }
     m_enemies.add_damage(view);
@@ -285,8 +282,8 @@ void Player_control::on_view(const Player_view& view)
     for (const Report& report : m_view_reports) {
         m_reports.add(report);
     }
-    if (round_started) {
-        m_orders.start_round();
+    if (turn_started) {
+        m_orders.start_turn();
     }
     m_orders.update(*m_tiles, m_known.get_state(), view.player);
 
@@ -312,14 +309,14 @@ void Player_control::on_view(const Player_view& view)
     take_steps();
 }
 
-// What comes during the own round is no part of it. A view can skip the rounds of the others, when nobody else is left in the game.
+// What comes during the own turn is no part of it. A view can skip the turns of the others, when nobody else is left in the game.
 void Player_control::record_view(const Player_view& view)
 {
     const bool is_mine       = view.current_player == view.player;
     const bool was_mine      = m_current_player == view.player;
-    const bool is_own_round  = is_mine && was_mine && (m_turn == view.turn) && (m_round == view.round);
+    const bool is_own_turn   = is_mine && was_mine && (m_turn == view.turn);
     const bool is_in_game    = !view.players[static_cast<std::size_t>(view.player)].eliminated;
-    if (!is_own_round && is_in_game) {
+    if (!is_own_turn && is_in_game) {
         if (was_mine) {
             m_turn_recording.begin();
         }
@@ -416,7 +413,7 @@ auto Player_control::send_command(const Game_command& command) -> uint32_t
     const Unit* const          builder = (build != nullptr) ? m_known.get_state().find_unit(build->unit) : nullptr;
     if ((builder != nullptr) && (build->building != Building::none)) {
         const Game_state& state = m_known.get_state();
-        if (get_build_rounds(build->building, get_terrain_type_at(*m_tiles, state.map, builder->location)) > 0) {
+        if (get_build_turns(build->building, get_terrain_type_at(*m_tiles, state.map, builder->location)) > 0) {
             m_orders.cancel_move_to(builder->id); // its next step would end the building
         }
     }

@@ -21,7 +21,7 @@ auto Bot::is_warship(const Unit_type& type) const -> bool
         (*std::max_element(std::begin(type.attack), std::end(type.attack)) > 0);
 }
 
-// Once in a round: the ships that carry units of a transport, and the air bases, each with a warship that stays next to it
+// Once in a turn: the ships that carry units of a transport, and the air bases, each with a warship that stays next to it
 void Bot::update_escorts()
 {
     if (m_escort_serial == m_serial) {
