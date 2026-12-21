@@ -83,6 +83,7 @@ Game::Game(
     , m_units_window    {imgui_renderer, imgui_windows, m_control, tile_renderer}
     , m_cities_window   {imgui_renderer, imgui_windows, m_control, tile_renderer}
     , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer, m_map_presenter.get_fuel_range()}
+    , m_hex_info_window {imgui_renderer, imgui_windows, map_window, m_map_presenter}
 {
     m_control       .set_change_handler([this](const Control_change change) -> void { on_control_change(change); });
     m_recap         .set_change_handler([this](const Control_change change) -> void { on_change(change); });
@@ -127,13 +128,6 @@ Game::Game(
 
     m_map_window.set_hover_handler(
         [this](const std::optional<Tile_coordinate> position) -> void { m_control.set_pointed_hex(is_commanding() ? position : std::nullopt); }
-    );
-    m_map_window.set_tooltip_handler(
-        [this](const Tile_coordinate position, const glm::vec2 center, const float half_height) -> void {
-            if (m_is_playing) {
-                m_map_presenter.hover_imgui(position, center, half_height);
-            }
-        }
     );
     m_map_window.set_shift_handler(
         [this](const Shift_key shift_key) -> void {
@@ -805,18 +799,7 @@ void Game::status_imgui()
     if (!m_is_playing) {
         return;
     }
-    const std::optional<Tile_coordinate> position = m_map_window.get_hover_tile_position();
-    const Player_view* const             view     = m_source->get_view();
-    if (position.has_value() && (view != nullptr)) {
-        const Known_terrain& known_terrain = view->known_terrain;
-        const char* const    terrain_name  = known_terrain.is_known(position.value())
-            ? get_terrain_type_at(*m_source->get_tiles(), known_terrain.terrain, position.value()).name.c_str()
-            : "Not explored";
-        ImGui::Text("%s (%d, %d)", terrain_name, position.value().x, position.value().y);
-    } else {
-        ImGui::TextUnformatted("");
-    }
-    ImGui::SameLine(scaled(260.0f));
+    // The hex under the pointer is in the Hex Info window
     if (m_recap.is_open()) {
         ImGui::TextDisabled("Looking back: a right click or a key of the game goes back to now    Left click: select    Right drag: scroll    Wheel: zoom    G: grid");
         return;
@@ -843,6 +826,7 @@ void Game::hide_windows()
     m_units_window    .hide_window();
     m_cities_window   .hide_window();
     m_selection_window.hide_window();
+    m_hex_info_window .hide_window();
 }
 
 void Game::start_play()
@@ -858,6 +842,7 @@ void Game::start_play()
     m_game_window     .start();
     m_reports_window  .show_window();
     m_selection_window.show_window();
+    m_hex_info_window .show_window();
     if (is_commanding()) {
         m_messages_window.start();
     } else {

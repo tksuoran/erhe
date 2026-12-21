@@ -174,7 +174,6 @@ public:
     using Click_handler   = std::function<void(Tile_coordinate position, erhe::window::Mouse_button button)>;
     using Hover_handler   = std::function<void(std::optional<Tile_coordinate> position)>;  // when the hex under the pointer changes
     using Shift_handler   = std::function<void(Shift_key shift_key)>; // when the key changes while no text is entered; released when the window is hidden
-    using Tooltip_handler = std::function<void(Tile_coordinate position, glm::vec2 center, float half_height)>; // in the window of the application
 
     Map_window(
         erhe::commands::Commands&      commands,
@@ -211,7 +210,6 @@ public:
     void set_click_handler  (Click_handler handler);
     void set_hover_handler  (Hover_handler handler);
     void set_shift_handler  (Shift_handler handler);
-    void set_tooltip_handler(Tooltip_handler handler); // called inside the window while the pointer is on a hex
 
     // Commands
     [[nodiscard]] auto mouse_scroll_try_ready() const -> bool;
@@ -326,7 +324,6 @@ private:
     Hover_handler                 m_hover_handler;
     Shift_handler                 m_shift_handler;
     Shift_key                     m_shift_key{Shift_key::released};
-    Tooltip_handler               m_tooltip_handler;
 
     bool                          m_is_hovered    {false};
     bool                          m_is_popup_open {false};

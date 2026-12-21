@@ -47,6 +47,8 @@ erhe_target_sources_grouped(
     game/join_window.hpp
     game/map_presenter.cpp
     game/map_presenter.hpp
+    game/hex_info_window.cpp
+    game/hex_info_window.hpp
     game/messages_window.cpp
     game/messages_window.hpp
     game/oracle_window.cpp

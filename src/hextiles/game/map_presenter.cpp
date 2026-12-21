@@ -429,18 +429,6 @@ auto Map_presenter::is_standing(const Unit& unit) const -> bool
 
 namespace {
 
-// Beside the hex, on the side with more room
-void set_tooltip_position(const glm::vec2 center, const float half_height)
-{
-    const float     gap      = scaled(6.0f);
-    const bool      is_above = center.y > (0.5f * ImGui::GetIO().DisplaySize.y);
-    ImGui::SetNextWindowPos(
-        ImVec2{center.x, is_above ? (center.y - half_height - gap) : (center.y + half_height + gap)},
-        ImGuiCond_Always,
-        ImVec2{0.5f, is_above ? 1.0f : 0.0f}
-    );
-}
-
 }
 
 auto Map_presenter::get_distance(const Tile_coordinate position) const -> std::optional<int>
@@ -454,14 +442,19 @@ auto Map_presenter::get_distance(const Tile_coordinate position) const -> std::o
 
 void Map_presenter::terrain_text(const Tile_coordinate position) const
 {
-    const Known_terrain& known_terrain = m_source->get_view()->known_terrain;
+    const Known_terrain&     known_terrain = m_source->get_view()->known_terrain;
+    const std::optional<int> distance      = get_distance(position);
     if (!known_terrain.is_known(position)) {
-        ImGui::TextUnformatted("Not explored");
+        ImGui::Text("Not explored (%d, %d)", position.x, position.y);
         return;
     }
     const Tiles&        tiles   = *m_source->get_tiles();
     const Terrain_type& terrain = get_terrain_type_at(tiles, known_terrain.terrain, position);
-    ImGui::Text("%s (%d, %d)", terrain.name.c_str(), position.x, position.y);
+    if (distance.has_value()) {
+        ImGui::Text("%s (%d, %d)   Distance %d", terrain.name.c_str(), position.x, position.y, distance.value());
+    } else {
+        ImGui::Text("%s (%d, %d)", terrain.name.c_str(), position.x, position.y);
+    }
     ImGui::Text("Terrain threat %d   Move cost %d   Combat defense x%.1f", terrain.threat, terrain.move_cost, terrain.defence_bonus / 10.0);
 
     const Unit* const unit = (m_control != nullptr) ? m_control->get_selected_unit() : nullptr;
@@ -479,28 +472,17 @@ void Map_presenter::terrain_text(const Tile_coordinate position) const
     } else {
         ImGui::TextDisabled("%s takes no terrain damage on entry", unit_type.name.c_str());
     }
-}
-
-void Map_presenter::hover_imgui(const Tile_coordinate position, const glm::vec2 center, const float half_height) const
-{
-    set_tooltip_position(center, half_height);
-    if (!ImGui::BeginTooltip()) {
-        return;
-    }
-    const std::optional<int> distance = get_distance(position);
-    if (distance.has_value()) {
-        ImGui::Text("Distance %d", distance.value());
-    }
-    terrain_text(position);
     const Move_area* const area = m_source->get_move_area();
     if ((area != nullptr) && (std::find(area->fuel_risk_hexes.begin(), area->fuel_risk_hexes.end(), position) != area->fuel_risk_hexes.end())) {
         ImGui::TextColored(bad_color, "No refueling point within fuel range after entering");
     }
+}
 
-    const Attack_odds* const odds = (m_control != nullptr) ? m_control->get_pointed_odds() : nullptr;
+void Map_presenter::odds_text() const
+{
+    const Attack_odds* const  odds         = (m_control != nullptr) ? m_control->get_pointed_odds() : nullptr;
     const Terrain_odds* const terrain_odds = (m_control != nullptr) ? m_control->get_terrain_odds() : nullptr;
     if (odds != nullptr) {
-        ImGui::Separator();
         ImGui::TextUnformatted(odds->chance_text.c_str());
         ImGui::TextUnformatted(odds->left_text.c_str());
         for (const std::string* const text : {&odds->loss_text, &odds->shots_text}) {
@@ -508,21 +490,49 @@ void Map_presenter::hover_imgui(const Tile_coordinate position, const glm::vec2 
                 ImGui::TextUnformatted(text->c_str());
             }
         }
-        ImGui::TextDisabled("%s", odds->assumption_text.c_str());
-        if (!odds->notes.empty()) {
-            ImGui::TextColored(warning_color, "%s", odds->notes.front().c_str());
-        }
     } else if (terrain_odds != nullptr) {
-        ImGui::Separator();
         ImGui::TextUnformatted(terrain_odds->chance_text.c_str());
         ImGui::TextUnformatted(terrain_odds->shots_text.c_str());
-        if (terrain_odds->now != Command_result::ok) {
-            ImGui::TextColored(warning_color, "%s", terrain_odds->note.c_str());
-        } else {
-            ImGui::TextDisabled("%s", terrain_odds->note.c_str());
-        }
     }
-    ImGui::EndTooltip();
+}
+
+void Map_presenter::odds_notes_text() const
+{
+    const Attack_odds* const  odds         = (m_control != nullptr) ? m_control->get_pointed_odds() : nullptr;
+    const Terrain_odds* const terrain_odds = (m_control != nullptr) ? m_control->get_terrain_odds() : nullptr;
+    if (odds != nullptr) {
+        if (!odds->notes.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
+            ImGui::TextWrapped("%s", odds->notes.front().c_str());
+            ImGui::PopStyleColor();
+        }
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", odds->assumption_text.c_str());
+        ImGui::PopStyleColor();
+    } else if (terrain_odds != nullptr) {
+        ImGui::PushStyleColor(ImGuiCol_Text, (terrain_odds->now != Command_result::ok) ? warning_color : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", terrain_odds->note.c_str());
+        ImGui::PopStyleColor();
+    }
+}
+
+void Map_presenter::hover_imgui(const std::optional<Tile_coordinate> position) const
+{
+    if (!position.has_value() || (m_source == nullptr) || (m_source->get_view() == nullptr)) {
+        ImGui::TextDisabled("Point at a hex of the map");
+        return;
+    }
+    if (!ImGui::BeginTable("##hex_info", 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV)) {
+        return;
+    }
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    terrain_text(position.value());
+    ImGui::TableNextColumn();
+    odds_text();
+    ImGui::TableNextColumn();
+    odds_notes_text();
+    ImGui::EndTable();
 }
 
 void Map_presenter::update_markers()

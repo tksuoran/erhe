@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/game_window.hpp"
+#include "game/hex_info_window.hpp"
 #include "game/host_window.hpp"
 #include "game/join_window.hpp"
 #include "game/map_presenter.hpp"
@@ -335,6 +336,7 @@ private:
     Units_window              m_units_window;
     Cities_window             m_cities_window;
     Selection_window          m_selection_window;
+    Hex_info_window           m_hex_info_window;
 
     std::vector<std::unique_ptr<Game_key_command>> m_key_commands;
 };

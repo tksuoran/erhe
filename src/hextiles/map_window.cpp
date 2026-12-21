@@ -275,9 +275,6 @@ void Map_window::handle_mouse()
         return;
     }
     hover(io.MousePos);
-    if (m_tooltip_handler && m_hover_tile_position.has_value() && !ImGui::IsAnyMouseDown()) {
-        m_tooltip_handler(m_hover_tile_position.value(), m_hover_tile_center + get_content_position(), Tile_shape::center_y * m_projection.get_zoom());
-    }
     if (!m_click_handler || !m_hover_tile_position.has_value()) {
         return;
     }
@@ -540,11 +537,6 @@ void Map_window::set_shift_handler(Shift_handler handler)
 void Map_window::set_hover_handler(Hover_handler handler)
 {
     m_hover_handler = std::move(handler);
-}
-
-void Map_window::set_tooltip_handler(Tooltip_handler handler)
-{
-    m_tooltip_handler = std::move(handler);
 }
 
 void Map_window::draw_markers()

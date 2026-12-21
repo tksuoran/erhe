@@ -62,7 +62,7 @@ public:
 
     [[nodiscard]] auto get_products() const -> std::span<const City_product>; // those that the map shows
 
-    void hover_imgui(Tile_coordinate position, glm::vec2 center, float half_height) const;
+    void hover_imgui(std::optional<Tile_coordinate> position) const; // the hex, the odds and their notes in three columns
 
     [[nodiscard]] auto get_distance(Tile_coordinate position) const -> std::optional<int>; // from the selected unit; empty for its own hex
 
@@ -71,6 +71,8 @@ private:
     [[nodiscard]] auto is_standing  (const Unit& unit) const -> bool; // and its carrier does not slide
 
     void terrain_text      (Tile_coordinate position) const;
+    void odds_text         () const; // the numbers of an attack or a shot at the pointed hex
+    void odds_notes_text   () const;
     void update_markers    ();
     void add_range_markers ();
     void add_fuel_markers  ();
