@@ -238,6 +238,11 @@ every game. The first seat plays its 12 rounds of turn 1 before the second plays
 wins 654 and 629 of 1000 there. Small_map, where they meet in turn 8 or later, is near even (530 of 999), as is Sea (531 of 998)
 and the island map. The four land maps are fixed; the seed places the cities.
 
+With one round in every turn (`hextiles.md`), 2026-12-21, data in `logs/hextiles_balance/gen1`: the first seat wins 421 of
+799 decided games on generated maps (100 maps, 8 games each), 254 of 500 on Continent and 285 of 500 on River. At the
+first turn with attacks both seats have about 3.1 cities on every map. Generated maps and Continent are within chance;
+River still leans to the first seat, which is a property of that one map.
+
 ## Steps
 
 Each step is one commit; checks are the step's own test cases and script runs.

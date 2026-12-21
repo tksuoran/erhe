@@ -48,6 +48,10 @@ committed.
 - 2026-12-21, step 4 (`Escort_policy::warships` against `never`, 100 seeds both seats): 100 of 200 on Sea, 97 of 200
   on Fleet, where the land is connected and no transport sails. On the island map (196 seeds both seats): more cities at
   the end in 204 of 392 games, 24 decided games won and 27 lost. Even, so it stays off.
+- 2026-12-21, one round in every turn, generated maps (`Map_kind::generated`, 200 seeds both seats, 25 maps):
+  product keeping wins 384 of 400, the spread of `all_cities` 246 of 400; both stay on. Carriers 197 of 400 (one
+  carrier built in 400 games) and escorts 197 of 400 (almost no escorts formed): the generated land is connected, so
+  ships matter little there, and both stay off.
 
 ## Steps
 
