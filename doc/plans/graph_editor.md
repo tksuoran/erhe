@@ -7,6 +7,9 @@ plan holds what is not shared yet and the open questions around it.
 
 ## C7 remainder - finish the window base
 
+Unit S1 of `doc/plans/schematic_view_and_graph_shapes.md` carries this out,
+with the hooks it names.
+
 The canvas render loop (`imgui()` Begin/End, node iteration, link drawing, the
 zoom overlay), link create / delete (`handle_link_create` /
 `handle_deletions`) and the node-position helpers are still copied between the
