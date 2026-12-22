@@ -45,6 +45,7 @@ public:
     [[nodiscard]] auto get_anchor          () const -> Kit_handle_anchor;           // of the shown step
     [[nodiscard]] auto get_start_values    () const -> const Kit_parameter_values&;
     [[nodiscard]] auto get_step_values     () const -> const Kit_parameter_values&; // of the last changed step
+    [[nodiscard]] auto get_tried_values    () const -> const Kit_parameter_values&; // of the last step, a refused one included
     [[nodiscard]] auto get_step_translation() const -> glm::vec3;                   // in the piece's local frame, from the start
     [[nodiscard]] auto get_values          () const -> const Kit_parameter_values&; // shown
     [[nodiscard]] auto get_translation     () const -> glm::vec3;                   // shown
@@ -55,6 +56,7 @@ private:
     float                m_world_scale     {1.0f};
     float                m_start_reach     {0.0f};
     Kit_parameter_values m_start_values;
+    Kit_parameter_values m_tried_values;
     Kit_parameter_values m_step_values;
     glm::vec3            m_step_translation{0.0f};
     Kit_handle_anchor    m_step_anchor     {Kit_handle_anchor::opposite_held};

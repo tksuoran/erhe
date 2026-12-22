@@ -506,8 +506,8 @@ void add_roof_shapes(std::vector<Kit_shape_definition>& shapes)
         out_connectors.push_back(Kit_connector{.name = "front", .position = glm::vec3{0.0f, 0.0f,  half_z}, .outward = down, .up = glm::vec3{0.0f, 0.0f,  1.0f}});
         out_connectors.push_back(Kit_connector{.name = "back",  .position = glm::vec3{0.0f, 0.0f, -half_z}, .outward = down, .up = glm::vec3{0.0f, 0.0f, -1.0f}});
     };
-    add_line_handles(shape, "width", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.0f, 0.25f});
-    add_line_handles(shape, "depth", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.25f, 0.0f, 0.5f});
+    add_line_handles(shape, "width", Kit_axis::x, Kit_handle_span::centered, Kit_handle_place{0.5f, 0.0f, 0.25f});
+    add_line_handles(shape, "depth", Kit_axis::z, Kit_handle_span::centered, Kit_handle_place{0.25f, 0.0f, 0.5f});
     shapes.push_back(std::move(shape));
 }
 

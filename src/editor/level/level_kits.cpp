@@ -3205,6 +3205,7 @@ void Level_kits::cancel_parameter_preview()
     if (!m_parameter_preview.has_value()) {
         return;
     }
+    ERHE_VERIFY(!m_parameter_step_runs); // the step holds the preview
     Parameter_preview preview = std::move(m_parameter_preview.value());
     m_parameter_preview.reset();
     if (!preview.stepped) {
@@ -3347,6 +3348,7 @@ auto Level_kits::preview_parameters(const std::shared_ptr<erhe::scene::Node>& no
     const std::shared_ptr<Brush> shown_brush       = preview.brush;
     const Kit_parameter_values   shown_values      = preview.values;
     const glm::vec3              shown_translation = preview.translation;
+    m_parameter_step_runs = true;
     std::string refusal = show_parameter_step(preview, brush, values, translation);
     if (!refusal.empty()) {
         // K0.3: the last valid step is shown again, or the state before the drag.
@@ -3359,8 +3361,10 @@ auto Level_kits::preview_parameters(const std::shared_ptr<erhe::scene::Node>& no
             apply_preview_primitives(m_context, mesh, preview.before.primitives);
             restore_preview_lights(*mesh);
         }
+        m_parameter_step_runs = false;
         return refusal;
     }
+    m_parameter_step_runs = false;
     log_scene->trace(
         "Kit piece '{}' preview step {}: {:.3f} ms", mesh->get_name(), get_mesh_key(values),
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()
@@ -3479,7 +3483,7 @@ auto Level_kits::step_handle_drag(const float world_offset, const Kit_handle_dra
     Kit_piece_handle_drag&                   drag = m_parameter_preview.value().handle_drag.value();
     switch (drag.step(world_offset, options)) {
         case Kit_handle_step::held:    return {};
-        case Kit_handle_step::refused: return drag.get_step_values().validate();
+        case Kit_handle_step::refused: return drag.get_tried_values().validate();
         case Kit_handle_step::changed: break;
         default:                       break;
     }

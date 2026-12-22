@@ -1593,6 +1593,7 @@ private:
         std::optional<Kit_piece_handle_drag>    handle_drag; // set while a parameter handle drives the preview
     };
     std::optional<Parameter_preview> m_parameter_preview;
+    bool                             m_parameter_step_runs{false}; // a step sends messages while it holds the preview: nothing may end it there
     void begin_parameter_preview(const std::shared_ptr<erhe::scene::Mesh>& mesh, const Kit_piece_data& record);
     // Undoes the applied run; the piece and its followers stand where they stood before the drag.
     void undo_parameter_preview_run(Parameter_preview& preview);

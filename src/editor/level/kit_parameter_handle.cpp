@@ -92,6 +92,11 @@ auto c_str(const Kit_handle_anchor anchor) -> const char*
     }
 }
 
+auto has_kit_handle_anchor(const Kit_handle_span span) -> bool
+{
+    return span == Kit_handle_span::centered;
+}
+
 auto get_kit_side_axis(const Kit_side side) -> int
 {
     return static_cast<int>(static_cast<unsigned int>(side) / 2u);
@@ -100,6 +105,28 @@ auto get_kit_side_axis(const Kit_side side) -> int
 auto get_kit_side_direction(const Kit_side side) -> glm::vec3
 {
     return get_sign(side) * get_unit_axis(get_kit_side_axis(side));
+}
+
+auto Kit_handle_coordinate::get_position(const Kit_parameter_values& values, const float bounds_min, const float bounds_max) const -> float
+{
+    if (unit == Kit_handle_unit::bounds_share) {
+        return bounds_min + (value * (bounds_max - bounds_min));
+    }
+    return parameter.empty() ? value : (value * values.get_float(parameter));
+}
+
+auto from_origin(const float meters) -> Kit_handle_coordinate
+{
+    Kit_handle_coordinate coordinate{meters};
+    coordinate.unit = Kit_handle_unit::from_origin;
+    return coordinate;
+}
+
+auto from_origin(const char* const parameter, const float factor) -> Kit_handle_coordinate
+{
+    Kit_handle_coordinate coordinate = from_origin(factor);
+    coordinate.parameter = parameter;
+    return coordinate;
 }
 
 auto get_kit_handle_shape(const Kit_parameter_values& values, const erhe::math::Aabb& bounds, const std::size_t handle_index) -> std::optional<Kit_handle_shape>
@@ -131,8 +158,8 @@ auto get_kit_handle_shape(const Kit_parameter_values& values, const erhe::math::
         .axis_u       = get_unit_axis(u),
         .axis_v       = get_unit_axis(v)
     };
-    handle_shape.grip[u]    = bounds.min[u] + (handle.at[u] * size[u]);
-    handle_shape.grip[v]    = bounds.min[v] + (handle.at[v] * size[v]);
+    handle_shape.grip[u]    = handle.at[u].get_position(values, bounds.min[u], bounds.max[u]);
+    handle_shape.grip[v]    = handle.at[v].get_position(values, bounds.min[v], bounds.max[v]);
     handle_shape.grip[axis] = sign * reach;
     handle_shape.start      = handle_shape.grip;
     if (handle.kind == Kit_handle_kind::face) {
@@ -178,7 +205,7 @@ auto apply_kit_handle_drag(
         return std::nullopt;
     }
     const Kit_parameter& parameter     = shape->parameters[index.value()];
-    const bool           opposite_held = (handle.span == Kit_handle_span::centered) && (options.anchor == Kit_handle_anchor::opposite_held);
+    const bool           opposite_held = has_kit_handle_anchor(handle.span) && (options.anchor == Kit_handle_anchor::opposite_held);
     const bool           both_sides    = (handle.span != Kit_handle_span::from_base) && !opposite_held;
     const bool           proportional  = (handle.span == Kit_handle_span::proportional);
     const float          start         = start_values.get_float(handle.parameter);
@@ -210,14 +237,19 @@ auto apply_kit_handle_drag(
     return get_kit_side_direction(handle.side) * (0.5f * (value - start));
 }
 
-void add_face_handles(Kit_shape_definition& shape, const char* const name, const Kit_axis axis, const Kit_handle_condition& condition, const glm::vec3& at)
+void add_face_handle(Kit_shape_definition& shape, const char* const name, const Kit_side side, const Kit_handle_condition& condition, const Kit_handle_place& at)
+{
+    shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::face, .side = side, .span = Kit_handle_span::centered, .at = at, .condition = condition});
+}
+
+void add_face_handles(Kit_shape_definition& shape, const char* const name, const Kit_axis axis, const Kit_handle_condition& condition, const Kit_handle_place& at)
 {
     for (const Kit_side side : {get_positive_side(axis), get_negative_side(axis)}) {
-        shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::face, .side = side, .span = Kit_handle_span::centered, .at = at, .condition = condition});
+        add_face_handle(shape, name, side, condition, at);
     }
 }
 
-void add_top_face_handle(Kit_shape_definition& shape, const char* const name, const Kit_handle_condition& condition, const glm::vec3& at)
+void add_top_face_handle(Kit_shape_definition& shape, const char* const name, const Kit_handle_condition& condition, const Kit_handle_place& at)
 {
     shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::face, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = at, .condition = condition});
 }
@@ -229,21 +261,21 @@ void add_box_handles(Kit_shape_definition& shape, const char* const x_name, cons
     add_face_handles   (shape, z_name, Kit_axis::z);
 }
 
-void add_proportional_handles(Kit_shape_definition& shape, const char* const name, const std::initializer_list<Kit_side> sides, const Kit_handle_condition& condition, const glm::vec3& at)
+void add_proportional_handles(Kit_shape_definition& shape, const char* const name, const std::initializer_list<Kit_side> sides, const Kit_handle_condition& condition, const Kit_handle_place& at)
 {
     for (const Kit_side side : sides) {
         shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::face, .side = side, .span = Kit_handle_span::proportional, .at = at, .condition = condition});
     }
 }
 
-void add_line_handles(Kit_shape_definition& shape, const char* const name, const Kit_axis axis, const Kit_handle_span span, const glm::vec3& at, const Kit_handle_condition& condition)
+void add_line_handles(Kit_shape_definition& shape, const char* const name, const Kit_axis axis, const Kit_handle_span span, const Kit_handle_place& at, const Kit_handle_condition& condition)
 {
     for (const Kit_side side : {get_positive_side(axis), get_negative_side(axis)}) {
         shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::line, .side = side, .span = span, .at = at, .condition = condition});
     }
 }
 
-void add_from_base_handle(Kit_shape_definition& shape, const char* const name, const Kit_side side, const glm::vec3& at, const char* const start_parameter, const Kit_handle_condition& condition)
+void add_from_base_handle(Kit_shape_definition& shape, const char* const name, const Kit_side side, const Kit_handle_place& at, const char* const start_parameter, const Kit_handle_condition& condition)
 {
     shape.handles.push_back(
         Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::line, .side = side, .span = Kit_handle_span::from_base, .at = at, .start_parameter = start_parameter, .condition = condition}

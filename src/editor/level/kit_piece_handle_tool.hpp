@@ -79,7 +79,7 @@ public:
     static constexpr int   c_priority          {4};
     static constexpr float c_face_pick_pixels  {12.0f}; // the least width of a face handle's pick area
     static constexpr float c_line_pick_pixels  {8.0f};  // the reach of the pick around a line handle's bar
-    static constexpr float c_face_size_limit   {0.6f};  // of the face's shorter side
+    static constexpr float c_face_size_limit   {0.6f};  // of the side's shorter half; the room from the grip to its edges also limits
     static constexpr float c_min_direction_sine{0.17f}; // 10 degrees: a handle nearer to the line of sight is not shown
     // 3 degrees: a drag step nearer to the direction's vanishing point is not taken, a pixel there being a large part of the
     // distance to the piece. Below the limit above, so a handle that is only just shown still drags both ways.
@@ -150,8 +150,8 @@ private:
         glm::vec3       face           {0.0f}; // face: the center of the piece's whole side
         glm::vec3       face_u         {0.0f}; // and its halves
         glm::vec3       face_v         {0.0f};
-        float           half_size      {0.0f}; // full, as hovered and picked
-        float           idle_half_size {0.0f};
+        glm::vec2       half_sizes     {0.0f}; // full, as hovered and picked: along side_u and side_v; a line bar's is x
+        glm::vec2       idle_half_sizes{0.0f};
         float           world_per_pixel{0.0f}; // at the grip
         glm::vec3       pull           {0.0f}; // toward the eye: a handle lies on the mesh, its lines are drawn before it
     };

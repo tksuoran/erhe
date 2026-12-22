@@ -813,8 +813,8 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "small_end", glm::vec3{-0.5f * rod.length, 0.5f * rod.thickness, 0.0f}, glm::vec3{-1.0f, 0.0f, 0.0f});
             add_side_connector(out_connectors, "big_end",   glm::vec3{ 0.5f * rod.length, 0.5f * rod.thickness, 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
         };
-        add_line_handles(shape, "length", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.5f, 0.5f});
-        add_top_face_handle(shape, "thickness");
+        add_line_handles(shape, "length", Kit_axis::x, Kit_handle_span::centered, Kit_handle_place{0.5f, 0.5f, 0.3f});
+        add_top_face_handle(shape, "thickness", {}, Kit_handle_place{0.03f, 0.5f, 0.5f}); // on the ring of the small end
         shapes.push_back(std::move(shape));
     }
     {
@@ -887,7 +887,7 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(Kit_connector{.name = "top", .position = glm::vec3{0.0f, top, 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
         };
         add_proportional_handles(shape, "stem", {Kit_side::y_pos});
-        add_proportional_handles(shape, "diameter", {Kit_side::x_pos, Kit_side::x_neg}, {}, glm::vec3{0.5f, 0.67f, 0.5f});
+        add_proportional_handles(shape, "diameter", {Kit_side::x_pos, Kit_side::x_neg}, {}, Kit_handle_place{0.5f, 0.67f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1049,10 +1049,11 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(make_base_connector());
             out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, values.get_float("width"), 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
         };
-        add_top_face_handle(shape, "width");
-        add_line_handles(shape, "bore", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.5f, 0.5f});
-        add_face_handles(shape, "diameter", Kit_axis::x, Kit_handle_condition{"form", {"pulley"}});
-        add_proportional_handles(shape, "diameter", {Kit_side::x_pos, Kit_side::x_neg}, Kit_handle_condition{"form", {"sprocket"}});
+        add_top_face_handle(shape, "width", Kit_handle_condition{"form", {"pulley"}}, Kit_handle_place{from_origin("diameter", 0.3f), 0.5f, 0.5f}); // between the bore and the rim
+        add_from_base_handle(shape, "width", Kit_side::y_pos, Kit_handle_place{from_origin(0.0f), 0.5f, from_origin(0.0f)}, "", Kit_handle_condition{"form", {"sprocket"}}); // up the axis, in the hub
+        add_line_handles(shape, "bore", Kit_axis::x, Kit_handle_span::inside, Kit_handle_place{0.5f, 0.5f, 0.5f});
+        add_face_handles(shape, "diameter", Kit_axis::x, Kit_handle_condition{"form", {"pulley"}}, Kit_handle_place{0.5f, 0.1f, 0.5f}); // on a flange, beside the groove
+        add_proportional_handles(shape, "diameter", {Kit_side::x_pos, Kit_side::x_neg}, Kit_handle_condition{"form", {"sprocket"}}, Kit_handle_place{0.5f, 0.15f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1082,8 +1083,8 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, get_washer_top(values));
         };
-        add_top_face_handle(shape, "thickness", Kit_handle_condition{"form", {"flat", "toothed"}}, glm::vec3{0.875f, 0.5f, 0.5f});
-        add_proportional_handles(shape, "thickness", {Kit_side::y_pos}, Kit_handle_condition{"form", {"lock"}}, glm::vec3{0.875f, 0.5f, 0.5f});
+        add_top_face_handle(shape, "thickness", Kit_handle_condition{"form", {"flat", "toothed"}}, Kit_handle_place{0.875f, 0.5f, 0.5f});
+        add_proportional_handles(shape, "thickness", {Kit_side::y_pos}, Kit_handle_condition{"form", {"lock"}}, Kit_handle_place{from_origin("diameter", 0.75f), 0.5f, from_origin("thickness", 1.5f)}); // beside the split, where the ring is highest
         add_proportional_handles(shape, "diameter", {Kit_side::x_pos, Kit_side::x_neg}, Kit_handle_condition{"form", {"flat", "toothed"}});
         shapes.push_back(std::move(shape));
     }
@@ -1114,8 +1115,8 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
-        add_line_handles(shape, "bore", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.5f, 0.5f});
-        add_top_face_handle(shape, "height");
+        add_line_handles(shape, "bore", Kit_axis::x, Kit_handle_span::centered, Kit_handle_place{0.5f, 0.5f, 0.5f});
+        add_top_face_handle(shape, "height", {}, Kit_handle_place{from_origin("bore", 0.53f), 0.5f, 0.5f}); // on the wall beside the bore
         shapes.push_back(std::move(shape));
     }
     {
@@ -1147,8 +1148,8 @@ void add_machine_09_18_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(make_base_connector());
             add_side_connector(out_connectors, "axis", glm::vec3{0.0f, values.get_float("height"), 0.5f * values.get_float("depth")}, kit_z_axis);
         };
-        add_face_handles(shape, "width", Kit_axis::x, {}, glm::vec3{0.5f, 0.07f, 0.5f}); // the ends of the foot
-        add_face_handles(shape, "depth", Kit_axis::z, {}, glm::vec3{0.2f, 0.07f, 0.5f});
+        add_face_handles(shape, "width", Kit_axis::x, {}, Kit_handle_place{0.5f, from_origin("height", 0.12f), 0.5f}); // the ends of the foot
+        add_face_handles(shape, "depth", Kit_axis::z, {}, Kit_handle_place{from_origin("width", -0.3f), from_origin("height", 0.12f), 0.5f});
         add_proportional_handles(shape, "height", {Kit_side::y_pos});
         shapes.push_back(std::move(shape));
     }

@@ -160,20 +160,21 @@ void add_side_connector         (std::vector<Kit_connector>& out_connectors, con
 
 // Parameter handle builders (doc/editor/level_kit_shapes.md "Parameter handles"): centered faces on both sides of the
 // axis; a from_base face on +Y; both faces of X and Z and the +Y face; lines (centered or inside) on both sides crossing the other axes at at.
-void add_face_handles   (Kit_shape_definition& shape, const char* name, Kit_axis axis, const Kit_handle_condition& condition = {}, const glm::vec3& at = glm::vec3{0.5f});
-void add_top_face_handle(Kit_shape_definition& shape, const char* name, const Kit_handle_condition& condition = {}, const glm::vec3& at = glm::vec3{0.5f});
+void add_face_handle    (Kit_shape_definition& shape, const char* name, Kit_side side, const Kit_handle_condition& condition = {}, const Kit_handle_place& at = {}); // one of the two
+void add_face_handles   (Kit_shape_definition& shape, const char* name, Kit_axis axis, const Kit_handle_condition& condition = {}, const Kit_handle_place& at = {});
+void add_top_face_handle(Kit_shape_definition& shape, const char* name, const Kit_handle_condition& condition = {}, const Kit_handle_place& at = {});
 void add_box_handles    (Kit_shape_definition& shape, const char* x_name, const char* y_name, const char* z_name);
-void add_line_handles   (Kit_shape_definition& shape, const char* name, Kit_axis axis, Kit_handle_span span, const glm::vec3& at, const Kit_handle_condition& condition = {});
+void add_line_handles   (Kit_shape_definition& shape, const char* name, Kit_axis axis, Kit_handle_span span, const Kit_handle_place& at, const Kit_handle_condition& condition = {});
 // Proportional faces on the bounds sides given.
 void add_proportional_handles(
     Kit_shape_definition&           shape,
     const char*                     name,
     std::initializer_list<Kit_side> sides,
     const Kit_handle_condition&     condition = {},
-    const glm::vec3&                at        = glm::vec3{0.5f}
+    const Kit_handle_place&         at        = {}
 );
 // A from_base line along side (a reach: a height, a radius), from the base or from start_parameter's reach.
-void add_from_base_handle(Kit_shape_definition& shape, const char* name, Kit_side side, const glm::vec3& at, const char* start_parameter = "", const Kit_handle_condition& condition = {});
+void add_from_base_handle(Kit_shape_definition& shape, const char* name, Kit_side side, const Kit_handle_place& at, const char* start_parameter = "", const Kit_handle_condition& condition = {});
 
 // Derive ranges (D1.8): a float's range and step are in the parameter's default scale; an enum derives over all its values.
 [[nodiscard]] auto derive_float        (Kit_parameter parameter, float min_value, float max_value, float step) -> Kit_parameter;

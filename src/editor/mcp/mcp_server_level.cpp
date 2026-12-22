@@ -2237,6 +2237,8 @@ namespace {
     for (const Kit_handle_shape& handle_shape : handle_shapes) {
         const Kit_parameter_handle& handle    = shape.handles[handle_shape.handle_index];
         const Kit_parameter&        parameter = shape.parameters[shape.find_parameter(handle.parameter).value()];
+        const glm::vec3             direction = glm::mat3{world_from_node} * handle_shape.direction;
+        const float                 scale     = glm::length(direction);
         json entry{
             {"index",     handle_shape.handle_index},
             {"parameter", handle.parameter},
@@ -2247,7 +2249,7 @@ namespace {
             {"min",       parameter.float_min},
             {"max",       parameter.float_max},
             {"position",  vec3_json(to_world(handle_shape.grip))},
-            {"direction", vec3_json(glm::normalize(glm::mat3{world_from_node} * handle_shape.direction))}
+            {"direction", (scale > 0.0f) ? vec3_json(direction / scale) : json(nullptr)}
         };
         if (handle.kind == Kit_handle_kind::face) {
             const glm::vec3 u = handle_shape.half_extents.x * handle_shape.axis_u;
@@ -2316,7 +2318,8 @@ auto Mcp_server::query_level_piece_handles(const json& args) -> std::string
         const Kit_piece_handle_drag* const drag    = dragged.has_value() ? m_context.level_kits->get_handle_drag() : nullptr;
         reply["hovered"]  = hovered.has_value() ? json(hovered.value()) : json(nullptr);
         reply["dragging"] = dragged.has_value() ? json(dragged.value()) : json(nullptr);
-        reply["anchor"]   = (drag != nullptr) ? json(c_str(drag->get_anchor())) : json(nullptr);
+        const bool                         anchors = (drag != nullptr) && has_kit_handle_anchor(drag->get_start_values().get_shape()->handles[dragged.value()].span);
+        reply["anchor"]   = anchors ? json(c_str(drag->get_anchor())) : json(nullptr);
         std::string value_text;
         std::string change_text;
         const bool  has_readout = mesh && tool.get_readout(value_text, change_text).has_value();
@@ -2495,7 +2498,6 @@ auto Mcp_server::action_level_drag_piece_handle(const json& args) -> std::string
         {"name",        node->get_name()},
         {"index",       drag.get_handle_index()},
         {"parameter",   handle.parameter},
-        {"anchor",      c_str(drag.get_anchor())},
         {"held",        !ends},
         {"changed",     !cancels && !(drag.get_values() == drag.get_start_values())},
         {"start_value", drag.get_start_values().get_float(handle.parameter)},
@@ -2506,6 +2508,9 @@ auto Mcp_server::action_level_drag_piece_handle(const json& args) -> std::string
         {"world_aabb",  world_aabb_json(*node)},
         {"flow",        make_flow_reply(serial)}
     };
+    if (has_kit_handle_anchor(handle.span)) {
+        reply["anchor"] = c_str(drag.get_anchor());
+    }
     return make_json_content(reply).dump();
 }
 

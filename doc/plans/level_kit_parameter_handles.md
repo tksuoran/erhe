@@ -40,9 +40,14 @@ A shape lists its handles beside its parameters:
   changes the value by the factor (reach + d) / reach, the reach being that
   side's distance from the origin plane at the press; the piece never moves,
   with either anchor.
-- `at` (a `glm::vec3` in the bounds' normalized coordinates, default the
-  center): where the handle stands on the two axes other than its own, a line's
-  segment or a face's rectangle.
+- `at` (`Kit_handle_place`, default the center): where the handle stands on
+  the two axes other than its own, a line's segment or a face's rectangle; per
+  axis a share of the bounds, or meters or a factor of a parameter from the
+  origin plane (`doc/editor/level_kit_shapes.md` "Parameter handles" says when
+  to use which).
+- `start_parameter` (a `line`, optional): the `from_base` parameter at whose
+  reach the segment starts instead of the origin plane (an arch's ring
+  thickness over its rise).
 - `condition` (`Kit_handle_condition`, optional): an enum parameter and the
   values at which the entry applies (a standing and a lying barrel have their
   own); at others the handle is not shown, picked or dragged. Handle indices
@@ -102,7 +107,8 @@ plane is the bounds side within 0.1 mm; after a drag of d the side has moved
 by d and, with the returned translation applied, the opposite side stays
 (opposite held) or moves by d the other way (about the origin); a line
 handle's grip moves by d and the value by d or 2 d. A wrong declaration
-fails it.
+fails it. `grips_are_at_the_mesh` holds every grip, of a line too, to the mesh
+surface.
 
 Coverage: step 1 declares the nine starter shapes (block, wedge, cylinder,
 stairs, floor slab, wall, door wall, pillar, arch). Of the 275 length
@@ -137,9 +143,9 @@ point within 12 px, while a parameter handle has one direction and an area.
   - Idle handles are unobtrusive (ruling U4/U5): small, thin and dimmed,
     with no label or value. Hovered or dragged, a handle grows to its full
     size, takes the hover color and shows its readout.
-  - face: a rectangle in the face plane at the face's center, its sides
+  - face: a rectangle in the face plane at the entry's place, its sides
     along the face's axes, sized per meter of distance to the camera and at
-    most 60 % of the face's shorter side (idle: a smaller size and an
+    most 60 % of the face's shorter side and the room to its edges (idle: a smaller size and an
     outline only; hovered or dragged: the full size, an outline and a
     translucent fill, the outline of the whole face, and a line along the
     direction through the grip).

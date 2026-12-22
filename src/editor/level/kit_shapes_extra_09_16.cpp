@@ -1064,8 +1064,8 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
             add_base_and_top_connectors(out_connectors, form.height);
         };
         add_face_handles(shape, "length", Kit_axis::x);
-        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
-        add_line_handles(shape, "thickness", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.5f, 1.0f, 0.5f});
+        add_from_base_handle(shape, "height", Kit_side::y_pos, Kit_handle_place{0.5f, 0.5f, from_origin(0.0f)});
+        add_line_handles(shape, "thickness", Kit_axis::z, Kit_handle_span::centered, Kit_handle_place{0.5f, 0.95f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1108,11 +1108,10 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
                 add_side_connector(out_connectors, "branch", glm::vec3{0.0f, form.axis_y, -form.radius}, glm::vec3{0.0f, 0.0f, -1.0f});
             }
         };
-        add_face_handles(shape, "length", Kit_axis::x, Kit_handle_condition{"form", {"straight"}});
-        add_face_handles(shape, "length", Kit_axis::x, Kit_handle_condition{"form", {"tee"}}, glm::vec3{0.5f, 0.5f, 0.75f});
-        add_proportional_handles(shape, "length", {Kit_side::x_neg}, Kit_handle_condition{"form", {"elbow"}}, glm::vec3{0.5f, 0.5f, 0.75f});
-        add_line_handles(shape, "diameter", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.3f, 0.5f, 0.5f}, Kit_handle_condition{"form", {"straight"}});
-        shape.handles.push_back(Kit_parameter_handle{.parameter = "diameter", .kind = Kit_handle_kind::line, .side = Kit_side::z_pos, .span = Kit_handle_span::centered, .at = glm::vec3{0.3f, 0.5f, 0.5f}, .condition = Kit_handle_condition{"form", {"elbow", "tee"}}});
+        add_face_handles(shape, "length", Kit_axis::x, Kit_handle_condition{"form", {"straight", "tee"}}, Kit_handle_place{0.5f, 0.9f, from_origin(0.0f)}); // on the ring over the bore
+        add_proportional_handles(shape, "length", {Kit_side::x_neg}, Kit_handle_condition{"form", {"elbow"}}, Kit_handle_place{0.5f, 0.9f, from_origin(0.0f)});
+        add_line_handles(shape, "diameter", Kit_axis::z, Kit_handle_span::centered, Kit_handle_place{0.3f, 0.5f, 0.5f}, Kit_handle_condition{"form", {"straight"}});
+        shape.handles.push_back(Kit_parameter_handle{.parameter = "diameter", .kind = Kit_handle_kind::line, .side = Kit_side::z_pos, .span = Kit_handle_span::centered, .at = Kit_handle_place{0.3f, 0.5f, 0.5f}, .condition = Kit_handle_condition{"form", {"elbow", "tee"}}});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1144,7 +1143,7 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
-        add_top_face_handle(shape, "height");
+        add_top_face_handle(shape, "height", {}, Kit_handle_place{0.2f, 0.5f, 0.5f}); // near the rim
         add_face_handles(shape, "width", Kit_axis::x);
         shapes.push_back(std::move(shape));
     }
@@ -1177,9 +1176,13 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
-        add_face_handles(shape, "width", Kit_axis::x);
-        add_face_handles(shape, "depth", Kit_axis::z);
-        add_top_face_handle(shape, "height");
+        add_face_handles(shape, "width", Kit_axis::x, Kit_handle_condition{"form", {"table", "stool", "shelf"}}, Kit_handle_place{0.5f, 0.95f, 0.5f}); // on the top board
+        add_face_handles(shape, "width", Kit_axis::x, Kit_handle_condition{"form", {"bench"}}, Kit_handle_place{0.5f, 0.53f, 0.7f}); // on the seat
+        add_face_handles(shape, "depth", Kit_axis::z, Kit_handle_condition{"form", {"table", "stool", "shelf"}}, Kit_handle_place{0.5f, 0.95f, 0.5f});
+        add_face_handle(shape, "depth", Kit_side::z_pos, Kit_handle_condition{"form", {"bench"}}, Kit_handle_place{0.5f, 0.53f, 0.5f});
+        add_face_handle(shape, "depth", Kit_side::z_neg, Kit_handle_condition{"form", {"bench"}}, Kit_handle_place{0.5f, 0.75f, 0.5f}); // on the back rest
+        add_top_face_handle(shape, "height", Kit_handle_condition{"form", {"table", "stool", "shelf"}});
+        add_top_face_handle(shape, "height", Kit_handle_condition{"form", {"bench"}}, Kit_handle_place{0.5f, 0.5f, 0.04f}); // on the back rest
         shapes.push_back(std::move(shape));
     }
     {
@@ -1213,9 +1216,10 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "start", glm::vec3{-half_w, 0.0f, 0.0f}, glm::vec3{-1.0f, 0.0f, 0.0f});
             add_side_connector(out_connectors, "end",   glm::vec3{ half_w, 0.0f, 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
         };
-        add_face_handles(shape, "width", Kit_axis::x);
-        add_top_face_handle(shape, "height");
-        add_line_handles(shape, "depth", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.0f, 0.25f, 0.5f});
+        add_face_handles(shape, "width", Kit_axis::x, {}, Kit_handle_place{0.5f, 0.93f, 0.25f}); // on the awning
+        add_top_face_handle(shape, "height", Kit_handle_condition{"awning", {"flat", "peaked"}});
+        add_top_face_handle(shape, "height", Kit_handle_condition{"awning", {"sloped"}}, Kit_handle_place{0.5f, 0.5f, 0.05f}); // on the high edge
+        add_line_handles(shape, "depth", Kit_axis::z, Kit_handle_span::centered, Kit_handle_place{0.0f, 0.25f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1249,9 +1253,9 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
         };
-        add_face_handles(shape, "width", Kit_axis::x);
-        add_from_base_handle(shape, "wheel_radius", Kit_side::y_pos, glm::vec3{1.0f, 0.5f, 0.5f});
-        add_proportional_handles(shape, "length", {Kit_side::z_pos}, {}, glm::vec3{0.85f, 0.25f, 0.5f});
+        add_face_handles(shape, "width", Kit_axis::x, {}, Kit_handle_place{0.5f, from_origin("wheel_radius", 1.0f), from_origin(0.0f)}); // on the hubs
+        add_from_base_handle(shape, "wheel_radius", Kit_side::y_pos, Kit_handle_place{1.0f, 0.5f, from_origin("wheel_radius", 0.4f)}); // beside the hub, which has the width's grip
+        add_proportional_handles(shape, "length", {Kit_side::z_pos}, {}, Kit_handle_place{0.1f, 0.3f, 0.5f}); // on a shaft
         shapes.push_back(std::move(shape));
     }
     {
@@ -1281,8 +1285,8 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
         };
-        add_from_base_handle(shape, "radius", Kit_side::x_pos, glm::vec3{0.5f, 0.25f, 0.5f});
-        add_from_base_handle(shape, "wall_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.0f});
+        add_from_base_handle(shape, "radius", Kit_side::x_pos, Kit_handle_place{0.5f, 0.25f, 0.5f});
+        add_from_base_handle(shape, "wall_height", Kit_side::y_pos, Kit_handle_place{from_origin(0.0f), 0.5f, from_origin("radius", 0.9f)});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1310,7 +1314,7 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
         };
-        add_top_face_handle(shape, "height");
+        add_from_base_handle(shape, "height", Kit_side::y_pos, Kit_handle_place{from_origin(0.0f), 0.5f, from_origin(0.0f)});
         shapes.push_back(std::move(shape));
     }
 }

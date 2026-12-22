@@ -1911,7 +1911,8 @@ kit piece in the viewports, picks them and drags them.
   It is resolved on `Selection_message`, `Kit_layout_changed_message` and the
   `Mesh_geometry_changed_message` of the piece, which every preview step, value
   change and undo sends, so the handles follow the shown values: one whose
-  condition a change ends goes away, and a hover on it with it.
+  condition a change ends goes away, and a hover on it with it. A piece being
+  dragged stays the target at a step where no handle applies.
 - Shown in the viewports of the piece's scene whose Debug Visualization popup has
   Parameter Handles on (`Debug_visualizations_settings::parameter_handles`,
   default on), except in a mesh component mode and while the active tool places
@@ -1919,12 +1920,14 @@ kit piece in the viewports, picks them and drags them.
 - A handle has no drag, so it is neither shown nor picked, with a zero scale axis
   or while its direction is within 10 degrees of the line of sight. A face seen
   edge on has the best view for its drag and stays.
-- Idle drawing: a face's small outline at the face center, a line's segment and
-  short bar. The handle under the pointer, in that view, and the dragged one, in
+- Idle drawing: a face's small outline at the entry's place on the face, a
+  line's segment and short bar. The handle under the pointer, in that view, and the dragged one, in
   every view, are drawn at full size: outline, translucent fill, the outline of
   the whole face and a line along the direction, or the segment and full bar.
   Sizes are per meter of distance to the camera (an orthographic view uses its
-  projection's scale), a face handle at most 60 % of the face's shorter side.
+  projection's scale), a face handle at most 60 % of the face's shorter side
+  and, along each of the face's axes, at most the room from the grip to the
+  nearer edge, so it stays on the face.
   Hidden parts are drawn at the Point Handles hidden strength. The lines are
   drawn over connector indicators; the idle outline is wider than a connector's
   square, so a handle on the same spot reads as a ring around it.
@@ -5350,14 +5353,14 @@ MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
   handles of a piece, selected or not, at the values it shows ("Handle
   drags"): `piece`, `previewing` and `handles`, each with `index`,
   `parameter`, `kind`, `side` (`+x` .. `-z`), `span`, `value`, `min`, `max`,
-  world `position` and `direction`, a face's four world `corners` or a line's
+  world `position` (the grip) and `direction` (null along a zero scale), a face's four world `corners` or a line's
   world `start`; only the handles that apply at those values are listed, with the
   `index` they have in the shape whatever applies; with `viewport` (a window title of `get_viewports`) also
   `window_position`, as `mouse_drag` takes it, null when it does not project.
   Without `node_id` the state of the handle tool ("Parameter handles"): the
   target as `piece` (null for none), its `handles`, with `viewport` each
   handle's `shown` there, `hovered` and `dragging` (handle indices or null),
-  the drag's `anchor` and the `readout` (`value` and `change` as the viewport
+  the drag's `anchor` (null for a handle that is not `centered`) and the `readout` (`value` and `change` as the viewport
   shows them, `change` null outside a drag; null without a hovered or dragged
   handle).
 - `level_set_piece_handle_visualization {show, viewport}`: a view's Parameter
@@ -5374,7 +5377,7 @@ MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
   `release` or `cancel` continues it, without `index`. Any tool that may change a
   scene ends a held drag before it runs ("Parameter changes"); a save waits for
   its end. The reply: `id`, `name`,
-  `index`, `parameter`, `anchor`, `held`, `changed`, `start_value`, `value`, the
+  `index`, `parameter`, `anchor` (`centered` handles only), `held`, `changed`, `start_value`, `value`, the
   effective `parameters`, `translation` (local frame), `refusal` (why the last
   step stayed, else null), `world_aabb` and `flow` ("Flow report"; null while
   held).

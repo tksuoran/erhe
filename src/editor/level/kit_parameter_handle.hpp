@@ -2,6 +2,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -51,6 +52,29 @@ public:
     std::vector<std::string> values;
 };
 
+enum class Kit_handle_unit : unsigned int {
+    bounds_share = 0, // 0 - 1 from the bounds' minimum to their maximum
+    from_origin       // meters from the origin plane, or a factor of a parameter's value
+};
+
+// Where a handle crosses one axis (doc/editor/level_kit_shapes.md "Parameter handles").
+class Kit_handle_coordinate
+{
+public:
+    Kit_handle_coordinate(const float share = 0.5f) : value{share} {}
+
+    [[nodiscard]] auto get_position(const Kit_parameter_values& values, float bounds_min, float bounds_max) const -> float;
+
+    Kit_handle_unit unit {Kit_handle_unit::bounds_share};
+    float           value{0.5f};
+    std::string     parameter; // from_origin: a float parameter in meters value is the factor of; none: value is in meters
+};
+
+using Kit_handle_place = std::array<Kit_handle_coordinate, 3>;
+
+[[nodiscard]] auto from_origin(float meters) -> Kit_handle_coordinate;
+[[nodiscard]] auto from_origin(const char* parameter, float factor) -> Kit_handle_coordinate;
+
 class Kit_parameter_handle
 {
 public:
@@ -58,7 +82,7 @@ public:
     Kit_handle_kind kind           {Kit_handle_kind::face};
     Kit_side        side           {};                  // the local direction in which the value grows
     Kit_handle_span span           {Kit_handle_span::centered};
-    glm::vec3       at             {0.5f};              // where it crosses the other two axes, in the bounds' 0 - 1 coordinates
+    Kit_handle_place at;                                // where it crosses the other two axes; the own axis is not read
     std::string     start_parameter;                    // line: starts at this from_base parameter's reach, not at the origin plane
     Kit_handle_condition condition;
 };
@@ -85,6 +109,9 @@ public:
     Kit_handle_snap   snap     {Kit_handle_snap::off};
     float             snap_step{0.0f};
 };
+
+// Whether a handle of the span has an anchor to choose (Kit_handle_drag_options::anchor).
+[[nodiscard]] auto has_kit_handle_anchor(Kit_handle_span span) -> bool;
 
 [[nodiscard]] auto get_kit_side_axis     (Kit_side side) -> int;
 [[nodiscard]] auto get_kit_side_direction(Kit_side side) -> glm::vec3;

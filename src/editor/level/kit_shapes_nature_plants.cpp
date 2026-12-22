@@ -1725,7 +1725,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.randomness      = Kit_randomness::seeded;
         shape.detail_response = Kit_detail_response::scaled;
         shape.generator       = generate_leaf_plant;
-        add_proportional_handles(shape, "height", {Kit_side::y_pos});
+        add_proportional_handles(shape, "height", {Kit_side::y_pos}, {}, Kit_handle_place{0.4f, 0.5f, from_origin(0.0f)});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1757,7 +1757,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.randomness      = Kit_randomness::seeded;
         shape.detail_response = Kit_detail_response::scaled;
         shape.generator       = generate_palm_clump;
-        add_proportional_handles(shape, "height", {Kit_side::y_pos});
+        add_proportional_handles(shape, "height", {Kit_side::y_pos}, {}, Kit_handle_place{0.3f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {

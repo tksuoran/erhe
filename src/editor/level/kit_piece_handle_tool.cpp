@@ -294,7 +294,9 @@ void Kit_piece_handle_tool::update_target()
         return;
     }
     get_kit_handle_shapes(m_values, mesh_local_bounds(*mesh), m_handle_shapes);
-    if (m_handle_shapes.empty()) {
+    // A live drag keeps its target at a step where no handle applies: this runs inside the step's own message.
+    const bool dragged = is_pointer_drag_live() && (level_kits->get_preview_node() == mesh);
+    if (m_handle_shapes.empty() && !dragged) {
         set_target({});
         on_handles_hidden();
         return;
@@ -561,19 +563,24 @@ auto Kit_piece_handle_tool::make_view_handle(
     const float idle_share = (style.parameter_handle_hover_size > 0.0f)
         ? std::clamp(style.parameter_handle_idle_size / style.parameter_handle_hover_size, 0.0f, 1.0f)
         : 0.0f;
-    result.half_size = style.parameter_handle_hover_size * size_distance;
+    result.half_sizes = glm::vec2{style.parameter_handle_hover_size * size_distance};
     if (result.kind == Kit_handle_kind::face) {
         result.side_u    = axis_u / scale_u;
         result.side_v    = axis_v / scale_v;
         result.face      = glm::vec3{world_from_node * glm::vec4{handle_shape.side_center, 1.0f}};
         result.face_u    = handle_shape.half_extents.x * axis_u;
         result.face_v    = handle_shape.half_extents.y * axis_v;
-        result.half_size = std::min(result.half_size, c_face_size_limit * std::min(glm::length(result.face_u), glm::length(result.face_v)));
+        // The grip stands at the entry's place, not at the side's center: the rectangle stays on the side.
+        const glm::vec3 from_center = handle_shape.grip - handle_shape.side_center;
+        const glm::vec2 across_side = glm::abs(glm::vec2{glm::dot(from_center, handle_shape.axis_u), glm::dot(from_center, handle_shape.axis_v)});
+        const glm::vec2 room        = glm::max(handle_shape.half_extents - across_side, glm::vec2{0.0f}) * glm::vec2{scale_u, scale_v};
+        const float     limit       = c_face_size_limit * std::min(glm::length(result.face_u), glm::length(result.face_v));
+        result.half_sizes = glm::min(glm::min(result.half_sizes, glm::vec2{limit}), room);
     } else {
         result.start  = glm::vec3{world_from_node * glm::vec4{handle_shape.start, 1.0f}};
         result.side_u = (sine > 1.0e-4f) ? (across / sine) : (axis_u / scale_u);
     }
-    result.idle_half_size = idle_share * result.half_size;
+    result.idle_half_sizes = idle_share * result.half_sizes;
     return result;
 }
 
@@ -657,7 +664,7 @@ auto Kit_piece_handle_tool::pick_analytic_hover(
             continue;
         }
         const View_handle& handle     = view_handle.value();
-        const glm::vec3    u          = handle.half_size * handle.side_u;
+        const glm::vec3    u          = handle.half_sizes.x * handle.side_u;
         const float        previous_t = best_t;
         const auto keep_margin = [&]() {
             if (best_t < previous_t) {
@@ -669,7 +676,7 @@ auto Kit_piece_handle_tool::pick_analytic_hover(
             keep_margin();
             continue;
         }
-        const glm::vec3 v           = handle.half_size * handle.side_v;
+        const glm::vec3 v           = handle.half_sizes.y * handle.side_v;
         const glm::vec3 normal      = glm::cross(handle.side_u, handle.side_v);
         const float     normal_dot  = glm::dot(normal, normal);
         const float     denominator = glm::dot(normal, ray_direction);
@@ -679,7 +686,7 @@ auto Kit_piece_handle_tool::pick_analytic_hover(
             // The coordinates along the sides, which a sheared piece does not keep perpendicular.
             const float     a      = glm::dot(glm::cross(offset, handle.side_v), normal) / normal_dot;
             const float     b      = glm::dot(glm::cross(handle.side_u, offset), normal) / normal_dot;
-            if ((t > 0.0f) && (t < best_t) && (std::abs(a) <= handle.half_size) && (std::abs(b) <= handle.half_size)) {
+            if ((t > 0.0f) && (t < best_t) && (std::abs(a) <= handle.half_sizes.x) && (std::abs(b) <= handle.half_sizes.y)) {
                 best_t      = t;
                 best_handle = handle.index;
             }
@@ -764,9 +771,9 @@ void Kit_piece_handle_tool::tool_render(const Render_context& context)
         pull = handle.pull;
         const glm::vec4& color = style.parameter_handle_idle_color;
         const float      width = style.parameter_handle_idle_width;
-        const glm::vec3  u     = handle.idle_half_size * handle.side_u;
+        const glm::vec3  u     = handle.idle_half_sizes.x * handle.side_u;
         if (handle.kind == Kit_handle_kind::face) {
-            add_rectangle(color, width, handle.grip, u, handle.idle_half_size * handle.side_v);
+            add_rectangle(color, width, handle.grip, u, handle.idle_half_sizes.y * handle.side_v);
             return;
         }
         add_line(faded(color, c_idle_segment_strength), width, handle.start, handle.grip);
@@ -776,14 +783,14 @@ void Kit_piece_handle_tool::tool_render(const Render_context& context)
         pull = handle.pull;
         const glm::vec4& color = style.parameter_handle_hover_color;
         const float      width = style.parameter_handle_hover_width;
-        const glm::vec3  u     = handle.half_size * handle.side_u;
+        const glm::vec3  u     = handle.half_sizes.x * handle.side_u;
         if (handle.kind == Kit_handle_kind::line) {
             add_line(color, width, handle.start, handle.grip);
             add_line(color, width, handle.grip - u, handle.grip + u);
             return;
         }
-        const glm::vec3 v = handle.half_size * handle.side_v;
-        const glm::vec3 d = (c_direction_line_length * handle.half_size) * handle.direction;
+        const glm::vec3 v = handle.half_sizes.y * handle.side_v;
+        const glm::vec3 d = (c_direction_line_length * std::max(handle.half_sizes.x, handle.half_sizes.y)) * handle.direction;
         add_rectangle(color, style.parameter_handle_idle_width, handle.face, handle.face_u, handle.face_v);
         add_rectangle(color, width, handle.grip, u, v);
         add_line(color, width, handle.grip - d, handle.grip + d);

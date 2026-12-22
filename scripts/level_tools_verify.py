@@ -23283,6 +23283,20 @@ def check_piece_handles(editor):
     check("snap 0.25: the height lands on a multiple of the step, with snap_mode relative on the start plus multiples",
           (abs(snaps[0] / 0.25 - round(snaps[0] / 0.25)) < tight) and (abs((snaps[1] - start["height"]) / 0.25 - 1.0) < tight), json.dumps([start["height"], snaps]))
 
+    # The anchor is named where it has an effect; a zero scale axis leaves a handle along it no direction.
+    raised = drag(block, "height", "+y", offset=0.2)
+    step("undo")
+    widened = drag(block, "width", "+x", offset=0.2)
+    step("undo")
+    check("the drag's reply names the anchor of a centered handle only", ("anchor" not in raised) and (widened["anchor"] == "opposite_held"), json.dumps([raised.get("anchor"), widened.get("anchor")]))
+    flat = place("basic.block", "flat block", [0.0, 0.0, 16.0])
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": flat, "scale": [0.0, 1.0, 1.0]})
+    editor.wait_idle()
+    flat_directions = {h["side"]: h["direction"] for h in handles(flat)}
+    check("a block of zero scale along X: its X handles have no direction, the others theirs, and a drag is refused",
+          (flat_directions["+x"] is None) and (flat_directions["-x"] is None) and close(flat_directions["+y"], [0.0, 1.0, 0.0], tight) and
+          (call_error(editor, "level_drag_piece_handle", {"scene_name": scene, "node_id": flat, "index": 0, "offset": 0.1}) is not None), json.dumps(flat_directions))
+
     # A turned, scaled piece under a turned parent: the offset is in world meters, the move in the piece's frame.
     parent = editor.call("create_node", {"scene_name": scene, "name": "handle parent"})["node_id"]
     child = place("basic.block", "parented block", [0.0, 0.0, 12.0])
@@ -23973,9 +23987,11 @@ def check_piece_handle_pointer_drag(editor):
         {"shape": "basic.stairs",           "position": [40.0, 0.0, 0.0], "name": "drag stairs", "parameters": {"rise": 1.5}},
         {"shape": "architecture.door_wall", "position": [60.0, 0.0, 0.0], "name": "drag door wall"},
         {"shape": "basic.block",            "position": [80.0, 0.0, 0.0], "name": "drag host", "parameters": {"width": 2.0, "height": 3.0}},
-        {"shape": "nature.rock",            "position": [100.0, 0.0, 0.0], "name": "drag rock", "rotation_xyzw": turn}]})["pieces"]
+        {"shape": "nature.rock",            "position": [100.0, 0.0, 0.0], "name": "drag rock", "rotation_xyzw": turn},
+        {"shape": "industrial.pipe",        "position": [120.0, 0.0, 0.0], "name": "drag tee", "parameters": {"form": "tee", "length": 6.0}},
+        {"shape": "basic.wedge",            "position": [140.0, 0.0, 0.0], "name": "drag wedge", "parameters": {"rise": 1.0}}]})["pieces"]
     editor.wait_idle()
-    block, scaled, stairs, door_wall, host, rock = [p["id"] for p in made]
+    block, scaled, stairs, door_wall, host, rock, tee, wedge = [p["id"] for p in made]
     editor.call("set_node_transform", {"scene_name": scene, "node_id": scaled, "scale": [2.0, 1.0, 1.0]})
     editor.wait_idle()
     corners = [[x, y, z] for x in (-1.3, 1.3) for y in (0.0, 2.2) for z in (-1.3, 1.3)]
@@ -24317,6 +24333,34 @@ def check_piece_handle_pointer_drag(editor):
           close(handle_of(scaled, "width", "-x")["position"], far_side["position"], tight), json.dumps([motion, now["value"]]))
     release()
     check("its release records one entry", undo_depth(editor) == depth + 1, "")
+
+    # Handles off their side's center: a tee's end, on the axis of the run and not of the branch; a wedge's low edge.
+    view = frame(tee, [5.0, 3.0, 6.0], [120.0, 0.0, 0.0], [[x, y, z] for x in (-3.3, 3.3) for y in (0.0, 0.6) for z in (-1.0, 1.0)])
+    depth = undo_depth(editor)
+    end, other_end = handle_of(tee, "length", "+x"), handle_of(tee, "length", "-x")
+    _, _, motion = pull(end, 0.5)
+    now = handle_of(tee, "length", "+x")
+    check("a pointer drag of a tee's end, whose place is the run's axis: the grip at z = 0 follows the pointer, the other end stays",
+          (abs(end["position"][2]) < tight) and (abs(motion - 0.5) < 0.05) and (abs(now["value"] - 6.0 - motion) < loose) and
+          close(now["position"], [end["position"][0] + now["value"] - 6.0, end["position"][1], end["position"][2]], tight) and
+          close(handle_of(tee, "length", "-x")["position"], other_end["position"], tight), json.dumps([motion, now["value"], end["position"], now["position"]]))
+    picture("tee_off_center_drag")
+    release()
+    check("its release records one entry", undo_depth(editor) == depth + 1, "")
+    view = frame(wedge, [2.0, 3.0, 5.0], [140.0, 0.0, 0.0], corners)
+    low_edge = handle_of(wedge, "run", "+z")
+    at = low_edge["position"]
+    room = at[1] - min(corner[1] for corner in low_edge["corners"])
+    hovers = {}
+    for name, lift in (("grip", 0.0), ("inside", 0.8 * room), ("below", -room - 0.06), ("above", room + 0.06)):
+        move_to(window_point(view, [at[0], at[1] + lift, at[2]]))
+        hovers[name] = tool()["hovered"]
+    check("the run handle by a wedge's low edge is picked at its grip and in the room to the edge, not beyond",
+          (0.0 < room < 0.1) and (hovers["grip"] == low_edge["index"]) and (hovers["inside"] == low_edge["index"]) and (hovers["below"] is None) and (hovers["above"] is None), json.dumps([room, hovers]))
+    picture("wedge_edge_handle")
+    _, _, motion = pull(low_edge, 0.4)
+    check("and is dragged by the pointer's motion", abs(handle_of(wedge, "run", "+z")["value"] - low_edge["value"] - motion) < loose, json.dumps(motion))
+    release()
 
     # Stairs: the step count follows the rise, in the mesh and in the Properties rows.
     view = frame(stairs, [4.0, 3.0, 5.0], [40.0, 0.0, 0.0], [[-1.0, 0.0, -2.0], [1.0, 0.0, 2.0], [0.0, 2.4, 0.0]])

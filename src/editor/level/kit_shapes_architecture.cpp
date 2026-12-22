@@ -774,10 +774,10 @@ void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes)
         set_wall_run_flow(shape, "thickness");
         add_face_handles(shape, "length", Kit_axis::x);
         add_top_face_handle(shape, "height");
-        add_face_handles(shape, "thickness", Kit_axis::z, {}, glm::vec3{0.12f, 0.5f, 0.5f}); // beside the opening
+        add_face_handles(shape, "thickness", Kit_axis::z, {}, Kit_handle_place{0.12f, 0.5f, 0.5f}); // beside the opening
         // On the front face: the width a quarter up, clear of the gizmo arrows at the base; the height up the opening's middle.
-        add_line_handles(shape, "opening_width", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.25f, 1.0f});
-        add_from_base_handle(shape, "opening_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
+        add_line_handles(shape, "opening_width", Kit_axis::x, Kit_handle_span::inside, Kit_handle_place{0.5f, 0.25f, 1.0f});
+        add_from_base_handle(shape, "opening_height", Kit_side::y_pos, Kit_handle_place{0.5f, 0.5f, 1.0f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -814,7 +814,7 @@ void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes)
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
         // The width on X only: a round pillar's Z extent is the width at segment counts divisible by four alone.
-        add_face_handles   (shape, "width", Kit_axis::x);
+        add_face_handles(shape, "width", Kit_axis::x, {}, Kit_handle_place{0.5f, from_origin("width", 0.12f), 0.5f}); // on the base
         add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
@@ -854,10 +854,10 @@ void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes)
             add_base_and_top_connectors(out_connectors, values.get_float("rise") + thickness);
         };
         // On the front face: the span along the base, the rise up the middle to the crown, the ring above it.
-        add_line_handles(shape, "span", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.0f, 1.0f});
-        add_from_base_handle(shape, "rise", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
-        add_from_base_handle(shape, "thickness", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f}, "rise");
-        add_face_handles(shape, "depth", Kit_axis::z, {}, glm::vec3{0.05f, 0.1f, 0.5f}); // on a foot
+        add_line_handles(shape, "span", Kit_axis::x, Kit_handle_span::centered, Kit_handle_place{0.5f, 0.0f, 1.0f});
+        add_from_base_handle(shape, "rise", Kit_side::y_pos, Kit_handle_place{0.5f, 0.5f, 1.0f});
+        add_from_base_handle(shape, "thickness", Kit_side::y_pos, Kit_handle_place{0.5f, 0.5f, 1.0f}, "rise");
+        add_face_handles(shape, "depth", Kit_axis::z, {}, Kit_handle_place{0.05f, 0.1f, 0.5f}); // on a foot
         shapes.push_back(std::move(shape));
     }
     add_classical_shapes(shapes);

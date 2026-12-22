@@ -5,6 +5,7 @@
 #include "level/kit_shape.hpp"
 #include "level/kit_shapes.hpp"
 
+#include "erhe_geometry/geometry.hpp"
 #include "erhe_math/aabb.hpp"
 
 #include <fmt/format.h>
@@ -12,8 +13,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -177,7 +181,7 @@ TEST(Kit_parameter_handle, starter_shapes_declare_handles)
     EXPECT_EQ(get_shape("architecture.arch").handles.size(), 6u);
 }
 
-// Every handle names a float parameter in meters (and a line's start parameter one too).
+// Every handle names a float parameter in meters (as do a line's start and a place).
 TEST(Kit_parameter_handle, handles_name_length_parameters)
 {
     for (const Kit_shape_definition& shape : get_library().get_shapes()) {
@@ -185,6 +189,13 @@ TEST(Kit_parameter_handle, handles_name_length_parameters)
             std::vector<std::string> names{handle.parameter};
             if (!handle.start_parameter.empty()) {
                 names.push_back(handle.start_parameter);
+            }
+            for (const editor::Kit_handle_coordinate& coordinate : handle.at) {
+                if (coordinate.unit == editor::Kit_handle_unit::bounds_share) {
+                    EXPECT_TRUE((coordinate.value >= 0.0f) && (coordinate.value <= 1.0f) && coordinate.parameter.empty()) << shape.id << " " << handle.parameter;
+                } else if (!coordinate.parameter.empty()) {
+                    names.push_back(coordinate.parameter);
+                }
             }
             for (const std::string& name : names) {
                 const std::optional<std::size_t> index = shape.find_parameter(name);
@@ -194,9 +205,6 @@ TEST(Kit_parameter_handle, handles_name_length_parameters)
             }
             EXPECT_TRUE(handle.start_parameter.empty() || (handle.kind == Kit_handle_kind::line)) << shape.id << " " << handle.parameter;
             EXPECT_TRUE((handle.span != Kit_handle_span::proportional) || (handle.kind == Kit_handle_kind::face)) << shape.id << " " << handle.parameter;
-            for (int axis = 0; axis < 3; ++axis) {
-                EXPECT_TRUE((handle.at[axis] >= 0.0f) && (handle.at[axis] <= 1.0f)) << shape.id << " " << handle.parameter;
-            }
         }
     }
 }
@@ -392,13 +400,25 @@ TEST(Kit_parameter_handle, proportional_mapping)
 TEST(Kit_parameter_handle, face_place_on_its_side)
 {
     Kit_shape_definition block = get_shape("basic.block");
-    block.handles = {Kit_parameter_handle{.parameter = "width", .side = Kit_side::x_pos, .at = glm::vec3{0.0f, 0.25f, 1.0f}}};
-    const Kit_parameter_values values = defaults(block);
-    const std::optional<Kit_handle_shape> shape = editor::get_kit_handle_shape(values, editor::get_kit_geometry_bounds(values), 0);
+    block.handles = {Kit_parameter_handle{.parameter = "width", .side = Kit_side::x_pos, .at = editor::Kit_handle_place{0.0f, 0.25f, 1.0f}}};
+    Kit_parameter_values values = defaults(block);
+    std::optional<Kit_handle_shape> shape = editor::get_kit_handle_shape(values, editor::get_kit_geometry_bounds(values), 0);
     ASSERT_TRUE(shape.has_value());
     EXPECT_EQ(shape.value().grip,         glm::vec3(0.5f, 0.25f, 0.5f));
     EXPECT_EQ(shape.value().side_center,  glm::vec3(0.5f, 0.5f,  0.0f));
     EXPECT_EQ(shape.value().half_extents, glm::vec2(0.5f, 0.5f));
+
+    // A share follows the bounds, meters stay, a factor follows its parameter.
+    ASSERT_TRUE(values.set_float("height", 4.0f) && values.set_float("depth", 3.0f));
+    const auto grip_at = [&](const editor::Kit_handle_place& place) -> glm::vec3 {
+        block.handles.front().at = place;
+        shape = editor::get_kit_handle_shape(values, editor::get_kit_geometry_bounds(values), 0);
+        EXPECT_TRUE(shape.has_value());
+        return shape.value_or(Kit_handle_shape{}).grip;
+    };
+    EXPECT_EQ(grip_at({0.5f, 0.25f, 1.0f}), glm::vec3(0.5f, 1.0f, 1.5f));
+    EXPECT_EQ(grip_at({0.5f, editor::from_origin(0.25f), editor::from_origin(0.0f)}), glm::vec3(0.5f, 0.25f, 0.0f));
+    EXPECT_EQ(grip_at({0.5f, editor::from_origin("height", 0.75f), editor::from_origin("depth", -0.25f)}), glm::vec3(0.5f, 3.0f, -0.75f));
 }
 
 // A drag begins only with a handle that applies at the piece's values.
@@ -617,6 +637,275 @@ TEST(Kit_parameter_handle, drag_state)
     const Kit_parameter_values shown = drag_state.get_values();
     EXPECT_EQ(drag_state.step(0.1f, {}), Kit_handle_step::refused);
     EXPECT_TRUE(drag_state.get_values() == shown);
+    EXPECT_TRUE(drag_state.get_step_values() == shown);
+    EXPECT_FALSE(drag_state.get_tried_values().validate().empty());
+}
+
+// The distance from p to a planar polygon, a concave one too.
+auto polygon_distance(const std::vector<glm::vec3>& points, const glm::vec3& p) -> float
+{
+    const std::size_t count    = points.size();
+    glm::vec3         normal   {0.0f};
+    float             distance = std::numeric_limits<float>::max();
+    for (std::size_t i = 0; i < count; ++i) {
+        const glm::vec3& a              = points[i];
+        const glm::vec3& b              = points[(i + 1) % count];
+        const glm::vec3  ab             = b - a;
+        const float      length_squared = glm::dot(ab, ab);
+        const float      t              = (length_squared > 0.0f) ? std::clamp(glm::dot(p - a, ab) / length_squared, 0.0f, 1.0f) : 0.0f;
+        distance = std::min(distance, glm::distance(p, a + (t * ab)));
+        normal  += glm::cross(a - points[0], b - points[0]);
+    }
+    const float area = glm::length(normal);
+    if (!(area > 1.0e-12f)) {
+        return distance;
+    }
+    normal /= area;
+    const glm::vec3 on_plane = p - (glm::dot(p - points[0], normal) * normal);
+    const glm::vec3 u        = glm::normalize(glm::cross(normal, (std::abs(normal.x) < 0.8f) ? glm::vec3{1.0f, 0.0f, 0.0f} : glm::vec3{0.0f, 1.0f, 0.0f}));
+    const glm::vec3 v        = glm::cross(normal, u);
+    bool inside = false;
+    for (std::size_t i = 0; i < count; ++i) {
+        const glm::vec3 from_a = points[i] - on_plane;
+        const glm::vec3 from_b = points[(i + 1) % count] - on_plane;
+        const glm::vec2 a{glm::dot(from_a, u), glm::dot(from_a, v)};
+        const glm::vec2 b{glm::dot(from_b, u), glm::dot(from_b, v)};
+        if (((a.y > 0.0f) != (b.y > 0.0f)) && ((a.x + ((b.x - a.x) * (-a.y / (b.y - a.y)))) > 0.0f)) {
+            inside = !inside;
+        }
+    }
+    return inside ? std::min(distance, glm::distance(p, on_plane)) : distance;
+}
+
+// The mesh of a value set as the grip checks read it.
+class Grip_mesh
+{
+public:
+    explicit Grip_mesh(const Kit_parameter_values& values)
+        : bounds{editor::get_kit_geometry_bounds(values)}
+    {
+        const std::unique_ptr<GEO::Mesh> mesh = generate(values);
+        for (const GEO::index_t facet : mesh->facets) {
+            std::vector<glm::vec3>& points = facets.emplace_back();
+            for (const GEO::index_t corner : mesh->facets.corners(facet)) {
+                const GEO::vec3f point = erhe::geometry::get_pointf(mesh->vertices, mesh->facet_corners.vertex(corner));
+                points.emplace_back(point.x, point.y, point.z);
+            }
+        }
+    }
+
+    [[nodiscard]] auto get_distance(const glm::vec3& p) const -> float
+    {
+        float distance = std::numeric_limits<float>::max();
+        for (const std::vector<glm::vec3>& facet : facets) {
+            distance = std::min(distance, polygon_distance(facet, p));
+        }
+        return distance;
+    }
+
+    erhe::math::Aabb                    bounds;
+    std::vector<std::vector<glm::vec3>> facets;
+};
+
+// How far a handle's grip is from the mesh, in shares of the bounds' diagonal.
+auto get_grip_error(const Kit_parameter_values& values, const std::size_t handle_index, const Grip_mesh& mesh) -> float
+{
+    const std::optional<Kit_handle_shape> shape = editor::get_kit_handle_shape(values, mesh.bounds, handle_index);
+    EXPECT_TRUE(shape.has_value()) << values.get_shape()->id << " handle " << handle_index << " at " << values.to_canonical_text();
+    return shape.has_value() ? (mesh.get_distance(shape.value().grip) / glm::length(mesh.bounds.diagonal())) : std::numeric_limits<float>::max();
+}
+
+// The value sets of the grip test: those of the bounds tests, and from the defaults each float parameter at its range ends and
+// each enum parameter at its values, one at a time.
+auto grip_value_sets(const Kit_shape_definition& shape, const Kit_parameter_handle& handle) -> std::vector<Kit_parameter_values>
+{
+    std::vector<Kit_parameter_values> sets = handle_value_sets(shape, handle);
+    std::vector<std::string>          forms = handle.condition.values;
+    if (forms.empty()) {
+        forms.emplace_back();
+    }
+    const auto add = [&sets](const Kit_parameter_values& values) {
+        if (values.validate().empty()) {
+            sets.push_back(values);
+        }
+    };
+    for (const std::string& form : forms) {
+        Kit_parameter_values base = defaults(shape);
+        if (!form.empty()) {
+            EXPECT_TRUE(base.set_enum(handle.condition.parameter, form)) << shape.id << " " << form;
+        }
+        for (const Kit_parameter& parameter : shape.parameters) {
+            Kit_parameter_values values = base;
+            if (parameter.type == editor::Kit_parameter_type::float_value) {
+                for (const float value : {parameter.float_min, parameter.float_max}) {
+                    EXPECT_TRUE(values.set_float(parameter.name, value)) << shape.id << " " << parameter.name;
+                    add(values);
+                }
+            } else if ((parameter.type == editor::Kit_parameter_type::enum_value) && (parameter.name != handle.condition.parameter)) {
+                for (const std::string& value : parameter.enum_values) {
+                    EXPECT_TRUE(values.set_enum(parameter.name, value)) << shape.id << " " << parameter.name;
+                    add(values);
+                }
+            }
+        }
+    }
+    return sets;
+}
+
+// The most a grip is from the mesh, in shares of the bounds' diagonal. A nominal line's value is a size the mesh varies about,
+// and a proportional face stands on the bounds of a grown or rounded form.
+constexpr float c_face_grip_limit         = 0.075f;
+constexpr float c_line_grip_limit         = 0.1f;
+constexpr float c_proportional_grip_limit = 0.15f;
+
+auto get_grip_limit(const Kit_parameter_handle& handle) -> float
+{
+    if (handle.span == Kit_handle_span::proportional) {
+        return c_proportional_grip_limit;
+    }
+    return (handle.kind == Kit_handle_kind::line) ? c_line_grip_limit : c_face_grip_limit;
+}
+
+// A handle that is off the mesh by design at some values.
+class Grip_exception
+{
+public:
+    const char* shape;
+    const char* parameter;
+    const char* form_parameter; // an enum parameter and the value the exception holds at; empty: every value
+    const char* form;
+    const char* reason;
+};
+
+constexpr std::array c_grip_exceptions{
+    Grip_exception{"machine.bearing",       "bore",   "",     "",         "the mesh caps the bore at a share of the diameter; the grip states the value"},
+    Grip_exception{"machine.pulley",        "bore",   "",     "",         "the mesh caps the bore at a share of the diameter; the grip states the value"},
+    Grip_exception{"industrial.antenna",    "height", "form", "whip",     "a whip's rod leans away from the mast's line; the grip states the value"},
+};
+
+// A grip stands at the mesh, so that it reads as a part of the piece, at every form, size and proportion.
+TEST(Kit_parameter_handle, grips_are_at_the_mesh)
+{
+    std::size_t checked_handles = 0;
+    std::array<bool, c_grip_exceptions.size()> exception_met{};
+    for (const Kit_shape_definition& shape : get_library().get_shapes()) {
+        std::map<std::string, Grip_mesh> meshes;
+        for (std::size_t i = 0, end = shape.handles.size(); i < end; ++i) {
+            const Kit_parameter_handle& handle = shape.handles[i];
+            float       worst = 0.0f;
+            std::string worst_values;
+            const float limit = get_grip_limit(handle);
+            for (const Kit_parameter_values& values : grip_value_sets(shape, handle)) {
+                const std::string text  = values.to_canonical_text();
+                const float       error = get_grip_error(values, i, meshes.try_emplace(text, values).first->second);
+                const auto exception = std::find_if(c_grip_exceptions.begin(), c_grip_exceptions.end(), [&](const Grip_exception& entry) -> bool {
+                    return (shape.id == entry.shape) && (handle.parameter == entry.parameter) &&
+                        ((entry.form_parameter[0] == '\0') || (values.get_enum(entry.form_parameter) == entry.form));
+                });
+                if (exception != c_grip_exceptions.end()) {
+                    if (error > limit) {
+                        exception_met[static_cast<std::size_t>(exception - c_grip_exceptions.begin())] = true;
+                    }
+                    continue;
+                }
+                if (error > worst) {
+                    worst        = error;
+                    worst_values = text;
+                }
+            }
+            ++checked_handles;
+            EXPECT_LE(worst, limit) << shape.id << " " << i << " " << handle.parameter << " " << editor::c_str(handle.kind) << " " << editor::c_str(handle.span) << " " << editor::c_str(handle.side) << " at " << worst_values;
+        }
+    }
+    for (std::size_t i = 0; i < c_grip_exceptions.size(); ++i) {
+        EXPECT_TRUE(exception_met[i]) << c_grip_exceptions[i].shape << " " << c_grip_exceptions[i].parameter << " needs no exception";
+    }
+    EXPECT_GE(checked_handles, 200u);
+}
+
+// Two handles at one place could not be told apart by the pointer.
+TEST(Kit_parameter_handle, grips_are_apart)
+{
+    for (const Kit_shape_definition& shape : get_library().get_shapes()) {
+        std::vector<Kit_parameter_values> sets{defaults(shape)};
+        for (const Kit_parameter& parameter : shape.parameters) {
+            if (parameter.type == editor::Kit_parameter_type::enum_value) {
+                for (const std::string& value : parameter.enum_values) {
+                    Kit_parameter_values values = defaults(shape);
+                    if (values.set_enum(parameter.name, value) && values.validate().empty()) {
+                        sets.push_back(values);
+                    }
+                }
+            }
+        }
+        for (const Kit_parameter_values& values : sets) {
+            const erhe::math::Aabb        bounds = editor::get_kit_geometry_bounds(values);
+            std::vector<Kit_handle_shape> shapes;
+            editor::get_kit_handle_shapes(values, bounds, shapes);
+            for (std::size_t i = 0; i < shapes.size(); ++i) {
+                for (std::size_t k = i + 1; k < shapes.size(); ++k) {
+                    const float share = glm::distance(shapes[i].grip, shapes[k].grip) / glm::length(bounds.diagonal());
+                    EXPECT_GT(share, 0.02f) << shape.id << " " << shape.handles[shapes[i].handle_index].parameter << " and " << shape.handles[shapes[k].handle_index].parameter << " at " << values.to_canonical_text();
+                }
+            }
+        }
+    }
+}
+
+// A pipe's end stays on its axis at z = 0 while the branch or the bend grows the bounds: closer than the general limit asks.
+TEST(Kit_parameter_handle, pipe_length_grips_are_on_the_run)
+{
+    const Kit_shape_definition& pipe = get_shape("industrial.pipe");
+    for (const char* form : {"straight", "tee", "elbow"}) {
+        for (const float length : {2.0f, 16.0f}) {
+            Kit_parameter_values values = defaults(pipe);
+            ASSERT_TRUE(values.set_enum("form", form) && values.set_float("length", length));
+            const Grip_mesh mesh{values};
+            std::size_t count = 0;
+            for (std::size_t i = 0, end = pipe.handles.size(); i < end; ++i) {
+                const std::optional<Kit_handle_shape> shape = editor::get_kit_handle_shape(values, mesh.bounds, i);
+                if (!shape.has_value() || (pipe.handles[i].parameter != "length")) {
+                    continue;
+                }
+                ++count;
+                EXPECT_EQ(shape.value().grip.z, 0.0f) << form << " " << length;
+                EXPECT_LT(mesh.get_distance(shape.value().grip), 0.02f) << form << " " << length;
+            }
+            EXPECT_GE(count, 1u) << form;
+        }
+    }
+}
+
+// The grip check fails a line with a wrong span, side, place or start parameter, and passes the right one.
+TEST(Kit_parameter_handle, wrong_line_fails_the_checks)
+{
+    const auto grip_error = [](Kit_shape_definition shape, const Kit_parameter_handle& handle) -> float {
+        shape.handles = {handle};
+        const Kit_parameter_values values = defaults(shape);
+        return get_grip_error(values, 0, Grip_mesh{values});
+    };
+    const Kit_shape_definition& arch      = get_shape("architecture.arch");
+    const Kit_parameter_handle  thickness = find_handle(arch, "thickness", Kit_side::y_pos);
+    EXPECT_LT(grip_error(arch, thickness), 0.01f);
+    Kit_parameter_handle no_start = thickness;
+    no_start.start_parameter.clear();
+    EXPECT_GT(grip_error(arch, no_start), c_line_grip_limit);
+
+    const Kit_parameter_handle span = find_handle(arch, "span", Kit_side::x_pos);
+    EXPECT_LT(grip_error(arch, span), 0.01f);
+    Kit_parameter_handle wrong_span = span;
+    wrong_span.span = Kit_handle_span::from_base;
+    EXPECT_GT(grip_error(arch, wrong_span), c_line_grip_limit);
+
+    const Kit_shape_definition& well       = get_shape("prop.well");
+    const Kit_parameter_handle  wall       = find_handle(well, "wall_height", Kit_side::y_pos);
+    EXPECT_LT(grip_error(well, wall), 0.01f);
+    Kit_parameter_handle wrong_side = wall;
+    wrong_side.side = Kit_side::y_neg;
+    EXPECT_GT(grip_error(well, wrong_side), c_line_grip_limit);
+    Kit_parameter_handle wrong_place = wall;
+    wrong_place.at = editor::Kit_handle_place{editor::from_origin(0.0f), 0.5f, editor::from_origin("radius", 2.0f)};
+    EXPECT_GT(grip_error(well, wrong_place), c_line_grip_limit);
 }
 
 } // anonymous namespace

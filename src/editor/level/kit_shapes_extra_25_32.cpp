@@ -881,8 +881,8 @@ void add_extra_25_32_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, Cargo_form{values}.get_top());
         };
-        add_face_handles(shape, "width", Kit_axis::x);
-        add_line_handles(shape, "width", Kit_axis::z, Kit_handle_span::centered, glm::vec3{1.0f, 0.07f, 0.5f});
+        add_face_handles(shape, "width", Kit_axis::x, {}, Kit_handle_place{0.5f, 0.05f, 0.5f}); // on the pallet
+        add_line_handles(shape, "width", Kit_axis::z, Kit_handle_span::centered, Kit_handle_place{1.0f, 0.07f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -913,7 +913,7 @@ void add_extra_25_32_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
         };
-        add_proportional_handles(shape, "height", {Kit_side::y_pos});
+        add_from_base_handle(shape, "height", Kit_side::y_pos, Kit_handle_place{from_origin(0.0f), 0.5f, from_origin(0.0f)}); // up the mast
         shapes.push_back(std::move(shape));
     }
     {
@@ -955,7 +955,7 @@ void add_extra_25_32_shapes(std::vector<Kit_shape_definition>& shapes)
             });
         };
         add_top_face_handle(shape, "height");
-        add_from_base_handle(shape, "base_radius", Kit_side::x_neg, glm::vec3{0.5f, 0.1f, 0.5f});
+        add_from_base_handle(shape, "base_radius", Kit_side::x_neg, Kit_handle_place{0.5f, 0.1f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1023,9 +1023,9 @@ void add_extra_25_32_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "end",   glm::vec3{ half_l, 0.0f, 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
-        add_face_handles(shape, "length", Kit_axis::x);
-        add_face_handles(shape, "width", Kit_axis::z);
-        add_top_face_handle(shape, "height");
+        add_face_handles(shape, "length", Kit_axis::x, {}, Kit_handle_place{0.5f, 0.05f, 0.05f}); // on the end of a lower chord
+        add_face_handles(shape, "width", Kit_axis::z, {}, Kit_handle_place{0.5f, 0.05f, 0.5f});
+        add_top_face_handle(shape, "height", {}, Kit_handle_place{0.5f, 0.5f, 0.9f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1092,7 +1092,8 @@ void add_extra_25_32_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
         };
-        add_face_handles(shape, "width", Kit_axis::x);
+        add_face_handles(shape, "width", Kit_axis::x, Kit_handle_condition{"form", {"louvre_box", "fan", "duct_elbow"}}, Kit_handle_place{0.5f, 0.06f, 0.3f}); // on the curb
+        add_face_handles(shape, "width", Kit_axis::x, Kit_handle_condition{"form", {"stack"}}, Kit_handle_place{0.5f, 0.88f, 0.5f}); // on the cap
         add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
@@ -1122,7 +1123,7 @@ void add_extra_25_32_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
         };
-        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
+        add_from_base_handle(shape, "height", Kit_side::y_pos, Kit_handle_place{from_origin(0.0f), 0.5f, from_origin(0.0f)}); // up the mast
         shapes.push_back(std::move(shape));
     }
 }

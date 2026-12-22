@@ -22,6 +22,7 @@ auto Kit_piece_handle_drag::begin(
     m_world_scale      = world_scale;
     m_start_reach      = start_shape.value().reach;
     m_start_values     = start_values;
+    m_tried_values     = start_values;
     m_step_values      = start_values;
     m_step_translation = glm::vec3{0.0f};
     accept();
@@ -31,10 +32,11 @@ auto Kit_piece_handle_drag::begin(
 auto Kit_piece_handle_drag::step(const float world_offset, const Kit_handle_drag_options& options) -> Kit_handle_step
 {
     const Kit_parameter_handle& handle = m_start_values.get_shape()->handles[m_handle_index];
-    const std::optional<glm::vec3> translation = apply_kit_handle_drag(handle, m_start_values, m_start_reach, world_offset / m_world_scale, options, m_step_values);
+    const std::optional<glm::vec3> translation = apply_kit_handle_drag(handle, m_start_values, m_start_reach, world_offset / m_world_scale, options, m_tried_values);
     if (!translation.has_value()) {
         return Kit_handle_step::refused;
     }
+    m_step_values      = m_tried_values;
     m_step_translation = translation.value();
     m_step_anchor      = options.anchor;
     if ((m_step_values == m_values) && (m_step_translation == m_translation)) {
@@ -74,6 +76,11 @@ auto Kit_piece_handle_drag::get_start_values() const -> const Kit_parameter_valu
 auto Kit_piece_handle_drag::get_step_values() const -> const Kit_parameter_values&
 {
     return m_step_values;
+}
+
+auto Kit_piece_handle_drag::get_tried_values() const -> const Kit_parameter_values&
+{
+    return m_tried_values;
 }
 
 auto Kit_piece_handle_drag::get_step_translation() const -> glm::vec3

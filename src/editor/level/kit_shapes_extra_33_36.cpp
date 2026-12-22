@@ -877,7 +877,7 @@ void add_extra_33_36_shapes(std::vector<Kit_shape_definition>& shapes)
                 .direction = glm::vec3{0.0f, -1.0f, 0.0f}
             });
         };
-        add_face_handles(shape, "span", Kit_axis::x);
+        add_face_handles(shape, "span", Kit_axis::x, {}, Kit_handle_place{0.5f, 0.95f, 0.5f}); // on the posts or the wire's ends
         shapes.push_back(std::move(shape));
     }
     {
@@ -914,8 +914,8 @@ void add_extra_33_36_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "start", glm::vec3{-half, form.get_deck(half), 0.0f}, glm::vec3{-1.0f, 0.0f, 0.0f});
             add_side_connector(out_connectors, "end",   glm::vec3{ half, form.get_deck(half), 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
         };
-        add_face_handles(shape, "span", Kit_axis::x);
-        add_line_handles(shape, "width", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.5f, 0.3f, 0.5f});
+        add_face_handles(shape, "span", Kit_axis::x, {}, Kit_handle_place{0.5f, 0.75f, 0.05f}); // on an end post
+        add_line_handles(shape, "width", Kit_axis::z, Kit_handle_span::centered, Kit_handle_place{0.02f, 0.9f, 0.5f}); // on the end posts, over the span's grip
         shapes.push_back(std::move(shape));
     }
     {
@@ -968,7 +968,7 @@ void add_extra_33_36_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         add_face_handles(shape, "width", Kit_axis::x);
         add_face_handles(shape, "depth", Kit_axis::z);
-        add_from_base_handle(shape, "thickness", Kit_side::y_pos, glm::vec3{1.0f, 0.5f, 1.0f});
+        add_from_base_handle(shape, "thickness", Kit_side::y_pos, Kit_handle_place{1.0f, 0.5f, 1.0f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1004,7 +1004,7 @@ void add_extra_33_36_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(make_base_connector());
         };
         add_face_handles(shape, "length", Kit_axis::x);
-        add_proportional_handles(shape, "beam", {Kit_side::z_pos, Kit_side::z_neg}, {}, glm::vec3{0.7f, 0.6f, 0.5f});
+        add_proportional_handles(shape, "beam", {Kit_side::z_pos, Kit_side::z_neg}, {}, Kit_handle_place{0.7f, 0.6f, 0.5f});
         shapes.push_back(std::move(shape));
     }
 }

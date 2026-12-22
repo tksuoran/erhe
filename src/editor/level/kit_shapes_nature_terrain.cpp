@@ -769,8 +769,8 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
         };
         add_face_handles(shape, "length", Kit_axis::x);
-        add_face_handles(shape, "run", Kit_axis::z, {}, glm::vec3{0.5f, 0.05f, 0.5f}); // on the low end's edge
-        add_proportional_handles(shape, "rise", {Kit_side::y_pos}, {}, glm::vec3{0.5f, 0.5f, 0.06f});
+        add_face_handles(shape, "run", Kit_axis::z, {}, Kit_handle_place{0.5f, 0.05f, 0.5f}); // on the low end's edge
+        add_proportional_handles(shape, "rise", {Kit_side::y_pos}, {}, Kit_handle_place{0.5f, 0.5f, 0.06f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -848,9 +848,9 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
             }
             return {};
         };
-        add_line_handles(shape, "length", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.5f, 0.5f});
-        add_line_handles(shape, "width", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.5f, 0.5f, 0.5f});
-        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
+        add_line_handles(shape, "length", Kit_axis::x, Kit_handle_span::centered, Kit_handle_place{0.5f, 0.05f, 0.5f});
+        add_line_handles(shape, "width", Kit_axis::z, Kit_handle_span::centered, Kit_handle_place{0.5f, 0.05f, 0.5f});
+        add_from_base_handle(shape, "height", Kit_side::y_pos, Kit_handle_place{0.5f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -893,7 +893,7 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
             }
             return {};
         };
-        add_line_handles(shape, "size", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.5f, 0.5f});
+        add_line_handles(shape, "size", Kit_axis::x, Kit_handle_span::centered, Kit_handle_place{0.5f, 0.0f, from_origin("size", -0.1f)});
         shapes.push_back(std::move(shape));
     }
 }

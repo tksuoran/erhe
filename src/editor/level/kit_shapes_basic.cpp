@@ -397,8 +397,8 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
             add_climb_connectors(out_connectors, values.get_float("run"), values.get_float("rise"));
         };
         add_face_handles   (shape, "width", Kit_axis::x);
-        add_top_face_handle(shape, "rise", {}, glm::vec3{0.5f, 0.5f, 0.06f}); // on the high end
-        add_face_handles   (shape, "run", Kit_axis::z, {}, glm::vec3{0.5f, 0.05f, 0.5f}); // on the low end's edge
+        add_top_face_handle(shape, "rise", {}, Kit_handle_place{0.5f, 0.5f, 0.06f}); // on the high end
+        add_face_handles   (shape, "run", Kit_axis::z, {}, Kit_handle_place{0.5f, 0.05f, 0.5f}); // on the low end's edge
         shapes.push_back(std::move(shape));
     }
     {
@@ -426,7 +426,7 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
         // The radius across the top cap from the axis to the rim on +X.
-        add_from_base_handle(shape, "radius", Kit_side::x_pos, glm::vec3{0.5f, 1.0f, 0.5f});
+        add_from_base_handle(shape, "radius", Kit_side::x_pos, Kit_handle_place{0.5f, 1.0f, 0.5f});
         add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }
@@ -471,7 +471,7 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
             add_climb_connectors(out_connectors, get_stairs_layout(values).run, values.get_float("rise"));
         };
         add_face_handles   (shape, "width", Kit_axis::x);
-        add_top_face_handle(shape, "rise", {}, glm::vec3{0.5f, 0.5f, 0.05f}); // on the top step
+        add_top_face_handle(shape, "rise", {}, Kit_handle_place{0.5f, 0.5f, 0.05f}); // on the top step
         shapes.push_back(std::move(shape));
     }
     {

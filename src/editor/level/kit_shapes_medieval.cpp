@@ -1161,10 +1161,10 @@ void add_medieval_shapes(std::vector<Kit_shape_definition>& shapes)
             Kit_property_mapping{.property = Kit_standard_property::child_length,   .target = "length"},
             Kit_property_mapping{.property = Kit_standard_property::wall_thickness, .target = "thickness"}
         };
-        add_face_handles(shape, "length", Kit_axis::x);
-        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
-        add_from_base_handle(shape, "merlon_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f}, "height");
-        add_line_handles(shape, "thickness", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.25f, 0.2f, 0.5f});
+        add_face_handles(shape, "length", Kit_axis::x, {}, Kit_handle_place{0.5f, from_origin("height", 0.5f), 0.5f}); // under the sill
+        add_from_base_handle(shape, "height", Kit_side::y_pos, Kit_handle_place{0.5f, 0.5f, 1.0f});
+        add_from_base_handle(shape, "merlon_height", Kit_side::y_pos, Kit_handle_place{0.4f, 0.5f, 0.9f}, "height"); // off the middle, where an even count has a crenel
+        add_line_handles(shape, "thickness", Kit_axis::z, Kit_handle_span::centered, Kit_handle_place{0.25f, 0.2f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1235,10 +1235,10 @@ void add_medieval_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "right", glm::vec3{ middle, 0.0f, 0.0f}, glm::vec3{ 1.0f, 0.0f,  0.0f});
             add_side_connector(out_connectors, "back",  glm::vec3{0.0f, 0.0f, -middle}, glm::vec3{ 0.0f, 0.0f, -1.0f});
         };
-        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
-        add_line_handles(shape, "opening_width", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.15f, 1.0f});
-        add_from_base_handle(shape, "opening_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
-        add_line_handles(shape, "width", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.6f, 0.5f});
+        add_from_base_handle(shape, "height", Kit_side::y_pos, Kit_handle_place{0.5f, 0.5f, 0.5f});
+        add_line_handles(shape, "opening_width", Kit_axis::x, Kit_handle_span::inside, Kit_handle_place{0.5f, 0.15f, 1.0f});
+        add_from_base_handle(shape, "opening_height", Kit_side::y_pos, Kit_handle_place{0.5f, 0.5f, 1.0f});
+        add_line_handles(shape, "width", Kit_axis::x, Kit_handle_span::centered, Kit_handle_place{0.5f, 0.6f, 0.5f});
         shapes.push_back(std::move(shape));
     }
 }
