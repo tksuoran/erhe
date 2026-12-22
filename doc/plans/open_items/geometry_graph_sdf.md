@@ -17,6 +17,9 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 - A USD save keeps only the first link of a multi-link input pin (Join), so the
   others are lost on reload: `Usd_node_graph_pin` holds one source; the fix
   changes the `erhe::usd` API (smoke section `group_usd` avoids such pins).
+- A geometry graph run that throws loses the dirty state of the top-level nodes
+  it did not reach, so they stay stale until edited; re-marking them must not
+  start the failing run again every frame (`adopt_evaluation_state()`).
 
 ## Needs another platform or hardware
 

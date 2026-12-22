@@ -2,7 +2,7 @@
 
 Status: in progress
 
-This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S3 are built; the Fable review after S3 is next, then S4.
+This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S3 are built; the fixes of the Fable review after S3 are next, then S4.
 
 ## What exists and the gap
 
@@ -43,8 +43,11 @@ This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-1
 - S1: done. `graph_editor/embedded_group.*` holds the table; a graph kind implements `Embedded_group_lookup` (graph kind name, entry name prefix, optional descriptors). The path-file guard `t_loading_assets` stays in `texture_group_node.cpp`.
 - S2: done. The format and node behaviour are in `doc/editor/geometry_nodes.md` "Groups"; smoke sections `group_entries` and `group_usd` (the latter runs in a USD build). The worker takes `Group_node::make_shadow()`, which carries the entry, pins, values and materials.
 - S3: done. Ownership, snapshot and dirty state are in `doc/editor/geometry_nodes.md`; smoke sections `group_incremental`, `group_scene_inputs`, `group_asset_errors`. An edited file reaches an instance only when its path is set again, until S4.
-- S4 (sonnet): file groups through the same node code, reload of all users on save, `Embed`. Check: new smoke section `group_file_reload`.
+- S3 review fixes (the S3 coder): an entry may not take the name of a factory node type; a forced full run of a subgraph is kept until the group runs; interface nodes drop their materials on removal. Check: cases in `group_entries` and `group_incremental`.
+- S4 (opus): `geometry_graph_save_group_file` (MCP) writes a group file and reloads every user of it, nested ones included, in every open graph; it is the save path S5 uses. A nested reload updates what the enclosing groups derive from their subgraph (live-updated nodes, nested error). `Embed` copies a file's asset and its own `groups` into the table under hash names, so a taken name never blocks it; a nested reference by `path` stays one. Check: new smoke section `group_file_reload`.
+- S4b (orchestrator): measure the main-thread snapshot of a graph with many group instances; skip the snapshot of a group that cannot run only when it shows (what must hold: the group and everything upstream clean, no forced full run, nothing released; a skipped shadow that runs anyway fails loudly).
 - S5 (opus): enter and leave with breadcrumb, save back into the table, rebind by pin name, `Update Interface`, `Make Unique`, Node Properties rows; MCP tool `geometry_graph_group` (enter, leave, save, save_as, status). Check: smoke section `group_edit` with undo and redo, one headless screenshot of the breadcrumb.
+- S5 rules from the review: the palette lists `make_live_geometry_groups(keep)`, since the table alone also holds undone entries; no bake key while an entered group differs from its entry; an entered `group_input` shows the payload of its instance; a save renames a hash-named entry, so undo records keep the old one as a second entry.
 - S6 (opus): `Group Selected` and `Ungroup` with MCP tools `geometry_graph_group_selected` and `geometry_graph_ungroup`; the boundary analysis is a pure function with unit tests. Check: its unit tests, smoke section `group_ungroup` (output mesh identical before and after, undo restores).
 - S7 (opus, after a sonnet scout counts the affected library files): the Material Maker import keeps an inline graph made only of geometry nodes as a geometry group; a mixed graph stays flattened with its note. Check: new cases in `test_material_maker_import_groups.cpp`, `material_maker_import_verify.py --only-equivalence`.
 - S8 (sonnet): `doc/editor/geometry_nodes.md`, `graph_editor.md`, `texture_graph.md` (moved table), `CHANGELOG.md` if an `erhe::*` API changed, `check_doc_links.py`; then the final pass.
