@@ -111,11 +111,15 @@ TEST(Protocol, the_other_host_messages_come_back_from_their_text)
     const std::vector<Seat_state>  states{Seat_state::open, Seat_state::dropped};
 
     const std::optional<Host_message> lobby = decode_host_message(
-        encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = names, .player_kinds = kinds, .host_role = Host_role::observer, .max_player_count = 3, .map_width = 20, .map_height = 16, .parameters = parameters, .seat_states = states, .turn = 12}})
+        encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = names, .player_kinds = kinds, .host_role = Host_role::observer, .max_player_count = 3, .map_width = 20, .map_height = 16, .parameters = parameters, .seat_states = states, .turn = 12, .player_styles = {"", "air_marshal"}}})
     );
     ASSERT_TRUE(lobby.has_value());
     EXPECT_EQ(std::get<Lobby_message>(lobby.value()).player, 1);
-    EXPECT_TRUE(std::get<Lobby_message>(lobby.value()).lobby == (Lobby_state{names, kinds, Host_role::observer, 3, 20, 16, parameters, states, 12}));
+    EXPECT_TRUE(std::get<Lobby_message>(lobby.value()).lobby == (Lobby_state{names, kinds, Host_role::observer, 3, 20, 16, parameters, states, 12, {"", "air_marshal"}}));
+    for (const std::vector<std::string>& styles : std::vector<std::vector<std::string>>{{"raider"}, {"", "Raider"}, {"", std::string(max_style_length + 1, 'a')}}) {
+        EXPECT_FALSE(decode_host_message(encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = names, .player_kinds = kinds, .player_styles = styles}})).has_value());
+    }
+    EXPECT_FALSE(decode_client_message(encode(Join_message{.name = "A", .kind = Seat_kind::bot, .style = "no style"})).has_value());
 
     const std::optional<Host_message> start = decode_host_message(
         encode(Game_start_message{.player = 1, .map_width = 160, .map_height = 160, .parameters = parameters, .player_names = names, .player_kinds = kinds, .host_role = Host_role::observer})
@@ -202,33 +206,34 @@ TEST(Protocol, bad_client_messages_are_refused)
         std::string("\0\0\0", 3),
         "\xff\xfe",
         "{\"type\":\"join\",\"version\":11,\"definition_hash\":5,\"name\":\"\xff\",\"kind\":0}",
-        R"({"type":"join","version":18,"definition_hash":5,"name":"\ud800","kind":0})",
+        R"({"type":"join","version":19,"style":"","definition_hash":5,"name":"\ud800","kind":0})",
         R"({"type":"welcome","token":"x"})",
         R"({"type":1})",
         R"({"type":["join"]})",
         R"({"type":"join"})",
-        R"({"type":"join","version":18})",
-        R"({"type":"join","version":18,"name":"A","kind":0})",
-        R"({"type":"join","version":18,"definition_hash":-5,"name":"A","kind":0})",
-        R"({"type":"join","version":18,"definition_hash":"5","name":"A","kind":0})",
-        R"({"type":"join","version":18,"definition_hash":18446744073709551616,"name":"A","kind":0})",
-        R"({"type":"join","version":18,"definition_hash":5,"name":"A"})",
+        R"({"type":"join","version":19,"definition_hash":5,"name":"A","kind":2})",
+        R"({"type":"join","version":19})",
+        R"({"type":"join","version":19,"name":"A","kind":0})",
+        R"({"type":"join","version":19,"style":"","definition_hash":-5,"name":"A","kind":0})",
+        R"({"type":"join","version":19,"style":"","definition_hash":"5","name":"A","kind":0})",
+        R"({"type":"join","version":19,"style":"","definition_hash":18446744073709551616,"name":"A","kind":0})",
+        R"({"type":"join","version":19,"style":"","definition_hash":5,"name":"A"})",
         R"({"type":"rejoin"})",
-        R"({"type":"rejoin","version":18})",
-        R"({"type":"rejoin","version":18,"definition_hash":5})",
-        R"({"type":"rejoin","version":18,"token":"x"})",
-        R"({"type":"rejoin","version":18,"definition_hash":5,"token":5})",
-        R"({"type":"rejoin","version":18,"definition_hash":5,"token":null})",
-        R"({"type":"rejoin","version":18,"definition_hash":5.0,"token":"x"})",
+        R"({"type":"rejoin","version":19})",
+        R"({"type":"rejoin","version":19,"definition_hash":5})",
+        R"({"type":"rejoin","version":19,"token":"x"})",
+        R"({"type":"rejoin","version":19,"definition_hash":5,"token":5})",
+        R"({"type":"rejoin","version":19,"definition_hash":5,"token":null})",
+        R"({"type":"rejoin","version":19,"definition_hash":5.0,"token":"x"})",
         R"({"type":"away","away_players":[1]})",
         R"({"type":"join","version":"1","name":"A"})",
-        R"({"type":"join","version":18.0,"name":"A","kind":0})",
+        R"({"type":"join","version":19.0,"name":"A","kind":0})",
         R"({"type":"join","version":-1,"name":"A"})",
         R"({"type":"join","version":1e999,"name":"A"})",
         R"({"type":"join","version":18446744073709551615,"name":"A"})",
         R"({"type":"join","version":99999999999999999999999999,"name":"A"})",
-        R"({"type":"join","version":18,"definition_hash":5,"name":{"a":1},"kind":0})",
-        R"({"type":"join","version":18,"definition_hash":5,"name":null,"kind":0})",
+        R"({"type":"join","version":19,"style":"","definition_hash":5,"name":{"a":1},"kind":0})",
+        R"({"type":"join","version":19,"style":"","definition_hash":5,"name":null,"kind":0})",
         R"({"type":"command"})",
         R"({"type":"command","request":1})",
         R"({"type":"command","request":-1,"command":{"name":"end_round"}})",
@@ -338,7 +343,7 @@ TEST(Protocol, kinds_and_the_role_of_the_host_are_in_range)
         EXPECT_EQ(std::get<Join_message>(join.value()).kind, kind);
     }
     for (const std::string& kind : {"-1", "3", "\"bot\"", "1.0", "null", "[1]", "18446744073709551615"}) {
-        EXPECT_FALSE(decode_client_message(R"({"type":"join","version":18,"definition_hash":5,"name":"A","kind":)" + kind + "}").has_value()) << kind;
+        EXPECT_FALSE(decode_client_message(R"({"type":"join","version":19,"style":"","definition_hash":5,"name":"A","kind":)" + kind + "}").has_value()) << kind;
     }
     const std::vector<std::string> names{"A", "B"};
     const auto is_taken = [&names](const std::vector<Seat_kind>& kinds, const Host_role role) -> bool {

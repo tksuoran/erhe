@@ -1,5 +1,9 @@
 #include "bot_player.hpp"
 
+#include "bot_style.hpp"
+
+#include "erhe_verify/verify.hpp"
+
 #include <utility>
 
 namespace hextiles {
@@ -12,6 +16,12 @@ Bot_player::Bot_player(std::shared_ptr<const Tiles> tiles, const uint64_t seed, 
     m_session.set_start_handler ([this]() -> void { on_start(); });
     m_session.set_view_handler  ([this](const Player_view& view) -> void { on_view(view); });
     m_session.set_result_handler([this](const uint32_t request, const Command_result result) -> void { on_result(request, result); });
+}
+
+Bot_player::Bot_player(std::shared_ptr<const Tiles> tiles, const uint64_t seed, const Bot_style style)
+    : Bot_player{std::move(tiles), seed, make_style_settings(style)}
+{
+    ERHE_VERIFY(m_session.set_style(c_str(style)));
 }
 
 auto Bot_player::connect(const std::string& address, const int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key) -> bool

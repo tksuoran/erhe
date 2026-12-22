@@ -158,6 +158,15 @@ public:
         return names;
     }
 
+    [[nodiscard]] auto get_style(const char* const key) -> std::string
+    {
+        std::string style = get_string(key);
+        if (!is_valid_style(style)) {
+            fail();
+        }
+        return style;
+    }
+
     // One for each player name
     [[nodiscard]] auto get_player_kinds(const char* const key, const std::size_t count) -> std::vector<Seat_kind>
     {

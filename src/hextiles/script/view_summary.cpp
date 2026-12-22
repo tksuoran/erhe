@@ -281,6 +281,7 @@ auto make_view_summary(Game& game) -> nlohmann::json
         for (const Seat_kind kind : session->get_lobby().player_kinds) {
             summary["lobby_kinds"].push_back((kind == Seat_kind::human) ? "human" : ((kind == Seat_kind::agent) ? "agent" : "bot"));
         }
+        summary["lobby_styles"] = session->get_lobby().player_styles; // empty texts for those who are no bots
         summary["lobby_turn"]  = session->get_lobby().turn;
         summary["seat_states"] = nlohmann::json::array();
         for (const Seat_state state : session->get_lobby().seat_states) {

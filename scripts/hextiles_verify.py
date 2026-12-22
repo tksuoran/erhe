@@ -1388,7 +1388,7 @@ def has_item(player, item, window):
 
 
 def open_observer_lobby(host, port, **arguments):
-    return host.play({"host": {"port": port, "role": "observer", "player_limit": 2, "parameters": OBSERVED_GAME_PARAMETERS, **arguments}},
+    return host.play({"host": {"port": port, "role": "observer", "map_size": "64x36", "player_limit": 2, "parameters": OBSERVED_GAME_PARAMETERS, **arguments}},
                      {"wait": {"state": "lobby"}})
 
 
@@ -1396,11 +1396,30 @@ def check_host_window_of_an_observer(host):
     host.play(click("Host Game", "Menu"), {"wait": {"item": {"item": "Open Lobby"}}})
     check(has_item(host, "Your Name", "Host Game"), "a host that plays has a name")
     first = host.view["host_map"]
-    check(first["choice"] == "free_form" and 0.25 <= first["water_share"] <= 0.6 and first["placed_cities"][0] == 20 and 10 <= first["placed_cities"][1] <= 30, f"Free Form with its cities is the default: {first}")
+    check(first["choice"] == "free_form" and 0.25 <= first["water_share"] <= 0.6 and first["width"] == 96 and first["placed_cities"] == [20, 30], f"Free Form with its cities is the default: {first}")
+    for size, width, cities in (("128x72", 128, [36, 53]), ("64x36", 64, [9, 13])):
+        shown = host.play(click("Map Size", "Host Game"), {"wait": {"item": size}}, click(size))["host_map"]
+        check(shown["width"] == width and shown["placed_cities"] == cities, f"a map of {size} has the cities for its size: {shown['placed_cities']}")
     host.play(click("Observe", "Host Game"), {"wait": {"item": {"item": "Map", "window": "Host Game"}}})
     check(not has_item(host, "Your Name", "Host Game"), "a host that observes has none")
     host.screenshot("00_host_game_observer")
     check_map_seed(host)
+
+
+def check_bot_styles(host):
+    """In the lobby of an observer: Add Bot with a chosen style and with that of the seed."""
+    names = ("balanced", "pioneer", "builder", "raider", "guardian", "air_marshal", "tank_general", "bombardier", "admiral")
+    host.play({"host": {"port": find_free_port(), "role": "observer", "map_size": "64x36", "player_limit": 2, "parameters": OBSERVED_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+    view = host.play(click("Style", "Host Game"), {"wait": {"item": "Air Marshal"}}, click("Air Marshal"), click("Add Bot", "Host Game"), {"wait": {"lobby_players": 1}})
+    check(view["lobby_styles"] == ["air_marshal"], f"Add Bot adds one of the chosen style: {view['lobby_styles']}")
+    view = host.play(click("Style", "Host Game"), {"wait": {"item": "By Seed"}}, click("By Seed"), click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}})
+    check(view["lobby_styles"][0] == "air_marshal" and view["lobby_styles"][1] in names, f"and one with the style of the seed: {view['lobby_styles']}")
+    host.screenshot("00_bot_styles")
+    host.play(click("Start", "Host Game"), {"wait": {"replay": True}})
+    with open(os.path.join(host.working_directory, host.view["recording_path"]), encoding="utf-8") as file:
+        players = json.loads(file.readline())["players"]
+    check([player["style"] for player in players] == host.view["lobby_styles"], f"the recording has them: {players}")
+    leave_game(host)
 
 
 def choose_map(host, label):
@@ -1434,6 +1453,7 @@ def check_map_seed(host):
 def watch_bots(host):
     port = find_free_port()
     check_host_window_of_an_observer(host)
+    check_bot_styles(host)
     view = open_observer_lobby(host, port)
     check(view["lobby"] == [] and view["is_observer"] and view["protection_turn_count"] == 2, "an observer has no place in its lobby and 2 protected turns are the default")
     view = host.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 1}}, click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}})
@@ -3847,7 +3867,7 @@ def play_agent_games(host, players):
         ann = start_agent(host, "Ann", port, "g1")
         agents.append(ann)
         check_agent_protocol(ann, port, host)
-        host.play({"host": {"port": port, "role": "observer", "player_limit": 2, "parameters": AGENT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+        host.play({"host": {"port": port, "role": "observer", "map_size": "64x36", "player_limit": 2, "parameters": AGENT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
         check("You are in the lobby of" in wait_for_text(ann, "lobby of"), "Ann joins the lobby by itself")  # as the first player: the hooks of the game count on it
         bob = start_agent(host, "Bob", proxy.port, "g1")  # through a proxy that can break its connection
         agents.append(bob)
@@ -3890,7 +3910,7 @@ def play_agent_games(host, players):
 def start_agent_game(host, tag, parameters, names, extra=None, with_full_lobby=None):
     """A lobby of a host that observes, and an agent for each name; returns the agents when the game has started."""
     port = find_free_port()
-    host.play({"host": {"port": port, "role": "observer", "player_limit": len(names), "parameters": parameters}}, {"wait": {"state": "lobby"}})
+    host.play({"host": {"port": port, "role": "observer", "map_size": "64x36", "player_limit": len(names), "parameters": parameters}}, {"wait": {"state": "lobby"}})
     agents = [start_agent(host, name, port, tag, *((extra or {}).get(name, ()))) for name in names]
     for agent in agents:
         if agent.name != "Bot":
@@ -4759,7 +4779,7 @@ def check_launcher_game(host, directory):
     environment = {"FAKE_CLAUDE_EARLY_NAME": "Bob", "FAKE_CLAUDE_RESIGN_NAME": "Bob"}
     process, output_path = run_launcher(host, directory, port, "--agents", "2", "--names", *names, "--time-limit-minutes", "5", "--max-restarts", "2", environment=environment)
     try:
-        host.play({"host": {"port": port, "role": "observer", "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+        host.play({"host": {"port": port, "role": "observer", "map_size": "64x36", "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
         view = host.play({"wait": {"lobby_players": 2}})
         check(sorted(view["lobby_kinds"]) == ["agent", "agent"], "the stand-ins join the lobby through hextiles_agent as agents")
         host.play(click("Start", "Host Game"), {"wait": {"replay": True}})
@@ -4873,7 +4893,7 @@ def check_launcher_out_and_stop(host, directory):
     process, output_path = run_launcher(host, directory, port, "--agents", "3", "--time-limit-minutes", "5")
     processes = [process]
     try:
-        host.play({"host": {"port": port, "role": "observer", "player_limit": 3, "parameters": FOUR_PLAYERS_PARAMETERS}}, {"wait": {"state": "lobby"}})
+        host.play({"host": {"port": port, "role": "observer", "map_size": "64x36", "player_limit": 3, "parameters": FOUR_PLAYERS_PARAMETERS}}, {"wait": {"state": "lobby"}})
         host.play({"wait": {"lobby_players": 3}})
         code, text = finish_launcher(*run_launcher(host, directory + "_full", port, "--agents", "1", "--names", "Dora"), 60)
         ended = parse_launcher_table(text).get("Dora", {}).get("ended", "")

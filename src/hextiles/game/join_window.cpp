@@ -2,6 +2,7 @@
 
 #include "client_session.hpp"
 #include "connection_store.hpp"
+#include "bot_style.hpp"
 #include "game/game.hpp"
 #include "game/ui_style.hpp"
 #include "invitation.hpp"
@@ -55,6 +56,15 @@ void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby,
             "%s%s%s%s",
             lobby.player_names[player].c_str(), is_host ? " (host)" : "", (player == own_player) ? " (you)" : "", get_note(lobby.player_kinds[player])
         );
+        if (!lobby.player_styles.empty() && !lobby.player_styles[static_cast<std::size_t>(player)].empty()) {
+            const std::string&             name  = lobby.player_styles[static_cast<std::size_t>(player)];
+            const std::optional<Bot_style> style = parse_bot_style(name);
+            ImGui::SameLine(0.0f, 0.0f);
+            ImGui::Text(", %s", style.has_value() ? get_label(style.value()) : name.c_str());
+            if (style.has_value()) {
+                ImGui::SetItemTooltip("%s", get_description(style.value()));
+            }
+        }
         const Seat_state seat_state = lobby.seat_states.empty() ? Seat_state::taken : lobby.seat_states[static_cast<std::size_t>(player)];
         if (seat_state != Seat_state::taken) {
             ImGui::SameLine(0.0f, scaled(16.0f));

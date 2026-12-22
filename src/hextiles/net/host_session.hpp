@@ -143,6 +143,7 @@ private:
     public:
         std::string              name;
         Seat_kind                kind          {Seat_kind::human};
+        std::string              style;                            // of a bot
         Seat_kind                recorded_kind {Seat_kind::human}; // in the game that goes on
         bool                     is_dropped    {false};            // the same: the lobby does not wait for its player
         erhe::net::Connection_id connection    {erhe::net::Connection_id::none}; // none: the host, or a player who is away

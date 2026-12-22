@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bot_style.hpp"
 #include "game_setup.hpp"
 #include "game_state.hpp"
 #include "host_session.hpp"
@@ -73,7 +74,7 @@ public:
     void set_settings    (const std::string& player_name, int port, int player_limit);
     void set_role        (Host_role role); // with the map, the protection and the cities that suit it, where nothing else was set
     void set_map_choice  (Map_choice choice);
-    void set_land_map_size(Land_map_size size); // of the generated maps, chosen or not
+    void set_land_map_size(Land_map_size size); // of the generated maps, chosen or not; with the numbers of cities that suit it
     void set_map_water   (Map_water water); // of Free Form, chosen or not
     void set_turn_limit  (int seconds);
     void set_access      (Host_access access);
@@ -98,6 +99,7 @@ private:
     void fixed_settings_imgui(); // in place of the role and the settings while the lobby is open
     void lobby_imgui     (); // the players, and the addresses beside them
     void players_imgui   ();
+    void bot_style_imgui ();
     void parameters_imgui();
     void layout_imgui    ();
     void land_map_size_imgui();
@@ -113,6 +115,7 @@ private:
     [[nodiscard]] auto is_generated() const -> bool; // the map is made from the seed
     void roll_seed(); // and the land map of it, when there is one
     void make_land_map   ();
+    void change_defaults (Map_choice choice, Land_map_size size); // the numbers of cities that are still those of the map so far
     void update_game     (); // after a change of the map or the parameters
     void update_layout   ();
     void check_name      (); // after a change of the name
@@ -132,9 +135,10 @@ private:
     bool            m_is_name_valid{true};
     std::optional<Public_address> m_public_address; // of m_settings, empty when its text is none
     Map_choice      m_map_choice   {Map_choice::free_form};
-    Land_map_size   m_land_map_size{Land_map_size::size_64x36};
+    Land_map_size   m_land_map_size{Land_map_size::size_96x54};
     Map_water       m_map_water    {Map_water::from_seed};
     Game_parameters m_parameters;
+    std::optional<Bot_style> m_bot_style; // of the next bot; empty: that of the seed
     Host_result     m_host_result{Host_result::ok}; // of the last attempt to open the lobby or start the game
 
     std::string     m_definition_error; // of the last attempt to open the lobby

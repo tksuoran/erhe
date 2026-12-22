@@ -33,6 +33,17 @@ TEST(Bot_style, seeds_in_a_row_get_all_styles)
     EXPECT_EQ(get_bot_style(77), get_bot_style(77));
 }
 
+TEST(Bot_style, has_a_label_for_people)
+{
+    for (unsigned int i = 0; i < bot_style_count; ++i) {
+        const Bot_style style = static_cast<Bot_style>(i);
+        EXPECT_NE(std::string{get_label(style)},       "?");
+        EXPECT_NE(std::string{get_description(style)}, "?");
+        EXPECT_EQ(get_style_label(c_str(style)), get_label(style));
+    }
+    EXPECT_EQ(get_style_label("of_a_later_program"), "of_a_later_program");
+}
+
 TEST(Bot_style, has_a_name_and_settings_of_its_own)
 {
     std::set<std::string> names;

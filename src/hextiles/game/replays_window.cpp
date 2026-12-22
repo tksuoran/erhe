@@ -1,5 +1,6 @@
 #include "game/replays_window.hpp"
 
+#include "bot_style.hpp"
 #include "game/game.hpp"
 #include "game/ui_style.hpp"
 #include "menu_window.hpp"
@@ -94,7 +95,8 @@ void Replays_window::refresh()
             if (!row.players.empty()) {
                 row.players += ", ";
             }
-            row.players += fmt::format("{} ({})", player.name, get_kind_text(player.kind));
+            const std::string style = player.style.empty() ? std::string{} : fmt::format(", {}", get_style_label(player.style));
+            row.players += fmt::format("{} ({}{})", player.name, get_kind_text(player.kind), style);
         }
         if (summary.recording_status == Recording_status::ok) {
             row.can_open = true;

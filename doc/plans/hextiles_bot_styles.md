@@ -47,8 +47,7 @@ Goal B, styles (`Bot_style`, nine, by the seed of the bot; table with numbers in
 - builder is the weak one by design (3 of 10 games of two); no style loses nearly always, and none breaks on a map that does
   not suit it (the sea map: 48 to 53 %).
 - The turn of the first attack does not differ by style; it follows the distance between the players.
-- Proposal for showing and choosing: the style beside the name of the bot in the lobby, a list at Add Bot ("By seed" and
-  the nine styles), the style stored with the seat in the recording. Today only `logs/log.txt` names it.
+- The lobby shows and chooses the styles, and a recording keeps them (`doc/hextiles.md` "Bots"). Builder stays, as an easy opponent (user, 2026-12-22).
 
 Commits on `local/hextiles-bots`, on top of `4642251f2`, in order:
 
@@ -228,11 +227,7 @@ Games of two, both seats, 40 games a pair, seeds 3001 to 3020; share of the 320 
   garrison only from the third city on, which is not tried.
 - So eight styles differ in what they do and are near each other in strength, with pioneer ahead on maps with much land.
 
-Proposal for showing and choosing styles, not built: the lobby shows the style of each bot beside its name, and Add Bot
-has a list with "By seed" and the nine styles; the style is stored with the seat in the recording, so that a continued game
-gets the same bot. Today a continued game takes the seed of the host window as it is then, as it did for the seed of the
-bot before, so its bots can come back with another style. Until then `logs/log.txt` has a line for each bot, "<name> plays
-the style <style>".
+The lobby shows the style of each bot and has a list for the next one: `doc/hextiles.md` "Bots".
 
 ## Open: the expansion of pioneer as the default
 
@@ -258,8 +253,7 @@ user. Which of the four values carry the gain is not measured apart, beyond `exp
 ## Next steps
 
 1. The decision of "Open: the expansion of pioneer as the default", then the round robin and the games of four again.
-2. Merge of rule R28 and a short series of the default bot against `without_claims` with it.
-3. The lobby shows and chooses the styles ("Goal B: styles", proposal).
+2. A short series of the default bot against `without_claims` with rule R28.
 
 ## Tools
 

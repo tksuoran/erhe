@@ -54,6 +54,15 @@ auto Client_session::connect(
     return open(address, port, Entry::join, key);
 }
 
+auto Client_session::set_style(const std::string& style) -> bool
+{
+    if (!is_valid_style(style)) {
+        return false;
+    }
+    m_style = style;
+    return true;
+}
+
 auto Client_session::rejoin(const std::string& address, const int port, const std::string& token, const std::optional<erhe::net::Shared_key>& key) -> bool
 {
     m_token = token;
@@ -221,7 +230,7 @@ void Client_session::on_connected()
     m_client.send(
         (m_entry == Entry::rejoin)
             ? encode(Rejoin_message{.definition_hash = definition_hash, .token = m_token})
-            : encode(Join_message  {.definition_hash = definition_hash, .name = m_player_name, .kind = m_kind})
+            : encode(Join_message  {.definition_hash = definition_hash, .name = m_player_name, .kind = m_kind, .style = m_style})
     );
 }
 

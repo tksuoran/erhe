@@ -364,7 +364,8 @@ auto encode(const Join_message& message) -> std::string
             {"version",         message.version},
             {"definition_hash", message.definition_hash},
             {"name",            message.name},
-            {"kind",            static_cast<unsigned int>(message.kind)}
+            {"kind",            static_cast<unsigned int>(message.kind)},
+            {"style",           message.style}
         }
     );
 }
@@ -446,7 +447,8 @@ auto encode(const Lobby_message& message) -> std::string
             {"map_height",       message.lobby.map_height},
             {"parameters",       to_json(message.lobby.parameters)},
             {"seat_states",      std::move(seat_states)},
-            {"turn",             message.lobby.turn}
+            {"turn",             message.lobby.turn},
+            {"player_styles",    message.lobby.player_styles}
         }
     );
 }
@@ -533,6 +535,7 @@ auto decode_client_message(const std::string_view text) -> std::optional<Client_
             message.definition_hash = reader.get_u64("definition_hash");
             message.name            = reader.get_string("name");
             message.kind            = static_cast<Seat_kind>(reader.get_integer("kind", 0, static_cast<int>(Seat_kind::bot)));
+            message.style           = reader.get_style("style");
         }
         return reader.is_ok() ? std::optional<Client_message>{std::move(message)} : std::nullopt;
     }
@@ -600,6 +603,11 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
         for (const Json& state : seat_states) {
             lobby_message.lobby.seat_states.push_back(static_cast<Seat_state>(reader.to_integer(state, 0, static_cast<int>(Seat_state::dropped))));
         }
+        lobby_message.lobby.player_styles = reader.get_strings("player_styles", max_player_count);
+        const std::vector<std::string>& styles = lobby_message.lobby.player_styles;
+        if ((!styles.empty() && (styles.size() != lobby_message.lobby.player_names.size())) || !std::all_of(styles.begin(), styles.end(), is_valid_style)) {
+            return std::nullopt;
+        }
         message = std::move(lobby_message);
     } else if (type == "game_start") {
         Game_start_message start_message;
@@ -658,6 +666,11 @@ auto is_valid_player_name(const std::string_view name) -> bool
         return false;
     }
     return !has_control_character(name) && is_utf8(name);
+}
+
+auto is_valid_style(const std::string_view style) -> bool
+{
+    return (style.size() <= max_style_length) && std::all_of(style.begin(), style.end(), [](const char c) -> bool { return ((c >= 'a') && (c <= 'z')) || (c == '_'); });
 }
 
 auto is_valid_note(const std::string_view text) -> bool

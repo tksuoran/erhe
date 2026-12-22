@@ -18,10 +18,11 @@
 
 namespace hextiles {
 
-constexpr int         protocol_version        = 18;
+constexpr int         protocol_version        = 19;
 constexpr std::size_t max_client_message_size = 4 * 1024; // the host takes nothing larger
 constexpr int         max_message_depth       = 8;
 constexpr int         max_pending_commands    = 32;       // commands of one client without a result
+constexpr std::size_t max_style_length        = 24;       // bytes
 constexpr std::size_t max_note_length         = 1000;     // bytes
 constexpr int         max_note_count          = 1000;     // of one player in a game; the host drops the rest
 constexpr int         max_turn_message_count  = 10;       // of one player in the turn of anyone (rule R20)
@@ -73,6 +74,7 @@ public:
     Public_parameters        parameters;
     std::vector<Seat_state>  seat_states;         // for each name, in a game that goes on; empty for a new one
     int                      turn            {0}; // where the game goes on; 0 for a new one
+    std::vector<std::string> player_styles;       // for each name, empty texts for those who are no bots; or nothing
 
     auto operator==(const Lobby_state& other) const -> bool = default;
 };
@@ -86,6 +88,7 @@ public:
     uint64_t    definition_hash{0}; // of the client; this and the rest are not read from a message of another version
     std::string name;
     Seat_kind   kind           {Seat_kind::human};
+    std::string style;              // how a bot plays, else empty; see is_valid_style()
 };
 
 // Instead of a join, to come back to a running game
@@ -276,6 +279,9 @@ using Host_message = std::variant<
 
 // 1 to max_name_length bytes of UTF-8 with no control characters and no space at either end
 [[nodiscard]] auto is_valid_player_name(std::string_view name) -> bool;
+
+// At most max_style_length small letters and underscores; empty is no style
+[[nodiscard]] auto is_valid_style(std::string_view style) -> bool;
 
 // 1 to max_note_length bytes of UTF-8 with no control characters but line feeds
 [[nodiscard]] auto is_valid_note(std::string_view text) -> bool;

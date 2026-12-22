@@ -51,6 +51,9 @@ public:
         const std::optional<erhe::net::Shared_key>& key = std::nullopt
     ) -> bool;
 
+    // How a bot plays, for the lobby and the recording; before connect(). False when is_valid_style() is false.
+    auto set_style(const std::string& style) -> bool;
+
     // The same, to come back to a running game with the token of get_token(). Commands sent before have no result:
     // the view tells what they did.
     [[nodiscard]] auto rejoin(
@@ -123,6 +126,7 @@ private:
     erhe::net::Client     m_client;
     std::string           m_player_name;
     Seat_kind             m_kind{Seat_kind::human};
+    std::string           m_style;
     std::string           m_token;
     Player_view           m_view;
     std::vector<uint32_t> m_pending_requests;

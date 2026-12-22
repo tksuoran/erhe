@@ -1,6 +1,7 @@
 #include "network_game_fixture.hpp"
 
 #include "bot_player.hpp"
+#include "bot_style.hpp"
 #include "continued_game.hpp"
 #include "definition_hash.hpp"
 #include "game_recording.hpp"
@@ -226,6 +227,32 @@ TEST_F(Continue, bots_with_the_shipped_definitions_play_a_game_with_other_ones)
     Replay replay{*tiles, *recording};
     ASSERT_EQ(replay.go_to(recording->commands.size()), recording->commands.size()) << replay.get_error();
     ASSERT_NO_FATAL_FAILURE(expect_replays_to(next_path, replay.get_state()));
+}
+
+TEST_F(Continue, a_bot_keeps_its_style)
+{
+    Bot_player bot{get_shared_tiles(), 1, Bot_style::raider};
+    const auto join_bot = [this, &bot]() -> void {
+        ASSERT_TRUE(bot.connect("127.0.0.1", port, "Robot"));
+        ASSERT_TRUE(poll_until([this, &bot]() -> bool { bot.poll(0); return (host.get_lobby().player_kinds.size() == 2) && (host.get_lobby().player_kinds[1] == Seat_kind::bot) && (bot.get_session().get_lobby().player_names.size() == 2); }));
+    };
+    ASSERT_NO_FATAL_FAILURE(join_bot());
+    const std::vector<std::string> styles{"", "raider"};
+    EXPECT_EQ(host.get_lobby().player_styles,              styles);
+    EXPECT_EQ(bot.get_session().get_lobby().player_styles, styles);
+    ASSERT_EQ(host.set_game(make_random_game_map(Start::with_city), make_random_game_parameters(1, Start::with_city)), Host_result::ok);
+    ASSERT_EQ(host.start_game(), Host_result::ok);
+    const std::filesystem::path path = stop();
+    bot.close();
+
+    ASSERT_NO_FATAL_FAILURE(open_continued(path));
+    EXPECT_EQ(host.get_lobby().player_styles, styles) << "before the bot is back";
+    ASSERT_NO_FATAL_FAILURE(join_bot());
+    ASSERT_EQ(host.start_game(), Host_result::ok);
+    std::string error;
+    const std::shared_ptr<const Continued_game> again = load_continued_game(get_shared_tiles(), stop(), error);
+    ASSERT_NE(again, nullptr) << error;
+    EXPECT_EQ(again->recording.header.players[1].style, "raider");
 }
 
 TEST_F(Continue, a_game_that_was_stopped_goes_on_as_the_one_that_was_not)

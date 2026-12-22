@@ -22,6 +22,7 @@ class Recorded_player
 public:
     std::string name;
     Seat_kind   kind{Seat_kind::human};
+    std::string style; // of a bot, else empty
 
     auto operator==(const Recorded_player& other) const -> bool = default;
 };

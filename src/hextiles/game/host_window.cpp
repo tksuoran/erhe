@@ -78,11 +78,23 @@ constexpr std::array<Map_water_choice, 4> c_map_waters{{{0.0f, "From Seed", "fro
     return (role == Host_role::observer) ? 2 : Game_parameters{}.protection_turn_count;
 }
 
-[[nodiscard]] auto get_default_parameters(const Map_choice choice) -> Game_parameters
+// Cities by the area of the map; Game_parameters has the numbers for 96x54
+[[nodiscard]] auto scale_city_count(const int count, const Land_map_size size) -> int
+{
+    const Land_map_dimensions& of_default = c_land_map_sizes[static_cast<std::size_t>(Land_map_size::size_96x54)];
+    const Land_map_dimensions& dimensions = c_land_map_sizes[static_cast<std::size_t>(size)];
+    const int                  area       = of_default.width * of_default.height;
+    return ((count * dimensions.width * dimensions.height) + (area / 2)) / area;
+}
+
+[[nodiscard]] auto get_default_parameters(const Map_choice choice, const Land_map_size size) -> Game_parameters
 {
     Game_parameters parameters;
     if (choice != Map_choice::map_editor) {
         parameters.minimum_city_distance = 5;
+        parameters.coastal_city_count    = scale_city_count(parameters.coastal_city_count,  size);
+        parameters.land_city_count       = scale_city_count(parameters.land_city_count,     size);
+        parameters.starting_city_count   = scale_city_count(parameters.starting_city_count, size);
     }
     return parameters;
 }
@@ -175,7 +187,7 @@ Host_window::Host_window(
     m_settings.player_name  = "Player 1";
     m_settings.port         = default_port;
     m_settings.player_limit = max_player_count; // the game can start with fewer
-    m_parameters = get_default_parameters(m_map_choice);
+    m_parameters = get_default_parameters(m_map_choice, m_land_map_size);
     m_parameters.enemy_health = Enemy_health::shown; // the rules default stays hidden, as in older recordings
     roll_seed(); // the Window menu can show the window without open()
     set_initial_placement("", 0.36f, 0.94f);
@@ -224,16 +236,19 @@ void Host_window::set_role(const Host_role role)
     set_map_choice((role == Host_role::observer) ? Map_choice::one_land_mass : Map_choice::free_form);
 }
 
+void Host_window::change_defaults(const Map_choice choice, const Land_map_size size)
+{
+    const Game_parameters from = get_default_parameters(m_map_choice, m_land_map_size);
+    const Game_parameters to   = get_default_parameters(choice, size);
+    change_default(m_parameters.coastal_city_count,    from.coastal_city_count,    to.coastal_city_count);
+    change_default(m_parameters.land_city_count,       from.land_city_count,       to.land_city_count);
+    change_default(m_parameters.minimum_city_distance, from.minimum_city_distance, to.minimum_city_distance);
+    change_default(m_parameters.starting_city_count,   from.starting_city_count,   to.starting_city_count);
+}
+
 void Host_window::set_map_choice(const Map_choice choice)
 {
-    if (choice != m_map_choice) {
-        const Game_parameters from = get_default_parameters(m_map_choice);
-        const Game_parameters to   = get_default_parameters(choice);
-        change_default(m_parameters.coastal_city_count,    from.coastal_city_count,    to.coastal_city_count);
-        change_default(m_parameters.land_city_count,       from.land_city_count,       to.land_city_count);
-        change_default(m_parameters.minimum_city_distance, from.minimum_city_distance, to.minimum_city_distance);
-        change_default(m_parameters.starting_city_count,   from.starting_city_count,   to.starting_city_count);
-    }
+    change_defaults(choice, m_land_map_size);
     const bool is_new_form = (choice != m_map_choice);
     m_map_choice = choice;
     if (is_generated() && (is_new_form || !m_land_map)) {
@@ -271,6 +286,7 @@ void Host_window::set_land_map_size(const Land_map_size size)
     if (size == m_land_map_size) {
         return;
     }
+    change_defaults(m_map_choice, size);
     m_land_map_size = size;
     if (is_generated()) {
         make_land_map();
@@ -536,10 +552,35 @@ void Host_window::players_imgui()
     lobby_players_imgui(m_tile_renderer, host.get_lobby(), host.get_player());
     ImGui::BeginDisabled(!m_game.can_add_bot());
     if (ImGui::Button("Add Bot", get_button_size())) {
-        m_game.request_add_bot();
+        m_game.request_add_bot(m_bot_style);
     }
-    ImGui::EndDisabled();
     ImGui::SetItemTooltip("A computer player that runs in this program");
+    ImGui::SameLine();
+    bot_style_imgui();
+    ImGui::EndDisabled();
+}
+
+void Host_window::bot_style_imgui()
+{
+    constexpr const char* by_seed = "By Seed";
+    ImGui::SetNextItemWidth(scaled(120.0f));
+    if (ImGui::BeginCombo("Style", m_bot_style.has_value() ? get_label(m_bot_style.value()) : by_seed)) {
+        if (ImGui::Selectable(by_seed, !m_bot_style.has_value())) {
+            m_bot_style.reset();
+        }
+        ImGui::SetItemTooltip("Each bot gets another style, which the seed of the game decides");
+        for (unsigned int i = 0; i < bot_style_count; ++i) {
+            const Bot_style style = static_cast<Bot_style>(i);
+            if (ImGui::Selectable(get_label(style), m_bot_style == style)) {
+                m_bot_style = style;
+            }
+            ImGui::SetItemTooltip("%s", get_description(style));
+        }
+        ImGui::EndCombo();
+    } else {
+        erhe::imgui::set_item_debug_label("Style");
+        ImGui::SetItemTooltip("How the next bot plays");
+    }
 }
 
 void Host_window::addresses_imgui()

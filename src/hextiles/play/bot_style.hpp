@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace hextiles {
@@ -23,11 +24,16 @@ enum class Bot_style : unsigned int {
 
 constexpr unsigned int bot_style_count = 9;
 
-[[nodiscard]] auto c_str              (Bot_style style) -> const char*;
+[[nodiscard]] auto c_str              (Bot_style style) -> const char*; // in recordings, scripts and the log
+[[nodiscard]] auto get_label          (Bot_style style) -> const char*; // for people
+[[nodiscard]] auto get_description    (Bot_style style) -> const char*;
 [[nodiscard]] auto parse_bot_style    (std::string_view name) -> std::optional<Bot_style>; // by c_str()
 [[nodiscard]] auto make_style_settings(Bot_style style) -> Bot_settings;
 
 // The style of the bot with the seed; seeds that follow each other get different styles
 [[nodiscard]] auto get_bot_style(uint64_t seed) -> Bot_style;
+
+// The label for the name in a lobby or a recording, or the name itself when this program does not know it
+[[nodiscard]] auto get_style_label(const std::string& name) -> std::string;
 
 } // namespace hextiles

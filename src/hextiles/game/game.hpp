@@ -115,7 +115,7 @@ public:
     void request_join  (const std::string& address, int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key);
     void request_rejoin(const Rejoin_ticket& ticket); // shows the join window, which tells how it goes
     void request_leave (); // closes the session and hides the windows of the game
-    void request_add_bot(); // to the own lobby
+    void request_add_bot(std::optional<Bot_style> style); // to the own lobby; without a style that of the seed
     void request_open_recording(const std::filesystem::path& path); // shown with the windows of observing, with no session
     // Opens the lobby of a recorded game that has no winner; the replays window tells why when it can not go on.
     // The port of the last hosted game unless given, and 60 seconds for the turns of agents and bots. Who can join is as in the last hosted
@@ -219,6 +219,8 @@ private:
 
     class Add_bot_request
     {
+    public:
+        std::optional<Bot_style> style;
     };
 
     class Observe_request
@@ -261,7 +263,7 @@ private:
     void carry_out  (const Start_request& request);
 
     [[nodiscard]] auto open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings) -> Host_result; // a new host session
-    void add_bot    (const std::string& name);
+    void add_bot    (const std::string& name, uint64_t game_seed, std::optional<Bot_style> style);
 
     void show_source(Map_view_source& source, Player_control* control);
     void poll_bots  ();

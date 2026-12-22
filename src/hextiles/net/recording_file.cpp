@@ -324,6 +324,9 @@ private:
             .name = player_reader.get_string("name"),
             .kind = static_cast<Seat_kind>(player_reader.get_integer("kind", 0, static_cast<int>(Seat_kind::bot)))
         };
+        if (player_reader.has("style")) {
+            player.style = player_reader.get_style("style");
+        }
         if (!player_reader.is_ok() || !is_valid_player_name(player.name)) {
             return false;
         }
@@ -1038,7 +1041,10 @@ auto Recording_writer::open(
 
     Json players = Json::array();
     for (const Recorded_player& player : header.players) {
-        players.push_back(Json{{"name", player.name}, {"kind", static_cast<unsigned int>(player.kind)}});
+        Json& json = players.emplace_back(Json{{"name", player.name}, {"kind", static_cast<unsigned int>(player.kind)}});
+        if (!player.style.empty()) {
+            json["style"] = player.style;
+        }
     }
     Json tiles = Json::array();
     header.map.for_each_tile(
