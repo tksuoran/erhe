@@ -23,6 +23,8 @@ public:
     glm::vec3 z     {0.0f, 0.0f, 1.0f};
 };
 
+// The columns of the matrix, to the bit; its last row is not read.
+[[nodiscard]] auto make_kit_frame        (const glm::mat4& matrix) -> Kit_frame;
 // Turned about the upright through the origin: local +X toward `direction` (unit, level).
 [[nodiscard]] auto make_kit_frame_turned (const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame;
 // Upright but leaning: a local point moves by `lean` (x, z) for each metre of its height.

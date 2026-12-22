@@ -1,0 +1,152 @@
+#include "level/kit_part_list.hpp"
+#include "level/kit_mesh_builder.hpp"
+
+#include "erhe_verify/verify.hpp"
+
+#include <cmath>
+#include <limits>
+#include <utility>
+
+namespace editor {
+
+namespace {
+
+constexpr std::size_t c_most_parts = std::numeric_limits<std::size_t>::max();
+
+[[nodiscard]] auto count_parts(const Kit_part_list::Content& content) -> std::size_t
+{
+    if (const Kit_part_list::Joined* const joined = std::get_if<Kit_part_list::Joined>(&content); joined != nullptr) {
+        const std::size_t first  = joined->first ->get_part_count();
+        const std::size_t second = joined->second->get_part_count();
+        return (first <= (c_most_parts - second)) ? (first + second) : c_most_parts;
+    }
+    if (const Kit_part_list::Transformed* const transformed = std::get_if<Kit_part_list::Transformed>(&content); transformed != nullptr) {
+        return transformed->list->get_part_count();
+    }
+    if (const Kit_part_list::Repeated* const repeated = std::get_if<Kit_part_list::Repeated>(&content); repeated != nullptr) {
+        const std::size_t count      = static_cast<std::size_t>(repeated->count);
+        const std::size_t part_count = repeated->list->get_part_count();
+        return (part_count <= (c_most_parts / count)) ? (part_count * count) : c_most_parts;
+    }
+    return 1;
+}
+
+void run_list(const Kit_part_list& list, const Kit_part_placement& placement, Kit_mesh_builder& builder)
+{
+    const Kit_part_list::Content& content = list.get_content();
+    if (const Kit_part_list::Joined* const joined = std::get_if<Kit_part_list::Joined>(&content); joined != nullptr) {
+        run_list(*joined->first,  placement, builder);
+        run_list(*joined->second, placement, builder);
+        return;
+    }
+    if (const Kit_part_list::Transformed* const transformed = std::get_if<Kit_part_list::Transformed>(&content); transformed != nullptr) {
+        run_list(*transformed->list, placement.compose(transformed->transform), builder);
+        return;
+    }
+    if (const Kit_part_list::Repeated* const repeated = std::get_if<Kit_part_list::Repeated>(&content); repeated != nullptr) {
+        run_list(*repeated->list, placement, builder);
+        glm::dmat4 transform{1.0};
+        for (int i = 1; i < repeated->count; ++i) {
+            transform = repeated->step * transform;
+            run_list(*repeated->list, placement.compose(transform), builder);
+        }
+        return;
+    }
+    const Kit_part_list::Part& part = std::get<Kit_part_list::Part>(content);
+    builder.set_slot(part.slot);
+    part.block->add_to(builder, placement.place(part.frame), placement);
+}
+
+} // anonymous namespace
+
+Kit_part_placement::Kit_part_placement(const glm::dmat4& matrix)
+    : m_matrix        {matrix}
+    , m_is_translation{glm::dmat3{matrix} == glm::dmat3{1.0}}
+{
+}
+
+auto Kit_part_placement::compose(const glm::dmat4& inner) const -> Kit_part_placement
+{
+    return Kit_part_placement{m_matrix.has_value() ? (m_matrix.value() * inner) : inner};
+}
+
+auto Kit_part_placement::place_point(const glm::vec3& point) const -> glm::vec3
+{
+    return m_matrix.has_value() ? glm::vec3{m_matrix.value() * glm::dvec4{point, 1.0}} : point;
+}
+
+auto Kit_part_placement::place_vector(const glm::vec3& vector) const -> glm::vec3
+{
+    return (m_matrix.has_value() && !m_is_translation) ? glm::vec3{glm::dmat3{m_matrix.value()} * glm::dvec3{vector}} : vector;
+}
+
+auto Kit_part_placement::place(const Kit_frame& frame) const -> Kit_frame
+{
+    return Kit_frame{.origin = place_point(frame.origin), .x = place_vector(frame.x), .y = place_vector(frame.y), .z = place_vector(frame.z)};
+}
+
+auto Kit_part_placement::place(const Kit_texture_frame& frame) const -> Kit_texture_frame
+{
+    return Kit_texture_frame{.origin = place_point(frame.origin), .x_axis = place_vector(frame.x_axis), .up_axis = place_vector(frame.up_axis)};
+}
+
+Kit_part_block::~Kit_part_block() noexcept = default;
+
+Kit_part_list::Kit_part_list(Content&& content)
+    : m_content   {std::move(content)}
+    , m_part_count{count_parts(m_content)}
+{
+}
+
+auto Kit_part_list::get_content() const -> const Content&
+{
+    return m_content;
+}
+
+auto Kit_part_list::get_part_count() const -> std::size_t
+{
+    return m_part_count;
+}
+
+auto make_kit_part(const std::shared_ptr<const Kit_part_block>& block, const Kit_frame& frame, const uint32_t slot) -> std::shared_ptr<const Kit_part_list>
+{
+    return std::make_shared<const Kit_part_list>(Kit_part_list::Part{.block = block, .frame = frame, .slot = slot});
+}
+
+auto join_kit_parts(const std::shared_ptr<const Kit_part_list>& first, const std::shared_ptr<const Kit_part_list>& second) -> std::shared_ptr<const Kit_part_list>
+{
+    return std::make_shared<const Kit_part_list>(Kit_part_list::Joined{.first = first, .second = second});
+}
+
+auto transform_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const glm::mat4& transform) -> std::shared_ptr<const Kit_part_list>
+{
+    return std::make_shared<const Kit_part_list>(Kit_part_list::Transformed{.list = list, .transform = glm::dmat4{transform}});
+}
+
+auto repeat_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const glm::mat4& step, const int count) -> std::shared_ptr<const Kit_part_list>
+{
+    ERHE_VERIFY(count >= 1);
+    return std::make_shared<const Kit_part_list>(Kit_part_list::Repeated{.list = list, .step = glm::dmat4{step}, .count = count});
+}
+
+auto is_kit_part_transform(const glm::mat4& transform) -> bool
+{
+    for (glm::length_t column = 0; column < 4; ++column) {
+        for (glm::length_t row = 0; row < 3; ++row) {
+            if (!std::isfinite(transform[column][row])) {
+                return false;
+            }
+        }
+    }
+    return glm::determinant(glm::dmat3{glm::dmat4{transform}}) > 0.0;
+}
+
+void run_kit_part_list(const Kit_part_list& list, Kit_mesh_builder& builder)
+{
+    ERHE_VERIFY(list.get_part_count() <= c_max_kit_part_count);
+    const uint32_t saved_slot = builder.get_slot();
+    run_list(list, Kit_part_placement{}, builder);
+    builder.set_slot(saved_slot);
+}
+
+} // namespace editor

@@ -394,6 +394,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/mesh_sphere_node.hpp
     geometry_graph/nodes/mesh_torus_node.cpp
     geometry_graph/nodes/mesh_torus_node.hpp
+    geometry_graph/nodes/part_nodes.cpp
+    geometry_graph/nodes/part_nodes.hpp
     geometry_graph/nodes/passthrough_node.cpp
     geometry_graph/nodes/passthrough_node.hpp
     geometry_graph/nodes/random_node.cpp
@@ -529,6 +531,10 @@ erhe_target_sources_grouped(
     level/kit_handle_view.hpp
     level/kit_parameter_handle.cpp
     level/kit_parameter_handle.hpp
+    level/kit_part_blocks.cpp
+    level/kit_part_blocks.hpp
+    level/kit_part_list.cpp
+    level/kit_part_list.hpp
     level/kit_piece_handle_drag.cpp
     level/kit_piece_handle_drag.hpp
     level/kit_piece_handle_tool.cpp

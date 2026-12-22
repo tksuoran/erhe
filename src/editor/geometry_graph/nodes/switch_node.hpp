@@ -8,7 +8,7 @@
 
 namespace editor {
 
-// Outputs one of its options by index. One node type per value type ("switch_float" ... "switch_geometry").
+// Outputs one of its options by index. One node type per value type ("switch_float" ... "switch_part").
 class Switch_node : public Geometry_graph_node
 {
 public:
@@ -19,11 +19,12 @@ public:
         const char* type_name;
         const char* label;
     };
-    static constexpr std::array<Type_info, 4> c_type_infos{
+    static constexpr std::array<Type_info, 5> c_type_infos{
         Type_info{Geometry_pin_key::float_value, "switch_float",    "Switch Float"},
         Type_info{Geometry_pin_key::int_value,   "switch_int",      "Switch Integer"},
         Type_info{Geometry_pin_key::vec3_value,  "switch_vec3",     "Switch Vector"},
-        Type_info{Geometry_pin_key::geometry,    "switch_geometry", "Switch Geometry"}
+        Type_info{Geometry_pin_key::geometry,    "switch_geometry", "Switch Geometry"},
+        Type_info{Geometry_pin_key::part,        "switch_part",     "Switch Part"}
     };
     static constexpr int c_option_count = 6;
 

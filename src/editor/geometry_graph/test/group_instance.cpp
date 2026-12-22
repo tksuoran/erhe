@@ -373,6 +373,66 @@ auto make_general_definition() -> std::shared_ptr<const Embedded_group>
     return builder.make("test_general");
 }
 
+auto make_part_definition() -> std::shared_ptr<const Embedded_group>
+{
+    constexpr int     divide = static_cast<int>(Math_node::Math_operation::divide);
+    constexpr int     form_leaning = 2;
+    Group_builder     builder;
+    const std::size_t width       = builder.add_input("width",  2.0f);
+    const std::size_t height      = builder.add_input("height", 3.0f);
+    const std::size_t depth       = builder.add_input("depth",  0.5f);
+    const std::size_t lean        = builder.add_input("lean",   0.1f);
+    const std::size_t half        = builder.add_node("float", {{"value",  0.5f}});
+    const std::size_t minus_half  = builder.add_node("float", {{"value", -0.5f}});
+    const std::size_t pitch       = builder.add_node("float", {{"value",  0.3f}});
+    const std::size_t post_size   = builder.add_node("float", {{"value",  0.1f}});
+    const std::size_t right       = builder.add_math(multiply, width, half);
+    const std::size_t left        = builder.add_math(multiply, width, minus_half);
+    const std::size_t front       = builder.add_math(multiply, depth, half);
+    const std::size_t back        = builder.add_math(multiply, depth, minus_half);
+    const std::size_t inner_right = builder.add_math(subtract, right, post_size);
+    const std::size_t inner_left  = builder.add_math(add,      left,  post_size);
+    const std::size_t rungs       = builder.add_math(static_cast<int>(Math_node::Math_operation::floor), builder.add_math(divide, height, pitch), half);
+    const std::size_t leaning     = builder.add_node("frame", {{"form", form_leaning}});
+    builder.add_link(lean, leaning, 3);
+    const auto add_part = [&builder](const std::array<std::optional<std::size_t>, 6>& corners, const nlohmann::json& parameters) -> std::size_t {
+        const std::size_t box = builder.add_node("box", parameters);
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+            if (corners[i].has_value()) {
+                builder.add_link(corners[i].value(), box, i + 1);
+            }
+        }
+        return box;
+    };
+    const nlohmann::json at_ground{{"lo", {0.0f, 0.0f, 0.0f}}, {"hi", {0.0f, 0.05f, 0.0f}}};
+    const std::size_t left_post  = add_part({left,        {}, back, inner_left,  height, front}, at_ground);
+    const std::size_t right_post = add_part({inner_right, {}, back, right,       height, front}, at_ground);
+    const std::size_t rung       = add_part({inner_left,  {}, back, inner_right, {},     front}, {{"hi", {0.0f, 0.05f, 0.0f}}, {"slot", 1}, {"map_mode", 1}});
+    const std::size_t plate      = add_part({left,        {}, back, right,       {},     front}, {{"lo", {0.0f, -0.1f, 0.0f}}, {"hi", {0.0f, 0.0f, 0.0f}}, {"slot", 2}});
+    const std::size_t step       = builder.add_node("frame", {{"origin", {0.0f, 0.3f, 0.0f}}});
+    const std::size_t ladder     = add_operation(builder, "repeat_part", rung);
+    // The count is an int input; a switch on the bool of a compare gives 5 or 9.
+    const std::size_t tall       = builder.add_node("compare", {{"operation", 2}, {"b", 9.0f}});
+    builder.add_link(rungs, tall, 0);
+    const std::size_t count      = builder.add_node("switch_int");
+    builder.add_link(tall, count, 0);
+    builder.add_link(builder.add_node("integer", {{"value", 5}}), count, 1);
+    builder.add_link(builder.add_node("integer", {{"value", 9}}), count, 2);
+    builder.add_link(count, ladder, 1);
+    builder.add_link(step,  ladder, 2);
+    const std::size_t leaned     = add_operation(builder, "transform_part", left_post);
+    builder.add_link(right_post, leaned, 0);
+    builder.add_link(ladder,     leaned, 0);
+    builder.add_link(leaning,    leaned, 4);
+    const std::size_t chosen     = builder.add_node("switch_part", {{"index", 1}});
+    builder.add_link(plate,  chosen, 1);
+    builder.add_link(leaned, chosen, 2);
+    const std::size_t mesh       = add_operation(builder, "part_to_geometry", plate);
+    builder.add_link(chosen, mesh, 0);
+    builder.add_output("mesh", "geometry", mesh);
+    return builder.make("test_parts");
+}
+
 auto make_boolean_definition() -> std::shared_ptr<const Embedded_group>
 {
     Group_builder     builder;

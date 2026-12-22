@@ -28,6 +28,7 @@ namespace editor {
 
 class App_context;
 class Geometry_graph;
+class Geometry_graph_node;
 class Graph_mesh;
 class Graph_mesh_bake_inputs;
 class IGeometry_graph_owner;
@@ -41,6 +42,12 @@ class Scene_root;
 // (normals, tangents, texture coordinates) happens in the scene output
 // node.
 void process_for_graph(erhe::geometry::Geometry& geometry);
+
+// The mesh the part list makes, processed for the graph; null for a list of more than c_max_kit_part_count parts.
+[[nodiscard]] auto make_part_geometry(const Kit_part_list& part, float hard_edge_degrees) -> std::shared_ptr<erhe::geometry::Geometry>;
+
+// Draws Geometry_graph_node::get_warnings() at the end of a node's content.
+void graph_show_warnings(const Geometry_graph_node& node);
 
 // JSON helpers for node parameter (de)serialization.
 void write_vec3 (nlohmann::json& out, const char* key, const glm::vec3& value);

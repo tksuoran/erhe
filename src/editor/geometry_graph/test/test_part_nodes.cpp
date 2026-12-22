@@ -1,0 +1,241 @@
+#include "geometry_graph/test/group_instance.hpp"
+
+#include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_list.hpp"
+#include "level/test/kit_mesh_bits.hpp"
+
+#include "erhe_geometry/geometry.hpp"
+#include "erhe_graph/link.hpp"
+#include "erhe_graph/pin.hpp"
+
+#include <geogram/mesh/mesh.h>
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include <functional>
+
+namespace {
+
+using editor::Geometry_graph;
+using editor::Geometry_graph_node;
+using editor::Kit_frame;
+using editor::Kit_mesh_builder;
+using Bits = std::vector<uint32_t>;
+
+constexpr std::size_t c_low_x         = 1;
+constexpr std::size_t c_texture_frame = 7;
+
+class Part_graph
+{
+public:
+    ~Part_graph() noexcept
+    {
+        for (const std::shared_ptr<Geometry_graph_node>& node : m_nodes) {
+            graph.unregister_node(node.get());
+        }
+    }
+
+    auto add(const std::string& type, const nlohmann::json& parameters = nlohmann::json::object()) -> Geometry_graph_node&
+    {
+        const std::shared_ptr<Geometry_graph_node> node = editor::make_geometry_graph_node(editor::test::get_empty_context(), type);
+        node->read_parameters(parameters);
+        m_nodes.push_back(node);
+        graph.register_node(node.get());
+        return *node;
+    }
+
+    void connect(Geometry_graph_node& source, Geometry_graph_node& sink, const std::size_t slot)
+    {
+        ASSERT_NE(graph.connect(&source.get_output_pins().at(0), &sink.get_input_pins().at(slot)), nullptr);
+    }
+
+    Geometry_graph graph;
+
+private:
+    std::vector<std::shared_ptr<Geometry_graph_node>> m_nodes;
+};
+
+[[nodiscard]] auto get_bits(const Geometry_graph_node& node) -> Bits
+{
+    const std::shared_ptr<erhe::geometry::Geometry> geometry = node.get_output(0).get_geometry();
+    return geometry ? editor::kit_test::get_mesh_bits(geometry->get_mesh()) : Bits{};
+}
+
+[[nodiscard]] auto build(const std::function<void(Kit_mesh_builder& builder)>& add) -> Bits
+{
+    Kit_mesh_builder builder;
+    add(builder);
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    return editor::kit_test::get_mesh_bits(mesh);
+}
+
+const nlohmann::json c_corners{{"lo", {-0.3f, 0.1f, -0.7f}}, {"hi", {0.9f, 1.3f, 0.2f}}};
+const glm::vec3      c_lo{-0.3f, 0.1f, -0.7f};
+const glm::vec3      c_hi{ 0.9f, 1.3f,  0.2f};
+
+} // anonymous namespace
+
+// The call of the generator of basic.block (Kit_part_list.a_box_writes_the_mesh_of_basic_block has the generator itself).
+TEST(Geometry_graph_parts, a_box_of_linked_lengths_makes_the_block)
+{
+    constexpr int multiply = 2;
+    for (const glm::vec3 size : {glm::vec3{1.0f, 1.0f, 1.0f}, glm::vec3{1.37f, 2.713f, 0.619f}, glm::vec3{0.1f, 8.0f, 7.3f}}) {
+        Part_graph           test;
+        Geometry_graph_node& width      = test.add("float", {{"value", size.x}});
+        Geometry_graph_node& height     = test.add("float", {{"value", size.y}});
+        Geometry_graph_node& depth      = test.add("float", {{"value", size.z}});
+        Geometry_graph_node& box        = test.add("box",   {{"lo", {9.0f, 0.0f, 9.0f}}});
+        Geometry_graph_node& mesh       = test.add("part_to_geometry");
+        std::size_t          slot       = c_low_x;
+        for (const float factor : {-0.5f, 0.5f}) {
+            Geometry_graph_node& x = test.add("math", {{"operation", multiply}, {"b", factor}});
+            Geometry_graph_node& z = test.add("math", {{"operation", multiply}, {"b", factor}});
+            test.connect(width, x, 0);
+            test.connect(depth, z, 0);
+            test.connect(x, box, slot);
+            test.connect(z, box, slot + 2);
+            slot += 3;
+        }
+        test.connect(height, box, 5);
+        test.connect(box, mesh, 0);
+        test.graph.evaluate();
+        const float half_x = 0.5f * size.x;
+        const float half_z = 0.5f * size.z;
+        EXPECT_EQ(get_bits(mesh), build([&](Kit_mesh_builder& builder) {
+            builder.add_box(Kit_frame{}, glm::vec3{-half_x, 0.0f, -half_z}, glm::vec3{half_x, size.y, half_z});
+        }));
+        EXPECT_TRUE(mesh.get_output(0).get_geometry()->has_edge_connectivity());
+    }
+}
+
+TEST(Geometry_graph_parts, a_box_takes_the_frames_and_the_whole_map)
+{
+    nlohmann::json parameters = c_corners;
+    parameters.update({{"map_mode", 1}, {"map_axis", 2}, {"longest_ratio", 3.0f}, {"offset", {0.25f, 0.75f}}, {"quarter_turns", 3}, {"slot", 4}});
+    Part_graph           test;
+    Geometry_graph_node& frame   = test.add("frame", {{"form", 1}, {"origin", {0.3f, 0.7f, -1.1f}}, {"direction", {0.8f, 0.0f, 0.6f}}});
+    Geometry_graph_node& texture = test.add("frame", {{"form", 2}, {"origin", {0.2f, 0.4f, 0.6f}}, {"lean_x", 0.1f}});
+    Geometry_graph_node& box     = test.add("box", parameters);
+    Geometry_graph_node& mesh    = test.add("part_to_geometry");
+    test.connect(frame,   box,  0);
+    test.connect(texture, box,  c_texture_frame);
+    test.connect(box,     mesh, 0);
+    test.graph.evaluate();
+    const Kit_frame turned  = editor::make_kit_frame_turned (glm::vec3{0.3f, 0.7f, -1.1f}, glm::vec3{0.8f, 0.0f, 0.6f});
+    const Kit_frame leaning = editor::make_kit_frame_leaning(glm::vec3{0.2f, 0.4f, 0.6f}, glm::vec2{0.1f, 0.0f});
+    EXPECT_EQ(get_bits(mesh), build([&](Kit_mesh_builder& builder) {
+        builder.set_slot(4);
+        builder.add_box(
+            turned, c_lo, c_hi,
+            editor::Kit_box_map{
+                .mode          = editor::Kit_box_map_mode::along,
+                .axis          = editor::Kit_axis::z,
+                .longest_ratio = 3.0f,
+                .texture_frame = editor::Kit_texture_frame{.origin = leaning.origin, .x_axis = leaning.x, .up_axis = leaning.y},
+                .offset        = glm::vec2{0.25f, 0.75f},
+                .quarter_turns = 3
+            }
+        );
+    }));
+    nlohmann::json written;
+    box.write_parameters(written);
+    Geometry_graph_node& copy = test.add("box", written);
+    nlohmann::json written_again;
+    copy.write_parameters(written_again);
+    EXPECT_EQ(written_again, written);
+    EXPECT_EQ(written["slot"], 4);
+}
+
+TEST(Geometry_graph_parts, swapped_corners_give_the_same_box)
+{
+    Part_graph           test;
+    Geometry_graph_node& box     = test.add("box", c_corners);
+    Geometry_graph_node& swapped = test.add("box", {{"lo", c_corners["hi"]}, {"hi", c_corners["lo"]}});
+    Geometry_graph_node& mesh    = test.add("part_to_geometry");
+    Geometry_graph_node& other   = test.add("part_to_geometry");
+    test.connect(box,     mesh,  0);
+    test.connect(swapped, other, 0);
+    test.graph.evaluate();
+    EXPECT_FALSE(get_bits(mesh).empty());
+    EXPECT_EQ(get_bits(other), get_bits(mesh));
+}
+
+TEST(Geometry_graph_parts, links_repeat_transform_and_switch_keep_the_order)
+{
+    Part_graph           test;
+    Geometry_graph_node& first  = test.add("box", {{"lo", {-0.3f, 0.1f, -0.7f}}, {"hi", {0.9f, 1.3f, 0.2f}}, {"slot", 1}});
+    Geometry_graph_node& second = test.add("box", {{"slot", 2}});
+    Geometry_graph_node& step   = test.add("frame", {{"origin", {0.0f, 2.0f, 0.0f}}});
+    Geometry_graph_node& repeat = test.add("repeat_part", {{"count", 3}});
+    Geometry_graph_node& move   = test.add("transform_part", {{"translation", {5.0f, 0.0f, 0.0f}}});
+    Geometry_graph_node& choice = test.add("switch_part", {{"index", 1}});
+    Geometry_graph_node& mesh   = test.add("part_to_geometry");
+    test.connect(second, repeat, 0); // the link order is the part order
+    test.connect(first,  repeat, 0);
+    test.connect(step,   repeat, 2);
+    test.connect(repeat, move,   0);
+    test.connect(first,  choice, 1);
+    test.connect(move,   choice, 2);
+    test.connect(choice, mesh,   0);
+    test.connect(first,  mesh,   0);
+    test.graph.evaluate();
+    EXPECT_EQ(mesh.get_input(0).get_part()->get_part_count(), 7u);
+    EXPECT_EQ(get_bits(mesh), build([](Kit_mesh_builder& builder) {
+        for (int i = 0; i < 3; ++i) {
+            const Kit_frame frame{.origin = glm::vec3{5.0f, 2.0f * static_cast<float>(i), 0.0f}};
+            builder.set_slot(2);
+            builder.add_box(frame, glm::vec3{-0.5f, 0.0f, -0.5f}, glm::vec3{0.5f, 1.0f, 0.5f});
+            builder.set_slot(1);
+            builder.add_box(frame, c_lo, c_hi);
+        }
+        builder.set_slot(1);
+        builder.add_box(Kit_frame{}, c_lo, c_hi);
+    }));
+    choice.read_parameters({{"index", 0}});
+    test.graph.evaluate();
+    EXPECT_EQ(mesh.get_input(0).get_part()->get_part_count(), 2u);
+}
+
+TEST(Geometry_graph_parts, an_identity_transform_passes_the_list_through)
+{
+    Part_graph           test;
+    Geometry_graph_node& box  = test.add("box");
+    Geometry_graph_node& move = test.add("transform_part");
+    test.connect(box, move, 0);
+    test.graph.evaluate();
+    EXPECT_TRUE(box.get_output(0).get_part());
+    EXPECT_EQ(move.get_output(0).get_part(), box.get_output(0).get_part());
+}
+
+TEST(Geometry_graph_parts, what_makes_no_part_warns)
+{
+    Part_graph           test;
+    Geometry_graph_node& box     = test.add("box");
+    Geometry_graph_node& flat    = test.add("box", {{"hi", {0.5f, 0.0f, 0.5f}}});
+    Geometry_graph_node& mirror  = test.add("transform_part", {{"scale", {-1.0f, 1.0f, 1.0f}}});
+    Geometry_graph_node& many    = test.add("repeat_part", {{"count", static_cast<int>(editor::c_max_kit_part_count) + 1}});
+    Geometry_graph_node& too_big = test.add("part_to_geometry");
+    Geometry_graph_node& none    = test.add("part_to_geometry");
+    test.connect(box,  mirror,  0);
+    test.connect(box,  many,    0);
+    test.connect(many, too_big, 0);
+    test.graph.evaluate();
+    for (Geometry_graph_node* const node : {&flat, &mirror, &too_big}) {
+        EXPECT_FALSE(node->get_output(0).has_value()) << node->get_name();
+        EXPECT_EQ(node->get_warnings().size(), 1u) << node->get_name();
+    }
+    EXPECT_FALSE(none.get_output(0).has_value());
+    EXPECT_TRUE(none.get_warnings().empty());
+    EXPECT_TRUE(box.get_warnings().empty());
+}
+
+TEST(Geometry_graph_parts, a_part_links_to_a_part_alone)
+{
+    Part_graph           test;
+    Geometry_graph_node& box     = test.add("box");
+    Geometry_graph_node& realize = test.add("transform");
+    EXPECT_EQ(test.graph.connect(&box.get_output_pins().at(0), &realize.get_input_pins().at(0)), nullptr);
+}

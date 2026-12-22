@@ -142,6 +142,11 @@ TEST(Detached_group_threads, two_general_instances)
     check_two_instances(editor::test::make_general_definition(), {"size", "offset"}, 500);
 }
 
+TEST(Detached_group_threads, two_part_instances)
+{
+    check_two_instances(editor::test::make_part_definition(), {"width", "height", "depth", "lean"}, 300);
+}
+
 TEST(Detached_group_threads, two_boolean_instances)
 {
     check_two_instances(editor::test::make_boolean_definition(), {"size", "offset"}, 50, Mesh_comparison::facets);

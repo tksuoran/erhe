@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "level/kit_part_list.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 
@@ -104,26 +105,20 @@ const Property<glm::vec3> Transform_node::scale_property = Property<glm::vec3>::
     mark_node_dirty
 );
 
-Transform_node::Transform_node()
-    : Geometry_graph_node{"Transform"}
+Transform_node::Transform_node(const std::size_t pin_key)
+    : Geometry_graph_node{(pin_key == Geometry_pin_key::part) ? "Transform Part" : "Transform"}
+    , m_pin_key          {pin_key}
 {
-    make_input_pin(Geometry_pin_key::geometry,   "in");
+    make_input_pin(m_pin_key, "in", m_pin_key == Geometry_pin_key::part);
     make_input_pin(Geometry_pin_key::vec3_value, "translation");
     make_input_pin(Geometry_pin_key::vec3_value, "rotation");
     make_input_pin(Geometry_pin_key::vec3_value, "scale");
     make_input_pin(Geometry_pin_key::mat4_value, "matrix");
-    make_output_pin(Geometry_pin_key::geometry, "out");
+    make_output_pin(m_pin_key, "out");
 }
 
-void Transform_node::evaluate(Geometry_graph&)
+auto Transform_node::get_transform() const -> glm::mat4
 {
-    pull_inputs();
-    const std::shared_ptr<erhe::geometry::Geometry> source = get_input(0).get_geometry();
-    if (!source) {
-        set_output(0, Geometry_payload{});
-        return;
-    }
-
     const glm::vec3 translation = get_input(1).get_vec3(m_translation);
     const glm::vec3 scale       = get_input(3).get_vec3(m_scale);
 
@@ -146,19 +141,44 @@ void Transform_node::evaluate(Geometry_graph&)
         transform = glm::rotate(transform, glm::radians(rotation_degrees.x), glm::vec3{1.0f, 0.0f, 0.0f});
     }
     transform = glm::scale(transform, scale);
-    transform = get_input(4).get_mat4() * transform; // identity when unlinked
+    return get_input(4).get_mat4() * transform; // identity when unlinked
+}
 
-    if (transform == glm::mat4{1.0f}) {
-        // Copy-on-write: an identity transform passes the upstream
-        // geometry through unchanged instead of copying it. Safe because
-        // nodes never mutate shared upstream geometry.
-        set_output(0, Geometry_payload{.value = source});
+void Transform_node::evaluate(Geometry_graph&)
+{
+    pull_inputs();
+    if (!get_input(0).get_geometry() && !get_input(0).get_part()) {
+        set_output(0, Geometry_payload{});
         return;
     }
 
-    std::shared_ptr<erhe::geometry::Geometry> destination = std::make_shared<erhe::geometry::Geometry>("transformed");
+    const glm::mat4 transform = get_transform();
+    if (transform == glm::mat4{1.0f}) {
+        // Copy-on-write: an identity transform passes the upstream
+        // payload through unchanged instead of copying it. Safe because
+        // nodes never mutate shared upstream payloads.
+        set_output(0, get_input(0));
+        return;
+    }
+
+    if (m_pin_key == Geometry_pin_key::part) {
+        set_output(0, is_kit_part_transform(transform) ? Geometry_payload{.value = transform_kit_parts(get_input(0).get_part(), transform)} : Geometry_payload{});
+        return;
+    }
+
+    const std::shared_ptr<erhe::geometry::Geometry> source      = get_input(0).get_geometry();
+    std::shared_ptr<erhe::geometry::Geometry>       destination = std::make_shared<erhe::geometry::Geometry>("transformed");
     destination->copy_with_transform(*source.get(), erhe::geometry::to_geo_mat4f(transform));
     set_output(0, Geometry_payload{.value = destination});
+}
+
+auto Transform_node::get_warnings() const -> std::vector<std::string>
+{
+    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
+    if ((m_pin_key == Geometry_pin_key::part) && !is_kit_part_transform(get_transform())) {
+        warnings.emplace_back("A part cannot be mirrored or flattened");
+    }
+    return warnings;
 }
 
 void Transform_node::imgui()
@@ -181,6 +201,7 @@ void Transform_node::imgui()
     }
     graph_parameter_row("Scale");
     if (ImGui::DragFloat3("##scale", &m_scale.x, 0.01f)) { mark_dirty(); }
+    graph_show_warnings(*this);
 }
 
 void Transform_node::write_parameters(nlohmann::json& out) const

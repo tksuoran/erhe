@@ -14,6 +14,8 @@ namespace erhe::voxel     { class Grid; }
 
 namespace editor {
 
+class Kit_part_list;
+
 // Pin keys used by the geometry graph, one per payload type. Geometry_graph
 // refuses a link whose types are_geometry_pin_keys_compatible() does not take.
 class Geometry_pin_key
@@ -31,6 +33,7 @@ public:
     static constexpr std::size_t instances   = 10;
     static constexpr std::size_t sdf         = 11;
     static constexpr std::size_t sdf_function = 12;
+    static constexpr std::size_t part         = 13;
 };
 
 // Points scattered on a surface, flowing through "points" pins
@@ -80,7 +83,8 @@ public:
         std::shared_ptr<Point_cloud>,
         std::shared_ptr<Geometry_instances>,
         std::shared_ptr<erhe::voxel::Grid>,
-        std::shared_ptr<const erhe::sdf::Sdf_function>
+        std::shared_ptr<const erhe::sdf::Sdf_function>,
+        std::shared_ptr<const Kit_part_list>
     >;
 
     [[nodiscard]] auto has_value    () const -> bool;
@@ -98,6 +102,7 @@ public:
     [[nodiscard]] auto get_instances() const -> std::shared_ptr<Geometry_instances>;
     [[nodiscard]] auto get_sdf      () const -> std::shared_ptr<erhe::voxel::Grid>;
     [[nodiscard]] auto get_sdf_function() const -> std::shared_ptr<const erhe::sdf::Sdf_function>;
+    [[nodiscard]] auto get_part     () const -> std::shared_ptr<const Kit_part_list>;
 
     // Accumulation used when multiple links feed one input pin:
     // - empty += x adopts x
@@ -106,10 +111,11 @@ public:
     // - point clouds and instances concatenate into newly allocated sets
     // - SDF grids union into a newly allocated grid (matching voxel sizes only)
     // - SDF functions union into a new tree node referencing both trees
+    // - part lists join in link order, sharing both lists
     // - materials keep the first connected value
     auto operator+=(const Geometry_payload& rhs) -> Geometry_payload&;
 
-    // Meshes, points, instances, grids, functions and materials are equal when they are the same object.
+    // Meshes, points, instances, grids, functions, part lists and materials are equal when they are the same object.
     [[nodiscard]] auto operator==(const Geometry_payload& rhs) const -> bool = default;
 
     Variant value{};

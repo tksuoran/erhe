@@ -7,6 +7,7 @@ add_executable(${_target}
     test_group_instance.cpp
     test_group_threads.cpp
     test_nodes.cpp
+    test_part_nodes.cpp
     test_schematic.cpp
     test_timing.cpp
     # The editor sources under test are compiled directly into the test executable (the editor is an executable, not a
@@ -19,14 +20,17 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/group_boundary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/preview_texture_size.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_blocks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_frame.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/floor_polygon.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_standard_property.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_layout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_layout_connectors.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_layout_values.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_mesh_builder.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_part_blocks.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_part_list.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_piece.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_standard_property.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_random.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/level_repeat.cpp
@@ -68,6 +72,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_disc_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_sphere_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_torus_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/part_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/passthrough_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/random_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/sdf_function_node.cpp

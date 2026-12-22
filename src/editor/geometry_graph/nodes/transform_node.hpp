@@ -8,6 +8,7 @@
 
 namespace editor {
 
+// Transforms a geometry, or the frames of a part list.
 class Transform_node : public Geometry_graph_node
 {
 public:
@@ -16,12 +17,13 @@ public:
         quaternion    = 1
     };
 
-    Transform_node();
+    explicit Transform_node(std::size_t pin_key = Geometry_pin_key::geometry); // or Geometry_pin_key::part
 
     [[nodiscard]] auto get_rotation_mode() const -> Rotation_mode { return m_rotation_mode; }
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 
@@ -39,6 +41,9 @@ public:
     static const erhe::property::Property<glm::vec3>     scale_property;
 
 private:
+    [[nodiscard]] auto get_transform() const -> glm::mat4;
+
+    std::size_t   m_pin_key;
     glm::vec3     m_translation        {0.0f, 0.0f, 0.0f};
     Rotation_mode m_rotation_mode      {Rotation_mode::euler_degrees};
     glm::vec3     m_rotation_degrees   {0.0f, 0.0f, 0.0f};

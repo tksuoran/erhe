@@ -16,6 +16,7 @@
 #include "geometry_graph/nodes/mesh_disc_node.hpp"
 #include "geometry_graph/nodes/mesh_sphere_node.hpp"
 #include "geometry_graph/nodes/mesh_torus_node.hpp"
+#include "geometry_graph/nodes/part_nodes.hpp"
 #include "geometry_graph/nodes/passthrough_node.hpp"
 #include "geometry_graph/nodes/random_node.hpp"
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
@@ -95,6 +96,10 @@ constexpr Node_type c_node_types[] = {
     { "realize",                &make_node<Realize_instances_node> },
     { "join",                   &make_node<Join_geometry_node> },
     { "mesh_boolean",           &make_node<Boolean_node> },
+    { "box",                    &make_node<Box_part_node> },
+    { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },
+    { "repeat_part",            [](App_context&) -> Node { return std::make_shared<Repeat_node>(Geometry_pin_key::part); } },
+    { "part_to_geometry",       &make_node<Part_to_geometry_node> },
     { "float",                  &make_node<Float_value_node> },
     { "integer",                &make_node<Integer_value_node> },
     { "vector",                 &make_node<Vector_value_node> },
@@ -143,7 +148,7 @@ constexpr Node_type c_node_types[] = {
     return nullptr;
 }
 
-// Per-type switch types ("switch_float" ... "switch_geometry").
+// Per-type switch types ("switch_float" ... "switch_part").
 [[nodiscard]] auto find_switch_type(const std::string_view type_name) -> const Switch_node::Type_info*
 {
     for (const Switch_node::Type_info& info : Switch_node::c_type_infos) {

@@ -195,26 +195,6 @@ void add_climb_connectors(std::vector<Kit_connector>& out_connectors, const floa
 
 } // anonymous namespace
 
-auto get_kit_circle_point(const int i, const int n) -> glm::vec2
-{
-    if ((2 * i) > n) {
-        const glm::vec2 mirrored = get_kit_circle_point(n - i, n);
-        return glm::vec2{mirrored.x, -mirrored.y};
-    }
-    if (((n % 2) == 0) && ((4 * i) > n)) {
-        const glm::vec2 mirrored = get_kit_circle_point((n / 2) - i, n);
-        return glm::vec2{-mirrored.x, mirrored.y};
-    }
-    if (i == 0) {
-        return glm::vec2{1.0f, 0.0f};
-    }
-    if ((4 * i) == n) {
-        return glm::vec2{0.0f, -1.0f};
-    }
-    const float angle = kit_two_pi * static_cast<float>(i) / static_cast<float>(n);
-    return glm::vec2{std::cos(angle), -std::sin(angle)};
-}
-
 void add_base_and_top_connectors(std::vector<Kit_connector>& out_connectors, const float top_y)
 {
     out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f},              .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});

@@ -127,6 +127,9 @@ public:
     std::span<const float>          ring_t{};      // when given: each ring's metres along the profile (a loop: one more)
 };
 
+// Point i of n on the unit circle, (x, z) from +X toward -Z; mirror images are equal to the bit and axis points exact.
+[[nodiscard]] auto get_kit_circle_point(int i, int n) -> glm::vec2;
+
 // Point i of n of the unit ring as (x, z); mirror images about z = 0 are equal to the bit.
 [[nodiscard]] auto get_kit_lathe_point(int i, int n, Kit_lathe_phase phase) -> glm::vec2;
 

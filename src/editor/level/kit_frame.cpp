@@ -2,6 +2,11 @@
 
 namespace editor {
 
+auto make_kit_frame(const glm::mat4& matrix) -> Kit_frame
+{
+    return Kit_frame{.origin = glm::vec3{matrix[3]}, .x = glm::vec3{matrix[0]}, .y = glm::vec3{matrix[1]}, .z = glm::vec3{matrix[2]}};
+}
+
 auto make_kit_frame_turned(const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame
 {
     return Kit_frame{.origin = origin, .x = direction, .y = kit_y_axis, .z = glm::cross(direction, kit_y_axis)};

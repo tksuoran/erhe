@@ -8,6 +8,8 @@
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "editor_log.hpp"
+#include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_list.hpp"
 #include "operations/operation.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
 #include "time.hpp"
@@ -54,6 +56,7 @@ auto Geometry_graph_node::pin_key_color(const std::size_t key) const -> ImU32
         case Geometry_pin_key::instances:   return IM_COL32(130, 215, 120, 255); // spring green
         case Geometry_pin_key::sdf:         return IM_COL32(186,  85, 211, 255); // medium orchid
         case Geometry_pin_key::sdf_function: return IM_COL32(222,  82, 120, 255); // raspberry
+        case Geometry_pin_key::part:        return IM_COL32(196, 148,  84, 255); // timber
         default:                            return IM_COL32( 68,  68,  68, 255);
     }
 }
@@ -83,6 +86,26 @@ void process_for_graph(erhe::geometry::Geometry& geometry)
                 erhe::geometry::Geometry::process_flag_build_edges
         }
     );
+}
+
+void graph_show_warnings(const Geometry_graph_node& node)
+{
+    for (const std::string& warning : node.get_warnings()) {
+        graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, warning.c_str());
+    }
+}
+
+auto make_part_geometry(const Kit_part_list& part, const float hard_edge_degrees) -> std::shared_ptr<erhe::geometry::Geometry>
+{
+    if (part.get_part_count() > c_max_kit_part_count) {
+        return {};
+    }
+    Kit_mesh_builder builder{hard_edge_degrees};
+    run_kit_part_list(part, builder);
+    std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>("part");
+    builder.write(geometry->get_mesh());
+    process_for_graph(*geometry);
+    return geometry;
 }
 
 void write_vec3(nlohmann::json& out, const char* key, const glm::vec3& value)
@@ -258,8 +281,8 @@ void Geometry_graph_node::after_node_content(App_context& context)
         }
     }
     if (!has_geometry_output) {
-        // A function node has no badges; its thumbnail is the raymarched function.
-        if (m_preview_sdf.input && (context.editor_settings != nullptr) && context.editor_settings->graph_node_previews.enabled) {
+        // No badges: a function's thumbnail is the raymarched function, a part's the mesh its list makes.
+        if ((m_preview_sdf.input || m_preview_primitive) && (context.editor_settings != nullptr) && context.editor_settings->graph_node_previews.enabled) {
             draw_preview(context);
         }
         return;
@@ -456,11 +479,16 @@ void Geometry_graph_node::build_preview_primitive(
         return;
     }
 
-    // The first geometry output payload; value / math nodes have none.
+    // The first geometry or part output payload; value / math nodes have none.
     std::shared_ptr<erhe::geometry::Geometry> source{};
     for (std::size_t slot = 0, end = pins.size(); slot < end; ++slot) {
         if (pins[slot].get_key() == Geometry_pin_key::geometry) {
             source = get_output(slot).get_geometry();
+            break;
+        }
+        if (pins[slot].get_key() == Geometry_pin_key::part) {
+            const std::shared_ptr<const Kit_part_list> part = get_output(slot).get_part();
+            source = part ? make_part_geometry(*part, c_kit_default_hard_edge_degrees) : nullptr;
             break;
         }
     }

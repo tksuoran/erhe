@@ -81,4 +81,6 @@ TEST(Detached_group_timing, DISABLED_log_step_times)
     log_step_time("with geometry nodes",  editor::test::make_geometry_definition(), "depth");
     log_step_time("with geometry nodes",  editor::test::make_geometry_definition(), "width");
     log_step_time("operators",            editor::test::make_operator_definition(), "offset");
+    log_step_time("parts",                editor::test::make_part_definition(),     "width");
+    log_step_time("parts",                editor::test::make_part_definition(),     "lean");
 }

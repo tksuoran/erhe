@@ -67,13 +67,13 @@ public:
     void imgui   () override;
 };
 
-// Instances of the input geometry, instance i under the step applied i times, from 0.
+// Instances of the input geometry, or the input parts repeated; instance i under the step applied i times, from 0.
 class Repeat_node : public Geometry_graph_node
 {
 public:
     static constexpr int c_max_count = 100000; // a higher count gives this many and a warning
 
-    Repeat_node();
+    explicit Repeat_node(std::size_t pin_key = Geometry_pin_key::geometry); // or Geometry_pin_key::part
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
@@ -86,7 +86,8 @@ public:
     static const erhe::property::Property<int> count_property;
 
 private:
-    int m_count{1};
+    std::size_t m_pin_key;
+    int         m_count{1};
 };
 
 }

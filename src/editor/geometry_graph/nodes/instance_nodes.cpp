@@ -1,6 +1,7 @@
 #include "geometry_graph/nodes/instance_nodes.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
+#include "level/kit_part_list.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 
@@ -344,28 +345,38 @@ const erhe::property::Property<int> Repeat_node::count_property =
         mark_node_dirty
     );
 
-Repeat_node::Repeat_node()
-    : Geometry_graph_node{"Repeat"}
+Repeat_node::Repeat_node(const std::size_t pin_key)
+    : Geometry_graph_node{(pin_key == Geometry_pin_key::part) ? "Repeat Part" : "Repeat"}
+    , m_pin_key          {pin_key}
 {
-    make_input_pin(Geometry_pin_key::geometry,   "in");
+    make_input_pin(m_pin_key,                    "in", m_pin_key == Geometry_pin_key::part);
     make_input_pin(Geometry_pin_key::int_value,  "count");
     make_input_pin(Geometry_pin_key::mat4_value, "step");
-    make_output_pin(Geometry_pin_key::instances, "instances");
+    if (m_pin_key == Geometry_pin_key::part) {
+        make_output_pin(Geometry_pin_key::part, "out");
+    } else {
+        make_output_pin(Geometry_pin_key::instances, "instances");
+    }
 }
 
 void Repeat_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
-    const std::shared_ptr<erhe::geometry::Geometry> geometry = get_input(0).get_geometry();
     const int count = std::min(get_input(1).get_int(m_count), c_max_count);
-    if (!geometry || (count < 1)) {
+    if ((!get_input(0).get_geometry() && !get_input(0).get_part()) || (count < 1)) {
         set_output(0, Geometry_payload{});
+        return;
+    }
+
+    if (m_pin_key == Geometry_pin_key::part) {
+        const glm::mat4 step = get_input(2).get_mat4();
+        set_output(0, is_kit_part_transform(step) ? Geometry_payload{.value = repeat_kit_parts(get_input(0).get_part(), step, count)} : Geometry_payload{});
         return;
     }
 
     std::shared_ptr<Geometry_instances> instances = std::make_shared<Geometry_instances>();
     Geometry_instances::Entry& entry = instances->entries.emplace_back();
-    entry.geometry = geometry;
+    entry.geometry = get_input(0).get_geometry();
     entry.transforms.reserve(static_cast<std::size_t>(count));
     // In double precision, so the rounding of the steps does not add up.
     const glm::dmat4 step{get_input(2).get_mat4()};
@@ -382,13 +393,15 @@ void Repeat_node::imgui()
     graph_parameter_row("Count");
     if (ImGui::DragInt("##count", &m_count, 0.1f, 0, c_max_count)) { mark_dirty(); }
 
-    const std::shared_ptr<Geometry_instances> instances = get_output(0).get_instances();
+    const std::shared_ptr<Geometry_instances>  instances = get_output(0).get_instances();
+    const std::shared_ptr<const Kit_part_list> part      = get_output(0).get_part();
     graph_text_line();
-    ImGui::Text("Instances: %zu", instances ? instances->instance_count() : std::size_t{0});
-    if (get_input(1).get_int(m_count) > c_max_count) {
-        graph_text_line();
-        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "Count limited to %d", c_max_count);
+    if (m_pin_key == Geometry_pin_key::part) {
+        ImGui::Text("Parts: %zu", part ? part->get_part_count() : std::size_t{0});
+    } else {
+        ImGui::Text("Instances: %zu", instances ? instances->instance_count() : std::size_t{0});
     }
+    graph_show_warnings(*this);
 }
 
 auto Repeat_node::get_warnings() const -> std::vector<std::string>
@@ -397,6 +410,9 @@ auto Repeat_node::get_warnings() const -> std::vector<std::string>
     const int count = get_input(1).get_int(m_count);
     if (count > c_max_count) {
         warnings.push_back(fmt::format("Count {} limited to {}", count, c_max_count));
+    }
+    if ((m_pin_key == Geometry_pin_key::part) && !is_kit_part_transform(get_input(2).get_mat4())) {
+        warnings.emplace_back("A part cannot be mirrored or flattened");
     }
     return warnings;
 }

@@ -1,5 +1,6 @@
 #include "kit_shape_test_support.hpp"
 
+#include "level/kit_blocks.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"

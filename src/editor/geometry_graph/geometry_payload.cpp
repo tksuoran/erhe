@@ -1,6 +1,7 @@
 #include "geometry_graph/geometry_payload.hpp"
 
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "level/kit_part_list.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_sdf/sdf_descriptor.hpp"
@@ -95,6 +96,12 @@ auto Geometry_payload::get_sdf_function() const -> std::shared_ptr<const erhe::s
 {
     const std::shared_ptr<const erhe::sdf::Sdf_function>* function = std::get_if<std::shared_ptr<const erhe::sdf::Sdf_function>>(&value);
     return (function != nullptr) ? *function : std::shared_ptr<const erhe::sdf::Sdf_function>{};
+}
+
+auto Geometry_payload::get_part() const -> std::shared_ptr<const Kit_part_list>
+{
+    const std::shared_ptr<const Kit_part_list>* part = std::get_if<std::shared_ptr<const Kit_part_list>>(&value);
+    return (part != nullptr) ? *part : std::shared_ptr<const Kit_part_list>{};
 }
 
 auto are_geometry_pin_keys_compatible(const std::size_t source_key, const std::size_t sink_key) -> bool
@@ -267,6 +274,21 @@ auto Geometry_payload::operator+=(const Geometry_payload& rhs) -> Geometry_paylo
             return *this;
         }
         value = make_sdf_function_union(lhs_function, rhs_function);
+        return *this;
+    }
+
+    if (std::holds_alternative<std::shared_ptr<const Kit_part_list>>(value) &&
+        std::holds_alternative<std::shared_ptr<const Kit_part_list>>(rhs.value)
+    ) {
+        const std::shared_ptr<const Kit_part_list> lhs_part = get_part();
+        const std::shared_ptr<const Kit_part_list> rhs_part = rhs.get_part();
+        if (!lhs_part) {
+            value = rhs.value;
+            return *this;
+        }
+        if (rhs_part) {
+            value = join_kit_parts(lhs_part, rhs_part);
+        }
         return *this;
     }
 

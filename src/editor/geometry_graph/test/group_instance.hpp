@@ -112,6 +112,8 @@ private:
 [[nodiscard]] auto make_operator_definition() -> std::shared_ptr<const Embedded_group>;
 // The bool, compare, switch, random, frame and repeat nodes and the transform's matrix; inputs size, offset.
 [[nodiscard]] auto make_general_definition() -> std::shared_ptr<const Embedded_group>;
+// The part nodes: 31 nodes, two posts and repeated rungs that lean, and a plate, on one mesh; inputs width, height, depth, lean.
+[[nodiscard]] auto make_part_definition() -> std::shared_ptr<const Embedded_group>;
 // The boolean operations and repair, which run geogram algorithms; inputs size, offset.
 [[nodiscard]] auto make_boolean_definition() -> std::shared_ptr<const Embedded_group>;
 

@@ -1347,6 +1347,16 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "realize",    .label = "Realize Instances"}
             }
         },
+        // The building blocks of the level kit, as parts of one mesh.
+        Palette_category{
+            .name    = "Parts",
+            .entries = {
+                Palette_entry{.type_name = "box",              .label = "Box"},
+                Palette_entry{.type_name = "transform_part",   .label = "Transform Part"},
+                Palette_entry{.type_name = "repeat_part",      .label = "Repeat Part"},
+                Palette_entry{.type_name = "part_to_geometry", .label = "Part to Geometry"}
+            }
+        },
         Palette_category{
             .name    = "Mesh Combine",
             .entries = {

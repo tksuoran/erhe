@@ -474,6 +474,26 @@ auto add_loft(Kit_mesh_builder& builder, const Kit_loft& loft) -> uint32_t
     return first;
 }
 
+auto get_kit_circle_point(const int i, const int n) -> glm::vec2
+{
+    if ((2 * i) > n) {
+        const glm::vec2 mirrored = get_kit_circle_point(n - i, n);
+        return glm::vec2{mirrored.x, -mirrored.y};
+    }
+    if (((n % 2) == 0) && ((4 * i) > n)) {
+        const glm::vec2 mirrored = get_kit_circle_point((n / 2) - i, n);
+        return glm::vec2{-mirrored.x, mirrored.y};
+    }
+    if (i == 0) {
+        return glm::vec2{1.0f, 0.0f};
+    }
+    if ((4 * i) == n) {
+        return glm::vec2{0.0f, -1.0f};
+    }
+    const float angle = kit_two_pi * static_cast<float>(i) / static_cast<float>(n);
+    return glm::vec2{std::cos(angle), -std::sin(angle)};
+}
+
 auto get_kit_lathe_point(const int i, const int n, const Kit_lathe_phase phase) -> glm::vec2
 {
     return (phase == Kit_lathe_phase::point) ? get_kit_circle_point(i, n) : get_kit_circle_point((2 * i) + 1, 2 * n);

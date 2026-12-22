@@ -80,9 +80,6 @@ constexpr float     kit_golden_angle = 2.39996323f;
 // A draw of the random stream in [-1, 1).
 [[nodiscard]] auto draw_kit_signed(Kit_random& random) -> float;
 
-// Point i of n on the unit circle, (x, z) from +X toward -Z; mirror images are equal to the bit and axis points exact.
-[[nodiscard]] auto get_kit_circle_point(int i, int n) -> glm::vec2;
-
 // U53: a toothed wheel's boundary connectors besides its mesh connector on +X, at quarter turns 1 - 3.
 inline constexpr std::array<const char*, 3> c_kit_gear_boundary_names{"mesh_2", "mesh_3", "mesh_4"};
 

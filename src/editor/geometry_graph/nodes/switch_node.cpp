@@ -62,7 +62,7 @@ auto Switch_node::get_selected_option() const -> int
 void Switch_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
-    // An option without a value gives the zero of the type, or no geometry.
+    // An option without a value gives the zero of the type, or no geometry or part.
     const Geometry_payload& option = get_input(static_cast<std::size_t>(get_selected_option()) + 1);
     switch (m_pin_key) {
         case Geometry_pin_key::float_value: set_output(0, Geometry_payload{.value = option.get_float()}); break;

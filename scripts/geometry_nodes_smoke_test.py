@@ -523,6 +523,78 @@ def section_general_nodes():
     check(S, "Ungroup gives the graph back", graph_shape() == before and output_mesh(scene, carrier) == mesh, first_difference(graph_shape(), before))
 
 
+def section_part_nodes():
+    """The part nodes: lengths and frames from links, the parts of several links on one mesh, what makes no part, undo,
+    a property write, the previews, and a group made of them, which writes and reads each node."""
+    S = "part-nodes"
+    palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
+    expected = {"box": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "switch_part": "Switch"}
+    check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
+
+    def bounds(scene, carrier):
+        points = [element["position"] for page in output_mesh(scene, carrier)["vertex"] for element in page["elements"]]
+        return [round(pick(p[k] for p in points), 4) for pick in (min, max) for k in range(3)]
+
+    def warnings(node_id):
+        return node_by_id(get_graph(), node_id).get("warnings", [])
+
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    fresh_graph()
+    width, right, post, rung, step, rungs, posts, choice, mesh, output = [add_node(name)["id"] for name in (
+        "float", "math", "box", "box", "frame", "repeat_part", "transform_part", "switch_part", "part_to_geometry", "output")]
+    set_param(width, {"value": 2.0})
+    set_param(right, {"operation": 2, "b": 0.5})
+    set_param(post, {"lo": [-1.0, 0.0, -0.1], "hi": [-0.9, 3.0, 0.1]})
+    set_param(rung, {"lo": [-0.9, 0.3, -0.05], "hi": [0.9, 0.4, 0.05], "slot": 1, "map_mode": 1})
+    set_param(step, {"origin": [0.0, 0.5, 0.0]})
+    set_param(rungs, {"count": 5})
+    set_param(posts, {"translation": [1.9, 0.0, 0.0]})
+    set_param(choice, {"index": 1})
+    for link_ in ((width, right, 0), (right, rung, 4), (rung, rungs, 0), (step, rungs, 2), (post, posts, 0), (rung, choice, 1), (rungs, choice, 2),
+                  (post, mesh, 0), (posts, mesh, 0), (choice, mesh, 0), (mesh, output, 0)):
+        connect(link_[0], 0, link_[1], link_[2])
+    check(S, "two posts and five rungs are one mesh", geometry_counts(mesh) == (7 * 8, 7 * 6), str(geometry_counts(mesh)))
+    set_param(choice, {"index": 0})
+    check(S, "the switch takes the one rung", geometry_counts(mesh) == (3 * 8, 3 * 6), str(geometry_counts(mesh)))
+    undo()
+    check(S, "undo brings the five back", geometry_counts(mesh) == (7 * 8, 7 * 6), str(geometry_counts(mesh)))
+
+    scene, carrier = scene_name_of_test(), "Part Carrier"
+    bind_node(scene, carrier)
+    wait_layout()
+    check(S, "the mesh has the bounds of the parts", bounds(scene, carrier) == [-1.0, 0.0, -0.1, 1.0, 3.0, 0.1], str(bounds(scene, carrier)))
+    set_param(width, {"value": 3.0})
+    check(S, "a linked length reaches the mesh", bounds(scene, carrier) == [-1.0, 0.0, -0.1, 1.5, 3.0, 0.1], str(bounds(scene, carrier)))
+    mutate("set_item_property", {"item_id": post, "property": "hi", "value": "-0.9, 3.5, 0.1"})
+    check(S, "a property write reaches the box", node_by_id(get_graph(), post)["parameters"]["hi"][1] == 3.5 and bounds(scene, carrier)[4] == 3.5, str(node_by_id(get_graph(), post)["parameters"]))
+    undo()
+
+    error = connect_expect_error(rungs, 0, output, 0)
+    check(S, "a part does not link to a geometry", error is not None, str(error))
+    for node_id, good, bad in ((posts, {"scale": [1.0, 1.0, 1.0]}, {"scale": [-1.0, 1.0, 1.0]}), (post, {"hi": [-0.9, 3.0, 0.1]}, {"hi": [-0.9, 0.0, 0.1]}),
+                               (rungs, {"count": 5}, {"count": 0})):
+        set_param(node_id, bad)
+        check(S, f"{bad} makes no part", out_payload(node_id) == {"type": "empty"} and (("count" in bad) or len(warnings(node_id)) == 1), f"{out_payload(node_id)}, {warnings(node_id)}")
+        set_param(node_id, good)
+    set_param(rungs, {"count": 20000})
+    check(S, "too many parts give no mesh and a warning", out_payload(mesh) == {"type": "empty"} and len(warnings(mesh)) == 1, f"{out_payload(mesh)}, {warnings(mesh)}")
+    set_param(rungs, {"count": 5})
+    check(S, "no warning is left", not any(warnings(node_id) for node_id in (post, posts, rungs, mesh)))
+
+    previews = preview_settle()[2]
+    parts = [post, rung, rungs, posts, choice, mesh]
+    check(S, "every part node has a preview", all(node_id in previews for node_id in parts), str(sorted(previews)))
+    screenshot("logs/smoke_parts.png")
+
+    before_mesh, before = output_mesh(scene, carrier), graph_shape()
+    instance = group_selected([width, right, post, rung, step, rungs, posts, choice, mesh])
+    check(S, "a group of the nodes gives the same mesh", output_mesh(scene, carrier) == before_mesh)
+    ungroup(instance["id"])
+    check(S, "Ungroup gives the graph back", graph_shape() == before and output_mesh(scene, carrier) == before_mesh, first_difference(graph_shape(), before))
+    # Behind another tab, as in the default layout: the sections after this one build no previews.
+    call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
+
+
 def section_parameter_sweeps():
     """Sweep valid edge values on every parameter of every node type;
     verify re-evaluation and undo/redo of each change."""
@@ -5633,6 +5705,7 @@ def main():
         # The others.
         section_every_node_type,
         section_general_nodes,
+        section_part_nodes,
         section_parameter_sweeps,
         section_incremental,
         section_structural_churn,
