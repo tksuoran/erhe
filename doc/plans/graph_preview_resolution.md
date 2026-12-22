@@ -20,7 +20,7 @@ Extends `doc/editor/geometry_nodes.md` "Node previews" and `doc/editor/graph_tex
 - Previews are sampled with mipmaps.
 - One pool of textures, keyed by size and format, serves both graphs. A texture is reused when neither a node nor an ImGui draw data copy or reference names it. Free textures are kept up to 64 MiB (32 MiB evicts the one 2048 texture at every zoom out), largest evicted first; all go when no graph is shown.
 - Only a preview that `uses_display_scaled_preview()` follows the zoom and uses the pool. Bakes, buffers, iteration results and material outputs keep their configured resolution and their own pool (`Texture_target_pool`), and what a downstream node samples never depends on the zoom.
-- Edge lines scale with the zoom like node borders, with a minimum width, so that their thickness does not jump at a switch. Brush thumbnails keep their width.
+- Edge lines keep their displayed width at zoom 1 and above (the user, 2026-12-22, on lines that grew with the zoom: "become wider and bluerry") and shrink with the zoom below 1. Brush thumbnails keep their width.
 
 ## Steps
 

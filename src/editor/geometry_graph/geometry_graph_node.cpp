@@ -564,8 +564,16 @@ auto Geometry_graph_node::has_preview() const -> bool
 
 auto Geometry_graph_node::preview_needs_render() const -> bool
 {
-    // The edge line width in texels follows the canvas size.
-    const bool is_line_width_outdated = m_preview_primitive && (m_preview_rendered_canvas_size != m_preview_draw_state.get_draw().canvas_size);
+    // The edge line width in texels follows the line reference size; small differences are not worth a render.
+    constexpr float line_width_tolerance = 1.2f;
+    const float     line_size            = get_preview_line_reference_size();
+    const bool      is_line_width_outdated =
+        m_preview_primitive &&
+        (m_preview_draw_state.get_draw().visibility == Preview_visibility::visible) &&
+        (
+            (line_size > m_preview_rendered_line_size * line_width_tolerance) ||
+            (m_preview_rendered_line_size > line_size * line_width_tolerance)
+        );
     return m_preview_needs_render || is_line_width_outdated;
 }
 
@@ -581,9 +589,9 @@ auto Geometry_graph_node::get_preview_texture() const -> const std::shared_ptr<e
 
 void Geometry_graph_node::take_rendered_preview(const std::shared_ptr<erhe::graphics::Texture>& texture)
 {
-    m_preview_texture              = texture;
-    m_preview_rendered_canvas_size = m_preview_draw_state.get_draw().canvas_size;
-    m_preview_needs_render         = false;
+    m_preview_texture            = texture;
+    m_preview_rendered_line_size = get_preview_line_reference_size();
+    m_preview_needs_render       = false;
 }
 
 auto Geometry_graph_node::get_preview_orientation() const -> const glm::quat&
@@ -594,6 +602,12 @@ auto Geometry_graph_node::get_preview_orientation() const -> const glm::quat&
 auto Geometry_graph_node::get_preview_desired_texture_size() const -> int
 {
     return m_preview_draw_state.choose_texture_size(m_preview_texture ? m_preview_texture->get_width() : 0);
+}
+
+auto Geometry_graph_node::get_preview_line_reference_size() const -> float
+{
+    const Preview_draw& draw = m_preview_draw_state.get_draw();
+    return std::max(draw.display_size, draw.canvas_size);
 }
 
 auto Geometry_graph_node::get_preview_draw() const -> const Preview_draw&

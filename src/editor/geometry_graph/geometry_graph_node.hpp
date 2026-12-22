@@ -239,6 +239,8 @@ public:
     [[nodiscard]] auto get_preview_orientation() const -> const glm::quat&;
     [[nodiscard]] auto get_preview_desired_texture_size() const -> int;
     [[nodiscard]] auto get_preview_draw() const -> const Preview_draw&; // the one of a frame that the texture fits
+    // Displayed size at which edge lines have their configured width: they shrink with the zoom below 1 and do not grow above it.
+    [[nodiscard]] auto get_preview_line_reference_size() const -> float;
     // No window shows the level of the node any more.
     void note_preview_hidden();
     // Frames update_node_previews() has passed over a preview that needs a render.
@@ -293,7 +295,7 @@ protected:
     bool                                        m_preview_needs_render{false};
     glm::quat                                   m_preview_orientation{1.0f, 0.0f, 0.0f, 0.0f};
     Preview_draw_state                          m_preview_draw_state;
-    float                                       m_preview_rendered_canvas_size{0.0f}; // Preview_draw::canvas_size of the last render
+    float                                       m_preview_rendered_line_size{0.0f}; // get_preview_line_reference_size() of the last render
     int                                         m_preview_wait_frame_count{0};
 };
 

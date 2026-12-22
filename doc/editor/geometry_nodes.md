@@ -166,11 +166,11 @@ texture again (hover spin, arcball drag) creates no pass; a texture that came
 back from the pool differs from the kept one and rebuilds it.
 
 Edge lines of a node preview are `graph_node_preview_edge_lines.width` pixels
-wide at zoom 1: `render_node_preview()` renders them `width * texture size /
-unzoomed preview size` texels wide (at least 1 texel), so the displayed
-thickness follows the zoom like node borders and does not change when the
-texture size switches. Resizing a node re-renders its preview for the new
-width. Brush thumbnails keep the width in texels.
+wide on screen at zoom 1 and above, and shrink with the zoom below 1:
+`render_node_preview()` renders them `width * texture size / max(displayed
+size, unzoomed size)` texels wide (at least 1 texel). A preview renders again
+when that reference size changed by more than a factor 1.2 since its last
+render. Brush thumbnails keep the width in texels.
 
 **Residency.** Only a graph shown in the editor keeps its previews and
 intermediate payloads (user, 2026-12-12: "release intermediate resources when

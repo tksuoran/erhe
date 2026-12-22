@@ -2113,14 +2113,14 @@ void Geometry_graph_window::render_node_preview(Geometry_graph_node& node, const
         target = m_app_context.preview_texture_pool->acquire(Preview_texture_key{.size = size_pixels});
     }
     if (node.get_preview_primitive()) {
-        // Line width in texels: edge_lines->width pixels at zoom 1, so the thickness scales with the zoom like node borders.
+        // Line width in texels: edge_lines->width displayed pixels from zoom 1 up, thinner below.
         constexpr float min_line_width_texels = 1.0f;
         Preview_edge_lines_config scaled_edge_lines{};
         if (edge_lines != nullptr) {
             scaled_edge_lines = *edge_lines;
             const float texture_size = static_cast<float>(size_pixels);
-            const float canvas_size  = (node.get_preview_draw().canvas_size > 0.0f) ? node.get_preview_draw().canvas_size : texture_size;
-            scaled_edge_lines.width = std::max(min_line_width_texels, edge_lines->width * texture_size / canvas_size);
+            const float line_size    = (node.get_preview_line_reference_size() > 0.0f) ? node.get_preview_line_reference_size() : texture_size;
+            scaled_edge_lines.width = std::max(min_line_width_texels, edge_lines->width * texture_size / line_size);
         }
         // Headlight shading: N.V-dimmed neutral look (reads curvature better than the brush preview material).
         m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, target, 0, node.get_preview_primitive(), {}, node.get_preview_orientation(), true, (edge_lines != nullptr) ? &scaled_edge_lines : nullptr);

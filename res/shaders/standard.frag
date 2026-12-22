@@ -2046,15 +2046,18 @@ void main()
     {
         // Solid wireframe overlaid on the (lit or debug) fill color. Because
         // this fragment IS the fill fragment, the wireframe shares the fill's
-        // exact depth and cannot z-fight. Screen-space anti-aliased distance to
-        // each triangle edge comes from the barycentric coords; fan diagonals
-        // (cleared mask bits) are pushed to distance 1 so no line is drawn.
-        vec3  bary_d     = fwidth(v_bary);
-        vec3  edge_a     = smoothstep(vec3(0.0), bary_d * max(v_wire_width, 1e-3), v_bary);
-        if ((v_edge_mask & 0x1u) == 0u) { edge_a.x = 1.0; }
-        if ((v_edge_mask & 0x2u) == 0u) { edge_a.y = 1.0; }
-        if ((v_edge_mask & 0x4u) == 0u) { edge_a.z = 1.0; }
-        float wire       = 1.0 - min(min(edge_a.x, edge_a.y), edge_a.z);
+        // exact depth and cannot z-fight. The distance in pixels to each triangle
+        // edge comes from the barycentric coords; the line is solid with a one
+        // pixel ramp at its border. Fan diagonals (cleared mask bits) draw none.
+        vec3  bary_dx    = dFdx(v_bary);
+        vec3  bary_dy    = dFdy(v_bary);
+        vec3  gradient   = sqrt((bary_dx * bary_dx) + (bary_dy * bary_dy));
+        vec3  pixel_distance  = v_bary / max(gradient, vec3(1e-9));
+        vec3  coverage   = clamp(vec3((0.5 * v_wire_width) + 0.5) - pixel_distance, vec3(0.0), vec3(1.0));
+        if ((v_edge_mask & 0x1u) == 0u) { coverage.x = 0.0; }
+        if ((v_edge_mask & 0x2u) == 0u) { coverage.y = 0.0; }
+        if ((v_edge_mask & 0x4u) == 0u) { coverage.z = 0.0; }
+        float wire       = max(max(coverage.x, coverage.y), coverage.z);
         float wire_alpha = wire * v_wire_color.a;
         out_color.rgb    = mix(out_color.rgb, srgb_to_linear(v_wire_color.rgb), wire_alpha);
     }
