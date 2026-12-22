@@ -88,7 +88,7 @@ one support carrying 1,000 items.
   on"), then the push.
 - **52.** Schematic view and level kit shapes as geometry graphs: read
   `doc/plans/schematic_view_and_graph_shapes.md` first (rulings, data
-  flow, waves, harness). S1, S2 and B1 are built; next S4, A1 and A10, then S3. No unit waits for
+  flow, waves, harness). S1, S2, S4, B1, A1 and A10 are built; next S3, then A2 and B2. No unit waits for
   the user, who reviews the choices afterwards (ruling U8).
 - Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
   "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has

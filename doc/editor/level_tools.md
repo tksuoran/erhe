@@ -1906,6 +1906,11 @@ or returns why the last one stays; `release_handle_drag()` calls
 and an `Analytic_hover_provider`, shows the parameter handles of the selected
 kit piece in the viewports, picks them and drags them.
 
+The form of a handle in a view, its pick and its drawing are in
+`level/kit_handle_view.hpp`, which takes a handle in world space
+(`Kit_world_handle`) and knows nothing of pieces; the tool makes one from each
+`Kit_handle_shape`.
+
 - Target: the only selected item, when it is a kit piece whose record reads and
   whose shape has handles that apply at its values, outside a reference instance and a locked kit layout.
   It is resolved on `Selection_message`, `Kit_layout_changed_message` and the

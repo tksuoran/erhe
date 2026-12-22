@@ -364,9 +364,9 @@ and reads diffs, not sources.
 Stated in the plans and not verified in the source; the unit named checks
 each before it builds on it.
 
-- A1: an attached bool property can carry a computed default that reads
-  the node's other values, and the node-system change sites report its
-  writes and the `Kit_piece` record's (plan A D2).
+- A2: `Schematic.shown` saves and loads through USD, and a reparent or a
+  change of the parent's layout values reaches the schematic in the running
+  editor (unit tested in A1 only).
 - A2: a schematic is written to USD as the graph assets' `NodeGraph`
   prims are.
 - A4: a schematic node can refuse an expression on its parameter

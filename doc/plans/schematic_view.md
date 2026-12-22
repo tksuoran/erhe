@@ -314,7 +314,7 @@ Sizes and the unit of work: overview "Shared units"; rules: overview
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| A1 | `Schematic.shown` with its computed default (D2, U3); test `Schematic_shown*` | S | opus | - |
+| A1 | Built: `Schematic.shown` (`schematic/schematic_properties.hpp`), listed in Properties on kit pieces and kit layout nodes; `Schematic_shown_system` reports a change of the default. For A2: every change of the effective value arrives as `on_values_changed(node, Schematic::shown_property)`, a node that enters the scene only as `on_node_registered()`; `write_kit_piece()` is three writes, the shape before the parameters | S | opus | - |
 | A2 | `Scene_schematic` (D1) with its undo traits and type set, `Schematic_piece_node` without links (D3), the sync of D2, save and load, `get_schematic`; groups `nodes`, `roundtrip` | M | opus | S2, S3, A1 |
 | A3 | `Schematic_window` on the window base: canvas, inline rows (SV2), selection, Delete and the clipboard rules (D2), the hierarchy's Show in Schematic entry, the window's Show All Kit Pieces command, the play gate (D9); group `inline-edit` with a mid-drag read | M | opus | A2 |
 | A4 | `Schematic_driver` (D4) and recorded changes (D5, first item): value and math nodes drive parameters; refusals; tests `Schematic_driver*`; the `schematic_*` edit tools; the refusal of expressions (D9); group `links` | M | opus | A3 |
@@ -323,7 +323,7 @@ Sizes and the unit of work: overview "Shared units"; rules: overview
 | A7 | D6: flow skip (unit test beside `choose_supply`'s), derive mask, refusals, the rows' driven form, no piece handle for a driven parameter, duplicate, Replace (D3), `level_get_pieces`; group `priority` | M | opus | A6 |
 | A8 | D7 drawn: connector rows and pins, links from records, stubs, the rebuild messages; group `connections` | M | opus | A3 |
 | A9 | D7 edited: connect and remove from the canvas; group `connect-edit` | S | sonnet | A8 |
-| A10 | `level/kit_handle_view.*` out of `Kit_piece_handle_tool` (D8), behavior unchanged; `level_tools_verify.py --only-piece-handles` | M | opus | - |
+| A10 | Built: `level/kit_handle_view.*` holds the view form, pick, drawing and readout of a handle in world space (`Kit_world_handle`); it knows nothing of pieces. `measure_pointer()` and the drag are still in `Kit_piece_handle_tool`; A11 decides whether the former moves | M | opus | - |
 | A11 | `handle_distance`, `Schematic_handle`, anchors, `Schematic_handle_tool` drawing and dragging, `schematic_get_handles`, `schematic_drag_handle`; group `handles` with one `render_scene_image` and a mid-drag read | M | opus | A5, A10 |
 | A12 | `handle_angle` with the arc form; group `handle-angle` | M | opus | A11 |
 | A13 | `handle_point` on `Point_set_tool`; group `handle-point` | M | opus | A11 |

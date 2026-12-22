@@ -1243,7 +1243,8 @@ table, see D2a), and references to other objects (D28).
   serialized. A per-object default is below every inherited layer, so it
   never changes a descendant's effective value: when its inputs move, the
   owner reads the effective value and its source first and then calls the
-  protected `refresh_computed_default(property, old_value, old_source)`,
+  public `refresh_computed_default(property, old_value, old_source)` (the
+  owner of an attached property calls it too: `Schematic.shown`),
   which notifies THIS object only (`notify_self`, the queue-or-deliver
   half of `notify` without the inheritance propagation). The user is
   `Item_base::purpose_property` (`doc/erhe/usd_compatibility_design.md` M3),
