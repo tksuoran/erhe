@@ -463,7 +463,6 @@ flowchart TD
 - [plans/asset_loading.md](plans/asset_loading.md) (proposed): Asset loading: outstanding work
 - [plans/audit_2026_09_30_followups.md](plans/audit_2026_09_30_followups.md) (in progress): 2026-09-30 audit: medium-term set and follow-ups
 - [plans/curves.md](plans/curves.md) (in progress): Curves: curve node type, control point editing in the 3D viewport, kit layouts along a curve, 2D Bezier editor widget
-- [plans/graph_preview_resolution.md](plans/graph_preview_resolution.md) (implemented): Node previews of both graph editors at a resolution that follows the zoom, from a texture pool
 - [plans/prepared_assets.md](plans/prepared_assets.md) (proposed): Source, editor and prepared assets: requirements (three assets, content-addressed items, SQLite container, Export)
 - [plans/prepared_assets_design.md](plans/prepared_assets_design.md) (proposed): Source, editor and prepared assets: design and incremental build plan (MVP first)
 - [plans/prepare_pvs_export.md](plans/prepare_pvs_export.md) (mothballed): Prepare and the potentially visible set: PVS mode export setting, baking the PVS after the world-space bake
