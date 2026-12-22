@@ -8,6 +8,9 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
 
 ## An agent can close
 
+- Injected clicks in a windowed editor: a click at the last injected position
+  sends no pointer move (`mcp_server_ui.cpp`, the `m_pointer_known` test), so it
+  misses its item after the real cursor moved or left the window.
 - The `ctest` editor fixture (`mcp_server_tests --start-editor`) reads the
   user's `config/editor/` of the working tree: with `attach_to_surface` on,
   `Mcp_test.mouse_drag_on_a_transform_handle_moves_the_selection` fails. Start
