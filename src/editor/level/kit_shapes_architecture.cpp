@@ -772,7 +772,9 @@ void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes)
             type_wall_run_connectors(out_connectors);
         };
         set_wall_run_flow(shape, "thickness");
-        add_box_handles(shape, "length", "height", "thickness");
+        add_face_handles(shape, "length", Kit_axis::x);
+        add_top_face_handle(shape, "height");
+        add_face_handles(shape, "thickness", Kit_axis::z, {}, glm::vec3{0.12f, 0.5f, 0.5f}); // beside the opening
         // On the front face: the width a quarter up, clear of the gizmo arrows at the base; the height up the opening's middle.
         add_line_handles(shape, "opening_width", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.25f, 1.0f});
         add_from_base_handle(shape, "opening_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
@@ -855,7 +857,7 @@ void add_architecture_shapes(std::vector<Kit_shape_definition>& shapes)
         add_line_handles(shape, "span", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.0f, 1.0f});
         add_from_base_handle(shape, "rise", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
         add_from_base_handle(shape, "thickness", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f}, "rise");
-        add_face_handles(shape, "depth", Kit_axis::z);
+        add_face_handles(shape, "depth", Kit_axis::z, {}, glm::vec3{0.05f, 0.1f, 0.5f}); // on a foot
         shapes.push_back(std::move(shape));
     }
     add_classical_shapes(shapes);

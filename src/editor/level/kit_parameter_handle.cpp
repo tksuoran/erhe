@@ -11,6 +11,8 @@ namespace editor {
 
 namespace {
 
+constexpr float c_min_proportional_share = 0.05f; // of the bounds' extent: a side nearer to the origin plane gives no factor
+
 auto get_sign(const Kit_side side) -> float
 {
     return ((static_cast<unsigned int>(side) % 2u) == 1u) ? 1.0f : -1.0f;
@@ -23,9 +25,25 @@ auto get_unit_axis(const int axis) -> glm::vec3
     return unit;
 }
 
-auto get_reach(const Kit_parameter_handle& handle, const float value) -> float
+auto get_bounds_reach(const erhe::math::Aabb& bounds, const Kit_side side) -> float
 {
-    return (handle.span == Kit_handle_span::from_base) ? value : (0.5f * value);
+    const int axis = get_kit_side_axis(side);
+    return (get_sign(side) > 0.0f) ? bounds.max[axis] : -bounds.min[axis];
+}
+
+auto get_reach(const Kit_parameter_handle& handle, const Kit_parameter_values& values, const float base, const erhe::math::Aabb& bounds) -> float
+{
+    switch (handle.span) {
+        case Kit_handle_span::proportional: return get_bounds_reach(bounds, handle.side);
+        case Kit_handle_span::from_base:    return base + values.get_float(handle.parameter);
+        default:                            return base + (0.5f * values.get_float(handle.parameter));
+    }
+}
+
+auto is_condition_met(const Kit_handle_condition& condition, const Kit_parameter_values& values) -> bool
+{
+    return condition.parameter.empty() ||
+        (std::find(condition.values.begin(), condition.values.end(), values.get_enum(condition.parameter)) != condition.values.end());
 }
 
 auto get_positive_side(const Kit_axis axis) -> Kit_side
@@ -57,10 +75,11 @@ auto c_str(const Kit_handle_kind kind) -> const char*
 auto c_str(const Kit_handle_span span) -> const char*
 {
     switch (span) {
-        case Kit_handle_span::centered:  return "centered";
-        case Kit_handle_span::from_base: return "from_base";
-        case Kit_handle_span::inside:    return "inside";
-        default:                         return "?";
+        case Kit_handle_span::centered:     return "centered";
+        case Kit_handle_span::from_base:    return "from_base";
+        case Kit_handle_span::inside:       return "inside";
+        case Kit_handle_span::proportional: return "proportional";
+        default:                            return "?";
     }
 }
 
@@ -83,49 +102,68 @@ auto get_kit_side_direction(const Kit_side side) -> glm::vec3
     return get_sign(side) * get_unit_axis(get_kit_side_axis(side));
 }
 
-void get_kit_handle_shapes(const Kit_parameter_values& values, const erhe::math::Aabb& bounds, std::vector<Kit_handle_shape>& out_shapes)
+auto get_kit_handle_shape(const Kit_parameter_values& values, const erhe::math::Aabb& bounds, const std::size_t handle_index) -> std::optional<Kit_handle_shape>
 {
-    out_shapes.clear();
-    const Kit_shape_definition* shape = values.get_shape();
-    if (shape == nullptr) {
-        return;
+    const Kit_shape_definition* const shape = values.get_shape();
+    if ((shape == nullptr) || (handle_index >= shape->handles.size())) {
+        return std::nullopt;
+    }
+    const Kit_parameter_handle& handle = shape->handles[handle_index];
+    if (!is_condition_met(handle.condition, values)) {
+        return std::nullopt;
     }
     const glm::vec3 center = bounds.center();
     const glm::vec3 size   = bounds.diagonal();
-    for (std::size_t i = 0, end = shape->handles.size(); i < end; ++i) {
-        const Kit_parameter_handle& handle = shape->handles[i];
-        const int   axis  = get_kit_side_axis(handle.side);
-        const int   u     = (axis + 1) % 3;
-        const int   v     = (axis + 2) % 3;
-        const float sign  = get_sign(handle.side);
-        const float base  = handle.start_parameter.empty() ? 0.0f : values.get_float(handle.start_parameter);
-        const float reach = base + get_reach(handle, values.get_float(handle.parameter));
+    const int       axis   = get_kit_side_axis(handle.side);
+    const int       u      = (axis + 1) % 3;
+    const int       v      = (axis + 2) % 3;
+    const float     sign   = get_sign(handle.side);
+    const float     base   = handle.start_parameter.empty() ? 0.0f : values.get_float(handle.start_parameter);
+    const float     reach  = get_reach(handle, values, base, bounds);
+    if ((handle.span == Kit_handle_span::proportional) && !((reach > 0.0f) && (reach >= (c_min_proportional_share * size[axis])))) {
+        return std::nullopt;
+    }
 
-        Kit_handle_shape handle_shape{
-            .handle_index = i,
-            .direction    = get_kit_side_direction(handle.side),
-            .axis_u       = get_unit_axis(u),
-            .axis_v       = get_unit_axis(v)
-        };
-        if (handle.kind == Kit_handle_kind::face) {
-            handle_shape.grip         = center;
-            handle_shape.grip[axis]   = sign * reach;
-            handle_shape.start        = handle_shape.grip;
-            handle_shape.half_extents = glm::vec2{0.5f * size[u], 0.5f * size[v]};
-        } else {
-            handle_shape.start[u]    = bounds.min[u] + (handle.at[u] * size[u]);
-            handle_shape.start[v]    = bounds.min[v] + (handle.at[v] * size[v]);
-            handle_shape.start[axis] = sign * base;
-            handle_shape.grip        = handle_shape.start;
-            handle_shape.grip[axis]  = sign * reach;
+    Kit_handle_shape handle_shape{
+        .handle_index = handle_index,
+        .reach        = reach,
+        .direction    = get_kit_side_direction(handle.side),
+        .axis_u       = get_unit_axis(u),
+        .axis_v       = get_unit_axis(v)
+    };
+    handle_shape.grip[u]    = bounds.min[u] + (handle.at[u] * size[u]);
+    handle_shape.grip[v]    = bounds.min[v] + (handle.at[v] * size[v]);
+    handle_shape.grip[axis] = sign * reach;
+    handle_shape.start      = handle_shape.grip;
+    if (handle.kind == Kit_handle_kind::face) {
+        handle_shape.side_center       = center;
+        handle_shape.side_center[axis] = sign * reach;
+        handle_shape.half_extents      = glm::vec2{0.5f * size[u], 0.5f * size[v]};
+    } else {
+        handle_shape.start[axis] = sign * base;
+    }
+    return handle_shape;
+}
+
+void get_kit_handle_shapes(const Kit_parameter_values& values, const erhe::math::Aabb& bounds, std::vector<Kit_handle_shape>& out_shapes)
+{
+    out_shapes.clear();
+    const Kit_shape_definition* const shape = values.get_shape();
+    if (shape == nullptr) {
+        return;
+    }
+    for (std::size_t i = 0, end = shape->handles.size(); i < end; ++i) {
+        const std::optional<Kit_handle_shape> handle_shape = get_kit_handle_shape(values, bounds, i);
+        if (handle_shape.has_value()) {
+            out_shapes.push_back(handle_shape.value());
         }
-        out_shapes.push_back(handle_shape);
     }
 }
 
 auto apply_kit_handle_drag(
     const Kit_parameter_handle&    handle,
     const Kit_parameter_values&    start_values,
+    const float                    start_reach,
     const float                    offset,
     const Kit_handle_drag_options& options,
     Kit_parameter_values&          out_values
@@ -139,11 +177,16 @@ auto apply_kit_handle_drag(
     if (!index.has_value() || (shape->parameters[index.value()].type != Kit_parameter_type::float_value)) {
         return std::nullopt;
     }
-    const Kit_parameter& parameter    = shape->parameters[index.value()];
+    const Kit_parameter& parameter     = shape->parameters[index.value()];
     const bool           opposite_held = (handle.span == Kit_handle_span::centered) && (options.anchor == Kit_handle_anchor::opposite_held);
     const bool           both_sides    = (handle.span != Kit_handle_span::from_base) && !opposite_held;
-    const float          start        = start_values.get_float(handle.parameter);
-    float                value        = start + ((both_sides ? 2.0f : 1.0f) * offset);
+    const bool           proportional  = (handle.span == Kit_handle_span::proportional);
+    const float          start         = start_values.get_float(handle.parameter);
+    if (proportional && !(start_reach > 0.0f)) {
+        return std::nullopt;
+    }
+    const float          gain          = proportional ? (start / start_reach) : (both_sides ? 2.0f : 1.0f);
+    float                value         = start + (gain * offset);
     if ((options.snap != Kit_handle_snap::off) && (options.snap_step > 0.0f)) {
         const float step = options.snap_step;
         value = (options.snap == Kit_handle_snap::absolute)
@@ -167,16 +210,16 @@ auto apply_kit_handle_drag(
     return get_kit_side_direction(handle.side) * (0.5f * (value - start));
 }
 
-void add_face_handles(Kit_shape_definition& shape, const char* const name, const Kit_axis axis)
+void add_face_handles(Kit_shape_definition& shape, const char* const name, const Kit_axis axis, const Kit_handle_condition& condition, const glm::vec3& at)
 {
     for (const Kit_side side : {get_positive_side(axis), get_negative_side(axis)}) {
-        shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::face, .side = side, .span = Kit_handle_span::centered});
+        shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::face, .side = side, .span = Kit_handle_span::centered, .at = at, .condition = condition});
     }
 }
 
-void add_top_face_handle(Kit_shape_definition& shape, const char* const name)
+void add_top_face_handle(Kit_shape_definition& shape, const char* const name, const Kit_handle_condition& condition, const glm::vec3& at)
 {
-    shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::face, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base});
+    shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::face, .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .at = at, .condition = condition});
 }
 
 void add_box_handles(Kit_shape_definition& shape, const char* const x_name, const char* const y_name, const char* const z_name)
@@ -186,16 +229,25 @@ void add_box_handles(Kit_shape_definition& shape, const char* const x_name, cons
     add_face_handles   (shape, z_name, Kit_axis::z);
 }
 
-void add_line_handles(Kit_shape_definition& shape, const char* const name, const Kit_axis axis, const Kit_handle_span span, const glm::vec3& at)
+void add_proportional_handles(Kit_shape_definition& shape, const char* const name, const std::initializer_list<Kit_side> sides, const Kit_handle_condition& condition, const glm::vec3& at)
 {
-    for (const Kit_side side : {get_positive_side(axis), get_negative_side(axis)}) {
-        shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::line, .side = side, .span = span, .at = at});
+    for (const Kit_side side : sides) {
+        shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::face, .side = side, .span = Kit_handle_span::proportional, .at = at, .condition = condition});
     }
 }
 
-void add_from_base_handle(Kit_shape_definition& shape, const char* const name, const Kit_side side, const glm::vec3& at, const char* const start_parameter)
+void add_line_handles(Kit_shape_definition& shape, const char* const name, const Kit_axis axis, const Kit_handle_span span, const glm::vec3& at, const Kit_handle_condition& condition)
 {
-    shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::line, .side = side, .span = Kit_handle_span::from_base, .at = at, .start_parameter = start_parameter});
+    for (const Kit_side side : {get_positive_side(axis), get_negative_side(axis)}) {
+        shape.handles.push_back(Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::line, .side = side, .span = span, .at = at, .condition = condition});
+    }
+}
+
+void add_from_base_handle(Kit_shape_definition& shape, const char* const name, const Kit_side side, const glm::vec3& at, const char* const start_parameter, const Kit_handle_condition& condition)
+{
+    shape.handles.push_back(
+        Kit_parameter_handle{.parameter = name, .kind = Kit_handle_kind::line, .side = side, .span = Kit_handle_span::from_base, .at = at, .start_parameter = start_parameter, .condition = condition}
+    );
 }
 
 } // namespace editor

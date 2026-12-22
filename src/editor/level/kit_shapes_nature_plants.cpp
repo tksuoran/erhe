@@ -1689,6 +1689,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.randomness      = Kit_randomness::seeded;
         shape.detail_counts   = {{"segments", 2}}; // the trunk's sides; its stations (set_palm_detail()) are the other dimension
         shape.generator       = generate_palm;
+        add_proportional_handles(shape, "height", {Kit_side::y_pos});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1724,6 +1725,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.randomness      = Kit_randomness::seeded;
         shape.detail_response = Kit_detail_response::scaled;
         shape.generator       = generate_leaf_plant;
+        add_proportional_handles(shape, "height", {Kit_side::y_pos});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1755,6 +1757,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.randomness      = Kit_randomness::seeded;
         shape.detail_response = Kit_detail_response::scaled;
         shape.generator       = generate_palm_clump;
+        add_proportional_handles(shape, "height", {Kit_side::y_pos});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1785,6 +1788,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.randomness      = Kit_randomness::seeded;
         shape.detail_response = Kit_detail_response::scaled;
         shape.generator       = generate_palm_shrub;
+        add_proportional_handles(shape, "size", {Kit_side::x_pos, Kit_side::x_neg, Kit_side::y_pos});
         shapes.push_back(std::move(shape));
     }
 }

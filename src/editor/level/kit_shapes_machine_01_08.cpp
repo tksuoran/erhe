@@ -1084,6 +1084,9 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
                 add_side_connector(out_connectors, "end",   glm::vec3{spring.radius, spring.length - (0.5f * spring.wire), -leg}, -kit_z_axis);
             }
         };
+        add_top_face_handle(shape, "length", Kit_handle_condition{"form", {"compression"}}, glm::vec3{0.95f, 0.5f, 0.5f});
+        add_proportional_handles(shape, "diameter", {Kit_side::x_pos, Kit_side::x_neg}, Kit_handle_condition{"form", {"compression", "torsion"}});
+        add_proportional_handles(shape, "diameter", {Kit_side::z_pos, Kit_side::z_neg}, Kit_handle_condition{"form", {"extension"}});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1117,7 +1120,7 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(Kit_connector{.name = "axis", .position = glm::vec3{0.0f, values.get_float("width"), 0.0f}, .outward = kit_y_axis, .up = kit_z_axis});
         };
         add_face_handles(shape, "diameter", Kit_axis::x);
-        add_top_face_handle(shape, "width");
+        add_top_face_handle(shape, "width", {}, glm::vec3{0.95f, 0.5f, 0.5f}); // on the outer race
         add_line_handles(shape, "bore", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
@@ -1190,6 +1193,7 @@ void add_machine_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         add_from_base_handle(shape, "lift", Kit_side::x_pos, glm::vec3{0.5f, 0.5f, 0.5f}, "radius");
         add_from_base_handle(shape, "thickness", Kit_side::y_pos, glm::vec3{0.375f, 0.5f, 0.9f});
+        add_proportional_handles(shape, "radius", {Kit_side::x_neg});
         shapes.push_back(std::move(shape));
     }
 }

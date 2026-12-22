@@ -1269,6 +1269,10 @@ void add_extra_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, Barrel_form{values}.get_top());
         };
+        add_top_face_handle(shape, "height", Kit_handle_condition{"pose", {"upright"}});
+        add_face_handles(shape, "height", Kit_axis::x, Kit_handle_condition{"pose", {"lying"}});
+        add_proportional_handles(shape, "radius", {Kit_side::x_pos, Kit_side::x_neg}, Kit_handle_condition{"pose", {"upright"}});
+        add_proportional_handles(shape, "radius", {Kit_side::z_pos, Kit_side::z_neg}, Kit_handle_condition{"pose", {"lying"}});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1307,9 +1311,9 @@ void add_extra_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "front", glm::vec3{0.0f, 0.0f,  half_t}, glm::vec3{0.0f, 0.0f,  1.0f});
             add_side_connector(out_connectors, "back",  glm::vec3{0.0f, 0.0f, -half_t}, glm::vec3{0.0f, 0.0f, -1.0f});
         };
-        add_face_handles(shape, "length", Kit_axis::x);
-        add_top_face_handle(shape, "height");
-        add_face_handles(shape, "thickness", Kit_axis::z);
+        add_face_handles(shape, "length", Kit_axis::x, {}, glm::vec3{0.5f, 0.07f, 0.5f}); // on the low stub at +x
+        add_top_face_handle(shape, "height", {}, glm::vec3{0.06f, 0.5f, 0.5f}); // the top is whole at -x only
+        add_face_handles(shape, "thickness", Kit_axis::z, {}, glm::vec3{0.06f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1441,6 +1445,8 @@ void add_extra_01_08_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
         };
+        add_proportional_handles(shape, "size", {Kit_side::y_pos}, Kit_handle_condition{"form", {"bollard", "post", "pile_cluster"}});
+        add_proportional_handles(shape, "size", {Kit_side::x_pos, Kit_side::x_neg}, Kit_handle_condition{"form", {"cleat"}}, glm::vec3{0.5f, 0.12f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {

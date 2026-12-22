@@ -3443,6 +3443,11 @@ auto Level_kits::begin_handle_drag(const std::shared_ptr<erhe::scene::Node>& nod
     if (handle_index >= handles.size()) {
         return fmt::format("{} has {} parameter handles, no index {}", record.value().shape, handles.size(), handle_index);
     }
+    const erhe::math::Aabb                bounds       = mesh_local_bounds(*mesh);
+    const std::optional<Kit_handle_shape> handle_shape = get_kit_handle_shape(values, bounds, handle_index);
+    if (!handle_shape.has_value()) {
+        return fmt::format("handle {} ({}) of {} does not apply at the piece's values", handle_index, handles[handle_index].parameter, record.value().shape);
+    }
     // What every step would be refused for is refused before the drag is live.
     std::shared_ptr<erhe::scene::Mesh> checked_mesh;
     Kit_piece_data                     checked_record;
@@ -3457,7 +3462,7 @@ auto Level_kits::begin_handle_drag(const std::shared_ptr<erhe::scene::Node>& nod
         }
     }
     Kit_piece_handle_drag drag;
-    if (!drag.begin(values, handle_index, glm::length(world_from_node * get_kit_side_direction(handles[handle_index].side)), source)) {
+    if (!drag.begin(values, bounds, handle_index, glm::length(world_from_node * handle_shape.value().direction), source)) {
         return fmt::format("'{}' has no usable scale along the handle", mesh->get_name());
     }
     begin_parameter_preview(mesh, record.value());

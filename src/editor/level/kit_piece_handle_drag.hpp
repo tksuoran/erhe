@@ -24,8 +24,15 @@ enum class Kit_handle_drag_source : unsigned int {
 class Kit_piece_handle_drag
 {
 public:
-    // world_scale: the world length of a local meter along the handle. False when the values' shape has no such handle.
-    [[nodiscard]] auto begin(const Kit_parameter_values& start_values, std::size_t handle_index, float world_scale, Kit_handle_drag_source source) -> bool;
+    // start_bounds: of the mesh shown at the start values; world_scale: the world length of a local meter along the handle.
+    // False when the shape has no such handle at the start values.
+    [[nodiscard]] auto begin(
+        const Kit_parameter_values& start_values,
+        const erhe::math::Aabb&     start_bounds,
+        std::size_t                 handle_index,
+        float                       world_scale,
+        Kit_handle_drag_source      source
+    ) -> bool;
 
     // world_offset: the whole motion since the begin along the handle's world direction.
     [[nodiscard]] auto step(float world_offset, const Kit_handle_drag_options& options) -> Kit_handle_step;
@@ -46,6 +53,7 @@ private:
     Kit_handle_drag_source m_source        {Kit_handle_drag_source::pointer};
     std::size_t          m_handle_index    {0};
     float                m_world_scale     {1.0f};
+    float                m_start_reach     {0.0f};
     Kit_parameter_values m_start_values;
     Kit_parameter_values m_step_values;
     glm::vec3            m_step_translation{0.0f};

@@ -1890,11 +1890,13 @@ A drag of a parameter handle (`doc/editor/level_kit_shapes.md` "Parameter
 handles") is a parameter preview driven by a `Kit_piece_handle_drag`
 (`level/kit_piece_handle_drag.hpp`): the start values, the handle, the world
 length of a local meter along it, and the step shown. Each step maps the whole
-motion since the begin (`apply_kit_handle_drag()`), so steps do not add up, and
+motion since the begin (`apply_kit_handle_drag()`), a proportional handle's by
+its reach in the mesh bounds at the begin, so steps do not add up, and
 a step equal to the shown one does nothing. The drag lives in the preview, so
 what ends the preview ends the drag. `Level_kits::begin_handle_drag()` refuses
 while any parameter preview is live, a piece whose record does not read, a child
-of a locked kit layout and a zero scale axis; `step_handle_drag()` shows a step
+of a locked kit layout, a zero scale axis and a handle that does not apply at the
+piece's values (its condition, or no reach); `step_handle_drag()` shows a step
 or returns why the last one stays; `release_handle_drag()` calls
 `set_parameters()` with the values and translation shown.
 
@@ -1905,10 +1907,11 @@ and an `Analytic_hover_provider`, shows the parameter handles of the selected
 kit piece in the viewports, picks them and drags them.
 
 - Target: the only selected item, when it is a kit piece whose record reads and
-  whose shape has handles, outside a reference instance and a locked kit layout.
+  whose shape has handles that apply at its values, outside a reference instance and a locked kit layout.
   It is resolved on `Selection_message`, `Kit_layout_changed_message` and the
   `Mesh_geometry_changed_message` of the piece, which every preview step, value
-  change and undo sends, so the handles follow the shown values.
+  change and undo sends, so the handles follow the shown values: one whose
+  condition a change ends goes away, and a hover on it with it.
 - Shown in the viewports of the piece's scene whose Debug Visualization popup has
   Parameter Handles on (`Debug_visualizations_settings::parameter_handles`,
   default on), except in a mesh component mode and while the active tool places
@@ -5348,7 +5351,8 @@ MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
   drags"): `piece`, `previewing` and `handles`, each with `index`,
   `parameter`, `kind`, `side` (`+x` .. `-z`), `span`, `value`, `min`, `max`,
   world `position` and `direction`, a face's four world `corners` or a line's
-  world `start`; with `viewport` (a window title of `get_viewports`) also
+  world `start`; only the handles that apply at those values are listed, with the
+  `index` they have in the shape whatever applies; with `viewport` (a window title of `get_viewports`) also
   `window_position`, as `mouse_drag` takes it, null when it does not project.
   Without `node_id` the state of the handle tool ("Parameter handles"): the
   target as `piece` (null for none), its `handles`, with `viewport` each
@@ -5361,7 +5365,8 @@ MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
 - `level_drag_piece_handle {scene_name, node_id, index, offset, anchor, snap,
   snap_mode, release, action}`: a drag of a handle by `offset` world meters
   along its direction, with the steps and the release of a pointer drag; refused, whatever the
-  `action`, while a pointer drag runs.
+  `action`, while a pointer drag runs, and for a handle that does not apply at the
+  piece's values.
   `anchor` is `opposite_held` (default) or `about_origin`; `snap` is a step
   size, `snap_mode` `absolute` (default, the value lands on multiples) or
   `relative` (it changes in multiples). `release` false holds the drag;
@@ -6813,7 +6818,9 @@ Kit window and the MCP tools both call; their scene-free parts are in
   Parameter handles (`--only-piece-handles` runs it alone), in a scene of its
   own: `level_get_piece_handles` of a block, a yawed block and in window
   pixels; drags with each anchor, from the base, clamped, snapped and of a
-  scaled block under a turned, scaled parent, each one entry whose undo and redo
+  scaled block under a turned, scaled parent, of a turned, scaled rock's
+  proportional size and of a lying barrel's end, whose upright handle is neither
+  listed nor accepted, each one entry whose undo and redo
   restore values and poses; a held drag stepped, released, cancelled and brought
   back to its start; refusals; a refused step keeping the last one; the
   Properties step line during a held drag; a wall joined to a block, two walls
@@ -6828,7 +6835,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
   it, handles end on and edge on; the gizmo's arrow and
   bounding box faces over a handle; the view's switch, a paint tool and a mesh
   component mode; the picked handle following a held drag, a value change and
-  undo; and images of a block, a cylinder and a door wall, idle and hovered
+  undo; a hovered barrel end going away when the pose changes; and images of a block, a cylinder and a door wall, idle and hovered
   (`logs/level_tools_piece_handles_*.png`).
   Then the pointer drag, in a scene of its own: held steps of a turned, a scaled
   and a joined piece against the motion computed in the script from the pixels,
@@ -6837,7 +6844,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
   vanishing point of the handle's direction, and a handle 11.5 degrees off the line
   of sight; duplicate, copy, paste and delete keys during a drag; every way a drag
   is cancelled, with the later release; pointer and scripted drags against each
-  other; a stairs' step count; a door wall's opening height to its limit; and
+  other; a stairs' step count; a door wall's opening height to its limit; a rock's size; and
   images of the readout, hovered and dragged.
   Scatter region handles (`--only-region-handles` runs it alone; after the
   kit layout drawing in a full run), in a scene of its own: the handles of a

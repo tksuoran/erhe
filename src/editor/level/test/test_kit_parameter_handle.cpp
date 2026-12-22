@@ -11,7 +11,9 @@
 #include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -34,6 +36,10 @@ using editor::Kit_value_source;
 using namespace editor::kit_test;
 
 constexpr float c_tolerance = 1.0e-4f; // 0.1 mm
+
+// The least and the most the bounds side of a proportional handle moves, in shares of the drag.
+constexpr float c_least_side_share = 0.5f;
+constexpr float c_most_side_share  = 1.25f;
 
 auto find_handle(const Kit_shape_definition& shape, const char* parameter, const Kit_side side) -> const Kit_parameter_handle&
 {
@@ -64,19 +70,55 @@ auto translated(const erhe::math::Aabb& bounds, const glm::vec3& translation) ->
 
 auto drag(const Kit_parameter_handle& handle, const Kit_parameter_values& start, const float offset, const Kit_handle_drag_options& options, Kit_parameter_values& out_values) -> glm::vec3
 {
-    const std::optional<glm::vec3> translation = editor::apply_kit_handle_drag(handle, start, offset, options, out_values);
+    const float reach = (handle.span == Kit_handle_span::proportional)
+        ? std::abs(get_side_position(editor::get_kit_geometry_bounds(start), handle.side))
+        : 0.0f; // the other spans do not read it
+    const std::optional<glm::vec3> translation = editor::apply_kit_handle_drag(handle, start, reach, offset, options, out_values);
     EXPECT_TRUE(translation.has_value()) << start.get_shape()->id << " " << handle.parameter;
     return translation.value_or(glm::vec3{0.0f});
 }
 
-// The value sets of the bounds test: the defaults and the derived values of the seed sweep.
-auto handle_value_sets(const Kit_shape_definition& shape) -> std::vector<Kit_parameter_values>
+// The value sets of a handle's bounds test: the defaults and the derived values of the seed sweep, each at every value the
+// handle's condition names.
+auto handle_value_sets(const Kit_shape_definition& shape, const Kit_parameter_handle& handle) -> std::vector<Kit_parameter_values>
 {
     std::vector<Kit_parameter_values> sets{defaults(shape)};
     for (const int seed : derive_seeds()) {
         sets.push_back(all_derived(shape, seed));
     }
-    return sets;
+    if (handle.condition.parameter.empty()) {
+        return sets;
+    }
+    std::vector<Kit_parameter_values> conditional_sets;
+    for (const std::string& value : handle.condition.values) {
+        for (Kit_parameter_values values : sets) {
+            EXPECT_TRUE(values.set_enum(handle.condition.parameter, value)) << shape.id << " " << handle.condition.parameter << " " << value;
+            conditional_sets.push_back(values);
+        }
+    }
+    return conditional_sets;
+}
+
+// How far a face handle's plane is from its bounds side at the values.
+auto get_plane_error(const Kit_parameter_values& values, const std::size_t handle_index) -> float
+{
+    const Kit_side                        side   = values.get_shape()->handles[handle_index].side;
+    const erhe::math::Aabb                bounds = editor::get_kit_geometry_bounds(values);
+    const std::optional<Kit_handle_shape> shape  = editor::get_kit_handle_shape(values, bounds, handle_index);
+    EXPECT_TRUE(shape.has_value()) << values.get_shape()->id << " handle " << handle_index << " at " << values.to_canonical_text();
+    return shape.has_value() ? std::abs(shape.value().grip[editor::get_kit_side_axis(side)] - get_side_position(bounds, side)) : std::numeric_limits<float>::max();
+}
+
+// The motion of the handle's bounds side along its direction, in shares of the drag.
+auto get_side_share(const Kit_parameter_values& start, const std::size_t handle_index, const float offset) -> float
+{
+    const Kit_parameter_handle& handle = start.get_shape()->handles[handle_index];
+    Kit_parameter_values values;
+    drag(handle, start, offset, {}, values);
+    const float sign   = editor::get_kit_side_direction(handle.side)[editor::get_kit_side_axis(handle.side)];
+    const float before = get_side_position(editor::get_kit_geometry_bounds(start),  handle.side);
+    const float after  = get_side_position(editor::get_kit_geometry_bounds(values), handle.side);
+    return (sign * (after - before)) / offset;
 }
 
 // One drag of one handle at one value set: the face side (or the line grip) moves by d, the value by d or 2 d, and the
@@ -89,7 +131,11 @@ void expect_drag_follows(const Kit_parameter_values& start, const std::size_t ha
     const bool  about_origin = (handle.span == Kit_handle_span::inside) || ((handle.span == Kit_handle_span::centered) && (anchor == Kit_handle_anchor::about_origin));
     const float factor       = about_origin ? 2.0f : 1.0f;
     const float start_value  = start.get_float(handle.parameter);
-    const float d            = ((start_value + (2.0f * 0.1f)) <= parameter.float_max) ? 0.1f : -0.1f;
+    // 0.1 m where the range has room for it either way, else a quarter of the room above.
+    const float room_above   = parameter.float_max - start_value;
+    const float room_below   = start_value - parameter.float_min;
+    const float d            = (room_above >= 0.2f) ? 0.1f : ((room_below >= 0.2f) ? -0.1f : (0.25f * room_above));
+    ASSERT_GT(std::abs(d), 0.0f) << shape.id << " " << handle.parameter;
     const std::string where  = fmt::format("{} {} {} {} at {}", shape.id, handle.parameter, editor::c_str(handle.side), editor::c_str(anchor), start.to_canonical_text());
 
     Kit_parameter_values values;
@@ -101,12 +147,11 @@ void expect_drag_follows(const Kit_parameter_values& start, const std::size_t ha
     const int   axis = editor::get_kit_side_axis(handle.side);
     const float sign = editor::get_kit_side_direction(handle.side)[axis];
 
-    std::vector<Kit_handle_shape> shapes_before;
-    std::vector<Kit_handle_shape> shapes_after;
-    editor::get_kit_handle_shapes(start,  before, shapes_before);
-    editor::get_kit_handle_shapes(values, editor::get_kit_geometry_bounds(values), shapes_after);
-    const float grip_before = shapes_before[handle_index].grip[axis];
-    const float grip_after  = shapes_after [handle_index].grip[axis] + translation[axis];
+    const std::optional<Kit_handle_shape> shape_before = editor::get_kit_handle_shape(start,  before, handle_index);
+    const std::optional<Kit_handle_shape> shape_after  = editor::get_kit_handle_shape(values, editor::get_kit_geometry_bounds(values), handle_index);
+    ASSERT_TRUE(shape_before.has_value() && shape_after.has_value()) << where;
+    const float grip_before = shape_before.value().grip[axis];
+    const float grip_after  = shape_after .value().grip[axis] + translation[axis];
     EXPECT_NEAR(grip_after, grip_before + (sign * d), c_tolerance) << where << ": grip";
 
     if (handle.kind != Kit_handle_kind::face) {
@@ -148,8 +193,45 @@ TEST(Kit_parameter_handle, handles_name_length_parameters)
                 EXPECT_EQ(shape.parameters[index.value()].unit, editor::Kit_unit::meters) << shape.id << " " << name;
             }
             EXPECT_TRUE(handle.start_parameter.empty() || (handle.kind == Kit_handle_kind::line)) << shape.id << " " << handle.parameter;
+            EXPECT_TRUE((handle.span != Kit_handle_span::proportional) || (handle.kind == Kit_handle_kind::face)) << shape.id << " " << handle.parameter;
+            for (int axis = 0; axis < 3; ++axis) {
+                EXPECT_TRUE((handle.at[axis] >= 0.0f) && (handle.at[axis] <= 1.0f)) << shape.id << " " << handle.parameter;
+            }
         }
     }
+}
+
+// A condition names an enum parameter and some of its values: the handle is there at those and at no other.
+TEST(Kit_parameter_handle, conditions_select_handles)
+{
+    std::size_t conditional_count = 0;
+    for (const Kit_shape_definition& shape : get_library().get_shapes()) {
+        for (std::size_t i = 0, end = shape.handles.size(); i < end; ++i) {
+            const Kit_parameter_handle& handle = shape.handles[i];
+            const std::string           where  = shape.id + " " + handle.parameter;
+            if (handle.condition.parameter.empty()) {
+                EXPECT_TRUE(handle.condition.values.empty()) << where;
+                continue;
+            }
+            ++conditional_count;
+            const std::optional<std::size_t> index = shape.find_parameter(handle.condition.parameter);
+            ASSERT_TRUE(index.has_value()) << where;
+            const Kit_parameter& parameter = shape.parameters[index.value()];
+            ASSERT_EQ(parameter.type, editor::Kit_parameter_type::enum_value) << where;
+            EXPECT_FALSE(handle.condition.values.empty()) << where;
+            EXPECT_LT(handle.condition.values.size(), parameter.enum_values.size()) << where << ": a condition that always holds";
+            for (const std::string& value : handle.condition.values) {
+                EXPECT_EQ(std::count(parameter.enum_values.begin(), parameter.enum_values.end(), value), 1) << where << " " << value;
+            }
+            for (const std::string& value : parameter.enum_values) {
+                Kit_parameter_values values = defaults(shape);
+                ASSERT_TRUE(values.set_enum(handle.condition.parameter, value)) << where;
+                const bool named = std::find(handle.condition.values.begin(), handle.condition.values.end(), value) != handle.condition.values.end();
+                EXPECT_EQ(editor::get_kit_handle_shape(values, editor::get_kit_geometry_bounds(values), i).has_value(), named) << where << " at " << value;
+            }
+        }
+    }
+    EXPECT_GE(conditional_count, 10u);
 }
 
 // The test that makes the handle tables safe: a face handle's plane is its bounds side, and a drag moves it by d.
@@ -157,22 +239,17 @@ TEST(Kit_parameter_handle, faces_follow_bounds)
 {
     std::size_t checked_shapes = 0;
     for (const Kit_shape_definition& shape : get_library().get_shapes()) {
-        if (shape.handles.empty()) {
-            continue;
+        if (!shape.handles.empty()) {
+            ++checked_shapes;
         }
-        ++checked_shapes;
-        for (const Kit_parameter_values& values : handle_value_sets(shape)) {
-            const erhe::math::Aabb bounds = editor::get_kit_geometry_bounds(values);
-            ASSERT_TRUE(bounds.is_valid_3d()) << shape.id;
-            std::vector<Kit_handle_shape> shapes;
-            editor::get_kit_handle_shapes(values, bounds, shapes);
-            ASSERT_EQ(shapes.size(), shape.handles.size()) << shape.id;
-            for (std::size_t i = 0, end = shape.handles.size(); i < end; ++i) {
-                const Kit_parameter_handle& handle = shape.handles[i];
-                const int axis = editor::get_kit_side_axis(handle.side);
+        for (std::size_t i = 0, end = shape.handles.size(); i < end; ++i) {
+            const Kit_parameter_handle& handle = shape.handles[i];
+            if (handle.span == Kit_handle_span::proportional) {
+                continue; // proportional_handles_follow_bounds
+            }
+            for (const Kit_parameter_values& values : handle_value_sets(shape, handle)) {
                 if (handle.kind == Kit_handle_kind::face) {
-                    EXPECT_NEAR(shapes[i].grip[axis], get_side_position(bounds, handle.side), c_tolerance)
-                        << shape.id << " " << handle.parameter << " " << editor::c_str(handle.side) << " at " << values.to_canonical_text();
+                    EXPECT_LE(get_plane_error(values, i), c_tolerance) << shape.id << " " << handle.parameter << " " << editor::c_str(handle.side) << " at " << values.to_canonical_text();
                 }
                 expect_drag_follows(values, i, Kit_handle_anchor::opposite_held);
                 if (handle.span == Kit_handle_span::centered) {
@@ -184,21 +261,156 @@ TEST(Kit_parameter_handle, faces_follow_bounds)
     EXPECT_GE(checked_shapes, 9u);
 }
 
-// The plane check fails a wrong declaration: an arch's rise is not its top side (the ring lies above it), and a
-// cylinder's radius is not a centered size.
-TEST(Kit_parameter_handle, wrong_declaration_fails_the_plane_check)
+// A proportional handle is on its bounds side; a drag of a tenth of the reach, either way and with either anchor, changes the
+// value by the same tenth, leaves the piece in place and moves the side by at least c_least_side_share of the drag.
+TEST(Kit_parameter_handle, proportional_handles_follow_bounds)
+{
+    std::size_t checked_handles = 0;
+    for (const Kit_shape_definition& shape : get_library().get_shapes()) {
+        for (std::size_t i = 0, end = shape.handles.size(); i < end; ++i) {
+            const Kit_parameter_handle& handle = shape.handles[i];
+            if (handle.span != Kit_handle_span::proportional) {
+                continue;
+            }
+            ++checked_handles;
+            const Kit_parameter& parameter = shape.parameters[shape.find_parameter(handle.parameter).value()];
+            for (const Kit_parameter_values& start : handle_value_sets(shape, handle)) {
+                const std::string where = fmt::format("{} {} {} at {}", shape.id, handle.parameter, editor::c_str(handle.side), start.to_canonical_text());
+                EXPECT_LE(get_plane_error(start, i), c_tolerance) << where;
+                const float start_value = start.get_float(handle.parameter);
+                const float reach       = std::abs(get_side_position(editor::get_kit_geometry_bounds(start), handle.side));
+                for (const float share : {0.1f, -0.1f}) {
+                    const float value = start_value * (1.0f + share);
+                    if ((value > parameter.float_max) || (value < parameter.float_min)) {
+                        continue;
+                    }
+                    for (const Kit_handle_anchor anchor : {Kit_handle_anchor::opposite_held, Kit_handle_anchor::about_origin}) {
+                        Kit_parameter_values values;
+                        const glm::vec3 translation = drag(handle, start, share * reach, Kit_handle_drag_options{.anchor = anchor}, values);
+                        EXPECT_NEAR(values.get_float(handle.parameter), value, 1.0e-4f * value) << where;
+                        EXPECT_EQ(translation, glm::vec3(0.0f)) << where;
+                    }
+                    const float side_share = get_side_share(start, i, share * reach);
+                    EXPECT_GE(side_share, c_least_side_share) << where << " drag " << share;
+                    EXPECT_LE(side_share, c_most_side_share) << where << " drag " << share;
+                }
+            }
+        }
+    }
+    EXPECT_GE(checked_handles, 30u);
+}
+
+// The checks fail a wrong declaration: an arch's rise is not its top side (the ring lies above it), a cylinder's radius is not a
+// centered size, a lying barrel's height is not its top side, and a gear's bore does not move its rim.
+TEST(Kit_parameter_handle, wrong_declaration_fails_the_checks)
 {
     const auto plane_error = [](Kit_shape_definition shape, const Kit_parameter_handle& handle) -> float {
         shape.handles = {handle};
-        const Kit_parameter_values    values = defaults(shape);
-        const erhe::math::Aabb        bounds = editor::get_kit_geometry_bounds(values);
-        std::vector<Kit_handle_shape> shapes;
-        editor::get_kit_handle_shapes(values, bounds, shapes);
-        return std::abs(shapes.front().grip[editor::get_kit_side_axis(handle.side)] - get_side_position(bounds, handle.side));
+        Kit_parameter_values values = defaults(shape);
+        if (!handle.condition.parameter.empty()) {
+            EXPECT_TRUE(values.set_enum(handle.condition.parameter, handle.condition.values.front()));
+        }
+        return get_plane_error(values, 0);
     };
     EXPECT_GT(plane_error(get_shape("architecture.arch"), Kit_parameter_handle{.parameter = "rise", .side = Kit_side::y_pos, .span = Kit_handle_span::from_base}), 0.1f);
     EXPECT_GT(plane_error(get_shape("basic.cylinder"), Kit_parameter_handle{.parameter = "radius", .side = Kit_side::x_pos, .span = Kit_handle_span::centered}), 0.1f);
     EXPECT_LT(plane_error(get_shape("basic.cylinder"), Kit_parameter_handle{.parameter = "radius", .side = Kit_side::x_pos, .span = Kit_handle_span::from_base}), c_tolerance);
+    for (const char* pose : {"upright", "lying"}) {
+        const float error = plane_error(
+            get_shape("prop.barrel"),
+            Kit_parameter_handle{.parameter = "height", .side = Kit_side::y_pos, .span = Kit_handle_span::from_base, .condition = {.parameter = "pose", .values = {pose}}}
+        );
+        if (std::string{pose} == "upright") {
+            EXPECT_LT(error, c_tolerance);
+        } else {
+            EXPECT_GT(error, 0.1f);
+        }
+    }
+    const auto side_share = [](Kit_shape_definition shape, const char* parameter, const Kit_side side) -> float {
+        shape.handles = {Kit_parameter_handle{.parameter = parameter, .side = side, .span = Kit_handle_span::proportional}};
+        return get_side_share(defaults(shape), 0, 0.01f);
+    };
+    EXPECT_LT(side_share(get_shape("machine.gear"), "bore",   Kit_side::x_pos), 0.01f);
+    EXPECT_LT(side_share(get_shape("nature.palm"),  "height", Kit_side::x_pos), c_least_side_share);
+    EXPECT_GT(side_share(get_shape("nature.rock"),  "size",   Kit_side::x_pos), 0.99f);
+}
+
+// A proportional value scales with the reach at the press; then the snap, the clamp and the from-seed bit as for the others.
+TEST(Kit_parameter_handle, proportional_mapping)
+{
+    const Kit_shape_definition& rock   = get_shape("nature.rock");
+    const std::size_t           index  = static_cast<std::size_t>(&find_handle(rock, "size", Kit_side::x_neg) - rock.handles.data());
+    const Kit_parameter_handle& handle = rock.handles[index];
+    Kit_parameter_values        start  = defaults(rock);
+    ASSERT_TRUE(start.set_float("size", 2.0f));
+    Kit_parameter_values values;
+    const auto apply = [&](const float reach, const float offset, const Kit_handle_drag_options& options) -> float {
+        const std::optional<glm::vec3> translation = editor::apply_kit_handle_drag(handle, start, reach, offset, options, values);
+        EXPECT_TRUE(translation.has_value());
+        EXPECT_EQ(translation.value_or(glm::vec3{1.0f}), glm::vec3(0.0f));
+        return values.get_float("size");
+    };
+    EXPECT_FLOAT_EQ(apply(0.8f, 0.4f,  {}), 3.0f);
+    EXPECT_FLOAT_EQ(apply(0.8f, -0.4f, {}), 1.0f);
+    EXPECT_FLOAT_EQ(apply(0.8f, 0.3f,  Kit_handle_drag_options{.snap = Kit_handle_snap::absolute, .snap_step = 0.5f}), 3.0f);
+    EXPECT_FLOAT_EQ(apply(0.8f, 0.3f,  Kit_handle_drag_options{.snap = Kit_handle_snap::relative, .snap_step = 0.4f}), 2.8f);
+    const Kit_parameter& size = rock.parameters[rock.find_parameter("size").value()];
+    EXPECT_FLOAT_EQ(apply(0.8f, 1000.0f, {}), size.float_max);
+    EXPECT_FLOAT_EQ(apply(0.8f, -10.0f,  {}), size.float_min);
+    EXPECT_FALSE(editor::apply_kit_handle_drag(handle, start, 0.0f, 0.1f, {}, values).has_value());
+
+    // A side on, beyond or nearly on the origin plane has no handle.
+    const glm::vec3 max{1.0f};
+    EXPECT_TRUE (editor::get_kit_handle_shape(start, erhe::math::Aabb{.min = glm::vec3{-0.5f},                  .max = max}, index).has_value());
+    EXPECT_FALSE(editor::get_kit_handle_shape(start, erhe::math::Aabb{.min = glm::vec3{0.0f, -0.5f, -0.5f},     .max = max}, index).has_value());
+    EXPECT_FALSE(editor::get_kit_handle_shape(start, erhe::math::Aabb{.min = glm::vec3{0.2f, -0.5f, -0.5f},     .max = max}, index).has_value());
+    EXPECT_FALSE(editor::get_kit_handle_shape(start, erhe::math::Aabb{.min = glm::vec3{-0.01f, -0.5f, -0.5f},   .max = max}, index).has_value());
+
+    // The drag state takes the reach from the bounds at the press and keeps it.
+    using editor::Kit_handle_step;
+    editor::Kit_piece_handle_drag drag_state;
+    const erhe::math::Aabb press{.min = glm::vec3{-0.8f}, .max = max};
+    EXPECT_FALSE(drag_state.begin(start, erhe::math::Aabb{.min = glm::vec3{0.0f}, .max = max}, index, 1.0f, editor::Kit_handle_drag_source::pointer));
+    ASSERT_TRUE(drag_state.begin(start, press, index, 2.0f, editor::Kit_handle_drag_source::pointer));
+    for (const float offset : {0.4f, 0.8f}) {
+        EXPECT_EQ(drag_state.step(offset, {}), Kit_handle_step::changed);
+        drag_state.accept();
+        EXPECT_FLOAT_EQ(drag_state.get_values().get_float("size"), 2.0f * (1.0f + ((0.5f * offset) / 0.8f)));
+    }
+    EXPECT_EQ(drag_state.get_translation(), glm::vec3(0.0f));
+
+    // A size drawn from the seed becomes a given one.
+    const Kit_shape_definition& palm          = get_shape("nature.palm");
+    const std::size_t           height_index  = palm.find_parameter("height").value();
+    const Kit_parameter_values  derived       = all_derived(palm, 3);
+    ASSERT_EQ(derived.get_value_source(height_index), Kit_value_source::seed);
+    drag(find_handle(palm, "height", Kit_side::y_pos), derived, 0.1f, {}, values);
+    EXPECT_EQ(values.get_value_source(height_index), Kit_value_source::explicit_value);
+}
+
+// A face's place on its side moves the grip, not the side.
+TEST(Kit_parameter_handle, face_place_on_its_side)
+{
+    Kit_shape_definition block = get_shape("basic.block");
+    block.handles = {Kit_parameter_handle{.parameter = "width", .side = Kit_side::x_pos, .at = glm::vec3{0.0f, 0.25f, 1.0f}}};
+    const Kit_parameter_values values = defaults(block);
+    const std::optional<Kit_handle_shape> shape = editor::get_kit_handle_shape(values, editor::get_kit_geometry_bounds(values), 0);
+    ASSERT_TRUE(shape.has_value());
+    EXPECT_EQ(shape.value().grip,         glm::vec3(0.5f, 0.25f, 0.5f));
+    EXPECT_EQ(shape.value().side_center,  glm::vec3(0.5f, 0.5f,  0.0f));
+    EXPECT_EQ(shape.value().half_extents, glm::vec2(0.5f, 0.5f));
+}
+
+// A drag begins only with a handle that applies at the piece's values.
+TEST(Kit_parameter_handle, condition_gates_the_drag)
+{
+    const Kit_shape_definition& barrel = get_shape("prop.barrel");
+    const std::size_t           top    = static_cast<std::size_t>(&find_handle(barrel, "height", Kit_side::y_pos) - barrel.handles.data());
+    Kit_parameter_values        values = defaults(barrel);
+    editor::Kit_piece_handle_drag drag_state;
+    EXPECT_TRUE(drag_state.begin(values, editor::get_kit_geometry_bounds(values), top, 1.0f, editor::Kit_handle_drag_source::script));
+    ASSERT_TRUE(values.set_enum("pose", "lying"));
+    EXPECT_FALSE(drag_state.begin(values, editor::get_kit_geometry_bounds(values), top, 1.0f, editor::Kit_handle_drag_source::script));
 }
 
 TEST(Kit_parameter_handle, mapping_of_each_span_and_anchor)
@@ -317,8 +529,8 @@ TEST(Kit_parameter_handle, refused_combination)
     ASSERT_TRUE(start.validate().empty()) << start.validate();
     const Kit_parameter_handle& handle = find_handle(stairs, "rise", Kit_side::y_pos);
     Kit_parameter_values values;
-    EXPECT_FALSE(editor::apply_kit_handle_drag(handle, start, 0.1f, {}, values).has_value());
-    EXPECT_TRUE(editor::apply_kit_handle_drag(handle, start, -0.1f, {}, values).has_value());
+    EXPECT_FALSE(editor::apply_kit_handle_drag(handle, start, 0.0f, 0.1f, {}, values).has_value());
+    EXPECT_TRUE(editor::apply_kit_handle_drag(handle, start, 0.0f, -0.1f, {}, values).has_value());
 }
 
 // A drag of a from-seed parameter makes its value a given one; the other masked parameters stay derived.
@@ -367,10 +579,11 @@ TEST(Kit_parameter_handle, drag_state)
     const Kit_shape_definition& block = get_shape("basic.block");
     const Kit_parameter_values  start = defaults(block);
     const std::size_t           index = static_cast<std::size_t>(&find_handle(block, "width", Kit_side::x_pos) - block.handles.data());
+    const erhe::math::Aabb      bounds = editor::get_kit_geometry_bounds(start);
     editor::Kit_piece_handle_drag drag_state;
-    EXPECT_FALSE(drag_state.begin(start, block.handles.size(), 1.0f, editor::Kit_handle_drag_source::pointer));
-    EXPECT_FALSE(drag_state.begin(start, index, 0.0f, editor::Kit_handle_drag_source::pointer));
-    ASSERT_TRUE(drag_state.begin(start, index, 2.0f, editor::Kit_handle_drag_source::pointer));
+    EXPECT_FALSE(drag_state.begin(start, bounds, block.handles.size(), 1.0f, editor::Kit_handle_drag_source::pointer));
+    EXPECT_FALSE(drag_state.begin(start, bounds, index, 0.0f, editor::Kit_handle_drag_source::pointer));
+    ASSERT_TRUE(drag_state.begin(start, bounds, index, 2.0f, editor::Kit_handle_drag_source::pointer));
     EXPECT_EQ(drag_state.get_source(), editor::Kit_handle_drag_source::pointer);
     EXPECT_TRUE(drag_state.get_values() == start);
     EXPECT_EQ(drag_state.step(0.0f, {}), Kit_handle_step::held);
@@ -398,7 +611,7 @@ TEST(Kit_parameter_handle, drag_state)
     Kit_parameter_values stairs_start = defaults(stairs);
     ASSERT_TRUE(stairs_start.set_float("step_rise_limit", 0.05f));
     ASSERT_TRUE(stairs_start.set_float("rise", 0.05f * static_cast<float>(editor::kit_stairs_max_steps)));
-    ASSERT_TRUE(drag_state.begin(stairs_start, static_cast<std::size_t>(&find_handle(stairs, "rise", Kit_side::y_pos) - stairs.handles.data()), 1.0f, editor::Kit_handle_drag_source::pointer));
+    ASSERT_TRUE(drag_state.begin(stairs_start, editor::get_kit_geometry_bounds(stairs_start), static_cast<std::size_t>(&find_handle(stairs, "rise", Kit_side::y_pos) - stairs.handles.data()), 1.0f, editor::Kit_handle_drag_source::pointer));
     EXPECT_EQ(drag_state.step(-0.1f, {}), Kit_handle_step::changed);
     drag_state.accept();
     const Kit_parameter_values shown = drag_state.get_values();

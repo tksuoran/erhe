@@ -2253,8 +2253,8 @@ namespace {
             const glm::vec3 u = handle_shape.half_extents.x * handle_shape.axis_u;
             const glm::vec3 v = handle_shape.half_extents.y * handle_shape.axis_v;
             entry["corners"] = json::array({
-                vec3_json(to_world(handle_shape.grip - u - v)), vec3_json(to_world(handle_shape.grip + u - v)),
-                vec3_json(to_world(handle_shape.grip + u + v)), vec3_json(to_world(handle_shape.grip - u + v))
+                vec3_json(to_world(handle_shape.side_center - u - v)), vec3_json(to_world(handle_shape.side_center + u - v)),
+                vec3_json(to_world(handle_shape.side_center + u + v)), vec3_json(to_world(handle_shape.side_center - u + v))
             });
         } else {
             entry["start"] = vec3_json(to_world(handle_shape.start));

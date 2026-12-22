@@ -23300,6 +23300,44 @@ def check_piece_handles(editor):
           json.dumps([reply["value"], after["-x"]["position"], faces["-x"]["position"], after["+x"]["position"], expected]))
     one_entry("the drag under a parent", [child], before, depth)
 
+    # A proportional handle: the value grows by the share the side moves of its distance from the origin.
+    rock = place("nature.rock", "handle rock", [0.0, 0.0, 24.0])
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": rock, "rotation_xyzw": yaw_xyzw(30.0), "scale": [1.5, 1.0, 1.0]})
+    editor.wait_idle()
+    origin = piece(rock)["position"]
+    sides = {h["side"]: h for h in handles(rock)}
+    pressed = sides["+x"]
+    reach = dot([pressed["position"][i] - origin[i] for i in range(3)], pressed["direction"])
+    before, depth = state(rock), undo_depth(editor)
+    reply = drag(rock, "size", "+x", offset=0.2 * reach)
+    moved = next(h for h in handles(rock) if h["side"] == "+x")
+    followed = dot([moved["position"][i] - pressed["position"][i] for i in range(3)], pressed["direction"]) / (0.2 * reach)
+    check("a rock, turned and scaled 1.5 along X, has its size as proportional handles at both X sides and the top; the +X one pulled a fifth of its distance from the origin "
+          "gives 1.2 times the size, the node stays, and the side follows by at least half the pull",
+          (sorted((h["parameter"], h["side"], h["span"]) for h in sides.values()) == [("size", "+x", "proportional"), ("size", "+y", "proportional"), ("size", "-x", "proportional")]) and
+          (abs(reply["value"] - 1.2 * reply["start_value"]) < tight) and close(piece(rock)["position"], origin, 0.0) and (0.5 <= followed <= 1.25), json.dumps([reply["start_value"], reply["value"], followed]))
+    one_entry("the proportional drag", [rock], before, depth)
+
+    # Conditional handles: listed and dragged only at the values their condition names.
+    barrel = place("prop.barrel", "handle barrel", [6.0, 0.0, 24.0])
+    listed = {}
+    for pose in ("upright", "lying"):
+        editor.call("level_set_piece_parameters", {"scene_name": scene, "node_id": barrel, "parameters": {"pose": pose}})
+        editor.wait_idle()
+        listed[pose] = {(h["parameter"], h["side"]): h["index"] for h in handles(barrel)}
+    barrel_low, barrel_high = box(barrel)
+    before, depth = state(barrel), undo_depth(editor)
+    refused = drag_error(barrel, index=listed["upright"][("height", "+y")], offset=0.1)
+    check("a barrel's height is its top upright and its two ends lying; the indices are the shape's in both poses, and the upright handle of a lying barrel is refused by name and changes nothing",
+          (("height", "+y") in listed["upright"]) and (("height", "+x") not in listed["upright"]) and (("height", "+y") not in listed["lying"]) and
+          all(("height", side) in listed["lying"] for side in ("+x", "-x")) and (not (set(listed["upright"].values()) & set(listed["lying"].values()))) and
+          bool(refused) and ("does not apply" in refused) and (state(barrel) == before) and (undo_depth(editor) == depth), json.dumps([str(listed), refused]))
+    reply = drag(barrel, "height", "+x", offset=0.2)
+    now_low, now_high = box(barrel)
+    check("the lying barrel's +X end pulled 0.2 m: height + 0.2, the other end stays",
+          (abs(reply["value"] - reply["start_value"] - 0.2) < tight) and (abs(now_low[0] - barrel_low[0]) < tight) and (abs(now_high[0] - barrel_high[0] - 0.2) < tight), json.dumps(reply)[:300])
+    one_entry("the conditional drag", [barrel], before, depth)
+
     # A held drag: two steps, one entry at the release; cancel gives everything back.
     before, depth = state(block), undo_depth(editor)
     first = drag(block, "width", "+x", offset=0.4, release=False)
@@ -23585,12 +23623,13 @@ def check_piece_handle_tool(editor):
         {"shape": "basic.block",            "position": [0.0, 0.0, 0.0],   "name": "tool block", "parameters": {"width": 2.0, "height": 2.0, "depth": 2.0}},
         {"shape": "basic.cylinder",         "position": [20.0, 0.0, 0.0],  "name": "tool cylinder"},
         {"shape": "architecture.door_wall", "position": [40.0, 0.0, 0.0],  "name": "tool door wall"},
-        {"shape": "nature.hill",            "position": [60.0, 0.0, 0.0],  "name": "tool hill"},
+        {"shape": "industrial.container",   "position": [60.0, 0.0, 0.0],  "name": "tool container"},
+        {"shape": "prop.barrel",            "position": [80.0, 0.0, 0.0],  "name": "tool barrel", "parameters": {"pose": "lying"}},
         {"shape": "basic.block",            "position": [0.0, 0.0, 30.0],  "name": "tool occluder", "parameters": {"width": 1.0, "height": 3.0, "depth": 0.2}}]})["pieces"]
     layout = editor.call("level_create_layout", {"scene_name": scene, "name": "tool line", "position": [0.0, 0.0, -30.0],
                                                  "items": [{"shape": "basic.block"}], "pattern": {"kind": "line", "count": 2, "step": 3.0}})
     editor.wait_idle()
-    block, cylinder, door_wall, hill, occluder = [p["id"] for p in made]
+    block, cylinder, door_wall, container, barrel, occluder = [p["id"] for p in made]
 
     def tool(view=None):
         return editor.call("level_get_piece_handles", {"scene_name": scene, "viewport": view["title"]} if view else {"scene_name": scene})
@@ -23623,7 +23662,7 @@ def check_piece_handle_tool(editor):
 
     # The target follows the selection.
     targets = []
-    for ids in ([], [block], [block, cylinder], [cylinder], [layout["id"]], [door_wall], [hill], [block]):
+    for ids in ([], [block], [block, cylinder], [cylinder], [layout["id"]], [door_wall], [container], [block]):
         select(editor, scene, ids)
         targets.append(target())
     check("the tool's target is the only selected kit piece: none for no selection, two pieces, a layout node and a shape without handles",
@@ -23839,6 +23878,26 @@ def check_piece_handle_tool(editor):
           [(right["index"], "opposite_held", True), (right["index"], "about_origin", True), (None, None, False)],
           json.dumps([(s["dragging"], s["anchor"], s["previewing"]) for s in (held, moved, ended)]))
 
+    # A value change under the resting pointer: the hovered handle no longer applies.
+    select(editor, scene, [barrel])
+    view = cv.frame_camera(editor, scene, [82.0, 1.5, 2.5], [80.0, 0.4, 0.0], [[79.3, 0.0, -0.4], [80.7, 0.9, 0.4]])
+    editor.call("set_gizmo_visibility", gizmo_off)
+    end = next(h for h in tool(view)["handles"] if (h["parameter"], h["side"]) == ("height", "+x"))
+    seen = [hovered_at(end["window_position"])]
+    editor.call("level_set_piece_parameters", {"scene_name": scene, "node_id": barrel, "parameters": {"pose": "upright"}})
+    editor.wait_idle()
+    editor.wait_frames()
+    state = tool(view)
+    seen.append(state["hovered"])
+    gone = end["index"] not in [h["index"] for h in state["handles"]]
+    editor.call("undo")
+    editor.wait_idle()
+    seen.append(hovered_at(end["window_position"]))
+    check("a lying barrel's end handle is hovered; the pose set to upright under the resting pointer removes it and ends the hover and its readout, the undo gives it back",
+          (seen[0] == end["index"]) and gone and (seen[1] != end["index"]) and (state["dragging"] is None) and ((state["hovered"] is not None) or (state["readout"] is None)) and (seen[2] == end["index"]),
+          json.dumps([end["index"], seen, gone, state["readout"]]))
+    select(editor, scene, [block])
+
     # Images: each kind idle, and with one handle hovered; the block with its connector indicators beside the gizmo.
     def picture(name, node_id, eye, look, keep, kind, side):
         select(editor, scene, [node_id])
@@ -23913,9 +23972,10 @@ def check_piece_handle_pointer_drag(editor):
         {"shape": "basic.block",            "position": [20.0, 0.0, 0.0], "name": "scaled drag block", "rotation_xyzw": turn, "parameters": {"width": 1.0, "height": 2.0, "depth": 2.0}},
         {"shape": "basic.stairs",           "position": [40.0, 0.0, 0.0], "name": "drag stairs", "parameters": {"rise": 1.5}},
         {"shape": "architecture.door_wall", "position": [60.0, 0.0, 0.0], "name": "drag door wall"},
-        {"shape": "basic.block",            "position": [80.0, 0.0, 0.0], "name": "drag host", "parameters": {"width": 2.0, "height": 3.0}}]})["pieces"]
+        {"shape": "basic.block",            "position": [80.0, 0.0, 0.0], "name": "drag host", "parameters": {"width": 2.0, "height": 3.0}},
+        {"shape": "nature.rock",            "position": [100.0, 0.0, 0.0], "name": "drag rock", "rotation_xyzw": turn}]})["pieces"]
     editor.wait_idle()
-    block, scaled, stairs, door_wall, host = [p["id"] for p in made]
+    block, scaled, stairs, door_wall, host, rock = [p["id"] for p in made]
     editor.call("set_node_transform", {"scene_name": scene, "node_id": scaled, "scale": [2.0, 1.0, 1.0]})
     editor.wait_idle()
     corners = [[x, y, z] for x in (-1.3, 1.3) for y in (0.0, 2.2) for z in (-1.3, 1.3)]
@@ -24311,6 +24371,21 @@ def check_piece_handle_pointer_drag(editor):
           (hovered["readout"] == {"value": f"opening_height {opening['value']:.3f} m", "change": None}) and (abs(at_limit - 2.4) < tight) and (abs(now["value"] - opening["value"] + 0.35) < loose) and
           (state["readout"] == {"value": f"opening_height {now['value']:.3f} m", "change": f"{now['value'] - opening['value']:+.3f} m"}) and
           (changed == {"opening_height"}) and (after_wall["world_aabb"] == before_wall["world_aabb"]) and (undo_depth(editor) == depth + 1), json.dumps([hovered["readout"], at_limit, state["readout"], sorted(changed)]))
+
+    # A proportional handle: the factor is that of the press through the whole drag.
+    view = frame(rock, [3.0, 3.0, 5.0], [100.0, 0.0, 0.0], corners)
+    side, origin = handle_of(rock, "size", "+x"), piece_by_id(editor, scene, rock)["position"]
+    reach = dot([side["position"][i] - origin[i] for i in range(3)], side["direction"])
+    before_rock, depth = replace_state(editor, scene, rock), undo_depth(editor)
+    _, _, motion = pull(side, 0.3)
+    state, now = tool(), handle_of(rock, "size", "+x")
+    release()
+    after_rock = piece_by_id(editor, scene, rock)
+    check("a rock's size pulled 0.3 m by the pointer: the value grows by the motion's share of the side's distance from the origin, the readout names it, the node stays, one entry",
+          (abs(now["value"] - side["value"] * (1.0 + motion / reach)) < loose * side["value"] / reach) and (state["readout"] == {"value": f"size {now['value']:.3f} m", "change": f"{now['value'] - side['value']:+.3f} m"}) and
+          close(after_rock["position"], origin, 0.0) and (after_rock["parameters"]["size"] == now["value"]) and (undo_depth(editor) == depth + 1), json.dumps([motion, reach, side["value"], now["value"], state["readout"]]))
+    step("undo")
+    check("the undo gives the rock back", replace_state(editor, scene, rock) == before_rock, "")
 
     # A joined piece: the join wins over the anchor, and the drag goes on through the steps' flow.
     joined = editor.call("level_place_pieces", {"scene_name": scene, "attach": False, "pieces": [

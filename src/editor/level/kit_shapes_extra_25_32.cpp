@@ -913,6 +913,7 @@ void add_extra_25_32_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());
         };
+        add_proportional_handles(shape, "height", {Kit_side::y_pos});
         shapes.push_back(std::move(shape));
     }
     {
@@ -985,6 +986,10 @@ void add_extra_25_32_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values& values, std::vector<Kit_connector>& out_connectors) {
             add_base_and_top_connectors(out_connectors, Tank_form{values}.get_top());
         };
+        add_top_face_handle(shape, "height", Kit_handle_condition{"pose", {"upright"}});
+        add_face_handles(shape, "height", Kit_axis::x, Kit_handle_condition{"pose", {"lying"}});
+        add_proportional_handles(shape, "radius", {Kit_side::x_pos, Kit_side::x_neg}, Kit_handle_condition{"pose", {"upright"}});
+        add_proportional_handles(shape, "radius", {Kit_side::z_pos, Kit_side::z_neg}, Kit_handle_condition{"pose", {"lying"}});
         shapes.push_back(std::move(shape));
     }
     {

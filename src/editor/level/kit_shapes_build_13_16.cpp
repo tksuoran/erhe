@@ -1802,7 +1802,9 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
             type_wall_run_connectors(out_connectors);
         };
         set_wall_run_flow(shape, "thickness");
-        add_box_handles(shape, "length", "height", "thickness");
+        add_face_handles(shape, "length", Kit_axis::x);
+        add_top_face_handle(shape, "height");
+        add_face_handles(shape, "thickness", Kit_axis::z, {}, glm::vec3{0.12f, 0.5f, 0.5f}); // beside the opening
         add_line_handles(shape, "opening_width", Kit_axis::x, Kit_handle_span::inside, glm::vec3{0.5f, 0.5f, 1.0f});
         add_from_base_handle(shape, "sill_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f});
         add_from_base_handle(shape, "opening_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f}, "sill_height");
@@ -1838,8 +1840,8 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "start", glm::vec3{-half, 0.0f, 0.0f}, glm::vec3{-1.0f, 0.0f, 0.0f});
             add_side_connector(out_connectors, "end",   glm::vec3{ half, 0.0f, 0.0f}, glm::vec3{ 1.0f, 0.0f, 0.0f});
         };
-        add_face_handles(shape, "width", Kit_axis::x);
-        add_face_handles(shape, "depth", Kit_axis::z);
+        add_face_handles(shape, "width", Kit_axis::x, {}, glm::vec3{0.5f, 0.07f, 0.5f});
+        add_face_handles(shape, "depth", Kit_axis::z, {}, glm::vec3{0.25f, 0.06f, 0.5f}); // on the frame
         shapes.push_back(std::move(shape));
     }
     {
@@ -1878,8 +1880,8 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
             add_side_connector(out_connectors, "left",  glm::vec3{-form.half_x, 0.0f, 0.0f}, glm::vec3{-1.0f, 0.0f,  0.0f});
             add_side_connector(out_connectors, "right", glm::vec3{ form.half_x, 0.0f, 0.0f}, glm::vec3{ 1.0f, 0.0f,  0.0f});
         };
-        add_face_handles(shape, "width", Kit_axis::x);
-        add_face_handles(shape, "depth", Kit_axis::z);
+        add_face_handles(shape, "width", Kit_axis::x, {}, glm::vec3{0.5f, 0.05f, 0.5f}); // on the lowest tier
+        add_face_handles(shape, "depth", Kit_axis::z, {}, glm::vec3{0.5f, 0.05f, 0.5f});
         add_from_base_handle(shape, "tier_rise", Kit_side::y_pos, glm::vec3{1.0f, 0.5f, 0.8f});
         shapes.push_back(std::move(shape));
     }
@@ -1911,6 +1913,7 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.randomness      = Kit_randomness::seeded;
         shape.detail_response = Kit_detail_response::scaled;
         shape.generator       = generate_succulent;
+        add_proportional_handles(shape, "size", {Kit_side::x_pos, Kit_side::x_neg, Kit_side::y_pos});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1969,6 +1972,7 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.collision       = Kit_collision::triangle_mesh;
         shape.randomness      = Kit_randomness::seeded;
         shape.generator       = generate_boulder_cluster;
+        add_proportional_handles(shape, "radius", {Kit_side::x_pos, Kit_side::x_neg}, {}, glm::vec3{0.5f, 0.2f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {

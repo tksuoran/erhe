@@ -147,7 +147,8 @@ private:
         glm::vec3       start          {0.0f}; // line
         glm::vec3       side_u         {0.0f}; // unit: a face rectangle's sides, a line bar's direction
         glm::vec3       side_v         {0.0f}; // face
-        glm::vec3       face_u         {0.0f}; // face: half of the piece's whole side
+        glm::vec3       face           {0.0f}; // face: the center of the piece's whole side
+        glm::vec3       face_u         {0.0f}; // and its halves
         glm::vec3       face_v         {0.0f};
         float           half_size      {0.0f}; // full, as hovered and picked
         float           idle_half_size {0.0f};
@@ -159,6 +160,7 @@ private:
     void on_items_removed  (const Items_removed_message& message);
     void on_close_scene    (const Close_scene_message& message);
     void set_target        (const std::shared_ptr<erhe::scene::Mesh>& target);
+    [[nodiscard]] auto find_handle_shape(std::size_t handle_index) const -> const Kit_handle_shape*; // null when it does not apply at the values
     // The target when the view shows its handles, else null.
     [[nodiscard]] auto get_target_in_view(Scene_view& scene_view) const -> std::shared_ptr<erhe::scene::Mesh>;
     [[nodiscard]] auto make_view_handle(

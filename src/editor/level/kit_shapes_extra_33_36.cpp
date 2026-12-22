@@ -1004,6 +1004,7 @@ void add_extra_33_36_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(make_base_connector());
         };
         add_face_handles(shape, "length", Kit_axis::x);
+        add_proportional_handles(shape, "beam", {Kit_side::z_pos, Kit_side::z_neg}, {}, glm::vec3{0.7f, 0.6f, 0.5f});
         shapes.push_back(std::move(shape));
     }
 }

@@ -34,18 +34,30 @@ A shape lists its handles beside its parameters:
   of a shape whose origin is its base center, a diameter); `from_base` - the
   value is the reach from the origin plane (a height, a radius); `inside` -
   as `centered`, for a size the outer size does not follow (a door wall's
-  opening width): both its sides move and the piece never does.
+  opening width): both its sides move and the piece never does;
+  `proportional` - a size the mesh only follows (a tree's canopy, a rock's
+  size): a rectangle on the bounds side at the present values, and a drag of d
+  changes the value by the factor (reach + d) / reach, the reach being that
+  side's distance from the origin plane at the press; the piece never moves,
+  with either anchor.
 - `at` (a `glm::vec3` in the bounds' normalized coordinates, default the
-  center): where a line handle crosses the two axes other than its own.
+  center): where the handle stands on the two axes other than its own, a line's
+  segment or a face's rectangle.
+- `condition` (`Kit_handle_condition`, optional): an enum parameter and the
+  values at which the entry applies (a standing and a lying barrel have their
+  own); at others the handle is not shown, picked or dragged. Handle indices
+  are places in the shape's list whatever applies.
 
 A `face` handle's rectangle is the side of the mesh bounds at the values
 (`get_kit_geometry_bounds()` in the tests, the shown brush's bounds in the
-editor), so its declaration states that the parameter is that bounds extent.
+editor), so its declaration states that the parameter is that bounds extent
+(a `proportional` one: that the side grows with it).
 A `line` handle runs from the origin plane at `at` along `side` to its grip
 at the value's reach. A `centered` face parameter declares one entry per
 side (builders `add_face_handles(shape, name, axis)`,
 `add_top_face_handle()`, `add_box_handles(shape, x_name, y_name, z_name)`
-and `add_line_handles()` in `kit_shapes.hpp`).
+`add_line_handles()`, `add_from_base_handle()` and
+`add_proportional_handles()` in `kit_shapes.hpp`).
 
 Which parameters get a handle:
 
@@ -59,7 +71,11 @@ Which parameters get a handle:
 - Nominal lines: a main size whose face fails the bounds test gets a `line`
   to its nominal reach (the value, or half of it) when the grip lies within
   about a tenth of the size from the surface it names at the defaults and
-  at other seeds and sizes, and the line is right in every form of the shape.
+  at other seeds and sizes; a condition limits it to
+  the forms it is right in.
+- Proportional: a main size that neither states, where the bounds side follows
+  the drag by at least half of it over every form and seed
+  (`Kit_parameter_handle.proportional_handles_follow_bounds`).
 - No handle: counts, angles, ratios, enums, the seed and the detail, and
   lengths that locate nothing a pointer can grab (`step_rise_limit`, a gear's
   `module`). A value derived from a handled one (a stairs' step count)
@@ -70,10 +86,11 @@ The scene free functions, unit tested:
 - `get_kit_handle_shapes(values, bounds, out)`: per handle its local grip
   point, unit direction, and the rectangle's two half extents or the line's
   start.
-- `apply_kit_handle_drag(handle, start_values, local_offset, options)`
+- `apply_kit_handle_drag(handle, start_values, start_reach, offset, options)`
   returns the step's values and the piece's local translation: the value is
   the start value plus the offset times 1 (`from_base`, or `centered` with
-  the opposite side held, P3) or times 2 (`centered` about the origin);
+  the opposite side held, P3) or times 2 (`centered` about the origin), or
+  the start value times the `proportional` factor;
   then the snap (P4), the clamp to the parameter's declared range, and the
   parameter's from-seed bit cleared. Values that `validate()` refuses return
   nothing and the caller keeps the last shown step.
@@ -93,7 +110,8 @@ parameters of the 104 shapes about 190 carry one of the ten names above;
 step 5 declares the shapes whose parameters pass the test, expected to be
 about two thirds of the length parameters. A parameter the table cannot
 state (a size the bounds do not show and that grows along no axis) keeps its
-row only; a main size the bounds show only roughly gets a nominal line.
+row only; a main size the bounds show only roughly gets a nominal line or a
+proportional entry.
 
 ### P2 The tool
 
@@ -250,20 +268,10 @@ it changes the behavior of.
    b. Built: `_extra_01_08` to `_extra_33_36`;
    c. Built: `_machine_01_08`, `_machine_09_18`;
    d. Built: `_nature`, `_nature_plants`, `_nature_rocks`, `_nature_terrain`.
-   e. the main sizes that a face or a line cannot state (`opus`). Two
-      additions to the declaration:
-      - a condition: an entry names an enum parameter and the values it
-        applies at; at others `get_kit_handle_shapes()` leaves it out (a
-        standing and a lying barrel have their own entries);
-      - a `proportional` span, for a size the mesh only follows (a tree's
-        height, a rock's size): the handle is a rectangle on the bounds side
-        at the present values, and a drag of d changes the value by the
-        factor (reach + d) / reach, the reach being the bounds side's
-        distance from the origin plane at the press; the piece never moves,
-        with either anchor. The side follows the pointer as far as the mesh
-        grows with the value.
-      Then every shape that batches a to d left without a handle for a main
-      size gets one where either addition states it.
+   e. Built (`opus`): the condition and the `proportional` span (P1), the place
+      of a face on its side, and with them the main sizes batches a to d left.
+      The shape entries of `doc/editor/level_kit_shapes.md` name the sizes
+      that stay without one and why.
    Each batch declares the handles its shapes' parameters allow and gives
    every shape entry of `doc/editor/level_kit_shapes.md` its handles line
    (or "Handles: none" with the reason in a few words). Checks:
@@ -290,6 +298,7 @@ specific to the plan.
 | 3 | `opus` | a new tool: hover source, pick priority, drawing |
 | 4 | `opus` | drag state, cancel and lost-target paths |
 | 5a - 5d | `sonnet` | table entries under a test that fails a wrong one |
+| 5e | `opus` | two additions to the declaration, its mapping and its tests |
 | 6 | the orchestrator | gates and documents |
 
 - One coder at a time in the main checkout, on the Debug tree that
@@ -305,7 +314,7 @@ specific to the plan.
   change of the test.
 - Review points, Fable at medium effort: R1 after step 4 (steps 1 - 4 as one
   diff: the mapping, the `Level_kits` changes, the tool; before the tables
-  are filled on top of them), R2 after step 5d (the whole series, before the
+  are filled on top of them), R2 after step 5e (the whole series, before the
   final pass). The orchestrator reads every step's diff itself.
 - The rulings below were given by the user on 2026-12-22.
 

@@ -1903,7 +1903,8 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
         };
         add_face_handles(shape, "length", Kit_axis::x);
-        add_face_handles(shape, "width", Kit_axis::z);
+        add_face_handles(shape, "width", Kit_axis::z, {}, glm::vec3{0.25f, 0.7f, 0.5f}); // over the piers' gap
+        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 1.0f}, "", Kit_handle_condition{"supports", {"piers", "arched"}});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1971,6 +1972,9 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
             const float top = (log.form == Log_form::stump) ? get_stump_height(log) : (get_lying_axis_height(log.radius, log.sides) + log.radius);
             add_base_and_top_connectors(out_connectors, top);
         };
+        add_line_handles(shape, "length", Kit_axis::x, Kit_handle_span::centered, glm::vec3{0.5f, 0.5f, 0.5f}, Kit_handle_condition{"form", {"log", "driftwood"}});
+        add_proportional_handles(shape, "width", {Kit_side::y_pos}, Kit_handle_condition{"form", {"log", "driftwood"}});
+        add_proportional_handles(shape, "width", {Kit_side::x_pos, Kit_side::x_neg}, Kit_handle_condition{"form", {"stump"}}, glm::vec3{0.5f, 0.05f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1996,6 +2000,7 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.collision       = Kit_collision::none;
         shape.randomness      = Kit_randomness::seeded;
         shape.generator       = generate_shell;
+        add_proportional_handles(shape, "size", {Kit_side::x_pos, Kit_side::x_neg}, {}, glm::vec3{0.5f, 0.35f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -2025,6 +2030,7 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.randomness      = Kit_randomness::seeded;
         shape.generator       = generate_blocky_tree;
         add_from_base_handle(shape, "trunk_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
+        add_proportional_handles(shape, "canopy_size", {Kit_side::x_pos, Kit_side::x_neg}, {}, glm::vec3{0.5f, 0.75f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -2065,7 +2071,7 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
                 .start     = Kit_light_start{.color = glm::vec3{1.0f, 0.72f, 0.42f}, .intensity = 12.0f, .range = 6.0f}
             });
         };
-        add_face_handles(shape, "width", Kit_axis::x);
+        add_face_handles(shape, "width", Kit_axis::x, {}, glm::vec3{0.5f, 0.79f, 0.5f}); // on the cap
         add_top_face_handle(shape, "height");
         shapes.push_back(std::move(shape));
     }

@@ -5,15 +5,22 @@
 
 namespace editor {
 
-auto Kit_piece_handle_drag::begin(const Kit_parameter_values& start_values, const std::size_t handle_index, const float world_scale, const Kit_handle_drag_source source) -> bool
+auto Kit_piece_handle_drag::begin(
+    const Kit_parameter_values&  start_values,
+    const erhe::math::Aabb&      start_bounds,
+    const std::size_t            handle_index,
+    const float                  world_scale,
+    const Kit_handle_drag_source source
+) -> bool
 {
-    const Kit_shape_definition* const shape = start_values.get_shape();
-    if ((shape == nullptr) || (handle_index >= shape->handles.size()) || !std::isfinite(world_scale) || !(world_scale > 0.0f)) {
+    const std::optional<Kit_handle_shape> start_shape = get_kit_handle_shape(start_values, start_bounds, handle_index);
+    if (!start_shape.has_value() || !std::isfinite(world_scale) || !(world_scale > 0.0f)) {
         return false;
     }
     m_source           = source;
     m_handle_index     = handle_index;
     m_world_scale      = world_scale;
+    m_start_reach      = start_shape.value().reach;
     m_start_values     = start_values;
     m_step_values      = start_values;
     m_step_translation = glm::vec3{0.0f};
@@ -24,7 +31,7 @@ auto Kit_piece_handle_drag::begin(const Kit_parameter_values& start_values, cons
 auto Kit_piece_handle_drag::step(const float world_offset, const Kit_handle_drag_options& options) -> Kit_handle_step
 {
     const Kit_parameter_handle& handle = m_start_values.get_shape()->handles[m_handle_index];
-    const std::optional<glm::vec3> translation = apply_kit_handle_drag(handle, m_start_values, world_offset / m_world_scale, options, m_step_values);
+    const std::optional<glm::vec3> translation = apply_kit_handle_drag(handle, m_start_values, m_start_reach, world_offset / m_world_scale, options, m_step_values);
     if (!translation.has_value()) {
         return Kit_handle_step::refused;
     }

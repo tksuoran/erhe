@@ -1108,6 +1108,11 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
                 add_side_connector(out_connectors, "branch", glm::vec3{0.0f, form.axis_y, -form.radius}, glm::vec3{0.0f, 0.0f, -1.0f});
             }
         };
+        add_face_handles(shape, "length", Kit_axis::x, Kit_handle_condition{"form", {"straight"}});
+        add_face_handles(shape, "length", Kit_axis::x, Kit_handle_condition{"form", {"tee"}}, glm::vec3{0.5f, 0.5f, 0.75f});
+        add_proportional_handles(shape, "length", {Kit_side::x_neg}, Kit_handle_condition{"form", {"elbow"}}, glm::vec3{0.5f, 0.5f, 0.75f});
+        add_line_handles(shape, "diameter", Kit_axis::z, Kit_handle_span::centered, glm::vec3{0.3f, 0.5f, 0.5f}, Kit_handle_condition{"form", {"straight"}});
+        shape.handles.push_back(Kit_parameter_handle{.parameter = "diameter", .kind = Kit_handle_kind::line, .side = Kit_side::z_pos, .span = Kit_handle_span::centered, .at = glm::vec3{0.3f, 0.5f, 0.5f}, .condition = Kit_handle_condition{"form", {"elbow", "tee"}}});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1140,6 +1145,7 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
             add_base_and_top_connectors(out_connectors, values.get_float("height"));
         };
         add_top_face_handle(shape, "height");
+        add_face_handles(shape, "width", Kit_axis::x);
         shapes.push_back(std::move(shape));
     }
     {
@@ -1245,6 +1251,7 @@ void add_extra_09_16_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         add_face_handles(shape, "width", Kit_axis::x);
         add_from_base_handle(shape, "wheel_radius", Kit_side::y_pos, glm::vec3{1.0f, 0.5f, 0.5f});
+        add_proportional_handles(shape, "length", {Kit_side::z_pos}, {}, glm::vec3{0.85f, 0.25f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {

@@ -703,6 +703,8 @@ void add_nature_rock_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
         };
+        add_proportional_handles(shape, "height", {Kit_side::y_pos});
+        add_proportional_handles(shape, "radius", {Kit_side::z_pos, Kit_side::z_neg}, {}, glm::vec3{0.5f, 0.1f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -741,6 +743,8 @@ void add_nature_rock_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
         };
+        add_proportional_handles(shape, "height", {Kit_side::y_pos});
+        add_from_base_handle(shape, "radius", Kit_side::x_pos, glm::vec3{0.5f, 0.2f, 0.5f});
         shapes.push_back(std::move(shape));
     }
 }

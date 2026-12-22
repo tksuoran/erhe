@@ -1327,6 +1327,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
             derive_int(make_count_parameter("pieces", "The largest piece and the smaller ones against its flank", 3, 1, rock_piece_max), 1, rock_piece_max),
             make_seed_parameter()
         };
+        add_proportional_handles(shape, "size", {Kit_side::x_pos, Kit_side::x_neg, Kit_side::y_pos});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1367,6 +1368,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
             return {};
         };
         add_top_face_handle(shape, "height");
+        add_proportional_handles(shape, "footprint", {Kit_side::x_pos, Kit_side::x_neg}, {}, glm::vec3{0.5f, 0.1f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1403,6 +1405,8 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
             }
             return {};
         };
+        add_proportional_handles(shape, "radius", {Kit_side::x_pos, Kit_side::x_neg}, {}, glm::vec3{0.5f, 0.05f, 0.5f});
+        add_from_base_handle(shape, "height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1431,6 +1435,9 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
             derive_enum(make_enum_parameter("species", "Broadleaf, conifer or bare", {"broadleaf", "conifer", "bare"}, 0)),
             make_seed_parameter()
         };
+        add_from_base_handle(shape, "trunk_height", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.5f});
+        add_proportional_handles(shape, "canopy_size", {Kit_side::x_pos, Kit_side::x_neg}, Kit_handle_condition{"species", {"broadleaf", "bare"}}, glm::vec3{0.5f, 0.72f, 0.5f});
+        add_proportional_handles(shape, "canopy_size", {Kit_side::x_pos, Kit_side::x_neg}, Kit_handle_condition{"species", {"conifer"}}, glm::vec3{0.5f, 0.42f, 0.5f});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1456,6 +1463,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
             make_seed_parameter()
         };
         shape.material_slots = {"foliage", "bark"};
+        add_proportional_handles(shape, "size", {Kit_side::x_pos, Kit_side::x_neg, Kit_side::y_pos});
         shapes.push_back(std::move(shape));
     }
     add_nature_terrain_shapes(shapes);

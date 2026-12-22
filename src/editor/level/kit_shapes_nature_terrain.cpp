@@ -720,6 +720,7 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
         };
         add_face_handles(shape, "length", Kit_axis::x);
         add_top_face_handle(shape, "height");
+        add_proportional_handles(shape, "depth", {Kit_side::z_neg});
         shapes.push_back(std::move(shape));
     }
     {
@@ -768,7 +769,8 @@ void add_nature_terrain_shapes(std::vector<Kit_shape_definition>& shapes)
             out_connectors.push_back(Kit_connector{.name = "base", .position = glm::vec3{0.0f}, .outward = glm::vec3{0.0f, -1.0f, 0.0f}, .up = glm::vec3{0.0f, 0.0f, 1.0f}});
         };
         add_face_handles(shape, "length", Kit_axis::x);
-        add_face_handles(shape, "run", Kit_axis::z);
+        add_face_handles(shape, "run", Kit_axis::z, {}, glm::vec3{0.5f, 0.05f, 0.5f}); // on the low end's edge
+        add_proportional_handles(shape, "rise", {Kit_side::y_pos}, {}, glm::vec3{0.5f, 0.5f, 0.06f});
         shapes.push_back(std::move(shape));
     }
     {

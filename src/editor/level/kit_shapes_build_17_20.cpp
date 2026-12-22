@@ -1568,6 +1568,10 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
             return check_stairs_walkability(values.get_shape()->id, layout.step_rise, layout.tread_depth, values.get_float("width"), agent);
         };
         shape.get_connectors    = get_stairs_connectors;
+        add_from_base_handle(shape, "rise", Kit_side::y_pos, glm::vec3{0.5f, 0.5f, 0.0f}, "", Kit_handle_condition{"form", {"walled"}});
+        add_from_base_handle(shape, "rise", Kit_side::y_pos, glm::vec3{1.0f, 0.5f, 0.26f}, "", Kit_handle_condition{"form", {"l_landing"}});
+        add_from_base_handle(shape, "rise", Kit_side::y_pos, glm::vec3{0.76f, 0.5f, 1.0f}, "", Kit_handle_condition{"form", {"u_landing"}});
+        add_proportional_handles(shape, "width", {Kit_side::x_pos, Kit_side::x_neg}, Kit_handle_condition{"form", {"walled", "u_landing"}});
         shapes.push_back(std::move(shape));
     }
     {
@@ -1599,6 +1603,7 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.check_walkability = check_spiral_walkability;
         shape.get_connectors    = get_spiral_connectors;
         add_top_face_handle(shape, "rise");
+        add_proportional_handles(shape, "radius", {Kit_side::x_pos, Kit_side::x_neg});
         shapes.push_back(std::move(shape));
     }
     {

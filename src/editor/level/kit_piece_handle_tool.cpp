@@ -287,18 +287,30 @@ void Kit_piece_handle_tool::update_target()
         !get_hosting_scene_root(mesh.get()) ||
         is_instance_structure_protected(*mesh) ||
         find_locking_kit_layout(*mesh) ||
-        !level_kits->read_shown_values(*mesh, m_values).empty() ||
-        m_values.get_shape()->handles.empty()
+        !level_kits->read_shown_values(*mesh, m_values).empty()
     ) {
         set_target({});
         on_handles_hidden();
         return;
     }
-    set_target(mesh);
     get_kit_handle_shapes(m_values, mesh_local_bounds(*mesh), m_handle_shapes);
-    if (m_hovered.has_value() && (m_hovered.value().index >= m_values.get_shape()->handles.size())) {
-        m_hovered.reset(); // a replaced shape
+    if (m_handle_shapes.empty()) {
+        set_target({});
+        on_handles_hidden();
+        return;
     }
+    set_target(mesh);
+    if (m_hovered.has_value() && (find_handle_shape(m_hovered.value().index) == nullptr)) {
+        m_hovered.reset(); // a replaced shape, or a value at which the handle does not apply
+    }
+}
+
+auto Kit_piece_handle_tool::find_handle_shape(const std::size_t handle_index) const -> const Kit_handle_shape*
+{
+    const std::vector<Kit_handle_shape>::const_iterator i = std::find_if(
+        m_handle_shapes.begin(), m_handle_shapes.end(), [handle_index](const Kit_handle_shape& shape) -> bool { return shape.handle_index == handle_index; }
+    );
+    return (i != m_handle_shapes.end()) ? &*i : nullptr;
 }
 
 auto Kit_piece_handle_tool::get_target() const -> std::shared_ptr<erhe::scene::Mesh>
@@ -402,12 +414,10 @@ auto Kit_piece_handle_tool::on_drag_ready() -> bool
     if ((scene_view == nullptr) || !m_hovered.has_value() || (m_hovered.value().scene_view != scene_view)) {
         return false;
     }
-    const std::shared_ptr<erhe::scene::Mesh>          target       = get_target_in_view(*scene_view);
-    const std::size_t                                 index        = m_hovered.value().index;
-    const std::vector<Kit_handle_shape>::const_iterator handle_shape = std::find_if(
-        m_handle_shapes.begin(), m_handle_shapes.end(), [index](const Kit_handle_shape& shape) -> bool { return shape.handle_index == index; }
-    );
-    if (!target || (handle_shape == m_handle_shapes.end())) {
+    const std::shared_ptr<erhe::scene::Mesh> target       = get_target_in_view(*scene_view);
+    const std::size_t                        index        = m_hovered.value().index;
+    const Kit_handle_shape* const            handle_shape = find_handle_shape(index);
+    if (!target || (handle_shape == nullptr)) {
         return false;
     }
     if (m_context.operation_stack->refuse_gesture_during_play("Parameter handle drag")) {
@@ -555,6 +565,7 @@ auto Kit_piece_handle_tool::make_view_handle(
     if (result.kind == Kit_handle_kind::face) {
         result.side_u    = axis_u / scale_u;
         result.side_v    = axis_v / scale_v;
+        result.face      = glm::vec3{world_from_node * glm::vec4{handle_shape.side_center, 1.0f}};
         result.face_u    = handle_shape.half_extents.x * axis_u;
         result.face_v    = handle_shape.half_extents.y * axis_v;
         result.half_size = std::min(result.half_size, c_face_size_limit * std::min(glm::length(result.face_u), glm::length(result.face_v)));
@@ -773,7 +784,7 @@ void Kit_piece_handle_tool::tool_render(const Render_context& context)
         }
         const glm::vec3 v = handle.half_size * handle.side_v;
         const glm::vec3 d = (c_direction_line_length * handle.half_size) * handle.direction;
-        add_rectangle(color, style.parameter_handle_idle_width, handle.grip, handle.face_u, handle.face_v);
+        add_rectangle(color, style.parameter_handle_idle_width, handle.face, handle.face_u, handle.face_v);
         add_rectangle(color, width, handle.grip, u, v);
         add_line(color, width, handle.grip - d, handle.grip + d);
         const float fill_strength = std::clamp(style.parameter_handle_fill_strength, 0.0f, 1.0f);
