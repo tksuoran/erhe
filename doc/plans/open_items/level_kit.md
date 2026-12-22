@@ -86,6 +86,16 @@ one support carrying 1,000 items.
   `logs/foliage_final_fixes_report.md`). Then the user's windowed test
   and rulings (`doc/plans/foliage_paint_tool.md` "For the user to rule
   on"), then the push.
+- Collision hulls that Box3D refuses: resizing an `industrial.tank` logs
+  "b3CreateHull failed for 112 points" and "body 'Tank': convex hull shape has
+  no valid hull and was not attached", so the tank has no collision. Other
+  shapes log the hull message too (55 to 152 points; a full
+  `level_tools_verify.py` run shows them). Start with
+  `box3d_hull_builder.cpp` and the edge limit in `doc/erhe/box3d_physics.md`.
+- Parameter handles, possible extensions (`doc/editor/level_tools.md` "Parameter
+  handles"): an arc handle for angles, one drag for several selected pieces of
+  one shape, handles on the Brush tool's placement preview, corner and edge
+  handles that set two sizes.
 - Kit items, further targets and sources (`doc/editor/level_tools.md`
   "Dragging a kit item"): the foliage tool palette accepts a dragged kit item
   (user, 2026-11-22: "later also to foliage tool palette"); a kit slot dragged
@@ -102,6 +112,9 @@ one support carrying 1,000 items.
   and on Linux with Box3D. The scallop shell (`nature.shell form=scallop
   ribs=12 seed=4 shading=smooth`) passes K6, which the test pins as a known
   failure. Linux with Jolt reproduces the pinned K6 failure and passes the test.
+- Parameter handles in XR: the drag with a controller trigger is neither
+  compiled nor run (`doc/editor/level_tools.md` "Handle drags"); the readout is
+  drawn in viewports only.
 - Level tools, windowed Metal: a path stairs control point drag shows no
   stale staircase geometry (the mesh upload order is verified headless
   only).
@@ -118,9 +131,6 @@ one support carrying 1,000 items.
   K13) are built and the user verified them windowed; open is the
   review of the choices of ruling L26, and the full verify scripts and
   `ctest` before the push.
-- **51.** Level kit parameter handles: every step is built. The user's windowed test
-  ("User test") and the review of the choices ("For the user to review") of
-  `doc/plans/level_kit_parameter_handles.md`, then the push.
 - **20.** Level kit surface attachments (GitHub issue 304): every step is built.
   The user's windowed test ("State") and the review of the planner's
   choices ("For the user to review") of

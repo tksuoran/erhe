@@ -18,6 +18,10 @@ documents (`doc/editor/level_tools.md`, `doc/plans/level_tools*.md`,
 
 ## Debugging traps
 
+- GPU memory that grows over a verify run: count the viewport windows per group
+  first (`get_viewports`, `has_shadow_node`); a viewport showing a scene holds
+  about 1 GB at the Medium preset. A `RERUN:` line of `level_tools_verify.py`
+  is a finding to look into, not noise.
 - Injected input in a headless run is not SDL input: a UI bug seen only in
   the windowed editor may not reproduce headless.
 - Reproduce a UI bug with the user's config: a Properties row drag freeze
