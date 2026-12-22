@@ -272,7 +272,8 @@ viewport opens as a hidden dock tab behind the Default Scene's.
 
 `--jobs <n>` of `level_tools_verify.py`, `terrain_verify.py`,
 `material_maker_import_verify.py`, `prepared_asset_verify.py`,
-`rc_texel_verify.py`, `texture_graph_smoke_test.py` and
+`rc_texel_verify.py`, `texture_graph_smoke_test.py`,
+`geometry_nodes_smoke_test.py` (its files live in `logs/geometry_smoke/`) and
 `skeleton_editing_verify.py --launch` runs groups in editors side by side
 (`scripts/verify_jobs.py`, whose docstring shows how a script takes part;
 three on a 12 GB GPU, two for the Material Maker graphs; `doc/plans/test_process_launches.md` "Editors

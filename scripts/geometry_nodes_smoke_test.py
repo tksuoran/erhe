@@ -236,15 +236,15 @@ def write_graph_file(path, nodes, links):
 def ensure_group_assets():
     """The group-asset files the sections reference (authored directly -
     graph file save no longer exists)."""
-    write_graph_file("res/editor/graphs/smoke_group.json",
+    write_graph_file("logs/geometry_smoke/smoke_group.json",
                      [("group_input", {}), ("subdivide", {"mode": 0, "iterations": 1}), ("group_output", {})],
                      [(0, 0, 1, 0), (1, 0, 2, 0)])
-    write_graph_file("res/editor/graphs/smoke_group_no_output.json",
+    write_graph_file("logs/geometry_smoke/smoke_group_no_output.json",
                      [("group_input", {}), ("subdivide", {"mode": 0, "iterations": 1})],
                      [(0, 0, 1, 0)])
     # Asset A contains a group node referencing asset B (smoke_group.json).
-    write_graph_file("res/editor/graphs/smoke_group_nested.json",
-                     [("group_input", {}), ("group", {"path": "res/editor/graphs/smoke_group.json"}), ("group_output", {})],
+    write_graph_file("logs/geometry_smoke/smoke_group_nested.json",
+                     [("group_input", {}), ("group", {"path": "logs/geometry_smoke/smoke_group.json"}), ("group_output", {})],
                      [(0, 0, 1, 0), (1, 0, 2, 0)])
 
 
@@ -413,7 +413,7 @@ def section_every_node_type():
     output = add_node("output")["id"]
     connect(box, 0, group, 0)
     connect(group, 0, output, 0)
-    set_param(group, {"path": "res/editor/graphs/smoke_group.json"})
+    set_param(group, {"path": "logs/geometry_smoke/smoke_group.json"})
     g = geometry_counts(group)
     check(S, "group applies asset subgraph (CC on 26/24 box = 98/96)", g == (98, 96), f"counts={g}")
 
@@ -636,7 +636,7 @@ def section_parameter_sweeps():
     output = add_node("output")["id"]
     connect(box, 0, group, 0)
     connect(group, 0, output, 0)
-    sweep(group, {"path": ""}, {"path": "res/editor/graphs/smoke_group.json"},
+    sweep(group, {"path": ""}, {"path": "logs/geometry_smoke/smoke_group.json"},
           verify=lambda: geometry_counts(group) == (98, 96), label="group path")
 
 
@@ -942,7 +942,7 @@ def section_group_asset_errors():
     """A bad group file leaves the node failed and empty; a cycle, too deep a nesting and a node
     that publishes are refused when the file is loaded, at every nesting level."""
     S = "group-asset-errors"
-    graphs_dir = pathlib.Path("res/editor/graphs")
+    graphs_dir = pathlib.Path("logs/geometry_smoke")
     graphs_dir.mkdir(parents=True, exist_ok=True)
     ensure_group_assets()
     (graphs_dir / "smoke_bad_json.json").write_text("this is not json {{{", encoding="utf-8")
@@ -954,23 +954,23 @@ def section_group_asset_errors():
     output = add_node("output")["id"]
     connect(box, 0, group, 0)
     connect(group, 0, output, 0)
-    set_param(group, {"path": "res/editor/graphs/smoke_does_not_exist.json"})
+    set_param(group, {"path": "logs/geometry_smoke/smoke_does_not_exist.json"})
     payload = out_payload(group)
     check(S, "group with nonexistent asset evaluates to empty",
           payload is not None and payload.get("type") == "empty", f"payload={payload}")
-    set_param(group, {"path": "res/editor/graphs/smoke_bad_json.json"})
+    set_param(group, {"path": "logs/geometry_smoke/smoke_bad_json.json"})
     payload = out_payload(group)
     check(S, "group with non-graph asset evaluates to empty",
           payload is not None and payload.get("type") == "empty", f"payload={payload}")
 
     # An asset without a Group Output node produces no output.
-    set_param(group, {"path": "res/editor/graphs/smoke_group_no_output.json"})
+    set_param(group, {"path": "logs/geometry_smoke/smoke_group_no_output.json"})
     payload = out_payload(group)
     check(S, "group asset without Group Output evaluates to empty",
           payload is not None and payload.get("type") == "empty", f"payload={payload}")
 
     # Nested groups: asset A contains a group node referencing asset B.
-    set_param(group, {"path": "res/editor/graphs/smoke_group_nested.json"})
+    set_param(group, {"path": "logs/geometry_smoke/smoke_group_nested.json"})
     g = geometry_counts(group)
     check(S, "nested group (A references B) applies inner subdivide", g == (98, 96), f"counts={g}")
 
@@ -1825,7 +1825,8 @@ def section_graph_mesh_asset():
     # assets and bindings ride in the root-level ERHE_node_graphs extension).
     # The baked products must NOT be double-persisted as ordinary mesh /
     # physics records on the bound node.
-    scene_path = pathlib.Path("res/editor/scenes/smoke_graph_mesh.glb")
+    scene_path = pathlib.Path("logs/geometry_smoke/smoke_graph_mesh.glb")
+    scene_path.parent.mkdir(parents=True, exist_ok=True)
     wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(scene_path)}))
     check(S, "save wrote the scene file", scene_path.is_file(), detail=str(scene_path))
     if scene_path.is_file():
@@ -4783,6 +4784,8 @@ def ungroup_keys(S):
 
     def click_node(index, button):
         """On the free row above the preview; previews and nodes have the same order in x."""
+        # In a small window the floating Node Properties covers the nodes.
+        mutate("set_window_visibility", {"title": "Node Properties", "visible": False})
         call("geometry_graph_set_view", {"zoom": 1.0})
         wait_frames(10)
         preview = sorted((i for i in items() if i.get("label") == "##preview_arcball"), key=lambda i: i["x"])[index]
@@ -4808,13 +4811,14 @@ def ungroup_keys(S):
     call("imgui_click", {"label": "Group Selected"})
     check(S, "the nodes of an Ungroup are selected, and the menu groups them", wait_until(lambda: len(groups()) == 1) and len(get_graph()["nodes"]) == 2, str(get_graph()["nodes"]))
     undo()
-    # The background menu, on the free canvas left of the nodes.
+    # The background menu, on the free canvas below the nodes.
     box = node_of_type("mesh_box")
     call("geometry_graph_select_nodes", {"node_ids": [box]})
+    mutate("set_window_visibility", {"title": "Node Properties", "visible": False})
     call("geometry_graph_set_view", {"zoom": 1.0})
     wait_frames(10)
-    preview = min((i for i in items() if i.get("label") == "##preview_arcball"), key=lambda i: i["x"])
-    call("mouse_click", {"x": preview["x"] - 60, "y": preview["y"], "button": "right"})
+    canvas = next(i for i in items() if i.get("label") == title)
+    call("mouse_click", {"x": canvas["x"] + 0.5 * canvas["width"], "y": canvas["y"] + canvas["height"] - 80, "button": "right"})
     wait_frames(5)
     labels = {i.get("label") for i in call("get_imgui_items", {"limit": 4000})["items"]}
     check(S, "the menu of the canvas has Group Selected", "Group Selected" in labels and "Ungroup" not in labels, str(sorted(label for label in labels if label)))
@@ -5300,9 +5304,11 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="headless editor to launch")
     parser.add_argument("--port", type=int, default=0, help="drive an editor that runs on this port; none is launched or stopped")
     parser.add_argument("--only", default="", help="comma separated section names")
-    parser.add_argument("--cwd", default=REPO_ROOT, help="working directory of the editor, with config/, res/ and logs/")
     parser.add_argument("--stress", action="store_true", help="also measure box subdivisions of 5 and 6 levels (section stress)")
+    verify_jobs.add_arguments(parser)
     args = parser.parse_args()
+    if (args.port != 0) and (args.jobs > 1):
+        parser.error("--jobs needs a separate editor for each job; omit --port")
     if args.only:
         wanted = {f"section_{name}" for name in args.only.split(",")}
         unknown = wanted - {section.__name__ for section in sections}
@@ -5310,9 +5316,15 @@ def main():
             print(f"unknown sections: {sorted(unknown)}")
             return 2
         sections = [section for section in sections if section.__name__ in wanted]
+    groups = [(section.__name__.removeprefix("section_"), section) for section in sections]
+    if verify_jobs.is_parent(args) and (len(groups) > 1):
+        args.jobs = min(args.jobs, len(groups))
+        return verify_jobs.run_jobs(args, "geometry_nodes_smoke")
+    groups = verify_jobs.select_groups(args, groups)
     global PORT, CLIENT, LOG_PATH, STRESS
     STRESS = args.stress
-    workdir = os.path.abspath(args.cwd)
+    workdir = os.path.abspath(args.cwd) if args.cwd is not None else REPO_ROOT
+    args.editor = os.path.join(REPO_ROOT, args.editor)
     os.chdir(workdir)
     LOG_PATH = pathlib.Path(editor_build.log_path(workdir))
     editor = None
@@ -5330,9 +5342,9 @@ def main():
             except Exception as error:  # keep sweeping; report the wreck
                 check(name, "section completed without exception", False, repr(error))
 
-        groups = [(section.__name__.removeprefix("section_"), section) for section in sections]
         verify_jobs.run_groups("geometry_nodes_smoke", groups, run_section, workdir)
-        call("capture_screenshot", {"path": "logs/smoke_final.png"})
+        if verify_jobs.is_last_job(args):
+            call("capture_screenshot", {"path": "logs/smoke_final.png"})
     finally:
         if editor is not None:
             editor.stop()

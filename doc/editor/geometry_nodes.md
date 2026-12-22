@@ -1016,7 +1016,8 @@ the entry names as `embedded_groups`.
 
 `scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
 one long session of a headless editor it launches (`--port` drives one that
-runs already, `--only` names sections, `--cwd` the editor's working directory). It covers every
+runs already, `--only` names sections, `--cwd` the editor's working directory, `--jobs <n>` runs the sections in
+<n> editors side by side, each section setting up what it needs itself; the files it writes lie in `logs/geometry_smoke/`). It covers every
 node type with per-node output payload verification, parameter sweeps with
 undo/redo round-trips on every parameter of every node type, incremental
 evaluation proved from the trace log (editing one chain re-evaluates only that
