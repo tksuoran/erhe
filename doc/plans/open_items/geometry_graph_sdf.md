@@ -9,6 +9,8 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
+- Node previews of both graph editors that stay sharp at every zoom:
+  `doc/plans/graph_preview_resolution.md`, steps in order.
 - Material Maker import of geometry-only inline graphs as geometry groups:
   step S7 of `doc/plans/geometry_graph/groups.md`, deferred for its small use (12 library files).
 - Mesh editing: no weld after an in-place edit; per-facet texcoords with
