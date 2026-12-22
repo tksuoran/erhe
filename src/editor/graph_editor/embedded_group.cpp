@@ -184,6 +184,11 @@ auto Embedded_group_lookup::read_asset_descriptor_names(const json&, std::vector
     return {};
 }
 
+auto Embedded_group_lookup::refuse_group_name(std::string_view) const -> std::string
+{
+    return {};
+}
+
 auto Embedded_group_lookup::refuse_node_type(std::string_view) const -> std::string
 {
     return {};
@@ -257,6 +262,9 @@ auto Embedded_group_table::read_json(const json& groups, const Embedded_group_lo
         }
         if (lookup.find_group_descriptor(name)) {
             return fmt::format("embedded group '{}' takes the name of a descriptor of the graph", name);
+        }
+        if (const std::string reason = lookup.refuse_group_name(name); !reason.empty()) {
+            return fmt::format("embedded group '{}' {}", name, reason);
         }
         if (!entry.contains("asset")) {
             return fmt::format("embedded group '{}' has no asset", name);

@@ -460,7 +460,11 @@ read:
 - an **entry** of the group table the `Graph_mesh` owns
   (`Graph_mesh::get_embedded_groups()`, the shared `Embedded_group_table` of
   `graph_editor/embedded_group.hpp`). The type name of its group nodes is the
-  entry name, `geometry_group_<content hash>` unless one is given;
+  entry name, `geometry_group_<content hash>` unless one is given. A name is
+  an identifier and no node type of the factory
+  (`is_geometry_graph_node_type()`, which also knows the grid SDF types in a
+  build without OpenVDB), since the factory resolves an entry first; a table
+  that breaks this is refused as a whole;
 - a **file**, named by the `path` of a node of type `group`.
 
 **Interface.** Each `group_input` / `group_output` node of the definition is
@@ -492,7 +496,10 @@ path and interface, undo included, keeps the subgraph. An edited file reaches
 an instance when its path is set again. `Group_node::make_shadow()` gives an
 evaluation run its own copy of the subgraph ("Evaluation run"). The results of
 a run return only to the subgraph they were made from: a definition set during
-the run evaluates whole in the next one.
+the run evaluates whole in the next one. When a run does not evaluate a group
+whose subgraph was dirty, because it failed before it got there, the subgraph
+is marked to evaluate whole and stays so until a run evaluates the group
+(`take_back_dirty_state()`).
 
 The nodes of a subgraph belong to the `Graph_mesh` of the outer graph, so
 `material`, `brush`, `scene_mesh`, `transform_from_node` and `lattice` read the

@@ -497,9 +497,7 @@ void Geometry_graph_node::mark_evaluated()
 void Geometry_graph_node::adopt_evaluation_state(Geometry_graph_node& from)
 {
     if (!from.m_evaluated_in_run) {
-        if (from.is_dirty()) {
-            on_evaluation_lost();
-        }
+        take_back_dirty_state(from);
         return; // a clean shadow holds default state, not the live node's
     }
     from.m_evaluated_in_run = false;

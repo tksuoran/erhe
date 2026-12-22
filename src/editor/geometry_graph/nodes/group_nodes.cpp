@@ -250,6 +250,14 @@ void Group_input_node::capture_evaluation_state(const Geometry_graph_node& live_
     m_materials = static_cast<const Group_input_node&>(live_node).m_materials;
 }
 
+void Group_input_node::on_removed_from_graph()
+{
+    // The undo stack may keep the node; prepare_for_evaluation() resolves the material again.
+    Group_interface_node::on_removed_from_graph();
+    m_materials.clear();
+    set_output(0, Geometry_payload{});
+}
+
 void Group_input_node::evaluate(Geometry_graph&)
 {
     if (m_group_value.has_value()) {
@@ -614,9 +622,20 @@ void Group_node::take_evaluation_state(const Geometry_graph_node& from)
     }
 }
 
-void Group_node::on_evaluation_lost()
+void Group_node::take_back_dirty_state(const Geometry_graph_node& shadow_node)
 {
-    m_subgraph.mark_dirty(); // the snapshot took the inner dirty state
+    // The request leaves this node clean, so a run that fails is not repeated at once.
+    if (shadow_node.is_dirty() || static_cast<const Group_node&>(shadow_node).is_subgraph_evaluation_needed()) {
+        m_subgraph.mark_dirty();
+    }
+}
+
+auto Group_node::is_subgraph_evaluation_needed() const -> bool
+{
+    return m_subgraph.is_evaluation_needed() || std::any_of(m_subgraph_nodes.begin(), m_subgraph_nodes.end(), [](const std::shared_ptr<Geometry_graph_node>& node) {
+        const Group_node* const group = dynamic_cast<const Group_node*>(node.get());
+        return (group != nullptr) && group->is_subgraph_evaluation_needed();
+    });
 }
 
 auto Group_node::takes_results_of(const Geometry_graph_node& shadow_node) const -> bool

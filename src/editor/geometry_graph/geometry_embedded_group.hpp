@@ -25,6 +25,7 @@ public:
     // Implements Embedded_group_lookup
     [[nodiscard]] auto get_graph_kind       () const -> std::string_view override;
     [[nodiscard]] auto get_group_name_prefix() const -> std::string_view override;
+    [[nodiscard]] auto refuse_group_name    (std::string_view name) const -> std::string override;
     [[nodiscard]] auto refuse_node_type     (std::string_view type_name) const -> std::string override;
 };
 

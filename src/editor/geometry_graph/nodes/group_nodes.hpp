@@ -55,6 +55,7 @@ public:
     void evaluate                (Geometry_graph&) override;
     void prepare_for_evaluation  () override;
     void capture_evaluation_state(const Geometry_graph_node& live_node) override;
+    void on_removed_from_graph   () override;
 
     // What the next evaluate() outputs; set on the worker's shadow by its group.
     void set_group_value(const Geometry_payload& value);
@@ -106,7 +107,7 @@ public:
     void update_live           () override;
     [[nodiscard]] auto is_updated_live() const -> bool override;
     void take_evaluation_state(const Geometry_graph_node& from) override;
-    void on_evaluation_lost   () override;
+    void take_back_dirty_state(const Geometry_graph_node& shadow_node) override;
     [[nodiscard]] auto takes_results_of(const Geometry_graph_node& shadow_node) const -> bool override;
     [[nodiscard]] auto append_external_bake_inputs(Graph_mesh_bake_inputs& inputs) const -> bool override;
     void mark_all_dirty                   () override;
@@ -139,6 +140,8 @@ private:
     // they carry none. A failure leaves the subgraph empty and the pins, links and values as they were.
     void load_definition(const nlohmann::json* saved);
     void unload_subgraph();
+    // A node of the subgraph, at any nesting level, waits for an evaluation.
+    [[nodiscard]] auto is_subgraph_evaluation_needed() const -> bool;
     // Both return the refusal, else empty.
     [[nodiscard]] auto build_subgraph(Geometry_group_interface& out_definition) -> std::string;
     [[nodiscard]] auto fit_pins      (const Geometry_group_interface& definition, const nlohmann::json* saved) const -> std::string;

@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace editor {
 
@@ -27,6 +28,9 @@ class Geometry_graph_node;
 // (loading group assets into a private subgraph). Returns nullptr for
 // unknown type names; the factory type name is set on the created node.
 [[nodiscard]] auto make_geometry_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>;
+
+// Whether the factory owns that type name, also for a node this build leaves out; no group entry takes it.
+[[nodiscard]] auto is_geometry_graph_node_type(std::string_view type_name) -> bool;
 
 // As above for a graph that owns a group table: the name of an entry makes an instance of it.
 [[nodiscard]] auto make_geometry_graph_node(App_context& context, const Embedded_group_table& groups, const std::string& type_name) -> std::shared_ptr<Geometry_graph_node>;

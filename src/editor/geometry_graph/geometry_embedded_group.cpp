@@ -1,4 +1,5 @@
 #include "geometry_graph/geometry_embedded_group.hpp"
+#include "geometry_graph/geometry_graph_node_factory.hpp"
 
 #include "erhe_graph/node.hpp"
 
@@ -111,6 +112,12 @@ auto Geometry_group_lookup::get_graph_kind() const -> std::string_view
 auto Geometry_group_lookup::get_group_name_prefix() const -> std::string_view
 {
     return "geometry_group_";
+}
+
+auto Geometry_group_lookup::refuse_group_name(const std::string_view name) const -> std::string
+{
+    // The factory resolves an entry before a type, so the entry would replace every node of that type.
+    return is_geometry_graph_node_type(name) ? "takes the name of a node type of the geometry graph" : std::string{};
 }
 
 auto Geometry_group_lookup::refuse_node_type(const std::string_view type_name) const -> std::string

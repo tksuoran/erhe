@@ -2201,6 +2201,17 @@ def group_value_types(S):
         want = {"type": "material", "name": material} if name == "material" else {"type": name, "value": value}
         check(S, f"a {name} instance value reaches the output", out_payload(node, i) == want, str(out_payload(node, i)))
     check(S, "a material value of a nested instance resolves", out_payload(outer) == {"type": "material", "name": material}, str(out_payload(outer)))
+    # A material default resolves again after a removal: of an interface node, and of one inside a group.
+    interface = add_node("group_input")["id"]
+    set_param(interface, {"type": "material", "default": material})
+    inner = add_group(group_asset("Default", [("group_input", {"type": "material", "default": material}), ("group_output", {"type": "material"})],
+                                  [(0, 0, 1, 0)]), "smoke_default_material")["id"]
+    for label, removed in (("a top-level group_input", interface), ("a group", inner)):
+        check(S, f"the material default of {label} resolves", out_payload(removed) == {"type": "material", "name": material}, str(out_payload(removed)))
+        mutate("geometry_graph_remove_node", {"node_id": removed})
+        check(S, f"{label} is removed", node_by_id(get_graph(), removed) is None)
+        undo()
+        check(S, f"undo of the removal resolves the material default of {label}", out_payload(removed) == {"type": "material", "name": material}, str(out_payload(removed)))
     set_param(node, {"values": {}})
     for i, (name, default, value) in enumerate(types):
         want = {"type": "empty"} if name == "material" else {"type": name, "value": default}
@@ -2222,10 +2233,16 @@ def group_refusals(S):
         ("more than 16 inputs",
          {"asset": group_asset("Many", [("group_input", {"name": f"in{i}"}) for i in range(17)], []), "name": "smoke_many"}, "over the limit"),
     ]
+    # A source type, one per kind of factory entry: a table row, an operator, an SDF function, the group nodes.
+    for type_name in ("mesh_box", "float", "join", "conway", "conway_ambo", "sdf_grid_sphere", "sdf3d_sphere", "output", "group", "group_input", "group_output"):
+        cases.append((f"an entry named {type_name}", {"asset": SMOKE_BALL, "name": type_name}, "name of a node type"))
+    cases.append(("a nested entry named mesh_box", {"asset": leaf("mesh_box"), "name": "smoke_nests", "groups": [{"name": "mesh_box", "asset": SMOKE_BALL}]}, "name of a node type"))
     for label, args, text in cases:
         error = call_expect_error("geometry_graph_add_group", args)
         check(S, f"{label} is refused", error is not None and text in error, str(error))
     check(S, "refused groups add nothing", get_graph()["nodes"] == [])
+    entry = next(g for g in call("get_graph_meshes", {"scene_name": scene_name_of_test()})["graph_meshes"] if g["name"] == _current_graph_name)
+    check(S, "refused groups add no entry", not entry.get("embedded_groups"), str(entry))
     add_group(SMOKE_BALL, "smoke_ball")
     error = call_expect_error("geometry_graph_add_group", {"asset": SMOKE_PAIR, "name": "smoke_ball"})
     check(S, "a different asset under a taken name is refused", error is not None and "smoke_ball" in error, str(error))
@@ -2469,6 +2486,7 @@ def section_group_incremental():
             group_release(S, label, group, chain_a, chain_b)
         group_geometry_input(S)
         group_edit_in_flight(S)
+        group_failed_run(S)
     finally:
         call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
         call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
@@ -2586,6 +2604,53 @@ def group_edit_in_flight(S):
         sphere = add_node("mesh_sphere")["id"]
         set_param(sphere, {"slices": 24, "stacks": 6})
         check(S, "in flight: the output is that of the new definition", counts[0] == geometry_counts(sphere) and counts[1] is not None, f"{counts}, {geometry_counts(sphere)}")
+
+
+def group_failed_run(S):
+    """An inner change taken by a run that failed before it reached the group is evaluated when the group next runs,
+    also when runs without the group come in between."""
+    if call_expect_error("geometry_graph_add_node", {"type": "sdf_grid_sphere"}) is not None:
+        print("group_failed_run: skipped, this build has no grid SDF node to fail a run with")
+        return
+    scene = scene_name_of_test()
+    count = {"name": "count", "type": "int", "default": 8}
+    outputs = [("group_output", {"name": "driven"}), ("group_output", {"name": "still", "order": 1})]
+    nesting = group_asset("Nesting", [("group_input", count), ("smoke_failed_run", {})] + outputs, [(0, 0, 1, 0), (1, 0, 2, 0), (1, 1, 3, 0)])
+    for level, is_nested in (("one level", False), ("two levels", True)):
+        driver = f"Failed Run Driver, {level}"  # one per graph, since each graph follows its own
+        mutate("create_node", {"name": driver, "scene_name": scene})
+        wait_for_scene_node(scene, driver)
+        asset = group_asset("Driven", [("mesh_box", {}), ("transform_from_node", {"transform_node": driver}), ("group_input", count), ("mesh_sphere", {})] + outputs,
+                            [(0, 0, 1, 0), (1, 0, 4, 0), (2, 0, 3, 1), (3, 0, 5, 0)])
+        fresh_graph()
+        failing = add_node("sdf_grid_sphere")["id"]  # before the group: a run evaluates unlinked nodes in this order
+        number = add_node("float")["id"]
+        sphere = add_node("mesh_sphere")["id"]
+        slow = add_node("subdivide")["id"]
+        connect(sphere, 0, slow, 0)
+        set_param(slow, {"mode": 0, "iterations": 5})
+        group = (add_group(nesting, "smoke_nesting_failed_run", [{"name": "smoke_failed_run", "asset": asset}])
+                 if is_nested else add_group(asset, "smoke_failed_run"))["id"]
+        get_graph()
+
+        # The slow run is in flight while both changes land, so one run takes both.
+        mark = log_size()
+        set_param(sphere, {"slices": 24})
+        mutate("set_node_transform", {"node_name": driver, "scene_name": scene, "translation": [1.0, 0, 0]})
+        mutate("set_item_property", {"item_id": failing, "property": "voxel_size", "value": "nan"})  # OpenVDB throws
+        get_graph()
+        tail = log_tail(mark)
+        check(S, f"failed run, {level}: the run with the inner change fails before the group",
+              tail.count("Geometry graph evaluation failed") == 1 and "Transform From Node" not in evaluated_names(mark), f"{evaluated_names(mark)}, {tail[-400:]}")
+        set_param(failing, {"voxel_size": 0.05})
+        get_graph()
+        set_param(number, {"value": 3.0})
+        get_graph()
+        check(S, f"failed run, {level}: the runs after it leave the group out", "Transform From Node" not in evaluated_names(mark), str(evaluated_names(mark)))
+        mark = log_size()
+        set_param(group, {"values": {"count": 12}})
+        get_graph()
+        check(S, f"failed run, {level}: the next run of the group evaluates the inner change", "Transform From Node" in evaluated_names(mark), str(evaluated_names(mark)))
 
 
 def section_group_scene_inputs():

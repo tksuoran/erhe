@@ -160,8 +160,8 @@ public:
     // Geometry_graph::evaluate() marks the node it evaluated; adopt_evaluation_state() consumes the mark.
     void mark_evaluated();
     void adopt_evaluation_state(Geometry_graph_node& from);
-    // Runs on the LIVE node when a failed run left its shadow dirty.
-    virtual void on_evaluation_lost() {}
+    // Runs on the LIVE node when the run did not evaluate its shadow, which still holds the dirty state the snapshot took.
+    virtual void take_back_dirty_state(const Geometry_graph_node&) {}
     // False when the live node's pins or subgraph are no longer those the shadow was made from.
     [[nodiscard]] virtual auto takes_results_of(const Geometry_graph_node&) const -> bool { return true; }
 
