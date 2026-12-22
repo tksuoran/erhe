@@ -381,6 +381,10 @@ void Brush_preview::render_primitives(
     // where this thumbnail's material reference is enqueued (D6).
     update_material_set(command_buffer);
 
+    // Before the camera fit reads world_from_node: the node holds the orientation of the previous preview.
+    const erhe::scene::Trs_transform node_transform{orientation};
+    m_node->set_parent_from_node(node_transform);
+
     // Get brush primitive aabb in world space
     //const erhe::math::Aabb primitive_local_aabb = brush_scaled.primitive.get_bounding_box();
     //ERHE_VERIFY(primitive_local_aabb.is_valid());
@@ -409,9 +413,6 @@ void Brush_preview::render_primitives(
         .width  = m_width,
         .height = m_height
     };
-
-    const erhe::scene::Trs_transform node_transform{orientation};
-    m_node->set_parent_from_node(node_transform);
 
     m_camera->set_parent_from_node(
         erhe::math::create_look_at(
