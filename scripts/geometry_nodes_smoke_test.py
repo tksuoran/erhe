@@ -3593,6 +3593,462 @@ def group_edit_drag(S):
             check(S, "until it is dismissed", not any(item.get("label") == "Dismiss" for item in items()))
 
 
+# ---- groups: values, conversions and the palette
+
+# One input of each value type, and one without a value.
+SMOKE_VALUES = group_asset("Values", [
+    ("group_input",  {"name": "radius",  "type": "float",    "order": 0, "default": 0.5}),
+    ("group_input",  {"name": "slices",  "type": "int",      "order": 1, "default": 8}),
+    ("group_input",  {"name": "smooth",  "type": "bool",     "order": 2, "default": False}),
+    ("group_input",  {"name": "offset",  "type": "vec3",     "order": 3, "default": [0.0, 1.0, 0.0]}),
+    ("group_input",  {"name": "tint",    "type": "vec4",     "order": 4, "default": [1.0, 0.5, 0.25, 1.0]}),
+    ("group_input",  {"name": "surface", "type": "material", "order": 5, "default": ""}),
+    ("group_input",  {"name": "extra",   "type": "geometry", "order": 6}),
+    ("mesh_sphere",  {"stacks": 6}),
+    ("group_output", {"name": "body", "type": "geometry", "order": 0}),
+], [(0, 0, 7, 0), (1, 0, 7, 1), (7, 0, 8, 0)])
+
+
+def without_input(asset, name):
+    """The asset with that interface node renamed, so that links on its pin have no place."""
+    renamed = json.loads(json.dumps(asset))
+    next(n for n in renamed["nodes"] if n["parameters"].get("name") == name)["parameters"]["name"] = f"{name}_new"
+    return renamed
+
+
+def group_action(action, node_id):
+    return call("geometry_graph_group", {"action": action, "node_id": node_id})
+
+
+def without_position(node_id):
+    """group_node_state() without what the automatic layout of new nodes changes."""
+    state = group_node_state(node_id)
+    del state["position"]
+    return state
+
+
+def group_of(node_id):
+    return node_by_id(get_graph(), node_id)["group"]
+
+
+def group_palette():
+    """The label of each group entry in the palette, by type name."""
+    category = next(c for c in call("get_geometry_graph_palette")["categories"] if c["name"] == "Groups")
+    return {e["type"]: e["label"] for e in category["entries"] if e["type"] not in ("group", "group_input", "group_output")}
+
+
+def input_values(node_id):
+    """The instance values as the property system has them: {input: (sub-object index, value, source)}."""
+    result = {}
+    for entry in call("get_item_properties", {"item_id": node_id})["sub_objects"]:
+        prop = entry["properties"][0]
+        result[entry["label"]] = (entry["index"], prop["value"], prop["source"])
+    return result
+
+
+def set_input(node_id, name, value):
+    mutate("set_item_property", {"item_id": node_id, "sub_object": input_values(node_id)[name][0], "property": "value", "value": value})
+
+
+def section_group_convert():
+    """What an instance offers besides entering it: values, Make Unique, Embed, Update Interface, Save As and the
+    palette, each with undo and redo, at top level and inside an entered group."""
+    S = "group-convert"
+    kept = scene_names()
+    with tempfile.TemporaryDirectory(prefix="erhe_group_convert_") as temporary_dir:
+        folder = pathlib.Path(temporary_dir)
+        try:
+            for is_inside in (False, True):
+                where = "inside a group" if is_inside else "top level"
+                convert_values(S, where, is_inside)
+                convert_unique_entry(S, where, is_inside)
+                convert_unique_file(S, where, is_inside, folder)
+                convert_update_interface(S, where, is_inside, folder)
+            convert_update_entry(S)
+            convert_save_as(S, folder)
+            convert_palette(S, folder)
+            convert_value_drag(S)
+            convert_menu(S)
+        finally:
+            close_scenes_except(kept)
+
+
+def convert_level(is_inside):
+    """An empty level to work in: a new graph, or a group entered in one."""
+    fresh_graph()
+    if is_inside:
+        enter(add_group(group_asset("Room", [("mesh_box", {}), ("group_output", {"name": "room", "type": "geometry"})], [(0, 0, 1, 0)]), "smoke_room")["id"])
+
+
+def step(S, label, action, state):
+    """Runs an action that is one undo entry and proves that undo and redo switch between the states around it."""
+    before, depth = state(), undo_depth()
+    action()
+    after = state()
+    check(S, f"{label} is one undo entry", undo_depth() == depth + 1 and after != before, f"{undo_depth() - depth} entries")
+    undo()
+    check(S, f"undo of {label}", state() == before, first_difference(state(), before))
+    redo()
+    check(S, f"redo of {label}", state() == after, first_difference(state(), after))
+
+
+def convert_values(S, where, is_inside):
+    convert_level(is_inside)
+    material = call("get_scene_materials", {"scene_name": scene_name_of_test()})["materials"][0]["name"]
+    node = add_group(SMOKE_VALUES, "smoke_values")["id"]
+    values = input_values(node)
+    check(S, f"{where}: an instance has a property for each value-typed input", list(values) == ["radius", "slices", "smooth", "offset", "tint", "surface"], str(values))
+    state = lambda: [node_by_id(get_graph(), node)["parameters"].get("values", {}), geometry_counts(node), input_values(node)]
+    start = state()
+    expected = {"radius": ("0.75", 0.75), "slices": ("16", 16), "smooth": ("true", True), "offset": ("1 2 3", [1.0, 2.0, 3.0]),
+                "tint": ("0.5 0.5 0.5 1", [0.5, 0.5, 0.5, 1.0]), "surface": (material, material)}
+    for name, (text, value) in expected.items():
+        step(S, f"{where}: setting '{name}'", lambda: set_input(node, name, text), state)
+        check(S, f"{where}: the node holds the value of '{name}'", state()[0].get(name) == value, str(state()[0]))
+    check(S, f"{where}: a value reaches the mesh", state()[1] != start[1], str(state()[1]))
+    for name in expected:
+        step(S, f"{where}: the reset of '{name}'", lambda: set_input(node, name, None), state)
+    check(S, f"{where}: the resets give the defaults of the definition back", state() == start, first_difference(state(), start))
+    number = add_node("integer")["id"]
+    set_param(number, {"value": 12})
+    set_input(node, "slices", "16")
+    connect(number, 0, node, 1)
+    linked = geometry_counts(node)
+    disconnect(number, 0, node, 1)
+    check(S, f"{where}: a link wins over the value, which stays", linked != geometry_counts(node) and state()[0] == {"slices": 16}, str(state()))
+
+
+def convert_unique_entry(S, where, is_inside):
+    convert_level(is_inside)
+    first = add_group(SMOKE_CRATE, "smoke_crate")["id"]
+    second = add_node("smoke_crate")["id"]
+    set_param(second, {"values": {"power": 2.0}})
+    after = add_node("passthrough")["id"]
+    connect(second, 0, after, 0)
+    kept_state = lambda: [without_position(second), named_links(get_graph())]
+    wait_frames(30)  # the automatic layout of the new nodes
+    before, position = kept_state(), group_node_state(second)["position"]
+    step(S, f"{where}: make unique", lambda: group_action("make_unique", second), lambda: group_of(second))
+    wait_frames(3)
+    check(S, f"{where}: the copy keeps values and links", kept_state() == before, first_difference(kept_state(), before))
+    check(S, f"{where}: and its position", group_node_state(second)["position"] == position, f"{position} -> {group_node_state(second)['position']}")
+    copy, original = group_of(second), group_of(first)
+    check(S, f"{where}: the copy is an entry with a label of its own", copy["entry"] != original["entry"] and copy["label"] == "Crate 2" and original["label"] == "Crate", f"{copy}, {original}")
+    add_node(copy["entry"])
+    # A node that a redo adds again in a group has a new id: the third is the last group node.
+    counts = lambda: [geometry_counts(n["id"]) for n in get_graph()["nodes"] if n.get("group")]
+    start = counts()
+
+    enter(second)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [3, 3, 3]})
+    leave(second)
+    edited = counts()
+    check(S, f"{where}: an edit of the copy reaches its instances alone", edited[0] == start[0] and edited[1] == edited[2] != start[1], f"{start} -> {edited}")
+    enter(first)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [2, 2, 2]})
+    leave(first)
+    both = counts()
+    check(S, f"{where}: an edit of the original leaves the copy alone", both[0] not in (start[0], edited[1]) and both[1:] == edited[1:], f"{edited} -> {both}")
+    enter(first)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [3, 3, 3]})
+    leave(first)
+    check(S, f"{where}: with equal content they are two groups", counts() == [edited[1]] * 3 and group_of(first)["entry"] != group_of(second)["entry"], f"{group_of(first)}, {group_of(second)}")
+    undo(3)  # the edits of either side, over the add of the third instance and the step itself
+    check(S, f"{where}: undo of the edits", counts() == start, f"{counts()}, expected {start}")
+    undo(2)
+    check(S, f"{where}: undo of make unique below them", group_of(second)["entry"] == group_of(first)["entry"] and kept_state() == before, first_difference(kept_state(), before))
+    redo(5)
+    check(S, f"{where}: redo of all of it", counts() == [edited[1]] * 3 and group_of(second)["label"] == "Crate 2", f"{counts()}, {group_of(second)}")
+    group_action("make_unique", first)
+    check(S, f"{where}: the next copy has the next free label", group_of(first)["label"] == "Crate 3", str(group_of(first)))
+
+
+def convert_unique_file(S, where, is_inside, folder):
+    convert_level(is_inside)
+    path = folder / f"unique_{int(is_inside)}.json"
+    save_group_file(path, {**SMOKE_PAIR, "groups": [{"name": "smoke_ball", "asset": SMOKE_BALL}]})
+    unique, embedded, follower = (add_node("group")["id"] for _ in range(3))
+    for node in (unique, embedded, follower):
+        set_param(node, {"path": str(path), "values": {"slices": 9}})
+    before = without_position(unique)
+    step(S, f"{where}: make unique of a file instance", lambda: group_action("make_unique", unique), lambda: group_of(unique))
+    step(S, f"{where}: embed", lambda: call("geometry_graph_embed_group", {"node_id": embedded}), lambda: group_of(embedded))
+    labels = [group_of(node)["label"] for node in (unique, embedded, follower)]
+    check(S, f"{where}: embed keeps the label, make unique does not", labels == ["Pair 2", "Pair", "Pair"] and group_of(unique)["entry"] != group_of(embedded)["entry"], str(labels))
+    check(S, f"{where}: the embedded copies keep values and result", without_position(unique) == before, first_difference(without_position(unique), before))
+    counts = geometry_counts(unique)
+    save_group_file(path, SMOKE_CRATE)
+    check(S, f"{where}: a save of the file reaches neither", geometry_counts(unique) == geometry_counts(embedded) == counts != geometry_counts(follower))
+
+
+def convert_update_interface(S, where, is_inside, folder):
+    convert_level(is_inside)
+    path = folder / f"update_{int(is_inside)}.json"
+    save_group_file(path, SMOKE_BALL)
+    ball = add_node("group")["id"]
+    set_param(ball, {"path": str(path), "values": {"slices": 12}})
+    number, count, after = add_node("float")["id"], add_node("integer")["id"], add_node("passthrough")["id"]
+    set_param(number, {"value": 0.75})
+    set_param(count, {"value": 10})
+    connect(number, 0, ball, 0)
+    connect(count, 0, ball, 1)
+    connect(ball, 0, after, 0)
+    error = call_expect_error("geometry_graph_group", {"action": "update_interface", "node_id": ball})
+    check(S, f"{where}: update interface of a current instance is refused", error is not None and "not outdated" in error, str(error))
+    # By pin name: a node that an undo adds again in a group has a new id.
+    ball_links = lambda: sorted((source, sink) for source_node, source, sink_node, sink in named_links(get_graph()) if ball in (source_node, sink_node))
+    before = without_position(ball)
+    save_group_file(path, without_input(SMOKE_BALL, "radius"))
+    state = lambda: [without_position(ball), ball_links(), bool(group_of(ball)["outdated"])]
+    check(S, f"{where}: the instance is outdated", state()[2] and state()[0] == before, first_difference(state()[0], before))
+    step(S, f"{where}: update interface", lambda: group_action("update_interface", ball), state)
+    now, links, is_outdated = state()
+    check(S, f"{where}: it drops the link on the removed pin alone", not is_outdated and len(links) == 2 and not any("radius" in entry for entry in links), str(links))
+    check(S, f"{where}: and has the pins of the file, with the values", {p["name"] for p in now["inputs"]} == {"radius_new", "slices"} and now["values"] == before["values"], str(now))
+    undo()
+    # The same by hand: the disconnect of the one link that blocks.
+    step(S, f"{where}: the disconnect that lets the instance follow", lambda: disconnect(number, 0, ball, 0), state)
+    check(S, f"{where}: a disconnect retries the instance", state() == [now, links, False], first_difference(state()[0], now))
+    undo()
+    step(S, f"{where}: the removal of the node behind the link", lambda: mutate("geometry_graph_remove_node", {"node_id": number}), state)
+    check(S, f"{where}: a removed neighbor retries the instance", not state()[2])
+    undo()
+    disconnect(count, 0, ball, 1)
+    check(S, f"{where}: a disconnect of another link does not", state()[2] and state()[0]["interface"] == before["interface"], str(state()))
+    undo()
+    set_param(ball, {"values": {"slices": 7}})
+    undo()
+    check(S, f"{where}: the outdated instance is as it was", state()[0] == before and state()[2] and len(state()[1]) == 3, first_difference(state()[0], before))
+
+
+def convert_update_entry(S):
+    """An instance of an entry that an edit of another instance left behind."""
+    fresh_graph()
+    first = add_group(SMOKE_BALL, "smoke_ball")["id"]
+    second = add_node("smoke_ball")["id"]
+    number = add_node("float")["id"]
+    connect(number, 0, second, 0)
+    enter(first)
+    radius = next(n for n in get_graph()["nodes"] if n["parameters"].get("name") == "radius")["id"]
+    set_param(radius, {"name": "size"})
+    set_param(node_of_type("mesh_sphere"), {"stacks": 9})
+    leave()
+    state = lambda: [without_position(second), named_links(get_graph()), bool(group_of(second)["outdated"])]
+    check(S, "an entry instance is outdated", state()[2], str(group_of(second)))
+    error = call_expect_error("geometry_graph_group", {"action": "enter", "node_id": second})
+    check(S, "an outdated instance is not entered", error is not None, str(error))
+    unique = json.dumps(state())
+    group_action("make_unique", second)
+    check(S, "make unique of an outdated instance keeps what it works with", state()[0] == json.loads(unique)[0] and not state()[2], str(state()))
+    undo()
+    check(S, "its undo makes it outdated again", json.dumps(state()) == unique, str(state()))
+    step(S, "update interface of an entry instance", lambda: group_action("update_interface", second), state)
+    check(S, "it shows the group as the other instance does", group_of(second)["entry"] == group_of(first)["entry"] and geometry_counts(second) == geometry_counts(first))
+
+
+def convert_save_as(S, folder):
+    fresh_graph()
+    shelf = add_group(SMOKE_SHELF, "smoke_shelf", [{"name": "smoke_crate", "asset": SMOKE_CRATE}])["id"]
+    path = folder / "saved_as.json"
+    save = lambda target: {"action": "save_as", "path": str(target)}
+    error = call_expect_error("geometry_graph_group", save(path))
+    check(S, "save as outside a group is refused", error is not None and "no group is entered" in error and not path.exists(), str(error))
+    enter(shelf)
+    sub = add_node("subdivide")["id"]
+    through = node_of_type("passthrough")
+    out = node_of_type("group_output")
+    disconnect(through, 0, out, 0)
+    connect(through, 0, sub, 0)
+    connect(sub, 0, out, 0)
+    entry = level_status()[0]["entry"]
+    depth = undo_depth()
+    reply = call("geometry_graph_group", save(path))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    level = level_status()[0]
+    check(S, "save as writes the edits that are not saved, with the nested group", document["label"] == "Shelf" and len(document["groups"]) == 1
+          and "subdivide" in [n["type"] for n in document["nodes"]] and reply["instances"] == [], str(document))
+    check(S, "the entered instance stays what it is", level["entry"] == entry and level["unsaved_edits"] and undo_depth() == depth, str(level))
+    error = call_expect_error("geometry_graph_group", save(folder / "missing" / "group.json"))
+    check(S, "save as to a missing directory is refused", error is not None, str(error))
+    leave()
+    file_node = add_node("group")["id"]
+    set_param(file_node, {"path": str(path)})
+    check(S, "an instance of the written file is the group", geometry_counts(file_node) == geometry_counts(shelf), f"{geometry_counts(file_node)}, {geometry_counts(shelf)}")
+    enter(shelf)
+    set_param(node_of_type("subdivide"), {"iterations": 2})
+    results = call("geometry_graph_group", save(path))["instances"]
+    leave()
+    check(S, "save as over a file reloads its instances", [r["node_id"] for r in results] == [file_node] and geometry_counts(file_node) == geometry_counts(shelf), str(results))
+    enter(file_node)
+    error = call_expect_error("geometry_graph_group", save(path))
+    check(S, "save as over the entered file is refused", error is not None and "is the file of an entered group" in error, str(error))
+    leave()
+
+
+def convert_palette(S, folder):
+    fresh_graph()
+    check(S, "the palette of a new graph lists no group", group_palette() == {}, str(group_palette()))
+    shelf = add_group(SMOKE_SHELF, "smoke_shelf", [{"name": "smoke_crate", "asset": SMOKE_CRATE}])["id"]
+    check(S, "the palette lists the entries by label", group_palette() == {"smoke_shelf": "Shelf", "smoke_crate": "Crate"}, str(group_palette()))
+    crate = add_node("smoke_crate")["id"]
+    check(S, "a palette entry adds an instance", group_of(crate)["entry"] == "smoke_crate" and geometry_counts(crate) is not None)
+    group_action("make_unique", crate)
+    check(S, "make unique adds its entry", sorted(group_palette().values()) == ["Crate", "Crate 2", "Shelf"], str(group_palette()))
+    enter(shelf)
+    check(S, "a group is not offered inside itself", sorted(group_palette().values()) == ["Crate", "Crate 2"], str(group_palette()))
+    error = call_expect_error("geometry_graph_add_node", {"type": "smoke_shelf"})
+    check(S, "and refused there", error is not None, str(error))
+    enter(node_of_type("smoke_crate"))
+    check(S, "nor is one that contains the level", sorted(group_palette().values()) == ["Crate 2"], str(group_palette()))
+    set_param(node_of_type("mesh_box"), {"subdivisions": [2, 2, 2]})
+    leave()
+    check(S, "an edited group is listed once", sorted(group_palette().values()) == ["Crate", "Crate 2"] and "smoke_crate" not in group_palette(), str(group_palette()))
+    leave()
+    path = folder / "palette.json"
+    save_group_file(path, {**SMOKE_PAIR, "groups": [{"name": "smoke_ball", "asset": SMOKE_BALL}]})
+    file_node = add_node("group")["id"]
+    set_param(file_node, {"path": str(path)})
+    enter(file_node)
+    check(S, "a group file lists its own entries", list(group_palette().values()) == ["Ball"], str(group_palette()))
+    leave()
+    fresh_graph()
+    check(S, "another graph has its own list", group_palette() == {}, str(group_palette()))
+    # Two groups of one label.
+    add_group(SMOKE_CRATE, "smoke_crate")
+    add_group({**SMOKE_BALL, "label": "Crate"}, "smoke_other")
+    labels = list(group_palette().values())
+    check(S, "equal labels are told apart", len(labels) == 2 and len(set(labels)) == 2 and all(label.startswith("Crate (") for label in labels), str(labels))
+
+
+def convert_value_drag(S):
+    """The mouse in Node Properties: a drag of a value changes the scene before the release and is one undo entry."""
+    scene = scene_name_of_test()
+    title = "Node Properties"
+    mutate("set_window_visibility", {"title": "Geometry Graph", "visible": True, "focus": True})
+    mutate("set_window_visibility", {"title": title, "visible": True, "focus": True})
+    material = call("get_scene_materials", {"scene_name": scene})["materials"][0]["name"]
+
+    def items():
+        return call("get_imgui_items", {"window": title, "limit": 2000})["items"]
+
+    for is_inside in (False, True):
+        where = "inside a group" if is_inside else "top level"
+        fresh_graph()
+        if not is_inside:
+            values = add_group(SMOKE_VALUES, "smoke_values")["id"]
+        else:
+            values = add_group(group_asset("Case", [("smoke_values", {}), ("group_output", {"name": "body", "type": "geometry"})], [(0, 0, 1, 0)]), "smoke_case",
+                               [{"name": "smoke_values", "asset": SMOKE_VALUES}])["id"]
+        output = add_node("output")["id"]
+        connect(values, 0, output, 0)
+        carrier = f"Group Value Carrier {int(is_inside)}"
+        bind_node(scene, carrier)
+        if is_inside:
+            enter(values)
+            values = node_of_type("smoke_values")
+        set_param(values, {"values": {"surface": material}})
+        number = add_node("float")["id"]
+        set_param(number, {"value": 0.75})
+        connect(number, 0, values, 0)
+        call("geometry_graph_select_nodes", {"node_ids": [values]})
+        wait_frames(30)
+        if not is_inside:
+            call("capture_screenshot", {"path": os.environ.get("ERHE_SMOKE_VALUES_IMAGE", "logs/smoke_values.png")})
+        before = node_by_id(get_graph(), values)["parameters"].get("values")
+        facets, depth = controlled_mesh_facets(scene, carrier), undo_depth()
+        shown = items()
+        field = next((i for i in shown if i.get("label") == "slices"), None)
+        check(S, f"{where}: a linked input has no field", not any(i.get("label") == "radius" for i in shown))
+        if not check(S, f"{where}: the row of 'slices' is shown", field is not None, str([i.get("label") for i in shown])):
+            continue
+        x, y = field["center_x"], field["center_y"]
+        call("mouse_drag", {"from": [x, y], "to": [x + 40, y], "frames": 20, "hold": True})
+        get_graph()
+        held = controlled_mesh_facets(scene, carrier)
+        check(S, f"{where}: the scene follows during the drag", held > facets and undo_depth() == depth, f"{facets} -> {held}")
+        call("mouse_release", {})
+        get_graph()
+        check(S, f"{where}: the drag is one undo entry", undo_depth() == depth + 1, str(undo_names()[-3:]))
+        dragged = node_by_id(get_graph(), values)["parameters"]["values"]
+        undo()
+        get_graph()
+        check(S, f"{where}: one undo takes it back", controlled_mesh_facets(scene, carrier) == facets and node_by_id(get_graph(), values)["parameters"].get("values") == before, f"{dragged}")
+        redo()
+        get_graph()
+        check(S, f"{where}: and redo makes it again", controlled_mesh_facets(scene, carrier) == held, str(node_by_id(get_graph(), values)["parameters"]))
+
+
+def convert_menu(S):
+    """The mouse on the canvas: the context menu of a group node, the default of a group_input, and Save As... of a headless run."""
+    title = "Geometry Graph"
+    fresh_graph()
+    node = add_group(SMOKE_CRATE, "smoke_crate")["id"]
+    mutate("set_window_visibility", {"title": "Node Properties", "visible": False})
+    mutate("set_window_visibility", {"title": title, "visible": True, "focus": True})
+    wait_frames(30)
+
+    def items(window=title):
+        return call("get_imgui_items", {"window": window, "limit": 2000})["items"]
+
+    def wait_until(condition):
+        for _ in range(600):
+            if condition():
+                return True
+            wait_frames(1)
+        return False
+
+    def open_menu():
+        call("geometry_graph_set_view", {"zoom": 1.0})
+        wait_frames(5)
+        preview = next(i for i in items() if i.get("label") == "##preview_arcball")
+        call("mouse_click", {"x": preview["x"] + 0.85 * preview["width"], "y": preview["y"] - 11, "button": "right"})
+        wait_frames(5)
+
+    open_menu()
+    labels = {i.get("label") for i in call("get_imgui_items", {"limit": 4000})["items"]}
+    check(S, "the context menu offers what applies", {"Enter Group", "Make Unique"} <= labels and not {"Embed", "Update Interface"} & labels, str(sorted(label for label in labels if label)))
+    call("capture_screenshot", {"path": "logs/smoke_group_menu.png"})
+    call("imgui_click", {"label": "Make Unique"})
+    check(S, "Make Unique of the menu", wait_until(lambda: group_of(node)["label"] == "Crate 2"), str(group_of(node)))
+    # The create menu, on the free canvas left of the node.
+    preview = next(i for i in items() if i.get("label") == "##preview_arcball")
+    call("mouse_click", {"x": preview["x"] - 150, "y": preview["y"], "button": "right"})
+    wait_frames(5)
+    call("imgui_click", {"label": "Groups"})
+    wait_frames(5)
+    call("capture_screenshot", {"path": "logs/smoke_create_menu.png"})
+    call("imgui_click", {"label": "Crate 2"})
+    check(S, "the create menu adds an instance of a group", wait_until(lambda: len(get_graph()["nodes"]) == 2)
+          and group_of(get_graph()["nodes"][1]["id"])["label"] == "Crate 2", str(get_graph()["nodes"]))
+    undo()
+    open_menu()
+    call("imgui_click", {"label": "Enter Group"})
+    check(S, "Enter Group of the menu", wait_until(lambda: len(level_status()) == 1), str(level_status()))
+    call("imgui_click", {"window": title, "label": "Save As..."})
+    check(S, "a headless run tells that it has no file dialog", wait_until(lambda: any(i.get("label") == "Dismiss" for i in items())))
+    call("capture_screenshot", {"path": "logs/smoke_save_as.png"})
+    call("imgui_click", {"window": title, "label": "Dismiss"})
+    # The default of the interface node, dragged in Node Properties.
+    power = node_of_type("group_input")
+    mutate("set_window_visibility", {"title": "Node Properties", "visible": True, "focus": True})
+    call("geometry_graph_select_nodes", {"node_ids": [power]})
+    wait_frames(30)
+    call("capture_screenshot", {"path": "logs/smoke_group_input.png"})
+    fields = [i for i in items("Node Properties") if i["status"]["inputable"]]
+    shown = [(i.get("label"), i["y"]) for i in fields]
+    field = max(fields, key=lambda i: i["y"])
+    depth, before = undo_depth(), node_by_id(get_graph(), power)["parameters"]["default"]
+    call("mouse_drag", {"from": [field["center_x"], field["center_y"]], "to": [field["center_x"] + 40, field["center_y"]], "frames": 10})
+    get_graph()
+    after = node_by_id(get_graph(), power)["parameters"]["default"]
+    check(S, "a drag of the default is one undo entry", after != before and undo_depth() == depth + 1, f"{before} -> {after}, {shown}")
+    undo()
+    check(S, "and one undo takes it back", node_by_id(get_graph(), power)["parameters"]["default"] == before)
+    redo()
+    leave()
+    check(S, "the instance has the new default", group_of(node)["interface"]["inputs"][0]["default"] == after, str(group_of(node)["interface"]))
+
+
 def evaluated_names(mark, word="evaluating"):
     """The names of the nodes a run evaluated (or restored) since mark, in order; get_graph() waited for the run."""
     prefix = f"Geometry_graph: {word} node '"
@@ -3999,6 +4455,7 @@ def main():
         section_group_entries,
         section_group_file_reload,
         section_group_edit,
+        section_group_convert,
         section_group_incremental,
         section_group_scene_inputs,
         section_group_usd,

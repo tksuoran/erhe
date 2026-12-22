@@ -441,6 +441,7 @@ enum class Property_row_id : uint32_t
     graph_window,
     graph_extra,
     graph_parameters,
+    graph_group_input,
     graph_source,
     graph_sink,
     graph_window_2,
@@ -536,9 +537,10 @@ public:
         , m_instance{instance}
     {
     }
-    constexpr Property_row_key(const Kind kind, const uint32_t id)
+    constexpr Property_row_key(const Kind kind, const uint32_t id, const uint64_t instance = 0)
         : m_kind{kind}
         , m_id{id}
+        , m_instance{instance}
     {
     }
 

@@ -1,0 +1,61 @@
+#pragma once
+
+#include "erhe_property/dependency_object.hpp"
+#include "erhe_property/dependency_property.hpp"
+#include "erhe_property/property_value.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <cstddef>
+#include <optional>
+#include <string>
+
+namespace editor {
+
+class Geometry_graph_node;
+class Geometry_payload;
+class Group_node;
+
+// The value one group instance holds for one value-typed input, as a property sub-object of the group node
+// (doc/editor/geometry_nodes.md "Instance values"). The node's JSON values are what is saved and evaluated.
+class Group_value : public erhe::property::Dependency_object
+{
+public:
+    Group_value(Group_node& node, const std::string& name, std::size_t key);
+    Group_value(const Group_value&) = delete;
+    void operator=(const Group_value&) = delete;
+
+    [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
+
+    [[nodiscard]] auto get_name  () const -> const std::string&;
+    [[nodiscard]] auto get_key   () const -> std::size_t;
+    [[nodiscard]] auto is_present() const -> bool; // the group has an input of that name and type
+    void set_absent();
+
+    // Takes what the node holds, without telling it; value null: the instance has none.
+    void take(const nlohmann::json* value, const nlohmann::json& default_value);
+    // The local value; nullopt: the default applies.
+    [[nodiscard]] auto get_json() const -> std::optional<nlohmann::json>;
+    [[nodiscard]] auto get_default() const -> const erhe::property::Property_value&;
+
+protected:
+    void on_property_changed(const erhe::property::Property_changed_args& args) override;
+
+private:
+    [[nodiscard]] auto get_property() const -> const erhe::property::Dependency_property&;
+
+    Group_node&                    m_node; // owns this
+    std::string                    m_name;
+    std::size_t                    m_key;
+    erhe::property::Property_value m_default;
+    bool                           m_is_present{false};
+    bool                           m_is_taking {false};
+};
+
+// The widget of a value of that input type, in the value column of a row. Returns the new value on a change.
+[[nodiscard]] auto group_value_imgui(const Geometry_graph_node& node, std::size_t key, const nlohmann::json& value) -> std::optional<nlohmann::json>;
+
+// One line of text that tells what the payload of a pin of that type holds.
+void group_payload_imgui(const char* prefix, std::size_t key, const Geometry_payload& payload);
+
+} // namespace editor

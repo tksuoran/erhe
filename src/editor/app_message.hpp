@@ -21,7 +21,9 @@ struct Graphics_preset_entry;
 
 namespace editor {
 
+class Geometry_graph_window;
 class Graph_mesh;
+class Group_node;
 class Prepared_open;
 class Scene_root;
 class Scene_view;
@@ -421,6 +423,15 @@ class Texture_group_file_chosen_message
 public:
     std::filesystem::path     path{};
     Texture_group_file_action action{Texture_group_file_action::open};
+};
+
+// The file "Save As..." of an entered geometry group was answered with (the dialog's callback may run on another thread).
+class Geometry_group_file_chosen_message
+{
+public:
+    const Geometry_graph_window* window{nullptr}; // the one that asked; compared, never read
+    std::weak_ptr<Group_node>    group{};
+    std::filesystem::path        path{};
 };
 
 // Whether the import creates a Material that the graph's material_output node drives

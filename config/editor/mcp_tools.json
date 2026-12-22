@@ -12540,23 +12540,30 @@
     "name": "geometry_graph_embed_group"
   },
   {
-    "description": "Enter, leave, save or discard the edits of a group of the geometry graph (doc/editor/geometry_nodes.md \"Entered groups\"). 'enter' makes the window, get_geometry_graph and the geometry_graph_* editing tools work on the live subgraph of group node 'node_id' of the shown graph; nested groups enter the same way. Edits evaluate through that instance at once; the other instances follow the save. 'leave' saves the edits and shows the graph around the innermost group, or around 'node_id' when it names an entered group further out. 'save' saves without leaving. 'discard' takes the innermost group and the groups in it back to what is saved and leaves it, as one undo entry when there were unsaved edits. Leave and save are refused, with the group still entered and its edits kept, when the definition would be refused or an instance would lose a link, or when the group's file changed on disk; neither is an undo entry: each edit stays its own undo step, which after the leave changes the definition and every instance. 'status' changes nothing. Returns level: [{name, node_id, entry, path, unsaved_edits}], outermost first, empty for the graph of the Graph Mesh.",
+    "description": "Work with the groups of the geometry graph: enter, leave, save or discard the edits of one, and convert an instance (doc/editor/geometry_nodes.md \"Groups\"). 'enter' makes the window, get_geometry_graph and the geometry_graph_* editing tools work on the live subgraph of group node 'node_id' of the shown graph; nested groups enter the same way. Edits evaluate through that instance at once; the other instances follow the save. 'leave' saves the edits and shows the graph around the innermost group, or around 'node_id' when it names an entered group further out. 'save' saves without leaving. 'discard' takes the innermost group and the groups in it back to what is saved and leaves it, as one undo entry when there were unsaved edits. Leave and save are refused, with the group still entered and its edits kept, when the definition would be refused or an instance would lose a link, or when the group's file changed on disk; neither is an undo entry: each edit stays its own undo step, which after the leave changes the definition and every instance. 'save_as' writes the innermost entered group, unsaved edits included, to the group file 'path' and reloads the instances of that file; the entered instance stays what it is; not an undo entry; returns {path, instances} as geometry_graph_save_group_file does. 'make_unique' gives group node 'node_id' of the shown graph a copy of its group as an entry with a label of its own, so that edits of either no longer reach the other; links, values and position stay; one undo entry. 'update_interface' makes an outdated group node 'node_id' take its group as it is now and drops the links on removed or retyped pins, as one undo entry that brings links and old definition back; both return the node. 'status' changes nothing. The other actions return level: [{name, node_id, entry, path, unsaved_edits}], outermost first, empty for the graph of the Graph Mesh.",
     "inputSchema": {
       "properties": {
         "action": {
-          "description": "enter, leave, save, discard or status",
+          "description": "enter, leave, save, save_as, discard, make_unique, update_interface or status",
           "enum": [
             "enter",
             "leave",
             "save",
+            "save_as",
             "discard",
+            "make_unique",
+            "update_interface",
             "status"
           ],
           "type": "string"
         },
         "node_id": {
-          "description": "enter: the group node; leave: the outermost entered group to leave (default the innermost)",
+          "description": "enter, make_unique, update_interface: the group node; leave: the outermost entered group to leave (default the innermost)",
           "type": "integer"
+        },
+        "path": {
+          "description": "save_as: file path, relative to the editor's working directory unless absolute; its directory must exist",
+          "type": "string"
         }
       },
       "required": [

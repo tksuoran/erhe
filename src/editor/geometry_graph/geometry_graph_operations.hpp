@@ -13,6 +13,7 @@ namespace editor {
 
 class Geometry_graph_node;
 class Geometry_graph_window;
+class Group_definition;
 class Group_node;
 
 // Binds the shared graph undo / redo operations to the geometry graph. The
@@ -73,12 +74,13 @@ private:
     std::size_t                 m_after_ghost_id;
 };
 
-// Undoable change of a group node from an instance of a file to one of an entry of its graph.
-class Geometry_graph_embed_group_operation : public Operation
+// Undoable change of what a group node is an instance of to an entry of its own (Embed, Make Unique).
+class Geometry_graph_group_definition_operation : public Operation
 {
 public:
-    Geometry_graph_embed_group_operation(
-        const std::shared_ptr<Graph_mesh>&           graph_mesh,
+    Geometry_graph_group_definition_operation(
+        std::string&&                                description,
+        const std::shared_ptr<Geometry_graph_level>& level,
         const std::shared_ptr<Group_node>&           node,
         const std::shared_ptr<const Embedded_group>& entry
     );
@@ -86,13 +88,18 @@ public:
     // Implements Operation
     void execute(App_context& context) override;
     void undo   (App_context& context) override;
+    [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> Dropped_edits override;
 
 private:
-    std::shared_ptr<Graph_mesh> m_graph_mesh; // keeps the graph the node is in
-    std::shared_ptr<Group_node> m_node;
-    Geometry_group_definition   m_before; // with the content of the file, which may be saved or gone at the undo
-    Geometry_group_definition   m_after;
-    std::string                 m_name_before; // the entry's label replaces the default name
+    void apply(const Geometry_group_definition& definition, const std::shared_ptr<Group_definition>& group_definition);
+
+    std::shared_ptr<Geometry_graph_level> m_level; // keeps the graph the node is in
+    std::shared_ptr<Group_node>           m_node;
+    Geometry_group_definition             m_before; // with the content of a file, which may be saved or gone at the undo
+    std::shared_ptr<Group_definition>     m_group_before;
+    std::string                           m_name_before; // the entry's label replaces a default name
+    Geometry_group_definition             m_after;
+    std::shared_ptr<Group_definition>     m_group_after; // what the undo steps after this one are about
 };
 
 } // namespace editor

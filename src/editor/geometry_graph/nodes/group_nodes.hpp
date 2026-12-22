@@ -25,8 +25,10 @@ namespace editor {
 class Group_content;
 class Group_definition;
 class Group_definitions;
+class Group_value;
 
 class App_context;
+enum class Geometry_group_action : unsigned int;
 
 // One pin of the group whose asset holds the node (doc/editor/geometry_nodes.md "Groups").
 class Group_interface_node : public Geometry_graph_node
@@ -143,6 +145,7 @@ public:
 
     void evaluate(Geometry_graph& graph) override;
     void imgui   () override;
+    void properties_widgets() override;
     void on_removed_from_graph() override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
@@ -164,6 +167,17 @@ public:
     void start_with_released_intermediates() override;
     [[nodiscard]] auto has_released_inner() const -> bool override;
     [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
+    [[nodiscard]] auto capture_pin_state() const -> std::shared_ptr<const Graph_pin_state> override;
+    void restore_pin_state(const Graph_pin_state& state) override;
+
+    // The instance values (doc/editor/geometry_nodes.md "Instance values"). An index stays with the name and type of
+    // its input; null while the group has no such input.
+    [[nodiscard]] auto get_property_sub_object_count() const -> std::size_t override;
+    [[nodiscard]] auto get_property_sub_object      (std::size_t index) -> erhe::property::Dependency_object* override;
+    [[nodiscard]] auto get_property_sub_object      (std::size_t index) const -> const erhe::property::Dependency_object* override;
+    [[nodiscard]] auto get_property_sub_object_label(std::size_t index) const -> std::string override;
+    [[nodiscard]] auto get_value_index(std::size_t slot) const -> std::optional<std::size_t>; // of an input pin
+    void on_value_changed(const Group_value& value);
 
     // Main thread. Builds the subgraph again: from file, or when null from what path or the entry holds now. Links
     // follow their pins by name and type, values stay where the input takes them. Returns the refusal, else empty.
@@ -172,6 +186,12 @@ public:
     auto replace_definition(Geometry_group_definition&& definition, Lost_link_policy policy) -> std::string;
     // For undo and redo: the node becomes that instance, failed when the definition does not fit its links.
     void set_definition    (const Geometry_group_definition& definition);
+    // The same with what the instances of the definition share; a name taken from the old label follows the new one.
+    void switch_definition (const Geometry_group_definition& definition, const std::shared_ptr<Group_definition>& group_definition);
+    // For an outdated instance: takes what its group is by now when the links allow it. Returns the refusal, else empty.
+    auto retry_definition  () -> std::string;
+    // The links that keep an outdated instance from doing so; returns why no link is to blame, else empty.
+    [[nodiscard]] auto find_blocking_links(std::vector<erhe::graph::Link*>& out_links) -> std::string;
     [[nodiscard]] auto get_definition() const -> Geometry_group_definition;
     [[nodiscard]] auto is_loaded     () const -> bool;
     [[nodiscard]] auto is_subgraph_evaluation_needed() const -> bool;
@@ -268,6 +288,13 @@ private:
     [[nodiscard]] auto builds_inner_previews() const -> bool;
     void rebuild_pins   ();
     void prune_values   ();
+    void update_value_objects();
+    void note_groups_changed ();
+    void definition_imgui();
+    void status_imgui   ();
+    void queue_action   (Geometry_group_action action);
+    void values_imgui   ();
+    [[nodiscard]] auto get_current_definition() const -> Geometry_group_definition; // of the group, which an outdated instance does not have
     void update_enclosing_groups();
     void update_committed_parameters();
 
@@ -288,6 +315,7 @@ private:
     bool                                       m_reload_pending{false}; // prepare_for_evaluation() reloads, once the links are there
     Geometry_group_interface                   m_group_pins;          // what the pins are made of
     nlohmann::json                             m_values = nlohmann::json::object(); // by input name
+    std::vector<std::unique_ptr<Group_value>>  m_value_objects;       // follow m_values and the defaults
     std::string                                m_definition_error;
     std::string                                m_outdated_reason;
     Geometry_group_materials                   m_materials;           // of the instance's values and the defaults

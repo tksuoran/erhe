@@ -65,6 +65,9 @@ public:
 // <prefix><hash>: the first 16 hex digits of the XXH3-128 of the asset's JSON text.
 [[nodiscard]] auto make_embedded_group_name(std::string_view prefix, const nlohmann::json& asset) -> std::string;
 
+// Empty when the asset has none.
+[[nodiscard]] auto get_embedded_group_label(const Embedded_group& group) -> std::string;
+
 // One entry of a graph JSON "groups" array.
 [[nodiscard]] auto embedded_group_json(const Embedded_group& group) -> nlohmann::json;
 

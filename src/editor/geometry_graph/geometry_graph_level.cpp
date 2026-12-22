@@ -24,6 +24,16 @@ Geometry_graph_level::Geometry_graph_level(const std::shared_ptr<Graph_mesh>& gr
 {
 }
 
+Geometry_graph_level::Geometry_graph_level(const Geometry_graph_node& node)
+    : m_graph_mesh{node.get_owning_graph_mesh()}
+    , m_group     {
+        (node.get_enclosing_group() != nullptr)
+            ? std::dynamic_pointer_cast<Group_node>(node.get_enclosing_group()->node_from_this())
+            : std::shared_ptr<Group_node>{}
+    }
+{
+}
+
 auto Geometry_graph_level::graph() const -> Geometry_graph&
 {
     return m_group ? m_group->get_subgraph().graph : m_graph_mesh->graph();
@@ -81,8 +91,28 @@ void Geometry_graph_level::erase_node(const std::shared_ptr<Geometry_graph_node>
             static_cast<Geometry_graph_node&>(*link->get_sink()->get_owner_node()).mark_dirty();
         }
     }
+    std::vector<std::shared_ptr<Group_node>> outdated_neighbors; // which the links that go now may have held back
+    const auto collect_outdated = [&outdated_neighbors](const erhe::graph::Pin* const pin) {
+        const std::shared_ptr<Group_node> group = std::dynamic_pointer_cast<Group_node>(pin->get_owner_node()->node_from_this());
+        if (group && !group->get_outdated_reason().empty()) {
+            outdated_neighbors.push_back(group);
+        }
+    };
+    for (const erhe::graph::Pin& pin : node->get_input_pins()) {
+        for (const erhe::graph::Link* const link : pin.get_links()) {
+            collect_outdated(link->get_source());
+        }
+    }
+    for (const erhe::graph::Pin& pin : node->get_output_pins()) {
+        for (const erhe::graph::Link* const link : pin.get_links()) {
+            collect_outdated(link->get_sink());
+        }
+    }
     graph().unregister_node(node.get());
     level_nodes.erase(i);
+    for (const std::shared_ptr<Group_node>& group : outdated_neighbors) {
+        static_cast<void>(group->retry_definition()); // the node tells why it is still outdated
+    }
     node->on_removed_from_graph();
     // The undo stack may keep the node beyond its scene; insert_node() gives it the host again.
     node->set_item_host(nullptr);
@@ -166,6 +196,16 @@ public:
 
 } // anonymous namespace
 
+auto Geometry_graph_level::get_enclosing_entry_names() const -> std::set<std::string, std::less<>>
+{
+    std::set<std::string, std::less<>> names;
+    // The entries of a file are not those of the graph that uses it.
+    for (const Group_node* group = m_group.get(); (group != nullptr) && group->is_entry_instance(); group = dynamic_cast<const Group_node*>(group->get_enclosing_group())) {
+        names.insert(group->get_factory_type_name());
+    }
+    return names;
+}
+
 auto Geometry_graph_level::refuse_nodes(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes) const -> std::string
 {
     if (!m_group) {
@@ -178,18 +218,13 @@ auto Geometry_graph_level::refuse_nodes(const std::vector<std::shared_ptr<Geomet
         }
     }
     Level_check check;
-    bool        is_same_table = true; // the entries of a file are not those of the graph that uses it
+    check.entry_names = get_enclosing_entry_names();
     const Group_node* outermost = m_group.get();
     for (const Group_node* group = m_group.get(); group != nullptr; group = dynamic_cast<const Group_node*>(group->get_enclosing_group())) {
         ++check.depth;
         outermost = group;
-        if (group->is_entry_instance()) {
-            if (is_same_table) {
-                check.entry_names.insert(group->get_factory_type_name());
-            }
-        } else {
+        if (!group->is_entry_instance()) {
             check.file_keys.insert(make_geometry_group_file_key(group->get_path()));
-            is_same_table = false;
         }
     }
     visit_geometry_graph_nodes(outermost->get_subgraph_nodes(), [&check](const Geometry_graph_node&) { ++check.node_count; });

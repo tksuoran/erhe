@@ -8,6 +8,7 @@
 #include "content_library/style.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/nodes/group_nodes.hpp"
 #include "scene/scene_root.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph_node.hpp"
@@ -45,6 +46,26 @@ auto find_prim_in_subtree(const std::shared_ptr<erhe::Hierarchy>& prim, Predicat
         const std::shared_ptr<erhe::Item_base> found = find_prim_in_subtree(child, matches);
         if (found) {
             return found;
+        }
+    }
+    return {};
+}
+
+// The nodes of the graph and of the groups that are entered; the others are the group's definition, not nodes to address.
+template <typename Predicate>
+auto find_graph_node(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, const Predicate& matches) -> std::shared_ptr<erhe::Item_base>
+{
+    for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
+        if (matches(*node)) {
+            return node;
+        }
+    }
+    for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
+        const Group_node* const group = dynamic_cast<const Group_node*>(node.get());
+        if ((group != nullptr) && group->is_open()) {
+            if (std::shared_ptr<erhe::Item_base> inner = find_graph_node(group->get_subgraph_nodes(), matches); inner) {
+                return inner;
+            }
         }
     }
     return {};
@@ -146,10 +167,8 @@ auto find_item_in_scene(Scene_root& scene_root, Predicate&& matches) -> std::sha
             if (matches(*graph_mesh)) {
                 return graph_mesh;
             }
-            for (const std::shared_ptr<Geometry_graph_node>& node : graph_mesh->nodes()) {
-                if (node && matches(*node)) {
-                    return node;
-                }
+            if (const std::shared_ptr<erhe::Item_base> node = find_graph_node(graph_mesh->nodes(), matches); node) {
+                return node;
             }
         }
     }

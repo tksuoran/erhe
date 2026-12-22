@@ -14,7 +14,7 @@ class Graph_node_drag_payload
 {
 public:
     char kind     [32]{}; // editor kind tag (Graph_editor_window_base::clipboard_kind())
-    char type_name[64]{}; // node factory type name (add_node_from_palette argument)
+    char type_name[260]{}; // node factory type name (add_node_from_palette argument)
     char label    [64]{}; // palette display label
 };
 

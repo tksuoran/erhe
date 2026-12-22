@@ -21,6 +21,7 @@ namespace editor {
 class App_context;
 class App_message_bus;
 class Graph_editor_node;
+class Group_node;
 class Graph_editor_window_base;
 class Shader_graph_node;
 
@@ -50,6 +51,7 @@ private:
     // of the global selection.
     void collect_graph_editor_selection();
     void graph_editor_node_properties(Graph_editor_window_base& window, const std::shared_ptr<Graph_editor_node>& node);
+    void group_value_rows            (const std::shared_ptr<Group_node>& group);
     void graph_editor_link_properties(Graph_editor_window_base& window, erhe::graph::Link* link);
 
     App_context&             m_context;

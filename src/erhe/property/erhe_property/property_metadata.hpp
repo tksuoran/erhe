@@ -139,7 +139,8 @@ public:
     Array_size           array_size    {Array_size::fixed}; // array rows: may the user add and remove elements
     std::string_view     label         {}; // row label; empty = the property name
     Visible_when         visible_when  {};
-    // Object properties (D28): the item type mask the row accepts as a
+    // Object properties (D28), and string properties that hold an item
+    // name: the item type mask the row accepts as a
     // drop / picker candidate (erhe::Item_type bits, opaque here), and
     // whether the row offers a clear button.
     uint64_t             reference_item_types{0};

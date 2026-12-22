@@ -228,7 +228,7 @@ void Graph_editor_node::properties_imgui(App_context& app_context)
     }
     const bool was_dirty_before_widgets = is_dirty();
     graph_parameter_rows_begin();
-    imgui();
+    properties_widgets();
     graph_parameter_rows_end();
     if (!was_dirty_before_widgets && is_dirty()) {
         m_parameter_edit_in_progress = true; // a widget changed a parameter this frame

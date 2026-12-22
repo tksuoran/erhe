@@ -481,6 +481,17 @@ graph that is no group a `group_input` outputs its default.
 `default` of the definition. A link wins over both. The values are the
 `values` object of the node's parameters; setting it replaces the whole set.
 
+Each such input is a property sub-object of the group node (`Group_value`,
+labelled by the pin; [property_system.md](../erhe/property_system.md)) with
+the one property `value`, whose computed default is that of the definition.
+Node Properties shows a row per input with the type's widget and the reset of
+every property row, and `set_item_property` reaches the values with
+`sub_object`. A linked input shows the value the link gives, read only. The
+node on the canvas shows the first six; the others are counted. A drag
+evaluates at every step and is one undo entry, in an entered group too. A
+`group_input` of these types edits its default on the node and in Node
+Properties.
+
 **Failed state.** A group node saves the names and types of its pins as
 `interface`. When the definition is missing, unreadable or has other pins than
 the saved interface or than the linked node, the node keeps its pins, links
@@ -559,8 +570,15 @@ old one and takes it only when it fits:
 - the groups around a reloaded instance become dirty and derive their state
   from the new subgraph.
 
-The next save of the file, or setting the path again, retries an outdated
-instance. A scene file holds the interface, links and values of an outdated
+The next save of the file, setting the path again, and the disconnect of a link
+of the instance retry an outdated instance (`Group_node::retry_definition()`).
+**Update Interface** (`Geometry_graph_window::update_group_interface()`), on an
+outdated instance that is not entered, removes the links that block it as one
+undo entry; the last disconnect takes the new definition. A link record keeps
+the definition an outdated end of the link worked with
+(`Graph_editor_node::capture_pin_state()`), so undo brings the links and the
+old definition back. When no link blocks, the retry alone suffices and makes no
+undo entry. A scene file holds the interface, links and values of an outdated
 instance and its path, not the old definition: after a load it is failed.
 Embed keeps the old definition.
 
@@ -569,15 +587,43 @@ and keep the current definition, and link records find pins that moved. A node,
 or a graph, that an undo brings back after its file was saved reloads the file
 before it evaluates.
 
-**Embed.** `Geometry_graph_window::embed_group()` (the Embed button beside the
-path) turns an instance of a file into an instance of an entry, as one undo
-entry. The definition the node works with and the entries of its `groups` join
-the table of the Graph Mesh, all named by content (`embed_group_asset()`), so a
-name the graph uses for another group is no conflict. A nested group named by
-`path` stays one. The node keeps its position, links and values, and its
-default name becomes the label of the group. Undo gives the file instance back,
-with the saved content when the file was saved since. A failed instance and one
-with an outdated group in its subgraph are refused.
+**Embed and Make Unique** give an instance an entry of its own, as one undo
+entry (`Geometry_graph_window::give_own_entry()`), at top level and in an
+entered group. The node keeps its position, links and values; its name
+follows the label when it was the default one. Undo gives the previous
+definition back, with the saved content when a file was saved since. A failed
+instance, one with unsaved edits and one with an outdated group in its subgraph
+are refused.
+
+- *Embed* (`embed_group()`) turns an instance of a file into one of an entry.
+  The definition the node works with and the entries of its `groups` join the
+  table of the level, all named by content (`embed_group_asset()`), so a name
+  the graph uses for another group is no conflict. A nested group named by
+  `path` stays one.
+- *Make Unique* (`make_group_unique()`) does the same for a file or an entry
+  and gives the copy a label no used group has ("Ball" becomes "Ball 2"). The
+  label is part of the content an entry is named by, so the copy and the
+  original stay two entries, also while everything else in them is equal, and an
+  edit of one does not reach the other. The groups nested in the two stay
+  shared.
+
+**Save As...**, beside Save in the row of an entered group, writes the group
+with its unsaved edits to another group file through
+`save_geometry_group_file()`, with its checks and its reload of the instances
+of that file. The entered instance stays what it is, and so do its unsaved
+edits. A group inside with unsaved edits, and the file of an entered group as
+the target, are refused.
+
+**Palette and context menu.** The palette category "Groups" lists, after
+`group`, `group_input` and `group_output`, the entries the shown level can use
+by label: those of the Graph Mesh, or of the group file the level belongs to.
+One whose last instance was removed stays until another group joins the table.
+An entry that contains the level is left out, and so is
+one that an edit replaced. Equal labels show the end of the entry name. The
+change of the entries or of the level invalidates the list
+(`note_geometry_groups_changed()`). The context menu of a group node holds Enter
+Group, Make Unique, Embed for a file instance and Update Interface for an
+outdated one; a refusal shows in the row above the canvas.
 
 **Entered groups.** The window enters a loaded group node by a double click on
 it and then edits the live subgraph of that instance, on the same canvas with
@@ -617,7 +663,7 @@ of the file from outside).
   joins the table that holds the entries of the level: that of the Graph Mesh,
   or the `groups` of the group file the level belongs to.
 - Display and ghost flags name nodes of the Graph Mesh and are not available
-  in a group. Embed is available at the top level.
+  in a group.
 
 *Save* (`save_geometry_group_edits()`) happens at a leave, and first saves the
 open groups inside. "Unsaved" compares the subgraph with the definition, so an
@@ -806,8 +852,10 @@ each pin's `multi_link` flag and, for a node that shows warnings, a
 `error` and `outdated` (the reason, else null).
 `geometry_graph_save_group_file` {path, asset} saves a group file and lists the
 instances with what each did, and `geometry_graph_embed_group` {node_id} embeds
-one ("Group files", "Embed"). `geometry_graph_group` {action: enter, leave, save,
-discard or status, node_id} is the MCP form of "Entered groups". `get_geometry_graph`
+one ("Embed and Make Unique"). `geometry_graph_group` {action, node_id, path} is
+the MCP form of "Entered groups" (enter, leave, save, discard, status), of Save As
+(`save_as` with `path`), Make Unique (`make_unique`) and Update Interface
+(`update_interface`). `get_geometry_graph`
 and the editing tools work on the level the window shows, which the reply gives
 as `level`: the entered groups, outermost first, each with `unsaved_edits`. `geometry_graph_add_group` adds an instance of a group asset given as
 JSON, `geometry_graph_add_node` with an entry name a further one, and
@@ -838,6 +886,9 @@ which nodes of a subgraph a change, an edit in flight and a release evaluate;
 undo across a save, embed;
 `group_edit`: enter, edits, save and leave at every level, undo and redo of each
 edit, group files, forced leaves, and a drag in the window;
+`group_convert`: instance values and their rows in Node Properties, Make Unique,
+Embed, Update Interface, the retry at a disconnect, Save As and the palette, at
+top level and in an entered group;
 `group_scene_inputs`: scene readers in groups; `group_usd`: the USD
 round trip, skipped by a build without USD),
 out-of-range parameter abuse, output physics edge cases, and screenshot
@@ -1054,6 +1105,7 @@ src/editor/geometry_graph/
         geometry_source_nodes             -- brush / scene-mesh geometry sources
         geometry_unary_operation_node     -- triangulate / normalize / reverse / repair
         group_nodes                       -- group input / output / group instance
+        group_value                       -- one instance value of a group node ("Instance values")
         instance_nodes                    -- distribute points / instance on points / realize
         join_geometry_node
         lattice_node                      -- doc/editor/lattice_deform_geometry_node.md

@@ -397,6 +397,21 @@ namespace {
     return make_json_content(result).dump();
 }
 
+[[nodiscard]] auto geometry_group_reload_json(const std::vector<Geometry_group_reload_result>& results) -> json
+{
+    json instances = json::array();
+    for (const Geometry_group_reload_result& result : results) {
+        instances.push_back(json{
+            {"graph_mesh", result.graph_mesh},
+            {"node_id",    result.node_id},
+            {"nested",     result.is_nested},
+            {"reloaded",   result.refusal.empty()},
+            {"refusal",    result.refusal.empty() ? json(nullptr) : json(result.refusal)}
+        });
+    }
+    return instances;
+}
+
 // The groups the window is in, outermost first; empty: it shows the graph of the Graph Mesh.
 [[nodiscard]] auto geometry_graph_level_json(Geometry_graph_window& window) -> json
 {
@@ -699,6 +714,27 @@ auto Mcp_server::action_geometry_graph_group(const json& args) -> std::string
     std::vector<std::shared_ptr<Group_node>> groups;
     window->get_entered_groups(groups);
     std::string refusal;
+    if ((action == "make_unique") || (action == "update_interface")) {
+        Geometry_graph_node* const found = find_geometry_graph_node(window->get_nodes(), node_id);
+        if (found == nullptr) {
+            return make_error_content("geometry_graph_group: " + action + " needs the 'node_id' of a group node of the shown graph");
+        }
+        const std::shared_ptr<Geometry_graph_node> node = std::dynamic_pointer_cast<Geometry_graph_node>(found->node_from_this());
+        const bool is_done = (action == "make_unique") ? window->make_group_unique(node, refusal) : window->update_group_interface(node, refusal);
+        if (!is_done) {
+            return make_error_content("geometry_graph_group: " + action + " refused: " + refusal + "; nothing was changed");
+        }
+        return make_json_content(geometry_graph_node_json(*node)).dump();
+    }
+    if (action == "save_as") {
+        const std::string                         path = args.value("path", std::string{});
+        std::vector<Geometry_group_reload_result> results;
+        refusal = window->save_group_as(path, results);
+        if (!refusal.empty()) {
+            return make_error_content("geometry_graph_group: save_as refused: " + refusal + "; nothing was written");
+        }
+        return make_json_content({{"path", path}, {"instances", geometry_group_reload_json(results)}}).dump();
+    }
     if (action == "enter") {
         Geometry_graph_node* const node = find_geometry_graph_node(window->get_nodes(), node_id);
         if (node == nullptr) {
@@ -725,7 +761,7 @@ auto Mcp_server::action_geometry_graph_group(const json& args) -> std::string
     } else if (action == "discard") {
         refusal = window->discard_group();
     } else if (action != "status") {
-        return make_error_content("geometry_graph_group: 'action' must be enter, leave, save, discard or status");
+        return make_error_content("geometry_graph_group: 'action' must be enter, leave, save, save_as, discard, make_unique, update_interface or status");
     }
     if (!refusal.empty()) {
         return make_error_content("geometry_graph_group: " + action + " refused: " + refusal);
@@ -747,17 +783,7 @@ auto Mcp_server::action_geometry_graph_save_group_file(const json& args) -> std:
     if (const std::string refusal = save_geometry_group_file(m_context, path, args["asset"], results); !refusal.empty()) {
         return make_error_content("geometry_graph_save_group_file: refused: " + refusal + "; the file and its instances are unchanged");
     }
-    json instances = json::array();
-    for (const Geometry_group_reload_result& result : results) {
-        instances.push_back(json{
-            {"graph_mesh", result.graph_mesh},
-            {"node_id",    result.node_id},
-            {"nested",     result.is_nested},
-            {"reloaded",   result.refusal.empty()},
-            {"refusal",    result.refusal.empty() ? json(nullptr) : json(result.refusal)}
-        });
-    }
-    return make_json_content({{"path", path}, {"instances", instances}}).dump();
+    return make_json_content({{"path", path}, {"instances", geometry_group_reload_json(results)}}).dump();
 }
 
 auto Mcp_server::action_geometry_graph_remove_node(const json& args) -> std::string

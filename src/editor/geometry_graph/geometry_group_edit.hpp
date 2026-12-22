@@ -7,9 +7,11 @@
 #include <nlohmann/json.hpp>
 
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -19,6 +21,7 @@ class App_context;
 class Embedded_group;
 class Geometry_graph_level;
 class Geometry_graph_node;
+class Geometry_graph_window;
 class Geometry_group_interface;
 class Graph_mesh;
 class Group_definition;
@@ -35,6 +38,8 @@ public:
     std::shared_ptr<const nlohmann::json>           json;      // as the asset saves it, without "interface" and, for a nested entry, "type"
     std::shared_ptr<Group_definition>               nested;    // of an instance of an entry
     std::shared_ptr<const Geometry_group_interface> file_pins; // of an instance of a file; not compared
+    // What the live instance worked with, which an outdated one needs for its links and a file one for its bytes; not compared.
+    std::shared_ptr<const Geometry_group_definition> built;
 };
 
 // One state of a group definition. Immutable once shared; the states of successive edits share the unchanged nodes.
@@ -76,6 +81,14 @@ public:
     std::shared_ptr<Group_definition>              file;       // null: a Graph Mesh
     std::vector<std::shared_ptr<Group_definition>> definitions;
 };
+
+void for_each_geometry_graph_window(App_context& context, const std::function<void(Geometry_graph_window&)>& visit);
+
+// The entries a level may use changed: the palettes list them again when they are next drawn.
+void note_geometry_groups_changed(App_context& context);
+
+// Whether the entry is what a group was before an edit, and no group is now.
+[[nodiscard]] auto is_superseded_geometry_group(const Geometry_graph_level& level, std::string_view entry_name) -> bool;
 
 // Opens the group for editing, content that is held as unsaved edits; returns the refusal, else empty.
 [[nodiscard]] auto open_geometry_group(App_context& context, Group_node& group) -> std::string;

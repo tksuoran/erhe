@@ -1148,7 +1148,10 @@ table, see D2a), and references to other objects (D28).
     the scene's prims for a node-typed reference
     (`collect_reference_candidates`, a caller-owned scratch cleared after
     the draw) - and a clear button when `show_clear_button` holds; it
-    commits on selection like the enumeration combo.
+    commits on selection like the enumeration combo. A string property with
+    `reference_item_types` holds the name of an item: its row is the same
+    picker and writes the name, and a name no candidate has stays, shown as
+    unresolved.
   - Weak kind. `Weak_object_reference` (`Property_type::weak_object`,
     spelled `weak object` in text) holds a
     `std::weak_ptr<Dependency_object>` instead, for a reference whose

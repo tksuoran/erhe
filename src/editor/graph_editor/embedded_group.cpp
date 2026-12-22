@@ -202,6 +202,12 @@ auto make_embedded_group_name(const std::string_view prefix, const json& asset) 
     return fmt::format("{}{}", prefix, hash.substr(0, 16));
 }
 
+auto get_embedded_group_label(const Embedded_group& group) -> std::string
+{
+    const nlohmann::json::const_iterator label = group.asset.find("label");
+    return ((label != group.asset.end()) && label->is_string()) ? label->get<std::string>() : std::string{};
+}
+
 auto embedded_group_json(const Embedded_group& group) -> json
 {
     return json{{"name", group.name}, {"asset", group.asset}};

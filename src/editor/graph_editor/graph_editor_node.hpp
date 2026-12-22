@@ -9,6 +9,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,6 +39,13 @@ public:
     std::string      node;  // the foreign node's flattened path; empty: not imported
     std::string      type;  // the foreign node's type
     std::vector<int> ports; // the foreign output port of each output slot, -1 for none
+};
+
+// Graph_editor_node::capture_pin_state()
+class Graph_pin_state
+{
+public:
+    virtual ~Graph_pin_state() noexcept = default;
 };
 
 class Graph_editor_node : public erhe::graph::Node
@@ -77,6 +85,8 @@ public:
 
     // Node content widgets. Concrete nodes override; the base is empty.
     virtual void imgui();
+    // The widgets of the "Parameters" row of Node Properties.
+    virtual void properties_widgets() { imgui(); }
 
     // Node Properties window content for the parameters that are NOT
     // registered properties (Asset_reference combos, stats text) on a node
@@ -146,6 +156,10 @@ public:
     [[nodiscard]] auto get_source() const -> const Graph_node_source& { return m_source; }
     void set_source(const Graph_node_source& source) { m_source = source; }
     virtual void read_parameters (const nlohmann::json& in);
+
+    // For the undo of a removed link when a node's pins depend on its links (an outdated group instance); null: they do not.
+    [[nodiscard]] virtual auto capture_pin_state() const -> std::shared_ptr<const Graph_pin_state> { return {}; }
+    virtual void restore_pin_state(const Graph_pin_state&) {}
 
     // Parameter undo support. The committed state is the write_parameters() JSON
     // dump the next parameter operation uses as its "before" side; node_editor()

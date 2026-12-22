@@ -166,6 +166,8 @@ public:
 
     // Title row fill of a node: the color of its palette category (IM_COL32), 0 for a type outside the palette.
     [[nodiscard]] auto get_node_header_color(const Graph_editor_node& node) -> unsigned int;
+    // The palette entry whose color a node has: its own type, unless the type is one of a changing set.
+    [[nodiscard]] virtual auto get_palette_type_name(const Graph_editor_node& node) const -> const std::string&;
 
 protected:
 

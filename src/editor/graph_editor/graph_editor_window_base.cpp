@@ -178,8 +178,13 @@ auto Graph_editor_window_base::get_node_header_color(const Graph_editor_node& no
             }
         }
     }
-    const auto i = m_node_header_colors.find(node.get_factory_type_name());
+    const auto i = m_node_header_colors.find(get_palette_type_name(node));
     return (i != m_node_header_colors.end()) ? i->second : 0u;
+}
+
+auto Graph_editor_window_base::get_palette_type_name(const Graph_editor_node& node) const -> const std::string&
+{
+    return node.get_factory_type_name();
 }
 
 void Graph_editor_window_base::add_all_palette_nodes()

@@ -90,7 +90,8 @@ public:
 // Whether the property groups of an object's rows have their header.
 enum class Property_row_headers : unsigned int {
     shown = 0,
-    hidden     // the rows alone: a small window that shows one sub-object, whose enclosing group names it
+    hidden,    // the rows alone: a small window that shows one sub-object, whose enclosing group names it
+    sub_object // the rows alone, labelled by the sub-object: one row among those of other sub-objects of the item
 };
 
 class Dependency_property_rows
@@ -127,7 +128,7 @@ public:
 
 private:
     void draw_rows(Property_editor& editor, Property_row_headers headers);
-    void row(Property_editor& editor, const erhe::property::Dependency_property& property);
+    void row(Property_editor& editor, const erhe::property::Dependency_property& property, Property_row_headers headers);
 
     // The Dependency_object row i reads and writes: item i itself, or its
     // m_sub_object (null when the sub-object no longer exists).

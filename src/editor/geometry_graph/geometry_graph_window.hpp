@@ -10,6 +10,7 @@
 #include "config/generated/preview_edge_lines_config.hpp"
 #include "erhe_asset_store/key.hpp"
 #include "erhe_imgui/imgui_window.hpp"
+#include "erhe_message_bus/message_bus.hpp"
 
 #include <nlohmann/json_fwd.hpp>
 
@@ -51,8 +52,18 @@ class Geometry_graph_level;
 class Geometry_graph_node;
 class Graph_mesh;
 class Group_node;
+class Geometry_group_file_chosen_message;
 class Scene_root;
 class Sdf_raymarch_renderer;
+
+// What a group node offers in its context menu (doc/editor/geometry_nodes.md "Groups").
+enum class Geometry_group_action : unsigned int
+{
+    enter = 0,
+    embed,
+    make_unique,
+    update_interface
+};
 
 enum class Evaluation_state : int
 {
@@ -135,6 +146,16 @@ public:
     // Makes a file instance one of an entry of its own graph: the definition it works with, and the entries that
     // nests, join the graph's table under content names. One undo entry; false with out_refusal.
     auto embed_group     (const std::shared_ptr<Geometry_graph_node>& node, std::string& out_refusal) -> bool;
+    // Gives the instance a copy of its group: as Embed, and as an entry with a label of its own.
+    auto make_group_unique(const std::shared_ptr<Geometry_graph_node>& node, std::string& out_refusal) -> bool;
+    // An outdated instance takes its group as it is now; the links that kept it from that go. One undo entry.
+    auto update_group_interface(const std::shared_ptr<Geometry_graph_node>& node, std::string& out_refusal) -> bool;
+    // The action as the user asks for it: each window that shows the node tells a refusal.
+    void run_group_action(const std::shared_ptr<Group_node>& node, Geometry_group_action action);
+    // Writes the shown group with its unsaved edits to another file; the entered instance stays what it is.
+    auto save_group_as(const std::string& path, std::vector<Geometry_group_reload_result>& out_results) -> std::string;
+    void note_groups_changed(); // the palette lists the groups again
+    [[nodiscard]] auto shows_node(const Geometry_graph_node& node) -> bool;
     // Entered groups (doc/editor/geometry_nodes.md "Entered groups"): the window edits the live subgraph of a group
     // node of the level it shows. The three return the refusal, else empty.
     auto enter_group(const std::shared_ptr<Geometry_graph_node>& node) -> std::string;
@@ -253,7 +274,18 @@ private:
     // Implements Graph_editor_window_base: fills the palette with the geometry
     // node set, and spawns a chosen type through the factory + undoable insert.
     void build_palette   () override;
+    void update_palette_groups();
     void add_node_from_palette(const std::string& type_name, const ImVec2* spawn_position) override;
+    [[nodiscard]] auto get_palette_type_name(const Graph_editor_node& node) const -> const std::string& override;
+    void node_context_menu_extra_items(std::size_t node_id) override;
+    enum class Own_entry : unsigned int
+    {
+        embedded = 0, // the group as it is
+        unique        // with a label no other group of the graph has
+    };
+    auto give_own_entry(const std::shared_ptr<Geometry_graph_node>& node, Own_entry own_entry, std::string& out_refusal) -> bool;
+    void show_save_as_dialog();
+    void on_group_file_chosen(const Geometry_group_file_chosen_message& message);
     // Implements the Graph_editor_window_base clipboard hooks (Cut / Copy /
     // Paste / Duplicate in the canvas context menus and shortcuts).
     [[nodiscard]] auto clipboard_kind() const -> const char* override;
@@ -396,6 +428,8 @@ private:
     };
     std::vector<Entered_level>                        m_entered_levels; // outermost first
     std::shared_ptr<Geometry_graph_level>             m_level;
+    bool                                              m_palette_groups_listed{false}; // the palette has the groups of m_level
+    erhe::message_bus::Subscription<Geometry_group_file_chosen_message> m_file_chosen_subscription;
     std::string                                       m_level_notice;   // the last refused enter, save, leave or discard, for the breadcrumb row
     const Graph_mesh*                                 m_announced_graph{nullptr}; // compared, never read
     bool                                              m_drawn{false};

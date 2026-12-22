@@ -1,6 +1,7 @@
 #pragma once
 
 #include "editor_log.hpp"
+#include "graph_editor/graph_editor_node.hpp"
 #include "operations/operation.hpp"
 
 #include "erhe_graph/link.hpp"
@@ -13,6 +14,7 @@
 
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace editor {
@@ -118,12 +120,24 @@ public:
     Graph_pin_record       source_pin;
     Graph_pin_record       sink_pin;
     Graph_link_routing     routing;
+    std::shared_ptr<const Graph_pin_state> source_state; // null: the pins of the node do not depend on its links
+    std::shared_ptr<const Graph_pin_state> sink_state;
 
     // Resolves both pins; false, with the reason logged, when a node no longer has the recorded pin.
     [[nodiscard]] auto resolve(const char* label, erhe::graph::Pin*& out_source, erhe::graph::Pin*& out_sink) const -> bool
     {
         out_source = resolve_graph_pin_record(source_node->get_output_pins(), source_pin);
         out_sink   = resolve_graph_pin_record(sink_node  ->get_input_pins (), sink_pin);
+        if constexpr (std::is_base_of_v<Graph_editor_node, NodeT>) {
+            if ((out_source == nullptr) && source_state) {
+                source_node->restore_pin_state(*source_state); // the pin went when the link did
+                out_source = resolve_graph_pin_record(source_node->get_output_pins(), source_pin);
+            }
+            if ((out_sink == nullptr) && sink_state) {
+                sink_node->restore_pin_state(*sink_state);
+                out_sink = resolve_graph_pin_record(sink_node->get_input_pins(), sink_pin);
+            }
+        }
         if ((out_source != nullptr) && (out_sink != nullptr)) {
             return true;
         }
@@ -143,6 +157,10 @@ template <typename NodeT>
     record.sink_pin    = make_graph_pin_record(*sink_pin);
     record.source_node = std::dynamic_pointer_cast<NodeT>(source_pin->get_owner_node()->node_from_this());
     record.sink_node   = std::dynamic_pointer_cast<NodeT>(sink_pin  ->get_owner_node()->node_from_this());
+    if constexpr (std::is_base_of_v<Graph_editor_node, NodeT>) {
+        record.source_state = record.source_node ? record.source_node->capture_pin_state() : std::shared_ptr<const Graph_pin_state>{};
+        record.sink_state   = record.sink_node   ? record.sink_node  ->capture_pin_state() : std::shared_ptr<const Graph_pin_state>{};
+    }
     const erhe::graph::Link* const link = find_graph_link(source_pin, sink_pin);
     if (link != nullptr) {
         record.routing = get_graph_link_routing(*link);
@@ -365,9 +383,8 @@ private:
         erhe::graph::Pin* source_pin = nullptr;
         erhe::graph::Pin* sink_pin   = nullptr;
         if (m_link.resolve(Traits::label, source_pin, sink_pin)) {
-            const erhe::graph::Link* const link = find_graph_link(source_pin, sink_pin);
-            if (link != nullptr) {
-                m_link.routing = get_graph_link_routing(*link); // edited since the connection was made
+            if (find_graph_link(source_pin, sink_pin) != nullptr) {
+                m_link = make_graph_link_record<Node>(source_pin, sink_pin); // its routing and nodes may have changed since
             }
             m_window.disconnect_pins(*m_asset, source_pin, sink_pin);
         }

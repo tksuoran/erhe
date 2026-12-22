@@ -7,6 +7,8 @@
 #include "app_message_bus.hpp"
 #include "developer/rendergraph_window.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
+#include "geometry_graph/nodes/group_nodes.hpp"
+#include "geometry_graph/nodes/group_value.hpp"
 #include "graph_editor/graph_editor_node.hpp"
 #include "items.hpp"
 #include "scene/scene_root.hpp"
@@ -292,6 +294,9 @@ void Node_properties_window::graph_editor_node_properties(Graph_editor_window_ba
     }
     // The name, the node layout and the kind's registered parameters (D27).
     m_dependency_rows.add_rows(m_property_editor, std::vector<std::shared_ptr<erhe::Item_base>>{node});
+    if (const std::shared_ptr<Group_node> group = std::dynamic_pointer_cast<Group_node>(node); group) {
+        group_value_rows(group);
+    }
     if (node->get_property_owner_type() == Graph_editor_node::property_owner_type()) { // a kind without parameter properties
         m_property_editor.add_entry(Property_row_id::graph_parameters, "Parameters", [this, node]() {
             node->properties_imgui(m_context);
@@ -303,6 +308,30 @@ void Node_properties_window::graph_editor_node_properties(Graph_editor_window_ba
     }
 
     m_property_editor.pop_group();
+}
+
+void Node_properties_window::group_value_rows(const std::shared_ptr<Group_node>& group)
+{
+    const std::vector<Geometry_group_pin>& inputs = group->get_group_pins().inputs;
+    for (std::size_t slot = 0, end = inputs.size(); slot < end; ++slot) {
+        const std::optional<std::size_t> value_index = group->get_value_index(slot);
+        if (!value_index.has_value()) {
+            continue; // no value: its payload comes over a link
+        }
+        if (group->get_input_pins().at(slot).get_links().empty()) {
+            m_dependency_rows.add_sub_object_rows(m_property_editor, group, value_index.value(), Property_row_headers::sub_object);
+            continue;
+        }
+        m_property_editor.add_entry(
+            {Property_row_id::graph_group_input, slot}, std::string{inputs[slot].name},
+            [group, slot, key = inputs[slot].key]() {
+                if (slot < group->get_input_pins().size()) {
+                    group_payload_imgui("linked: ", key, group->accumulate_input_from_links(slot));
+                }
+            },
+            "The link gives the value; without it the input has the value of this instance again"
+        );
+    }
 }
 
 void Node_properties_window::graph_editor_link_properties(Graph_editor_window_base& window, erhe::graph::Link* link)

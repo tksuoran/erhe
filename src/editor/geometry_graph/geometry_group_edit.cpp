@@ -228,6 +228,8 @@ using Node_equality = bool (*)(const Group_content_node& lhs, const Group_conten
         const std::map<std::string, Group_content_node>::const_iterator old = before->nodes.find(key);
         if ((old == before->nodes.end()) || !is_same_node(old->second, node)) {
             result.nodes.insert_or_assign(key, node);
+        } else if (const std::map<std::string, Group_content_node>::iterator kept = result.nodes.find(key); kept != result.nodes.end()) {
+            kept->second.built = node.built; // the links that come back may need it
         }
     }
     std::erase_if(result.links, [&](const json& link) { return has_link(before->links, link) && !has_link(after->links, link); });
@@ -641,7 +643,7 @@ void update_instances(const Group_definitions& definitions)
         refusal = fmt::format("the graph would instantiate more than {} nodes", embedded_group_max_instantiated_nodes);
     }
     if (refusal.empty()) {
-        graph_mesh.set_embedded_groups(std::move(new_table));
+        graph_mesh.set_embedded_groups(std::move(new_table)); // publish() tells the palettes
     }
     return refusal;
 }
@@ -742,6 +744,7 @@ void update_instances(const Group_definitions& definitions)
     definition->entry_content = definition->content;
     definition->held_reason.clear();
     update_instances(*definitions);
+    note_geometry_groups_changed(context);
     return {};
 }
 
@@ -805,6 +808,25 @@ void apply_to_subgraph(App_context& context, Group_node& group, const Group_cont
             level.graph().disconnect(link);
         }
     }
+    // A link on a pin the group no longer has comes back with the definition the instance worked with then.
+    const auto restore_linked_pins = [&to](const std::string& key, const Group_content_node& content_node, Geometry_graph_node& node) {
+        Group_node* const nested = dynamic_cast<Group_node*>(&node);
+        if ((nested == nullptr) || !content_node.built) {
+            return;
+        }
+        const auto lacks_pin = [&nested, &key](const json& link, const char* const node_name, const char* const slot_name, const std::vector<Geometry_group_pin>& pins) {
+            return
+                (link[node_name] == key) && link[slot_name].is_string() &&
+                std::ranges::none_of(pins, [&link, slot_name](const Geometry_group_pin& pin) { return pin.name == link[slot_name].get_ref<const std::string&>(); });
+        };
+        if (std::ranges::any_of(to.links, [&](const json& link) {
+            return
+                lacks_pin(link, "source_node", "source_slot", nested->get_group_pins().outputs) ||
+                lacks_pin(link, "sink_node",   "sink_slot",   nested->get_group_pins().inputs);
+        })) {
+            nested->switch_definition(*content_node.built, content_node.nested);
+        }
+    };
     for (const auto& [key, content_node] : from.nodes) {
         if (!to.nodes.contains(key) && nodes.contains(key)) {
             level.erase_node(nodes.at(key));
@@ -814,11 +836,14 @@ void apply_to_subgraph(App_context& context, Group_node& group, const Group_cont
     for (const std::string& key : to.order) {
         const Group_content_node& content_node = to.nodes.at(key);
         const std::map<std::string, Group_content_node>::const_iterator old = from.nodes.find(key);
+        const std::map<std::string, std::shared_ptr<Geometry_graph_node>>::const_iterator known = nodes.find(key);
         if ((old != from.nodes.end()) && is_same_node(old->second, content_node)) {
+            if (known != nodes.end()) {
+                restore_linked_pins(key, content_node, *known->second);
+            }
             continue;
         }
         const json parameters = content_node.json->value("parameters", json::object());
-        const std::map<std::string, std::shared_ptr<Geometry_graph_node>>::const_iterator known = nodes.find(key);
         if (known == nodes.end()) {
             Embedded_group_table groups;
             std::string          refusal;
@@ -836,13 +861,18 @@ void apply_to_subgraph(App_context& context, Group_node& group, const Group_cont
             if (const std::shared_ptr<Group_node> nested = as_group(node); nested && content_node.nested) {
                 nested->set_group_definition(content_node.nested);
             }
+            restore_linked_pins(key, content_node, *node);
             nodes[key] = node;
             continue;
         }
         Geometry_graph_node& node = *known->second;
-        if (const std::shared_ptr<Group_node> nested = as_group(known->second); nested && content_node.nested && (nested->get_group_definition() != content_node.nested)) {
-            nested->set_definition(Geometry_group_definition{.path = {}, .entry = content_node.nested->entry, .file = {}}); // the links that change follow below
-            nested->set_group_definition(content_node.nested);
+        if (const std::shared_ptr<Group_node> nested = as_group(known->second); nested) { // the links that change follow below
+            if (content_node.nested && (nested->get_group_definition() != content_node.nested)) {
+                nested->switch_definition(Geometry_group_definition{.path = {}, .entry = content_node.nested->entry, .file = {}}, content_node.nested);
+            } else if (!content_node.nested && content_node.built && nested->is_entry_instance()) {
+                nested->switch_definition(*content_node.built, {}); // an instance of a file again
+            }
+            restore_linked_pins(key, content_node, *nested);
         }
         if (old->second.json->value("parameters", json::object()) != parameters) {
             node.read_parameters(parameters);
@@ -868,6 +898,21 @@ void apply_to_subgraph(App_context& context, Group_node& group, const Group_cont
         link->set_mid_points({});
         link->set_curve_params({});
         static_cast<void>(read_graph_link_layout(*link, link_json)); // written by this editor
+    }
+    for (const std::shared_ptr<Geometry_graph_node>& node : level.nodes()) {
+        const std::shared_ptr<Group_node> nested = as_group(node);
+        const std::map<std::string, Group_content_node>::const_iterator content_node = to.nodes.find(node->get_content_key());
+        if (!nested || (content_node == to.nodes.end())) {
+            continue;
+        }
+        // The links are those of the content now: an outdated instance may follow its group, one that went back is outdated again.
+        const std::shared_ptr<Group_definition>& definition = content_node->second.nested;
+        const bool is_behind = definition && nested->get_embedded_group() && (nested->get_embedded_group()->name != definition->entry->name);
+        if (is_behind) {
+            static_cast<void>(nested->replace_definition(Geometry_group_definition{.path = {}, .entry = definition->entry, .file = {}}, Lost_link_policy::keep_definition));
+        } else {
+            static_cast<void>(nested->retry_definition());
+        }
     }
     std::vector<std::shared_ptr<Geometry_graph_node>>& level_nodes = level.nodes();
     std::ranges::stable_sort(level_nodes, {}, [&to](const std::shared_ptr<Geometry_graph_node>& node) {
@@ -967,6 +1012,29 @@ private:
 
 } // anonymous namespace
 
+void for_each_geometry_graph_window(App_context& context, const std::function<void(Geometry_graph_window&)>& visit)
+{
+    for_each_window(context, visit);
+}
+
+void note_geometry_groups_changed(App_context& context)
+{
+    for_each_window(context, [](Geometry_graph_window& window) { window.note_groups_changed(); });
+}
+
+auto is_superseded_geometry_group(const Geometry_graph_level& level, const std::string_view entry_name) -> bool
+{
+    const std::shared_ptr<Group_definitions> definitions = find_level_definitions(level);
+    if (!definitions || find_definition(*definitions, entry_name)) {
+        return false;
+    }
+    return std::ranges::any_of(definitions->definitions, [entry_name](const std::shared_ptr<Group_definition>& definition) {
+        return std::ranges::any_of(definition->made, [entry_name](const std::pair<std::shared_ptr<const Group_content>, std::shared_ptr<const Embedded_group>>& made) {
+            return made.second->name == entry_name;
+        });
+    });
+}
+
 auto is_same_content(const Group_content& lhs, const Group_content& rhs) -> bool
 {
     return (&lhs == &rhs) || is_equal_content(lhs, rhs, is_same_node);
@@ -996,6 +1064,12 @@ auto capture_geometry_group(const Group_node& group, const std::shared_ptr<const
         }
         pins.push_back((nested != nullptr) ? &nested->get_group_pins() : nullptr);
         const std::map<std::string, Group_content_node>::const_iterator old = previous->nodes.find(key);
+        if (nested != nullptr) {
+            const Geometry_group_definition built = nested->get_definition();
+            const std::shared_ptr<const Geometry_group_definition> old_built = (old != previous->nodes.end()) ? old->second.built : std::shared_ptr<const Geometry_group_definition>{};
+            const bool is_kept = old_built && (old_built->path == built.path) && (old_built->entry == built.entry) && (old_built->file == built.file);
+            content_node.built = is_kept ? old_built : std::make_shared<const Geometry_group_definition>(built);
+        }
         content_node.json = ((old != previous->nodes.end()) && (*old->second.json == node_json)) ? old->second.json : std::make_shared<const json>(std::move(node_json));
         content->nodes.emplace(key, std::move(content_node));
         content->order.push_back(key);

@@ -477,11 +477,11 @@ void Dependency_property_rows::draw_rows(Property_editor& editor, const Property
     );
     // Ungrouped rows first, then each group in order of first appearance.
     for (const Dependency_property* property : properties) {
-        if (property->get_metadata(owner_type).ui.group.empty() || (headers == Property_row_headers::hidden)) {
-            row(editor, *property);
+        if (property->get_metadata(owner_type).ui.group.empty() || (headers != Property_row_headers::shown)) {
+            row(editor, *property, headers);
         }
     }
-    if (headers == Property_row_headers::hidden) {
+    if (headers != Property_row_headers::shown) {
         return;
     }
     // The groups in the user's persisted order (Property_group_states): a
@@ -531,7 +531,7 @@ void Dependency_property_rows::draw_rows(Property_editor& editor, const Property
         editor.push_group(Property_row_key{Property_row_key::Kind::property_group, group_id}, std::string{group}, editor.get_group_indent(), group_states);
         for (const Dependency_property* grouped : properties) {
             if (grouped->get_metadata(owner_type).ui.group == group) {
-                row(editor, *grouped);
+                row(editor, *grouped, headers);
             }
         }
         if (!m_sub_object.has_value()) {
@@ -819,7 +819,7 @@ void append_metadata_tooltip(std::string& tooltip, const Dependency_property& pr
 
 } // anonymous namespace
 
-void Dependency_property_rows::row(Property_editor& editor, const Dependency_property& property)
+void Dependency_property_rows::row(Property_editor& editor, const Dependency_property& property, const Property_row_headers headers)
 {
     const erhe::Item_base&                    first_item = *m_items->front();
     const erhe::property::Dependency_object&  first      = *target(0);
@@ -831,7 +831,10 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
     const std::optional<std::string_view> expression = first.get_expression(property);
     const bool             differs_from_default = first.has_local_value(property) && !(first.get_value(property) == first.get_default_value(property));
     const std::string      qualified            = erhe::property::Property_registry::get().qualified_name(first, property);
-    const std::string_view label_text           = metadata.ui.label.empty() ? std::string_view{qualified} : metadata.ui.label;
+    const std::string      sub_object_label     = (headers == Property_row_headers::sub_object) ? first_item.get_property_sub_object_label(m_sub_object.value()) : std::string{};
+    const std::string_view label_text           =
+        !sub_object_label.empty()  ? std::string_view{sub_object_label} :
+        metadata.ui.label.empty() ? std::string_view{qualified}        : metadata.ui.label;
     std::string label = expression.has_value()
         ? std::string{"= "} + std::string{label_text}
         : differs_from_default ? std::string{"* "} + std::string{label_text} : std::string{label_text};
@@ -888,7 +891,7 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
     // read at a glance - the tooltip names the source in words.
     const uint32_t c_property_row_label_color = label_color(first.get_value_source(property), metadata.bridge.is_bound());
     editor.add_entry(
-        Property_row_key{Property_row_key::Kind::property, property.get_index()},
+        Property_row_key{Property_row_key::Kind::property, property.get_index(), m_sub_object.has_value() ? (m_sub_object.value() + 1) : 0}, // sub-objects have equal properties
         std::move(label),
         [this, items = m_items, sub_object = m_sub_object, &property, &metadata, sealed]() {
             m_items      = items; // this row's items, bound for this lambda only
@@ -1257,6 +1260,27 @@ auto Dependency_property_rows::draw_widget(
             return changed;
         }
         case Property_type::string: {
+            if (ui.reference_item_types != 0) { // the name of an item: picked, and dropped, as an object property is
+                immediate = true;
+                const std::string current_name = any_mixed ? std::string{} : std::get<std::string>(value);
+                collect_reference_candidates(m_context, *m_items->front(), ui.reference_item_types, m_reference_candidates);
+                const std::vector<std::shared_ptr<erhe::Item_base>>::const_iterator named = std::find_if(
+                    m_reference_candidates.begin(), m_reference_candidates.end(),
+                    [&current_name](const std::shared_ptr<erhe::Item_base>& item) { return item->get_name() == current_name; }
+                );
+                std::shared_ptr<erhe::Item_base> current = (named != m_reference_candidates.end()) ? *named : std::shared_ptr<erhe::Item_base>{};
+                m_text_scratch = current_name.empty() ? std::string{"(none)"} : fmt::format("(unresolved: {})", current_name);
+                Item_reference_options options;
+                options.candidates        = m_reference_candidates;
+                options.show_clear_button = ui.show_clear_button;
+                options.none_text         = any_mixed ? "(mixed)" : m_text_scratch.c_str();
+                const bool changed = item_reference_imgui(m_context, "##", current, ui.reference_item_types, options);
+                m_reference_candidates.clear(); // strong references must not outlive the draw
+                if (changed) {
+                    value = current ? current->get_name() : std::string{};
+                }
+                return changed;
+            }
             if (any_mixed && (m_edit_property != &property)) {
                 m_text_scratch.clear();
             } else if (!any_mixed) {

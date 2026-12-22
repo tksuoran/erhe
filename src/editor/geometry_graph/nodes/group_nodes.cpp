@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/group_nodes.hpp"
+#include "geometry_graph/nodes/group_value.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 
 #include "app_context.hpp"
@@ -298,38 +299,16 @@ Group_input_node::Group_input_node(App_context& context)
 void Group_input_node::imgui()
 {
     Group_interface_node::imgui();
-    const Geometry_payload& payload = get_output(0); // in an entered group what its instance hands in
-    graph_text_line();
-    switch (get_group_pin().key) {
-        case Geometry_pin_key::float_value: ImGui::Text("Value: %.3f", payload.get_float()); break;
-        case Geometry_pin_key::int_value:   ImGui::Text("Value: %d", payload.get_int()); break;
-        case Geometry_pin_key::bool_value:  ImGui::Text("Value: %s", payload.get_bool() ? "true" : "false"); break;
-        case Geometry_pin_key::vec3_value: {
-            const glm::vec3 value = payload.get_vec3();
-            ImGui::Text("Value: %.3f %.3f %.3f", value.x, value.y, value.z);
-            break;
+    const Geometry_group_pin& pin = get_group_pin();
+    if (is_geometry_group_value_type(pin.key)) {
+        graph_parameter_row("Default");
+        if (const std::optional<nlohmann::json> value = group_value_imgui(*this, pin.key, pin.default_value); value.has_value()) {
+            read_parameters(nlohmann::json{{"default", value.value()}});
+            m_parameter_edit_in_progress = true; // also when an evaluation of the node waited
         }
-        case Geometry_pin_key::vec4_value: {
-            const glm::vec4 value = payload.get_vec4();
-            ImGui::Text("Value: %.3f %.3f %.3f %.3f", value.x, value.y, value.z, value.w);
-            break;
-        }
-        case Geometry_pin_key::material: {
-            const std::shared_ptr<erhe::primitive::Material> material = payload.get_material();
-            ImGui::Text("Value: %s", material ? material->get_name().c_str() : "(none)");
-            break;
-        }
-        case Geometry_pin_key::geometry: {
-            const std::shared_ptr<erhe::geometry::Geometry> geometry = payload.get_geometry();
-            if (geometry) {
-                ImGui::Text("Vertices: %u Facets: %u", geometry->get_mesh().vertices.nb(), geometry->get_mesh().facets.nb());
-            } else {
-                ImGui::TextUnformatted("(no geometry)");
-            }
-            break;
-        }
-        default: ImGui::TextUnformatted(payload.has_value() ? "(has a value)" : "(no value)"); break;
     }
+    graph_text_line();
+    group_payload_imgui("Value: ", pin.key, get_output(0)); // in an entered group what its instance hands in
 }
 
 void Group_input_node::set_group_value(const Geometry_payload& value)
@@ -507,9 +486,87 @@ void Group_node::set_definition(const Geometry_group_definition& definition)
     }
     forget_changed_definition();
     update_committed_parameters();
+    note_groups_changed();
     if (definition.file && is_geometry_group_file_saved_since(m_path, definition.file->save_serial)) {
         m_reload_pending = true;
     }
+}
+
+void Group_node::switch_definition(const Geometry_group_definition& definition, const std::shared_ptr<Group_definition>& group_definition)
+{
+    const bool is_named_by_label = (get_name() == "Group") || (!m_label.empty() && (get_name() == m_label));
+    set_definition(definition);
+    set_group_definition(group_definition);
+    if (is_named_by_label) {
+        set_name((m_entry && !m_label.empty()) ? m_label : std::string{"Group"});
+    }
+    update_enclosing_groups();
+}
+
+auto Group_node::get_current_definition() const -> Geometry_group_definition
+{
+    return Geometry_group_definition{.path = m_path, .entry = (m_entry && m_group_definition) ? m_group_definition->entry : m_entry, .file = {}};
+}
+
+auto Group_node::retry_definition() -> std::string
+{
+    return m_outdated_reason.empty() ? std::string{} : replace_definition(get_current_definition(), Lost_link_policy::keep_definition);
+}
+
+auto Group_node::find_blocking_links(std::vector<erhe::graph::Link*>& out_links) -> std::string
+{
+    out_links.clear();
+    Group_node probe{m_context};
+    probe.set_enclosing_group(get_enclosing_group()); // what fails only in this group fails here too
+    if (std::string refusal = probe.replace_definition(get_current_definition(), Lost_link_policy::keep_definition); !refusal.empty()) {
+        return refusal;
+    }
+    const auto collect = [&out_links](const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins, const std::vector<Geometry_group_pin>& new_pins) {
+        for (const erhe::graph::Pin& pin : pins) {
+            if (!find_group_pin(new_pins, pin.get_name(), pin.get_key()).has_value()) {
+                out_links.insert(out_links.end(), pin.get_links().begin(), pin.get_links().end());
+            }
+        }
+    };
+    collect(get_input_pins(),  probe.m_group_pins.inputs);
+    collect(get_output_pins(), probe.m_group_pins.outputs);
+    return {};
+}
+
+namespace {
+
+// An outdated instance as it was while a link held it back.
+class Group_pin_state final : public Graph_pin_state
+{
+public:
+    Geometry_group_definition definition;
+    nlohmann::json            values;
+    std::string               outdated_reason;
+};
+
+} // anonymous namespace
+
+auto Group_node::capture_pin_state() const -> std::shared_ptr<const Graph_pin_state>
+{
+    if (m_outdated_reason.empty()) {
+        return {};
+    }
+    const std::shared_ptr<Group_pin_state> state = std::make_shared<Group_pin_state>();
+    state->definition      = get_definition();
+    state->values          = m_values;
+    state->outdated_reason = m_outdated_reason;
+    return state;
+}
+
+void Group_node::restore_pin_state(const Graph_pin_state& state)
+{
+    const Group_pin_state&                  held             = static_cast<const Group_pin_state&>(state);
+    const std::shared_ptr<Group_definition> group_definition = m_group_definition; // the current one stays what the node is outdated of
+    m_values = held.values;
+    set_definition(held.definition);
+    set_group_definition(group_definition);
+    m_outdated_reason = held.outdated_reason;
+    update_enclosing_groups();
 }
 
 void Group_node::set_missing_entry(std::string&& error)
@@ -544,12 +601,14 @@ void Group_node::load_definition(const nlohmann::json* const saved, const Pin_fi
     mark_dirty();
     if (m_entry_missing) {
         take_saved_pins(saved);
+        update_value_objects();
         return;
     }
     m_definition_error.clear();
     if (!m_entry && m_path.empty()) {
         m_label.clear();
         take_saved_pins(saved);
+        update_value_objects();
         return;
     }
     Geometry_group_definition                definition{.path = m_path, .entry = m_entry, .file = file};
@@ -571,6 +630,7 @@ void Group_node::load_definition(const nlohmann::json* const saved, const Pin_fi
     }
     t_loading.node_count = node_count; // of the discarded subgraph
     take_saved_pins(saved);
+    update_value_objects();
     // The links of the saved pins come after the parameters; they decide whether the pins can follow the definition.
     Geometry_group_interface saved_pins;
     m_reload_pending =
@@ -647,7 +707,15 @@ auto Group_node::replace_definition(Geometry_group_definition&& definition, cons
     mark_dirty(); // and the enclosing groups
     update_committed_parameters();
     update_enclosing_groups();
+    note_groups_changed();
     return {};
+}
+
+void Group_node::note_groups_changed()
+{
+    if (get_owning_graph_mesh()) {
+        note_geometry_groups_changed(m_context);
+    }
 }
 
 void Group_node::update_committed_parameters()
@@ -788,6 +856,73 @@ void Group_node::prune_values()
         }
     }
     m_values = std::move(kept);
+    update_value_objects();
+}
+
+void Group_node::update_value_objects()
+{
+    for (const std::unique_ptr<Group_value>& object : m_value_objects) {
+        object->set_absent();
+    }
+    for (const Geometry_group_pin& pin : m_group_pins.inputs) {
+        if (!is_geometry_group_value_type(pin.key)) {
+            continue;
+        }
+        const auto                                               is_of_pin = [&pin](const std::unique_ptr<Group_value>& object) { return (object->get_name() == pin.name) && (object->get_key() == pin.key); };
+        std::vector<std::unique_ptr<Group_value>>::const_iterator i        = std::ranges::find_if(m_value_objects, is_of_pin);
+        if (i == m_value_objects.end()) {
+            m_value_objects.push_back(std::make_unique<Group_value>(*this, pin.name, pin.key));
+            i = std::prev(m_value_objects.end());
+        }
+        const nlohmann::json::const_iterator value = m_values.find(pin.name);
+        // A failed instance keeps values it could not check.
+        const bool has_value = (value != m_values.end()) && is_geometry_group_value(pin.key, *value);
+        (*i)->take(has_value ? &*value : nullptr, pin.default_value);
+    }
+}
+
+void Group_node::on_value_changed(const Group_value& value)
+{
+    if (const std::optional<nlohmann::json> json = value.get_json(); json.has_value()) {
+        m_values[value.get_name()] = json.value();
+    } else {
+        m_values.erase(value.get_name());
+    }
+    mark_dirty();
+    if (!m_parameter_edit_in_progress) {
+        update_committed_parameters();
+    }
+}
+
+auto Group_node::get_value_index(const std::size_t slot) const -> std::optional<std::size_t>
+{
+    const Geometry_group_pin& pin = m_group_pins.inputs.at(slot);
+    for (std::size_t i = 0, end = m_value_objects.size(); i < end; ++i) {
+        if ((m_value_objects[i]->get_name() == pin.name) && (m_value_objects[i]->get_key() == pin.key)) {
+            return i;
+        }
+    }
+    return {};
+}
+
+auto Group_node::get_property_sub_object_count() const -> std::size_t
+{
+    return m_value_objects.size();
+}
+
+auto Group_node::get_property_sub_object(const std::size_t index) -> erhe::property::Dependency_object*
+{
+    return ((index < m_value_objects.size()) && m_value_objects[index]->is_present()) ? m_value_objects[index].get() : nullptr;
+}
+
+auto Group_node::get_property_sub_object(const std::size_t index) const -> const erhe::property::Dependency_object*
+{
+    return ((index < m_value_objects.size()) && m_value_objects[index]->is_present()) ? m_value_objects[index].get() : nullptr;
+}
+
+auto Group_node::get_property_sub_object_label(const std::size_t index) const -> std::string
+{
+    return (index < m_value_objects.size()) ? m_value_objects[index]->get_name() : std::string{};
 }
 
 auto Group_node::get_input_value(const Geometry_group_pin& pin) const -> const nlohmann::json&
@@ -799,6 +934,7 @@ auto Group_node::get_input_value(const Geometry_group_pin& pin) const -> const n
 void Group_node::set_owning_graph_mesh(const std::shared_ptr<Graph_mesh>& graph_mesh)
 {
     Geometry_graph_node::set_owning_graph_mesh(graph_mesh);
+    note_groups_changed();
     for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph->nodes) {
         node->set_owning_graph_mesh(graph_mesh);
     }
@@ -821,6 +957,7 @@ void Group_node::set_item_host(erhe::Item_host* const item_host)
 void Group_node::on_removed_from_graph()
 {
     Geometry_graph_node::on_removed_from_graph();
+    note_groups_changed();
     for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph->nodes) {
         node->on_removed_from_graph();
     }
@@ -1150,50 +1287,93 @@ void Group_node::evaluate(Geometry_graph& graph)
     }
 }
 
-void Group_node::imgui()
+void Group_node::queue_action(const Geometry_group_action action)
+{
+    // Next frame: the operation replaces the subgraph the widget code reads.
+    m_context.imgui_windows->queue([&context = m_context, weak_node = weak_from_this(), action]() {
+        if (const std::shared_ptr<Group_node> node = std::dynamic_pointer_cast<Group_node>(weak_node.lock()); node) {
+            context.geometry_graph_window->run_group_action(node, action);
+        }
+    });
+}
+
+void Group_node::definition_imgui()
 {
     if (is_entry_instance()) {
         graph_text_line();
         ImGui::Text("Entry: %s", get_factory_type_name().c_str());
-    } else {
-        // Group asset path; committed (and made undoable via the parameter
-        // edit gesture) when the input defocuses, not on every keystroke.
-        graph_line();
-        const ImGuiStyle& style = ImGui::GetStyle();
-        ImGui::SetNextItemWidth(-(ImGui::CalcTextSize("Embed").x + (2.0f * style.FramePadding.x) + style.ItemSpacing.x));
-        ImGui::InputText("##group_path", &m_path_edit);
-        if (ImGui::IsItemDeactivatedAfterEdit()) {
-            if (const std::string refusal = refuse_parameters(nlohmann::json{{"path", m_path_edit}}); refusal.empty()) {
-                set_path(m_path_edit);
-            } else {
-                log_graph_editor->warn("Group node '{}': {}; its path stays '{}'", get_name(), refusal, m_path);
-                m_path_edit = m_path;
-            }
-        }
-        ImGui::SameLine();
-        ImGui::BeginDisabled(!is_loaded() || (get_enclosing_group() != nullptr));
-        if (ImGui::Button("Embed")) {
-            // Next frame: the operation replaces the subgraph this widget code reads.
-            m_context.imgui_windows->queue([&context = m_context, weak_node = weak_from_this()]() {
-                const std::shared_ptr<Geometry_graph_node> node = std::dynamic_pointer_cast<Geometry_graph_node>(weak_node.lock());
-                std::string refusal;
-                if (node && !context.geometry_graph_window->embed_group(node, refusal)) {
-                    log_graph_editor->warn("Embed of group node '{}' refused: {}", node->get_name(), refusal);
-                }
-            });
-        }
-        ImGui::EndDisabled();
+        return;
     }
-    if (m_subgraph->nodes.empty()) {
+    // Group asset path; committed (and made undoable via the parameter
+    // edit gesture) when the input defocuses, not on every keystroke.
+    graph_line();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImGui::SetNextItemWidth(-(ImGui::CalcTextSize("Embed").x + (2.0f * style.FramePadding.x) + style.ItemSpacing.x));
+    ImGui::InputText("##group_path", &m_path_edit);
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        if (const std::string refusal = refuse_parameters(nlohmann::json{{"path", m_path_edit}}); refusal.empty()) {
+            set_path(m_path_edit);
+        } else {
+            log_graph_editor->warn("Group node '{}': {}; its path stays '{}'", get_name(), refusal, m_path);
+            m_path_edit = m_path;
+        }
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!is_loaded());
+    if (ImGui::Button("Embed")) {
+        queue_action(Geometry_group_action::embed);
+    }
+    ImGui::EndDisabled();
+}
+
+void Group_node::values_imgui()
+{
+    constexpr std::size_t max_row_count = 6; // the canvas node stays small; Node Properties has them all
+    std::size_t           count         = 0;
+    for (std::size_t slot = 0, end = m_group_pins.inputs.size(); slot < end; ++slot) {
+        const Geometry_group_pin& pin = m_group_pins.inputs[slot];
+        if (!is_geometry_group_value_type(pin.key) || (++count > max_row_count)) {
+            continue;
+        }
+        ImGui::PushID(static_cast<int>(slot));
+        graph_parameter_row(pin.name.c_str());
+        if (!get_input_pins().at(slot).get_links().empty()) {
+            ImGui::BeginDisabled();
+            ImGui::AlignTextToFramePadding();
+            group_payload_imgui("", pin.key, accumulate_input_from_links(slot));
+            ImGui::EndDisabled();
+        } else if (const std::optional<nlohmann::json> value = group_value_imgui(*this, pin.key, get_input_value(pin)); value.has_value()) {
+            m_values[pin.name]           = value.value();
+            m_parameter_edit_in_progress = true; // also when an evaluation of the node waited
+            update_value_objects();
+            mark_dirty();
+        }
+        ImGui::PopID();
+    }
+    if (count > max_row_count) {
         graph_text_line();
+        ImGui::Text("+ %zu more in Node Properties", count - max_row_count);
+    }
+}
+
+void Group_node::status_imgui()
+{
+    graph_text_line();
+    if (m_subgraph->nodes.empty()) {
         ImGui::TextUnformatted("(no group loaded)");
     } else {
-        graph_text_line();
         ImGui::Text("Nodes: %zu", m_subgraph->nodes.size());
     }
     if (has_unsaved_edits()) {
         graph_text_line();
         ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", c_unsaved_edits);
+    }
+    if (!m_outdated_reason.empty()) {
+        graph_line();
+        if (ImGui::Button("Update Interface")) {
+            queue_action(Geometry_group_action::update_interface);
+        }
+        ImGui::SetItemTooltip("%s", "Takes the group as it is now and drops the links on pins it no longer has");
     }
     for (const std::string* const error : {&m_definition_error, &m_outdated_reason, &m_subgraph->nested_error}) {
         if (!error->empty()) {
@@ -1210,6 +1390,26 @@ void Group_node::imgui()
             ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
         }
     }
+}
+
+void Group_node::imgui()
+{
+    definition_imgui();
+    values_imgui();
+    status_imgui();
+}
+
+void Group_node::properties_widgets()
+{
+    definition_imgui(); // the values are rows of their own
+    graph_line();
+    ImGui::BeginDisabled(!is_loaded());
+    if (ImGui::Button("Make Unique")) {
+        queue_action(Geometry_group_action::make_unique);
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("%s", "Gives this instance a copy of its group: edits of either do not reach the other");
+    status_imgui();
 }
 
 void Group_node::prepare_for_evaluation()
@@ -1672,6 +1872,8 @@ void Group_node::read_parameters(const nlohmann::json& in)
         load_definition(saved, is_in_graph ? Pin_fit::rebind : Pin_fit::same);
     } else if (has_path) {
         set_path(m_path_edit);
+    } else {
+        update_value_objects(); // values alone, on an instance that is not loaded
     }
     mark_dirty();
 }
