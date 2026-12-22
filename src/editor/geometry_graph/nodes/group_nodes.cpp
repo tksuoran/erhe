@@ -851,10 +851,27 @@ void Group_node::prune_values()
         );
         if ((pin != m_group_pins.inputs.end()) && is_geometry_group_value(pin->key, i.value())) {
             kept[i.key()] = i.value();
-        } else {
-            log_graph_editor->warn("Group node '{}': the group has no value input '{}' that takes {}; the value is dropped", get_name(), i.key(), i.value().dump());
+            continue;
         }
+        const std::vector<std::unique_ptr<Group_value>>::const_iterator object = std::ranges::find_if( // of the input that went
+            m_value_objects, [&i](const std::unique_ptr<Group_value>& value) { return value->is_present() && (value->get_name() == i.key()); }
+        );
+        if (object != m_value_objects.end()) {
+            const std::size_t key = (*object)->get_key();
+            std::erase_if(m_held_values, [&i, key](const Held_value& held) { return (held.name == i.key()) && (held.key == key); });
+            m_held_values.push_back(Held_value{.name = i.key(), .key = key, .value = i.value()});
+        }
+        log_graph_editor->warn("Group node '{}': the group has no value input '{}' that takes {}; the instance has no such value now", get_name(), i.key(), i.value().dump());
     }
+    std::erase_if(m_held_values, [this, &kept](const Held_value& held) {
+        if (!find_group_pin(m_group_pins.inputs, held.name, held.key).has_value()) {
+            return false;
+        }
+        if (!kept.contains(held.name)) {
+            kept[held.name] = held.value;
+        }
+        return true;
+    });
     m_values = std::move(kept);
     update_value_objects();
 }

@@ -133,6 +133,12 @@ void Graph_editor_window_base::request_automatic_layout(const Layout_origin orig
     m_layout_size_sum = -1.0f;
 }
 
+auto Graph_editor_window_base::is_layout_pending() -> bool
+{
+    const erhe::graph::Graph* const graph = get_current_graph();
+    return (graph != nullptr) && (m_pending_layouts.contains(graph->get_graph_id()) || (m_navigate_to_content_frames > 0));
+}
+
 void Graph_editor_window_base::request_grid_layout()
 {
     const erhe::graph::Graph* graph = get_current_graph();
@@ -360,16 +366,11 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
         read_link_routing_from_canvas(*node_editor, *link, canvas_mid_points, canvas_curve_params);
         const auto synced_it = m_synced_link_routing.find(link);
         if (synced_it == m_synced_link_routing.end()) {
-            // First time this window sees the link: seed the canvas from
-            // the model, or adopt the canvas state (paste writes routing to
-            // the canvas before the model has any) into it.
-            if (link->has_routing()) {
+            // First seen here. The canvas may hold the wire of a deleted link: it knows links by address, which a new one reuses.
+            if ((canvas_mid_points != link->get_mid_points()) || !(canvas_curve_params == link->get_curve_params())) {
                 apply_link_routing_to_canvas(*node_editor, *link);
                 canvas_mid_points   = link->get_mid_points();
                 canvas_curve_params = link->get_curve_params();
-            } else {
-                link->set_mid_points(canvas_mid_points);
-                link->set_curve_params(canvas_curve_params);
             }
         } else if ((canvas_mid_points != synced_it->second.mid_points) || !(canvas_curve_params == synced_it->second.curve_params)) {
             // Edited locally (pen-tool gestures, Node Properties link rows).
@@ -1087,6 +1088,16 @@ void Graph_editor_window_base::apply_pending_paste(ax::NodeEditor::EditorContext
     const bool   over  = (mouse.x >= rect_min.x) && (mouse.y >= rect_min.y) && (mouse.x < rect_max.x) && (mouse.y < rect_max.y);
     const ImVec2 screen_position = over ? mouse : ImVec2{0.5f * (rect_min.x + rect_max.x), 0.5f * (rect_min.y + rect_max.y)};
     paste_clipboard(node_editor.ScreenToCanvas(screen_position));
+}
+
+void Graph_editor_window_base::select_when_drawn(std::vector<std::size_t>&& node_ids)
+{
+    m_pending_canvas_selection = std::move(node_ids);
+}
+
+auto Graph_editor_window_base::group_selected_items() -> bool
+{
+    return false;
 }
 
 void Graph_editor_window_base::apply_pending_canvas_selection(ax::NodeEditor::EditorContext& node_editor)

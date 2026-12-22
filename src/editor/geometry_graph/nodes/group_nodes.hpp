@@ -206,6 +206,8 @@ public:
     [[nodiscard]] auto get_path           () const -> const std::string&;
     [[nodiscard]] auto get_label          () const -> const std::string&;
     [[nodiscard]] auto get_group_pins     () const -> const Geometry_group_interface&;
+    // The value of an unlinked value-typed input: the instance's, else the definition's default.
+    [[nodiscard]] auto get_input_value    (const Geometry_group_pin& pin) const -> const nlohmann::json&;
     // Not empty: the definition is missing, refused or does not fit the node, which keeps its pins, links and values.
     [[nodiscard]] auto get_definition_error() const -> const std::string&;
     // Not empty: a reload was refused, the node works with the definition it had before.
@@ -287,6 +289,7 @@ private:
     void settle_placed_nodes();
     [[nodiscard]] auto builds_inner_previews() const -> bool;
     void rebuild_pins   ();
+    // Values stay with their inputs: one whose input goes is held until an input of that name and type is there again.
     void prune_values   ();
     void update_value_objects();
     void note_groups_changed ();
@@ -298,8 +301,6 @@ private:
     void update_enclosing_groups();
     void update_committed_parameters();
 
-    // The value of an unlinked value-typed input: the instance's, else the definition's default.
-    [[nodiscard]] auto get_input_value(const Geometry_group_pin& pin) const -> const nlohmann::json&;
     // On the shadow, after pull_inputs(): what the subgraph gets, and from where.
     [[nodiscard]] auto make_input_payload(std::size_t slot) const -> Geometry_payload;
     [[nodiscard]] auto get_input_sources (std::size_t slot) const -> Group_input_sources;
@@ -316,6 +317,14 @@ private:
     Geometry_group_interface                   m_group_pins;          // what the pins are made of
     nlohmann::json                             m_values = nlohmann::json::object(); // by input name
     std::vector<std::unique_ptr<Group_value>>  m_value_objects;       // follow m_values and the defaults
+    class Held_value
+    {
+    public:
+        std::string    name;
+        std::size_t    key;
+        nlohmann::json value;
+    };
+    std::vector<Held_value>                    m_held_values;         // of inputs the group has not now; not saved
     std::string                                m_definition_error;
     std::string                                m_outdated_reason;
     Geometry_group_materials                   m_materials;           // of the instance's values and the defaults

@@ -1825,7 +1825,8 @@ def section_graph_mesh_asset():
         node_graphs = doc.get("extensions", {}).get("ERHE_node_graphs", {})
         saved_assets = [g for g in node_graphs.get("graph_meshes", []) if g.get("name") == "Smoke GM" and g.get("graph")]
         check(S, "ERHE_node_graphs persists the Graph Mesh asset", len(saved_assets) == 1, detail=str(saved_assets)[:120])
-        bindings = node_graphs.get("node_bindings", [])
+        # Sections that ran before leave bound nodes in the scene: only the bindings of this asset count.
+        bindings = [binding for binding in node_graphs.get("node_bindings", []) if binding.get("graph_mesh") == "Smoke GM"]
         check(S, "ERHE_node_graphs persists the node binding", len(bindings) == 1 and bindings[0].get("graph_mesh") == "Smoke GM", detail=str(bindings))
         if len(bindings) == 1:
             gltf_nodes = doc.get("nodes", [])
@@ -4049,6 +4050,692 @@ def convert_menu(S):
     check(S, "the instance has the new default", group_of(node)["interface"]["inputs"][0]["default"] == after, str(group_of(node)["interface"]))
 
 
+# ---- groups: Group Selected and Ungroup
+
+def graph_shape():
+    """The shown graph without its ids: each node with where it is, and the links of each input pin in the order the pin has them."""
+    graph = get_graph()
+    key = {node["id"]: json.dumps([node["type"], node["name"], node["parameters"], node.get("position"), node.get("group", {}).get("label")], sort_keys=True)
+           for node in graph["nodes"]}
+    sinks = {}
+    for entry in graph["links"]:
+        sinks.setdefault(f"{key[entry['sink_node_id']]} {entry['sink_slot']}", []).append(
+            [key[entry["source_node_id"]], entry["source_slot"], entry.get("mid_points"), entry.get("curve")])
+    return {"nodes": sorted(key.values()), "links": sinks}
+
+
+def output_mesh(scene, carrier):
+    """Every vertex and facet of the mesh a node has from the graph, in order."""
+    get_graph()
+    children = [child for child in node_details(scene, carrier).get("children", []) if not child.endswith(" Ghost Mesh")]
+    for name in [carrier] + children:
+        try:
+            info = call("get_mesh_geometry_info", {"scene_name": scene, "node_name": name})
+        except RuntimeError:
+            continue
+        counts = info.get("counts", info)
+        mesh = {}
+        for domain, count in (("vertex", counts["vertices"]), ("facet", counts["facets"])):
+            mesh[domain] = [call("get_mesh_attribute_values", {"scene_name": scene, "node_name": name, "domain": domain, "indices": list(range(first, min(first + 4096, count)))})
+                            for first in range(0, count, 4096)]
+        return mesh
+    return None
+
+
+def place(node_id, x, y):
+    mutate("geometry_graph_set_node_layout", {"node_id": node_id, "position": [x, y]})
+
+
+def group_selected(node_ids, label=None):
+    return call("geometry_graph_group_selected", {"node_ids": node_ids} if label is None else {"node_ids": node_ids, "label": label})
+
+
+def ungroup(node_id):
+    return call("geometry_graph_ungroup", {"node_id": node_id})["node_ids"]
+
+
+def group_with_label(label):
+    return next(node["id"] for node in get_graph()["nodes"] if node.get("group", {}).get("label") == label)
+
+
+def pin_names(node):
+    return [pin["name"] for pin in node["inputs"]], [pin["name"] for pin in node["outputs"]]
+
+
+def wait_layout():
+    """Until the automatic layout that the edits asked for is applied and framed; the window must be drawn."""
+    for _ in range(900):
+        if not get_graph()["layout_pending"]:
+            return True
+        wait_frames(1)
+    return False
+
+
+def grouping_level(is_inside):
+    """A level with a selection that has every kind of boundary: returns the nodes by name, placed on the canvas."""
+    fresh_graph()
+    scene = scene_name_of_test()
+    carrier = f"Grouping Carrier {_current_graph_name}"
+    room = None
+    if is_inside:
+        room = add_group(group_asset("Room", [("mesh_box", {}), ("group_output", {"name": "room", "type": "geometry"})], [(0, 0, 1, 0)]), "smoke_room")["id"]
+        output = add_node("output")["id"]
+        connect(room, 0, output, 0)
+        bind_node(scene, carrier)
+        enter(room)
+        sink = node_of_type("group_output")
+        mutate("geometry_graph_remove_node", {"node_id": node_of_type("mesh_box")})
+    else:
+        mutate("set_window_visibility", {"title": "Geometry Graph", "visible": True, "focus": True})
+        sink = add_node("output")["id"]
+    n = {"sink": sink, "room": room}
+    for name, type_name in (("number", "float"), ("slices", "integer"), ("box", "mesh_box"), ("torus", "mesh_torus"), ("sphere", "mesh_sphere"),
+                            ("sphere2", "mesh_sphere"), ("inner", "join"), ("fine", "subdivide"), ("outer", "join")):
+        n[name] = add_node(type_name)["id"]
+    n["crate"] = add_group(SMOKE_CRATE, "smoke_crate")["id"]
+    set_param(n["number"], {"value": 0.75})
+    set_param(n["slices"], {"value": 7})
+    set_param(n["sphere"], {"stacks": 5})
+    set_param(n["sphere2"], {"stacks": 4})
+    set_param(n["fine"], {"iterations": 1})
+    set_input(n["crate"], "power", "2.5")
+    for link_ in (("number", "sphere", 0), ("slices", "sphere", 1), ("number", "sphere2", 0),
+                  ("sphere2", "inner", 0), ("box", "inner", 0), ("crate", "inner", 0), ("inner", "fine", 0),
+                  ("torus", "outer", 0), ("fine", "outer", 0), ("box", "outer", 0), ("sphere", "outer", 0), ("outer", "sink", 0)):
+        connect(n[link_[0]], 0, n[link_[1]], link_[2])
+    if not is_inside:
+        bind_node(scene, carrier)
+    n["placed"] = wait_layout()
+    for name, x, y in (("number", 0, 0), ("slices", 0, 300), ("box", 0, 600), ("torus", 0, 1100), ("sphere", 500, 0), ("sphere2", 500, 450),
+                       ("crate", 500, 950), ("inner", 950, 450), ("fine", 1300, 500), ("outer", 1800, 300), ("sink", 2200, 300)):
+        place(n[name], x, y)
+    mutate("geometry_graph_set_link_mid_points", {"source_node_id": n["box"], "sink_node_id": n["inner"], "mid_points": [[450, 900], [800, 800]]})
+    mutate("geometry_graph_set_link_mid_points", {"source_node_id": n["sphere2"], "sink_node_id": n["inner"], "mid_points": [[850, 480]]})
+    mutate("geometry_graph_set_link_curve", {"source_node_id": n["fine"], "sink_node_id": n["outer"], "tension": 0.5})
+    mutate("geometry_graph_set_link_mid_points", {"source_node_id": n["box"], "sink_node_id": n["outer"], "mid_points": [[1500, 1200]]})
+    wait_frames(3)
+    n["selection"] = [n[name] for name in ("fine", "crate", "sphere", "inner", "sphere2")]
+    n["carrier"] = carrier
+    return n
+
+
+def section_group_ungroup():
+    """Group Selected and Ungroup: the output mesh and the graph through each action, undo and redo, at top level and in
+    an entered group; refusals, values and constants, nested and open groups, and the keys."""
+    S = "group-ungroup"
+    kept = scene_names()
+    try:
+        for is_inside in (False, True):
+            ungroup_round_trip(S, "inside a group" if is_inside else "top level", is_inside)
+        ungroup_values(S)
+        ungroup_refusals(S)
+        ungroup_interface_nodes(S)
+        with tempfile.TemporaryDirectory(prefix="erhe_ungroup_") as temporary_dir:
+            ungroup_file(S, pathlib.Path(temporary_dir))
+            ungroup_link_order(S, pathlib.Path(temporary_dir))
+            ungroup_held_values(S, pathlib.Path(temporary_dir))
+        ungroup_paste_routing(S)
+        ungroup_defaults(S)
+        ungroup_open_group(S)
+        ungroup_keys(S)
+    finally:
+        close_scenes_except(kept)
+
+
+def ungroup_round_trip(S, where, is_inside):
+    scene = scene_name_of_test()
+    n = grouping_level(is_inside)
+    check(S, f"{where}: the layout of the scripted graph is over", n["placed"])
+    mesh = output_mesh(scene, n["carrier"])
+    before, depth = graph_shape(), undo_depth()
+    check(S, f"{where}: the graph has a mesh", mesh is not None and mesh["vertex"])
+    same_mesh = lambda: output_mesh(scene, n["carrier"]) == mesh
+
+    instance = group_selected(n["selection"])
+    wait_frames(3)  # the canvas draws the new node
+    grouped = graph_shape()
+    check(S, f"{where}: Group Selected is one undo entry and keeps the mesh", undo_depth() == depth + 1 and same_mesh(), str(undo_names()[-2:]))
+    check(S, f"{where}: the pins of the group", pin_names(instance) == (["radius", "slices", "in"], ["geometry", "out"]), str(pin_names(instance)))
+    check(S, f"{where}: its label and place", instance["group"]["label"] == "Group" and instance["position"] == [900, 475] and instance["left_out"] == [], str(instance))
+    links = [entry for entry in get_graph()["links"] if entry["sink_node_id"] == n["outer"]]
+    check(S, f"{where}: the outer join has its links in the old order",
+          [(entry["source_node_id"], entry["source_slot"]) for entry in links] == [(n["torus"], 0), (instance["id"], 1), (n["box"], 0), (instance["id"], 0)], str(links))
+    undo()
+    check(S, f"{where}: undo of Group Selected", graph_shape() == before and same_mesh(), first_difference(graph_shape(), before))
+    redo()
+    check(S, f"{where}: redo of Group Selected", graph_shape() == grouped and same_mesh(), first_difference(graph_shape(), grouped))
+
+    enter(group_with_label("Group"))
+    wait_frames(3)
+    inner = get_graph()
+    interface = sorted((node["position"][0], node["parameters"]["order"], node["parameters"]["name"]) for node in inner["nodes"] if node["type"] in ("group_input", "group_output"))
+    check(S, f"{where}: the nodes are in the group with their parameters",
+          sorted(node["type"] for node in inner["nodes"] if node["type"] not in ("group_input", "group_output")) == ["join", "mesh_sphere", "mesh_sphere", "smoke_crate", "subdivide"]
+          and next(node for node in inner["nodes"] if node["type"] == "smoke_crate")["parameters"]["values"] == {"power": 2.5}
+          and [entry[2] for entry in interface] == ["radius", "slices", "in", "geometry", "out"] and interface[0][0] < 500 and interface[-1][0] > 1300, str(interface))
+    leave()
+
+    added = ungroup(group_with_label("Group"))
+    wait_frames(3)
+    check(S, f"{where}: Ungroup gives the first graph with new nodes", graph_shape() == before and same_mesh() and undo_depth() == depth + 2 and len(added) == 5,
+          first_difference(graph_shape(), before))
+    undo()
+    check(S, f"{where}: undo of Ungroup", graph_shape() == grouped and same_mesh(), first_difference(graph_shape(), grouped))
+    redo()
+    check(S, f"{where}: redo of Ungroup", graph_shape() == before and same_mesh(), first_difference(graph_shape(), before))
+    undo()
+    if is_inside:
+        leave()
+        check(S, f"{where}: the leave keeps the mesh and the steps", same_mesh() and undo_depth() == depth + 1)
+        undo()
+        check(S, f"{where}: undo of Group Selected after the leave", same_mesh())
+        enter(n["room"])
+        check(S, f"{where}: the group is as it was", graph_shape() == before, first_difference(graph_shape(), before))
+        leave()
+        redo(2)
+        check(S, f"{where}: redo of both after the leave", same_mesh())
+        enter(n["room"])
+        check(S, f"{where}: the group is ungrouped", graph_shape() == before, first_difference(graph_shape(), before))
+        undo()
+        check(S, f"{where}: undo of Ungroup in the group entered again", graph_shape() == grouped and same_mesh(), first_difference(graph_shape(), grouped))
+        node = add_node("mesh_box")["id"]
+        nested = group_selected([node, group_with_label("Group")], "Wing")
+        check(S, f"{where}: a group in a new group", nested["group"]["label"] == "Wing" and same_mesh(), str(nested["group"]))
+        undo(2)
+        leave()
+        check(S, f"{where}: and undone", same_mesh())
+    else:
+        # A second instance, and labels.
+        first = group_with_label("Group")
+        twin = add_node(node_by_id(get_graph(), first)["type"])["id"]
+        twin_counts = geometry_counts(twin)
+        second = group_selected([n["torus"]])
+        third  = group_selected([n["slices"]], "Group")
+        check(S, f"{where}: a label is free in the graph", [second["group"]["label"], third["group"]["label"]] == ["Group 2", "Group 3"], f"{second['group']}, {third['group']}")
+        nested = group_selected([first, second["id"]], "Wing")
+        check(S, f"{where}: groups in the selection nest", nested["group"]["label"] == "Wing" and same_mesh(), str(nested["group"]))
+        ungroup(nested["id"])
+        labels = sorted(node["group"]["label"] for node in get_graph()["nodes"] if node.get("group"))
+        check(S, f"{where}: Ungroup keeps them instances", labels == ["Group", "Group", "Group 2", "Group 3"] and same_mesh(), str(labels))
+        ungroup(group_with_label("Group 2"))
+        ungroup(next(node["id"] for node in get_graph()["nodes"] if node.get("group", {}).get("label") == "Group" and node["id"] != twin))
+        check(S, f"{where}: Ungroup leaves another instance alone", geometry_counts(twin) == twin_counts and same_mesh(), str(node_by_id(get_graph(), twin)))
+
+
+# A nested instance and a sphere fed by one input, a value that no pin takes but an output, and an unused one.
+SMOKE_FEEDS = group_asset("Feeds", [
+    ("group_input",  {"name": "slices",  "type": "int",      "order": 0, "default": 9}),
+    ("group_input",  {"name": "radius",  "type": "float",    "order": 1, "default": 0.5}),
+    ("group_input",  {"name": "surface", "type": "material", "order": 2, "default": ""}),
+    ("group_input",  {"name": "offset",  "type": "vec3",     "order": 3, "default": [1.0, 2.0, 3.0]}),
+    ("smoke_ball",   {"values": {"radius": 0.25}}),
+    ("mesh_sphere",  {"stacks": 6}),
+    ("join",         {}),
+    ("group_output", {"name": "body",    "type": "geometry", "order": 0}),
+    ("group_output", {"name": "count",   "type": "int",      "order": 1}),
+    ("group_output", {"name": "surface", "type": "material", "order": 2}),
+], [(0, 0, 4, 1), (0, 0, 5, 1), (1, 0, 5, 0), (4, 0, 6, 0), (5, 0, 6, 0), (6, 0, 7, 0), (0, 0, 8, 0), (2, 0, 9, 0)])
+
+
+def ungroup_values(S):
+    scene = scene_name_of_test()
+    fresh_graph()
+    feeds = add_group(SMOKE_FEEDS, "smoke_feeds", [{"name": "smoke_ball", "asset": SMOKE_BALL}])["id"]
+    other = add_node("smoke_feeds")["id"]
+    sphere = add_node("mesh_sphere")["id"]
+    output = add_node("output")["id"]
+    join = add_node("join")["id"]
+    set_input(feeds, "slices", "11")
+    connect(feeds, 1, sphere, 1)
+    connect(feeds, 0, join, 0)
+    connect(sphere, 0, join, 0)
+    connect(join, 0, output, 0)
+    carrier = "Ungroup Values Carrier"
+    bind_node(scene, carrier)
+    mesh, before, other_counts, depth = output_mesh(scene, carrier), graph_shape(), geometry_counts(other), undo_depth()
+    added = ungroup(feeds)
+    graph = get_graph()
+    nodes = [node_by_id(graph, node_id) for node_id in added]
+    constants = sorted((node["type"], node["parameters"]["value"]) for node in nodes if node["type"] in ("float", "integer", "vector", "material"))
+    ball = next(node for node in nodes if node["type"] == "smoke_ball")
+    count = next(node["id"] for node in nodes if node["type"] == "integer")
+    check(S, "each value has one constant, and the unused and empty ones none", constants == [("float", 0.5), ("integer", 11)], str(constants))
+    check(S, "a nested instance takes it as its value", ball["parameters"]["values"] == {"radius": 0.25, "slices": 11}, str(ball["parameters"]))
+    check(S, "the constant feeds the sphere in the group and the one behind the output",
+          sorted((entry["sink_node_id"], entry["sink_slot"]) for entry in graph["links"] if entry["source_node_id"] == count)
+          == sorted([(sphere, 1), (next(node["id"] for node in nodes if node["type"] == "mesh_sphere"), 1)]), str(graph["links"]))
+    check(S, "the values give the same mesh", output_mesh(scene, carrier) == mesh)
+    check(S, "the other instance is as it was", geometry_counts(other) == other_counts and undo_depth() == depth + 1)
+    undo()
+    check(S, "undo gives the instance its values back", graph_shape() == before and output_mesh(scene, carrier) == mesh, first_difference(graph_shape(), before))
+
+    # A linked input wired straight to an output, and a material value.
+    number = add_node("integer")["id"]
+    set_param(number, {"value": 6})
+    connect(number, 0, feeds, 0)
+    material = call("get_scene_materials", {"scene_name": scene})["materials"][0]["name"]
+    set_input(feeds, "surface", material)
+    user = add_group(SMOKE_VALUES, "smoke_values")["id"]
+    connect(feeds, 2, user, 5)
+    mesh = output_mesh(scene, carrier)
+    added = ungroup(feeds)
+    graph = get_graph()
+    constants = sorted((node["type"], node["parameters"].get("material")) for node in graph["nodes"] if node["id"] in added and node["type"] in ("float", "integer", "material"))
+    check(S, "a linked input passes its source on", constants == [("float", None), ("material", material)] and [number, 0, sphere, 1] in
+          [[e["source_node_id"], e["source_slot"], e["sink_node_id"], e["sink_slot"]] for e in graph["links"]] and output_mesh(scene, carrier) == mesh, f"{constants}, {graph['links']}")
+    source = next(entry["source_node_id"] for entry in graph["links"] if (entry["sink_node_id"], entry["sink_slot"]) == (user, 5))
+    check(S, "and the material comes from its constant", node_by_id(graph, source)["type"] == "material", str(node_by_id(graph, source)))
+
+
+SMOKE_FLAG = group_asset("Flag", [
+    ("group_input",  {"name": "flag", "type": "bool", "order": 0, "default": True}),
+    ("group_output", {"name": "flag", "type": "bool", "order": 0}),
+], [(0, 0, 1, 0)])
+
+
+def ungroup_refusals(S):
+    fresh_graph()
+    first = add_node("mesh_box")["id"]
+    middle = add_node("subdivide")["id"]
+    last = add_node("join")["id"]
+    output = add_node("output")["id"]
+    failed = add_node("group")["id"]
+    flag = add_group(SMOKE_FLAG, "smoke_flag")["id"]
+    values = add_group(SMOKE_VALUES, "smoke_values")["id"]
+    connect(first, 0, middle, 0)
+    connect(first, 0, last, 0)
+    connect(middle, 0, last, 0)
+    connect(last, 0, output, 0)
+    connect(flag, 0, values, 2)
+    wait_layout()
+    before, depth = graph_shape(), undo_depth()
+
+    def refused(name, tool, args, *texts):
+        error = call_expect_error(tool, args)
+        check(S, f"refused: {name}", error is not None and all(text in error for text in texts) and undo_depth() == depth and graph_shape() == before,
+              f"{error}, {undo_depth() - depth}, {first_difference(graph_shape(), before)}")
+
+    refused("a node between two selected ones", "geometry_graph_group_selected", {"node_ids": [first, last]}, f"(id {middle})", "between")
+    refused("an output node", "geometry_graph_group_selected", {"node_ids": [last, output]}, f"(id {output})", "output")
+    refused("a failed group in the selection", "geometry_graph_group_selected", {"node_ids": [first, failed]}, f"(id {failed})")
+    refused("an empty selection", "geometry_graph_group_selected", {"node_ids": []}, "no node is selected")
+    refused("an unknown node", "geometry_graph_group_selected", {"node_ids": [first, 999999999]}, "999999999")
+    refused("Ungroup of another node", "geometry_graph_ungroup", {"node_id": first}, "no group node")
+    refused("Ungroup of a failed group", "geometry_graph_ungroup", {"node_id": failed})
+    refused("a value no constant node holds", "geometry_graph_ungroup", {"node_id": flag}, "bool", "'flag'")
+
+
+def ungroup_interface_nodes(S):
+    fresh_graph()
+    ball = add_group(SMOKE_BALL, "smoke_ball")["id"]
+    counts = [geometry_counts(ball, 0), geometry_counts(ball, 1)]
+    enter(ball)
+    graph = get_graph()
+    interface = sorted(node["id"] for node in graph["nodes"] if node["type"] in ("group_input", "group_output"))
+    error = call_expect_error("geometry_graph_group_selected", {"node_ids": interface})
+    check(S, "pins of the entered group alone make no group", error is not None and "stay in it" in error, str(error))
+    instance = group_selected([node["id"] for node in graph["nodes"]], "Core")
+    check(S, "they stay outside the new group", sorted(instance["left_out"]) == interface and len(get_graph()["nodes"]) == len(interface) + 1
+          and pin_names(instance) == (["radius", "slices"], ["geometry", "out"]), f"{instance['left_out']}, {pin_names(instance)}")
+    error = call_expect_error("geometry_graph_add_node", {"type": "smoke_ball"})
+    check(S, "the new group is inside the entered one", error is not None and "itself" in error, str(error))
+    leave()
+    check(S, "the instance gives the same", [geometry_counts(ball, 0), geometry_counts(ball, 1)] == counts, str(counts))
+    undo()
+    check(S, "also after the undo", [geometry_counts(ball, 0), geometry_counts(ball, 1)] == counts and [node["type"] for node in get_graph()["nodes"]] == ["smoke_ball"])
+
+
+def ungroup_file(S, folder):
+    scene = scene_name_of_test()
+    path = folder / "pair.json"
+    save_group_file(path, {**SMOKE_PAIR, "groups": [{"name": "smoke_ball", "asset": SMOKE_BALL}]})
+    text = path.read_bytes()
+    fresh_graph()
+    add_group(SMOKE_BALL_EDITED, "smoke_ball")  # another group of the name the file uses
+    node = add_node("group")["id"]
+    set_param(node, {"path": str(path)})
+    output = add_node("output")["id"]
+    connect(node, 0, output, 0)
+    carrier = "Ungroup File Carrier"
+    bind_node(scene, carrier)
+    mesh, before = output_mesh(scene, carrier), graph_shape()
+    wing = group_selected([node], "Wing")
+    check(S, "an instance of a file goes into a group", output_mesh(scene, carrier) == mesh and pin_names(wing) == ([], ["mesh"]), str(pin_names(wing)))
+    undo()
+    added = ungroup(node)
+    graph = get_graph()
+    balls = [node_by_id(graph, node_id) for node_id in added if node_by_id(graph, node_id).get("group")]
+    check(S, "Ungroup of a file instance", output_mesh(scene, carrier) == mesh and path.read_bytes() == text, str(graph["nodes"]))
+    check(S, "the groups of the file join the graph under content names", len(balls) == 2 and all(ball["type"].startswith("geometry_group_") for ball in balls), str(balls))
+    check(S, "a nested value goes to the group that takes it", sorted(ball["parameters"]["values"].get("slices") for ball in balls) == [5, 12], str(balls))
+    undo()
+    check(S, "undo gives the file instance back", graph_shape() == before and output_mesh(scene, carrier) == mesh, first_difference(graph_shape(), before))
+
+
+def order_of(sink, slot=0):
+    """The sources of an input pin, in the order the pin has them."""
+    return [link_["source_node_id"] for link_ in get_graph()["links"] if (link_["sink_node_id"], link_["sink_slot"]) == (sink, slot)]
+
+
+SMOKE_STACK = group_asset("Stack", [("mesh_box", {}), ("mesh_sphere", {"stacks": 4}), ("join", {}), ("group_output", {"name": "body", "type": "geometry"})],
+                          [(0, 0, 2, 0), (1, 0, 2, 0), (2, 0, 3, 0)])
+
+
+def ungroup_link_order(S, folder):
+    """The order of the links on a pin that takes several decides the order of the vertices."""
+    scene = scene_name_of_test()
+    path = folder / "stack.json"
+    save_group_file(path, SMOKE_STACK)
+    for where in ("an entry", "a file"):
+        fresh_graph()
+        if where == "an entry":
+            first, second = add_group(SMOKE_STACK, "smoke_stack")["id"], add_node("smoke_stack")["id"]
+        else:
+            first, second = add_node("group")["id"], add_node("group")["id"]
+            for node_id in (first, second):
+                set_param(node_id, {"path": str(path)})
+        connect(second, 0, add_node("output")["id"], 0)
+        carrier = f"Order Carrier {_current_graph_name}"
+        bind_node(scene, carrier)
+        old = output_mesh(scene, carrier)
+        enter(first)
+        box, join = node_of_type("mesh_box"), node_of_type("join")
+        disconnect(box, 0, join, 0)
+        connect(box, 0, join, 0)
+        leave()
+        new = output_mesh(scene, carrier)
+        check(S, f"link order in {where}: a leave saves an order that changed alone", new != old)
+        undo(2)
+        check(S, f"link order in {where}: undo", output_mesh(scene, carrier) == old)
+        redo(2)
+        check(S, f"link order in {where}: redo", new != old and output_mesh(scene, carrier) == new)
+        undo(2)
+    # At top level, by the undo of a removed link, a removed node and both.
+    fresh_graph()
+    a, b, c = add_node("mesh_box")["id"], add_node("mesh_sphere")["id"], add_node("mesh_torus")["id"]
+    pair = add_group(SMOKE_PAIR_OUT, "smoke_pair_out")["id"]
+    join = add_node("join")["id"]
+    for source, slot in ((pair, 1), (a, 0), (pair, 0), (b, 0), (c, 0)):
+        connect(source, slot, join, 0)
+    connect(join, 0, add_node("output")["id"], 0)
+    carrier = "Order Carrier Top"
+    bind_node(scene, carrier)
+    old, order = output_mesh(scene, carrier), order_of(join)
+    disconnect(a, 0, join, 0)
+    undo()
+    check(S, "link order: undo of a removed link", output_mesh(scene, carrier) == old and order_of(join) == order, f"{order_of(join)}, {order}")
+    for name, node_id in (("source", a), ("source with two links on the pin", pair), ("sink", join)):
+        mutate("geometry_graph_remove_node", {"node_id": node_id})
+        undo()
+        check(S, f"link order: undo of a removed {name}", output_mesh(scene, carrier) == old and order_of(join) == order, f"{order_of(join)}, {order}")
+        redo()
+        undo()
+        check(S, f"link order: undo of its redo, {name}", output_mesh(scene, carrier) == old and order_of(join) == order, f"{order_of(join)}, {order}")
+
+
+SMOKE_PAIR_OUT = group_asset("Pair Out", [("mesh_box", {"subdivisions": [2, 1, 1]}), ("mesh_sphere", {"stacks": 3}), ("group_output", {"name": "a", "order": 0}), ("group_output", {"name": "b", "order": 1})],
+                             [(0, 0, 2, 0), (1, 0, 3, 0)])
+
+
+def ungroup_held_values(S, folder):
+    """The value of an input comes back with the input."""
+    path = folder / "ball.json"
+    save_group_file(path, SMOKE_BALL)
+    for where in ("an entry", "a file"):
+        fresh_graph()
+        if where == "an entry":
+            first, second = add_group(SMOKE_BALL, "smoke_ball")["id"], add_node("smoke_ball")["id"]
+        else:
+            first, second = add_node("group")["id"], add_node("group")["id"]
+            for node_id in (first, second):
+                set_param(node_id, {"path": str(path)})
+        set_input(first, "slices", "11")
+        set_input(second, "slices", "13")
+        values = lambda: [node_by_id(get_graph(), node_id)["parameters"]["values"] for node_id in (first, second)]
+        old, counts = values(), [geometry_counts(first), geometry_counts(second)]
+        enter(first)
+        slices = next(node["id"] for node in get_graph()["nodes"] if node["type"] == "group_input" and node["parameters"]["name"] == "slices")
+        mutate("geometry_graph_remove_node", {"node_id": slices})
+        leave()
+        check(S, f"values of {where}: the input went with its value", all("slices" not in v for v in values()), str(values()))
+        undo()
+        check(S, f"values of {where}: undo gives both back", values() == old and [geometry_counts(first), geometry_counts(second)] == counts, f"{values()}, {old}")
+        redo()
+        undo()
+        check(S, f"values of {where}: also after a redo", values() == old, f"{values()}, {old}")
+        undo(2)
+        check(S, f"values of {where}: their own steps take them back", all("slices" not in v for v in values()), str(values()))
+        redo(3)
+        undo()
+        check(S, f"values of {where}: and make them again", values() == old, f"{values()}, {old}")
+
+
+def ungroup_paste_routing(S):
+    """The wires of a paste in an entered group belong to the paste."""
+    fresh_graph()
+    enter(add_group(SMOKE_CRATE, "smoke_crate")["id"])
+    box = add_node("mesh_box")["id"]
+    fine = add_node("subdivide")["id"]
+    connect(box, 0, fine, 0)
+    check(S, "paste in a group: the layout is over", wait_layout())
+    place(box, 0, 1000)
+    place(fine, 400, 1000)
+    mutate("geometry_graph_set_link_mid_points", {"source_node_id": box, "sink_node_id": fine, "mid_points": [[210, 1330]]})
+    mutate("geometry_graph_set_link_curve", {"source_node_id": box, "sink_node_id": fine, "tension": 0.5})
+    wait_frames(3)  # a copy reads the canvas
+    call("geometry_graph_clipboard", {"action": "copy", "node_ids": [box, fine]})
+    pasted = call("geometry_graph_clipboard", {"action": "paste", "position": [100, 2000]})["node_ids"]
+
+    def wires():
+        graph = get_graph()
+        return sorted([node_by_id(graph, e["source_node_id"])["position"], e.get("mid_points"), e.get("curve")] for e in graph["links"]
+                      if node_by_id(graph, e["sink_node_id"])["type"] == "subdivide")
+
+    expected = [[[0, 1000], [[210, 1330]], [0.5, 0.0, 0.0]], [[100, 2000], [[310, 2330]], [0.5, 0.0, 0.0]]]
+    check(S, "paste in a group: the wire", wires() == expected, str(wires()))
+    set_param(pasted[0], {"power": 2.0})
+    undo()
+    check(S, "paste in a group: undo of a later edit keeps the wire", wires() == expected, str(wires()))
+    undo()
+    redo()
+    check(S, "paste in a group: redo of the paste keeps the wire", wires() == expected, str(wires()))
+    leave()
+
+
+def ungroup_defaults(S):
+    """The inputs of a new group default to what the grouped nodes had."""
+    scene = scene_name_of_test()
+    fresh_graph()
+    number, slices, sphere, output = add_node("float")["id"], add_node("integer")["id"], add_node("mesh_sphere")["id"], add_node("output")["id"]
+    set_param(number, {"value": 0.75})
+    set_param(slices, {"value": 7})
+    connect(number, 0, sphere, 0)
+    connect(slices, 0, sphere, 1)
+    connect(sphere, 0, output, 0)
+    carrier = "Default Carrier"
+    bind_node(scene, carrier)
+    mesh = output_mesh(scene, carrier)
+    instance = group_selected([sphere])
+    check(S, "defaults: the instance gives the same mesh", output_mesh(scene, carrier) == mesh)
+    twin = add_node(instance["type"])["id"]
+    disconnect(instance["id"], 0, output, 0)
+    connect(twin, 0, output, 0)
+    check(S, "defaults: an unlinked instance gives the same mesh", output_mesh(scene, carrier) == mesh)
+    # A material keeps its name, a vector its parts.
+    material = call("get_scene_materials", {"scene_name": scene})["materials"][0]["name"]
+    surface, vector, user = add_node("material")["id"], add_node("vector")["id"], add_group(SMOKE_VALUES, "smoke_values")["id"]
+    set_param(surface, {"material": material})
+    set_param(vector, {"value": [1.0, 2.0, 3.0]})
+    names = pin_names(node_by_id(get_graph(), user))[0]
+    slots = [next(pin["slot"] for pin in node_by_id(get_graph(), user)["inputs"] if pin["key"] == key) for key in
+             (get_pin_key(surface), get_pin_key(vector))]
+    connect(surface, 0, user, slots[0])
+    connect(vector, 0, user, slots[1])
+    get_graph()
+    enter(group_selected([user])["id"])
+    defaults = {node["parameters"]["type"]: node["parameters"]["default"] for node in get_graph()["nodes"] if node["type"] == "group_input"}
+    leave()
+    check(S, "defaults: a material and a vector", defaults == {"material": material, "vec3": [1.0, 2.0, 3.0]}, f"{defaults}, {names}")
+
+
+def get_pin_key(node_id):
+    return node_by_id(get_graph(), node_id)["outputs"][0]["key"]
+
+
+def ungroup_open_group(S):
+    """A group that holds unsaved edits while the window shows the level around it."""
+    scene = scene_name_of_test()
+    fresh_graph()
+    graph_name = _current_graph_name
+    crate = add_group(SMOKE_CRATE, "smoke_crate")["id"]
+    other = add_node("smoke_crate")["id"]
+    output = add_node("output")["id"]
+    connect(crate, 0, output, 0)
+    carrier = "Ungroup Open Carrier"
+    bind_node(scene, carrier)
+    old_counts = geometry_counts(crate)
+    enter(crate)
+    set_param(node_of_type("mesh_box"), {"subdivisions": [3, 3, 3]})
+    set_param(add_node("group_output")["id"], {"name": "body"})
+    # Two outputs of one name: the window turns to another graph, and the group stays open with its edits.
+    mutate("create_graph_mesh", {"name": f"{graph_name} Other", "scene_name": scene})
+    mutate("set_geometry_graph_target", {"graph_mesh": graph_name, "scene_name": scene})
+    is_unsaved = lambda node_id: node_by_id(get_graph(), node_id)["group"]["unsaved_edits"]
+    depth = undo_depth()
+    error = call_expect_error("geometry_graph_ungroup", {"node_id": crate})
+    check(S, "Ungroup of a group with unsaved edits is refused", error is not None and "not saved" in error and is_unsaved(crate) and undo_depth() == depth, str(error))
+    before = graph_shape()
+    error = call_expect_error("geometry_graph_group_selected", {"node_ids": [crate, other]})
+    check(S, "so is Group Selected", error is not None and "not saved" in error and f"(id {crate})" in error and is_unsaved(crate) and undo_depth() == depth and graph_shape() == before, str(error))
+    undo(2)  # the other graph, and the name of the second output, which is "out" again
+    enter(crate)
+    leave()
+    new_counts, mesh = geometry_counts(crate), output_mesh(scene, carrier)
+    check(S, "a leave saves them", not is_unsaved(crate) and new_counts != old_counts and geometry_counts(other) == new_counts, f"{new_counts}, {geometry_counts(other)}")
+    wing = group_selected([crate], "Wing")
+    check(S, "Group Selected takes the group then", output_mesh(scene, carrier) == mesh)
+    enter(wing["id"])
+    check(S, "the new group holds the edited group", geometry_counts(next(node["id"] for node in get_graph()["nodes"] if node.get("group"))) == new_counts)
+    leave()
+    undo()
+    check(S, "its undo keeps the edits", geometry_counts(crate) == new_counts and output_mesh(scene, carrier) == mesh)
+
+
+def ungroup_keys(S):
+    title = "Geometry Graph"
+    fresh_graph()
+    mutate("set_window_visibility", {"title": title, "visible": True, "focus": True})
+    box = add_node("mesh_box")["id"]
+    fine = add_node("subdivide")["id"]
+    output = add_node("output")["id"]
+    connect(box, 0, fine, 0)
+    connect(fine, 0, output, 0)
+    wait_layout()
+    shape = graph_shape()
+
+    def items(text=""):
+        return call("get_imgui_items", {"window": title, "limit": 2000, "label_contains": text})["items"]
+
+    def wait_until(condition):
+        for _ in range(600):
+            if condition():
+                return True
+            wait_frames(1)
+        return False
+
+    def groups():
+        return [node["id"] for node in get_graph()["nodes"] if node.get("group")]
+
+    def click_node(index, button):
+        """On the free row above the preview; previews and nodes have the same order in x."""
+        call("geometry_graph_set_view", {"zoom": 1.0})
+        wait_frames(10)
+        preview = sorted((i for i in items() if i.get("label") == "##preview_arcball"), key=lambda i: i["x"])[index]
+        call("mouse_click", {"x": preview["x"] + 0.85 * preview["width"], "y": preview["y"] - 11, "button": button})
+        wait_frames(5)
+
+    click_node(0, "left")
+    call("geometry_graph_select_nodes", {"node_ids": [box, fine]})
+    wait_frames(5)
+    depth = undo_depth()
+    call("key_press", {"key": "g", "modifiers": ["ctrl"]})
+    check(S, "Ctrl+G groups the selected nodes", wait_until(lambda: len(groups()) == 1) and undo_depth() == depth + 1 and len(get_graph()["nodes"]) == 2, str(get_graph()["nodes"]))
+    wait_frames(5)
+    click_node(0, "right")
+    labels = {i.get("label") for i in call("get_imgui_items", {"limit": 4000})["items"]}
+    check(S, "the node menu has both", {"Group Selected", "Ungroup"} <= labels, str(sorted(label for label in labels if label)))
+    call("capture_screenshot", {"path": "logs/smoke_ungroup_menu.png"})
+    call("imgui_click", {"label": "Ungroup"})
+    check(S, "Ungroup of the menu", wait_until(lambda: not groups()) and graph_shape() == shape, first_difference(graph_shape(), shape))
+    # Both nodes are selected by now: the menu groups them again.
+    wait_frames(5)
+    click_node(0, "right")
+    call("imgui_click", {"label": "Group Selected"})
+    check(S, "the nodes of an Ungroup are selected, and the menu groups them", wait_until(lambda: len(groups()) == 1) and len(get_graph()["nodes"]) == 2, str(get_graph()["nodes"]))
+    undo()
+    # The background menu, on the free canvas left of the nodes.
+    box = node_of_type("mesh_box")
+    call("geometry_graph_select_nodes", {"node_ids": [box]})
+    call("geometry_graph_set_view", {"zoom": 1.0})
+    wait_frames(10)
+    preview = min((i for i in items() if i.get("label") == "##preview_arcball"), key=lambda i: i["x"])
+    call("mouse_click", {"x": preview["x"] - 60, "y": preview["y"], "button": "right"})
+    wait_frames(5)
+    labels = {i.get("label") for i in call("get_imgui_items", {"limit": 4000})["items"]}
+    check(S, "the menu of the canvas has Group Selected", "Group Selected" in labels and "Ungroup" not in labels, str(sorted(label for label in labels if label)))
+    call("key_press", {"key": "escape"})
+    wait_frames(5)
+    # Ctrl+D goes through the paste, which gives each new link the wire of its original, moved with the nodes.
+    fine = node_of_type("subdivide")
+    mutate("geometry_graph_set_link_mid_points", {"source_node_id": box, "sink_node_id": fine, "mid_points": [[210, 330]]})
+    mutate("geometry_graph_set_link_curve", {"source_node_id": box, "sink_node_id": fine, "tension": 0.5})
+    wait_frames(3)
+    click_node(0, "left")
+    call("geometry_graph_select_nodes", {"node_ids": [box, fine]})
+    wait_frames(5)
+    call("key_press", {"key": "d", "modifiers": ["ctrl"]})
+    is_pasted = wait_until(lambda: len(get_graph()["nodes"]) == 5)
+    wait_frames(5)
+    graph = get_graph()
+    wires = [(node_by_id(graph, e["source_node_id"])["position"], e.get("mid_points"), e.get("curve")) for e in graph["links"]
+             if node_by_id(graph, e["sink_node_id"])["type"] == "subdivide"]
+    offsets = [[wire[1][0][axis] - wire[0][axis] for axis in (0, 1)] if wire[1] else None for wire in wires]
+    check(S, "a pasted link has the wire of its original", is_pasted and len(wires) == 2 and None not in offsets
+          and all(abs(offsets[0][axis] - offsets[1][axis]) < 0.01 for axis in (0, 1)) and wires[0][0] != wires[1][0] and wires[0][2] == wires[1][2] == [0.5, 0.0, 0.0], str(wires))
+    undo()
+    # A text field with focus keeps the key.
+    mutate("set_window_visibility", {"title": "Node Properties", "visible": True, "focus": True})
+    number = add_node("group_input")["id"]
+    wait_frames(30)
+    call("geometry_graph_select_nodes", {"node_ids": [number]})
+    wait_frames(10)
+    depth = undo_depth()
+    fields = [i for i in call("get_imgui_items", {"window": "Node Properties", "limit": 2000})["items"] if i["status"]["inputable"]]
+    name_field = min(fields, key=lambda i: i["y"])
+    call("mouse_click", {"x": name_field["center_x"], "y": name_field["center_y"]})
+    wait_frames(3)
+    call("key_press", {"key": "g", "modifiers": ["ctrl"]})
+    wait_frames(10)
+    # Were the key to reach the graph, the refusal to group an interface node of no group would show above the canvas.
+    check(S, "a text field with focus keeps Ctrl+G", not groups() and undo_depth() == depth and not any(i.get("label") == "Dismiss" for i in items()), f"{name_field}, {undo_names()[-2:]}")
+    call("key_press", {"key": "escape"})
+    wait_frames(3)
+    call("key_press", {"key": "g", "modifiers": ["ctrl"]})
+    check(S, "without that focus the key reaches the graph", wait_until(lambda: any(i.get("label") == "Dismiss" for i in items())))
+    call("imgui_click", {"window": title, "label": "Dismiss"})
+    mutate("set_window_visibility", {"title": title, "visible": True, "focus": True})
+    wait_frames(10)
+    # A refused key press says why above the canvas.
+    click_node(0, "left")
+    call("geometry_graph_select_nodes", {"node_ids": [box, node_of_type("output")]})
+    wait_frames(5)
+    depth = undo_depth()
+    call("key_press", {"key": "g", "modifiers": ["ctrl"]})
+    check(S, "a refused Ctrl+G is shown in the window", wait_until(lambda: any(i.get("label") == "Dismiss" for i in items())) and undo_depth() == depth and not groups())
+    call("capture_screenshot", {"path": "logs/smoke_refused_group.png"})
+    call("imgui_click", {"window": title, "label": "Dismiss"})
+
+
 def evaluated_names(mark, word="evaluating"):
     """The names of the nodes a run evaluated (or restored) since mark, in order; get_graph() waited for the run."""
     prefix = f"Geometry_graph: {word} node '"
@@ -4456,6 +5143,7 @@ def main():
         section_group_file_reload,
         section_group_edit,
         section_group_convert,
+        section_group_ungroup,
         section_group_incremental,
         section_group_scene_inputs,
         section_group_usd,

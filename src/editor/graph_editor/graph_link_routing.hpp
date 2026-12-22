@@ -51,60 +51,6 @@ namespace editor {
     return value.is_array() && (value.size() == 2) && value.at(0).is_number() && value.at(1).is_number();
 }
 
-// Parses a mid point array (either entry form) and applies it to the link,
-// translating positions by 'translation' (tangent offsets are translation
-// invariant). A malformed array is refused whole: returns false and leaves
-// the link's routing untouched. An empty array clears the routing.
-inline auto read_link_mid_points_json(
-    ax::NodeEditor::EditorContext& node_editor,
-    const ax::NodeEditor::LinkId   link_id,
-    const nlohmann::json&          mid_points_json,
-    const ImVec2&                  translation = ImVec2{0.0f, 0.0f}
-) -> bool
-{
-    if (!mid_points_json.is_array()) {
-        return false;
-    }
-    std::vector<ImVec2> positions;
-    std::vector<int>    modes;
-    std::vector<ImVec2> tangents_in;
-    std::vector<ImVec2> tangents_out;
-    for (const nlohmann::json& entry : mid_points_json) {
-        if (is_xy_pair(entry)) {
-            positions.push_back(ImVec2{entry.at(0).get<float>() + translation.x, entry.at(1).get<float>() + translation.y});
-            modes       .push_back(0);
-            tangents_in .push_back(ImVec2{0.0f, 0.0f});
-            tangents_out.push_back(ImVec2{0.0f, 0.0f});
-            continue;
-        }
-        if (!entry.is_object() || !entry.contains("pos") || !is_xy_pair(entry["pos"])) {
-            return false;
-        }
-        const nlohmann::json tan_in_json  = entry.value("in",  nlohmann::json::array());
-        const nlohmann::json tan_out_json = entry.value("out", nlohmann::json::array());
-        const int            mode         = entry.value("mode", 0);
-        if ((mode != 0) && (!is_xy_pair(tan_in_json) || !is_xy_pair(tan_out_json))) {
-            return false;
-        }
-        positions.push_back(ImVec2{entry["pos"].at(0).get<float>() + translation.x, entry["pos"].at(1).get<float>() + translation.y});
-        modes.push_back(mode);
-        if (mode != 0) {
-            tangents_in .push_back(ImVec2{tan_in_json .at(0).get<float>(), tan_in_json .at(1).get<float>()});
-            tangents_out.push_back(ImVec2{tan_out_json.at(0).get<float>(), tan_out_json.at(1).get<float>()});
-        } else {
-            tangents_in .push_back(ImVec2{0.0f, 0.0f});
-            tangents_out.push_back(ImVec2{0.0f, 0.0f});
-        }
-    }
-    node_editor.SetLinkMidPoints(link_id, positions.data(), static_cast<int>(positions.size()));
-    for (std::size_t i = 0, end = positions.size(); i < end; ++i) {
-        if (modes[i] != 0) {
-            node_editor.SetLinkMidPointTangents(link_id, static_cast<int>(i), modes[i], tangents_in[i], tangents_out[i]);
-        }
-    }
-    return true;
-}
-
 // ---------------------------------------------------------------------------
 // Model-side routing (erhe::graph::Link stores the mid points and curve
 // params - the authority every editor canvas syncs against and the form the
@@ -131,13 +77,12 @@ inline auto read_link_mid_points_json(
     return mid_points_json;
 }
 
-// Parses a mid point array (either entry form) into the link's stored
-// routing, translating positions by 'translation'. A malformed array is
-// refused whole: returns false and leaves the link untouched.
-inline auto link_routing_from_json(
-    erhe::graph::Link&    link,
-    const nlohmann::json& mid_points_json,
-    const ImVec2&         translation = ImVec2{0.0f, 0.0f}
+// Parses a mid point array (either entry form), translating positions by 'translation'.
+// A malformed array is refused whole: returns false and leaves the output untouched.
+[[nodiscard]] inline auto read_link_mid_points(
+    const nlohmann::json&                     mid_points_json,
+    std::vector<erhe::graph::Link_mid_point>& out_mid_points,
+    const ImVec2&                             translation = ImVec2{0.0f, 0.0f}
 ) -> bool
 {
     if (!mid_points_json.is_array()) {
@@ -171,7 +116,32 @@ inline auto link_routing_from_json(
         }
         mid_points.push_back(mid_point);
     }
+    out_mid_points = std::move(mid_points);
+    return true;
+}
+
+// The same into the link's stored routing.
+inline auto link_routing_from_json(erhe::graph::Link& link, const nlohmann::json& mid_points_json) -> bool
+{
+    std::vector<erhe::graph::Link_mid_point> mid_points;
+    if (!read_link_mid_points(mid_points_json, mid_points)) {
+        return false;
+    }
     link.set_mid_points(std::move(mid_points));
+    return true;
+}
+
+// [tension, continuity, bias]; false: malformed, the output is untouched.
+[[nodiscard]] inline auto read_link_curve_params(const nlohmann::json& curve_json, erhe::graph::Link_curve_params& out_curve_params) -> bool
+{
+    if (!curve_json.is_array() || (curve_json.size() != 3) || !curve_json.at(0).is_number() || !curve_json.at(1).is_number() || !curve_json.at(2).is_number()) {
+        return false;
+    }
+    out_curve_params = erhe::graph::Link_curve_params{
+        .tension    = curve_json.at(0).get<float>(),
+        .continuity = curve_json.at(1).get<float>(),
+        .bias       = curve_json.at(2).get<float>()
+    };
     return true;
 }
 

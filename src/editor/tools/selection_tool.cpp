@@ -412,6 +412,20 @@ auto Selection_duplicate_command::try_call() -> bool
     return m_context.selection->duplicate_selection();
 }
 
+//
+
+Selection_group_command::Selection_group_command(erhe::commands::Commands& commands, App_context& app_context)
+    : Command  {commands, "Selection.group"}
+    , m_context{app_context}
+{
+}
+
+auto Selection_group_command::try_call() -> bool
+{
+    Graph_editor_window_base* const graph_editor = m_context.selection->get_edit_focus_graph_editor();
+    return (graph_editor != nullptr) && graph_editor->group_selected_items();
+}
+
 
 #pragma endregion Commands
 
@@ -435,6 +449,7 @@ Selection::Selection(erhe::commands::Commands& commands, App_context& context, A
     , m_cut_command                   {commands, context}
     , m_copy_command                  {commands, context}
     , m_duplicate_command             {commands, context}
+    , m_group_command                 {commands, context}
     , m_range_selection               {*this}
 {
     m_items_removed_subscription = app_message_bus.items_removed.subscribe(
@@ -449,12 +464,14 @@ Selection::Selection(erhe::commands::Commands& commands, App_context& context, A
     commands.register_command            (&m_cut_command);
     commands.register_command            (&m_copy_command);
     commands.register_command            (&m_duplicate_command);
+    commands.register_command            (&m_group_command);
     commands.bind_command_to_mouse_button(&m_viewport_select_command, erhe::window::Mouse_button_left, erhe::commands::Button_trigger::Button_released);
     commands.bind_command_to_key         (&m_delete_command,          erhe::window::Key_delete);
     commands.bind_command_to_key         (&m_cut_command,             erhe::window::Key_x,             erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
     commands.bind_command_to_key         (&m_copy_command,            erhe::window::Key_insert,        erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
     commands.bind_command_to_key         (&m_copy_command,            erhe::window::Key_c,             erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
     commands.bind_command_to_key         (&m_duplicate_command,       erhe::window::Key_d,             erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
+    commands.bind_command_to_key         (&m_group_command,           erhe::window::Key_g,             erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
 
     commands.bind_command_to_menu(&m_clear_command,     "Edit.Clear Selection");
     commands.bind_command_to_menu(&m_delete_command,    "Edit.Delete");

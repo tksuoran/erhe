@@ -50,6 +50,7 @@ namespace editor {
 class App_context;
 class Geometry_graph_level;
 class Geometry_graph_node;
+class Geometry_node_replacement;
 class Graph_mesh;
 class Group_node;
 class Geometry_group_file_chosen_message;
@@ -62,7 +63,8 @@ enum class Geometry_group_action : unsigned int
     enter = 0,
     embed,
     make_unique,
-    update_interface
+    update_interface,
+    ungroup
 };
 
 enum class Evaluation_state : int
@@ -150,6 +152,17 @@ public:
     auto make_group_unique(const std::shared_ptr<Geometry_graph_node>& node, std::string& out_refusal) -> bool;
     // An outdated instance takes its group as it is now; the links that kept it from that go. One undo entry.
     auto update_group_interface(const std::shared_ptr<Geometry_graph_node>& node, std::string& out_refusal) -> bool;
+    // Moves the nodes of the shown level to a new group, and puts an instance of it in their place. label may be empty;
+    // out_left_out are the nodes that stay. One undo entry; null with out_refusal.
+    auto group_nodes(
+        const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes,
+        const std::string&                                       label,
+        std::vector<std::size_t>&                                out_left_out,
+        std::string&                                             out_refusal
+    ) -> std::shared_ptr<Geometry_graph_node>;
+    // Puts the nodes of the instance's group in its place. One undo entry; false with out_refusal.
+    auto ungroup_node(const std::shared_ptr<Geometry_graph_node>& node, std::vector<std::size_t>& out_node_ids, std::string& out_refusal) -> bool;
+    auto group_selected_items() -> bool override;
     // The action as the user asks for it: each window that shows the node tells a refusal.
     void run_group_action(const std::shared_ptr<Group_node>& node, Geometry_group_action action);
     // Writes the shown group with its unsaved edits to another file; the entered instance stays what it is.
@@ -278,6 +291,11 @@ private:
     void add_node_from_palette(const std::string& type_name, const ImVec2* spawn_position) override;
     [[nodiscard]] auto get_palette_type_name(const Graph_editor_node& node) const -> const std::string& override;
     void node_context_menu_extra_items(std::size_t node_id) override;
+    void background_context_menu_extra_items() override;
+    void group_selected_menu_item();
+    // Makes the replacement one undo entry and selects the new nodes; returns the refusal, else empty.
+    [[nodiscard]] auto refuse_replacement(const Geometry_graph_level& level, const Geometry_node_replacement& replacement) const -> std::string;
+    [[nodiscard]] auto replace_nodes     (const std::shared_ptr<Geometry_graph_level>& level, Geometry_node_replacement&& replacement) -> std::string;
     enum class Own_entry : unsigned int
     {
         embedded = 0, // the group as it is

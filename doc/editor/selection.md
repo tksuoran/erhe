@@ -134,9 +134,10 @@ The keys and the Edit menu items route by the edit focus:
 | `Selection.copy` | Ctrl+C, Ctrl+Insert | `copy_selected_items()` | `copy_selection()` |
 | `Clipboard.paste` | Ctrl+V, Shift+Insert | `request_paste()` | `Clipboard::try_paste()` |
 | `Selection.duplicate` | Ctrl+D | `duplicate_selected_items()` | `duplicate_selection()` |
+| `Selection.group` | Ctrl+G | `group_selected_items()`, the geometry graph only | - |
 
 A graph editor acts on its canvas, in the graph it shows, each action one undo
-step: cut, copy and duplicate take the selected nodes, or the hovered node when
+step: cut, copy, duplicate and group take the selected nodes, or the hovered node when
 none is selected; paste runs in the window's next frame, at the pointer when it
 is over the canvas, else at the canvas center. The scene side acts on the
 active scene (the scene of the focused viewport or hierarchy window). Neither

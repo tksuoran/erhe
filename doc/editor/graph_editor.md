@@ -95,7 +95,8 @@ Common to both the geometry and texture graph windows:
 - **Delete and clipboard keys.** Delete and Ctrl+X / C / V / D (and the Edit
   menu items), while the window holds the edit focus, act on its canvas - the
   selected nodes and links - and never touch the scene selection
-  (`doc/editor/selection.md` "Edit focus").
+  (`doc/editor/selection.md` "Edit focus"). Ctrl+G groups the selected nodes of
+  a geometry graph (`doc/editor/geometry_nodes.md` "Groups").
 - **Undo / redo.** Node add / delete (with its links and canvas position),
   link connect / disconnect, and parameter edits are each undoable operations on
   the shared `Operation_stack`. A parameter edit commits **one** operation per
@@ -340,8 +341,13 @@ agree with it, so an operation writes the graph alone.
   that follows from building or opening a graph is not
   (`Layout_origin::graph_build`): it writes the graph along with the canvas, so
   the sync finds nothing to record.
-- A `Graph_link_record` carries the link's routing, so undoing a disconnection
-  or a node removal restores the wire's shape.
+- A `Graph_link_record` carries the link's routing and its place among the links
+  of the sink pin, so undoing a disconnection or a node removal restores the
+  wire's shape and the order in which a pin that takes several links reads them.
+- A paste gives its nodes their positions and its links their routing before the
+  step runs, so they are part of it.
+- `is_layout_pending()`, `layout_pending` in `get_geometry_graph` and
+  `get_texture_graph`, tells a script when an automatic layout is applied.
 
 The rendergraph viewer's layout is not saved and records nothing.
 

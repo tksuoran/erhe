@@ -37,6 +37,40 @@ TEST(GraphEdit, DisconnectRemovesExactlyThatLink)
     graph.unregister_node(&c);
 }
 
+TEST(GraphEdit, SinkIndexMovesTheLinkOnThePinAndInTheGraph)
+{
+    Graph graph{};
+    Simple_node a{"a"};
+    Simple_node b{"b"};
+    Simple_node c{"c"};
+    Simple_node sink{"sink"};
+    for (Node* node : {static_cast<Node*>(&a), static_cast<Node*>(&b), static_cast<Node*>(&c), static_cast<Node*>(&sink)}) {
+        graph.register_node(node);
+    }
+    Link* const from_a = graph.connect(a.output_pin(0), sink.input_pin(0));
+    Link* const from_b = graph.connect(b.output_pin(0), sink.input_pin(0));
+    Link* const from_c = graph.connect(c.output_pin(0), sink.input_pin(0));
+
+    const auto expect_order = [&](const std::vector<Link*>& expected) {
+        EXPECT_EQ(sink.input_pin(0)->get_links(), expected);
+        std::vector<Link*> links;
+        for (const std::unique_ptr<Link>& link : graph.get_links()) {
+            links.push_back(link.get());
+        }
+        EXPECT_EQ(links, expected);
+    };
+    graph.set_sink_index(from_c, 0);
+    expect_order({from_c, from_a, from_b});
+    graph.set_sink_index(from_c, 1);
+    expect_order({from_a, from_c, from_b});
+    graph.set_sink_index(from_a, 7); // past the end is the end
+    expect_order({from_c, from_b, from_a});
+
+    for (Node* node : {static_cast<Node*>(&a), static_cast<Node*>(&b), static_cast<Node*>(&c), static_cast<Node*>(&sink)}) {
+        graph.unregister_node(node);
+    }
+}
+
 TEST(GraphEdit, UnregisterNodeLeavesNoDanglingLinksOnPeers)
 {
     Graph graph{};

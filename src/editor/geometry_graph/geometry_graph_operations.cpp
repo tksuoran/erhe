@@ -2,8 +2,11 @@
 
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
+#include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
+
+#include <algorithm>
 
 namespace editor {
 
@@ -56,6 +59,108 @@ void Geometry_graph_group_definition_operation::undo(App_context&)
 auto Geometry_graph_group_definition_operation::drop_edits(const Edit_filter& filter) -> Dropped_edits
 {
     return filter(*m_node) ? Dropped_edits::all : Dropped_edits::none;
+}
+
+Geometry_graph_replace_nodes_operation::Geometry_graph_replace_nodes_operation(
+    std::string&&                                       description,
+    Geometry_graph_window&                              window,
+    const std::shared_ptr<Geometry_graph_level>&        level,
+    std::vector<std::shared_ptr<Geometry_graph_node>>&& removed,
+    std::vector<std::shared_ptr<Geometry_graph_node>>&& added,
+    std::vector<Geometry_graph_link_record>&&           links
+)
+    : m_window {window}
+    , m_level  {level}
+    , m_present{std::move(removed)}
+    , m_absent {std::move(added)}
+    , m_links  {std::move(links)}
+{
+    set_description(std::move(description));
+}
+
+void Geometry_graph_replace_nodes_operation::exchange()
+{
+    const auto is_present = [this](const erhe::graph::Node* const node) {
+        return std::ranges::any_of(m_present, [node](const std::shared_ptr<Geometry_graph_node>& present) { return present.get() == node; });
+    };
+    // The links as they are: of the nodes that go, and of each pin the exchange touches.
+    std::vector<Geometry_graph_link_record> before;
+    std::vector<erhe::graph::Pin*>          staying_sinks;
+    const auto add_staying_sink = [&](erhe::graph::Pin* const sink) {
+        if (!is_present(sink->get_owner_node()) && (std::ranges::find(staying_sinks, sink) == staying_sinks.end())) {
+            staying_sinks.push_back(sink);
+        }
+    };
+    const auto record_links = [&before](const erhe::graph::Pin& sink) {
+        for (erhe::graph::Link* const link : sink.get_links()) {
+            Geometry_graph_link_record record = make_graph_link_record<Geometry_graph_node>(link->get_source(), link->get_sink());
+            record.routing = get_graph_link_routing(*link);
+            before.push_back(std::move(record));
+        }
+    };
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_present) {
+        for (const erhe::graph::Pin& pin : node->get_input_pins()) {
+            record_links(pin);
+        }
+        for (const erhe::graph::Pin& pin : node->get_output_pins()) {
+            for (const erhe::graph::Link* const link : pin.get_links()) {
+                add_staying_sink(link->get_sink());
+            }
+        }
+    }
+    for (const Geometry_graph_link_record& record : m_links) {
+        if (std::ranges::find(m_absent, record.sink_node) != m_absent.end()) {
+            continue;
+        }
+        if (erhe::graph::Pin* const sink = resolve_graph_pin_record(record.sink_node->get_input_pins(), record.sink_pin); sink != nullptr) {
+            add_staying_sink(sink);
+        }
+    }
+    const std::size_t first_staying = before.size();
+    for (const erhe::graph::Pin* const sink : staying_sinks) {
+        record_links(*sink);
+    }
+    // A pin takes its links in the order they are connected: the links that stay are connected again among the others.
+    for (std::size_t i = first_staying, end = before.size(); i < end; ++i) {
+        erhe::graph::Pin* const source = resolve_graph_pin_record(before[i].source_node->get_output_pins(), before[i].source_pin);
+        erhe::graph::Pin* const sink   = resolve_graph_pin_record(before[i].sink_node  ->get_input_pins (), before[i].sink_pin);
+        if ((source != nullptr) && (sink != nullptr)) {
+            m_window.disconnect_pins(*m_level, source, sink);
+        }
+    }
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_present) {
+        m_window.erase_node(*m_level, node);
+    }
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_absent) {
+        m_window.insert_node(*m_level, node);
+    }
+    for (const Geometry_graph_link_record& record : m_links) {
+        erhe::graph::Pin* source = nullptr;
+        erhe::graph::Pin* sink   = nullptr;
+        if (record.resolve(Geometry_graph_op_traits::label, source, sink) && m_window.connect_pins(*m_level, source, sink)) {
+            erhe::graph::Link* const link = sink->get_links().back();
+            link->set_mid_points  (record.routing.mid_points);
+            link->set_curve_params(record.routing.curve_params);
+        }
+    }
+    m_links = std::move(before);
+    std::swap(m_present, m_absent);
+}
+
+void Geometry_graph_replace_nodes_operation::execute(App_context&)
+{
+    exchange();
+}
+
+void Geometry_graph_replace_nodes_operation::undo(App_context&)
+{
+    exchange();
+}
+
+auto Geometry_graph_replace_nodes_operation::drop_edits(const Edit_filter& filter) -> Dropped_edits
+{
+    const auto is_dropped = [&filter](const std::shared_ptr<Geometry_graph_node>& node) { return filter(*node); }; // all are of one level
+    return (std::ranges::any_of(m_present, is_dropped) || std::ranges::any_of(m_absent, is_dropped)) ? Dropped_edits::all : Dropped_edits::none;
 }
 
 } // namespace editor

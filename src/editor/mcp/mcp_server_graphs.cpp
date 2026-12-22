@@ -22,6 +22,7 @@
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "graph/node_properties.hpp"
 #include "graph_editor/graph_link_routing.hpp"
+#include "graph_editor/graph_serialization.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/library_attach_operation.hpp"
 #include "operations/operation_stack.hpp"
@@ -502,6 +503,7 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
     result["level"]           = geometry_graph_level_json(*window);
     result["display_node_id"] = graph_mesh->graph().get_display_node_id();
     result["ghost_node_id"]   = graph_mesh->graph().get_ghost_node_id();
+    result["layout_pending"]  = window->is_layout_pending();
     result["evaluation_held"] = (evaluation == Evaluation_state::held); // a scene plays: the payloads may be older than the graph
     return make_json_content(result).dump();
 }
@@ -767,6 +769,61 @@ auto Mcp_server::action_geometry_graph_group(const json& args) -> std::string
         return make_error_content("geometry_graph_group: " + action + " refused: " + refusal);
     }
     return make_json_content({{"graph_mesh_name", graph_mesh->get_name()}, {"level", geometry_graph_level_json(*window)}}).dump();
+}
+
+auto Mcp_server::action_geometry_graph_group_selected(const json& args) -> std::string
+{
+    Geometry_graph_window* const window = m_context.geometry_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Geometry graph window not available");
+    }
+    if (!args.contains("node_ids") || !args["node_ids"].is_array()) {
+        return make_error_content("geometry_graph_group_selected: missing 'node_ids' array; nothing was changed");
+    }
+    if (args.contains("label") && !args["label"].is_string()) {
+        return make_error_content("geometry_graph_group_selected: 'label' must be a string; nothing was changed");
+    }
+    // The inputs of the group default to the values of the links, so the earlier edits are evaluated first.
+    if (window->advance_evaluation() == Evaluation_state::in_flight) {
+        mark_current_request_progress();
+        m_defer_current_request = true;
+        return {};
+    }
+    std::vector<std::shared_ptr<Geometry_graph_node>> nodes;
+    for (const json& id : args["node_ids"]) {
+        Geometry_graph_node* const node = id.is_number_unsigned() ? find_geometry_graph_node(window->get_nodes(), id.get<std::size_t>()) : nullptr;
+        if (node == nullptr) {
+            return make_error_content("geometry_graph_group_selected: the shown graph has no node " + id.dump() + "; nothing was changed");
+        }
+        nodes.push_back(std::dynamic_pointer_cast<Geometry_graph_node>(node->node_from_this()));
+    }
+    std::vector<std::size_t> left_out;
+    std::string              refusal;
+    const std::shared_ptr<Geometry_graph_node> instance = window->group_nodes(nodes, args.value("label", std::string{}), left_out, refusal);
+    if (!instance) {
+        return make_error_content("geometry_graph_group_selected: refused: " + refusal + "; nothing was changed");
+    }
+    json result = geometry_graph_node_json(*instance);
+    result["left_out"] = left_out;
+    return make_json_content(result).dump();
+}
+
+auto Mcp_server::action_geometry_graph_ungroup(const json& args) -> std::string
+{
+    Geometry_graph_window* const window = m_context.geometry_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Geometry graph window not available");
+    }
+    Geometry_graph_node* const node = find_geometry_graph_node(window->get_nodes(), args.value("node_id", std::size_t{0}));
+    if (node == nullptr) {
+        return make_error_content("Node not found");
+    }
+    std::vector<std::size_t> node_ids;
+    std::string              refusal;
+    if (!window->ungroup_node(std::dynamic_pointer_cast<Geometry_graph_node>(node->node_from_this()), node_ids, refusal)) {
+        return make_error_content("geometry_graph_ungroup: refused: " + refusal + "; nothing was changed");
+    }
+    return make_json_content({{"node_ids", node_ids}}).dump();
 }
 
 auto Mcp_server::action_geometry_graph_save_group_file(const json& args) -> std::string
@@ -2123,18 +2180,21 @@ auto Mcp_server::query_texture_graph(const json& args) -> std::string
 
     json links = json::array();
     for (const std::unique_ptr<erhe::graph::Link>& link : current->graph().get_links()) {
-        links.push_back({
+        json link_json{
             {"source_node_id", link->get_source()->get_owner_node()->get_id()},
             {"source_slot",    link->get_source()->get_slot()},
             {"sink_node_id",   link->get_sink()->get_owner_node()->get_id()},
             {"sink_slot",      link->get_sink()->get_slot()}
-        });
+        };
+        write_graph_link_layout(*link, link_json);
+        links.push_back(std::move(link_json));
     }
 
     json result;
     result["selected"]           = true;
     result["graph_texture_name"] = current->get_name();
     result["graph_texture_id"]   = current->get_id();
+    result["layout_pending"]     = window->is_layout_pending();
     // Programs the renderer holds, built or failed: a uniform value edit adds none.
     const Texture_renderer* renderer = m_context.texture_graph_baker->get_renderer();
     result["program_count"] = (renderer != nullptr) ? renderer->get_program_count() : std::size_t{0};

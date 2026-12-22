@@ -1,5 +1,6 @@
 #include "geometry_graph/geometry_embedded_group.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "graph_editor/group_boundary.hpp"
 
 #include "erhe_graph/node.hpp"
 
@@ -14,19 +15,6 @@ namespace editor {
 namespace {
 
 using json = nlohmann::json;
-
-// USD writes a pin name as an identifier, so names that differ only in other characters are the same pin.
-[[nodiscard]] auto is_same_pin_name(const std::string& lhs, const std::string& rhs) -> bool
-{
-    const auto to_identifier = [](const char c) -> char {
-        const bool keep = ((c >= '0') && (c <= '9')) || ((c >= 'A') && (c <= 'Z')) || ((c >= 'a') && (c <= 'z'));
-        return keep ? c : '_';
-    };
-    return std::equal(
-        lhs.begin(), lhs.end(), rhs.begin(), rhs.end(),
-        [&to_identifier](const char a, const char b) { return to_identifier(a) == to_identifier(b); }
-    );
-}
 
 [[nodiscard]] auto is_number_array(const json& value, const std::size_t size) -> bool
 {
@@ -53,7 +41,7 @@ using json = nlohmann::json;
     }
     for (std::size_t i = 0; i < pins.size(); ++i) {
         for (std::size_t j = 0; j < i; ++j) {
-            if (is_same_pin_name(pins[i].name, pins[j].name)) {
+            if (is_same_group_pin_name(pins[i].name, pins[j].name)) {
                 return fmt::format("the group has two {}s named '{}'", direction, pins[i].name);
             }
         }

@@ -329,6 +329,8 @@ erhe_target_sources_grouped(
     geometry_graph/geometry_group_edit.hpp
     geometry_graph/geometry_group_file.cpp
     geometry_graph/geometry_group_file.hpp
+    geometry_graph/geometry_node_grouping.cpp
+    geometry_graph/geometry_node_grouping.hpp
     geometry_graph/geometry_graph_snapshot.cpp
     geometry_graph/geometry_graph_snapshot.hpp
     geometry_graph/graph_mesh.cpp
@@ -444,6 +446,8 @@ erhe_target_sources_grouped(
     graph_editor/graph_layout_operation.hpp
     graph_editor/graph_operations.hpp
     graph_editor/graph_serialization.hpp
+    graph_editor/group_boundary.cpp
+    graph_editor/group_boundary.hpp
     graph_editor/node_edge.hpp
     graphics/gradients.cpp
     graphics/gradients.hpp

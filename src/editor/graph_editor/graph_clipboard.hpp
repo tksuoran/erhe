@@ -111,6 +111,12 @@ auto paste_graph_nodes(
         }
     }
 
+    // The nodes and links have their places before the step runs, which an entered group records whole.
+    const ImVec2 translation{position.x - top_left.x, position.y - top_left.y};
+    for (std::size_t i = 0, end = new_nodes.size(); i < end; ++i) {
+        new_nodes[i]->set_canvas_position(positions[i].x + translation.x, positions[i].y + translation.y);
+    }
+
     // One undo step: every node insert, then every link connect. The link
     // sinks are freshly created pins with no existing links, so there is no
     // replace-on-connect handling to do here.
@@ -121,13 +127,21 @@ auto paste_graph_nodes(
     for (const nlohmann::json& link_json : links_json) {
         Node* source = new_nodes[static_cast<std::size_t>(link_json.value("source_node", -1))].get();
         Node* sink   = new_nodes[static_cast<std::size_t>(link_json.value("sink_node",   -1))].get();
+        Graph_link_routing routing; // the defaults where the clipboard has none or a malformed one
+        if (link_json.contains("mid_points")) {
+            static_cast<void>(read_link_mid_points(link_json["mid_points"], routing.mid_points, translation));
+        }
+        if (link_json.contains("curve")) {
+            static_cast<void>(read_link_curve_params(link_json["curve"], routing.curve_params));
+        }
         parameters.operations.push_back(
             std::make_shared<Link_op>(
                 window,
                 asset,
                 &source->get_output_pins().at(link_json.value("source_slot", std::size_t{0})),
                 &sink  ->get_input_pins ().at(link_json.value("sink_slot",   std::size_t{0})),
-                Link_op::Mode::insert
+                Link_op::Mode::insert,
+                std::move(routing)
             )
         );
     }
@@ -135,61 +149,10 @@ auto paste_graph_nodes(
         return {}; // logged by the stack
     }
 
-    // Restore link routing mid points (translated with the pasted block,
-    // pen-tool tangents preserved; see graph_link_routing.hpp) and per-link
-    // curve shape. The erhe link a Link_op created is found by its (freshly
-    // created, unique) source / sink pin pair.
-    ax::NodeEditor::EditorContext* node_editor = window.get_node_editor();
-    const ImVec2 translation{position.x - top_left.x, position.y - top_left.y};
-    for (const nlohmann::json& link_json : links_json) {
-        const nlohmann::json mid_points_json = link_json.value("mid_points", nlohmann::json::array());
-        const nlohmann::json curve_json      = link_json.value("curve",      nlohmann::json::array());
-        if (mid_points_json.empty() && curve_json.empty()) {
-            continue;
-        }
-        const erhe::graph::Pin* source_pin =
-            &new_nodes[static_cast<std::size_t>(link_json.value("source_node", -1))]
-                ->get_output_pins().at(link_json.value("source_slot", std::size_t{0}));
-        const erhe::graph::Pin* sink_pin =
-            &new_nodes[static_cast<std::size_t>(link_json.value("sink_node", -1))]
-                ->get_input_pins().at(link_json.value("sink_slot", std::size_t{0}));
-        erhe::graph::Link* created_link = nullptr;
-        for (const std::unique_ptr<erhe::graph::Link>& link : asset->graph().get_links()) {
-            if ((link->get_source() == source_pin) && (link->get_sink() == sink_pin)) {
-                created_link = link.get();
-                break;
-            }
-        }
-        if (created_link == nullptr) {
-            continue;
-        }
-        if (!mid_points_json.empty()) {
-            read_link_mid_points_json(*node_editor, ax::NodeEditor::LinkId{created_link}, mid_points_json, translation);
-        }
-        // Per-link curve shape ([tension, continuity, bias]); malformed
-        // entries are ignored, keeping the defaults.
-        if (curve_json.is_array() && (curve_json.size() == 3) &&
-            curve_json.at(0).is_number() && curve_json.at(1).is_number() && curve_json.at(2).is_number())
-        {
-            node_editor->SetLinkCurveParams(
-                ax::NodeEditor::LinkId{created_link},
-                curve_json.at(0).get<float>(),
-                curve_json.at(1).get<float>(),
-                curve_json.at(2).get<float>()
-            );
-        }
-    }
-
-    // Anchor the pasted block's top-left corner at the paste position,
-    // preserving the copied nodes' relative layout.
     std::vector<std::size_t> pasted_ids;
     pasted_ids.reserve(new_nodes.size());
-    for (std::size_t i = 0, end = new_nodes.size(); i < end; ++i) {
-        window.set_node_position(
-            *new_nodes[i],
-            ImVec2{position.x + (positions[i].x - top_left.x), position.y + (positions[i].y - top_left.y)}
-        );
-        pasted_ids.push_back(new_nodes[i]->get_id());
+    for (const std::shared_ptr<Node>& node : new_nodes) {
+        pasted_ids.push_back(node->get_id());
     }
     return pasted_ids;
 }

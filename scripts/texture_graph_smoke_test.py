@@ -905,6 +905,83 @@ def section_undo_redo():
     check(S, "redo reapplies the parameter", approx(params_of(perlin).get("scale_x"), 16.0))
 
 
+def wait_layout():
+    """Until the automatic layout that the edits asked for is applied and framed; the window must be drawn."""
+    for _ in range(900):
+        if not get_graph()["layout_pending"]:
+            return True
+        wait_frames(1)
+    return False
+
+
+def section_link_routing():
+    """The bends of a wire through copy, paste, undo and redo, and a new link that must not take over those of a deleted one."""
+    S = "link-routing"
+    fresh_graph()
+    perlin = add_node("perlin")["id"]
+    colorize = add_node("colorize")["id"]
+    connect(perlin, 0, colorize, 0)
+    check(S, "the layout of the scripted graph is over", wait_layout())
+    for node_id, x in ((perlin, 0), (colorize, 600)):
+        mutate("texture_graph_set_node_layout", {"node_id": node_id, "position": [x, 0]})
+
+    def wires():
+        """By sink: where its source and it are, and the bends."""
+        graph = get_graph()
+        return {link["sink_node_id"]: (node_by_id(graph, link["source_node_id"])["position"], node_by_id(graph, link["sink_node_id"])["position"], link.get("mid_points"))
+                for link in graph["links"]}
+
+    # A double click on the wire adds a bend. The wire is in the gap between the nodes, at the height of a pin.
+    call("texture_graph_set_view", {"zoom": 1.0})
+    wait_frames(10)
+    items = [item for item in call("get_imgui_items", {"window": "Texture Graph", "limit": 2000})["items"] if item["width"] < 400]
+    xs = sorted({item["center_x"] for item in items})
+    left, right = max(zip(xs, xs[1:]), key=lambda pair: pair[1] - pair[0])
+    top, bottom = min(item["y"] for item in items), max(item["y"] + item["height"] for item in items)
+    y = top - 40
+    while (wires()[colorize][2] is None) and (y < bottom):
+        call("mouse_click", {"x": 0.5 * (left + right), "y": y, "double": True})
+        wait_frames(3)
+        y += 5
+    bends = wires()[colorize][2]
+    if not check(S, "a double click bends the wire", bends is not None and len(bends) == 1, f"{bends}, x {left}..{right}, y {top}..{bottom}"):
+        return
+
+    call("texture_graph_clipboard", {"action": "copy", "node_ids": [perlin, colorize]})
+    pasted = call("texture_graph_clipboard", {"action": "paste", "position": [100, 900]})["node_ids"]
+    wait_frames(3)
+    after_paste = wires()
+    copy = after_paste[pasted[1]]
+    moved = [[bend[0] + 100, bend[1] + 900] for bend in bends]
+    check(S, "a paste has the wire, moved with the nodes", copy[0] == [100, 900] and copy[1] == [700, 900] and copy[2] is not None and len(copy[2]) == 1
+          and all(approx(a, b, 0.01) for a, b in zip(copy[2][0], moved[0])), f"{copy}, {moved}")
+    set_param(pasted[0], {"scale_x": 16.0})
+    undo()
+    check(S, "undo of a later edit keeps it", wires() == after_paste, str(wires()))
+    undo()
+    check(S, "undo takes the paste back", len(get_graph()["nodes"]) == 2 and list(wires()) == [colorize])
+    redo()
+    wait_frames(3)
+    check(S, "redo brings it with the wire", wires() == after_paste, f"{wires()}, {after_paste}")
+    undo()
+
+    # The canvas knows a link by its address, which a new link may reuse.
+    other = add_node("invert")["id"]
+    wait_layout()
+    routed = wires()[colorize][2]
+    foreign, lost = [], []
+    for _ in range(8):
+        disconnect(perlin, 0, colorize, 0)
+        connect(perlin, 0, other, 0)
+        wait_frames(3)
+        foreign.append(wires()[other][2])
+        undo(2)
+        wait_frames(3)
+        lost.append(wires()[colorize][2])
+    check(S, "a new link has no bends of a deleted one", foreign == [None] * 8, str(foreign))
+    check(S, "undo gives the deleted link its bends back", routed is not None and lost == [routed] * 8, f"{lost}, {routed}")
+
+
 def section_render_export():
     """Core proof: composed shaders actually render to pixels."""
     S = "render"
@@ -5300,6 +5377,7 @@ def main():
         section_connect_rules,
         section_implicit_conversions,
         section_undo_redo,
+        section_link_routing,
         section_render_export,
         section_nonfinite_mask,
         section_gradient_curve,

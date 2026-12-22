@@ -8,6 +8,8 @@
 
 #include <cstddef>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace editor {
 
@@ -100,6 +102,36 @@ private:
     std::string                           m_name_before; // the entry's label replaces a default name
     Geometry_group_definition             m_after;
     std::shared_ptr<Group_definition>     m_group_after; // what the undo steps after this one are about
+};
+
+// Undoable exchange of nodes of a level for others, with the links around them (Group Selected, Ungroup).
+class Geometry_graph_replace_nodes_operation : public Operation
+{
+public:
+    // links: those of the added nodes, and every link of each staying input pin that a removed or an added node feeds, in
+    // the order the pin takes them.
+    Geometry_graph_replace_nodes_operation(
+        std::string&&                                       description,
+        Geometry_graph_window&                              window,
+        const std::shared_ptr<Geometry_graph_level>&        level,
+        std::vector<std::shared_ptr<Geometry_graph_node>>&& removed,
+        std::vector<std::shared_ptr<Geometry_graph_node>>&& added,
+        std::vector<Geometry_graph_link_record>&&           links
+    );
+
+    // Implements Operation
+    void execute(App_context& context) override;
+    void undo   (App_context& context) override;
+    [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> Dropped_edits override;
+
+private:
+    void exchange();
+
+    Geometry_graph_window&                            m_window;
+    std::shared_ptr<Geometry_graph_level>             m_level;
+    std::vector<std::shared_ptr<Geometry_graph_node>> m_present; // in the level
+    std::vector<std::shared_ptr<Geometry_graph_node>> m_absent;
+    std::vector<Geometry_graph_link_record>           m_links;   // of the state with the absent nodes
 };
 
 } // namespace editor

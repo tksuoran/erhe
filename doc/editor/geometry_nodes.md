@@ -481,6 +481,12 @@ graph that is no group a `group_input` outputs its default.
 `default` of the definition. A link wins over both. The values are the
 `values` object of the node's parameters; setting it replaces the whole set.
 
+A value goes with its input and comes back with it: the node holds the value of
+an input its group lost, outside `values` and not saved, until the group has an
+input of that name and type again. That is what an undo of the removal needs in
+every instance, those of a group file included. An input made anew with the old
+name and type takes the value too.
+
 Each such input is a property sub-object of the group node (`Group_value`,
 labelled by the pin; [property_system.md](../erhe/property_system.md)) with
 the one property `value`, whose computed default is that of the definition.
@@ -607,6 +613,56 @@ are refused.
   edit of one does not reach the other. The groups nested in the two stay
   shared.
 
+**Group Selected and Ungroup** exchange nodes for an instance of a group and
+back, at top level and in an entered group. Each is one undo entry
+(`Geometry_graph_replace_nodes_operation`), whose undo and redo restore the
+nodes, their links with the routing, and the order of the links on a pin that
+takes several. A refused one changes nothing and says why.
+
+*Group Selected* (Ctrl+G, both context menus,
+`Geometry_graph_window::group_nodes()`) moves the selected nodes to a new entry
+with a label no used group has ("Group", "Group 2") and puts an instance of it
+at the middle of their positions. `find_group_boundary()`
+(`graph_editor/group_boundary.hpp`, plain data) gives the pins:
+
+- one input for each outer output that feeds the selection, one output for each
+  inner output that feeds the rest, ordered by the canvas position of the inner
+  node (y, then x) and its slot;
+- an input is named after its first inner pin, an output after its pin; a
+  repeated name gets a number ("in 2").
+
+The nodes keep their parameters, positions, sizes and wires. The interface
+nodes stand in a column on either side. An unlinked value input stays a
+parameter of its node. A wire into the group keeps its routing on both sides of
+the pin, but when several wires share the pin the outer one is straight; a wire
+out of the group keeps it outside.
+
+An input of a value type defaults to the value its outer link carries, a
+material to its name, so an unlinked instance of the new group gives what the
+nodes gave. Where that link is not evaluated yet, the default is that of the
+inner parameter with the name of the pin, else the zero of the type. The MCP
+tool waits for the evaluation.
+
+- Refused: an output node, a failed or outdated group, a group with unsaved
+  edits, and a node outside the selection between two selected ones, which the
+  refusal names.
+- `group_input` and `group_output` nodes of an entered group stay where they
+  are, linked to the instance.
+- The display and ghost flags stay with their node, so the scene falls back to
+  the wired input while that node is in the group.
+
+*Ungroup* (node context menu, `ungroup_node()`) puts the nodes of the definition
+around the position of the instance. The entry or file and its other instances
+stay as they are, and a group in the group stays an instance. Links pass through
+the interface nodes. The value of an unlinked value input goes to the groups in
+the group as their instance value, and to any other pin from one constant node
+(`float`, `integer`, `vector`, `material`) where the `group_input` was, also for
+an input wired straight to an output. An empty material gives no node.
+
+- Refused: a failed or outdated group, a group with unsaved edits, and a bool
+  or vec4 value for a pin outside a group, which no constant node holds.
+- Ungroup right after Group Selected gives the same graph with new node ids.
+
 **Save As...**, beside Save in the row of an entered group, writes the group
 with its unsaved edits to another group file through
 `save_geometry_group_file()`, with its checks and its reload of the instances
@@ -621,7 +677,7 @@ One whose last instance was removed stays until another group joins the table.
 An entry that contains the level is left out, and so is
 one that an edit replaced. Equal labels show the end of the entry name. The
 change of the entries or of the level invalidates the list
-(`note_geometry_groups_changed()`). The context menu of a group node holds Enter
+(`note_geometry_groups_changed()`). The context menu of a group node holds Ungroup, Enter
 Group, Make Unique, Embed for a file instance and Update Interface for an
 outdated one; a refusal shows in the row above the canvas.
 
@@ -666,8 +722,8 @@ of the file from outside).
   in a group.
 
 *Save* (`save_geometry_group_edits()`) happens at a leave, and first saves the
-open groups inside. "Unsaved" compares the subgraph with the definition, so an
-edit that is undone needs no save.
+open groups inside. "Unsaved" compares the subgraph with the definition, the order of
+the links on each pin included, so an edit that is undone needs no save.
 
 - The edits of an **entry** make a new entry named by content. It replaces the
   old one in the table, and with it the entries that nest it; all instances
@@ -771,6 +827,8 @@ disconnect link, graph load / clear) goes through the editor `Operation_stack`
   valid while operations sit in the stacks; LIFO undo order guarantees nodes
   are restored before their links reconnect.
 - `Geometry_graph_link_insert_remove_operation` - connect and disconnect.
+- `Geometry_graph_replace_nodes_operation` - nodes for other nodes, with the
+  links around them (Group Selected, Ungroup).
 - `Geometry_graph_replace_operation` - whole-graph replacement, used by load
   and clear; it captures the previous nodes, links and positions on first
   execute, so undoing a load restores the prior graph exactly.
@@ -855,7 +913,10 @@ instances with what each did, and `geometry_graph_embed_group` {node_id} embeds
 one ("Embed and Make Unique"). `geometry_graph_group` {action, node_id, path} is
 the MCP form of "Entered groups" (enter, leave, save, discard, status), of Save As
 (`save_as` with `path`), Make Unique (`make_unique`) and Update Interface
-(`update_interface`). `get_geometry_graph`
+(`update_interface`). `geometry_graph_group_selected` {node_ids, label} and
+`geometry_graph_ungroup` {node_id} are "Group Selected and Ungroup"; the first
+returns the instance and the interface nodes it left out, the second the new
+node ids. `get_geometry_graph`
 and the editing tools work on the level the window shows, which the reply gives
 as `level`: the entered groups, outermost first, each with `unsaved_edits`. `geometry_graph_add_group` adds an instance of a group asset given as
 JSON, `geometry_graph_add_node` with an entry name a further one, and
@@ -889,6 +950,9 @@ edit, group files, forced leaves, and a drag in the window;
 `group_convert`: instance values and their rows in Node Properties, Make Unique,
 Embed, Update Interface, the retry at a disconnect, Save As and the palette, at
 top level and in an entered group;
+`group_ungroup`: Group Selected and Ungroup with undo and redo, at top level and
+in an entered group, the refusals, values and constants, nested and open groups,
+and Ctrl+G;
 `group_scene_inputs`: scene readers in groups; `group_usd`: the USD
 round trip, skipped by a build without USD),
 out-of-range parameter abuse, output physics edge cases, and screenshot

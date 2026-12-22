@@ -2,7 +2,7 @@
 
 Status: in progress
 
-This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S5b are built, the reviews after S3 and S5a are closed; S6 is next, then its short review.
+This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-12-22. State: S1 - S6 are built and all Fable reviews are closed; S7 is next.
 
 ## What exists and the gap
 
@@ -48,7 +48,7 @@ This plan extends `doc/editor/geometry_nodes.md`. The user approved it on 2026-1
 - S5a: done. Levels, entering, write-back and the undo steps are in `doc/editor/geometry_nodes.md`; smoke section `group_edit`. For S5b and S6: edits go through the operation stack on `window->get_level()`, where the record hook turns them into steps of the definition; an operation that touches several nodes implements `Operation::drop_edits()`; new nodes go through `Geometry_graph_level::insert_node()`; `Make Unique` gives the node a new `Group_definition`. By hand at the user's test: File menu export with a group entered, the Discard button.
 - S5b: done. Instance values, `Make Unique`, `Update Interface`, `Save As...` and the palette category are in `doc/editor/geometry_nodes.md`; smoke section `group_convert`. For S6: a definition is changed through `Group_node::switch_definition()`; `retry_definition()` replaces pins, so hold nodes and not pins across a disconnect; in a group, a node brought back by undo or redo has a new id. By hand at the user's test: the native `Save As...` dialog, a drag from the palette, the value widgets on the canvas node, Node Properties with several groups selected.
 - S5 rules from the review: the palette lists `make_live_geometry_groups(keep)`, since the table alone also holds undone entries; no bake key while an entered group differs from its entry; an entered `group_input` shows the payload of its instance; a save renames a hash-named entry, so undo records keep the old one as a second entry.
-- S6 (opus): `Group Selected` and `Ungroup` with MCP tools `geometry_graph_group_selected` and `geometry_graph_ungroup`; the boundary analysis is a pure function with unit tests. Check: its unit tests, smoke section `group_ungroup` (output mesh identical before and after, undo restores).
+- S6: done. `Group Selected` and `Ungroup` are in `doc/editor/geometry_nodes.md`; the boundary analysis is `graph_editor/group_boundary.*`; smoke section `group_ungroup`, texture graph smoke section `link_routing`.
 - S7 (opus, after a sonnet scout counts the affected library files): the Material Maker import keeps an inline graph made only of geometry nodes as a geometry group; a mixed graph stays flattened with its note. Check: new cases in `test_material_maker_import_groups.cpp`, `material_maker_import_verify.py --only-equivalence`.
 - S8 (sonnet): `doc/editor/geometry_nodes.md`, `graph_editor.md`, `texture_graph.md` (moved table), `CHANGELOG.md` if an `erhe::*` API changed, `check_doc_links.py`; then the final pass.
 

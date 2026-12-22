@@ -7,6 +7,7 @@ add_executable(${_target}
     test_embedded_descriptor.cpp
     test_embedded_group.cpp
     test_generic_arity.cpp
+    test_group_boundary.cpp
     test_material_maker_placeholder.cpp
     test_material_maker_file.cpp
     test_material_maker_import.cpp
@@ -24,6 +25,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../block_family.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../embedded_descriptor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/embedded_group.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/group_boundary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_expression.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_file.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_import.cpp

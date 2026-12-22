@@ -13,6 +13,7 @@
 #include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/geometry_graph_snapshot.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
+#include "geometry_graph/geometry_node_grouping.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/graph_mesh_bake_item.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
@@ -745,25 +746,6 @@ auto Geometry_graph_window::add_group(
     return node;
 }
 
-namespace {
-
-// "Ball" and "Ball 3" give "Ball 2", or the first number no entry of the table has.
-[[nodiscard]] auto make_unique_group_label(const std::string& label, const Embedded_group_table& table) -> std::string
-{
-    const std::size_t last = label.find_last_not_of("0123456789");
-    const std::string base = ((last != std::string::npos) && (last > 0) && (last + 1 < label.size()) && (label[last] == ' ')) ? label.substr(0, last) : label;
-    for (std::size_t number = 2; ; ++number) {
-        const std::string candidate = fmt::format("{} {}", base, number);
-        if ((candidate != label) && std::ranges::none_of(table.get_entries(), [&candidate](const std::shared_ptr<const Embedded_group>& entry) {
-            return get_embedded_group_label(*entry) == candidate;
-        })) {
-            return candidate;
-        }
-    }
-}
-
-} // anonymous namespace
-
 auto Geometry_graph_window::give_own_entry(const std::shared_ptr<Geometry_graph_node>& node, const Own_entry own_entry, std::string& out_refusal) -> bool
 {
     const std::shared_ptr<Group_node>           group = std::dynamic_pointer_cast<Group_node>(node);
@@ -912,6 +894,108 @@ auto Geometry_graph_window::update_group_interface(const std::shared_ptr<Geometr
     return true;
 }
 
+auto Geometry_graph_window::refuse_replacement(const Geometry_graph_level& level, const Geometry_node_replacement& replacement) const -> std::string
+{
+    std::vector<std::string> added_types;
+    for (const std::shared_ptr<Geometry_graph_node>& node : replacement.added) {
+        added_types.push_back(node->get_factory_type_name());
+    }
+    std::string refusal = check_instantiated_nodes(*level.get_graph_mesh(), std::move(added_types), replacement.groups);
+    return refusal.empty() ? level.refuse_nodes(replacement.added) : refusal;
+}
+
+auto Geometry_graph_window::replace_nodes(const std::shared_ptr<Geometry_graph_level>& level, Geometry_node_replacement&& replacement) -> std::string
+{
+    std::vector<std::size_t> node_ids;
+    for (const std::shared_ptr<Geometry_graph_node>& node : replacement.added) {
+        node_ids.push_back(node->get_id());
+    }
+    const std::shared_ptr<Operation> operation = std::make_shared<Geometry_graph_replace_nodes_operation>(
+        std::move(replacement.description), *m_app_context.geometry_graph_window, level, std::move(replacement.removed), std::move(replacement.added), std::move(replacement.links)
+    );
+    if (m_app_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
+        return operation->get_error();
+    }
+    level->store_groups(std::move(replacement.groups));
+    note_geometry_groups_changed(m_app_context);
+    select_when_drawn(std::move(node_ids));
+    return {};
+}
+
+auto Geometry_graph_window::group_nodes(
+    const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes,
+    const std::string&                                       label,
+    std::vector<std::size_t>&                                out_left_out,
+    std::string&                                             out_refusal
+) -> std::shared_ptr<Geometry_graph_node>
+{
+    out_left_out.clear();
+    const std::shared_ptr<Geometry_graph_level> level = get_level(); // a copy: a refresh replaces the member
+    if (!level) {
+        out_refusal = "no target graph";
+        return {};
+    }
+    Geometry_node_replacement replacement;
+    out_refusal = plan_group_selected(m_app_context, *this, *level, nodes, label, replacement);
+    if (out_refusal.empty()) {
+        out_refusal = refuse_replacement(*level, replacement);
+    }
+    if (!out_refusal.empty()) {
+        return {};
+    }
+    const std::shared_ptr<Geometry_graph_node> instance = replacement.added.front();
+    for (const std::shared_ptr<Geometry_graph_node>& node : replacement.left_out) {
+        out_left_out.push_back(node->get_id());
+    }
+    out_refusal = replace_nodes(level, std::move(replacement));
+    return out_refusal.empty() ? instance : std::shared_ptr<Geometry_graph_node>{};
+}
+
+auto Geometry_graph_window::ungroup_node(const std::shared_ptr<Geometry_graph_node>& node, std::vector<std::size_t>& out_node_ids, std::string& out_refusal) -> bool
+{
+    out_node_ids.clear();
+    const std::shared_ptr<Group_node>           group = std::dynamic_pointer_cast<Group_node>(node);
+    const std::shared_ptr<Geometry_graph_level> level = (group && group->get_owning_graph_mesh()) ? std::make_shared<Geometry_graph_level>(*group) : std::shared_ptr<Geometry_graph_level>{};
+    if (!level || (std::ranges::find(level->nodes(), node) == level->nodes().end())) {
+        out_refusal = "the node is no group node of the graph of a Graph Mesh";
+        return false;
+    }
+    if (level->get_group() && !level->get_group()->is_open()) {
+        out_refusal = "the group the node is in is not entered";
+        return false;
+    }
+    Geometry_node_replacement replacement;
+    out_refusal = plan_ungroup(m_app_context, *this, *level, group, replacement);
+    if (out_refusal.empty()) {
+        out_refusal = refuse_replacement(*level, replacement);
+    }
+    if (!out_refusal.empty()) {
+        return false;
+    }
+    for (const std::shared_ptr<Geometry_graph_node>& added : replacement.added) {
+        out_node_ids.push_back(added->get_id());
+    }
+    out_refusal = replace_nodes(level, std::move(replacement));
+    return out_refusal.empty();
+}
+
+auto Geometry_graph_window::group_selected_items() -> bool
+{
+    collect_action_nodes();
+    std::vector<std::shared_ptr<Geometry_graph_node>> nodes;
+    for (const std::shared_ptr<Graph_editor_node>& node : m_selected_nodes_scratch) {
+        nodes.push_back(std::dynamic_pointer_cast<Geometry_graph_node>(node));
+    }
+    std::vector<std::size_t> left_out;
+    std::string              refusal;
+    static_cast<void>(group_nodes(nodes, {}, left_out, refusal));
+    if (!refusal.empty()) {
+        log_graph_editor->warn("Group Selected: {}", refusal);
+    }
+    static_cast<void>(note_refusal("Not grouped", refusal));
+    return true;
+}
+
 void Geometry_graph_window::run_group_action(const std::shared_ptr<Group_node>& node, const Geometry_group_action action)
 {
     std::string      refusal;
@@ -937,9 +1021,18 @@ void Geometry_graph_window::run_group_action(const std::shared_ptr<Group_node>& 
             static_cast<void>(update_group_interface(node, refusal));
             break;
         }
+        case Geometry_group_action::ungroup: {
+            title = "Not ungrouped";
+            std::vector<std::size_t> node_ids;
+            static_cast<void>(ungroup_node(node, node_ids, refusal));
+            break;
+        }
     }
     if (!refusal.empty()) {
         log_graph_editor->warn("Group node '{}': {}: {}", node->get_name(), title, refusal);
+    }
+    if (refusal.empty()) {
+        m_level_notice.clear(); // an ungrouped node is in no window
     }
     for_each_geometry_graph_window(m_app_context, [&node, title, &refusal](Geometry_graph_window& window) {
         if (window.shows_node(*node)) {
@@ -1108,8 +1201,25 @@ auto Geometry_graph_window::get_palette_type_name(const Graph_editor_node& node)
     return (dynamic_cast<const Group_node*>(&node) != nullptr) ? s_group : node.get_factory_type_name();
 }
 
+void Geometry_graph_window::group_selected_menu_item()
+{
+    m_selected_nodes_scratch.clear();
+    collect_selected_nodes(m_selected_nodes_scratch);
+    if (ImGui::MenuItem("Group Selected", "Ctrl+G", false, !m_selected_nodes_scratch.empty())) {
+        m_imgui_windows.queue([this]() { static_cast<void>(group_selected_items()); }); // next frame: this one still draws the nodes
+    }
+}
+
+void Geometry_graph_window::background_context_menu_extra_items()
+{
+    ImGui::Separator();
+    group_selected_menu_item();
+}
+
 void Geometry_graph_window::node_context_menu_extra_items(const std::size_t node_id)
 {
+    ImGui::Separator();
+    group_selected_menu_item();
     const std::shared_ptr<Group_node> group = std::dynamic_pointer_cast<Group_node>(find_graph_editor_node(node_id));
     if (!group) {
         return;
@@ -1121,6 +1231,7 @@ void Geometry_graph_window::node_context_menu_extra_items(const std::size_t node
         }
     };
     const bool is_outdated = !group->get_outdated_reason().empty();
+    item("Ungroup", Geometry_group_action::ungroup, group->is_loaded() && !is_outdated);
     ImGui::Separator();
     item("Enter Group", Geometry_group_action::enter, group->is_loaded() && !is_outdated);
     item("Make Unique", Geometry_group_action::make_unique, group->is_loaded());

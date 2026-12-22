@@ -132,6 +132,26 @@ void Graph::disconnect(Link* link)
     m_is_sorted = false;
 }
 
+void Graph::set_sink_index(Link* link, const std::size_t index)
+{
+    ERHE_VERIFY(link != nullptr);
+
+    std::vector<Link*>& sink_links = link->get_sink()->get_links();
+    link->get_sink()->remove_link(link);
+    const std::size_t new_index = std::min(index, sink_links.size());
+    const Link* const next_link = (new_index < sink_links.size()) ? sink_links[new_index] : nullptr;
+    sink_links.insert(sink_links.begin() + static_cast<std::ptrdiff_t>(new_index), link);
+
+    const auto find_entry = [this](const Link* const wanted) {
+        return std::find_if(m_links.begin(), m_links.end(), [wanted](const std::unique_ptr<Link>& entry) { return entry.get() == wanted; });
+    };
+    const auto i = find_entry(link);
+    ERHE_VERIFY(i != m_links.end());
+    std::unique_ptr<Link> owned_link = std::move(*i);
+    m_links.erase(i);
+    m_links.insert(find_entry(next_link), std::move(owned_link)); // no next link: the end
+}
+
 auto Graph::are_keys_compatible(const std::size_t source_key, const std::size_t sink_key) const -> bool
 {
     return source_key == sink_key;

@@ -52,6 +52,8 @@ public:
     auto cut_selected_items      () -> bool;
     auto copy_selected_items     () -> bool;
     auto duplicate_selected_items() -> bool;
+    // Ctrl+G, on the same nodes; false in an editor without it.
+    virtual auto group_selected_items() -> bool;
     auto request_paste           () -> bool;
 
     // The graph the canvas shows, or nullptr in the empty state.
@@ -126,6 +128,8 @@ public:
         graph_build    // follows from building or opening the graph: not recorded
     };
     void request_automatic_layout(Layout_origin origin);
+    // Whether a layout of the shown graph waits to be applied, or the view to frame it; both need the window to be drawn.
+    [[nodiscard]] auto is_layout_pending() -> bool;
 
     // Requests a plain grid layout instead of the DAG layout: nodes in graph
     // order, row-major, each cell sized to the widest / tallest node so nothing
@@ -327,12 +331,20 @@ protected:
     // node editor suspended (screen space).
     virtual void background_context_menu_extra_items();
 
+    // Selects the nodes, which may not be drawn yet, once the canvas has them.
+    void select_when_drawn(std::vector<std::size_t>&& node_ids);
+
     // Extra items appended to the node context menu; node_id is the right-clicked node. Runs inside the open popup.
     virtual void node_context_menu_extra_items(std::size_t node_id);
 
     // Where the shown graph lives, the first part of the node context menu's "Copy Path" text.
     [[nodiscard]] virtual auto describe_graph_location() -> std::string = 0;
     [[nodiscard]] auto make_node_path(std::size_t node_id) -> std::string;
+
+    // Fills m_selected_nodes_scratch with the nodes cut / copy / duplicate / group act on.
+    void collect_action_nodes();
+    // Reused scratch for the context menu / shortcut selection queries (cleared at point of use, capacity kept).
+    std::vector<std::shared_ptr<Graph_editor_node>> m_selected_nodes_scratch;
 
     std::vector<Palette_category> m_palette_categories; // built lazily by build_palette()
     std::unordered_map<std::string, unsigned int> m_node_header_colors; // factory type name -> title color, built from the palette
@@ -409,16 +421,11 @@ private:
     void note_layout_edit  (Graph_editor_node& node);       // before the model is written
     void note_layout_edit  (erhe::graph::Link& link);
     void record_layout_edit(App_context& context);          // once the gesture has ended
-    // Reused scratch for the context menu / shortcut selection queries
-    // (cleared at point of use, capacity kept).
-    std::vector<std::shared_ptr<Graph_editor_node>> m_selected_nodes_scratch;
     std::size_t                                     m_context_menu_node_id{0}; // the node the open node context menu was opened on
     std::vector<erhe::graph::Link*>                 m_selected_links_scratch;
     App_context*                                    m_edit_focus_context{nullptr}; // set by update_edit_focus(), told of the destruction
     bool                                            m_paste_pending{false};
 
-    // Fills m_selected_nodes_scratch with the nodes cut / copy / duplicate act on.
-    void collect_action_nodes();
 };
 
 } // namespace editor

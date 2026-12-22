@@ -114,6 +114,17 @@ private:
     App_context& m_context;
 };
 
+// Of a graph editor alone: the scene selection has no group.
+class Selection_group_command : public erhe::commands::Command
+{
+public:
+    Selection_group_command(erhe::commands::Commands& commands, App_context& context);
+    auto try_call() -> bool override;
+
+private:
+    App_context& m_context;
+};
+
 class Viewport_select_command : public erhe::commands::Command
 {
 public:
@@ -376,6 +387,7 @@ private:
     Selection_cut_command          m_cut_command;
     Selection_copy_command         m_copy_command;
     Selection_duplicate_command    m_duplicate_command;
+    Selection_group_command        m_group_command;
 
     Scene_view*                                   m_hover_scene_view{nullptr};
     std::vector<std::shared_ptr<erhe::Item_base>> m_selection;

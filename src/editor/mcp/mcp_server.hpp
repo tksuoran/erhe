@@ -772,6 +772,8 @@ private:
     auto action_geometry_graph_clipboard      (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_embed_group    (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_group          (const nlohmann::json& args) -> std::string;
+    auto action_geometry_graph_group_selected (const nlohmann::json& args) -> std::string;
+    auto action_geometry_graph_ungroup        (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_save_group_file(const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_remove_node    (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_set_parameter  (const nlohmann::json& args) -> std::string;

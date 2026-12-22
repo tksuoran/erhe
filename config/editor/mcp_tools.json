@@ -12410,7 +12410,7 @@
     "name": "set_gizmo_visibility"
   },
   {
-    "description": "List the geometry node graph the Geometry Graph window currently targets: nodes with ids, type labels, input/output pins (slot, key, name, connection count), per-output payload summaries (geometry vertex/facet counts, point/instance counts, scalar values; for an SDF function its dimension, exactness, bounds and the distances at four fixed probe points) and all links. 'selected' is true when the window has a target (a Graph Mesh asset). Waits for any background graph evaluation to finish, so the payloads reflect all previously issued mutations. While a scene plays no graph is evaluated: the reply is immediate, with the payloads of the last evaluation, and 'evaluation_held' is true when one waits for the stop.",
+    "description": "List the geometry node graph the Geometry Graph window currently targets: nodes with ids, type labels, input/output pins (slot, key, name, connection count), per-output payload summaries (geometry vertex/facet counts, point/instance counts, scalar values; for an SDF function its dimension, exactness, bounds and the distances at four fixed probe points) and all links. 'selected' is true when the window has a target (a Graph Mesh asset). Waits for any background graph evaluation to finish, so the payloads reflect all previously issued mutations. While a scene plays no graph is evaluated: the reply is immediate, with the payloads of the last evaluation, and 'evaluation_held' is true when one waits for the stop. 'layout_pending' is true while an automatic layout of the shown graph waits to be applied and framed, which needs the window to be drawn.",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -12572,6 +12572,45 @@
       "type": "object"
     },
     "name": "geometry_graph_group"
+  },
+  {
+    "description": "Move nodes of the graph the Geometry Graph window shows to a new group and put an instance of it in their place (doc/editor/geometry_nodes.md \"Group Selected and Ungroup\"), the same function as Ctrl+G on the canvas. One undo entry. The links that cross the selection become the pins of the group. Refused for an output node, for a failed or outdated group, for one with unsaved edits, and when a node outside the selection is between two selected ones. An input of a value type defaults to the value its link has. Waits for the evaluation of earlier edits. Returns the new group node (as get_geometry_graph) with left_out: the ids of the selected interface nodes of an entered group, which stay where they are.",
+    "inputSchema": {
+      "properties": {
+        "label": {
+          "description": "Label of the group (default \"Group\"); a number follows when another group of the graph has it",
+          "type": "string"
+        },
+        "node_ids": {
+          "description": "Ids of the nodes to group (see get_geometry_graph)",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "node_ids"
+      ],
+      "type": "object"
+    },
+    "name": "geometry_graph_group_selected"
+  },
+  {
+    "description": "Put the nodes of a group in the place of one instance of it (doc/editor/geometry_nodes.md \"Group Selected and Ungroup\"), the same function as Ungroup in the node context menu. One undo entry; the group and its other instances stay as they are, and groups in it stay instances. The value of an unlinked input goes to the groups in it that take it, and to other nodes through a constant node. Refused for a failed or outdated group, for one with unsaved edits, and for a bool or vec4 value that no constant node can hold. Returns node_ids: the new nodes.",
+    "inputSchema": {
+      "properties": {
+        "node_id": {
+          "description": "Id of the group node (see get_geometry_graph)",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "node_id"
+      ],
+      "type": "object"
+    },
+    "name": "geometry_graph_ungroup"
   },
   {
     "description": "Write a geometry group file and reload every instance of it, also those nested in other groups, in every graph of every open scene (doc/editor/geometry_nodes.md \"Group files\"). Links follow their pins by name and type and values stay where the input takes them; an instance with a link on a removed or retyped pin keeps its previous definition and reports 'outdated'. Not an undo entry. Refused, with the file and all instances unchanged, when a load would refuse the asset (malformed, publishing node, too deep, containing itself directly or through the files it names) or the file cannot be written. Returns instances: [{graph_mesh, node_id of the top-level node, nested, reloaded, refusal}].",
@@ -13229,7 +13268,7 @@
     "name": "get_graph_meshes"
   },
   {
-    "description": "List the procedural texture node graph the Texture Graph window currently targets: the target asset name/id, nodes with ids, type labels, canvas positions, parameters, input pins (slot, value type, whether connected, source node id/slot) and output pins (slot, value type), plus a 'composable' flag per node, a 'bake_serial' on output and material output nodes (it grows at each render of their bakes), a 'source' on a node imported from Material Maker (the Material Maker node path, type and the port of each output slot), and all links. 'selected' is true when the window has a target. Texture graph evaluation is synchronous, so no wait is needed.",
+    "description": "List the procedural texture node graph the Texture Graph window currently targets: the target asset name/id, nodes with ids, type labels, canvas positions, parameters, input pins (slot, value type, whether connected, source node id/slot) and output pins (slot, value type), plus a 'composable' flag per node, a 'bake_serial' on output and material output nodes (it grows at each render of their bakes), a 'source' on a node imported from Material Maker (the Material Maker node path, type and the port of each output slot), and all links. A link has its 'mid_points' and 'curve' when its wire is routed (as in get_geometry_graph). 'layout_pending' is true while an automatic layout of the graph waits to be applied and framed, which needs the window to be drawn. 'selected' is true when the window has a target. Texture graph evaluation is synchronous, so no wait is needed.",
     "inputSchema": {
       "properties": {},
       "type": "object"

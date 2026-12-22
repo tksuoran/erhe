@@ -32,6 +32,8 @@ public:
     void unregister_node(Node* node);
     auto connect        (Pin* source_pin, Pin* sink_pin) -> Link*;
     void disconnect     (Link* link);
+    // Puts the link at that index among the links of its sink pin, here and in get_links().
+    void set_sink_index (Link* link, std::size_t index);
     void sort           ();
 
     // True when linking source_pin to sink_pin would make the graph cyclic,

@@ -67,17 +67,23 @@ void read_graph_node_layout(NodeT& node, const nlohmann::json& node_json)
 [[nodiscard]] inline auto read_graph_link_layout(erhe::graph::Link& link, const nlohmann::json& link_json) -> bool
 {
     const bool is_valid = !link_json.contains("mid_points") || link_routing_from_json(link, link_json["mid_points"]);
-    const nlohmann::json curve_json = link_json.value("curve", nlohmann::json::array());
-    if (curve_json.is_array() && (curve_json.size() == 3) && curve_json.at(0).is_number() && curve_json.at(1).is_number() && curve_json.at(2).is_number()) {
-        link.set_curve_params(
-            erhe::graph::Link_curve_params{
-                .tension    = curve_json.at(0).get<float>(),
-                .continuity = curve_json.at(1).get<float>(),
-                .bias       = curve_json.at(2).get<float>()
-            }
-        );
+    erhe::graph::Link_curve_params curve_params;
+    if (link_json.contains("curve") && read_link_curve_params(link_json["curve"], curve_params)) {
+        link.set_curve_params(curve_params);
     }
     return is_valid;
+}
+
+// Mid points and curve params are optional; the defaults are none and all-zero.
+inline void write_graph_link_layout(const erhe::graph::Link& link, nlohmann::json& link_json)
+{
+    if (!link.get_mid_points().empty()) {
+        link_json["mid_points"] = link_routing_to_json(link);
+    }
+    const erhe::graph::Link_curve_params& curve = link.get_curve_params();
+    if ((curve.tension != 0.0f) || (curve.continuity != 0.0f) || (curve.bias != 0.0f)) {
+        link_json["curve"] = {curve.tension, curve.continuity, curve.bias};
+    }
 }
 
 enum class Graph_json_scope : unsigned int {
@@ -159,15 +165,7 @@ template <typename NodeT>
             {"sink_slot",   link->get_sink()->get_slot()}
         };
         if (scope == Graph_json_scope::authored) {
-            // Wire routing (model-side, see erhe::graph::Link); optional,
-            // defaults to no mid points and all-zero curve params.
-            if (!link->get_mid_points().empty()) {
-                link_json["mid_points"] = link_routing_to_json(*link);
-            }
-            const erhe::graph::Link_curve_params& curve = link->get_curve_params();
-            if ((curve.tension != 0.0f) || (curve.continuity != 0.0f) || (curve.bias != 0.0f)) {
-                link_json["curve"] = {curve.tension, curve.continuity, curve.bias};
-            }
+            write_graph_link_layout(*link, link_json);
         }
         links_json.push_back(std::move(link_json));
     }

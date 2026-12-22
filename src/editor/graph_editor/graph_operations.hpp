@@ -12,7 +12,10 @@
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -120,6 +123,7 @@ public:
     Graph_pin_record       source_pin;
     Graph_pin_record       sink_pin;
     Graph_link_routing     routing;
+    std::optional<std::size_t> sink_index; // among the links of the sink pin; none: the link was not there
     std::shared_ptr<const Graph_pin_state> source_state; // null: the pins of the node do not depend on its links
     std::shared_ptr<const Graph_pin_state> sink_state;
 
@@ -164,8 +168,27 @@ template <typename NodeT>
     const erhe::graph::Link* const link = find_graph_link(source_pin, sink_pin);
     if (link != nullptr) {
         record.routing = get_graph_link_routing(*link);
+        const std::vector<erhe::graph::Link*>& sink_links = sink_pin->get_links();
+        record.sink_index = static_cast<std::size_t>(std::find(sink_links.begin(), sink_links.end(), link) - sink_links.begin());
     }
     return record;
+}
+
+// Connects the recorded link with its routing, at its place on the sink pin.
+template <typename Traits>
+void restore_graph_link(typename Traits::Window& window, typename Traits::Asset& asset, const Graph_link_record<typename Traits::Node>& record)
+{
+    erhe::graph::Pin* source_pin = nullptr;
+    erhe::graph::Pin* sink_pin   = nullptr;
+    if (!record.resolve(Traits::label, source_pin, sink_pin)) {
+        return;
+    }
+    window.connect_pins(asset, source_pin, sink_pin);
+    set_graph_link_routing(source_pin, sink_pin, record.routing);
+    erhe::graph::Link* const link = find_graph_link(source_pin, sink_pin);
+    if ((link != nullptr) && record.sink_index.has_value()) {
+        asset.graph().set_sink_index(link, record.sink_index.value());
+    }
 }
 
 // Undoable add / delete of one graph node. Removing a node also removes its
@@ -218,12 +241,7 @@ private:
             m_window.set_node_position(*m_node.get(), m_position);
         }
         for (const Graph_link_record<Node>& record : m_links) {
-            erhe::graph::Pin* source_pin = nullptr;
-            erhe::graph::Pin* sink_pin   = nullptr;
-            if (record.resolve(Traits::label, source_pin, sink_pin)) {
-                m_window.connect_pins(*m_asset, source_pin, sink_pin);
-                set_graph_link_routing(source_pin, sink_pin, record.routing);
-            }
+            restore_graph_link<Traits>(m_window, *m_asset, record);
         }
         m_links.clear();
     }
@@ -243,6 +261,8 @@ private:
                 m_links.push_back(make_graph_link_record<Node>(link->get_source(), link->get_sink()));
             }
         }
+        // A place counts the links before it, so those come back first.
+        std::stable_sort(m_links.begin(), m_links.end(), [](const Graph_link_record<Node>& lhs, const Graph_link_record<Node>& rhs) { return lhs.sink_index < rhs.sink_index; });
         m_position     = m_window.get_node_position(*m_node.get());
         m_has_position = true;
         m_window.erase_node(*m_asset, m_node);
@@ -344,13 +364,17 @@ public:
         const std::shared_ptr<Asset>&      asset,
         erhe::graph::Pin*                  source_pin,
         erhe::graph::Pin*                  sink_pin,
-        const Mode                         mode
+        const Mode                         mode,
+        Graph_link_routing&&               routing = {} // of a link to insert
     )
         : m_window{window}
         , m_asset {asset}
         , m_link  {make_graph_link_record<Node>(source_pin, sink_pin)}
         , m_mode  {mode}
     {
+        if (mode == Mode::insert) {
+            m_link.routing = std::move(routing);
+        }
         set_description(
             fmt::format(
                 "{} {} link '{}' -> '{}'",
@@ -370,12 +394,7 @@ public:
 private:
     void insert()
     {
-        erhe::graph::Pin* source_pin = nullptr;
-        erhe::graph::Pin* sink_pin   = nullptr;
-        if (m_link.resolve(Traits::label, source_pin, sink_pin)) {
-            m_window.connect_pins(*m_asset, source_pin, sink_pin);
-            set_graph_link_routing(source_pin, sink_pin, m_link.routing);
-        }
+        restore_graph_link<Traits>(m_window, *m_asset, m_link);
     }
 
     void remove()

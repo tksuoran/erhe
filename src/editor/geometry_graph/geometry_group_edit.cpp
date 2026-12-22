@@ -195,6 +195,37 @@ using Node_equality = bool (*)(const Group_content_node& lhs, const Group_conten
     return std::ranges::find(links, link) != links.end();
 }
 
+[[nodiscard]] auto is_same_link_end(const json& lhs, const json& rhs, const char* const node_name, const char* const slot_name) -> bool
+{
+    return (lhs[node_name] == rhs[node_name]) && (lhs[slot_name] == rhs[slot_name]);
+}
+
+using Sink_links = std::map<std::pair<std::string, std::string>, std::vector<const json*>>;
+
+// The links of each sink pin, in the order the pin has them.
+[[nodiscard]] auto get_sink_links(const std::vector<json>& links) -> Sink_links
+{
+    Sink_links sink_links;
+    for (const json& link : links) {
+        sink_links[{link["sink_node"].get<std::string>(), link["sink_slot"].dump()}].push_back(&link);
+    }
+    return sink_links;
+}
+
+// Pre: both have the same links. The order across pins means nothing.
+[[nodiscard]] auto has_same_link_order(const std::vector<json>& lhs, const std::vector<json>& rhs) -> bool
+{
+    if (lhs == rhs) {
+        return true;
+    }
+    const Sink_links rhs_sink_links = get_sink_links(rhs);
+    return std::ranges::all_of(get_sink_links(lhs), [&rhs_sink_links](const Sink_links::value_type& sink) {
+        return std::ranges::equal(sink.second, rhs_sink_links.at(sink.first), [](const json* const a, const json* const b) {
+            return is_same_link_end(*a, *b, "source_node", "source_slot");
+        });
+    });
+}
+
 [[nodiscard]] auto is_equal_content(const Group_content& lhs, const Group_content& rhs, const Node_equality is_equal_node) -> bool
 {
     return
@@ -204,7 +235,8 @@ using Node_equality = bool (*)(const Group_content_node& lhs, const Group_conten
             const std::map<std::string, Group_content_node>::const_iterator other = rhs.nodes.find(node.first);
             return (other != rhs.nodes.end()) && is_equal_node(node.second, other->second);
         }) &&
-        std::ranges::all_of(lhs.links, [&rhs](const json& link) { return has_link(rhs.links, link); }); // each link of a graph is unique
+        std::ranges::all_of(lhs.links, [&rhs](const json& link) { return has_link(rhs.links, link); }) && // each link of a graph is unique
+        has_same_link_order(lhs.links, rhs.links);
 }
 
 // Content with the change from before to after made to it.
@@ -238,6 +270,19 @@ using Node_equality = bool (*)(const Group_content_node& lhs, const Group_conten
             result.links.push_back(link);
         }
     }
+    // The order of the links on a pin that takes several is part of the change.
+    std::vector<json> ordered_links;
+    for (const json& link : after->links) {
+        if (has_link(result.links, link)) {
+            ordered_links.push_back(link);
+        }
+    }
+    for (json& link : result.links) {
+        if (!has_link(after->links, link)) {
+            ordered_links.push_back(std::move(link));
+        }
+    }
+    result.links = std::move(ordered_links);
     result.order.clear();
     for (const std::vector<std::string>* const order : {&after->order, &content->order}) {
         for (const std::string& key : *order) {
@@ -770,7 +815,7 @@ void apply_to_subgraph(App_context& context, Group_node& group, const Group_cont
         nodes[node->get_content_key()] = node;
     }
     const auto is_same_end = [](const json& lhs, const json& rhs) {
-        return (lhs["source_node"] == rhs["source_node"]) && (lhs["source_slot"] == rhs["source_slot"]) && (lhs["sink_node"] == rhs["sink_node"]) && (lhs["sink_slot"] == rhs["sink_slot"]);
+        return is_same_link_end(lhs, rhs, "source_node", "source_slot") && is_same_link_end(lhs, rhs, "sink_node", "sink_slot");
     };
     const auto find_pin = [&nodes](const json& link, const char* const node_name, const char* const slot_name, const Geometry_group_direction direction) -> erhe::graph::Pin* {
         const std::map<std::string, std::shared_ptr<Geometry_graph_node>>::const_iterator node = nodes.find(link[node_name].get<std::string>());
@@ -880,6 +925,26 @@ void apply_to_subgraph(App_context& context, Group_node& group, const Group_cont
             node.mark_dirty();
         }
         read_graph_node_layout(node, *content_node.json);
+    }
+    // A pin that takes several links has them in the order of the content: those after the first one out of place are connected again.
+    std::vector<erhe::graph::Link*> misplaced;
+    for (const auto& [sink_end, wanted] : get_sink_links(to.links)) {
+        const erhe::graph::Pin* const sink = find_pin(*wanted.front(), "sink_node", "sink_slot", Geometry_group_direction::input);
+        if ((sink == nullptr) || (wanted.size() < 2)) {
+            continue;
+        }
+        const std::vector<erhe::graph::Link*>& live = sink->get_links();
+        std::size_t kept_count = 0;
+        while (
+            (kept_count < live.size()) && (kept_count < wanted.size()) &&
+            (live[kept_count]->get_source() == find_pin(*wanted[kept_count], "source_node", "source_slot", Geometry_group_direction::output))
+        ) {
+            ++kept_count;
+        }
+        misplaced.insert(misplaced.end(), live.begin() + static_cast<std::ptrdiff_t>(kept_count), live.end());
+    }
+    for (erhe::graph::Link* const link : misplaced) {
+        level.graph().disconnect(link);
     }
     for (const json& link_json : to.links) {
         erhe::graph::Link* link = find_link(link_json);
