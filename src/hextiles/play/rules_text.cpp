@@ -204,7 +204,7 @@ void write_rules(const Game_parameters& parameters, std::string& out_text)
         "Up to {} times everyone in your hex strikes everyone there, and they strike back. A strike does a random 1/4 to 1 of attack less a random 1/4 to 1 of defense. "
         "Attack is the value against the battle type of the target, defense the one against that of the striker (a city is ground); both grow with xp/10. "
         "A target on city terrain: attack x city/10. A light ground target: attack x light/10. Ground units and ships: defense x terrain defense/10. "
-        "Units marked * do not strike from inside a city and are still hit. Destroying a unit as large as itself gives 1 xp, at most {}.\n"
+        "Units marked * do not strike or fire from a city that has an owner and are still hit; from a free city they do. Destroying a unit as large as itself gives 1 xp, at most {}.\n"
         "Fire: a unit with a range hits an explored hex 2 or more away, also with no mp left, with attack x power/10, everyone there once; nobody strikes back. "
         "Enemies there that you do not see are struck too, and you are not told. Where nobody is, a shot can damage a road, bridge, field, plain or forest: get_moves has the chances.\n"
         "Carriers: take units of the listed movement types from their own or a neighbor hex; a unit needs hp/4 of the space. Their number of loads and unloads in a turn is limited. "

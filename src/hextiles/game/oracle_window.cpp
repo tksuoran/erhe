@@ -727,7 +727,7 @@ void Oracle_window::cell_tooltip(const Shown_cell& cell)
         ImGui::TextColored(warning_color, "%s can not stand there", defender);
     }
     if (values.issues.attacker_is_silent_in_city) {
-        ImGui::TextColored(warning_color, "%s does not fire from a city", attacker);
+        ImGui::TextColored(warning_color, "%s does not fire from an owned city", attacker);
     }
     if (values.issues.attacker_lacks_move_points) {
         ImGui::TextColored(warning_color, "%s has too few move points to attack into the terrain", attacker);

@@ -27,6 +27,8 @@ public:
     terrain_t   defender_terrain{0};
     Attack_kind kind {Attack_kind::close};
     int         shots{1}; // of a ranged attack, one after another
+    City_state  attacker_city{City_state::owned};
+    City_state  defender_city{City_state::owned};
 };
 
 // In production time. A destroyed unit costs all of its production time, also when it was damaged before; a survivor
@@ -120,7 +122,7 @@ public:
     void predict(const Duel& duel, Duel_prediction& out_prediction);
 
     // Exact: one shot, that strikes everyone in the target hex once (rule R15). The result keeps its capacity.
-    void predict_shot(const Battle_unit& attacker, terrain_t attacker_terrain, const Battle_side& target, Battle_side_estimate& out_estimate);
+    void predict_shot(const Battle_unit& attacker, terrain_t attacker_terrain, City_state attacker_city, const Battle_side& target, Battle_side_estimate& out_estimate);
 
     // A close attack: runs the rule itself sample_count times, with its own copy of the random generator
     void estimate(
@@ -146,6 +148,7 @@ private:
         const Battle_unit& striker,
         const Battle_unit& target,
         terrain_t          striker_terrain,
+        City_state         striker_city,
         terrain_t          target_terrain,
         Attack_kind        kind,
         Strike_prediction& out

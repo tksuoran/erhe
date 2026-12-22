@@ -243,10 +243,10 @@ private:
     {
         add_heading("Types");
         add("Attack and defense are against air, ground, sea and underwater. LG and CA are the modifiers of the attack on\n");
-        add("light ground and on city terrain, in tenths. A type without city strikes is struck in a city and does not strike.\n\n");
+        add("light ground and on city terrain, in tenths. A type without city strikes is struck in an owned\ncity and does not strike; the cities here have no owner, so it does.\n\n");
         add(
             "{:>2} {:<14} {:<10} {:>4} {:>4} {:>3} {:>4}  {:>2} {:>2} {:>2} {:>2}  {:>2} {:>2} {:>2} {:>2}  {:>2} {:>2}  {}\n",
-            "#", "name", "battle", "tech", "time", "hp", "move", "a", "g", "s", "u", "a", "g", "s", "u", "LG", "CA", "strikes in a city"
+            "#", "name", "battle", "tech", "time", "hp", "move", "a", "g", "s", "u", "a", "g", "s", "u", "LG", "CA", "strikes in an owned city"
         );
         for (const unit_t type : m_matchups.types) {
             const Unit_type& t = get_type(type);

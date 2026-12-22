@@ -42,7 +42,9 @@ auto exchange_sides(const Duel& duel) -> Duel
         .attacker_terrain = duel.defender_terrain,
         .defender_terrain = duel.attacker_terrain,
         .kind             = duel.kind,
-        .shots            = duel.shots
+        .shots            = duel.shots,
+        .attacker_city    = duel.defender_city,
+        .defender_city    = duel.attacker_city
     };
 }
 
@@ -72,7 +74,7 @@ auto Duel_checker::check(const Duel& duel) -> Duel_issues
     issues.defender_can_not_hide = can_not_hide(duel.defender, duel.defender_terrain);
     if (duel.kind == Attack_kind::ranged) {
         issues.attacker_has_no_range      = !has_ranged_attack(attacker_type, duel.attacker.mode);
-        issues.attacker_is_silent_in_city = !issues.attacker_has_no_range && !can_strike(attacker_type, m_tiles.get_terrain_type(duel.attacker_terrain));
+        issues.attacker_is_silent_in_city = !issues.attacker_has_no_range && !can_strike(attacker_type, m_tiles.get_terrain_type(duel.attacker_terrain), duel.attacker_city);
         return issues;
     }
     issues.attacker_is_city = attacker_type.city_size > 0;
@@ -107,7 +109,7 @@ auto get_issue_texts(const Tiles& tiles, const Duel& duel, const Duel_issues& is
         texts.push_back(fmt::format("{} has no ranged attack", attacker));
     }
     if (issues.attacker_is_silent_in_city) {
-        texts.push_back(fmt::format("{} does not fire from a city", attacker));
+        texts.push_back(fmt::format("{} does not fire from an owned city", attacker));
     }
     if (issues.attacker_can_not_hide) {
         texts.push_back(fmt::format("{} can not hide on {}", attacker, attacker_terrain));
@@ -183,7 +185,7 @@ auto explain_strike(
         set(Strike_row::average_damage, Strike_entry{.value = fmt::format("{:.1f}", average), .reason = fmt::format("at most {}", strike.damage.size() - 1)});
     } else {
         const bool has_no_range = (kind == Attack_kind::ranged) && !has_ranged_attack(striker_type, striker.mode);
-        set(Strike_row::hit_chance,     Strike_entry{.value = "none", .reason = has_no_range ? "has no ranged attack" : "does not strike from a city"});
+        set(Strike_row::hit_chance,     Strike_entry{.value = "none", .reason = has_no_range ? "has no ranged attack" : "does not strike from an owned city"});
         set(Strike_row::average_damage, Strike_entry{.value = "0"});
     }
     return explanation;

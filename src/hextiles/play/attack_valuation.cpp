@@ -34,6 +34,7 @@ void Attack_valuation::start(const Force& force, Force_state& out_state)
     }
     out_state.terrain = force.terrain;
     out_state.repair  = force.repair;
+    out_state.city    = force.city;
 }
 
 auto Attack_valuation::has_survivors(const Force_state& force) -> bool
@@ -44,6 +45,7 @@ auto Attack_valuation::has_survivors(const Force_state& force) -> bool
 void Attack_valuation::add_to_key(const Force_state& force, std::vector<int>& key)
 {
     key.push_back(static_cast<int>(force.terrain));
+    key.push_back(static_cast<int>(force.city));
     for (const State& state : force.units) {
         if (state.alive) {
             key.push_back(static_cast<int>(state.valued.unit.type));
@@ -73,14 +75,14 @@ auto Attack_valuation::get_outcome(const Force_state& force, const Attacker& att
 auto Attack_valuation::get_shot(const Force_state& force, const std::size_t shooter, const Force_state& defender) -> const Battle_outcome&
 {
     const Battle_unit& unit = force.units[shooter].valued.unit;
-    m_key.assign({shot_key, static_cast<int>(force.terrain), static_cast<int>(unit.type), unit.experience, static_cast<int>(unit.mode)});
+    m_key.assign({shot_key, static_cast<int>(force.terrain), static_cast<int>(force.city), static_cast<int>(unit.type), unit.experience, static_cast<int>(unit.mode)});
     add_to_key(defender, m_key);
     const std::map<std::vector<int>, Battle_outcome>::const_iterator i = m_outcomes.find(m_key);
     if (i != m_outcomes.end()) {
         return i->second;
     }
     get_alive(defender, m_defender_units);
-    m_oracle.predict_shot(unit, force.terrain, Battle_side{.units = m_defender_units, .terrain = defender.terrain}, m_shot);
+    m_oracle.predict_shot(unit, force.terrain, force.city, Battle_side{.units = m_defender_units, .terrain = defender.terrain}, m_shot);
     Battle_outcome& outcome = m_outcomes[m_key];
     add_outcomes(m_defender_units, m_shot, outcome.defenders);
     return outcome;
@@ -128,7 +130,9 @@ auto Attack_valuation::get_battle(const Force_state& attacker, const Force_state
             .attacker         = m_attacker_units.front(),
             .defender         = m_defender_units.front(),
             .attacker_terrain = attacker.terrain,
-            .defender_terrain = defender.terrain
+            .defender_terrain = defender.terrain,
+            .attacker_city    = attacker.city,
+            .defender_city    = defender.city
         };
         m_oracle.predict(duel, m_prediction);
         const auto add = [](const Battle_unit& unit, const Duel_side_state& state, std::vector<Outcome>& out) -> void {

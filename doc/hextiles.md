@@ -195,6 +195,7 @@ Rules for cities that PowerBattle does not have ([plans/hextiles_features.md](pl
 - Fields (R24): each field in the six hexes next to a city, up to 4, makes it produce as if it were half a size bigger: the divisor of rule R5 is 8 + 2 x size + fields. A new game puts as many fields
   around a city as its size, where the terrain allows. Engineers build more; a shot can break a field, and any ground unit that stands on one can make plain of it. The lists of products and the
   bars on the map count the fields that the player knows of.
+- A unit without city defense, such as an aircraft, does not attack, strike back or fire from a city that has an owner (R8, R15); from a city that nobody has captured it does.
 - A city holds 8 units, the city itself counted (R27); a product waits while it is full.
 - An aircraft that loads anywhere also unloads anywhere (R26): the HeliChop takes guns from any hex and sets them down in any hex beside it. The Air Transport loads in cities only, and outside
   cities only units with parachutes leave it. Of the shipped types only Parachute has one.
@@ -1189,6 +1190,8 @@ experience that the attacker gains from one unit to the next, and with a city th
 shot does nothing to the city.
 
 A duel is only right when nobody else is in the two hexes: a unit in a city that has an owner fights together with the city.
+`Duel::attacker_city` and `defender_city` say whether city terrain has an owner, since a unit without city defense strikes only from a free one (`City_state`). Owned is the default and what the
+Battle Oracle window shows; the odds on the map and the bot take what the player knows, and `hextiles_sim --matchups` fights in free cities.
 `estimate()` is for these: it runs the rule on a small state of its own, with a given number of samples and its own copy of
 the given `Random`, and without the strikes that an event of a game tells (`Battle_detail::none`). An oracle and its results
 keep their memory: a `predict()` that uses them again allocates nothing once the largest units were seen.
@@ -1214,7 +1217,7 @@ The matrix has the attackers as rows and the defenders as columns. Above it:
 - Order and the technology limit. "Average result" has the best attackers on top and the weakest defenders on the left.
 
 A cell with an orange corner is a fight that the rules refuse, because a unit can not stand there, the attacker has too few
-move points or it does not fire from a city; it is computed all the same. The pair also says when a unit can not hide on its terrain.
+move points or it does not fire from an owned city; it is computed all the same. The pair also says when a unit can not hide on its terrain.
 
 A click on a cell opens the pair, both ways round: the chance that each side is destroyed, the distribution of the hit points
 it keeps, what is left after each battle round, and the calculation of one strike with every modifier. The type, terrain, hit points,

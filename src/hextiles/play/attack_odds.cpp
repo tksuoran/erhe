@@ -144,7 +144,9 @@ auto Attack_odds_calculator::calculate(
         .defender         = m_defenders[strongest_index],
         .attacker_terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(unit.location)),
         .defender_terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(target)),
-        .kind             = kind
+        .kind             = kind,
+        .attacker_city    = get_city_state(m_tiles, state, unit.location),
+        .defender_city    = get_city_state(m_tiles, state, target)
     };
     predict(unit_index, strongest_index, out_odds);
     make_texts(out_odds);
@@ -165,7 +167,7 @@ void Attack_odds_calculator::predict(const std::size_t attacker_index, const std
 {
     const Duel& duel = out_odds.duel;
     if (duel.kind == Attack_kind::ranged) {
-        m_oracle.predict_shot(duel.attacker, duel.attacker_terrain, Battle_side{.units = m_defenders, .terrain = duel.defender_terrain}, m_shot);
+        m_oracle.predict_shot(duel.attacker, duel.attacker_terrain, duel.attacker_city, Battle_side{.units = m_defenders, .terrain = duel.defender_terrain}, m_shot);
         out_odds.attacker_destroyed = 0.0;
         out_odds.defender_destroyed = m_shot.units[defender_index].destroyed;
         out_odds.attacker_left      = static_cast<double>(duel.attacker.hit_points);

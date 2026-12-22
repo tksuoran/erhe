@@ -36,6 +36,7 @@ public:
     std::vector<Valued_unit> units;
     terrain_t                terrain{0};
     Repair                   repair {Repair::none};
+    City_state               city   {City_state::owned};
 };
 
 // A unit of one of the forces that can attack the target, or fire at it
@@ -102,6 +103,7 @@ private:
         std::vector<State> units;
         terrain_t          terrain{0};
         Repair             repair {Repair::none};
+        City_state         city   {City_state::owned};
     };
 
     class Order_entry

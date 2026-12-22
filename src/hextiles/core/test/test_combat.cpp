@@ -283,22 +283,35 @@ TEST_F(Combat, no_experience_for_a_weaker_unit)
     EXPECT_EQ(state.find_unit(unit)->experience, 10);
 }
 
-TEST_F(Combat, without_city_defense_a_unit_in_a_city_is_struck_but_does_not_strike)
+TEST_F(Combat, without_city_defense_a_unit_in_an_owned_city_is_struck_but_does_not_strike)
 {
     set_terrain(home, find_city_terrain(4));
+    const unit_id_t city = add(0, get_tiles().get_city_unit_type(4), home, 10, 100);
     const unit_id_t fighter = add(0, fighter_type,       home,   10, 100);
     const unit_id_t enemy   = add(1, infantry_unit_type, target, 10, 5);
-    Random          expected = state.random;
-    int             damage   = 0;
-    for (int battle_round = 0; battle_round < 6; ++battle_round) {
-        const int attack_roll  = ( 1200 + expected.uniform( 3600)) / 4000; // 1 * 12 / 10
-        const int defense_roll = ( 1000 + expected.uniform( 3000)) /  400; // 10
-        damage += std::max(0, attack_roll - defense_roll);
-    }
+    state.find_unit(enemy)->hit_points = 1000; // outlives the strikes of the city
     EXPECT_EQ(attack(fighter), Command_result::ok);
-    EXPECT_TRUE(state.random == expected);
-    EXPECT_EQ(get_hit_points(enemy),   5);
-    EXPECT_EQ(get_hit_points(fighter), 100 - damage);
+    const Game_event attack_event = find_event(Event_type::attack, fighter);
+    const auto count_strikes = [&attack_event](const unit_id_t striker, const unit_id_t struck) -> std::ptrdiff_t {
+        return std::count_if(
+            attack_event.strikes.begin(), attack_event.strikes.end(),
+            [&attack_event, striker, struck](const Strike& strike) -> bool {
+                return (attack_event.participants[strike.striker].unit == striker) && (attack_event.participants[strike.target].unit == struck);
+            }
+        );
+    };
+    EXPECT_EQ(count_strikes(fighter, enemy),   0);
+    EXPECT_EQ(count_strikes(city,    enemy),   6);
+    EXPECT_EQ(count_strikes(enemy,   fighter), 6);
+}
+
+TEST_F(Combat, without_city_defense_a_unit_in_a_free_city_strikes)
+{
+    set_terrain(home, find_city_terrain(4));
+    const unit_id_t fighter = add(0, fighter_type, home,   10, 10);
+    const unit_id_t enemy   = add(1, fighter_type, target,  0, 1);
+    EXPECT_EQ(attack(fighter), Command_result::ok);
+    EXPECT_EQ(state.find_unit(enemy), nullptr);
 }
 
 TEST_F(Combat, with_city_defense_a_unit_in_a_city_strikes)

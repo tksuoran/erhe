@@ -202,13 +202,14 @@ void Battle_oracle::predict_strike(
     const Battle_unit& striker,
     const Battle_unit& target,
     const terrain_t    striker_terrain,
+    const City_state   striker_city,
     const terrain_t    target_terrain,
     const Attack_kind  kind,
     Strike_prediction& out
 )
 {
     const Unit_type& striker_type = m_tiles.get_unit_type(striker.type);
-    out.can_strike = can_strike(striker_type, m_tiles.get_terrain_type(striker_terrain)) && ((kind == Attack_kind::close) || has_ranged_attack(striker_type, striker.mode));
+    out.can_strike = can_strike(striker_type, m_tiles.get_terrain_type(striker_terrain), striker_city) && ((kind == Attack_kind::close) || has_ranged_attack(striker_type, striker.mode));
     out.factors    = get_strike_factors(m_tiles, striker, target, m_tiles.get_terrain_type(target_terrain), kind);
     out.values     = get_strike_values(out.factors);
     count_rolls(out.values.attack_numerator,  out.values.attack_denominator,  m_attack_counts);
@@ -237,8 +238,8 @@ void Battle_oracle::predict_strike(
 void Battle_oracle::predict(const Duel& duel, Duel_prediction& out_prediction)
 {
     const bool is_ranged = duel.kind == Attack_kind::ranged;
-    predict_strike(duel.attacker, duel.defender, duel.attacker_terrain, duel.defender_terrain, duel.kind,          out_prediction.attacker_strike);
-    predict_strike(duel.defender, duel.attacker, duel.defender_terrain, duel.attacker_terrain, Attack_kind::close, out_prediction.defender_strike);
+    predict_strike(duel.attacker, duel.defender, duel.attacker_terrain, duel.attacker_city, duel.defender_terrain, duel.kind,          out_prediction.attacker_strike);
+    predict_strike(duel.defender, duel.attacker, duel.defender_terrain, duel.defender_city, duel.attacker_terrain, Attack_kind::close, out_prediction.defender_strike);
     if (is_ranged) {
         out_prediction.defender_strike.can_strike = false;
     }
@@ -292,6 +293,7 @@ void Battle_oracle::add_shot_state(const Shot_state& state, std::vector<Shot_sta
 void Battle_oracle::predict_shot(
     const Battle_unit&    attacker,
     const terrain_t       attacker_terrain,
+    const City_state      attacker_city,
     const Battle_side&    target,
     Battle_side_estimate& out_estimate
 )
@@ -324,7 +326,7 @@ void Battle_oracle::predict_shot(
         for (const Shot_state& state : m_shot_states) {
             Battle_unit striker = attacker;
             striker.experience = state.experience;
-            predict_strike(striker, unit, attacker_terrain, target.terrain, Attack_kind::ranged, m_strike);
+            predict_strike(striker, unit, attacker_terrain, attacker_city, target.terrain, Attack_kind::ranged, m_strike);
             double destroyed = 0.0;
             if (m_strike.can_strike) {
                 for (std::size_t damage = 1; damage < m_strike.damage.size(); ++damage) {

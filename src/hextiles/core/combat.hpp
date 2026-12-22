@@ -89,8 +89,16 @@ public:
     Attack_kind  kind = Attack_kind::close
 ) -> Strike_values;
 
-// A unit without city defense does not strike while it stands in a city
-[[nodiscard]] auto can_strike(const Unit_type& striker_type, const Terrain_type& striker_terrain) -> bool;
+// What city terrain is; says nothing about other terrain
+enum class City_state : unsigned int {
+    owned = 0, // a city unit is there
+    free       // nobody has captured it
+};
+[[nodiscard]] auto get_city_state(const Tiles& tiles, const Game_state& state, Tile_coordinate position) -> City_state;
+
+// A unit without city defense does not strike from an owned city; from a free one it does
+[[nodiscard]] auto can_strike     (const Unit_type& striker_type, const Terrain_type& striker_terrain, City_state striker_city) -> bool;
+[[nodiscard]] auto can_strike_from(const Tiles& tiles, const Game_state& state, const Unit_type& striker_type, Tile_coordinate position) -> bool;
 
 // Rule R15
 [[nodiscard]] auto has_ranged_attack (const Unit_type& unit_type, Unit_mode mode) -> bool;

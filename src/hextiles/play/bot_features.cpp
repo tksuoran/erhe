@@ -63,6 +63,7 @@ auto Bot::get_threat(const Unit& unit, const Tile_coordinate position, const ter
     double threat = 0.0;
     m_forces.resize(std::max<std::size_t>(m_forces.size(), 1));
     add_one(unit, terrain, m_target);
+    m_target.city = get_city_state(m_tiles, state, position);
     m_target.units.front().unit.mode = Unit_mode::normal;
     for (const std::pair<const unit_id_t, Enemy_note>& entry : m_enemies.get_notes()) {
         const Enemy_note& note = entry.second;

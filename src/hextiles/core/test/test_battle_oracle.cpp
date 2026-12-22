@@ -276,8 +276,8 @@ TEST_F(Battle_oracle_test, agrees_with_simulated_battles)
         {make_unit(panzer_type),         make_unit(antitank_type),       Terrain_default, Terrain_default},
         {make_unit(fighter_type),        make_unit(bomber_type),         Terrain_default, Terrain_default},
         {make_unit(bomber_type),         make_unit(panzer_type),         Terrain_default, city},
-        {make_unit(panzer_type),         make_unit(fighter_type),        Terrain_default, city}, // does not strike
-        {make_unit(fighter_type),        make_unit(infantry_unit_type),  city,            Terrain_default}, // does not strike
+        {make_unit(panzer_type),         make_unit(fighter_type),        Terrain_default, city}, // strikes from a free city
+        {make_unit(fighter_type),        make_unit(infantry_unit_type),  city,            Terrain_default}, // strikes from a free city
         {make_unit(infantry_unit_type),  make_unit(antitank_type),       city,            city},
         {make_unit(t_boat_type),         make_unit(submarine_type),      water_deep,      water_deep},
         {make_unit(battleship_type),     make_unit(panzer_type),         water_deep,      Terrain_default},
@@ -290,7 +290,9 @@ TEST_F(Battle_oracle_test, agrees_with_simulated_battles)
         {make_unit(bomber_type),         make_unit(get_tiles().get_city_unit_type(4)),         Terrain_default, city},
         {make_unit(panzer_type, 15),     damaged(get_tiles().get_city_unit_type(4), 10, 8),    Terrain_default, city}
     };
-    for (const Duel& duel : duels) {
+    for (Duel duel : duels) {
+        duel.attacker_city = City_state::free; // no city unit is in the simulated hexes
+        duel.defender_city = City_state::free;
         expect_simulation_agrees(duel);
         ASSERT_FALSE(HasFatalFailure());
     }
@@ -302,7 +304,7 @@ TEST_F(Battle_oracle_test, agrees_with_simulated_battles)
     EXPECT_NEAR(mean_square, 1.0, 0.3);
 }
 
-TEST_F(Battle_oracle_test, a_unit_without_city_defense_does_not_strike_in_a_city)
+TEST_F(Battle_oracle_test, a_unit_without_city_defense_does_not_strike_in_an_owned_city)
 {
     const Duel duel{make_unit(panzer_type), make_unit(fighter_type), Terrain_default, find_city_terrain(4)};
     oracle.predict(duel, prediction);
@@ -421,7 +423,7 @@ protected:
     void expect_shots_agree(const Battle_unit& attacker, const std::span<const Battle_unit> units, Battle_side_estimate& out_exact)
     {
         const Battle_side side{.units = units, .terrain = find_city_terrain(4)};
-        oracle.predict_shot(attacker, Terrain_default, side, out_exact);
+        oracle.predict_shot(attacker, Terrain_default, City_state::free, side, out_exact);
 
         constexpr int       shot_count = 20000;
         std::vector<int>    destroyed (units.size(), 0);
@@ -506,7 +508,7 @@ TEST_F(Ranged_oracle_test, a_shot_at_one_unit_is_the_first_shot_of_the_pair)
     const Duel duel{make_unit(artillery_type), make_unit(infantry_unit_type), Terrain_default, Terrain_default, Attack_kind::ranged, 3};
     oracle.predict(duel, prediction);
     Battle_side_estimate shot;
-    oracle.predict_shot(duel.attacker, duel.attacker_terrain, Battle_side{.units = {&duel.defender, 1}, .terrain = duel.defender_terrain}, shot);
+    oracle.predict_shot(duel.attacker, duel.attacker_terrain, duel.attacker_city, Battle_side{.units = {&duel.defender, 1}, .terrain = duel.defender_terrain}, shot);
     const Duel_side_state& first = prediction.get_rounds().front().defender;
     EXPECT_NEAR(shot.destroyed,                    first.destroyed,           1e-12);
     EXPECT_NEAR(shot.units[0].destroyed,           first.destroyed,           1e-12);

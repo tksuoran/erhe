@@ -114,7 +114,7 @@ TEST_F(Ranged_attack, refusals_about_the_unit)
     EXPECT_EQ(fire(artillery, target), Command_result::game_over);
 }
 
-TEST_F(Ranged_attack, without_city_defense_a_unit_does_not_fire_from_a_city)
+TEST_F(Ranged_attack, without_city_defense_a_unit_does_not_fire_from_an_owned_city)
 {
     const Tile_coordinate position{10, 11};
     const unit_id_t       helichop = add(0, helichop_type, home);
@@ -122,9 +122,10 @@ TEST_F(Ranged_attack, without_city_defense_a_unit_does_not_fire_from_a_city)
     const unit_id_t       struck   = add(1, infantry_unit_type, position);
     state.find_unit(struck)->hit_points = 100;
     set_terrain(home, find_city_terrain(4));
+    const unit_id_t city = add(0, get_tiles().get_city_unit_type(4), home);
     EXPECT_EQ(fire(helichop, position), Command_result::no_fire_from_city);
     EXPECT_EQ(fire(panzer,   position), Command_result::ok);
-    set_terrain(home, Terrain_default);
+    state.remove_unit(city); // a free city
     EXPECT_EQ(fire(helichop, position), Command_result::ok);
 }
 

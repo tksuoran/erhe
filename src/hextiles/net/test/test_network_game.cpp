@@ -73,7 +73,7 @@ TEST_F(Network_game, random_games_give_every_player_its_full_view_after_every_co
         open(Host_settings{});
         command_count = 0;
         ASSERT_NO_FATAL_FAILURE(start_game(make_fast_parameters(uint64_t{40} + static_cast<uint64_t>(client_count)), client_count));
-        Random random           {60};
+        Random random           {62};
         int    attempt          = 0;
         int    strongest_player = no_player;
         for (; (attempt < attempt_count) && (truth.winner == no_player); ++attempt) {

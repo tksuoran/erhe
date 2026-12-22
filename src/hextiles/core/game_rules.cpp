@@ -357,7 +357,7 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::target_not_in_range:    return "The target is not in the range of the unit";
         case Command_result::no_shot_left:           return "The unit can not fire again in this turn";
         case Command_result::out_of_ammunition:      return "The unit is out of ammunition";
-        case Command_result::no_fire_from_city:      return "The unit can not fire from a city";
+        case Command_result::no_fire_from_city:      return "The unit can not fire from an owned city";
         case Command_result::target_not_explored:    return "The target is not explored";
         case Command_result::own_unit_in_target:     return "An own unit is in the target";
         case Command_result::no_low_mode:            return "The unit can not hide or dive";

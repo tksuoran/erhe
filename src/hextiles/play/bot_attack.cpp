@@ -53,6 +53,7 @@ void Bot::add_own(const Tile_coordinate location, Force& out_force) const
     out_force.terrain = m_tiles.get_terrain_from_tile(state.map.get_terrain_tile(location));
     const bool is_repaired = has_own_city(m_tiles, state, m_player, location) && !is_besieged(m_tiles, state, m_player, location); // rule R23
     out_force.repair  = is_repaired ? Repair::in_own_city : Repair::none;
+    out_force.city    = get_city_state(m_tiles, state, location);
 }
 
 auto Bot::get_planned(const Unit& unit) const -> Unit
@@ -81,6 +82,7 @@ void Bot::add_one(const Unit& unit, const terrain_t terrain, Force& out_force) c
     );
     out_force.terrain = terrain;
     out_force.repair  = Repair::none;
+    out_force.city    = City_state::owned;
 }
 
 void Bot::add_remembered(const Tile_coordinate location, Force& out_force) const
@@ -88,6 +90,7 @@ void Bot::add_remembered(const Tile_coordinate location, Force& out_force) const
     const Game_state& state = m_known.get_state();
     out_force.units.clear();
     out_force.repair = Repair::none;
+    out_force.city   = City_state::free;
     for (const std::pair<const unit_id_t, Enemy_note>& entry : m_enemies.get_notes()) {
         const Enemy_note& note = entry.second;
         if (note.location != location) {
@@ -108,6 +111,9 @@ void Bot::add_remembered(const Tile_coordinate location, Force& out_force) const
                 .worth = worth + (is_last ? m_settings.last_unit_worth : 0.0)
             }
         );
+        if (type.city_size > 0) {
+            out_force.city = City_state::owned;
+        }
         // Rule R23: not while own units besiege it
         if ((type.city_size > 0) && !is_besieged(m_tiles, state, note.player, location)) {
             out_force.repair = Repair::in_own_city;
@@ -374,7 +380,7 @@ auto Bot::can_fire_from(const Unit& unit, const Tile_coordinate position) -> boo
     const Game_state& state       = m_known.get_state();
     const Unit_type&  type        = m_tiles.get_unit_type(unit.type);
     const bool        is_own_city = has_own_city(m_tiles, state, m_player, position);
-    if (!can_enter_terrain(type, position) || !can_strike(type, get_terrain_type_at(m_tiles, state.map, position))) {
+    if (!can_enter_terrain(type, position) || !can_strike_from(m_tiles, state, type, position)) {
         return false;
     }
     const bool is_taken = !is_own_city && std::any_of(

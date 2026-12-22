@@ -13,6 +13,7 @@ namespace {
 
 constexpr unit_t panzer       = 7;
 constexpr unit_t heavy_panzer = 8;
+constexpr unit_t fighter      = 10; // no city defense
 constexpr unit_t artillery    = 25;
 
 }
@@ -76,6 +77,23 @@ TEST_F(Attack_odds_test, one_against_one_equals_the_oracle)
     EXPECT_EQ(odds.attacker_left,      expected.attacker.expected_hit_points);
     EXPECT_EQ(odds.defender_left,      expected.defender.expected_hit_points);
     EXPECT_FALSE(odds.assumption_text.empty());
+}
+
+TEST_F(Attack_odds_test, an_aircraft_attacks_from_a_free_city)
+{
+    set_terrain(field, find_city_terrain(4));
+    const unit_id_t attacker = add(0, fighter, field);
+    static_cast<void>(add(1, fighter, target));
+    update();
+    ASSERT_TRUE(calculate(attacker, target));
+    EXPECT_FALSE(odds.is_estimate);
+    EXPECT_LT(odds.defender_left, static_cast<double>(get_tiles().get_unit_type(fighter).hit_points));
+
+    static_cast<void>(add(0, get_tiles().get_city_unit_type(4), field));
+    update();
+    ASSERT_TRUE(calculate(attacker, target));
+    EXPECT_TRUE(odds.is_estimate);
+    EXPECT_EQ(odds.duel.attacker_city, City_state::owned);
 }
 
 TEST_F(Attack_odds_test, the_mode_of_both_sides_counts)

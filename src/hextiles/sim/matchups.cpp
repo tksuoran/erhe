@@ -304,7 +304,9 @@ auto run_matchups(const Tiles& tiles, const int fight_count, const uint64_t seed
                     .attacker         = make_new_battle_unit(tiles, attacker),
                     .defender         = make_new_battle_unit(tiles, defender),
                     .attacker_terrain = attacker_terrain,
-                    .defender_terrain = defender_terrain
+                    .defender_terrain = defender_terrain,
+                    .attacker_city    = City_state::free, // the simulated hexes hold no city beside the unit
+                    .defender_city    = City_state::free
                 };
                 oracle.predict(duel, prediction);
                 Matchup matchup = make_matchup(terrain_class, duel, tiles, prediction);

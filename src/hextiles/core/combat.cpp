@@ -191,9 +191,22 @@ auto get_strike_values(const Tiles& tiles, const Map& map, const Unit& striker, 
     );
 }
 
-auto can_strike(const Unit_type& striker_type, const Terrain_type& striker_terrain) -> bool
+auto get_city_state(const Tiles& tiles, const Game_state& state, const Tile_coordinate position) -> City_state
 {
-    return ((striker_type.flags & (1u << Unit_flags::bit_city_defense)) != 0u) || (striker_terrain.city_size <= 0);
+    return (find_city_unit(tiles, state, position) != nullptr) ? City_state::owned : City_state::free;
+}
+
+auto can_strike(const Unit_type& striker_type, const Terrain_type& striker_terrain, const City_state striker_city) -> bool
+{
+    return
+        ((striker_type.flags & (1u << Unit_flags::bit_city_defense)) != 0u) ||
+        (striker_terrain.city_size <= 0) ||
+        (striker_city == City_state::free);
+}
+
+auto can_strike_from(const Tiles& tiles, const Game_state& state, const Unit_type& striker_type, const Tile_coordinate position) -> bool
+{
+    return can_strike(striker_type, get_terrain_type_at(tiles, state.map, position), get_city_state(tiles, state, position));
 }
 
 auto has_ranged_attack(const Unit_type& unit_type, const Unit_mode mode) -> bool
@@ -264,7 +277,7 @@ void attack(Rule_context& context, const unit_id_t unit_id, const Tile_coordinat
             std::vector<Fighter>& targets = sides[1 - side];
             for (const Fighter& striker : sides[side]) {
                 const Unit& unit_to_strike = *state.find_unit(striker.id);
-                if (!can_strike(context.tiles.get_unit_type(unit_to_strike.type), get_terrain_type_at(context.tiles, state.map, unit_to_strike.location))) {
+                if (!can_strike_from(context.tiles, state, context.tiles.get_unit_type(unit_to_strike.type), unit_to_strike.location)) {
                     continue;
                 }
                 for (const Fighter& struck : targets) {
@@ -310,7 +323,7 @@ namespace {
     if (state.turn <= state.parameters.protection_turn_count) {
         return Command_result::protection_in_force;
     }
-    if (!can_strike(unit_type, get_terrain_type_at(tiles, state.map, unit.location))) {
+    if (!can_strike_from(tiles, state, unit_type, unit.location)) {
         return Command_result::no_fire_from_city;
     }
     if (unit.shots_fired >= unit_type.ranged_attack_count_per_turn) {
