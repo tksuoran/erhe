@@ -126,6 +126,25 @@ enum class Staging_policy : unsigned int {
     out_of_sight   // where no remembered enemy sees or reaches them, as near to the city as that allows, and they go in together (doc/hextiles.md "Bot")
 };
 
+// Which hex beside unknown ones a land unit goes to
+enum class Explore_policy : unsigned int {
+    nearest = 0, // one of the three with the shortest way
+    outward      // away from the own cities and from where other units explore, as ships and aircraft do
+};
+
+// Which cities keep a unit that strikes for them
+enum class Garrison_policy : unsigned int {
+    when_threatened = 0, // a city with an enemy near, or where a landing is expected
+    after_contact,       // every city, once the bot has seen an enemy
+    always               // every city
+};
+
+// The type that a city makes to take a city without an owner
+enum class Capturer_policy : unsigned int {
+    best_fighter = 0, // the capturer with the best results against the enemies seen
+    cheapest          // the one with the shortest production time, since the city uses it up
+};
+
 // How long a goal keeps other units from the same city to take or hex to explore
 enum class Goal_policy : unsigned int {
     kept = 0, // also the goal of a unit that is gone or does something else
@@ -168,6 +187,9 @@ public:
     Staging_policy    staging          {Staging_policy::out_of_sight};
     Goal_policy       goals            {Goal_policy::pursued};
     Claim_policy      claims           {Claim_policy::nearest};
+    Capturer_policy   capturers        {Capturer_policy::best_fighter};
+    Garrison_policy   garrison         {Garrison_policy::when_threatened};
+    Explore_policy    exploring        {Explore_policy::nearest};
     double            city_worth       {40.0};
     double            last_unit_worth  {40.0}; // added to the only unit that a player has left
     double            least_value      {0.5};  // an attack or a group of them has to promise more than this
@@ -202,6 +224,15 @@ public:
     int               cities_per_scout {4};    // one scout for so many own cities, at least one
     int               most_scouts      {3};
     int               staging_distance {10};   // the farthest gathering place from the city, with Staging_policy::out_of_sight
+    double            air_bias         {1.0};  // the score of a product is multiplied by the bias of its kind: aircraft,
+    double            sea_bias         {1.0};  // ships and submarines,
+    double            gun_bias         {1.0};  // siege guns,
+    double            armor_bias       {1.0};  // other land units that only go where heavy ones go,
+    double            infantry_bias    {1.0};  // and the land units that go everywhere
+    int               field_distance   {0};    // a builder goes so far to an own city with room for fields that no enemy is near; 3 hexes at least
+    int               explorers        {0};    // capturers without a city to take that the cities make while land in reach lies beside unknown hexes
+
+    auto operator==(const Bot_settings& other) const -> bool = default;
 };
 
 // The bot whose oldest unit goes to a city without an owner, and whose units keep their goals for good

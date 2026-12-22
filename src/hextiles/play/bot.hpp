@@ -197,6 +197,10 @@ private:
     auto find_scout_ship    (const Unit& city) const -> unit_t;
     auto find_builder_type  (const Unit* city, Building building) const -> unit_t; // the first one of the technology, that the city can make when given
     auto has_city_defender  (const Unit& city) const -> bool;
+    auto has_garrison       (const Unit& city) const -> bool;                     // a defender that stays
+    auto keeps_garrisons    () const -> bool;                                     // by Garrison_policy
+    auto is_guard           (const Unit_type& type) const -> bool;                // strikes for a city and builds nothing, so it can stay
+    auto has_land_to_explore() -> bool;                                           // beside unknown hexes, where land units of an own city walk to
 
     // With Attack_policy::oracle (bot_attack.cpp)
     auto next_attack        () -> std::optional<Game_command>; // or shot; sets m_pending_unit
@@ -389,6 +393,8 @@ private:
     // The last own turn that on_view() has seen
     int m_seen_turn{0};
 
+    bool m_has_met_enemy{false}; // a view has shown a unit or city of another player
+
     // Of the turn
     int                          m_turn         {0};
     int                          m_serial       {0}; // of the turn, for the goals
@@ -434,6 +440,7 @@ private:
     std::vector<Production_choice>                      m_choices;       // scratch, of m_demands
     std::vector<Tile_coordinate>                        m_capture_places; // scratch, cities to take that no capturer goes to
     std::vector<Tile_coordinate>                        m_free_capturers; // scratch, capturers without such a city
+    std::vector<int>                                    m_home_regions;   // scratch, the land of the own cities
     std::vector<Siege_group>                            m_sieges;
     Siege_counts                                        m_siege_counts;
     std::map<Tile_coordinate, int>                      m_siege_blocks;  // targets left alone until the turn

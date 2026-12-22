@@ -1,5 +1,6 @@
 #include "bot.hpp"
 
+#include "building.hpp"
 #include "combat.hpp"
 #include "movement.hpp"
 #include "path_search.hpp"
@@ -347,22 +348,25 @@ auto Bot::is_threatened(const Unit& unit) -> bool
     return false;
 }
 
-// The only unit that strikes for a city with an enemy near
+// The only unit that strikes for a city with an enemy near, or the garrison of a city
 auto Bot::is_needed_in_city(const Unit& unit) const -> bool
 {
     const Game_state& state = m_known.get_state();
     if (!is_city_defender(m_tiles.get_unit_type(unit.type)) || !has_own_city(m_tiles, state, m_player, unit.location)) {
         return false;
     }
-    const bool has_other = std::any_of(
-        state.units.begin(),
-        state.units.end(),
-        [this, &unit](const Unit& other) -> bool {
-            return (other.id != unit.id) && (other.location == unit.location) && (other.carrier == no_unit_id) &&
-                is_city_defender(m_tiles.get_unit_type(other.type));
+    bool has_other       = false;
+    bool has_other_guard = false;
+    for (const Unit& other : state.units) {
+        if ((other.id != unit.id) && (other.location == unit.location) && (other.carrier == no_unit_id) && is_city_defender(m_tiles.get_unit_type(other.type))) {
+            has_other       = true;
+            has_other_guard = has_other_guard || is_guard(m_tiles.get_unit_type(other.type));
         }
-    );
-    return !has_other && has_enemy_within(unit.location, m_settings.threat_distance);
+    }
+    if (!has_other && has_enemy_within(unit.location, m_settings.threat_distance)) {
+        return true;
+    }
+    return keeps_garrisons() && is_guard(m_tiles.get_unit_type(unit.type)) && !has_other_guard;
 }
 
 auto Bot::can_come_next_to(const Unit& unit, const Tile_coordinate target) -> bool
@@ -611,7 +615,9 @@ auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optio
     if (!is_in_city && is_damaged && is_threatened(unit)) {
         return step_home(unit);
     }
-    if (is_needed_in_city(unit)) {
+    // A garrison that no enemy is near still takes a city without an owner, below
+    const bool is_guarding = is_needed_in_city(unit);
+    if (is_guarding && has_enemy_within(unit.location, m_settings.threat_distance)) {
         return std::nullopt;
     }
     if (fires(type) && !has_ammunition(type, unit)) {
@@ -641,6 +647,9 @@ auto Bot::decide_by_value(const Unit& unit, const Unit_type& type) -> std::optio
         if (capture_step.has_value()) {
             return capture_step;
         }
+    }
+    if (is_guarding) {
+        return std::nullopt;
     }
     const std::optional<Game_command> siege_step = decide_siege(unit, is_decided);
     if (is_decided) {

@@ -61,6 +61,21 @@ auto Production_planner::get_worth(const Unit_type& type) const -> double
     return (type.city_size > 0) ? m_settings.city_worth : static_cast<double>(type.production_time);
 }
 
+auto Production_planner::get_bias(const Unit_type& type) const -> double
+{
+    if (is_aircraft(type)) {
+        return m_settings.air_bias;
+    }
+    if ((type.battle_type == Battle_type::bit_sea) || (type.battle_type == Battle_type::bit_underwater)) {
+        return m_settings.sea_bias;
+    }
+    if (is_siege_gun(type)) {
+        return m_settings.gun_bias;
+    }
+    const bool is_light = (type.move_type_bits & (1u << Movement_type::bit_light_ground)) != 0u;
+    return is_light ? m_settings.infantry_bias : m_settings.armor_bias;
+}
+
 auto Production_planner::get_loss(const Duel_side_state& side, const Unit_type& type) const -> double
 {
     const double kept = side.expected_hit_points / static_cast<double>(type.hit_points);
@@ -279,8 +294,9 @@ auto Production_planner::choose(
         if (((need == Production_need::capturer) && !is_bot_capturer(type, m_settings.gun_use)) || ((need == Production_need::defender) && !is_city_defender(type))) {
             return false;
         }
-        if ((need == Production_need::army) && (can_build(type, Building::road) || can_build(type, Building::field) || can_build(type, Building::bridge))) {
-            return false;
+        const bool builds = can_build(type, Building::road) || can_build(type, Building::field) || can_build(type, Building::bridge);
+        if (builds && ((need == Production_need::army) || ((need == Production_need::defender) && (m_settings.garrison != Garrison_policy::when_threatened)))) {
+            return false; // a garrison stays, and a builder does not
         }
         return (need != Production_need::land_counter) || (type.battle_type == Battle_type::bit_ground);
     };
@@ -307,6 +323,7 @@ auto Production_planner::choose(
             score = get_score(state, player, city.location, type_id, regions);
         }
         score *= (measure == Production_measure::per_unit) ? static_cast<double>(type.production_time) : 1.0;
+        score *= ((need == Production_need::defender) || (need == Production_need::capturer)) ? 1.0 : get_bias(type);
         // The progress that a change of the product loses (rule R6) is paid on top of the production time
         const int lost_progress = city.production_progress - get_kept_progress(m_tiles, city, type_id);
         if (keeps_progress && (lost_progress > 0) && (type_id != city.production)) {

@@ -35,6 +35,7 @@ enum class Demand_source : unsigned int {
     defense = 0,
     transport,
     capture,
+    explore,
     building,
     siege,
     scout,

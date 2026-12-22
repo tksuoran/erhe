@@ -80,6 +80,7 @@ private:
     [[nodiscard]] auto get_mode    (const Unit_type& type) const -> Unit_mode; // in which it fights
     [[nodiscard]] auto get_score   (const Game_state& state, int player, Tile_coordinate location, unit_t type, Region_map& regions) -> double; // as a counter
     [[nodiscard]] auto get_worth   (const Unit_type& type) const -> double;
+    [[nodiscard]] auto get_bias    (const Unit_type& type) const -> double;    // of its kind, from the settings
     [[nodiscard]] auto get_loss    (const Duel_side_state& side, const Unit_type& type) const -> double;
     [[nodiscard]] auto get_exchange(unit_t type, unit_t enemy_type, terrain_t enemy_terrain, Production_need need) -> const Exchange&;
     [[nodiscard]] auto get_return  (unit_t type, const Opponent& opponent, Production_need need) -> double;

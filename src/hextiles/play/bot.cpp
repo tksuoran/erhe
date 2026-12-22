@@ -158,6 +158,7 @@ void Bot::on_view(const Player_view& view)
     }
     m_enemies.add_damage(view);
     m_enemies.update(m_tiles, view);
+    m_has_met_enemy = m_has_met_enemy || !view.enemy_units.empty();
     if (is_own_turn && (m_settings.scouts != Scout_policy::never)) {
         note_seen(view);
     }
@@ -675,7 +676,8 @@ auto Bot::pick(const Unit& unit, const Goal_kind kind) -> Tile_coordinate
     if (kind == Goal_kind::capture) {
         return m_candidates.front();
     }
-    if ((kind == Goal_kind::explore) && (m_settings.crossing != Crossing_policy::never) && (m_tiles.get_unit_type(unit.type).fuel > 0)) {
+    const bool has_tank = (m_settings.crossing != Crossing_policy::never) && (m_tiles.get_unit_type(unit.type).fuel > 0);
+    if ((kind == Goal_kind::explore) && (has_tank || (m_settings.exploring == Explore_policy::outward))) {
         return pick_unknown_sea(unit);
     }
     const int count = std::min(nearest_goal_count, static_cast<int>(m_candidates.size()));

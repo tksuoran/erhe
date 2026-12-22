@@ -643,6 +643,7 @@ The demands of the bot, by priority:
 - 90, the carrier that the transport planner ordered, in its city. 60, the ships that look for other land, from coastal cities of land with more units than it needs. 55, the cheapest capturers
   for free cities overseas, at the port of such land. 50, the counter to the enemies of the land overseas, at the port (F9).
 - 70, a capturer for each known free city that no own capturer is nearest to (each capturer takes the nearest city that it can reach), and the explorers of a colony.
+- 65, explorers, and 60, the garrison of a city that no enemy is near; only styles ask for them (below).
 - 45, the siege guns and the carrier of a siege group, 40, its fighters (below).
 - 35, the scouts that are missing, of the best scout type (below).
 - 30, builders: one for each 4 cities (`cities_per_builder`) when the roads are worth it, one for each 4 cities with room for fields and no enemy near, one for a bridge at its bank; only
@@ -783,6 +784,35 @@ Escorts, with `Escort_policy::warships` (`play/bot_escorts.cpp`; off by default,
 that carries the units of a transport, and each air base, gets the nearest free warship within 12 hexes (a ship of the sea battle
 type that attacks and carries nothing), which keeps it for the game. An escort goes to the neighbor hex of its ship with the best
 way and stays next to it; attacks and shots are its own as for every unit.
+
+Styles (`play/bot_style.hpp`): `Bot_style` names a leaning, `make_style_settings()` gives its `Bot_settings`, and `get_bot_style(seed)` the style of
+the bot with a seed, so that seeds in a row go through all styles.
+`Bot` and `Bot_player` without settings are the balanced bot. The values that only styles change, each off or neutral in `Bot_settings{}`:
+
+- `explorers`: while land that units of an own city walk to lies beside unknown hexes, the cities make capturers until so many have no city to take
+  (a demand of priority 65, `Demand_source::explore`).
+- `capturers`: with `cheapest` a city makes the capturer with the shortest production time for a city without an owner and as an explorer, since taking the
+  city uses the unit up; with `best_fighter` the capturer that the counter scores prefer.
+- `exploring`: with `outward` a land unit explores as ships and aircraft do, away from the own cities and from where other units explore; with `nearest`
+  it takes one of the three nearest hexes beside unknown ones.
+- `garrison`: with `always` every city keeps one unit that strikes for it and builds nothing, with `after_contact` once the bot has seen a unit or city of
+  another player: a city without one asks for a defender (priority 60, without loss of progress), and the only such unit of a city leaves it only to take a
+  city without an owner. It is no member of a siege group, no scout and no cargo. With `when_threatened` only a city with an enemy near keeps its defender.
+- `field_distance`: a builder goes up to so many hexes to an own city with room for fields that no enemy is near; without it only a city within 3 hexes.
+- `air_bias`, `sea_bias`, `gun_bias`, `armor_bias`, `infantry_bias`: the score of a product is multiplied by the bias of its kind (aircraft; ships and
+  submarines; siege guns; other land units that go only where heavy ones go; land units that go everywhere), except for a defender and a capturer.
+
+| Style | Leaning | Values |
+| --- | --- | --- |
+| `balanced` | none | `Bot_settings{}` |
+| `pioneer` | fast expansion | `explorers` 5, `capturers` cheapest, `exploring` outward, a scout for each 3 cities |
+| `builder` | slow expansion, fields | `garrison` always, a builder for each 2 cities and one begun every 8 turns, `builder_ratio` 1, `field_distance` 12 |
+| `raider` | attacks early and with less | `least_value` 0.25, 2 siege groups of 3 fighters, `siege_force_ratio` 1.2, `gather_turns` 1, `wait_distance` 2 |
+| `guardian` | defends | `garrison` after contact, `threat_distance` 8, `siege_force_ratio` 2 |
+| `air_marshal` | aircraft | `air_bias` 2.5 |
+| `tank_general` | heavy land units | `armor_bias` 2 |
+| `bombardier` | siege guns | `gun_bias` 2.5, 4 guns in a siege group |
+| `admiral` | ships | `sea_bias` 2.5, `carriers` air base, `escorts` warships; on land without a coast it is the balanced bot |
 
 `make_nearest_attack_settings()` is the bot without the oracle: every unit attacks the nearest enemy it can hurt, and a
 city builds the type with the most attack against a city per production time, less the defense of the enemies seen. The

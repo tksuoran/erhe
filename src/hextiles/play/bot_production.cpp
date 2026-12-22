@@ -14,6 +14,9 @@ namespace {
 
 constexpr double defense_priority = 100.0; // of the demands of the production plan; those of transports are in bot_transport.cpp
 constexpr double capture_priority = 70.0;
+constexpr double garrison_priority = 60.0; // a defender for a city that nobody threatens, by Garrison_policy
+constexpr double explore_priority = 65.0;
+constexpr uint32_t light_ground_bits = 1u << Movement_type::bit_light_ground;
 constexpr double builder_priority = 30.0;
 
 enum class Unit_role : unsigned int {
@@ -63,24 +66,70 @@ auto Bot::has_city_defender(const Unit& city) const -> bool
     );
 }
 
-// A city without a defender, with an enemy near or a landing expected
+auto Bot::is_guard(const Unit_type& type) const -> bool
+{
+    return is_city_defender(type) && !can_build(type, Building::road) && !can_build(type, Building::field) && !can_build(type, Building::bridge);
+}
+
+auto Bot::has_garrison(const Unit& city) const -> bool
+{
+    const std::vector<Unit>& units = m_known.get_state().units;
+    return std::any_of(
+        units.begin(), units.end(),
+        [this, &city](const Unit& unit) -> bool {
+            return (unit.player == m_player) && (unit.location == city.location) && (unit.carrier == no_unit_id) && is_guard(m_tiles.get_unit_type(unit.type));
+        }
+    );
+}
+
+auto Bot::keeps_garrisons() const -> bool
+{
+    return (m_settings.garrison == Garrison_policy::always) || ((m_settings.garrison == Garrison_policy::after_contact) && m_has_met_enemy);
+}
+
+// A city without a defender, with an enemy near or a landing expected, or any city that keeps a garrison
 void Bot::state_defense_demands()
 {
     for (const Unit& city : m_known.get_state().units) {
-        if (
-            (city.player == m_player) && is_city(m_tiles, city) && !has_city_defender(city) &&
-            (has_enemy_within(city.location, m_settings.threat_distance) || is_landing_expected(city))
-        ) {
+        if ((city.player != m_player) || !is_city(m_tiles, city)) {
+            continue;
+        }
+        const bool is_threatened = !has_city_defender(city) && (has_enemy_within(city.location, m_settings.threat_distance) || is_landing_expected(city));
+        if (is_threatened || (keeps_garrisons() && !has_garrison(city))) {
             m_demands.add(
                 Production_demand{
-                    .need = Demand_need::defender, .priority = defense_priority, .city = city.id, .change = Demand_change::at_once, .source = Demand_source::defense
+                    .need = Demand_need::defender, .priority = is_threatened ? defense_priority : garrison_priority, .city = city.id,
+                    .change = is_threatened ? Demand_change::at_once : Demand_change::without_loss, .source = Demand_source::defense
                 }
             );
         }
     }
 }
 
-// The known cities without an owner that no own capturer can take first, and the explorers of a land overseas
+auto Bot::has_land_to_explore() -> bool
+{
+    scan_map();
+    const Game_state& state = m_known.get_state();
+    m_home_regions.clear();
+    for (const Unit& city : state.units) {
+        if ((city.player != m_player) || !is_city(m_tiles, city)) {
+            continue;
+        }
+        const std::optional<int> region = m_regions.find_region(state, m_player, light_ground_bits, city.location);
+        if (region.has_value() && (std::find(m_home_regions.begin(), m_home_regions.end(), region.value()) == m_home_regions.end())) {
+            m_home_regions.push_back(region.value());
+        }
+    }
+    return std::any_of(
+        m_frontier.begin(), m_frontier.end(),
+        [this, &state](const Tile_coordinate position) -> bool {
+            const std::optional<int> region = m_regions.find_region(state, m_player, light_ground_bits, position);
+            return region.has_value() && (std::find(m_home_regions.begin(), m_home_regions.end(), region.value()) != m_home_regions.end());
+        }
+    );
+}
+
+// The known cities without an owner that no own capturer can take first, the explorers of the own land and those of a land overseas
 void Bot::state_capture_demands()
 {
     scan_map();
@@ -113,6 +162,10 @@ void Bot::state_capture_demands()
     }
     for (const Tile_coordinate place : m_capture_places) {
         m_demands.add(Production_demand{.need = Demand_need::capturer, .place = place, .priority = capture_priority, .source = Demand_source::capture});
+    }
+    const int explorers = m_settings.explorers - static_cast<int>(m_free_capturers.size());
+    if ((explorers > 0) && has_land_to_explore()) {
+        m_demands.add(Production_demand{.need = Demand_need::capturer, .count = explorers, .priority = explore_priority, .source = Demand_source::explore});
     }
     if (m_settings.crossing == Crossing_policy::never) {
         return;
@@ -265,7 +318,8 @@ auto Bot::choose_for_demand(const Unit& city, const Production_demand& demand) -
             return m_production.choose(state, m_player, city, m_enemies, m_regions, Production_need::defender);
         }
         case Demand_need::capturer: {
-            if (demand.source == Demand_source::transport) {
+            const bool is_used_up = (demand.source == Demand_source::capture) || (demand.source == Demand_source::explore);
+            if ((demand.source == Demand_source::transport) || (is_used_up && (m_settings.capturers == Capturer_policy::cheapest))) {
                 return find_cheap_capturer(city.location);
             }
             const unit_t best = m_production.choose(state, m_player, city, m_enemies, m_regions, Production_need::capturer);

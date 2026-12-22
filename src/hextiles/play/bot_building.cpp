@@ -195,12 +195,18 @@ auto Bot::next_field_step(const Unit& unit) -> std::optional<Game_command>
 {
     const Game_state&              state = m_known.get_state();
     std::optional<Tile_coordinate> place;
-    int                            least = field_site_distance + 1;
+    const int                      reach = std::max(field_site_distance, m_settings.field_distance);
+    int                            least = ((reach > field_site_distance) ? (reach + city_field_distance) : reach) + 1;
     for (const Unit& city : state.units) {
+        const int city_distance = state.map.distance(unit.location, city.location);
         if (
-            (city.player != m_player) || !is_city(m_tiles, city) || (state.map.distance(unit.location, city.location) > field_site_distance) ||
+            (city.player != m_player) || !is_city(m_tiles, city) || (city_distance > reach) ||
             (count_city_fields(m_tiles, state.map, city.location) >= max_city_field_count)
         ) {
+            continue;
+        }
+        // A longer way only to a city that no enemy is near
+        if ((city_distance > field_site_distance) && has_enemy_within(city.location, m_settings.threat_distance)) {
             continue;
         }
         state.map.hex_circle(

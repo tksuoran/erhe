@@ -26,6 +26,8 @@ erhe_target_sources_grouped(
     bot_player.hpp
     bot_production.cpp
     bot_settings.hpp
+    bot_style.cpp
+    bot_style.hpp
     bot_siege.cpp
     bot_scouts.cpp
     bot_carriers.cpp
