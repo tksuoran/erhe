@@ -207,7 +207,7 @@ published output mesh. `Geometry_graph_residency` decides:
 MCP `get_geometry_graph_memory` reports what each graph holds without holding
 it, and how many of the payloads are in subgraphs (`inner_payload_count`). For a shown graph it lists the displayed, requested and texture
 size and the visibility of each preview (`previews`), and for the pool the used and free textures and bytes and the number of
-textures created (`preview_pool`). The gate is `scripts/geometry_nodes_smoke_test.py --only residency`.
+textures created (`preview_pool`). The gates are `scripts/geometry_nodes_smoke_test.py --only residency` and `--only preview_textures` (zoom sweeps: no stretched or leaked preview, off-screen limit, pool limits, hide and show, group enter and leave, remove and undo).
 
 **While a scene plays.** No run starts and no finished run is published while
 any scene plays, because a run gives the bound nodes new meshes and bodies.

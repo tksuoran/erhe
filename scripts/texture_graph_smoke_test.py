@@ -3262,6 +3262,101 @@ def section_residency():
         show_graph_window(True)
 
 
+# ------------------------------------------------------------------ preview textures
+
+PREVIEW_ZOOMS = [0.3 * ((8.0 / 0.3) ** (i / 12)) for i in range(13)]
+PREVIEW_SWEEP = PREVIEW_ZOOMS + PREVIEW_ZOOMS[-2::-1]
+PREVIEW_LIMIT = 2048
+
+
+def preview_state():
+    """(whole memory reply, entry of the target graph) of get_texture_graph_memory."""
+    memory = call("get_texture_graph_memory")
+    name = get_graph()["graph_texture_name"]
+    return memory, next(g for g in memory["graphs"] if g["graph_texture"] == name)
+
+
+def preview_settle(timeout_s=120.0):
+    """Frames until every preview has the texture it asked for and no program compiles, then a few more."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        memory, entry = preview_state()
+        previews = entry["previews"]
+        if previews and all(p["texture_size"] == p["requested_size"] for p in previews) and (call("get_async_status").get("texture_programs", 0) == 0):
+            break
+        if time.monotonic() > deadline:
+            check("preview_textures", "previews settle", False, str(previews[:3]))
+            break
+        wait_frames(1)
+    wait_frames(6)
+    return preview_state()
+
+
+def preview_zoom(zoom):
+    call("texture_graph_set_view", {"zoom": zoom})
+    wait_frames(2)
+    return preview_settle()
+
+
+def stretched_previews(previews):
+    return [p for p in previews if p["visible"] and (p["displayed_size"] > p["texture_size"]) and (p["texture_size"] < PREVIEW_LIMIT)]
+
+
+def section_preview_textures():
+    """The preview textures of a shown graph (doc/editor/texture_graph.md "Preview textures")."""
+    S = "preview_textures"
+    WINDOW_LAYOUT.set(["Texture Graph"], column_fraction=0.5)
+    try:
+        show_graph_window(True)
+        fresh_graph()
+        types = ["uniform", "perlin", "voronoi", "bricks", "gradient", "shape", "invert", "color_noise", "uniform_sdf2d"]
+        ids = [add_node(t)["id"] for t in types]
+        connect(ids[4], 0, ids[6], 0)
+        wait_frames(5)
+        for k, node_id in enumerate(ids):
+            call("texture_graph_set_node_layout", {"node_id": node_id, "position": [(k % 3) * 330, (k // 3) * 620]})
+        memory, entry = preview_settle()
+        check(S, "every node has a preview", len(entry["previews"]) == len(ids), str(len(entry["previews"])))
+
+        created = []
+        for sweep in (1, 2):
+            before = preview_state()[0]["preview_pool"]["created_count"]
+            worst, off, over = [], [], []
+            for zoom in PREVIEW_SWEEP:
+                memory, entry = preview_zoom(zoom)
+                pool = memory["preview_pool"]
+                worst += stretched_previews(entry["previews"])
+                off += [p for p in entry["previews"] if (not p["visible"]) and (p["texture_size"] > 256)]
+                over += [pool] if pool["free_bytes"] > pool["free_byte_limit"] else []
+            created.append(preview_state()[0]["preview_pool"]["created_count"] - before)
+            check(S, f"sweep {sweep}: once settled no visible preview is stretched", not worst, str(worst[:2]))
+            check(S, f"sweep {sweep}: off-screen previews are 256 or less", not off, str(off[:2]))
+            check(S, f"sweep {sweep}: free bytes stay within the limit", not over, str(over[:1]))
+        check(S, "the second sweep creates no texture", created[1] == 0, f"created per sweep {created}")
+
+        memory, entry = preview_zoom(1.0)
+        wait_frames(2)
+        first = preview_state()[0]
+        wait_frames(60)
+        second = preview_state()[0]
+        check(S, "60 idle frames create, free and render nothing",
+              (first["preview_pool"] == second["preview_pool"]) and (first["render_count"] == second["render_count"]),
+              f"{first['preview_pool']} renders {first['render_count']} -> {second['render_count']}")
+
+        show_graph_window(False)
+        deadline = time.monotonic() + 60.0
+        pool = preview_state()[0]["preview_pool"]
+        while ((pool["used_count"] != 0) or (pool["free_count"] != 0)) and (time.monotonic() < deadline):
+            wait_frames(1)
+            pool = preview_state()[0]["preview_pool"]
+        check(S, "hiding the window empties the pool", (pool["used_count"] == 0) and (pool["free_bytes"] == 0), str(pool))
+        show_graph_window(True)
+        memory, entry = preview_settle()
+        check(S, "showing it again brings every preview back", (len(entry["previews"]) == len(ids)) and not stretched_previews(entry["previews"]), f"{len(entry['previews'])} {memory['preview_pool']}")
+    finally:
+        WINDOW_LAYOUT.set(["Texture Graph"])
+
+
 def section_bake_schedule():
     """A chain of buffers of a hidden graph bakes in the memory of two of them, reused down the chain, and shows
     the source's color (doc/editor/graph_texture.md "Bake schedule")."""
@@ -5409,6 +5504,7 @@ def main():
         section_iterate_nested_bypass,
         section_export_pending_render,
         section_residency,
+        section_preview_textures,
         section_bake_schedule,
         section_evaluation,
         section_bake_key,

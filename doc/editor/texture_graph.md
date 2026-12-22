@@ -1518,6 +1518,7 @@ samples never depends on the zoom.
 `get_texture_graph_memory` reports the displayed, requested and actual size
 of each such preview (`previews`), the pool (`preview_pool`) and the number
 of renders (`render_count`), which stands still while nothing changes.
+The gate is `scripts/texture_graph_smoke_test.py --only preview_textures` (zoom sweeps, off-screen and pool limits, idle frames, hide and show).
 
 ### Program compilation
 

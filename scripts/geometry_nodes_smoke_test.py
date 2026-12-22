@@ -1963,6 +1963,119 @@ def section_residency():
     call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
 
 
+# ---------------------------------------------------------------- preview textures
+
+PREVIEW_ZOOMS = [0.3 * ((8.0 / 0.3) ** (i / 12)) for i in range(13)]
+PREVIEW_SWEEP = PREVIEW_ZOOMS + PREVIEW_ZOOMS[-2::-1]
+PREVIEW_LIMIT = 2048
+
+
+def preview_state():
+    """(preview_pool, previews by node id) of the current graph."""
+    memory = call("get_geometry_graph_memory")
+    entry = next(g for g in memory["graphs"] if g["graph_mesh"] == _current_graph_name)
+    return memory["preview_pool"], entry, {p["node_id"]: p for p in entry["previews"]}
+
+
+def preview_settle(timeout_s=120.0):
+    """Frames until every preview has the texture it asked for and no run is pending, then a few more."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        pool, entry, previews = preview_state()
+        if (not entry["evaluation_pending"]) and previews and all(p["texture_size"] == p["requested_size"] for p in previews.values()):
+            break
+        if time.monotonic() > deadline:
+            check("preview_textures", "previews settle", False, str(list(previews.values())[:3]))
+            break
+        wait_frames(1)
+    wait_frames(6)
+    return preview_state()
+
+
+def preview_zoom(zoom):
+    call("geometry_graph_set_view", {"zoom": zoom})
+    wait_frames(2)
+    return preview_settle()
+
+
+def stretched_previews(previews):
+    return [p for p in previews.values() if p["visible"] and (p["displayed_size"] > p["texture_size"]) and (p["texture_size"] < PREVIEW_LIMIT)]
+
+
+def section_preview_textures():
+    """The preview textures of a shown graph (doc/editor/geometry_nodes.md "Node previews")."""
+    S = "preview_textures"
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    fresh_graph()
+    types = ["mesh_cone", "mesh_torus", "mesh_sphere", "mesh_box", "mesh_disc", "mesh_cone", "mesh_torus", "mesh_sphere", "mesh_box"]
+    ids = [add_node(t)["id"] for t in types]
+    wait_layout()
+    for k, node_id in enumerate(ids):
+        call("geometry_graph_set_node_layout", {"node_id": node_id, "position": [(k % 3) * 330, (k // 3) * 420]})
+    pool, entry, previews = preview_settle()
+    check(S, "every node has a preview", len(previews) == len(ids), str(len(previews)))
+
+    created = []
+    for sweep in (1, 2):
+        before = preview_state()[0]["created_count"]
+        worst, off, over = [], [], []
+        for zoom in PREVIEW_SWEEP:
+            pool, entry, previews = preview_zoom(zoom)
+            worst += stretched_previews(previews)
+            off += [p for p in previews.values() if (not p["visible"]) and (p["texture_size"] > 256)]
+            over += [pool] if pool["free_bytes"] > pool["free_byte_limit"] else []
+        created.append(preview_state()[0]["created_count"] - before)
+        check(S, f"sweep {sweep}: once settled no visible preview is stretched", not worst, str(worst[:2]))
+        check(S, f"sweep {sweep}: off-screen previews are 256 or less", not off, str(off[:2]))
+        check(S, f"sweep {sweep}: free bytes stay within the limit", not over, str(over[:1]))
+    check(S, "the second sweep creates no texture", created[1] == 0, f"created per sweep {created}")
+
+    pool, entry, previews = preview_zoom(1.0)
+    wait_frames(2)
+    settled = preview_state()[0]
+    wait_frames(60)
+    check(S, "60 idle frames create and free nothing", preview_state()[0] == settled, f"{settled} -> {preview_state()[0]}")
+
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": False})
+    deadline = time.monotonic() + 60.0
+    pool = preview_state()[0]
+    while ((pool["used_count"] != 0) or (pool["free_count"] != 0)) and (time.monotonic() < deadline):
+        wait_frames(1)
+        pool = preview_state()[0]
+    check(S, "hiding the window empties the pool", (pool["used_count"] == 0) and (pool["free_bytes"] == 0), str(pool))
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    pool, entry, previews = preview_settle()
+    check(S, "showing it again brings every preview back", (len(previews) == len(ids)) and not stretched_previews(previews), f"{len(previews)} {pool}")
+
+    node_id = ids[0]
+    used = preview_zoom(1.0)[0]["used_count"]
+    call("geometry_graph_remove_node", {"node_id": node_id})
+    deadline = time.monotonic() + 60.0
+    pool = preview_state()[0]
+    while (pool["used_count"] != used - 1) and (time.monotonic() < deadline):
+        wait_frames(1)
+        pool = preview_state()[0]
+    check(S, "a removed node gives its texture back", pool["used_count"] == used - 1, f"{used} -> {pool['used_count']}")
+    undo()
+    pool, entry, previews = preview_settle()
+    check(S, "undo renders it again", (node_id in previews) and (pool["used_count"] == used), f"{used} {pool['used_count']}")
+
+    fresh_graph()
+    crate = add_group(SMOKE_CRATE, "smoke_crate")["id"]
+    wait_layout()
+    pool, entry, previews = preview_zoom(8.0)
+    big = previews[crate]["texture_size"]
+    check(S, "outer node at zoom 8 has a large texture", big >= 1024, str(big))
+    enter(crate)
+    wait_frames(3)
+    pool, entry, previews = preview_settle()
+    check(S, "entering a group shrinks the outer level to 256 or less", (previews[crate]["texture_size"] <= 256) and (len(previews) > 1), str({i: p["texture_size"] for i, p in previews.items()}))
+    leave()
+    call("geometry_graph_set_view", {"zoom": 8.0})
+    pool, entry, previews = preview_settle()
+    check(S, "leaving restores it", (previews[crate]["texture_size"] >= big) and (len(previews) == 1), str({i: p["texture_size"] for i, p in previews.items()}))
+
+
 # ---------------------------------------------------------------- embedded groups
 
 def link(source_node, source_slot, sink_node, sink_slot):
@@ -5172,6 +5285,7 @@ def main():
         section_bake_lookup_close,
         section_graph_mesh_asset,
         section_residency,
+        section_preview_textures,
         section_stress,
     ]
     parser = argparse.ArgumentParser(description="Geometry nodes smoke test")
