@@ -522,18 +522,18 @@ void Host_window::lobby_imgui()
 {
     const float least_width = scaled(900.0f); // of an invitation beside a player
     if ((ImGui::GetContentRegionAvail().x < least_width) || !ImGui::BeginTable("lobby", 2)) {
-        addresses_imgui();
         players_imgui();
+        addresses_imgui();
         return;
     }
-    ImGui::TableSetupColumn("addresses", ImGuiTableColumnFlags_WidthStretch, 0.6f);
     ImGui::TableSetupColumn("players",   ImGuiTableColumnFlags_WidthStretch, 0.4f);
+    ImGui::TableSetupColumn("addresses", ImGuiTableColumnFlags_WidthStretch, 0.6f);
+    ImGui::TableNextColumn();
+    players_imgui();
     ImGui::TableNextColumn();
     ImGui::PushTextWrapPos(0.0f);
     addresses_imgui();
     ImGui::PopTextWrapPos();
-    ImGui::TableNextColumn();
-    players_imgui();
     ImGui::EndTable();
 }
 
