@@ -3,7 +3,9 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/nodes/boolean_node.hpp"
+#include "geometry_graph/nodes/compare_node.hpp"
 #include "geometry_graph/nodes/conway_node.hpp"
+#include "geometry_graph/nodes/frame_node.hpp"
 #include "geometry_graph/nodes/geometry_unary_operation_node.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/instance_nodes.hpp"
@@ -15,12 +17,14 @@
 #include "geometry_graph/nodes/mesh_sphere_node.hpp"
 #include "geometry_graph/nodes/mesh_torus_node.hpp"
 #include "geometry_graph/nodes/passthrough_node.hpp"
+#include "geometry_graph/nodes/random_node.hpp"
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
 #   include "geometry_graph/nodes/sdf_nodes.hpp"
 #   include "geometry_graph/nodes/sdf_function_from_grid_node.hpp"
 #endif
 #include "geometry_graph/nodes/sdf_function_node.hpp"
 #include "geometry_graph/nodes/subdivide_node.hpp"
+#include "geometry_graph/nodes/switch_node.hpp"
 #include "geometry_graph/nodes/transform_node.hpp"
 #include "geometry_graph/nodes/value_nodes.hpp"
 
@@ -87,14 +91,19 @@ constexpr Node_type c_node_types[] = {
     { "repair",                 [](App_context&) -> Node { return std::make_shared<Geometry_unary_operation_node>("Repair",      &erhe::geometry::operation::repair); } },
     { "distribute",             &make_node<Distribute_points_node> },
     { "instance",               &make_node<Instance_on_points_node> },
+    { "repeat",                 &make_node<Repeat_node> },
     { "realize",                &make_node<Realize_instances_node> },
     { "join",                   &make_node<Join_geometry_node> },
     { "mesh_boolean",           &make_node<Boolean_node> },
     { "float",                  &make_node<Float_value_node> },
     { "integer",                &make_node<Integer_value_node> },
     { "vector",                 &make_node<Vector_value_node> },
+    { "bool",                   &make_node<Bool_value_node> },
     { "material",               nullptr },
     { "math",                   &make_node<Math_node> },
+    { "compare",                &make_node<Compare_node> },
+    { "random",                 &make_node<Random_node> },
+    { "frame",                  &make_node<Frame_node> },
     { "passthrough",            &make_node<Passthrough_node> },
     { "output",                 nullptr },
     { "group_input",            &make_context_node<Group_input_node> },
@@ -133,6 +142,17 @@ constexpr Node_type c_node_types[] = {
     return nullptr;
 }
 
+// Per-type switch types ("switch_float" ... "switch_geometry").
+[[nodiscard]] auto find_switch_type(const std::string_view type_name) -> const Switch_node::Type_info*
+{
+    for (const Switch_node::Type_info& info : Switch_node::c_type_infos) {
+        if (type_name == info.type_name) {
+            return &info;
+        }
+    }
+    return nullptr;
+}
+
 } // anonymous namespace
 
 auto is_geometry_graph_node_type(const std::string_view type_name) -> bool
@@ -140,6 +160,7 @@ auto is_geometry_graph_node_type(const std::string_view type_name) -> bool
     return
         (find_node_type(type_name) != nullptr) ||
         (find_conway_type(type_name) != nullptr) ||
+        (find_switch_type(type_name) != nullptr) ||
         (erhe::sdf::find_sdf_function_descriptor(type_name) != nullptr);
 }
 
@@ -154,6 +175,8 @@ auto make_geometry_graph_node(App_context& context, const std::string& type_name
         }
     } else if (const Conway_node::Operation_info* const info = find_conway_type(type_name); info != nullptr) {
         node = std::make_shared<Conway_node>(info->operation);
+    } else if (const Switch_node::Type_info* const switch_info = find_switch_type(type_name); switch_info != nullptr) {
+        node = std::make_shared<Switch_node>(*switch_info);
     } else if (const erhe::sdf::Sdf_function_descriptor* const descriptor = erhe::sdf::find_sdf_function_descriptor(type_name); descriptor != nullptr) {
         node = std::make_shared<Sdf_function_node>(*descriptor); // one type per erhe::sdf descriptor, named by it
     }

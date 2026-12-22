@@ -9,6 +9,7 @@ namespace editor {
 class Math_node : public Geometry_graph_node
 {
 public:
+    // Saved by index: append only.
     enum class Math_operation : int {
         add      = 0,
         subtract = 1,
@@ -20,7 +21,10 @@ public:
         absolute = 7,
         square_root = 8,
         sine     = 9,
-        cosine   = 10
+        cosine   = 10,
+        floor    = 11,
+        ceil     = 12,
+        round    = 13 // .5 away from zero
     };
 
     Math_node();

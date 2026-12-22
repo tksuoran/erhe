@@ -1,6 +1,8 @@
 #pragma once
 
 #include "level/kit_connector.hpp"
+#include "level/kit_frame.hpp"
+#include "level/kit_random.hpp"
 #include "level/kit_shape.hpp"
 
 #include <glm/glm.hpp>
@@ -17,7 +19,6 @@
 namespace editor {
 
 class Kit_mesh_builder;
-class Kit_random;
 
 // What stairs values produce (R3.5): steps are equal, each at most the step rise limit high.
 class Kit_stairs_layout
@@ -69,9 +70,6 @@ enum class Kit_arch_head : unsigned int {
 constexpr float     kit_pi           = std::numbers::pi_v<float>;
 constexpr float     kit_two_pi       = 2.0f * std::numbers::pi_v<float>;
 constexpr float     kit_golden_angle = 2.39996323f;
-constexpr glm::vec3 kit_x_axis{1.0f, 0.0f, 0.0f};
-constexpr glm::vec3 kit_y_axis{0.0f, 1.0f, 0.0f};
-constexpr glm::vec3 kit_z_axis{0.0f, 0.0f, 1.0f};
 
 // The unit vector at the angle around +Y, from +X toward -Z.
 [[nodiscard]] inline auto get_kit_around_y(const float angle) -> glm::vec3

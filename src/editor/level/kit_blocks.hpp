@@ -15,17 +15,6 @@
 
 namespace editor {
 
-// Turned about the upright through the origin: local +X toward `direction` (unit, level).
-[[nodiscard]] auto make_kit_frame_turned (const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame;
-// Upright but leaning: a local point moves by `lean` (x, z) for each metre of its height.
-[[nodiscard]] auto make_kit_frame_leaning(const glm::vec3& origin, const glm::vec2& lean) -> Kit_frame;
-// Local +Z rising by `slope` for each metre toward +Z.
-[[nodiscard]] auto make_kit_frame_sloping(const glm::vec3& origin, float slope) -> Kit_frame;
-// Local +X rising by `rise` for each metre toward +X.
-[[nodiscard]] auto make_kit_frame_rising (const glm::vec3& origin, float rise) -> Kit_frame;
-// Local +Y along `direction` (unit), local +X as near down as it can be: a lying lathe with a ring side facing down.
-[[nodiscard]] auto make_kit_frame_along  (const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame;
-
 // The length around a ring as a whole number of tiles where it is two tiles or more, else as it is.
 [[nodiscard]] auto get_kit_around_length(float length) -> float;
 

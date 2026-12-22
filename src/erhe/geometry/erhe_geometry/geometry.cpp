@@ -1015,45 +1015,6 @@ auto make_convex_hull(const GEO::Mesh& source, GEO::Mesh& destination) -> bool
     }
 }
 
-void copy_attributes(const Mesh_attributes& s, Mesh_attributes& d)
-{
-    copy_attribute<GEO::vec3f>(s.facet_id,               d.facet_id              );
-    copy_attribute<GEO::vec3f>(s.facet_centroid,         d.facet_centroid        );
-    copy_attribute<GEO::vec4f>(s.facet_color_0,          d.facet_color_0         );
-    copy_attribute<GEO::vec4f>(s.facet_color_1,          d.facet_color_1         );
-    copy_attribute<GEO::vec3f>(s.facet_normal,           d.facet_normal          );
-    copy_attribute<GEO::vec4f>(s.facet_tangent,          d.facet_tangent         );
-    copy_attribute<GEO::vec3f>(s.facet_bitangent,        d.facet_bitangent       );
-    copy_attribute<GEO::vec2f>(s.facet_aniso_control,    d.facet_aniso_control   );
-    copy_attribute<GEO::vec3f>(s.vertex_normal,          d.vertex_normal         );
-    copy_attribute<GEO::vec3f>(s.vertex_normal_smooth,   d.vertex_normal_smooth  );
-    copy_attribute<GEO::vec2f>(s.vertex_texcoord_0,      d.vertex_texcoord_0     );
-    copy_attribute<GEO::vec2f>(s.vertex_texcoord_1,      d.vertex_texcoord_1     );
-    copy_attribute<GEO::vec2f>(s.vertex_texcoord_2,      d.vertex_texcoord_2     );
-    copy_attribute<GEO::vec4f>(s.vertex_tangent,         d.vertex_tangent        );
-    copy_attribute<GEO::vec3f>(s.vertex_bitangent,       d.vertex_bitangent      );
-    copy_attribute<GEO::vec4f>(s.vertex_color_0,         d.vertex_color_0        );
-    copy_attribute<GEO::vec4f>(s.vertex_color_1,         d.vertex_color_1        );
-    copy_attribute<GEO::vec4f>(s.vertex_joint_weights_0, d.vertex_joint_weights_0);
-    copy_attribute<GEO::vec4f>(s.vertex_joint_weights_1, d.vertex_joint_weights_1);
-    copy_attribute<GEO::vec4u>(s.vertex_joint_indices_0, d.vertex_joint_indices_0);
-    copy_attribute<GEO::vec4u>(s.vertex_joint_indices_1, d.vertex_joint_indices_1);
-    copy_attribute<GEO::vec2f>(s.vertex_aniso_control,   d.vertex_aniso_control  );
-    copy_attribute<GEO::vec4f>(s.vertex_wind_branch_origin, d.vertex_wind_branch_origin);
-    copy_attribute<GEO::vec4f>(s.vertex_wind_branch_axis,   d.vertex_wind_branch_axis  );
-    copy_attribute<GEO::vec4f>(s.vertex_wind_leaf,          d.vertex_wind_leaf         );
-    copy_attribute<GEO::vec3f>(s.corner_normal,          d.corner_normal         );
-    copy_attribute<GEO::vec2f>(s.corner_texcoord_0,      d.corner_texcoord_0     );
-    copy_attribute<GEO::vec2f>(s.corner_texcoord_1,      d.corner_texcoord_1     );
-    copy_attribute<GEO::vec2f>(s.corner_texcoord_2,      d.corner_texcoord_2     );
-    copy_attribute<GEO::vec4f>(s.corner_tangent,         d.corner_tangent        );
-    copy_attribute<GEO::vec3f>(s.corner_bitangent,       d.corner_bitangent      );
-    copy_attribute<GEO::vec4f>(s.corner_color_0,         d.corner_color_0        );
-    copy_attribute<GEO::vec4f>(s.corner_color_1,         d.corner_color_1        );
-    copy_attribute<GEO::vec2f>(s.corner_aniso_control,   d.corner_aniso_control  );
-    copy_attribute<float>     (s.edge_sharpness,         d.edge_sharpness        );
-}
-
 void merge_attributes(GEO::AttributesManager& dst, GEO::AttributesManager& src, GEO::index_t dst_base_element)
 {
     const GEO::index_t src_element_count = src.size();
@@ -1082,80 +1043,39 @@ void merge_attributes(GEO::AttributesManager& dst, GEO::AttributesManager& src, 
 }
 
 void transform_mesh(
-    const GEO::Mesh&       source_mesh,
-    const Mesh_attributes& source_attributes,
-    GEO::Mesh&             destination_mesh,
-    Mesh_attributes&       destination_attributes,
-    const GEO::mat4f&      transform
+    const GEO::Mesh&  source_mesh,
+    GEO::Mesh&        destination_mesh,
+    Mesh_attributes&  destination_attributes,
+    const GEO::mat4f& transform
 )
 {
-    if (transform.is_identity()) {
-        if (&source_mesh != &destination_mesh) {
-            destination_attributes.unbind();
-            destination_mesh.copy(source_mesh, true);
-            destination_attributes.bind();
-            copy_attributes(source_attributes, destination_attributes);
-        }
-        return;
-    }
-
     if (&source_mesh != &destination_mesh) {
+        // Every attribute, custom ones too; the transform below writes the copy.
         destination_attributes.unbind();
-        destination_mesh.copy(source_mesh, false);
+        destination_mesh.copy(source_mesh, true);
         destination_attributes.bind();
     }
 
-    const Mesh_attributes& s = source_attributes;
+    if (transform.is_identity()) {
+        return;
+    }
+
     Mesh_attributes& d = destination_attributes;
 
-    for (GEO::index_t vertex : source_mesh.vertices) {
-        const GEO::vec3f p           = get_pointf(source_mesh.vertices, vertex);
+    for (GEO::index_t vertex : destination_mesh.vertices) {
+        const GEO::vec3f p           = get_pointf(destination_mesh.vertices, vertex);
         const GEO::vec4f p_          = transform * GEO::vec4f{p.x, p.y, p.z, 1.0f};
         const GEO::vec3f transformed = GEO::vec3f{p_.x / p_.w, p_.y / p_.w, p_.z / p_.w};
         set_pointf(destination_mesh.vertices, vertex, transformed);
     }
 
-    if (transform.is_identity()) {
-        copy_attributes(s, d);
-        return;
-    } else {
-        // TODO: Recompute facet_id, facet_centroid, facet_normal ?
-        transform_attribute<GEO::vec3f>(s.facet_id,               d.facet_id              , transform);
-        transform_attribute<GEO::vec3f>(s.facet_centroid,         d.facet_centroid        , transform);
-        transform_attribute<GEO::vec4f>(s.facet_color_0,          d.facet_color_0         , transform);
-        transform_attribute<GEO::vec4f>(s.facet_color_1,          d.facet_color_1         , transform);
-        transform_attribute<GEO::vec3f>(s.facet_normal,           d.facet_normal          , transform);
-        transform_attribute<GEO::vec4f>(s.facet_tangent,          d.facet_tangent         , transform);
-        transform_attribute<GEO::vec3f>(s.facet_bitangent,        d.facet_bitangent       , transform);
-        transform_attribute<GEO::vec2f>(s.facet_aniso_control,    d.facet_aniso_control   , transform);
-        transform_attribute<GEO::vec3f>(s.vertex_normal,          d.vertex_normal         , transform);
-        transform_attribute<GEO::vec3f>(s.vertex_normal_smooth,   d.vertex_normal_smooth  , transform);
-        transform_attribute<GEO::vec2f>(s.vertex_texcoord_0,      d.vertex_texcoord_0     , transform);
-        transform_attribute<GEO::vec2f>(s.vertex_texcoord_1,      d.vertex_texcoord_1     , transform);
-        transform_attribute<GEO::vec2f>(s.vertex_texcoord_2,      d.vertex_texcoord_2     , transform);
-        transform_attribute<GEO::vec4f>(s.vertex_tangent,         d.vertex_tangent        , transform);
-        transform_attribute<GEO::vec3f>(s.vertex_bitangent,       d.vertex_bitangent      , transform);
-        transform_attribute<GEO::vec4f>(s.vertex_color_0,         d.vertex_color_0        , transform);
-        transform_attribute<GEO::vec4f>(s.vertex_color_1,         d.vertex_color_1        , transform);
-        transform_attribute<GEO::vec4f>(s.vertex_joint_weights_0, d.vertex_joint_weights_0, transform);
-        transform_attribute<GEO::vec4f>(s.vertex_joint_weights_1, d.vertex_joint_weights_1, transform);
-        transform_attribute<GEO::vec4u>(s.vertex_joint_indices_0, d.vertex_joint_indices_0, transform);
-        transform_attribute<GEO::vec4u>(s.vertex_joint_indices_1, d.vertex_joint_indices_1, transform);
-        transform_attribute<GEO::vec2f>(s.vertex_aniso_control,   d.vertex_aniso_control  , transform);
-        transform_attribute<GEO::vec4f>(s.vertex_wind_branch_origin, d.vertex_wind_branch_origin, transform);
-        transform_attribute<GEO::vec4f>(s.vertex_wind_branch_axis,   d.vertex_wind_branch_axis  , transform);
-        transform_attribute<GEO::vec4f>(s.vertex_wind_leaf,          d.vertex_wind_leaf         , transform);
-        transform_attribute<GEO::vec3f>(s.corner_normal,          d.corner_normal         , transform);
-        transform_attribute<GEO::vec2f>(s.corner_texcoord_0,      d.corner_texcoord_0     , transform);
-        transform_attribute<GEO::vec2f>(s.corner_texcoord_1,      d.corner_texcoord_1     , transform);
-        transform_attribute<GEO::vec2f>(s.corner_texcoord_2,      d.corner_texcoord_2     , transform);
-        transform_attribute<GEO::vec4f>(s.corner_tangent,         d.corner_tangent        , transform);
-        transform_attribute<GEO::vec3f>(s.corner_bitangent,       d.corner_bitangent      , transform);
-        transform_attribute<GEO::vec4f>(s.corner_color_0,         d.corner_color_0        , transform);
-        transform_attribute<GEO::vec4f>(s.corner_color_1,         d.corner_color_1        , transform);
-        transform_attribute<GEO::vec2f>(s.corner_aniso_control,   d.corner_aniso_control  , transform);
-        copy_attribute<float>          (s.edge_sharpness,         d.edge_sharpness        ); // transform-invariant
-    }
+    // Each attribute by its Transform_mode; edge attributes do not depend on the transform.
+    const auto transform_in_place = [&transform](const char*, auto& attribute) {
+        transform_attribute(attribute, attribute, transform);
+    };
+    d.for_each_facet_attribute (transform_in_place);
+    d.for_each_vertex_attribute(transform_in_place);
+    d.for_each_corner_attribute(transform_in_place);
 
     const float transform_determinant = GEO::det(transform);
     if (transform_determinant < 0.0) {
@@ -1179,15 +1099,14 @@ void transform_mesh(
 
 void transform_mesh(const GEO::Mesh& source_mesh, GEO::Mesh& destination_mesh, const GEO::mat4f& transform)
 {
-    const Mesh_attributes source_attributes{source_mesh};
     Mesh_attributes destination_attributes{destination_mesh};
-    transform_mesh(source_mesh, source_attributes, destination_mesh, destination_attributes, transform);
+    transform_mesh(source_mesh, destination_mesh, destination_attributes, transform);
 }
 
 void transform_mesh(GEO::Mesh& mesh, const GEO::mat4f& transform)
 {
     Mesh_attributes attributes{mesh};
-    transform_mesh(mesh, attributes, mesh, attributes, transform);
+    transform_mesh(mesh, mesh, attributes, transform);
 }
 
 Geometry::Geometry()
@@ -1292,7 +1211,7 @@ void Geometry::merge_with_transform(const Geometry& src, const GEO::mat4f& trans
 
 void transform(const Geometry& source, Geometry& destination, const GEO::mat4f& transform)
 {
-    transform_mesh(source.get_mesh(), source.get_attributes(), destination.get_mesh(), destination.get_attributes(), transform);
+    transform_mesh(source.get_mesh(), destination.get_mesh(), destination.get_attributes(), transform);
 }
 
 void Geometry::copy_with_transform(const Geometry& source, const GEO::mat4f& transform_)

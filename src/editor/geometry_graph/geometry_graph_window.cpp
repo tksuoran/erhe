@@ -20,6 +20,7 @@
 #include "geometry_graph/nodes/geometry_output_node.hpp"
 #include "geometry_graph/nodes/geometry_source_nodes.hpp"
 #include "geometry_graph/nodes/conway_node.hpp"
+#include "geometry_graph/nodes/switch_node.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 
 #include "app_context.hpp"
@@ -1404,6 +1405,7 @@ void Geometry_graph_window::build_palette()
             .entries = {
                 Palette_entry{.type_name = "distribute", .label = "Distribute Points"},
                 Palette_entry{.type_name = "instance",   .label = "Instance on Points"},
+                Palette_entry{.type_name = "repeat",     .label = "Repeat"},
                 Palette_entry{.type_name = "realize",    .label = "Realize Instances"}
             }
         },
@@ -1441,10 +1443,15 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "float",   .label = "Float"},
                 Palette_entry{.type_name = "integer", .label = "Integer"},
                 Palette_entry{.type_name = "vector",  .label = "Vector"},
+                Palette_entry{.type_name = "bool",    .label = "Bool"},
                 Palette_entry{.type_name = "math",    .label = "Math"},
+                Palette_entry{.type_name = "compare", .label = "Compare"},
+                Palette_entry{.type_name = "random",  .label = "Random"},
+                Palette_entry{.type_name = "frame",   .label = "Frame"},
                 Palette_entry{.type_name = "material", .label = "Material"}
             }
         },
+        // The "Switch" category is inserted below, built from the type table.
         Palette_category{
             .name    = "Utility",
             .entries = {
@@ -1482,6 +1489,16 @@ void Geometry_graph_window::build_palette()
         (operations_it != m_palette_categories.end()) ? operations_it + 1 : m_palette_categories.end(),
         std::move(conway_category)
     );
+
+    Palette_category switch_category{.name = "Switch", .entries = {}};
+    for (const Switch_node::Type_info& info : Switch_node::c_type_infos) {
+        switch_category.entries.push_back(Palette_entry{.type_name = info.type_name, .label = info.label});
+    }
+    const std::vector<Palette_category>::iterator utility_it = std::find_if(
+        m_palette_categories.begin(), m_palette_categories.end(),
+        [](const Palette_category& category) { return category.name == "Utility"; }
+    );
+    m_palette_categories.insert(utility_it, std::move(switch_category));
 
     Palette_category sdf_function_category{.name = "SDF Function", .entries = {}};
     for (const erhe::sdf::Sdf_function_descriptor& descriptor : erhe::sdf::get_sdf_function_descriptors()) {

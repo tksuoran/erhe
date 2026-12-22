@@ -137,6 +137,11 @@ TEST(Detached_group_threads, two_operator_instances)
     check_two_instances(editor::test::make_operator_definition(), {"size", "offset"}, 20);
 }
 
+TEST(Detached_group_threads, two_general_instances)
+{
+    check_two_instances(editor::test::make_general_definition(), {"size", "offset"}, 500);
+}
+
 TEST(Detached_group_threads, two_boolean_instances)
 {
     check_two_instances(editor::test::make_boolean_definition(), {"size", "offset"}, 50, Mesh_comparison::facets);
@@ -165,4 +170,9 @@ TEST(Detached_group_threads, build_and_destroy_math_off_the_main_thread)
 TEST(Detached_group_threads, build_and_destroy_operators_off_the_main_thread)
 {
     check_build_on_threads(editor::test::make_operator_definition(), {"size", "offset"}, 4);
+}
+
+TEST(Detached_group_threads, build_and_destroy_general_off_the_main_thread)
+{
+    check_build_on_threads(editor::test::make_general_definition(), {"size", "offset"}, 20);
 }

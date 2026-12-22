@@ -15,6 +15,8 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/graph_editor_widgets.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/group_boundary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/preview_texture_size.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_frame.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_random.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../renderers/sdf_raymarch_renderer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../windows/dragged_item.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_embedded_group.cpp
@@ -29,7 +31,9 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../graph_mesh_serialization.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../render_geometries.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/boolean_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/compare_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/conway_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/frame_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/geometry_unary_operation_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/group_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/group_value.cpp
@@ -42,8 +46,10 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_sphere_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_torus_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/passthrough_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/random_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/sdf_function_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/subdivide_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/switch_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/transform_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/value_nodes.cpp
 )

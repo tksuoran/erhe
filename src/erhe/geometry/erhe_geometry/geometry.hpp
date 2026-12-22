@@ -440,13 +440,15 @@ public:
 
 [[nodiscard]] auto validate_mesh_structure(const GEO::Mesh& mesh) -> Mesh_structure_check;
 
+// Copies the mesh with every attribute, custom and integer ones too, and transforms the positions and the attributes
+// of Mesh_attributes that have a Transform_mode. The source may be the destination.
 void transform_mesh(
-    const GEO::Mesh&       source_mesh,
-    const Mesh_attributes& source_attributes,
-    GEO::Mesh&             destination_mesh,
-    Mesh_attributes&       destination_attributes,
-    const GEO::mat4f&      transform
+    const GEO::Mesh&  source_mesh,
+    GEO::Mesh&        destination_mesh,
+    Mesh_attributes&  destination_attributes,
+    const GEO::mat4f& transform
 );
+
 // How compute_mesh_tangents() makes tangents (doc/erhe/geometry.md "Tangents").
 enum class Tangent_method : unsigned int
 {
@@ -892,7 +894,6 @@ inline void transform_attribute(
     }
 }
 
-void copy_attributes(const Mesh_attributes& source, Mesh_attributes& destination);
 void transform_mesh(const GEO::Mesh& source_mesh, GEO::Mesh& destination_mesh, const GEO::mat4f& transform);
 void transform_mesh(GEO::Mesh& mesh, const GEO::mat4f& transform);
 

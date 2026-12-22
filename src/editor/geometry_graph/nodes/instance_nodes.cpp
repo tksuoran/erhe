@@ -6,6 +6,7 @@
 
 #include <geogram/mesh/mesh.h>
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
@@ -311,6 +312,104 @@ void Realize_instances_node::imgui()
         graph_text_line();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     }
+}
+
+// Repeat_node
+
+auto Repeat_node::property_owner_type() -> erhe::property::Owner_type
+{
+    static const erhe::property::Owner_type s_id = erhe::property::allocate_owner_type(Graph_editor_node::property_owner_type(), "Repeat_node");
+    return s_id;
+}
+
+auto Repeat_node::get_property_owner_type() const -> erhe::property::Owner_type
+{
+    return property_owner_type();
+}
+
+const erhe::property::Property<int> Repeat_node::count_property =
+    erhe::property::Property<int>::register_member(
+        "count", Repeat_node::property_owner_type(), &Repeat_node::m_count,
+        erhe::property::Property_metadata{
+            .default_value = 1,
+            .flags         = erhe::property::Property_flags::none, // the graph JSON is the serializer
+            .ui            = erhe::property::Property_ui{
+                .min   = 0.0f,
+                .max   = static_cast<float>(Repeat_node::c_max_count),
+                .step  = 1.0f,
+                .group = "Parameters",
+                .label = "Count"
+            }
+        },
+        mark_node_dirty
+    );
+
+Repeat_node::Repeat_node()
+    : Geometry_graph_node{"Repeat"}
+{
+    make_input_pin(Geometry_pin_key::geometry,   "in");
+    make_input_pin(Geometry_pin_key::int_value,  "count");
+    make_input_pin(Geometry_pin_key::mat4_value, "step");
+    make_output_pin(Geometry_pin_key::instances, "instances");
+}
+
+void Repeat_node::evaluate(Geometry_graph&)
+{
+    pull_inputs();
+    const std::shared_ptr<erhe::geometry::Geometry> geometry = get_input(0).get_geometry();
+    const int count = std::min(get_input(1).get_int(m_count), c_max_count);
+    if (!geometry || (count < 1)) {
+        set_output(0, Geometry_payload{});
+        return;
+    }
+
+    std::shared_ptr<Geometry_instances> instances = std::make_shared<Geometry_instances>();
+    Geometry_instances::Entry& entry = instances->entries.emplace_back();
+    entry.geometry = geometry;
+    entry.transforms.reserve(static_cast<std::size_t>(count));
+    // In double precision, so the rounding of the steps does not add up.
+    const glm::dmat4 step{get_input(2).get_mat4()};
+    glm::dmat4       transform{1.0};
+    for (int i = 0; i < count; ++i) {
+        entry.transforms.push_back(glm::mat4{transform});
+        transform = step * transform;
+    }
+    set_output(0, Geometry_payload{.value = instances});
+}
+
+void Repeat_node::imgui()
+{
+    graph_parameter_row("Count");
+    if (ImGui::DragInt("##count", &m_count, 0.1f, 0, c_max_count)) { mark_dirty(); }
+
+    const std::shared_ptr<Geometry_instances> instances = get_output(0).get_instances();
+    graph_text_line();
+    ImGui::Text("Instances: %zu", instances ? instances->instance_count() : std::size_t{0});
+    if (get_input(1).get_int(m_count) > c_max_count) {
+        graph_text_line();
+        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "Count limited to %d", c_max_count);
+    }
+}
+
+auto Repeat_node::get_warnings() const -> std::vector<std::string>
+{
+    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
+    const int count = get_input(1).get_int(m_count);
+    if (count > c_max_count) {
+        warnings.push_back(fmt::format("Count {} limited to {}", count, c_max_count));
+    }
+    return warnings;
+}
+
+void Repeat_node::write_parameters(nlohmann::json& out) const
+{
+    out["count"] = m_count;
+}
+
+void Repeat_node::read_parameters(const nlohmann::json& in)
+{
+    m_count = in.value("count", m_count);
+    mark_dirty();
 }
 
 }

@@ -505,6 +505,7 @@ private:
             case Geometry_pin_key::float_value: type_name = "float";   break;
             case Geometry_pin_key::int_value:   type_name = "integer"; break;
             case Geometry_pin_key::vec3_value:  type_name = "vector";  break;
+            case Geometry_pin_key::bool_value:  type_name = "bool";    break;
             case Geometry_pin_key::material: {
                 if (value.get_ref<const std::string&>().empty()) {
                     return {};

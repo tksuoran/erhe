@@ -248,7 +248,7 @@ vertex that takes two values (a hard edge, a cap).
 #### Building blocks
 
 `kit_blocks.hpp` holds shared solids that state their own parametric
-coordinates. A `Kit_frame` (`kit_mesh_builder.hpp`; origin and three axes that
+coordinates. A `Kit_frame` (`kit_frame.hpp`; origin and three axes that
 may be sheared and scaled) says where a part stands; the makers
 `make_kit_frame_turned()`, `_leaning()`, `_sloping()`, `_rising()` and
 `_along()` (a lying lathe, its frame's x straight down) build the usual ones.

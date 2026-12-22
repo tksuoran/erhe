@@ -357,8 +357,12 @@ erhe_target_sources_grouped(
     geometry_graph/geometry_payload.hpp
     geometry_graph/nodes/boolean_node.cpp
     geometry_graph/nodes/boolean_node.hpp
+    geometry_graph/nodes/compare_node.cpp
+    geometry_graph/nodes/compare_node.hpp
     geometry_graph/nodes/conway_node.cpp
     geometry_graph/nodes/conway_node.hpp
+    geometry_graph/nodes/frame_node.cpp
+    geometry_graph/nodes/frame_node.hpp
     geometry_graph/nodes/geometry_output_node.cpp
     geometry_graph/nodes/geometry_output_node.hpp
     geometry_graph/nodes/geometry_source_nodes.cpp
@@ -391,6 +395,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/mesh_torus_node.hpp
     geometry_graph/nodes/passthrough_node.cpp
     geometry_graph/nodes/passthrough_node.hpp
+    geometry_graph/nodes/random_node.cpp
+    geometry_graph/nodes/random_node.hpp
     geometry_graph/nodes/sdf_curve_profile_node.cpp
     geometry_graph/nodes/sdf_curve_profile_node.hpp
     geometry_graph/nodes/sdf_function_node.cpp
@@ -401,6 +407,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/sdf_raymarch_node.hpp
     geometry_graph/nodes/subdivide_node.cpp
     geometry_graph/nodes/subdivide_node.hpp
+    geometry_graph/nodes/switch_node.cpp
+    geometry_graph/nodes/switch_node.hpp
     geometry_graph/nodes/transform_from_node.cpp
     geometry_graph/nodes/transform_from_node.hpp
     geometry_graph/nodes/transform_node.cpp
@@ -507,10 +515,14 @@ erhe_target_sources_grouped(
     level/kit_light.hpp
     level/kit_blocks.cpp
     level/kit_blocks.hpp
+    level/kit_frame.cpp
+    level/kit_frame.hpp
     level/kit_geometry.cpp
     level/kit_geometry.hpp
     level/kit_mesh_builder.cpp
     level/kit_mesh_builder.hpp
+    level/kit_random.cpp
+    level/kit_random.hpp
     level/kit_parameter_handle.cpp
     level/kit_parameter_handle.hpp
     level/kit_piece_handle_drag.cpp

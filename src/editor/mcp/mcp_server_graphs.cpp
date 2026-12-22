@@ -151,6 +151,10 @@ namespace {
         const glm::vec4 v = payload.get_vec4();
         return json{{"type", "vec4"}, {"value", {v.x, v.y, v.z, v.w}}};
     }
+    if (std::holds_alternative<glm::mat4>(payload.value)) {
+        const glm::mat4 m = payload.get_mat4();
+        return json{{"type", "mat4"}, {"value", std::vector<float>(&m[0][0], &m[0][0] + 16)}}; // column after column
+    }
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
     const std::shared_ptr<erhe::voxel::Grid> sdf = payload.get_sdf();
     if (sdf) {

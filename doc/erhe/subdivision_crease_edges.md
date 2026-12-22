@@ -140,10 +140,8 @@ weights.
 - Operations that copy the mesh instead of calling `post_processing()`
   (reverse, normalize) keep the edge attribute with the copy.
   `Geometry::merge` and `copy_with_transform` raw-copy edge attributes.
-  `transform_mesh`'s non-identity path copies without attributes and transforms
-  an explicit channel list, so `edge_sharpness` has to appear in that list and
-  in `copy_attributes()` - it was missing once, and `bake_transform` (and the
-  graph transform node) silently dropped creases as a result.
+  `transform_mesh` copies the mesh with every attribute and then transforms the
+  ones that depend on the transform, which edge attributes do not.
 - `operation::Edit_mesh_operation` writes each scratch edge's sharpness to its
   destination edge itself.
 - Sqrt3 subdivision has no sharpness rule of its own (it is a triangle

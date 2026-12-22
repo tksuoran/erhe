@@ -71,6 +71,26 @@ const Property<glm::vec3> Vector_value_node::value_property = Property<glm::vec3
     mark_node_dirty
 );
 
+auto Bool_value_node::property_owner_type() -> erhe::property::Owner_type
+{
+    static const erhe::property::Owner_type s_id = erhe::property::allocate_owner_type(Graph_editor_node::property_owner_type(), "Bool_value_node");
+    return s_id;
+}
+
+auto Bool_value_node::get_property_owner_type() const -> erhe::property::Owner_type
+{
+    return property_owner_type();
+}
+
+const Property<bool> Bool_value_node::value_property = Property<bool>::register_member(
+    "value", Bool_value_node::property_owner_type(), &Bool_value_node::m_value,
+    Property_metadata{
+        .flags  = erhe::property::Property_flags::none,
+        .ui     = Property_ui{.group = "Parameters", .label = "Value"}
+    },
+    mark_node_dirty
+);
+
 Float_value_node::Float_value_node()
     : Geometry_graph_node{"Float"}
 {
@@ -114,6 +134,7 @@ void Integer_value_node::evaluate(Geometry_graph&)
 void Integer_value_node::imgui()
 {
     graph_parameter_row("Value");
+    graph_line_pin(get_output_pins()[0]);
     if (ImGui::DragInt("##value", &m_value, 0.1f)) { mark_dirty(); }
 }
 
@@ -142,6 +163,7 @@ void Vector_value_node::evaluate(Geometry_graph&)
 void Vector_value_node::imgui()
 {
     graph_parameter_row("Value");
+    graph_line_pin(get_output_pins()[0]);
     if (ImGui::DragFloat3("##value", &m_value.x, 0.01f)) { mark_dirty(); }
 }
 
@@ -153,6 +175,35 @@ void Vector_value_node::write_parameters(nlohmann::json& out) const
 void Vector_value_node::read_parameters(const nlohmann::json& in)
 {
     m_value = read_vec3(in, "value", m_value);
+    mark_dirty();
+}
+
+Bool_value_node::Bool_value_node()
+    : Geometry_graph_node{"Bool"}
+{
+    make_output_pin(Geometry_pin_key::bool_value, "value");
+}
+
+void Bool_value_node::evaluate(Geometry_graph&)
+{
+    set_output(0, Geometry_payload{.value = m_value});
+}
+
+void Bool_value_node::imgui()
+{
+    graph_parameter_row("Value");
+    graph_line_pin(get_output_pins()[0]);
+    if (ImGui::Checkbox("##value", &m_value)) { mark_dirty(); }
+}
+
+void Bool_value_node::write_parameters(nlohmann::json& out) const
+{
+    out["value"] = m_value;
+}
+
+void Bool_value_node::read_parameters(const nlohmann::json& in)
+{
+    m_value = in.value("value", m_value);
     mark_dirty();
 }
 

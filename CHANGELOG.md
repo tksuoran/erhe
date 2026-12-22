@@ -878,6 +878,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::geometry`: `transform_mesh()` (and `transform()`, `bake_transform()`, `Geometry::copy_with_transform()`) with a transform that is not the identity carries every attribute, custom and integer ones too; it carried the attributes of a fixed list. The form that takes `Mesh_attributes` has lost its `source_attributes` parameter, and `copy_attributes()` is gone (`doc/erhe/geometry.md`).
 - `erhe::net`: messages are `std::span<const std::byte>`, and the receive handler of `Server` gets the `Connection_id`; `send()` returns `Send_result` and `broadcast()` the number of clients; `Connection_state` replaces `Socket::State`; `client.hpp` and `server.hpp` include no platform header (`doc/erhe/net.md`).
 
 - `erhe::net`: `disconnect()` of `Client` and `Server` sends the queued messages first, in the new `Socket::State::CLOSING`; `Client::send()` without a connection returns false; `Ring_buffer` takes an initial and a maximum capacity, `reserve()` grows it and `make_contiguous()` replaces `rotate()`; `Socket::get_receive_buffer()` is gone (`doc/erhe/net.md` "Connection rules").

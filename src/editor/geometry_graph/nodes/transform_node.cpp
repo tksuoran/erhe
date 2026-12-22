@@ -111,6 +111,7 @@ Transform_node::Transform_node()
     make_input_pin(Geometry_pin_key::vec3_value, "translation");
     make_input_pin(Geometry_pin_key::vec3_value, "rotation");
     make_input_pin(Geometry_pin_key::vec3_value, "scale");
+    make_input_pin(Geometry_pin_key::mat4_value, "matrix");
     make_output_pin(Geometry_pin_key::geometry, "out");
 }
 
@@ -145,6 +146,7 @@ void Transform_node::evaluate(Geometry_graph&)
         transform = glm::rotate(transform, glm::radians(rotation_degrees.x), glm::vec3{1.0f, 0.0f, 0.0f});
     }
     transform = glm::scale(transform, scale);
+    transform = get_input(4).get_mat4() * transform; // identity when unlinked
 
     if (transform == glm::mat4{1.0f}) {
         // Copy-on-write: an identity transform passes the upstream

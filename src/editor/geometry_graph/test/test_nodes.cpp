@@ -2,7 +2,13 @@
 
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/nodes/compare_node.hpp"
+#include "geometry_graph/nodes/frame_node.hpp"
+#include "geometry_graph/nodes/instance_nodes.hpp"
 #include "geometry_graph/nodes/math_node.hpp"
+#include "geometry_graph/nodes/switch_node.hpp"
+#include "level/kit_frame.hpp"
+#include "level/kit_random.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graph/link.hpp"
@@ -14,6 +20,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <set>
 
 namespace {
 
@@ -41,9 +49,9 @@ public:
         return *node;
     }
 
-    void connect(Geometry_graph_node& source, Geometry_graph_node& sink, const std::size_t slot)
+    void connect(Geometry_graph_node& source, Geometry_graph_node& sink, const std::size_t slot, const std::size_t source_slot = 0)
     {
-        ASSERT_NE(graph.connect(&source.get_output_pins().at(0), &sink.get_input_pins().at(slot)), nullptr);
+        ASSERT_NE(graph.connect(&source.get_output_pins().at(source_slot), &sink.get_input_pins().at(slot)), nullptr);
     }
 
     Geometry_graph graph;
@@ -165,4 +173,410 @@ TEST(Geometry_graph_nodes, join_does_not_write_an_upstream_geometry)
     test.graph.evaluate();
     ASSERT_EQ(join.get_output(0).get_geometry(), geometry);
     EXPECT_EQ(mark[0], 7);
+}
+
+TEST(Geometry_graph_nodes, math_rounding)
+{
+    class Case
+    {
+    public:
+        Math_node::Math_operation operation;
+        float                     a;
+        float                     expected;
+    };
+    const Case cases[] = {
+        {Math_node::Math_operation::floor,  2.75f,  2.0f},
+        {Math_node::Math_operation::floor, -2.25f, -3.0f},
+        {Math_node::Math_operation::ceil,   2.25f,  3.0f},
+        {Math_node::Math_operation::ceil,  -2.75f, -2.0f},
+        {Math_node::Math_operation::round,  2.25f,  2.0f},
+        {Math_node::Math_operation::round,  2.5f,   3.0f}, // .5 away from zero
+        {Math_node::Math_operation::round, -2.5f,  -3.0f},
+    };
+    for (const Case& entry : cases) {
+        Test_graph           test;
+        Geometry_graph_node& math = test.add("math", {{"operation", static_cast<int>(entry.operation)}, {"a", entry.a}});
+        test.graph.evaluate();
+        EXPECT_EQ(math.get_output(0).get_float(), entry.expected) << "operation " << static_cast<int>(entry.operation) << " of " << entry.a;
+    }
+}
+
+// The saved form of an operation is its index.
+TEST(Geometry_graph_nodes, saved_operation_indices)
+{
+    EXPECT_EQ(static_cast<int>(Math_node::Math_operation::cosine), 10);
+    EXPECT_EQ(static_cast<int>(Math_node::Math_operation::floor),  11);
+    EXPECT_EQ(static_cast<int>(Math_node::Math_operation::ceil),   12);
+    EXPECT_EQ(static_cast<int>(Math_node::Math_operation::round),  13);
+    EXPECT_EQ(static_cast<int>(editor::Compare_node::Compare_operation::less),      0);
+    EXPECT_EQ(static_cast<int>(editor::Compare_node::Compare_operation::not_equal), 5);
+    EXPECT_EQ(static_cast<int>(editor::Frame_node::Frame_form::identity), 0);
+    EXPECT_EQ(static_cast<int>(editor::Frame_node::Frame_form::along),    5);
+}
+
+TEST(Geometry_graph_nodes, bool_node_outputs_its_value)
+{
+    Test_graph           test;
+    Geometry_graph_node& on  = test.add("bool", {{"value", true}});
+    Geometry_graph_node& off = test.add("bool");
+    test.graph.evaluate();
+    EXPECT_EQ(on .get_output(0), editor::Geometry_payload{.value = true});
+    EXPECT_EQ(off.get_output(0), editor::Geometry_payload{.value = false});
+}
+
+TEST(Geometry_graph_nodes, compare_operations)
+{
+    using Operation = editor::Compare_node::Compare_operation;
+    class Case
+    {
+    public:
+        Operation operation;
+        bool      below; // 1 with 2
+        bool      same;  // 2 with 2
+        bool      above; // 3 with 2
+    };
+    const Case cases[] = {
+        {Operation::less,             true,  false, false},
+        {Operation::less_or_equal,    true,  true,  false},
+        {Operation::greater,          false, false, true },
+        {Operation::greater_or_equal, false, true,  true },
+        {Operation::equal,            false, true,  false},
+        {Operation::not_equal,        true,  false, true },
+    };
+    for (const Case& entry : cases) {
+        const bool  expected[] = {entry.below, entry.same, entry.above};
+        const float values[]   = {1.0f, 2.0f, 3.0f};
+        for (std::size_t i = 0; i < 3; ++i) {
+            Test_graph           test;
+            Geometry_graph_node& a       = test.add("float",   {{"value", values[i]}});
+            Geometry_graph_node& linked  = test.add("compare", {{"operation", static_cast<int>(entry.operation)}, {"a", 100.0f}, {"b", 2.0f}});
+            Geometry_graph_node& typed   = test.add("compare", {{"operation", static_cast<int>(entry.operation)}, {"a", values[i]}, {"b", 2.0f}});
+            test.connect(a, linked, 0);
+            test.graph.evaluate();
+            EXPECT_EQ(linked.get_output(0), editor::Geometry_payload{.value = expected[i]}) << static_cast<int>(entry.operation) << ", " << values[i];
+            EXPECT_EQ(typed .get_output(0), editor::Geometry_payload{.value = expected[i]}) << static_cast<int>(entry.operation) << ", " << values[i];
+        }
+    }
+    Test_graph           test;
+    Geometry_graph_node& unknown = test.add("compare", {{"operation", 99}});
+    test.graph.evaluate();
+    EXPECT_FALSE(unknown.get_output(0).get_bool(true));
+}
+
+TEST(Geometry_graph_nodes, switch_clamps_to_the_last_linked_option)
+{
+    Test_graph           test;
+    Geometry_graph_node& index  = test.add("integer");
+    Geometry_graph_node& ten    = test.add("float", {{"value", 10.0f}});
+    Geometry_graph_node& thirty = test.add("float", {{"value", 30.0f}});
+    Geometry_graph_node& select = test.add("switch_float", {{"index", 2}});
+    test.connect(ten,    select, 1);
+    test.connect(thirty, select, 3); // option 1 is not linked
+    test.graph.evaluate();
+    EXPECT_EQ(select.get_output(0).get_float(), 30.0f); // by the parameter
+    test.connect(index, select, 0);
+    select.mark_dirty();
+    const std::pair<int, float> cases[] = {{-1, 10.0f}, {0, 10.0f}, {1, 0.0f}, {2, 30.0f}, {3, 30.0f}, {5, 30.0f}, {100, 30.0f}};
+    for (const auto& [value, expected] : cases) {
+        index.read_parameters({{"value", value}});
+        test.graph.evaluate();
+        EXPECT_EQ(select.get_output(0), editor::Geometry_payload{.value = expected}) << "index " << value;
+    }
+}
+
+TEST(Geometry_graph_nodes, switch_types)
+{
+    Test_graph           test;
+    Geometry_graph_node& number   = test.add("integer",  {{"value", 7}});
+    Geometry_graph_node& vector   = test.add("vector",   {{"value", {1.0f, 2.0f, 3.0f}}});
+    Geometry_graph_node& box      = test.add("mesh_box");
+    Geometry_graph_node& sphere   = test.add("mesh_sphere");
+    Geometry_graph_node& numbers  = test.add("switch_int",      {{"index", 5}});
+    Geometry_graph_node& vectors  = test.add("switch_vec3",     {{"index", 1}});
+    Geometry_graph_node& meshes   = test.add("switch_geometry", {{"index", 1}});
+    Geometry_graph_node& no_float = test.add("switch_float",    {{"index", 3}});
+    Geometry_graph_node& no_mesh  = test.add("switch_geometry");
+    test.connect(number, numbers, 6);
+    test.connect(vector, vectors, 2);
+    test.connect(box,    meshes,  1);
+    test.connect(sphere, meshes,  2);
+    test.graph.evaluate();
+    EXPECT_EQ(numbers .get_output(0), editor::Geometry_payload{.value = 7});
+    EXPECT_EQ(vectors .get_output(0), (editor::Geometry_payload{.value = glm::vec3{1.0f, 2.0f, 3.0f}}));
+    EXPECT_EQ(meshes  .get_output(0).get_geometry(), sphere.get_output(0).get_geometry()); // shared, not copied
+    EXPECT_EQ(no_float.get_output(0), editor::Geometry_payload{.value = 0.0f});
+    EXPECT_FALSE(no_mesh.get_output(0).has_value());
+    for (const editor::Switch_node::Type_info& info : editor::Switch_node::c_type_infos) {
+        EXPECT_TRUE(editor::is_geometry_graph_node_type(info.type_name));
+    }
+}
+
+TEST(Geometry_graph_nodes, random_is_the_kit_stream_at_the_index)
+{
+    editor::Kit_random stream{42, "lean"};
+    for (int i = 0; i < 20; ++i) {
+        const float          expected = stream.next_range(-2.0f, 6.0f);
+        Test_graph           test;
+        Geometry_graph_node& index    = test.add("integer", {{"value", i}});
+        Geometry_graph_node& linked   = test.add("random",  {{"seed", 42}, {"stream", "lean"}, {"index", 99}, {"minimum", -2.0f}, {"maximum", 6.0f}});
+        Geometry_graph_node& typed    = test.add("random",  {{"seed", 42}, {"stream", "lean"}, {"index", i},  {"minimum", -2.0f}, {"maximum", 6.0f}});
+        test.connect(index, linked, 1);
+        test.graph.evaluate();
+        EXPECT_EQ(linked.get_output(0).get_float(), expected) << i;
+        EXPECT_EQ(typed .get_output(0).get_float(), expected) << i;
+    }
+    Test_graph           test;
+    Geometry_graph_node& first       = test.add("random", {{"seed", 42}, {"stream", "lean"}});
+    Geometry_graph_node& negative    = test.add("random", {{"seed", 42}, {"stream", "lean"}, {"index", -5}});
+    Geometry_graph_node& other_name  = test.add("random", {{"seed", 42}, {"stream", "turn"}});
+    Geometry_graph_node& other_seed  = test.add("random", {{"seed", 43}, {"stream", "lean"}});
+    test.graph.evaluate();
+    EXPECT_EQ(negative  .get_output(0), first.get_output(0));
+    EXPECT_NE(other_name.get_output(0), first.get_output(0));
+    EXPECT_NE(other_seed.get_output(0), first.get_output(0));
+}
+
+TEST(Geometry_graph_nodes, random_int_covers_both_ends)
+{
+    const auto draw = [](const float minimum, const float maximum, const int index) -> int {
+        Test_graph           test;
+        Geometry_graph_node& random = test.add("random", {{"index", index}, {"minimum", minimum}, {"maximum", maximum}});
+        test.graph.evaluate();
+        return random.get_output(1).get_int(-1000);
+    };
+    std::set<int> drawn;
+    std::set<int> reversed;
+    for (int i = 0; i < 100; ++i) {
+        drawn   .insert(draw(0.5f, 3.0f, i)); // 0 is below the minimum
+        reversed.insert(draw(2.0f, -1.0f, i));
+    }
+    EXPECT_EQ(drawn,    (std::set<int>{1, 2, 3}));
+    EXPECT_EQ(reversed, (std::set<int>{-1, 0, 1, 2}));
+    EXPECT_EQ(draw(4.0f, 4.0f, 3), 4);
+    EXPECT_EQ(draw(2.75f, 2.9f, 0), 3); // no whole number between them
+    const float limit = 1.0e20f;
+    static_cast<void>(draw(-limit, limit, 1));
+    EXPECT_EQ(draw(limit, limit, 1), std::numeric_limits<int>::max());
+}
+
+namespace {
+
+[[nodiscard]] auto to_matrix(const editor::Kit_frame& frame) -> glm::mat4
+{
+    return glm::mat4{glm::vec4{frame.x, 0.0f}, glm::vec4{frame.y, 0.0f}, glm::vec4{frame.z, 0.0f}, glm::vec4{frame.origin, 1.0f}};
+}
+
+} // anonymous namespace
+
+TEST(Geometry_graph_nodes, frame_forms_are_the_kit_frames)
+{
+    using Form = editor::Frame_node::Frame_form;
+    const glm::vec3 origin{1.0f, 2.0f, 3.0f};
+    const glm::vec3 level{0.6f, 0.0f, 0.8f};
+    const auto evaluate = [](const Form form, nlohmann::json parameters) -> glm::mat4 {
+        parameters["form"]   = static_cast<int>(form);
+        parameters["origin"] = {1.0f, 2.0f, 3.0f};
+        Test_graph           test;
+        Geometry_graph_node& frame = test.add("frame", parameters);
+        test.graph.evaluate();
+        return frame.get_output(0).get_mat4(glm::mat4{0.0f});
+    };
+    EXPECT_EQ(evaluate(Form::identity, nlohmann::json::object()), to_matrix(editor::Kit_frame{.origin = origin}));
+    EXPECT_EQ(evaluate(Form::turned,  {{"direction", {0.6f, 0.0f, 0.8f}}}),       to_matrix(editor::make_kit_frame_turned (origin, level)));
+    EXPECT_EQ(evaluate(Form::leaning, {{"lean_x", 0.25f}, {"lean_z", -0.5f}}),    to_matrix(editor::make_kit_frame_leaning(origin, glm::vec2{0.25f, -0.5f})));
+    EXPECT_EQ(evaluate(Form::sloping, {{"slope", 0.75f}}),                        to_matrix(editor::make_kit_frame_sloping(origin, 0.75f)));
+    EXPECT_EQ(evaluate(Form::rising,  {{"rise", 0.5f}}),                          to_matrix(editor::make_kit_frame_rising (origin, 0.5f)));
+    EXPECT_EQ(evaluate(Form::along,   {{"direction", {0.6f, 0.0f, 0.8f}}}),       to_matrix(editor::make_kit_frame_along  (origin, level)));
+    // A direction is made unit, level for turned; without a length it is +X for turned and +Y for along.
+    EXPECT_EQ(evaluate(Form::turned,  {{"direction", {4.0f, 5.0f, 0.0f}}}),       to_matrix(editor::make_kit_frame_turned (origin, glm::vec3{1.0f, 0.0f, 0.0f})));
+    EXPECT_EQ(evaluate(Form::along,   {{"direction", {0.0f, 0.0f, 4.0f}}}),       to_matrix(editor::make_kit_frame_along  (origin, glm::vec3{0.0f, 0.0f, 1.0f})));
+    EXPECT_EQ(evaluate(Form::turned,  {{"direction", {0.0f, 3.0f, 0.0f}}}),       to_matrix(editor::make_kit_frame_turned (origin, glm::vec3{1.0f, 0.0f, 0.0f})));
+    EXPECT_EQ(evaluate(Form::along,   {{"direction", {0.0f, 0.0f, 0.0f}}}),       to_matrix(editor::make_kit_frame_along  (origin, glm::vec3{0.0f, 1.0f, 0.0f})));
+}
+
+TEST(Geometry_graph_nodes, frame_takes_its_arguments_from_links)
+{
+    using Form = editor::Frame_node::Frame_form;
+    const glm::vec3 origin   {4.0f, 5.0f, 6.0f};
+    const glm::vec3 direction{0.0f, 0.0f, 1.0f};
+    const glm::mat4 expected[] = {
+        to_matrix(editor::Kit_frame{.origin = origin}),
+        to_matrix(editor::make_kit_frame_turned (origin, direction)),
+        to_matrix(editor::make_kit_frame_leaning(origin, glm::vec2{0.1f, 0.2f})),
+        to_matrix(editor::make_kit_frame_sloping(origin, 0.3f)),
+        to_matrix(editor::make_kit_frame_rising (origin, 0.4f)),
+        to_matrix(editor::make_kit_frame_along  (origin, direction))
+    };
+    for (int form = static_cast<int>(Form::identity); form <= static_cast<int>(Form::along); ++form) {
+        Test_graph           test;
+        Geometry_graph_node& frame = test.add("frame", {{"form", form}});
+        test.connect(test.add("vector", {{"value", {4.0f, 5.0f, 6.0f}}}), frame, 0);
+        test.connect(test.add("vector", {{"value", {0.0f, 0.0f, 1.0f}}}), frame, 1);
+        for (int i = 0; i < 4; ++i) {
+            test.connect(test.add("float", {{"value", 0.1f * static_cast<float>(i + 1)}}), frame, static_cast<std::size_t>(i) + 2);
+        }
+        test.graph.evaluate();
+        for (int column = 0; column < 4; ++column) {
+            for (int row = 0; row < 4; ++row) {
+                EXPECT_FLOAT_EQ(frame.get_output(0).get_mat4()[column][row], expected[form][column][row]) << "form " << form;
+            }
+        }
+    }
+}
+
+TEST(Geometry_graph_nodes, repeat_applies_the_step_once_more_each_time)
+{
+    Test_graph           test;
+    Geometry_graph_node& box    = test.add("mesh_box");
+    Geometry_graph_node& count  = test.add("integer", {{"value", 4}});
+    Geometry_graph_node& step   = test.add("frame",   {{"form", 1}, {"origin", {0.0f, 0.5f, 1.0f}}, {"direction", {0.0f, 0.0f, 1.0f}}}); // a quarter turn
+    Geometry_graph_node& repeat = test.add("repeat",  {{"count", 2}});
+    Geometry_graph_node& solid  = test.add("realize");
+    test.connect(box,    repeat, 0);
+    test.connect(repeat, solid,  0);
+    test.graph.evaluate();
+    std::shared_ptr<editor::Geometry_instances> instances = repeat.get_output(0).get_instances();
+    ASSERT_TRUE(instances);
+    ASSERT_EQ(instances->entries.size(), 1u);
+    EXPECT_EQ(instances->entries[0].geometry, box.get_output(0).get_geometry());
+    EXPECT_EQ(instances->entries[0].transforms, (std::vector<glm::mat4>{glm::mat4{1.0f}, glm::mat4{1.0f}})); // by the parameter, no step
+
+    test.connect(count, repeat, 1);
+    test.connect(step,  repeat, 2);
+    repeat.mark_dirty();
+    test.graph.evaluate();
+    instances = repeat.get_output(0).get_instances();
+    ASSERT_TRUE(instances);
+    ASSERT_EQ(instances->instance_count(), 4u);
+    glm::mat4 expected{1.0f};
+    for (const glm::mat4& transform : instances->entries[0].transforms) {
+        EXPECT_EQ(transform, expected);
+        expected = step.get_output(0).get_mat4() * expected;
+    }
+    EXPECT_EQ(solid.get_output(0).get_geometry()->get_mesh().facets.nb(), 4 * box.get_output(0).get_geometry()->get_mesh().facets.nb());
+}
+
+TEST(Geometry_graph_nodes, repeat_limits)
+{
+    Test_graph           test;
+    Geometry_graph_node& box    = test.add("mesh_box");
+    Geometry_graph_node& step   = test.add("frame",  {{"origin", {0.1f, 0.0f, 0.0f}}});
+    Geometry_graph_node& repeat = test.add("repeat", {{"count", 0}});
+    Geometry_graph_node& empty  = test.add("repeat", {{"count", 3}}); // no geometry
+    test.connect(box,  repeat, 0);
+    test.connect(step, repeat, 2);
+    test.graph.evaluate();
+    EXPECT_FALSE(repeat.get_output(0).has_value());
+    EXPECT_FALSE(empty .get_output(0).has_value());
+    repeat.read_parameters({{"count", -3}});
+    test.graph.evaluate();
+    EXPECT_FALSE(repeat.get_output(0).has_value());
+    EXPECT_TRUE(repeat.get_warnings().empty());
+
+    constexpr int limit = editor::Repeat_node::c_max_count;
+    repeat.read_parameters({{"count", limit}});
+    test.graph.evaluate();
+    EXPECT_TRUE(repeat.get_warnings().empty());
+    repeat.read_parameters({{"count", limit + 1}});
+    test.graph.evaluate();
+    ASSERT_EQ(repeat.get_output(0).get_instances()->instance_count(), static_cast<std::size_t>(limit));
+    EXPECT_EQ(repeat.get_warnings().size(), 1u);
+    // The rounding of the steps does not add up.
+    EXPECT_FLOAT_EQ(repeat.get_output(0).get_instances()->entries[0].transforms.back()[3].x, static_cast<float>(limit - 1) * 0.1f);
+}
+
+TEST(Geometry_graph_nodes, transform_applies_its_matrix_after_its_own_values)
+{
+    const nlohmann::json values{{"translation", {1.0f, 0.0f, 0.0f}}, {"scale", {2.0f, 1.0f, 1.0f}}};
+    Test_graph           test;
+    Geometry_graph_node& box      = test.add("mesh_box");
+    Geometry_graph_node& matrix   = test.add("frame", {{"form", 1}, {"origin", {0.0f, 5.0f, 0.0f}}, {"direction", {0.0f, 0.0f, 1.0f}}}); // x to z
+    Geometry_graph_node& alone    = test.add("transform", values);
+    Geometry_graph_node& both     = test.add("transform", values);
+    Geometry_graph_node& identity = test.add("transform");
+    test.connect(box,    alone,    0);
+    test.connect(box,    both,     0);
+    test.connect(box,    identity, 0);
+    test.connect(matrix, both,     4);
+    test.graph.evaluate();
+    EXPECT_EQ(identity.get_output(0).get_geometry(), box.get_output(0).get_geometry());
+    const GEO::Mesh& source  = box  .get_output(0).get_geometry()->get_mesh();
+    const GEO::Mesh& own     = alone.get_output(0).get_geometry()->get_mesh();
+    const GEO::Mesh& applied = both .get_output(0).get_geometry()->get_mesh();
+    for (const GEO::index_t vertex : source.vertices) {
+        const GEO::vec3f p = erhe::geometry::get_pointf(source.vertices,  vertex);
+        const GEO::vec3f o = erhe::geometry::get_pointf(own.vertices,     vertex);
+        const GEO::vec3f a = erhe::geometry::get_pointf(applied.vertices, vertex);
+        EXPECT_EQ((glm::vec3{o.x, o.y, o.z}), (glm::vec3{(2.0f * p.x) + 1.0f, p.y, p.z}));
+        EXPECT_EQ((glm::vec3{a.x, a.y, a.z}), glm::vec3(matrix.get_output(0).get_mat4() * glm::vec4{o.x, o.y, o.z, 1.0f}));
+    }
+}
+
+TEST(Geometry_graph_nodes, transform_carries_every_attribute)
+{
+    Test_graph           test;
+    Geometry_graph_node& box  = test.add("mesh_box");
+    Geometry_graph_node& move = test.add("transform", {{"translation", {1.0f, 2.0f, 3.0f}}, {"rotation", {0.0f, 90.0f, 0.0f}}});
+    test.connect(box, move, 0);
+    test.graph.evaluate();
+    // The box is the test's own: written before the transform runs again.
+    erhe::geometry::Geometry& source = *box.get_output(0).get_geometry();
+    GEO::Mesh&                mesh   = source.get_mesh();
+    {
+        GEO::Attribute<int>         slots  {mesh.facets       .attributes(), "kit_slot"};
+        GEO::Attribute<float>       weights{mesh.vertices     .attributes(), "custom_weight"};
+        GEO::Attribute<GEO::vec2f>  periods{mesh.facets       .attributes(), "kit_texture_period"};
+        GEO::Attribute<GEO::vec3f>  points {mesh.facet_corners.attributes(), "custom_point"};
+        for (const GEO::index_t facet : mesh.facets) {
+            slots  [facet] = static_cast<int>(facet) + 3;
+            periods[facet] = GEO::vec2f{static_cast<float>(facet), 0.5f};
+        }
+        for (const GEO::index_t vertex : mesh.vertices) {
+            weights[vertex] = 0.25f * static_cast<float>(vertex);
+        }
+        for (const GEO::index_t corner : mesh.facet_corners) {
+            points[corner] = GEO::vec3f{static_cast<float>(corner), 1.0f, 2.0f};
+        }
+    }
+    move.mark_dirty();
+    test.graph.evaluate();
+    const GEO::Mesh& moved = move.get_output(0).get_geometry()->get_mesh();
+    ASSERT_NE(&moved, &mesh);
+    ASSERT_TRUE(moved.facets       .attributes().is_defined("kit_slot"));
+    ASSERT_TRUE(moved.facets       .attributes().is_defined("kit_texture_period"));
+    ASSERT_TRUE(moved.vertices     .attributes().is_defined("custom_weight"));
+    ASSERT_TRUE(moved.facet_corners.attributes().is_defined("custom_point"));
+    const GEO::Attribute<int>        slots  {moved.facets       .attributes(), "kit_slot"};
+    const GEO::Attribute<GEO::vec2f> periods{moved.facets       .attributes(), "kit_texture_period"};
+    const GEO::Attribute<float>      weights{moved.vertices     .attributes(), "custom_weight"};
+    const GEO::Attribute<GEO::vec3f> points {moved.facet_corners.attributes(), "custom_point"};
+    for (const GEO::index_t facet : moved.facets) {
+        EXPECT_EQ(slots[facet], static_cast<int>(facet) + 3);
+        EXPECT_EQ(periods[facet].x, static_cast<float>(facet));
+    }
+    for (const GEO::index_t vertex : moved.vertices) {
+        EXPECT_EQ(weights[vertex], 0.25f * static_cast<float>(vertex));
+    }
+    for (const GEO::index_t corner : moved.facet_corners) {
+        EXPECT_EQ(points[corner].x, static_cast<float>(corner)); // copied as it is, not transformed
+        EXPECT_EQ(points[corner].z, 2.0f);
+    }
+}
+
+TEST(Geometry_graph_nodes, parameters_round_trip)
+{
+    const std::pair<const char*, nlohmann::json> cases[] = {
+        {"bool",         {{"value", true}}},
+        {"compare",      {{"operation", 3}, {"a", 1.5f}, {"b", 2.5f}}},
+        {"switch_vec3",  {{"index", 4}}},
+        {"random",       {{"seed", 9}, {"stream", "turn"}, {"index", 3}, {"minimum", -1.0f}, {"maximum", 2.0f}}},
+        {"frame",        {{"form", 2}, {"origin", {1.0f, 2.0f, 3.0f}}, {"direction", {0.0f, 1.0f, 0.0f}}, {"lean_x", 0.5f}, {"lean_z", 0.25f}, {"slope", 1.0f}, {"rise", 2.0f}}},
+        {"repeat",       {{"count", 12}}},
+    };
+    for (const auto& [type, parameters] : cases) {
+        Test_graph     test;
+        nlohmann::json written = nlohmann::json::object();
+        test.add(type, parameters).write_parameters(written);
+        EXPECT_EQ(written, parameters) << type;
+    }
 }

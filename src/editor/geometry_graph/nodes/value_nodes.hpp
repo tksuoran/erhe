@@ -64,4 +64,22 @@ private:
     glm::vec3 m_value{0.0f, 0.0f, 0.0f};
 };
 
+class Bool_value_node : public Geometry_graph_node
+{
+public:
+    Bool_value_node();
+
+    void evaluate(Geometry_graph&) override;
+    void imgui   () override;
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+
+    [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
+    [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
+    static const erhe::property::Property<bool> value_property;
+
+private:
+    bool m_value{false};
+};
+
 }

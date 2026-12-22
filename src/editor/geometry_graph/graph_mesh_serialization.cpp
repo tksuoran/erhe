@@ -5,6 +5,7 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/nodes/conway_node.hpp"
+#include "geometry_graph/nodes/switch_node.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/sdf_function_node.hpp"
 
@@ -24,7 +25,7 @@ namespace editor {
 
 namespace {
 
-constexpr std::uint32_t graph_mesh_bake_recipe_version = 1;
+constexpr std::uint32_t graph_mesh_bake_recipe_version = 2;
 
 [[nodiscard]] auto append_attributes(
     erhe::asset_store::Key_builder& builder,
@@ -156,13 +157,15 @@ auto is_self_contained_graph_mesh_node(const Geometry_graph_node& node) -> bool
     static constexpr std::string_view types[] = {
         "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc", "mesh_boolean",
         "subdivide", "conway", "transform", "triangulate", "normalize", "smooth_normals", "reverse", "repair",
-        "distribute", "instance", "realize", "join", "float", "integer", "vector", "math", "passthrough", "output",
+        "distribute", "instance", "repeat", "realize", "join", "passthrough", "output",
+        "float", "integer", "vector", "bool", "math", "compare", "random", "frame",
         "sdf_grid_sphere", "sdf_grid_capsule", "sdf_grid_boolean", "sdf_grid_offset", "sdf_grid_smooth",
         "sdf_grid_from_mesh", "sdf_grid_to_mesh", "sdf_grid_from_function", "sdf_function_from_grid"
     };
     return
         (std::ranges::find(types, node.get_factory_type_name()) != std::ranges::end(types)) ||
         (dynamic_cast<const Conway_node*>(&node) != nullptr) ||
+        (dynamic_cast<const Switch_node*>(&node) != nullptr) ||
         (dynamic_cast<const Sdf_function_node*>(&node) != nullptr);
 }
 

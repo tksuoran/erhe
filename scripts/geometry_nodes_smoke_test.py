@@ -437,6 +437,92 @@ def section_every_node_type():
     screenshot("logs/smoke_nodes.png")
 
 
+def section_general_nodes():
+    """The bool, compare, switch, random, frame and repeat nodes, the transform's matrix input and the rounding math
+    operations: values, limits, undo, a property write, and a group made of them, which writes and reads each node."""
+    S = "general-nodes"
+    palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
+    expected = {"bool": "Values", "compare": "Values", "random": "Values", "frame": "Values", "repeat": "Points",
+                "switch_float": "Switch", "switch_int": "Switch", "switch_vec3": "Switch", "switch_geometry": "Switch"}
+    check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
+
+    def value(node_id, slot=0):
+        return (out_payload(node_id, slot) or {}).get("value")
+
+    fresh_graph()
+    size, limit, flag = add_node("float")["id"], add_node("compare")["id"], add_node("bool")["id"]
+    set_param(size, {"value": 2.5})
+    set_param(limit, {"operation": 2, "a": -1.0, "b": 2.0})
+    check(S, "compare reads its parameters", out_payload(limit) == {"type": "bool", "value": False}, str(out_payload(limit)))
+    connect(size, 0, limit, 0)
+    check(S, "compare reads its link", value(limit) is True, str(out_payload(limit)))
+    set_param(flag, {"value": True})
+    check(S, "bool gives its value", out_payload(flag) == {"type": "bool", "value": True}, str(out_payload(flag)))
+    undo()
+    check(S, "undo of a bool edit", value(flag) is False)
+    mutate("set_item_property", {"item_id": flag, "property": "value", "value": "true"})
+    check(S, "a property write reaches the bool", value(flag) is True)
+
+    rounding = add_node("math")["id"]
+    results = []
+    for operation in (11, 12, 13):
+        set_param(rounding, {"operation": operation, "a": 2.5})
+        results.append(value(rounding))
+    check(S, "math floor, ceil and round of 2.5", results == [2.0, 3.0, 3.0], str(results))
+
+    # A random count and a switch on it.
+    draw = add_node("random")["id"]
+    set_param(draw, {"seed": 1, "stream": "random", "index": 0, "minimum": 2.0, "maximum": 6.0})
+    first = [value(draw, 0), value(draw, 1)]
+    check(S, "random gives the first draw of the stream", abs(first[0] - (2.0 + (4.0 * 0.9911369681358337))) < 1.0e-5 and first[1] == 6, str(first))
+    set_param(draw, {"index": 1})
+    second = [value(draw, 0), value(draw, 1)]
+    set_param(draw, {"index": 0})
+    check(S, "random depends on the index alone", second != first and [value(draw, 0), value(draw, 1)] == first, f"{first}, {second}")
+
+    box, sphere, choice = add_node("mesh_box")["id"], add_node("mesh_sphere")["id"], add_node("switch_geometry")["id"]
+    connect(box, 0, choice, 1)
+    connect(sphere, 0, choice, 2)
+    counts = {}
+    for index in (-1, 0, 1, 9):
+        set_param(choice, {"index": index})
+        counts[index] = geometry_counts(choice)
+    check(S, "switch clamps to the last linked option", counts == {-1: geometry_counts(box), 0: geometry_counts(box), 1: geometry_counts(sphere), 9: geometry_counts(sphere)}, str(counts))
+    for type_name, zero in (("switch_float", 0.0), ("switch_int", 0), ("switch_vec3", [0.0, 0.0, 0.0])):
+        empty = add_node(type_name)["id"]
+        check(S, f"{type_name} without a linked option gives zero", value(empty) == zero, str(out_payload(empty)))
+
+    # The step of a repeat, and the same matrix on a transform.
+    step, repeat, solid, move, output = add_node("frame")["id"], add_node("repeat")["id"], add_node("realize")["id"], add_node("transform")["id"], add_node("output")["id"]
+    set_param(step, {"form": 1, "origin": [3.0, 0.5, 0.0], "direction": [4.0, 0.0, 3.0]})
+    set_param(choice, {"index": 0})
+    matrix = value(step) or [0.0] * 16
+    check(S, "frame gives a mat4 with a unit axis", max(abs(a - b) for a, b in zip(matrix, [0.8, 0.0, 0.6, 0.0, 0.0, 1.0, 0.0, 0.0, -0.6, 0.0, 0.8, 0.0, 3.0, 0.5, 0.0, 1.0])) < 1.0e-6, str(matrix))
+    connect(choice, 0, repeat, 0)
+    connect(draw, 1, repeat, 1)
+    connect(step, 0, repeat, 2)
+    connect(repeat, 0, solid, 0)
+    connect(solid, 0, move, 0)
+    connect(step, 0, move, 4)
+    connect(move, 0, output, 0)
+    check(S, "repeat gives count instances", out_payload(repeat) == {"type": "instances", "instance_count": 6}, str(out_payload(repeat)))
+    check(S, "they realize, and the transform takes the matrix", geometry_counts(move) == (6 * 26, 6 * 24), str(geometry_counts(move)))
+    disconnect(draw, 1, repeat, 1)
+    set_param(repeat, {"count": 0})
+    check(S, "a count of 0 gives none", out_payload(repeat) == {"type": "empty"} and out_payload(move) == {"type": "empty"}, str(out_payload(repeat)))
+    set_param(repeat, {"count": 3})
+
+    members = [size, limit, draw, box, sphere, choice, step, repeat, solid, move]
+    scene, carrier = scene_name_of_test(), "General Carrier"
+    bind_node(scene, carrier)
+    wait_layout()
+    mesh, before = output_mesh(scene, carrier), graph_shape()
+    instance = group_selected(members)
+    check(S, "a group of the nodes gives the same mesh", output_mesh(scene, carrier) == mesh)
+    ungroup(instance["id"])
+    check(S, "Ungroup gives the graph back", graph_shape() == before and output_mesh(scene, carrier) == mesh, first_difference(graph_shape(), before))
+
+
 def section_parameter_sweeps():
     """Sweep valid edge values on every parameter of every node type;
     verify re-evaluation and undo/redo of each change."""
@@ -2480,7 +2566,7 @@ def group_refusals(S):
          {"asset": group_asset("Many", [("group_input", {"name": f"in{i}"}) for i in range(17)], []), "name": "smoke_many"}, "over the limit"),
     ]
     # A source type, one per kind of factory entry: a table row, an operator, an SDF function, the group nodes.
-    for type_name in ("mesh_box", "float", "join", "conway", "conway_ambo", "sdf_grid_sphere", "sdf3d_sphere", "output", "group", "group_input", "group_output"):
+    for type_name in ("mesh_box", "float", "join", "bool", "frame", "switch_float", "conway", "conway_ambo", "sdf_grid_sphere", "sdf3d_sphere", "output", "group", "group_input", "group_output"):
         cases.append((f"an entry named {type_name}", {"asset": SMOKE_BALL, "name": type_name}, "name of a node type"))
     cases.append(("a nested entry named mesh_box", {"asset": leaf("mesh_box"), "name": "smoke_nests", "groups": [{"name": "mesh_box", "asset": SMOKE_BALL}]}, "name of a node type"))
     for label, args, text in cases:
@@ -4597,6 +4683,11 @@ SMOKE_FLAG = group_asset("Flag", [
     ("group_output", {"name": "flag", "type": "bool", "order": 0}),
 ], [(0, 0, 1, 0)])
 
+SMOKE_TINT = group_asset("Tint", [
+    ("group_input",  {"name": "tint", "type": "vec4", "order": 0, "default": [1.0, 0.5, 0.25, 1.0]}),
+    ("group_output", {"name": "tint", "type": "vec4", "order": 0}),
+], [(0, 0, 1, 0)])
+
 
 def ungroup_refusals(S):
     fresh_graph()
@@ -4606,12 +4697,14 @@ def ungroup_refusals(S):
     output = add_node("output")["id"]
     failed = add_node("group")["id"]
     flag = add_group(SMOKE_FLAG, "smoke_flag")["id"]
+    tint = add_group(SMOKE_TINT, "smoke_tint")["id"]
     values = add_group(SMOKE_VALUES, "smoke_values")["id"]
     connect(first, 0, middle, 0)
     connect(first, 0, last, 0)
     connect(middle, 0, last, 0)
     connect(last, 0, output, 0)
     connect(flag, 0, values, 2)
+    connect(tint, 0, values, 4)
     wait_layout()
     before, depth = graph_shape(), undo_depth()
 
@@ -4627,7 +4720,15 @@ def ungroup_refusals(S):
     refused("an unknown node", "geometry_graph_group_selected", {"node_ids": [first, 999999999]}, "999999999")
     refused("Ungroup of another node", "geometry_graph_ungroup", {"node_id": first}, "no group node")
     refused("Ungroup of a failed group", "geometry_graph_ungroup", {"node_id": failed})
-    refused("a value no constant node holds", "geometry_graph_ungroup", {"node_id": flag}, "bool", "'flag'")
+    refused("a value no constant node holds", "geometry_graph_ungroup", {"node_id": tint}, "vec4", "'tint'")
+
+    added = ungroup(flag)
+    graph = get_graph()
+    constant = node_by_id(graph, added[0])
+    check(S, "a bool value goes to a bool node", len(added) == 1 and constant["type"] == "bool" and constant["parameters"] == {"value": True} and
+          [added[0], 0, values, 2] in [[e["source_node_id"], e["source_slot"], e["sink_node_id"], e["sink_slot"]] for e in graph["links"]], str(constant))
+    undo()
+    check(S, "undo of it", graph_shape() == before, first_difference(graph_shape(), before))
 
 
 def ungroup_interface_nodes(S):
@@ -5414,6 +5515,7 @@ def main():
         section_preview_textures,
         # The others.
         section_every_node_type,
+        section_general_nodes,
         section_parameter_sweeps,
         section_incremental,
         section_structural_churn,

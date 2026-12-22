@@ -1,5 +1,6 @@
 #include "level/kit_shape.hpp"
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_random.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_math/aabb.hpp"

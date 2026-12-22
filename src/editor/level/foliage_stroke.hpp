@@ -2,7 +2,7 @@
 
 #include "level/foliage_palette.hpp"
 #include "level/foliage_sampler.hpp"
-#include "level/kit_mesh_builder.hpp"
+#include "level/kit_random.hpp"
 #include "level/kit_shape.hpp"
 #include "level/level_kits.hpp"
 #include "operations/live_edit.hpp"

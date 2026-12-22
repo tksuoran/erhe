@@ -1,5 +1,7 @@
 #pragma once
 
+#include "level/kit_frame.hpp"
+
 #include <glm/glm.hpp>
 
 #include <array>
@@ -7,28 +9,11 @@
 #include <initializer_list>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <vector>
 
 namespace GEO { class Mesh; }
 
 namespace editor {
-
-// Random stream of a seeded shape: splitmix64, integer arithmetic only, so every platform draws the same numbers (D1.4).
-class Kit_random
-{
-public:
-    explicit Kit_random(int seed);
-    // A stream of its own per name: the seed mixed with a hash of the name (D1.8).
-    Kit_random(int seed, std::string_view stream_name);
-
-    [[nodiscard]] auto next_u32() -> uint32_t;
-    [[nodiscard]] auto next_unit() -> float;                     // [0, 1)
-    [[nodiscard]] auto next_range(float min_value, float max_value) -> float;
-
-private:
-    uint64_t m_state{0};
-};
 
 // The facet attribute of a generated mesh that names each facet's material slot, an index into
 // Kit_shape_definition::material_slots (D1.11).
@@ -85,21 +70,6 @@ public:
     glm::vec3 attachment{0.0f};
     glm::vec3 tip       {0.0f};
     glm::vec3 across    {0.0f}; // the half width
-};
-
-// Where a part stands: a local point p lies at origin + p.x * x + p.y * y + p.z * z; the axes may be sheared and scaled.
-class Kit_frame
-{
-public:
-    [[nodiscard]] auto at(const glm::vec3& p) const -> glm::vec3
-    {
-        return origin + (p.x * x) + (p.y * y) + (p.z * z);
-    }
-
-    glm::vec3 origin{0.0f};
-    glm::vec3 x     {1.0f, 0.0f, 0.0f};
-    glm::vec3 y     {0.0f, 1.0f, 0.0f};
-    glm::vec3 z     {0.0f, 0.0f, 1.0f};
 };
 
 enum class Kit_axis : unsigned int { x = 0, y, z };

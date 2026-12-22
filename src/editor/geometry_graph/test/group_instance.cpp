@@ -140,7 +140,7 @@ auto Group_instance::get_result(const Mesh_comparison comparison) const -> Resul
         if (geometry) {
             result.meshes.push_back((comparison == Mesh_comparison::exact) ? get_mesh_content(*geometry) : get_facet_set(*geometry));
         } else {
-            result.numbers.push_back(payload.get_float());
+            result.numbers.push_back(payload.get_float(payload.get_bool() ? 1.0f : 0.0f));
         }
     }
     return result;
@@ -325,6 +325,52 @@ auto make_operator_definition() -> std::shared_ptr<const Embedded_group>
     }
     builder.add_output("mesh", "geometry", joined);
     return builder.make("test_operators", {nested});
+}
+
+auto make_general_definition() -> std::shared_ptr<const Embedded_group>
+{
+    constexpr int compare_greater = 2;
+    constexpr int form_turned     = 1;
+    constexpr int form_leaning    = 2;
+    Group_builder     builder;
+    const std::size_t size    = builder.add_input("size",   1.0f);
+    const std::size_t offset  = builder.add_input("offset", 0.5f);
+    const std::size_t half    = builder.add_node("float", {{"value", 0.5f}});
+    const std::size_t scaled  = builder.add_math(multiply, size, half);
+    const std::size_t rounded = builder.add_math(static_cast<int>(Math_node::Math_operation::round), size, half);
+    const std::size_t larger  = builder.add_node("compare", {{"operation", compare_greater}, {"b", 1.0f}});
+    builder.add_link(size, larger, 0);
+    const std::size_t index   = builder.add_node("integer", {{"value", 1}});
+    const std::size_t count   = builder.add_node("switch_int");
+    builder.add_link(index, count, 0);
+    builder.add_link(builder.add_node("integer", {{"value", 2}}), count, 1);
+    builder.add_link(builder.add_node("integer", {{"value", 5}}), count, 2);
+    const std::size_t draw    = builder.add_node("random", {{"seed", 7}, {"stream", "lean"}, {"index", 3}});
+    builder.add_link(offset, draw, 2);
+    builder.add_link(size,   draw, 3);
+    const std::size_t chosen  = builder.add_node("switch_float", {{"index", 1}});
+    builder.add_link(scaled, chosen, 1);
+    builder.add_link(draw,   chosen, 2);
+    const std::size_t origin  = builder.add_node("switch_vec3");
+    builder.add_link(builder.add_node("vector", {{"value", {0.0f, 1.0f, 0.5f}}}), origin, 1);
+    const std::size_t lean    = builder.add_node("frame", {{"form", form_leaning}, {"lean_z", 0.1f}});
+    builder.add_link(origin, lean, 0);
+    builder.add_link(chosen, lean, 2);
+    const std::size_t turn    = builder.add_node("frame", {{"form", form_turned}, {"direction", {1.0f, 0.0f, 2.0f}}});
+    const std::size_t box     = add_box(builder, size, scaled, offset);
+    const std::size_t leaning = add_operation(builder, "transform", box);
+    builder.add_link(lean, leaning, 4);
+    const std::size_t mesh    = builder.add_node("switch_geometry", {{"index", 1}});
+    builder.add_link(box,     mesh, 1);
+    builder.add_link(leaning, mesh, 2);
+    const std::size_t repeat  = add_operation(builder, "repeat", mesh);
+    builder.add_link(count, repeat, 1);
+    builder.add_link(turn,  repeat, 2);
+    builder.add_output("mesh",    "geometry", add_operation(builder, "realize", repeat));
+    builder.add_output("draw",    "float",    draw);
+    builder.add_output("rounded", "float",    rounded);
+    builder.add_output("larger",  "bool",     larger);
+    return builder.make("test_general");
 }
 
 auto make_boolean_definition() -> std::shared_ptr<const Embedded_group>

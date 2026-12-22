@@ -533,9 +533,18 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 - **Parameterless operations share one class**: triangulate, normalize, reverse
   and repair are instances of `Geometry_unary_operation_node` (a label plus a
   function pointer) rather than four near-identical classes.
-- **Combiners and values**: join, math, float / integer / vector constants,
-  passthrough, and `transform_from_node`
+- **Combiners and values**: join, math, float / integer / vector / bool
+  constants, passthrough, and `transform_from_node`
   (`doc/editor/geometry_graph_transform_from_node.md`).
+- **Choices, draws and frames**: `compare` (two floats to a bool);
+  `switch_float`, `switch_int`, `switch_vec3` and `switch_geometry` (the
+  option at `index`, clamped to the last linked one; an unlinked option gives
+  zero or no geometry); `random` (the draw of `Kit_random(seed, stream)` at
+  `index`, as a float in [minimum, maximum) and as a whole number with both
+  ends included); `frame` (a mat4 from an origin and one of the level kit's
+  frame makers, `level/kit_frame.hpp`).
+- **Transform** applies its `matrix` input after its own values.
+  `transform_mesh()` carries every attribute of the mesh, custom ones too.
 - **Join has a single multi-link input pin.** Multi-link accumulation in
   `Geometry_payload::operator+=()` merges geometries, so Join needs no A / B
   pins - a Blender-style multi-input socket.
@@ -548,7 +557,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `Realize_instances_node` flattens to real geometry with one
   `merge_with_transform()` per instance. The referenced geometries are never
   mutated, and multi-link accumulation concatenates point clouds and instance
-  sets into newly allocated sets.
+  sets into newly allocated sets. `Repeat` (`repeat`) makes instance i under
+  its `step` matrix applied i times, at most 100000.
 - **Groups**: `Group_input_node`, `Group_output_node` and `Group_node`
   ("Groups" below).
 - **Output**: `Geometry_output_node` pipes the result into the scene as
@@ -609,10 +619,10 @@ The first half of this section is for the user of the editor, the second
   file and its other instances stay as they are, and a group in the group stays
   an instance. Links pass through the interface nodes. The value of an unlinked
   value input goes to the groups in the group as their instance value, and to
-  any other pin from one constant node (`float`, `integer`, `vector`,
+  any other pin from one constant node (`float`, `integer`, `vector`, `bool`,
   `material`) where the `group_input` was, also for an input wired straight to
   an output; an empty material gives no node. Refused: a failed or outdated
-  group, a group with unsaved edits, and a bool or vec4 value for a pin outside
+  group, a group with unsaved edits, and a vec4 value for a pin outside
   a group, which no constant node holds. Ungroup right after Group Selected
   gives the same graph with new node ids.
 

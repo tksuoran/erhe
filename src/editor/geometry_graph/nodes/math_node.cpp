@@ -23,6 +23,9 @@ constexpr erhe::property::Enum_entry c_math_operation_entries[] = {
     {"Sqrt",     static_cast<int32_t>(Math_node::Math_operation::square_root)},
     {"Sin",      static_cast<int32_t>(Math_node::Math_operation::sine)},
     {"Cos",      static_cast<int32_t>(Math_node::Math_operation::cosine)},
+    {"Floor",    static_cast<int32_t>(Math_node::Math_operation::floor)},
+    {"Ceil",     static_cast<int32_t>(Math_node::Math_operation::ceil)},
+    {"Round",    static_cast<int32_t>(Math_node::Math_operation::round)},
 };
 const erhe::property::Enum_info c_math_operation_enum_info{"Math_operation", c_math_operation_entries};
 } // anonymous namespace
@@ -96,13 +99,16 @@ void Math_node::evaluate(Geometry_graph&)
         case Math_operation::square_root: result = (a >= 0.0f) ? std::sqrt(a) : 0.0f; break;
         case Math_operation::sine:        result = std::sin(a); break;
         case Math_operation::cosine:      result = std::cos(a); break;
+        case Math_operation::floor:       result = std::floor(a); break;
+        case Math_operation::ceil:        result = std::ceil(a); break;
+        case Math_operation::round:       result = std::round(a); break;
     }
     set_output(0, Geometry_payload{.value = result});
 }
 
 void Math_node::imgui()
 {
-    const char* operation_names[] = { "Add", "Subtract", "Multiply", "Divide", "Power", "Min", "Max", "Abs", "Sqrt", "Sin", "Cos" };
+    const char* operation_names[] = { "Add", "Subtract", "Multiply", "Divide", "Power", "Min", "Max", "Abs", "Sqrt", "Sin", "Cos", "Floor", "Ceil", "Round" };
     int operation = static_cast<int>(m_operation);
     graph_parameter_row("Operation");
     if (imgui_enum_combo("operation", operation, operation_names, IM_ARRAYSIZE(operation_names), content_scale())) {

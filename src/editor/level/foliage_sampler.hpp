@@ -1,7 +1,7 @@
 #pragma once
 
 #include "level/foliage_index.hpp"
-#include "level/kit_mesh_builder.hpp"
+#include "level/kit_random.hpp"
 #include "level/level_repeat.hpp"
 
 #include <glm/glm.hpp>

@@ -67,4 +67,26 @@ public:
     void imgui   () override;
 };
 
+// Instances of the input geometry, instance i under the step applied i times, from 0.
+class Repeat_node : public Geometry_graph_node
+{
+public:
+    static constexpr int c_max_count = 100000; // a higher count gives this many and a warning
+
+    Repeat_node();
+
+    void evaluate(Geometry_graph&) override;
+    void imgui   () override;
+    [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+
+    [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
+    [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
+    static const erhe::property::Property<int> count_property;
+
+private:
+    int m_count{1};
+};
+
 }

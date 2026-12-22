@@ -36,6 +36,7 @@ add_executable(${_target}
     test_sweep.cpp
     test_timing_harness.cpp
     test_topology_walkers.cpp
+    test_transform_mesh.cpp
 )
 
 target_link_libraries(${_target}
