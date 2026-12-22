@@ -134,7 +134,7 @@ Viewport_scene_view::Viewport_scene_view(
     , m_msaa_sample_count{msaa_sample_count}
     , m_post_processing_enabled{enable_post_processing}
 {
-    set_scene_root(scene_root);
+    Scene_view::set_scene_root(scene_root);
 
     m_navigation_gizmo = std::make_unique<ImViewGuizmo::Context>();
 
@@ -1292,6 +1292,14 @@ auto Viewport_scene_view::get_position_in_world_viewport_depth(const float viewp
     );
 }
 
+void Viewport_scene_view::set_scene_root(const std::shared_ptr<Scene_root>& scene_root)
+{
+    Scene_view::set_scene_root(scene_root);
+    if (m_registered_in_scene_views && (m_context.scene_views != nullptr)) {
+        m_context.scene_views->update_shadow_node(*this);
+    }
+}
+
 auto Viewport_scene_view::get_shadow_render_node() const -> Shadow_render_node*
 {
     Rendergraph_node*   input_node         = get_consumer_input_node(erhe::rendergraph::Rendergraph_node_key::shadow_maps);
@@ -1412,6 +1420,11 @@ void Viewport_scene_view::queue_mesh_form(const Mesh_form form)
             }
         }
     );
+}
+
+auto Viewport_scene_view::get_post_processing_node() const -> std::shared_ptr<Post_processing_node>
+{
+    return m_post_processing_node.lock();
 }
 
 void Viewport_scene_view::set_post_processing_node(const std::shared_ptr<Post_processing_node>& post_processing_node)

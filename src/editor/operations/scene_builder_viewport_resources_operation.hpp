@@ -11,24 +11,21 @@ namespace erhe::scene {
 
 namespace editor {
 
-class Post_processing_node;
 class Scene_root;
-class Shadow_render_node;
 class Viewport_scene_view;
 class Viewport_window;
 
 // Wraps the eager Scene_views / App_rendering side-effects that
 // Scene_builder::add_cameras used to perform after queuing the
 // camera-insertion Compound_operation. execute() builds the desktop
-// viewport (Viewport_scene_view, Viewport_window, optional
-// Post_processing_node, Shadow_render_node) via the Scene_views and
-// App_rendering APIs; undo() drops them via the corresponding
-// destroy_* tear-down APIs and resets the captured shared_ptrs so the
-// Rendergraph_node destructors run and unregister the nodes.
+// viewport (Viewport_scene_view with its rendergraph nodes, and
+// Viewport_window) via the Scene_views API; undo() destroys them the same
+// way. Scene_views owns them: the operation holds weak references, so a
+// window closed with its scene is not kept alive by the undo history.
 //
 // Redo re-creates fresh instances; the user-visible window name
 // ("Default Viewport") and bound camera stay the same, but the
-// Viewport_scene_view / Viewport_window / Post_processing_node
+// Viewport_scene_view / Viewport_window
 // identities (Unique_id<...>) change between redo cycles. That is
 // fine for the add_cameras use case where nothing in saved state
 // (including imgui.ini layout) keys off those identities.
@@ -52,11 +49,9 @@ public:
     void undo   (App_context& context) override;
 
 private:
-    Parameters                            m_parameters;
-    std::shared_ptr<Viewport_scene_view>  m_viewport_scene_view;
-    std::shared_ptr<Viewport_window>      m_viewport_window;
-    std::shared_ptr<Post_processing_node> m_post_processing_node;
-    std::shared_ptr<Shadow_render_node>   m_shadow_render_node;
+    Parameters                         m_parameters;
+    std::weak_ptr<Viewport_scene_view> m_viewport_scene_view;
+    std::weak_ptr<Viewport_window>     m_viewport_window;
 };
 
 } // namespace editor

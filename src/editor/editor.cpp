@@ -5366,11 +5366,7 @@ public:
             );
         }
 
-        // Viewport windows are not destroyed with the scene: they exist
-        // independent of scenes (their open state persists in the windows
-        // visibility config). Unbind them instead -- they stay open, empty,
-        // until another scene binds into them.
-        m_viewport_scene_views->unbind_views_from_scene(scene_root);
+        m_viewport_scene_views->close_viewports_of_scene(scene_root);
         scene_root->remove_browser_window();
         // After the scene left the open scenes and its views, so the successor is one of the scenes that stay.
         m_selection->on_scene_closed(*scene_root);

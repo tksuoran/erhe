@@ -1123,6 +1123,101 @@ TEST_F(Mcp_test, close_scene_with_hidden_viewport_releases_the_scene)
     EXPECT_NE(log_tail.find(released_line), std::string::npos) << "no scene-close check line for '" << scene << "' in " << log_path.string();
 }
 
+// A closed scene takes its viewport windows with it, one window always stays,
+// and a window has a shadow node exactly while it shows a scene
+// (doc/editor/rendergraph.md "Viewport windows and scenes").
+TEST_F(Mcp_test, scene_close_closes_its_viewports_and_keeps_one_empty_without_shadow_node)
+{
+    Mcp_env&          env    = Mcp_env::get();
+    Mcp_client&       client = env.client();
+    const std::string first  = env.scene_name();
+
+    // The scenes shown by the viewport windows, "" for an empty one.
+    const auto shown_scenes = [&client]() -> std::vector<std::string> {
+        std::vector<std::string> shown;
+        const Mcp_client::Tool_result viewports = client.call_tool("get_viewports", json::object());
+        EXPECT_FALSE(viewports.is_error) << viewports.text;
+        for (const json& viewport : viewports.payload.value("viewports", json::array())) {
+            if (viewport.value("kind", "") != "window") {
+                continue;
+            }
+            const std::string scene = viewport.value("scene", "");
+            EXPECT_EQ(viewport.at("has_shadow_node").get<bool>(), !scene.empty()) << viewport.dump();
+            shown.push_back(scene);
+        }
+        std::sort(shown.begin(), shown.end());
+        const Mcp_client::Tool_result shadow = client.call_tool("get_shadow_fit_debug", json::object());
+        const std::size_t bound_count = shown.size() - static_cast<std::size_t>(std::count(shown.begin(), shown.end(), std::string{}));
+        EXPECT_EQ(shadow.payload.value("shadow_nodes", json::array()).size(), bound_count) << shadow.text;
+        return shown;
+    };
+    const auto close_scene = [&client](const std::string& scene) {
+        const Mcp_client::Tool_result close = client.call_tool("close_scene", json{{"scene_name", scene}});
+        ASSERT_FALSE(close.is_error) << close.text;
+        ASSERT_TRUE(wait_until_idle(client, 60000));
+    };
+    const auto create_scene = [&client](std::string& out_scene) {
+        const std::vector<std::string> before = scene_names(client);
+        client.call_tool("create_scene", json::object());
+        ASSERT_TRUE(wait_until_idle(client, 60000));
+        for (const std::string& name : scene_names(client)) {
+            if (std::find(before.begin(), before.end(), name) == before.end()) {
+                out_scene = name;
+            }
+        }
+        ASSERT_FALSE(out_scene.empty()) << "create_scene made no scene";
+    };
+
+    using Scenes = std::vector<std::string>;
+    ASSERT_EQ(shown_scenes(), Scenes{first});
+    const Mcp_client::Tool_result four_view = client.call_tool("open_four_view", json::object());
+    ASSERT_FALSE(four_view.is_error) << four_view.text;
+    advance_frames(client, 4);
+    ASSERT_EQ(shown_scenes(), (Scenes{first, first, first, first}));
+    std::string second;
+    ASSERT_NO_FATAL_FAILURE(create_scene(second));
+    ASSERT_EQ(shown_scenes(), (Scenes{first, first, first, first, second}));
+
+    ASSERT_NO_FATAL_FAILURE(close_scene(first));
+    EXPECT_EQ(shown_scenes(), Scenes{second}) << "the other scene's window stays alone";
+    ASSERT_NO_FATAL_FAILURE(close_scene(second));
+    EXPECT_EQ(shown_scenes(), Scenes{std::string{}}) << "one empty window stays";
+
+    // The remaining window was made for a scene named like the second one
+    // here: the new window still shows the new scene.
+    std::string reused;
+    std::string added;
+    ASSERT_NO_FATAL_FAILURE(create_scene(reused));
+    ASSERT_NO_FATAL_FAILURE(create_scene(added));
+    ASSERT_EQ(added, second);
+    ASSERT_EQ(shown_scenes(), (Scenes{reused, added}));
+    ASSERT_NO_FATAL_FAILURE(close_scene(added));
+    ASSERT_NO_FATAL_FAILURE(close_scene(reused));
+
+    // The remaining window shows the next scene, with shadows.
+    std::string third;
+    ASSERT_NO_FATAL_FAILURE(create_scene(third));
+    EXPECT_EQ(shown_scenes(), Scenes{third});
+    // A scene without meshes assigns no light slots.
+    const Mcp_client::Tool_result box = client.call_tool("create_shape", json{
+        {"scene_name", third}, {"shape", "box"}, {"name", "shadow box"}, {"motion_mode", "none"}
+    });
+    ASSERT_FALSE(box.is_error) << box.text;
+    const Mcp_client::Tool_result light = client.call_tool("create_light", json{
+        {"scene_name", third}, {"type", "spot"}, {"name", "shadow light"}, {"position", {0.0, 4.0, 0.0}}, {"cast_shadow", true}
+    });
+    ASSERT_FALSE(light.is_error) << light.text;
+    ASSERT_TRUE(wait_until_idle(client, 60000));
+    advance_frames(client, 4);
+    const Mcp_client::Tool_result lights = client.call_tool("get_scene_lights", json{{"scene_name", third}});
+    ASSERT_FALSE(lights.is_error) << lights.text;
+    bool shadow_mapped = false;
+    for (const json& entry : lights.payload.value("lights", json::array())) {
+        shadow_mapped = shadow_mapped || ((entry.value("name", "") == "shadow light") && entry.value("shadow_mapped", false));
+    }
+    EXPECT_TRUE(shadow_mapped) << lights.text;
+}
+
 // A clipboard copy keeps its material, so the closed scene's asset record
 // stays loaded and the styles of its materials stay with it: the watchdog
 // reports them as pins (doc/editor/asset_manager.md "The ownership flip").

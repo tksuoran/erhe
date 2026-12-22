@@ -306,8 +306,8 @@ extension; material and node variants are that document's step X4.
   `finalize_imported_meshes` plus physics import) but constructs the
   `Scene_root` directly, is not undoable, and repurposes an empty viewport.
   `Scene_open_operation` is the undoable Operation that shows the scene in an
-  empty viewport window, or a new one when none is empty (undo unbinds that
-  viewport again); it is the explicit "open a foreign glTF as a new scene" action,
+  empty viewport window, or a new one when none is empty (undo closes the
+  scene's viewports as a scene close does); it is the explicit "open a foreign glTF as a new scene" action,
   used by the asset browser and the MCP `open_scene` tool.
 - MCP tools: `save_scene` writes `.glb` (full editor state; asynchronous,
   polled with `get_save_status`, `doc/agents/mcp_server_usage.md`), `load_scene`

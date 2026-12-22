@@ -1059,6 +1059,29 @@ App_rendering::App_rendering(
     debug_joint_colors.push_back(glm::vec4{1.0f, 0.5f, 1.0f, 1.0f}); // 23
 }
 
+namespace {
+
+// What a preset allocates for a shadow node: a new node starts with it, a preset change requests it.
+[[nodiscard]] auto make_shadow_node_configuration(
+    const Graphics_preset_entry& preset,
+    const int                    max_light_count,
+    erhe::graphics::Device&      graphics_device
+) -> Shadow_node_configuration
+{
+    const erhe::scene_renderer::Light_count_limits limits = get_light_count_limits(preset, max_light_count);
+    return Shadow_node_configuration{
+        .resolution         = preset.shadow_enable ? preset.shadow_resolution : 1,
+        .light_count        = static_cast<int>(limits.shadow_map_2d_layer_count()),
+        .depth_bits         = preset.shadow_depth_bits,
+        .distance_technique = (preset.shadow_technique == Shadow_technique_mode::distance),
+        .tint               = get_shadow_tint(preset, graphics_device),
+        .point_resolution   = preset.shadow_enable ? preset.point_shadow_resolution : 1,
+        .point_light_count  = static_cast<int>(limits.point_shadow_cube_count())
+    };
+}
+
+} // anonymous namespace
+
 auto App_rendering::create_shadow_node_for_scene_view(
     erhe::graphics::Device&         graphics_device,
     erhe::rendergraph::Rendergraph& rendergraph,
@@ -1066,15 +1089,11 @@ auto App_rendering::create_shadow_node_for_scene_view(
     Scene_view&                     scene_view
 ) -> std::shared_ptr<Shadow_render_node>
 {
-    const auto& preset            = app_settings.graphics.current_graphics_preset;
-    const erhe::scene_renderer::Light_count_limits limits = get_light_count_limits(preset, app_settings.graphics.max_light_count);
-    const int   resolution        = preset.shadow_enable ? preset.shadow_resolution  : 1;
-    const int   light_count       = static_cast<int>(limits.shadow_map_2d_layer_count());
-    const int   point_resolution  = preset.shadow_enable ? preset.point_shadow_resolution  : 1;
-    const int   point_light_count = static_cast<int>(limits.point_shadow_cube_count());
+    const Graphics_preset_entry&    preset        = app_settings.graphics.current_graphics_preset;
+    const Shadow_node_configuration configuration = make_shadow_node_configuration(preset, app_settings.graphics.max_light_count, graphics_device);
     log_startup->info(
         "Creating shadow render node from preset '{}': shadow_enable={} -> light_count={} resolution={} depth_bits={} point_light_count={} point_resolution={}",
-        preset.name, preset.shadow_enable, light_count, resolution, preset.shadow_depth_bits, point_light_count, point_resolution
+        preset.name, preset.shadow_enable, configuration.light_count, configuration.resolution, configuration.depth_bits, configuration.point_light_count, configuration.point_resolution
     );
     ERHE_VERIFY(m_context.current_command_buffer != nullptr);
     std::shared_ptr<Shadow_render_node> shadow_render_node = erhe::rendergraph::make_rendergraph_node<Shadow_render_node>(
@@ -1083,11 +1102,7 @@ auto App_rendering::create_shadow_node_for_scene_view(
         rendergraph,
         m_context,
         scene_view,
-        resolution,
-        light_count,
-        preset.shadow_depth_bits,
-        point_resolution,
-        point_light_count
+        configuration
     );
     m_all_shadow_render_nodes.push_back(shadow_render_node);
     return shadow_render_node;
@@ -1095,22 +1110,17 @@ auto App_rendering::create_shadow_node_for_scene_view(
 
 void App_rendering::handle_graphics_settings_changed(Graphics_preset_entry* graphics_preset)
 {
-    const erhe::scene_renderer::Light_count_limits limits = (graphics_preset != nullptr)
-        ? get_light_count_limits(*graphics_preset, m_context.app_settings->graphics.max_light_count)
-        : erhe::scene_renderer::Light_count_limits{};
-    const int resolution        = (graphics_preset != nullptr) && graphics_preset->shadow_enable ? graphics_preset->shadow_resolution  : 1;
-    const int light_count       = static_cast<int>(limits.shadow_map_2d_layer_count());
-    const int point_resolution  = (graphics_preset != nullptr) && graphics_preset->shadow_enable ? graphics_preset->point_shadow_resolution  : 1;
-    const int point_light_count = static_cast<int>(limits.point_shadow_cube_count());
-    const bool tint             = (graphics_preset != nullptr) && get_shadow_tint(*graphics_preset, *m_context.graphics_device);
-
-    if (graphics_preset != nullptr) {
-        log_startup->info(
-            "Reconfiguring {} shadow render node(s) from preset '{}': shadow_enable={} -> light_count={} resolution={} depth_bits={} point_light_count={} point_resolution={}",
-            m_all_shadow_render_nodes.size(),
-            graphics_preset->name, graphics_preset->shadow_enable, light_count, resolution, graphics_preset->shadow_depth_bits, point_light_count, point_resolution
-        );
-    }
+    ERHE_VERIFY(graphics_preset != nullptr);
+    const Shadow_node_configuration configuration = make_shadow_node_configuration(
+        *graphics_preset,
+        m_context.app_settings->graphics.max_light_count,
+        *m_context.graphics_device
+    );
+    log_startup->info(
+        "Reconfiguring {} shadow render node(s) from preset '{}': shadow_enable={} -> light_count={} resolution={} depth_bits={} point_light_count={} point_resolution={}",
+        m_all_shadow_render_nodes.size(),
+        graphics_preset->name, graphics_preset->shadow_enable, configuration.light_count, configuration.resolution, configuration.depth_bits, configuration.point_light_count, configuration.point_resolution
+    );
 
     // Reverse-Z is a static device property (Device::get_reverse_depth()), not a
     // runtime-mutable setting, so depth state is baked at construction and there
@@ -1119,21 +1129,12 @@ void App_rendering::handle_graphics_settings_changed(Graphics_preset_entry* grap
     // must not be toggled per preset.
     // A request per node: the render phase of the next prepared frame
     // reconfigures the node's maps (Shadow_render_node::prepare()).
-    const Shadow_node_configuration configuration{
-        .resolution         = resolution,
-        .light_count        = light_count,
-        .depth_bits         = graphics_preset->shadow_depth_bits,
-        .distance_technique = (graphics_preset != nullptr) && (graphics_preset->shadow_technique == Shadow_technique_mode::distance),
-        .tint               = tint,
-        .point_resolution   = point_resolution,
-        .point_light_count  = point_light_count
-    };
-    for (const auto& node : m_all_shadow_render_nodes) {
+    for (const std::shared_ptr<Shadow_render_node>& node : m_all_shadow_render_nodes) {
         node->request_configuration(configuration);
     }
     // The draw lists classify their shadow casters for the same maps.
     if (m_context.app_scenes != nullptr) {
-        m_context.app_scenes->set_shadow_tint(tint ? erhe::scene_renderer::Shadow_tint::enabled : erhe::scene_renderer::Shadow_tint::disabled);
+        m_context.app_scenes->set_shadow_tint(configuration.tint ? erhe::scene_renderer::Shadow_tint::enabled : erhe::scene_renderer::Shadow_tint::disabled);
     }
 }
 

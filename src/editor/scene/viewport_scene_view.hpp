@@ -115,6 +115,7 @@ public:
     ~Viewport_scene_view() noexcept override;
 
     // Implements Scene_view
+    void set_scene_root            (const std::shared_ptr<Scene_root>& scene_root)          override;
     auto get_camera                () const -> std::shared_ptr<erhe::scene::Camera>         override;
     auto get_projection_scale     (float view_distance) const -> float                                        override;
     auto get_rendergraph_node      () -> erhe::rendergraph::Rendergraph_node*               override;
@@ -213,6 +214,7 @@ public:
     // Main thread: the view's post-processing tonemaps for where its image is shown.
     void set_post_processing_node  (const std::shared_ptr<Post_processing_node>& post_processing_node);
     void set_post_processing_output(Post_processing_output output);
+    [[nodiscard]] auto get_post_processing_node() const -> std::shared_ptr<Post_processing_node>;
     [[nodiscard]] auto get_mesh_form() const -> Mesh_form;
     // Any thread: the overdraw statistics of the newest retired frame the
     // view counted (not valid before one retired, nor after the mode turned

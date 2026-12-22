@@ -1033,6 +1033,7 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
     m_hover_scene_view_subscription = app_message_bus.hover_scene_view.subscribe(
         [this](Hover_scene_view_message& message) {
             Tool::on_message(message);
+            on_scene_view_destroyed(message.destroyed_scene_view);
             update_loop_preview();
             update_loop_cut_preview();
             update_knife_candidate();
@@ -5173,6 +5174,24 @@ void Mesh_component_selection_tool::paint_select_release()
         return;
     }
     m_paint_active = false; // m_paint_pending stays set so gesture_update drains the last results
+}
+
+void Mesh_component_selection_tool::on_scene_view_destroyed(const Scene_view* const destroyed_scene_view)
+{
+    if (destroyed_scene_view == nullptr) {
+        return;
+    }
+    if (m_box_scene_view == destroyed_scene_view) {
+        m_box_scene_view     = nullptr;
+        m_box_commit_pending = false;
+    }
+    if (m_paint_scene_view == destroyed_scene_view) {
+        m_paint_scene_view = nullptr;
+        m_paint_pending    = false;
+    }
+    if (m_knife_preview_view == destroyed_scene_view) {
+        m_knife_preview_view = nullptr;
+    }
 }
 
 void Mesh_component_selection_tool::cancel_pending_scans()

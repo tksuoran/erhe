@@ -2082,7 +2082,8 @@ auto make_window_viewport_entry(Viewport_window& viewport_window) -> json
         {"height",            window_rect.height},
         {"render_width",      render_rect.width},
         {"render_height",     render_rect.height},
-        {"msaa_sample_count", scene_view ? scene_view->get_msaa_sample_count() : 0}
+        {"msaa_sample_count", scene_view ? scene_view->get_msaa_sample_count() : 0},
+        {"has_shadow_node",   scene_view && (scene_view->get_shadow_render_node() != nullptr)}
     };
     if (camera) {
         add_camera_frame(entry, camera);

@@ -100,16 +100,12 @@ auto choose_shadow_depth_format(erhe::graphics::Device& graphics_device, const i
 }
 
 Shadow_render_node::Shadow_render_node(
-    erhe::graphics::Device&         graphics_device,
-    erhe::graphics::Command_buffer& init_command_buffer,
-    erhe::rendergraph::Rendergraph& rendergraph,
-    App_context&                    context,
-    Scene_view&                     scene_view,
-    const int                       resolution,
-    const int                       light_count,
-    const int                       depth_bits,
-    const int                       point_resolution,
-    const int                       point_light_count
+    erhe::graphics::Device&          graphics_device,
+    erhe::graphics::Command_buffer&  init_command_buffer,
+    erhe::rendergraph::Rendergraph&  rendergraph,
+    App_context&                     context,
+    Scene_view&                      scene_view,
+    const Shadow_node_configuration& configuration
 )
     // TODO fmt::format("Shadow render {}", viewport_scene_view->name())
     : erhe::rendergraph::Rendergraph_node{rendergraph, "shadow_maps"}
@@ -121,17 +117,7 @@ Shadow_render_node::Shadow_render_node(
     m_frame_results.resize(graphics_device.get_number_of_frames_in_flight());
     register_output("shadow_maps", erhe::rendergraph::Rendergraph_node_key::shadow_maps);
 
-    // Start on the depth technique; prepare() requests distance for the first
-    // prepared frame if the active preset selects it (the App_context
-    // settings are not available to read here at construction time).
-    m_requested_configuration = Shadow_node_configuration{
-        .resolution         = resolution,
-        .light_count        = light_count,
-        .depth_bits         = depth_bits,
-        .distance_technique = false,
-        .point_resolution   = point_resolution,
-        .point_light_count  = point_light_count
-    };
+    m_requested_configuration = configuration;
     reconfigure(graphics_device, init_command_buffer, m_requested_configuration);
 }
 

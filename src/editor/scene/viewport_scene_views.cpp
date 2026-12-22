@@ -242,8 +242,7 @@ void Scene_views::erase(Viewport_scene_view* viewport_scene_view)
 }
 
 void Scene_views::destroy_viewport_scene_view(
-    const std::shared_ptr<Viewport_scene_view>&  viewport_scene_view,
-    const std::shared_ptr<Post_processing_node>& post_processing_node
+    const std::shared_ptr<Viewport_scene_view>& viewport_scene_view
 )
 {
     if (!viewport_scene_view) {
@@ -251,6 +250,7 @@ void Scene_views::destroy_viewport_scene_view(
     }
     // Before the lock: leaving the count may rebuild terrain chunk meshes.
     viewport_scene_view->close_terrain_walkability_view();
+    viewport_scene_view->close_settings();
     std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
 
     // Drop any cached references that point at this viewport. The
@@ -274,6 +274,12 @@ void Scene_views::destroy_viewport_scene_view(
     );
     m_hover_stack.erase(hover_end, m_hover_stack.end());
 
+    // The shadow node refers to the view: it goes first.
+    static_cast<void>(
+        m_app_context.app_rendering->destroy_shadow_node(m_app_context.app_rendering->get_shadow_node_for_view(*viewport_scene_view))
+    );
+
+    const std::shared_ptr<Post_processing_node> post_processing_node = viewport_scene_view->get_post_processing_node();
     if (post_processing_node) {
         const auto pp = std::find(m_post_processing_nodes.begin(), m_post_processing_nodes.end(), post_processing_node);
         if (pp != m_post_processing_nodes.end()) {
@@ -313,18 +319,19 @@ void Scene_views::destroy_viewport_scene_view(
     }
 
     // Tools cache raw Scene_view* from hover / render messages (Tool's hover
-    // scene view, Handle_visualizations' render scene view); broadcast null
+    // scene view, Handle_visualizations' render scene view); broadcast
     // messages so no tool keeps a pointer to the viewport being destroyed. The
     // hover message also carries destroyed_scene_view so handlers that keep a
     // persistent "last hovered" Scene_view* (Tool, Operations, Clipboard) drop
     // it -- a plain null hover intentionally leaves that cache intact (#256).
+    // The hover of another viewport stays: update_pointer() announces changes only.
     m_app_context.app_message_bus->hover_scene_view.send_message(
-        Hover_scene_view_message{.scene_view = nullptr, .destroyed_scene_view = viewport_scene_view.get()}
+        Hover_scene_view_message{.scene_view = m_hover_scene_view.get(), .destroyed_scene_view = viewport_scene_view.get()}
     );
     m_app_context.app_message_bus->render_scene_view.send_message(Render_scene_view_message{.scene_view = nullptr});
 }
 
-void Scene_views::destroy_viewport_window(const std::shared_ptr<Viewport_window>& viewport_window)
+void Scene_views::destroy_viewport_window(std::shared_ptr<Viewport_window> viewport_window)
 {
     if (!viewport_window) {
         return;
@@ -335,16 +342,39 @@ void Scene_views::destroy_viewport_window(const std::shared_ptr<Viewport_window>
     if (i != m_viewport_windows.end()) {
         m_viewport_windows.erase(i);
     }
+    // The saved open state no longer names the window: a restart does not restore it.
+    viewport_window.reset();
+    m_app_context.imgui_windows->save_window_state();
 }
 
-void Scene_views::unbind_views_from_scene(const std::shared_ptr<Scene_root>& scene_root)
+auto Scene_views::find_remaining_empty_window() const -> std::shared_ptr<Viewport_window>
+{
+    const erhe::imgui::Imgui_host* const window_host = m_app_context.imgui_windows->get_window_imgui_host().get();
+    std::shared_ptr<Viewport_window> remaining{};
+    for (const std::shared_ptr<Viewport_window>& window : m_viewport_windows) {
+        if (window->get_imgui_host() != window_host) {
+            continue; // shown on a rendertarget mesh in a scene
+        }
+        const std::shared_ptr<Viewport_scene_view> view = window->viewport_scene_view();
+        if (view && view->get_scene_root()) {
+            return {};
+        }
+        const bool better =
+            !remaining ||
+            (window->is_window_visible() && !remaining->is_window_visible()) ||
+            ((window->is_window_visible() == remaining->is_window_visible()) && (window->get_window_slot() < remaining->get_window_slot()));
+        if (better) {
+            remaining = window;
+        }
+    }
+    return remaining;
+}
+
+void Scene_views::close_viewports_of_scene(const std::shared_ptr<Scene_root>& scene_root)
 {
     if (!scene_root) {
         return;
     }
-    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-    // The four views of the closing scene end with it; their windows stay as
-    // empty viewports like every other viewport of the scene.
     std::erase_if(
         m_four_views,
         [&scene_root](const std::unique_ptr<Four_view>& four_view) {
@@ -354,15 +384,106 @@ void Scene_views::unbind_views_from_scene(const std::shared_ptr<Scene_root>& sce
     );
     for (const std::shared_ptr<Viewport_scene_view>& scene_view : m_viewport_scene_views) {
         if (scene_view->get_scene_root() == scene_root) {
-            // Clear both bindings: the camera is held by shared_ptr and would
-            // otherwise keep the closed scene's content alive. The scene view
-            // and its rendergraph nodes stay; with no scene and no camera the
-            // viewport renders nothing (same state as an empty viewport
-            // restored at startup).
-            scene_view->set_scene_root({});
             scene_view->set_camera(nullptr);
+            scene_view->set_scene_root({});
         }
     }
+
+    const std::shared_ptr<Viewport_window> remaining = find_remaining_empty_window();
+    std::vector<std::shared_ptr<Viewport_window>> closing;
+    for (const std::shared_ptr<Viewport_window>& window : m_viewport_windows) {
+        const std::shared_ptr<Viewport_scene_view> view = window->viewport_scene_view();
+        if ((window != remaining) && (!view || !view->get_scene_root())) {
+            closing.push_back(window);
+        }
+    }
+    for (std::shared_ptr<Viewport_window>& window : closing) {
+        destroy_viewport_scene_view(window->viewport_scene_view());
+        destroy_viewport_window(std::move(window));
+    }
+    log_scene_view->info(
+        "Closed {} viewport window(s) with scene '{}', {} left{}",
+        closing.size(), scene_root->get_name(), m_viewport_windows.size(), remaining ? " (one empty)" : ""
+    );
+}
+
+void Scene_views::update_shadow_node(Viewport_scene_view& viewport_scene_view)
+{
+    const auto entry = std::find_if(
+        m_viewport_scene_views.begin(),
+        m_viewport_scene_views.end(),
+        [&viewport_scene_view](const std::shared_ptr<Viewport_scene_view>& view) { return view.get() == &viewport_scene_view; }
+    );
+    if (entry == m_viewport_scene_views.end()) {
+        return; // destroyed
+    }
+    App_rendering&                            app_rendering = *m_app_context.app_rendering;
+    const std::shared_ptr<Shadow_render_node> shadow_node   = app_rendering.get_shadow_node_for_view(viewport_scene_view);
+    const bool                                wanted        = static_cast<bool>(viewport_scene_view.get_scene_root());
+    if (wanted == static_cast<bool>(shadow_node)) {
+        return;
+    }
+    if (m_app_context.current_command_buffer == nullptr) {
+        // The ImGui phase (the "Scene and Camera" dialog): no upload command
+        // buffer is open. The queue runs at the start of the next prepare
+        // phase, before anything prepares or renders the view's new scene.
+        m_app_context.imgui_windows->queue(
+            [this, weak_view = std::weak_ptr<Viewport_scene_view>{*entry}]() {
+                const std::shared_ptr<Viewport_scene_view> view = weak_view.lock();
+                if (view) {
+                    update_shadow_node(*view);
+                }
+            }
+        );
+        return;
+    }
+    if (!wanted) {
+        static_cast<void>(app_rendering.destroy_shadow_node(shadow_node));
+        return;
+    }
+    // The node also owns the view's Light_projections (the light UBO slot
+    // assignment the forward pass shades with), so it is created even when the
+    // preset has shadows disabled: it then allocates no shadow render passes
+    // and only runs the slot / projection pass.
+    const std::shared_ptr<Shadow_render_node> new_shadow_node = app_rendering.create_shadow_node_for_scene_view(
+        *m_app_context.graphics_device,
+        *m_app_context.rendergraph,
+        *m_app_context.app_settings,
+        viewport_scene_view
+    );
+    m_app_context.rendergraph->connect(
+        erhe::rendergraph::Rendergraph_node_key::shadow_maps,
+        new_shadow_node.get(),
+        &viewport_scene_view
+    );
+}
+
+auto Scene_views::is_settings_key_in_use(const std::string_view key) const -> bool
+{
+    return std::any_of(
+        m_viewport_scene_views.begin(),
+        m_viewport_scene_views.end(),
+        [key](const std::shared_ptr<Viewport_scene_view>& view) { return view->get_settings_key() == key; }
+    );
+}
+
+auto Scene_views::make_viewport_scene_view_name() const -> std::string
+{
+    for (std::size_t i = 0; ; ++i) {
+        std::string name = fmt::format("Viewport_scene_view {}", i);
+        if (!is_settings_key_in_use(name)) {
+            return name;
+        }
+    }
+}
+
+auto Scene_views::make_unique_settings_key(const std::string_view name) const -> std::string
+{
+    std::string key{name};
+    for (std::size_t i = 2; is_settings_key_in_use(key); ++i) {
+        key = fmt::format("{} ({})", name, i);
+    }
+    return key;
 }
 
 auto Scene_views::create_viewport_scene_view(
@@ -370,7 +491,6 @@ auto Scene_views::create_viewport_scene_view(
     erhe::graphics::Device&                               graphics_device,
     erhe::rendergraph::Rendergraph&                       rendergraph,
     erhe::imgui::Imgui_windows&                           imgui_windows,
-    App_rendering&                                        app_rendering,
     App_settings&                                         app_settings,
     Post_processing&                                      post_processing,
     const std::string_view                                name,
@@ -391,7 +511,7 @@ auto Scene_views::create_viewport_scene_view(
         viewport_config_data,
         m_app_context,
         rendergraph,
-        name,
+        make_unique_settings_key(name),
         nullptr, // no ini for viewport windows for now
         scene_root,
         camera,
@@ -404,23 +524,7 @@ auto Scene_views::create_viewport_scene_view(
         m_viewport_scene_views.push_back(new_viewport);
     }
 
-    // The shadow render node also owns the view's Light_projections (the light
-    // UBO slot assignment the forward pass shades with), so it is created even
-    // when the preset has shadows disabled: it then allocates no shadow render
-    // passes and only runs the slot / projection pass.
-    {
-        const auto shadow_render_node = app_rendering.create_shadow_node_for_scene_view(
-            graphics_device,
-            rendergraph,
-            app_settings,
-            *new_viewport.get()
-        );
-        rendergraph.connect(
-            erhe::rendergraph::Rendergraph_node_key::shadow_maps,
-            shadow_render_node.get(),
-            new_viewport.get()
-        );
-    }
+    update_shadow_node(*new_viewport);
 
     std::shared_ptr<erhe::rendergraph::Rendergraph_node> viewport_producer;
     if (enable_post_processing) {
@@ -709,7 +813,7 @@ auto Scene_views::open_new_viewport_scene_view(
     const std::shared_ptr<Scene_root>&                    scene_root
 ) -> std::shared_ptr<Viewport_scene_view>
 {
-    const std::string name = fmt::format("Viewport_scene_view {}", m_viewport_scene_views.size());
+    const std::string name = make_viewport_scene_view_name();
 
     const int msaa_sample_count = m_app_context.app_settings->graphics.current_graphics_preset.msaa_sample_count;
     // The scene is bound even when it has no camera to look through: the
@@ -722,7 +826,6 @@ auto Scene_views::open_new_viewport_scene_view(
         *m_app_context.graphics_device,
         *m_app_context.rendergraph,
         *m_app_context.imgui_windows,
-        *m_app_context.app_rendering,
         *m_app_context.app_settings,
         *m_app_context.post_processing,
         name,
@@ -747,7 +850,7 @@ void Scene_views::open_new_viewport_scene_view_node()
     const std::shared_ptr<Scene_root>          scene_root = source ? source->get_scene_root() : std::shared_ptr<Scene_root>{};
     const std::shared_ptr<erhe::scene::Camera> camera     = source ? source->get_camera()     : std::shared_ptr<erhe::scene::Camera>{};
 
-    const std::string name              = fmt::format("Viewport_scene_view {}", m_viewport_scene_views.size());
+    const std::string name              = make_viewport_scene_view_name();
     const int         msaa_sample_count = m_app_context.app_settings->graphics.current_graphics_preset.msaa_sample_count;
 
     std::shared_ptr<erhe::rendergraph::Rendergraph_node> rendergraph_output_node{};
@@ -756,7 +859,6 @@ void Scene_views::open_new_viewport_scene_view_node()
         *m_app_context.graphics_device,
         *m_app_context.rendergraph,
         *m_app_context.imgui_windows,
-        *m_app_context.app_rendering,
         *m_app_context.app_settings,
         *m_app_context.post_processing,
         name,
@@ -924,14 +1026,13 @@ auto Scene_views::open_four_view() -> Four_view*
     const int msaa_sample_count = m_app_context.app_settings->graphics.current_graphics_preset.msaa_sample_count;
     std::array<std::string, Four_view::axis_count> window_titles;
     for (std::size_t i = 0; i < Four_view::axis_count; ++i) {
-        const std::string name = fmt::format("Viewport_scene_view {}", m_viewport_scene_views.size());
+        const std::string name = make_viewport_scene_view_name();
         std::shared_ptr<erhe::rendergraph::Rendergraph_node> rendergraph_output_node{};
         std::shared_ptr<Viewport_scene_view> viewport_scene_view = create_viewport_scene_view(
             m_viewport_config_data,
             *m_app_context.graphics_device,
             *m_app_context.rendergraph,
             *m_app_context.imgui_windows,
-            *m_app_context.app_rendering,
             *m_app_context.app_settings,
             *m_app_context.post_processing,
             name,

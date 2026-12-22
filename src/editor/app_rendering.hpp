@@ -171,12 +171,11 @@ public:
     [[nodiscard]] auto get_all_shadow_nodes    () -> const std::vector<std::shared_ptr<Shadow_render_node>>&;
     [[nodiscard]] auto is_capturing            () const -> bool;
 
-    // Drop the Shadow_render_node from m_all_shadow_render_nodes. Caller
-    // is expected to be Scene_builder_viewport_resources_operation's undo
-    // path tearing down a Viewport_scene_view: the only other shared_ptr
-    // owner is that operation, so dropping ours lets the node's destructor
-    // unregister it from the Rendergraph. Returns true if a matching entry
-    // was found and erased.
+    // Drops the node from m_all_shadow_render_nodes. The caller lets go of its
+    // own reference: the node then leaves the rendergraph at once and is
+    // destroyed when no frame in flight names it. A viewport's node is
+    // created and destroyed by Scene_views::update_shadow_node(). Returns
+    // true if a matching entry was found and erased.
     auto destroy_shadow_node(const std::shared_ptr<Shadow_render_node>& shadow_render_node) -> bool;
 
     void trigger_capture            ();

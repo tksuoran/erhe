@@ -16,6 +16,53 @@ Editor-specific render graph nodes that extend `erhe::rendergraph` for shadow ma
 
 - **`Scene_image_capture`**, **`Scene_image_view`**, **`Scene_image_readback_node`** (`src/editor/scene/scene_image_capture.hpp`) -- the offscreen scene render behind the MCP tool `render_scene_image`; see "Scene image capture" below.
 
+## Viewport windows and scenes
+
+`Scene_views` owns the viewport windows, their `Viewport_scene_view`s and the
+nodes of each view's chain (shadow, post-processing, overlay, overdraw). It
+keeps these rules:
+
+- A viewport that shows a scene has a `Shadow_render_node`; an empty one has
+  none. `Viewport_scene_view::set_scene_root()` calls
+  `Scene_views::update_shadow_node()` at every bind and unbind, and
+  `create_viewport_scene_view()` calls it for a new view, so no code that
+  binds a scene handles the node itself. A new node takes the graphics preset
+  in effect; a preset change reaches the nodes that exist.
+- Creating the node records into the frame's upload command buffer. A bind in
+  the ImGui phase (the Scene and Camera dialog) has none: it queues the update
+  with `Imgui_windows::queue()`, which runs at the start of the next prepare
+  phase, before that frame's shadow and view preparation.
+- A closing scene takes its viewport windows with it
+  (`close_viewports_of_scene()`, called by the scene close and by the undo of
+  Open scene): its four views end, and the windows that showed it and every
+  other empty window are destroyed with their views and nodes. Windows of
+  other open scenes stay as they are.
+- One viewport window always remains. When no window of the desktop window
+  host shows a scene, one empty window stays: a visible one before a hidden
+  one, then the lowest slot. The next scene opened is shown in it. It keeps
+  its view and post-processing textures.
+- A window's close button hides the window; the window keeps its scene, and
+  its shadow node with it.
+- A destroyed window leaves the saved window state, so a restart restores the
+  windows that were open at exit only. A restored window is empty until a
+  scene binds to it. A new window takes the lowest free slot and with it the
+  dock place the layout has for that slot.
+- A destroyed view's settings entry keeps its visual style for the next view
+  of the same name and forgets its scene and camera
+  (`Scene_view::close_settings()`). Live views have distinct settings keys:
+  `create_viewport_scene_view()` numbers a name that is in use.
+
+Destruction happens in the prepare phase, outside ImGui iteration. The nodes
+leave the rendergraph at once and are destroyed when no frame in flight names
+them; their textures go through the device's deferred release.
+`destroy_viewport_scene_view()` broadcasts the destroyed view
+(`Hover_scene_view_message::destroyed_scene_view`), and whoever keeps a
+`Scene_view` pointer drops it there.
+
+MCP `get_viewports` reports `has_shadow_node` per window.
+`mcp_server_tests` checks the rules
+(`scene_close_closes_its_viewports_and_keeps_one_empty_without_shadow_node`).
+
 ## Scene image capture
 
 `render_scene_image` renders a scene through an explicit camera into render

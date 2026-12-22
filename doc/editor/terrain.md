@@ -1042,7 +1042,7 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
   and `pop_shader_debug`, the Paint tool's debug view toggle), the
   viewport's constructor after the restored settings, `set_scene_root()`
   (a scene resolved at startup, the Scene and Camera dialog, MCP, a
-  repurposed empty viewport, the unbinding of a closing or undone scene)
+  repurposed empty viewport, the close of a scene or the undo of its opening)
   and the headset's scene attach. `Scene_views::destroy_viewport_scene_view()`
   calls `close_terrain_walkability_view()`, which takes the view out for
   good. A `render_scene_image` capture is a view of its request's mode

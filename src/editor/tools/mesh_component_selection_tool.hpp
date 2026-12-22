@@ -785,6 +785,8 @@ private:
     // by the Clear button: an explicit clear must be authoritative even while a
     // just-released gesture's final scan is still completing a few frames later.
     void cancel_pending_scans();
+    // A gesture made in the view being destroyed ends without a commit.
+    void on_scene_view_destroyed(const Scene_view* destroyed_scene_view);
     // Component under the pointer for the active mode, resolved from the
     // content Hover_entry. Edge fields hold the picked edge's vertex pair.
     class Pick_result

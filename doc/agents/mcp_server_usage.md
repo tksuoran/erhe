@@ -608,7 +608,8 @@ camera_z_far, ...}]}`. `render_width` / `render_height` are the size of the
 image the viewport renders (a window's content render target; the headset's
 per-view swapchain image). A window entry adds `x, y, width, height`, the
 rectangle the image occupies in the editor window (top-left origin, the
-pixel space of a `capture_screenshot` PNG and of the UI-driving tools). A
+pixel space of a `capture_screenshot` PNG and of the UI-driving tools), and
+`has_shadow_node`, true while the window shows a scene. A
 headset entry adds `active, view_count, multiview, views [{width, height}],
 color_format`.
 

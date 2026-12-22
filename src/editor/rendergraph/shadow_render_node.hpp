@@ -124,16 +124,12 @@ class Shadow_render_node : public erhe::rendergraph::Rendergraph_node
 {
 public:
     Shadow_render_node(
-        erhe::graphics::Device&         graphics_device,
-        erhe::graphics::Command_buffer& init_command_buffer,
-        erhe::rendergraph::Rendergraph& rendergraph,
-        App_context&                    context,
-        Scene_view&                     scene_view,
-        int                             resolution,
-        int                             light_count,
-        int                             depth_bits,
-        int                             point_resolution,
-        int                             point_light_count
+        erhe::graphics::Device&          graphics_device,
+        erhe::graphics::Command_buffer&  init_command_buffer,
+        erhe::rendergraph::Rendergraph&  rendergraph,
+        App_context&                     context,
+        Scene_view&                      scene_view,
+        const Shadow_node_configuration& configuration
     );
     ~Shadow_render_node() noexcept override;
 

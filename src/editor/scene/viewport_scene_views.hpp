@@ -30,7 +30,6 @@ namespace editor {
 
 class App_context;
 class App_message_bus;
-class App_rendering;
 class Four_view;
 class App_settings;
 class Post_processing;
@@ -84,7 +83,6 @@ public:
         erhe::graphics::Device&                               graphics_device,
         erhe::rendergraph::Rendergraph&                       rendergraph,
         erhe::imgui::Imgui_windows&                           imgui_windows,
-        App_rendering&                                        app_rendering,
         App_settings&                                         app_settings,
         Post_processing&                                      post_processing,
         std::string_view                                      name,
@@ -114,15 +112,22 @@ public:
     // startup script's scene created its viewport) are left alone.
     void restore_persistent_viewport_windows();
 
-    // Unbind every viewport scene view showing the given scene (closing it):
-    // clears the scene root and the camera reference (which would otherwise
-    // keep the closed scene's content alive). The viewport windows stay open,
-    // now empty, and persist through the window-state save.
-    void unbind_views_from_scene(const std::shared_ptr<Scene_root>& scene_root);
+    // Main thread, M2: the scene closes (or its Open scene is undone). Its
+    // four views end, and the viewport windows showing it and the empty ones
+    // are destroyed with their views. One window always remains: when none
+    // shows another scene, one of them stays, empty. See
+    // doc/editor/rendergraph.md "Viewport windows and scenes".
+    void close_viewports_of_scene(const std::shared_ptr<Scene_root>& scene_root);
+
+    // The owner of the rule "a viewport showing a scene has a shadow render
+    // node, an empty one has none" (doc/editor/rendergraph.md "Viewport
+    // windows and scenes"). Main thread; Viewport_scene_view::set_scene_root()
+    // calls it at every bind and unbind.
+    void update_shadow_node(Viewport_scene_view& viewport_scene_view);
 
     // Issue #265 follow-up: opening a viewport for a scene first repurposes an
-    // existing viewport window that shows no scene (e.g. the always-present
-    // empty first viewport), binding the scene and camera to its live scene
+    // existing viewport window that shows no scene (e.g. the one
+    // a scene close leaves), binding the scene and camera to its live scene
     // view instead of creating a new window. The repurposed window is brought
     // to the front (its dock tab selected): an empty viewport is often a
     // background tab behind another viewport, and a scene bound there would
@@ -152,19 +157,15 @@ public:
     [[nodiscard]] auto find_four_view(const erhe::scene::Camera* camera) const -> Four_view*;
     [[nodiscard]] auto get_four_views() const -> const std::vector<std::unique_ptr<Four_view>>&;
 
-    // Tear-down API for Scene_builder_viewport_resources_operation::undo.
-    // Removes the viewport (and its matching post_processing_node, if
-    // any) from the tracked collections; once the caller releases its
-    // own shared_ptr the destructors fire and the rendergraph nodes
-    // unregister themselves. destroy_viewport_scene_view also clears
-    // any cached hover / last references that still point at the
-    // viewport so the dangling raw pointer in those weak_ptrs is
-    // cleaned up cleanly.
-    void destroy_viewport_scene_view(
-        const std::shared_ptr<Viewport_scene_view>&  viewport_scene_view,
-        const std::shared_ptr<Post_processing_node>& post_processing_node
-    );
-    void destroy_viewport_window(const std::shared_ptr<Viewport_window>& viewport_window);
+    // Tear-down, main thread and outside ImGui iteration; null does nothing.
+    // destroy_viewport_scene_view() releases the view with every rendergraph
+    // node of its chain (shadow, post-processing, overlay, overdraw) and
+    // clears the cached references to it; the nodes leave the rendergraph
+    // when the caller releases its own shared_ptr and are destroyed once no
+    // frame in flight names them. destroy_viewport_window() takes the last
+    // reference to the window and saves the open state without it.
+    void destroy_viewport_scene_view(const std::shared_ptr<Viewport_scene_view>& viewport_scene_view);
+    void destroy_viewport_window    (std::shared_ptr<Viewport_window> viewport_window);
 
     void erase(Viewport_scene_view* viewport_scene_view);
 
@@ -212,6 +213,19 @@ public:
     [[nodiscard]] auto get_viewport_scene_views() const -> const std::vector<std::shared_ptr<Viewport_scene_view>>&;
 
 private:
+    // "Viewport_scene_view N" with the lowest N no live view uses: the name is
+    // the view's settings key.
+    [[nodiscard]] auto make_viewport_scene_view_name() const -> std::string;
+    [[nodiscard]] auto is_settings_key_in_use(std::string_view key) const -> bool;
+    // The name, numbered while a live view uses it: a view with the key of
+    // another one would take over that view's saved scene and camera.
+    [[nodiscard]] auto make_unique_settings_key(std::string_view name) const -> std::string;
+
+    // The window close_viewports_of_scene() keeps when no window of the
+    // desktop window host shows a scene: of the visible ones, else of all,
+    // the lowest slot. Null when a window shows a scene.
+    [[nodiscard]] auto find_remaining_empty_window() const -> std::shared_ptr<Viewport_window>;
+
     // Camera to show when binding a scene to a viewport: a selected camera
     // living in the scene, else the scene's first selectable camera, else null.
     [[nodiscard]] auto choose_camera_for_scene(const std::shared_ptr<Scene_root>& scene_root) const -> std::shared_ptr<erhe::scene::Camera>;

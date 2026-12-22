@@ -86,8 +86,9 @@ orthographic camera sits at `focus + axis * distance` looking at the focus.
 `Scene_views` owns the four views. `Four_view` refers to its scene and
 cameras by `weak_ptr` and follows them through tokens it owns, so a four view
 keeps nothing of its scene alive and leaves no observer behind.
-`Scene_views::unbind_views_from_scene()` (the scene close path) destroys the
-four views of the closing scene; their windows remain as empty viewports. A
+`Scene_views::close_viewports_of_scene()` (the scene close path) destroys the
+four views of the closing scene, then their windows (`doc/editor/rendergraph.md`
+"Viewport windows and scenes"). A
 camera removed from the scene (it stays alive in the undo history) is skipped
 by placement until an undo returns it.
 

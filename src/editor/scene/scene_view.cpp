@@ -136,25 +136,7 @@ Scene_view::Scene_view(
 
     m_collect_callback_id = m_editor_settings_store->register_collect_callback(
         [this](Editor_settings_config&, User_state_config& user_state_out) {
-            auto j = std::find_if(
-                user_state_out.scene_views.begin(),
-                user_state_out.scene_views.end(),
-                [this](const Scene_view_settings& entry) {
-                    return entry.name == m_settings_key;
-                }
-            );
-            if (j == user_state_out.scene_views.end()) {
-                Scene_view_settings new_entry{};
-                new_entry.name = m_settings_key;
-                user_state_out.scene_views.push_back(std::move(new_entry));
-                j = std::prev(user_state_out.scene_views.end());
-            }
-            m_debug_visualizations.write_config(j->debug_visualizations);
-            j->viewport_config = m_viewport_config;
-            // Virtual: dispatches to Viewport_scene_view to add camera /
-            // shader_debug / renderer_choice. Safe here because the callback
-            // runs per frame, long after construction.
-            write_scene_and_camera_settings(j->scene_and_camera);
+            write_settings(user_state_out);
         }
     );
 
@@ -163,6 +145,45 @@ Scene_view::Scene_view(
     if (i == user_state.scene_views.end()) {
         m_editor_settings_store->touch();
     }
+}
+
+void Scene_view::write_settings(User_state_config& user_state) const
+{
+    auto i = std::find_if(
+        user_state.scene_views.begin(),
+        user_state.scene_views.end(),
+        [this](const Scene_view_settings& entry) {
+            return entry.name == m_settings_key;
+        }
+    );
+    if (i == user_state.scene_views.end()) {
+        Scene_view_settings new_entry{};
+        new_entry.name = m_settings_key;
+        user_state.scene_views.push_back(std::move(new_entry));
+        i = std::prev(user_state.scene_views.end());
+    }
+    m_debug_visualizations.write_config(i->debug_visualizations);
+    i->viewport_config = m_viewport_config;
+    // Virtual: dispatches to Viewport_scene_view to add camera /
+    // shader_debug / renderer_choice. Safe here because this runs long
+    // after construction.
+    write_scene_and_camera_settings(i->scene_and_camera);
+}
+
+void Scene_view::close_settings()
+{
+    if (!m_collect_callback_id.has_value()) {
+        return;
+    }
+    write_settings(m_editor_settings_store->get_user_state());
+    m_editor_settings_store->unregister_collect_callback(m_collect_callback_id.value());
+    m_collect_callback_id.reset();
+    for (Scene_view_settings& entry : m_editor_settings_store->get_user_state().scene_views) {
+        if (entry.name == m_settings_key) {
+            entry.scene_and_camera = Scene_and_camera_settings{};
+        }
+    }
+    m_editor_settings_store->touch();
 }
 
 Scene_view::~Scene_view() noexcept

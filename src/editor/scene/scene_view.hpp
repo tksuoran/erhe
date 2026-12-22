@@ -40,6 +40,8 @@ namespace erhe::scene_renderer {
     enum class Shader_debug : uint16_t;
 }
 
+struct User_state_config;
+
 namespace editor {
 
 enum class Overdraw_mode : unsigned int; // scene/viewport_render_state.hpp
@@ -203,12 +205,15 @@ public:
     // label per-view diagnostics.
     [[nodiscard]] auto get_settings_key() const -> const std::string& { return m_settings_key; }
 
-    void set_scene_root    (const std::shared_ptr<Scene_root>& scene_root);
+    virtual void set_scene_root(const std::shared_ptr<Scene_root>& scene_root);
     // Main thread, at each change of the view's shader debug mode or scene: the view is counted in its scene's
     // Terrain_system while it shows Terrain Walkability (doc/editor/terrain.md "Walkability").
     void update_terrain_walkability_view();
     // Main thread, when the view is closed: it leaves the count for good.
     void close_terrain_walkability_view();
+    // Main thread, when the view is closed: it writes its settings a last time. Its entry keeps the visual style for
+    // the next view of the same name and forgets the scene and camera, so that view is not bound to them.
+    void close_settings();
     [[nodiscard]] auto get_scene_root        () const -> std::shared_ptr<Scene_root>;
     [[nodiscard]] auto get_reverse_depth     () const -> bool;
     [[nodiscard]] auto get_depth_range       () const -> erhe::math::Depth_range;
@@ -386,6 +391,8 @@ protected:
     // directly from m_pending_scene_and_camera in each class's constructor to
     // avoid calling a virtual from a base constructor.
     virtual void write_scene_and_camera_settings(Scene_and_camera_settings& out) const;
+    // This view's settings entry, added when missing.
+    void write_settings(User_state_config& user_state) const;
     // Resolves the staged names to live objects. Returns false while the named
     // scene is not yet loaded, so the caller retries on a later frame.
     virtual auto resolve_pending_scene_and_camera() -> bool;
