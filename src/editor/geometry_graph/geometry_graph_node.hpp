@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_payload.hpp"
 #include "editor_item_bits.hpp"
 #include "graph_editor/graph_editor_node.hpp"
+#include "graph_editor/preview_texture_size.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
 
 #include <glm/gtc/quaternion.hpp>
@@ -235,12 +236,13 @@ public:
     // around Y - paused while dragging. Persists so the model stops in place
     // when the interaction ends.
     [[nodiscard]] auto get_preview_orientation() const -> const glm::quat&;
-    // The render-target resolution matching the preview's latest on-canvas
-    // display size (recorded zoom-scaled in draw_preview), quantized to
-    // powers of two in [64, 512] so zooming does not thrash reallocations.
-    // update_node_previews() recreates the texture when this changes, so a
-    // zoomed-in node gets a sharper render instead of upscaling.
+    // Set by the latest draw_preview() (graph_editor/preview_texture_size.hpp).
     [[nodiscard]] auto get_preview_desired_texture_size() const -> int;
+    [[nodiscard]] auto get_preview_display_size() const -> float; // framebuffer pixels, 0 before the first draw
+    [[nodiscard]] auto get_preview_visibility() const -> Preview_visibility;
+    // Frames update_node_previews() has passed over a preview that needs a render.
+    [[nodiscard]] auto get_preview_wait_frame_count() const -> int;
+    void set_preview_wait_frame_count(int frame_count);
 
 protected:
     // Removes every pin and payload slot; the pins must have no links.
@@ -290,6 +292,9 @@ protected:
     bool                                        m_preview_needs_render{false};
     glm::quat                                   m_preview_orientation{1.0f, 0.0f, 0.0f, 0.0f};
     int                                         m_preview_requested_size{128}; // set by draw_preview()
+    float                                       m_preview_display_size{0.0f};  // set by draw_preview()
+    Preview_visibility                          m_preview_visibility{Preview_visibility::visible}; // set by draw_preview()
+    int                                         m_preview_wait_frame_count{0};
 };
 
 }

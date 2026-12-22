@@ -596,6 +596,26 @@ auto Geometry_graph_node::get_preview_desired_texture_size() const -> int
     return m_preview_requested_size;
 }
 
+auto Geometry_graph_node::get_preview_display_size() const -> float
+{
+    return m_preview_display_size;
+}
+
+auto Geometry_graph_node::get_preview_visibility() const -> Preview_visibility
+{
+    return m_preview_visibility;
+}
+
+auto Geometry_graph_node::get_preview_wait_frame_count() const -> int
+{
+    return m_preview_wait_frame_count;
+}
+
+void Geometry_graph_node::set_preview_wait_frame_count(const int frame_count)
+{
+    m_preview_wait_frame_count = frame_count;
+}
+
 void Geometry_graph_node::draw_preview(App_context& context)
 {
     // Display geometry laid out in the zoomed node content, so the
@@ -612,7 +632,8 @@ void Geometry_graph_node::draw_preview(App_context& context)
     const float  canvas_size = graph_fit_square();
     const ImRect box         = graph_box(ImVec2{canvas_size, canvas_size});
     const float  size        = box.GetWidth();
-    graph_update_preview_size(
+    m_preview_display_size = size;
+    m_preview_visibility   = graph_update_preview_size(
         m_preview_requested_size,
         box,
         m_preview_texture ? m_preview_texture->get_width() : 0,
@@ -631,7 +652,7 @@ void Geometry_graph_node::draw_preview(App_context& context)
             .uv0               = context.imgui_renderer->get_rtt_uv0(),
             .uv1               = context.imgui_renderer->get_rtt_uv1(),
             .filter            = erhe::graphics::Filter::linear,
-            .mipmap_mode       = erhe::graphics::Sampler_mipmap_mode::not_mipmapped,
+            .mipmap_mode       = erhe::graphics::Sampler_mipmap_mode::linear,
             .debug_label       = "Geometry_graph_node preview"
         }
     );

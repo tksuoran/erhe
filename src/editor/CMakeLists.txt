@@ -768,6 +768,8 @@ erhe_target_sources_grouped(
     preview/brush_preview.hpp
     preview/material_preview.cpp
     preview/material_preview.hpp
+    preview/preview_texture_pool.cpp
+    preview/preview_texture_pool.hpp
     preview/scene_preview.cpp
     preview/scene_preview.hpp
     quad_view.cpp

@@ -35,6 +35,7 @@
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "preview/brush_preview.hpp"
+#include "preview/preview_texture_pool.hpp"
 #include "geometry_graph/nodes/sdf_function_node.hpp"
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
@@ -2024,69 +2025,8 @@ void Geometry_graph_window::update_node_previews()
         }
         m_preview_edge_lines_snapshot_valid = true;
     }
-    int budget = 2;
-    const auto render_graph_previews = [this, &budget, edge_lines](const std::shared_ptr<Graph_mesh>& graph_mesh) {
-        if (!graph_mesh) {
-            return;
-        }
-        visit_shown_nodes(graph_mesh->nodes(), [this, &budget, edge_lines](Geometry_graph_node& node) {
-            if (budget <= 0) {
-                return;
-            }
-            const bool is_sdf = !node.get_preview_primitive() && node.get_preview_sdf().input;
-            if (!node.get_preview_primitive() && !is_sdf) {
-                return;
-            }
-            if (is_sdf && ((m_app_context.sdf_raymarch_renderer == nullptr) || (node.get_preview_sdf_status() != Sdf_raymarch_status::ready))) {
-                return; // the node shows its warning instead
-            }
-            // The render-target resolution follows the preview's on-canvas
-            // display size (zoom-scaled, quantized) so a zoomed-in node is
-            // rendered sharp instead of upscaled; a size change forces a
-            // re-render even when the geometry is unchanged.
-            const int                                size_pixels = node.get_preview_desired_texture_size();
-            std::shared_ptr<erhe::graphics::Texture> texture     = node.get_preview_texture();
-            const bool wrong_size = !texture || (texture->get_width() != size_pixels);
-            if (!node.preview_needs_render() && !wrong_size) {
-                return;
-            }
-            if (wrong_size) {
-                node.set_preview_texture(
-                    std::make_shared<erhe::graphics::Texture>(
-                        *m_app_context.graphics_device,
-                        erhe::graphics::Texture_create_info{
-                            .device      = *m_app_context.graphics_device,
-                            .usage_mask  =
-                                erhe::graphics::Image_usage_flag_bit_mask::color_attachment |
-                                erhe::graphics::Image_usage_flag_bit_mask::sampled |
-                                erhe::graphics::Image_usage_flag_bit_mask::transfer_src |
-                                erhe::graphics::Image_usage_flag_bit_mask::transfer_dst,
-                            .type        = erhe::graphics::Texture_type::texture_2d,
-                            .pixelformat = erhe::dataformat::Format::format_8_vec4_unorm,
-                            .use_mipmaps = true,
-                            .width       = size_pixels,
-                            .height      = size_pixels,
-                            .debug_label = "Geometry graph node preview"
-                        }
-                    )
-                );
-            }
-            // Headlight shading: N.V-dimmed neutral look (reads curvature
-            // better than the brush preview material). Orientation is the
-            // node's persistent arcball / hover-spin orientation.
-            if (is_sdf) {
-                static_cast<void>(m_app_context.sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, node.get_preview_texture(), node.get_preview_sdf(), node.get_preview_orientation()));
-            } else {
-                m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, node.get_preview_texture(), 0, node.get_preview_primitive(), {}, node.get_preview_orientation(), true, edge_lines);
-            }
-            node.clear_preview_needs_render();
-            --budget;
-        });
-    };
-    // The currently edited graph first (it may be a library orphan), then
-    // every scene's Graph_mesh assets (previews may be enabled on graphs
-    // edited by other window instances).
-    render_graph_previews(m_graph_mesh);
+    m_preview_candidates.clear();
+    collect_preview_candidates(m_graph_mesh); // may be a library orphan, unreachable below
     if (m_app_context.app_scenes != nullptr) {
         for (const std::shared_ptr<Scene_root>& scene_root : m_app_context.app_scenes->get_scene_roots()) {
             const std::shared_ptr<Content_library> content_library = scene_root->get_content_library();
@@ -2095,11 +2035,89 @@ void Geometry_graph_window::update_node_previews()
             }
             for (const std::shared_ptr<Graph_mesh>& graph_mesh : content_library->get_all<Graph_mesh>()) {
                 if (graph_mesh != m_graph_mesh) {
-                    render_graph_previews(graph_mesh);
+                    collect_preview_candidates(graph_mesh);
                 }
             }
         }
     }
+    if (m_preview_candidates.empty()) {
+        return;
+    }
+    constexpr std::size_t budget = 2;
+    const std::size_t render_count = std::min(budget, m_preview_candidates.size());
+    std::partial_sort(
+        m_preview_candidates.begin(),
+        m_preview_candidates.begin() + static_cast<std::ptrdiff_t>(render_count),
+        m_preview_candidates.end(),
+        [](const Preview_candidate& lhs, const Preview_candidate& rhs) -> bool {
+            return (lhs.order != rhs.order) ? (lhs.order < rhs.order) : (lhs.urgency > rhs.urgency);
+        }
+    );
+    for (std::size_t i = 0, end = m_preview_candidates.size(); i < end; ++i) {
+        Geometry_graph_node& node = *m_preview_candidates[i].node;
+        if (i < render_count) {
+            render_node_preview(node, edge_lines);
+            node.set_preview_wait_frame_count(0);
+        } else {
+            node.set_preview_wait_frame_count(node.get_preview_wait_frame_count() + 1);
+        }
+    }
+    m_app_context.brush_preview->set_color_texture({}); // or the texture could not return to the pool
+}
+
+void Geometry_graph_window::collect_preview_candidates(const std::shared_ptr<Graph_mesh>& graph_mesh)
+{
+    if (!graph_mesh) {
+        return;
+    }
+    // A preview passed over for this long goes before every other but the hovered one, so none starves.
+    constexpr int overdue_frame_count = 30;
+    visit_shown_nodes(graph_mesh->nodes(), [this](Geometry_graph_node& node) {
+        if (!node.has_preview()) {
+            return;
+        }
+        const bool is_sdf = !node.get_preview_primitive();
+        if (is_sdf && ((m_app_context.sdf_raymarch_renderer == nullptr) || (node.get_preview_sdf_status() != Sdf_raymarch_status::ready))) {
+            return; // the node shows its warning instead
+        }
+        const std::shared_ptr<erhe::graphics::Texture>& texture = node.get_preview_texture();
+        const int current_size = texture ? texture->get_width() : 0;
+        const int desired_size = node.get_preview_desired_texture_size();
+        if (!node.preview_needs_render() && (current_size == desired_size)) {
+            return;
+        }
+        const int   wait_frame_count = node.get_preview_wait_frame_count();
+        const float stretch          = node.get_preview_display_size() / static_cast<float>(std::max(current_size, 1));
+        if (node.is_hovered_in_editor()) {
+            m_preview_candidates.push_back(Preview_candidate{&node, Preview_render_order::hovered, 0.0f});
+        } else if (wait_frame_count >= overdue_frame_count) {
+            m_preview_candidates.push_back(Preview_candidate{&node, Preview_render_order::overdue, static_cast<float>(wait_frame_count)});
+        } else if (desired_size > current_size) {
+            m_preview_candidates.push_back(Preview_candidate{&node, Preview_render_order::grow, stretch});
+        } else if (desired_size == current_size) {
+            m_preview_candidates.push_back(Preview_candidate{&node, Preview_render_order::content, static_cast<float>(wait_frame_count)});
+        } else {
+            m_preview_candidates.push_back(Preview_candidate{&node, Preview_render_order::shrink, static_cast<float>(wait_frame_count)});
+        }
+    });
+}
+
+void Geometry_graph_window::render_node_preview(Geometry_graph_node& node, const Preview_edge_lines_config* const edge_lines)
+{
+    const int                                size_pixels = node.get_preview_desired_texture_size();
+    std::shared_ptr<erhe::graphics::Texture> target      = node.get_preview_texture();
+    if (!target || (target->get_width() != size_pixels)) {
+        target = m_app_context.preview_texture_pool->acquire(Preview_texture_key{.size = size_pixels});
+    }
+    if (node.get_preview_primitive()) {
+        // Headlight shading: N.V-dimmed neutral look (reads curvature better than the brush preview material).
+        m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, target, 0, node.get_preview_primitive(), {}, node.get_preview_orientation(), true, edge_lines);
+    } else if (!m_app_context.sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, target, node.get_preview_sdf(), node.get_preview_orientation())) {
+        prepare_sdf_preview(node); // the content of the target is undefined: the node keeps what it shows
+        return;
+    }
+    node.set_preview_texture(target);
+    node.clear_preview_needs_render();
 }
 
 void Geometry_graph_window::process_node_push_requests()

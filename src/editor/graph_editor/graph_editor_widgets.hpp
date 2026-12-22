@@ -1,5 +1,6 @@
 #pragma once
 
+#include "graph_editor/preview_texture_size.hpp"
 #include "windows/item_reference.hpp"
 
 #include <imgui/imgui.h>
@@ -66,7 +67,7 @@ void graph_wrapped_text(const ImVec4& color, const char* text);
 // units outside the canvas).
 [[nodiscard]] auto graph_box(ImVec2 size) -> ImRect;
 // Sets requested_size for the preview box from its screen size and the canvas clip rectangle (current_texture_size 0 = none yet).
-void graph_update_preview_size(int& requested_size, const ImRect& box, int current_texture_size, int max_size);
+auto graph_update_preview_size(int& requested_size, const ImRect& box, int current_texture_size, int max_size) -> Preview_visibility;
 // Width of the content area in canvas units.
 [[nodiscard]] auto graph_content_width() -> float;
 // Edge of the largest square preview that fits the remaining content area, in canvas units.

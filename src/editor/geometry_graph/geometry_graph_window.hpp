@@ -404,10 +404,27 @@ private:
     // node removed).
     void process_node_push_requests();
 
-    // Renders pending per-node preview thumbnails (Graph_mesh assets with
-    // node previews enabled) into per-node textures via Brush_preview, a
-    // few per frame. Called from update_evaluation().
+    // The order in which update_node_previews() spends its budget.
+    enum class Preview_render_order : unsigned int
+    {
+        hovered,
+        overdue,
+        grow,
+        content, // the size is right, the picture is not
+        shrink
+    };
+    class Preview_candidate
+    {
+    public:
+        Geometry_graph_node* node{nullptr};
+        Preview_render_order order{Preview_render_order::shrink};
+        float                urgency{0.0f}; // the largest first within one order
+    };
+
+    // Renders a few pending node previews per frame; called from update_evaluation().
     void update_node_previews();
+    void collect_preview_candidates(const std::shared_ptr<Graph_mesh>& graph_mesh);
+    void render_node_preview(Geometry_graph_node& node, const Preview_edge_lines_config* edge_lines);
 
     // Compiles the raymarch program of a node's fresh sdf_function thumbnail (main thread).
     void prepare_sdf_preview(Geometry_graph_node& node);
@@ -463,6 +480,7 @@ private:
     // a re-render on every cached preview (see update_node_previews).
     Preview_edge_lines_config                         m_preview_edge_lines_snapshot{};
     bool                                              m_preview_edge_lines_snapshot_valid{false};
+    std::vector<Preview_candidate>                    m_preview_candidates; // scratch of update_node_previews()
     // Graph-hover -> scene highlight state (see record_canvas_hover()).
     std::weak_ptr<erhe::scene::Node>                  m_canvas_hovered_scene_node;
     bool                                              m_canvas_hover_fresh{false};

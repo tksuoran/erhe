@@ -102,7 +102,7 @@ the evaluation worker.
 **Node previews.** With "Show node previews" on, the evaluation worker builds
 each evaluated node's thumbnail input when the graph is resident ("Residency" below), `take_preview()` moves it to the live
 node when the run finishes and arms a render, and
-`Geometry_graph_window::update_node_previews()` renders at most two armed
+`Geometry_graph_window::update_node_previews()` renders at most two
 thumbnails per frame into the node's texture, which the node draws under its
 content and tumbles on drag or hover. A node whose output 0 is an
 `sdf_function` shows its function raymarched by `Sdf_raymarch_renderer`
@@ -124,6 +124,32 @@ parameter block capacity, a tree with no GLSL form
 failed compile shows a warning in place of the thumbnail, and nothing is
 compiled for the first two; `Geometry_graph_node::get_warnings()` reports it too, so it
 reaches `get_geometry_graph`.
+
+`draw_preview()` requests the texture size: a power of two from 64 to 2048
+that is not below the displayed size, with hysteresis when it shrinks, and at
+most 256 outside the canvas (`graph_editor/preview_texture_size.hpp`). A
+thumbnail renders when its size or its content changed, in this order: the
+hovered node, a node passed over for 30 frames, nodes that grow (the most
+stretched first), nodes with new content, nodes that shrink. The node shows
+its old texture until the new one is rendered. Both renderers generate every
+mip level of the texture, and the canvas samples it with mipmaps.
+
+The textures come from `Preview_texture_pool` (`preview/preview_texture_pool.hpp`),
+one pool for both graph editors, keyed by size and format:
+
+- `acquire()` returns a `shared_ptr` whose deleter gives the texture back to
+  the pool. The node, the texture references of the ImGui frames and any
+  other holder keep it lent, so it is free when the last of them, usually the
+  render thread, lets go.
+- That happens at the earliest while a later frame than the last one that
+  samples it is rendered, so the upload command buffer that renders into it
+  again is submitted after every use of the old picture, and the barriers
+  before the render pass and before each mip level wait for the shader reads.
+- `Preview_texture_pool::update()` takes the returned textures in once per
+  frame on the main thread, which is where a texture is destroyed. Free ones
+  are kept up to 64 MiB, the largest dropped first, and none while no graph is
+  shown.
+- `Brush_preview` lets go of its render target after the thumbnails of a frame.
 
 **Residency.** Only a graph shown in the editor keeps its previews and
 intermediate payloads (user, 2026-12-12: "release intermediate resources when
@@ -152,7 +178,9 @@ published output mesh. `Geometry_graph_residency` decides:
   subgraph released a payload is itself restored.
 
 MCP `get_geometry_graph_memory` reports what each graph holds without holding
-it, and how many of the payloads are in subgraphs (`inner_payload_count`). The gate is `scripts/geometry_nodes_smoke_test.py --only residency`.
+it, and how many of the payloads are in subgraphs (`inner_payload_count`). For a shown graph it lists the displayed, requested and texture
+size and the visibility of each preview (`previews`), and for the pool the used and free textures and bytes and the number of
+textures created (`preview_pool`). The gate is `scripts/geometry_nodes_smoke_test.py --only residency`.
 
 **While a scene plays.** No run starts and no finished run is published while
 any scene plays, because a run gives the bound nodes new meshes and bodies.

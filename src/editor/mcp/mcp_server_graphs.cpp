@@ -3,6 +3,7 @@
 
 #include "mcp/mcp_server.hpp"
 #include "prefabs/instance_structure.hpp"
+#include "preview/preview_texture_pool.hpp"
 #include "level/kit_layout.hpp"
 #include "mcp/mcp_server_shared.hpp"
 
@@ -538,6 +539,8 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 }
             };
             std::size_t inner_payload_count = 0;
+            const bool  is_shown = m_context.geometry_graph_residency->is_shown(*graph_mesh);
+            json        previews = json::array();
             visit_geometry_graph_nodes(graph_mesh->nodes(), [&](const Geometry_graph_node& node) {
                 const std::size_t count_before = payload_count;
                 for (std::size_t slot = 0, end = node.get_input_pins().size(); slot < end; ++slot) {
@@ -551,12 +554,21 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 }
                 preview_count         += node.has_preview() ? 1 : 0;
                 preview_texture_count += node.get_preview_texture() ? 1 : 0;
+                if (is_shown && node.has_preview() && (node.get_preview_display_size() > 0.0f)) {
+                    previews.push_back(json{
+                        {"node_id",        node.get_id()},
+                        {"displayed_size", node.get_preview_display_size()},
+                        {"requested_size", node.get_preview_desired_texture_size()},
+                        {"texture_size",   node.get_preview_texture() ? node.get_preview_texture()->get_width() : 0},
+                        {"visible",        node.get_preview_visibility() == Preview_visibility::visible}
+                    });
+                }
             });
             graphs.push_back(json{
                 {"graph_mesh",            graph_mesh->get_name()},
                 {"graph_mesh_id",         graph_mesh->get_id()},
                 {"scene",                 scene_root->get_name()},
-                {"shown",                 m_context.geometry_graph_residency->is_shown(*graph_mesh)},
+                {"shown",                 is_shown},
                 {"resident",              m_context.geometry_graph_residency->is_resident(*graph_mesh)},
                 {"evaluation_pending",    window->is_evaluation_pending(*graph_mesh) || graph_mesh->is_restore_requested()},
                 {"baked_revision",        graph_mesh->get_baked_revision()},
@@ -565,11 +577,23 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 {"geometry_count",        geometries.size()},
                 {"vertex_count",          vertex_count},
                 {"preview_count",         preview_count},
-                {"preview_texture_count", preview_texture_count}
+                {"preview_texture_count", preview_texture_count},
+                {"previews",              previews}
             });
         }
     }
-    return make_json_content({{"graphs", graphs}}).dump();
+    const Preview_texture_pool_statistics pool = m_context.preview_texture_pool->get_statistics();
+    json result;
+    result["graphs"]       = graphs;
+    result["preview_pool"] = json{
+        {"used_count",      pool.used_count},
+        {"used_bytes",      pool.used_byte_count},
+        {"free_count",      pool.free_count},
+        {"free_bytes",      pool.free_byte_count},
+        {"free_byte_limit", m_context.preview_texture_pool->get_free_byte_limit()},
+        {"created_count",   pool.created_count}
+    };
+    return make_json_content(result).dump();
 }
 
 auto Mcp_server::query_geometry_graph_palette(const json& args) -> std::string

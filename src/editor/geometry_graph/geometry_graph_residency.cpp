@@ -4,6 +4,7 @@
 #include "config/generated/editor_settings_config.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "preview/preview_texture_pool.hpp"
 
 #include <algorithm>
 
@@ -30,6 +31,10 @@ void Geometry_graph_residency::set_shown_graph(const Geometry_graph_window& wind
     if (hidden) {
         start_idle_count(hidden);
     }
+    m_context.preview_texture_pool->set_graph_state(
+        Preview_texture_user::geometry_graph,
+        m_shown_graphs.empty() ? Preview_graph_state::hidden : Preview_graph_state::shown
+    );
 }
 
 void Geometry_graph_residency::hold(const std::shared_ptr<Graph_mesh>& graph_mesh)

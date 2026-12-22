@@ -131,6 +131,7 @@ class Paint_tool;
 class Physics_tool;
 class Post_processing;
 class Prefab_library;
+class Preview_texture_pool;
 class Programs;
 class Properties;
 class Lightmap_baker;
@@ -481,6 +482,7 @@ public:
     Sheet_window*                      sheet_window         {nullptr};
     Texture_graph_baker*               texture_graph_baker  {nullptr};
     Geometry_graph_residency*          geometry_graph_residency{nullptr};
+    Preview_texture_pool*              preview_texture_pool {nullptr};
     Texture_graph_window*              texture_graph_window {nullptr};
     Material_maker_import_window*      material_maker_import_window{nullptr};
     Texture_file_loader*               texture_file_loader  {nullptr};

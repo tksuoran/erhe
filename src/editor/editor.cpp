@@ -118,6 +118,7 @@
 #include "operations/operations_window.hpp"
 #include "physics/physics_window.hpp"
 #include "preview/brush_preview.hpp"
+#include "preview/preview_texture_pool.hpp"
 #include "preview/material_preview.hpp"
 #include "renderers/id_renderer.hpp"
 #include "erhe_scene_renderer/draw_list_renderer.hpp"
@@ -1843,6 +1844,8 @@ public:
 
         // Texture graphs: synchronous evaluation and bakes, window visible or not.
         m_texture_graph_baker->update();
+
+        m_preview_texture_pool->update();
 
         // Issue #252: destroy any extra Properties / graph windows the user
         // closed this frame (outside ImGui iteration; the primary instances
@@ -3767,6 +3770,7 @@ public:
                 m_clipboard_window       = std::make_unique<Clipboard_window                >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_commands_window        = std::make_unique<Commands_window                 >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_input_bindings_window  = std::make_unique<Input_bindings_window           >(*m_commands.get(),       *m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
+                m_preview_texture_pool   = std::make_unique<Preview_texture_pool            >(*m_graphics_device.get());
                 m_geometry_graph_residency = std::make_unique<Geometry_graph_residency      >(m_app_context);
                 m_geometry_graph_window  = std::make_unique<Geometry_graph_window           >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
                 m_geometry_graph_palette_window = std::make_unique<Graph_editor_palette_window>(*m_imgui_renderer.get(), *m_imgui_windows.get(), *m_geometry_graph_window.get(), "Geometry Graph Palette", "geometry_graph_palette");
@@ -4873,6 +4877,7 @@ public:
         m_app_context.editor_windows           = m_editor_windows        .get();
         m_app_context.fly_camera_tool          = m_fly_camera_tool       .get();
         m_app_context.geometry_graph_residency = m_geometry_graph_residency.get();
+        m_app_context.preview_texture_pool     = m_preview_texture_pool  .get();
         m_app_context.geometry_graph_window    = m_geometry_graph_window .get();
         m_app_context.rendergraph_window       = m_rendergraph_window    .get();
         m_app_context.texture_graph_baker      = m_texture_graph_baker   .get();
@@ -6347,6 +6352,7 @@ public:
     std::unique_ptr<Clipboard_window                >        m_clipboard_window;
     std::unique_ptr<Commands_window                 >        m_commands_window;
     std::unique_ptr<Input_bindings_window           >        m_input_bindings_window;
+    std::unique_ptr<Preview_texture_pool            >        m_preview_texture_pool; // before the residency and the baker, which tell it when graphs are shown
     std::unique_ptr<Geometry_graph_residency        >        m_geometry_graph_residency; // before the windows, which tell it what they show
     std::unique_ptr<Geometry_graph_window           >        m_geometry_graph_window;
     std::unique_ptr<Graph_editor_palette_window     >        m_geometry_graph_palette_window;
