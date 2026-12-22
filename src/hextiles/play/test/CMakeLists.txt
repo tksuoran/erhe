@@ -11,6 +11,7 @@ add_executable(${_target}
     bot_plan_fixture.hpp
     generated_map.cpp
     generated_map.hpp
+    islands.hpp
     rules_session.hpp
     transport_fixture.cpp
     transport_fixture.hpp

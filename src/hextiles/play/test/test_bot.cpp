@@ -2,10 +2,12 @@
 #include "random_game.hpp"
 
 #include "bot.hpp"
+#include "bot_style.hpp"
 #include "building.hpp"
 #include "game_recording.hpp"
 #include "game_rules.hpp"
 #include "generated_map.hpp"
+#include "islands.hpp"
 #include "player_view.hpp"
 #include "rule_helpers.hpp"
 #include "replay.hpp"
@@ -127,6 +129,10 @@ public:
     std::array<int, max_player_count>                   seen_sieges{}; // groups that an enemy saw while they gathered
     std::array<int, max_player_count>                   seen_at_gather{}; // of these, the groups seen at their gathering place
     std::array<Scout_counts, max_player_count>          scouts;
+    std::vector<std::array<int, max_player_count>>      city_history;         // at the start of every 10th turn, from turn 0
+    std::array<int, max_player_count>                   first_attack_turns{}; // 0 for none
+    std::array<int, max_player_count>                   attack_counts{};      // attacks and shots
+    std::array<double, max_player_count>                longest_decide_times{}; // milliseconds
 };
 
 constexpr int covered_distance = 4;
@@ -315,6 +321,98 @@ public:
     return (full > 0) ? (static_cast<double>(lost) / static_cast<double>(full)) : 0.0;
 }
 
+// For HEXTILES_TRACE: what each player has, and the cities without an owner that it knows of
+[[nodiscard]] auto describe_trace(const Game_state& state) -> std::string
+{
+    std::string text = "turn " + std::to_string(state.turn);
+    for (int player = 0; player < state.get_player_count(); ++player) {
+        std::map<std::string, int> types;
+        int                        city_count = 0;
+        for (const Unit& unit : state.units) {
+            if (unit.player == player) {
+                city_count += is_city(get_tiles(), unit) ? 1 : 0;
+                if (!is_city(get_tiles(), unit)) {
+                    ++types[get_tiles().get_unit_type(unit.type).name];
+                }
+            }
+        }
+        int free_count  = 0;
+        int known_count = 0;
+        state.map.for_each_tile(
+            [&state, player, &free_count, &known_count](const Tile_coordinate position) -> void {
+                if (is_city_terrain(get_tiles(), state.map, position) && (find_city_unit(get_tiles(), state, position) == nullptr)) {
+                    ++free_count;
+                    known_count += state.known_terrain[static_cast<std::size_t>(player)].is_known(position) ? 1 : 0;
+                }
+            }
+        );
+        text += "\n  player " + std::to_string(player) + ": " + std::to_string(city_count) + " cities, knows " + std::to_string(known_count) + " of " + std::to_string(free_count) + " free ones;";
+        for (const std::pair<const std::string, int>& type : types) {
+            text += " " + type.first + " " + std::to_string(type.second);
+        }
+        // Land units by their distance to the nearest unit or city of another player: 1, 2-3, 4-6, 7-12, more
+        std::array<int, 5> near_counts{};
+        for (const Unit& unit : state.units) {
+            if ((unit.player != player) || is_city(get_tiles(), unit) || (get_tiles().get_unit_type(unit.type).battle_type != Battle_type::bit_ground)) {
+                continue;
+            }
+            int nearest = 1000;
+            for (const Unit& other : state.units) {
+                if ((other.player != player) && (other.player >= 0)) {
+                    nearest = std::min(nearest, state.map.distance(unit.location, other.location));
+                }
+            }
+            ++near_counts[(nearest <= 1) ? 0 : (nearest <= 3) ? 1 : (nearest <= 6) ? 2 : (nearest <= 12) ? 3 : 4];
+        }
+        text += "; from enemies 1/2-3/4-6/7-12/more:";
+        for (const int count : near_counts) {
+            text += " " + std::to_string(count);
+        }
+        text += "; makes";
+        std::map<std::string, int> products;
+        for (const Unit& unit : state.units) {
+            if ((unit.player == player) && is_city(get_tiles(), unit)) {
+                ++products[(unit.production != Unit_none) ? get_tiles().get_unit_type(unit.production).name : std::string{"nothing"}];
+            }
+        }
+        for (const std::pair<const std::string, int>& product : products) {
+            text += " " + product.first + " " + std::to_string(product.second);
+        }
+    }
+    // Each land with a city: its hexes, then for each player its cities and its land units there, then the cities without an owner
+    const Islands                   islands{state.map};
+    std::map<int, std::vector<int>> lands;
+    std::map<int, int>              sizes;
+    const std::size_t               columns = (2 * static_cast<std::size_t>(state.get_player_count())) + 1;
+    state.map.for_each_tile(
+        [&](const Tile_coordinate position) -> void {
+            const int land = islands.find(position);
+            sizes[land] += 1;
+            if (is_city_terrain(get_tiles(), state.map, position) && (find_city_unit(get_tiles(), state, position) == nullptr)) {
+                lands[land].resize(columns);
+                ++lands[land].back();
+            }
+        }
+    );
+    for (const Unit& unit : state.units) {
+        const Unit_type& type = get_tiles().get_unit_type(unit.type);
+        if ((unit.player < 0) || (unit.carrier != no_unit_id) || (!is_city(get_tiles(), unit) && (type.battle_type != Battle_type::bit_ground))) {
+            continue;
+        }
+        std::vector<int>& counts = lands[islands.find(unit.location)];
+        counts.resize(columns);
+        ++counts[(2 * static_cast<std::size_t>(unit.player)) + (is_city(get_tiles(), unit) ? 0 : 1)];
+    }
+    for (const std::pair<const int, std::vector<int>>& land : lands) {
+        text += "\n  land " + std::to_string(land.first) + " (" + std::to_string(sizes[land.first]) + " hexes):";
+        for (int player = 0; player < state.get_player_count(); ++player) {
+            text += " " + std::to_string(land.second[2 * static_cast<std::size_t>(player)]) + "c/" + std::to_string(land.second[(2 * static_cast<std::size_t>(player)) + 1]) + "u";
+        }
+        text += " free " + std::to_string(land.second.back());
+    }
+    return text;
+}
+
 // Each bot gets make_player_view() of its turn and its commands go to execute(); no network
 void play_bots(const Map& map, const Game_parameters& parameters, const int player_count, const uint64_t bot_seed, const int turn_limit, Bot_game& out_game, const std::vector<Bot_settings>& settings = {}, const std::vector<Crowd>& crowds = {})
 {
@@ -344,8 +442,14 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
     std::array<std::set<std::pair<int, Tile_coordinate>>, max_player_count> seen_groups; // by start and target
     std::array<std::set<std::pair<int, Tile_coordinate>>, max_player_count> seen_at_gather;
     out_game.hashes.push_back(get_state_hash(state));
+    const char* const trace       = std::getenv("HEXTILES_TRACE"); // the turns between two lines
+    int               traced_turn = 0;
     while ((state.winner == no_player) && (state.turn <= turn_limit)) {
         const int player = state.current_player;
+        if ((trace != nullptr) && (state.turn >= (traced_turn + std::max(1, std::atoi(trace))))) {
+            traced_turn = state.turn;
+            GTEST_LOG_(INFO) << describe_trace(state);
+        }
         make_player_view(get_tiles(), state, player, events, view);
         if ((out_game.contact_player == no_player) && !view.enemy_units.empty()) {
             out_game.contact_turn   = state.turn;
@@ -356,13 +460,22 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
                 out_game.early_cities[static_cast<std::size_t>(unit.player)] += (is_city(get_tiles(), unit) && (unit.player >= 0)) ? 1 : 0;
             }
         }
+        if (((state.turn % 10) == 0) && (out_game.city_history.size() <= static_cast<std::size_t>(state.turn / 10))) {
+            std::array<int, max_player_count> cities{};
+            for (const Unit& unit : state.units) {
+                cities[static_cast<std::size_t>(std::max(0, unit.player))] += (is_city(get_tiles(), unit) && (unit.player >= 0)) ? 1 : 0;
+            }
+            out_game.city_history.resize(static_cast<std::size_t>(state.turn / 10) + 1, cities);
+        }
         if (last_result == Command_result::ok) { // a refused command brings no view
             bots[static_cast<std::size_t>(player)].on_view(view);
         }
         const std::chrono::steady_clock::time_point start   = std::chrono::steady_clock::now();
         const Game_command                          command = bots[static_cast<std::size_t>(player)].next_command(view);
-        out_game.decide_times[static_cast<std::size_t>(player)]  += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        const double                                decide_time = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        out_game.decide_times[static_cast<std::size_t>(player)]  += decide_time;
         out_game.decide_counts[static_cast<std::size_t>(player)] += 1;
+        out_game.longest_decide_times[static_cast<std::size_t>(player)] = std::max(out_game.longest_decide_times[static_cast<std::size_t>(player)], decide_time);
         count_use(state, view, command, out_game.uses[static_cast<std::size_t>(player)]);
         if (std::holds_alternative<End_round_command>(command)) {
             add_covered_units(state, player, covered_units);
@@ -383,6 +496,23 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
                 }
             }
         }
+        if ((trace != nullptr) && (std::getenv("HEXTILES_TRACE_PLAYER") != nullptr) && (std::atoi(std::getenv("HEXTILES_TRACE_PLAYER")) == player)) {
+            const auto name_of = [&state](const unit_id_t id) -> std::string {
+                const Unit* const unit = state.find_unit(id);
+                return (unit != nullptr) ? (get_tiles().get_unit_type(unit->type).name + "#" + std::to_string(id) + "@" + std::to_string(unit->location.x) + "," + std::to_string(unit->location.y)) : "?";
+            };
+            if (const Move_command* move = std::get_if<Move_command>(&command)) {
+                GTEST_LOG_(INFO) << "t" << state.turn << " move " << name_of(move->unit) << " to " << move->target.x << "," << move->target.y;
+            } else if (const Build_command* build = std::get_if<Build_command>(&command)) {
+                GTEST_LOG_(INFO) << "t" << state.turn << " build " << name_of(build->unit) << " " << static_cast<int>(build->building);
+            } else if (const Set_production_command* production = std::get_if<Set_production_command>(&command)) {
+                GTEST_LOG_(INFO) << "t" << state.turn << " produce " << name_of(production->city) << " " << get_tiles().get_unit_type(production->type).name;
+            } else if (const Capture_command* capture = std::get_if<Capture_command>(&command)) {
+                GTEST_LOG_(INFO) << "t" << state.turn << " capture " << name_of(capture->unit);
+            } else if (const Ranged_attack_command* shot = std::get_if<Ranged_attack_command>(&command)) {
+                GTEST_LOG_(INFO) << "t" << state.turn << " fire " << name_of(shot->unit) << " at " << shot->target.x << "," << shot->target.y;
+            }
+        }
         Battle_snapshot      snapshot;
         const bool           is_battle = take_battle_snapshot(state, player, command, snapshot);
         const std::size_t    count   = out_game.recording.commands.size();
@@ -395,7 +525,11 @@ void play_bots(const Map& map, const Game_parameters& parameters, const int play
             continue;
         }
         count_survivors(state, covered_units, out_game.uses);
+        if (is_battle && (out_game.first_attack_turns[static_cast<std::size_t>(player)] == 0)) {
+            out_game.first_attack_turns[static_cast<std::size_t>(player)] = state.turn;
+        }
         if (is_battle) {
+            ++out_game.attack_counts[static_cast<std::size_t>(player)];
             snapshot.record.attacker_loss = get_side_loss(state, snapshot.attackers);
             snapshot.record.defender_loss = get_side_loss(state, snapshot.defenders);
             snapshot.record.main_loss     = get_side_loss(state, snapshot.main_defender);
@@ -1234,6 +1368,194 @@ INSTANTIATE_TEST_SUITE_P(
     Maps,
     Balance_series,
     testing::Values(Map_kind::small_map, Map_kind::continent, Map_kind::sea, Map_kind::river, Map_kind::file, Map_kind::generated),
+    [](const testing::TestParamInfo<Map_kind>& info) -> std::string {
+        std::string name = c_str(info.param);
+        std::replace(name.begin(), name.end(), ' ', '_');
+        return name;
+    }
+);
+
+// A bot by name, for the series: "default", a make_settings_without_*() as "without_scouts" and so on, then ";key=value" for single
+// values of Bot_settings, as in "default;city_worth=60;siege_groups=2"
+[[nodiscard]] auto find_named_settings(const std::string& text) -> Bot_settings
+{
+    const std::size_t name_end = text.find(';');
+    const std::string name     = text.substr(0, name_end);
+    Bot_settings      settings;
+    if (name == "without_scouts") {
+        settings = make_settings_without_scouts();
+    } else if (name == "without_claims") {
+        settings = make_settings_without_claims();
+    } else if (name == "without_staging") {
+        settings = make_settings_without_staging();
+    } else if (name == "without_siege") {
+        settings = make_settings_without_siege();
+    } else if (name == "without_crossing") {
+        settings = make_settings_without_crossing();
+    } else if (name == "without_production_plan") {
+        settings = make_settings_without_production_plan();
+    } else if (name == "without_building") {
+        settings = make_settings_without_building();
+    } else if (name == "plain") {
+        settings = make_plain_settings();
+    } else if (parse_bot_style(name).has_value()) {
+        settings = make_style_settings(parse_bot_style(name).value());
+    } else {
+        EXPECT_EQ(name, "default") << "no bot is named " << name;
+    }
+    const std::map<std::string, double Bot_settings::*> doubles{
+        {"city_worth", &Bot_settings::city_worth}, {"last_unit_worth", &Bot_settings::last_unit_worth}, {"least_value", &Bot_settings::least_value},
+        {"least_shot_value", &Bot_settings::least_shot_value}, {"product_spread", &Bot_settings::product_spread}, {"product_keep_ratio", &Bot_settings::product_keep_ratio},
+        {"disband_ratio", &Bot_settings::disband_ratio}, {"delay_worth", &Bot_settings::delay_worth}, {"least_road_value", &Bot_settings::least_road_value},
+        {"least_bridge_value", &Bot_settings::least_bridge_value}, {"builder_ratio", &Bot_settings::builder_ratio}, {"crowded_worth", &Bot_settings::crowded_worth},
+        {"crossing_risk", &Bot_settings::crossing_risk}, {"siege_force_ratio", &Bot_settings::siege_force_ratio}, {"air_bias", &Bot_settings::air_bias}, {"sea_bias", &Bot_settings::sea_bias},
+        {"gun_bias", &Bot_settings::gun_bias}, {"armor_bias", &Bot_settings::armor_bias}, {"infantry_bias", &Bot_settings::infantry_bias}
+    };
+    const std::map<std::string, int Bot_settings::*> numbers{
+        {"gather_distance", &Bot_settings::gather_distance}, {"gather_turns", &Bot_settings::gather_turns}, {"wait_distance", &Bot_settings::wait_distance},
+        {"threat_distance", &Bot_settings::threat_distance}, {"remembered_turns", &Bot_settings::remembered_turns}, {"cities_per_builder", &Bot_settings::cities_per_builder},
+        {"builder_turns", &Bot_settings::builder_turns}, {"siege_groups", &Bot_settings::siege_groups}, {"siege_fighters", &Bot_settings::siege_fighters},
+        {"siege_guns", &Bot_settings::siege_guns}, {"cities_per_scout", &Bot_settings::cities_per_scout}, {"most_scouts", &Bot_settings::most_scouts},
+        {"staging_distance", &Bot_settings::staging_distance}, {"explorers", &Bot_settings::explorers}, {"field_distance", &Bot_settings::field_distance}, {"road_turns", &Bot_settings::road_turns}
+    };
+    std::size_t start = name_end;
+    while (start != std::string::npos) {
+        const std::size_t end   = text.find(';', start + 1);
+        const std::string part  = text.substr(start + 1, (end == std::string::npos) ? std::string::npos : (end - start - 1));
+        const std::size_t equal = part.find('=');
+        const std::string key   = part.substr(0, equal);
+        const double      value = (equal != std::string::npos) ? std::atof(part.c_str() + equal + 1) : 0.0;
+        if (doubles.contains(key)) {
+            settings.*(doubles.at(key)) = value;
+        } else if (numbers.contains(key)) {
+            settings.*(numbers.at(key)) = static_cast<int>(value);
+        } else if (key == "capturers") {
+            settings.capturers = static_cast<Capturer_policy>(static_cast<unsigned int>(value));
+        } else if (key == "garrison") {
+            settings.garrison = static_cast<Garrison_policy>(static_cast<unsigned int>(value));
+        } else if (key == "exploring") {
+            settings.exploring = static_cast<Explore_policy>(static_cast<unsigned int>(value));
+        } else if (key == "goals") {
+            settings.goals = static_cast<Goal_policy>(static_cast<unsigned int>(value));
+        } else if (key == "claims") {
+            settings.claims = static_cast<Claim_policy>(static_cast<unsigned int>(value));
+        } else if (key == "roads") {
+            settings.roads = static_cast<Road_policy>(static_cast<unsigned int>(value));
+        } else if (key == "fields") {
+            settings.fields = static_cast<Field_policy>(static_cast<unsigned int>(value));
+        } else if (key == "digging") {
+            settings.digging = static_cast<Digging_policy>(static_cast<unsigned int>(value));
+        } else if (key == "siege") {
+            settings.siege = static_cast<Siege_policy>(static_cast<unsigned int>(value));
+        } else if (key == "scouts") {
+            settings.scouts = static_cast<Scout_policy>(static_cast<unsigned int>(value));
+        } else if (key == "carriers") {
+            settings.carriers = static_cast<Carrier_policy>(static_cast<unsigned int>(value));
+        } else if (key == "escorts") {
+            settings.escorts = static_cast<Escort_policy>(static_cast<unsigned int>(value));
+        } else {
+            ADD_FAILURE() << "no value of Bot_settings is named " << key;
+        }
+        start = end;
+    }
+    return settings;
+}
+
+// Bots by name against each other (doc/hextiles.md "Bot series"): HEXTILES_BOTS has one name for each seat, separated by '|'; each seed
+// is played once for each rotation of the seats. One JSON line per game goes to the file that HEXTILES_MATCH_OUTPUT names.
+class Bot_match : public testing::TestWithParam<Map_kind>
+{
+};
+
+TEST_P(Bot_match, DISABLED_series)
+{
+    const char* const output_path = std::getenv("HEXTILES_MATCH_OUTPUT");
+    const char* const bots_text   = std::getenv("HEXTILES_BOTS");
+    ASSERT_NE(output_path, nullptr) << "HEXTILES_MATCH_OUTPUT names the file of the results";
+    ASSERT_NE(bots_text, nullptr) << "HEXTILES_BOTS names the bots";
+    std::ofstream output{output_path, std::ios::app};
+    ASSERT_TRUE(output.good()) << output_path;
+    std::vector<std::string>  names;
+    std::vector<Bot_settings> bots;
+    const std::string         text{bots_text};
+    for (std::size_t start = 0; start <= text.size();) {
+        const std::size_t end = std::min(text.find('|', start), text.size());
+        names.push_back(text.substr(start, end - start));
+        bots.push_back(find_named_settings(names.back()));
+        start = end + 1;
+    }
+    ASSERT_FALSE(HasFailure());
+    const int                player_count = static_cast<int>(bots.size());
+    ASSERT_GE(player_count, 2);
+    ASSERT_LE(player_count, max_player_count);
+    const Map_kind           kind       = GetParam();
+    const std::vector<Crowd> crowds     = make_comparison_crowds(kind);
+    const int                first_seed = get_number("HEXTILES_FIRST_SEED", 1);
+    const int                seed_count = get_number("HEXTILES_SEED_COUNT", 10);
+    const int                turn_limit = get_number("HEXTILES_TURN_LIMIT", 200);
+    const auto name_of = [](const unit_t type) -> std::string { return get_tiles().get_unit_type(type).name; };
+    for (int seed = first_seed; seed < (first_seed + seed_count); ++seed) {
+        for (int rotation = 0; rotation < std::min(player_count, get_number("HEXTILES_ROTATIONS", player_count)); ++rotation) {
+            const uint64_t            game_seed = static_cast<uint64_t>(seed);
+            std::vector<Bot_settings> settings;
+            nlohmann::json            seats = nlohmann::json::array();
+            for (int seat = 0; seat < player_count; ++seat) {
+                const std::size_t bot = static_cast<std::size_t>((seat + rotation) % player_count);
+                settings.push_back(bots[bot]);
+                seats.push_back(names[bot]);
+            }
+            const Map       map        = make_comparison_map(kind, game_seed);
+            Game_parameters parameters = make_comparison_parameters(kind, game_seed, map);
+            if (kind == Map_kind::small_map) {
+                parameters = make_small_parameters(game_seed, player_count);
+            }
+            Bot_game game;
+            play_bots(map, parameters, player_count, game_seed, turn_limit, game, settings, crowds);
+            ASSERT_FALSE(HasFatalFailure());
+            std::vector<Player_count> counts;
+            count_players(get_tiles(), game.final_state, counts);
+            nlohmann::json line{
+                {"map", c_str(kind)}, {"seed", seed}, {"rotation", rotation}, {"bots", seats}, {"winner", game.winner}, {"turn", game.turn}, {"refused", game.refused_count},
+                {"contact", game.contact_turn}
+            };
+            for (std::size_t player = 0; player < static_cast<std::size_t>(player_count); ++player) {
+                nlohmann::json built = nlohmann::json::object();
+                nlohmann::json lost  = nlohmann::json::object();
+                for (const std::pair<const unit_t, int>& entry : game.built[player]) { built[name_of(entry.first)] = entry.second; }
+                for (const std::pair<const unit_t, int>& entry : game.lost[player])  { lost [name_of(entry.first)] = entry.second; }
+                line["built"].push_back(built);
+                line["lost"].push_back(lost);
+                line["cities"].push_back(counts[player].cities);
+                line["units"].push_back(counts[player].units);
+                line["first_attack"].push_back(game.first_attack_turns[player]);
+                line["attacks"].push_back(game.attack_counts[player]);
+                line["longest_ms"].push_back(std::round(game.longest_decide_times[player] * 100.0) / 100.0);
+                line["mean_ms"].push_back(std::round(game.decide_times[player] / std::max(1, game.decide_counts[player]) * 10000.0) / 10000.0);
+                line["fields"].push_back(game.uses[player].built_counts[static_cast<std::size_t>(Building::field)]);
+                line["roads"].push_back(game.uses[player].built_counts[static_cast<std::size_t>(Building::road)]);
+                line["fortresses"].push_back(game.uses[player].built_counts[static_cast<std::size_t>(Building::fortress)]);
+                line["hidden"].push_back(game.uses[player].hide_count);
+                line["disbanded"].push_back(game.uses[player].disband_count);
+                const Siege_counts& sieges = game.sieges[player];
+                line["sieges"].push_back(nlohmann::json::array({sieges.started, sieges.ringed, sieges.taken, sieges.given_up, sieges.dropped, game.seen_sieges[player], game.seen_at_gather[player]}));
+                line["scouts"].push_back(nlohmann::json::array({game.scouts[player].recruited, game.scouts[player].lost}));
+            }
+            nlohmann::json history = nlohmann::json::array();
+            for (const std::array<int, max_player_count>& cities : game.city_history) {
+                history.push_back(std::vector<int>(cities.begin(), cities.begin() + player_count));
+            }
+            line["city_history"] = history;
+            output << line.dump() << "\n";
+            output.flush();
+            GTEST_LOG_(INFO) << c_str(kind) << " seed " << seed << " rotation " << rotation << ": winner " << game.winner << " in turn " << game.turn << describe_players(game.final_state);
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Maps,
+    Bot_match,
+    testing::Values(Map_kind::small_map, Map_kind::continent, Map_kind::sea, Map_kind::river, Map_kind::strait, Map_kind::file, Map_kind::generated),
     [](const testing::TestParamInfo<Map_kind>& info) -> std::string {
         std::string name = c_str(info.param);
         std::replace(name.begin(), name.end(), ' ', '_');

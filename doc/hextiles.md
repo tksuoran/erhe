@@ -1506,6 +1506,16 @@ target hex, the share of the full hit points that each side lost (a destroyed un
 strongest defender alone. `HEXTILES_BOT_SETTINGS` is `without_scouts`, `without_staging` or `without_b5` (both) for a bot without these parts. Run it with
 `--gtest_also_run_disabled_tests`; a Release build plays a game on the land maps in well under a second.
 
+`Maps/Bot_match.DISABLED_series/<map>` plays bots by name against each other on the same maps: `HEXTILES_BOTS` has one name for each seat,
+separated by `|` (2 to 4), and each seed of `HEXTILES_FIRST_SEED` and `HEXTILES_SEED_COUNT` is played once for each rotation of the seats
+(`HEXTILES_ROTATIONS` plays fewer), up to turn `HEXTILES_TURN_LIMIT` (200). A name is `default`, a style of `play/bot_style.hpp`, `plain` or a
+`without_...` of `play/bot_settings.hpp`, and after it `;key=value` sets single values of `Bot_settings`, as in `default;city_worth=60;siege_groups=2`.
+One JSON line per game goes to the file that `HEXTILES_MATCH_OUTPUT` names: map, seed, rotation, the bot of each seat, winner, last turn, and for
+each seat the cities and units at the end, the cities at every 10th turn (`city_history`), the turn of its first attack, its attacks and shots,
+what it built and lost, its sieges and scouts as above, the fields, roads and fortresses it finished, and its longest and mean time for a command.
+`HEXTILES_TRACE` logs every so many turns what each player has, how far its land units are from the enemies, what its cities make, and who holds
+which land; with `HEXTILES_TRACE_PLAYER` also the commands of that player.
+
 ## Unit types of the tests
 
 The tests of `core/`, `play/`, `net/` and `agent/` take the terrain of `res/hextiles` and the unit types of
