@@ -1041,6 +1041,56 @@ void merge_attributes(GEO::AttributesManager& dst, GEO::AttributesManager& src, 
     }
 }
 
+namespace {
+
+// Transforms the vertices and facets of the ranges, with their attributes, in place; corners are those of the facets.
+void transform_elements(
+    GEO::Mesh&           mesh,
+    Mesh_attributes&     attributes,
+    const GEO::mat4f&    transform,
+    const Element_range& vertices,
+    const Element_range& facets,
+    const Element_range& corners
+)
+{
+    if (transform.is_identity()) {
+        return;
+    }
+
+    for (GEO::index_t vertex = vertices.first; vertex < vertices.end; ++vertex) {
+        const GEO::vec3f p           = get_pointf(mesh.vertices, vertex);
+        const GEO::vec4f p_          = transform * GEO::vec4f{p.x, p.y, p.z, 1.0f};
+        const GEO::vec3f transformed = GEO::vec3f{p_.x / p_.w, p_.y / p_.w, p_.z / p_.w};
+        set_pointf(mesh.vertices, vertex, transformed);
+    }
+
+    // Each attribute by its Transform_mode; edge attributes do not depend on the transform.
+    attributes.for_each_facet_attribute ([&](const char*, auto& attribute) { transform_attribute(attribute, transform, facets);   });
+    attributes.for_each_vertex_attribute([&](const char*, auto& attribute) { transform_attribute(attribute, transform, vertices); });
+    attributes.for_each_corner_attribute([&](const char*, auto& attribute) { transform_attribute(attribute, transform, corners);  });
+
+    const float transform_determinant = GEO::det(transform);
+    if (transform_determinant < 0.0) {
+        for (GEO::index_t facet = facets.first; facet < facets.end; ++facet) {
+            mesh.facets.flip(facet);
+        }
+        // A reflection reverses cross(N, T), so bitangent = cross(N, T) * w needs w negated.
+        const auto negate_handedness = [](Attribute_present<GEO::vec4f>& tangent, const Element_range& range) {
+            for (GEO::index_t key = range.first; key < range.end; ++key) {
+                const std::optional<GEO::vec4f> value = tangent.try_get(key);
+                if (value.has_value()) {
+                    tangent.set(key, GEO::vec4f{value.value().x, value.value().y, value.value().z, -value.value().w});
+                }
+            }
+        };
+        negate_handedness(attributes.facet_tangent,  facets);
+        negate_handedness(attributes.vertex_tangent, vertices);
+        negate_handedness(attributes.corner_tangent, corners);
+    }
+}
+
+} // anonymous namespace
+
 void transform_mesh(
     const GEO::Mesh&  source_mesh,
     GEO::Mesh&        destination_mesh,
@@ -1054,46 +1104,14 @@ void transform_mesh(
         destination_mesh.copy(source_mesh, true);
         destination_attributes.bind();
     }
-
-    if (transform.is_identity()) {
-        return;
-    }
-
-    Mesh_attributes& d = destination_attributes;
-
-    for (GEO::index_t vertex : destination_mesh.vertices) {
-        const GEO::vec3f p           = get_pointf(destination_mesh.vertices, vertex);
-        const GEO::vec4f p_          = transform * GEO::vec4f{p.x, p.y, p.z, 1.0f};
-        const GEO::vec3f transformed = GEO::vec3f{p_.x / p_.w, p_.y / p_.w, p_.z / p_.w};
-        set_pointf(destination_mesh.vertices, vertex, transformed);
-    }
-
-    // Each attribute by its Transform_mode; edge attributes do not depend on the transform.
-    const auto transform_in_place = [&transform](const char*, auto& attribute) {
-        transform_attribute(attribute, attribute, transform);
-    };
-    d.for_each_facet_attribute (transform_in_place);
-    d.for_each_vertex_attribute(transform_in_place);
-    d.for_each_corner_attribute(transform_in_place);
-
-    const float transform_determinant = GEO::det(transform);
-    if (transform_determinant < 0.0) {
-        for (GEO::index_t facet : destination_mesh.facets) {
-            destination_mesh.facets.flip(facet);
-        }
-        // A reflection reverses cross(N, T), so bitangent = cross(N, T) * w needs w negated.
-        const auto negate_handedness = [](Attribute_present<GEO::vec4f>& tangent, const GEO::index_t count) {
-            for (GEO::index_t key = 0; key < count; ++key) {
-                const std::optional<GEO::vec4f> value = tangent.try_get(key);
-                if (value.has_value()) {
-                    tangent.set(key, GEO::vec4f{value.value().x, value.value().y, value.value().z, -value.value().w});
-                }
-            }
-        };
-        negate_handedness(d.facet_tangent,  destination_mesh.facets.nb());
-        negate_handedness(d.vertex_tangent, destination_mesh.vertices.nb());
-        negate_handedness(d.corner_tangent, destination_mesh.facet_corners.nb());
-    }
+    transform_elements(
+        destination_mesh,
+        destination_attributes,
+        transform,
+        Element_range{.end = destination_mesh.vertices.nb()},
+        Element_range{.end = destination_mesh.facets.nb()},
+        Element_range{.end = destination_mesh.facet_corners.nb()}
+    );
 }
 
 void transform_mesh(const GEO::Mesh& source_mesh, GEO::Mesh& destination_mesh, const GEO::mat4f& transform)
@@ -1125,6 +1143,7 @@ void Geometry::merge_with_transform(const Geometry& src, const GEO::mat4f& trans
 {
     const GEO::Mesh& src_mesh = src.get_mesh();
     GEO::Mesh& dst_mesh = get_mesh();
+    geo_assert(src_mesh.vertices.single_precision() && dst_mesh.vertices.single_precision()); // merge_attributes() copies the positions
 
     // Append vertices
     const GEO::index_t src_vertex_count = src_mesh.vertices.nb();
@@ -1136,16 +1155,6 @@ void Geometry::merge_with_transform(const Geometry& src, const GEO::mat4f& trans
     merge_attributes(dst_mesh.vertices.attributes(), src_mesh.vertices.attributes(), dst_base_vertex);
     //dst_mesh.vertices.bind();
     get_attributes().bind();
-
-    for (GEO::index_t src_vertex : src_mesh.vertices) {
-        const GEO::vec3f   p           = get_pointf(src_mesh.vertices, src_vertex);
-        const GEO::vec4f   p_          = transform * GEO::vec4f{p.x, p.y, p.z, 1.0f};
-        const GEO::vec3f   transformed = GEO::vec3f{p_.x / p_.w, p_.y / p_.w, p_.z / p_.w};
-
-        const GEO::index_t dst_vertex  = dst_base_vertex + src_vertex;
-        set_pointf(dst_mesh.vertices, dst_vertex, transformed);
-        log_geometry->trace("add transformed src vertex {} dst vertex {} position = {}", src_vertex, dst_vertex, transformed);
-    }
 
     // Append facets
     const GEO::index_t src_facet_count = src_mesh.facets.nb();
@@ -1179,6 +1188,16 @@ void Geometry::merge_with_transform(const Geometry& src, const GEO::mat4f& trans
     merge_attributes(dst_mesh.facet_corners.attributes(), src_mesh.facet_corners.attributes(), dst_base_corner);
     //dst_mesh.vertices.bind();
     get_attributes().bind();
+
+    // The merged elements only; before connect() below, which reads the flipped facets of a reflection.
+    transform_elements(
+        dst_mesh,
+        get_attributes(),
+        transform,
+        Element_range{.first = dst_base_vertex, .end = dst_mesh.vertices.nb()},
+        Element_range{.first = dst_base_facet,  .end = dst_mesh.facets.nb()},
+        Element_range{.first = dst_base_corner, .end = dst_mesh.facet_corners.nb()}
+    );
 
     // Append edges
     const GEO::index_t src_edge_count = src_mesh.edges.nb();

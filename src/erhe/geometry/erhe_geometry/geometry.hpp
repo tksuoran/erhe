@@ -769,127 +769,89 @@ static inline auto apply_transform(const GEO::mat4f& transform, const GEO::vec4f
     return transform * value;
 }
 
-template <typename T>
-inline void transform_attribute(
-    const Attribute_present<T>& source_,
-    Attribute_present<T>&       destination_,
-    const GEO::mat4f&           transform
-) 
+// The elements first .. end - 1 of one element domain.
+class Element_range
 {
-    const GEO::Attribute<T>&    source              = source_.attribute;
-    const GEO::Attribute<bool>& source_present      = source_.present;
-    const Attribute_descriptor& source_descriptor   = source_.descriptor;
-    GEO::Attribute<T>&          destination         = destination_.attribute;
-    GEO::Attribute<bool>&       destination_present = destination_.present;
+public:
+    GEO::index_t first{0};
+    GEO::index_t end  {0};
+};
 
-    // TODO use adjugate for normal_transform
-    GEO::mat4f inverse;
-    transform.compute_inverse(inverse);
-    const GEO::mat4f normal_transform = inverse.transpose();
-
-    if constexpr(attribute_transform_traits<T>::is_transformable) switch (source_descriptor.transform_mode) {
-        //using enum Transform_mode;
-        default:
-        case Transform_mode::none: {
-            if (&source_ != &destination_) {
-                destination.copy(source);
-                destination_present.copy(source_present);
-            }
-            break;
-        }
-
-        case Transform_mode::mat_mul_vec3_one: {
-            for (GEO::index_t key = 0, end = source.size(); key < end; ++key) {
-                destination_present[key] = source_present[key];
-                if (source_present[key]) {
-                    destination[key] = apply_transform(transform, source[key], 1.0f);
+// Transforms the present values of the elements in place, by the Transform_mode of the attribute.
+template <typename T>
+inline void transform_attribute(Attribute_present<T>& attribute, const GEO::mat4f& transform, const Element_range& range)
+{
+    if constexpr(attribute_transform_traits<T>::is_transformable) {
+        const auto transform_values = [&attribute, &range](const auto& transform_value) {
+            for (GEO::index_t key = range.first; key < range.end; ++key) {
+                if (attribute.present[key]) {
+                    attribute.attribute[key] = transform_value(attribute.attribute[key]);
                 }
             }
-            break;
-        }
-
-        case Transform_mode::mat_mul_vec3_zero: {
-            for (GEO::index_t key = 0, end = source.size(); key < end; ++key) {
-                destination_present[key] = source_present[key];
-                if (source_present[key]) {
-                    destination[key] = apply_transform(transform, source[key], 0.0f);
-                }
-            }
-            break;
-        }
-
-        case Transform_mode::normalize_mat_mul_vec3_zero: {
-            for (GEO::index_t key = 0, end = source.size(); key < end; ++key) {
-                destination_present[key] = source_present[key];
-                if (source_present[key]) {
-                    destination[key] = GEO::normalize(apply_transform(transform, source[key], 0.0f));
-                }
-            }
-            break;
-        }
-
-        case Transform_mode::normalize_mat_mul_vec3_zero_and_float: {
+        };
+        // xyz as a point (w 1) or a vector (w 0); the value's own w stays.
+        const auto transform_xyz = [&transform](const T& value, const float w) -> GEO::vec3f {
             if constexpr (std::is_same_v<T, GEO::vec4f>) {
-                for (GEO::index_t key = 0, end = source.size(); key < end; ++key) {
-                    destination_present[key] = source_present[key];
-                    if (source_present[key]) {
-                        const GEO::vec4f source_value4 = source[key];
-                        const GEO::vec3f source_value3{source_value4.x, source_value4.y, source_value4.z};
-                        const GEO::vec3f transformed = apply_transform(transform, source_value3, 0.0f);
-                        const GEO::vec3f normalized  = GEO::normalize(transformed);
-                        destination[key] = GEO::vec4f{normalized.x, normalized.y, normalized.z, source_value4.w};
-                    }
-                }
+                return apply_transform(transform, GEO::vec3f{value.x, value.y, value.z}, w);
             } else {
                 geo_assert(false);
+                return GEO::vec3f{};
             }
-            break;
-        }
-
-        case Transform_mode::mat_mul_vec3_one_keep_float:
-        case Transform_mode::mat_mul_vec3_zero_keep_float: {
+        };
+        const auto with_w_of = [](const GEO::vec3f& xyz, const T& value) -> T {
             if constexpr (std::is_same_v<T, GEO::vec4f>) {
-                const float w = (source_descriptor.transform_mode == Transform_mode::mat_mul_vec3_one_keep_float) ? 1.0f : 0.0f;
-                for (GEO::index_t key = 0, end = source.size(); key < end; ++key) {
-                    destination_present[key] = source_present[key];
-                    if (source_present[key]) {
-                        const GEO::vec4f source_value4 = source[key];
-                        const GEO::vec3f transformed   = apply_transform(transform, GEO::vec3f{source_value4.x, source_value4.y, source_value4.z}, w);
-                        destination[key] = GEO::vec4f{transformed.x, transformed.y, transformed.z, source_value4.w};
-                    }
-                }
+                return GEO::vec4f{xyz.x, xyz.y, xyz.z, value.w};
             } else {
-                geo_assert(false);
+                return value;
             }
-            break;
-        }
+        };
+        // TODO use adjugate for normal_transform
+        const auto get_normal_transform = [&transform]() -> GEO::mat4f {
+            GEO::mat4f inverse;
+            transform.compute_inverse(inverse);
+            return inverse.transpose();
+        };
 
-        case Transform_mode::normal_mat_mul_vec3_zero: {
-            for (GEO::index_t key = 0, end = source.size(); key < end; ++key) {
-                destination_present[key] = source_present[key];
-                if (source_present[key]) {
-                    destination[key] = apply_transform(normal_transform, source[key], 0.0f);
-                }
+        switch (attribute.descriptor.transform_mode) {
+            //using enum Transform_mode;
+            default:
+            case Transform_mode::none: {
+                break;
             }
-            break;
-        }
-
-        case Transform_mode::normalize_normal_mat_mul_vec3_zero: {
-            for (GEO::index_t key = 0, end = source.size(); key < end; ++key) {
-                destination_present[key] = source_present[key];
-                if (source_present[key]) {
-                    const T source_value = source[key];
-                    const T transformed  = apply_transform(normal_transform, source_value, 0.0f);
-                    const T normalized   = GEO::normalize(transformed);
-                    destination[key] = normalized;
-                }
+            case Transform_mode::mat_mul_vec3_one: {
+                transform_values([&transform](const T& value) -> T { return apply_transform(transform, value, 1.0f); });
+                break;
             }
-            break;
-        }
-    } else {
-        if (&source_ != &destination_) {
-            destination.copy(source);
-            destination_present.copy(source_present);
+            case Transform_mode::mat_mul_vec3_zero: {
+                transform_values([&transform](const T& value) -> T { return apply_transform(transform, value, 0.0f); });
+                break;
+            }
+            case Transform_mode::normalize_mat_mul_vec3_zero: {
+                transform_values([&transform](const T& value) -> T { return GEO::normalize(apply_transform(transform, value, 0.0f)); });
+                break;
+            }
+            case Transform_mode::normalize_mat_mul_vec3_zero_and_float: {
+                transform_values([&](const T& value) -> T { return with_w_of(GEO::normalize(transform_xyz(value, 0.0f)), value); });
+                break;
+            }
+            case Transform_mode::mat_mul_vec3_one_keep_float: {
+                transform_values([&](const T& value) -> T { return with_w_of(transform_xyz(value, 1.0f), value); });
+                break;
+            }
+            case Transform_mode::mat_mul_vec3_zero_keep_float: {
+                transform_values([&](const T& value) -> T { return with_w_of(transform_xyz(value, 0.0f), value); });
+                break;
+            }
+            case Transform_mode::normal_mat_mul_vec3_zero: {
+                const GEO::mat4f normal_transform = get_normal_transform();
+                transform_values([&normal_transform](const T& value) -> T { return apply_transform(normal_transform, value, 0.0f); });
+                break;
+            }
+            case Transform_mode::normalize_normal_mat_mul_vec3_zero: {
+                const GEO::mat4f normal_transform = get_normal_transform();
+                transform_values([&normal_transform](const T& value) -> T { return GEO::normalize(apply_transform(normal_transform, value, 0.0f)); });
+                break;
+            }
         }
     }
 }

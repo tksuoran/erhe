@@ -734,6 +734,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::geometry`: `Geometry::merge_with_transform()` transforms the attributes of the merged elements by their `Transform_mode`, and a reflection flips the merged facets and negates the tangent `w`, as `transform_mesh()` does; it transformed the positions alone, so turned parts kept unturned normals and tangents (`doc/erhe/geometry.md`).
+
 - `erhe::geometry`: `Geometry::merge_with_transform()` of a source with an attribute the destination does not have, a custom one, appends it; it aborted.
 
 - `erhe::net`: an invalid packet closes its connection instead of aborting the process, empty messages arrive, receive handlers may disconnect, and failed or replaced sockets are released (`doc/erhe/net.md` "Connection rules").
@@ -881,6 +883,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `ERHE_PRIMITIVE_INDEX` (doc/erhe/graphics.md "Draw records").
 
 ### Changed
+
+- `erhe::geometry`: `transform_attribute()` transforms the elements of an `Element_range` in place; the form with a source and a destination is gone.
 
 - `erhe::geometry`: `transform_mesh()` (and `transform()`, `bake_transform()`, `Geometry::copy_with_transform()`) with a transform that is not the identity carries every attribute, custom and integer ones too; it carried the attributes of a fixed list. The form that takes `Mesh_attributes` has lost its `source_attributes` parameter, and `copy_attributes()` is gone (`doc/erhe/geometry.md`).
 - `erhe::net`: messages are `std::span<const std::byte>`, and the receive handler of `Server` gets the `Connection_id`; `send()` returns `Send_result` and `broadcast()` the number of clients; `Connection_state` replaces `Socket::State`; `client.hpp` and `server.hpp` include no platform header (`doc/erhe/net.md`).
