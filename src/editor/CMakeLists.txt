@@ -331,6 +331,8 @@ erhe_target_sources_grouped(
     geometry_graph/geometry_group_edit.hpp
     geometry_graph/geometry_group_file.cpp
     geometry_graph/geometry_group_file.hpp
+    geometry_graph/geometry_group_parameter.cpp
+    geometry_graph/geometry_group_parameter.hpp
     geometry_graph/geometry_node_grouping.cpp
     geometry_graph/geometry_node_grouping.hpp
     geometry_graph/geometry_graph_services.cpp
@@ -408,6 +410,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/sdf_function_output_node.hpp
     geometry_graph/nodes/sdf_raymarch_node.cpp
     geometry_graph/nodes/sdf_raymarch_node.hpp
+    geometry_graph/nodes/shape_output_node.cpp
+    geometry_graph/nodes/shape_output_node.hpp
     geometry_graph/nodes/subdivide_node.cpp
     geometry_graph/nodes/subdivide_node.hpp
     geometry_graph/nodes/switch_node.cpp
@@ -518,8 +522,11 @@ erhe_target_sources_grouped(
     level/kit_light.hpp
     level/kit_blocks.cpp
     level/kit_blocks.hpp
+    level/kit_enum_name.hpp
     level/kit_frame.cpp
     level/kit_frame.hpp
+    level/kit_graph_shape.cpp
+    level/kit_graph_shape.hpp
     level/kit_geometry.cpp
     level/kit_geometry.hpp
     level/kit_mesh_builder.cpp
@@ -553,8 +560,13 @@ erhe_target_sources_grouped(
     level/kit_shape.hpp
     level/kit_shape_checks.cpp
     level/kit_shape_checks.hpp
+    level/kit_shape_fields.cpp
+    level/kit_shape_fields.hpp
+    level/kit_shape_instances.cpp
+    level/kit_shape_instances.hpp
     level/kit_shape_library.cpp
     level/kit_shape_library.hpp
+    level/kit_shape_products.hpp
     level/kit_shapes.hpp
     level/kit_shapes_architecture.cpp
     level/kit_shapes_basic.cpp

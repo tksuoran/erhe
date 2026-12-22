@@ -5,6 +5,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace editor {
@@ -43,6 +44,8 @@ public:
 
     // The entries of the level's own table that it is inside of.
     [[nodiscard]] auto get_enclosing_entry_names() const -> std::set<std::string, std::less<>>;
+    // Why a node of that type does not belong in the level; empty: it does.
+    [[nodiscard]] auto refuse_node_type(std::string_view type_name) const -> std::string;
     // Why the nodes, which are in no graph yet, may not enter the level; empty: they may.
     [[nodiscard]] auto refuse_nodes(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes) const -> std::string;
 

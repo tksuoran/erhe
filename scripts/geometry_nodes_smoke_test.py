@@ -574,7 +574,7 @@ def section_part_nodes():
     for node_id, good, bad in ((posts, {"scale": [1.0, 1.0, 1.0]}, {"scale": [-1.0, 1.0, 1.0]}), (post, {"hi": [-0.9, 3.0, 0.1]}, {"hi": [-0.9, 0.0, 0.1]}),
                                (rungs, {"count": 5}, {"count": 0})):
         set_param(node_id, bad)
-        check(S, f"{bad} makes no part", out_payload(node_id) == {"type": "empty"} and (("count" in bad) or len(warnings(node_id)) == 1), f"{out_payload(node_id)}, {warnings(node_id)}")
+        check(S, f"{bad} makes no part", geometry_counts(mesh) != (7 * 8, 7 * 6) and (("count" in bad) or len(warnings(node_id)) == 1), f"{geometry_counts(mesh)}, {warnings(node_id)}")
         set_param(node_id, good)
     set_param(rungs, {"count": 20000})
     check(S, "too many parts give no mesh and a warning", out_payload(mesh) == {"type": "empty"} and len(warnings(mesh)) == 1, f"{out_payload(mesh)}, {warnings(mesh)}")
@@ -593,6 +593,171 @@ def section_part_nodes():
     check(S, "Ungroup gives the graph back", graph_shape() == before and output_mesh(scene, carrier) == before_mesh, first_difference(graph_shape(), before))
     # Behind another tab, as in the default layout: the sections after this one build no previews.
     call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
+
+
+def section_shape_group():
+    """The parameter fields of group_input: undo, refusals, the value rows of an instance, save and load; shape_output in
+    and out of a group; the order of the parts on a pin over undo, redo, save and load."""
+    S = "shape-group"
+    kept = scene_names()
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    try:
+        shape_group_fields(S)
+        shape_group_output(S)
+        shape_group_round_trip(S)
+    finally:
+        close_scenes_except(kept)
+        call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
+
+
+SHAPE_FIELDS = {"id": "smoke.crate", "kit": "smoke", "display_name": "Crate", "material_slots": ["wood", "iron"], "seam_sides": ["-y"], "collision": "box"}
+
+
+def shape_group_asset():
+    """Two boxes on one mesh, the second one as wide as the first input; the group also gives the mesh as a geometry."""
+    return group_asset("Shape", [
+        ("group_input",      {"name": "width", "type": "float", "order": 0, "default": 0.5, "description": "Size along X", "unit": "m", "min": 0.25, "max": 0.75,
+                              "default_scale": "modules", "derive": {"min": 0.3, "max": 0.7, "step": 0.1}}),
+        ("group_input",      {"name": "slot", "type": "int", "order": 1, "default": 0, "labels": ["wood", "iron"], "text": "unless_default"}),
+        ("group_input",      {"name": "plain", "type": "float", "order": 2, "default": 0.5}),
+        ("box",              {}),
+        ("box",              {"lo": [0.0, 1.0, 0.0], "hi": [0.9, 1.5, 0.5]}),
+        ("part_to_geometry", {}),
+        ("shape_output",     SHAPE_FIELDS),
+        ("group_output",     {"name": "mesh", "type": "geometry"}),
+        ("group_output",     {"name": "size", "type": "float", "order": 1}),
+    ], [(0, 0, 4, 4), (3, 0, 5, 0), (4, 0, 5, 0), (3, 0, 6, 0), (4, 0, 6, 0), (5, 0, 7, 0), (0, 0, 8, 0)])
+
+
+def shape_group_fields(S):
+    fresh_graph()
+    instance = add_group(shape_group_asset(), "smoke_shape")["id"]
+    enter(instance)
+    wait_layout()  # a layout step would drop what undo left to redo
+    node = next(n["id"] for n in get_graph()["nodes"] if n["parameters"].get("name") == "plain")
+    fields = lambda: node_by_id(get_graph(), node)["parameters"]
+    before = fields()
+    check(S, "an input without the fields shows none", before == {"name": "plain", "type": "float", "order": 2, "default": 0.5}, str(before))
+    stated = {"description": "An angle", "unit": "degrees", "min": 0.0, "max": 90.0}
+    set_param(node, stated)
+    check(S, "the fields are taken and the rest is kept", fields() == {**before, **stated}, str(fields()))
+    undo()
+    check(S, "undo removes them", fields() == before, str(fields()))
+    redo()
+    check(S, "redo gives them again", fields() == {**before, **stated}, str(fields()))
+    depth = undo_depth()
+    for bad, message in (({"min": 100.0}, "is empty"), ({"max": None}, "both 'min' and 'max'"), ({"unit": "feet"}, "is no unit"), ({"labels": ["a"]}, "needs an int input")):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": node, "parameters": bad})
+        check(S, f"{bad} is refused", error is not None and message in error and fields() == {**before, **stated} and undo_depth() == depth, str(error))
+    leave()
+
+    # The rows of the instance: a long drag ends at the range.
+    mutate("set_window_visibility", {"title": "Geometry Graph", "visible": True, "focus": True})
+    mutate("set_window_visibility", {"title": "Node Properties", "visible": True, "focus": True})
+    call("geometry_graph_select_nodes", {"node_ids": [instance]})
+    wait_frames(30)
+    screenshot("logs/smoke_shape_values.png")
+    for name, distance, expected in (("width", 200, 0.75), ("width", -300, 0.25), ("slot", 200, 1), ("plain", 300, 90.0)):
+        rows = call("get_imgui_items", {"window": "Node Properties", "limit": 2000})["items"]
+        field = next((i for i in rows if (i.get("label") or "").removeprefix("* ") == name), None)
+        if not check(S, f"the row of '{name}' is shown", field is not None, str([i.get("label") for i in rows])):
+            continue
+        depth = undo_depth()
+        call("mouse_drag", {"from": [field["center_x"], field["center_y"]], "to": [field["center_x"] + distance, field["center_y"]], "frames": 20})
+        value = node_by_id(get_graph(), instance)["parameters"]["values"].get(name)
+        check(S, f"a drag of '{name}' by {distance} ends at {expected}", value == expected and undo_depth() == depth + 1, str(value))
+    enter(instance)
+    call("geometry_graph_select_nodes", {"node_ids": [next(n["id"] for n in get_graph()["nodes"] if n["parameters"].get("name") == "width")]})
+    wait_frames(30)
+    screenshot("logs/smoke_shape_input.png")
+    call("geometry_graph_select_nodes", {"node_ids": [node_of_type("shape_output")]})
+    wait_frames(30)
+    screenshot("logs/smoke_shape_output.png")
+    leave()
+
+
+def shape_group_output(S):
+    fresh_graph()
+    error = call_expect_error("geometry_graph_add_node", {"type": "shape_output"})
+    check(S, "shape_output is refused at top level", error is not None and "belongs in a group" in error and get_graph()["nodes"] == [], str(error))
+    instance = add_group(shape_group_asset(), "smoke_shape")["id"]
+    enter(instance)
+    wait_layout()
+    shape = node_of_type("shape_output")
+    node = node_by_id(get_graph(), shape)
+    check(S, "it has nine inputs and no output", len(node["inputs"]) == 9 and node["outputs"] == [] and not node.get("warnings"), str(node))
+    error = call_expect_error("geometry_graph_add_node", {"type": "shape_output"})
+    check(S, "a second one is refused", error is not None and "has one 'shape_output'" in error, str(error))
+    for name, value in (("collision", "sphere"), ("material_slots", "wood"), ("seam_sides", ["up"])):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": shape, "parameters": {name: value}})
+        check(S, f"{name} {value} is refused", error is not None and f"'{name}' must be" in error, str(error))
+    before = node["parameters"]
+    set_param(shape, {"material_slots": [], "wind": {"flexibility": 0.5}})
+    changed = node_by_id(get_graph(), shape)
+    check(S, "a shape without a slot warns", any("no material slot" in warning for warning in changed.get("warnings", [])), str(changed.get("warnings")))
+    undo()
+    check(S, "undo gives the fields back", node_by_id(get_graph(), shape)["parameters"] == before)
+    call("geometry_graph_clipboard", {"action": "copy", "node_ids": [shape]})
+    for label, message in (("of a second one", "has one 'shape_output'"), ("at top level", "belongs in a group")):
+        mark = log_size()
+        error = call_expect_error("geometry_graph_clipboard", {"action": "paste", "position": [0.0, 900.0]})
+        check(S, f"a paste {label} is refused", error is not None and message in log_tail(mark), str(error))
+        if label == "of a second one":
+            leave()
+    depth = undo_depth()
+    error = call_expect_error("geometry_graph_ungroup", {"node_id": instance})
+    check(S, "Ungroup that would put it at top level is refused", error is not None and "belongs in a group" in error and undo_depth() == depth, str(error))
+
+
+def shape_group_round_trip(S):
+    kept = scene_names()
+    scene = create_scene()
+    graph_name = "Smoke Shape Group"
+    mutate("create_graph_mesh", {"name": graph_name, "scene_name": scene})
+    instance = add_group(shape_group_asset(), "smoke_shape")["id"]
+    connect(instance, 0, add_node("output")["id"], 0)
+    carrier = "Shape Carrier"
+    mutate("create_node", {"name": carrier, "scene_name": scene})
+    wait_for_scene_node(scene, carrier)
+    mutate("set_node_graph_mesh", {"scene_name": scene, "node_name": carrier, "graph_mesh": graph_name})
+    old = output_mesh(scene, carrier)
+    enter(instance)
+    wait_layout()
+    mesh = node_of_type("part_to_geometry")
+    first, second = order_of(mesh)
+    width = next(n["id"] for n in get_graph()["nodes"] if n["parameters"].get("name") == "width")
+    for label, edit in (("another link", lambda: disconnect(width, 0, second, 4)), ("the first part's link", lambda: disconnect(first, 0, mesh, 0)),
+                        ("the first part", lambda: mutate("geometry_graph_remove_node", {"node_id": first}))):
+        edit()
+        edited = output_mesh(scene, carrier)
+        undo()
+        # A removed node has a new id after the undo.
+        check(S, f"undo of a removal of {label} keeps the order of the parts", order_of(mesh)[1:] == [second] and output_mesh(scene, carrier) == old and edited != old, str(order_of(mesh)))
+        redo()
+        check(S, f"redo of a removal of {label}", output_mesh(scene, carrier) == edited)
+        undo()
+        check(S, f"undo of the redo of a removal of {label}", order_of(mesh)[1:] == [second] and output_mesh(scene, carrier) == old, str(order_of(mesh)))
+    first = order_of(mesh)[0]
+    disconnect(first, 0, mesh, 0)
+    connect(first, 0, mesh, 0)
+    moved = output_mesh(scene, carrier)
+    check(S, "a relinked part moves to the end", order_of(mesh) == [second, first] and moved != old, str(order_of(mesh)))
+    leave()
+    before = group_state()
+    with tempfile.TemporaryDirectory(prefix="erhe_shape_group_") as temporary_dir:
+        path = pathlib.Path(temporary_dir) / "smoke_shape_group.glb"
+        wait_for_save(call, mutate("save_scene", {"scene_name": scene, "path": str(path)}))
+        asset = saved_graph(read_glb_json(path), graph_name)["groups"][0]["asset"]
+        saved = next(n["parameters"] for n in asset["nodes"] if n["parameters"].get("name") == "width")
+        check(S, "the fields are saved", saved == shape_group_asset()["nodes"][0]["parameters"], str(saved))
+        close_scenes_except(kept)
+        loaded = load_graph_scene(S, path, graph_name)
+        after = group_state()
+        check(S, "a reload keeps the group", after == before, first_difference(after, before))
+        elements = lambda mesh_: {domain: [page["elements"] for page in pages] for domain, pages in mesh_.items()}
+        reloaded = output_mesh(loaded, carrier)
+        check(S, "and the order of the parts", elements(reloaded) == elements(moved), first_difference(elements(reloaded), elements(moved)))
+        close_scenes_except(kept)
 
 
 def section_parameter_sweeps():
@@ -4456,7 +4621,7 @@ def convert_menu(S):
     screenshot("logs/smoke_group_input.png")
     fields = [i for i in items("Node Properties") if i["status"]["inputable"]]
     shown = [(i.get("label"), i["y"]) for i in fields]
-    field = max(fields, key=lambda i: i["y"])
+    field = sorted((i for i in fields if i.get("label", "").startswith("Parameters")), key=lambda i: i["y"])[2]  # below the name and the order
     depth, before = undo_depth(), node_by_id(get_graph(), power)["parameters"]["default"]
     call("mouse_drag", {"from": [field["center_x"], field["center_y"]], "to": [field["center_x"] + 40, field["center_y"]], "frames": 10})
     get_graph()
@@ -5706,6 +5871,7 @@ def main():
         section_every_node_type,
         section_general_nodes,
         section_part_nodes,
+        section_shape_group,
         section_parameter_sweeps,
         section_incremental,
         section_structural_churn,

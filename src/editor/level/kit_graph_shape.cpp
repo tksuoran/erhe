@@ -1,0 +1,384 @@
+#include "level/kit_graph_shape.hpp"
+
+#include "editor_log.hpp"
+#include "geometry_graph/geometry_embedded_group.hpp"
+#include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/nodes/group_nodes.hpp"
+#include "geometry_graph/nodes/shape_output_node.hpp"
+#include "graph_editor/embedded_group.hpp"
+#include "level/kit_geometry.hpp"
+#include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_list.hpp"
+#include "level/kit_shape_checks.hpp"
+#include "level/kit_shape_instances.hpp"
+
+#include <geogram/mesh/mesh.h>
+
+#include <fmt/format.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <map>
+#include <optional>
+#include <set>
+#include <utility>
+#include <vector>
+
+namespace editor {
+
+namespace {
+
+using json = nlohmann::json;
+
+// The types doc/plans/level_kit_graph_shapes.md "B1 results" finds safe, the general nodes and the part nodes.
+constexpr std::string_view c_node_types[] = {
+    "float", "integer", "vector", "bool", "math", "compare", "random", "frame",
+    "switch_float", "switch_int", "switch_vec3", "switch_geometry", "switch_part",
+    "passthrough", "group", "group_input", "group_output",
+    "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc",
+    "join", "transform", "distribute", "instance", "repeat", "realize",
+    "subdivide", "triangulate", "normalize", "smooth_normals", "reverse",
+    "box", "transform_part", "repeat_part", "part_to_geometry",
+    c_shape_output_type
+};
+
+[[nodiscard]] auto refuse_type(const std::string_view type_name, const std::string_view node_name, const std::string_view group_name) -> std::string
+{
+    return fmt::format(
+        "the node '{}'{} is of type '{}', which a kit shape cannot hold",
+        node_name.empty() ? type_name : node_name, group_name.empty() ? std::string{} : fmt::format(" in the group '{}'", group_name), type_name
+    );
+}
+
+// The nodes of the asset and of the entries they name. A group file is looked at once it is loaded.
+[[nodiscard]] auto refuse_asset(const Embedded_group& group, const std::string_view group_name) -> std::string
+{
+    const json::const_iterator nodes = group.asset.find("nodes");
+    if ((nodes == group.asset.end()) || !nodes->is_array()) {
+        return "the asset has no 'nodes' array";
+    }
+    for (const json& node : *nodes) {
+        const json* const type = (node.is_object() && node.contains("type")) ? &node["type"] : nullptr;
+        if ((type == nullptr) || !type->is_string()) {
+            return "a node of the asset has no type";
+        }
+        const std::string&                                                       type_name = type->get_ref<const std::string&>();
+        const std::vector<std::shared_ptr<const Embedded_group>>::const_iterator nested    = std::ranges::find(group.groups, type_name, &Embedded_group::name);
+        if (nested != group.groups.end()) {
+            const std::string label = get_embedded_group_label(**nested);
+            if (std::string refusal = refuse_asset(**nested, label.empty() ? type_name : label); !refusal.empty()) {
+                return refusal;
+            }
+        } else if (!is_kit_shape_node_type(type_name)) {
+            const json::const_iterator name = node.find("name");
+            return refuse_type(type_name, ((name != node.end()) && name->is_string()) ? name->get_ref<const std::string&>() : type_name, group_name);
+        }
+    }
+    return {};
+}
+
+// The live nodes, those of nested groups and group files included.
+[[nodiscard]] auto check_nodes(const Group_node& group, Kit_randomness& out_randomness) -> std::string
+{
+    std::string refusal;
+    visit_geometry_graph_nodes(group.get_subgraph_nodes(), [&](const Geometry_graph_node& node) {
+        const std::string&      type_name = node.get_factory_type_name();
+        const Group_node* const enclosing = static_cast<const Group_node*>(node.get_enclosing_group());
+        const std::string&      label     = enclosing->get_label().empty() ? enclosing->get_path() : enclosing->get_label();
+        if (type_name == "random") {
+            out_randomness = Kit_randomness::seeded;
+        }
+        if (!refusal.empty()) {
+            return;
+        }
+        if (dynamic_cast<const Group_node*>(&node) == nullptr) {
+            refusal = is_kit_shape_node_type(type_name) ? std::string{} : refuse_type(type_name, node.get_name(), (enclosing == &group) ? std::string{} : label);
+        }
+        for (const erhe::graph::Pin& pin : node.get_input_pins()) {
+            if (refusal.empty() && (pin.get_key() == Geometry_pin_key::material)) {
+                refusal = fmt::format("the node '{}' takes a material, which a kit shape has by slot", node.get_name());
+            }
+        }
+        for (const erhe::graph::Pin& pin : node.get_output_pins()) {
+            if (refusal.empty() && (pin.get_key() == Geometry_pin_key::material)) {
+                refusal = fmt::format("the node '{}' gives a material, which a kit shape has by slot", node.get_name());
+            }
+        }
+    });
+    return refusal;
+}
+
+// The nodes shape_output depends on and every input: an output of the group for other graphs costs a shape nothing.
+[[nodiscard]] auto make_shape_asset(const json& asset, const std::size_t output_index) -> json
+{
+    const json&           nodes = asset["nodes"];
+    const json            links = asset.value("links", json::array());
+    std::set<std::size_t> kept{output_index};
+    for (std::size_t count = 0; count != kept.size(); ) {
+        count = kept.size();
+        for (const json& link : links) {
+            if (kept.contains(link.value("sink_node", nodes.size()))) {
+                kept.insert(link.value("source_node", nodes.size()));
+            }
+        }
+    }
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        if (nodes[i]["type"] == "group_input") {
+            kept.insert(i);
+        }
+    }
+    std::map<std::size_t, std::size_t> new_indices;
+    json result = asset;
+    result["nodes"] = json::array();
+    result["links"] = json::array();
+    for (const std::size_t index : kept) {
+        new_indices[index] = result["nodes"].size();
+        result["nodes"].push_back(nodes[index]);
+    }
+    for (const json& link : links) {
+        const std::size_t source = link.value("source_node", nodes.size());
+        const std::size_t sink   = link.value("sink_node",   nodes.size());
+        if (kept.contains(source) && kept.contains(sink)) {
+            json& new_link = result["links"].emplace_back(link);
+            new_link["source_node"] = new_indices[source];
+            new_link["sink_node"]   = new_indices[sink];
+        }
+    }
+    return result;
+}
+
+[[nodiscard]] auto make_parameter(const Geometry_group_pin& pin, Kit_parameter& out) -> std::string
+{
+    const Geometry_group_parameter& stated  = pin.parameter;
+    const bool                      is_enum = !stated.labels.empty();
+    if ((pin.key != Geometry_pin_key::float_value) && (pin.key != Geometry_pin_key::int_value)) {
+        return fmt::format("the input '{}' is a {}; a parameter is a float or an int", pin.name, geometry_pin_type_name(pin.key));
+    }
+    if (!is_enum && !stated.range.has_value()) {
+        return fmt::format("the input '{}' has no range", pin.name);
+    }
+    const Geometry_group_parameter::Range range = is_enum ? Geometry_group_parameter::Range{0.0, static_cast<double>(stated.labels.size() - 1)} : stated.range.value();
+    out = Kit_parameter{.name = pin.name, .description = stated.description, .unit = stated.unit, .default_scale = stated.default_scale};
+    const Geometry_group_parameter::Range derive_range = (stated.derive.has_value() && stated.derive->range.has_value()) ? stated.derive->range.value() : range;
+    if (pin.key == Geometry_pin_key::float_value) {
+        out.type          = Kit_parameter_type::float_value;
+        out.float_default = pin.default_value.get<float>();
+        out.float_min     = static_cast<float>(range.min_value);
+        out.float_max     = static_cast<float>(range.max_value);
+    } else {
+        out.type        = is_enum ? Kit_parameter_type::enum_value : Kit_parameter_type::int_value;
+        out.int_default = pin.default_value.get<int>();
+        out.int_min     = static_cast<int>(range.min_value);
+        out.int_max     = static_cast<int>(range.max_value);
+        out.enum_values = stated.labels;
+    }
+    if (stated.derive.has_value()) {
+        out.derive         = Kit_derive::derivable;
+        out.default_source = stated.derive->default_source;
+        if (pin.key == Geometry_pin_key::float_value) {
+            out.derive_float_min  = static_cast<float>(derive_range.min_value);
+            out.derive_float_max  = static_cast<float>(derive_range.max_value);
+            out.derive_float_step = static_cast<float>(stated.derive->step);
+        } else {
+            out.derive_int_min = static_cast<int>(derive_range.min_value);
+            out.derive_int_max = static_cast<int>(derive_range.max_value);
+        }
+    }
+    out.text_presence = stated.text_presence;
+    return {};
+}
+
+[[nodiscard]] auto refuse_references(const Kit_shape_definition& shape, const Kit_shape_fields& fields) -> std::string
+{
+    const auto is_of_type = [&shape](const std::string_view name, const Kit_parameter_type type) {
+        const std::optional<std::size_t> index = shape.find_parameter(name);
+        return index.has_value() && (shape.parameters[index.value()].type == type);
+    };
+    const bool is_derivable = std::ranges::any_of(shape.parameters, [](const Kit_parameter& parameter) { return parameter.derive == Kit_derive::derivable; });
+    if ((is_derivable || (shape.randomness == Kit_randomness::seeded)) && !is_of_type("seed", Kit_parameter_type::int_value)) {
+        return "it takes values from a seed and has no int input 'seed'";
+    }
+    for (const Kit_detail_count& count : fields.detail_counts) {
+        if (!is_of_type(count.parameter, Kit_parameter_type::int_value)) {
+            return fmt::format("the detail count '{}' is no int input", count.parameter);
+        }
+    }
+    for (const Kit_property_mapping& mapping : fields.property_mappings) {
+        const bool is_known = (get_kind(mapping.property) == Kit_property_kind::length)
+            ? is_of_type(mapping.target, Kit_parameter_type::float_value)
+            : (std::ranges::find(shape.material_slots, mapping.target) != shape.material_slots.end());
+        if (!is_known) {
+            return fmt::format("the property '{}' maps onto '{}', which the shape has not", c_str(mapping.property), mapping.target);
+        }
+    }
+    return {};
+}
+
+void take_fields(const Kit_shape_fields& fields, Kit_shape_definition& out)
+{
+    out.id                      = fields.id;
+    out.kit                     = fields.kit;
+    out.display_name            = fields.display_name;
+    out.description             = fields.description;
+    out.tags                    = fields.tags;
+    out.material_slots          = fields.material_slots;
+    out.normal_style            = fields.normal_style;
+    out.hard_edge_angle_degrees = fields.hard_edge_angle_degrees;
+    out.default_shading         = fields.default_shading;
+    out.collision               = fields.collision;
+    out.mesh_kind               = fields.mesh_kind;
+    out.origin_rule             = fields.origin_rule;
+    out.mirror_planes           = fields.mirror_planes;
+    out.property_mappings       = fields.property_mappings;
+    out.foliage_radius          = fields.foliage_radius;
+    out.wind                    = fields.wind;
+    out.detail_counts           = fields.detail_counts;
+}
+
+// Each evaluates the values, or takes what another callback had them evaluated for.
+void set_callbacks(const std::shared_ptr<Kit_shape_instances>& instances, Kit_shape_definition& out)
+{
+    const Shape_output_node& output    = instances->get_shape_output();
+    const auto               is_linked = [&output](const std::size_t slot) { return !output.get_input_pins()[slot].get_links().empty(); };
+    out.check_combination = [instances](const Kit_parameter_values& values) -> std::string {
+        const std::shared_ptr<const Kit_shape_products> products = instances->evaluate(values);
+        return products->error.empty() ? std::string{} : fmt::format("{}: {}", values.get_shape()->id, products->error);
+    };
+    // The list is immutable and shared: it runs here, on a builder of the call, after the instance is free again.
+    out.generator = [instances](const Kit_parameter_values& values, GEO::Mesh& mesh) {
+        const std::shared_ptr<const Kit_shape_products> products = instances->evaluate(values);
+        if (!products->error.empty()) {
+            log_scene->error("Kit shape '{}' has no mesh: {}", values.get_shape()->id, products->error);
+            return;
+        }
+        Kit_mesh_builder builder{get_kit_crease_degrees(values)};
+        run_kit_part_list(*products->mesh, builder);
+        builder.write(mesh);
+    };
+    if (is_linked(Shape_output_node::c_collision_slot)) {
+        out.get_collision = [instances](const Kit_parameter_values& values) { return instances->evaluate(values)->collision; };
+    }
+    if (is_linked(Shape_output_node::c_ceiling_scale_slot) || (output.get_fields().ceiling_scale != 1.0f)) {
+        out.get_ceiling_scale = [instances](const Kit_parameter_values& values) { return instances->evaluate(values)->ceiling_scale; };
+    }
+    bool has_seam_sides = std::ranges::find(output.get_fields().seam_sides, true) != output.get_fields().seam_sides.end();
+    for (std::size_t i = 0; i < c_kit_side_count; ++i) {
+        has_seam_sides = has_seam_sides || is_linked(Shape_output_node::c_first_side_slot + i);
+    }
+    if (has_seam_sides) {
+        out.get_seam_sides = [instances](const Kit_parameter_values& values) { return instances->evaluate(values)->seam_sides; };
+    }
+}
+
+[[nodiscard]] auto make_definition(
+    App_context&                                 context,
+    const std::shared_ptr<const Embedded_group>& group,
+    const std::size_t                            instance_count,
+    Kit_shape_definition&                        out_shape,
+    std::string&                                 out_id
+) -> std::string
+{
+    if (std::string refusal = refuse_asset(*group, {}); !refusal.empty()) {
+        return refusal;
+    }
+    const json&                nodes = group->asset["nodes"];
+    std::optional<std::size_t> output_index;
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        if (nodes[i]["type"] != c_shape_output_type) {
+            continue;
+        }
+        if (output_index.has_value()) {
+            return fmt::format("it has more than one '{}' node", c_shape_output_type);
+        }
+        output_index = i;
+    }
+    if (!output_index.has_value()) {
+        return fmt::format("it has no '{}' node", c_shape_output_type);
+    }
+    Kit_shape_fields fields;
+    if (std::string refusal = read_kit_shape_fields(nodes[output_index.value()].value("parameters", json::object()), fields); !refusal.empty()) {
+        return refusal;
+    }
+    out_id = fields.id;
+    if (std::string refusal = check_kit_shape_fields(fields); !refusal.empty()) {
+        return refusal;
+    }
+
+    Kit_shape_definition     shape;
+    Geometry_group_interface pins;
+    take_fields(fields, shape);
+    if (std::string refusal = read_geometry_group_interface(group->asset, pins); !refusal.empty()) {
+        return refusal; // more inputs than a node has pins, too
+    }
+    for (const Geometry_group_pin& pin : pins.inputs) {
+        if (std::string refusal = make_parameter(pin, shape.parameters.emplace_back()); !refusal.empty()) {
+            return refusal;
+        }
+    }
+
+    {
+        // The whole group loads, not only what the shape needs of it.
+        Group_node probe{context};
+        probe.set_embedded_group(group);
+        for (const std::string* const refusal : {&probe.get_definition_error(), &probe.get_nested_error()}) {
+            if (!refusal->empty()) {
+                return *refusal;
+            }
+        }
+        if (std::string refusal = check_nodes(probe, shape.randomness); !refusal.empty()) {
+            return refusal;
+        }
+    }
+    if (std::string refusal = refuse_references(shape, fields); !refusal.empty()) {
+        return refusal;
+    }
+
+    const std::shared_ptr<Embedded_group> shape_group = std::make_shared<Embedded_group>(*group);
+    shape_group->asset = make_shape_asset(group->asset, output_index.value());
+    std::string                                refusal;
+    const std::shared_ptr<Kit_shape_instances> instances = std::make_shared<Kit_shape_instances>(context, shape_group, instance_count, refusal);
+    if (!refusal.empty()) {
+        return refusal;
+    }
+    set_callbacks(instances, shape);
+
+    const Kit_lengths          lengths;
+    const Kit_parameter_values values = make_default_values(shape, lengths.module, lengths.wall_height);
+    refusal = values.validate(); // asks check_combination too
+    if (!refusal.empty()) {
+        return fmt::format("its default values give no shape: {}", refusal);
+    }
+    GEO::Mesh mesh{3, true};
+    shape.generator(values, mesh);
+    shape.triangle_budget = count_kit_triangles(mesh);
+    out_shape = std::move(shape);
+    return {};
+}
+
+} // anonymous namespace
+
+auto is_kit_shape_node_type(const std::string_view type_name) -> bool
+{
+    return
+        (type_name.starts_with("conway") && is_geometry_graph_node_type(type_name)) ||
+        (std::ranges::find(c_node_types, type_name) != std::ranges::end(c_node_types));
+}
+
+auto make_kit_shape_definition(
+    App_context&                                 context,
+    const std::shared_ptr<const Embedded_group>& group,
+    const std::size_t                            instance_count,
+    Kit_shape_definition&                        out_shape
+) -> std::string
+{
+    std::string id;
+    std::string refusal;
+    try {
+        refusal = make_definition(context, group, instance_count, out_shape, id);
+    } catch (const json::exception& exception) {
+        refusal = fmt::format("the asset is malformed: {}", exception.what());
+    }
+    return refusal.empty() ? std::string{} : fmt::format("kit shape '{}': {}", id.empty() ? group->name : id, refusal);
+}
+
+} // namespace editor

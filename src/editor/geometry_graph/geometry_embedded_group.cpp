@@ -228,6 +228,9 @@ auto read_geometry_group_pin(const json& parameters, const Geometry_group_direct
         }
         out_pin.default_value = *value;
     }
+    if (direction == Geometry_group_direction::input) {
+        return read_geometry_group_parameter(parameters, out_pin.name, out_pin.key, out_pin.parameter);
+    }
     return {};
 }
 
@@ -239,6 +242,7 @@ void write_geometry_group_pin(const Geometry_group_pin& pin, json& out_parameter
     if (!pin.default_value.is_null()) {
         out_parameters["default"] = pin.default_value;
     }
+    write_geometry_group_parameter(pin.parameter, pin.key, out_parameters);
 }
 
 void sort_geometry_group_pins(std::vector<Geometry_group_pin>& pins)

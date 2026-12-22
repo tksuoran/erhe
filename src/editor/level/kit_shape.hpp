@@ -119,6 +119,7 @@ enum class Kit_randomness : unsigned int {
 [[nodiscard]] auto c_str(Kit_collision collision) -> const char*;
 [[nodiscard]] auto c_str(Kit_mesh_kind mesh_kind) -> const char*;
 [[nodiscard]] auto c_str(Kit_derive derive) -> const char*;
+[[nodiscard]] auto c_str(Kit_origin_rule rule) -> const char*;
 
 // A plane through a shape's origin its mesh is symmetric about at every parameter value (D1.10): x is x = 0.
 enum class Kit_mirror_plane : unsigned int {
@@ -310,6 +311,8 @@ enum class Kit_wind_data : unsigned int {
     level0_only = 0, // the mesh builds with the plain vertex format
     branches         // the mesh builds with the wind vertex format
 };
+
+[[nodiscard]] auto c_str(Kit_wind_data data) -> const char*;
 
 class Kit_wind
 {

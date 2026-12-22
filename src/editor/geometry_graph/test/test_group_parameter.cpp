@@ -1,0 +1,111 @@
+#include "geometry_graph/test/group_instance.hpp"
+
+#include "geometry_graph/geometry_embedded_group.hpp"
+#include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/nodes/group_nodes.hpp"
+
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+namespace {
+
+using editor::Geometry_group_direction;
+using editor::Geometry_group_pin;
+using json = nlohmann::json;
+
+// The refusal, else what the pin writes.
+[[nodiscard]] auto round_trip(const json& in) -> json
+{
+    Geometry_group_pin pin;
+    const std::string  refusal = editor::read_geometry_group_pin(in, Geometry_group_direction::input, pin);
+    if (!refusal.empty()) {
+        return refusal;
+    }
+    json out = json::object();
+    editor::write_geometry_group_pin(pin, out);
+    return out;
+}
+
+[[nodiscard]] auto make_input() -> std::shared_ptr<editor::Geometry_graph_node>
+{
+    return editor::make_geometry_graph_node(editor::test::get_empty_context(), "group_input");
+}
+
+[[nodiscard]] auto get_parameters(const editor::Geometry_graph_node& node) -> json
+{
+    json out = json::object();
+    node.write_parameters(out);
+    return out;
+}
+
+} // anonymous namespace
+
+TEST(Geometry_group_parameter, an_input_without_the_fields_writes_none)
+{
+    const json plain{{"name", "width"}, {"type", "float"}, {"order", 1}, {"default", 2.5}};
+    EXPECT_EQ(round_trip(plain), plain);
+}
+
+TEST(Geometry_group_parameter, the_fields_read_back)
+{
+    for (const json& in : {
+        json{{"name", "width"}, {"type", "float"}, {"order", 0}, {"default", 1.0}, {"description", "Size along X"}, {"unit", "m"}, {"min", 0.05}, {"max", 64.0},
+             {"default_scale", "modules"}, {"derive", {{"min", 0.5}, {"max", 3.0}, {"step", 0.25}, {"by_default", true}}}, {"text", "unless_default"}},
+        json{{"name", "count"}, {"type", "int"}, {"order", 1}, {"default", 4}, {"unit", "count"}, {"min", 1}, {"max", 9}, {"derive", {{"min", 2}, {"max", 5}}}},
+        json{{"name", "style"}, {"type", "int"}, {"order", 2}, {"default", 1}, {"labels", {"plain", "round"}}, {"derive", json::object()}},
+        json{{"name", "in"}, {"type", "geometry"}, {"order", 3}, {"description", "What it bends"}}
+    }) {
+        EXPECT_EQ(round_trip(in), in);
+    }
+}
+
+TEST(Geometry_group_parameter, refusals)
+{
+    class Case
+    {
+    public:
+        json        in;
+        const char* refusal;
+    };
+    for (const Case& entry : {
+        Case{{{"type", "vec3"}, {"min", 0}, {"max", 1}},                        "'min' needs a float or int input"},
+        Case{{{"type", "float"}, {"min", 0}},                                   "both 'min' and 'max'"},
+        Case{{{"type", "float"}, {"min", 2}, {"max", 1}},                       "is empty"},
+        Case{{{"type", "int"}, {"min", 0.5}, {"max", 1}},                       "is not of type int"},
+        Case{{{"type", "float"}, {"unit", "feet"}},                             "is no unit"},
+        Case{{{"type", "int"}, {"default_scale", "modules"}},                   "'default_scale' needs a float input"},
+        Case{{{"type", "float"}, {"labels", {"a"}}},                            "'labels' needs an int input"},
+        Case{{{"type", "int"}, {"labels", {"a", "a"}}},                         "twice"},
+        Case{{{"type", "int"}, {"labels", {"a"}}, {"min", 0}, {"max", 1}},      "'labels' state the range"},
+        Case{{{"type", "float"}, {"derive", json::object()}},                   "'derive' needs 'min' and 'max'"},
+        Case{{{"type", "int"}, {"derive", {{"min", 0}, {"max", 1}, {"step", 1}}}}, "of a float input"},
+        Case{{{"type", "int"}, {"text", "unless_default"}},                     "'text' needs"},
+        Case{{{"type", "float"}, {"description", 3}},                           "must be a string"},
+    }) {
+        const json result = round_trip(entry.in);
+        ASSERT_TRUE(result.is_string()) << entry.in.dump();
+        EXPECT_NE(result.get<std::string>().find(entry.refusal), std::string::npos) << result;
+    }
+}
+
+TEST(Geometry_group_parameter, a_change_keeps_the_rest_and_the_whole_state_replaces_it)
+{
+    const std::shared_ptr<editor::Geometry_graph_node> node = make_input();
+    node->read_parameters({{"name", "width"}, {"type", "float"}, {"default", 2.0}});
+    const json before = get_parameters(*node);
+    node->read_parameters({{"unit", "m"}, {"min", 0.0}, {"max", 4.0}});
+    node->read_parameters({{"default", 3.0}});
+    EXPECT_EQ(get_parameters(*node)["max"], 4.0);
+    EXPECT_EQ(get_parameters(*node)["unit"], "m");
+    node->read_parameters({{"min", nullptr}, {"max", nullptr}});
+    EXPECT_FALSE(get_parameters(*node).contains("max"));
+    EXPECT_EQ(get_parameters(*node)["unit"], "m");
+    node->read_parameters(before); // as an undo does
+    EXPECT_EQ(get_parameters(*node), before);
+    node->read_parameters({{"description", "Size"}, {"min", 0.0}, {"max", 4.0}});
+    node->read_parameters({{"type", "vec3"}}); // the range was of a float
+    EXPECT_EQ(get_parameters(*node)["type"], "vec3");
+    EXPECT_FALSE(get_parameters(*node).contains("min"));
+    EXPECT_EQ(get_parameters(*node)["description"], "Size");
+}

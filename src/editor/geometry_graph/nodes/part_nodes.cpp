@@ -177,8 +177,8 @@ auto Box_part_node::get_refusal() const -> std::string
 void Box_part_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
-    if (!get_refusal().empty()) {
-        set_output(0, Geometry_payload{});
+    if (std::string refusal = get_refusal(); !refusal.empty()) {
+        set_output(0, Geometry_payload{.value = make_refused_kit_part(std::move(refusal))});
         return;
     }
 

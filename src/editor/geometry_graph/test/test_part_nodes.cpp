@@ -223,10 +223,15 @@ TEST(Geometry_graph_parts, what_makes_no_part_warns)
     test.connect(box,  many,    0);
     test.connect(many, too_big, 0);
     test.graph.evaluate();
-    for (Geometry_graph_node* const node : {&flat, &mirror, &too_big}) {
-        EXPECT_FALSE(node->get_output(0).has_value()) << node->get_name();
-        EXPECT_EQ(node->get_warnings().size(), 1u) << node->get_name();
+    for (Geometry_graph_node* const node : {&flat, &mirror}) {
+        const std::shared_ptr<const editor::Kit_part_list> part = node->get_output(0).get_part();
+        ASSERT_TRUE(part) << node->get_name();
+        EXPECT_EQ(part->get_part_count(), 0u) << node->get_name();
+        ASSERT_NE(part->get_refusal(), nullptr) << node->get_name();
+        EXPECT_EQ(node->get_warnings(), std::vector<std::string>{*part->get_refusal()});
     }
+    EXPECT_FALSE(too_big.get_output(0).has_value());
+    EXPECT_EQ(too_big.get_warnings().size(), 1u);
     EXPECT_FALSE(none.get_output(0).has_value());
     EXPECT_TRUE(none.get_warnings().empty());
     EXPECT_TRUE(box.get_warnings().empty());

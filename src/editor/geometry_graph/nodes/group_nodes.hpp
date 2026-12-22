@@ -62,6 +62,8 @@ public:
     explicit Group_input_node(App_context& context);
 
     void imgui                   () override;
+    void properties_widgets      () override;
+    void read_parameters         (const nlohmann::json& in) override;
     void evaluate                (Geometry_graph&) override;
     void prepare_for_evaluation  () override;
     void capture_evaluation_state(const Geometry_graph_node& live_node) override;
@@ -71,7 +73,14 @@ public:
     void set_group_value(const Geometry_payload& value);
 
 private:
+    void edit_parameters(const nlohmann::json& in); // of a widget
+    void default_imgui  ();
+    void parameter_imgui();
+    void derive_imgui   ();
+
     App_context&                    m_context;
+    std::string                     m_description_edit;
+    std::string                     m_labels_edit; // with commas
     Geometry_group_materials        m_materials;
     std::optional<Geometry_payload> m_group_value;
 };

@@ -43,7 +43,7 @@ class Scene_root;
 // node.
 void process_for_graph(erhe::geometry::Geometry& geometry);
 
-// The mesh the part list makes, processed for the graph; null for a list of more than c_max_kit_part_count parts.
+// The mesh the part list makes, processed for the graph; null for a list of no parts or more than c_max_kit_part_count.
 [[nodiscard]] auto make_part_geometry(const Kit_part_list& part, float hard_edge_degrees) -> std::shared_ptr<erhe::geometry::Geometry>;
 
 // Draws Geometry_graph_node::get_warnings() at the end of a node's content.

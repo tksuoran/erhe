@@ -1258,6 +1258,11 @@ auto Geometry_graph_window::paste_nodes(const nlohmann::json& clipboard, const I
     if (refusal.empty()) {
         refusal = check_instantiated_nodes(*level->get_graph_mesh(), node_type_names(clipboard), groups);
     }
+    for (const std::string& type_name : node_type_names(clipboard)) {
+        if (refusal.empty()) {
+            refusal = level->refuse_node_type(type_name);
+        }
+    }
     if (refusal.empty() && level->get_group() && clipboard.is_object()) {
         // The nodes are made once more by the paste; these show what they would bring into the group.
         std::vector<std::shared_ptr<Geometry_graph_node>> probes;
@@ -1354,7 +1359,8 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "box",              .label = "Box"},
                 Palette_entry{.type_name = "transform_part",   .label = "Transform Part"},
                 Palette_entry{.type_name = "repeat_part",      .label = "Repeat Part"},
-                Palette_entry{.type_name = "part_to_geometry", .label = "Part to Geometry"}
+                Palette_entry{.type_name = "part_to_geometry", .label = "Part to Geometry"},
+                Palette_entry{.type_name = "shape_output",     .label = "Shape Output"}
             }
         },
         Palette_category{

@@ -19,6 +19,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
+#include <tuple>
 
 namespace editor {
 
@@ -106,26 +108,9 @@ template <typename T>
 [[nodiscard]] auto vec4_type    () -> Owner_type { static const Owner_type s_id = erhe::property::allocate_owner_type(group_value_type(), "Group_value_vec4");     return s_id; }
 [[nodiscard]] auto material_type() -> Owner_type { static const Owner_type s_id = erhe::property::allocate_owner_type(group_value_type(), "Group_value_material"); return s_id; }
 
-const Property<float>       s_float_property    = Property<float>      ::register_property("value", float_type(),    make_value_metadata(), accept_finite<float>);
-const Property<int>         s_int_property      = Property<int>        ::register_property("value", int_type(),      make_value_metadata());
-const Property<bool>        s_bool_property     = Property<bool>       ::register_property("value", bool_type(),     make_value_metadata());
-const Property<glm::vec3>   s_vec3_property     = Property<glm::vec3>  ::register_property("value", vec3_type(),     make_value_metadata(), accept_finite<glm::vec3>);
-const Property<glm::vec4>   s_vec4_property     = Property<glm::vec4>  ::register_property("value", vec4_type(),     make_value_metadata(), accept_finite<glm::vec4>);
-const Property<std::string> s_material_property = Property<std::string>::register_property("value", material_type(), make_material_metadata());
-
-} // anonymous namespace
-
-Group_value::Group_value(Group_node& node, const std::string& name, const std::size_t key)
-    : m_node   {node}
-    , m_name   {name}
-    , m_key    {key}
-    , m_default{to_property_value(key, json{})}
+[[nodiscard]] auto value_type_of(const std::size_t key) -> Owner_type
 {
-}
-
-auto Group_value::get_property_owner_type() const -> Owner_type
-{
-    switch (m_key) {
+    switch (key) {
         case Geometry_pin_key::float_value: return float_type();
         case Geometry_pin_key::int_value:   return int_type();
         case Geometry_pin_key::bool_value:  return bool_type();
@@ -134,6 +119,65 @@ auto Group_value::get_property_owner_type() const -> Owner_type
         case Geometry_pin_key::material:    return material_type();
         default:                            return group_value_type();
     }
+}
+
+[[nodiscard]] auto get_drag_step(const Geometry_group_parameter& parameter) -> float
+{
+    return (parameter.unit == Kit_unit::degrees) ? 0.5f : 0.01f;
+}
+
+const Property<float>       s_float_property    = Property<float>      ::register_property("value", float_type(),    make_value_metadata(), accept_finite<float>);
+const Property<int>         s_int_property      = Property<int>        ::register_property("value", int_type(),      make_value_metadata());
+const Property<bool>        s_bool_property     = Property<bool>       ::register_property("value", bool_type(),     make_value_metadata());
+const Property<glm::vec3>   s_vec3_property     = Property<glm::vec3>  ::register_property("value", vec3_type(),     make_value_metadata(), accept_finite<glm::vec3>);
+const Property<glm::vec4>   s_vec4_property     = Property<glm::vec4>  ::register_property("value", vec4_type(),     make_value_metadata(), accept_finite<glm::vec4>);
+const Property<std::string> s_material_property = Property<std::string>::register_property("value", material_type(), make_material_metadata());
+
+// The owner type whose metadata has the range and step; made once for each, so inputs that state the same share it.
+[[nodiscard]] auto stated_type_of(const std::size_t key, const Geometry_group_parameter& parameter) -> Owner_type
+{
+    ERHE_VERIFY((key == Geometry_pin_key::float_value) || (key == Geometry_pin_key::int_value));
+    Property_metadata metadata = make_value_metadata();
+    metadata.ui.step = get_drag_step(parameter);
+    if (!parameter.labels.empty()) {
+        metadata.ui.min = 0.0f;
+        metadata.ui.max = static_cast<float>(parameter.labels.size() - 1);
+    } else if (parameter.range.has_value()) {
+        metadata.ui.min = static_cast<float>(parameter.range->min_value);
+        metadata.ui.max = static_cast<float>(parameter.range->max_value);
+    }
+    static std::map<std::tuple<std::size_t, std::optional<float>, std::optional<float>, std::optional<float>>, Owner_type> s_types;
+    const auto [i, is_new] = s_types.try_emplace({key, metadata.ui.min, metadata.ui.max, metadata.ui.step}, erhe::property::root_owner_type);
+    if (is_new) {
+        const bool                                 is_float = (key == Geometry_pin_key::float_value);
+        const erhe::property::Dependency_property& property = is_float ? s_float_property.get() : s_int_property.get();
+        i->second = erhe::property::allocate_owner_type(value_type_of(key), is_float ? "Group_value_stated_float" : "Group_value_stated_int");
+        const_cast<erhe::property::Dependency_property&>(property).override_metadata(i->second, std::move(metadata));
+    }
+    return i->second;
+}
+
+} // anonymous namespace
+
+Group_value::Group_value(Group_node& node, const std::string& name, const std::size_t key)
+    : m_node      {node}
+    , m_name      {name}
+    , m_key       {key}
+    , m_owner_type{value_type_of(key)}
+    , m_default   {to_property_value(key, json{})}
+{
+}
+
+auto Group_value::get_property_owner_type() const -> Owner_type
+{
+    return m_owner_type;
+}
+
+void Group_value::set_parameter(const Geometry_group_parameter& parameter)
+{
+    m_owner_type = (parameter.labels.empty() && !parameter.range.has_value() && (parameter.unit != Kit_unit::degrees))
+        ? value_type_of(m_key)
+        : stated_type_of(m_key, parameter);
 }
 
 auto Group_value::get_property() const -> const erhe::property::Dependency_property&
@@ -244,16 +288,25 @@ template <std::size_t N>
 
 } // anonymous namespace
 
-auto group_value_imgui(const App_context& context, const Geometry_graph_node& node, const std::size_t key, const json& value) -> std::optional<json>
+auto group_value_imgui(const App_context& context, const Geometry_graph_node& node, const Geometry_group_pin& pin, const json& value) -> std::optional<json>
 {
-    switch (key) {
+    // Without a range both ends are 0, which ImGui takes as none.
+    const Geometry_group_parameter::Range range = pin.parameter.range.value_or(Geometry_group_parameter::Range{});
+    switch (pin.key) {
         case Geometry_pin_key::float_value: {
+            const char* const format = (pin.parameter.unit == Kit_unit::degrees) ? "%.3f deg" : ((pin.parameter.unit == Kit_unit::meters) ? "%.3f m" : "%.3f");
             float v = value.is_number() ? value.get<float>() : 0.0f;
-            return ImGui::DragFloat("##value", &v, 0.01f, 0.0f, 0.0f, "%.3f") ? std::optional<json>{v} : std::nullopt;
+            const bool is_changed = ImGui::DragFloat(
+                "##value", &v, get_drag_step(pin.parameter), static_cast<float>(range.min_value), static_cast<float>(range.max_value), format
+            );
+            return is_changed ? std::optional<json>{v} : std::nullopt;
         }
         case Geometry_pin_key::int_value: {
             int v = value.is_number() ? value.get<int>() : 0;
-            return ImGui::DragInt("##value", &v, 0.1f) ? std::optional<json>{v} : std::nullopt;
+            if (!pin.parameter.labels.empty()) {
+                return imgui_enum_combo("value", v, pin.parameter.labels, node.content_scale()) ? std::optional<json>{v} : std::nullopt;
+            }
+            return ImGui::DragInt("##value", &v, 0.1f, static_cast<int>(range.min_value), static_cast<int>(range.max_value)) ? std::optional<json>{v} : std::nullopt;
         }
         case Geometry_pin_key::bool_value: {
             bool v = value.is_boolean() && value.get<bool>();

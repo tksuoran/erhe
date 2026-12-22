@@ -1,5 +1,6 @@
 #pragma once
 
+#include "geometry_graph/geometry_group_parameter.hpp"
 #include "geometry_graph/geometry_payload.hpp"
 #include "graph_editor/embedded_group.hpp"
 
@@ -46,6 +47,7 @@ public:
     std::size_t    key  {Geometry_pin_key::geometry};
     int            order{0};
     nlohmann::json default_value; // null: not a value-typed input, or read from a saved interface
+    Geometry_group_parameter parameter; // of an input
 };
 
 // The pins of a group, sorted by order (doc/editor/geometry_nodes.md "Groups").

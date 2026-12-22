@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <variant>
 
 // A recorded list of building block calls (doc/editor/level_kit_shapes.md "Part lists").
@@ -75,28 +76,44 @@ public:
         glm::dmat4                           step;
         int                                  count{1};
     };
-    using Content = std::variant<Part, Joined, Transformed, Repeated>;
+    // A part its node could not make. A run leaves it out; a sink that needs every part refuses the list.
+    class Refused
+    {
+    public:
+        std::string reason;
+    };
+    using Content = std::variant<Part, Joined, Transformed, Repeated, Refused>;
 
     explicit Kit_part_list(Content&& content);
+    Kit_part_list(const Kit_part_list&)  = delete;
+    void operator=(const Kit_part_list&) = delete;
 
     [[nodiscard]] auto get_content   () const -> const Content&;
     // The block calls the list expands to; stays at the largest value instead of wrapping around.
     [[nodiscard]] auto get_part_count() const -> std::size_t;
+    // One more than the highest slot of a part.
+    [[nodiscard]] auto get_slot_count() const -> std::size_t;
+    // The reason of the first part that is refused; null: none is.
+    [[nodiscard]] auto get_refusal   () const -> const std::string*;
 
 private:
-    Content     m_content;
-    std::size_t m_part_count;
+    Content            m_content;
+    std::size_t        m_part_count{0};
+    std::size_t        m_slot_count{0};
+    const std::string* m_refusal   {nullptr}; // of this list or of one it holds
 };
 
 // The most parts a list may have to be run.
 constexpr std::size_t c_max_kit_part_count = 10000;
 
 [[nodiscard]] auto make_kit_part      (const std::shared_ptr<const Kit_part_block>& block, const Kit_frame& frame, uint32_t slot) -> std::shared_ptr<const Kit_part_list>;
+[[nodiscard]] auto make_refused_kit_part(std::string&& reason) -> std::shared_ptr<const Kit_part_list>;
 [[nodiscard]] auto join_kit_parts     (const std::shared_ptr<const Kit_part_list>& first, const std::shared_ptr<const Kit_part_list>& second) -> std::shared_ptr<const Kit_part_list>;
 [[nodiscard]] auto transform_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const glm::mat4& transform) -> std::shared_ptr<const Kit_part_list>;
 // The list count (at least 1) times, instance i under the step applied i times, from 0.
 [[nodiscard]] auto repeat_kit_parts   (const std::shared_ptr<const Kit_part_list>& list, const glm::mat4& step, int count) -> std::shared_ptr<const Kit_part_list>;
 
+inline constexpr const char* c_kit_part_transform_refusal = "A part cannot be mirrored or flattened";
 // Finite, and neither mirrors nor flattens: a mirrored block would be inside out.
 [[nodiscard]] auto is_kit_part_transform(const glm::mat4& transform) -> bool;
 

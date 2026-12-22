@@ -114,6 +114,25 @@ auto c_str(const Kit_derive derive) -> const char*
     }
 }
 
+auto c_str(const Kit_origin_rule rule) -> const char*
+{
+    switch (rule) {
+        case Kit_origin_rule::base_center:           return "base_center";
+        case Kit_origin_rule::base_contains_origin:  return "base_contains_origin";
+        case Kit_origin_rule::bounds_contain_origin: return "bounds_contain_origin";
+        default:                                     return "?";
+    }
+}
+
+auto c_str(const Kit_wind_data data) -> const char*
+{
+    switch (data) {
+        case Kit_wind_data::level0_only: return "level0_only";
+        case Kit_wind_data::branches:    return "branches";
+        default:                         return "?";
+    }
+}
+
 auto c_str(const Kit_mirror_plane plane) -> const char*
 {
     switch (plane) {

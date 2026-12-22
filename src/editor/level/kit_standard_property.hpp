@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 // Standard properties of doc/plans/level_kit_connections.md C2 and their supply over connectors (design K3, K4).
@@ -39,7 +40,7 @@ class Kit_property_mapping
 {
 public:
     Kit_standard_property property{Kit_standard_property::room_height};
-    const char*           target  {""};
+    std::string           target;
 };
 
 // One value a piece supplies over a connector (C3.3), with its priority (C4). The material is a resolved name (never empty)

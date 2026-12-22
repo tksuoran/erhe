@@ -370,7 +370,14 @@ void Repeat_node::evaluate(Geometry_graph&)
 
     if (m_pin_key == Geometry_pin_key::part) {
         const glm::mat4 step = get_input(2).get_mat4();
-        set_output(0, is_kit_part_transform(step) ? Geometry_payload{.value = repeat_kit_parts(get_input(0).get_part(), step, count)} : Geometry_payload{});
+        set_output(
+            0,
+            Geometry_payload{
+                .value = is_kit_part_transform(step)
+                    ? repeat_kit_parts(get_input(0).get_part(), step, count)
+                    : make_refused_kit_part(c_kit_part_transform_refusal)
+            }
+        );
         return;
     }
 
@@ -412,7 +419,7 @@ auto Repeat_node::get_warnings() const -> std::vector<std::string>
         warnings.push_back(fmt::format("Count {} limited to {}", count, c_max_count));
     }
     if ((m_pin_key == Geometry_pin_key::part) && !is_kit_part_transform(get_input(2).get_mat4())) {
-        warnings.emplace_back("A part cannot be mirrored or flattened");
+        warnings.emplace_back(c_kit_part_transform_refusal);
     }
     return warnings;
 }

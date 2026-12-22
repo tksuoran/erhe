@@ -190,6 +190,18 @@ TEST(Kit_part_list, transforms_that_mirror_or_flatten_are_told)
     }
 }
 
+TEST(Kit_part_list, a_refused_part_is_told_and_left_out)
+{
+    const List box  = make_box(lo, hi, {}, 4);
+    const List list = repeat_kit_parts(join_kit_parts(box, join_kit_parts(make_refused_kit_part("first"), make_refused_kit_part("second"))), glm::mat4{1.0f}, 1);
+    EXPECT_EQ(box->get_refusal(), nullptr);
+    ASSERT_NE(list->get_refusal(), nullptr);
+    EXPECT_EQ(*list->get_refusal(), "first");
+    EXPECT_EQ(list->get_part_count(), 1u);
+    EXPECT_EQ(list->get_slot_count(), 5u);
+    EXPECT_EQ(run(list), run(box));
+}
+
 TEST(Kit_part_list, two_threads_run_one_list)
 {
     const List list     = repeat_kit_parts(join_kit_parts(make_box(lo, hi, turned), make_kit_part(std::make_shared<const Prism_part>(), turned, 1)), make_matrix(turned), 5);

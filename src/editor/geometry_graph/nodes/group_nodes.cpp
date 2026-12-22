@@ -24,10 +24,12 @@
 #include <geogram/mesh/mesh.h>
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <imgui/imgui.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
+#include <array>
 #include <cfloat>
 #include <set>
 #include <span>
@@ -244,10 +246,24 @@ void Group_interface_node::write_parameters(nlohmann::json& out) const
 
 auto Group_interface_node::apply_parameters(const nlohmann::json& in, Geometry_group_pin& out_pin) const -> std::string
 {
+    // What write_parameters() writes is the whole state: an undo also removes optional fields.
+    const std::optional<std::size_t> whole_key = (in.contains("name") && in.contains("order") && in.contains("type") && in["type"].is_string())
+        ? geometry_pin_key_from_type_name(in["type"].get_ref<const std::string&>())
+        : std::nullopt;
+    const bool is_whole = whole_key.has_value() && (
+        in.contains("default") || (m_direction == Geometry_group_direction::output) || !is_geometry_group_value_type(whole_key.value())
+    );
     nlohmann::json merged = nlohmann::json::object();
-    write_parameters(merged);
-    if (in.contains("type") && (in["type"] != merged["type"])) {
-        merged.erase("default"); // a default of the old type
+    if (!is_whole) {
+        write_parameters(merged);
+        if (in.contains("type") && (in["type"] != merged["type"])) {
+            merged.erase("default"); // of the old type, as is a range
+            for (const std::string& key : get_geometry_group_parameter_keys()) {
+                if (key != "description") {
+                    merged.erase(key);
+                }
+            }
+        }
     }
     merged.update(in);
     if (std::string refusal = read_geometry_group_pin(merged, m_direction, out_pin); !refusal.empty()) {
@@ -297,12 +313,175 @@ Group_input_node::Group_input_node(App_context& context)
 void Group_input_node::imgui()
 {
     Group_interface_node::imgui();
+    default_imgui();
+}
+
+void Group_input_node::properties_widgets()
+{
+    imgui();
+    parameter_imgui();
+}
+
+void Group_input_node::read_parameters(const nlohmann::json& in)
+{
+    Group_interface_node::read_parameters(in);
+    const Geometry_group_parameter& parameter = get_group_pin().parameter;
+    m_description_edit = parameter.description;
+    m_labels_edit      = fmt::format("{}", fmt::join(parameter.labels, ", "));
+}
+
+void Group_input_node::edit_parameters(const nlohmann::json& in)
+{
+    read_parameters(in);
+    m_parameter_edit_in_progress = true; // also when an evaluation of the node waited
+}
+
+namespace {
+
+[[nodiscard]] auto range_json(const std::size_t key, const double min_value, const double max_value) -> nlohmann::json
+{
+    return (key == Geometry_pin_key::int_value)
+        ? nlohmann::json{{"min", static_cast<int>(min_value)}, {"max", static_cast<int>(max_value)}}
+        : nlohmann::json{{"min", min_value}, {"max", max_value}};
+}
+
+// The two ends of a range in one row; returns their keys with new values on a change.
+[[nodiscard]] auto range_imgui(const std::size_t key, const Geometry_group_parameter::Range& range) -> std::optional<nlohmann::json>
+{
+    if (key == Geometry_pin_key::int_value) {
+        std::array<int, 2> ends{static_cast<int>(range.min_value), static_cast<int>(range.max_value)};
+        return ImGui::DragInt2("##range", ends.data(), 0.1f) ? std::optional<nlohmann::json>{range_json(key, ends[0], std::max(ends[0], ends[1]))} : std::nullopt;
+    }
+    std::array<float, 2> ends{static_cast<float>(range.min_value), static_cast<float>(range.max_value)};
+    return ImGui::DragFloat2("##range", ends.data(), 0.01f) ? std::optional<nlohmann::json>{range_json(key, ends[0], std::max(ends[0], ends[1]))} : std::nullopt;
+}
+
+} // anonymous namespace
+
+void Group_input_node::parameter_imgui()
+{
+    const std::size_t               key       = get_group_pin().key;
+    const Geometry_group_parameter& parameter = get_group_pin().parameter;
+    graph_parameter_row("Description");
+    ImGui::InputText("##description", &m_description_edit);
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        edit_parameters(nlohmann::json{{"description", m_description_edit}});
+    }
+    if ((key != Geometry_pin_key::float_value) && (key != Geometry_pin_key::int_value)) {
+        return;
+    }
+    constexpr const char* c_units[] = {"Meters", "Degrees", "Count", "Ratio", "None"};
+    int unit = static_cast<int>(parameter.unit);
+    graph_parameter_row("Unit");
+    if (imgui_enum_combo("unit", unit, c_units, IM_ARRAYSIZE(c_units), content_scale())) {
+        edit_parameters(nlohmann::json{{"unit", c_str(static_cast<Kit_unit>(unit))}});
+    }
+    if (key == Geometry_pin_key::int_value) {
+        graph_parameter_row("Labels");
+        ImGui::InputText("##labels", &m_labels_edit);
+        ImGui::SetItemTooltip("%s", "The names of the values from 0, with commas between them");
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            nlohmann::json labels = nlohmann::json::array();
+            for (std::size_t begin = 0; begin <= m_labels_edit.size(); ) {
+                const std::size_t end   = std::min(m_labels_edit.find(',', begin), m_labels_edit.size());
+                const std::size_t first = m_labels_edit.find_first_not_of(' ', begin);
+                if (first < end) {
+                    labels.push_back(m_labels_edit.substr(first, m_labels_edit.find_last_not_of(' ', end - 1) + 1 - first));
+                }
+                begin = end + 1;
+            }
+            const bool has_labels = !labels.empty();
+            nlohmann::json in{{"labels", has_labels ? std::move(labels) : nlohmann::json{}}, {"derive", nullptr}};
+            if (has_labels) {
+                in["min"] = nullptr; // the labels state the range
+                in["max"] = nullptr;
+            }
+            edit_parameters(in);
+        }
+    } else {
+        constexpr const char* c_scales[] = {"Meters", "Modules", "Wall heights"};
+        int scale = static_cast<int>(parameter.default_scale);
+        graph_parameter_row("Default in");
+        if (imgui_enum_combo("default scale", scale, c_scales, IM_ARRAYSIZE(c_scales), content_scale())) {
+            edit_parameters(nlohmann::json{{"default_scale", c_str(static_cast<Kit_default_scale>(scale))}});
+        }
+    }
+    if (parameter.labels.empty()) {
+        bool has_range = parameter.range.has_value();
+        graph_parameter_row("Has range");
+        if (ImGui::Checkbox("##has_range", &has_range)) {
+            edit_parameters(has_range ? range_json(key, 0.0, 1.0) : nlohmann::json{{"min", nullptr}, {"max", nullptr}});
+        }
+        if (parameter.range.has_value()) {
+            graph_parameter_row("Range");
+            if (const std::optional<nlohmann::json> range = range_imgui(key, parameter.range.value()); range.has_value()) {
+                edit_parameters(range.value());
+            }
+        }
+    }
+    derive_imgui();
+    if ((key == Geometry_pin_key::float_value) || !parameter.labels.empty()) {
+        bool leaves_out = (parameter.text_presence == Kit_text_presence::unless_default);
+        graph_parameter_row("Save if changed");
+        if (ImGui::Checkbox("##text", &leaves_out)) {
+            edit_parameters(nlohmann::json{{"text", leaves_out ? nlohmann::json{"unless_default"} : nlohmann::json{}}});
+        }
+        ImGui::SetItemTooltip("%s", "The text of a kit piece names the parameter only when it is not at its default");
+    }
+}
+
+// How a level kit piece takes the value from its seed.
+void Group_input_node::derive_imgui()
+{
+    const std::size_t               key       = get_group_pin().key;
+    const Geometry_group_parameter& parameter = get_group_pin().parameter;
+    nlohmann::json written = nlohmann::json::object();
+    write_geometry_group_parameter(parameter, key, written);
+    ImGui::PushID("derive");
+    bool is_derivable = parameter.derive.has_value();
+    graph_parameter_row("From seed");
+    if (ImGui::Checkbox("##is_derivable", &is_derivable)) {
+        const Geometry_group_parameter::Range range = parameter.range.value_or(Geometry_group_parameter::Range{0.0, 1.0});
+        const nlohmann::json rule = !parameter.labels.empty() ? nlohmann::json::object() : range_json(key, range.min_value, range.max_value);
+        edit_parameters(nlohmann::json{{"derive", is_derivable ? rule : nlohmann::json{}}});
+    } else if (is_derivable) {
+        nlohmann::json rule       = written["derive"];
+        bool           is_changed = false;
+        if (parameter.derive->range.has_value()) {
+            graph_parameter_row("Seed range");
+            if (const std::optional<nlohmann::json> range = range_imgui(key, parameter.derive->range.value()); range.has_value()) {
+                rule.update(range.value());
+                is_changed = true;
+            }
+        }
+        if (key == Geometry_pin_key::float_value) {
+            float step = static_cast<float>(parameter.derive->step);
+            graph_parameter_row("Seed step");
+            if (ImGui::DragFloat("##step", &step, 0.01f, 0.0f, 100.0f)) {
+                rule["step"] = std::max(step, 0.0f);
+                is_changed   = true;
+            }
+        }
+        bool by_default = (parameter.derive->default_source == Kit_value_source::seed);
+        graph_parameter_row("Seed by default");
+        if (ImGui::Checkbox("##by_default", &by_default)) {
+            rule["by_default"] = by_default;
+            is_changed         = true;
+        }
+        if (is_changed) {
+            edit_parameters(nlohmann::json{{"derive", rule}});
+        }
+    }
+    ImGui::PopID();
+}
+
+void Group_input_node::default_imgui()
+{
     const Geometry_group_pin& pin = get_group_pin();
     if (is_geometry_group_value_type(pin.key)) {
         graph_parameter_row("Default");
-        if (const std::optional<nlohmann::json> value = group_value_imgui(m_context, *this, pin.key, pin.default_value); value.has_value()) {
-            read_parameters(nlohmann::json{{"default", value.value()}});
-            m_parameter_edit_in_progress = true; // also when an evaluation of the node waited
+        if (const std::optional<nlohmann::json> value = group_value_imgui(m_context, *this, pin, pin.default_value); value.has_value()) {
+            edit_parameters(nlohmann::json{{"default", value.value()}});
         }
     }
     graph_text_line();
@@ -889,6 +1068,7 @@ void Group_node::update_value_objects()
             m_value_objects.push_back(std::make_unique<Group_value>(*this, pin.name, pin.key));
             i = std::prev(m_value_objects.end());
         }
+        (*i)->set_parameter(pin.parameter);
         const nlohmann::json::const_iterator value = m_values.find(pin.name);
         // A failed instance keeps values it could not check.
         const bool has_value = (value != m_values.end()) && is_geometry_group_value(pin.key, *value);
@@ -1358,11 +1538,14 @@ void Group_node::values_imgui()
             ImGui::AlignTextToFramePadding();
             group_payload_imgui("", pin.key, accumulate_input_from_links(slot));
             ImGui::EndDisabled();
-        } else if (const std::optional<nlohmann::json> value = group_value_imgui(m_context, *this, pin.key, get_input_value(pin)); value.has_value()) {
+        } else if (const std::optional<nlohmann::json> value = group_value_imgui(m_context, *this, pin, get_input_value(pin)); value.has_value()) {
             m_values[pin.name]           = value.value();
             m_parameter_edit_in_progress = true; // also when an evaluation of the node waited
             update_value_objects();
             mark_dirty();
+        }
+        if (!pin.parameter.description.empty()) {
+            ImGui::SetItemTooltip("%s", pin.parameter.description.c_str());
         }
         ImGui::PopID();
     }

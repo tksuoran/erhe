@@ -7,6 +7,7 @@
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
+#include "geometry_graph/nodes/shape_output_node.hpp"
 
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
@@ -206,16 +207,30 @@ auto Geometry_graph_level::get_enclosing_entry_names() const -> std::set<std::st
     return names;
 }
 
+auto Geometry_graph_level::refuse_node_type(const std::string_view type_name) const -> std::string
+{
+    if (m_group) {
+        return get_geometry_group_lookup().refuse_node_type(type_name);
+    }
+    // What else a graph may hold is checked by the table and at the load.
+    return (type_name == c_shape_output_type) ? fmt::format("a '{}' node belongs in a group, which it makes a kit shape", type_name) : std::string{};
+}
+
 auto Geometry_graph_level::refuse_nodes(const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes) const -> std::string
 {
-    if (!m_group) {
-        return {}; // what a graph may hold is checked by the table and at the load
-    }
-    const Geometry_group_lookup& lookup = get_geometry_group_lookup();
+    const auto count_shape_outputs = [](const std::vector<std::shared_ptr<Geometry_graph_node>>& in) {
+        return std::ranges::count_if(in, [](const std::shared_ptr<Geometry_graph_node>& node) { return node->get_factory_type_name() == c_shape_output_type; });
+    };
     for (const std::shared_ptr<Geometry_graph_node>& node : nodes) {
-        if (std::string refusal = lookup.refuse_node_type(node->get_factory_type_name()); !refusal.empty()) {
+        if (std::string refusal = refuse_node_type(node->get_factory_type_name()); !refusal.empty()) {
             return refusal;
         }
+    }
+    if (!m_group) {
+        return {};
+    }
+    if (const std::ptrdiff_t added = count_shape_outputs(nodes); (added > 0) && ((added + count_shape_outputs(this->nodes())) > 1)) {
+        return fmt::format("a group has one '{}' node", c_shape_output_type);
     }
     Level_check check;
     check.entry_names = get_enclosing_entry_names();

@@ -24,6 +24,7 @@
 #   include "geometry_graph/nodes/sdf_function_from_grid_node.hpp"
 #endif
 #include "geometry_graph/nodes/sdf_function_node.hpp"
+#include "geometry_graph/nodes/shape_output_node.hpp"
 #include "geometry_graph/nodes/subdivide_node.hpp"
 #include "geometry_graph/nodes/switch_node.hpp"
 #include "geometry_graph/nodes/transform_node.hpp"
@@ -100,6 +101,7 @@ constexpr Node_type c_node_types[] = {
     { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },
     { "repeat_part",            [](App_context&) -> Node { return std::make_shared<Repeat_node>(Geometry_pin_key::part); } },
     { "part_to_geometry",       &make_node<Part_to_geometry_node> },
+    { "shape_output",           &make_node<Shape_output_node> },
     { "float",                  &make_node<Float_value_node> },
     { "integer",                &make_node<Integer_value_node> },
     { "vector",                 &make_node<Vector_value_node> },

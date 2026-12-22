@@ -162,7 +162,14 @@ void Transform_node::evaluate(Geometry_graph&)
     }
 
     if (m_pin_key == Geometry_pin_key::part) {
-        set_output(0, is_kit_part_transform(transform) ? Geometry_payload{.value = transform_kit_parts(get_input(0).get_part(), transform)} : Geometry_payload{});
+        set_output(
+            0,
+            Geometry_payload{
+                .value = is_kit_part_transform(transform)
+                    ? transform_kit_parts(get_input(0).get_part(), transform)
+                    : make_refused_kit_part(c_kit_part_transform_refusal)
+            }
+        );
         return;
     }
 
@@ -176,7 +183,7 @@ auto Transform_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
     if ((m_pin_key == Geometry_pin_key::part) && !is_kit_part_transform(get_transform())) {
-        warnings.emplace_back("A part cannot be mirrored or flattened");
+        warnings.emplace_back(c_kit_part_transform_refusal);
     }
     return warnings;
 }

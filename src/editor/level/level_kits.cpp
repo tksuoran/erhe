@@ -4101,7 +4101,7 @@ enum class Kit_length_take : unsigned int {
 [[nodiscard]] auto take_supplied_length(
     const Kit_shape_definition& shape,
     const std::size_t           index,
-    const char* const           target,
+    const std::string_view      target,
     const float                 length,
     Kit_parameter_values&       io_values
 ) -> Kit_length_take
@@ -5098,7 +5098,7 @@ void Level_kits::build_wall_fits(
             continue;
         }
         const Kit_shape_definition* const shape = values.get_shape();
-        const char* length_parameter = nullptr;
+        std::string_view length_parameter;
         for (const Kit_property_mapping& mapping : shape->property_mappings) {
             if (mapping.property == Kit_standard_property::child_length) {
                 length_parameter = mapping.target;
@@ -5106,7 +5106,7 @@ void Level_kits::build_wall_fits(
         }
         const Kit_connector* const old_start = find_connector(wall_frames, "start");
         const Kit_connector* const old_end   = find_connector(wall_frames, "end");
-        if ((length_parameter == nullptr) || (old_start == nullptr) || (old_end == nullptr)) {
+        if (length_parameter.empty() || (old_start == nullptr) || (old_end == nullptr)) {
             continue;
         }
         // From start to end in plan: a moved partner's connector, else the wall's own far end where it is.

@@ -231,7 +231,7 @@ TEST(FloorPolygon, RidersMapTheirLengthAndRideByTheirBase)
             return m.property == editor::Kit_standard_property::child_length;
         });
         ASSERT_NE(mapping, shape->property_mappings.end()) << id;
-        EXPECT_STREQ(mapping->target, "length") << id;
+        EXPECT_EQ(mapping->target, "length") << id;
         std::vector<editor::Kit_connector> connectors;
         editor::get_shape_connectors(editor::make_default_values(*shape, 1.0f, 3.0f), connectors);
         const editor::Kit_connector* const base = editor::find_connector(connectors, "base");

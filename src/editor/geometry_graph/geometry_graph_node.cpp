@@ -118,7 +118,7 @@ void graph_show_warnings(const Geometry_graph_node& node)
 
 auto make_part_geometry(const Kit_part_list& part, const float hard_edge_degrees) -> std::shared_ptr<erhe::geometry::Geometry>
 {
-    if (part.get_part_count() > c_max_kit_part_count) {
+    if ((part.get_part_count() == 0) || (part.get_part_count() > c_max_kit_part_count)) {
         return {};
     }
     Kit_mesh_builder builder{hard_edge_degrees};

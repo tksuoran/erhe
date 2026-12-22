@@ -5,7 +5,9 @@ add_executable(${_target}
     main.cpp
     test_graph_owner.cpp
     test_group_instance.cpp
+    test_group_parameter.cpp
     test_group_threads.cpp
+    test_kit_shape_instances.cpp
     test_nodes.cpp
     test_part_nodes.cpp
     test_schematic.cpp
@@ -19,14 +21,20 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/graph_layout_operation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/group_boundary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graph_editor/preview_texture_size.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation.cpp
+    # The reference shapes of the graph shapes.
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_blocks.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_connector.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_frame.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/floor_polygon.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_layout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_layout_connectors.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_layout_values.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_geometry.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_graph_shape.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_leaf.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_light.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_mesh_builder.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_parameter_handle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_part_blocks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_part_list.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_piece.cpp
@@ -40,6 +48,31 @@ add_executable(${_target}
     # The codegen enums of Surface_options, which the kit records hold.
     ${_config_out}/surface_snap_rest.cpp
     ${_config_out}/surface_support.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_checks.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_fields.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_instances.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape_library.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_architecture.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_basic.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_build_13_16.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_build_17_20.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_build_21_24.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_classical.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_extra_01_08.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_extra_09_16.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_extra_17_24.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_extra_25_32.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_extra_33_36.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_japanese.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_machine_01_08.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_machine_09_18.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_medieval.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_nature.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_nature_plants.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_nature_rocks.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_nature_terrain.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shapes_roof.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../renderers/sdf_raymarch_renderer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/scene_schematic.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../schematic/schematic_driver.cpp
@@ -54,6 +87,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_graph_snapshot.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_graph_timing.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_group_file.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_group_parameter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../geometry_payload.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../graph_mesh.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../graph_mesh_serialization.cpp
@@ -77,6 +111,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/passthrough_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/random_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/sdf_function_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/shape_output_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/subdivide_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/switch_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/transform_node.cpp
