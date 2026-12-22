@@ -1,6 +1,7 @@
-// Geometry::merge_with_transform() (doc/erhe/geometry.md).
+// Geometry::merge_with_transform() and copy_with_transform() (doc/erhe/geometry.md).
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/operation/conway/dual.hpp"
 #include "erhe_geometry/shapes/box.hpp"
 
 #include <geogram/mesh/mesh.h>
@@ -8,8 +9,10 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -84,6 +87,47 @@ void expect_attributes_at(const GEO::AttributesManager& merged, const GEO::index
         const std::size_t item_size = expected_store->element_size() * expected_store->dimension();
         const std::byte*  data      = static_cast<const std::byte*>(store->data()) + (base * item_size);
         EXPECT_EQ(std::memcmp(data, expected_store->data(), expected_store->size() * item_size), 0) << name;
+    }
+}
+
+[[nodiscard]] auto to_vector(const std::span<const GEO::index_t> span) -> std::vector<GEO::index_t>
+{
+    return std::vector<GEO::index_t>{span.begin(), span.end()};
+}
+
+// The tables are those a rebuild from the mesh gives, the edges keeping their numbers.
+void expect_connectivity_of_mesh(const Geometry& geometry)
+{
+    const GEO::Mesh& mesh = geometry.get_mesh();
+    ASSERT_TRUE(geometry.has_connectivity());
+    ASSERT_TRUE(geometry.has_edge_connectivity());
+    GEO::mat4f identity;
+    identity.load_identity();
+    Geometry rebuilt;
+    rebuilt.copy_with_transform(geometry, identity);
+    rebuilt.update_connectivity();
+    ASSERT_TRUE(rebuilt.restore_edge_connectivity());
+    std::size_t wrong_count = 0;
+    for (const GEO::index_t vertex : mesh.vertices) {
+        for (const GEO::index_t corner : geometry.get_vertex_corners(vertex)) {
+            wrong_count += (mesh.facet_corners.vertex(corner) != vertex) ? 1 : 0;
+        }
+        EXPECT_EQ(to_vector(geometry.get_vertex_corners(vertex)), to_vector(rebuilt.get_vertex_corners(vertex)));
+        EXPECT_EQ(to_vector(geometry.get_vertex_edges  (vertex)), to_vector(rebuilt.get_vertex_edges  (vertex)));
+    }
+    EXPECT_EQ(wrong_count, std::size_t{0}) << "of " << mesh.facet_corners.nb() << " vertex-corner entries";
+    for (const GEO::index_t facet : mesh.facets) {
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            EXPECT_EQ(geometry.get_corner_facet(corner), facet);
+            const GEO::index_t a    = mesh.facet_corners.vertex(corner);
+            const GEO::index_t b    = mesh.facet_corners.vertex(mesh.facets.next_corner_around_facet(facet, corner));
+            const GEO::index_t edge = geometry.get_corner_edge(corner);
+            EXPECT_EQ(std::min(mesh.edges.vertex(edge, 0), mesh.edges.vertex(edge, 1)), std::min(a, b));
+            EXPECT_EQ(std::max(mesh.edges.vertex(edge, 0), mesh.edges.vertex(edge, 1)), std::max(a, b));
+        }
+    }
+    for (const GEO::index_t edge : mesh.edges) {
+        EXPECT_EQ(to_vector(geometry.get_edge_facets(edge)), to_vector(rebuilt.get_edge_facets(edge)));
     }
 }
 
@@ -176,5 +220,55 @@ TEST(Merge_with_transform, normals_and_tangents_fit_the_merged_facets)
                 EXPECT_GT(GEO::dot(tangent4.w * GEO::cross(normal, tangent), bitangent), 0.0f) << "the tangent sign";
             }
         }
+    }
+}
+
+TEST(Copy_with_transform, connectivity_is_that_of_the_result)
+{
+    Geometry box;
+    make_box(box);
+    for (const Named_transform& entry : make_transforms()) {
+        SCOPED_TRACE(entry.name);
+        const GEO::mat4f transform = erhe::geometry::to_geo_mat4f(entry.matrix);
+        Geometry copy;
+        copy.copy_with_transform(box, transform);
+        expect_connectivity_of_mesh(copy);
+        EXPECT_EQ(copy.get_attributes().edge_sharpness.get(1), 2.0f);
+
+        Geometry in_place;
+        make_box(in_place);
+        in_place.copy_with_transform(in_place, transform);
+        expect_connectivity_of_mesh(in_place);
+
+        Geometry by_function;
+        make_box(by_function);
+        erhe::geometry::transform(by_function, by_function, transform);
+        expect_connectivity_of_mesh(by_function);
+    }
+}
+
+TEST(Copy_with_transform, a_source_without_connectivity_gives_none)
+{
+    Geometry box;
+    erhe::geometry::shapes::make_box(box.get_mesh(), GEO::vec3f{1.0f, 2.0f, 3.0f}, GEO::vec3i{1, 1, 1}, 1.0f);
+    Geometry copy;
+    copy.copy_with_transform(box, erhe::geometry::to_geo_mat4f(glm::scale(glm::mat4{1.0f}, glm::vec3{-1.0f, 1.0f, 1.0f})));
+    EXPECT_FALSE(copy.has_connectivity());
+    EXPECT_FALSE(copy.has_edge_connectivity());
+}
+
+// The next operation reads the tables: the dual, whose facets are the vertex fans, still winds outward.
+TEST(Copy_with_transform, the_dual_of_a_mirrored_copy_winds_outward)
+{
+    Geometry box;
+    erhe::geometry::shapes::make_box(box.get_mesh(), GEO::vec3f{1.0f, 2.0f, 3.0f}, GEO::vec3i{1, 1, 1}, 1.0f);
+    box.process({.flags = c_connectivity_flags | Geometry::process_flag_compute_facet_centroids});
+    Geometry mirrored;
+    mirrored.copy_with_transform(box, erhe::geometry::to_geo_mat4f(glm::scale(glm::mat4{1.0f}, glm::vec3{-1.0f, 1.0f, 1.0f})));
+    Geometry result;
+    erhe::geometry::operation::dual(mirrored, result);
+    ASSERT_GT(result.get_mesh().facets.nb(), 0u);
+    for (const GEO::index_t facet : result.get_mesh().facets) {
+        EXPECT_GT(GEO::dot(erhe::geometry::mesh_facet_normalf(result.get_mesh(), facet), erhe::geometry::mesh_facet_centerf(result.get_mesh(), facet)), 0.0f);
     }
 }

@@ -1043,6 +1043,11 @@ void merge_attributes(GEO::AttributesManager& dst, GEO::AttributesManager& src, 
 
 namespace {
 
+[[nodiscard]] auto is_reflection(const GEO::mat4f& transform) -> bool
+{
+    return GEO::det(transform) < 0.0f;
+}
+
 // Transforms the vertices and facets of the ranges, with their attributes, in place; corners are those of the facets.
 void transform_elements(
     GEO::Mesh&           mesh,
@@ -1069,8 +1074,7 @@ void transform_elements(
     attributes.for_each_vertex_attribute([&](const char*, auto& attribute) { transform_attribute(attribute, transform, vertices); });
     attributes.for_each_corner_attribute([&](const char*, auto& attribute) { transform_attribute(attribute, transform, corners);  });
 
-    const float transform_determinant = GEO::det(transform);
-    if (transform_determinant < 0.0) {
+    if (is_reflection(transform)) {
         for (GEO::index_t facet = facets.first; facet < facets.end; ++facet) {
             mesh.facets.flip(facet);
         }
@@ -1229,17 +1233,17 @@ void Geometry::merge_with_transform(const Geometry& src, const GEO::mat4f& trans
 
 void transform(const Geometry& source, Geometry& destination, const GEO::mat4f& transform)
 {
-    transform_mesh(source.get_mesh(), destination.get_mesh(), destination.get_attributes(), transform);
+    destination.copy_with_transform(source, transform);
 }
 
-void Geometry::copy_with_transform(const Geometry& source, const GEO::mat4f& transform_)
+void Geometry::copy_with_transform(const Geometry& source, const GEO::mat4f& transform)
 {
     // Breadcrumb: a stall in the element-wise copy (or in the connectivity
     // copy below) must not be misattributed to the previous pipeline phase.
     erhe::log::set_breadcrumb("geometry: copy_with_transform");
 
     // TODO add m_mesh.clear(false, false) ?
-    transform(source, *this, transform_);
+    transform_mesh(source.get_mesh(), m_mesh, m_attributes, transform);
 
     if (&source != this) {
         m_name                = source.get_name();
@@ -1248,6 +1252,16 @@ void Geometry::copy_with_transform(const Geometry& source, const GEO::mat4f& tra
         m_edge_to_facets      = source.m_edge_to_facets;
         m_vertex_to_edges     = source.m_vertex_to_edges;
         m_corner_to_edge      = source.m_corner_to_edge;
+    }
+    if (is_reflection(transform)) {
+        // The corners of each facet are reversed: the tables that name corners are rebuilt; the edges keep their numbers.
+        if (has_connectivity()) {
+            update_connectivity();
+        }
+        if (has_edge_connectivity()) {
+            const bool restored = restore_edge_connectivity();
+            ERHE_VERIFY(restored);
+        }
     }
 }
 

@@ -734,6 +734,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::geometry`: `Geometry::copy_with_transform()`, `transform()` and `bake_transform()` with a reflection give connectivity tables that fit the flipped facets; the tables of the source were kept. `transform()` copies the name and the tables too.
+
 - `erhe::geometry`: `Geometry::merge_with_transform()` transforms the attributes of the merged elements by their `Transform_mode`, and a reflection flips the merged facets and negates the tangent `w`, as `transform_mesh()` does; it transformed the positions alone, so turned parts kept unturned normals and tangents (`doc/erhe/geometry.md`).
 
 - `erhe::geometry`: `Geometry::merge_with_transform()` of a source with an attribute the destination does not have, a custom one, appends it; it aborted.
