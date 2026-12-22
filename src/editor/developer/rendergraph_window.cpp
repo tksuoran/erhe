@@ -207,28 +207,14 @@ private:
 };
 
 Rendergraph_window::Rendergraph_window(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui::Imgui_windows& imgui_windows, App_context& app_context)
-    : Graph_editor_window_base{imgui_renderer, imgui_windows, "Render Graph", "rendergraph", true}
+    : Graph_editor_window_base{imgui_renderer, imgui_windows, "Render Graph", "rendergraph"}
     , m_context               {app_context}
 {
-    m_node_editor = std::make_unique<ax::NodeEditor::EditorContext>(nullptr);
-
-    // Same canvas setup as the geometry / texture graph editors: link
-    // arrowheads (the pin PivotAlignment leaves a gap for them) and
-    // interactive node resizing (adopted by apply_node_resize()).
-    ax::NodeEditor::Style& style = m_node_editor->GetStyle();
-    style.PinArrowSize  = 14.0f;
-    style.PinArrowWidth = 14.0f;
-    m_node_editor->EnableNodeResize(true);
-    m_node_editor->EnableEditKeys(false);
+    set_developer();
 }
 
 Rendergraph_window::~Rendergraph_window() noexcept
 {
-}
-
-auto Rendergraph_window::flags() -> ImGuiWindowFlags
-{
-    return ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 }
 
 void Rendergraph_window::controls_imgui()
@@ -267,16 +253,6 @@ void Rendergraph_window::set_node_position(Graph_editor_node& node, const ImVec2
     m_node_editor->SetNodePosition(ax::NodeEditor::NodeId{node.get_id()}, position);
 }
 
-auto Rendergraph_window::get_node_size(const Graph_editor_node& node) -> ImVec2
-{
-    return m_node_editor->GetNodeSize(ax::NodeEditor::NodeId{node.get_id()});
-}
-
-auto Rendergraph_window::get_node_editor() -> ax::NodeEditor::EditorContext*
-{
-    return m_node_editor.get();
-}
-
 auto Rendergraph_window::get_layout_node_id(const erhe::graph::Node& node) const -> std::size_t
 {
     // The canvas draws proxies, so the automatic layout must address a graph
@@ -304,6 +280,15 @@ auto Rendergraph_window::get_current_graph() -> erhe::graph::Graph*
 auto Rendergraph_window::describe_graph_location() -> std::string
 {
     return "rendergraph";
+}
+
+auto Rendergraph_window::connect(erhe::graph::Pin*, erhe::graph::Pin*) -> bool
+{
+    return false;
+}
+
+void Rendergraph_window::disconnect(erhe::graph::Pin*, erhe::graph::Pin*)
+{
 }
 
 auto Rendergraph_window::paste_nodes(const nlohmann::json&, const ImVec2&) -> std::vector<std::size_t>
@@ -425,7 +410,7 @@ void Rendergraph_window::imgui()
 
     // Interactive node resizing (edge / corner drags): adopt the dragged
     // size into the proxy's requested extent, like the other graph editors.
-    apply_node_resize(*m_node_editor.get());
+    apply_node_resize();
 
     // Pending automatic layout (requested by sync_proxy_nodes on node-set
     // changes); waits for stable measured node sizes, then frames the result.

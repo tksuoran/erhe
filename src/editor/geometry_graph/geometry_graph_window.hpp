@@ -4,7 +4,6 @@
 #include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "geometry_graph/render_geometries.hpp"
-#include "editor_item_bits.hpp"
 #include "graph_editor/graph_editor_window_base.hpp"
 #include "operations/operation.hpp"
 
@@ -28,7 +27,6 @@ struct ImVec2;
 namespace erhe::asset_store { class Asset_store; }
 
 namespace erhe {
-    class Hierarchy;
     class Item_base;
 }
 namespace erhe::graph {
@@ -41,9 +39,6 @@ namespace erhe::scene {
 namespace erhe::imgui {
     class Imgui_renderer;
     class Imgui_windows;
-}
-namespace ax::NodeEditor {
-    class EditorContext;
 }
 
 namespace editor {
@@ -121,7 +116,6 @@ public:
     // node palette lives in the companion Graph_editor_palette_window
     // (see controls_imgui()) so the two can be laid out independently.
     void imgui() override;
-    auto flags() -> ImGuiWindowFlags override;
     void hidden() override;
 
     // Renders the edited-asset header ("Editing: <name>" / empty-state hint)
@@ -185,8 +179,8 @@ public:
     // What the window shows and its edits change; null without a target.
     [[nodiscard]] auto get_level() -> const std::shared_ptr<Geometry_graph_level>&;
     void remove_node     (const std::shared_ptr<Geometry_graph_node>& node);
-    auto connect         (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
-    void disconnect      (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin);
+    auto connect         (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool override;
+    void disconnect      (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) override;
 
     // Undoable parameter change: applies the (possibly partial) parameter
     // object through read_parameters() and records before / after state
@@ -199,23 +193,11 @@ public:
     void copy_nodes_to_clipboard(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
     auto paste_clipboard_nodes  (const ImVec2& position) -> std::vector<std::size_t>;
 
-    // Show the window (so it renders for a screenshot) and set the node
-    // editor's zoom immediately (view scale; > 1 zooms in). Deterministic
-    // headless zoom-quality knob used by the #251 verification harness.
-    void set_node_editor_zoom(float zoom);
-
     // Sets the editor-global "Show node previews" setting
     // (Editor_settings_config::graph_node_previews.enabled; persistent, on
     // by default). Turning previews ON builds those of the shown graphs. Used by the checkbox in controls_imgui and the MCP
     // geometry_graph_set_node_previews tool.
     void set_node_previews_enabled(bool enabled);
-
-    // Canvas selection setter: clears the ax::NodeEditor selection and
-    // selects the given node ids (empty = just clear). A node must have
-    // been drawn at least once (the editor context creates canvas nodes on
-    // first draw). Used by the in-editor MCP server to drive the Node
-    // Properties window headlessly.
-    void select_canvas_nodes(const std::vector<std::size_t>& node_ids);
 
     // Sets / clears the explicit target Graph_mesh this window edits
     // (issue #252). Stored as a weak_ptr so a deleted asset clears the
@@ -250,13 +232,6 @@ public:
     // Blocks until none is, for a writer that runs in one call.
     void wait_for_evaluation(const Scene_root& scene_root);
 
-    // Graph-hover -> scene highlight flag maintenance. The PRIMARY window
-    // runs this from update_evaluation(); EXTRA instances (issue #252,
-    // "Geometry Graph [N]") are ticked by Editor_windows::
-    // update_once_per_frame() - only their imgui() runs otherwise, and the
-    // flags must also clear on frames where the canvas does not draw.
-    void update_graph_hover_flags();
-
     // Non-undoable primitives used by the geometry graph operations
     // (and scene load); prefer the undoable edits above. They target a
     // specific Graph_mesh so undo/redo stays correct even if the
@@ -266,15 +241,8 @@ public:
     void erase_node     (const Geometry_graph_level& level, const std::shared_ptr<Geometry_graph_node>& node);
     auto connect_pins   (const Geometry_graph_level& level, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
     auto disconnect_pins(const Geometry_graph_level& level, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
-    // Implements Graph_editor_window_base: canvas node positions / sizes live
-    // in the ax::NodeEditor context keyed by node id, so they are
-    // graph-independent (no Graph_mesh argument); selected nodes are the
-    // canvas selection (issue #252 - not the global selection).
-    [[nodiscard]] auto get_node_position(const Graph_editor_node& node) -> ImVec2 override;
+    // Implements Graph_editor_window_base
     [[nodiscard]] auto describe_graph_location() -> std::string override;
-    void set_node_position(Graph_editor_node& node, const ImVec2& position) override;
-    [[nodiscard]] auto get_node_size(const Graph_editor_node& node) -> ImVec2 override;
-    [[nodiscard]] auto get_node_editor() -> ax::NodeEditor::EditorContext* override { return m_node_editor.get(); }
     void collect_selected_nodes(std::vector<std::shared_ptr<Graph_editor_node>>& out) override;
     [[nodiscard]] auto find_graph_editor_node(std::size_t node_id) -> std::shared_ptr<Graph_editor_node> override;
 
@@ -325,12 +293,12 @@ private:
     void breadcrumb_imgui();
     void leave_group_menu_item();
     void queue_leave_group();
-    void handle_enter(); // a double-clicked group node
-    void handle_link_create();
-    void handle_deletions();
+    // Implements the Graph_editor_window_base canvas hooks: a double click enters a group node.
+    void on_node_double_clicked(const std::shared_ptr<Graph_editor_node>& node) override;
+    [[nodiscard]] auto get_referenced_scene_node(const Graph_editor_node& node) const -> std::shared_ptr<erhe::scene::Node> override;
     // Drop target covering the canvas: dropping a content-library brush
     // creates a Brush source node at the drop position, bound to that brush.
-    void canvas_drag_and_drop_target(const ImVec2& rect_min, const ImVec2& rect_max);
+    void canvas_drop_target(const ImVec2& rect_min, const ImVec2& rect_max) override;
 
     // Resolves the weak_ptr target into m_graph_mesh (locks it, or null
     // when unset / expired). Resets the spawn grid when the resolved
@@ -340,11 +308,6 @@ private:
     void resolve_levels();
     // Leaves the innermost level.
     void pop_level();
-
-    // Accessors to the currently-edited asset's state. Callers must have
-    // checked get_current_graph_mesh() for null (empty state) first.
-    [[nodiscard]] auto graph() -> Geometry_graph&;
-    [[nodiscard]] auto mutable_nodes() -> std::vector<std::shared_ptr<Geometry_graph_node>>&;
 
     // Canvas position for the next newly created node: a grid that
     // advances with every add_node_of_type(), so new nodes do not all
@@ -433,19 +396,6 @@ private:
     // Compiles the raymarch program of a node's fresh sdf_function thumbnail (main thread).
     void prepare_sdf_preview(Geometry_graph_node& node);
 
-    // Graph-hover -> scene highlight (editor::Editor_item_flags::hovered_in_graph and
-    // friends). record_canvas_hover() runs right after the canvas draw and
-    // stores the scene node referenced by the hovered graph node (at most
-    // one graph node is hovered per frame); update_graph_hover_flags()
-    // (public, see above) runs once per frame - also when the window is not
-    // drawn, so the flags clear when the canvas disappears or hover ends -
-    // and re-derives the flag sets like Hover_tool does for viewport hover:
-    // the node gets hovered_in_graph, every ancestor child_hovered_in_graph,
-    // every descendant ancestor_hovered_in_graph; the previously flagged
-    // items are cleared first, and the sets refresh when the scene tree
-    // structure changes (item mutation serial).
-    void record_canvas_hover();
-
     App_context&                                      m_app_context;
     // The explicit target this window edits (issue #252). weak_ptr so a
     // deleted asset clears the target automatically. Bound to the target
@@ -474,8 +424,6 @@ private:
     std::string                                       m_level_notice;   // the last refused enter, save, leave or discard, for the breadcrumb row
     const Geometry_graph_level*                       m_announced_level{nullptr}; // compared, never read
     bool                                              m_drawn{false};
-    std::unique_ptr<ax::NodeEditor::EditorContext>    m_node_editor;
-    bool                                              m_focus_requested{false};
     Preview_primitives                                m_preview_primitives; // before the run, which refers to it
     std::shared_ptr<Evaluation_run>                   m_evaluation_run; // non-null while a run is in flight
     int                                               m_spawn_count{0};
@@ -486,12 +434,6 @@ private:
     Preview_edge_lines_config                         m_preview_edge_lines_snapshot{};
     bool                                              m_preview_edge_lines_snapshot_valid{false};
     std::vector<Preview_candidate>                    m_preview_candidates; // scratch of update_node_previews()
-    // Graph-hover -> scene highlight state (see record_canvas_hover()).
-    std::weak_ptr<erhe::scene::Node>                  m_canvas_hovered_scene_node;
-    bool                                              m_canvas_hover_fresh{false};
-    std::weak_ptr<erhe::scene::Node>                  m_graph_hover_flagged_node;
-    std::vector<std::weak_ptr<erhe::Hierarchy>>       m_graph_hover_flagged_items;
-    uint64_t                                          m_graph_hover_flagged_serial{0};
 };
 
 }

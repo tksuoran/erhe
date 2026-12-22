@@ -12,8 +12,6 @@ namespace erhe::rendergraph {
     class Rendergraph_node;
 }
 
-namespace ax::NodeEditor { class EditorContext; }
-
 namespace editor {
 
 class App_context;
@@ -36,17 +34,17 @@ public:
 
     // Implements Imgui_window
     void imgui() override;
-    auto flags() -> ImGuiWindowFlags override;
 
     // Implements Graph_editor_window_base. Node queries resolve against the
     // proxy nodes; the editing hooks are no-ops (view-only, no palette).
     void controls_imgui() override;
     void collect_selected_nodes(std::vector<std::shared_ptr<Graph_editor_node>>& out) override;
     [[nodiscard]] auto find_graph_editor_node(std::size_t node_id) -> std::shared_ptr<Graph_editor_node> override;
+    // The proxies' positions are the canvas' alone: nothing syncs or saves them.
     [[nodiscard]] auto get_node_position(const Graph_editor_node& node) -> ImVec2 override;
     void set_node_position(Graph_editor_node& node, const ImVec2& position) override;
-    [[nodiscard]] auto get_node_size(const Graph_editor_node& node) -> ImVec2 override;
-    [[nodiscard]] auto get_node_editor() -> ax::NodeEditor::EditorContext* override;
+    auto connect   (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool override;
+    void disconnect(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) override;
     // The automatic layout addresses proxies, not the rendergraph nodes.
     [[nodiscard]] auto get_layout_node_id(const erhe::graph::Node& node) const -> std::size_t override;
 
@@ -65,8 +63,7 @@ private:
     // proxy-pin map used to draw the links.
     void sync_proxy_nodes(erhe::rendergraph::Rendergraph& rendergraph);
 
-    App_context&                                   m_context;
-    std::unique_ptr<ax::NodeEditor::EditorContext> m_node_editor;
+    App_context& m_context;
 
     // One proxy Graph_editor_node per registered rendergraph node.
     std::unordered_map<erhe::rendergraph::Rendergraph_node*, std::shared_ptr<Rendergraph_editor_node>> m_proxy_nodes;

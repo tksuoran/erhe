@@ -3,7 +3,6 @@
 #endif
 
 #include "geometry_graph/geometry_graph_window.hpp"
-#include "editor_item_bits.hpp"
 #include "geometry_graph/geometry_embedded_group.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_node_factory.hpp"
@@ -143,24 +142,6 @@ Geometry_graph_window::Geometry_graph_window(
     : Graph_editor_window_base{imgui_renderer, imgui_windows, title, ini_label}
     , m_app_context           {app_context}
 {
-    // The window edits an explicit target Graph_mesh (issue #252); when the
-    // target is unset it shows an empty state (see resolve_target).
-    m_node_editor = std::make_unique<ax::NodeEditor::EditorContext>(nullptr);
-
-    // Input pins are drawn with PivotAlignment {-0.75, 0.5}, which leaves a
-    // gap between the link end and the pin for an arrowhead. The default
-    // style has PinArrowSize/Width = 0 (no arrowhead), so match the Graph
-    // window's arrow settings or the gap renders empty.
-    ax::NodeEditor::Style& style = m_node_editor->GetStyle();
-    style.PinArrowSize  = 14.0f;
-    style.PinArrowWidth = 14.0f;
-
-    // Node edges / corners get sizing cursors and left-drag resizing; the
-    // resulting size is adopted into the node's requested extent each frame
-    // (apply_node_resize, after the canvas End()).
-    m_node_editor->EnableNodeResize(true);
-    // Delete and the clipboard keys are routed by the edit focus (doc/editor/selection.md "Edit focus").
-    m_node_editor->EnableEditKeys(false);
     if (m_app_context.app_message_bus != nullptr) {
         m_file_chosen_subscription = m_app_context.app_message_bus->geometry_group_file_chosen.subscribe(
             [this](Geometry_group_file_chosen_message& message) { on_group_file_chosen(message); }
@@ -178,11 +159,6 @@ Geometry_graph_window::~Geometry_graph_window() noexcept
         std::unique_lock<std::mutex> lock{m_evaluation_run->mutex};
         m_evaluation_run->condition.wait(lock, [this]() { return m_evaluation_run->done; });
     }
-}
-
-auto Geometry_graph_window::flags() -> ImGuiWindowFlags
-{
-    return ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 }
 
 void Geometry_graph_window::hidden()
@@ -418,16 +394,6 @@ auto Geometry_graph_window::get_current_graph_mesh() -> const std::shared_ptr<Gr
     return m_graph_mesh;
 }
 
-auto Geometry_graph_window::graph() -> Geometry_graph&
-{
-    return m_level->graph();
-}
-
-auto Geometry_graph_window::mutable_nodes() -> std::vector<std::shared_ptr<Geometry_graph_node>>&
-{
-    return m_level->nodes();
-}
-
 auto Geometry_graph_window::get_nodes() -> const std::vector<std::shared_ptr<Geometry_graph_node>>&
 {
     // The MCP handlers resolve nodes through this before mutating, so it
@@ -519,37 +485,6 @@ auto Geometry_graph_window::describe_graph_location() -> std::string
     return location;
 }
 
-auto Geometry_graph_window::get_node_position(const Graph_editor_node& node) -> ImVec2
-{
-    // The node's own position: this canvas adopts a change made elsewhere when it is next drawn.
-    if (node.has_canvas_position()) {
-        return ImVec2{node.get_canvas_x(), node.get_canvas_y()};
-    }
-    return m_node_editor->GetNodePosition(ax::NodeEditor::NodeId{node.get_id()});
-}
-
-void Geometry_graph_window::set_node_position(Graph_editor_node& node, const ImVec2& position)
-{
-    m_node_editor->SetNodePosition(ax::NodeEditor::NodeId{node.get_id()}, position);
-    // Write-through to the model (the shared, serialized position store) so
-    // positions set while the window is hidden (MCP, spawn grid) reach a
-    // scene save even before the first draw / sync pass.
-    node.set_canvas_position(position.x, position.y);
-}
-
-void Geometry_graph_window::select_canvas_nodes(const std::vector<std::size_t>& node_ids)
-{
-    m_node_editor->ClearSelection();
-    for (const std::size_t node_id : node_ids) {
-        m_node_editor->SelectNode(ax::NodeEditor::NodeId{node_id}, true);
-    }
-}
-
-auto Geometry_graph_window::get_node_size(const Graph_editor_node& node) -> ImVec2
-{
-    return m_node_editor->GetNodeSize(ax::NodeEditor::NodeId{node.get_id()});
-}
-
 void Geometry_graph_window::collect_selected_nodes(std::vector<std::shared_ptr<Graph_editor_node>>& out)
 {
     for (const std::shared_ptr<Geometry_graph_node>& node : get_nodes()) {
@@ -584,12 +519,15 @@ void Geometry_graph_window::remove_node(const std::shared_ptr<Geometry_graph_nod
 
 auto Geometry_graph_window::connect(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool
 {
-    if ((source_pin == nullptr) || (sink_pin == nullptr) || (source_pin->get_key() != sink_pin->get_key())) {
+    if ((source_pin == nullptr) || (sink_pin == nullptr)) {
         return false;
     }
     const std::shared_ptr<Geometry_graph_level> level = get_level(); // a copy: a refresh replaces the member
     if (!level) {
         return false; // empty state - no asset selected
+    }
+    if (!level->graph().are_keys_compatible(source_pin->get_key(), sink_pin->get_key())) {
+        return false;
     }
     // Validate before creating the operation: a refused link must not
     // leave a no-op entry on the undo stack. (The cycle test is unaffected
@@ -1927,74 +1865,6 @@ void Geometry_graph_window::update_evaluation()
     update_node_previews();
 }
 
-void Geometry_graph_window::record_canvas_hover()
-{
-    // Right after the canvas draw: at most one graph node reports
-    // is_hovered_in_editor() (ax::NodeEditor has a single hovered node).
-    std::shared_ptr<erhe::scene::Node> hovered_scene_node{};
-    for (erhe::graph::Node* node : graph().get_nodes()) {
-        const Geometry_graph_node* geometry_graph_node = dynamic_cast<const Geometry_graph_node*>(node);
-        if ((geometry_graph_node != nullptr) && geometry_graph_node->is_hovered_in_editor()) {
-            hovered_scene_node = geometry_graph_node->get_referenced_scene_node();
-            break;
-        }
-    }
-    m_canvas_hovered_scene_node = hovered_scene_node;
-    m_canvas_hover_fresh        = true;
-}
-
-void Geometry_graph_window::update_graph_hover_flags()
-{
-    // Once per frame, also when the window is not drawn: a canvas that did
-    // not draw since the last update has no hover, so the flags clear when
-    // the window closes or the mouse leaves.
-    const std::shared_ptr<erhe::scene::Node> hovered =
-        m_canvas_hover_fresh ? m_canvas_hovered_scene_node.lock() : std::shared_ptr<erhe::scene::Node>{};
-    m_canvas_hover_fresh = false;
-
-    const bool hover_changed     = (hovered != m_graph_hover_flagged_node.lock());
-    const bool structure_changed = (m_graph_hover_flagged_serial != erhe::get_item_mutation_serial());
-    if (!hover_changed && !structure_changed) {
-        return;
-    }
-
-    // Clear all three bits from everything previously flagged, then
-    // re-derive (Hover_tool's viewport-hover ancestor pattern).
-    constexpr uint64_t all_graph_hover_bits =
-        editor::Editor_item_flags::hovered_in_graph |
-        editor::Editor_item_flags::child_hovered_in_graph |
-        editor::Editor_item_flags::ancestor_hovered_in_graph;
-    for (const std::weak_ptr<erhe::Hierarchy>& flagged_weak : m_graph_hover_flagged_items) {
-        const std::shared_ptr<erhe::Hierarchy> flagged = flagged_weak.lock();
-        if (flagged) {
-            flagged->disable_flag_bits(all_graph_hover_bits);
-        }
-    }
-    m_graph_hover_flagged_items.clear();
-
-    if (hovered) {
-        hovered->enable_flag_bits(editor::Editor_item_flags::hovered_in_graph);
-        m_graph_hover_flagged_items.push_back(hovered);
-        std::shared_ptr<erhe::Hierarchy> ancestor = hovered->get_parent().lock();
-        while (ancestor) {
-            ancestor->enable_flag_bits(editor::Editor_item_flags::child_hovered_in_graph);
-            m_graph_hover_flagged_items.push_back(ancestor);
-            ancestor = ancestor->get_parent().lock();
-        }
-        hovered->for_each_child<erhe::Hierarchy>(
-            [this](erhe::Hierarchy& descendant) -> bool {
-                descendant.enable_flag_bits(editor::Editor_item_flags::ancestor_hovered_in_graph);
-                m_graph_hover_flagged_items.push_back(
-                    std::static_pointer_cast<erhe::Hierarchy>(descendant.shared_from_this())
-                );
-                return true;
-            }
-        );
-    }
-    m_graph_hover_flagged_node   = hovered;
-    m_graph_hover_flagged_serial = erhe::get_item_mutation_serial();
-}
-
 void Geometry_graph_window::set_node_previews_enabled(const bool enabled)
 {
     if (m_app_context.editor_settings == nullptr) {
@@ -2335,17 +2205,19 @@ void Geometry_graph_window::breadcrumb_imgui()
     ImGui::SetItemTooltip("%s", "Writes a copy of the group, with the edits that are not saved, to a group file; this instance stays what it is");
 }
 
-void Geometry_graph_window::handle_enter()
+void Geometry_graph_window::on_node_double_clicked(const std::shared_ptr<Graph_editor_node>& node)
 {
-    const ax::NodeEditor::NodeId node_id = m_node_editor->GetDoubleClickedNode();
-    if (!node_id) {
-        return;
-    }
-    const std::shared_ptr<Group_node> group = std::dynamic_pointer_cast<Group_node>(find_graph_editor_node(static_cast<std::size_t>(node_id.Get())));
+    const std::shared_ptr<Group_node> group = std::dynamic_pointer_cast<Group_node>(node);
     if (!group) {
         return;
     }
     m_imgui_windows.queue([this, group]() { run_group_action(group, Geometry_group_action::enter); });
+}
+
+auto Geometry_graph_window::get_referenced_scene_node(const Graph_editor_node& node) const -> std::shared_ptr<erhe::scene::Node>
+{
+    const Geometry_graph_node* const geometry_graph_node = dynamic_cast<const Geometry_graph_node*>(&node);
+    return (geometry_graph_node != nullptr) ? geometry_graph_node->get_referenced_scene_node() : std::shared_ptr<erhe::scene::Node>{};
 }
 
 void Geometry_graph_window::controls_imgui()
@@ -2388,12 +2260,7 @@ void Geometry_graph_window::imgui()
 
     update_edit_focus(m_app_context);
 
-    // One-shot focus request (set by set_node_editor_zoom): bring this window
-    // to the front of its dock tab so headless zoom captures show the graph.
-    if (m_focus_requested) {
-        ImGui::SetWindowFocus();
-        m_focus_requested = false;
-    }
+    apply_focus_request();
 
     // Issue #252: the target-item selector at the top of the window. Drawn
     // before resolve_target() so a pick / clear takes effect this frame.
@@ -2408,90 +2275,10 @@ void Geometry_graph_window::imgui()
 
     breadcrumb_imgui();
 
-    // Issue #251 (bug a): remember where the canvas starts so the zoom-level
-    // overlay can be drawn over its top-left corner after End(). The size is
-    // captured too, for the drag-and-drop target rect below.
-    const ImVec2 canvas_screen_pos = ImGui::GetCursorScreenPos();
-    const ImVec2 canvas_avail_size = ImGui::GetContentRegionAvail();
-
-    m_node_editor->Begin("Geometry Graph", ImVec2{0.0f, 0.0f});
-
-    for (erhe::graph::Node* node : graph().get_nodes()) {
-        Geometry_graph_node* geometry_graph_node = dynamic_cast<Geometry_graph_node*>(node);
-        if (geometry_graph_node != nullptr) {
-            geometry_graph_node->node_editor(m_app_context, *m_node_editor.get(), get_node_header_color(*geometry_graph_node));
-        }
-    }
-
-    for (const std::unique_ptr<erhe::graph::Link>& link : graph().get_links()) {
-        m_node_editor->Link(
-            ax::NodeEditor::LinkId{link.get()},
-            ax::NodeEditor::PinId{link->get_source()},
-            ax::NodeEditor::PinId{link->get_sink()}
-        );
-    }
-
-    // Selection deferred by last frame's paste / duplicate (the pasted nodes
-    // exist on the canvas only after the node draw loop above).
-    apply_pending_canvas_selection(*m_node_editor.get());
-
-    handle_link_create();
-    handle_deletions();
-
-    // Right-click menus: Cut / Copy / Paste / Duplicate / Delete on a node,
-    // Paste + "Add node" on the canvas background (shared with the texture
-    // graph via Graph_editor_window_base).
-    node_context_menu(*m_node_editor.get());
-    node_background_context_menu(*m_node_editor.get());
-
-    m_node_editor->End();
-
-    handle_enter();
-
-    // Graph-hover -> scene highlight: capture which scene node the hovered
-    // graph node references (flags applied from update_evaluation()).
-    record_canvas_hover();
-
-    // Interactive node resizing (edge / corner drags): adopt the dragged
-    // size into the node's requested extent.
-    apply_node_resize(*m_node_editor.get());
-
-    // Reconcile this window's canvas with the layout stored in the graph
-    // model (node positions, link routing) - local edits flow to the model,
-    // model changes from other windows / MCP flow to this canvas.
-    sync_canvas_with_model(m_app_context);
-
-    // Pending automatic layout (palette "Automatic Layout" button); waits
-    // for stable measured node sizes, then frames the result.
-    apply_automatic_layout();
-
-    apply_pending_paste(
-        *m_node_editor.get(),
-        canvas_screen_pos,
-        ImVec2{canvas_screen_pos.x + canvas_avail_size.x, canvas_screen_pos.y + canvas_avail_size.y}
-    );
-
-    // Dropping a content-library brush on the canvas creates a Brush source
-    // node at the drop position.
-    canvas_drag_and_drop_target(
-        canvas_screen_pos,
-        ImVec2{canvas_screen_pos.x + canvas_avail_size.x, canvas_screen_pos.y + canvas_avail_size.y}
-    );
-
-    // Issue #251 (bug a): show the current canvas zoom in the corner so
-    // rendering issues that appear only at certain zoom levels are diagnosable
-    // at a glance (and correlate with the erhe.imgui.node_editor log traces).
-    const float zoom = m_node_editor->GetCurrentZoom();
-    char zoom_text[32];
-    snprintf(zoom_text, sizeof(zoom_text), "Zoom: %.2f", zoom);
-    ImGui::GetWindowDrawList()->AddText(
-        ImVec2{canvas_screen_pos.x + 8.0f, canvas_screen_pos.y + 8.0f},
-        IM_COL32(220, 220, 220, 220),
-        zoom_text
-    );
+    draw_canvas(m_app_context, "Geometry Graph");
 }
 
-void Geometry_graph_window::canvas_drag_and_drop_target(const ImVec2& rect_min, const ImVec2& rect_max)
+void Geometry_graph_window::canvas_drop_target(const ImVec2& rect_min, const ImVec2& rect_max)
 {
     // Custom target over the whole canvas rect (the ax::NodeEditor canvas is
     // not a single ImGui item, so BeginDragDropTarget() cannot latch onto it).
@@ -2507,7 +2294,7 @@ void Geometry_graph_window::canvas_drag_and_drop_target(const ImVec2& rect_min, 
 
     // Node types dragged from this editor's palette spawn at the drop
     // position (with their own ghost preview while in flight).
-    accept_palette_drop(*m_node_editor.get(), rect_min, rect_max);
+    accept_palette_drop(rect_min, rect_max);
 
     // Peek at the payloads while the drag is still in flight so a ghost of
     // the prospective node can be drawn at the cursor; IsDelivery() below
@@ -2581,7 +2368,7 @@ void Geometry_graph_window::canvas_drag_and_drop_target(const ImVec2& rect_min, 
         // content-sized on spawn).
         const char*  label     = brush ? brush->get_name().c_str() : mesh->get_name().c_str();
         const ImVec2 footprint = brush ? ImVec2{306.0f, 250.0f} : ImVec2{306.0f, 150.0f};
-        draw_canvas_drop_ghost(*m_node_editor.get(), rect_min, rect_max, label, footprint);
+        draw_canvas_drop_ghost(rect_min, rect_max, label, footprint);
         return;
     }
 
@@ -2604,86 +2391,6 @@ void Geometry_graph_window::canvas_drag_and_drop_target(const ImVec2& rect_min, 
             mesh_node->set_mesh(mesh);
         }
     }
-}
-
-void Geometry_graph_window::set_node_editor_zoom(float zoom)
-{
-    show_window();            // ensure the window is visible so it renders for a capture
-    m_focus_requested = true; // and bring it to the front of its dock tab
-    if (m_node_editor) {
-        m_node_editor->SetZoom(zoom);
-    }
-}
-
-void Geometry_graph_window::handle_link_create()
-{
-    if (m_node_editor->BeginCreate()) {
-        ax::NodeEditor::PinId lhs_pin_handle;
-        ax::NodeEditor::PinId rhs_pin_handle;
-        if (m_node_editor->QueryNewLink(&lhs_pin_handle, &rhs_pin_handle)) {
-            bool acceptable = false;
-            if (rhs_pin_handle && lhs_pin_handle) {
-                erhe::graph::Pin*  lhs_pin     = lhs_pin_handle.AsPointer<erhe::graph::Pin>();
-                erhe::graph::Pin*  rhs_pin     = rhs_pin_handle.AsPointer<erhe::graph::Pin>();
-                erhe::graph::Pin*  source_pin  = lhs_pin->is_source() ? lhs_pin : rhs_pin->is_source() ? rhs_pin : nullptr;
-                erhe::graph::Pin*  sink_pin    = lhs_pin->is_sink  () ? lhs_pin : rhs_pin->is_sink  () ? rhs_pin : nullptr;
-                erhe::graph::Node* source_node = (source_pin != nullptr) ? source_pin->get_owner_node() : nullptr;
-                erhe::graph::Node* sink_node   = (sink_pin   != nullptr) ? sink_pin  ->get_owner_node() : nullptr;
-                if (
-                    (source_pin != nullptr) &&
-                    (sink_pin != nullptr) &&
-                    (source_pin != sink_pin) &&
-                    (source_node != sink_node) &&
-                    (source_pin->get_key() == sink_pin->get_key()) &&
-                    !graph().would_create_cycle(source_pin, sink_pin)
-                ) {
-                    acceptable = true;
-                    if (m_node_editor->AcceptNewItem()) { // mouse released?
-                        connect(source_pin, sink_pin);
-                    }
-                }
-            }
-            if (!acceptable) {
-                m_node_editor->RejectNewItem();
-            }
-        }
-    }
-    m_node_editor->EndCreate();
-}
-
-void Geometry_graph_window::handle_deletions()
-{
-    if (m_node_editor->BeginDelete()) {
-        ax::NodeEditor::NodeId node_handle = 0;
-        while (m_node_editor->QueryDeletedNode(&node_handle)){
-            if (m_node_editor->AcceptDeletedItem()) {
-                std::vector<std::shared_ptr<Geometry_graph_node>>& nodes = mutable_nodes();
-                auto i = std::find_if(nodes.begin(), nodes.end(), [node_handle](const std::shared_ptr<Geometry_graph_node>& entry){
-                    ax::NodeEditor::NodeId entry_node_id = ax::NodeEditor::NodeId{entry->get_id()};
-                    return entry_node_id == node_handle;
-                });
-                if (i != nodes.end()) {
-                    const std::shared_ptr<Geometry_graph_node> geometry_graph_node = *i; // copy - remove_node() erases from the node vector
-                    remove_node(geometry_graph_node);
-                }
-            }
-        }
-
-        ax::NodeEditor::LinkId link_handle;
-        while (m_node_editor->QueryDeletedLink(&link_handle)) {
-            if (m_node_editor->AcceptDeletedItem()) {
-                std::vector<std::unique_ptr<erhe::graph::Link>>& links = graph().get_links();
-                auto i = std::find_if(links.begin(), links.end(), [link_handle](const std::unique_ptr<erhe::graph::Link>& entry){
-                    ax::NodeEditor::LinkId entry_link_id = ax::NodeEditor::LinkId{entry.get()};
-                    return entry_link_id == link_handle;
-                });
-                if (i != links.end()) {
-                    disconnect((*i)->get_source(), (*i)->get_sink());
-                }
-            }
-        }
-    }
-    m_node_editor->EndDelete();
 }
 
 }

@@ -5,33 +5,17 @@ Status: proposed
 Extends `doc/editor/graph_editor.md`, which describes the graph editor as built. This
 plan holds what is not shared yet and the open questions around it.
 
-## C7 remainder - finish the window base
+## Window code still per editor
 
-Unit S1 of `doc/plans/schematic_view_and_graph_shapes.md` carries this out,
-with the hooks it names.
-
-The canvas render loop (`imgui()` Begin/End, node iteration, link drawing, the
-zoom overlay), link create / delete (`handle_link_create` /
-`handle_deletions`) and the node-position helpers are still copied between the
-geometry and texture graph windows. `Graph_editor_node` makes node iteration
-payload-blind (the loop can cast to the shared base), so these move into
-`Graph_editor_window_base` given a small set of hooks - `graph()` returning an
-`erhe::graph::Graph*` that is null in the empty state, plus `connect`,
-`disconnect` and `remove_node` - and by moving `m_node_editor` (the
-`ax::NodeEditor` context) into the base.
-
-Do it as its own commit: it touches the interactive per-frame render path next
-to the geometry graph's async evaluation engine and the per-window target
-model. Verify with both smoke sweeps and a canvas screenshot. The target
-model, the evaluation strategy and the ~15 MCP-facing window methods stay
-per-editor.
+`collect_selected_nodes()`, `find_graph_editor_node()` and the target selector
+row are alike in the geometry and texture graph windows.
 
 ## C8 - dedup the MCP / create-UI / scene save-load boilerplate
 
 The ~9 twin MCP tool bodies (`mcp_server_graphs.cpp`), the two `scene_root`
 "Create Graph *" context-menu branches and the parallel scene save / load
 blocks are payload-blind over `<Asset, Window, folder member, write / read
-fn>`. Lower value than C7 (short bodies, more surface); it builds on the
+fn>`. Short bodies, more surface; it builds on the
 shared asset-lookup helpers that already exist.
 
 ## Relocate the gradient / curve editors

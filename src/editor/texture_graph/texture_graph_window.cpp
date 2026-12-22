@@ -88,25 +88,6 @@ Texture_graph_window::Texture_graph_window(
     : Graph_editor_window_base{imgui_renderer, imgui_windows, title, ini_label}
     , m_app_context           {app_context}
 {
-    // The window edits an explicit target Graph_texture (issue #252); when the
-    // target is unset it shows an empty state (see resolve_target).
-    m_node_editor = std::make_unique<ax::NodeEditor::EditorContext>(nullptr);
-
-    // Match the arrowhead settings used for the input pin pivot (the pins are
-    // drawn with PivotAlignment {-0.75, 0.5}, which leaves a gap for an
-    // arrowhead); the default style has zero arrow size so the gap would
-    // otherwise render empty.
-    ax::NodeEditor::Style& style = m_node_editor->GetStyle();
-    style.PinArrowSize  = 14.0f;
-    style.PinArrowWidth = 14.0f;
-
-    // Node edges / corners get sizing cursors and left-drag resizing; the
-    // resulting size is adopted into the node's requested extent each frame
-    // (apply_node_resize, after the canvas End()).
-    m_node_editor->EnableNodeResize(true);
-    // Delete and the clipboard keys are routed by the edit focus (doc/editor/selection.md "Edit focus").
-    m_node_editor->EnableEditKeys(false);
-
     // Self-consistency check for the ported node descriptors: the editor has no
     // gtest target, so compose every MVP descriptor standalone once at startup
     // and log any that fail to assemble (see the descriptor self-check in
@@ -129,11 +110,6 @@ Texture_graph_window::~Texture_graph_window() noexcept
     if (m_announced_graph != nullptr) {
         m_app_context.texture_graph_baker->set_shown_graph(*this, {});
     }
-}
-
-auto Texture_graph_window::flags() -> ImGuiWindowFlags
-{
-    return ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 }
 
 void Texture_graph_window::hidden()
@@ -275,37 +251,6 @@ auto Texture_graph_window::disconnect_pins(Graph_texture& graph_texture, erhe::g
     graph_texture.clear_store_after_load(); // an edit stores nothing by itself
     mark_sink_node_dirty(sink_pin);
     return true;
-}
-
-auto Texture_graph_window::get_node_position(const Graph_editor_node& node) -> ImVec2
-{
-    // The node's own position: this canvas adopts a change made elsewhere when it is next drawn.
-    if (node.has_canvas_position()) {
-        return ImVec2{node.get_canvas_x(), node.get_canvas_y()};
-    }
-    return m_node_editor->GetNodePosition(ax::NodeEditor::NodeId{node.get_id()});
-}
-
-void Texture_graph_window::set_node_position(Graph_editor_node& node, const ImVec2& position)
-{
-    m_node_editor->SetNodePosition(ax::NodeEditor::NodeId{node.get_id()}, position);
-    // Write-through to the model (the shared, serialized position store) so
-    // positions set while the window is hidden (MCP, spawn grid) reach a
-    // scene save even before the first draw / sync pass.
-    node.set_canvas_position(position.x, position.y);
-}
-
-void Texture_graph_window::select_canvas_nodes(const std::vector<std::size_t>& node_ids)
-{
-    m_node_editor->ClearSelection();
-    for (const std::size_t node_id : node_ids) {
-        m_node_editor->SelectNode(ax::NodeEditor::NodeId{node_id}, true);
-    }
-}
-
-auto Texture_graph_window::get_node_size(const Graph_editor_node& node) -> ImVec2
-{
-    return m_node_editor->GetNodeSize(ax::NodeEditor::NodeId{node.get_id()});
 }
 
 void Texture_graph_window::collect_selected_nodes(std::vector<std::shared_ptr<Graph_editor_node>>& out)
@@ -1054,11 +999,6 @@ auto Texture_graph_window::get_current_graph_texture() -> const std::shared_ptr<
     return m_graph_texture;
 }
 
-auto Texture_graph_window::graph() -> Texture_graph&
-{
-    return m_graph_texture->graph();
-}
-
 auto Texture_graph_window::mutable_nodes() -> std::vector<std::shared_ptr<Texture_graph_node>>&
 {
     return m_graph_texture->nodes();
@@ -1306,15 +1246,6 @@ void Texture_graph_window::graph_time_imgui()
     }
 }
 
-void Texture_graph_window::set_node_editor_zoom(const float zoom)
-{
-    show_window();            // ensure the window is visible so it renders for a capture
-    m_focus_requested = true; // and bring it to the front of its dock tab
-    if (m_node_editor) {
-        m_node_editor->SetZoom(zoom);
-    }
-}
-
 void Texture_graph_window::imgui()
 {
     m_drawn = true;
@@ -1322,12 +1253,7 @@ void Texture_graph_window::imgui()
     announce_shown_graph();
     update_edit_focus(m_app_context);
 
-    // One-shot focus request (set by set_node_editor_zoom): bring this window
-    // to the front of its dock tab so headless zoom captures show the graph.
-    if (m_focus_requested) {
-        ImGui::SetWindowFocus();
-        m_focus_requested = false;
-    }
+    apply_focus_request();
 
     // Issue #252: the target-item selector and the group asset toolbar at the
     // top of the window. Drawn before resolve_target() so a pick takes effect this frame.
@@ -1355,154 +1281,8 @@ void Texture_graph_window::imgui()
         ImGui::SameLine();
     }
 
-    // Issue #251 (bug a): remember where the canvas starts so the zoom-level
-    // overlay can be drawn over its top-left corner after End(). The size is
-    // captured too, for the palette drop target rect below.
-    const ImVec2 canvas_screen_pos = ImGui::GetCursorScreenPos();
-    const ImVec2 canvas_avail_size = ImGui::GetContentRegionAvail();
-
-    m_node_editor->Begin("Texture Graph", ImVec2{0.0f, 0.0f});
-
-    for (erhe::graph::Node* node : graph().get_nodes()) {
-        Texture_graph_node* texture_graph_node = dynamic_cast<Texture_graph_node*>(node);
-        if (texture_graph_node != nullptr) {
-            texture_graph_node->node_editor(m_app_context, *m_node_editor.get(), get_node_header_color(*texture_graph_node));
-        }
-    }
-
-    for (const std::unique_ptr<erhe::graph::Link>& link : graph().get_links()) {
-        m_node_editor->Link(
-            ax::NodeEditor::LinkId{link.get()},
-            ax::NodeEditor::PinId{link->get_source()},
-            ax::NodeEditor::PinId{link->get_sink()}
-        );
-    }
-
-    // Selection deferred by last frame's paste / duplicate (the pasted nodes
-    // exist on the canvas only after the node draw loop above).
-    apply_pending_canvas_selection(*m_node_editor.get());
-
-    handle_link_create();
-    handle_deletions();
-
-    // Right-click menus: Cut / Copy / Paste / Duplicate / Delete on a node,
-    // Paste + "Add node" on the canvas background (shared with the geometry
-    // graph via Graph_editor_window_base).
-    node_context_menu(*m_node_editor.get());
-    node_background_context_menu(*m_node_editor.get());
-
-    m_node_editor->End();
-
-    // Interactive node resizing (edge / corner drags): adopt the dragged
-    // size into the node's requested extent.
-    apply_node_resize(*m_node_editor.get());
-
-    // Reconcile this window's canvas with the layout stored in the graph
-    // model (node positions, link routing) - local edits flow to the model,
-    // model changes from other windows / MCP flow to this canvas.
-    sync_canvas_with_model(m_app_context);
-
-    // Pending automatic layout (palette "Automatic Layout" button); waits
-    // for stable measured node sizes, then frames the result.
-    apply_automatic_layout();
-
-    apply_pending_paste(
-        *m_node_editor.get(),
-        canvas_screen_pos,
-        ImVec2{canvas_screen_pos.x + canvas_avail_size.x, canvas_screen_pos.y + canvas_avail_size.y}
-    );
-
-    // Node types dragged from this editor's palette spawn at the drop
-    // position (with a ghost preview while the drag is in flight).
-    palette_drop_target(
-        *m_node_editor.get(),
-        canvas_screen_pos,
-        ImVec2{canvas_screen_pos.x + canvas_avail_size.x, canvas_screen_pos.y + canvas_avail_size.y}
-    );
-
-    // Issue #251 (bug a): show the current canvas zoom in the corner so
-    // rendering issues that appear only at certain zoom levels are diagnosable
-    // at a glance (and correlate with the erhe.imgui.node_editor log traces).
-    const float zoom = m_node_editor->GetCurrentZoom();
-    char zoom_text[32];
-    snprintf(zoom_text, sizeof(zoom_text), "Zoom: %.2f", zoom);
-    ImGui::GetWindowDrawList()->AddText(
-        ImVec2{canvas_screen_pos.x + 8.0f, canvas_screen_pos.y + 8.0f},
-        IM_COL32(220, 220, 220, 220),
-        zoom_text
-    );
+    draw_canvas(m_app_context, "Texture Graph");
 }
-
-void Texture_graph_window::handle_link_create()
-{
-    if (m_node_editor->BeginCreate()) {
-        ax::NodeEditor::PinId lhs_pin_handle;
-        ax::NodeEditor::PinId rhs_pin_handle;
-        if (m_node_editor->QueryNewLink(&lhs_pin_handle, &rhs_pin_handle)) {
-            bool acceptable = false;
-            if (rhs_pin_handle && lhs_pin_handle) {
-                erhe::graph::Pin*  lhs_pin     = lhs_pin_handle.AsPointer<erhe::graph::Pin>();
-                erhe::graph::Pin*  rhs_pin     = rhs_pin_handle.AsPointer<erhe::graph::Pin>();
-                erhe::graph::Pin*  source_pin  = lhs_pin->is_source() ? lhs_pin : rhs_pin->is_source() ? rhs_pin : nullptr;
-                erhe::graph::Pin*  sink_pin    = lhs_pin->is_sink  () ? lhs_pin : rhs_pin->is_sink  () ? rhs_pin : nullptr;
-                erhe::graph::Node* source_node = (source_pin != nullptr) ? source_pin->get_owner_node() : nullptr;
-                erhe::graph::Node* sink_node   = (sink_pin   != nullptr) ? sink_pin  ->get_owner_node() : nullptr;
-                if (
-                    (source_pin != nullptr) &&
-                    (sink_pin != nullptr) &&
-                    (source_pin != sink_pin) &&
-                    (source_node != sink_node) &&
-                    graph().are_keys_compatible(source_pin->get_key(), sink_pin->get_key()) &&
-                    !graph().would_create_cycle(source_pin, sink_pin)
-                ) {
-                    acceptable = true;
-                    if (m_node_editor->AcceptNewItem()) { // mouse released?
-                        connect(source_pin, sink_pin);
-                    }
-                }
-            }
-            if (!acceptable) {
-                m_node_editor->RejectNewItem();
-            }
-        }
-    }
-    m_node_editor->EndCreate();
-}
-
-void Texture_graph_window::handle_deletions()
-{
-    if (m_node_editor->BeginDelete()) {
-        ax::NodeEditor::NodeId node_handle = 0;
-        while (m_node_editor->QueryDeletedNode(&node_handle)) {
-            if (m_node_editor->AcceptDeletedItem()) {
-                auto i = std::find_if(mutable_nodes().begin(), mutable_nodes().end(), [node_handle](const std::shared_ptr<Texture_graph_node>& entry){
-                    ax::NodeEditor::NodeId entry_node_id = ax::NodeEditor::NodeId{entry->get_id()};
-                    return entry_node_id == node_handle;
-                });
-                if (i != mutable_nodes().end()) {
-                    const std::shared_ptr<Texture_graph_node> texture_graph_node = *i; // copy - remove_node() erases from mutable_nodes()
-                    remove_node(texture_graph_node);
-                }
-            }
-        }
-
-        ax::NodeEditor::LinkId link_handle;
-        while (m_node_editor->QueryDeletedLink(&link_handle)) {
-            if (m_node_editor->AcceptDeletedItem()) {
-                std::vector<std::unique_ptr<erhe::graph::Link>>& links = graph().get_links();
-                auto i = std::find_if(links.begin(), links.end(), [link_handle](const std::unique_ptr<erhe::graph::Link>& entry){
-                    ax::NodeEditor::LinkId entry_link_id = ax::NodeEditor::LinkId{entry.get()};
-                    return entry_link_id == link_handle;
-                });
-                if (i != links.end()) {
-                    disconnect((*i)->get_source(), (*i)->get_sink());
-                }
-            }
-        }
-    }
-    m_node_editor->EndDelete();
-}
-
 
 // Group asset editing (doc/editor/texture_graph.md "Groups")
 

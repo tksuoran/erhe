@@ -5,6 +5,7 @@
 #include "graph_editor/node_edge.hpp"
 
 #include "app_context.hpp"
+#include "editor_item_bits.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "operations/operation_stack.hpp"
@@ -17,6 +18,8 @@
 #include "erhe_graph/pin.hpp"
 #include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
+#include "erhe_item/hierarchy.hpp"
+#include "erhe_scene/node.hpp"
 
 #include <fmt/format.h>
 #include <imgui/imgui.h>
@@ -93,14 +96,318 @@ namespace {
 std::string    s_clipboard_kind{};
 nlohmann::json s_clipboard{};
 
+// The pins of a dragged link; a side no pin is of stays null.
+class Link_ends
+{
+public:
+    Link_ends(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs)
+    {
+        erhe::graph::Pin* const lhs_pin = lhs.AsPointer<erhe::graph::Pin>();
+        erhe::graph::Pin* const rhs_pin = rhs.AsPointer<erhe::graph::Pin>();
+        source = lhs_pin->is_source() ? lhs_pin : rhs_pin->is_source() ? rhs_pin : nullptr;
+        sink   = lhs_pin->is_sink  () ? lhs_pin : rhs_pin->is_sink  () ? rhs_pin : nullptr;
+    }
+
+    erhe::graph::Pin* source{nullptr};
+    erhe::graph::Pin* sink  {nullptr};
+};
+
 } // namespace
 
-void Graph_editor_window_base::apply_node_resize(ax::NodeEditor::EditorContext& node_editor)
+Graph_editor_window_base::Graph_editor_window_base(
+    erhe::imgui::Imgui_renderer& imgui_renderer,
+    erhe::imgui::Imgui_windows&  imgui_windows,
+    const std::string_view       title,
+    const std::string_view       ini_label
+)
+    : Imgui_window {imgui_renderer, imgui_windows, title, ini_label}
+    , m_node_editor{std::make_unique<ax::NodeEditor::EditorContext>(nullptr)}
+{
+    // The input pins' PivotAlignment leaves a gap between link end and pin for an arrowhead, which the default style lacks.
+    ax::NodeEditor::Style& style = m_node_editor->GetStyle();
+    style.PinArrowSize  = 14.0f;
+    style.PinArrowWidth = 14.0f;
+
+    m_node_editor->EnableNodeResize(true); // adopted by apply_node_resize()
+    // Delete and the clipboard keys are routed by the edit focus (doc/editor/selection.md "Edit focus").
+    m_node_editor->EnableEditKeys(false);
+}
+
+auto Graph_editor_window_base::flags() -> ImGuiWindowFlags
+{
+    return ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+}
+
+void Graph_editor_window_base::draw_canvas(App_context& context, const char* const canvas_name)
+{
+    erhe::graph::Graph* const graph = get_current_graph();
+    if (graph == nullptr) {
+        return;
+    }
+    const ImVec2 rect_min = ImGui::GetCursorScreenPos();
+    const ImVec2 size     = ImGui::GetContentRegionAvail();
+    const ImVec2 rect_max{rect_min.x + size.x, rect_min.y + size.y};
+
+    m_node_editor->Begin(canvas_name, ImVec2{0.0f, 0.0f});
+    for (erhe::graph::Node* const graph_node : graph->get_nodes()) {
+        Graph_editor_node* const node = dynamic_cast<Graph_editor_node*>(graph_node);
+        if (node != nullptr) {
+            draw_node(context, *node);
+        }
+    }
+    draw_links(*graph);
+    apply_pending_canvas_selection();
+    handle_link_create();
+    handle_deletions();
+    node_context_menu();
+    node_background_context_menu();
+    m_node_editor->End();
+
+    // From here on the graph may be another one: a menu item can turn the window to it.
+    const ax::NodeEditor::NodeId double_clicked_node_id = m_node_editor->GetDoubleClickedNode();
+    if (double_clicked_node_id) {
+        const std::shared_ptr<Graph_editor_node> node = find_graph_editor_node(static_cast<std::size_t>(double_clicked_node_id.Get()));
+        if (node) {
+            on_node_double_clicked(node);
+        }
+    }
+    record_canvas_hover();
+    apply_node_resize();
+    sync_canvas_with_model(context);
+    apply_automatic_layout();
+    apply_pending_paste(rect_min, rect_max);
+    canvas_drop_target(rect_min, rect_max);
+    draw_zoom_overlay(rect_min);
+}
+
+void Graph_editor_window_base::draw_node(App_context& context, Graph_editor_node& node)
+{
+    node.node_editor(context, *m_node_editor, get_node_header_color(node));
+}
+
+void Graph_editor_window_base::draw_links(erhe::graph::Graph& graph)
+{
+    for (const std::unique_ptr<erhe::graph::Link>& link : graph.get_links()) {
+        m_node_editor->Link(
+            ax::NodeEditor::LinkId{link.get()},
+            ax::NodeEditor::PinId{link->get_source()},
+            ax::NodeEditor::PinId{link->get_sink()}
+        );
+    }
+}
+
+void Graph_editor_window_base::draw_zoom_overlay(const ImVec2& canvas_position)
+{
+    char zoom_text[32];
+    snprintf(zoom_text, sizeof(zoom_text), "Zoom: %.2f", m_node_editor->GetCurrentZoom());
+    ImGui::GetWindowDrawList()->AddText(
+        ImVec2{canvas_position.x + 8.0f, canvas_position.y + 8.0f},
+        IM_COL32(220, 220, 220, 220),
+        zoom_text
+    );
+}
+
+void Graph_editor_window_base::handle_link_create()
+{
+    if (m_node_editor->BeginCreate()) {
+        ax::NodeEditor::PinId lhs;
+        ax::NodeEditor::PinId rhs;
+        if (m_node_editor->QueryNewLink(&lhs, &rhs)) {
+            if (lhs && rhs && is_link_allowed(lhs, rhs)) {
+                if (m_node_editor->AcceptNewItem()) { // mouse released?
+                    create_link(lhs, rhs);
+                }
+            } else {
+                m_node_editor->RejectNewItem();
+            }
+        }
+    }
+    m_node_editor->EndCreate();
+}
+
+auto Graph_editor_window_base::is_link_allowed(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs) -> bool
+{
+    const erhe::graph::Graph* const graph = get_current_graph();
+    const Link_ends                 ends{lhs, rhs};
+    return
+        (graph != nullptr) &&
+        (ends.source != nullptr) &&
+        (ends.sink != nullptr) &&
+        graph->are_keys_compatible(ends.source->get_key(), ends.sink->get_key()) &&
+        !graph->would_create_cycle(ends.source, ends.sink); // true for two pins of one node
+}
+
+void Graph_editor_window_base::create_link(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs)
+{
+    const Link_ends ends{lhs, rhs};
+    connect(ends.source, ends.sink);
+}
+
+// Alt+click on a link; the Delete key goes through delete_selected_items().
+void Graph_editor_window_base::handle_deletions()
+{
+    if (m_node_editor->BeginDelete()) {
+        ax::NodeEditor::NodeId node_id;
+        while (m_node_editor->QueryDeletedNode(&node_id)) {
+            if (m_node_editor->AcceptDeletedItem()) {
+                const std::shared_ptr<Graph_editor_node> node = find_graph_editor_node(static_cast<std::size_t>(node_id.Get()));
+                if (node) {
+                    remove_items({node}, {});
+                }
+            }
+        }
+        ax::NodeEditor::LinkId link_id;
+        while (m_node_editor->QueryDeletedLink(&link_id)) {
+            if (m_node_editor->AcceptDeletedItem()) {
+                delete_link(link_id);
+            }
+        }
+    }
+    m_node_editor->EndDelete();
+}
+
+void Graph_editor_window_base::delete_link(const ax::NodeEditor::LinkId& link_id)
+{
+    erhe::graph::Graph* const graph = get_current_graph();
+    if (graph == nullptr) {
+        return;
+    }
+    for (const std::unique_ptr<erhe::graph::Link>& link : graph->get_links()) {
+        if (ax::NodeEditor::LinkId{link.get()} == link_id) {
+            disconnect(link->get_source(), link->get_sink());
+            return; // the link is gone
+        }
+    }
+}
+
+void Graph_editor_window_base::on_node_double_clicked(const std::shared_ptr<Graph_editor_node>&)
+{
+}
+
+auto Graph_editor_window_base::get_referenced_scene_node(const Graph_editor_node&) const -> std::shared_ptr<erhe::scene::Node>
+{
+    return {};
+}
+
+void Graph_editor_window_base::record_canvas_hover()
+{
+    m_canvas_hovered_scene_node.reset();
+    m_canvas_hover_fresh = true;
+    const erhe::graph::Graph* const graph = get_current_graph();
+    if (graph == nullptr) {
+        return;
+    }
+    for (const erhe::graph::Node* const graph_node : graph->get_nodes()) {
+        const Graph_editor_node* const node = dynamic_cast<const Graph_editor_node*>(graph_node);
+        if ((node != nullptr) && node->is_hovered_in_editor()) { // at most one
+            m_canvas_hovered_scene_node = get_referenced_scene_node(*node);
+            return;
+        }
+    }
+}
+
+void Graph_editor_window_base::update_graph_hover_flags()
+{
+    // Once per frame, also when the window is not drawn: a canvas that did
+    // not draw since the last update has no hover, so the flags clear when
+    // the window closes or the mouse leaves.
+    const std::shared_ptr<erhe::scene::Node> hovered =
+        m_canvas_hover_fresh ? m_canvas_hovered_scene_node.lock() : std::shared_ptr<erhe::scene::Node>{};
+    m_canvas_hover_fresh = false;
+
+    const bool hover_changed     = (hovered != m_graph_hover_flagged_node.lock());
+    const bool structure_changed = (m_graph_hover_flagged_serial != erhe::get_item_mutation_serial());
+    if (!hover_changed && !structure_changed) {
+        return;
+    }
+
+    // Clear all three bits from everything previously flagged, then
+    // re-derive (Hover_tool's viewport-hover ancestor pattern).
+    constexpr uint64_t all_graph_hover_bits =
+        Editor_item_flags::hovered_in_graph |
+        Editor_item_flags::child_hovered_in_graph |
+        Editor_item_flags::ancestor_hovered_in_graph;
+    for (const std::weak_ptr<erhe::Hierarchy>& flagged_weak : m_graph_hover_flagged_items) {
+        const std::shared_ptr<erhe::Hierarchy> flagged = flagged_weak.lock();
+        if (flagged) {
+            flagged->disable_flag_bits(all_graph_hover_bits);
+        }
+    }
+    m_graph_hover_flagged_items.clear();
+
+    if (hovered) {
+        hovered->enable_flag_bits(Editor_item_flags::hovered_in_graph);
+        m_graph_hover_flagged_items.push_back(hovered);
+        std::shared_ptr<erhe::Hierarchy> ancestor = hovered->get_parent().lock();
+        while (ancestor) {
+            ancestor->enable_flag_bits(Editor_item_flags::child_hovered_in_graph);
+            m_graph_hover_flagged_items.push_back(ancestor);
+            ancestor = ancestor->get_parent().lock();
+        }
+        hovered->for_each_child<erhe::Hierarchy>(
+            [this](erhe::Hierarchy& descendant) -> bool {
+                descendant.enable_flag_bits(Editor_item_flags::ancestor_hovered_in_graph);
+                m_graph_hover_flagged_items.push_back(
+                    std::static_pointer_cast<erhe::Hierarchy>(descendant.shared_from_this())
+                );
+                return true;
+            }
+        );
+    }
+    m_graph_hover_flagged_node   = hovered;
+    m_graph_hover_flagged_serial = erhe::get_item_mutation_serial();
+}
+
+void Graph_editor_window_base::select_canvas_nodes(const std::vector<std::size_t>& node_ids)
+{
+    m_node_editor->ClearSelection();
+    for (const std::size_t node_id : node_ids) {
+        m_node_editor->SelectNode(ax::NodeEditor::NodeId{node_id}, true);
+    }
+}
+
+void Graph_editor_window_base::set_node_editor_zoom(const float zoom)
+{
+    show_window();
+    m_focus_requested = true;
+    m_node_editor->SetZoom(zoom);
+}
+
+void Graph_editor_window_base::apply_focus_request()
+{
+    if (m_focus_requested) {
+        ImGui::SetWindowFocus();
+        m_focus_requested = false;
+    }
+}
+
+auto Graph_editor_window_base::get_node_position(const Graph_editor_node& node) -> ImVec2
+{
+    // The node's own position: this canvas adopts a change made elsewhere when it is next drawn.
+    if (node.has_canvas_position()) {
+        return ImVec2{node.get_canvas_x(), node.get_canvas_y()};
+    }
+    return m_node_editor->GetNodePosition(ax::NodeEditor::NodeId{node.get_id()});
+}
+
+void Graph_editor_window_base::set_node_position(Graph_editor_node& node, const ImVec2& position)
+{
+    m_node_editor->SetNodePosition(ax::NodeEditor::NodeId{node.get_id()}, position);
+    // Also to the model: a position set while the window is hidden reaches a scene save before the next draw.
+    node.set_canvas_position(position.x, position.y);
+}
+
+auto Graph_editor_window_base::get_node_size(const Graph_editor_node& node) -> ImVec2
+{
+    return m_node_editor->GetNodeSize(ax::NodeEditor::NodeId{node.get_id()});
+}
+
+void Graph_editor_window_base::apply_node_resize()
 {
     ax::NodeEditor::NodeId node_id{};
     ImVec2                 position{};
     ImVec2                 size{};
-    if (!node_editor.GetNodeResize(node_id, position, size)) {
+    if (!m_node_editor->GetNodeResize(node_id, position, size)) {
         return;
     }
     const std::shared_ptr<Graph_editor_node> node = find_graph_editor_node(static_cast<std::size_t>(node_id.Get()));
@@ -112,9 +419,9 @@ void Graph_editor_window_base::apply_node_resize(ax::NodeEditor::EditorContext& 
         node->set_ui_size(size.x, size.y);
     }
     // Left / top edge pivots move the node; right / bottom keep Min in place.
-    const ImVec2 current_position = node_editor.GetNodePosition(node_id);
+    const ImVec2 current_position = m_node_editor->GetNodePosition(node_id);
     if ((current_position.x != position.x) || (current_position.y != position.y)) {
-        node_editor.SetNodePosition(node_id, position);
+        m_node_editor->SetNodePosition(node_id, position);
     }
 }
 
@@ -213,14 +520,9 @@ void Graph_editor_window_base::complete_node_set(std::vector<std::shared_ptr<Gra
 {
 }
 
-void Graph_editor_window_base::place_node(
-    ax::NodeEditor::EditorContext& node_editor,
-    erhe::graph::Node&             node,
-    const ImVec2&                  position,
-    const Layout_origin            origin
-)
+void Graph_editor_window_base::place_node(erhe::graph::Node& node, const ImVec2& position, const Layout_origin origin)
 {
-    node_editor.SetNodePosition(ax::NodeEditor::NodeId{get_layout_node_id(node)}, position);
+    m_node_editor->SetNodePosition(ax::NodeEditor::NodeId{get_layout_node_id(node)}, position);
     // With the model written here, the next sync finds nothing to record.
     Graph_editor_node* const editor_node = dynamic_cast<Graph_editor_node*>(&node);
     if ((origin == Layout_origin::graph_build) && (editor_node != nullptr)) {
@@ -316,8 +618,7 @@ void Graph_editor_window_base::record_layout_edit(App_context& context)
 void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
 {
     erhe::graph::Graph* graph = get_current_graph();
-    ax::NodeEditor::EditorContext* node_editor = get_node_editor();
-    if ((graph == nullptr) || (node_editor == nullptr)) {
+    if (graph == nullptr) {
         return;
     }
     std::unordered_map<std::size_t, std::pair<float, float>> next_synced;
@@ -328,14 +629,14 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
         }
         const std::size_t            id = get_layout_node_id(*graph_node);
         const ax::NodeEditor::NodeId node_id{id};
-        ImVec2 context_position = node_editor->GetNodePosition(node_id);
+        ImVec2 context_position = m_node_editor->GetNodePosition(node_id);
         const auto synced_it = m_synced_positions.find(id);
         if (synced_it == m_synced_positions.end()) {
             // First time this window draws the node: seed the canvas from
             // the model, or adopt the spawn/default position into it.
             if (node->has_canvas_position()) {
                 context_position = ImVec2{node->get_canvas_x(), node->get_canvas_y()};
-                node_editor->SetNodePosition(node_id, context_position);
+                m_node_editor->SetNodePosition(node_id, context_position);
             } else {
                 node->set_canvas_position(context_position.x, context_position.y);
                 node->note_layout_built();
@@ -349,7 +650,7 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
             // Unchanged here but the model moved elsewhere (another window
             // instance, MCP): adopt.
             context_position = ImVec2{node->get_canvas_x(), node->get_canvas_y()};
-            node_editor->SetNodePosition(node_id, context_position);
+            m_node_editor->SetNodePosition(node_id, context_position);
         }
         next_synced.emplace(id, std::pair<float, float>{context_position.x, context_position.y});
     }
@@ -363,12 +664,12 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
     erhe::graph::Link_curve_params           canvas_curve_params;
     for (const std::unique_ptr<erhe::graph::Link>& link_ptr : graph->get_links()) {
         erhe::graph::Link* link = link_ptr.get();
-        read_link_routing_from_canvas(*node_editor, *link, canvas_mid_points, canvas_curve_params);
+        read_link_routing_from_canvas(*m_node_editor, *link, canvas_mid_points, canvas_curve_params);
         const auto synced_it = m_synced_link_routing.find(link);
         if (synced_it == m_synced_link_routing.end()) {
             // First seen here. The canvas may hold the wire of a deleted link: it knows links by address, which a new one reuses.
             if ((canvas_mid_points != link->get_mid_points()) || !(canvas_curve_params == link->get_curve_params())) {
-                apply_link_routing_to_canvas(*node_editor, *link);
+                apply_link_routing_to_canvas(*m_node_editor, *link);
                 canvas_mid_points   = link->get_mid_points();
                 canvas_curve_params = link->get_curve_params();
             }
@@ -382,7 +683,7 @@ void Graph_editor_window_base::sync_canvas_with_model(App_context& context)
             }
         } else if ((canvas_mid_points != link->get_mid_points()) || !(canvas_curve_params == link->get_curve_params())) {
             // Changed elsewhere (another window, MCP, load): adopt.
-            apply_link_routing_to_canvas(*node_editor, *link);
+            apply_link_routing_to_canvas(*m_node_editor, *link);
             canvas_mid_points   = link->get_mid_points();
             canvas_curve_params = link->get_curve_params();
         }
@@ -421,14 +722,13 @@ void Graph_editor_window_base::apply_automatic_layout()
     // DAG layout.
     if (graph_id != m_last_drawn_graph_id) {
         m_last_drawn_graph_id = graph_id;
-        ax::NodeEditor::EditorContext* node_editor_for_probe = get_node_editor();
-        if ((graph != nullptr) && (node_editor_for_probe != nullptr) && (m_pending_layouts.find(graph_id) == m_pending_layouts.end())) {
+        if ((graph != nullptr) && (m_pending_layouts.find(graph_id) == m_pending_layouts.end())) {
             const std::vector<erhe::graph::Node*>& probe_nodes = graph->get_nodes();
             if (probe_nodes.size() > 1) {
                 bool   all_on_one_spot = true;
                 ImVec2 first_position{};
                 for (std::size_t i = 0, end = probe_nodes.size(); i < end; ++i) {
-                    const ImVec2 position = node_editor_for_probe->GetNodePosition(ax::NodeEditor::NodeId{get_layout_node_id(*probe_nodes[i])});
+                    const ImVec2 position = m_node_editor->GetNodePosition(ax::NodeEditor::NodeId{get_layout_node_id(*probe_nodes[i])});
                     if (i == 0) {
                         first_position = position;
                     } else if ((position.x != first_position.x) || (position.y != first_position.y)) {
@@ -455,17 +755,10 @@ void Graph_editor_window_base::apply_automatic_layout()
         if (--m_navigate_to_content_frames > 0) {
             return;
         }
-        ax::NodeEditor::EditorContext* node_editor = get_node_editor();
-        if (node_editor != nullptr) {
-            node_editor->NavigateToContent(0.0f);
-        }
+        m_node_editor->NavigateToContent(0.0f);
         return;
     }
     if (!pending) {
-        return;
-    }
-    ax::NodeEditor::EditorContext* node_editor = get_node_editor();
-    if (node_editor == nullptr) {
         return;
     }
     const std::vector<erhe::graph::Node*>& nodes = graph->get_nodes();
@@ -494,7 +787,7 @@ void Graph_editor_window_base::apply_automatic_layout()
     // frame after it first appears (preview thumbnail arriving).
     float size_sum = 0.0f;
     for (const erhe::graph::Node* node : nodes) {
-        const ImVec2 size = node_editor->GetNodeSize(ax::NodeEditor::NodeId{get_layout_node_id(*node)});
+        const ImVec2 size = m_node_editor->GetNodeSize(ax::NodeEditor::NodeId{get_layout_node_id(*node)});
         if ((size.x <= 0.0f) || (size.y <= 0.0f)) {
             m_layout_size_sum = -1.0f;
             return; // not drawn yet - retry next frame
@@ -509,8 +802,8 @@ void Graph_editor_window_base::apply_automatic_layout()
     const Layout_origin layout_origin = pending_it->second.origin;
     m_pending_layouts.erase(pending_it);
 
-    const auto node_size_for = [this, node_editor](const erhe::graph::Node& node) -> ImVec2 {
-        return node_editor->GetNodeSize(ax::NodeEditor::NodeId{get_layout_node_id(node)});
+    const auto node_size_for = [this](const erhe::graph::Node& node) -> ImVec2 {
+        return m_node_editor->GetNodeSize(ax::NodeEditor::NodeId{get_layout_node_id(node)});
     };
 
     if (layout_mode == Layout_mode::grid) {
@@ -532,7 +825,7 @@ void Graph_editor_window_base::apply_automatic_layout()
             const std::size_t column = i % columns;
             const std::size_t row    = i / columns;
             place_node(
-                *node_editor, *nodes[i],
+                *nodes[i],
                 ImVec2{
                     static_cast<float>(column) * (cell.x + cell_gap),
                     static_cast<float>(row)    * (cell.y + cell_gap)
@@ -641,8 +934,8 @@ void Graph_editor_window_base::apply_automatic_layout()
     constexpr float row_gap       = 100.0f;
     constexpr float component_gap = 200.0f;
 
-    const auto node_size_of = [this, node_editor, &nodes](const std::size_t index) -> ImVec2 {
-        return node_editor->GetNodeSize(ax::NodeEditor::NodeId{get_layout_node_id(*nodes[index])});
+    const auto node_size_of = [this, &nodes](const std::size_t index) -> ImVec2 {
+        return m_node_editor->GetNodeSize(ax::NodeEditor::NodeId{get_layout_node_id(*nodes[index])});
     };
 
     float component_top = 0.0f;
@@ -700,7 +993,7 @@ void Graph_editor_window_base::apply_automatic_layout()
             float y = component_top;
             for (const std::size_t node : column) {
                 const ImVec2 size = node_size_of(node);
-                place_node(*node_editor, *nodes[node], ImVec2{x, y}, layout_origin);
+                place_node(*nodes[node], ImVec2{x, y}, layout_origin);
                 y += size.y + row_gap;
                 column_width = std::max(column_width, size.x);
             }
@@ -739,7 +1032,7 @@ auto Graph_editor_window_base::find_window_by_kind(App_context& context, const c
     return nullptr;
 }
 
-void Graph_editor_window_base::accept_palette_drop(ax::NodeEditor::EditorContext& node_editor, const ImVec2& rect_min, const ImVec2& rect_max)
+void Graph_editor_window_base::accept_palette_drop(const ImVec2& rect_min, const ImVec2& rect_max)
 {
     // Peek at the payloads while the drag is still in flight so a ghost of
     // the prospective node can be drawn at the cursor; IsDelivery() below
@@ -783,17 +1076,17 @@ void Graph_editor_window_base::accept_palette_drop(ax::NodeEditor::EditorContext
     if (!delivery) {
         // Typical plain-node footprint: pin columns + center column +
         // NodePadding wide; the real node is content-sized on spawn.
-        draw_canvas_drop_ghost(node_editor, rect_min, rect_max, label, ImVec2{306.0f, 150.0f});
+        draw_canvas_drop_ghost(rect_min, rect_max, label, ImVec2{306.0f, 150.0f});
         return;
     }
 
     // The drop happens outside the canvas Begin/End (screen space), so
     // convert through the editor's stored view transform.
-    const ImVec2 spawn_position = node_editor.ScreenToCanvas(ImGui::GetMousePos());
+    const ImVec2 spawn_position = m_node_editor->ScreenToCanvas(ImGui::GetMousePos());
     add_node_from_palette(type_name, &spawn_position);
 }
 
-void Graph_editor_window_base::palette_drop_target(ax::NodeEditor::EditorContext& node_editor, const ImVec2& rect_min, const ImVec2& rect_max)
+void Graph_editor_window_base::canvas_drop_target(const ImVec2& rect_min, const ImVec2& rect_max)
 {
     // Custom target over the whole canvas rect (the ax::NodeEditor canvas is
     // not a single ImGui item, so BeginDragDropTarget() cannot latch onto it).
@@ -802,24 +1095,18 @@ void Graph_editor_window_base::palette_drop_target(ax::NodeEditor::EditorContext
     if (!ImGui::BeginDragDropTargetCustom(rect, drag_target_id)) {
         return;
     }
-    accept_palette_drop(node_editor, rect_min, rect_max);
+    accept_palette_drop(rect_min, rect_max);
     ImGui::EndDragDropTarget();
 }
 
-void Graph_editor_window_base::draw_canvas_drop_ghost(
-    ax::NodeEditor::EditorContext& node_editor,
-    const ImVec2&                  rect_min,
-    const ImVec2&                  rect_max,
-    const char*                    label,
-    const ImVec2&                  footprint
-)
+void Graph_editor_window_base::draw_canvas_drop_ghost(const ImVec2& rect_min, const ImVec2& rect_max, const char* label, const ImVec2& footprint)
 {
     // The node spawns with its top-left corner at the cursor, so anchor the
     // ghost there; the footprint is in canvas units, scaled to the zoom.
-    const float  zoom      = node_editor.GetCurrentZoom();
+    const float  zoom      = m_node_editor->GetCurrentZoom();
     const ImVec2 ghost_min = ImGui::GetMousePos();
     const ImVec2 ghost_max{ghost_min.x + (footprint.x * zoom), ghost_min.y + (footprint.y * zoom)};
-    const float  rounding  = node_editor.GetStyle().NodeRounding * zoom;
+    const float  rounding  = m_node_editor->GetStyle().NodeRounding * zoom;
     ImDrawList*  draw_list = ImGui::GetWindowDrawList();
     draw_list->PushClipRect(rect_min, rect_max, true);
     draw_list->AddRectFilled(ghost_min, ghost_max, IM_COL32(128, 128, 128, 48), rounding);
@@ -893,7 +1180,7 @@ void Graph_editor_window_base::node_palette()
     }
 }
 
-void Graph_editor_window_base::node_background_context_menu(ax::NodeEditor::EditorContext& node_editor)
+void Graph_editor_window_base::node_background_context_menu()
 {
     // Suspend()/Resume() bracket the popup out of the node-editor's channel
     // splitter; ShowBackgroundContextMenu() reports a right-click on the canvas
@@ -901,8 +1188,8 @@ void Graph_editor_window_base::node_background_context_menu(ax::NodeEditor::Edit
     // right-drag navigation). The str_id is hashed against the host window's ID
     // stack, so each graph window (incl. the issue-#252 extra instances) gets a
     // distinct popup.
-    node_editor.Suspend();
-    if (node_editor.ShowBackgroundContextMenu()) {
+    m_node_editor->Suspend();
+    if (m_node_editor->ShowBackgroundContextMenu()) {
         ImGui::OpenPopup("graph_editor_background_menu");
     }
     if (ImGui::BeginPopup("graph_editor_background_menu")) {
@@ -911,7 +1198,7 @@ void Graph_editor_window_base::node_background_context_menu(ax::NodeEditor::Edit
         // a menu item by the time one is chosen), so resolve the canvas
         // position from where the popup was opened. The popup runs suspended
         // (screen space), hence the ScreenToCanvas conversion.
-        const ImVec2 spawn_position = node_editor.ScreenToCanvas(ImGui::GetMousePosOnOpeningCurrentPopup());
+        const ImVec2 spawn_position = m_node_editor->ScreenToCanvas(ImGui::GetMousePosOnOpeningCurrentPopup());
         if (ImGui::MenuItem("Paste", "Ctrl+V", false, can_paste())) {
             paste_clipboard(spawn_position);
         }
@@ -953,20 +1240,20 @@ void Graph_editor_window_base::node_background_context_menu(ax::NodeEditor::Edit
         background_context_menu_extra_items();
         ImGui::EndPopup();
     }
-    node_editor.Resume();
+    m_node_editor->Resume();
 }
 
-void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& node_editor)
+void Graph_editor_window_base::node_context_menu()
 {
     // Same Suspend()/Resume() bracketing as the background menu.
     // ShowNodeContextMenu() reports a right-click on a node; a node outside
     // the current selection retargets the selection to it first, so the menu
     // always acts on the selection.
-    node_editor.Suspend();
+    m_node_editor->Suspend();
     ax::NodeEditor::NodeId context_node_id{};
-    if (node_editor.ShowNodeContextMenu(&context_node_id)) {
-        if (!node_editor.IsNodeSelected(context_node_id)) {
-            node_editor.SelectNode(context_node_id, false);
+    if (m_node_editor->ShowNodeContextMenu(&context_node_id)) {
+        if (!m_node_editor->IsNodeSelected(context_node_id)) {
+            m_node_editor->SelectNode(context_node_id, false);
         }
         m_context_menu_node_id = static_cast<std::size_t>(context_node_id.Get());
         ImGui::OpenPopup("graph_editor_node_menu");
@@ -974,7 +1261,7 @@ void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& 
     if (ImGui::BeginPopup("graph_editor_node_menu")) {
         // Paste where the right-click opened the menu (see the background
         // menu's spawn_position note; the popup runs suspended, screen space).
-        const ImVec2 paste_position = node_editor.ScreenToCanvas(ImGui::GetMousePosOnOpeningCurrentPopup());
+        const ImVec2 paste_position = m_node_editor->ScreenToCanvas(ImGui::GetMousePosOnOpeningCurrentPopup());
         m_selected_nodes_scratch.clear();
         collect_selected_nodes(m_selected_nodes_scratch);
         complete_node_set(m_selected_nodes_scratch);
@@ -982,7 +1269,7 @@ void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& 
         if (ImGui::MenuItem("Cut", "Ctrl+X", false, has_nodes)) {
             copy_nodes(m_selected_nodes_scratch);
             remove_items(m_selected_nodes_scratch, {});
-            node_editor.ClearSelection(); // the selection held only the cut nodes
+            m_node_editor->ClearSelection(); // the selection held only the cut nodes
         }
         if (ImGui::MenuItem("Copy", "Ctrl+C", false, has_nodes)) {
             copy_nodes(m_selected_nodes_scratch);
@@ -996,7 +1283,7 @@ void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& 
         ImGui::Separator();
         if (ImGui::MenuItem("Delete", "Del", false, has_nodes)) {
             remove_items(m_selected_nodes_scratch, {});
-            node_editor.ClearSelection();
+            m_node_editor->ClearSelection();
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Copy Path")) {
@@ -1006,7 +1293,7 @@ void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& 
         node_context_menu_extra_items(m_context_menu_node_id);
         ImGui::EndPopup();
     }
-    node_editor.Resume();
+    m_node_editor->Resume();
 }
 
 auto Graph_editor_window_base::make_node_path(const std::size_t node_id) -> std::string
@@ -1024,9 +1311,8 @@ void Graph_editor_window_base::collect_action_nodes()
 {
     m_selected_nodes_scratch.clear();
     collect_selected_nodes(m_selected_nodes_scratch);
-    ax::NodeEditor::EditorContext* const node_editor = get_node_editor();
-    if (m_selected_nodes_scratch.empty() && (node_editor != nullptr)) {
-        const ax::NodeEditor::NodeId hovered = node_editor->GetHoveredNode();
+    if (m_selected_nodes_scratch.empty()) {
+        const ax::NodeEditor::NodeId hovered = m_node_editor->GetHoveredNode();
         if (hovered) {
             const std::shared_ptr<Graph_editor_node> node = find_graph_editor_node(static_cast<std::size_t>(hovered.Get()));
             if (node) {
@@ -1045,7 +1331,7 @@ auto Graph_editor_window_base::cut_selected_items() -> bool
     }
     copy_nodes(m_selected_nodes_scratch);
     remove_items(m_selected_nodes_scratch, {});
-    get_node_editor()->ClearSelection();
+    m_node_editor->ClearSelection();
     return true;
 }
 
@@ -1078,7 +1364,7 @@ auto Graph_editor_window_base::request_paste() -> bool
     return true;
 }
 
-void Graph_editor_window_base::apply_pending_paste(ax::NodeEditor::EditorContext& node_editor, const ImVec2& rect_min, const ImVec2& rect_max)
+void Graph_editor_window_base::apply_pending_paste(const ImVec2& rect_min, const ImVec2& rect_max)
 {
     if (!m_paste_pending) {
         return;
@@ -1087,7 +1373,7 @@ void Graph_editor_window_base::apply_pending_paste(ax::NodeEditor::EditorContext
     const ImVec2 mouse = ImGui::GetMousePos();
     const bool   over  = (mouse.x >= rect_min.x) && (mouse.y >= rect_min.y) && (mouse.x < rect_max.x) && (mouse.y < rect_max.y);
     const ImVec2 screen_position = over ? mouse : ImVec2{0.5f * (rect_min.x + rect_max.x), 0.5f * (rect_min.y + rect_max.y)};
-    paste_clipboard(node_editor.ScreenToCanvas(screen_position));
+    paste_clipboard(m_node_editor->ScreenToCanvas(screen_position));
 }
 
 void Graph_editor_window_base::select_when_drawn(std::vector<std::size_t>&& node_ids)
@@ -1100,16 +1386,16 @@ auto Graph_editor_window_base::group_selected_items() -> bool
     return false;
 }
 
-void Graph_editor_window_base::apply_pending_canvas_selection(ax::NodeEditor::EditorContext& node_editor)
+void Graph_editor_window_base::apply_pending_canvas_selection()
 {
     // Pasted nodes exist on the canvas only after their first draw; the paste
     // deferred this selection to the frame after it created them.
     if (m_pending_canvas_selection.empty()) {
         return;
     }
-    node_editor.ClearSelection();
+    m_node_editor->ClearSelection();
     for (const std::size_t node_id : m_pending_canvas_selection) {
-        node_editor.SelectNode(ax::NodeEditor::NodeId{node_id}, true);
+        m_node_editor->SelectNode(ax::NodeEditor::NodeId{node_id}, true);
     }
     m_pending_canvas_selection.clear();
 }
@@ -1132,8 +1418,7 @@ void Graph_editor_window_base::update_edit_focus(App_context& context)
 
 auto Graph_editor_window_base::delete_selected_items() -> bool
 {
-    ax::NodeEditor::EditorContext* const node_editor = get_node_editor();
-    if ((get_current_graph() == nullptr) || (node_editor == nullptr)) {
+    if (get_current_graph() == nullptr) {
         return false;
     }
     m_selected_nodes_scratch.clear();
@@ -1145,19 +1430,18 @@ auto Graph_editor_window_base::delete_selected_items() -> bool
         return false;
     }
     remove_items(m_selected_nodes_scratch, m_selected_links_scratch);
-    node_editor->ClearSelection();
+    m_node_editor->ClearSelection();
     return true;
 }
 
 void Graph_editor_window_base::collect_selected_links(std::vector<erhe::graph::Link*>& out)
 {
     erhe::graph::Graph* graph = get_current_graph();
-    ax::NodeEditor::EditorContext* node_editor = get_node_editor();
-    if ((graph == nullptr) || (node_editor == nullptr)) {
+    if (graph == nullptr) {
         return;
     }
     for (const std::unique_ptr<erhe::graph::Link>& link : graph->get_links()) {
-        if (node_editor->IsLinkSelected(ax::NodeEditor::LinkId{link.get()})) {
+        if (m_node_editor->IsLinkSelected(ax::NodeEditor::LinkId{link.get()})) {
             out.push_back(link.get());
         }
     }
@@ -1214,7 +1498,6 @@ auto Graph_editor_window_base::serialize_nodes_json(const std::vector<std::share
         }
         return -1;
     };
-    ax::NodeEditor::EditorContext* node_editor = get_node_editor();
     nlohmann::json links_json = nlohmann::json::array();
     for (const std::unique_ptr<erhe::graph::Link>& link : graph->get_links()) {
         const int source_node = index_of(link->get_source()->get_owner_node());
@@ -1232,7 +1515,7 @@ auto Graph_editor_window_base::serialize_nodes_json(const std::vector<std::share
         // "x" / "y" above - paste translates them with the block; pen-tool
         // tangents ride along as offsets). Shared form: graph_link_routing.hpp.
         const ax::NodeEditor::LinkId link_id{link.get()};
-        nlohmann::json mid_points_json = write_link_mid_points_json(*node_editor, link_id);
+        nlohmann::json mid_points_json = write_link_mid_points_json(*m_node_editor, link_id);
         if (!mid_points_json.empty()) {
             link_json["mid_points"] = std::move(mid_points_json);
         }
@@ -1241,7 +1524,7 @@ auto Graph_editor_window_base::serialize_nodes_json(const std::vector<std::share
         float tension    = 0.0f;
         float continuity = 0.0f;
         float bias       = 0.0f;
-        node_editor->GetLinkCurveParams(link_id, &tension, &continuity, &bias);
+        m_node_editor->GetLinkCurveParams(link_id, &tension, &continuity, &bias);
         if ((tension != 0.0f) || (continuity != 0.0f) || (bias != 0.0f)) {
             link_json["curve"] = {tension, continuity, bias};
         }

@@ -9,19 +9,30 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
 struct ImVec2;
 
-namespace ax::NodeEditor { class EditorContext; }
+namespace ax::NodeEditor {
+    class EditorContext;
+    struct LinkId;
+    struct PinId;
+}
+namespace erhe { class Hierarchy; }
 namespace erhe::graph {
     class Graph;
     class Link;
     class Node;
+    class Pin;
+}
+namespace erhe::scene {
+    class Xformable; using Node = Xformable;
 }
 
 namespace editor {
@@ -29,17 +40,33 @@ namespace editor {
 class App_context;
 class Graph_editor_node;
 
-// Common base for the node-graph editor windows (the geometry graph and the
-// texture graph). It carries the seam the companion palette window forwards to
-// (controls_imgui) and the payload-blind node palette (the searchable,
-// categorized node-creation list). The canvas / link / target machinery still
-// lives in the concrete windows; growing this base further is deferred work
-// (see doc/plans/graph_editor.md, C7 remainder).
+// Common base of the node-graph editor windows (doc/editor/graph_editor.md "The canvas loop").
 class Graph_editor_window_base : public erhe::imgui::Imgui_window
 {
 public:
-    using erhe::imgui::Imgui_window::Imgui_window;
+    Graph_editor_window_base(
+        erhe::imgui::Imgui_renderer& imgui_renderer,
+        erhe::imgui::Imgui_windows&  imgui_windows,
+        std::string_view             title,
+        std::string_view             ini_label
+    );
     ~Graph_editor_window_base() noexcept override;
+
+    // Implements Imgui_window
+    auto flags() -> ImGuiWindowFlags override;
+
+    // Undoable edits of the shown graph; connect() is false when the link is refused.
+    virtual auto connect   (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool = 0;
+    virtual void disconnect(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) = 0;
+
+    // Clears the canvas selection and selects the nodes, each drawn at least once before (MCP select_nodes tools).
+    void select_canvas_nodes(const std::vector<std::size_t>& node_ids);
+
+    // Shows the window in front of its dock tab at that zoom, without an animation (MCP set_view tools).
+    void set_node_editor_zoom(float zoom);
+
+    // Applies the hover of the last drawn canvas to the scene: once per frame, also when the window is not drawn.
+    void update_graph_hover_flags();
 
     // Deletes the nodes and links selected on this window's canvas as one undo step: the Delete key and
     // Edit > Delete while this window holds the edit focus (doc/editor/selection.md "Edit focus"), and MCP
@@ -90,16 +117,16 @@ public:
     // Canvas node geometry, keyed by node id in the window's ax::NodeEditor
     // context (graph-independent). Size is the content-derived on-canvas
     // extent (read-only by nature; adjust through the node's ui scale).
-    [[nodiscard]] virtual auto get_node_position(const Graph_editor_node& node) -> ImVec2 = 0;
+    [[nodiscard]] virtual auto get_node_position(const Graph_editor_node& node) -> ImVec2;
     // Non-const: the position is stored on the node (the model authority)
     // in addition to this window's canvas context.
-    virtual void set_node_position(Graph_editor_node& node, const ImVec2& position) = 0;
-    [[nodiscard]] virtual auto get_node_size(const Graph_editor_node& node) -> ImVec2 = 0;
+    virtual void set_node_position(Graph_editor_node& node, const ImVec2& position);
+    [[nodiscard]] auto get_node_size(const Graph_editor_node& node) -> ImVec2;
 
     // The window's ax::NodeEditor context (canvas state: node positions, link
     // routing mid points). Used by the clipboard machinery and the MCP graph
-    // tools; never null once the window is constructed.
-    [[nodiscard]] virtual auto get_node_editor() -> ax::NodeEditor::EditorContext* = 0;
+    // tools; never null.
+    [[nodiscard]] auto get_node_editor() -> ax::NodeEditor::EditorContext* { return m_node_editor.get(); }
 
     // Spawns a palette node type from outside the window (inventory / hotbar
     // slots): shows the window and creates the node on the auto-advancing
@@ -174,6 +201,24 @@ public:
     [[nodiscard]] virtual auto get_palette_type_name(const Graph_editor_node& node) const -> const std::string&;
 
 protected:
+    // Draws the shown graph on a canvas over the rest of the window and handles its gestures; nothing without a graph.
+    void draw_canvas(App_context& context, const char* canvas_name);
+
+    // Hooks of the canvas loop (doc/editor/graph_editor.md "The canvas loop").
+    virtual void draw_node (App_context& context, Graph_editor_node& node);
+    virtual void draw_links(erhe::graph::Graph& graph);
+    // Pins as the canvas knows them, in the order of the drag; the base takes them for pins of the graph.
+    [[nodiscard]] virtual auto is_link_allowed(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs) -> bool;
+    virtual void create_link(const ax::NodeEditor::PinId& lhs, const ax::NodeEditor::PinId& rhs);
+    virtual void delete_link(const ax::NodeEditor::LinkId& link_id);
+    virtual void on_node_double_clicked(const std::shared_ptr<Graph_editor_node>& node);
+    // The scene node highlighted while the graph node is hovered; the base has none.
+    [[nodiscard]] virtual auto get_referenced_scene_node(const Graph_editor_node& node) const -> std::shared_ptr<erhe::scene::Node>;
+    // Whole-canvas drag-drop target; the base accepts only palette payloads (accept_palette_drop()).
+    virtual void canvas_drop_target(const ImVec2& rect_min, const ImVec2& rect_max);
+
+    // Takes the ImGui focus set_node_editor_zoom() asked for; call at the top of imgui().
+    void apply_focus_request();
 
     // Searchable, categorized node palette: a filter box and one collapsing
     // header per category whose selectables spawn a node. Payload-blind - it
@@ -183,40 +228,28 @@ protected:
 
     // Right-click "Add node" menu on the canvas background: a submenu per
     // palette category whose items spawn a node. Call inside the ax::NodeEditor
-    // Begin/End, bracketed by the editor's own Suspend/Resume. The editor
-    // context is still owned by the concrete window (passed in here).
-    void node_background_context_menu(ax::NodeEditor::EditorContext& node_editor);
+    // Begin/End, bracketed by the editor's own Suspend/Resume.
+    void node_background_context_menu();
 
     // Accepts a node-palette payload (c_graph_node_payload_type) of this
     // editor's kind. Must be called inside an open drag-drop target block
     // covering the canvas: while the drag is in flight it draws a ghost of
     // the prospective node at the cursor; on delivery it spawns the node at
     // the drop position.
-    void accept_palette_drop(ax::NodeEditor::EditorContext& node_editor, const ImVec2& rect_min, const ImVec2& rect_max);
-
-    // Whole-canvas drag-drop target that accepts only palette payloads
-    // (accept_palette_drop). For windows without their own canvas target;
-    // call right after the canvas End().
-    void palette_drop_target(ax::NodeEditor::EditorContext& node_editor, const ImVec2& rect_min, const ImVec2& rect_max);
+    void accept_palette_drop(const ImVec2& rect_min, const ImVec2& rect_max);
 
     // Ghost rectangle for an in-flight canvas drop: node footprint (canvas
     // units) anchored with its top-left corner at the cursor - where the
     // spawned node's origin lands - scaled to the canvas zoom, clipped to
     // the canvas rect, with a label inside.
-    void draw_canvas_drop_ghost(
-        ax::NodeEditor::EditorContext& node_editor,
-        const ImVec2&                  rect_min,
-        const ImVec2&                  rect_max,
-        const char*                    label,
-        const ImVec2&                  footprint
-    );
+    void draw_canvas_drop_ghost(const ImVec2& rect_min, const ImVec2& rect_max, const char* label, const ImVec2& footprint);
 
     // Adopts an active interactive node-resize drag (EnableNodeResize on the
     // editor context): while the user drags a node's edge / corner, applies
     // the reported size to the node's requested extent (Node Properties
     // "Size") and the reported position (left / top edges move the node).
     // Call right after the canvas End().
-    void apply_node_resize(ax::NodeEditor::EditorContext& node_editor);
+    void apply_node_resize();
 
     enum class View_after_change : unsigned int {
         keep = 0,
@@ -272,16 +305,16 @@ protected:
     // Delete, acting on the canvas selection (right-clicking a node outside
     // the selection first retargets the selection to it). Call inside the
     // ax::NodeEditor Begin/End, like node_background_context_menu().
-    void node_context_menu(ax::NodeEditor::EditorContext& node_editor);
+    void node_context_menu();
 
     // Runs a paste request_paste() deferred; the rect is the canvas in screen space. Call after the canvas End().
-    void apply_pending_paste(ax::NodeEditor::EditorContext& node_editor, const ImVec2& rect_min, const ImVec2& rect_max);
+    void apply_pending_paste(const ImVec2& rect_min, const ImVec2& rect_max);
 
     // Applies the canvas selection deferred by a paste / duplicate: the
     // editor context creates canvas nodes on first draw, so freshly pasted
     // nodes can only be selected after the node draw loop of the next frame.
     // Call right after the node draw loop, inside Begin/End.
-    void apply_pending_canvas_selection(ax::NodeEditor::EditorContext& node_editor);
+    void apply_pending_canvas_selection();
 
     // Serializes the nodes to the editor-global clipboard (no-op when empty).
     void copy_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
@@ -346,12 +379,18 @@ protected:
     // Reused scratch for the context menu / shortcut selection queries (cleared at point of use, capacity kept).
     std::vector<std::shared_ptr<Graph_editor_node>> m_selected_nodes_scratch;
 
+    std::unique_ptr<ax::NodeEditor::EditorContext> m_node_editor;
     std::vector<Palette_category> m_palette_categories; // built lazily by build_palette()
     std::unordered_map<std::string, unsigned int> m_node_header_colors; // factory type name -> title color, built from the palette
     std::string                   m_palette_filter;     // node-palette search text
     int                           m_instance_slot{1};   // primary singletons are slot 1
 
 private:
+    void handle_link_create();
+    void handle_deletions  ();
+    void record_canvas_hover();
+    void draw_zoom_overlay (const ImVec2& canvas_position);
+
     // Clipboard-format JSON for the given nodes (see graph_clipboard.hpp);
     // null when the selection or the edited graph is empty.
     [[nodiscard]] auto serialize_nodes_json(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) -> nlohmann::json;
@@ -378,7 +417,7 @@ private:
         Layout_origin origin{Layout_origin::graph_build};
     };
     std::unordered_map<int, Pending_layout>         m_pending_layouts; // by graph id: a graph may be gone before it is drawn
-    void place_node(ax::NodeEditor::EditorContext& node_editor, erhe::graph::Node& node, const ImVec2& position, Layout_origin origin);
+    void place_node(erhe::graph::Node& node, const ImVec2& position, Layout_origin origin);
     int                                             m_navigate_to_content_frames{0}; // apply_automatic_layout() frames the content when it reaches 0
     int                                             m_layout_size_graph_id{0};
     float                                           m_layout_size_sum{-1.0f};
@@ -425,7 +464,14 @@ private:
     std::vector<erhe::graph::Link*>                 m_selected_links_scratch;
     App_context*                                    m_edit_focus_context{nullptr}; // set by update_edit_focus(), told of the destruction
     bool                                            m_paste_pending{false};
+    bool                                            m_focus_requested{false};
 
+    // Graph hover -> scene highlight: what the canvas hovers, and what update_graph_hover_flags() has flagged for it.
+    std::weak_ptr<erhe::scene::Node>                m_canvas_hovered_scene_node;
+    bool                                            m_canvas_hover_fresh{false};
+    std::weak_ptr<erhe::scene::Node>                m_graph_hover_flagged_node;
+    std::vector<std::weak_ptr<erhe::Hierarchy>>     m_graph_hover_flagged_items;
+    uint64_t                                        m_graph_hover_flagged_serial{0};
 };
 
 } // namespace editor

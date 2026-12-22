@@ -384,7 +384,7 @@ where it is.
 | `embedded_group.{hpp,cpp}` | `Embedded_group_table` - the entries (name and asset) a graph owns, their nesting guard and limits; a graph kind passes an `Embedded_group_lookup` (`doc/editor/geometry_nodes.md` "Groups: reference", `doc/editor/texture_graph.md` "Embedded groups"). |
 | `group_boundary.{hpp,cpp}` | `find_group_boundary()` - the interface pins a selection would get as a group, as plain data (`doc/editor/geometry_nodes.md` "Group Selected and Ungroup"). |
 | `graph_editor_node.{hpp,cpp}` | `Graph_editor_node : erhe::graph::Node` - the payload-agnostic node base: canvas rendering (`node_editor` / `show_pins`), dirty flag, factory type name, parameter (de)serialization + undo-commit plumbing. |
-| `graph_editor_window_base.{hpp,cpp}` (**C7**) | `Graph_editor_window_base : erhe::imgui::Imgui_window` - the window base: the node palette, the canvas "Add node" context menu, and the `controls_imgui` seam the palette window forwards to. The canvas / link / target machinery stays in the concrete windows; see [Future work](#future-work). |
+| `graph_editor_window_base.{hpp,cpp}` (**C7**) | `Graph_editor_window_base : erhe::imgui::Imgui_window` - the window base: the node editor context, the [canvas loop](#the-canvas-loop), link create and delete, the hover highlight of a node's scene node, the palette, the menus, the clipboard and the layout. The target model and the evaluation stay in the concrete windows. |
 | `graph_editor_palette_window.{hpp,cpp}` | `Graph_editor_palette_window` - one companion palette window that forwards `imgui()` to a `Graph_editor_window_base&`'s `controls_imgui()`. |
 
 Design notes:
@@ -426,6 +426,25 @@ Design notes:
   `insert_node` / `erase_node` / `connect_pins` / `disconnect_pins` /
   `get_node_position` / `set_node_position`, each taking `(Asset&, ...)`.
 
+### The canvas loop
+
+`Graph_editor_window_base::draw_canvas()` draws the nodes (`draw_node()`) and
+the links (`draw_links()`), applies a deferred selection, handles link create
+and delete and the two context menus, and ends the canvas. After it, in order:
+double click (`on_node_double_clicked()`), hover record, node resize, model
+sync, automatic layout, paste, drop target (`canvas_drop_target()`), zoom
+overlay.
+
+- The link hooks `is_link_allowed()`, `create_link()` and `delete_link()` take
+  canvas ids. The base takes these for pins and links of the graph and asks the
+  graph's `are_keys_compatible()` and `would_create_cycle()`; a window that
+  draws links of its own in `draw_links()` handles their ids first.
+- `update_graph_hover_flags()` runs once per frame for every window whose nodes
+  reference scene nodes (`get_referenced_scene_node()`), also when the window
+  is not drawn, so a closed window leaves no highlight.
+- Delete collects the graph's links only (`collect_selected_links()`).
+- `Rendergraph_window` has its own loop: it draws proxies and edits nothing.
+
 ---
 
 ## Per-editor code
@@ -444,10 +463,7 @@ What stays specific to each editor:
 - **The `*_graph` dirty-eval wrapper.** `Geometry_graph` / `Texture_graph` (both
   `: erhe::graph::Graph`) add the dirty-flag propagation used by evaluation.
 - **The output / sink node** and the **evaluation strategy** (below).
-- **The window's canvas render loop, link create/delete, target model, and
-  per-frame evaluation driver** - see [Future development](#future-development);
-  today these are still per-window (the palette and context menu are the shared
-  parts of the window).
+- **The window's target model** and **per-frame evaluation driver.**
 
 ---
 
@@ -636,8 +652,8 @@ Wiring: `src/editor/editor.cpp` (window construction),
 ## Future work
 
 - [plans/graph_editor.md](../plans/graph_editor.md) - the shared-layer pieces that
-  are still per-window (C7 remainder, C8) and the legacy shader graph.
+  are still per-window (C8) and the legacy shader graph.
 - [plans/node_editor_native_rendering.md](../plans/node_editor_native_rendering.md) -
   the live mouse-interaction verification of the canvas.
 - [plans/schematic_view_and_graph_shapes.md](../plans/schematic_view_and_graph_shapes.md) -
-  the rest of the window base, pins beside parameter rows, and geometry nodes in a second asset, for the schematic view and graph-defined kit shapes.
+  pins beside parameter rows, and geometry nodes in a second asset, for the schematic view and graph-defined kit shapes.

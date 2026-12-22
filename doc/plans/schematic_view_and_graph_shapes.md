@@ -14,7 +14,7 @@ Two plans extend the geometry graph:
 This document owns what both use: the rulings, the source facts, the
 shared units S0 - S5, the data flow of all units with the order it gives,
 and the harness. It extends `doc/editor/graph_editor.md` and
-`doc/editor/geometry_nodes.md` and takes over the C7 remainder of
+`doc/editor/geometry_nodes.md` and extends
 `doc/plans/graph_editor.md`. Nothing of it is built.
 
 ## Rulings
@@ -82,15 +82,12 @@ Read in the source and the documents at the head of `hextiles` on
   `src/erhe/graph/erhe_graph/`). The kit shapes with the most parameters
   (`architecture.window_wall`, `architecture.tower`) have 13 with `shading`
   and `detail`.
-- F3 `Graph_editor_window_base` holds the palette, the context menus, the
-  clipboard, Delete (`delete_selected_items()`), the edit focus
-  (`update_edit_focus()`, `doc/editor/selection.md` "Edit focus"),
-  `sync_canvas_with_model()` with the undoable canvas layout, and the
-  automatic layout. Still copied in `geometry_graph_window.cpp` and
-  `texture_graph_window.cpp` (about 100 lines each): the canvas loop
-  (`Begin()` to `End()`, node iteration, link drawing),
-  `handle_link_create()`, `handle_deletions()` and the ownership of the
-  node editor context. `Rendergraph_window` is a third user of the base.
+- F3 `Graph_editor_window_base` holds the node editor context, the canvas
+  loop and its hooks, link create and delete, the palette, the context
+  menus, the clipboard, Delete, the edit focus, the undoable canvas layout
+  and the automatic layout (`doc/editor/graph_editor.md` "The canvas
+  loop"). `Rendergraph_window` is a third user of the base with a loop of
+  its own.
 - F4 Node content. `Graph_editor_node::node_editor()` lays the frame out in
   canvas units; the content is placed by the graph content layout, one call
   per line (`graph_parameter_row()`, `graph_line()`, `graph_text_line()`,
@@ -212,7 +209,7 @@ above.
 | Unit | Content | Size | Coder |
 |---|---|---|---|
 | S0 | Preparation, repeated before each wave that adds files: the empty source files of the wave's units are created and listed in `src/editor/CMakeLists.txt` and the test CMake files, so parallel units do not edit the lists (`doc/agents/orchestration_harness.md` "Parallel coders") | S | orchestrator |
-| S1 | The C7 remainder (F3): the canvas loop, link drawing, link create, deletions and the node editor context move into `Graph_editor_window_base`; link create asks the graph's `are_keys_compatible()` (F2); the new hooks are link validation, connect and the per-node draw. The hover highlight of a node's scene node moves with the loop. `Rendergraph_window` keeps building and working | M | opus |
+| S1 | Built: the canvas loop, link create and delete, the hover highlight and the node editor context are in `Graph_editor_window_base` (`doc/editor/graph_editor.md` "The canvas loop"). For A8: Delete collects graph links only, so links that are no graph links need `collect_selected_links()` or `delete_selected_items()` opened | M | opus |
 | S2 | Pins beside rows (F4): a node states, per pin, the content line the pin sits beside (the coder picks the call's form), `node_editor()` places those pins at their line's center from the layout of the frame before, as the label width is taken, and the other pins keep the pitch below them. `Float_value_node` uses it as the proof (its output beside its value row) | M | opus |
 | S3 | Geometry nodes in another asset (F15): the undo traits take the asset and window of the node's graph, and so does a node's parameter record (`IGeometry_graph_services::record_parameters()`); `Geometry_graph::are_keys_compatible()` lets an `int` output feed a `float` input; the factory takes the set of node types a graph kind offers and refuses the others by name; the geometry MCP tool bodies for add, remove, set parameter, connect, disconnect and node layout become templates over (asset, window, tool name prefix) | M | opus |
 | S4 | General nodes: `bool` value, `compare`, `switch` (float, int, vec3, geometry), `random` (seed, stream name, index), `frame` (origin and axes to `mat4`, with the forms of the kit's frame makers), `repeat` (a count and a step to instances), `floor`, `ceil` and `round` appended to `Math_node::Math_operation` (saved by index, so after the last one); the transform node carries every attribute as the join does. Tests in `editor_geometry_graph_tests` and smoke test sections | M | sonnet |

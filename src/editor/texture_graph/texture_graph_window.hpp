@@ -32,9 +32,6 @@ namespace erhe::imgui {
     class Imgui_renderer;
     class Imgui_windows;
 }
-namespace ax::NodeEditor {
-    class EditorContext;
-}
 
 namespace editor {
 
@@ -83,7 +80,6 @@ public:
     // (see controls_imgui()) so the two can be laid out independently.
     void imgui() override;
     void hidden() override;
-    auto flags() -> ImGuiWindowFlags override;
 
     // Renders the edited-asset header ("Editing: <name>" / empty-state hint,
     // Reseed all) and the searchable node palette. Called by the companion
@@ -98,8 +94,8 @@ public:
     // new node; nullptr uses the auto-advancing spawn grid.
     auto add_node_of_type(const std::string& type_name, const ImVec2* position = nullptr) -> Texture_graph_node*;
     void remove_node     (const std::shared_ptr<Texture_graph_node>& node);
-    auto connect         (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
-    void disconnect      (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin);
+    auto connect         (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool override;
+    void disconnect      (erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) override;
 
     // Undoable parameter change: applies the (possibly partial) parameter
     // object through read_parameters() and records before / after state in a
@@ -127,14 +123,6 @@ public:
     // Empty when the target is unset / expired.
     [[nodiscard]] auto get_nodes() const -> const std::vector<std::shared_ptr<Texture_graph_node>>&;
 
-    // Shows the window, brings it to the front of its dock tab and sets the
-    // node-editor zoom immediately (no animation). Drives the
-    // texture_graph_set_view MCP tool, so in-node widget scaling can be
-    // verified headlessly. Mirrors Geometry_graph_window::set_node_editor_zoom;
-    // the two windows own their own EditorContext, so this is not on the
-    // shared Graph_editor_window_base.
-    void set_node_editor_zoom(float zoom);
-
     // Assigns every seeded node a fresh deterministic seed (each an individually
     // undoable parameter change). Bound to the palette "Reseed all" button.
     void reseed_all();
@@ -150,23 +138,9 @@ public:
     void erase_node     (Graph_texture& graph_texture, const std::shared_ptr<Texture_graph_node>& node);
     auto connect_pins   (Graph_texture& graph_texture, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
     auto disconnect_pins(Graph_texture& graph_texture, erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> bool;
-    // Implements Graph_editor_window_base: canvas node positions / sizes live
-    // in the ax::NodeEditor context keyed by node id, so they are
-    // graph-independent (no Graph_texture argument); selected nodes are the
-    // canvas selection (issue #252 - not the global selection).
-    [[nodiscard]] auto get_node_position(const Graph_editor_node& node) -> ImVec2 override;
-    void set_node_position(Graph_editor_node& node, const ImVec2& position) override;
-    [[nodiscard]] auto get_node_size(const Graph_editor_node& node) -> ImVec2 override;
-    [[nodiscard]] auto get_node_editor() -> ax::NodeEditor::EditorContext* override { return m_node_editor.get(); }
+    // Implements Graph_editor_window_base
     void collect_selected_nodes(std::vector<std::shared_ptr<Graph_editor_node>>& out) override;
     [[nodiscard]] auto find_graph_editor_node(std::size_t node_id) -> std::shared_ptr<Graph_editor_node> override;
-
-    // Canvas selection setter: clears the ax::NodeEditor selection and
-    // selects the given node ids (empty = just clear). A node must have
-    // been drawn at least once (the editor context creates canvas nodes on
-    // first draw). Used by the in-editor MCP server to drive the Node
-    // Properties window headlessly.
-    void select_canvas_nodes(const std::vector<std::size_t>& node_ids);
 
     // The canvas clipboard (Ctrl+C, Ctrl+V) for MCP texture_graph_clipboard; paste returns the new node ids.
     void copy_nodes_to_clipboard(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
@@ -246,8 +220,6 @@ private:
     // window. Drag-drop a Graph_texture asset onto it, pick from the popup,
     // or clear it. Bound to m_target.
     void target_selector_imgui();
-    void handle_link_create();
-    void handle_deletions();
 
     // Canvas position for the next newly created node: a grid that advances
     // with every add_node_of_type(), so new nodes do not all stack at (0, 0).
@@ -260,9 +232,7 @@ private:
     // Tells the baker when the graph this window draws changes (doc/editor/graph_texture.md "Residency").
     void announce_shown_graph();
 
-    // Accessors to the currently-edited asset's state. Callers must have
-    // checked get_current_graph_texture() for null (empty state) first.
-    [[nodiscard]] auto graph() -> Texture_graph&;
+    // Pre: get_current_graph_texture() is not null.
     [[nodiscard]] auto mutable_nodes() -> std::vector<std::shared_ptr<Texture_graph_node>>&;
 
     App_context&                                     m_app_context;
@@ -276,10 +246,6 @@ private:
     bool                                             m_drawn{false};
     const Graph_texture*                             m_announced_graph{nullptr}; // compared, never read through
     std::optional<float>                             m_time_edit_before; // the time when the row's edit began
-    std::unique_ptr<ax::NodeEditor::EditorContext>   m_node_editor;
-    // One-shot "bring this window to the front of its dock tab" request, set by
-    // set_node_editor_zoom() so a headless zoom capture actually shows the graph.
-    bool                                             m_focus_requested{false};
     int                                              m_spawn_count{0};
     // Reused scratch for the target selector's picker (cleared + refilled each frame).
     std::vector<std::shared_ptr<erhe::Item_base>>    m_target_candidates;
