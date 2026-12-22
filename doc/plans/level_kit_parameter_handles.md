@@ -108,26 +108,32 @@ point within 12 px, while a parameter handle has one direction and an area.
   view's settings, default on), with every transform tool.
 - Drawing, with the debug line and triangle renderers the gizmo and the
   connector indicators use, x-ray at the Point Handles hidden strength:
+  - Idle handles are unobtrusive (ruling U4/U5): small, thin and dimmed,
+    with no label or value. Hovered or dragged, a handle grows to its full
+    size, takes the hover color and shows its readout.
   - face: a rectangle in the face plane at the face's center, its sides
     along the face's axes, sized per meter of distance to the camera and at
-    most 60 % of the face's shorter side; an outline and a translucent
-    fill. Hovered or dragged: the hover color, the outline of the whole
-    face, and a line along the direction through the grip.
+    most 60 % of the face's shorter side (idle: a smaller size and an
+    outline only; hovered or dragged: the full size, an outline and a
+    translucent fill, the outline of the whole face, and a line along the
+    direction through the grip).
   - line: the segment from its start to the grip, and at the grip a bar
-    across the direction, facing the camera, sized per meter of distance.
-    Hovered or dragged: the hover color.
-  - Colors, sizes, widths: `parameter_handle_*` fields of
+    across the direction, facing the camera, sized per meter of distance
+    (idle: a short bar and a dimmed segment; hovered or dragged: the full
+    bar, the hover color).
+  - Colors, sizes (idle and hovered), widths: `parameter_handle_*` fields of
     `Debug_visualizations_style` (Settings window, Debug Visualizations
     Style > Parameter Handles).
 - Pick (`pick_analytic_hover()`, on the view's control ray): a face handle
-  where the ray crosses its rectangle (grown to at least 12 px across), a
+  where the ray crosses its full-size rectangle (grown to at least 12 px
+  across, so the small idle drawing does not shrink the pick area), a
   line handle within 8 px of its bar. The nearest hit along the ray enters
   `Hover_entry::tool_slot`, so the object selection arms no click on it. A
   shown handle of the Transform gizmo under the pointer wins (the arcball
   region and the bounding box scale faces do not), as it wins over a layout
   handle. Connector indicators are drawn only and take no pick.
-- Readout: beside the hovered handle the parameter's name and value with its
-  unit; during a drag the value and, in yellow, the change from the start,
+- Readout: only on the hovered or dragged handle, never on idle ones;
+  beside it the parameter's name and value with its unit; during a drag the value and, in yellow, the change from the start,
   drawn as the Transform tool's drag readout is (viewports only).
 
 ### P3 The drag
@@ -317,34 +323,22 @@ specific to the plan.
   diff: the mapping, the `Level_kits` changes, the tool; before the tables
   are filled on top of them), R2 after step 5d (the whole series, before the
   final pass). The orchestrator reads every step's diff itself.
-- The rulings below are asked before step 2 starts; step 1 builds both
-  anchors and both snap modes and waits for none of them. An answer is
-  recorded here as a ruling with its date.
+- The rulings below were given by the user on 2026-12-22.
 
-## For the user to rule on
+## Rulings (user, 2026-12-22)
 
-Each has the default the steps build.
-
-- U1 Anchor of a centered size. Default: the opposite face stays and the
-  piece's origin moves half the change; Alt grows both sides about the
-  origin. Alternative: about the origin by default (no node move, the way a
-  scatter region resizes) and Alt holds the opposite face.
-- U2 Snap step. Default: the Move tool's translate snap size, on the value.
-  Alternatives: the parameter's derive step at the level's lengths (a block
-  width in quarter modules); or the dragged face on the world grid.
-- U3 A from-seed parameter. Default: its handle shows and a drag makes the
-  value a given one. Alternative: no handle while the parameter derives from
-  the seed, as its row is disabled.
-- U4 Where handles show. Default: with every transform tool, per view
-  switch on. Alternative: only while the Level Kit window is open, or only
-  with the Scale tool.
-- U5 The face rectangle's size. Default: screen-constant, at most 60 % of
-  the face. Alternative: the whole face is the handle, as in the Scale
-  tool's bounding box mode (a click on the piece's face then always starts a
-  resize).
-- U6 Joined pieces. Default: joins win over the anchor (P3). Alternative: a
-  handle drag never moves a joined piece's other end, and a join that the
-  drag breaks is kept apart.
+- U1 Anchor of a centered size: the opposite face stays and the piece's
+  origin moves half the change; Alt grows both sides about the origin.
+- U2 Snap step: the Move tool's translate snap size, on the value.
+- U3 A from-seed parameter: its handle shows and a drag makes the value a
+  given one.
+- U4 Where handles show: with every transform tool, per view switch on;
+  handles are less visible when idle (user: "U4 and U5 handles should be
+  less visible, maybe smaller with no label and value, unless hovered or
+  active"), P2 "Drawing".
+- U5 The face rectangle: screen-constant, at most 60 % of the face, drawn
+  smaller and without label or value unless hovered or dragged.
+- U6 Joined pieces: joins win over the anchor (P3).
 
 ## User test
 
