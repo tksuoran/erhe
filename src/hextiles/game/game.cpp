@@ -694,7 +694,7 @@ auto Game::get_recap() -> Turn_recap&
 
 auto Game::has_recap() const -> bool
 {
-    return m_is_playing && (m_recap.is_open() || (is_commanding() && m_control.is_own_turn() && (get_recap_end() > 0)));
+    return m_is_playing && !m_recap.is_holding() && (m_recap.is_open() || (is_commanding() && m_control.is_own_turn() && (get_recap_end() > 0)));
 }
 
 auto Game::get_recap_end() const -> std::size_t
@@ -761,9 +761,31 @@ void Game::answer_fuel_question(const Fuel_answer answer)
 
 void Game::show_now()
 {
-    if (!m_recap.is_open()) {
-        return;
+    if (m_recap.is_open() && !m_recap.is_holding()) {
+        show_present();
     }
+}
+
+auto Game::is_computer_turn() const -> bool
+{
+    if (!m_control.is_playing() || m_control.is_own_turn()) {
+        return false;
+    }
+    const std::vector<Seat_kind>& kinds  = m_session->get_lobby().player_kinds;
+    const int                     player = m_control.get_view()->current_player;
+    return (player >= 0) && (static_cast<std::size_t>(player) < kinds.size()) && (kinds[static_cast<std::size_t>(player)] != Seat_kind::human);
+}
+
+void Game::hold_map()
+{
+    m_recap.hold(m_control.get_tiles(), *m_control.get_view(), m_control.get_reports());
+    show_source(m_recap, nullptr);
+    m_map_presenter.start();
+    m_recap.start();
+}
+
+void Game::show_present()
+{
     m_recap.close();
     show_source(m_control, &m_control);
     m_map_presenter.start();
@@ -792,12 +814,17 @@ void Game::update_recap()
 void Game::on_control_change(const Control_change change)
 {
     if (m_recap.is_open()) {
-        if (!m_control.is_own_turn()) {
-            show_now();
+        const bool stays = m_recap.is_holding() ? is_computer_turn() : m_control.is_own_turn();
+        if (!stays) {
+            show_present(); // comes back here with the view
         }
         return; // otherwise the orders of the own units go on, which is shown after the recap
     }
     on_change(change);
+    if (is_computer_turn()) {
+        hold_map();
+        return;
+    }
     if ((change == Control_change::turn_started) && (get_view_settings().recap_start == Recap_start::at_once) && has_recap()) {
         show_recap();
         m_recap.play();
@@ -810,6 +837,10 @@ void Game::status_imgui()
         return;
     }
     // The hex under the pointer is in the Hex Info window
+    if (m_recap.is_holding()) {
+        ImGui::TextDisabled("The computer plays: you see its moves when your turn starts    Left click: select    Right drag: scroll    Wheel: zoom    G: grid");
+        return;
+    }
     if (m_recap.is_open()) {
         ImGui::TextDisabled("Looking back: a right click or a key of the game goes back to now    Left click: select    Right drag: scroll    Wheel: zoom    G: grid");
         return;

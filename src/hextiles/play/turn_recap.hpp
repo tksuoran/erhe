@@ -49,6 +49,10 @@ public:
     // Paused at the end. The recording has a step, and outlives close().
     void open (std::shared_ptr<const Tiles> tiles, const Turn_recording& recording);
     void close();
+
+    // Shows this view and these reports until close(), whatever happens in the game
+    void hold(std::shared_ptr<const Tiles> tiles, const Player_view& view, const Report_log& reports);
+
     void start(); // tells the view, when the map is ready for it
 
     // Once per frame with the time of the animation, whose pace is that of the recap too
@@ -60,6 +64,7 @@ public:
     void step (Search_direction direction); // pauses; forward it is animated
 
     [[nodiscard]] auto is_open     () const -> bool;
+    [[nodiscard]] auto is_holding  () const -> bool; // open, but nothing to look back at yet
     [[nodiscard]] auto is_playing  () const -> bool;
     [[nodiscard]] auto get_position() const -> std::size_t;
     [[nodiscard]] auto get_end     () const -> std::size_t;
@@ -80,6 +85,7 @@ public:
 
 private:
     void show         (std::size_t position, Step_kind kind);
+    void show_view    (Step_kind kind); // m_view
     auto show_place   (std::size_t position) -> Scroll_result;
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
 
@@ -87,6 +93,7 @@ private:
     const Turn_recording*          m_recording{nullptr};
     Place_handler                  m_place_handler;
     std::size_t                    m_position  {0};
+    bool                           m_is_holding{false};
     bool                           m_is_playing{false};
     bool                           m_is_place_shown{false}; // of the next step
     double                         m_hold_s    {0.0};       // left until the next step

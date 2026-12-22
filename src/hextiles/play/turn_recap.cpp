@@ -28,9 +28,19 @@ void Turn_recap::open(std::shared_ptr<const Tiles> tiles, const Turn_recording& 
     }
 }
 
+void Turn_recap::hold(std::shared_ptr<const Tiles> tiles, const Player_view& view, const Report_log& reports)
+{
+    close();
+    m_tiles      = std::move(tiles);
+    m_view       = view;
+    m_reports    = reports;
+    m_is_holding = true;
+}
+
 void Turn_recap::close()
 {
     pause();
+    m_is_holding = false;
     m_recording = nullptr;
     m_tiles.reset();
     m_reports.clear();
@@ -41,7 +51,7 @@ void Turn_recap::close()
 
 void Turn_recap::start()
 {
-    show(m_position, Step_kind::jump);
+    show_view(Step_kind::jump); // open() and hold() have set it
 }
 
 auto Turn_recap::update(const double time_s, const Map_motion motion) -> Recap_state
@@ -78,7 +88,7 @@ auto Turn_recap::update(const double time_s, const Map_motion motion) -> Recap_s
 
 void Turn_recap::play()
 {
-    if (!is_open() || m_is_playing) {
+    if (!is_open() || m_is_holding || m_is_playing) {
         return;
     }
     if (m_position == get_end()) {
@@ -98,7 +108,7 @@ void Turn_recap::pause()
 void Turn_recap::go_to(const std::size_t position)
 {
     pause();
-    if (is_open()) {
+    if (is_open() && !m_is_holding) {
         const std::size_t target = std::min(position, get_end());
         static_cast<void>(show_place(target));
         show(target, Step_kind::jump);
@@ -108,7 +118,7 @@ void Turn_recap::go_to(const std::size_t position)
 void Turn_recap::step(const Search_direction direction)
 {
     pause();
-    if (!is_open()) {
+    if (!is_open() || m_is_holding) {
         return;
     }
     if (direction == Search_direction::previous) {
@@ -129,6 +139,11 @@ void Turn_recap::show(const std::size_t position, const Step_kind kind)
 {
     m_position = position;
     m_recording->get_view(position, m_view);
+    show_view(kind);
+}
+
+void Turn_recap::show_view(const Step_kind kind)
+{
     const Unit* const unit = m_view.find_own_unit(m_selected_unit);
     if (unit != nullptr) {
         m_selected_hex = unit->location;
@@ -173,7 +188,12 @@ void Turn_recap::go_to_report(const Report& report)
 
 auto Turn_recap::is_open() const -> bool
 {
-    return m_recording != nullptr;
+    return m_is_holding || (m_recording != nullptr);
+}
+
+auto Turn_recap::is_holding() const -> bool
+{
+    return m_is_holding;
 }
 
 auto Turn_recap::is_playing() const -> bool
@@ -188,7 +208,7 @@ auto Turn_recap::get_position() const -> std::size_t
 
 auto Turn_recap::get_end() const -> std::size_t
 {
-    return is_open() ? m_recording->get_end() : 0;
+    return (m_recording != nullptr) ? m_recording->get_end() : 0;
 }
 
 auto Turn_recap::get_view() const -> const Player_view*

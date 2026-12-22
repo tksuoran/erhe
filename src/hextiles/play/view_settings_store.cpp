@@ -81,8 +81,8 @@ View_settings_store::View_settings_store(const std::filesystem::path& path)
     if (json.contains("fuel_warning") && json["fuel_warning"].is_boolean()) {
         m_settings.fuel_warning = json["fuel_warning"].get<bool>() ? Fuel_warning::on : Fuel_warning::off;
     }
-    if (json.contains("recap_at_turn_start") && json["recap_at_turn_start"].is_boolean()) {
-        m_settings.recap_start = json["recap_at_turn_start"].get<bool>() ? Recap_start::at_once : Recap_start::by_hand;
+    if (json.contains("play_recap_at_turn_start") && json["play_recap_at_turn_start"].is_boolean()) {
+        m_settings.recap_start = json["play_recap_at_turn_start"].get<bool>() ? Recap_start::at_once : Recap_start::by_hand;
     }
     if (json.contains("recap_speed") && json["recap_speed"].is_string()) {
         for (int i = 0; i < recap_speed_count; ++i) {
@@ -124,7 +124,7 @@ void View_settings_store::save()
         {"city_names",       m_settings.city_names  == Mark_display::on},
         {"svg_icons",        m_settings.svg_icons   == Mark_display::on},
         {"fuel_warning",        m_settings.fuel_warning == Fuel_warning::on},
-        {"recap_at_turn_start", m_settings.recap_start == Recap_start::at_once},
+        {"play_recap_at_turn_start", m_settings.recap_start == Recap_start::at_once},
         {"recap_speed",         c_str(m_settings.recap_speed)},
         {"ui_font_size",        m_settings.ui_font_size},
         {"tile_set",            m_settings.tile_set}

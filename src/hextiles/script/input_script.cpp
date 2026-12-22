@@ -341,7 +341,10 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
         return replay.is_scrubbing() == value.get<bool>();
     }
     if (name == "recap") {
-        return game.get_recap().is_open() == value.get<bool>();
+        return (game.get_recap().is_open() && !game.get_recap().is_holding()) == value.get<bool>();
+    }
+    if (name == "recap_holding") {
+        return game.get_recap().is_holding() == value.get<bool>();
     }
     if (name == "recap_playing") {
         return game.get_recap().is_playing() == value.get<bool>();

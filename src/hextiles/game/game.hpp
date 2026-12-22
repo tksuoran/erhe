@@ -270,6 +270,9 @@ private:
     void on_control_change(Control_change change); // of the own game, which can go on while the recap is shown
     void update_recap_pace(double elapsed_s);
     void update_recap     ();
+    void hold_map         (); // the map stays as it is while a computer plays; the recap shows what it did
+    void show_present     (); // closes the recap or the hold
+    [[nodiscard]] auto is_computer_turn() const -> bool; // of a bot or an AI agent, while this player is in the game
     void start_play ();
     void update_definitions(); // when a game may have been opened or left
     [[nodiscard]] auto is_commanding() const -> bool; // the windows show the own game, not a replay

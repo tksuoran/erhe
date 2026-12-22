@@ -140,13 +140,15 @@ def find_free_port():
 
 
 class Player:
-    def __init__(self, name, executable, working_directory, log_directory="hextiles_verify", arguments=(), environment=None):
+    def __init__(self, name, executable, working_directory, log_directory="hextiles_verify", arguments=(), environment=None, plays_recap=False):
         self.name = name
         self.executable = executable
         self.working_directory = working_directory
         self.directory = os.path.join(working_directory, "logs", log_directory)
         shutil.rmtree(self.directory, ignore_errors=True)
         os.makedirs(self.directory)
+        if not plays_recap:
+            self._turn_recap_off()
         self.request_count = 0
         self.view = None
         self._write("steps_0.json", [self._next_steps(1)])
@@ -155,6 +157,14 @@ class Player:
         with open(os.path.join(self.directory, "output.txt"), "w", encoding="utf-8") as output:
             self.process = subprocess.Popen([executable, "--headless", *arguments, "--script", self._path("steps_0.json")], cwd=working_directory,
                                             env=environment, stdout=output, stderr=subprocess.STDOUT)
+
+    def _turn_recap_off(self):
+        """The recap plays at each own turn unless the settings say no; most checks look at the present."""
+        path = os.path.join(self.working_directory, "state", "hextiles", "view.json")
+        if not os.path.isfile(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as file:
+                json.dump({"play_recap_at_turn_start": False}, file)
 
     def _path(self, name):
         return os.path.join(self.directory, name)
@@ -2407,6 +2417,59 @@ def check_recap_at_turn_start(host, client, target, gun_id):
     view = toggle_turn_start(client)
     check(view["is_own_turn"] and not view["recap"]["is_at_turn_start"], "to its end, and the option is off again")
     finish_turn(client, host)
+
+
+def check_turns_of_the_computer(executable, base_directory):
+    """The map holds still while an AI agent or a bot plays, and the recap shows it when the turn of the player starts, without any setting."""
+    directory = base_directory + "_recap"
+    make_working_directory(directory)
+    shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
+    player = Player("Ann", executable, directory, "hextiles_verify_recap", plays_recap=True)
+    agent = None
+    try:
+        port = find_free_port()
+        player.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+        agent = start_agent(player, "Bob", port, "agent")
+        view = player.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+        check(view["recap"]["is_at_turn_start"] and not view["recap"]["is_available"], "a new player has the recap at the start of a turn, and in the first one nothing to look back at")
+        agent.skip_count = 0  # of command_and_end_round()
+        target_hex = cities(view)[0]["location"]
+        target = ",".join(str(value) for value in target_hex)
+        for turn in range(1, 13):
+            before = player.play(*press_end_round(player.view), {"wait": {"recap_holding": True}})
+            wait_for_text(agent, "YOUR TURN")
+            rows = [row.split() for row in parse_agent_state(agent.call("get_state", {"full": True})[1])["units"]]
+            unit = rows[0][0]
+            agent.call("command", {"commands": [f"goto {unit} {target}"]})
+            held = player.play(click_hex(target_hex, "right"), {"key": "x"})  # neither leads to the present
+            is_still = held["recap"]["is_holding"] and not held["recap"]["is_shown"] and not held["recap"]["is_available"] and not held["animation"]["is_running"]
+            is_still = is_still and held["enemy_units"] == before["enemy_units"] and held["reports"] == before["reports"]
+            if not is_still or held["current_player"] != 1 or held["is_own_turn"]:
+                check(False, f"turn {turn}: the map holds still while the agent plays")
+                return
+            seen_count = held["recap"]["end"]
+            command_and_end_round(agent, [], [])
+            view = player.play({"wait": {"own_turn": True}})
+            if seen_count > 0:
+                break
+            player.play({"wait": {"recap": False}, "timeout_s": 60})
+        check(seen_count > 0, f"the map holds still in {turn} turns of the agent, also when it moves in sight")
+        check(view["recap"]["is_shown"] and view["recap"]["is_playing"] and not view["recap"]["is_holding"], f"then the recap plays the {view['recap']['end']} steps that the player saw")
+        player.screenshot("58_recap_of_an_agent")
+        view = player.play({"wait": {"recap": False}, "timeout_s": 60})
+        check(view["is_own_turn"] and not view["recap"]["is_holding"] and view["recap"]["is_available"] and view["enemy_units"] != before["enemy_units"],
+              "and the turn goes on in the present, with the enemy where it is now")
+        leave_game(player)
+
+        player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}},
+                    click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+        view = player.play(*press_end_round(player.view), {"wait": {"recap_holding": True}}, {"wait": {"own_turn": True}})
+        check(not view["recap"]["is_holding"], "a bot holds the map for its turn too")
+        leave_game(player)
+    finally:
+        if agent is not None:
+            agent.stop()
+        player.stop()
 
 
 def check_ranged_attack(host, client):
@@ -4933,9 +4996,10 @@ def main():
     parser.add_argument("--only-continue", action="store_true", help="run this group")
     parser.add_argument("--only-invitation", action="store_true", help="run this group")
     parser.add_argument("--only-internet", action="store_true", help="run this group")
+    parser.add_argument("--only-recap", action="store_true", help="run this group")
     parser.add_argument("--only-tileset", action="store_true", help="run this group")
     args = parser.parse_args()
-    runs_all = not (args.only_tileset or args.only_internet or args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
+    runs_all = not (args.only_recap or args.only_tileset or args.only_internet or args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -4953,6 +5017,8 @@ def main():
         groups.append(("hextiles_verify_zoom", zoom_map, 2))
     if runs_all or args.only_tileset:
         groups.append(("hextiles_verify_tileset", lambda players: check_tileset(executable, host_directory, players), 0))
+    if runs_all or args.only_recap:
+        groups.append(("hextiles_verify_recap", lambda players: check_turns_of_the_computer(executable, host_directory), 0))
     if runs_all or args.only_animation:
         groups.append(("hextiles_verify_animation", check_animation, 2))
     if runs_all or args.only_ranged:

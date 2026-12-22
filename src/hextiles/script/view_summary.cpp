@@ -524,7 +524,8 @@ auto make_view_summary(Game& game) -> nlohmann::json
     };
     summary["recap"] = nlohmann::json{
         {"is_available", game.has_recap()},
-        {"is_shown",     game.get_recap().is_open()},
+        {"is_shown",     game.get_recap().is_open() && !game.get_recap().is_holding()},
+        {"is_holding",   game.get_recap().is_holding()},
         {"is_playing",   game.get_recap().is_playing()},
         {"position",     game.get_recap().get_position()},
         {"end",          game.get_recap_end()},

@@ -71,7 +71,7 @@ public:
     Mark_display    city_names {Mark_display::on};
     Mark_display    svg_icons  {Mark_display::off}; // for the units, in place of the images of the tileset
     Fuel_warning    fuel_warning{Fuel_warning::on};
-    Recap_start     recap_start{Recap_start::by_hand};
+    Recap_start     recap_start{Recap_start::at_once};
     Recap_speed     recap_speed{Recap_speed::normal};
     float           ui_font_size{default_ui_font_size}; // of all windows, before the scale of the display
     std::string     tile_set{default_tile_set}; // the directory name of the terrain set (doc/hextiles.md "Drawing the map")

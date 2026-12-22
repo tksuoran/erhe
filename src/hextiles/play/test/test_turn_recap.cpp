@@ -133,4 +133,30 @@ TEST_F(Turn_recap_test, playing_shows_each_step_to_its_end)
     EXPECT_FALSE(recap.is_playing());
 }
 
+TEST_F(Turn_recap_test, a_hold_stays_where_it_is_while_the_others_play)
+{
+    Report_log log;
+    log.add(Report{.text = "before"});
+    recap.hold(std::make_shared<const Tiles>(get_tiles()), view, log);
+    recap.start();
+    EXPECT_TRUE(recap.is_open());
+    EXPECT_TRUE(recap.is_holding());
+    view.enemy_units.front().location = {4, 1};
+    add({Report{.text = "comes"}});
+    recap.play();
+    recap.go_to(0);
+    recap.step(Search_direction::next);
+    static_cast<void>(recap.update(10.0, Map_motion::none));
+    EXPECT_FALSE(recap.is_playing());
+    EXPECT_EQ(recap.get_position(), 0);
+    EXPECT_EQ(recap.get_view()->enemy_units.front().location, (Tile_coordinate{3, 1}));
+    ASSERT_EQ(recap.get_reports().get_reports().size(), 1);
+    EXPECT_EQ(recap.get_reports().get_reports().front().text, "before");
+
+    open(); // the turn of the player: all of it can be looked at
+    EXPECT_FALSE(recap.is_holding());
+    EXPECT_EQ(recap.get_end(), 4);
+    EXPECT_EQ(recap.get_reports().get_reports().size(), 2);
+}
+
 } // namespace hextiles::test
