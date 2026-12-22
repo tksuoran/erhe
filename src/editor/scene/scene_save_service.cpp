@@ -4,6 +4,7 @@
 #include "app_scenes.hpp"
 #include "assets/prepared_keys.hpp"
 #include "editor_log.hpp"
+#include "level/level_kits.hpp"
 #include "texture_graph/texture_graph_baker.hpp"
 #include "operations/operation_stack.hpp"
 #include "parsers/usd.hpp"
@@ -306,6 +307,10 @@ auto Scene_save_service::get_busy_reason(const Open_value_edit open_value_edit) 
     // A held row or slider writes its scene live and records at its release.
     if ((open_value_edit == Open_value_edit::busy) && (m_context.imgui_renderer != nullptr) && m_context.imgui_renderer->is_value_edit_open()) {
         return "a value is being edited in a window (finish or cancel the edit first)";
+    }
+    // Between two steps of a scripted drag, or a release and its record, no mouse command says so.
+    if ((m_context.level_kits != nullptr) && m_context.level_kits->get_preview_node()) {
+        return "a level kit parameter drag is in progress (finish or cancel it first)";
     }
     if (m_context.operation_stack != nullptr) {
         const char* const block_reason = m_context.operation_stack->get_undo_block_reason();

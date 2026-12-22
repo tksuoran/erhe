@@ -81,6 +81,9 @@ public:
     static constexpr float c_line_pick_pixels  {8.0f};  // the reach of the pick around a line handle's bar
     static constexpr float c_face_size_limit   {0.6f};  // of the face's shorter side
     static constexpr float c_min_direction_sine{0.17f}; // 10 degrees: a handle nearer to the line of sight is not shown
+    // 3 degrees: a drag step nearer to the direction's vanishing point is not taken, a pixel there being a large part of the
+    // distance to the piece. Below the limit above, so a handle that is only just shown still drags both ways.
+    static constexpr float c_min_drag_sine     {0.05f};
 
     Kit_piece_handle_tool(
         erhe::commands::Commands& commands,

@@ -316,6 +316,7 @@ auto Clipboard::try_paste(
     }
     // TODO Paste into content library
 
+    m_context.operation_stack->end_parameter_preview();
     Compound_operation::Parameters compound_parameters{};
 
     std::vector<std::shared_ptr<erhe::Hierarchy>> pasted_hierarchies;

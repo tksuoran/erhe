@@ -3207,6 +3207,9 @@ void Level_kits::cancel_parameter_preview()
     }
     Parameter_preview preview = std::move(m_parameter_preview.value());
     m_parameter_preview.reset();
+    if (!preview.stepped) {
+        return; // a press without a step
+    }
     undo_parameter_preview_run(preview);
     apply_preview_primitives(m_context, preview.mesh, preview.before.primitives);
     restore_preview_lights(*preview.mesh);
@@ -3370,6 +3373,7 @@ auto Level_kits::show_parameter_step(Parameter_preview& preview, const std::shar
     const std::shared_ptr<erhe::scene::Mesh>& mesh = preview.mesh;
     // Each step runs from the state before the drag, as the release does.
     undo_parameter_preview_run(preview);
+    preview.stepped = true;
     // The brush shown holds its cache entry; the previous step's brush goes with its last holder (D2.2).
     preview.brush       = brush;
     preview.values      = values;
@@ -3501,6 +3505,10 @@ auto Level_kits::get_handle_drag() const -> const Kit_piece_handle_drag*
 
 auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values, const glm::vec3& translation) -> Kit_set_parameters_result
 {
+    // The preview of another piece may show flowed values on this one: they are no state to record from.
+    if (node && !is_previewing(*node)) {
+        cancel_parameter_preview();
+    }
     Kit_set_parameters_result          result;
     std::shared_ptr<erhe::scene::Mesh> mesh;
     Kit_piece_data                     record;
@@ -3532,20 +3540,24 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
 
     // With a live preview the change goes from the state before the drag (D3.6).
     Kit_piece_mesh_state before;
+    bool                 refresh = true;
     if (is_previewing(*mesh)) {
         // The entry's moves (the piece's, its lights' and the followers') are recorded from the poses before the drag.
         Parameter_preview preview = std::move(m_parameter_preview.value());
         m_parameter_preview.reset();
         undo_parameter_preview_run(preview);
         restore_preview_lights(*mesh);
-        before = std::move(preview.before);
+        refresh = preview.stepped;
+        before  = std::move(preview.before);
     } else {
         before = read_piece_mesh_state(*mesh, record);
     }
     const std::string parameters = values.to_canonical_text();
     if (parameters == before.parameters) {
         // A drag that ends where it began shows the state it began with and records nothing.
-        apply_preview_primitives(m_context, mesh, before.primitives);
+        if (refresh) {
+            apply_preview_primitives(m_context, mesh, before.primitives);
+        }
         return result;
     }
 
@@ -3737,6 +3749,7 @@ auto Level_kits::replace_shape(
     const Surface_options&                 surface
 ) -> Kit_replace_result
 {
+    cancel_parameter_preview(); // the pieces' states below are recorded
     Kit_replace_result result;
     const auto fail = [](const std::size_t index, std::string message) -> Kit_replace_result {
         Kit_replace_result failed;
@@ -3864,9 +3877,6 @@ auto Level_kits::replace_shape(
         }
         const std::shared_ptr<erhe::scene::Mesh>& mesh   = piece.mesh;
         const Brush::Scaled&                      scaled = *brushes[i]->get_scaled(1.0);
-        if (is_previewing(*mesh)) {
-            cancel_parameter_preview();
-        }
         const std::optional<Brush_placement_data> placement = read_brush_placement(*mesh);
         Kit_piece_mesh_state before{
             .shape           = piece.old_shape,

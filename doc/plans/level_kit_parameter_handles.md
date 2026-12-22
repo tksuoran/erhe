@@ -132,7 +132,8 @@ point within 12 px, while a parameter handle has one direction and an area.
   where the ray crosses its full-size rectangle (grown to at least 12 px
   across, so the small idle drawing does not shrink the pick area), a
   line handle within 8 px of its bar. The nearest hit along the ray enters
-  `Hover_entry::tool_slot`, so the object selection arms no click on it. A
+  `Hover_entry::tool_slot`, so the object selection arms no click on it. What
+  stands in front of the handle, other than the piece itself, keeps its click. A
   shown handle of the Transform gizmo under the pointer wins (the arcball
   region and the bounding box scale faces do not), as it wins over a layout
   handle. Connector indicators are drawn only and take no pick.
@@ -170,7 +171,8 @@ point within 12 px, while a parameter handle has one direction and an area.
 - Release: `Level_kits::set_parameters()` with the last shown values and
   translation, one undo entry, none when they are the start's. Escape (the
   tool's cancel command, with any modifiers, since Ctrl or Alt may be held) and MCP cancel:
-  `cancel_parameter_preview()`, nothing recorded. A piece that leaves the
+  `cancel_parameter_preview()`, nothing recorded; so does any other change of a
+  scene. A piece that leaves the
   selection, is removed or whose scene closes cancels the drag through the
   paths that cancel a row drag's preview.
 - `Level_kits` gains: the optional piece translation in

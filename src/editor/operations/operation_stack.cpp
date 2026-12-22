@@ -179,8 +179,17 @@ void Operation_stack::undo_refused_applied()
     m_refused_applied.clear();
 }
 
+void Operation_stack::end_parameter_preview()
+{
+    verify_main_thread();
+    if (m_context.level_kits != nullptr) {
+        m_context.level_kits->cancel_parameter_preview();
+    }
+}
+
 void Operation_stack::begin_recording()
 {
+    end_parameter_preview(); // the entry executes, and is undone, on the committed state
     m_executing = true;
     m_recording = true;
     ++m_recording_serial;
@@ -418,9 +427,9 @@ auto Operation_stack::end_live_edit(Live_edit_token& token) -> Live_edit_end
 
 void Operation_stack::end_live_previews()
 {
-    // As undo(): a live kit parameter drag ends first, so the operations find the committed state (D3.6).
+    // Live kit drags end first, so the operations find the committed state (D3.6).
+    end_parameter_preview();
     if (m_context.level_kits != nullptr) {
-        m_context.level_kits->cancel_parameter_preview();
         m_context.level_kits->end_layout_preview();
         m_context.level_kits->clear_flow_summary();
     }
@@ -593,12 +602,7 @@ void Operation_stack::undo()
         m_refusal_notice = refusal;
         return;
     }
-    // A live kit parameter drag ends first, so the operation finds the piece's committed state (D3.6).
-    if (m_context.level_kits != nullptr) {
-        m_context.level_kits->cancel_parameter_preview();
-        m_context.level_kits->end_layout_preview();
-        m_context.level_kits->clear_flow_summary();
-    }
+    end_live_previews();
     auto operation = m_executed.back(); // intentionally not a reference, otherwise pop_back() below will invalidate
     m_executed.pop_back();
     m_executing = true;
@@ -717,12 +721,7 @@ void Operation_stack::redo()
         m_refusal_notice = refusal;
         return;
     }
-    // A live kit parameter drag ends first, so the operation finds the piece's committed state (D3.6).
-    if (m_context.level_kits != nullptr) {
-        m_context.level_kits->cancel_parameter_preview();
-        m_context.level_kits->end_layout_preview();
-        m_context.level_kits->clear_flow_summary();
-    }
+    end_live_previews();
     auto operation = m_undone.back(); // intentionally not a reference, otherwise pop_back() below will invalidate
     m_undone.pop_back();
     m_executing = true;

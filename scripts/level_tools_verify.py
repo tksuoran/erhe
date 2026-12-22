@@ -23409,6 +23409,70 @@ def check_piece_handles(editor):
               all(close(held[k][name], now[k][name], tight) for k in range(2) for name in ("start", "end")), json.dumps([ends, host_ends, held, now])[:900])
         one_entry(f"the fitted wall's {side} drag", [host, fitted], before, depth)
 
+    # A step that changed the host's values too: the cancel gives both back.
+    before, depth = state(host, fitted), undo_depth(editor)
+    host_length = piece(host)["parameters"]["length"]
+    drag(fitted, "length", "-x", offset=0.8, release=False)
+    held_length = piece(host)["parameters"]["length"]
+    drag(fitted, action="cancel")
+    check("a held drag that changed the fitted host's length, cancelled: both walls as before, nothing recorded",
+          (abs(held_length - host_length + 0.8) < tight) and (state(host, fitted) == before) and (undo_depth(editor) == depth), json.dumps([host_length, held_length, piece(host)["parameters"]["length"]]))
+    # An edit of the host between two steps: it starts from the state before the drag, which it ends.
+    drag(fitted, "length", "-x", offset=0.8, release=False)
+    editor.call("level_set_piece_parameters", {"scene_name": scene, "node_id": host, "parameters": {"length": host_length + 1.0}})
+    editor.wait_idle()
+    edited = state(host, fitted)
+    continued = drag_error(fitted, action="move", offset=0.9)
+    released = drag_error(fitted, action="release")
+    edited_length, added = piece(host)["parameters"]["length"], undo_depth(editor) - depth
+    check("an MCP edit of the fitted host during a held drag ends the drag and is kept: its length, one entry, and move and release change nothing",
+          (abs(edited_length - host_length - 1.0) < tight) and (added == 1) and (continued is not None) and (released is not None) and (state(host, fitted) == edited),
+          json.dumps([host_length, edited_length, added, continued, released]))
+    step("undo")
+    undone = state(host, fitted)
+    step("redo")
+    check("its undo gives both walls their state from before the drag, its redo the edit", (undone == before) and (state(host, fitted) == edited),
+          json.dumps([undone == before, undone[0]["parameters_text"], before[0]["parameters_text"]]))
+    step("undo")
+    # The same for an edit that moves a piece the step had moved.
+    drag(fitted, "length", "-x", offset=0.8, release=False)
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": fitted, "translation": [0.0, 0.0, 39.0]})
+    editor.wait_idle()
+    step("undo")
+    check("a move of the dragged wall during its held drag undoes to the state before the drag", (state(host, fitted) == before) and (undo_depth(editor) == depth), "")
+    # An undo ends the held drag and undoes the entry before it.
+    drag(fitted, "height", "+y", offset=0.3)
+    drag(fitted, "length", "-x", offset=0.8, release=False)
+    step("undo")
+    check("an undo during a held drag ends it and undoes the last entry, exactly", (state(host, fitted) == before) and (undo_depth(editor) == depth) and (drag_error(fitted, action="release") is not None), "")
+
+    # A save during a held drag waits for its end and writes the state without it.
+    with tempfile.TemporaryDirectory(prefix="piece_handles_") as directory:
+        path = os.path.join(directory, "held_drag.glb")
+        before = state(host, fitted)
+        drag(fitted, "length", "-x", offset=0.8, release=False)
+        job = editor.call("save_scene", {"scene_name": scene, "path": path})["job_id"]
+        waits = []
+        for _ in range(10):
+            editor.wait_frames()
+            waits.append(editor.call("get_save_status", {"job_id": job})["state"])
+        cancelled = editor.call("level_drag_piece_handle", {"scene_name": scene, "node_id": fitted, "action": "cancel"}) if set(waits) == {"pending"} else None
+        status = editor.call("get_save_status", {"job_id": job})
+        for _ in range(3000):
+            if status["state"] in ("done", "failed"):
+                break
+            editor.wait_frames()
+            status = editor.call("get_save_status", {"job_id": job})
+        if cancelled is None:
+            drag(fitted, action="cancel")
+        loaded = editor.load(path)
+        saved = {p["name"]: (p["parameters_text"], p["world_aabb"]) for p in pieces(editor, loaded) if p["name"] in ("host wall", "fitted wall")}
+        editor.close(loaded)
+        editor.call("set_active_scene", {"scene_name": scene})
+        check("a save requested during a held drag waits while it is held, runs after the cancel, and its file has both walls as before the drag",
+              (set(waits) == {"pending"}) and (status["state"] == "done") and (saved == {s["name"]: (s["parameters_text"], s["world_aabb"]) for s in before}) and (state(host, fitted) == before),
+              json.dumps([waits, status, saved])[:700])
+
     # A wall on a floor edge: the floor's outline and the wall's fit rule decide, live as at the release.
     room = editor.call("level_create_layout", {"scene_name": scene, "name": "handle floor", "position": [0.0, 0.0, 45.0], "closed": True, "pattern": {"kind": "floor"},
                                                "points": [{"position": p} for p in ROOM_OUTLINE]})["id"]
@@ -23432,12 +23496,13 @@ def check_piece_handles(editor):
     held_wall = (piece(edge_wall)["position"], box(edge_wall))
     drag(edge_wall, action="release")
     now_wall = piece(edge_wall)
-    check("a wall on a floor edge dragged 0.6 m longer keeps its record and stands centered on the edge again (the join wins over the anchor), live as at the release",
-          (connections(edge_wall) == links) and close(now_wall["position"], start_wall["position"], tight) and (held_wall == (now_wall["position"], box(edge_wall))),
-          json.dumps([start_wall["position"], now_wall["position"], now_wall["parameters"]["length"], held_wall]))
-    if undo_depth(editor) == depth + 1:
-        one_entry("the edge wall's length drag", [edge_wall], before, depth)
-    check("the edge wall's length drag recorded at most one entry", undo_depth(editor) <= depth + 1, f"{undo_depth(editor) - depth}")
+    # C3.6 (doc/plans/level_kit_connections.md): an edited piece keeps its edited values, the floor's supply does not take them back.
+    check("a wall on a floor edge dragged 0.6 m longer keeps the length, its record and the floor's corners, and stands centered on the edge again (the join wins over the anchor), live as at the release",
+          (abs(now_wall["parameters"]["length"] - start_wall["parameters"]["length"] - 0.6) < tight) and
+          (connections(edge_wall) == links) and close(now_wall["position"], start_wall["position"], tight) and (held_wall == (now_wall["position"], box(edge_wall))) and
+          ([p["position"] for p in editor.call("get_curve", {"scene_name": scene, "curve_id": room})["points"]] == corners),
+          json.dumps([start_wall["position"], now_wall["position"], start_wall["parameters"]["length"], now_wall["parameters"]["length"], held_wall]))
+    one_entry("the edge wall's length drag", [edge_wall], before, depth)
 
     # Surface attachments: what rests on the piece follows once; the piece itself keeps the place the anchor gave it.
     table = place("basic.block", "handle table", [0.0, 0.0, 60.0], parameters={"width": 2.0})
@@ -23492,7 +23557,7 @@ def check_piece_handles(editor):
     editor.wait_idle()
     check("deleting the dragged table ends the drag", (piece(table) is None) and (call_error(editor, "level_drag_piece_handle", {"scene_name": scene, "node_id": block, "action": "release"}) is not None), "")
     step("undo")
-    check("the undo of the delete gives the table back with the values and pose from before the drag", state(table) == before[:1], json.dumps([state(table), before[:1]])[:900])
+    check("the undo of the delete gives the table, the vase and the crumb back as before the drag", state(table, vase, crumb) == before, json.dumps([state(table, vase, crumb), before])[:900])
     drag(block, "height", "+y", offset=0.5, release=False)
     editor.close(scene)
     editor.wait_idle()
@@ -23606,23 +23671,41 @@ def check_piece_handle_tool(editor):
     inside, outside = [hovered_at(window_point(view, [front["position"][0] + share * half, front["position"][1], front["position"][2]])) for share in (0.8, 1.4)]
     check("the pointer near the edge of the full size rectangle hovers an idle handle, past it none", (inside == front["index"]) and (outside is None), json.dumps([inside, outside]))
 
-    # The object selection takes no click on a handle: another piece stands in front of it.
-    editor.call("set_node_transform", {"scene_name": scene, "node_id": occluder, "translation": [0.0, 0.0, 2.0]})
-    editor.wait_idle()
+    # A click on a handle is the handle's; what stands in front of a handle keeps its own.
     button = binding_input(editor, "Selection.viewport_select", "mouse_button")
 
     def click_at(position):
         point_to(*position)
+        hovered = tool()["hovered"]
         editor.call("mouse_click", {"x": round(position[0]), "y": round(position[1]), "button": button})
         editor.wait_idle()
-        return [i["id"] for i in editor.call("get_selection")["items"]]
+        return [hovered, [i["id"] for i in editor.call("get_selection")["items"]]]
 
-    on_handle = click_at(front["window_position"])
-    beside = click_at(window_point(view, [0.35, 2.6, 2.1]))
-    check("a click on a handle drawn through another piece leaves the selection; a click on that piece beside the handle selects it",
-          (on_handle == [block]) and (beside == [occluder]), json.dumps([on_handle, beside]))
-    editor.call("set_node_transform", {"scene_name": scene, "node_id": occluder, "translation": [0.0, 0.0, 30.0]})
+    def place_occluder(translation):
+        editor.call("set_node_transform", {"scene_name": scene, "node_id": occluder, "translation": translation})
+        editor.wait_idle()
+
+    depth = undo_depth(editor)
+    free = click_at(front["window_position"])
+    added = undo_depth(editor) - depth
+    place_occluder([0.0, 0.0, 2.0])
+    covered = click_at(front["window_position"])
+    check("a click on a handle leaves the selection and records nothing; with another piece in front of the handle the pointer is not on it and the click selects that piece",
+          (free == [front["index"], [block]]) and (added == 0) and (covered == [None, [occluder]]), json.dumps([free, added, covered]))
     select(editor, scene, [block])
+    # The faces are in one plane: the occluder is no nearer than the handle. Then it touches it from behind the block's face.
+    top = by_side(tool(view), "+y")
+    place_occluder([0.0, -1.0, 0.0])
+    flush = hovered_at(top["window_position"])
+    place_occluder([0.5, 2.0, 0.0])  # stands on the top face, its side through the handle's middle
+    half = hover_size * math.sqrt(sum((camera[i] - top["position"][i]) ** 2 for i in range(3)))
+    beside, under = [hovered_at(window_point(view, [share * half, 2.0, -0.6 * half])) for share in (-0.6, 0.6)]
+    # The handle of the back face, seen through the block itself.
+    back = by_side(tool(view), "-z")
+    through = hovered_at(back["window_position"])
+    check("a handle is picked where another piece's face lies in its plane, and beside a piece that stands on its face, not under it; and through the block's own mesh",
+          (flush == top["index"]) and (beside == top["index"]) and (under is None) and (through == back["index"]), json.dumps([flush, beside, under, through]))
+    place_occluder([0.0, 0.0, 30.0])
 
     # Seen straight on a handle has no drag: hidden. Edge on it keeps a pick band of 12 px.
     view = cv.frame_camera(editor, scene, [0.0, 1.0, 9.0], [0.0, 1.0, 0.0], corners)
@@ -24011,6 +24094,79 @@ def check_piece_handle_pointer_drag(editor):
           close(cv.viewport_of(editor, scene)["camera_world_from_camera"], view["camera_world_from_camera"], tight) and (undo_depth(editor) == depth + 1), json.dumps([motion, pressed_with]))
     key("left_alt", "menu", False)
     step("undo")
+
+    # Along the handle's direction toward its vanishing point: a pixel there is meters, so the last step before it stays.
+    view = frame(block, [4.3, 1.5, 4.2], [0.0, 0.0, 0.0], corners)
+    away = handle_of(block, "depth", "-z")  # the far face, picked through the block; its direction leads into the view
+    vanishing = window_point(view, [away["position"][i] + 1.0e5 * away["direction"][i] for i in range(3)])
+    far_start, far_end, far_motion = pull(away, 0.5)
+    stepped = handle_of(block, "depth", "-z")
+    seen = []
+    for dx, dy in ((0, 0), (3, 2), (-2, 3), (4, -3)):
+        move_to([vanishing[0] + dx, vanishing[1] + dy])
+        seen.append(handle_of(block, "depth", "-z")["value"])
+    move_to(far_end)
+    returned = handle_of(block, "depth", "-z")["value"]
+    key_ended = tool()["dragging"]
+    editor.call("key_press", {"key": escape})
+    editor.wait_idle()
+    release()
+    check("a drag to the vanishing point of the handle's direction keeps its last step there, far from the parameter's limit, and goes on when the pointer comes back",
+          (abs(stepped["value"] - 2.0 - far_motion) < 2.0 * loose) and all(value == stepped["value"] for value in seen) and (returned == stepped["value"]) and (stepped["value"] < 0.5 * stepped["max"]) and
+          (key_ended == away["index"]) and (replace_state(editor, scene, block) == before), json.dumps([far_motion, stepped["value"], seen, returned, stepped["max"], vanishing]))
+
+    # A handle only just shown, 11.5 degrees off the line of sight, drags both ways.
+    near_side = handle_of(block, "depth", "+z")
+    toward, across = near_side["direction"], handle_of(block, "width", "+x")["direction"]
+    slant = math.radians(11.5)
+    eye = [near_side["position"][i] + 7.0 * (math.cos(slant) * toward[i] + math.sin(slant) * across[i]) for i in range(3)]
+    slanted_view = cv.frame_camera(editor, scene, eye, near_side["position"], [near_side["position"]])
+    editor.call("set_gizmo_visibility", gizmo_off)
+    view = slanted_view
+    slanted = handle_of(block, "depth", "+z")
+    drags = []
+    for meters in (0.5, -0.5):
+        _, _, moved_by = pull(slanted, meters)
+        drags.append((moved_by, handle_of(block, "depth", "+z")["value"] - slanted["value"]))
+        editor.call("key_press", {"key": escape})
+        editor.wait_idle()
+        release()
+    check("a handle seen 11.5 degrees off the line of sight is dragged out and in by the pointer's motion",
+          all((abs(change_ - moved_by) < 5.0 * loose) and (abs(change_) > 0.3) for moved_by, change_ in drags) and (drags[0][1] > 0.0 > drags[1][1]) and (replace_state(editor, scene, block) == before), json.dumps(drags))
+    view = frame(block, [3.0, 3.0, 5.0], [0.0, 0.0, 0.0], corners)
+    depth = undo_depth(editor)  # the camera moves are entries
+
+    # Key commands during a drag work on the piece from before it; each ends the drag.
+    def key_command(keycode, modifiers):
+        select(editor, scene, [block])
+        editor.call("set_gizmo_visibility", gizmo_off)
+        known, depth_before = {p["id"] for p in pieces(editor, scene)}, undo_depth(editor)
+        pull(right, 0.5)
+        editor.call("key_press", {"key": keycode, "modifiers": modifiers})
+        editor.wait_idle()
+        ended_, made_ = tool()["dragging"], [p for p in pieces(editor, scene) if p["id"] not in known]
+        release()
+        entries = undo_depth(editor) - depth_before
+        source = replace_state(editor, scene, block) if piece_by_id(editor, scene, block) else None
+        for _ in range(entries):
+            step("undo")
+        return ended_, entries, source, [(p["parameters_text"], extent(p)) for p in made_], replace_state(editor, scene, block)
+
+    def extent(piece):
+        return [round(piece["world_aabb"]["max"][i] - piece["world_aabb"]["min"][i], 4) for i in range(3)]
+
+    copy_of = [(before["parameters_text"], extent(before))]
+    duplicated = key_command("d", ["ctrl"])
+    check("duplicate during a drag cancels it: the copy has the mesh and values from before the drag, one entry, whose undo leaves the block as before",
+          duplicated == (None, 1, before, copy_of, before), json.dumps(duplicated)[:900])
+    copied = key_command("c", ["ctrl"])
+    check("copy during a drag cancels it and records nothing", copied == (None, 0, before, [], before), json.dumps(copied)[:900])
+    pasted = key_command("v", ["ctrl"])
+    check("paste during a drag cancels it: the pasted piece is the copied one from before that drag, one entry",
+          pasted == (None, 1, before, copy_of, before), json.dumps(pasted)[:900])
+    deleted = key_command("delete", [])
+    check("delete during a drag cancels it: one entry, whose undo gives the block back as before the drag",
+          deleted == (None, 1, None, [], before), json.dumps(deleted)[:900])
 
     # Every other end of a drag gives the piece back; what the button does afterwards changes nothing.
     def ended(label, end_drag, restore=None, modifiers=None):

@@ -1607,8 +1607,26 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
     return c_tool_dispatch;
 }
 
+auto Mcp_server::ends_parameter_preview(const std::string& tool_name) -> bool
+{
+    // batch dispatches its calls one by one; a save waits for the preview's end (Scene_save_service::get_busy_reason()).
+    if ((tool_name == "level_drag_piece_handle") || (tool_name == "batch") || is_allowed_during_scene_save(tool_name)) {
+        return false;
+    }
+    // Tools of a play that keep the poses and values they find.
+    if ((tool_name == "drag_selection") || (tool_name == "clipboard_copy_nodes")) {
+        return true;
+    }
+    const std::span<const std::string_view> tools = get_play_tools();
+    return std::find(tools.begin(), tools.end(), std::string_view{tool_name}) == tools.end();
+}
+
 auto Mcp_server::dispatch_tool_call(const std::string& tool_name, const json& arguments) -> std::string
 {
+    // The handlers read the state their operations undo to.
+    if ((m_context.operation_stack != nullptr) && ends_parameter_preview(tool_name)) {
+        m_context.operation_stack->end_parameter_preview();
+    }
     for (const Tool_dispatch_entry& entry : get_dispatch_table()) {
         if (tool_name == entry.name) {
             return (this->*entry.handler)(arguments);

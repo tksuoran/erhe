@@ -1099,7 +1099,8 @@ public:
     // (the last step shown stays), empty when shown.
     [[nodiscard]] auto preview_parameters(const std::shared_ptr<erhe::scene::Node>& node, const Kit_parameter_values& values, const glm::vec3& translation = glm::vec3{0.0f}) -> std::string;
 
-    // Gives the previewed piece its state from before the drag back; nothing when no preview is live.
+    // Gives the previewed piece its state from before the drag back; nothing when no preview is live. Before an operation is
+    // built or run: Operation_stack::end_parameter_preview().
     void cancel_parameter_preview();
 
     [[nodiscard]] auto is_previewing     (const erhe::scene::Node& node) const -> bool;
@@ -1583,6 +1584,7 @@ private:
         std::shared_ptr<erhe::scene::Mesh>      mesh;
         Kit_piece_mesh_state                    before;
         bool                                    selected_at_begin{false};
+        bool                                    stepped{false}; // a step has touched the piece, a refused one included
         std::shared_ptr<Brush>                  brush;       // null until a step is shown
         Kit_parameter_values                    values;
         std::string                             parameters;  // the canonical text of values

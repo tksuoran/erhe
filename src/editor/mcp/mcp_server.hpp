@@ -198,6 +198,8 @@ private:
         const char* name;
         auto (Mcp_server::*handler)(const nlohmann::json&) -> std::string;
     };
+    // A live kit parameter preview ends before a tool that may change a scene (doc/editor/level_tools.md "Parameter changes").
+    [[nodiscard]] static auto ends_parameter_preview(const std::string& tool_name) -> bool;
     [[nodiscard]] static auto get_dispatch_table() -> std::span<const Tool_dispatch_entry>;
     // The tools that run while a live edit is open; every name is a dispatched tool.
     [[nodiscard]] static auto get_live_edit_tools() -> std::span<const std::string_view>;

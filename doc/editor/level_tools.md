@@ -1860,8 +1860,25 @@ before the drag back without an entry; it runs when `set_parameters()` refuses
 the final values, when a piece that was selected at the drag's begin leaves the
 selection (`Selection_message`), when the piece is removed
 (`Items_removed_message`) or its scene closes (`Close_scene_message`), and
-before `Operation_stack::undo()` and `redo()`. One preview is live at a time;
-previewing another piece cancels the first. A preview step of the stairs, the
+before anything else changes the scene. A preview without a step yet (a press on
+a handle) has changed nothing, and its end sends no message. One preview is live
+at a time; previewing another piece cancels the first.
+
+A step's run stands applied in the scene, on other pieces too, outside the undo
+history. So `Operation_stack` ends the preview before it executes the first
+operation of any entry, an undo or a redo; the release takes its own preview out
+before it records. An operation built from the scene keeps what it read for its
+undo, so what builds one from pieces ends the preview first
+(`Operation_stack::end_parameter_preview()`): `set_parameters()` of another
+piece, `replace_shape()`, the delete, cut, copy, duplicate and paste commands, and
+the MCP server before every tool that may change a scene
+(`Mcp_server::ends_parameter_preview()`: all but the tools that run during a
+play, the save tools and `level_drag_piece_handle`; `drag_selection` and
+`clipboard_copy_nodes` end it too). A scene save or a play does
+not start while a preview is live (`Scene_save_service::get_busy_reason()`): a
+save waits for its end, a play is refused.
+
+A preview step of the stairs, the
 starter shape with the largest triangle budget, takes about 2 - 3 ms (brush
 generation, upload and the primitive swap; `editor.scene` trace line "preview
 step") for a piece without connections; a connected piece adds the flow's cost
@@ -1914,7 +1931,12 @@ kit piece in the viewports, picks them and drags them.
 - Pick, on the view's control ray: a face handle by its full size rectangle, at
   least 12 px across, a line handle within 8 px of its full bar, idle or not; the
   nearest hit wins and takes `Hover_entry::tool_slot`, so the object selection
-  arms no click on it. A drawn Transform gizmo handle under the pointer wins; the
+  arms no click on it. What stands in front of the handle keeps the pointer and
+  its click: no handle is picked where the content hit is on another mesh and
+  nearer to the eye by more than the distance a handle is drawn in front of its
+  surface (0.3 % of the distance to the eye), so a face that touches or shares
+  the handle's plane hides nothing. The piece's own mesh never hides its handles.
+  A drawn Transform gizmo handle under the pointer wins; the
   arcball region and the bounding box faces yield
   (`Transform_tool::yield_area_hover()`).
 - Drag: the left button (in XR the trigger or A) pressed on the hovered handle
@@ -1923,16 +1945,21 @@ kit piece in the viewports, picks them and drags them.
   grab point in the handle's direction, both fixed at the press, so the piece's
   own movement does not enter it. A step runs when the pointer has moved or Ctrl
   or Alt has changed since the last one; a camera move alone makes none. Where
-  the pointer's ray has no point on the line in front of the eye the last step
-  stays. A press without motion changes and records nothing, snap or not.
+  the pointer's ray has no point on the line in front of the eye, or is within 3
+  degrees of the handle's direction (its vanishing point, where a pixel is a
+  jump to the parameter's limit), the last step stays. That limit is below the 10
+  degrees that show a handle, so one only just shown drags both ways: pushed away
+  from the eye it still moves over twice its distance to the eye. A press without motion changes and records nothing, snap or not.
 - Snap: with the Move tool's Snap Enable on or Ctrl held, by its Snap Value,
   absolute or relative as its Snap Absolute says. Anchor: Alt held grows both
   sides about the origin, otherwise the opposite side is held.
 - End: the release records the last step; it goes on outside the viewport's
   rectangle. Escape, with any modifiers, cancels, as does whatever ends the
   preview or hides the handles in the drag's view: a change of the selection,
-  removal, a scene or viewport closing, another shape, undo, the switch, a paint
-  tool, a mesh component mode. The button's release then does nothing. A pointer
+  removal, a scene or viewport closing, another shape, undo, any other change of a
+  scene (a duplicate, copy, paste or delete key, an MCP edit), the switch, a paint
+  tool, a mesh component mode. The piece then shows its values from before the
+  drag, and the change that ended it applies to them. The button's release then does nothing. A pointer
   and a scripted drag exclude each other (`Kit_handle_drag_source`): the one
   that is live goes on.
 - Readout (viewports only): at the dragged handle, else the hovered one, the
@@ -5339,7 +5366,9 @@ MCP: `set_inventory_slot` with `kit_item`, `get_inventory_slots` and
   size, `snap_mode` `absolute` (default, the value lands on multiples) or
   `relative` (it changes in multiples). `release` false holds the drag;
   `action` `move` (a new whole `offset`; anchor and snap are given again),
-  `release` or `cancel` continues it, without `index`. The reply: `id`, `name`,
+  `release` or `cancel` continues it, without `index`. Any tool that may change a
+  scene ends a held drag before it runs ("Parameter changes"); a save waits for
+  its end. The reply: `id`, `name`,
   `index`, `parameter`, `anchor`, `held`, `changed`, `start_value`, `value`, the
   effective `parameters`, `translation` (local frame), `refusal` (why the last
   step stayed, else null), `world_aabb` and `flow` ("Flow report"; null while
@@ -6788,12 +6817,15 @@ Kit window and the MCP tools both call; their scene-free parts are in
   restore values and poses; a held drag stepped, released, cancelled and brought
   back to its start; refusals; a refused step keeping the last one; the
   Properties step line during a held drag; a wall joined to a block, two walls
-  end to end, a wall on a floor edge; a table with a vase and a crumb on it; and
-  the ends of a held drag by deselection, removal and the scene's closing.
+  end to end, a wall on a floor edge; a table with a vase and a crumb on it; the
+  ends of a held drag by deselection, removal, an undo and the scene's closing; an
+  edit of the fitted host and a move of the dragged wall during a held drag, each
+  with its exact undo; and a save requested during one.
   Then the viewport tool, in a scene of its own: the target per selection, a
   layout child locked and unlocked; the handles' window positions and hover in
-  two views and an orthographic one, the pick area, a click on a handle drawn
-  through another piece, handles end on and edge on; the gizmo's arrow and
+  two views and an orthographic one, the pick area, a click on a handle and on a
+  piece in front of it, a piece flush with the handle's face and one standing on
+  it, handles end on and edge on; the gizmo's arrow and
   bounding box faces over a handle; the view's switch, a paint tool and a mesh
   component mode; the picked handle following a held drag, a value change and
   undo; and images of a block, a cylinder and a door wall, idle and hovered
@@ -6801,8 +6833,10 @@ Kit window and the MCP tools both call; their scene-free parts are in
   Then the pointer drag, in a scene of its own: held steps of a turned, a scaled
   and a joined piece against the motion computed in the script from the pixels,
   with the readout and the Properties rows; presses without motion; Ctrl and Alt
-  held at the press and changed with the pointer still; every way a drag is
-  cancelled, with the later release; pointer and scripted drags against each
+  held at the press and changed with the pointer still; the pointer at the
+  vanishing point of the handle's direction, and a handle 11.5 degrees off the line
+  of sight; duplicate, copy, paste and delete keys during a drag; every way a drag
+  is cancelled, with the later release; pointer and scripted drags against each
   other; a stairs' step count; a door wall's opening height to its limit; and
   images of the readout, hovered and dragged.
   Scatter region handles (`--only-region-handles` runs it alone; after the

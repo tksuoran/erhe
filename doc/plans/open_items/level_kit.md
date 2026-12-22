@@ -26,6 +26,10 @@ one support carrying 1,000 items.
   per follow operation in a scene with connections, each a scan of the
   scene with a hash map of its own; one gather per follow operation serves
   all three.
+- Every step of a parameter row or handle drag runs the release's whole follow
+  operation, so it gathers the scene's attachments each time
+  (`Level_kits::show_parameter_step()`); one gather at the drag's begin could
+  serve its steps.
 - The carry of a surface attachment is one surface search per item
   (`Level_kits::compute_surface_carry()`): a shape change of a support with
   1,000 items takes 0.31 s in Debug, at every step of a live parameter drag

@@ -344,8 +344,8 @@ doc/editor/navigation.md "Job") runs a `Scene_service_job` through the same step
 1. The request waits until the scene is quiescent: nothing queued on the
    `Operation_stack`, no async operation, scene commit or asset load in
    flight (`App_context::is_scene_load_in_flight()`), no mouse drag, held or
-   focused widget with a changed value, live component edit or transform
-   animation. A request for a scene that was
+   focused widget with a changed value, live component edit, live level kit
+   parameter preview or transform animation. A request for a scene that was
    closed, or has a close pending, fails.
 2. `begin_scene_save_gltf()` runs on the main thread: it collects the
    export arguments and the overwritten-source handling below. Then the

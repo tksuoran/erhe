@@ -707,6 +707,7 @@ auto Selection::get_edit_focus_graph_editor() const -> Graph_editor_window_base*
 
 auto Selection::delete_items(const std::vector<std::shared_ptr<erhe::Item_base>>& items) -> bool
 {
+    m_context.operation_stack->end_parameter_preview();
     const std::shared_ptr<Operation> op = make_delete_operation(items);
     if (!op) {
         return false;
@@ -857,6 +858,7 @@ auto Selection::cut_selection() -> bool
             return false;
         }
     }
+    m_context.operation_stack->end_parameter_preview();
     std::vector<std::shared_ptr<erhe::Item_base>> snapshots;
     snapshots.reserve(target_selection.size());
     for (const std::shared_ptr<erhe::Item_base>& item : target_selection) {
@@ -872,6 +874,7 @@ auto Selection::copy_selection() -> bool
         return false;
     }
 
+    m_context.operation_stack->end_parameter_preview();
     std::vector<std::shared_ptr<erhe::Item_base>> selection_clone;
     for (const auto& item : m_selection) {
         const std::optional<std::string> refusal = copy_refusal(*item);
@@ -895,6 +898,7 @@ auto Selection::duplicate_selection() -> bool
         return false;
     }
 
+    m_context.operation_stack->end_parameter_preview();
     Compound_operation::Parameters compound_parameters{};
 
     for (const auto& item : target_selection) {

@@ -55,6 +55,29 @@ constexpr float c_direction_line_length{1.8f};   // each way through a hovered f
 constexpr float c_eye_pull             {0.003f}; // of the distance
 constexpr float c_orthographic_pixels  {1000.0f}; // an orthographic view sizes a handle as a perspective one does at this many pixels
 
+enum class Handle_pass : unsigned int {
+    visible = 0,
+    hidden
+};
+
+// Whether the pointer is on something other than the target in front of a handle hit at handle_t. A handle lies on the
+// target's surface, and so on a surface that touches or shares it: only a hit more than the margin nearer is in front.
+[[nodiscard]] auto is_covered(
+    const Hover_entry&       content,
+    const erhe::scene::Mesh& target,
+    const glm::vec3&         ray_origin,
+    const glm::vec3&         ray_direction,
+    const float              handle_t,
+    const float              margin
+) -> bool
+{
+    if (!content.valid || !content.position.has_value() || (content.scene_mesh_weak.lock().get() == &target)) {
+        return false;
+    }
+    const float content_t = glm::dot(content.position.value() - ray_origin, ray_direction) / glm::dot(ray_direction, ray_direction);
+    return content_t < (handle_t - margin);
+}
+
 } // anonymous namespace
 
 Kit_piece_handle_drag_command::Kit_piece_handle_drag_command(erhe::commands::Commands& commands, App_context& context)
@@ -354,6 +377,10 @@ auto Kit_piece_handle_tool::measure_pointer(const Pointer_drag& drag) const -> s
     if (!ray_origin.has_value() || !ray_direction.has_value() || !point.has_value() || !(glm::dot(point.value() - ray_origin.value(), ray_direction.value()) > 0.0f)) {
         return std::nullopt;
     }
+    // Near it a pixel is a jump to the parameter's limit.
+    if (!(glm::length(glm::cross(glm::normalize(ray_direction.value()), drag.direction)) >= c_min_drag_sine)) {
+        return std::nullopt;
+    }
     return glm::dot(point.value() - drag.grab, drag.direction);
 }
 
@@ -603,6 +630,7 @@ auto Kit_piece_handle_tool::pick_analytic_hover(
 
     float                      best_t = std::numeric_limits<float>::max();
     std::optional<std::size_t> best_handle;
+    float                      best_margin{0.0f};
     const auto pick_segment = [&](const std::size_t index, const glm::vec3& a, const glm::vec3& b, const float reach) {
         float     t       {0.0f};
         float     distance{0.0f};
@@ -617,10 +645,17 @@ auto Kit_piece_handle_tool::pick_analytic_hover(
         if (!view_handle.has_value()) {
             continue;
         }
-        const View_handle& handle = view_handle.value();
-        const glm::vec3    u      = handle.half_size * handle.side_u;
+        const View_handle& handle     = view_handle.value();
+        const glm::vec3    u          = handle.half_size * handle.side_u;
+        const float        previous_t = best_t;
+        const auto keep_margin = [&]() {
+            if (best_t < previous_t) {
+                best_margin = glm::length(handle.pull); // the handle is drawn that much in front of its surface
+            }
+        };
         if (handle.kind == Kit_handle_kind::line) {
             pick_segment(handle.index, handle.grip - u, handle.grip + u, c_line_pick_pixels * handle.world_per_pixel);
+            keep_margin();
             continue;
         }
         const glm::vec3 v           = handle.half_size * handle.side_v;
@@ -648,8 +683,13 @@ auto Kit_piece_handle_tool::pick_analytic_hover(
                 pick_segment(handle.index, corners[i], corners[(i + 1) % 4], reach);
             }
         }
+        keep_margin();
     }
     if (!best_handle.has_value()) {
+        return std::nullopt;
+    }
+    // The view's content sources have run (Viewport_scene_view::update_hover()): what stands in front keeps its click.
+    if (is_covered(scene_view.get_hover(Hover_entry::content_slot), *target, ray_origin, ray_direction, best_t, best_margin)) {
         return std::nullopt;
     }
     if ((m_context.transform_tool != nullptr) && !m_context.transform_tool->yield_area_hover(scene_view)) {
@@ -675,7 +715,8 @@ void Kit_piece_handle_tool::tool_render(const Render_context& context)
 
     // Over the connector indicators and the gizmo rings (2), under the gizmo arrows (4); the fill is under every line. The
     // x-ray hidden pass draws at full strength, so the alpha carries the hidden strength.
-    const auto get_renderer = [&context](const erhe::graphics::Primitive_type type, const unsigned int stencil_reference, const bool hidden) {
+    const auto get_renderer = [&context](const erhe::graphics::Primitive_type type, const unsigned int stencil_reference, const Handle_pass pass) -> erhe::renderer::Primitive_renderer {
+        const bool hidden = (pass == Handle_pass::hidden);
         return context.get(
             erhe::renderer::Debug_renderer_config{
                 .primitive_type    = type,
@@ -686,10 +727,10 @@ void Kit_piece_handle_tool::tool_render(const Render_context& context)
             }
         );
     };
-    erhe::renderer::Primitive_renderer visible_lines = get_renderer(erhe::graphics::Primitive_type::line,     3, false);
-    erhe::renderer::Primitive_renderer hidden_lines  = get_renderer(erhe::graphics::Primitive_type::line,     3, true);
-    erhe::renderer::Primitive_renderer visible_fill  = get_renderer(erhe::graphics::Primitive_type::triangle, 1, false);
-    erhe::renderer::Primitive_renderer hidden_fill   = get_renderer(erhe::graphics::Primitive_type::triangle, 1, true);
+    erhe::renderer::Primitive_renderer visible_lines = get_renderer(erhe::graphics::Primitive_type::line,     3, Handle_pass::visible);
+    erhe::renderer::Primitive_renderer hidden_lines  = get_renderer(erhe::graphics::Primitive_type::line,     3, Handle_pass::hidden);
+    erhe::renderer::Primitive_renderer visible_fill  = get_renderer(erhe::graphics::Primitive_type::triangle, 1, Handle_pass::visible);
+    erhe::renderer::Primitive_renderer hidden_fill   = get_renderer(erhe::graphics::Primitive_type::triangle, 1, Handle_pass::hidden);
 
     const Debug_visualizations_style& style = m_context.editor_settings->debug_visualizations_style;
     const float hidden_strength = std::clamp(style.point_hidden_strength, 0.0f, 1.0f);

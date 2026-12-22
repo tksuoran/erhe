@@ -2467,7 +2467,7 @@ auto Mcp_server::action_level_drag_piece_handle(const json& args) -> std::string
             return make_error_content("level_drag_piece_handle: " + error + "; nothing was changed");
         }
     } else if ((level_kits.get_handle_drag() == nullptr) || (level_kits.get_preview_node() != node)) {
-        return make_error_content("level_drag_piece_handle: no held drag of a handle of '" + node->get_name() + "' (it ends with its piece's deselection or removal, an undo and a redo)");
+        return make_error_content("level_drag_piece_handle: no held drag of a handle of '" + node->get_name() + "' (it ends with its piece's deselection or removal, an undo, a redo and any other change of a scene)");
     }
     std::string refusal;
     if (steps) {

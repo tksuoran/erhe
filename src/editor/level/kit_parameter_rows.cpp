@@ -236,7 +236,7 @@ void kit_stairs_line(const Kit_parameter_values& values)
     }
     const Kit_stairs_layout layout = get_stairs_layout(values);
     std::array<char, 128> text{};
-    const auto            end = fmt::format_to_n(
+    const fmt::format_to_n_result<char*> end = fmt::format_to_n(
         text.data(), text.size(), "{} steps, step rise {:.3f} m, tread depth {:.3f} m", layout.step_count, layout.step_rise, layout.tread_depth
     );
     erhe::imgui::recorded_text(std::string_view{text.data(), std::min(end.size, text.size())}, erhe::imgui::Recorded_text_name::widget_and_text);

@@ -1161,7 +1161,8 @@ Returns: `{queued, scene_name, prim_path, set_name, variant_name}`.
 A scene's physics play (`doc/editor/physics.md` "Play"). `physics_play
 {scene_name}` starts a play without a player; the scene simulates until it
 stops. It is refused for a scene that is already playing and while
-operations or loads are in flight, a value is being edited in a window or a
+operations or loads are in flight, a value is being edited in a window, a level
+kit parameter drag is held or a
 PVS or lightmap bake runs, so wait for `get_async_status` after an edit. `physics_stop {scene_name, result}` takes `result` `keep` (the nodes stay
 where the simulation put them, as one undo entry "Physics play") or `revert`
 (every node back bit for bit, nothing recorded); a play with a player ends with

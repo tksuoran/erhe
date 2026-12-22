@@ -147,6 +147,10 @@ public:
     // Counts the first executes of new entries (refused ones included).
     [[nodiscard]] auto get_recording_serial() const -> std::size_t;
 
+    // Cancels a live kit parameter preview, handle drag included. Every new entry, undo and redo does it; code that reads
+    // the scene to build an operation or a copy calls it first, since the operation keeps what it read for its undo.
+    void end_parameter_preview();
+
     void undo();
     void redo();
 
