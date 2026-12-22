@@ -248,6 +248,18 @@ class Editor:
                 self.process.wait()
             scan_file_parse_reads(self.read_log())
 
+    def out_of_gpu_memory(self, error):
+        """The log line of the failed GPU allocation that ended this editor, or None. error is what a call raised: after a
+        lost connection the process may still be ending."""
+        if isinstance(error, OSError):
+            try:
+                self.process.wait(30)
+            except subprocess.TimeoutExpired:
+                return None
+        if self.process.poll() in (None, 0):
+            return None
+        return next((line.strip() for line in reversed(self.read_log().splitlines()) if "VK_ERROR_OUT_OF_DEVICE_MEMORY" in line), None)
+
     def kill(self):
         self.process.send_signal(signal.SIGKILL)
         self.process.wait()

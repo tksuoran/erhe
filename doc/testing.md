@@ -301,6 +301,17 @@ side by side" has the measurements):
   preserves the generated fixtures and the job directories.
 - `res/` is one directory for all jobs: checks that write under it are one
   group (the Asset Browser checks of `material_maker_import_verify.py`).
+- When a failed GPU allocation ends the editor of `level_tools_verify.py`
+  (the process is gone and its log names `VK_ERROR_OUT_OF_DEVICE_MEMORY`),
+  the group that ran is no failed check: the script prints `RERUN:`, starts a
+  new editor from the configuration the run began with, runs that group again
+  alone and then the groups not run yet. The checks the group made before
+  the editor ended stay counted, failed ones too. A group that runs out of
+  memory alone as well fails the run, which names the groups not run. The end
+  of the output lists the groups that ran again, and
+  `logs/verify_log_out_of_gpu_memory_<n>.txt` keeps the ended editor's log
+  with its memory state: a group that turns up there again and again points at
+  memory the editor does not give back.
 - `level_tools_verify.py --groups "<name>,<name>"` runs the named groups of the full run alone in
   the given order, in one editor: the way to find a group that fails only
   after another.

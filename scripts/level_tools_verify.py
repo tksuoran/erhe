@@ -23129,6 +23129,17 @@ def group_windows(name):
 
 
 def run_group(editor, name, function, *arguments):
+    """run_group_checks(); raises verify_jobs.Out_of_gpu_memory when a failed GPU allocation ended the editor."""
+    try:
+        return run_group_checks(editor, name, function, *arguments)
+    except Exception as error:
+        line = editor.out_of_gpu_memory(error)
+        if line is None:
+            raise
+        raise verify_jobs.Out_of_gpu_memory(line) from error
+
+
+def run_group_checks(editor, name, function, *arguments):
     """Runs one group of checks and checks that it closed what it created and restored what it changed."""
     listed = group_windows(name)
     editor.window_layout.set(listed, GROUP_COLUMN_FRACTION.get(name, Window_layout.COLUMN_FRACTION))
@@ -23137,6 +23148,8 @@ def run_group(editor, name, function, *arguments):
     try:
         result = function(editor, *arguments)
     except Exception as error:  # noqa: BLE001 - the group failed; the groups after it still run
+        if editor.out_of_gpu_memory(error) is not None:
+            raise  # no failed check: the group runs again
         check(f"group {name} completed without an error", False, f"{type(error).__name__}: {error}")
         for scene in sorted(set(editor.scene_names()) - set(before["scenes"])):
             editor.close(scene)
@@ -24581,13 +24594,37 @@ def main():
             with open(path, "rb") as f:
                 restored[path] = f.read()
 
+    def restore_config():
+        for path, content in restored.items():
+            with open(path, "rb") as f:
+                current = f.read()
+            if current != content:
+                with open(path, "wb") as f:
+                    f.write(content)
+
     start = time.monotonic()
+    rerun = []
     try:
-        editor = Editor(args.editor)
-        Window_layout(editor).set([])
-        # The pointer drags assume no connector snap and no snap turn; the saved editor_settings.json may hold a distance and an orientation.
-        editor.call("set_surface_snap_settings", {"connector_snap_distance": 0.0, "connector_snap_orientation": "off"})
-        start_state = editor_state(editor)
+        editor = None
+        start_state = None
+
+        def start_editor():
+            nonlocal editor, start_state
+            editor = Editor(args.editor)
+            Window_layout(editor).set([])
+            # The pointer drags assume no connector snap and no snap turn; the saved editor_settings.json may hold a distance and an orientation.
+            editor.call("set_surface_snap_settings", {"connector_snap_distance": 0.0, "connector_snap_orientation": "off"})
+            start_state = editor_state(editor)
+
+        def relaunch_editor():
+            """A new editor in the state the run started from; the ended one's log stays beside the new one's."""
+            shutil.copyfile(editor.log_path, os.path.join(os.path.dirname(editor.log_path), f"verify_log_out_of_gpu_memory_{len(pav.LAUNCHED)}.txt"))
+            restore_config()
+            shutil.rmtree(work)
+            os.makedirs(work)
+            start_editor()
+
+        start_editor()
 
         def catalog_level(editor):
             scene = create_scene(editor)
@@ -24857,7 +24894,7 @@ def main():
         if args.groups is not None:
             by_name = {group[0]: group for group in groups}
             groups = [by_name[name.strip()] for name in args.groups.split(",")]
-        verify_jobs.run_groups("level_tools", verify_jobs.select_groups(args, groups), functools.partial(run_group, editor), pav.REPO_ROOT)
+        rerun = verify_jobs.run_groups("level_tools", verify_jobs.select_groups(args, groups), lambda *group: run_group(editor, *group), pav.REPO_ROOT, relaunch_editor)
         end_state = editor_state(editor)
         check("the run ends with the scenes it started with open and the tool it started with active",
               (end_state["scenes"] == start_state["scenes"]) and (end_state["active tool"] == start_state["active tool"]) and
@@ -24872,12 +24909,9 @@ def main():
         for launched in pav.LAUNCHED:
             launched.stop()
         shutil.rmtree(work, ignore_errors=True)
-        for path, content in restored.items():
-            with open(path, "rb") as f:
-                current = f.read()
-            if current != content:
-                with open(path, "wb") as f:
-                    f.write(content)
+        restore_config()
+    if rerun:
+        print(f"\nran out of GPU memory and ran again alone: {rerun} (logs/verify_log_out_of_gpu_memory_*.txt)")
     if args.timings:
         verify_timings.report()
     failed = [label for label, ok in pav.RESULTS if not ok]

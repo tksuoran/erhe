@@ -133,14 +133,37 @@ def select_groups(args, groups):
     return groups[first:end]
 
 
-def run_groups(script_name, groups, run, working_directory):
-    """Calls run(name, function, *arguments) for each group and writes the seconds each took."""
+class Out_of_gpu_memory(Exception):
+    """Raised by run_groups' run when the editor ended because a GPU allocation failed."""
+
+
+def run_groups(script_name, groups, run, working_directory, relaunch=None):
+    """Calls run(name, function, *arguments) for each group, writes the seconds each took and returns the names of the
+    groups that ran again. With relaunch, a group whose run raises Out_of_gpu_memory runs once more, alone in the editor
+    relaunch() started; the groups after it then run in that editor. A second one in the same group ends the run."""
     group_seconds = {}
-    for name, function, *arguments in groups:
-        start = time.monotonic()
-        run(name, function, *arguments)
-        group_seconds[name] = round(time.monotonic() - start, 1)
-    write_group_seconds(os.path.join(working_directory, group_seconds_file(script_name)), group_seconds)
+    rerun = []
+    try:
+        for index, (name, function, *arguments) in enumerate(groups):
+            start = time.monotonic()
+            try:
+                run(name, function, *arguments)
+            except Out_of_gpu_memory as error:
+                if relaunch is None:
+                    raise
+                print(f"RERUN: group {name} ran out of GPU memory and runs again alone in a new editor ({error})", flush=True)
+                rerun.append(name)
+                relaunch()
+                start = time.monotonic()
+                try:
+                    run(name, function, *arguments)
+                except Out_of_gpu_memory as second:
+                    not_run = [group[0] for group in groups[index + 1:]]
+                    raise Out_of_gpu_memory(f"group {name} ran out of GPU memory alone in a new editor too ({second}); groups not run: {not_run}") from second
+            group_seconds[name] = round(time.monotonic() - start, 1)
+    finally:
+        write_group_seconds(os.path.join(working_directory, group_seconds_file(script_name)), group_seconds)
+    return rerun
 
 
 def make_job_directory(root, directory):
